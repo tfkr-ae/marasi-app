@@ -1,7 +1,9 @@
-// The Service log drawer's logic: its level filter, and opening the pair a
-// line names. ServiceLog.svelte draws it; serviceLogStore holds the lines
+// The Service log's logic: its level filter, opening the pair a line names,
+// and where it shows (the app drawer, or docked on Home on a large desktop
+// window). ServiceLog.svelte draws it; serviceLogStore holds the lines
 // (serviceLogApi's toLog shape: Level, Message, RequestID, ExtensionID,
 // Timestamp).
+import { get, writable } from "svelte/store";
 
 const RANK = { DEBUG: 0, INFO: 1, WARN: 2, WARNING: 2, ERROR: 3, FATAL: 4 };
 
@@ -42,8 +44,28 @@ export async function openPair(line, { pairNumber, goto, ledger }) {
 /** The app drawer's settings for the Service log (AppDrawer.svelte). */
 export const SERVICE_LOG_DRAWER = { id: "service-log", position: "bottom", height: "h-3/5" };
 
-/** Opens the Service log in the app drawer, or closes it when it shows. */
-export function toggleServiceLog(drawerStore, current) {
-  if (current?.open && current.id === SERVICE_LOG_DRAWER.id) drawerStore.close();
+/**
+ * The desktop window Home docks the Service log in, below the breakdowns,
+ * instead of offering the drawer: wide enough for the figures' four
+ * columns and tall enough to leave the log room. Phones never dock it.
+ */
+export const DOCKED_QUERY = "(min-width: 80rem) and (min-height: 42rem)";
+
+/** Whether Home shows the Service log docked right now. Home sets it. */
+export const serviceLogDocked = writable(false);
+
+/**
+ * Opens the Service log in the app drawer, or closes it when it shows.
+ * While Home docks it, the drawer stays shut: the log is already on screen.
+ * Returns whether the log is docked.
+ */
+export function toggleServiceLog(drawerStore, current, docked = get(serviceLogDocked)) {
+  const showing = current?.open && current.id === SERVICE_LOG_DRAWER.id;
+  if (docked) {
+    if (showing) drawerStore.close();
+    return true;
+  }
+  if (showing) drawerStore.close();
   else drawerStore.open(SERVICE_LOG_DRAWER);
+  return false;
 }

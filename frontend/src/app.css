@@ -154,6 +154,10 @@ select[data-overlay-initial-focus]:focus {
   .action-card:not(:disabled):hover {
     background-color: rgb(var(--color-surface-500) / 0.12);
   }
+  /* On the dark cards the light tint above barely shows. */
+  html.dark .action-card:not(:disabled):hover {
+    background-color: rgb(var(--color-surface-300) / 0.1);
+  }
 }
 
 /* The mobile app (html.mobile, lib/platform.js): a long press opens the app's

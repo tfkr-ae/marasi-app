@@ -20,7 +20,9 @@
 	};
 	// One row template for both columns, so every bar starts and ends at
 	// the same place: a label wide enough for "Informational", the bar, the count.
-	const row = "action-card w-full grid grid-cols-[6.5rem_minmax(0,1fr)_3rem] items-center gap-2 py-1";
+	// Each column keeps a slim inset and every row its own, so the hover tint
+	// has room around the text while the text stays 0.75rem in.
+	const row = "action-card w-full grid grid-cols-[6.5rem_minmax(0,1fr)_3rem] items-center gap-2 px-2 py-1.5";
 	const share = (count, total) => (total ? (count / total) * 100 : 0);
 	$: classTotal = Object.values(statusClasses).reduce((sum, c) => sum + (c.count ?? 0), 0);
 </script>
@@ -29,8 +31,8 @@
 	class="card bg-surface-100-500-token text-surface-900-50-token grid grid-cols-1 md:grid-cols-2 md:divide-x divide-surface-300-600-token"
 	data-testid="home-breakdowns"
 >
-	<div class="p-3" data-testid="home-status-classes">
-		<h3 class="h-6 mb-2 flex items-center text-sm font-bold">Responses by status</h3>
+	<div class="px-1 py-3" data-testid="home-status-classes">
+		<h3 class="h-7 mb-1 px-2 flex items-center text-sm font-bold">Responses by status</h3>
 		{#each Object.entries(statusClasses) as [key, statusClass] (key)}
 			<button
 				type="button"
@@ -52,10 +54,10 @@
 			</button>
 		{/each}
 	</div>
-	<div class="p-3 border-t md:border-t-0 border-surface-300-600-token" data-testid="home-findings">
+	<div class="px-1 py-3 border-t md:border-t-0 border-surface-300-600-token" data-testid="home-findings">
 		<button
 			type="button"
-			class="action-card w-full h-6 mb-2 flex items-center justify-between"
+			class="action-card w-full h-7 mb-1 px-2 flex items-center justify-between"
 			data-testid="home-findings-heading"
 			on:click={() => dispatch("open", findings.destination)}
 		>
