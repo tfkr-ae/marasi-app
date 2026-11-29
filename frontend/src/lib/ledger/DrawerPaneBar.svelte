@@ -40,14 +40,16 @@
 	}
 
 	const copyBtn =
-		"inline-flex h-full flex-none items-center gap-1 px-2 text-3xs opacity-60 hover:bg-surface-200-700-token hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
+		"inline-flex h-full flex-none items-center gap-1 px-2 text-3xs opacity-60 hover:bg-primary-500/10 hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
 </script>
 
-<!-- The columns' py-px keeps hover and selected fills off the border lines above and below. -->
+<!-- Fills are a primary tint, which the grey border lines stay visible against.
+     leading-none keeps the labels inside the 23px between the borders: at the
+     inherited 24px line height the columns grew over the bottom border. -->
 <div
-	class="ledger-drawer-pane-bar grid h-6 flex-none grid-cols-2 border-b border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
+	class="ledger-drawer-pane-bar grid h-6 flex-none grid-cols-2 border-b leading-none border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
 >
-	<div class="flex min-w-0 items-stretch justify-between gap-2 py-px pl-2.5">
+	<div class="flex min-w-0 items-stretch justify-between gap-2 pl-2.5">
 		<div class="flex min-w-0 items-center gap-1.5">
 			<span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500" aria-hidden="true"></span>
 			<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">{header.left.label}</span>
@@ -66,7 +68,7 @@
 		</button>
 	</div>
 
-	<div class="flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token py-px">
+	<div class="flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token">
 		<div class="flex min-w-0 items-stretch" role="tablist" aria-label="Right pane">
 			{#each header.right.tabs as tab (tab.label)}
 				<button
@@ -76,8 +78,8 @@
 					data-status={tab.id === "note" ? noteStatus : null}
 					class="inline-flex h-full flex-none items-center gap-1 px-2.5 text-3xs font-semibold uppercase tracking-wider {header
 						.right.activePane === tab.id
-						? 'bg-surface-200-700-token text-primary-500'
-						: 'opacity-50 hover:opacity-90'}"
+						? 'bg-primary-500/20 text-primary-500'
+						: 'opacity-50 hover:bg-primary-500/10 hover:opacity-90'}"
 					title={tab.actionId ? shortcutTooltip(tab.title, tab.actionId, keymap) : tab.title}
 					on:click={() => dispatch("pane", tab.id)}
 				>
