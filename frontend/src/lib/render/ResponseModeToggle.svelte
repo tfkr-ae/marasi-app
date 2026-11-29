@@ -9,6 +9,8 @@
 	export let disabled = false;
 	/** Optional catalog action id (e.g. "ledger.drawer-open.toggle-render") for live shortcut tooltips. */
 	export let actionId = null;
+	/** Fill the parent bar's height edge to edge, with no outer border (pane gutters). */
+	export let flush = false;
 
 	const dispatch = createEventDispatcher();
 	$: keymap = $menuDispatcher;
@@ -21,12 +23,13 @@
 		dispatch("change", next);
 	}
 
-	const seg =
-		"inline-flex h-5 flex-none items-center px-1.5 text-3xs font-semibold uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-30";
+	$: seg = `inline-flex ${flush ? "h-full px-2" : "h-5 px-1.5"} flex-none items-center text-3xs font-semibold uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-30`;
 </script>
 
 <div
-	class="response-mode-toggle inline-flex flex-none items-center border border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
+	class="response-mode-toggle inline-flex flex-none items-center {flush
+		? 'h-full border-l border-surface-300-600-token'
+		: 'border border-surface-300-600-token bg-surface-50 dark:bg-surface-900'}"
 	role="tablist"
 	aria-label="Response view mode"
 	data-response-mode={mode}
