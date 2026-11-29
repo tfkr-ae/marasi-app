@@ -168,7 +168,9 @@
 		"global.connections": () => toggleModal(connectionsModal()),
 		"global.open-service-log": () => {
 			modalStore.close();
-			toggleServiceLog(drawerStore, get(drawerStore));
+			// Docked on Home, the log is already there: bring it into view.
+			if (toggleServiceLog(drawerStore, get(drawerStore)))
+				document.querySelector('[data-testid="home-service-log-panel"]')?.scrollIntoView({ block: "nearest" });
 		},
 	};
 

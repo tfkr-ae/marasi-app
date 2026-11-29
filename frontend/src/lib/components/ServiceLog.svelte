@@ -1,8 +1,8 @@
 <script>
-	// The Service log in the app drawer (AppDrawer, id SERVICE_LOG_DRAWER):
-	// the service's own messages, newest first, joined live by log.added
-	// (serviceLogStore). The level filter and opening a line's pair are in
-	// serviceLog.js.
+	// The Service log, in the app drawer (AppDrawer, id SERVICE_LOG_DRAWER)
+	// or, `embedded`, docked as a card on Home: the service's own messages,
+	// newest first, joined live by log.added (serviceLogStore). The level
+	// filter, opening a line's pair and where it shows are in serviceLog.js.
 	import { getDrawerStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { goto } from "$app/navigation";
 	import { ArrowUpRight, X } from "lucide-svelte";
@@ -10,6 +10,9 @@
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { mobile } from "../platform.js";
 	import { LEVEL_FILTERS, canOpenPair, filterByLevel, openPair } from "../serviceLog.js";
+
+	/** Docked on Home: a card, inset like Home's other cards, with no drawer. */
+	export let embedded = false;
 
 	const drawerStore = getDrawerStore();
 	const toastStore = getToastStore();
@@ -41,11 +44,15 @@
 	}
 
 	const seg = "inline-flex h-6 flex-none items-center px-2 text-2xs font-semibold";
+	$: inset = embedded ? "px-3" : "px-4";
 </script>
 
-<div class="flex h-full flex-col" data-testid="service-log">
+<div
+	class="flex h-full flex-col {embedded ? 'card bg-surface-100-500-token text-surface-900-50-token' : ''}"
+	data-testid={embedded ? "home-service-log-panel" : "service-log"}
+>
 	<div
-		class="flex flex-none items-center gap-3 border-b border-surface-300-600-token px-4 py-2"
+		class="flex flex-none items-center gap-3 border-b border-surface-300-600-token {inset} py-2"
 		class:service-log-head-mobile={$mobile}
 	>
 		<h3 class="text-sm font-bold">Service log</h3>
@@ -81,7 +88,7 @@
 			<svelte:element
 				this={opens ? "button" : "div"}
 				type={opens ? "button" : undefined}
-				class="flex w-full items-baseline gap-3 border-b border-surface-300/60 px-4 py-1.5 text-left text-xs dark:border-surface-600/60 {opens
+				class="flex w-full items-baseline gap-3 border-b border-surface-300/60 {inset} py-1.5 text-left text-xs dark:border-surface-600/60 {opens
 					? 'action-card'
 					: ''}"
 				title={opens ? "Open the pair" : undefined}
@@ -99,7 +106,7 @@
 				<span class="shrink-0 font-mono text-2xs opacity-60">{time(line.Timestamp)}</span>
 			</svelte:element>
 		{:else}
-			<p class="px-4 py-3 text-xs opacity-60">
+			<p class="{inset} py-3 text-xs opacity-60">
 				{$serviceLogStore.logs.length ? "No messages at this level" : "No messages yet"}
 			</p>
 		{/each}

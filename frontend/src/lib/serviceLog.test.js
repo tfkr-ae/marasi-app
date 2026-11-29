@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LEVEL_FILTERS, canOpenPair, filterByLevel, openPair } from "./serviceLog.js";
+import {
+  LEVEL_FILTERS,
+  SERVICE_LOG_DRAWER,
+  canOpenPair,
+  filterByLevel,
+  openPair,
+  serviceLogDocked,
+  toggleServiceLog,
+} from "./serviceLog.js";
 
 const line = (Level, Message) => ({ Level, Message });
 const lines = [
@@ -76,4 +84,30 @@ test("a line naming a pair the project no longer holds stays put", async () => {
   const app = fakeApp();
   assert.equal(await openPair({ RequestID: "gone" }, app.deps), false);
   assert.deepEqual(app.seen.pages, []);
+});
+
+test("the Service log toggles the drawer when Home does not dock it", () => {
+  const calls = [];
+  const drawer = { open: (s) => calls.push(["open", s.id]), close: () => calls.push(["close"]) };
+  assert.equal(toggleServiceLog(drawer, { open: false }, false), false);
+  assert.equal(toggleServiceLog(drawer, { open: true, id: SERVICE_LOG_DRAWER.id }, false), false);
+  assert.deepEqual(calls, [["open", "service-log"], ["close"]]);
+});
+
+test("a docked Service log never opens the drawer, and shuts one left open", () => {
+  const calls = [];
+  const drawer = { open: (s) => calls.push(["open", s.id]), close: () => calls.push(["close"]) };
+  assert.equal(toggleServiceLog(drawer, { open: false }, true), true);
+  assert.equal(toggleServiceLog(drawer, { open: true, id: SERVICE_LOG_DRAWER.id }, true), true);
+  assert.deepEqual(calls, [["close"]]);
+});
+
+test("toggleServiceLog reads the docked state from serviceLogDocked by default", () => {
+  const calls = [];
+  const drawer = { open: () => calls.push("open"), close: () => calls.push("close") };
+  serviceLogDocked.set(true);
+  toggleServiceLog(drawer, { open: false });
+  serviceLogDocked.set(false);
+  toggleServiceLog(drawer, { open: false });
+  assert.deepEqual(calls, ["open"]);
 });

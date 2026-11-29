@@ -1,7 +1,7 @@
 <script>
 	// Home's capture controls: the listener group (address, Stop/Start, Open
 	// Project), Download Certificate, Start Chrome with its profiles (not on
-	// a phone) and the Service log. From 40rem up they form a row that wraps
+	// a phone) and the Service log (unless Home docks it). From 40rem up they form a row that wraps
 	// between controls, never inside one, so none is clipped; below it they
 	// stack full-width, Open Project on its own row so the listener group fits. Every button is the same height, in text-xs.
 	import { createEventDispatcher, onMount } from "svelte";
@@ -14,6 +14,8 @@
 	export let listenerBusy = false;
 	export let chromeProfiles = [];
 	export let mobile = false;
+	/** Offer the Service log button; Home hides it while it docks the log. */
+	export let serviceLog = true;
 	const dispatch = createEventDispatcher();
 
 	const compactQuery = typeof window !== "undefined" ? window.matchMedia(COMPACT_QUERY) : null;
@@ -98,9 +100,11 @@
 			{/each}
 		</div>
 	{/if}
-	<button type="button" class="{neutral} {full}" data-testid="home-service-log" on:click={() => dispatch("openServiceLog")}>
-		<ScrollText size={14} /><span>Service log</span>
-	</button>
+	{#if serviceLog}
+		<button type="button" class="{neutral} {full}" data-testid="home-service-log" on:click={() => dispatch("openServiceLog")}>
+			<ScrollText size={14} /><span>Service log</span>
+		</button>
+	{/if}
 </div>
 
 <style>

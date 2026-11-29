@@ -1,8 +1,9 @@
 <script>
 	// Home: the project name with the capture controls, then the Overview
-	// (lib/home/overview.js): Pending on the left (above on narrow screens),
-	// and the figures with their breakdowns by status and severity, each
-	// opening the page it counts.
+	// (lib/home/overview.js): Pending, then the figures with their breakdowns
+	// by status and severity, each opening the page it counts. On a large
+	// desktop window (DOCKED_QUERY) the Service log fills the rest of the page
+	// under them, instead of opening in the drawer.
 	import { GetChromeProfiles } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { startChrome as startChromeOn } from "../lib/chrome.js";
 	import { getDrawerStore, getModalStore, getToastStore } from "@skeletonlabs/skeleton";
@@ -15,7 +16,7 @@
 		openProjectPicker,
 		toggleListener,
 	} from "../lib/globalActions.js";
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { get } from "svelte/store";
 	import { followChromeConfig } from "../lib/chromeConfigEvents.js";
 	import { service } from "../lib/service/index.js";
@@ -26,7 +27,8 @@
 	import Breakdowns from "../lib/home/Breakdowns.svelte";
 	import PendingItems from "../lib/home/PendingItems.svelte";
 	import { openDestination, overview } from "../lib/home/homeOverview.js";
-	import { toggleServiceLog } from "../lib/serviceLog.js";
+	import ServiceLog from "../lib/components/ServiceLog.svelte";
+	import { DOCKED_QUERY, SERVICE_LOG_DRAWER, serviceLogDocked, toggleServiceLog } from "../lib/serviceLog.js";
 	const drawerStore = getDrawerStore();
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
@@ -51,12 +53,26 @@
 			onProfiles: readChromeProfiles,
 		});
 	});
+	// The window decides whether the Service log docks; a phone never docks it.
+	const dockedQuery = typeof window !== "undefined" ? window.matchMedia(DOCKED_QUERY) : null;
+	let dockFits = dockedQuery?.matches ?? false;
+	const followDockFits = (e) => (dockFits = e.matches);
+	dockedQuery?.addEventListener("change", followDockFits);
+	$: docked = dockFits && !$mobile;
+	$: serviceLogDocked.set(docked);
+	// Docking it shuts the drawer's copy, so the log never shows twice.
+	$: if (docked && $drawerStore.open && $drawerStore.id === SERVICE_LOG_DRAWER.id) drawerStore.close();
+	onDestroy(() => {
+		dockedQuery?.removeEventListener("change", followDockFits);
+		serviceLogDocked.set(false);
+	});
+
 	const startChrome = (profile) =>
 		startChromeOn(profile).catch(chromeError(toastStore, "Error starting Chrome"));
 </script>
 
 <div class="home no-select" class:mobile-home={$mobile} data-testid="home-overview">
-	<div class="container mx-auto p-4 pb-8 text-xs">
+	<div class="container mx-auto p-4 text-xs" class:pb-8={!docked} class:docked>
 		<div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 mb-5">
 			<div class="min-w-0">
 				<p class="text-2xs opacity-60">Project</p>
@@ -70,6 +86,7 @@
 				listenerBusy={$homeStore.listenerBusy}
 				{chromeProfiles}
 				mobile={$mobile}
+				serviceLog={!docked}
 				on:editListener={() => {
 					if (!$modalStore[0]) modalStore.trigger(listenerModal(toastStore));
 				}}
@@ -82,7 +99,7 @@
 				on:openServiceLog={() => toggleServiceLog(drawerStore, $drawerStore)}
 			/>
 		</div>
-		<div class="space-y-5">
+		<div class="space-y-5" class:flex-none={docked}>
 			<PendingItems items={$overview.pending} on:open={(e) => openDestination(e.detail, { toastStore })} />
 			<div class="space-y-3">
 				<FigureGrid figures={$overview.figures} on:open={(e) => openDestination(e.detail)} />
@@ -93,6 +110,11 @@
 				/>
 			</div>
 		</div>
+		{#if docked}
+			<div class="docked-log mt-3">
+				<ServiceLog embedded />
+			</div>
+		{/if}
 	</div>
 </div>
 
@@ -108,5 +130,23 @@
 	}
 	.mobile-home .container {
 		max-width: none;
+	}
+	/* Docked, the page is a column as tall as the window, and the Service log
+	   takes what the overview leaves, scrolling its own lines. A short window
+	   keeps it at least 16rem, and the page scrolls instead. */
+	.container.docked {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+	.docked-log {
+		flex: 1 0 16rem;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.docked-log > :global(*) {
+		flex: 1;
+		min-height: 0;
 	}
 </style>
