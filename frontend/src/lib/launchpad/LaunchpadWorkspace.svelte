@@ -246,7 +246,7 @@
 				disabled={pending}
 				on:click={onDelete}
 			>
-				<Trash2 size={16} />
+				<span class="flex h-5 items-center"><Trash2 size={16} /></span>
 			</button>
 		</header>
 
