@@ -23,6 +23,10 @@
 		dispatch("change", next);
 	}
 
+	// Flush segments fill the bar between its border lines, so they take a primary
+	// tint, which those grey lines stay visible against.
+	$: picked = flush ? "bg-primary-500/20" : "bg-surface-200-700-token";
+	$: idle = flush ? "opacity-50 hover:bg-primary-500/10 hover:opacity-90" : "opacity-50 hover:opacity-90";
 	$: seg = `inline-flex ${flush ? "h-full px-2" : "h-5 px-1.5"} flex-none items-center text-3xs font-semibold uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-30`;
 </script>
 
@@ -40,7 +44,7 @@
 		aria-selected={mode === "raw"}
 		{disabled}
 		title={rawTitle}
-		class="{seg} {mode === 'raw' ? 'bg-surface-200-700-token text-primary-500' : 'opacity-50 hover:opacity-90'}"
+		class="{seg} {mode === 'raw' ? `${picked} text-primary-500` : idle}"
 		on:click={() => pick("raw")}
 	>
 		Raw
@@ -52,8 +56,8 @@
 		{disabled}
 		title={renderTitle}
 		class="{seg} border-l border-surface-300-600-token {mode === 'render'
-			? 'bg-surface-200-700-token text-primary-500'
-			: 'opacity-50 hover:opacity-90'}"
+			? `${picked} text-primary-500`
+			: idle}"
 		on:click={() => pick("render")}
 	>
 		Render
