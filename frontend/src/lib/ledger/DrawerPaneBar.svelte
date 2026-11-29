@@ -40,13 +40,14 @@
 	}
 
 	const copyBtn =
-		"inline-flex h-5 flex-none items-center gap-1 px-1 text-3xs opacity-60 hover:bg-surface-200-700-token hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
+		"inline-flex h-full flex-none items-center gap-1 px-2 text-3xs opacity-60 hover:bg-surface-200-700-token hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
 </script>
 
+<!-- The columns' py-px keeps hover and selected fills off the border lines above and below. -->
 <div
 	class="ledger-drawer-pane-bar grid h-6 flex-none grid-cols-2 border-b border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
 >
-	<div class="flex min-w-0 items-center justify-between gap-2 px-2.5">
+	<div class="flex min-w-0 items-stretch justify-between gap-2 py-px pl-2.5">
 		<div class="flex min-w-0 items-center gap-1.5">
 			<span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500" aria-hidden="true"></span>
 			<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">{header.left.label}</span>
@@ -65,15 +66,15 @@
 		</button>
 	</div>
 
-	<div class="flex min-w-0 items-center justify-between gap-2 border-l border-surface-300-600-token px-2">
-		<div class="flex min-w-0 items-center gap-1" role="tablist" aria-label="Right pane">
+	<div class="flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token py-px">
+		<div class="flex min-w-0 items-stretch" role="tablist" aria-label="Right pane">
 			{#each header.right.tabs as tab (tab.label)}
 				<button
 					type="button"
 					role="tab"
 					aria-selected={header.right.activePane === tab.id}
 					data-status={tab.id === "note" ? noteStatus : null}
-					class="inline-flex h-5 flex-none items-center gap-1 px-1.5 text-3xs font-semibold uppercase tracking-wider {header
+					class="inline-flex h-full flex-none items-center gap-1 px-2.5 text-3xs font-semibold uppercase tracking-wider {header
 						.right.activePane === tab.id
 						? 'bg-surface-200-700-token text-primary-500'
 						: 'opacity-50 hover:opacity-90'}"
@@ -88,15 +89,15 @@
 			{/each}
 		</div>
 
-		<div class="flex flex-none items-center gap-1.5">
+		<div class="flex flex-none items-stretch gap-1.5">
 			{#if pane === null && hasResponse}
-				<ResponseModeToggle bind:mode={responseMode} actionId="ledger.drawer-open.toggle-render" />
+				<ResponseModeToggle bind:mode={responseMode} actionId="ledger.drawer-open.toggle-render" flush />
 			{/if}
 			{#if header.right.metaText}
 				{#if pane === "note"}
-					<span class="text-3xs {header.right.metaTone}" role="status">{header.right.metaText}</span>
+					<span class="self-center text-3xs {header.right.metaTone}" role="status">{header.right.metaText}</span>
 				{:else}
-					<span class="font-mono text-3xs tabular-nums {header.right.metaTone}">{header.right.metaText}</span>
+					<span class="self-center font-mono text-3xs tabular-nums {header.right.metaTone}">{header.right.metaText}</span>
 				{/if}
 			{/if}
 			{#if header.right.copy}
