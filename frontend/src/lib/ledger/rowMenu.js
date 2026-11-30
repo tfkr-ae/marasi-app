@@ -83,26 +83,93 @@ export function narrowQuery(text, term) {
 }
 
 // The Query submenu: query terms built from the pairs' own values.
-//
+
+// The operators of a field whose values have an order.
+const ORDERED = ["=", "!=", "<", ">"];
+
+// A whole number from a row's number or numeric string, or null.
+const wholeNumber = (value) => (/^\d+$/.test(String(value ?? "")) ? Number(value) : null);
+
+// The folder a path sits in, as a wildcard (/v1/users/7 → /v1/users/*), or
+// null when that is every path.
+function pathFolder(path) {
+  const clean = pathOnly(path);
+  const folder = `${clean.slice(0, clean.lastIndexOf("/") + 1)}*`;
+  return folder.length > 2 ? folder : null;
+}
+
+// A stored path's escaping Marasi keeps as it is: unreserved characters,
+// the sub-delimiters, : @ [ ] and valid %XX escapes.
+const KEPT_ESCAPING = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@[\]/]|%[0-9A-Fa-f]{2})*$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The placeholder a path segment collapses to in the sitemap, or the segment.
+function sitemapSegment(segment) {
+  let value = segment;
+  try {
+    value = decodeURIComponent(segment);
+  } catch {
+    // Not UTF-8: no placeholder matches it anyway.
+  }
+  if (UUID.test(value)) return "{uuid}";
+  if (/^\d+$/.test(value)) return "{int}";
+  if (/^[0-9a-f]+$/i.test(value) && [32, 40, 64].includes(value.length)) return "{hash}";
+  return segment;
+}
+
+// The name of the sitemap node a pair's path sits in (its leaf's parent),
+// built as Marasi's domain.SitemapPath names nodes: the lowercased origin,
+// then the path's escaped segments without its query, empty segments
+// dropped and ids collapsed to {int}, {uuid} or {hash}. Null for a path
+// whose escaping Marasi would change, rather than guess its name.
+function sitemapFolder(pair) {
+  if (!pair.Scheme || !pair.Host) return null;
+  const path = pathOnly(pair.Path).replace(/\{/g, "%7B").replace(/\}/g, "%7D");
+  if (!KEPT_ESCAPING.test(path)) return null;
+  const segments = path.split("/").filter(Boolean).map(sitemapSegment);
+  return [`${pair.Scheme}://${pair.Host}`.toLowerCase(), ...segments.slice(0, -1)].join("/");
+}
+
 // Each field names the query field, how to read a pair's value (null or
-// undefined when it has none), whether the value is a "string" (quoted) or
-// a "number" (bare), and its operators. `=` and `!=` are each other's
-// opposite.
+// undefined when it has none), whether the value is a "string" (quoted),
+// a "number" (bare) or a "time" (quoted), and its operators. `=` and `!=`
+// are each other's opposite. `also` lists more values under the same
+// field, each with its own operators, offered when every pair shares it.
 const QUERY_MENU_FIELDS = [
   { name: "host", kind: "string", ops: ["=", "!="], value: (pair) => pair.Host || null },
-  { name: "path", kind: "string", ops: ["=", "!="], value: (pair) => pair.Path || null },
+  {
+    name: "path",
+    kind: "string",
+    ops: ["=", "!="],
+    value: (pair) => pair.Path || null,
+    also: [{ ops: ["=", "!="], value: (pair) => pathFolder(pair.Path) }],
+  },
   { name: "method", kind: "string", ops: ["=", "!="], value: (pair) => pair.Method || null },
-  { name: "status_code", kind: "number", ops: ["=", "!="], value: (pair) => Number(pair.StatusCode) || null },
+  { name: "status_code", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.StatusCode) || null },
   { name: "content_type", kind: "string", ops: ["=", "!="], value: (pair) => pair.ContentType || null },
+  { name: "number", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.Number) },
+  { name: "length", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.Length) },
+  { name: "requested_at", kind: "time", ops: ["<", ">"], value: (pair) => pair.RequestedAt || null },
+  { name: "responded_at", kind: "time", ops: ["<", ">"], value: (pair) => pair.RespondedAt || null },
+  { name: "client_protocol", kind: "string", ops: ["=", "!="], value: (pair) => pair.ClientProtocol || null },
+  { name: "origin_protocol", kind: "string", ops: ["=", "!="], value: (pair) => pair.OriginProtocol || null },
+  { name: "scheme", kind: "string", ops: ["=", "!="], value: (pair) => pair.Scheme || null },
+  // The route's name; "" for a pair sent directly, none before its response.
+  { name: "upstream_proxy", kind: "string", ops: ["=", "!="], value: (pair) => pair.Route?.Name ?? null },
+  { name: "sitemap", kind: "string", ops: ["=", "!="], value: sitemapFolder },
 ];
 
 // The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
 const COLUMN_FIELDS = {
   host: ["host"],
-  path: ["path"],
+  path: ["path", "sitemap"],
   method: ["method"],
   status: ["status_code"],
   type: ["content_type"],
+  number: ["number"],
+  size: ["length"],
+  time: ["requested_at"],
+  protocol: ["client_protocol", "origin_protocol"],
 };
 
 const OPPOSITE_OP = { "=": "!=", "!=": "=" };
@@ -130,15 +197,30 @@ function valueTerm(field, op, value) {
   };
 }
 
-// The field's terms over `pairs`. A `picked` field (the clicked column's)
-// with several values gives an OR group of them and `!=` for the first
-// few; any other field only offers a value every pair shares.
+// The field's terms over `pairs`, then its `also` values' when every pair
+// shares them.
 function fieldTerms(field, pairs, picked) {
-  const all = pairs.map(field.value);
+  return [
+    ...readerTerms(field, field, pairs, picked),
+    ...(field.also ?? []).flatMap((reader) => readerTerms(field, reader, pairs, false)),
+  ];
+}
+
+// The terms of one reader ({ ops, value }) over `pairs`. A `picked` field
+// (the clicked column's) with several values gives an OR group of them and
+// `!=` for the first few; any other field only offers a value every pair
+// shares.
+function readerTerms(field, { ops, value: read }, pairs, picked) {
+  const all = pairs.map(read);
   const values = unique(all.filter((value) => value != null));
   const shared = values.length === 1 && all.every((value) => value != null);
   if (!shared && !(picked && values.length)) return [];
-  if (values.length === 1) return field.ops.map((op) => valueTerm(field, op, values[0]));
+  if (values.length === 1) return ops.map((op) => valueTerm(field, op, values[0]));
+  if (field.kind === "time") {
+    // Times have no = to OR together: before the earliest, after the latest.
+    const sorted = [...values].sort((a, b) => Date.parse(a) - Date.parse(b));
+    return [valueTerm(field, "<", sorted[0]), valueTerm(field, ">", sorted.at(-1))];
+  }
   const each = values.map((value) => valueTerm(field, "=", value));
   return [
     {
