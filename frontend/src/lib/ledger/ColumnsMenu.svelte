@@ -1,16 +1,19 @@
 <script>
-	// The Ledger's Columns menu (the toolbar's Columns button, a header
-	// right-click or ⌘K Columns…): a checkbox per column in the table's
-	// order, Path always checked, `no room` beside a column hidden for room,
-	// and Reset columns. It changes the desktop column layout.
-	import { COLUMNS, setShown } from "./columnLayout.js";
+	// The Ledger's Columns menu (the toolbar's Columns button and ⌘K
+	// Columns…, or at the pointer on a header right-click): a checkbox per
+	// column in the table's order, Path always checked, `no room` beside a
+	// column hidden for room, and Reset columns. It changes the desktop
+	// column layout.
+	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import ColumnCheck from "./ColumnCheck.svelte";
 	import { columnMenuItems } from "./columnTable.js";
 	import { desktopColumnLayout } from "../../stores/columnLayoutStore.js";
+	import { neutralButton } from "../launchpad/format.js";
 
 	/** The columns hidden for room (`fit`'s `squeezed`), from the table. */
 	export let squeezed = [];
 
-	$: items = columnMenuItems($desktopColumnLayout, squeezed, COLUMNS);
+	$: items = columnMenuItems($desktopColumnLayout, squeezed, desktopColumnLayout.columns);
 </script>
 
 <div id="ledgerColumnsMenu" class="py-1 text-xs" role="group" aria-label="Columns">
@@ -21,21 +24,15 @@
 				: 'cursor-pointer hover:bg-surface-200-700-token'}"
 			data-col={item.key}
 		>
-			<input
-				type="checkbox"
-				class="checkbox h-3.5 w-3.5 rounded-none"
-				checked={item.shown}
-				disabled={item.required}
-				on:change={(e) => desktopColumnLayout.set(setShown($desktopColumnLayout, item.key, e.currentTarget.checked))}
-			/>
-			<span class="flex-1">{item.name}</span>
-			{#if item.noRoom}<span class="text-2xs text-warning-800 dark:text-warning-400">no room</span>{/if}
+			<ColumnCheck {item} layout={desktopColumnLayout} />
 		</label>
 	{/each}
-	<button
-		id="ledgerColumnsReset"
-		type="button"
-		class="mt-1 block w-full border-t border-surface-300-600-token px-3 py-2 text-left hover:bg-surface-200-700-token"
-		on:click={() => desktopColumnLayout.reset()}>Reset columns</button
-	>
+	<div class="px-3 pb-1 pt-2">
+		<button
+			id="ledgerColumnsReset"
+			type="button"
+			class="{neutralButton($modeCurrent)} w-full"
+			on:click={() => desktopColumnLayout.reset()}>Reset columns</button
+		>
+	</div>
 </div>

@@ -35,6 +35,10 @@
 	/** The table's columns hidden for room; the Columns button counts them. */
 	export let columnsSqueezed = [];
 	let columnsOpen = false;
+	// The Columns menu opened at the pointer ({ x, y }, px), or null.
+	let columnsAt = null;
+	let columnsPopup;
+	$: columnsTitle = columnsSqueezed.length ? `Columns · ${columnsSqueezed.length} hidden for room` : "Columns";
 
 	// The phone's Columns sheet reads the columns hidden for room live.
 	const modalStore = getModalStore();
@@ -42,19 +46,35 @@
 	$: squeezedNow.set(columnsSqueezed);
 
 	/**
-	 * Opens the Columns menu (a header right-click, ⌘K Columns…), focused so
-	 * Esc closes it; on a phone, the Columns sheet.
+	 * Opens the Columns menu, focused so Esc closes it: under its button
+	 * (⌘K Columns…), or at `at` ({ x, y }, px; a header right-click). On a
+	 * phone, the Columns sheet.
 	 */
-	export async function openColumns() {
+	export async function openColumns(at = null) {
 		if ($mobile) {
 			if (!$modalStore[0]) {
 				modalStore.trigger({ type: "component", component: "LedgerColumns", meta: { squeezed: squeezedNow } });
 			}
 			return;
 		}
-		columnsOpen = true;
+		columnsOpen = !at;
+		columnsAt = at;
 		await tick();
+		if (at && columnsPopup) {
+			// Kept on screen, 8px from its edges.
+			const box = columnsPopup.getBoundingClientRect();
+			columnsAt = {
+				x: Math.max(8, Math.min(at.x, innerWidth - box.width - 8)),
+				y: Math.max(8, Math.min(at.y, innerHeight - box.height - 8)),
+			};
+		}
 		document.querySelector("#ledgerColumnsMenu input:not(:disabled)")?.focus();
+	}
+
+	function onColumnsPopupKeydown(event) {
+		if (event.key !== "Escape") return;
+		event.stopPropagation();
+		columnsAt = null;
 	}
 
 	const query = select(ledgerStore, (state) => state.query);
@@ -109,6 +129,7 @@
 
 	// Closes the toolbar's panels on a click outside them.
 	function onWindowPointerDown(event) {
+		if (columnsAt && !columnsPopup?.contains(event.target)) columnsAt = null;
 		if (queryFieldsOpen && !event.target.closest?.(".ledger-query-fields, #ledgerQueryFieldsToggle")) {
 			queryFieldsOpen = false;
 		}
@@ -283,7 +304,7 @@
 				id="ledgerColumnsButton"
 				type="button"
 				class="flex min-w-0 flex-1 items-center justify-center gap-1 px-1 text-sm"
-				title={columnsSqueezed.length ? `Columns · ${columnsSqueezed.length} hidden for room` : "Columns"}
+				title={columnsTitle}
 				on:click={openColumns}
 			>
 				<!-- The icon stays beside the +N, however narrow the button. -->
@@ -298,13 +319,29 @@
 			id="ledgerColumns"
 			label="Columns"
 			icon={Columns3}
-			title={columnsSqueezed.length ? `Columns · ${columnsSqueezed.length} hidden for room` : "Columns"}
+			title={columnsTitle}
 			badge={columnsSqueezed.length ? `+${columnsSqueezed.length}` : ""}
 			panelClass="w-56"
 			bind:open={columnsOpen}
+			on:open={() => (columnsAt = null)}
 		>
 			<ColumnsMenu squeezed={columnsSqueezed} />
 		</ToolbarMenu>
+		{#if columnsAt}
+			<!-- A header right-click's Columns menu, at the pointer. -->
+			<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+			<div
+				bind:this={columnsPopup}
+				id="ledgerColumnsPopup"
+				class="fixed z-50 max-h-[60vh] w-56 overflow-auto border border-surface-300-600-token bg-surface-100-800-token shadow-xl"
+				style="left: {columnsAt.x}px; top: {columnsAt.y}px"
+				role="dialog"
+				aria-label="Columns"
+				on:keydown={onColumnsPopupKeydown}
+			>
+				<ColumnsMenu squeezed={columnsSqueezed} />
+			</div>
+		{/if}
 	{/if}
 	{#if queryFieldsOpen}
 		<div

@@ -9,10 +9,11 @@
 	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { GripVertical, X } from "lucide-svelte";
 	import { readable } from "svelte/store";
-	import { PHONE_COLUMNS, move, resetWidths, setShown } from "./columnLayout.js";
+	import ColumnCheck from "./ColumnCheck.svelte";
+	import { move, resetWidths } from "./columnLayout.js";
 	import { columnMenuItems, dropSpot } from "./columnTable.js";
 	import { phoneColumnLayout } from "../../stores/columnLayoutStore.js";
-	import { primaryVariant } from "../launchpad/format.js";
+	import { neutralButton, primaryVariant } from "../launchpad/format.js";
 
 	const modalStore = getModalStore();
 	const squeezed = $modalStore[0]?.meta?.squeezed ?? readable([]);
@@ -22,7 +23,7 @@
 	let dragKey = null;
 	let list;
 	$: layout = dragOrder ? { ...$phoneColumnLayout, order: dragOrder } : $phoneColumnLayout;
-	$: items = columnMenuItems(layout, $squeezed, PHONE_COLUMNS);
+	$: items = columnMenuItems(layout, $squeezed, phoneColumnLayout.columns);
 
 	function grab(event, key) {
 		event.preventDefault();
@@ -59,8 +60,11 @@
 	>
 		<header class="flex items-center gap-3 border-b border-surface-300 px-4 py-3 dark:border-surface-600">
 			<h2 class="flex-1 text-base font-bold">Columns</h2>
-			<button id="ledgerColumnsReset" type="button" class="text-xs opacity-70" on:click={() => phoneColumnLayout.reset()}
-				>Reset</button
+			<button
+				id="ledgerColumnsSheetReset"
+				type="button"
+				class={neutralButton($modeCurrent)}
+				on:click={() => phoneColumnLayout.reset()}>Reset</button
 			>
 			<button type="button" aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
 		</header>
@@ -74,16 +78,7 @@
 					data-col={item.key}
 				>
 					<label class="flex min-w-0 flex-1 items-center gap-3 self-stretch {item.required ? 'opacity-60' : ''}">
-						<input
-							type="checkbox"
-							class="checkbox h-5 w-5 rounded-none"
-							checked={item.shown}
-							disabled={item.required}
-							on:change={(e) =>
-								phoneColumnLayout.set(setShown($phoneColumnLayout, item.key, e.currentTarget.checked, PHONE_COLUMNS))}
-						/>
-						<span class="flex-1 truncate {item.shown ? '' : 'opacity-50'}">{item.name}</span>
-						{#if item.noRoom}<span class="text-2xs text-warning-800 dark:text-warning-400">no room</span>{/if}
+						<ColumnCheck {item} layout={phoneColumnLayout} touch />
 					</label>
 					<span
 						class="flex h-12 w-10 flex-none cursor-grab items-center justify-center opacity-60"
