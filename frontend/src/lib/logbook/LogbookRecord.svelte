@@ -3,7 +3,7 @@
 	// test-case icon) and title, then Next, Edit and Delete; below, what it
 	// needs, its linked records and its evidence. An item filled in place
 	// saves on its own; moving away from one with input asks first.
-	import { mobile } from "../platform.js";
+	import { mobile, phoneWidth } from "../platform.js";
 	import { tick } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ArrowLeft, ArrowRight, BookCheck, Pencil, Trash2 } from "lucide-svelte";
@@ -33,6 +33,9 @@
 	export let onOpen = (kind, id) => {};
 
 	let width = 0;
+	// The record's scrolling body: on a phone the evidence box is as tall as
+	// it, so scrolled down to it, the stepper and pair fill the screen.
+	let bodyHeight = 0;
 	let body;
 	let keepButton;
 	const toastStore = getToastStore();
@@ -89,11 +92,14 @@
 	<!-- A modal makes the page inert, and Chrome then drops this pane's
 	     scrollbar; the stable gutter keeps the checklist's buttons where they
 	     were when the modal closes and the scrollbar comes back. -->
-	<div bind:this={body} class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3 [scrollbar-gutter:stable]">
+	<div bind:this={body} bind:clientHeight={bodyHeight} class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3 [scrollbar-gutter:stable]">
 		<RecordChecklist {kind} {record} {store} {fix} testCases={$store.testCases} on:save={saveFix} on:leave={onBack} />
 		<div class="mt-5"><LinkedRecords {kind} {links} wide={width > 900} {onOpen} /></div>
 		<h2 class="{heading} mt-5">Evidence</h2>
-		<div class="min-h-[27.5rem] flex-1 ring-1 ring-surface-500/30">
+		<div
+			class="logbook-record-evidence min-h-[27.5rem] flex-1 ring-1 ring-surface-500/30"
+			style={$phoneWidth ? `flex: none; height: ${Math.max(440, bodyHeight - 24)}px` : ""}
+		>
 			{#key `${kind}:${record.ID}`}
 				<EvidenceViewer
 					{store}

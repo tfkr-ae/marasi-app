@@ -7,8 +7,12 @@
 	// a modal. A streamed pair or a WebSocket upgrade offers Messages, which
 	// opens the Messages modal as the Ledger's Open messages does. The
 	// response pane's Note tab shows the pair's note there, to read or edit.
+	// On a phone, Request | Response | Note are tabs over a track that a
+	// horizontal swipe pages (paneSwipe.js, as the Launchpad's panes), and
+	// tapping the open Response tab flips Raw and Render, as the Ledger
+	// drawer's does.
 	import { createEventDispatcher, onDestroy } from "svelte";
-	import { Maximize2, Radio, X } from "lucide-svelte";
+	import { Code2, Eye, Maximize2, Radio, X } from "lucide-svelte";
 	import { getModalStore } from "@skeletonlabs/skeleton";
 	import { canOpenPairMessages, messagesModal } from "../messages/open.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
@@ -24,6 +28,9 @@
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import PairNote from "../components/PairNote.svelte";
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
+	import { noteIndicator } from "../ledger/drawerPresentation.js";
+	import { phoneWidth } from "../platform.js";
+	import { swipePanes } from "../paneSwipe.js";
 
 	/** The pair's ID. */
 	export let id;
@@ -42,6 +49,21 @@
 
 	let noteStatus = "saved";
 	let hasNote = false;
+
+	// The pane on show on a phone. It stays as the picked request changes, so
+	// stepping through the requests keeps to their responses, say.
+	const PHONE_PANES = [
+		["request", "Request"],
+		["response", "Response"],
+		["note", "Note"],
+	];
+	let phonePane = 0;
+	$: phone = $phoneWidth && !expanded;
+	$: note = noteIndicator(noteStatus, hasNote);
+	function tapPane(index) {
+		if (index === 1 && phonePane === 1 && response) responseMode = responseMode === "render" ? "raw" : "render";
+		phonePane = index;
+	}
 
 	const modalStore = getModalStore();
 	// Tells the expanding pane that Messages opened, so it closes its
@@ -107,84 +129,164 @@
 
 <svelte:window on:keydown|capture={onKeydown} />
 
-<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}">
-	{#each [["Request", bodies.request], ["Response", bodies.response]] as [label, text], i (label)}
-		<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane>
-			<div
-				class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs font-bold uppercase tracking-wider"
-			>
-				{#if i === 1}
-					<span class="-ml-2 flex flex-1 self-stretch normal-case tracking-normal"
-						><ResponseNoteSwitch bind:active={side} {hasNote} {noteStatus} /></span
-					>
-				{:else}
-					<span class="flex-1 opacity-60">{label}</span>
-				{/if}
-				{#if i === 1 && side === "note"}
-					{#if noteStatus !== "saved"}
-						<span
-							class="font-normal normal-case tracking-normal {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}"
-							role="status">{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
-						>
+{#if phone}
+	<div class="logbook-pair-phone flex h-full min-h-0 flex-col">
+		<div class="flex h-8 flex-none items-stretch border-b border-surface-500/30 bg-surface-50 dark:bg-surface-900" role="tablist" aria-label="Pair panes">
+			{#each PHONE_PANES as [pane, label], index (pane)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={phonePane === index}
+					data-pane={pane}
+					data-response-mode={pane === "response" && response ? responseMode : null}
+					title={pane === "note" ? note.title : undefined}
+					class="flex flex-1 items-center justify-center gap-1 border-b-2 text-3xs font-semibold uppercase tracking-wider {phonePane === index
+						? 'border-primary-500 text-primary-500'
+						: 'border-transparent opacity-55'}"
+					on:click={() => tapPane(index)}
+				>
+					<span>{label}</span>
+					{#if pane === "response" && response}
+						<span class="flex-none" aria-hidden="true">{#if responseMode === "render"}<Eye size={12} />{:else}<Code2 size={12} />{/if}</span>
 					{/if}
-				{:else if paused[i] && !(i === 1 && responseMode === "render")}
-					<span class="logbook-wrap-suspended font-normal normal-case tracking-normal opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
-				{/if}
-				{#if i === 1 && response && side !== "note"}
-					<ResponseModeToggle bind:mode={responseMode} />
-				{/if}
-				{#if details && !(i === 1 && (responseMode === "render" || side === "note"))}<SendToChefButton />{/if}
-				{#if i === 1}
-					{#if canOpenMessages}<button
-							type="button"
-							class="logbook-pair-messages flex items-center gap-1 font-normal normal-case tracking-normal opacity-70 hover:opacity-100"
-							title="Open messages"
-							on:click={openMessages}><Radio size={11} />Messages</button
-						>{/if}
-					{#if !expanded}<button
-							type="button"
-							class="logbook-pair-expand flex items-center gap-1 font-normal normal-case tracking-normal opacity-70 hover:opacity-100"
-							title="Expand"
-							on:click={() => (big = true)}><Maximize2 size={11} />Expand</button
-						>{/if}
-				{/if}
-			</div>
-			{#if i === 1}
-				<div class="logbook-pair-note relative min-h-0 flex-1 bg-white pt-[3px] dark:bg-[#282c34]" class:hidden={side !== "note"}>
-					<!-- Read again when the expanded view, which edits it too, closes. -->
-					{#key big}<PairNote {id} bind:status={noteStatus} bind:hasNote />{/key}
-				</div>
-			{/if}
-			<div
-				class="relative flex min-h-0 flex-1 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]"
-				class:hidden={i === 1 && side === "note"}
-			>
-				{#if details === undefined}
-					<p class="p-4 text-2xs opacity-50">Loading…</p>
-				{:else if details === null}
-					<p class="p-4 text-2xs opacity-60">{i ? "" : "Request not found"}</p>
-				{:else if i === 1 && responseMode === "render"}
-					<ResponseRenderPane
-						rawBytes={$joined != null ? null : (response?.RawBytes ?? null)}
-						rawText={bodies.response}
-						contentType={response?.ContentType ?? ""}
-						statusCode={response?.StatusCode ?? 0}
-						truncated={Boolean(details?.Metadata?.body_cut_short || details?.Metadata?.body_too_large)}
-						onShowRaw={() => (responseMode = "raw")}
-					/>
-				{:else}
-					{#key id}<DrawerEditor
-							value={text}
-							lang="http"
-							syntaxMode={$marasiConfig.SyntaxMode}
-							wrap={$lineWrap}
-							on:suspend={(e) => (paused[i] = e.detail)}
-						/>{/key}
-				{/if}
-			</div>
+					{#if pane === "note" && note.dot}<span class="h-1.5 w-1.5 rounded-full {note.dot}" aria-hidden="true"></span>{/if}
+				</button>
+			{/each}
 		</div>
-	{/each}
-</div>
+		{#if (phonePane < 2 && paused[phonePane] && !(phonePane === 1 && responseMode === "render")) || (phonePane === 2 && noteStatus !== "saved") || canOpenMessages}
+			<div class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs">
+				{#if phonePane === 2 && noteStatus !== "saved"}
+					<span class={noteStatus === "failed" ? "text-error-500" : "text-warning-500"} role="status"
+						>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
+					>
+				{:else if phonePane < 2 && paused[phonePane]}
+					<span class="logbook-wrap-suspended opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
+				{/if}
+				<span class="flex-1"></span>
+				{#if canOpenMessages}<button
+						type="button"
+						class="logbook-pair-messages flex items-center gap-1 opacity-70 hover:opacity-100"
+						title="Open messages"
+						on:click={openMessages}><Radio size={11} />Messages</button
+					>{/if}
+			</div>
+		{/if}
+		<div
+			class="logbook-pair-stage relative flex min-h-0 flex-1 overflow-hidden"
+			style="--pane-index: {phonePane}"
+			use:swipePanes={{ index: phonePane, count: PHONE_PANES.length, onChange: (next) => (phonePane = next) }}
+		>
+			{#each [0, 1] as i (i)}
+				<section class="relative flex min-h-0 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]">
+					{#if details === undefined}
+						<p class="p-4 text-2xs opacity-50">Loading…</p>
+					{:else if details === null}
+						<p class="p-4 text-2xs opacity-60">{i ? "" : "Request not found"}</p>
+					{:else if i === 1 && responseMode === "render"}
+						<ResponseRenderPane
+							rawBytes={$joined != null ? null : (response?.RawBytes ?? null)}
+							rawText={bodies.response}
+							contentType={response?.ContentType ?? ""}
+							statusCode={response?.StatusCode ?? 0}
+							truncated={Boolean(details?.Metadata?.body_cut_short || details?.Metadata?.body_too_large)}
+							onShowRaw={() => (responseMode = "raw")}
+						/>
+					{:else}
+						{#key id}<DrawerEditor
+								value={i ? bodies.response : bodies.request}
+								lang="http"
+								syntaxMode={$marasiConfig.SyntaxMode}
+								wrap={$lineWrap}
+								on:suspend={(e) => (paused[i] = e.detail)}
+							/>{/key}
+					{/if}
+				</section>
+			{/each}
+			<section class="logbook-pair-note relative flex min-h-0 flex-col bg-white pt-[3px] dark:bg-[#282c34]">
+				<PairNote {id} bind:status={noteStatus} bind:hasNote />
+			</section>
+		</div>
+	</div>
+{:else}
+	<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}">
+		{#each [["Request", bodies.request], ["Response", bodies.response]] as [label, text], i (label)}
+			<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane>
+				<div
+					class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs font-bold uppercase tracking-wider"
+				>
+					{#if i === 1}
+						<span class="-ml-2 flex flex-1 self-stretch normal-case tracking-normal"
+							><ResponseNoteSwitch bind:active={side} {hasNote} {noteStatus} /></span
+						>
+					{:else}
+						<span class="flex-1 opacity-60">{label}</span>
+					{/if}
+					{#if i === 1 && side === "note"}
+						{#if noteStatus !== "saved"}
+							<span
+								class="font-normal normal-case tracking-normal {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}"
+								role="status">{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
+							>
+						{/if}
+					{:else if paused[i] && !(i === 1 && responseMode === "render")}
+						<span class="logbook-wrap-suspended font-normal normal-case tracking-normal opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
+					{/if}
+					{#if i === 1 && response && side !== "note"}
+						<ResponseModeToggle bind:mode={responseMode} />
+					{/if}
+					{#if details && !(i === 1 && (responseMode === "render" || side === "note"))}<SendToChefButton />{/if}
+					{#if i === 1}
+						{#if canOpenMessages}<button
+								type="button"
+								class="logbook-pair-messages flex items-center gap-1 font-normal normal-case tracking-normal opacity-70 hover:opacity-100"
+								title="Open messages"
+								on:click={openMessages}><Radio size={11} />Messages</button
+							>{/if}
+						{#if !expanded}<button
+								type="button"
+								class="logbook-pair-expand flex items-center gap-1 font-normal normal-case tracking-normal opacity-70 hover:opacity-100"
+								title="Expand"
+								on:click={() => (big = true)}><Maximize2 size={11} />Expand</button
+							>{/if}
+					{/if}
+				</div>
+				{#if i === 1}
+					<div class="logbook-pair-note relative min-h-0 flex-1 bg-white pt-[3px] dark:bg-[#282c34]" class:hidden={side !== "note"}>
+						<!-- Read again when the expanded view, which edits it too, closes. -->
+						{#key big}<PairNote {id} bind:status={noteStatus} bind:hasNote />{/key}
+					</div>
+				{/if}
+				<div
+					class="relative flex min-h-0 flex-1 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]"
+					class:hidden={i === 1 && side === "note"}
+				>
+					{#if details === undefined}
+						<p class="p-4 text-2xs opacity-50">Loading…</p>
+					{:else if details === null}
+						<p class="p-4 text-2xs opacity-60">{i ? "" : "Request not found"}</p>
+					{:else if i === 1 && responseMode === "render"}
+						<ResponseRenderPane
+							rawBytes={$joined != null ? null : (response?.RawBytes ?? null)}
+							rawText={bodies.response}
+							contentType={response?.ContentType ?? ""}
+							statusCode={response?.StatusCode ?? 0}
+							truncated={Boolean(details?.Metadata?.body_cut_short || details?.Metadata?.body_too_large)}
+							onShowRaw={() => (responseMode = "raw")}
+						/>
+					{:else}
+						{#key id}<DrawerEditor
+								value={text}
+								lang="http"
+								syntaxMode={$marasiConfig.SyntaxMode}
+								wrap={$lineWrap}
+								on:suspend={(e) => (paused[i] = e.detail)}
+							/>{/key}
+					{/if}
+				</div>
+			</div>
+		{/each}
+	</div>
+{/if}
 
 {#if big}
 	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -210,14 +312,19 @@
 {/if}
 
 <style>
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
-	@media (max-width: 40rem) {
-		/* The Logbook's linked request and response, one above the other. */
-		:global(html.mobile .logbook-pair) {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: repeat(2, minmax(0, 1fr));
-		}
+	/* A phone's panes: one at a time on a track the tabs and a horizontal
+	   swipe move (paneSwipe.js). While a finger drags, --swipe-dx follows it
+	   with no transition. */
+	:global(.logbook-pair-stage) {
+		touch-action: pan-y;
+	}
+	:global(.logbook-pair-stage > section) {
+		flex: 0 0 100%;
+		transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
+		transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+		will-change: transform;
+	}
+	:global(.logbook-pair-stage[data-swiping] > section) {
+		transition: none;
 	}
 </style>

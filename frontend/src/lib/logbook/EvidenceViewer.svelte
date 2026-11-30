@@ -7,6 +7,8 @@
 	import ArtifactPreview from "./ArtifactPreview.svelte";
 	import RequestList from "./RequestList.svelte";
 	import RequestPair from "./RequestPair.svelte";
+	import RequestStepper from "./RequestStepper.svelte";
+	import { phoneWidth } from "../platform.js";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
 
@@ -25,6 +27,11 @@
 	/** The request above the response inside the viewer. */
 	export let stackPair = false;
 	export let tab = "requests";
+
+	// On a phone the requests are a stepper above the pair; tapping it opens
+	// the full list over the pair.
+	let listOpen = false;
+	$: if (tab !== "requests") listOpen = false;
 
 	// The viewer reads the picked pair in full, once; the list reads only
 	// rows (pairRows.js), so a record with many links never reads every
@@ -64,29 +71,41 @@
 		{/each}
 		<slot name="tabs" />
 	</div>
-	<div class="flex min-h-0 flex-1 {layout === 'stack' ? 'flex-col' : ''}">
-		<div
-			class="flex min-h-0 flex-none flex-col p-1.5 {layout === 'stack'
-				? 'max-h-[40%] border-b'
-				: 'border-r'} border-surface-500/30"
-			style={layout === "stack" ? "" : `width: ${listWidth}px`}
-		>
-			{#if tab === "requests"}
-				<RequestList ids={requests} read={readRow} bind:selected={request} />
-			{:else}
-				<ArtifactList {artifacts} bind:selected={artifactID} />
+	{#if $phoneWidth && tab === "requests" && requests.length}
+		<RequestStepper ids={requests} read={readRow} bind:selected={request} bind:open={listOpen} />
+		<div class="relative min-h-0 flex-1">
+			{#if request != null}<RequestPair id={request} {read} />{/if}
+			{#if listOpen}
+				<div class="logbook-stepper-list absolute inset-0 z-10 flex flex-col bg-surface-50 dark:bg-surface-900">
+					<RequestList ids={requests} read={readRow} bind:selected={request} roomy on:pick={() => (listOpen = false)} />
+				</div>
 			{/if}
 		</div>
-		<div class="min-h-0 min-w-0 flex-1">
-			{#if tab === "requests"}
-				{#if request != null}
-					<RequestPair id={request} {read} stack={stackPair} />
+	{:else}
+		<div class="flex min-h-0 flex-1 {layout === 'stack' ? 'flex-col' : ''}">
+			<div
+				class="flex min-h-0 flex-none flex-col p-1.5 {layout === 'stack'
+					? 'max-h-[40%] border-b'
+					: 'border-r'} border-surface-500/30"
+				style={layout === "stack" ? "" : `width: ${listWidth}px`}
+			>
+				{#if tab === "requests"}
+					<RequestList ids={requests} read={readRow} bind:selected={request} />
 				{:else}
-					<p class="p-8 text-center text-2xs opacity-60">No requests</p>
+					<ArtifactList {artifacts} bind:selected={artifactID} />
 				{/if}
-			{:else}
-				<ArtifactPreview {artifact} {store} />
-			{/if}
+			</div>
+			<div class="min-h-0 min-w-0 flex-1">
+				{#if tab === "requests"}
+					{#if request != null}
+						<RequestPair id={request} {read} stack={stackPair} />
+					{:else}
+						<p class="p-8 text-center text-2xs opacity-60">No requests</p>
+					{/if}
+				{:else}
+					<ArtifactPreview {artifact} {store} />
+				{/if}
+			</div>
 		</div>
-	</div>
+	{/if}
 </div>
