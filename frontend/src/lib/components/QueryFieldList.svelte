@@ -37,7 +37,7 @@
 					>{QUERY_REGEX.name}</td
 				>
 				<td class="whitespace-nowrap py-1 pr-2 font-mono opacity-70"
-					>(field, "pattern")</td
+					>()</td
 				>
 				<td class="py-1">
 					<button
