@@ -21,7 +21,9 @@
 	// One row template for both columns, so every bar starts and ends at
 	// the same place: a label wide enough for "Informational", the bar, the count.
 	// Each column keeps a slim inset and every row its own, so the hover tint
-	// has room around the text while the text stays 0.75rem in.
+	// has room around the text while the text stays 0.75rem in. The light
+	// track is a translucent ink, not surface-300: the hover tint lands on
+	// surface-300 exactly, so a solid track would vanish under the pointer.
 	const row = "action-card w-full grid grid-cols-[6.5rem_minmax(0,1fr)_3rem] items-center gap-2 px-2 py-1.5";
 	const share = (count, total) => (total ? (count / total) * 100 : 0);
 	$: classTotal = Object.values(statusClasses).reduce((sum, c) => sum + (c.count ?? 0), 0);
@@ -42,7 +44,7 @@
 				on:click={() => dispatch("open", statusClass.destination)}
 			>
 				<span class="text-left">{key}</span>
-				<span class="h-2 bg-surface-300-600-token">
+				<span class="h-2 bg-surface-500/15 dark:bg-surface-600">
 					<span
 						class="block h-2"
 						style="width:{share(statusClass.count ?? 0, classTotal)}%; background-color: rgb(var(--color-{statusClass.colour}-500))"
@@ -76,7 +78,7 @@
 				on:click={() => dispatch("open", destination)}
 			>
 				<span class="text-left">{severity}</span>
-				<span class="h-2 bg-surface-300-600-token">
+				<span class="h-2 bg-surface-500/15 dark:bg-surface-600">
 					<span class="block h-2 {severityBar[severity]}" style="width:{share(count, findings.total)}%"></span>
 				</span>
 				<span class="text-right font-bold">{n(count)}</span>
