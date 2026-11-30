@@ -732,6 +732,7 @@
             bind:this={workspace}
             store={launchpadStore}
             onEditorFocus={() => dock?.onEditorFocus()}
+            pullDock={dock?.pullHandoff}
             onLaunch={launch}
             onCancel={cancelLaunch}
             onDelete={deleteOpenLaunchpad}

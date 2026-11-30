@@ -15,10 +15,12 @@
 	// how long it lasts. A `header` slot puts a header row with a collapse
 	// button above the content; without one, the collapse button floats in
 	// the panel's top-right corner.
-	import { tick } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
 	import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-svelte";
 	import { DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
 	import { COMPACT_QUERY, mobileCheck } from "../platform.js";
+	import { beginPager, movePager } from "../paneSwipe.js";
+	import { pullCommits, pullMode, pullTransform } from "./dockSwipe.js";
 
 	export let state;
 	export let limits = DOCK;
@@ -39,7 +41,7 @@
 	$: collapsed = $state.collapsed;
 	$: width = $state.width;
 	$: panelWidth = dragging ? liveWidth : width;
-	$: overlay = collapsed && peeking && !dragging;
+	$: overlay = collapsed && (peeking || !!pulling) && !dragging;
 	$: if (!peekOnHover) peeking = false;
 
 	function setDock(next) {
@@ -80,6 +82,95 @@
 		setDock(toggleDock($state));
 	}
 
+	// On a phone a right swipe from the strip opens the dock and a left swipe
+	// on it closes it, the panel following the finger (dockSwipe.js). `pull`
+	// lets another swipe hand its gesture over: the Launchpad's Request pane
+	// does, so a right swipe there opens the dock.
+	const SETTLE_MS = 180;
+	let pulling = null; // { mode, dx, settle }
+	let settleTimer;
+	let anchor;
+	let stripEl;
+	let panelEl;
+	$: pullStyle = pulling
+		? `transform: ${pullTransform(pulling.mode, pulling.dx, pulling.settle)};${pulling.settle ? ` transition: transform ${SETTLE_MS}ms ease-out;` : ""}`
+		: "";
+
+	function pullMove(gesture) {
+		if (!onMobile || dragging || pulling?.settle) return false;
+		const mode = pulling?.mode ?? pullMode(gesture, collapsed);
+		if (!mode) return false;
+		peeking = false;
+		pulling = { mode, dx: gesture.dx };
+		return true;
+	}
+	function pullEnd(gesture) {
+		if (!pulling || pulling.settle) return;
+		const { mode } = pulling;
+		const commits = pullCommits(mode, gesture);
+		const settle = (mode === "open") === commits ? "open" : "closed";
+		pulling = { ...pulling, settle };
+		clearTimeout(settleTimer);
+		settleTimer = setTimeout(() => {
+			if (settle === "open" && collapsed) setDock({ collapsed: false });
+			if (settle === "closed" && !collapsed) setDock({ collapsed: true });
+			pulling = null;
+		}, SETTLE_MS);
+	}
+	function pullCancel() {
+		if (pulling && !pulling.settle) pulling = null;
+	}
+	/** Hands a swipe to the dock: `move` says whether the dock took it. */
+	export const pullHandoff = { move: pullMove, end: pullEnd, cancel: pullCancel };
+
+	let touch = null;
+	function onTouchStart(event) {
+		touch = null;
+		if (!onMobile || event.touches.length !== 1 || pulling) return;
+		const target = event.target;
+		const fromStrip = collapsed && stripEl?.contains(target);
+		const fromPanel = !collapsed && panelEl?.contains(target);
+		if (!fromStrip && !fromPanel) return;
+		const { clientX: x, clientY: y } = event.touches[0];
+		touch = beginPager({ x, y, time: performance.now() });
+	}
+	function onTouchMove(event) {
+		if (!touch || event.touches.length !== 1) return;
+		const { clientX: x, clientY: y } = event.touches[0];
+		const step = movePager(touch, { x, y, time: performance.now() });
+		touch = step.gesture;
+		if (touch.axis === "y") return (touch = null);
+		if (!step.preventDefault) return;
+		if (!pullMove(touch)) return (touch = null);
+		if (event.cancelable) event.preventDefault();
+	}
+	function onTouchEnd() {
+		if (touch) pullEnd(touch);
+		touch = null;
+	}
+	function onTouchCancel() {
+		touch = null;
+		pullCancel();
+	}
+	// On the page around the dock: its strip and panel come and go.
+	let host;
+	const passive = { passive: true };
+	const active = { passive: false };
+	onMount(() => {
+		host = anchor?.parentElement;
+		host?.addEventListener("touchstart", onTouchStart, passive);
+		host?.addEventListener("touchmove", onTouchMove, active);
+		host?.addEventListener("touchend", onTouchEnd, passive);
+		host?.addEventListener("touchcancel", onTouchCancel, passive);
+	});
+	onDestroy(() => {
+		clearTimeout(settleTimer);
+		host?.removeEventListener("touchstart", onTouchStart, passive);
+		host?.removeEventListener("touchmove", onTouchMove, active);
+		host?.removeEventListener("touchend", onTouchEnd, passive);
+		host?.removeEventListener("touchcancel", onTouchCancel, passive);
+	});
+
 	// A click on the strip's bare surface expands the dock; its own buttons
 	// (the strip slot's too) keep their actions.
 	function expandFromStrip(event) {
@@ -111,10 +202,13 @@
 	}
 </script>
 
+<span class="hidden" bind:this={anchor}></span>
+
 {#if collapsed && !dragging}
 	<!-- The strip's buttons give keyboard access; the click on its surface is a mouse shortcut. -->
 	<!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 	<aside
+		bind:this={stripEl}
 		class="lp-strip z-30 flex w-11 flex-none cursor-pointer flex-col items-center gap-2 border-r border-surface-500/30 bg-surface-50 py-2 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800"
 		title={expandLabel}
 		on:click={expandFromStrip}
@@ -148,14 +242,16 @@
 	</aside>
 {/if}
 
-{#if !collapsed || dragging || peeking}
+{#if !collapsed || dragging || peeking || pulling}
 	<!-- The click only watches for a chosen row (closeOnPick); the rows have their own keys. -->
 	<!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 	<aside
+		bind:this={panelEl}
+		class:dock-pull={!!pulling}
 		class="lp-dock {overlay
 			? 'absolute bottom-0 left-11 top-0 z-20 shadow-2xl'
 			: 'relative flex-none'} flex flex-col overflow-hidden border-r border-surface-500/30 bg-surface-50 dark:bg-surface-900"
-		style="width: {overlay ? width : panelWidth}px"
+		style="width: {overlay ? width : panelWidth}px; {pullStyle}"
 		on:mouseenter={() => clearTimeout(peekTimer)}
 		on:mouseleave={() => collapsed && peek(false, 250)}
 		on:click={closeOnPick}
@@ -265,6 +361,12 @@
 		}
 		:global(html.mobile .lp-resize) {
 			display: none;
+		}
+		/* A swipe opening it lays the panel where it opens. */
+		:global(html.mobile .lp-dock.dock-pull) {
+			left: 0;
+			z-index: 35;
+			width: 100% !important;
 		}
 	}
 	/* The dock's expand, search and collapse buttons are big enough to tap,

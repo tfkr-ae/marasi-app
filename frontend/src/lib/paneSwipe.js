@@ -1,8 +1,9 @@
 // A horizontal swipe between side-by-side panes shown one at a time on a
 // phone (the Launchpad's Request | Response | Note). It pages with the
-// Ledger drawer's thresholds (drawerSwipe.js), so both feel the same, but
-// has no sidebars. Plain JS for node --test; `swipePanes` is the action
-// that drives it from touch events.
+// Ledger drawer's thresholds (drawerSwipe.js), so both feel the same. A
+// right swipe on the first pane can go to the page's sidebar instead
+// (`pullLeft`, dockSwipe.js). Plain JS for node --test; `swipePanes` is the
+// action that drives it from touch events.
 
 import { AXIS_LOCK, DISTANCE, FLICK_MIN, FLICK_V } from "./ledger/drawerSwipe.js";
 
@@ -63,12 +64,16 @@ export function dragOffset(gesture, index, count) {
  * swipe while `enabled()` holds. The pane on show is the caller's (`index`);
  * a settled swipe calls `onChange(next)`. While dragging, `node` carries
  * `data-swiping` and the `--swipe-dx` CSS variable, which its CSS adds to
- * the panes' resting transform.
+ * the panes' resting transform. With `pullLeft` (a Dock's `pullHandoff`),
+ * a right swipe on the first pane is offered to it first, and while it
+ * takes the swipe the panes stay put.
  */
 export function swipePanes(node, params) {
   let options = params;
   let gesture = null;
   let frame = 0;
+  // Whether the page's sidebar took this swipe (null: not yet asked).
+  let handoff = null;
 
   const paint = () => {
     frame = 0;
@@ -78,6 +83,7 @@ export function swipePanes(node, params) {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     gesture = null;
+    handoff = null;
     delete node.dataset.swiping;
     node.style.removeProperty("--swipe-dx");
   };
@@ -94,11 +100,21 @@ export function swipePanes(node, params) {
     gesture = step.gesture;
     if (!step.preventDefault) return;
     if (event.cancelable) event.preventDefault();
+    if (handoff === null) {
+      handoff = options.index === 0 && gesture.dx > 0 && !!options.pullLeft?.move(gesture);
+    } else if (handoff) {
+      options.pullLeft.move(gesture);
+    }
+    if (handoff) return;
     node.dataset.swiping = "";
     if (!frame) frame = requestAnimationFrame(paint);
   }
   function onEnd() {
     if (!gesture) return;
+    if (handoff) {
+      options.pullLeft.end(gesture);
+      return reset();
+    }
     const next = endPager(gesture, options.index, options.count);
     reset();
     if (next !== options.index) options.onChange?.(next);
@@ -110,7 +126,11 @@ export function swipePanes(node, params) {
   node.addEventListener("touchstart", onStart, passive);
   node.addEventListener("touchmove", onMove, active);
   node.addEventListener("touchend", onEnd, passive);
-  node.addEventListener("touchcancel", reset, passive);
+  const cancel = () => {
+    if (handoff) options.pullLeft?.cancel();
+    reset();
+  };
+  node.addEventListener("touchcancel", cancel, passive);
   return {
     update(next) {
       options = next;
@@ -120,7 +140,7 @@ export function swipePanes(node, params) {
       node.removeEventListener("touchstart", onStart, passive);
       node.removeEventListener("touchmove", onMove, active);
       node.removeEventListener("touchend", onEnd, passive);
-      node.removeEventListener("touchcancel", reset, passive);
+      node.removeEventListener("touchcancel", cancel, passive);
     },
   };
 }
