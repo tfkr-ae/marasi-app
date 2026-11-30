@@ -1,5 +1,5 @@
 // The Ledger's row context menu as data: what it offers for the selected
-// pairs, and the text its Copy and Narrow query actions produce. Everything
+// pairs, and the text its Copy and Query actions produce. Everything
 // is computed from the pairs and the lists the app already holds, never
 // fetched, so the menu opens at once. Plain functions, so they load under
 // node; RowMenu.svelte renders the items and the Ledger page runs their
@@ -25,6 +25,7 @@ import { launchingIds, unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { browserViewRefusal } from "../browserView.js";
 import { documentTargetItem } from "../tools/documentTargets.js";
+import { hasQueryTerm } from "../ledgerQueryFields.js";
 
 const unique = (values) => [...new Set(values)];
 
@@ -35,12 +36,6 @@ export function pairURL(pair) {
 
 // The path without its query string.
 const pathOnly = (path) => String(path ?? "").split("?")[0];
-
-// The folder a path sits in, as a wildcard: /v1/users/7 → /v1/users/*.
-function pathFolder(path) {
-  const clean = pathOnly(path);
-  return clean.replace(/\/[^/]+$/, "/*") || "/*";
-}
 
 // A pair's highlight number, or null.
 const highlightOf = (pair) => (pair?.Highlight >= 1 ? pair.Highlight : null);
@@ -85,6 +80,107 @@ export function narrowQuery(text, term) {
   if (!query) return term;
   const grouped = /\bOR\b/.test(query) ? `(${query})` : query;
   return `${grouped} AND ${term}`;
+}
+
+// The Query submenu: query terms built from the pairs' own values.
+//
+// Each field names the query field, how to read a pair's value (null or
+// undefined when it has none), whether the value is a "string" (quoted) or
+// a "number" (bare), and its operators. `=` and `!=` are each other's
+// opposite.
+const QUERY_MENU_FIELDS = [
+  { name: "host", kind: "string", ops: ["=", "!="], value: (pair) => pair.Host || null },
+  { name: "path", kind: "string", ops: ["=", "!="], value: (pair) => pair.Path || null },
+  { name: "method", kind: "string", ops: ["=", "!="], value: (pair) => pair.Method || null },
+  { name: "status_code", kind: "number", ops: ["=", "!="], value: (pair) => Number(pair.StatusCode) || null },
+  { name: "content_type", kind: "string", ops: ["=", "!="], value: (pair) => pair.ContentType || null },
+];
+
+// The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
+const COLUMN_FIELDS = {
+  host: ["host"],
+  path: ["path"],
+  method: ["method"],
+  status: ["status_code"],
+  type: ["content_type"],
+};
+
+const OPPOSITE_OP = { "=": "!=", "!=": "=" };
+
+// The longest value a label shows whole; the term keeps it whole.
+const LABEL_VALUE_MAX = 48;
+// The longest label, for an OR group over many values.
+const LABEL_MAX = 120;
+// How many values a picked column offers `!=` for.
+const QUERY_NOT_MAX = 3;
+
+const shorten = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+// A field's value as the grammar writes it.
+const queryValue = (field, value) => (field.kind === "number" ? String(value) : quote(value));
+
+// A term on one value: { term, label, opposite }.
+function valueTerm(field, op, value) {
+  const term = (shown) => `${field.name} ${op} ${shown}`;
+  const opposite = OPPOSITE_OP[op];
+  return {
+    term: term(queryValue(field, value)),
+    label: term(field.kind === "number" ? String(value) : quote(shorten(String(value), LABEL_VALUE_MAX))),
+    opposite: opposite ? `${field.name} ${opposite} ${queryValue(field, value)}` : null,
+  };
+}
+
+// The field's terms over `pairs`. A `picked` field (the clicked column's)
+// with several values gives an OR group of them and `!=` for the first
+// few; any other field only offers a value every pair shares.
+function fieldTerms(field, pairs, picked) {
+  const all = pairs.map(field.value);
+  const values = unique(all.filter((value) => value != null));
+  const shared = values.length === 1 && all.every((value) => value != null);
+  if (!shared && !(picked && values.length)) return [];
+  if (values.length === 1) return field.ops.map((op) => valueTerm(field, op, values[0]));
+  const each = values.map((value) => valueTerm(field, "=", value));
+  return [
+    {
+      term: `(${each.map((t) => t.term).join(" OR ")})`,
+      label: shorten(`(${each.map((t) => t.label).join(" OR ")})`, LABEL_MAX),
+      opposite: null,
+    },
+    ...values.slice(0, QUERY_NOT_MAX).map((value) => valueTerm(field, "!=", value)),
+  ];
+}
+
+const termItem = (field, { term, label }, index) => ({
+  id: `q-${field.name}-${index}`,
+  label,
+  action: { type: "narrow", term },
+});
+
+/**
+ * The Query submenu's items for `pairs`: the right-clicked `column`'s terms
+ * flat at the top, then a submenu per other field, in QUERY_MENU_FIELDS's
+ * order. Terms `query` already has on their own, and their opposites, are
+ * left out, and so is a field with none left.
+ */
+function queryItems(pairs, { column, query }) {
+  const leading = COLUMN_FIELDS[column] ?? [];
+  const applied = (text) => text != null && hasQueryTerm(query, text);
+  const terms = (field) =>
+    fieldTerms(field, pairs, leading.includes(field.name)).filter(
+      (term) => !applied(term.term) && !applied(term.opposite),
+    );
+  const top = QUERY_MENU_FIELDS.filter((field) => leading.includes(field.name)).flatMap((field) =>
+    terms(field).map((term, i) => termItem(field, term, i)),
+  );
+  const subs = QUERY_MENU_FIELDS.filter((field) => !leading.includes(field.name))
+    .map((field) => ({ field, terms: terms(field) }))
+    .filter(({ terms }) => terms.length)
+    .map(({ field, terms }) => ({
+      id: `q-${field.name}`,
+      label: field.name,
+      sub: terms.map((term, i) => termItem(field, term, i)),
+    }));
+  return [...top, ...(top.length && subs.length ? ["sep"] : []), ...subs];
 }
 
 /** The header's summary: count, hosts, methods and status classes with counts. */
@@ -299,7 +395,12 @@ const launchingCount = (pairs, pendingLaunches, launchpadId = null) =>
  * collections' { items, openId }), chef (whether the app offers CyberChef),
  * palette (the effective highlight palette), pendingLaunches (the launchpad store's, each { ID, LaunchpadID }
  * with its pair's ID), all, count, streamedRead (the pair whose full read
- * showed streamed metadata, lib/messages/open.js) }. `all` marks a ⌘A selection, whose
+ * showed streamed metadata, lib/messages/open.js), column (the right-clicked
+ * column's key in LEDGER_COLUMNS, null from the keyboard, ⌘K, the drawer, a
+ * shortcut or a long press), query (the query box's text) and clicked (the
+ * right-clicked pair) }. Query's terms lead with `column`'s fields, leave
+ * out what `query` already has, and come from `clicked` under a ⌘A
+ * selection that isn't loaded. `all` marks a ⌘A selection, whose
  * `count` pairs (null until counted) can be more than the loaded ones;
  * actions that need each pair are disabled then, and Delete and Remove from
  * launchpad stay enabled for Marasi to refuse what is still launching.
@@ -318,11 +419,17 @@ export function menuFor(
     all = false,
     count = null,
     streamedRead = null,
+    column = null,
+    query = "",
+    clicked = null,
   } = {},
 ) {
   if (pairs.length === 0) return [];
   // Some selected pairs aren't loaded: only bulk actions can reach them.
   const partial = isPartialSelection(pairs, { all, count });
+  // The other pairs' values aren't loaded under ⌘A, so Query's terms come
+  // from the right-clicked pair.
+  const queryMenu = queryItems(partial ? [clicked ?? pairs[0]] : pairs, { column, query });
   const n = partial ? count : pairs.length;
   const launching = (launchpadId) => (partial ? 0 : launchingCount(pairs, pendingLaunches, launchpadId));
   const many = n == null ? "all" : n.toLocaleString();
@@ -554,60 +661,27 @@ export function menuFor(
       ],
     },
     {
-      id: "narrow",
-      label: "Narrow query",
+      id: "query",
+      label: "Query",
       icon: "filter",
-      sub: [
-        {
-          id: "q-host",
-          label: hosts.length === 1 ? `host = ${hosts[0]}` : `Only these ${hosts.length} hosts`,
-          action: {
-            type: "narrow",
-            term:
-              hosts.length === 1
-                ? `host = ${quote(hosts[0])}`
-                : `(${hosts.map((host) => `host = ${quote(host)}`).join(" OR ")})`,
-          },
-        },
-        ...hosts.slice(0, 3).map((host) => ({
-          id: `q-not-host-${host}`,
-          label: `host != ${host}`,
-          action: { type: "narrow", term: `host != ${quote(host)}` },
-        })),
-        ...(one
-          ? [
-              {
-                id: "q-path",
-                label: `path = ${pathFolder(one.Path)}`,
-                action: { type: "narrow", term: `path = ${quote(pathFolder(one.Path))}` },
-              },
-            ]
-          : []),
-        ...(statuses.length === 1 && statuses[0]
-          ? [
-              {
-                id: "q-status",
-                label: `status_code = ${statuses[0]}`,
-                action: { type: "narrow", term: `status_code = ${statuses[0]}` },
-              },
-            ]
-          : []),
-        ...(types.length
-          ? [
-              {
-                id: "q-hide",
-                label: "Hide type",
-                icon: "eye-off",
-                sub: types.slice(0, 3).map((type) => ({
-                  id: `x-${type}`,
-                  label: `${shortType(type)} (${type})`,
-                  action: { type: "hide-type", contentType: type },
-                })),
-              },
-            ]
-          : []),
-      ],
+      disabled: !queryMenu.length,
+      hint: "Nothing to add to the query",
+      sub: queryMenu,
     },
+    ...(types.length
+      ? [
+          {
+            id: "hide-type",
+            label: "Hide type",
+            icon: "eye-off",
+            sub: types.slice(0, 3).map((type) => ({
+              id: `x-${type}`,
+              label: `${shortType(type)} (${type})`,
+              action: { type: "hide-type", contentType: type },
+            })),
+          },
+        ]
+      : []),
     {
       id: "select",
       label: "Select",
