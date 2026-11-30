@@ -25,6 +25,10 @@
 	import PaneTabs from "../components/PaneTabs.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
+	import PairNote from "../components/PairNote.svelte";
+	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
+	import { phoneWidth } from "../platform.js";
+	import { swipePanes } from "../paneSwipe.js";
 
 	export let store;
 	export let responseMode = "raw";
@@ -47,10 +51,28 @@
 	$: browserViewOff = browserViewRefusal(selectedEntry);
 	$: dirty = isDraftDirty(state, launchpadId);
 	$: pending = !!pendingLaunchOf(state, launchpadId);
-	// The pane on show when the screen is too narrow for both (PaneTabs):
-	// a launch shows its response.
+	// The pane on show when the screen is too narrow for both (PaneTabs, and
+	// a swipe between them), and which of Response and Note shows beside the
+	// request otherwise. A launch shows its response.
+	const NARROW_PANES = ["request", "response", "note"];
 	let narrowPane = "request";
-	$: if (pending) narrowPane = "response";
+	let sidePane = "response";
+	$: if (pending) showSide("response");
+	$: if (narrowPane !== "request") sidePane = narrowPane;
+	$: narrowIndex = NARROW_PANES.indexOf(narrowPane);
+	function showSide(pane) {
+		sidePane = pane;
+		if (narrowPane !== "request" || pending) narrowPane = pane;
+	}
+	/** Shows the selected entry's note in the response's place, or the response again. */
+	export function toggleNote() {
+		const showing = $phoneWidth ? narrowPane === "note" : sidePane === "note";
+		const pane = showing ? "response" : "note";
+		sidePane = pane;
+		narrowPane = pane;
+	}
+	let noteStatus = "saved";
+	let hasNote = false;
 	$: endText = selectedId ? launchEndText(launchOf(state, selectedId)) : null;
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
@@ -256,13 +278,24 @@
 				tabs={[
 					{ id: "request", label: dirty ? "Request draft" : "Request" },
 					{ id: "response", label: "Response" },
+					{ id: "note", label: "Note" },
 				]}
 				bind:active={narrowPane}
 			/>
 		{/if}
-		<div class="lp-panes grid min-h-0 flex-1 grid-cols-2" class:hidden={comparing}>
-			<section class="flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" class:pane-off={narrowPane !== "request"} data-chef-pane>
-				<div class="flex items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 py-1 text-xs dark:bg-surface-900">
+		<div
+			class="lp-panes grid min-h-0 flex-1 grid-cols-2"
+			class:hidden={comparing}
+			style="--pane-index: {narrowIndex}"
+			use:swipePanes={{
+				index: narrowIndex,
+				count: NARROW_PANES.length,
+				enabled: () => $phoneWidth,
+				onChange: (next) => (narrowPane = NARROW_PANES[next]),
+			}}
+		>
+			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane>
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
 					<span class="lp-request-title font-bold">
 						{dirty ? "Request draft" : "Request"}
 						{#if dirty}<span class="ml-1 text-warning-500" title="Unsaved draft">●</span>{/if}
@@ -289,16 +322,23 @@
 					{/key}
 				</div>
 			</section>
-			<section class="flex min-h-0 min-w-0 flex-col" class:pane-off={narrowPane !== "response"} data-chef-pane>
-				<div class="flex items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 py-1 text-xs dark:bg-surface-900">
-					<span class="font-bold">
-						Response
+			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane>
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
+					<span class="flex items-center self-stretch font-bold">
+						<span class="lp-side-switch -ml-3 mr-2 flex self-stretch"
+							><ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} /></span
+						>
+						<span class="lp-side-label">Response</span>
 						{#if details?.Response}
-							· <span class={statusClass(details.Response.StatusCode)}>{details.Response.StatusCode}</span>
-							· {details.Response.Length} B
+							<!-- One flex item, so its spaces stay; the leading dot only follows the phone's label. -->
+							<span class="lp-response-status"
+								><span class="lp-side-label">&nbsp;·&nbsp;</span><span class={statusClass(details.Response.StatusCode)}
+									>{details.Response.StatusCode}</span
+								>&nbsp;· {details.Response.Length} B</span
+							>
 						{/if}
 						{#if responseView.kind === "response" && responseMode !== "render" && responsePaused}
-							<span class="lp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
+							<span class="lp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>&nbsp;· Not wrapped</span>
 						{/if}
 					</span>
 					<span class="flex items-center gap-3">
@@ -365,6 +405,24 @@
 					{/if}
 				</div>
 			</section>
+			<section class="lp-pane-note flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "note"}>
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
+					<span class="flex items-center self-stretch font-bold">
+						<span class="lp-side-switch -ml-3 mr-2 flex self-stretch"
+							><ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} /></span
+						>
+						<span class="lp-side-label">Note</span>
+					</span>
+					{#if noteStatus !== "saved"}
+						<span class="lp-note-status text-2xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
+							>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
+						>
+					{/if}
+				</div>
+				<div class="lp-note lp-scroll min-h-0 flex-1 overflow-hidden bg-white pt-1 dark:bg-[#282c34]">
+					<PairNote id={selectedId ?? null} empty="Select an entry to see its note." bind:status={noteStatus} bind:hasNote />
+				</div>
+			</section>
 		</div>
 	</div>
 {/if}
@@ -373,12 +431,39 @@
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
+	/* Response and Note share the right-hand column; the one not picked hides. */
+	:global(.lp-panes > .lp-side-off) {
+		display: none;
+	}
+	:global(.lp-side-label) {
+		display: none;
+	}
 	@media (max-width: 40rem) {
-		:global(html.mobile .lp-panes) {
-			grid-template-columns: minmax(0, 1fr);
+		/* A phone shows one pane at a time, Request | Response | Note, on a
+		   track the tabs and a horizontal swipe move (paneSwipe.js). While a
+		   finger drags, --swipe-dx follows it with no transition. */
+		:global(html.mobile .lp-panes:not(.hidden)) {
+			display: flex;
+			overflow: hidden;
+			touch-action: pan-y;
 		}
-		:global(html.mobile .lp-panes > section) {
+		:global(html.mobile .lp-panes > section),
+		:global(html.mobile .lp-panes > .lp-side-off) {
+			display: flex;
+			flex: 0 0 100%;
 			border-right-width: 0;
+			transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
+			transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+			will-change: transform;
+		}
+		:global(html.mobile .lp-panes[data-swiping] > section) {
+			transition: none;
+		}
+		:global(html.mobile .lp-side-switch) {
+			display: none;
+		}
+		:global(html.mobile .lp-side-label) {
+			display: inline;
 		}
 		:global(html.mobile .lp-topbar) {
 			flex-wrap: wrap;

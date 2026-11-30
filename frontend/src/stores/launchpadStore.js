@@ -35,8 +35,7 @@ export const launchpadStore = createLaunchpadStore({
   unlinkEntriesFromRecord: (selection, target) => relinked(api.unlinkEntriesFromRecord(selection, target), target.Kind),
 });
 
-/** An entry's note ("" for none) and metadata, for the entry menu's views. */
-export const entryNote = api.getNote;
+/** An entry's metadata, for the entry menu's view. */
 export const entryMetadata = api.getMetadata;
 
 projectData.register("launchpad", {

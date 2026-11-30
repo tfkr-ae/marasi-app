@@ -92,7 +92,6 @@
 	import { installLongPress, keepKeyboardDown } from "../lib/touch.js";
 	import { installMenuSwipe } from "../lib/menuSwipe.js";
 	import AppDrawer from "../lib/components/AppDrawer.svelte";
-	import NotesModal from "../lib/components/NotesModal.svelte";
 	import RecordModal from "../lib/logbook/RecordModal.svelte";
 	import SelectFindingModal from "../lib/components/SelectFindingModal.svelte";
 	import SelectWordlistModal from "../lib/components/SelectWordlistModal.svelte";
@@ -410,7 +409,6 @@
 		Startup: { ref: StartupStepper },
 		Interface: { ref: InterfaceModal },
 		Project: { ref: ProjectModal },
-		Notes: { ref: NotesModal },
 		MenuInput: { ref: MenuModal },
 		Metadata: { ref: MetadataModal },
 		// The finding and test case modal (lib/logbook/recordEditor.js).

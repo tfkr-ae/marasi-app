@@ -63,7 +63,6 @@
         pendingLaunchOf,
         selectedEntryIds,
         entryMetadata,
-        entryNote,
     } from "../../stores/launchpadStore";
     import {
         DELETE_LAUNCHPAD_PENDING_HINT,
@@ -697,7 +696,7 @@
         {
             actionId: "launchpad.view-notes",
             icon: PenIcon,
-            handler: () => toggleEntryModal("Notes", "launchpad.view-notes", entryNote, "Notes"),
+            handler: () => workspace?.toggleNote(),
         },
         {
             actionId: "launchpad.view-metadata",
