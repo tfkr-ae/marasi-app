@@ -135,6 +135,8 @@ function sitemapFolder(pair) {
 // a "number" (bare) or a "time" (quoted), and its operators. `=` and `!=`
 // are each other's opposite. `also` lists more values under the same
 // field, each with its own operators, offered when every pair shares it.
+// A `presence` field also offers `name:*` and `NOT name:*`, each the
+// other's opposite; one without `value` offers only those.
 const QUERY_MENU_FIELDS = [
   { name: "host", kind: "string", ops: ["=", "!="], value: (pair) => pair.Host || null },
   {
@@ -157,6 +159,16 @@ const QUERY_MENU_FIELDS = [
   // The route's name; "" for a pair sent directly, none before its response.
   { name: "upstream_proxy", kind: "string", ops: ["=", "!="], value: (pair) => pair.Route?.Name ?? null },
   { name: "sitemap", kind: "string", ops: ["=", "!="], value: sitemapFolder },
+  // The presence fields, in the badges column's order. A row carries no
+  // finding, test case or launchpad ids, so those offer presence only.
+  { name: "highlight", kind: "number", ops: ["=", "!="], presence: true, value: highlightOf },
+  { name: "note", presence: true },
+  { name: "launchpad", presence: true },
+  { name: "streamed", presence: true },
+  { name: "request_framing", kind: "string", ops: ["=", "!="], value: (pair) => pair.Streamed?.request?.framing || null },
+  { name: "response_framing", kind: "string", ops: ["=", "!="], value: (pair) => pair.Streamed?.response?.framing || null },
+  { name: "finding", presence: true },
+  { name: "test_case", presence: true },
 ];
 
 // The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
@@ -170,6 +182,7 @@ const COLUMN_FIELDS = {
   size: ["length"],
   time: ["requested_at"],
   protocol: ["client_protocol", "origin_protocol"],
+  badges: ["highlight", "note", "launchpad", "streamed", "request_framing", "response_framing", "finding"],
 };
 
 const OPPOSITE_OP = { "=": "!=", "!=": "=" };
@@ -198,11 +211,20 @@ function valueTerm(field, op, value) {
 }
 
 // The field's terms over `pairs`, then its `also` values' when every pair
-// shares them.
+// shares them, then a `presence` field's `name:*` and `NOT name:*`.
 function fieldTerms(field, pairs, picked) {
   return [
-    ...readerTerms(field, field, pairs, picked),
+    ...(field.value ? readerTerms(field, field, pairs, picked) : []),
     ...(field.also ?? []).flatMap((reader) => readerTerms(field, reader, pairs, false)),
+    ...(field.presence ? presenceTerms(field) : []),
+  ];
+}
+
+// `name:*` and `NOT name:*`: they need no value, so any pairs get them.
+function presenceTerms({ name }) {
+  return [
+    { term: `${name}:*`, label: `${name}:*`, opposite: `NOT ${name}:*` },
+    { term: `NOT ${name}:*`, label: `NOT ${name}:*`, opposite: `${name}:*` },
   ];
 }
 

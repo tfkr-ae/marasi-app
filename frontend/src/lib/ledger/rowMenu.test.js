@@ -387,10 +387,12 @@ test("Host, Method, Path and Type cells lead with their own field, the rest foll
   ]);
   const rest = query(one, { column: "method" }).sub.slice(3);
   assert.deepEqual(
-    rest.map((it) => it.label),
-    ["host", "path", "status_code", "content_type", "scheme", "sitemap"],
+    rest.map((it) => it.label).slice(0, 4),
+    ["host", "path", "status_code", "content_type"],
     "the clicked field isn't repeated below the divider",
   );
+  assert.ok(rest.every((it) => it.label !== "method"));
+  assert.ok(item(rest, "q-scheme") && item(rest, "q-sitemap"));
   assert.deepEqual(shape(item(rest, "q-status_code").sub), [
     { label: "status_code = 200", term: "status_code = 200" },
     { label: "status_code != 200", term: "status_code != 200" },
@@ -402,9 +404,14 @@ test("Host, Method, Path and Type cells lead with their own field, the rest foll
 test("with no column, Query holds only the field submenus in a fixed order", () => {
   for (const column of [undefined, null]) {
     const menu = query([pair("a")], { column });
+    assert.ok(menu.sub.every((it) => it.sub), "only submenus");
     assert.deepEqual(
-      menu.sub.map((it) => it.label),
-      ["host", "path", "method", "status_code", "content_type", "scheme", "sitemap"],
+      menu.sub.map((it) => it.label).slice(0, 5),
+      ["host", "path", "method", "status_code", "content_type"],
+    );
+    assert.deepEqual(
+      menu.sub.map((it) => it.label).filter((label) => ["scheme", "sitemap"].includes(label)),
+      ["scheme", "sitemap"],
     );
   }
 });
@@ -450,10 +457,12 @@ test("several picked pairs: the clicked field ORs their values and drops up to t
     "sep",
   ]);
   assert.deepEqual(
-    menu.sub.slice(5).map((it) => it.label),
+    menu.sub.slice(5, 9).map((it) => it.label),
     ["path", "method", "content_type", "scheme"],
     "statuses differ (and one pair has no status yet), so status is left out; the paths share only their folder (the hosts, so the sitemap node, differ)",
   );
+  assert.equal(item(menu.sub, "q-status_code"), undefined);
+  assert.equal(item(menu.sub, "q-sitemap"), undefined);
   assert.deepEqual(
     shape(query(picked, { column: "status" }).sub).slice(0, 4),
     [
@@ -515,9 +524,104 @@ test("filtering the row menu finds Query terms inside the field submenus", () =>
   assert.deepEqual(found[0].trail, ["Query", "status_code"]);
 });
 
+test("highlight offers the pair's value and presence when it has one, only presence when it doesn't", () => {
+  assert.deepEqual(shape(item(query([pair("a", { Highlight: 3 })]).sub, "q-highlight").sub), [
+    { label: "highlight = 3", term: "highlight = 3" },
+    { label: "highlight != 3", term: "highlight != 3" },
+    { label: "highlight:*", term: "highlight:*" },
+    { label: "NOT highlight:*", term: "NOT highlight:*" },
+  ]);
+  assert.deepEqual(shape(item(query([pair("a")]).sub, "q-highlight").sub), [
+    { label: "highlight:*", term: "highlight:*" },
+    { label: "NOT highlight:*", term: "NOT highlight:*" },
+  ]);
+});
+
+test("note, finding, test case and launchpad offer only presence, as a row carries no ids", () => {
+  const linked = pair("a", { Note: "idor?", Metadata: { has_note: 1, launchpad: true } });
+  const sub = query([linked]).sub;
+  for (const name of ["note", "finding", "test_case", "launchpad"]) {
+    assert.deepEqual(shape(item(sub, `q-${name}`).sub), [
+      { label: `${name}:*`, term: `${name}:*` },
+      { label: `NOT ${name}:*`, term: `NOT ${name}:*` },
+    ]);
+  }
+});
+
+test("streamed offers presence, and a streamed pair its framings", () => {
+  const streamed = pair("a", {
+    Streamed: { request: { framing: "grpc", ending: "complete" }, response: { framing: "grpc-web", ending: null } },
+  });
+  const sub = query([streamed]).sub;
+  assert.deepEqual(shape(item(sub, "q-streamed").sub), [
+    { label: "streamed:*", term: "streamed:*" },
+    { label: "NOT streamed:*", term: "NOT streamed:*" },
+  ]);
+  assert.deepEqual(shape(item(sub, "q-request_framing").sub), [
+    { label: 'request_framing = "grpc"', term: 'request_framing = "grpc"' },
+    { label: 'request_framing != "grpc"', term: 'request_framing != "grpc"' },
+  ]);
+  assert.deepEqual(shape(item(sub, "q-response_framing").sub), [
+    { label: 'response_framing = "grpc-web"', term: 'response_framing = "grpc-web"' },
+    { label: 'response_framing != "grpc-web"', term: 'response_framing != "grpc-web"' },
+  ]);
+  const plain = query([pair("b", { Streamed: null })]).sub;
+  assert.ok(item(plain, "q-streamed"), "any pair can be found streamed or not");
+  assert.equal(item(plain, "q-request_framing"), undefined, "framings only for a streamed pair");
+  assert.equal(item(plain, "q-response_framing"), undefined);
+  const live = query([pair("c", { Streamed: { request: { framing: "sse", ending: null }, response: null } })]).sub;
+  assert.ok(item(live, "q-request_framing"));
+  assert.equal(item(live, "q-response_framing"), undefined, "a response not streamed has no framing");
+});
+
+test(":* and NOT :* are each other's opposite when hiding applied terms", () => {
+  const terms = (q) => shape(item(query([pair("a")], { query: q }).sub, "q-note")?.sub ?? []).map((it) => it.term);
+  assert.deepEqual(terms("note:*"), [], "applied :* hides NOT :* too");
+  assert.deepEqual(terms('host = "api.acme.test" AND NOT note:*'), [], "applied NOT :* hides :* too");
+  assert.equal(item(query([pair("a")], { query: "note:*" }).sub, "q-note"), undefined, "the field goes");
+  assert.deepEqual(terms("(note:*) OR highlight:*"), ["note:*", "NOT note:*"], "in parentheses or OR doesn't count");
+  const hl = (q) => shape(item(query([pair("a", { Highlight: 2 })], { query: q }).sub, "q-highlight").sub).map((it) => it.term);
+  assert.deepEqual(hl("highlight:*"), ["highlight = 2", "highlight != 2"], "the value terms stay");
+  assert.deepEqual(hl("highlight != 2"), ["highlight:*", "NOT highlight:*"]);
+});
+
+test("the badges column leads with highlight, note, launchpad, streamed, the framings and finding", () => {
+  const streamed = pair("a", {
+    Highlight: 5,
+    Streamed: { request: { framing: "connect", ending: null }, response: { framing: "connect", ending: null } },
+  });
+  const menu = query([streamed], { column: "badges" });
+  const at = menu.sub.indexOf("sep");
+  assert.deepEqual(shape(menu.sub.slice(0, at)).map((it) => it.term), [
+    "highlight = 5",
+    "highlight != 5",
+    "highlight:*",
+    "NOT highlight:*",
+    "note:*",
+    "NOT note:*",
+    "launchpad:*",
+    "NOT launchpad:*",
+    "streamed:*",
+    "NOT streamed:*",
+    'request_framing = "connect"',
+    'request_framing != "connect"',
+    'response_framing = "connect"',
+    'response_framing != "connect"',
+    "finding:*",
+    "NOT finding:*",
+  ]);
+  const rest = menu.sub.slice(at + 1).map((it) => it.label);
+  assert.deepEqual(rest.slice(0, 5), ["host", "path", "method", "status_code", "content_type"]);
+  assert.ok(rest.includes("test_case"), "test case follows in its submenu");
+  assert.ok(!rest.includes("highlight") && !rest.includes("finding"), "the leading fields aren't repeated");
+});
+
 test("Query is disabled when every term is applied", () => {
   const menu = query([pair("a", { Path: "", ContentType: "" })], {
-    query: 'host = "api.acme.test" method = "GET" status_code = 200 status_code < 200 status_code > 200 scheme = "https" sitemap = "https://api.acme.test"',
+    query:
+      'host = "api.acme.test" method = "GET" status_code = 200 status_code < 200 status_code > 200 ' +
+      'scheme = "https" sitemap = "https://api.acme.test" ' +
+      "highlight:* note:* launchpad:* streamed:* finding:* test_case:*",
   });
   assert.equal(menu.disabled, true);
   assert.deepEqual(menu.sub, []);
