@@ -24,6 +24,12 @@
 
 	export const expand = (focusSearch = false) => dock?.expand(focusSearch);
 	export const toggle = () => dock?.toggle();
+	/** Takes a swipe another pane hands over (Dock's pullHandoff). */
+	export const pullHandoff = {
+		move: (gesture) => dock?.pullHandoff.move(gesture) ?? false,
+		end: (gesture) => dock?.pullHandoff.end(gesture),
+		cancel: () => dock?.pullHandoff.cancel(),
+	};
 	/** Call when the request editor gains focus. */
 	export function onEditorFocus() {
 		if (autoHide) dock?.collapse();

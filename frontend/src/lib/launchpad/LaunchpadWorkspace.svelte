@@ -38,6 +38,8 @@
 	export let onDelete = () => {};
 	export let onBrowserView = () => {};
 	export let launchDisabled = false;
+	/** The dock's swipe handoff: a right swipe on Request opens the dock. */
+	export let pullDock = null;
 
 	$: state = $store;
 	$: launchpadId = state.selectedLaunchpadId;
@@ -292,6 +294,7 @@
 				count: NARROW_PANES.length,
 				enabled: () => $phoneWidth,
 				onChange: (next) => (narrowPane = NARROW_PANES[next]),
+				pullLeft: pullDock,
 			}}
 		>
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane>
