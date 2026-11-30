@@ -1,9 +1,9 @@
 <script>
 	// The ledger query's field list: every field with its operators, an
-	// example and one line of help. Clicking an example dispatches `insert`
-	// with the example text.
+	// example and one line of help, then regex(...) with the fields it takes.
+	// Clicking an example dispatches `insert` with the example text.
 	import { createEventDispatcher } from "svelte";
-	import { QUERY_FIELDS, QUERY_PREAMBLE } from "../ledgerQueryFields";
+	import { QUERY_FIELDS, QUERY_PREAMBLE, QUERY_REGEX } from "../ledgerQueryFields";
 
 	const dispatch = createEventDispatcher();
 </script>
@@ -32,6 +32,27 @@
 					</td>
 				</tr>
 			{/each}
+			<tr class="border-t border-surface-500/20 align-top">
+				<td class="whitespace-nowrap py-1 pr-2 font-mono font-bold"
+					>{QUERY_REGEX.name}</td
+				>
+				<td class="whitespace-nowrap py-1 pr-2 font-mono opacity-70"
+					>()</td
+				>
+				<td class="py-1">
+					<button
+						type="button"
+						class="break-all text-left font-mono text-primary-500 hover:underline"
+						title="Insert into the query"
+						on:click={() => dispatch("insert", QUERY_REGEX.example)}
+						>{QUERY_REGEX.example}</button
+					>
+					<div class="opacity-60">{QUERY_REGEX.help}</div>
+					<div class="opacity-60">
+						Fields: {QUERY_REGEX.fields.join(", ")}.
+					</div>
+				</td>
+			</tr>
 		</tbody>
 	</table>
 </div>
