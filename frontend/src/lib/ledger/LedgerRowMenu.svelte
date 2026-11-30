@@ -9,7 +9,12 @@
 	import { highlightPalette } from "../../stores/highlightsStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { findingStore } from "../../stores/findingStore";
-	import { ledgerStore, selectionSize, selectionTarget as storeSelectionTarget } from "../../stores/ledgerStore";
+	import {
+		focusedPair,
+		ledgerStore,
+		selectionSize,
+		selectionTarget as storeSelectionTarget,
+	} from "../../stores/ledgerStore";
 	import { drawings, recipes } from "../tools/documents.js";
 	import { chefShown } from "../platform.js";
 
@@ -33,12 +38,15 @@
 	// The row menu: whether it shows, where, and the pairs it acts on, taken
 	// from the selection when it opens.
 	// `target` is what the menu's actions run on (see selectionTarget).
-	let rowMenu = { open: false, x: 0, y: 0, pairs: [], target: null };
+	// `column` is the right-clicked column (null from the keyboard), and
+	// `clicked` the right-clicked or focused pair.
+	let rowMenu = { open: false, x: 0, y: 0, pairs: [], target: null, column: null, clicked: null };
 
-	// Opens the row menu at a point, on the selection or `target`.
-	export function openRowMenu(x, y, target = selectionTarget()) {
+	// Opens the row menu at a point, on the selection or `target`, from a
+	// right-click on `column` of `clicked`, or from the keyboard.
+	export function openRowMenu(x, y, target = selectionTarget(), { column = null, clicked = null } = {}) {
 		if (target.pairs.length === 0) return;
-		rowMenu = { open: true, x, y, pairs: target.pairs, target };
+		rowMenu = { open: true, x, y, pairs: target.pairs, target, column, clicked };
 	}
 
 	// Opens the row menu under the focused row, as ⌘⇧. and the menu key do.
@@ -51,7 +59,7 @@
 		table?.reveal(focusID);
 		const rect = table?.rowRect(focusID) ?? tableArea?.getBoundingClientRect();
 		if (!rect) return;
-		openRowMenu(rect.left + 200, rect.bottom);
+		openRowMenu(rect.left + 200, rect.bottom, selectionTarget(), { clicked: focusedPair(get(ledgerStore)) });
 	}
 
 	$: rowMenuContext = {
@@ -68,6 +76,11 @@
 		count: rowMenu.target?.all ? $liveSize : null,
 		// A pair whose full read showed streamed metadata (an older service).
 		streamedRead: $ledgerStore.streamedRead,
+		// What Query leads with, what it leaves out, and whose values it
+		// offers under ⌘A. Shortcuts pass no column.
+		column: rowMenu.column,
+		query: $ledgerStore.queryText,
+		clicked: rowMenu.clicked,
 	};
 
 	// A shortcut runs its row menu item on the selection, exactly as choosing
@@ -79,7 +92,7 @@
 		rowMenu = { ...rowMenu, open: false };
 		const target = selectionTarget();
 		if (target.pairs.length === 0) return;
-		const context = { ...rowMenuContext, all: target.all, count: target.all ? $liveSize : null };
+		const context = { ...rowMenuContext, all: target.all, count: target.all ? $liveSize : null, column: null, clicked: null };
 		const item = menuAction(menuFor(target.pairs, context), actionId);
 		if (!item) return;
 		if (item.disabled) {

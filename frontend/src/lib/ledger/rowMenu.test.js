@@ -48,8 +48,9 @@ const item = (items, id) => {
   return undefined;
 };
 const ids = (items) => items.filter((it) => it?.id).map((it) => it.id);
+const unique = (values) => [...new Set(values)];
 
-test("one pair: Launchpad, Armory, Drawing, Browser view, Finding, Test case, Note, Highlight, Copy, Narrow, Select, Metadata, Delete", () => {
+test("one pair: Launchpad, Armory, Drawing, Browser view, Finding, Test case, Note, Highlight, Copy, Query, Hide type, Select, Metadata, Delete", () => {
   const menu = menuFor([pair("a")], context());
   assert.deepEqual(ids(menu), [
     "launchpad",
@@ -61,7 +62,8 @@ test("one pair: Launchpad, Armory, Drawing, Browser view, Finding, Test case, No
     "note",
     "highlight",
     "copy",
-    "narrow",
+    "query",
+    "hide-type",
     "select",
     "metadata",
     "delete",
@@ -156,26 +158,538 @@ test("copying raw responses is disabled until a pair has one", () => {
   assert.equal(item(menuFor([pending, pair("b")], context()), "c-res").disabled, false);
 });
 
-test("narrowing offers the host, other hosts, the path's folder, the status and hiding the type", () => {
-  const menu = menuFor([pair("a", { Path: "/v1/users/7?x=1" })], context());
-  const narrow = item(menu, "narrow").sub.filter((it) => it.action);
+// The Query submenu's items as { label, term }, its submenus as { label, sub }.
+const shape = (items) =>
+  items.map((it) =>
+    it === "sep" ? "sep" : it.sub ? { label: it.label, sub: shape(it.sub) } : { label: it.label, term: it.action.term },
+  );
+const query = (pairs, extra = {}) => item(menuFor(pairs, context(extra)), "query");
+
+test("a Status cell leads Query with its status terms", () => {
+  const menu = query([pair("a")], { column: "status" });
+  assert.equal(menu.label, "Query");
+  assert.deepEqual(shape(menu.sub).slice(0, 5), [
+    { label: "status_code = 200", term: "status_code = 200" },
+    { label: "status_code != 200", term: "status_code != 200" },
+    { label: "status_code < 200", term: "status_code < 200" },
+    { label: "status_code > 200", term: "status_code > 200" },
+    "sep",
+  ]);
+});
+
+test("# and Size cells lead with the pair number and the length, each with < and >", () => {
+  const one = [pair("a", { Number: 42, Length: "1534" })];
+  const lead = (column, n) => shape(query(one, { column }).sub).slice(0, n);
+  assert.deepEqual(lead("number", 5), [
+    { label: "number = 42", term: "number = 42" },
+    { label: "number != 42", term: "number != 42" },
+    { label: "number < 42", term: "number < 42" },
+    { label: "number > 42", term: "number > 42" },
+    "sep",
+  ]);
+  assert.deepEqual(lead("size", 5), [
+    { label: "length = 1534", term: "length = 1534" },
+    { label: "length != 1534", term: "length != 1534" },
+    { label: "length < 1534", term: "length < 1534" },
+    { label: "length > 1534", term: "length > 1534" },
+    "sep",
+  ]);
+  const pending = query([pair("a", { Number: 7, StatusCode: -1, Length: "" })], {});
+  assert.equal(item(pending.sub, "q-length"), undefined, "no response, no length");
+  assert.equal(item(pending.sub, "q-status_code"), undefined, "no response, no status (Marasi's -1)");
+  assert.ok(item(pending.sub, "q-number"));
+});
+
+test("a Time cell leads with requested_at < and >; responded_at follows for a pair with a response", () => {
+  const at = "2026-10-09T10:00:00.123456789Z";
+  const back = "2026-10-09T10:00:01.5Z";
+  const menu = query([pair("a", { RequestedAt: at, RespondedAt: back })], { column: "time" });
+  assert.deepEqual(shape(menu.sub).slice(0, 3), [
+    { label: `requested_at < "${at}"`, term: `requested_at < "${at}"` },
+    { label: `requested_at > "${at}"`, term: `requested_at > "${at}"` },
+    "sep",
+  ]);
+  assert.deepEqual(shape(item(menu.sub, "q-responded_at").sub), [
+    { label: `responded_at < "${back}"`, term: `responded_at < "${back}"` },
+    { label: `responded_at > "${back}"`, term: `responded_at > "${back}"` },
+  ]);
+  const pending = query([pair("a", { RequestedAt: at, RespondedAt: null })], {});
+  assert.equal(item(pending.sub, "q-responded_at"), undefined, "no response, no responded_at");
   assert.deepEqual(
-    narrow.map((it) => it.action),
+    shape(query([pair("a", { RequestedAt: at })], { column: "time", query: `requested_at > "${at}"` }).sub).slice(0, 2),
+    [{ label: `requested_at < "${at}"`, term: `requested_at < "${at}"` }, "sep"],
+    "an applied time term is left out",
+  );
+});
+
+test("several picked pairs on a Time cell: before the earliest, after the latest", () => {
+  const picked = [
+    pair("a", { RequestedAt: "2026-10-09T10:00:02Z" }),
+    pair("b", { RequestedAt: "2026-10-09T10:00:00.5Z" }),
+    pair("c", { RequestedAt: "2026-10-09T10:00:01Z" }),
+  ];
+  assert.deepEqual(shape(query(picked, { column: "time" }).sub).slice(0, 3), [
+    { label: 'requested_at < "2026-10-09T10:00:00.5Z"', term: 'requested_at < "2026-10-09T10:00:00.5Z"' },
+    { label: 'requested_at > "2026-10-09T10:00:02Z"', term: 'requested_at > "2026-10-09T10:00:02Z"' },
+    "sep",
+  ]);
+});
+
+test("a Proto cell leads with client_protocol, then origin_protocol; scheme and upstream_proxy follow", () => {
+  const routed = { Name: "burp", Address: "http://127.0.0.1:8080" };
+  const one = [pair("a", { ClientProtocol: "h2", OriginProtocol: "http/1.1", Route: routed })];
+  const menu = query(one, { column: "protocol" });
+  assert.deepEqual(shape(menu.sub).slice(0, 5), [
+    { label: 'client_protocol = "h2"', term: 'client_protocol = "h2"' },
+    { label: 'client_protocol != "h2"', term: 'client_protocol != "h2"' },
+    { label: 'origin_protocol = "http/1.1"', term: 'origin_protocol = "http/1.1"' },
+    { label: 'origin_protocol != "http/1.1"', term: 'origin_protocol != "http/1.1"' },
+    "sep",
+  ]);
+  assert.deepEqual(shape(item(menu.sub, "q-scheme").sub), [
+    { label: 'scheme = "https"', term: 'scheme = "https"' },
+    { label: 'scheme != "https"', term: 'scheme != "https"' },
+  ]);
+  assert.deepEqual(shape(item(menu.sub, "q-upstream_proxy").sub), [
+    { label: 'upstream_proxy = "burp"', term: 'upstream_proxy = "burp"' },
+    { label: 'upstream_proxy != "burp"', term: 'upstream_proxy != "burp"' },
+  ]);
+  const direct = query([pair("a", { Route: { Name: "", Address: "" } })], {});
+  assert.equal(item(direct.sub, "q-upstream_proxy").sub[0].action.term, 'upstream_proxy = ""', "a direct pair");
+});
+
+test("fields the pair has no value for are left out", () => {
+  const bare = query([pair("a", { Scheme: "", ClientProtocol: "", OriginProtocol: "", Route: null })], {
+    column: "protocol",
+  });
+  for (const id of ["q-scheme", "q-client_protocol", "q-origin_protocol", "q-upstream_proxy"]) {
+    assert.equal(item(bare.sub, id), undefined, id);
+  }
+  assert.equal(bare.sub[0].label, "host", "no Proto terms, so no divider");
+});
+
+test("with no column, the other value fields follow the first five", () => {
+  const full = pair("a", {
+    Number: 9,
+    Length: "12",
+    RequestedAt: "2026-10-09T10:00:00Z",
+    RespondedAt: "2026-10-09T10:00:01Z",
+    ClientProtocol: "h2",
+    OriginProtocol: "h2",
+    Route: { Name: "burp", Address: "" },
+  });
+  const labels = query([full], {}).sub.map((it) => it.label);
+  assert.deepEqual(labels.slice(0, 5), ["host", "path", "method", "status_code", "content_type"]);
+  for (const name of [
+    "number",
+    "requested_at",
+    "responded_at",
+    "length",
+    "client_protocol",
+    "origin_protocol",
+    "scheme",
+    "upstream_proxy",
+  ]) {
+    assert.ok(labels.indexOf(name) >= 5, name);
+  }
+});
+
+test("a Path cell leads with the exact path and its folder; there is no sitemap term", () => {
+  const menu = query([pair("a", { Host: "API.Acme.test", Path: "/v1/users/7?x=1" })], { column: "path" });
+  assert.deepEqual(shape(menu.sub).slice(0, 5), [
+    { label: 'path = "/v1/users/7?x=1"', term: 'path = "/v1/users/7?x=1"' },
+    { label: 'path != "/v1/users/7?x=1"', term: 'path != "/v1/users/7?x=1"' },
+    { label: 'path = "/v1/users/*"', term: 'path = "/v1/users/*"' },
+    { label: 'path != "/v1/users/*"', term: 'path != "/v1/users/*"' },
+    "sep",
+  ]);
+  assert.equal(item(menu.sub, "q-sitemap"), undefined);
+  assert.ok(!filterMenu(menuFor([pair("a")], context()), "sitemap").length, "nowhere in the menu");
+});
+
+test("the folder is left out where it is every path", () => {
+  const path = (p) =>
+    shape(query([pair("a", { Path: p })], { column: "path" }).sub)
+      .filter((it) => it.term?.startsWith("path"))
+      .map((it) => it.term);
+  assert.deepEqual(path("/login"), ['path = "/login"', 'path != "/login"']);
+  assert.deepEqual(path("/v1/users/"), [
+    'path = "/v1/users/"',
+    'path != "/v1/users/"',
+    'path = "/v1/users/*"',
+    'path != "/v1/users/*"',
+  ]);
+});
+
+test("several picked paths: the folders OR together like the paths, with != for up to three", () => {
+  const terms = (paths, column = "path") =>
+    shape(query(paths.map((p, i) => pair(`p${i}`, { Path: p })), { column }).sub)
+      .filter((it) => it.term)
+      .map((it) => it.term);
+  assert.deepEqual(terms(["/v1/users/1", "/v1/users/2"]).slice(-2), ['path = "/v1/users/*"', 'path != "/v1/users/*"']);
+  assert.deepEqual(terms(["/v1/users/1", "/v2/items/2", "/v3/a/3", "/v4/b/4"]).slice(4), [
+    '(path = "/v1/users/*" OR path = "/v2/items/*" OR path = "/v3/a/*" OR path = "/v4/b/*")',
+    'path != "/v1/users/*"',
+    'path != "/v2/items/*"',
+    'path != "/v3/a/*"',
+  ]);
+  const path = item(query([pair("a"), pair("b", { Path: "/v2/items/2" })], { column: "method" }).sub, "q-path");
+  assert.equal(path, undefined, "a field that wasn't clicked still needs a shared folder");
+});
+
+test("an ordered term the query already has is left out, and only that one", () => {
+  const lead = (q) =>
+    shape(query([pair("a")], { column: "status", query: q }).sub)
+      .filter((it) => it.term)
+      .map((it) => it.term);
+  assert.deepEqual(lead("status_code > 200"), ["status_code = 200", "status_code != 200", "status_code < 200"]);
+  assert.deepEqual(lead("status_code < 200 AND status_code > 200"), ["status_code = 200", "status_code != 200"]);
+});
+
+test("Host, Method, Path and Type cells lead with their own field, the rest follow in submenus", () => {
+  const one = [pair("a", { Path: "/v1/users/7?x=1" })];
+  const lead = (column) => shape(query(one, { column }).sub).slice(0, 3);
+  assert.deepEqual(lead("host"), [
+    { label: 'host = "api.acme.test"', term: 'host = "api.acme.test"' },
+    { label: 'host != "api.acme.test"', term: 'host != "api.acme.test"' },
+    "sep",
+  ]);
+  assert.deepEqual(lead("method"), [
+    { label: 'method = "GET"', term: 'method = "GET"' },
+    { label: 'method != "GET"', term: 'method != "GET"' },
+    "sep",
+  ]);
+  assert.deepEqual(lead("path").slice(0, 2), [
+    { label: 'path = "/v1/users/7?x=1"', term: 'path = "/v1/users/7?x=1"' },
+    { label: 'path != "/v1/users/7?x=1"', term: 'path != "/v1/users/7?x=1"' },
+  ]);
+  assert.deepEqual(lead("type"), [
+    { label: 'content_type = "application/json"', term: 'content_type = "application/json"' },
+    { label: 'content_type != "application/json"', term: 'content_type != "application/json"' },
+    "sep",
+  ]);
+  const rest = query(one, { column: "method" }).sub.slice(3);
+  assert.deepEqual(
+    rest.map((it) => it.label).slice(0, 4),
+    ["host", "path", "status_code", "content_type"],
+    "the clicked field isn't repeated below the divider",
+  );
+  assert.ok(rest.every((it) => it.label !== "method"));
+  assert.ok(item(rest, "q-scheme"));
+  assert.deepEqual(shape(item(rest, "q-status_code").sub), [
+    { label: "status_code = 200", term: "status_code = 200" },
+    { label: "status_code != 200", term: "status_code != 200" },
+    { label: "status_code < 200", term: "status_code < 200" },
+    { label: "status_code > 200", term: "status_code > 200" },
+  ]);
+});
+
+test("with no column, Query holds only the field submenus in a fixed order", () => {
+  for (const column of [undefined, null]) {
+    const menu = query([pair("a")], { column });
+    assert.ok(menu.sub.every((it) => it.sub), "only submenus");
+    assert.deepEqual(
+      menu.sub.map((it) => it.label).slice(0, 5),
+      ["host", "path", "method", "status_code", "content_type"],
+    );
+    assert.ok(menu.sub.some((it) => it.label === "scheme"));
+  }
+});
+
+test("terms the query already has, and their opposites, are left out; an exhausted field goes", () => {
+  const one = [pair("a")];
+  const status = (q) => shape(query(one, { column: "status", query: q }).sub).filter((it) => it.term).map((it) => it.term);
+  const ordered = ["status_code < 200", "status_code > 200"];
+  assert.deepEqual(status('host = "api.acme.test" AND status_code = 200'), ordered, "= applied hides = and !=");
+  assert.deepEqual(status("status_code != 200"), ordered, "!= applied hides its opposite too");
+  const menu = query(one, {
+    column: "status",
+    query: 'status_code = 200 AND host = "api.acme.test" AND status_code < 200 AND status_code > 200',
+  });
+  assert.equal(menu.sub[0].label, "path", "no status terms left, so no divider either");
+  assert.equal(item(menu.sub, "q-host"), undefined, "host has nothing left");
+  for (const q of [
+    "(status_code = 200)",
+    "status_code = 200 OR status_code = 404",
+    "method = \"GET\" OR status_code = 200",
+    "NOT status_code = 200",
+  ]) {
+    assert.deepEqual(status(q), ["status_code = 200", "status_code != 200", ...ordered], `${q} doesn't count as applied`);
+  }
+});
+
+test("several picked pairs: the clicked field ORs their values and drops up to three; other fields need a shared value", () => {
+  const picked = [
+    pair("a", { Host: "a.test" }),
+    pair("b", { Host: "b.test", StatusCode: 404 }),
+    pair("c", { Host: "c.test" }),
+    pair("d", { Host: "d.test", StatusCode: 0 }),
+  ];
+  const menu = query(picked, { column: "host" });
+  assert.deepEqual(shape(menu.sub).slice(0, 5), [
+    {
+      label: '(host = "a.test" OR host = "b.test" OR host = "c.test" OR host = "d.test")',
+      term: '(host = "a.test" OR host = "b.test" OR host = "c.test" OR host = "d.test")',
+    },
+    { label: 'host != "a.test"', term: 'host != "a.test"' },
+    { label: 'host != "b.test"', term: 'host != "b.test"' },
+    { label: 'host != "c.test"', term: 'host != "c.test"' },
+    "sep",
+  ]);
+  assert.deepEqual(
+    menu.sub.slice(5, 9).map((it) => it.label),
+    ["path", "method", "content_type", "scheme"],
+    "statuses differ (and one pair has no status yet), so status is left out; the paths share only their folder",
+  );
+  assert.equal(item(menu.sub, "q-status_code"), undefined);
+  assert.deepEqual(
+    shape(query(picked, { column: "status" }).sub).slice(0, 4),
     [
-      { type: "narrow", term: 'host = "api.acme.test"' },
-      { type: "narrow", term: 'host != "api.acme.test"' },
-      { type: "narrow", term: 'path = "/v1/users/*"' },
-      { type: "narrow", term: "status_code = 200" },
+      { label: "(status_code = 200 OR status_code = 404)", term: "(status_code = 200 OR status_code = 404)" },
+      { label: "status_code != 200", term: "status_code != 200" },
+      { label: "status_code != 404", term: "status_code != 404" },
+      "sep",
+    ],
+    "the clicked field offers the values the pairs have",
+  );
+});
+
+test("under ⌘A the terms come from the right-clicked pair", () => {
+  const loaded = [pair("a"), pair("b", { Host: "cdn.acme.test" })];
+  const menu = query(loaded, { column: "host", all: true, count: 500, clicked: loaded[1] });
+  assert.deepEqual(shape(menu.sub).slice(0, 2), [
+    { label: 'host = "cdn.acme.test"', term: 'host = "cdn.acme.test"' },
+    { label: 'host != "cdn.acme.test"', term: 'host != "cdn.acme.test"' },
+  ]);
+  assert.ok(item(menu.sub, "q-path"), "the clicked pair's other fields are offered too");
+});
+
+test("values are quoted as the grammar needs, and labels shorten long ones", () => {
+  const long = `/search/${"x".repeat(80)}`;
+  const menu = query([pair("a", { Path: long, Host: 'we"ird.test' })], { column: "path" });
+  const [eq] = menu.sub;
+  assert.equal(eq.action.term, `path = "${long}"`, "the term keeps the value whole");
+  assert.ok(eq.label.length < 70, "the label shortens it");
+  assert.match(eq.label, /^path = "\/search\/x+…"$/);
+  assert.equal(item(menu.sub, "q-host").sub[0].action.term, 'host = "we\\"ird.test"');
+  assert.equal(item(menu.sub, "q-status_code").sub[0].action.term, "status_code = 200", "numbers stay bare");
+  const many = Array.from({ length: 30 }, (_, i) => pair(`p${i}`, { Host: `host-${i}.acme.test` }));
+  const [group] = query(many, { column: "host" }).sub;
+  assert.equal(group.action.term.split(" OR ").length, 30, "the OR group's term names every host");
+  assert.ok(group.label.length <= 120, "its label is cut short");
+});
+
+test("Hide type is its own item beside Query", () => {
+  const menu = menuFor([pair("a"), pair("b", { ContentType: "text/html" })], context());
+  const at = ids(menu).indexOf("query");
+  assert.equal(ids(menu)[at + 1], "hide-type");
+  assert.deepEqual(
+    item(menu, "hide-type").sub.map((it) => it.action),
+    [
+      { type: "hide-type", contentType: "application/json" },
+      { type: "hide-type", contentType: "text/html" },
     ],
   );
-  assert.deepEqual(ids(item(menu, "narrow").sub).at(-1), "q-hide", "hiding a type is its own submenu");
-  assert.deepEqual(item(menu, "x-application/json").action, { type: "hide-type", contentType: "application/json" });
-  const two = menuFor([pair("a"), pair("b", { Host: "cdn.acme.test", StatusCode: 404 })], context());
-  assert.deepEqual(item(two, "q-host").action, {
-    type: "narrow",
-    term: '(host = "api.acme.test" OR host = "cdn.acme.test")',
+  assert.equal(item(query([pair("a")]).sub, "x-application/json"), undefined, "no longer inside Query");
+  assert.equal(item(menuFor([pair("a", { ContentType: "" })], context()), "hide-type"), undefined, "no type, no item");
+});
+
+test("filtering the row menu finds Query terms inside the field submenus", () => {
+  const found = filterMenu(menuFor([pair("a")], context()), "status_code");
+  assert.deepEqual(
+    found.map((it) => it.action.term),
+    ["status_code = 200", "status_code != 200", "status_code < 200", "status_code > 200"],
+  );
+  assert.deepEqual(found[0].trail, ["Query", "status_code"]);
+});
+
+test("highlight offers the pair's value and presence when it has one, only presence when it doesn't", () => {
+  assert.deepEqual(shape(item(query([pair("a", { Highlight: 3 })]).sub, "q-highlight").sub), [
+    { label: "highlight = 3", term: "highlight = 3" },
+    { label: "highlight != 3", term: "highlight != 3" },
+    { label: "highlight:*", term: "highlight:*" },
+    { label: "NOT highlight:*", term: "NOT highlight:*" },
+  ]);
+  assert.deepEqual(shape(item(query([pair("a")]).sub, "q-highlight").sub), [
+    { label: "highlight:*", term: "highlight:*" },
+    { label: "NOT highlight:*", term: "NOT highlight:*" },
+  ]);
+});
+
+test("note, finding, test case and launchpad offer only presence, as a row carries no ids", () => {
+  const linked = pair("a", { Note: "idor?", Metadata: { has_note: 1, launchpad: true } });
+  const sub = query([linked]).sub;
+  for (const name of ["note", "finding", "test_case", "launchpad"]) {
+    assert.deepEqual(shape(item(sub, `q-${name}`).sub), [
+      { label: `${name}:*`, term: `${name}:*` },
+      { label: `NOT ${name}:*`, term: `NOT ${name}:*` },
+    ]);
+  }
+});
+
+test("streamed offers presence, and a streamed pair its framings", () => {
+  const streamed = pair("a", {
+    Streamed: { request: { framing: "grpc", ending: "complete" }, response: { framing: "grpc-web", ending: null } },
   });
-  assert.equal(item(two, "q-status"), undefined, "statuses differ");
+  const sub = query([streamed]).sub;
+  assert.deepEqual(shape(item(sub, "q-streamed").sub), [
+    { label: "streamed:*", term: "streamed:*" },
+    { label: "NOT streamed:*", term: "NOT streamed:*" },
+  ]);
+  assert.deepEqual(shape(item(sub, "q-request_framing").sub), [
+    { label: 'request_framing = "grpc"', term: 'request_framing = "grpc"' },
+    { label: 'request_framing != "grpc"', term: 'request_framing != "grpc"' },
+  ]);
+  assert.deepEqual(shape(item(sub, "q-response_framing").sub), [
+    { label: 'response_framing = "grpc-web"', term: 'response_framing = "grpc-web"' },
+    { label: 'response_framing != "grpc-web"', term: 'response_framing != "grpc-web"' },
+  ]);
+  const plain = query([pair("b", { Streamed: null })]).sub;
+  assert.ok(item(plain, "q-streamed"), "any pair can be found streamed or not");
+  assert.equal(item(plain, "q-request_framing"), undefined, "framings only for a streamed pair");
+  assert.equal(item(plain, "q-response_framing"), undefined);
+  const live = query([pair("c", { Streamed: { request: { framing: "sse", ending: null }, response: null } })]).sub;
+  assert.ok(item(live, "q-request_framing"));
+  assert.equal(item(live, "q-response_framing"), undefined, "a response not streamed has no framing");
+});
+
+test(":* and NOT :* are each other's opposite when hiding applied terms", () => {
+  const terms = (q) => shape(item(query([pair("a")], { query: q }).sub, "q-note")?.sub ?? []).map((it) => it.term);
+  assert.deepEqual(terms("note:*"), [], "applied :* hides NOT :* too");
+  assert.deepEqual(terms('host = "api.acme.test" AND NOT note:*'), [], "applied NOT :* hides :* too");
+  assert.equal(item(query([pair("a")], { query: "note:*" }).sub, "q-note"), undefined, "the field goes");
+  assert.deepEqual(terms("(note:*) OR highlight:*"), ["note:*", "NOT note:*"], "in parentheses or OR doesn't count");
+  const hl = (q) => shape(item(query([pair("a", { Highlight: 2 })], { query: q }).sub, "q-highlight").sub).map((it) => it.term);
+  assert.deepEqual(hl("highlight:*"), ["highlight = 2", "highlight != 2"], "the value terms stay");
+  assert.deepEqual(hl("highlight != 2"), ["highlight:*", "NOT highlight:*"]);
+});
+
+test("the badges column leads with highlight, note, launchpad, streamed, the framings and finding", () => {
+  const streamed = pair("a", {
+    Highlight: 5,
+    Streamed: { request: { framing: "connect", ending: null }, response: { framing: "connect", ending: null } },
+  });
+  const menu = query([streamed], { column: "badges" });
+  const at = menu.sub.indexOf("sep");
+  assert.deepEqual(shape(menu.sub.slice(0, at)).map((it) => it.term), [
+    "highlight = 5",
+    "highlight != 5",
+    "highlight:*",
+    "NOT highlight:*",
+    "note:*",
+    "NOT note:*",
+    "launchpad:*",
+    "NOT launchpad:*",
+    "streamed:*",
+    "NOT streamed:*",
+    'request_framing = "connect"',
+    'request_framing != "connect"',
+    'response_framing = "connect"',
+    'response_framing != "connect"',
+    "finding:*",
+    "NOT finding:*",
+  ]);
+  const rest = menu.sub.slice(at + 1).map((it) => it.label);
+  assert.deepEqual(rest.slice(0, 5), ["host", "path", "method", "status_code", "content_type"]);
+  assert.ok(rest.includes("test_case"), "test case follows in its submenu");
+  assert.ok(!rest.includes("highlight") && !rest.includes("finding"), "the leading fields aren't repeated");
+});
+
+test("the metadata submenu offers =, != and :* for each single-value key, quoted as the grammar needs", () => {
+  const menu = query([
+    pair("a", { Metadata: { extension: "workshop", count: 5, flag: true, gone: null, "x-trace": "t1" } }),
+  ]);
+  assert.equal(menu.sub.at(-1).label, "metadata", "metadata comes after the other fields");
+  assert.deepEqual(
+    shape(item(menu.sub, "q-metadata").sub).map((it) => it.term ?? it),
+    [
+      'metadata.extension = "workshop"',
+      'metadata.extension != "workshop"',
+      "metadata.extension:*",
+      "sep",
+      "metadata.count = 5",
+      "metadata.count != 5",
+      "metadata.count:*",
+      "sep",
+      "metadata.flag = true",
+      "metadata.flag != true",
+      "metadata.flag:*",
+      "sep",
+      "metadata.gone = null",
+      "metadata.gone != null",
+      "metadata.gone:*",
+      "sep",
+      'metadata."x-trace" = "t1"',
+      'metadata."x-trace" != "t1"',
+      'metadata."x-trace":*',
+    ],
+  );
+});
+
+test("the metadata submenu skips the app's keys, nested objects and lists, and lists at most 10 keys", () => {
+  const keys = (Metadata) => {
+    const menu = item(query([pair("a", { Metadata })]).sub, "q-metadata");
+    return menu ? unique(menu.sub.filter((it) => it.action).map((it) => it.action.term.split(/ |:/)[0])) : null;
+  };
+  assert.equal(
+    keys({ has_note: 1, launchpad: "L1", intercepted: true, armory_run_id: "r1", websocket: { state: "open" }, tags: ["a"] }),
+    null,
+    "nothing qualifies, so no submenu",
+  );
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, i]));
+  assert.deepEqual(keys({ has_note: 1, ...many }), Array.from({ length: 10 }, (_, i) => `metadata.k${i}`));
+});
+
+test("keys the query has used up don't count toward the 10", () => {
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, i]));
+  const menu = item(query([pair("a", { Metadata: many })], { query: "metadata.k0 = 0 metadata.k0:*" }).sub, "q-metadata");
+  const keys = [...new Set(menu.sub.filter((it) => it.action).map((it) => it.action.term.split(/[ :]/)[0]))];
+  assert.deepEqual(keys, Array.from({ length: 10 }, (_, i) => `metadata.k${i + 1}`));
+});
+
+test("a long metadata value is shortened in the label, kept whole in the term", () => {
+  const long = "y".repeat(80);
+  const [eq] = item(query([pair("a", { Metadata: { token: long } })]).sub, "q-metadata").sub;
+  assert.equal(eq.action.term, `metadata.token = "${long}"`);
+  assert.match(eq.label, /^metadata\.token = "y+…"$/);
+  assert.ok(eq.label.length < 70);
+});
+
+test("metadata terms the query has, and their opposites, are left out, and the submenu goes when none are left", () => {
+  const one = [pair("a", { Metadata: { extension: "workshop" } })];
+  const terms = (q) => {
+    const menu = item(query(one, { query: q }).sub, "q-metadata");
+    return menu ? menu.sub.map((it) => it.action.term) : null;
+  };
+  assert.deepEqual(terms('metadata.extension != "workshop"'), ["metadata.extension:*"]);
+  assert.deepEqual(terms("NOT metadata.extension:*"), ['metadata.extension = "workshop"', 'metadata.extension != "workshop"']);
+  assert.equal(terms('metadata.extension = "workshop" AND metadata.extension:*'), null);
+});
+
+test("several picked pairs get metadata terms for a key they share; ⌘A uses the right-clicked pair", () => {
+  const picked = [
+    pair("a", { Metadata: { extension: "workshop", run: 1 } }),
+    pair("b", { Metadata: { extension: "workshop", run: 2 } }),
+  ];
+  const terms = (pairs, extra) =>
+    item(query(pairs, extra).sub, "q-metadata").sub.filter((it) => it.action).map((it) => it.action.term);
+  assert.deepEqual(terms(picked), ['metadata.extension = "workshop"', 'metadata.extension != "workshop"', "metadata.extension:*"]);
+  assert.deepEqual(terms(picked, { all: true, count: 500, clicked: picked[1] }).slice(-3), [
+    "metadata.run = 2",
+    "metadata.run != 2",
+    "metadata.run:*",
+  ]);
+});
+
+test("Query is disabled when every term is applied", () => {
+  const menu = query([pair("a", { Path: "", ContentType: "" })], {
+    query:
+      'host = "api.acme.test" method = "GET" status_code = 200 status_code < 200 status_code > 200 ' +
+      'scheme = "https" ' +
+      "highlight:* note:* launchpad:* streamed:* finding:* test_case:*",
+  });
+  assert.equal(menu.disabled, true);
+  assert.deepEqual(menu.sub, []);
 });
 
 test("the header sums up hosts, methods and status classes", () => {
@@ -256,6 +770,28 @@ test("narrowing appends a term; a query with OR is grouped first", () => {
     narrowQuery('status_code = 500 OR status_code = 502', 'host = "x"'),
     '(status_code = 500 OR status_code = 502) AND host = "x"',
   );
+  assert.equal(
+    narrowQuery("(status_code = 500 OR status_code = 502)", 'host = "x"'),
+    '(status_code = 500 OR status_code = 502) AND host = "x"',
+    "an OR already inside parentheses isn't grouped again",
+  );
+  assert.equal(narrowQuery('note:"OR"', 'host = "x"'), 'note:"OR" AND host = "x"', "an OR inside quotes isn't one");
+});
+
+test("a chosen OR group isn't offered again while the query has it on its own", () => {
+  const picked = [pair("a"), pair("b", { StatusCode: 404 })];
+  const group = "(status_code = 200 OR status_code = 404)";
+  const lead = (q) =>
+    shape(query(picked, { column: "status", query: q }).sub)
+      .filter((it) => it.term)
+      .map((it) => it.term);
+  const all = [group, "status_code != 200", "status_code != 404"];
+  assert.deepEqual(lead(""), all);
+  assert.deepEqual(lead(narrowQuery("", group)), all.slice(1));
+  assert.deepEqual(lead(narrowQuery(narrowQuery("", group), 'host = "a.test"')), all.slice(1), "then narrowed again");
+  for (const q of [`NOT ${group}`, `${group} OR method = "GET"`, `(${group} AND method = "GET")`]) {
+    assert.deepEqual(lead(q), all, `${q} doesn't count as applied`);
+  }
 });
 
 test("Select finds the loaded rows like the selection", () => {

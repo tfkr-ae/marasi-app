@@ -1,5 +1,5 @@
 // The Ledger's row context menu as data: what it offers for the selected
-// pairs, and the text its Copy and Narrow query actions produce. Everything
+// pairs, and the text its Copy and Query actions produce. Everything
 // is computed from the pairs and the lists the app already holds, never
 // fetched, so the menu opens at once. Plain functions, so they load under
 // node; RowMenu.svelte renders the items and the Ledger page runs their
@@ -25,6 +25,7 @@ import { launchingIds, unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { browserViewRefusal } from "../browserView.js";
 import { documentTargetItem } from "../tools/documentTargets.js";
+import { hasQueryTerm, hasTopLevelOr } from "../ledgerQueryFields.js";
 
 const unique = (values) => [...new Set(values)];
 
@@ -35,12 +36,6 @@ export function pairURL(pair) {
 
 // The path without its query string.
 const pathOnly = (path) => String(path ?? "").split("?")[0];
-
-// The folder a path sits in, as a wildcard: /v1/users/7 → /v1/users/*.
-function pathFolder(path) {
-  const clean = pathOnly(path);
-  return clean.replace(/\/[^/]+$/, "/*") || "/*";
-}
 
 // A pair's highlight number, or null.
 const highlightOf = (pair) => (pair?.Highlight >= 1 ? pair.Highlight : null);
@@ -77,14 +72,257 @@ const hasNote = (pair) => pair?.Metadata?.has_note == 1 || Boolean(pair?.Note);
 const quote = (value) => JSON.stringify(String(value));
 
 /**
- * Adds `term` to the query. A query with OR is grouped first, so the term
- * narrows all of it.
+ * Adds `term` to the query. A query with OR outside parentheses is grouped
+ * first, so the term narrows all of it.
  */
 export function narrowQuery(text, term) {
   const query = String(text ?? "").trim();
   if (!query) return term;
-  const grouped = /\bOR\b/.test(query) ? `(${query})` : query;
+  const grouped = hasTopLevelOr(query) ? `(${query})` : query;
   return `${grouped} AND ${term}`;
+}
+
+// The Query submenu: query terms built from the pairs' own values.
+
+// The operators of a field whose values have an order.
+const ORDERED = ["=", "!=", "<", ">"];
+
+// A whole number from a row's number or numeric string, or null.
+const wholeNumber = (value) => (/^\d+$/.test(String(value ?? "")) ? Number(value) : null);
+
+// The folder a path sits in, as a wildcard (/v1/users/7 → /v1/users/*), or
+// null when that is every path.
+function pathFolder(path) {
+  const clean = pathOnly(path);
+  const folder = `${clean.slice(0, clean.lastIndexOf("/") + 1)}*`;
+  return folder.length > 2 ? folder : null;
+}
+
+// Each field names the query field, how to read a pair's value (null or
+// undefined when it has none), whether the value is a "string" (quoted),
+// a "number" (bare) or a "time" (quoted), and its operators. `=` and `!=`
+// are each other's opposite. `also` lists more values under the same
+// field, each with its own operators, offered as the field's own value is.
+// A `presence` field also offers `name:*` and `NOT name:*`, each the
+// other's opposite; one without `value` offers only those.
+const QUERY_MENU_FIELDS = [
+  { name: "host", kind: "string", ops: ["=", "!="], value: (pair) => pair.Host || null },
+  {
+    name: "path",
+    kind: "string",
+    ops: ["=", "!="],
+    value: (pair) => pair.Path || null,
+    also: [{ ops: ["=", "!="], value: (pair) => pathFolder(pair.Path) }],
+  },
+  { name: "method", kind: "string", ops: ["=", "!="], value: (pair) => pair.Method || null },
+  { name: "status_code", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.StatusCode) || null },
+  { name: "content_type", kind: "string", ops: ["=", "!="], value: (pair) => pair.ContentType || null },
+  { name: "number", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.Number) },
+  { name: "length", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.Length) },
+  { name: "requested_at", kind: "time", ops: ["<", ">"], value: (pair) => pair.RequestedAt || null },
+  { name: "responded_at", kind: "time", ops: ["<", ">"], value: (pair) => pair.RespondedAt || null },
+  { name: "client_protocol", kind: "string", ops: ["=", "!="], value: (pair) => pair.ClientProtocol || null },
+  { name: "origin_protocol", kind: "string", ops: ["=", "!="], value: (pair) => pair.OriginProtocol || null },
+  { name: "scheme", kind: "string", ops: ["=", "!="], value: (pair) => pair.Scheme || null },
+  // The route's name; "" for a pair sent directly, none before its response.
+  { name: "upstream_proxy", kind: "string", ops: ["=", "!="], value: (pair) => pair.Route?.Name ?? null },
+  // The presence fields, in the badges column's order. A row carries no
+  // finding, test case or launchpad ids, so those offer presence only.
+  { name: "highlight", kind: "number", ops: ["=", "!="], presence: true, value: highlightOf },
+  { name: "note", presence: true },
+  { name: "launchpad", presence: true },
+  { name: "streamed", presence: true },
+  { name: "request_framing", kind: "string", ops: ["=", "!="], value: (pair) => pair.Streamed?.request?.framing || null },
+  { name: "response_framing", kind: "string", ops: ["=", "!="], value: (pair) => pair.Streamed?.response?.framing || null },
+  { name: "finding", presence: true },
+  { name: "test_case", presence: true },
+];
+
+// The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
+const COLUMN_FIELDS = {
+  host: ["host"],
+  path: ["path"],
+  method: ["method"],
+  status: ["status_code"],
+  type: ["content_type"],
+  number: ["number"],
+  size: ["length"],
+  time: ["requested_at"],
+  protocol: ["client_protocol", "origin_protocol"],
+  badges: ["highlight", "note", "launchpad", "streamed", "request_framing", "response_framing", "finding"],
+};
+
+const OPPOSITE_OP = { "=": "!=", "!=": "=" };
+
+// The longest value a label shows whole; the term keeps it whole.
+const LABEL_VALUE_MAX = 48;
+// The longest label, for an OR group over many values.
+const LABEL_MAX = 120;
+// How many values a picked column offers `!=` for.
+const QUERY_NOT_MAX = 3;
+
+const shorten = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+// `name op written` as { term, label, opposite }: `shown` is the value as
+// the label writes it, and the opposite swaps `=` and `!=`.
+function comparison(name, op, written, shown = written) {
+  const opposite = OPPOSITE_OP[op];
+  return {
+    term: `${name} ${op} ${written}`,
+    label: `${name} ${op} ${shown}`,
+    opposite: opposite ? `${name} ${opposite} ${written}` : null,
+  };
+}
+
+// A field's term on one value, written as the grammar needs it.
+function valueTerm(field, op, value) {
+  if (field.kind === "number") return comparison(field.name, op, String(value));
+  return comparison(field.name, op, quote(value), quote(shorten(String(value), LABEL_VALUE_MAX)));
+}
+
+// The field's terms over `pairs`, then its `also` values' alike, then a
+// `presence` field's `name:*` and `NOT name:*`.
+function fieldTerms(field, pairs, picked) {
+  return [
+    ...(field.value ? readerTerms(field, field, pairs, picked) : []),
+    ...(field.also ?? []).flatMap((reader) => readerTerms(field, reader, pairs, picked)),
+    ...(field.presence ? presenceTerms(field.name) : []),
+  ];
+}
+
+// `name:*` and `NOT name:*`: they need no value, so any pairs get them.
+function presenceTerms(name) {
+  return [
+    { term: `${name}:*`, label: `${name}:*`, opposite: `NOT ${name}:*` },
+    { term: `NOT ${name}:*`, label: `NOT ${name}:*`, opposite: `${name}:*` },
+  ];
+}
+
+// The terms of one reader ({ ops, value }) over `pairs`. A `picked` field
+// (the clicked column's) with several values gives an OR group of them and
+// `!=` for the first few; any other field only offers a value every pair
+// shares.
+function readerTerms(field, { ops, value: read }, pairs, picked) {
+  const all = pairs.map(read);
+  const values = unique(all.filter((value) => value != null));
+  const shared = values.length === 1 && all.every((value) => value != null);
+  if (!shared && !(picked && values.length)) return [];
+  if (values.length === 1) return ops.map((op) => valueTerm(field, op, values[0]));
+  if (field.kind === "time") {
+    // Times have no = to OR together: before the earliest, after the latest.
+    const sorted = [...values].sort((a, b) => Date.parse(a) - Date.parse(b));
+    return [valueTerm(field, "<", sorted[0]), valueTerm(field, ">", sorted.at(-1))];
+  }
+  const each = values.map((value) => valueTerm(field, "=", value));
+  return [
+    {
+      term: `(${each.map((t) => t.term).join(" OR ")})`,
+      label: shorten(`(${each.map((t) => t.label).join(" OR ")})`, LABEL_MAX),
+      opposite: null,
+    },
+    ...values.slice(0, QUERY_NOT_MAX).map((value) => valueTerm(field, "!=", value)),
+  ];
+}
+
+// A term's menu item; `group` names its submenu in the item's id.
+const termItem = (group, { term, label }, index) => ({
+  id: `q-${group}-${index}`,
+  label,
+  action: { type: "narrow", term },
+});
+
+// The metadata submenu: `=`, `!=` and `:*` for the pairs' top-level
+// single-value keys (string, number, boolean or null), up to
+// METADATA_KEYS_MAX of them, leaving out the app's own bookkeeping keys and
+// nested objects.
+const METADATA_KEYS_MAX = 10;
+const METADATA_APP_KEYS = new Set(["has_note", "launchpad", "intercepted", "armory_run_id"]);
+
+// A key as the grammar names it: bare when it is a plain name, else quoted.
+// The grammar takes no key holding a quote or backslash: null.
+function metadataField(key) {
+  if (/["\\]/.test(key)) return null;
+  return `metadata.${/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : quote(key)}`;
+}
+
+// A metadata value as the grammar writes it: strings quoted, numbers,
+// booleans and null bare; undefined for one the grammar can't compare.
+// `max` shortens a string for a label.
+function metadataValue(value, max = Infinity) {
+  if (typeof value === "string") return quote(shorten(value, max));
+  if (value === null || typeof value === "boolean") return String(value);
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+// Each qualifying key's terms ({ term, label, opposite }), from a value every
+// pair shares, in the first pair's key order.
+function metadataTerms(pairs) {
+  const groups = [];
+  for (const [key, value] of Object.entries(pairs[0]?.Metadata ?? {})) {
+    const field = metadataField(key);
+    const written = metadataValue(value);
+    if (METADATA_APP_KEYS.has(key) || field == null || written === undefined) continue;
+    const shared = pairs.every(
+      (pair) => Object.hasOwn(pair.Metadata ?? {}, key) && metadataValue(pair.Metadata[key]) === written,
+    );
+    if (!shared) continue;
+    const label = metadataValue(value, LABEL_VALUE_MAX);
+    groups.push([
+      comparison(field, "=", written, label),
+      comparison(field, "!=", written, label),
+      presenceTerms(field)[0],
+    ]);
+  }
+  return groups;
+}
+
+// The metadata submenu, a divider between keys, or null when no key has a
+// term `applied` doesn't rule out. The first METADATA_KEYS_MAX keys with
+// terms left are offered.
+function metadataItem(pairs, applied) {
+  const groups = metadataTerms(pairs)
+    .map((terms) => terms.filter((term) => !applied(term.term) && !applied(term.opposite)))
+    .filter((terms) => terms.length)
+    .slice(0, METADATA_KEYS_MAX);
+  if (!groups.length) return null;
+  let index = 0;
+  return {
+    id: "q-metadata",
+    label: "metadata",
+    sub: groups.flatMap((terms, i) => [
+      ...(i ? ["sep"] : []),
+      ...terms.map((term) => termItem("metadata", term, index++)),
+    ]),
+  };
+}
+
+/**
+ * The Query submenu's items for `pairs`: the right-clicked `column`'s terms
+ * flat at the top, then a submenu per other field, in QUERY_MENU_FIELDS's
+ * order. Terms `query` already has on their own, and their opposites, are
+ * left out, and so is a field with none left.
+ */
+function queryItems(pairs, { column, query }) {
+  const leading = COLUMN_FIELDS[column] ?? [];
+  const applied = (text) => text != null && hasQueryTerm(query, text);
+  const terms = (field) =>
+    fieldTerms(field, pairs, leading.includes(field.name)).filter(
+      (term) => !applied(term.term) && !applied(term.opposite),
+    );
+  const top = QUERY_MENU_FIELDS.filter((field) => leading.includes(field.name)).flatMap((field) =>
+    terms(field).map((term, i) => termItem(field.name, term, i)),
+  );
+  const subs = QUERY_MENU_FIELDS.filter((field) => !leading.includes(field.name))
+    .map((field) => ({ field, terms: terms(field) }))
+    .filter(({ terms }) => terms.length)
+    .map(({ field, terms }) => ({
+      id: `q-${field.name}`,
+      label: field.name,
+      sub: terms.map((term, i) => termItem(field.name, term, i)),
+    }))
+    .concat(metadataItem(pairs, applied) ?? []);
+  return [...top, ...(top.length && subs.length ? ["sep"] : []), ...subs];
 }
 
 /** The header's summary: count, hosts, methods and status classes with counts. */
@@ -299,7 +537,12 @@ const launchingCount = (pairs, pendingLaunches, launchpadId = null) =>
  * collections' { items, openId }), chef (whether the app offers CyberChef),
  * palette (the effective highlight palette), pendingLaunches (the launchpad store's, each { ID, LaunchpadID }
  * with its pair's ID), all, count, streamedRead (the pair whose full read
- * showed streamed metadata, lib/messages/open.js) }. `all` marks a ⌘A selection, whose
+ * showed streamed metadata, lib/messages/open.js), column (the right-clicked
+ * column's key in LEDGER_COLUMNS, null from the keyboard, ⌘K, the drawer, a
+ * shortcut or a long press), query (the query box's text) and clicked (the
+ * right-clicked pair) }. Query's terms lead with `column`'s fields, leave
+ * out what `query` already has, and come from `clicked` under a ⌘A
+ * selection that isn't loaded. `all` marks a ⌘A selection, whose
  * `count` pairs (null until counted) can be more than the loaded ones;
  * actions that need each pair are disabled then, and Delete and Remove from
  * launchpad stay enabled for Marasi to refuse what is still launching.
@@ -318,11 +561,17 @@ export function menuFor(
     all = false,
     count = null,
     streamedRead = null,
+    column = null,
+    query = "",
+    clicked = null,
   } = {},
 ) {
   if (pairs.length === 0) return [];
   // Some selected pairs aren't loaded: only bulk actions can reach them.
   const partial = isPartialSelection(pairs, { all, count });
+  // The other pairs' values aren't loaded under ⌘A, so Query's terms come
+  // from the right-clicked pair.
+  const queryMenu = queryItems(partial ? [clicked ?? pairs[0]] : pairs, { column, query });
   const n = partial ? count : pairs.length;
   const launching = (launchpadId) => (partial ? 0 : launchingCount(pairs, pendingLaunches, launchpadId));
   const many = n == null ? "all" : n.toLocaleString();
@@ -554,60 +803,27 @@ export function menuFor(
       ],
     },
     {
-      id: "narrow",
-      label: "Narrow query",
+      id: "query",
+      label: "Query",
       icon: "filter",
-      sub: [
-        {
-          id: "q-host",
-          label: hosts.length === 1 ? `host = ${hosts[0]}` : `Only these ${hosts.length} hosts`,
-          action: {
-            type: "narrow",
-            term:
-              hosts.length === 1
-                ? `host = ${quote(hosts[0])}`
-                : `(${hosts.map((host) => `host = ${quote(host)}`).join(" OR ")})`,
-          },
-        },
-        ...hosts.slice(0, 3).map((host) => ({
-          id: `q-not-host-${host}`,
-          label: `host != ${host}`,
-          action: { type: "narrow", term: `host != ${quote(host)}` },
-        })),
-        ...(one
-          ? [
-              {
-                id: "q-path",
-                label: `path = ${pathFolder(one.Path)}`,
-                action: { type: "narrow", term: `path = ${quote(pathFolder(one.Path))}` },
-              },
-            ]
-          : []),
-        ...(statuses.length === 1 && statuses[0]
-          ? [
-              {
-                id: "q-status",
-                label: `status_code = ${statuses[0]}`,
-                action: { type: "narrow", term: `status_code = ${statuses[0]}` },
-              },
-            ]
-          : []),
-        ...(types.length
-          ? [
-              {
-                id: "q-hide",
-                label: "Hide type",
-                icon: "eye-off",
-                sub: types.slice(0, 3).map((type) => ({
-                  id: `x-${type}`,
-                  label: `${shortType(type)} (${type})`,
-                  action: { type: "hide-type", contentType: type },
-                })),
-              },
-            ]
-          : []),
-      ],
+      disabled: !queryMenu.length,
+      hint: "Nothing to add to the query",
+      sub: queryMenu,
     },
+    ...(types.length
+      ? [
+          {
+            id: "hide-type",
+            label: "Hide type",
+            icon: "eye-off",
+            sub: types.slice(0, 3).map((type) => ({
+              id: `x-${type}`,
+              label: `${shortType(type)} (${type})`,
+              action: { type: "hide-type", contentType: type },
+            })),
+          },
+        ]
+      : []),
     {
       id: "select",
       label: "Select",

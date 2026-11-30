@@ -297,8 +297,9 @@
 						}}
 						on:sort={(e) => ledgerStore.sortBy(e.detail)}
 						on:menu={(e) => {
-							const target = rowMenuTarget(get(ledgerStore), e.detail.id);
-							rowMenu.openRowMenu(e.detail.event.clientX, e.detail.event.clientY, target);
+							const { row, event, column } = e.detail;
+							const target = rowMenuTarget(get(ledgerStore), row.ID);
+							rowMenu.openRowMenu(event.clientX, event.clientY, target, { column, clicked: row });
 						}}
 					/>
 				</div>

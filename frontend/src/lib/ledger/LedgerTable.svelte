@@ -215,6 +215,21 @@
 		sweeping = true;
 		dispatch("sweepstart", id);
 	}
+	// The column (LEDGER_COLUMNS key) a right-click landed on, which the row
+	// menu's Query leads with; null for a long press, which has no column.
+	// Cells are trimmed to their text's height (text-box) and an empty cell
+	// has none, so a click on the row's blank space falls back to the cell
+	// spanning the click's x.
+	function menuColumn(event) {
+		if (touched) return null;
+		const hit = event.target?.closest?.("[data-col]")?.dataset.col;
+		if (hit) return hit;
+		for (const cell of event.currentTarget?.querySelectorAll?.(":scope > [data-col]") ?? []) {
+			const box = cell.getBoundingClientRect();
+			if (box.width > 0 && event.clientX >= box.left && event.clientX < box.right) return cell.dataset.col;
+		}
+		return null;
+	}
 	function onRowClick(id) {
 		if (touched) dispatch("click", { id, toggle: false, range: false });
 	}
@@ -338,7 +353,7 @@
 						on:pointerdown={(event) => onRowPointerDown(event, row.ID)}
 						on:pointerenter={() => onRowPointerEnter(row.ID)}
 						on:click={() => onRowClick(row.ID)}
-						on:contextmenu|preventDefault={(event) => dispatch("menu", { id: row.ID, event })}
+						on:contextmenu|preventDefault={(event) => dispatch("menu", { row, event, column: menuColumn(event) })}
 					>
 						{#if focused}
 							<!-- The focus frame: it covers the row's bottom border, and skips
