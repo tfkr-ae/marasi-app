@@ -25,9 +25,11 @@ The page is the tab strip, `Insert` (`[data-testid=excalidraw-insert]`, `aria-pr
 Proven sequences, from `/excalidraw`:
 
 ```json
-{"name":"canvas-menu","steps":[{"click":".excalidraw canvas.interactive"},{"key":"cmd+k"},{"waitSelector":"dialog[open]"},
+{"name":"canvas-menu","steps":[{"click":".excalidraw canvas.interactive","edge":"bottom"},{"key":"cmd+k"},{"waitSelector":"dialog[open]"},
  {"click":"dialog[open] button","hasText":"New Drawing"},{"waitText":"Drawing 2"}]}
 ```
+
+The canvas click lands 3 px inside its bottom edge: a card Add to Drawing placed at the canvas centre covers the centre (`covered by p.mt-2…`).
 
 ```json
 {"name":"help-key","steps":[{"click":".excalidraw canvas.interactive"},{"key":"cmd+/"},{"waitSelector":".excalidraw .HelpDialog"},
@@ -42,7 +44,7 @@ Add to Drawing, from `/ledger` with one proxied pair (capture one as in ledger.m
  {"waitSelector":"[data-testid=card][data-kind=pair]"},{"waitText":"/probe.txt","within":"[data-testid=card]"}]}
 ```
 
-The drawer rail: `{"click":".ledger-drawer-rail button[aria-label=\"Add to Drawing\"]"},{"waitText":"to Drawing 1"}`. The row menu: `{"click":".ledger-row","hasText":"/probe.txt","button":"right"},{"hover":".ledger-row-menu button","hasText":"Add to Drawing"},{"waitText":"New drawing","within":".ledger-row-submenu"},{"click":".ledger-row-submenu button","hasText":"New drawing"},{"waitText":"to Drawing 2"}` (or `"hasText":"Drawing 1"` for an existing one; item ids carry the document id, which a kind shares with the others, so pick by text). The Insert panel:
+The drawer's right rail: `{"click":".ledger-drawer-right-rail button[aria-label=\"Add to Drawing\"]"},{"waitText":"to Drawing 1"}`. The row menu: `{"click":".ledger-row","hasText":"/probe.txt","button":"right"},{"hover":".ledger-row-menu button","hasText":"Add to Drawing"},{"waitText":"New drawing","within":".ledger-row-submenu"},{"click":".ledger-row-submenu button","hasText":"New drawing"},{"waitText":"to Drawing 2"}` (or `"hasText":"Drawing 1"` for an existing one; item ids carry the document id, which a kind shares with the others, so pick by text). The Insert panel:
 
 ```json
 {"name":"insert-panel","steps":[{"click":"[data-testid=excalidraw-insert]"},{"waitSelector":"[data-testid=insert-panel]"},

@@ -13,7 +13,7 @@ PROXY=127.0.0.1:$(cat "$MARASI_VERIFY_STATE_DIR/proxy-port")
 /tmp/chatharness converse -proxy $PROXY -addr 127.0.0.1:50051 -every 3s -count 0 </dev/null &
 ```
 
-Client modes, each with `-proxy $PROXY` and `-addr` naming the server's gRPC port (or its HTTP port for the HTTP modes):
+Client modes, each with `-proxy $PROXY` and `-addr` naming the server's gRPC port; the HTTP modes (`web`, `connect`, `sse`, `ndjson`) take its HTTP port as `-http-addr` instead (default `127.0.0.1:50052`, so with other ports a bare `-addr` sends them to the wrong origin):
 
 | Mode | Call |
 | --- | --- |
@@ -32,7 +32,9 @@ The origin is plain h2c, so no CA is needed. Marasi verifies origin TLS against 
 
 The badges column shows a waves icon titled `Streamed: request grpc, response grpc · live` (`ended`, `cancelled`, `reset`, `cut short`): green while live, plain once ended, red and slashed for any other ending. It appears with the call's first message, before the response starts, and survives `restart.sh`. The query box finds them with `streamed:*`, `NOT streamed:*`, `request_framing = "grpc"` and `response_framing = "*"`. A live gRPC call's row reads status `…` until its response ends, then `200` and type `grpc`. The Ledger lists newest first, so with several calls to one path use `{"click":".ledger-row","hasText":"Converse","nth":1}` for the newest.
 
-Open the row's drawer and click `[aria-label="Open messages"]` (or the row menu's `Open messages`, or `⌘⇧G`; the Launchpad entry menu and the Logbook's linked pair open it too, see `../launchpad/menus.md` and `../logbook.md`). The header reads `POST <host>/chat.v1.ChatService/Converse  #<n> · <count> messages`, with a progress chip while a message is arriving and `Cancel` (`⌘⇧X`). Tabs in `⌘[`/`⌘]` order: `Messages`, `Checkpoint`, `Inject`, `Pair`; contexts `stream`, `stream.messages`, `stream.checkpoint`, `stream.inject`, `stream.pair`. While the pair has held items the Checkpoint tab's label carries a count, so `{"text":"Checkpoint","within":".msg-tabs"}` stops matching: click the tab with `{"click":".msg-tabs label","hasText":"Checkpoint"}`.
+Open the row's drawer and click `.ledger-drawer-copy-cluster [aria-label="Open messages"]` (the command strip's `Messages`; the right rail's `.ledger-drawer-right-rail [aria-label="Open messages"]` is the same action, so an unscoped selector matches twice), or the row menu's `Open messages`, or `⌘⇧G`; the Launchpad entry menu and the Logbook's linked pair open it too, see `../launchpad/menus.md` and `../logbook.md`). The header reads `POST <host>/chat.v1.ChatService/Converse  #<n> · <count> messages`, with a progress chip while a message is arriving and `Cancel` (`⌘⇧X`). Tabs in `⌘[`/`⌘]` order: `Messages`, `Checkpoint`, `Inject`, `Pair`; contexts `stream`, `stream.messages`, `stream.checkpoint`, `stream.inject`, `stream.pair`. While the pair has held items the Checkpoint tab's label carries a count, so `{"text":"Checkpoint","within":".msg-tabs"}` stops matching: click the tab with `{"click":".msg-tabs label","hasText":"Checkpoint"}`.
+
+An ended SSE pair's response shows its whole body joined (`id:`, `event:`, `data:` lines) in the drawer, as in Launchpad, the Armory drawer and the Logbook, read from Marasi's `GET /traffic/{id}/response/joined`; while the stream is open, or on a Marasi without that route, the response keeps its stored head and the Messages modal holds the body. Proven with `sse -count 3 -every 500ms`: `{"click":".ledger-row","hasText":"/sse","nth":1},{"waitText":"data:","within":".ledger-drawer-response"}`.
 
 ## Messages
 
