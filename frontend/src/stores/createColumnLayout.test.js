@@ -96,3 +96,55 @@ test("Reset columns goes back to the default and forgets the saved layout", asyn
   assert.deepEqual(get(store), defaultLayout());
   assert.equal(config.saved.desktop, undefined);
 });
+
+test("the last layout set is the one saved, however slow an earlier save is", async () => {
+  const config = fakeConfig();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const calls = [];
+  const api = {
+    ...config.api,
+    set: async (formFactor, layout) => {
+      calls.push(layout);
+      // The first save (a drag's end) is slow to reach Go.
+      if (calls.length === 1) await held;
+      await config.api.set(formFactor, layout);
+    },
+  };
+  const store = createColumnLayout(api, "desktop", defaultLayout);
+  const dragged = { ...defaultLayout(), hidden: ["size"] };
+  const undone = defaultLayout();
+  const reset = { ...defaultLayout(), hidden: ["time"] };
+
+  const saves = [store.set(dragged), store.set(reset), store.set(undone)];
+  release();
+  await Promise.all(saves);
+
+  assert.deepEqual(JSON.parse(config.saved.desktop), undone);
+  assert.deepEqual(calls.at(-1), undone);
+  assert.ok(!calls.includes(reset), "a layout replaced before it was sent isn't sent");
+});
+
+test("a saved layout reads against the form factor's own columns", async () => {
+  const config = fakeConfig();
+  const columns = {
+    path: { name: "Path", share: 10, min: 6, required: true },
+    host: { name: "Host", share: 7, min: 4 },
+  };
+  const initial = () => ({ order: ["path", "host"], hidden: [], shares: {} });
+  config.saved.phone = JSON.stringify({
+    order: ["host", "path", "time"],
+    hidden: ["host", "time"],
+    shares: { host: 5 },
+  });
+  const phone = createColumnLayout(config.api, "phone", initial, columns);
+
+  await phone.read();
+
+  assert.deepEqual(get(phone), {
+    order: ["host", "path"],
+    hidden: ["host"],
+    shares: { host: 5 },
+  });
+  assert.equal(phone.columns, columns);
+});
