@@ -8,7 +8,8 @@ import {
   sitemapScope,
   FETCH_SIZE,
   STEP,
-  WINDOW,
+  WINDOWS,
+  sitemapWindow,
   SITEMAP_SETTLE_MS,
 } from "./createSitemapStore.js";
 
@@ -115,19 +116,26 @@ test("the sitemap reads under the ledger's exclusion, not whatever is stored yet
   assert.deepEqual(api.levelCalls.at(-1).Exclusion, ["image/*"]);
 });
 
-test("each level shows its busiest 10 children, then N more, 50 at a time", async () => {
+test("the window is 50 children on the desktop, 25 unfolded and 10 at phone width", () => {
+  assert.equal(sitemapWindow({ mobile: false, phoneWidth: false }), 50);
+  assert.equal(sitemapWindow({ mobile: true, phoneWidth: false }), 25);
+  assert.equal(sitemapWindow({ mobile: true, phoneWidth: true }), 10);
+});
+
+test("each level shows its busiest children up to the window, then N more, 50 at a time", async () => {
   const api = fakeApi({ tree: { "": [child(API, 9999, { hasChildren: true })], [API]: many(API, 75) } });
   const store = await loadedStore(api);
+  store.setWindow(WINDOWS.phone);
 
   store.toggle(API);
   await store.settled();
   let rows = sitemapRows(get(store));
-  assert.equal(rows.filter((row) => row.kind === "node" && row.depth === 1).length, WINDOW);
+  assert.equal(rows.filter((row) => row.kind === "node" && row.depth === 1).length, WINDOWS.phone);
   assert.deepEqual(rows.at(-1), { kind: "more", parent: API, depth: 1, hidden: 65, partial: false });
 
   store.showMore(API);
   rows = sitemapRows(get(store));
-  assert.equal(rows.filter((row) => row.kind === "node" && row.depth === 1).length, WINDOW + STEP);
+  assert.equal(rows.filter((row) => row.kind === "node" && row.depth === 1).length, WINDOWS.phone + STEP);
   assert.equal(rows.at(-1).hidden, 15);
 
   store.showMore(API);
@@ -136,14 +144,32 @@ test("each level shows its busiest 10 children, then N more, 50 at a time", asyn
   assert.notEqual(rows.at(-1).kind, "more");
 });
 
+test("a layout change resizes every level's window in place, keeping its Show more", async () => {
+  const api = fakeApi({ tree: { "": [child(API, 9999, { hasChildren: true })], [API]: many(API, 200) } });
+  const store = await loadedStore(api);
+  const depth1 = () => sitemapRows(get(store)).filter((row) => row.kind === "node" && row.depth === 1).length;
+  store.toggle(API);
+  await store.settled();
+  assert.equal(depth1(), WINDOWS.desktop);
+
+  store.showMore(API);
+  store.setWindow(WINDOWS.unfolded);
+  assert.equal(depth1(), WINDOWS.unfolded + STEP);
+  store.setWindow(WINDOWS.phone);
+  assert.equal(depth1(), WINDOWS.phone + STEP);
+
+  store.clear();
+  assert.equal(get(store).window, WINDOWS.phone, "a project switch keeps the layout's window");
+});
+
 test("showing more past the loaded children reads the next page by cursor", async () => {
   const api = fakeApi({ tree: { "": [child(API, 9999, { hasChildren: true })], [API]: many(API, FETCH_SIZE + 3) } });
   const store = await loadedStore(api);
   store.toggle(API);
   await store.settled();
-  assert.deepEqual(sitemapRows(get(store)).at(-1), { kind: "more", parent: API, depth: 1, hidden: FETCH_SIZE - WINDOW, partial: true });
+  assert.deepEqual(sitemapRows(get(store)).at(-1), { kind: "more", parent: API, depth: 1, hidden: FETCH_SIZE - WINDOWS.desktop, partial: true });
 
-  for (let shown = WINDOW; shown < FETCH_SIZE; shown += STEP) store.showMore(API);
+  for (let shown = WINDOWS.desktop; shown <= FETCH_SIZE; shown += STEP) store.showMore(API);
   await store.settled();
 
   const last = api.calls.at(-1);

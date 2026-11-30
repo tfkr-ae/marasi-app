@@ -1,7 +1,7 @@
 // The Ledger's sitemap dock: Marasi's sitemap (marasi docs/adr/2026-10-14-sitemap-is-stored-by-node-and-content-type.md), read a level at a
 // time from ListSitemapChildren and never built here. Each open node keeps
-// the children loaded so far; the dock shows the busiest WINDOW, then STEP
-// more at a time, and reads the next page by cursor once the loaded ones
+// the children loaded so far; the dock shows the busiest few (the layout's
+// window, `sitemapWindow`), then STEP more at a time, and reads the next page by cursor once the loaded ones
 // run out.
 //
 // The ledger feeds it a context: the running query, its results' as_of, the
@@ -13,8 +13,8 @@ import { hiddenBy } from "../lib/ledger/contentTypes.js";
 
 /** Children read per ListSitemapChildren call: Marasi's page cap. */
 export const FETCH_SIZE = 500;
-/** Children each level shows at first. */
-export const WINDOW = 10;
+/** Children each level shows at first, by layout (`sitemapWindow`). */
+export const WINDOWS = { desktop: 50, unfolded: 25, phone: 10 };
 /** Children each "Show more" adds. */
 export const STEP = 50;
 /**
@@ -29,6 +29,15 @@ const MAX_PENDING = 5000;
 
 const SCOPES = ["all", "matching"];
 
+/**
+ * Children each level shows at first: 50 on the desktop, 25 on a mobile app
+ * at tablet width (the iPhone Duo unfolded), 10 at phone width.
+ */
+export function sitemapWindow({ mobile, phoneWidth }) {
+  if (phoneWidth) return WINDOWS.phone;
+  return mobile ? WINDOWS.unfolded : WINDOWS.desktop;
+}
+
 function emptyContext() {
   return { query: "", asOf: null, exclusion: [], ready: false };
 }
@@ -39,8 +48,11 @@ function initialState(scope = "all") {
     // the query). Matching only takes effect while a query runs.
     scope,
     context: emptyContext(),
+    // Children each level shows before "Show more", from the layout.
+    window: WINDOWS.desktop,
     // Loaded levels by node name, "" for the origins:
-    // { children, cursor, shown, loading, failed, stale }. `cursor` is the
+    // { children, cursor, more, loading, failed, stale }. `more` is how many
+    // children "Show more" added past the window. `cursor` is the
     // next page's, null when every child is loaded. `stale` is true while a
     // reload has yet to read the level again: its children's counts are
     // from before the query or scope changed.
@@ -99,7 +111,7 @@ export function sitemapRows(state, find = "") {
     const level = state.levels[parent];
     if (!level) return;
     const children = filtering ? level.children.filter((child) => matches(child.Name)) : level.children;
-    const shown = children.slice(0, level.shown);
+    const shown = children.slice(0, state.window + level.more);
     for (const node of shown) {
       const named = filtering && node.Name.toLowerCase().includes(needle);
       // A node shown only because a descendant matches opens to it.
@@ -205,7 +217,7 @@ export function createSitemapStore(api) {
     updateLevel(node, (level) => ({
       children: [],
       cursor: null,
-      shown: WINDOW,
+      more: 0,
       ...level,
       loading: true,
       failed: false,
@@ -270,7 +282,7 @@ export function createSitemapStore(api) {
   function fetchLevels(names, gen) {
     const { Node, Cursor, ...shared } = request("", null);
     for (const name of names) {
-      updateLevel(name, (level) => ({ children: [], cursor: null, shown: WINDOW, ...level, loading: true, failed: false }));
+      updateLevel(name, (level) => ({ children: [], cursor: null, more: 0, ...level, loading: true, failed: false }));
     }
     return track(
       api
@@ -354,11 +366,16 @@ export function createSitemapStore(api) {
   function showMore(name) {
     const level = current.levels[name];
     if (!level) return;
-    const shown = level.shown + STEP;
-    updateLevel(name, (l) => ({ ...l, shown }));
-    if (shown > level.children.length && level.cursor && !level.loading) {
+    const more = level.more + STEP;
+    updateLevel(name, (l) => ({ ...l, more }));
+    if (current.window + more > level.children.length && level.cursor && !level.loading) {
       fetchLevel(name, level.cursor);
     }
+  }
+
+  /** Sets how many children each level shows at first (`sitemapWindow`). */
+  function setWindow(window) {
+    if (window > 0 && window !== current.window) update((state) => ({ ...state, window }));
   }
 
   function collapseAll() {
@@ -382,7 +399,7 @@ export function createSitemapStore(api) {
     requestBuffer = [];
     responseBuffer = [];
     pending = new Map();
-    set(initialState(current.scope));
+    set({ ...initialState(current.scope), window: current.window });
   }
 
   // Adds `delta` pairs and `errors` 5xx to `leaf` and its loaded ancestors.
@@ -458,6 +475,7 @@ export function createSitemapStore(api) {
     reload,
     toggle,
     showMore,
+    setWindow,
     collapseAll,
     clear,
     onRequest: (req) => requestBuffer.push(req),
