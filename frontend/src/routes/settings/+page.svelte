@@ -73,6 +73,7 @@
 		saveRailOrder,
 	} from "../../stores/railOrderStore.js";
 	import { reorderRailOrder } from "../../lib/railOrder.js";
+	import { resetWorkspaceLayout, workspaceLayoutIsDefault } from "../../stores/workspaceLayoutStore.js";
 	import { createRailDragController } from "../../lib/railDrag.js";
 	import { RAIL_ICONS } from "../../lib/railIcons.js";
 	import { railSlotDefaultBinding } from "../../lib/keybindings/catalog.js";
@@ -296,6 +297,12 @@
 	function moveRailRow(fromIndex, toIndex) {
 		const next = reorderRailOrder($railOrder, fromIndex, toIndex);
 		saveRailOrder(next).catch((error) => toastError(toastStore, "Error saving rail order", error));
+	}
+
+	// Settings → Appearance: Workspace layout puts every dock and drawer back
+	// at its default size.
+	function handleResetWorkspaceLayout() {
+		resetWorkspaceLayout().catch((error) => toastError(toastStore, "Error resetting layout", error));
 	}
 
 	function handleResetRailOrder() {
@@ -696,6 +703,21 @@
 							checked={!$modeCurrent}
 							on:change={(event) => setLightMode(!event.currentTarget.checked)}
 						/>
+					</div>
+				</div>
+				<div class={row}>
+					<div>
+						<p>Workspace layout</p>
+						<p class="text-xs opacity-70">Sidebar widths and drawer heights are kept between restarts.</p>
+					</div>
+					<div class="{control} justify-end">
+						<button
+							type="button"
+							class="btn btn-sm shrink-0 {neutral}"
+							disabled={$workspaceLayoutIsDefault}
+							data-testid="workspace-layout-reset"
+							on:click={handleResetWorkspaceLayout}>Reset to default layout</button
+						>
 					</div>
 				</div>
 				<div class="mt-6">

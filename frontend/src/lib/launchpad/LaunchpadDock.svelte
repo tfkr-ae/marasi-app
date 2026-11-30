@@ -1,15 +1,8 @@
-<script context="module">
-	// Survive page visits within a session. The dock opens expanded on each
-	// visit.
-	let savedWidth;
-	let savedAutoHide = false;
-</script>
-
 <script>
 	// The Launchpad dock: the shared dock with the launchpad tree. With
 	// auto-hide on, focusing the editor collapses it and hovering the strip
 	// peeks the tree. The page binds launchpad.toggle-sidebar to toggle().
-	import { writable } from "svelte/store";
+	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { Eye, EyeOff } from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
 	import { DOCK } from "../dock/dock.js";
@@ -19,10 +12,10 @@
 	/** The tree's search box, focused by the strip's search button. */
 	export let searchInput = null;
 
-	const dockState = writable({ width: savedWidth ?? DOCK.default, collapsed: false });
-	$: savedWidth = $dockState.width;
-	let autoHide = savedAutoHide;
-	$: savedAutoHide = autoHide;
+	// Its width, collapsed state and auto-hide outlast a restart
+	// (lib/workspaceLayout.js).
+	const dockState = layoutAreas.launchpad_dock;
+	$: autoHide = $dockState.autoHide;
 
 	let dock;
 
@@ -60,7 +53,7 @@
 			class="flex min-w-0 items-center gap-1 opacity-70 hover:opacity-100"
 			title="Collapse the sidebar when the editor is focused"
 			aria-pressed={autoHide}
-			on:click={() => (autoHide = !autoHide)}
+			on:click={() => dockState.set({ autoHide: !autoHide })}
 		>
 			{#if autoHide}<EyeOff size={12} />{:else}<Eye size={12} />{/if}
 			<span>Auto-hide while editing: {autoHide ? "on" : "off"}</span>

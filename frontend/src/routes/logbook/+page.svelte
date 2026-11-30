@@ -1,8 +1,3 @@
-<script context="module">
-	// The dock's width survives page visits within a session.
-	let savedDock;
-</script>
-
 <script>
 	// The Logbook page, in the Ledger's frame: the dock holds the outline
 	// and the create and status controls, the toolbar filters, and the
@@ -12,7 +7,7 @@
 	// filled in place; moving away from one with input asks first. Edit
 	// opens the modal.
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { writable } from "svelte/store";
+	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { ArrowRight, BookCheck, Search, ShieldAlert, SquareArrowRightIcon } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
@@ -30,8 +25,9 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
-	const dockState = writable(savedDock ?? { width: LEDGER_DOCK.default, collapsed: false });
-	$: savedDock = $dockState;
+	// The outline's width and collapsed state outlast a restart
+	// (lib/workspaceLayout.js).
+	const dockState = layoutAreas.logbook_dock;
 
 	let dock;
 	let searchInput;

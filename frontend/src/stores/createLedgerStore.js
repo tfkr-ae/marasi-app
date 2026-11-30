@@ -225,6 +225,22 @@ export function createLedgerStore(api) {
     },
     /** Sets the dock's { width, collapsed }. */
     setDock,
+    /**
+     * Sets the saved parts of the layout at once: the dock's { width,
+     * collapsed } and the drawer's { split, leftExpanded, rightExpanded }.
+     */
+    applyLayout: ({ dock, drawer }) =>
+      updateLayout((layout) => ({
+        ...layout,
+        dock: { ...layout.dock, ...dock },
+        drawer: {
+          ...layout.drawer,
+          split: clampDrawerSplit(drawer.split),
+          leftExpanded: Boolean(drawer.leftExpanded),
+          expanded: Boolean(drawer.leftExpanded),
+          rightExpanded: Boolean(drawer.rightExpanded),
+        },
+      })),
     /** The dock's { width, collapsed } as a store with `set`, for Dock.svelte. */
     dockState: {
       subscribe: select({ subscribe }, (state) => state.layout.dock).subscribe,

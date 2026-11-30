@@ -1,13 +1,8 @@
-<script context="module">
-	// The dock's width survives page visits within a session.
-	let savedWidth;
-</script>
-
 <script>
 	// The Checkpoint dock: Intercept all, Stream intercept, Forward n / Drop n, and the
 	// intercepted items in a tree grouped by host, in hold order within each
 	// host. A click selects; ⌘-click and shift-click pick.
-	import { writable } from "svelte/store";
+	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
 	import { ChevronDown, ChevronRight, Forward, Globe, Rocket, X } from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
@@ -30,8 +25,8 @@
 	/** Hosts the researcher collapsed; the page reads it for ↑/↓. */
 	export let collapsed = new Set();
 
-	const dockState = writable({ width: savedWidth ?? CHECKPOINT_DOCK.default, collapsed: false });
-	$: savedWidth = $dockState.width;
+	// Its width and collapsed state outlast a restart (lib/workspaceLayout.js).
+	const dockState = layoutAreas.checkpoint_dock;
 
 	$: state = $store;
 	$: primary = primaryVariant($modeCurrent);

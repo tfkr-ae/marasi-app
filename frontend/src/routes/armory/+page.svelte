@@ -41,6 +41,7 @@
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { armoryDrawer, useMenuActions } from "../../lib/keybindings/app.js";
 	import { activeCountsOf, armoryStore, drawerShareOf } from "../../stores/armoryStore";
+	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import {
 		groupSelection,
 		isColumnSortable,
@@ -142,7 +143,8 @@
 	$: savedSettingsOpen = settingsOpen;
 	$: savedTrafficOpen = trafficOpen;
 	$: savedDrawerExpanded = drawerExpanded;
-	$: drawerShare = drawerShareOf($armoryStore, { trafficOpen, trafficHeight, workspaceHeight });
+	const armoryDrawerLayout = layoutAreas.armory_drawer;
+	$: drawerShare = drawerShareOf($armoryDrawerLayout.split, { trafficOpen, trafficHeight, workspaceHeight });
 
 	// The selected run's traffic: its rows, read a page at a time in the
 	// sorted order, and the pair open in the drawer, which follows its row
@@ -516,7 +518,7 @@
 	function startDrawerResize(event) {
 		event.preventDefault();
 		const rect = workspace.getBoundingClientRect();
-		const move = (e) => armoryStore.setDrawerSplit((rect.bottom - e.clientY) / rect.height);
+		const move = (e) => armoryDrawerLayout.set({ split: (rect.bottom - e.clientY) / rect.height });
 		const up = () => {
 			window.removeEventListener("pointermove", move);
 			window.removeEventListener("pointerup", up);
