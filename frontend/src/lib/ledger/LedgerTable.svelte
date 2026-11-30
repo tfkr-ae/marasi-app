@@ -344,7 +344,7 @@
 						on:pointerdown={(event) => onRowPointerDown(event, row.ID)}
 						on:pointerenter={() => onRowPointerEnter(row.ID)}
 						on:click={() => onRowClick(row.ID)}
-						on:contextmenu|preventDefault={(event) => dispatch("menu", { id: row.ID, event, column: menuColumn(event) })}
+						on:contextmenu|preventDefault={(event) => dispatch("menu", { row, event, column: menuColumn(event) })}
 					>
 						{#if focused}
 							<!-- The focus frame: it covers the row's bottom border, and skips

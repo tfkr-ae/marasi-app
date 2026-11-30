@@ -25,7 +25,7 @@ import { launchingIds, unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { browserViewRefusal } from "../browserView.js";
 import { documentTargetItem } from "../tools/documentTargets.js";
-import { hasQueryTerm } from "../ledgerQueryFields.js";
+import { hasQueryTerm, hasTopLevelOr } from "../ledgerQueryFields.js";
 
 const unique = (values) => [...new Set(values)];
 
@@ -72,13 +72,13 @@ const hasNote = (pair) => pair?.Metadata?.has_note == 1 || Boolean(pair?.Note);
 const quote = (value) => JSON.stringify(String(value));
 
 /**
- * Adds `term` to the query. A query with OR is grouped first, so the term
- * narrows all of it.
+ * Adds `term` to the query. A query with OR outside parentheses is grouped
+ * first, so the term narrows all of it.
  */
 export function narrowQuery(text, term) {
   const query = String(text ?? "").trim();
   if (!query) return term;
-  const grouped = /\bOR\b/.test(query) ? `(${query})` : query;
+  const grouped = hasTopLevelOr(query) ? `(${query})` : query;
   return `${grouped} AND ${term}`;
 }
 
@@ -98,43 +98,11 @@ function pathFolder(path) {
   return folder.length > 2 ? folder : null;
 }
 
-// A stored path's escaping Marasi keeps as it is: unreserved characters,
-// the sub-delimiters, : @ [ ] and valid %XX escapes.
-const KEPT_ESCAPING = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@[\]/]|%[0-9A-Fa-f]{2})*$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// The placeholder a path segment collapses to in the sitemap, or the segment.
-function sitemapSegment(segment) {
-  let value = segment;
-  try {
-    value = decodeURIComponent(segment);
-  } catch {
-    // Not UTF-8: no placeholder matches it anyway.
-  }
-  if (UUID.test(value)) return "{uuid}";
-  if (/^\d+$/.test(value)) return "{int}";
-  if (/^[0-9a-f]+$/i.test(value) && [32, 40, 64].includes(value.length)) return "{hash}";
-  return segment;
-}
-
-// The name of the sitemap node a pair's path sits in (its leaf's parent),
-// built as Marasi's domain.SitemapPath names nodes: the lowercased origin,
-// then the path's escaped segments without its query, empty segments
-// dropped and ids collapsed to {int}, {uuid} or {hash}. Null for a path
-// whose escaping Marasi would change, rather than guess its name.
-function sitemapFolder(pair) {
-  if (!pair.Scheme || !pair.Host) return null;
-  const path = pathOnly(pair.Path).replace(/\{/g, "%7B").replace(/\}/g, "%7D");
-  if (!KEPT_ESCAPING.test(path)) return null;
-  const segments = path.split("/").filter(Boolean).map(sitemapSegment);
-  return [`${pair.Scheme}://${pair.Host}`.toLowerCase(), ...segments.slice(0, -1)].join("/");
-}
-
 // Each field names the query field, how to read a pair's value (null or
 // undefined when it has none), whether the value is a "string" (quoted),
 // a "number" (bare) or a "time" (quoted), and its operators. `=` and `!=`
 // are each other's opposite. `also` lists more values under the same
-// field, each with its own operators, offered when every pair shares it.
+// field, each with its own operators, offered as the field's own value is.
 // A `presence` field also offers `name:*` and `NOT name:*`, each the
 // other's opposite; one without `value` offers only those.
 const QUERY_MENU_FIELDS = [
@@ -158,7 +126,6 @@ const QUERY_MENU_FIELDS = [
   { name: "scheme", kind: "string", ops: ["=", "!="], value: (pair) => pair.Scheme || null },
   // The route's name; "" for a pair sent directly, none before its response.
   { name: "upstream_proxy", kind: "string", ops: ["=", "!="], value: (pair) => pair.Route?.Name ?? null },
-  { name: "sitemap", kind: "string", ops: ["=", "!="], value: sitemapFolder },
   // The presence fields, in the badges column's order. A row carries no
   // finding, test case or launchpad ids, so those offer presence only.
   { name: "highlight", kind: "number", ops: ["=", "!="], presence: true, value: highlightOf },
@@ -174,7 +141,7 @@ const QUERY_MENU_FIELDS = [
 // The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
 const COLUMN_FIELDS = {
   host: ["host"],
-  path: ["path", "sitemap"],
+  path: ["path"],
   method: ["method"],
   status: ["status_code"],
   type: ["content_type"],
@@ -196,32 +163,35 @@ const QUERY_NOT_MAX = 3;
 
 const shorten = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-// A field's value as the grammar writes it.
-const queryValue = (field, value) => (field.kind === "number" ? String(value) : quote(value));
-
-// A term on one value: { term, label, opposite }.
-function valueTerm(field, op, value) {
-  const term = (shown) => `${field.name} ${op} ${shown}`;
+// `name op written` as { term, label, opposite }: `shown` is the value as
+// the label writes it, and the opposite swaps `=` and `!=`.
+function comparison(name, op, written, shown = written) {
   const opposite = OPPOSITE_OP[op];
   return {
-    term: term(queryValue(field, value)),
-    label: term(field.kind === "number" ? String(value) : quote(shorten(String(value), LABEL_VALUE_MAX))),
-    opposite: opposite ? `${field.name} ${opposite} ${queryValue(field, value)}` : null,
+    term: `${name} ${op} ${written}`,
+    label: `${name} ${op} ${shown}`,
+    opposite: opposite ? `${name} ${opposite} ${written}` : null,
   };
 }
 
-// The field's terms over `pairs`, then its `also` values' when every pair
-// shares them, then a `presence` field's `name:*` and `NOT name:*`.
+// A field's term on one value, written as the grammar needs it.
+function valueTerm(field, op, value) {
+  if (field.kind === "number") return comparison(field.name, op, String(value));
+  return comparison(field.name, op, quote(value), quote(shorten(String(value), LABEL_VALUE_MAX)));
+}
+
+// The field's terms over `pairs`, then its `also` values' alike, then a
+// `presence` field's `name:*` and `NOT name:*`.
 function fieldTerms(field, pairs, picked) {
   return [
     ...(field.value ? readerTerms(field, field, pairs, picked) : []),
-    ...(field.also ?? []).flatMap((reader) => readerTerms(field, reader, pairs, false)),
-    ...(field.presence ? presenceTerms(field) : []),
+    ...(field.also ?? []).flatMap((reader) => readerTerms(field, reader, pairs, picked)),
+    ...(field.presence ? presenceTerms(field.name) : []),
   ];
 }
 
 // `name:*` and `NOT name:*`: they need no value, so any pairs get them.
-function presenceTerms({ name }) {
+function presenceTerms(name) {
   return [
     { term: `${name}:*`, label: `${name}:*`, opposite: `NOT ${name}:*` },
     { term: `NOT ${name}:*`, label: `NOT ${name}:*`, opposite: `${name}:*` },
@@ -254,8 +224,9 @@ function readerTerms(field, { ops, value: read }, pairs, picked) {
   ];
 }
 
-const termItem = (field, { term, label }, index) => ({
-  id: `q-${field.name}-${index}`,
+// A term's menu item; `group` names its submenu in the item's id.
+const termItem = (group, { term, label }, index) => ({
+  id: `q-${group}-${index}`,
   label,
   action: { type: "narrow", term },
 });
@@ -289,7 +260,6 @@ function metadataValue(value, max = Infinity) {
 function metadataTerms(pairs) {
   const groups = [];
   for (const [key, value] of Object.entries(pairs[0]?.Metadata ?? {})) {
-    if (groups.length === METADATA_KEYS_MAX) break;
     const field = metadataField(key);
     const written = metadataValue(value);
     if (METADATA_APP_KEYS.has(key) || field == null || written === undefined) continue;
@@ -299,20 +269,22 @@ function metadataTerms(pairs) {
     if (!shared) continue;
     const label = metadataValue(value, LABEL_VALUE_MAX);
     groups.push([
-      { term: `${field} = ${written}`, label: `${field} = ${label}`, opposite: `${field} != ${written}` },
-      { term: `${field} != ${written}`, label: `${field} != ${label}`, opposite: `${field} = ${written}` },
-      { term: `${field}:*`, label: `${field}:*`, opposite: `NOT ${field}:*` },
+      comparison(field, "=", written, label),
+      comparison(field, "!=", written, label),
+      presenceTerms(field)[0],
     ]);
   }
   return groups;
 }
 
 // The metadata submenu, a divider between keys, or null when no key has a
-// term `applied` doesn't rule out.
+// term `applied` doesn't rule out. The first METADATA_KEYS_MAX keys with
+// terms left are offered.
 function metadataItem(pairs, applied) {
   const groups = metadataTerms(pairs)
     .map((terms) => terms.filter((term) => !applied(term.term) && !applied(term.opposite)))
-    .filter((terms) => terms.length);
+    .filter((terms) => terms.length)
+    .slice(0, METADATA_KEYS_MAX);
   if (!groups.length) return null;
   let index = 0;
   return {
@@ -320,7 +292,7 @@ function metadataItem(pairs, applied) {
     label: "metadata",
     sub: groups.flatMap((terms, i) => [
       ...(i ? ["sep"] : []),
-      ...terms.map((term) => termItem({ name: "metadata" }, term, index++)),
+      ...terms.map((term) => termItem("metadata", term, index++)),
     ]),
   };
 }
@@ -339,7 +311,7 @@ function queryItems(pairs, { column, query }) {
       (term) => !applied(term.term) && !applied(term.opposite),
     );
   const top = QUERY_MENU_FIELDS.filter((field) => leading.includes(field.name)).flatMap((field) =>
-    terms(field).map((term, i) => termItem(field, term, i)),
+    terms(field).map((term, i) => termItem(field.name, term, i)),
   );
   const subs = QUERY_MENU_FIELDS.filter((field) => !leading.includes(field.name))
     .map((field) => ({ field, terms: terms(field) }))
@@ -347,7 +319,7 @@ function queryItems(pairs, { column, query }) {
     .map(({ field, terms }) => ({
       id: `q-${field.name}`,
       label: field.name,
-      sub: terms.map((term, i) => termItem(field, term, i)),
+      sub: terms.map((term, i) => termItem(field.name, term, i)),
     }))
     .concat(metadataItem(pairs, applied) ?? []);
   return [...top, ...(top.length && subs.length ? ["sep"] : []), ...subs];

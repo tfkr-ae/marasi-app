@@ -294,38 +294,17 @@ test("with no column, the other value fields follow the first five", () => {
   }
 });
 
-test("a Path cell leads with the exact path, its folder and its sitemap node", () => {
+test("a Path cell leads with the exact path and its folder; there is no sitemap term", () => {
   const menu = query([pair("a", { Host: "API.Acme.test", Path: "/v1/users/7?x=1" })], { column: "path" });
-  assert.deepEqual(shape(menu.sub).slice(0, 7), [
+  assert.deepEqual(shape(menu.sub).slice(0, 5), [
     { label: 'path = "/v1/users/7?x=1"', term: 'path = "/v1/users/7?x=1"' },
     { label: 'path != "/v1/users/7?x=1"', term: 'path != "/v1/users/7?x=1"' },
     { label: 'path = "/v1/users/*"', term: 'path = "/v1/users/*"' },
     { label: 'path != "/v1/users/*"', term: 'path != "/v1/users/*"' },
-    { label: 'sitemap = "https://api.acme.test/v1/users"', term: 'sitemap = "https://api.acme.test/v1/users"' },
-    { label: 'sitemap != "https://api.acme.test/v1/users"', term: 'sitemap != "https://api.acme.test/v1/users"' },
     "sep",
   ]);
-});
-
-test("the sitemap node is named as Marasi names it", () => {
-  const node = (extra) =>
-    item(query([pair("a", extra)], {}).sub, "q-sitemap")?.sub[0].action.term ?? null;
-  assert.equal(
-    node({ Path: "/v1/users/42/orders/abc" }),
-    'sitemap = "https://api.acme.test/v1/users/{int}/orders"',
-    "a number collapses to {int}",
-  );
-  assert.equal(
-    node({ Path: "/a/01937f5d-351a-7e68-936d-61a7a25661a3/b/x" }),
-    'sitemap = "https://api.acme.test/a/{uuid}/b"',
-  );
-  assert.equal(node({ Path: `/blobs/${"ab12".repeat(10)}/raw/x` }), 'sitemap = "https://api.acme.test/blobs/{hash}/raw"');
-  assert.equal(node({ Path: "//v1///files/x" }), 'sitemap = "https://api.acme.test/v1/files"', "empty segments drop");
-  assert.equal(node({ Path: "/a%2Fb/c%20d/x" }), 'sitemap = "https://api.acme.test/a%2Fb/c%20d"', "escapes stay");
-  assert.equal(node({ Path: "/{id}/x" }), 'sitemap = "https://api.acme.test/%7Bid%7D"', "braces are escaped");
-  assert.equal(node({ Path: "/login", Host: "acme.test:8443" }), 'sitemap = "https://acme.test:8443"');
-  assert.equal(node({ Path: "/a b/x" }), null, "a path Marasi would escape itself is left out");
-  assert.equal(node({ Path: "/a%zz/x" }), null);
+  assert.equal(item(menu.sub, "q-sitemap"), undefined);
+  assert.ok(!filterMenu(menuFor([pair("a")], context()), "sitemap").length, "nowhere in the menu");
 });
 
 test("the folder is left out where it is every path", () => {
@@ -342,17 +321,20 @@ test("the folder is left out where it is every path", () => {
   ]);
 });
 
-test("several picked paths: the folder and sitemap node only when they share it", () => {
-  const terms = (paths) =>
-    shape(query(paths.map((p, i) => pair(`p${i}`, { Path: p })), { column: "path" }).sub)
+test("several picked paths: the folders OR together like the paths, with != for up to three", () => {
+  const terms = (paths, column = "path") =>
+    shape(query(paths.map((p, i) => pair(`p${i}`, { Path: p })), { column }).sub)
       .filter((it) => it.term)
       .map((it) => it.term);
-  const shared = terms(["/v1/users/1", "/v1/users/2"]);
-  assert.ok(shared.includes('path = "/v1/users/*"'));
-  assert.ok(shared.includes('sitemap = "https://api.acme.test/v1/users"'));
-  const apart = terms(["/v1/users/1", "/v2/items/2"]);
-  assert.ok(!apart.some((t) => t.startsWith('path = "/v') && t.endsWith('*"')), "no shared folder");
-  assert.ok(apart.includes('(sitemap = "https://api.acme.test/v1/users" OR sitemap = "https://api.acme.test/v2/items")'));
+  assert.deepEqual(terms(["/v1/users/1", "/v1/users/2"]).slice(-2), ['path = "/v1/users/*"', 'path != "/v1/users/*"']);
+  assert.deepEqual(terms(["/v1/users/1", "/v2/items/2", "/v3/a/3", "/v4/b/4"]).slice(4), [
+    '(path = "/v1/users/*" OR path = "/v2/items/*" OR path = "/v3/a/*" OR path = "/v4/b/*")',
+    'path != "/v1/users/*"',
+    'path != "/v2/items/*"',
+    'path != "/v3/a/*"',
+  ]);
+  const path = item(query([pair("a"), pair("b", { Path: "/v2/items/2" })], { column: "method" }).sub, "q-path");
+  assert.equal(path, undefined, "a field that wasn't clicked still needs a shared folder");
 });
 
 test("an ordered term the query already has is left out, and only that one", () => {
@@ -393,7 +375,7 @@ test("Host, Method, Path and Type cells lead with their own field, the rest foll
     "the clicked field isn't repeated below the divider",
   );
   assert.ok(rest.every((it) => it.label !== "method"));
-  assert.ok(item(rest, "q-scheme") && item(rest, "q-sitemap"));
+  assert.ok(item(rest, "q-scheme"));
   assert.deepEqual(shape(item(rest, "q-status_code").sub), [
     { label: "status_code = 200", term: "status_code = 200" },
     { label: "status_code != 200", term: "status_code != 200" },
@@ -410,10 +392,7 @@ test("with no column, Query holds only the field submenus in a fixed order", () 
       menu.sub.map((it) => it.label).slice(0, 5),
       ["host", "path", "method", "status_code", "content_type"],
     );
-    assert.deepEqual(
-      menu.sub.map((it) => it.label).filter((label) => ["scheme", "sitemap"].includes(label)),
-      ["scheme", "sitemap"],
-    );
+    assert.ok(menu.sub.some((it) => it.label === "scheme"));
   }
 });
 
@@ -460,10 +439,9 @@ test("several picked pairs: the clicked field ORs their values and drops up to t
   assert.deepEqual(
     menu.sub.slice(5, 9).map((it) => it.label),
     ["path", "method", "content_type", "scheme"],
-    "statuses differ (and one pair has no status yet), so status is left out; the paths share only their folder (the hosts, so the sitemap node, differ)",
+    "statuses differ (and one pair has no status yet), so status is left out; the paths share only their folder",
   );
   assert.equal(item(menu.sub, "q-status_code"), undefined);
-  assert.equal(item(menu.sub, "q-sitemap"), undefined);
   assert.deepEqual(
     shape(query(picked, { column: "status" }).sub).slice(0, 4),
     [
@@ -662,6 +640,13 @@ test("the metadata submenu skips the app's keys, nested objects and lists, and l
   assert.deepEqual(keys({ has_note: 1, ...many }), Array.from({ length: 10 }, (_, i) => `metadata.k${i}`));
 });
 
+test("keys the query has used up don't count toward the 10", () => {
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, i]));
+  const menu = item(query([pair("a", { Metadata: many })], { query: "metadata.k0 = 0 metadata.k0:*" }).sub, "q-metadata");
+  const keys = [...new Set(menu.sub.filter((it) => it.action).map((it) => it.action.term.split(/[ :]/)[0]))];
+  assert.deepEqual(keys, Array.from({ length: 10 }, (_, i) => `metadata.k${i + 1}`));
+});
+
 test("a long metadata value is shortened in the label, kept whole in the term", () => {
   const long = "y".repeat(80);
   const [eq] = item(query([pair("a", { Metadata: { token: long } })]).sub, "q-metadata").sub;
@@ -700,7 +685,7 @@ test("Query is disabled when every term is applied", () => {
   const menu = query([pair("a", { Path: "", ContentType: "" })], {
     query:
       'host = "api.acme.test" method = "GET" status_code = 200 status_code < 200 status_code > 200 ' +
-      'scheme = "https" sitemap = "https://api.acme.test" ' +
+      'scheme = "https" ' +
       "highlight:* note:* launchpad:* streamed:* finding:* test_case:*",
   });
   assert.equal(menu.disabled, true);
@@ -785,6 +770,28 @@ test("narrowing appends a term; a query with OR is grouped first", () => {
     narrowQuery('status_code = 500 OR status_code = 502', 'host = "x"'),
     '(status_code = 500 OR status_code = 502) AND host = "x"',
   );
+  assert.equal(
+    narrowQuery("(status_code = 500 OR status_code = 502)", 'host = "x"'),
+    '(status_code = 500 OR status_code = 502) AND host = "x"',
+    "an OR already inside parentheses isn't grouped again",
+  );
+  assert.equal(narrowQuery('note:"OR"', 'host = "x"'), 'note:"OR" AND host = "x"', "an OR inside quotes isn't one");
+});
+
+test("a chosen OR group isn't offered again while the query has it on its own", () => {
+  const picked = [pair("a"), pair("b", { StatusCode: 404 })];
+  const group = "(status_code = 200 OR status_code = 404)";
+  const lead = (q) =>
+    shape(query(picked, { column: "status", query: q }).sub)
+      .filter((it) => it.term)
+      .map((it) => it.term);
+  const all = [group, "status_code != 200", "status_code != 404"];
+  assert.deepEqual(lead(""), all);
+  assert.deepEqual(lead(narrowQuery("", group)), all.slice(1));
+  assert.deepEqual(lead(narrowQuery(narrowQuery("", group), 'host = "a.test"')), all.slice(1), "then narrowed again");
+  for (const q of [`NOT ${group}`, `${group} OR method = "GET"`, `(${group} AND method = "GET")`]) {
+    assert.deepEqual(lead(q), all, `${q} doesn't count as applied`);
+  }
 });
 
 test("Select finds the loaded rows like the selection", () => {

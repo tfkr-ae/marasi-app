@@ -96,12 +96,13 @@ function queryWords(text) {
 }
 
 // The index of the first word of `term` in `words` where it stands as a
-// condition of its own: outside parentheses, not negated and not joined by
-// OR. -1 when it doesn't.
+// condition of its own: outside parentheses (a parenthesised `term`, such
+// as an OR group, at the top level), not negated and not joined by OR. -1
+// when it doesn't.
 function findTerm(words, term) {
-  const want = queryWords(term).map((word) => word.text);
+  const want = queryWords(term);
   for (let i = 0; i + want.length <= words.length; i++) {
-    if (!want.every((text, k) => words[i + k].text === text && words[i + k].depth === 0)) continue;
+    if (!want.every(({ text, depth }, k) => words[i + k].text === text && words[i + k].depth === depth)) continue;
     const before = words[i - 1]?.text;
     const after = words[i + want.length]?.text;
     if (before === "NOT" || before === "OR" || after === "OR") continue;
@@ -110,10 +111,16 @@ function findTerm(words, term) {
   return -1;
 }
 
+/** True when the query has an OR outside parentheses and quotes. */
+export function hasTopLevelOr(text) {
+  return queryWords(String(text ?? "")).some((word) => word.text === "OR" && word.depth === 0);
+}
+
 /**
  * True when the query has `term` as a condition of its own, so the
  * researcher can toggle it off: outside parentheses, not negated and not
- * joined by OR.
+ * joined by OR. A parenthesised `term` counts when the query has that group
+ * at the top level.
  */
 export function hasQueryTerm(text, term) {
   return findTerm(queryWords(text), term) !== -1;
