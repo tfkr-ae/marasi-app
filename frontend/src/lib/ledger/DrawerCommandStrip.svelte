@@ -1,7 +1,7 @@
 <script>
 	// Full-width top command strip for the Ledger drawer: optional far-left and
 	// far-right corner slots (for split rail toggles), inline highlight swatch
-	// picker, focused pair summary, quick-copy cluster, and drawer window
+	// picker, focused pair summary, URL quick-copy cluster, and drawer window
 	// controls. All pair actions route through the drawer's existing action
 	// handlers and active keymap.
 	import { createEventDispatcher, onDestroy } from "svelte";
