@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendToQuery, hasQueryTerm, QUERY_FIELDS, toggleQueryTerm } from "./ledgerQueryFields.js";
+import { appendToQuery, hasQueryTerm, hasTopLevelOr, QUERY_FIELDS, QUERY_REGEX, toggleQueryTerm } from "./ledgerQueryFields.js";
 
 test("toggling a term into an empty query makes it the whole query", () => {
   assert.equal(toggleQueryTerm("", "note:*"), "note:*");
@@ -74,4 +74,19 @@ test("the field list documents status_code presence with :*", () => {
   for (const form of ["status_code:*", "NOT status_code:*"]) {
     assert.ok(field.help.includes(form), `help mentions ${form}`);
   }
+});
+
+test("every field regex takes is a query field", () => {
+  const names = QUERY_FIELDS.map((f) => f.name);
+  for (const name of QUERY_REGEX.fields) assert.ok(names.includes(name), name);
+  assert.ok(!QUERY_REGEX.fields.includes("status_code"));
+  assert.ok(!QUERY_REGEX.fields.includes("metadata"));
+});
+
+test("an OR or a parenthesis inside a regex pattern is part of the pattern", () => {
+  assert.ok(!hasTopLevelOr('regex(note, "TODO OR FIXME")'));
+  assert.ok(!hasTopLevelOr('regex(path, "(a|b") note:*'));
+  assert.ok(hasTopLevelOr('regex(path, "^/a") OR note:*'));
+  assert.ok(hasQueryTerm('regex(path, "(a b)") note:*', "note:*"));
+  assert.equal(toggleQueryTerm('regex(path, "^/v\\\\d+") AND note:*', "note:*"), 'regex(path, "^/v\\\\d+")');
 });

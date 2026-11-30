@@ -1,12 +1,13 @@
 // Suggestions for the Ledger's query box, by what the cursor follows:
 // nothing (ready-made queries), a field name (its operators), a field and an
-// operator (the field's example value), or part of a word (fields and AND,
-// OR, NOT that start with it). Marasi's parser stays the authority on
-// whether a query is valid; this only reads enough to suggest.
+// operator (the field's example value), regex( (the fields it takes), or
+// part of a word (fields, regex( and AND, OR, NOT that start with it).
+// Marasi's parser stays the authority on whether a query is valid; this only
+// reads enough to suggest.
 //
 // Plain module: no CodeMirror or Svelte dependencies. LedgerQueryBox turns
 // the result into CodeMirror completions.
-import { QUERY_FIELDS } from "./ledgerQueryFields.js";
+import { QUERY_FIELDS, QUERY_REGEX } from "./ledgerQueryFields.js";
 
 const KEYWORDS = ["AND", "OR", "NOT"];
 const OPERATOR = /(!=|>=|<=|=|>|<|:)/;
@@ -26,6 +27,28 @@ function fieldInsert(field) {
   return field.ops.length === 1 && field.ops[0] === ":" ? `${field.name}:` : `${field.name} `;
 }
 
+// regex(<field>, "<pattern>") as typed so far. REGEX_PATTERN: inside the
+// open pattern, which is free text. REGEX_FIELD: in the field, with what is
+// typed of it. REGEX_AFTER_FIELD: past the field, before the pattern.
+const REGEX_PATTERN = /\bregex\(\s*[\w.]*\s*,\s*"(?:[^"\\]|\\.)*$/;
+const REGEX_FIELD = /\bregex\(\s*([\w.]*)$/;
+const REGEX_AFTER_FIELD = /\bregex\(\s*[\w.]+(?:\s*,|\s)\s*$/;
+
+// The fields regex( takes, as options: a field inserts itself, a comma and
+// an empty pattern with the cursor inside it; metadata.<key> stops at the
+// dot for the key.
+function regexFieldOptions(typed) {
+  return QUERY_REGEX.fields
+    .map((name) => QUERY_FIELDS.find((f) => f.name === name))
+    .map((f) => {
+      const common = { detail: `regex(${f.name}, …)`, info: f.help, kind: "field" };
+      if (f.name === "metadata.<key>") return { ...common, label: "metadata.", insert: "metadata.", next: true };
+      const insert = `${f.name}, "")`;
+      return { ...common, label: f.name, insert, caret: insert.length - 2, next: false };
+    })
+    .filter((o) => o.label.startsWith(typed) && o.label !== typed);
+}
+
 // The values suggested after `op`: the field's own list for it, else the
 // example's value when the example uses `op` (`status_code >= 500` → `500`).
 function valuesAfter(field, op) {
@@ -37,14 +60,15 @@ function valuesAfter(field, op) {
 /**
  * Where to underline Marasi's query error in `doc`: { from, to } as editor
  * (UTF-16) offsets, or null for no underline. It covers the word starting at
- * the error's 1-based position, which Marasi counts in characters, or the
- * rest of the query when no word starts there. An error without a position,
+ * the error's 1-based position, which Marasi counts in characters (a quoted
+ * string whole, as a regex pattern may hold spaces and parentheses; a comma
+ * ends a word), or the rest of the query when no word starts there. An error without a position,
  * such as one in the exclusion, or one past the end underlines nothing.
  */
 export function queryErrorRange(doc, error) {
   if (!error?.position) return null;
   const from = Array.from(doc).slice(0, Math.max(error.position - 1, 0)).join("").length;
-  const word = doc.slice(from).match(/^[^\s()]+/)?.[0];
+  const word = doc.slice(from).match(/^"(?:[^"\\]|\\.)*"?|^[^\s(),]+/)?.[0];
   const to = word ? from + word.length : doc.length;
   return to > from ? { from, to } : null;
 }
@@ -56,8 +80,10 @@ export function queryErrorRange(doc, error) {
  *
  * Returns { from, to?, options }, where `from`/`to` are offsets into the
  * query that the chosen option replaces, and each option is
- * { label, insert, detail?, info?, kind, section?, next } with `next` true
- * when the next suggestions should open after inserting. `explicit` is true
+ * { label, insert, caret?, detail?, info?, kind, section?, next } with
+ * `caret` the cursor's offset into `insert` when not at its end, and `next`
+ * true when the next suggestions should open after inserting. `explicit` is
+ * true
  * when the researcher asked for suggestions (Ctrl-Space); `length` is the
  * whole query's length. `readyMade` lists the { label, query } entries
  * offered in an empty box.
@@ -122,7 +148,15 @@ export function querySuggestions(before, length, explicit = false, readyMade = [
     };
   }
 
-  let m = before.match(/(\w[\w.]*)\s+$/);
+  // A regex pattern is free text: no fields or keywords inside it.
+  if (REGEX_PATTERN.test(before) || REGEX_AFTER_FIELD.test(before)) return null;
+  let m = before.match(REGEX_FIELD);
+  if (m) {
+    const options = regexFieldOptions(m[1]);
+    return options.length ? { from: pos - m[1].length, options } : null;
+  }
+
+  m = before.match(/(\w[\w.]*)\s+$/);
   const afterField = m && !KEYWORDS.includes(m[1]) ? fieldNamed(m[1]) : undefined;
   if (afterField) {
     return {
@@ -158,6 +192,10 @@ export function querySuggestions(before, length, explicit = false, readyMade = [
       label: f.name === "metadata.<key>" ? "metadata." : f.name,
       insert: fieldInsert(f), detail: f.ops.join(" "), info: `${f.help}\nExample: ${f.example}`, kind: "field", next: true,
     })),
+    {
+      label: `${QUERY_REGEX.name}(`, insert: `${QUERY_REGEX.name}(`, detail: "field, pattern",
+      info: `${QUERY_REGEX.help}\nExample: ${QUERY_REGEX.example}`, kind: "function", next: true,
+    },
     ...KEYWORDS.map((k) => ({ label: k, insert: `${k} `, detail: "operator", kind: "keyword", next: false })),
   ].filter((o) => o.label.toLowerCase().startsWith(typed) && o.label.toLowerCase() !== typed);
   return options.length ? { from: pos - word.length, options } : null;
