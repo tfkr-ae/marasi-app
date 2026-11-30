@@ -87,13 +87,24 @@ export function narrowQuery(text, term) {
 // Each field names the query field, how to read a pair's value (null or
 // undefined when it has none), whether the value is a "string" (quoted) or
 // a "number" (bare), and its operators. `=` and `!=` are each other's
-// opposite.
+// opposite. A `presence` field also offers `name:*` and `NOT name:*`, each
+// the other's opposite; one without `value` offers only those.
 const QUERY_MENU_FIELDS = [
   { name: "host", kind: "string", ops: ["=", "!="], value: (pair) => pair.Host || null },
   { name: "path", kind: "string", ops: ["=", "!="], value: (pair) => pair.Path || null },
   { name: "method", kind: "string", ops: ["=", "!="], value: (pair) => pair.Method || null },
   { name: "status_code", kind: "number", ops: ["=", "!="], value: (pair) => Number(pair.StatusCode) || null },
   { name: "content_type", kind: "string", ops: ["=", "!="], value: (pair) => pair.ContentType || null },
+  // The presence fields, in the badges column's order. A row carries no
+  // finding, test case or launchpad ids, so those offer presence only.
+  { name: "highlight", kind: "number", ops: ["=", "!="], presence: true, value: highlightOf },
+  { name: "note", presence: true },
+  { name: "launchpad", presence: true },
+  { name: "streamed", presence: true },
+  { name: "request_framing", kind: "string", ops: ["=", "!="], value: (pair) => pair.Streamed?.request?.framing || null },
+  { name: "response_framing", kind: "string", ops: ["=", "!="], value: (pair) => pair.Streamed?.response?.framing || null },
+  { name: "finding", presence: true },
+  { name: "test_case", presence: true },
 ];
 
 // The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
@@ -103,6 +114,7 @@ const COLUMN_FIELDS = {
   method: ["method"],
   status: ["status_code"],
   type: ["content_type"],
+  badges: ["highlight", "note", "launchpad", "streamed", "request_framing", "response_framing", "finding"],
 };
 
 const OPPOSITE_OP = { "=": "!=", "!=": "=" };
@@ -134,6 +146,19 @@ function valueTerm(field, op, value) {
 // with several values gives an OR group of them and `!=` for the first
 // few; any other field only offers a value every pair shares.
 function fieldTerms(field, pairs, picked) {
+  return [...valueTerms(field, pairs, picked), ...(field.presence ? presenceTerms(field) : [])];
+}
+
+// `name:*` and `NOT name:*`: they need no value, so any pairs get them.
+function presenceTerms({ name }) {
+  return [
+    { term: `${name}:*`, label: `${name}:*`, opposite: `NOT ${name}:*` },
+    { term: `NOT ${name}:*`, label: `NOT ${name}:*`, opposite: `${name}:*` },
+  ];
+}
+
+function valueTerms(field, pairs, picked) {
+  if (!field.value) return [];
   const all = pairs.map(field.value);
   const values = unique(all.filter((value) => value != null));
   const shared = values.length === 1 && all.every((value) => value != null);
