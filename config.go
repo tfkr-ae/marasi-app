@@ -71,6 +71,10 @@ type Config struct {
 	// workspaceLayout is the saved sizes of the docks and drawers
 	// (workspace_layout.go). Empty when every area is at its defaults.
 	workspaceLayout WorkspaceLayout
+	// ledgerColumnLayouts is the Ledger's column layout per form factor,
+	// "desktop" and "phone" (ledger_column_layout.go). Empty when neither is
+	// saved.
+	ledgerColumnLayouts map[string]LedgerColumnLayout
 	// savedQueries and hiddenBuiltinQueries are the app-wide saved queries
 	// and the hidden built-in ids (saved_queries.go).
 	savedQueries         []SavedQuery
@@ -237,6 +241,7 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
 	config.railOrder = parseRailOrder(documentValue(doc, railOrderKey))
 	config.workspaceLayout = parseWorkspaceLayout(documentValue(doc, workspaceLayoutKey))
+	config.ledgerColumnLayouts = parseLedgerColumnLayouts(documentValue(doc, ledgerColumnLayoutKey))
 	config.savedQueries = parseSavedQueries(documentValue(doc, savedQueriesKey))
 	config.hiddenBuiltinQueries = parseHiddenBuiltins(documentValue(doc, hiddenBuiltinQueriesKey))
 	config.updateSettings = parseUpdateSettings(doc)
