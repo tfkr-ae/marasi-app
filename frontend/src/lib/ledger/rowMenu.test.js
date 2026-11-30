@@ -528,3 +528,12 @@ test("Send to CyberChef takes one pair into a new recipe or any recipe, and only
   assert.equal(menuFor([pair(1), pair(2)], context({ recipes, chef: true })).find((i) => i?.id === "chef").disabled, true);
   assert.equal(menuFor([pair(1)], context({ recipes, chef: false })).find((i) => i?.id === "chef"), undefined);
 });
+
+test("Send to Launchpad sends to a new launchpad on its own and keeps its submenu", () => {
+  for (const pairs of [[pair("a")], [pair("a"), pair("b")]]) {
+    const launchpad = item(menuFor(pairs, context()), "launchpad");
+    assert.deepEqual(launchpad.action, { type: "new-launchpad" });
+    assert.deepEqual(item(launchpad.sub, "lp-new").action, launchpad.action);
+    assert.ok(ids(launchpad.sub).includes("lp-add"));
+  }
+});

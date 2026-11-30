@@ -24,6 +24,7 @@ export function armoryMenuFor({ pairs, selection, count }, { launchpads = [], fi
       id: "launchpad",
       label: "Send to Launchpad",
       icon: "send",
+      action: { type: "new-launchpad" },
       sub: [newLaunchpadItem(one, n), addToLaunchpadItem(launchpads)],
     },
     "sep",

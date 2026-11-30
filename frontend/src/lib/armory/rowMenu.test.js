@@ -42,6 +42,7 @@ test("no pairs, no menu", () => {
 test("Send to Launchpad makes a new launchpad or adds to one of the launchpads", () => {
   const menu = armoryMenuFor(targetOf(pair("a")), context({ launchpads: [{ ID: "L1", Name: "Login" }, { ID: "L2", Name: "" }] }));
   assert.deepEqual(ids(item(menu, "launchpad").sub), ["lp-new", "lp-add"]);
+  assert.deepEqual(item(menu, "launchpad").action, { type: "new-launchpad" });
   assert.deepEqual(item(menu, "lp-new").action, { type: "new-launchpad" });
   assert.equal(item(menu, "lp-new").label, "New launchpad");
   assert.deepEqual(
