@@ -289,7 +289,9 @@
 			choose(item.swatches[swatchActive]);
 			return;
 		}
-		if (Array.isArray(item.sub)) {
+		// A submenu item with its own action runs it, except on a tap, whose
+		// click is the only way to open the submenu on touch.
+		if (Array.isArray(item.sub) && (!item.action || touching)) {
 			enterSub(level, index);
 			return;
 		}

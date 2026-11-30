@@ -11,6 +11,8 @@
 //   { id, label, icon, action?, sub?, actionId?, kbd?, disabled?, hint?,
 //     checked?, badge?, severity?, danger? }
 // `action` is { type, ...arguments } for the page to run on the selection.
+// An item with both `sub` and `action` opens the submenu on hover or →, and
+// runs the action on a click or ↵.
 // `actionId` names the keybinding catalog action whose keys the item shows.
 // `icon` is a key into RowMenu.svelte's icon map.
 // The highlight item has `swatches` instead of `sub`: one action item per
@@ -376,6 +378,8 @@ export function menuFor(
       id: "launchpad",
       label: "Send to Launchpad",
       icon: "send",
+      // Clicking it sends to a new launchpad, as its New item does.
+      action: { type: "new-launchpad" },
       sub: [
         newLaunchpadItem(one, many, "ledger.drawer-open.send-to-launchpad"),
         ...(!one
