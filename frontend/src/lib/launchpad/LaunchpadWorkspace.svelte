@@ -462,8 +462,13 @@
 		:global(html.mobile .lp-side-switch) {
 			display: none;
 		}
-		:global(html.mobile .lp-side-label) {
-			display: inline;
+		/* The tabs name the panes, so the bars drop their titles, and the
+		   bar goes when nothing is left in it. */
+		:global(html.mobile .lp-request-title) {
+			display: none;
+		}
+		:global(html.mobile .lp-pane-bar:not(:has(button:not(.lp-side-switch button), .lp-wrap-suspended, .lp-response-status, .lp-note-status))) {
+			display: none;
 		}
 		:global(html.mobile .lp-topbar) {
 			flex-wrap: wrap;
@@ -478,8 +483,10 @@
 	   to their icons (each keeps its label for VoiceOver) and Launch takes
 	   the room left. Renaming stacks the name and description fields. */
 	@media (max-width: 40rem) {
+		/* No right padding, so the last button ends where the separator does. */
 		:global(html.mobile .lp-topbar) {
 			column-gap: 0.5rem;
+			padding-right: 0;
 		}
 		:global(html.mobile .lp-topbar > .btn),
 		:global(html.mobile .lp-topbar > .lp-https) {
