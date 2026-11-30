@@ -28,13 +28,7 @@ const CIRCLES = [
 ];
 
 // A CSS border-radius other than 0, meant to be round.
-const CSS_RADII = [
-  {
-    file: "lib/components/NotesModal.svelte",
-    text: "border-radius: 50%",
-    reason: "the loading spinner is a ring",
-  },
-];
+const CSS_RADII = [];
 
 const SQUARE = new Set(["rounded-none", "rounded-0"]);
 // A rounded class, with any variant prefix (dark:, hover:) left outside the match.

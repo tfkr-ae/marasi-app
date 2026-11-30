@@ -18,6 +18,8 @@
 	import ArmoryDrawerRail from "./ArmoryDrawerRail.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
+	import PairNote from "../components/PairNote.svelte";
+	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
 
 	/** The open pair's traffic row, and its request number. */
 	export let pair;
@@ -95,6 +97,7 @@
 	/** Toggles the response pane between Raw HTTP and Rendered preview. */
 	export function toggleRender() {
 		if (!canRenderResponse) return;
+		showSide("response");
 		responseMode = responseMode === "render" ? "raw" : "render";
 	}
 
@@ -107,8 +110,17 @@
 	const STACK_BELOW = 480;
 	let panesWidth = Infinity;
 	$: stacked = panesWidth < STACK_BELOW;
-	// The pane on show when the screen is too narrow for both (PaneTabs).
+	// The pane on show when the screen is too narrow for both (PaneTabs), and
+	// which of Response and Note shows beside the request otherwise.
 	let narrowPane = "request";
+	let sidePane = "response";
+	$: if (narrowPane !== "request") sidePane = narrowPane;
+	function showSide(pane) {
+		sidePane = pane;
+		if (narrowPane !== "request") narrowPane = pane;
+	}
+	let noteStatus = "saved";
+	let hasNote = false;
 </script>
 
 <div class="armory-drawer flex h-full min-h-0 bg-surface-50 text-2xs dark:bg-surface-900">
@@ -134,6 +146,7 @@
 		tabs={[
 			{ id: "request", label: "Request" },
 			{ id: "response", label: "Response" },
+			{ id: "note", label: "Note" },
 		]}
 		bind:active={narrowPane}
 	/>
@@ -168,15 +181,24 @@
 			class="armory-drawer-response {paneBox} border-surface-300-600-token {stacked
 				? 'border-t'
 				: 'border-l'}"
-			class:pane-off={narrowPane !== "response"}
+			class:pane-off={narrowPane === "request"}
 		>
-			<div class={paneBar}>
-				<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">Response</span>
-				{#if canRenderResponse}
+			<div class="{paneBar} pl-0">
+				<ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} />
+				{#if sidePane === "note"}
+					{#if noteStatus !== "saved"}
+						<span class="text-3xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
+							>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
+						>
+					{/if}
+				{:else if canRenderResponse}
 					<ResponseModeToggle bind:mode={responseMode} actionId="armory.drawer.toggle-render" />
 				{/if}
 			</div>
-			<div class="relative flex min-h-0 flex-1 flex-col {responseMode === 'render' ? '' : 'pt-[3px]'}">
+			<div class="armory-drawer-note relative min-h-0 flex-1 pt-[3px]" class:hidden={sidePane !== "note"}>
+				<PairNote id={pair?.ID ?? null} bind:status={noteStatus} bind:hasNote />
+			</div>
+			<div class="relative flex min-h-0 flex-1 flex-col {responseMode === 'render' ? '' : 'pt-[3px]'}" class:hidden={sidePane === "note"}>
 				{#if details === undefined}
 					<p class={message}>Loading…</p>
 				{:else if responseMode === "render" && canRenderResponse}

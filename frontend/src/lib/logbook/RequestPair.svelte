@@ -5,7 +5,8 @@
 	// says "Not wrapped" when a long line stops it. Expand opens the pair
 	// nearly full screen; Esc or a click outside closes only that, even over
 	// a modal. A streamed pair or a WebSocket upgrade offers Messages, which
-	// opens the Messages modal as the Ledger's Open messages does.
+	// opens the Messages modal as the Ledger's Open messages does. The
+	// response pane's Note tab shows the pair's note there, to read or edit.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { Maximize2, Radio, X } from "lucide-svelte";
 	import { getModalStore } from "@skeletonlabs/skeleton";
@@ -21,6 +22,8 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
+	import PairNote from "../components/PairNote.svelte";
+	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
 
 	/** The pair's ID. */
 	export let id;
@@ -34,6 +37,11 @@
 	export let messages = true;
 	/** "raw" | "render" for the response pane; preserved when expanding. */
 	export let responseMode = "raw";
+	/** "response" or "note" in the response's place; preserved when expanding. */
+	export let side = "response";
+
+	let noteStatus = "saved";
+	let hasNote = false;
 
 	const modalStore = getModalStore();
 	// Tells the expanding pane that Messages opened, so it closes its
@@ -105,14 +113,27 @@
 			<div
 				class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs font-bold uppercase tracking-wider"
 			>
-				<span class="flex-1 opacity-60">{label}</span>
-				{#if paused[i] && !(i === 1 && responseMode === "render")}
+				{#if i === 1}
+					<span class="-ml-2 flex flex-1 self-stretch normal-case tracking-normal"
+						><ResponseNoteSwitch bind:active={side} {hasNote} {noteStatus} /></span
+					>
+				{:else}
+					<span class="flex-1 opacity-60">{label}</span>
+				{/if}
+				{#if i === 1 && side === "note"}
+					{#if noteStatus !== "saved"}
+						<span
+							class="font-normal normal-case tracking-normal {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}"
+							role="status">{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
+						>
+					{/if}
+				{:else if paused[i] && !(i === 1 && responseMode === "render")}
 					<span class="logbook-wrap-suspended font-normal normal-case tracking-normal opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
 				{/if}
-				{#if i === 1 && response}
+				{#if i === 1 && response && side !== "note"}
 					<ResponseModeToggle bind:mode={responseMode} />
 				{/if}
-				{#if details && !(i === 1 && responseMode === "render")}<SendToChefButton />{/if}
+				{#if details && !(i === 1 && (responseMode === "render" || side === "note"))}<SendToChefButton />{/if}
 				{#if i === 1}
 					{#if canOpenMessages}<button
 							type="button"
@@ -128,7 +149,16 @@
 						>{/if}
 				{/if}
 			</div>
-			<div class="relative flex min-h-0 flex-1 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]">
+			{#if i === 1}
+				<div class="logbook-pair-note relative min-h-0 flex-1 bg-white pt-[3px] dark:bg-[#282c34]" class:hidden={side !== "note"}>
+					<!-- Read again when the expanded view, which edits it too, closes. -->
+					{#key big}<PairNote {id} bind:status={noteStatus} bind:hasNote />{/key}
+				</div>
+			{/if}
+			<div
+				class="relative flex min-h-0 flex-1 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]"
+				class:hidden={i === 1 && side === "note"}
+			>
 				{#if details === undefined}
 					<p class="p-4 text-2xs opacity-50">Loading…</p>
 				{:else if details === null}
@@ -174,7 +204,7 @@
 					><X size={15} /></button
 				>
 			</header>
-			<div class="min-h-0 flex-1"><svelte:self {id} {read} {messages} expanded bind:responseMode on:messages={() => (big = false)} /></div>
+			<div class="min-h-0 flex-1"><svelte:self {id} {read} {messages} expanded bind:responseMode bind:side on:messages={() => (big = false)} /></div>
 		</div>
 	</div>
 {/if}
