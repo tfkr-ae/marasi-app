@@ -111,6 +111,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("shift+o")],
     ["toggle-sidebar", "Toggle Sitemap Sidebar", "Collapse or expand the sitemap sidebar", "sidebar, dock, sitemap, collapse, expand", primary("\\")],
     ["focus-sitemap", "Find in Sitemap", "Jump to the sitemap's find box, expanding the sidebar", "sitemap, find, search, host, path", primary("shift+\\"), { group: "focus" }],
+    ["columns", "Columns…", "Show, hide or reset the table's columns", "columns, show, hide, reset, width, layout", primary("j")],
   ]),
   ...pageActions("ledger.drawer-open.websocket", [
     ["open-stream", "Open Messages", "Open the messages of a WebSocket connection or streamed pair", "open messages websocket upgrade stream streamed grpc sse", primary("shift+g")],
@@ -147,6 +148,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-word-wrap", "Toggle Word Wrap", "Wrap request / response lines", "toggle, linewrap", primary("shift+w"), { group: "view" }],
     ["toggle-sidebar", "Toggle Sitemap Sidebar", "Collapse or expand the sitemap sidebar", "sidebar, dock, sitemap, collapse, expand", primary("\\"), { group: "view" }],
     ["focus-sitemap", "Find in Sitemap", "Jump to the sitemap's find box, expanding the sidebar", "sitemap, find, search, host, path", primary("shift+\\"), { group: "focus" }],
+    ["columns", "Columns…", "Show, hide or reset the table's columns", "columns, show, hide, reset, width, layout", primary("j"), { group: "view" }],
   ]),
   ...pageActions("armory.page", [
     ["toggle-settings", "Toggle Armory Settings", "Toggle attack configuration", "settings, toggle, configuration", primary("p")],
