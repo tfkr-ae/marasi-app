@@ -48,6 +48,7 @@ const item = (items, id) => {
   return undefined;
 };
 const ids = (items) => items.filter((it) => it?.id).map((it) => it.id);
+const unique = (values) => [...new Set(values)];
 
 test("one pair: Launchpad, Armory, Drawing, Browser view, Finding, Test case, Note, Highlight, Copy, Query, Hide type, Select, Metadata, Delete", () => {
   const menu = menuFor([pair("a")], context());
@@ -319,6 +320,85 @@ test("filtering the row menu finds Query terms inside the field submenus", () =>
     ["status_code = 200", "status_code != 200"],
   );
   assert.deepEqual(found[0].trail, ["Query", "status_code"]);
+});
+
+test("the metadata submenu offers =, != and :* for each single-value key, quoted as the grammar needs", () => {
+  const menu = query([
+    pair("a", { Metadata: { extension: "workshop", count: 5, flag: true, gone: null, "x-trace": "t1" } }),
+  ]);
+  assert.equal(menu.sub.at(-1).label, "metadata", "metadata comes after the other fields");
+  assert.deepEqual(
+    shape(item(menu.sub, "q-metadata").sub).map((it) => it.term ?? it),
+    [
+      'metadata.extension = "workshop"',
+      'metadata.extension != "workshop"',
+      "metadata.extension:*",
+      "sep",
+      "metadata.count = 5",
+      "metadata.count != 5",
+      "metadata.count:*",
+      "sep",
+      "metadata.flag = true",
+      "metadata.flag != true",
+      "metadata.flag:*",
+      "sep",
+      "metadata.gone = null",
+      "metadata.gone != null",
+      "metadata.gone:*",
+      "sep",
+      'metadata."x-trace" = "t1"',
+      'metadata."x-trace" != "t1"',
+      'metadata."x-trace":*',
+    ],
+  );
+});
+
+test("the metadata submenu skips the app's keys, nested objects and lists, and lists at most 10 keys", () => {
+  const keys = (Metadata) => {
+    const menu = item(query([pair("a", { Metadata })]).sub, "q-metadata");
+    return menu ? unique(menu.sub.filter((it) => it.action).map((it) => it.action.term.split(/ |:/)[0])) : null;
+  };
+  assert.equal(
+    keys({ has_note: 1, launchpad: "L1", intercepted: true, armory_run_id: "r1", websocket: { state: "open" }, tags: ["a"] }),
+    null,
+    "nothing qualifies, so no submenu",
+  );
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, i]));
+  assert.deepEqual(keys({ has_note: 1, ...many }), Array.from({ length: 10 }, (_, i) => `metadata.k${i}`));
+});
+
+test("a long metadata value is shortened in the label, kept whole in the term", () => {
+  const long = "y".repeat(80);
+  const [eq] = item(query([pair("a", { Metadata: { token: long } })]).sub, "q-metadata").sub;
+  assert.equal(eq.action.term, `metadata.token = "${long}"`);
+  assert.match(eq.label, /^metadata\.token = "y+…"$/);
+  assert.ok(eq.label.length < 70);
+});
+
+test("metadata terms the query has, and their opposites, are left out, and the submenu goes when none are left", () => {
+  const one = [pair("a", { Metadata: { extension: "workshop" } })];
+  const terms = (q) => {
+    const menu = item(query(one, { query: q }).sub, "q-metadata");
+    return menu ? menu.sub.map((it) => it.action.term) : null;
+  };
+  assert.deepEqual(terms('metadata.extension != "workshop"'), ["metadata.extension:*"]);
+  assert.deepEqual(terms("NOT metadata.extension:*"), ['metadata.extension = "workshop"', 'metadata.extension != "workshop"']);
+  assert.equal(terms('metadata.extension = "workshop" AND metadata.extension:*'), null);
+});
+
+test("several picked pairs get metadata terms for a key they share; ⌘A uses the right-clicked pair", () => {
+  const picked = [
+    pair("a", { Metadata: { extension: "workshop", run: 1 } }),
+    pair("b", { Metadata: { extension: "workshop", run: 2 } }),
+  ];
+  const terms = (pairs, extra) =>
+    item(query(pairs, extra).sub, "q-metadata").sub.filter((it) => it.action).map((it) => it.action.term);
+  assert.deepEqual(terms(picked), ['metadata.extension = "workshop"', 'metadata.extension != "workshop"', "metadata.extension:*"]);
+  assert.deepEqual(terms(picked, { all: true, count: 500, clicked: picked[1] }).slice(-3), [
+    "metadata.run = 2",
+    "metadata.run != 2",
+    "metadata.run:*",
+  ]);
 });
 
 test("Query is disabled when every term is applied", () => {

@@ -156,6 +156,71 @@ const termItem = (field, { term, label }, index) => ({
   action: { type: "narrow", term },
 });
 
+// The metadata submenu: `=`, `!=` and `:*` for the pairs' top-level
+// single-value keys (string, number, boolean or null), up to
+// METADATA_KEYS_MAX of them, leaving out the app's own bookkeeping keys and
+// nested objects.
+const METADATA_KEYS_MAX = 10;
+const METADATA_APP_KEYS = new Set(["has_note", "launchpad", "intercepted", "armory_run_id"]);
+
+// A key as the grammar names it: bare when it is a plain name, else quoted.
+// The grammar takes no key holding a quote or backslash: null.
+function metadataField(key) {
+  if (/["\\]/.test(key)) return null;
+  return `metadata.${/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : quote(key)}`;
+}
+
+// A metadata value as the grammar writes it: strings quoted, numbers,
+// booleans and null bare; undefined for one the grammar can't compare.
+// `max` shortens a string for a label.
+function metadataValue(value, max = Infinity) {
+  if (typeof value === "string") return quote(shorten(value, max));
+  if (value === null || typeof value === "boolean") return String(value);
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+// Each qualifying key's terms ({ term, label, opposite }), from a value every
+// pair shares, in the first pair's key order.
+function metadataTerms(pairs) {
+  const groups = [];
+  for (const [key, value] of Object.entries(pairs[0]?.Metadata ?? {})) {
+    if (groups.length === METADATA_KEYS_MAX) break;
+    const field = metadataField(key);
+    const written = metadataValue(value);
+    if (METADATA_APP_KEYS.has(key) || field == null || written === undefined) continue;
+    const shared = pairs.every(
+      (pair) => Object.hasOwn(pair.Metadata ?? {}, key) && metadataValue(pair.Metadata[key]) === written,
+    );
+    if (!shared) continue;
+    const label = metadataValue(value, LABEL_VALUE_MAX);
+    groups.push([
+      { term: `${field} = ${written}`, label: `${field} = ${label}`, opposite: `${field} != ${written}` },
+      { term: `${field} != ${written}`, label: `${field} != ${label}`, opposite: `${field} = ${written}` },
+      { term: `${field}:*`, label: `${field}:*`, opposite: `NOT ${field}:*` },
+    ]);
+  }
+  return groups;
+}
+
+// The metadata submenu, a divider between keys, or null when no key has a
+// term `applied` doesn't rule out.
+function metadataItem(pairs, applied) {
+  const groups = metadataTerms(pairs)
+    .map((terms) => terms.filter((term) => !applied(term.term) && !applied(term.opposite)))
+    .filter((terms) => terms.length);
+  if (!groups.length) return null;
+  let index = 0;
+  return {
+    id: "q-metadata",
+    label: "metadata",
+    sub: groups.flatMap((terms, i) => [
+      ...(i ? ["sep"] : []),
+      ...terms.map((term) => termItem({ name: "metadata" }, term, index++)),
+    ]),
+  };
+}
+
 /**
  * The Query submenu's items for `pairs`: the right-clicked `column`'s terms
  * flat at the top, then a submenu per other field, in QUERY_MENU_FIELDS's
@@ -179,7 +244,8 @@ function queryItems(pairs, { column, query }) {
       id: `q-${field.name}`,
       label: field.name,
       sub: terms.map((term, i) => termItem(field, term, i)),
-    }));
+    }))
+    .concat(metadataItem(pairs, applied) ?? []);
   return [...top, ...(top.length && subs.length ? ["sep"] : []), ...subs];
 }
 
