@@ -1,7 +1,8 @@
 <script>
-	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks, Types and (on the desktop) Columns menus, and the query fields panel.
+	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks, Types and Columns menus (a sheet on a phone), and the query fields panel.
 	import { tick } from "svelte";
-	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { writable } from "svelte/store";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { Search, X, LoaderCircle, CircleHelp, CircleAlert, TriangleAlert, Tags, Highlighter, Columns3 } from "lucide-svelte";
 	import ColumnsMenu from "./ColumnsMenu.svelte";
 	import { mobile } from "../platform.js";
@@ -35,9 +36,22 @@
 	export let columnsSqueezed = [];
 	let columnsOpen = false;
 
-	/** Opens the Columns menu (a header right-click, ⌘K Columns…), focused so Esc closes it. */
+	// The phone's Columns sheet reads the columns hidden for room live.
+	const modalStore = getModalStore();
+	const squeezedNow = writable([]);
+	$: squeezedNow.set(columnsSqueezed);
+
+	/**
+	 * Opens the Columns menu (a header right-click, ⌘K Columns…), focused so
+	 * Esc closes it; on a phone, the Columns sheet.
+	 */
 	export async function openColumns() {
-		if ($mobile) return;
+		if ($mobile) {
+			if (!$modalStore[0]) {
+				modalStore.trigger({ type: "component", component: "LedgerColumns", meta: { squeezed: squeezedNow } });
+			}
+			return;
+		}
 		columnsOpen = true;
 		await tick();
 		document.querySelector("#ledgerColumnsMenu input:not(:disabled)")?.focus();
@@ -262,7 +276,24 @@
 		/>
 	</ToolbarMenu>
 	<LedgerTypesMenu bind:this={typesMenu} />
-	{#if !$mobile}
+	{#if $mobile}
+		<!-- A phone's Columns opens a sheet (ColumnsSheet.svelte). -->
+		<div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token">
+			<button
+				id="ledgerColumnsButton"
+				type="button"
+				class="flex min-w-0 flex-1 items-center justify-center gap-1 px-1 text-sm"
+				title={columnsSqueezed.length ? `Columns · ${columnsSqueezed.length} hidden for room` : "Columns"}
+				on:click={openColumns}
+			>
+				<!-- The icon stays beside the +N, however narrow the button. -->
+				<Columns3 size={15} class="shrink-0 opacity-70" />
+				<span class="toolbar-label">Columns</span>
+				{#if columnsSqueezed.length}<span class="badge {primary} px-1.5 py-0 text-3xs">+{columnsSqueezed.length}</span
+					>{/if}
+			</button>
+		</div>
+	{:else}
 		<ToolbarMenu
 			id="ledgerColumns"
 			label="Columns"

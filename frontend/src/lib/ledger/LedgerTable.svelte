@@ -10,24 +10,25 @@
 	// rows are added or dropped above, it keeps the top row in view where it
 	// was, so nothing moves under the researcher.
 	//
-	// On the desktop the columns come from the column layout (GLOSSARY;
-	// columnLayout.js) and the table never scrolls sideways: one `--cols`
-	// template that the header, rows and ghost rows read. Drag a border to
+	// The columns come from the column layout (GLOSSARY; columnLayout.js),
+	// the desktop's or, on a phone, the phone's own, and the table never
+	// scrolls sideways: one `--cols` template that the header, rows and
+	// ghost rows read. Drag a border to
 	// resize (it follows the pointer once a frame and commits on release,
 	// with an Undo toast for columns it hid), double-click one to fit the
 	// column on its left, and drag a header sideways to move its column (a
 	// click still sorts). A right-click on the header asks for the Columns
-	// menu (`columns`). The phone keeps its fixed templates (html.mobile
-	// below) for now.
+	// menu (`columns`). On a phone the borders are finger-wide (24px), the
+	// header at least 34px tall, and a double tap fits.
 	import { afterUpdate, createEventDispatcher } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
 	import ColumnBorder from "./ColumnBorder.svelte";
 	import { systemTextScale, textScale, textSize } from "../../stores/textSizeStore.js";
-	import { desktopColumnLayout } from "../../stores/columnLayoutStore.js";
+	import { desktopColumnLayout, phoneColumnLayout } from "../../stores/columnLayoutStore.js";
 	import { mobile } from "../platform.js";
 	import { handoffBackground } from "../toasts.js";
-	import { COLUMNS, DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
+	import { COLUMNS, DEFAULT_ORDER, PHONE_COLUMNS, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
 	import { dragView, dropSpot, hidMessage, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
 	import {
@@ -41,7 +42,6 @@
 		rowsPerView,
 		topRow,
 		rowHighlight,
-		rowTemplate,
 		scrollToReveal,
 		shortType,
 		meetsFooter,
@@ -89,9 +89,9 @@
 	const OVERSCAN = 15;
 	// Each column's header (label, sort field, alignment), by key.
 	const HEAD = Object.fromEntries(LEDGER_COLUMNS.map((column) => [column.key, column]));
-	// The phone draws every column, in LEDGER_COLUMNS order, and its own
-	// templates (html.mobile below) replace this one.
-	const PHONE_VIEW = { shown: DEFAULT_ORDER, template: rowTemplate(LEDGER_COLUMNS) };
+	// The phone keeps a column layout of its own (stores/columnLayoutStore.js).
+	$: columnLayout = $mobile ? phoneColumnLayout : desktopColumnLayout;
+	$: baseColumns = $mobile ? PHONE_COLUMNS : COLUMNS;
 
 	let header;
 	let tableWidth = 0;
@@ -114,20 +114,20 @@
 			textWidth: (text, kind) => ((ctx.font = fonts[kind]), ctx.measureText(text).width),
 		});
 	}
-	$: if (header && viewport && !$mobile) measureCaps(remPx, largest);
-	$: cols = withCaps(fitNumber(COLUMNS, largest), caps);
-	$: fitted = fit($desktopColumnLayout, (tableWidth || 1280) / remPx, cols);
-	$: squeezed = $mobile ? [] : fitted.squeezed;
+	$: if (header && viewport) measureCaps(remPx, largest);
+	$: cols = withCaps(fitNumber(baseColumns, largest), caps);
+	$: fitted = fit($columnLayout, (tableWidth || 1280) / remPx, cols);
+	$: squeezed = fitted.squeezed;
 	// A border being dragged draws the drag's own widths (`live`); the
 	// layout changes once, when it ends.
 	let live = null;
-	$: view = $mobile ? PHONE_VIEW : (live ?? fitted);
+	$: view = live ?? fitted;
 
 	// Width changes from the layout (Undo, a column shown or hidden, a
 	// reset) ease; a drag and a window resize follow at once.
 	let easing = false;
 	let easeTimer;
-	$: noteLayout($desktopColumnLayout);
+	$: noteLayout($columnLayout);
 	function noteLayout() {
 		easing = true;
 		clearTimeout(easeTimer);
@@ -135,7 +135,7 @@
 	}
 
 	function commit({ layout, hid }, before) {
-		desktopColumnLayout.set(layout);
+		columnLayout.set(layout);
 		if (!hid.length) return;
 		const toastId = toastStore.trigger({
 			message: hidMessage(hid, cols),
@@ -145,7 +145,7 @@
 				label: "Undo",
 				response: () => {
 					toastStore.close(toastId);
-					desktopColumnLayout.set(before);
+					columnLayout.set(before);
 				},
 			},
 		});
@@ -162,6 +162,9 @@
 		if (event.button !== 0) return;
 		event.stopPropagation();
 		event.preventDefault();
+		// The click that follows can land on a header once the border moves
+		// (a double tap's fit), and must not sort.
+		dragged = true;
 		const now = performance.now();
 		if (isDoublePress(lastPress, i, now)) {
 			lastPress = null;
@@ -170,7 +173,7 @@
 		}
 		lastPress = { border: i, at: now };
 		lastX = event.clientX;
-		resizing = { i, x: event.clientX, start: { ...fitted.widths }, shown: fitted.shown, before: $desktopColumnLayout };
+		resizing = { i, x: event.clientX, start: { ...fitted.widths }, shown: fitted.shown, before: $columnLayout };
 	}
 	const dragAt = (x) => dragView(resizing.start, resizing.shown, resizing.i, (x - resizing.x) / remPx, cols);
 	function moveResize(event) {
@@ -207,7 +210,7 @@
 			for (const cell of viewport.querySelectorAll(`.ledger-row > [data-col="${key}"]`)) px = Math.max(px, textWidth(cell) + 12);
 			target = (px + 2) / remPx;
 		}
-		const before = $desktopColumnLayout;
+		const before = $columnLayout;
 		commit(fitTo(before, fitted, i, target, cols), before);
 	}
 
@@ -217,11 +220,11 @@
 	let dragged = false;
 	function onHeaderDown(event, key) {
 		dragged = false;
-		if ($mobile || event.button !== 0) return;
-		press = { key, x: event.clientX };
+		if (event.button !== 0) return;
+		press = { key, x: event.clientX, slack: event.pointerType === "touch" ? 10 : 5 };
 	}
 	function moveHeader(event) {
-		if (!dragging && Math.abs(event.clientX - press.x) < 5) return;
+		if (!dragging && Math.abs(event.clientX - press.x) < press.slack) return;
 		const box = header.getBoundingClientRect();
 		const cells = [...header.querySelectorAll(":scope > [data-col]")]
 			.filter((el) => el.dataset.col !== press.key)
@@ -235,14 +238,15 @@
 	function endHeader() {
 		if (dragging) {
 			dragged = true;
-			const order = move($desktopColumnLayout.order, dragging.key, dragging.before);
-			if (order.join() !== $desktopColumnLayout.order.join()) desktopColumnLayout.set({ ...$desktopColumnLayout, order });
+			const order = move($columnLayout.order, dragging.key, dragging.before);
+			if (order.join() !== $columnLayout.order.join()) columnLayout.set({ ...$columnLayout, order });
 		}
 		press = null;
 		dragging = null;
 	}
 	function onHeaderClick(column) {
-		// A drag that ends over its own header still sends a click.
+		// A drag that ends over its own header still sends a click, and so
+		// can a border press (startResize).
 		if (dragged) dragged = false;
 		else dispatch("sort", column.sort);
 	}
@@ -251,7 +255,9 @@
 		if (resizing) moveResize(event);
 		else if (press) moveHeader(event);
 	}
-	function onWindowPointerUp() {
+	function onWindowPointerUp(event) {
+		// The drag ends where the pointer lifts, not at its last move.
+		if (resizing && event?.type === "pointerup") lastX = event.clientX;
 		if (resizing) endResize();
 		if (press) endHeader();
 	}
@@ -262,7 +268,7 @@
 
 	// Rows grow with the Text size; every scroll and row-position helper takes this height.
 	$: rowHeight = ledgerRowHeight($textSize, $systemTextScale);
-	$: headerPx = headerHeight(rowHeight);
+	$: headerPx = headerHeight(rowHeight, { touch: $mobile });
 	$: rowsHeight = Math.max(0, height - headerPx);
 	$: range = visibleRange({
 		scrollTop,
@@ -454,7 +460,7 @@
 </script>
 
 <svelte:window
-	on:pointerup={() => (endSweep(), onWindowPointerUp())}
+	on:pointerup={(event) => (endSweep(), onWindowPointerUp(event))}
 	on:pointercancel={onWindowPointerUp}
 	on:pointermove={onWindowPointerMove}
 	on:blur={endSweep}
@@ -484,47 +490,46 @@
 	<div
 		bind:this={header}
 		class="ledger-header lg-row sticky top-0 z-10 border-b border-primary-500 bg-surface-100 font-sans text-2xs font-semibold dark:bg-surface-800"
-		style="height: {headerPx}px"
+		style="height: {headerPx}px; touch-action: pan-y"
 		role="row"
 		on:contextmenu={(event) => {
-			if ($mobile) return;
 			event.preventDefault();
-			dispatch("columns");
+			// A long press on a phone isn't a right-click.
+			if (!$mobile) dispatch("columns");
 		}}
 	>
 		{#each view.shown as key, i (key)}
 			{@const column = HEAD[key]}
 			{@const mark = sortMark(sort, column)}
-			{@const edge = !$mobile && i < view.shown.length - 1}
+			{@const edge = i < view.shown.length - 1}
 			{#if column.sort}
 				<button
 					type="button"
-					class="ledger-sort relative flex h-full items-center gap-0.5 hover:bg-surface-200-700-token {column.align === 'right'
+					class="ledger-sort relative flex h-full items-center gap-0.5 {$mobile ? '' : 'hover:bg-surface-200-700-token'} {column.align === 'right'
 						? 'justify-end'
-						: 'justify-start'} {mark ? 'text-primary-500' : ''} {$mobile ? '' : '!overflow-visible'} {dragging?.key === key
-						? 'opacity-30'
-						: ''}"
+						: 'justify-start'} {mark ? 'text-primary-500' : ''} !overflow-visible {dragging?.key === key ? 'opacity-30' : ''}"
 					role="columnheader"
 					data-col={key}
 					aria-sort={sortAria(sort, column)}
-					title={$mobile ? sortTitle(sort, column) : `${sortTitle(sort, column)} · drag to move`}
+					title={$mobile ? undefined : `${sortTitle(sort, column)} · drag to move`}
 					data-sort={column.sort}
 					on:pointerdown={(event) => onHeaderDown(event, key)}
 					on:click={() => onHeaderClick(column)}
 					><!-- The arrow never truncates, so the sort direction always shows. --><span class="ledger-label min-w-0 truncate"
 						>{column.label}</span
 					>{#if mark}<span class="shrink-0">{mark}</span>{/if}{#if edge}<ColumnBorder
+							touch={$mobile}
 							on:pointerdown={(event) => startResize(event, i)}
 						/>{/if}</button
 				>
 			{:else}
 				<span
-					class="relative h-full {$mobile ? '' : '!overflow-visible'} {dragging?.key === key ? 'opacity-30' : ''}"
+					class="relative h-full !overflow-visible {dragging?.key === key ? 'opacity-30' : ''}"
 					role="columnheader"
 					data-col={key}
 					title={$mobile ? undefined : "Drag to move"}
 					on:pointerdown={(event) => onHeaderDown(event, key)}
-					>{column.label}{#if edge}<ColumnBorder on:pointerdown={(event) => startResize(event, i)} />{/if}</span
+					>{column.label}{#if edge}<ColumnBorder touch={$mobile} on:pointerdown={(event) => startResize(event, i)} />{/if}</span
 				>
 			{/if}
 		{/each}
@@ -684,42 +689,4 @@
 		margin: 0 !important;
 	}
 
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
-	/* The mobile Ledger fits its width: no sideways scroll. Host and Path share
-	   what the fixed columns leave, and a narrow screen (the iPhone Duo folded)
-	   drops Time, Type, Size and Proto. Cells carry data-col
-	   (LedgerTable.svelte); the desktop draws its column layout instead.
-	   Each template has one track per shown column, in LEDGER_COLUMNS order
-	   (table.test.js checks; the phone draws every column, PHONE_VIEW): a
-	   cell without a track wraps onto a second line inside the row. */
-	:global(html.mobile .ledger-table) {
-		container-type: inline-size;
-		overflow-x: hidden;
-	}
-	:global(html.mobile .ledger-table .lg-row) {
-		grid-template-columns: 2.75rem 2rem 4.375rem 3.5rem minmax(0, 1fr) minmax(0, 1.6fr) 3.25rem 3rem 3.5rem 3.5rem !important;
-	}
-
-	@container (max-width: 36rem) {
-		:global(html.mobile .ledger-table .lg-row) {
-			grid-template-columns: 2.75rem 2rem 3.5rem minmax(0, 1fr) minmax(0, 1.6fr) 3.25rem !important;
-		}
-		:global(html.mobile .ledger-table [data-col="time"]),
-		:global(html.mobile .ledger-table [data-col="type"]),
-		:global(html.mobile .ledger-table [data-col="size"]),
-		:global(html.mobile .ledger-table [data-col="protocol"]) {
-			display: none;
-		}
-	}
-	/* The mobile Ledger at its narrowest drops the row number too. */
-	@container (max-width: 26rem) {
-		:global(html.mobile .ledger-table .lg-row) {
-			grid-template-columns: 2rem 3.5rem minmax(0, 0.8fr) minmax(0, 1.6fr) 3.25rem !important;
-		}
-		:global(html.mobile .ledger-table [data-col="number"]) {
-			display: none;
-		}
-	}
 </style>

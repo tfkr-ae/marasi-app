@@ -222,15 +222,13 @@
 	useMenuActions([...ledgerMenu, websocketDrawerMenuItem, ...drawerMenu]);
 	// The menu lists the actions of the drawer's current state, grouped as
 	// the catalog says, then the Marasi section.
-	// The phone has no Columns menu yet.
-	const COLUMNS_ACTIONS = new Set(["ledger.drawer-closed.columns", "ledger.drawer-open.columns"]);
 	$: menuOptions = (
 		!$drawerKeys.open
 			? ledgerMenu
 			: canOpenDrawerMessages($drawerKeys.meta)
 				? [websocketDrawerMenuItem, ...drawerMenu]
 				: drawerMenu
-	).filter((entry) => !($mobile && COLUMNS_ACTIONS.has(entry.actionId)));
+	);
 
 
 	// Puts `text` in the query box and runs it at once, or returns to the
