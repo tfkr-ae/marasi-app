@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COLUMNS } from "./columnLayout.js";
-import { columnMenuItems, dragView, dropSpot, hidMessage, isDoublePress } from "./columnTable.js";
+import { columnMenuItems, dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
 
 test("the toast names the columns a drag hid, Badges by name", () => {
   assert.equal(hidMessage(["protocol", "size"], COLUMNS), "Hid Proto, Size");
@@ -59,4 +59,22 @@ test("a column a drag collapses drops out of the drawn columns", () => {
   const view = dragView(START, SHOWN, 1, 27.5, COLUMNS);
   assert.deepEqual(view.shown, ["number", "host", "path"]);
   assert.equal(view.template, "3.000rem 37.500rem 6.000rem");
+});
+
+const page = (...numbers) => numbers.map((Number) => ({ Number }));
+
+test("# keeps the highest pair number seen in the results, so scrolling never narrows it", () => {
+  let seen = highestNumber(null, "", page(1002, 1001, 1000));
+  assert.equal(seen.largest, 1002);
+  // Scrolled down: the window now holds only three-digit numbers.
+  seen = highestNumber(seen, "", page(999, 998));
+  assert.equal(seen.largest, 1002);
+  seen = highestNumber(seen, "", page(1205));
+  assert.equal(seen.largest, 1205);
+});
+
+test("other results start # over from their own pair numbers", () => {
+  const live = highestNumber(null, "", page(12000));
+  assert.equal(highestNumber(live, "host:a.test", page(40, 7)).largest, 40);
+  assert.equal(highestNumber(null, "", []).largest, 0);
 });

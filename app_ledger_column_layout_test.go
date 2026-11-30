@@ -21,8 +21,8 @@ func TestLedgerColumnLayout(t *testing.T) {
 		dir := t.TempDir()
 		app := loadConfigApp(t, dir)
 
-		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout("desktop"))
-		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout("phone"))
+		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout(ledgerFormFactorDesktop))
+		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout(ledgerFormFactorPhone))
 		if raw := readAppConfig(t, dir); strings.Contains(raw, ledgerColumnLayoutKey) {
 			t.Fatalf("wanted: no %s section\ngot:\n%s", ledgerColumnLayoutKey, raw)
 		}
@@ -43,16 +43,16 @@ func TestLedgerColumnLayout(t *testing.T) {
 			Shares: map[string]float64{},
 		}
 
-		if err := app.SetLedgerColumnLayout("desktop", desktop); err != nil {
+		if err := app.SetLedgerColumnLayout(ledgerFormFactorDesktop, desktop); err != nil {
 			t.Fatalf("saving the desktop layout: %v", err)
 		}
-		if err := app.SetLedgerColumnLayout("phone", phone); err != nil {
+		if err := app.SetLedgerColumnLayout(ledgerFormFactorPhone, phone); err != nil {
 			t.Fatalf("saving the phone layout: %v", err)
 		}
 
 		restarted := loadConfigApp(t, dir)
-		assertColumnLayout(t, desktop, restarted.GetLedgerColumnLayout("desktop"))
-		assertColumnLayout(t, phone, restarted.GetLedgerColumnLayout("phone"))
+		assertColumnLayout(t, desktop, restarted.GetLedgerColumnLayout(ledgerFormFactorDesktop))
+		assertColumnLayout(t, phone, restarted.GetLedgerColumnLayout(ledgerFormFactorPhone))
 		if raw := readAppConfig(t, dir); !strings.Contains(raw, "vim_enabled: false") {
 			t.Fatalf("wanted: other keys preserved\ngot:\n%s", raw)
 		}
@@ -62,20 +62,20 @@ func TestLedgerColumnLayout(t *testing.T) {
 		dir := t.TempDir()
 		app := loadConfigApp(t, dir)
 		layout := LedgerColumnLayout{Order: []string{"path"}}
-		for _, formFactor := range []string{"desktop", "phone"} {
+		for _, formFactor := range []string{ledgerFormFactorDesktop, ledgerFormFactorPhone} {
 			if err := app.SetLedgerColumnLayout(formFactor, layout); err != nil {
 				t.Fatalf("saving %s: %v", formFactor, err)
 			}
 		}
 
-		if err := app.SetLedgerColumnLayout("phone", LedgerColumnLayout{}); err != nil {
+		if err := app.SetLedgerColumnLayout(ledgerFormFactorPhone, LedgerColumnLayout{}); err != nil {
 			t.Fatalf("resetting the phone: %v", err)
 		}
-		assertColumnLayout(t, noColumnLayout, loadConfigApp(t, dir).GetLedgerColumnLayout("phone"))
+		assertColumnLayout(t, noColumnLayout, loadConfigApp(t, dir).GetLedgerColumnLayout(ledgerFormFactorPhone))
 		assertColumnLayout(t, LedgerColumnLayout{Order: []string{"path"}, Hidden: []string{}, Shares: map[string]float64{}},
-			loadConfigApp(t, dir).GetLedgerColumnLayout("desktop"))
+			loadConfigApp(t, dir).GetLedgerColumnLayout(ledgerFormFactorDesktop))
 
-		if err := app.SetLedgerColumnLayout("desktop", LedgerColumnLayout{}); err != nil {
+		if err := app.SetLedgerColumnLayout(ledgerFormFactorDesktop, LedgerColumnLayout{}); err != nil {
 			t.Fatalf("resetting the desktop: %v", err)
 		}
 		if raw := readAppConfig(t, dir); strings.Contains(raw, ledgerColumnLayoutKey) {
@@ -91,18 +91,18 @@ func TestLedgerColumnLayout(t *testing.T) {
 			layout     LedgerColumnLayout
 		}{
 			{"tablet", LedgerColumnLayout{Order: []string{"path"}}},
-			{"desktop", LedgerColumnLayout{Order: []string{"Bad Key"}}},
-			{"desktop", LedgerColumnLayout{Order: []string{"path"}, Hidden: []string{""}}},
-			{"desktop", LedgerColumnLayout{Order: []string{"path"}, Shares: map[string]float64{"path": math.NaN()}}},
-			{"desktop", LedgerColumnLayout{Order: []string{"path"}, Shares: map[string]float64{"path": math.Inf(1)}}},
-			{"desktop", LedgerColumnLayout{Order: []string{"path"}, Shares: map[string]float64{"path": -2}}},
+			{ledgerFormFactorDesktop, LedgerColumnLayout{Order: []string{"Bad Key"}}},
+			{ledgerFormFactorDesktop, LedgerColumnLayout{Order: []string{"path"}, Hidden: []string{""}}},
+			{ledgerFormFactorDesktop, LedgerColumnLayout{Order: []string{"path"}, Shares: map[string]float64{"path": math.NaN()}}},
+			{ledgerFormFactorDesktop, LedgerColumnLayout{Order: []string{"path"}, Shares: map[string]float64{"path": math.Inf(1)}}},
+			{ledgerFormFactorDesktop, LedgerColumnLayout{Order: []string{"path"}, Shares: map[string]float64{"path": -2}}},
 		}
 		for _, c := range cases {
 			if err := app.SetLedgerColumnLayout(c.formFactor, c.layout); err == nil {
 				t.Fatalf("wanted an error for %s %#v", c.formFactor, c.layout)
 			}
 		}
-		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout("desktop"))
+		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout(ledgerFormFactorDesktop))
 		if raw := readAppConfig(t, dir); strings.Contains(raw, ledgerColumnLayoutKey) {
 			t.Fatalf("wanted: no %s section\ngot:\n%s", ledgerColumnLayoutKey, raw)
 		}
@@ -114,12 +114,12 @@ func TestLedgerColumnLayout(t *testing.T) {
 
 		app := loadConfigApp(t, dir)
 
-		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout("desktop"))
+		assertColumnLayout(t, noColumnLayout, app.GetLedgerColumnLayout(ledgerFormFactorDesktop))
 		assertColumnLayout(t, LedgerColumnLayout{
 			Order:  []string{"number", "path"},
 			Hidden: []string{"time"},
 			Shares: map[string]float64{"path": 9.5},
-		}, app.GetLedgerColumnLayout("phone"))
+		}, app.GetLedgerColumnLayout(ledgerFormFactorPhone))
 	})
 
 	t.Run("a section that isn't a mapping reads as no layout", func(t *testing.T) {
@@ -131,7 +131,7 @@ func TestLedgerColumnLayout(t *testing.T) {
 			dir := t.TempDir()
 			writeAppConfig(t, dir, content)
 
-			assertColumnLayout(t, noColumnLayout, loadConfigApp(t, dir).GetLedgerColumnLayout("desktop"))
+			assertColumnLayout(t, noColumnLayout, loadConfigApp(t, dir).GetLedgerColumnLayout(ledgerFormFactorDesktop))
 		}
 	})
 }

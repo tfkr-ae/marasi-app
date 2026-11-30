@@ -22,8 +22,15 @@ import (
 
 const ledgerColumnLayoutKey = "ledger_column_layout"
 
+// The form factors that each keep a column layout, as the frontend names
+// them (stores/columnLayoutStore.js).
+const (
+	ledgerFormFactorDesktop = "desktop"
+	ledgerFormFactorPhone   = "phone"
+)
+
 // ledgerFormFactors are the form factors that each keep a column layout.
-var ledgerFormFactors = []string{"desktop", "phone"}
+var ledgerFormFactors = []string{ledgerFormFactorDesktop, ledgerFormFactorPhone}
 
 var ledgerColumnID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 

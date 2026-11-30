@@ -2,6 +2,7 @@
 // are shown. Plain functions over the store's rows, so they load under node.
 import { upgradeFromLedgerRow, upgradePresentation } from "../websocket/presentation.js";
 import { sameID } from "./pairs.js";
+import { COLUMNS, DEFAULT_ORDER } from "./columnLayout.js";
 
 /**
  * The header row's height in px for rows `rowHeight` px tall (ledgerRowHeight
@@ -13,22 +14,11 @@ export function headerHeight(rowHeight, { touch = false } = {}) {
 }
 
 /**
- * The table's columns, in their default order. Their widths are the column
- * layout's (columnLayout.js); `sort` is the Marasi order_by field a click on
- * the header sorts by.
+ * The table's columns, in their default order, each column layout entry
+ * (columnLayout.js COLUMNS: label, name, align, `sort`, the Marasi order_by
+ * field a click on the header sorts by) with its `key`.
  */
-export const LEDGER_COLUMNS = Object.freeze([
-  { key: "number", label: "#", align: "right", sort: "number" },
-  { key: "badges", label: "" },
-  { key: "time", label: "Time", sort: "requested_at" },
-  { key: "method", label: "Method", sort: "method" },
-  { key: "host", label: "Host", sort: "host" },
-  { key: "path", label: "Path", sort: "path" },
-  { key: "status", label: "Status", align: "right", sort: "status_code" },
-  { key: "type", label: "Type", sort: "content_type" },
-  { key: "size", label: "Size", align: "right", sort: "length" },
-  { key: "protocol", label: "Proto", name: "protocol", sort: "client_protocol" },
-]);
+export const LEDGER_COLUMNS = Object.freeze(DEFAULT_ORDER.map((key) => Object.freeze({ key, ...COLUMNS[key] })));
 
 // Newest first by Marasi's pair number (marasi docs/adr/2026-10-16-pairs-are-numbered-in-capture-order.md): unlike
 // requested_at, it reads strictly in order under concurrent capture.
@@ -56,7 +46,7 @@ export function sortMark(sort, column) {
 /** The header's tooltip. */
 export function sortTitle(sort, column) {
   if (isDefaultSort(sort) && column.sort === DEFAULT_SORT.field) return "Newest first · click for oldest first";
-  return `Sort by ${column.name ?? (column.label === "#" ? "number" : column.label.toLowerCase())}`;
+  return `Sort by ${column.name.toLowerCase()}`;
 }
 
 /**

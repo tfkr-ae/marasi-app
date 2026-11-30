@@ -50,6 +50,7 @@
 	const rows = select(ledgerStore, tableRows);
 	const hiddenCount = select(ledgerStore, hiddenByTypeCount);
 	const queryText = select(ledgerStore, (state) => state.queryText);
+	const ranQuery = select(ledgerStore, (state) => state.query.ranQuery);
 	const querying = select(ledgerStore, (state) => state.querying);
 	// Ghost rows show only once a read has taken a moment, so a quick one
 	// doesn't flash them.
@@ -289,7 +290,8 @@
 						resetKey={$results.reset}
 						ghost={ghostRows}
 						bind:squeezed={columnsSqueezed}
-						on:columns={() => toolbar?.openColumns()}
+						resultsKey={$ranQuery}
+						on:columns={(e) => toolbar?.openColumns(e.detail)}
 						on:click={(e) => ledgerStore.clickRow(e.detail.id, e.detail)}
 						on:sweepstart={(e) => ledgerStore.startSweep(e.detail)}
 						on:sweep={(e) => ledgerStore.sweepTo(e.detail)}

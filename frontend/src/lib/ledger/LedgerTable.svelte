@@ -18,21 +18,20 @@
 	// with an Undo toast for columns it hid), double-click one to fit the
 	// column on its left, and drag a header sideways to move its column (a
 	// click still sorts). A right-click on the header asks for the Columns
-	// menu (`columns`). On a phone the borders are finger-wide (24px), the
+	// menu at the pointer (`columns`, with its { x, y }). On a phone the borders are finger-wide (24px), the
 	// header at least 34px tall, and a double tap fits.
 	import { afterUpdate, createEventDispatcher } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
 	import ColumnBorder from "./ColumnBorder.svelte";
 	import { systemTextScale, textScale, textSize } from "../../stores/textSizeStore.js";
-	import { desktopColumnLayout, phoneColumnLayout } from "../../stores/columnLayoutStore.js";
+	import { columnLayoutFor } from "../../stores/columnLayoutStore.js";
 	import { mobile } from "../platform.js";
 	import { handoffBackground } from "../toasts.js";
-	import { COLUMNS, DEFAULT_ORDER, PHONE_COLUMNS, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
-	import { dragView, dropSpot, hidMessage, isDoublePress } from "./columnTable.js";
+	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
+	import { dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
 	import {
-		LEDGER_COLUMNS,
 		formatSize,
 		protocolText,
 		protocolTitle,
@@ -66,7 +65,8 @@
 	export let selectedIds = new Set();
 	/** The highlight palette (stores/highlightsStore.js). */
 	export let palette = [];
-	/** The first row's number for the # column, or null when unknown. */
+	/** The query the results ran ("" for the live view): # sizes to the highest pair number seen in them. */
+	export let resultsKey = "";
 	/** The sort: { field, desc }. */
 	export let sort = null;
 	/**
@@ -87,34 +87,36 @@
 	const dispatch = createEventDispatcher();
 	const toastStore = getToastStore();
 	const OVERSCAN = 15;
-	// Each column's header (label, sort field, alignment), by key.
-	const HEAD = Object.fromEntries(LEDGER_COLUMNS.map((column) => [column.key, column]));
-	// The phone keeps a column layout of its own (stores/columnLayoutStore.js).
-	$: columnLayout = $mobile ? phoneColumnLayout : desktopColumnLayout;
-	$: baseColumns = $mobile ? PHONE_COLUMNS : COLUMNS;
+	// The phone keeps a column layout, and columns, of its own
+	// (stores/columnLayoutStore.js).
+	$: columnLayout = columnLayoutFor($mobile);
+	$: baseColumns = columnLayout.columns;
 
 	let header;
 	let tableWidth = 0;
 	$: remPx = 16 * $textScale;
-	// # fits the highest pair number loaded, in full; only its digits matter.
-	$: digits = String(rows.reduce((max, row) => Math.max(max, row.Number || 0), 1)).length;
+	// # fits the highest pair number in the results, in full: the highest
+	// seen, as the window drops pages while it scrolls. Only its digits matter.
+	let numbers = null;
+	$: numbers = highestNumber(numbers, resultsKey, rows);
+	$: digits = String(Math.max(1, numbers.largest)).length;
 	$: largest = 10 ** digits - 1;
 	// Each capped column's widest value, measured in the page's fonts.
 	let caps = {};
-	function measureCaps(remPx, largest) {
+	function measureCaps(columns, remPx, largest) {
 		const ctx = document.createElement("canvas").getContext("2d");
 		const size = 0.6875 * remPx;
 		const fonts = {
 			cell: `400 ${size}px ${getComputedStyle(viewport).fontFamily}`,
 			header: `600 ${size}px ${getComputedStyle(header).fontFamily}`,
 		};
-		caps = capsFor(COLUMNS, {
+		caps = capsFor(columns, {
 			largest,
 			remPx,
 			textWidth: (text, kind) => ((ctx.font = fonts[kind]), ctx.measureText(text).width),
 		});
 	}
-	$: if (header && viewport) measureCaps(remPx, largest);
+	$: if (header && viewport) measureCaps(baseColumns, remPx, largest);
 	$: cols = withCaps(fitNumber(baseColumns, largest), caps);
 	$: fitted = fit($columnLayout, (tableWidth || 1280) / remPx, cols);
 	$: squeezed = fitted.squeezed;
@@ -409,7 +411,7 @@
 		sweeping = true;
 		dispatch("sweepstart", id);
 	}
-	// The column (LEDGER_COLUMNS key) a right-click landed on, which the row
+	// The column (columnLayout.js COLUMNS key) a right-click landed on, which the row
 	// menu's Query leads with; null for a long press, which has no column.
 	// Cells are trimmed to their text's height (text-box) and an empty cell
 	// has none, so a click on the row's blank space falls back to the cell
@@ -495,11 +497,11 @@
 		on:contextmenu={(event) => {
 			event.preventDefault();
 			// A long press on a phone isn't a right-click.
-			if (!$mobile) dispatch("columns");
+			if (!$mobile) dispatch("columns", { x: event.clientX, y: event.clientY });
 		}}
 	>
 		{#each view.shown as key, i (key)}
-			{@const column = HEAD[key]}
+			{@const column = cols[key]}
 			{@const mark = sortMark(sort, column)}
 			{@const edge = i < view.shown.length - 1}
 			{#if column.sort}
@@ -541,7 +543,7 @@
 			></span>
 			<span
 				class="ledger-header-drag pointer-events-none absolute top-0 z-30 flex h-full items-center border border-primary-500 bg-surface-50 px-2 shadow-lg dark:bg-surface-800"
-				style="left: {Math.min(dragging.x + 8, tableWidth - 70)}px">{HEAD[dragging.key].label || "Badges"}</span
+				style="left: {Math.min(dragging.x + 8, tableWidth - 70)}px">{cols[dragging.key].label || cols[dragging.key].name}</span
 			>
 		{/if}
 	</div>
@@ -561,7 +563,7 @@
 				>
 					{#each view.shown as key (key)}
 						{@const width = GHOST_WIDTHS[i % GHOST_WIDTHS.length][DEFAULT_ORDER.indexOf(key)]}
-						<span class="flex items-center {HEAD[key].align === 'right' ? 'justify-end' : ''}" data-col={key}
+						<span class="flex items-center {cols[key].align === 'right' ? 'justify-end' : ''}" data-col={key}
 							>{#if width}<span
 									class="ledger-ghost-bar block h-2 animate-pulse bg-surface-300 dark:bg-surface-600"
 									style="width: {width * 100}%; animation-delay: {(i % 6) * 120}ms"

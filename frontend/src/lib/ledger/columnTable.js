@@ -64,3 +64,15 @@ export function dragView(start, shown, i, delta, columns) {
     guide,
   };
 }
+
+/**
+ * The highest pair number in results `key` (the query they ran) seen so
+ * far, as { key, largest }, from `last` and the loaded `rows`. The table's
+ * window loads and drops pages as it scrolls, so # is sized from this
+ * rather than the window: it never narrows while the same results scroll
+ * (a sort keeps it too), and starts over for other results.
+ */
+export function highestNumber(last, key, rows) {
+  const loaded = rows.reduce((max, row) => Math.max(max, row.Number || 0), 0);
+  return { key, largest: last?.key === key ? Math.max(last.largest, loaded) : loaded };
+}

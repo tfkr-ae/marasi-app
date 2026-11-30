@@ -8,6 +8,8 @@ import {
   SetLedgerColumnLayout,
 } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import {
+  COLUMNS,
+  PHONE_COLUMNS,
   defaultLayout,
   defaultPhoneLayout,
 } from "../lib/ledger/columnLayout.js";
@@ -22,12 +24,21 @@ export const desktopColumnLayout = createColumnLayout(
   api,
   "desktop",
   defaultLayout,
+  COLUMNS,
 );
 export const phoneColumnLayout = createColumnLayout(
   api,
   "phone",
   defaultPhoneLayout,
+  PHONE_COLUMNS,
 );
+
+/**
+ * The column layout the Ledger uses on this form factor, its columns as
+ * `.columns`: the phone's when `phone`, else the desktop's.
+ */
+export const columnLayoutFor = (phone) =>
+  phone ? phoneColumnLayout : desktopColumnLayout;
 
 /** Loads both saved layouts. */
 export const readColumnLayouts = () =>
