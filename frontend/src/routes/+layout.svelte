@@ -32,7 +32,6 @@
 		Modal,
 		getToastStore,
 		getModalStore,
-		LightSwitch,
 		modeCurrent,
 	} from "@skeletonlabs/skeleton";
 	initializeStores();
@@ -98,7 +97,8 @@
 	import SelectFindingModal from "../lib/components/SelectFindingModal.svelte";
 	import SelectWordlistModal from "../lib/components/SelectWordlistModal.svelte";
 	import { AnswerQuitQuestion, OpenFileDialog } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
-	import { PuzzleIcon } from "lucide-svelte";
+	import { Moon, PuzzleIcon, Sun } from "lucide-svelte";
+	import { setLightMode } from "../lib/lightMode.js";
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
@@ -842,22 +842,20 @@
 				{/each}
 				<svelte:fragment slot="trail">
 					<ConnectionRailTile />
-					<div
-						class="flex justify-center items-center w-full py-2"
+					<!-- The Color Scheme tile flips light and dark, as ⌘U and the
+					     bottom bar's tile do. A labelled sun or moon, so it never
+					     reads as the Settings gear below it. -->
+					<button
+						type="button"
+						class="flex w-full flex-col items-center gap-1 py-2 text-2xs font-semibold leading-tight hover:bg-primary-500/10"
+						title="Color Scheme: {$modeCurrent ? 'Light' : 'Dark'}"
+						aria-label="Color Scheme: {$modeCurrent ? 'light' : 'dark'}"
+						data-testid="color-scheme-tile"
+						on:click={() => setLightMode(!$modeCurrent)}
 					>
-						<!-- On a phone the rail is 48pt wide: a smaller switch keeps
-						     8pt either side of it. -->
-						<LightSwitch
-							width={$mobile ? "w-8" : "w-10"}
-							height={$mobile ? "h-4" : "h-5"}
-							bgLight="bg-surface-200"
-							bgDark="bg-surface-500"
-							fillLight="fill-surface-50"
-							fillDark="fill-surface-50"
-							ring="ring-[1px] ring-surface-400"
-							class="outline-none focus:outline-none focus-visible:outline-none"
-						/>
-					</div>
+						{#if $modeCurrent}<Sun size={20} />{:else}<Moon size={20} />{/if}
+						<span class="rail-label">{$modeCurrent ? "Light" : "Dark"}</span>
+					</button>
 					<!-- The Settings icon carries the update indicator: a dot for
 					     an update waiting (green when available, red after a
 					     failure, tertiary and pulsing for a restart), a ring filling with its download. While an

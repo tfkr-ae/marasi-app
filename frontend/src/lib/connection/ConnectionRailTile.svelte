@@ -1,5 +1,5 @@
 <script>
-	// The rail's connection tile, above the light switch: the active
+	// The rail's connection tile, above the Color Scheme tile: the active
 	// connection's icon, name, health dot, and subtle primary update indicator
 	// dot. It opens the Connections modal.
 	import { getModalStore } from "@skeletonlabs/skeleton";
