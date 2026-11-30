@@ -84,9 +84,11 @@
 			if (stream.match(/"(?:[^"\\]|\\.)*"?/)) return "string";
 			if (stream.match(/!=|>=|<=|=|>|<|:/)) return "operator";
 			if (stream.match(/[()]/)) return "paren";
+			if (stream.match(/,/)) return "operator";
 			if (stream.match(/-(?=[^\s-])/)) return "operator";
-			if (stream.match(/\d+(?=[\s)]|$)/)) return "number";
-			const word = stream.match(/[^\s()"=!<>:]+/);
+			if (stream.match(/\d+(?=[\s),]|$)/)) return "number";
+			if (stream.match(/regex(?=\()/)) return "keyword";
+			const word = stream.match(/[^\s()",=!<>:]+/);
 			if (!word) {
 				stream.next();
 				return null;
@@ -105,13 +107,15 @@
 		{ tag: tags.number, color: "var(--ledger-query-number)" },
 	]);
 
-	// Inserts the chosen text and, for a field or operator, opens the next
-	// suggestions (operators after a field, the example value after one).
+	// Inserts the chosen text, leaving the cursor at the option's caret (in
+	// a regex's empty pattern) or after it, and, for a field or operator,
+	// opens the next suggestions (operators after a field, the example value
+	// after one).
 	function applyOption(option) {
 		return (v, _completion, from, to) => {
 			v.dispatch({
 				changes: { from, to, insert: option.insert },
-				selection: { anchor: from + option.insert.length },
+				selection: { anchor: from + (option.caret ?? option.insert.length) },
 			});
 			if (option.next) setTimeout(() => startCompletion(v));
 		};

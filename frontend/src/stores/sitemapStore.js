@@ -2,7 +2,9 @@
 // store. The logic lives in createSitemapStore.js and the API shapes in
 // sitemapApi.js.
 import { service } from "../lib/service/index.js";
-import { createSitemapStore } from "./createSitemapStore.js";
+import { derived } from "svelte/store";
+import { createSitemapStore, sitemapWindow } from "./createSitemapStore.js";
+import { mobile, phoneWidth } from "../lib/platform.js";
 import { createSitemapApi } from "./sitemapApi.js";
 import { FLUSH_INTERVAL_MS } from "./createLedgerStore.js";
 import { contentTypeExclusion, ledgerStore } from "./ledgerStore";
@@ -10,7 +12,7 @@ import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
 import { projectData } from "./projectData.js";
 import { loadSignals } from "../lib/openProgress.js";
 
-export { hostCountLabel, sitemapRows, sitemapScope, STEP, WINDOW } from "./createSitemapStore.js";
+export { hostCountLabel, sitemapRows, sitemapScope, STEP } from "./createSitemapStore.js";
 
 export const sitemapStore = createSitemapStore(createSitemapApi(service, { exclusion: contentTypeExclusion }));
 
@@ -22,6 +24,12 @@ projectData.register("sitemap", {
   load: async () => {},
   resync: () => sitemapStore.reload(),
 });
+
+// The layout sets how many children a level shows at first; folding or
+// unfolding the iPhone Duo changes it in place.
+derived([mobile, phoneWidth], ([$mobile, $phoneWidth]) => sitemapWindow({ mobile: $mobile, phoneWidth: $phoneWidth })).subscribe(
+  sitemapStore.setWindow,
+);
 
 service.on("traffic.request", (data) => sitemapStore.onRequest(toRequestEvent(data)));
 service.on("traffic.response", (data) => sitemapStore.onResponse(toResponseEvent(data)));

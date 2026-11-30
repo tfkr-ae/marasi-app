@@ -55,6 +55,28 @@ export const QUERY_FIELDS = [
 ];
 
 /**
+ * The query function regex(<field>, "<pattern>"), after marasi
+ * db/traffic_query_regex.go. `fields` are the fields it takes, in
+ * QUERY_FIELDS' order: the structured text fields, metadata.<key> (a key is
+ * required) and the indexed text fields, whose pattern needs a literal of 3
+ * or more characters.
+ */
+export const QUERY_REGEX = {
+  name: "regex",
+  example: 'regex(path, "^/v\\\\d+/")',
+  help:
+    "Matches a field against a Go RE2 pattern, anywhere in it unless anchored with ^ and $. " +
+    "Case-sensitive unless the pattern starts with (?i). Write each backslash twice: \"\\\\d\", \"\\\\.\". " +
+    "On request_head, request_body, response_head, response_body and note the pattern needs a literal of 3 or more characters. " +
+    "A pair without a value never matches, so NOT regex(...) includes it.",
+  fields: [
+    "host", "method", "scheme", "path", "content_type", "client_protocol", "origin_protocol", "upstream_proxy",
+    "metadata.<key>", "request_framing", "response_framing",
+    "request_head", "request_body", "response_head", "response_body", "note",
+  ],
+};
+
+/**
  * Returns the query text with `example` appended, separated from any existing
  * text by one space.
  */

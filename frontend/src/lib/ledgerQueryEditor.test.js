@@ -231,3 +231,64 @@ test("on a narrow screen the note hangs under the whole list, wherever the chose
   assert.match(first.style, /top: 100%/);
   assert.deepEqual(later, first);
 });
+
+test("regex( is offered beside the fields, and opens its field list", () => {
+  const r = querySuggestions("reg", 3);
+  assert.deepEqual(labels(r), ["regex("]);
+  assert.equal(r.options[0].insert, "regex(");
+  assert.ok(r.options[0].next);
+  assert.deepEqual(labels(querySuggestions("re", 2)), [
+    "requested_at", "responded_at", "request_framing", "response_framing",
+    "request_head", "request_body", "response_head", "response_body", "regex(",
+  ]);
+});
+
+test("after regex( only the fields regex takes are offered", () => {
+  const r = querySuggestions("regex(", 6);
+  assert.deepEqual(labels(r), [
+    "host", "method", "scheme", "path", "content_type", "client_protocol", "origin_protocol", "upstream_proxy",
+    "metadata.", "request_framing", "response_framing",
+    "request_head", "request_body", "response_head", "response_body", "note",
+  ]);
+  assert.equal(r.from, 6);
+  assert.deepEqual(labels(querySuggestions("NOT regex(pa", 12)), ["path"]);
+  assert.deepEqual(labels(querySuggestions("host = x AND regex( res", 23)), ["response_framing", "response_head", "response_body"]);
+  assert.equal(querySuggestions("regex(status", 12), null);
+  assert.equal(querySuggestions("regex(path", 10), null);
+});
+
+test("a regex field inserts an empty pattern with the cursor inside it", () => {
+  const path = querySuggestions("regex(pa", 8).options[0];
+  assert.equal(path.insert, 'path, "")');
+  assert.equal(path.insert.slice(0, path.caret), 'path, "');
+  assert.equal(path.next, false);
+  const metadata = querySuggestions("regex(me", 8).options.find((o) => o.label === "metadata.");
+  assert.equal(metadata.insert, "metadata.");
+  assert.equal(metadata.caret, undefined);
+  assert.ok(metadata.next);
+  assert.equal(querySuggestions("regex(metadata.", 15), null);
+});
+
+test("nothing is offered past a regex field or inside its pattern", () => {
+  assert.equal(querySuggestions("regex(path ", 11), null);
+  assert.equal(querySuggestions("regex(path,", 11), null);
+  assert.equal(querySuggestions("regex(path, ", 12), null);
+  assert.equal(querySuggestions('regex(note, "host', 17), null);
+  assert.equal(querySuggestions('regex(note, "status_code ', 25, true), null);
+  assert.equal(querySuggestions('regex(response_body, "card=', 27), null);
+  assert.equal(querySuggestions('regex(path, "a\\"b AND ', 22), null);
+  assert.equal(querySuggestions('regex(metadata.extension, "^\\\\d', 31), null);
+});
+
+test("after a closed regex, the query box suggests as usual", () => {
+  assert.deepEqual(labels(querySuggestions('regex(path, "^/api") AN', 23)), ["AND"]);
+  assert.deepEqual(labels(querySuggestions('regex(path, "(a|b)") AND ho', 27)), ["host"]);
+  assert.equal(querySuggestions('regex(path, "^/api")', 20), null);
+});
+
+test("the underline covers a whole quoted pattern and stops at a comma", () => {
+  const doc = 'regex(path, "(a b") AND x';
+  assert.deepEqual(queryErrorRange(doc, { position: 13, message: "missing closing )" }), { from: 12, to: 18 });
+  assert.equal(doc.slice(12, 18), '"(a b"');
+  assert.deepEqual(queryErrorRange("regex(bogus, \"x\")", { position: 7, message: "unknown field" }), { from: 6, to: 11 });
+});

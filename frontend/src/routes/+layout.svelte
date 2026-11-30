@@ -682,7 +682,7 @@
 			<GlobalMenu />
 			{#if $mobile && $chefShown}<SelectionChefButton />{:else if !$mobile}<EditorSelectionMenu />{/if}
 			<AppRail
-				class="no-select h-full nav-rail"
+				class="no-select h-full nav-rail border-r border-surface-300-600-token"
 				background="bg-surface-50-800-token"
 				aspectRatio="py-2.5 px-1.5"
 				width={$mobile ? "w-[var(--mobile-rail-width)]" : "w-[4.75rem]"}
