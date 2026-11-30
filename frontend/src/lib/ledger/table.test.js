@@ -7,7 +7,6 @@ import {
   keepRowInPlace,
   rowBadges,
   rowHighlight,
-  rowTemplate,
   scrollToReveal,
   shortType,
   DEFAULT_SORT,
@@ -154,15 +153,9 @@ test("the header is a little taller than a row at every Text size", () => {
   assert.equal(headerHeight(28), 30);
 });
 
-// Method fits OPTIONS and its label with the sort arrow; Type fits most
-// subtypes (x-protobuf, javascript) and its tooltip shows the rest.
-// Widths are in rem, so the columns grow with the Text size: at Default
-// they are 52px 46px 70px 80px 170px 180px+ 60px 120px 62px.
-test("every row lays its cells out on the same grid; the path takes the spare width", () => {
-  assert.equal(
-    rowTemplate(LEDGER_COLUMNS),
-    "3.25rem 2.875rem 4.375rem 5rem 10.625rem minmax(11.25rem,1fr) 3.75rem 7.5rem 3.875rem 3.5rem",
-  );
+test("on a phone the header is at least 34px tall, for fingers on its borders", () => {
+  assert.equal(headerHeight(22, { touch: true }), 34);
+  assert.equal(headerHeight(40, { touch: true }), 42, "taller rows still win");
 });
 
 test("Proto shows one protocol, or the client's and the origin's when Marasi translated", () => {
@@ -334,46 +327,3 @@ test("a pair without a response shows a pending status", () => {
   assert.equal(statusText(204), "204");
 });
 
-// The phone overrides the inline template in LedgerTable.svelte's <style>,
-// per container width, and hides some cells. A cell with no track of its own
-// wraps onto a second line inside the row (the Proto column did, until each
-// template counted it).
-test("each mobile Ledger template has one track per column it shows", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const source = await readFile(new URL("./LedgerTable.svelte", import.meta.url), "utf8");
-  const style = source.slice(source.indexOf("<style>"));
-  const tracks = (template) => {
-    const out = [];
-    let depth = 0;
-    let current = "";
-    for (const ch of template.trim()) {
-      if (ch === "(") depth++;
-      if (ch === ")") depth--;
-      if (/\s/.test(ch) && depth === 0) {
-        if (current) out.push(current);
-        current = "";
-      } else current += ch;
-    }
-    if (current) out.push(current);
-    return out;
-  };
-  const templateIn = (block) =>
-    tracks(/html\.mobile \.ledger-table \.lg-row\)\s*\{[^}]*?grid-template-columns:\s*([^;!]+)/.exec(block)[1]);
-  const hiddenIn = (block) => [...block.matchAll(/\[data-col="(\w+)"\]/g)].map((m) => m[1]);
-
-  const containers = [...style.matchAll(/@container \(max-width: ([\d.]+)rem\)\s*\{/g)].map((m) => ({
-    width: Number(m[1]),
-    block: style.slice(m.index, style.indexOf("\n\t}", m.index)),
-  }));
-  const base = style.slice(0, style.indexOf("@container"));
-  const layouts = [{ width: Infinity, template: templateIn(base), hidden: [] }];
-  for (const { width, block } of containers.sort((a, b) => b.width - a.width)) {
-    layouts.push({ width, template: templateIn(block), hidden: [...layouts.at(-1).hidden, ...hiddenIn(block)] });
-  }
-
-  assert.equal(layouts.length, 3, "the wide phone, the narrow one and the narrowest");
-  for (const { width, template, hidden } of layouts) {
-    const shown = LEDGER_COLUMNS.filter((column) => !hidden.includes(column.key)).map((column) => column.key);
-    assert.equal(template.length, shown.length, `under ${width}rem: ${template.join(" ")} for ${shown.join(", ")}`);
-  }
-});

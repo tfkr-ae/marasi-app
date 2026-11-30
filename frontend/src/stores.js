@@ -15,6 +15,7 @@ import "./stores/checkpointStore";
 import { readHighlights } from "./stores/highlightsStore";
 import { readRailOrder } from "./stores/railOrderStore";
 import { readWorkspaceLayout } from "./stores/workspaceLayoutStore.js";
+import { readColumnLayouts } from "./stores/columnLayoutStore.js";
 // The Ledger's stores register with projectData as they load.
 import "./stores/ledgerStore";
 import "./stores/sitemapStore";
@@ -87,7 +88,7 @@ export async function readConfig() {
   lineWrap.set(wrapStartsOn(config.WrapMode));
   // Set before anything is drawn, so the app never shows at Default first.
   textSize.set(textSizeFrom(config.TextSize));
-  await Promise.all([readKeybindings(), readHighlights(), readRailOrder(), readWorkspaceLayout()]);
+  await Promise.all([readKeybindings(), readHighlights(), readRailOrder(), readWorkspaceLayout(), readColumnLayouts()]);
 }
 
 // Saved keybinding profiles ({ config, problem }) from the app config; the

@@ -66,6 +66,10 @@ _Avoid_: updates, live results
 The list of content types the ledger hides, in both the live view and query results, as Marasi defines it: each type exact or a whole major type such as `image/*`. A project follows the app's default list until the researcher changes the project's own list. A pair with no content type yet is never hidden by it.
 _Avoid_: filter, content type filter
 
+**Column layout**:
+Which of the ledger's columns show, in what order and how wide, set once for all projects; a desktop and a phone each keep their own. The ledger never scrolls sideways: when the shown columns don't fit, the lowest-ranked ones hide until there is room.
+_Avoid_: view, table settings, column config
+
 ### Launchpad
 
 **Launchpad**:

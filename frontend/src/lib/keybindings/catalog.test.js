@@ -445,7 +445,7 @@ test("the Ledger with its drawer open groups its actions as the spec lists them"
     ["send", "Send to", "S", ["send-to-armory", "send-to-launchpad"]],
     ["logbook", "Logbook", "L", ["create-finding", "create-test-case", "link-finding", "link-test-case", "unlink-finding", "unlink-test-case"]],
     ["copy", "Copy", "C", ["copy-browser-view-url", "copy-raw-request", "copy-raw-response", "copy-url"]],
-    ["view", "View", "V", ["toggle-fullscreen", "toggle-render", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-note"]],
+    ["view", "View", "V", ["columns", "toggle-fullscreen", "toggle-render", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-note"]],
   ]);
   assert.equal(catalog.get("ledger.drawer-open.websocket.open-stream").group, undefined);
 });

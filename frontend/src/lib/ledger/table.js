@@ -2,32 +2,23 @@
 // are shown. Plain functions over the store's rows, so they load under node.
 import { upgradeFromLedgerRow, upgradePresentation } from "../websocket/presentation.js";
 import { sameID } from "./pairs.js";
+import { COLUMNS, DEFAULT_ORDER } from "./columnLayout.js";
 
 /**
  * The header row's height in px for rows `rowHeight` px tall (ledgerRowHeight
- * in lib/textSize.js gives that for the Text size).
+ * in lib/textSize.js gives that for the Text size). On a phone (`touch`) it
+ * is at least 34px, so a finger can find its borders.
  */
-export function headerHeight(rowHeight) {
-  return rowHeight + 2;
+export function headerHeight(rowHeight, { touch = false } = {}) {
+  return touch ? Math.max(rowHeight + 2, 34) : rowHeight + 2;
 }
 
 /**
- * The table's columns, left to right. `width` is a CSS grid track, in rem so
- * the columns grow with the Text size; `sort` is the Marasi order_by field a
- * click on the header sorts by.
+ * The table's columns, in their default order, each column layout entry
+ * (columnLayout.js COLUMNS: label, name, align, `sort`, the Marasi order_by
+ * field a click on the header sorts by) with its `key`.
  */
-export const LEDGER_COLUMNS = Object.freeze([
-  { key: "number", label: "#", width: "3.25rem", align: "right", sort: "number" },
-  { key: "badges", label: "", width: "2.875rem" },
-  { key: "time", label: "Time", width: "4.375rem", sort: "requested_at" },
-  { key: "method", label: "Method", width: "5rem", sort: "method" },
-  { key: "host", label: "Host", width: "10.625rem", sort: "host" },
-  { key: "path", label: "Path", width: "minmax(11.25rem,1fr)", sort: "path" },
-  { key: "status", label: "Status", width: "3.75rem", align: "right", sort: "status_code" },
-  { key: "type", label: "Type", width: "7.5rem", sort: "content_type" },
-  { key: "size", label: "Size", width: "3.875rem", align: "right", sort: "length" },
-  { key: "protocol", label: "Proto", name: "protocol", width: "3.5rem", sort: "client_protocol" },
-]);
+export const LEDGER_COLUMNS = Object.freeze(DEFAULT_ORDER.map((key) => Object.freeze({ key, ...COLUMNS[key] })));
 
 // Newest first by Marasi's pair number (marasi docs/adr/2026-10-16-pairs-are-numbered-in-capture-order.md): unlike
 // requested_at, it reads strictly in order under concurrent capture.
@@ -55,7 +46,7 @@ export function sortMark(sort, column) {
 /** The header's tooltip. */
 export function sortTitle(sort, column) {
   if (isDefaultSort(sort) && column.sort === DEFAULT_SORT.field) return "Newest first · click for oldest first";
-  return `Sort by ${column.name ?? (column.label === "#" ? "number" : column.label.toLowerCase())}`;
+  return `Sort by ${column.name.toLowerCase()}`;
 }
 
 /**
@@ -147,11 +138,6 @@ export function scrollToReveal({ scrollTop, height, rowHeight }, index) {
   if (top < scrollTop) return top;
   if (top + rowHeight > scrollTop + height) return top + rowHeight - height;
   return scrollTop;
-}
-
-/** The CSS grid template every row and the header share. */
-export function rowTemplate(columns) {
-  return columns.map((column) => column.width).join(" ");
 }
 
 const SHORT_TYPES = {

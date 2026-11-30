@@ -9,12 +9,29 @@
 	// rows in view (`viewport`) so pages load and drop around them, and when
 	// rows are added or dropped above, it keeps the top row in view where it
 	// was, so nothing moves under the researcher.
+	//
+	// The columns come from the column layout (GLOSSARY; columnLayout.js),
+	// the desktop's or, on a phone, the phone's own, and the table never
+	// scrolls sideways: one `--cols` template that the header, rows and
+	// ghost rows read. Drag a border to
+	// resize (it follows the pointer once a frame and commits on release,
+	// with an Undo toast for columns it hid), double-click one to fit the
+	// column on its left, and drag a header sideways to move its column (a
+	// click still sorts). A right-click on the header asks for the Columns
+	// menu at the pointer (`columns`, with its { x, y }). On a phone the borders are finger-wide (24px), the
+	// header at least 34px tall, and a double tap fits.
 	import { afterUpdate, createEventDispatcher } from "svelte";
+	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
-	import { systemTextScale, textSize } from "../../stores/textSizeStore.js";
+	import ColumnBorder from "./ColumnBorder.svelte";
+	import { systemTextScale, textScale, textSize } from "../../stores/textSizeStore.js";
+	import { columnLayoutFor } from "../../stores/columnLayoutStore.js";
+	import { mobile } from "../platform.js";
+	import { handoffBackground } from "../toasts.js";
+	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
+	import { dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
 	import {
-		LEDGER_COLUMNS,
 		formatSize,
 		protocolText,
 		protocolTitle,
@@ -24,7 +41,6 @@
 		rowsPerView,
 		topRow,
 		rowHighlight,
-		rowTemplate,
 		scrollToReveal,
 		shortType,
 		meetsFooter,
@@ -49,7 +65,8 @@
 	export let selectedIds = new Set();
 	/** The highlight palette (stores/highlightsStore.js). */
 	export let palette = [];
-	/** The first row's number for the # column, or null when unknown. */
+	/** The query the results ran ("" for the live view): # sizes to the highest pair number seen in them. */
+	export let resultsKey = "";
 	/** The sort: { field, desc }. */
 	export let sort = null;
 	/**
@@ -64,10 +81,188 @@
 	 * place of the rows, which are about to be replaced.
 	 */
 	export let ghost = false;
+	/** Out: the columns hidden for room, for the Columns button's +N. */
+	export let squeezed = [];
 
 	const dispatch = createEventDispatcher();
-	const template = rowTemplate(LEDGER_COLUMNS);
+	const toastStore = getToastStore();
 	const OVERSCAN = 15;
+	// The phone keeps a column layout, and columns, of its own
+	// (stores/columnLayoutStore.js).
+	$: columnLayout = columnLayoutFor($mobile);
+	$: baseColumns = columnLayout.columns;
+
+	let header;
+	let tableWidth = 0;
+	$: remPx = 16 * $textScale;
+	// # fits the highest pair number in the results, in full: the highest
+	// seen, as the window drops pages while it scrolls. Only its digits matter.
+	let numbers = null;
+	$: numbers = highestNumber(numbers, resultsKey, rows);
+	$: digits = String(Math.max(1, numbers.largest)).length;
+	$: largest = 10 ** digits - 1;
+	// Each capped column's widest value, measured in the page's fonts.
+	let caps = {};
+	function measureCaps(columns, remPx, largest) {
+		const ctx = document.createElement("canvas").getContext("2d");
+		const size = 0.6875 * remPx;
+		const fonts = {
+			cell: `400 ${size}px ${getComputedStyle(viewport).fontFamily}`,
+			header: `600 ${size}px ${getComputedStyle(header).fontFamily}`,
+		};
+		caps = capsFor(columns, {
+			largest,
+			remPx,
+			textWidth: (text, kind) => ((ctx.font = fonts[kind]), ctx.measureText(text).width),
+		});
+	}
+	$: if (header && viewport) measureCaps(baseColumns, remPx, largest);
+	$: cols = withCaps(fitNumber(baseColumns, largest), caps);
+	$: fitted = fit($columnLayout, (tableWidth || 1280) / remPx, cols);
+	$: squeezed = fitted.squeezed;
+	// A border being dragged draws the drag's own widths (`live`); the
+	// layout changes once, when it ends.
+	let live = null;
+	$: view = live ?? fitted;
+
+	// Width changes from the layout (Undo, a column shown or hidden, a
+	// reset) ease; a drag and a window resize follow at once.
+	let easing = false;
+	let easeTimer;
+	$: noteLayout($columnLayout);
+	function noteLayout() {
+		easing = true;
+		clearTimeout(easeTimer);
+		easeTimer = setTimeout(() => (easing = false), 200);
+	}
+
+	function commit({ layout, hid }, before) {
+		columnLayout.set(layout);
+		if (!hid.length) return;
+		const toastId = toastStore.trigger({
+			message: hidMessage(hid, cols),
+			background: handoffBackground($modeCurrent),
+			timeout: 6000,
+			action: {
+				label: "Undo",
+				response: () => {
+					toastStore.close(toastId);
+					columnLayout.set(before);
+				},
+			},
+		});
+	}
+
+	// ---- Resize: drag the border after shown column `i`. Move and release
+	// are followed on the window: the border can vanish mid-drag when its
+	// column collapses. ----
+	let resizing = null;
+	let frame = 0;
+	let lastX = 0;
+	let lastPress = null;
+	function startResize(event, i) {
+		if (event.button !== 0) return;
+		event.stopPropagation();
+		event.preventDefault();
+		// The click that follows can land on a header once the border moves
+		// (a double tap's fit), and must not sort.
+		dragged = true;
+		const now = performance.now();
+		if (isDoublePress(lastPress, i, now)) {
+			lastPress = null;
+			fitToContent(i);
+			return;
+		}
+		lastPress = { border: i, at: now };
+		lastX = event.clientX;
+		resizing = { i, x: event.clientX, start: { ...fitted.widths }, shown: fitted.shown, before: $columnLayout };
+	}
+	const dragAt = (x) => dragView(resizing.start, resizing.shown, resizing.i, (x - resizing.x) / remPx, cols);
+	function moveResize(event) {
+		lastX = event.clientX;
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			if (resizing) live = dragAt(lastX);
+		});
+	}
+	function endResize() {
+		cancelAnimationFrame(frame);
+		frame = 0;
+		const { x, shown, before } = resizing;
+		if (lastX !== x) {
+			const done = dragAt(lastX);
+			commit(settle(before, done.widths, shown, done.taker, cols), before);
+		}
+		resizing = null;
+		live = null;
+	}
+	// Fits shown column `i` to its content: a capped column to its cap, Host,
+	// Path or Type to its longest value on screen or its label.
+	function fitToContent(i) {
+		const key = fitted.shown[i];
+		let target = cols[key].max;
+		if (target == null) {
+			// The text's own width: a cell clips sideways, so its scrollWidth
+			// is only its box. 12px is the cell's padding.
+			const range = document.createRange();
+			const textWidth = (el) => (range.selectNodeContents(el), range.getBoundingClientRect().width);
+			const label = header.querySelector(`[data-col="${key}"] .ledger-label`);
+			let px = label ? textWidth(label) + 14 : 0;
+			for (const cell of viewport.querySelectorAll(`.ledger-row > [data-col="${key}"]`)) px = Math.max(px, textWidth(cell) + 12);
+			target = (px + 2) / remPx;
+		}
+		const before = $columnLayout;
+		commit(fitTo(before, fitted, i, target, cols), before);
+	}
+
+	// ---- Reorder: drag a header sideways; a click without one sorts. ----
+	let press = null;
+	let dragging = null;
+	let dragged = false;
+	function onHeaderDown(event, key) {
+		dragged = false;
+		if (event.button !== 0) return;
+		press = { key, x: event.clientX, slack: event.pointerType === "touch" ? 10 : 5 };
+	}
+	function moveHeader(event) {
+		if (!dragging && Math.abs(event.clientX - press.x) < press.slack) return;
+		const box = header.getBoundingClientRect();
+		const cells = [...header.querySelectorAll(":scope > [data-col]")]
+			.filter((el) => el.dataset.col !== press.key)
+			.map((el) => {
+				const r = el.getBoundingClientRect();
+				return { key: el.dataset.col, left: r.left - box.left, right: r.right - box.left };
+			});
+		const x = event.clientX - box.left;
+		dragging = { key: press.key, x, ...dropSpot(cells, x) };
+	}
+	function endHeader() {
+		if (dragging) {
+			dragged = true;
+			const order = move($columnLayout.order, dragging.key, dragging.before);
+			if (order.join() !== $columnLayout.order.join()) columnLayout.set({ ...$columnLayout, order });
+		}
+		press = null;
+		dragging = null;
+	}
+	function onHeaderClick(column) {
+		// A drag that ends over its own header still sends a click, and so
+		// can a border press (startResize).
+		if (dragged) dragged = false;
+		else dispatch("sort", column.sort);
+	}
+
+	function onWindowPointerMove(event) {
+		if (resizing) moveResize(event);
+		else if (press) moveHeader(event);
+	}
+	function onWindowPointerUp(event) {
+		// The drag ends where the pointer lifts, not at its last move.
+		if (resizing && event?.type === "pointerup") lastX = event.clientX;
+		if (resizing) endResize();
+		if (press) endHeader();
+	}
 
 	let viewport;
 	let scrollTop = 0;
@@ -75,7 +270,7 @@
 
 	// Rows grow with the Text size; every scroll and row-position helper takes this height.
 	$: rowHeight = ledgerRowHeight($textSize, $systemTextScale);
-	$: headerPx = headerHeight(rowHeight);
+	$: headerPx = headerHeight(rowHeight, { touch: $mobile });
 	$: rowsHeight = Math.max(0, height - headerPx);
 	$: range = visibleRange({
 		scrollTop,
@@ -86,8 +281,9 @@
 	});
 	$: shown = rows.slice(range.start, range.end);
 	$: ghostRows = ghost ? rowsPerView(rowsHeight, rowHeight) : 0;
-	// Each ghost cell's bar width, as a share of its cell, varied by row so
-	// the ghost reads as rows rather than stripes.
+	// Each ghost cell's bar width, as a share of its cell, by column in
+	// DEFAULT_ORDER, varied by row so the ghost reads as rows rather than
+	// stripes.
 	const GHOST_WIDTHS = [
 		[0.5, 0, 0.7, 0.5, 0.8, 0.9, 0.5, 0.6, 0.5, 0.5],
 		[0.4, 0, 0.7, 0.6, 0.6, 0.6, 0.5, 0.5, 0.4, 0.5],
@@ -215,7 +411,7 @@
 		sweeping = true;
 		dispatch("sweepstart", id);
 	}
-	// The column (LEDGER_COLUMNS key) a right-click landed on, which the row
+	// The column (columnLayout.js COLUMNS key) a right-click landed on, which the row
 	// menu's Query leads with; null for a long press, which has no column.
 	// Cells are trimmed to their text's height (text-box) and an empty cell
 	// has none, so a click on the row's blank space falls back to the cell
@@ -265,7 +461,12 @@
 	}
 </script>
 
-<svelte:window on:pointerup={endSweep} on:blur={endSweep} />
+<svelte:window
+	on:pointerup={(event) => (endSweep(), onWindowPointerUp(event))}
+	on:pointercancel={onWindowPointerUp}
+	on:pointermove={onWindowPointerMove}
+	on:blur={endSweep}
+/>
 
 <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 <div
@@ -277,49 +478,92 @@
 	}}
 	on:keydown={onKeydown}
 	tabindex="0"
-	class="ledger-table no-select relative h-full overflow-auto font-mono focus:outline-none"
+	bind:clientWidth={tableWidth}
+	class="ledger-table no-select relative h-full overflow-y-auto overflow-x-hidden font-mono focus:outline-none"
+	class:lg-settle={easing && !live}
+	class:cursor-col-resize={resizing}
+	style="--cols: {view.template}"
 	role="grid"
 	aria-busy={ghost}
 	aria-rowcount={rows.length}
 	aria-multiselectable="true"
 >
+	<!-- svelte-ignore a11y-no-static-element-interactions -->
 	<div
-		class="lg-row sticky top-0 z-10 border-b border-primary-500 bg-surface-100 font-sans text-2xs font-semibold dark:bg-surface-800"
-		style="grid-template-columns: {template}; height: {headerPx}px"
+		bind:this={header}
+		class="ledger-header lg-row sticky top-0 z-10 border-b border-primary-500 bg-surface-100 font-sans text-2xs font-semibold dark:bg-surface-800"
+		style="height: {headerPx}px; touch-action: pan-y"
 		role="row"
+		on:contextmenu={(event) => {
+			event.preventDefault();
+			// A long press on a phone isn't a right-click.
+			if (!$mobile) dispatch("columns", { x: event.clientX, y: event.clientY });
+		}}
 	>
-		{#each LEDGER_COLUMNS as column (column.key)}
+		{#each view.shown as key, i (key)}
+			{@const column = cols[key]}
 			{@const mark = sortMark(sort, column)}
+			{@const edge = i < view.shown.length - 1}
 			{#if column.sort}
 				<button
 					type="button"
-					class="ledger-sort flex h-full items-center gap-0.5 hover:bg-surface-200-700-token {column.align === 'right'
+					class="ledger-sort relative flex h-full items-center gap-0.5 {$mobile ? '' : 'hover:bg-surface-200-700-token'} {column.align === 'right'
 						? 'justify-end'
-						: 'justify-start'} {mark ? 'text-primary-500' : ''}"
+						: 'justify-start'} {mark ? 'text-primary-500' : ''} !overflow-visible {dragging?.key === key ? 'opacity-30' : ''}"
 					role="columnheader"
-					data-col={column.key}
+					data-col={key}
 					aria-sort={sortAria(sort, column)}
-					title={sortTitle(sort, column)}
+					title={$mobile ? undefined : `${sortTitle(sort, column)} · drag to move`}
 					data-sort={column.sort}
-					on:click={() => dispatch("sort", column.sort)}
-					><!-- The arrow never truncates, so the sort direction always shows. --><span class="min-w-0 truncate"
+					on:pointerdown={(event) => onHeaderDown(event, key)}
+					on:click={() => onHeaderClick(column)}
+					><!-- The arrow never truncates, so the sort direction always shows. --><span class="ledger-label min-w-0 truncate"
 						>{column.label}</span
-					>{#if mark}<span class="shrink-0">{mark}</span>{/if}</button
+					>{#if mark}<span class="shrink-0">{mark}</span>{/if}{#if edge}<ColumnBorder
+							touch={$mobile}
+							on:pointerdown={(event) => startResize(event, i)}
+						/>{/if}</button
 				>
 			{:else}
-				<span role="columnheader" data-col={column.key}>{column.label}</span>
+				<span
+					class="relative h-full !overflow-visible {dragging?.key === key ? 'opacity-30' : ''}"
+					role="columnheader"
+					data-col={key}
+					title={$mobile ? undefined : "Drag to move"}
+					on:pointerdown={(event) => onHeaderDown(event, key)}
+					>{column.label}{#if edge}<ColumnBorder touch={$mobile} on:pointerdown={(event) => startResize(event, i)} />{/if}</span
+				>
 			{/if}
 		{/each}
+		{#if dragging}
+			<!-- Where the dragged header drops, and its label under the pointer. -->
+			<span
+				class="pointer-events-none absolute top-0 z-30 h-full w-0.5 bg-primary-500 !p-0"
+				style="left: {dragging.markX - 1}px"
+			></span>
+			<span
+				class="ledger-header-drag pointer-events-none absolute top-0 z-30 flex h-full items-center border border-primary-500 bg-surface-50 px-2 shadow-lg dark:bg-surface-800"
+				style="left: {Math.min(dragging.x + 8, tableWidth - 70)}px">{cols[dragging.key].label || cols[dragging.key].name}</span
+			>
+		{/if}
 	</div>
+	{#if live}
+		<!-- The border being dragged, down the whole table. -->
+		<span
+			class="ledger-resize-guide pointer-events-none absolute z-20 w-[2px] bg-primary-500"
+			style="top: {scrollTop}px; height: {height}px; left: {live.guide * remPx - 1}px"
+		></span>
+	{/if}
 	{#if ghost}
 		<div class="ledger-ghost" aria-hidden="true">
 			{#each { length: ghostRows } as _, i}
 				<div
 					class="lg-row border-b border-surface-300/50 dark:border-surface-700/60"
-					style="grid-template-columns: {template}; height: {rowHeight}px"
+					style="height: {rowHeight}px"
 				>
-					{#each GHOST_WIDTHS[i % GHOST_WIDTHS.length] as width, c}
-						<span class="flex items-center {LEDGER_COLUMNS[c]?.align === 'right' ? 'justify-end' : ''}" data-col={LEDGER_COLUMNS[c]?.key}
+					{#each view.shown as key (key)}
+						{@const width = GHOST_WIDTHS[i % GHOST_WIDTHS.length][DEFAULT_ORDER.indexOf(key)]}
+						<span class="flex items-center {cols[key].align === 'right' ? 'justify-end' : ''}" data-col={key}
 							>{#if width}<span
 									class="ledger-ghost-bar block h-2 animate-pulse bg-surface-300 dark:bg-surface-600"
 									style="width: {width * 100}%; animation-delay: {(i % 6) * 120}ms"
@@ -344,7 +588,7 @@
 							: 'border-surface-300/50 dark:border-surface-700/60'} {selected
 							? 'bg-primary-500/25'
 							: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
-						style="grid-template-columns: {template}; height: {rowHeight}px;{color
+						style="height: {rowHeight}px;{color
 							? ` box-shadow: inset 3px 0 0 ${color};`
 							: ''}{color && !selected ? ` background-color: ${color}22;` : ''}"
 						data-row={String(row.ID)}
@@ -369,25 +613,37 @@
 								aria-hidden="true"
 							></span>
 						{/if}
-						<span class="text-right tabular-nums {dim}" data-col="number"
-							>{row.Number || ""}</span
-						>
-						<span class="flex items-center !overflow-visible !pl-1" data-col="badges"><RowBadges {row} /></span>
-						<span class={dim} data-col="time">{shortTime(row.RequestedAt)}</span>
-						<span class={METHOD_CLASS[row.Method] ?? ""} data-col="method">{row.Method ?? ""}</span>
-						<span title={row.Host} data-col="host">{row.Host ?? ""}</span>
-						<span title={row.Path} data-col="path">{row.Path ?? ""}</span>
-						<span class="text-right {statusClass(row.StatusCode)}" data-col="status">{statusText(row.StatusCode)}</span>
-						<!-- svelte-ignore a11y-no-static-element-interactions -->
-						<span
-							data-col="type"
-							class="ledger-type {dim}"
-							aria-label={row.ContentType || undefined}
-							on:mouseenter={(event) => showTypeTip(event, row.ContentType)}
-							on:mouseleave={() => (typeTip = null)}>{shortType(row.ContentType)}</span
-						>
-						<span class="text-right {dim}" data-col="size">{formatSize(row.Length)}</span>
-						<span class={dim} data-col="protocol" title={protocolTitle(row) || undefined}>{protocolText(row)}</span>
+						{#each view.shown as key (key)}
+							{#if key === "number"}<span class="text-right tabular-nums {dim}" data-col="number"
+									>{row.Number || ""}</span
+								>
+							{:else if key === "badges"}<span class="flex items-center !overflow-visible !pl-1" data-col="badges"
+									><RowBadges {row} /></span
+								>
+							{:else if key === "time"}<span class={dim} data-col="time">{shortTime(row.RequestedAt)}</span>
+							{:else if key === "method"}<span class={METHOD_CLASS[row.Method] ?? ""} data-col="method"
+									>{row.Method ?? ""}</span
+								>
+							{:else if key === "host"}<span title={row.Host} data-col="host">{row.Host ?? ""}</span>
+							{:else if key === "path"}<span title={row.Path} data-col="path">{row.Path ?? ""}</span>
+							{:else if key === "status"}<span class="text-right {statusClass(row.StatusCode)}" data-col="status"
+									>{statusText(row.StatusCode)}</span
+								>
+							{:else if key === "type"}
+								<!-- svelte-ignore a11y-no-static-element-interactions -->
+								<span
+									data-col="type"
+									class="ledger-type {dim}"
+									aria-label={row.ContentType || undefined}
+									on:mouseenter={(event) => showTypeTip(event, row.ContentType)}
+									on:mouseleave={() => (typeTip = null)}>{shortType(row.ContentType)}</span
+								>
+							{:else if key === "size"}<span class="text-right {dim}" data-col="size">{formatSize(row.Length)}</span>
+							{:else if key === "protocol"}<span class={dim} data-col="protocol" title={protocolTitle(row) || undefined}
+									>{protocolText(row)}</span
+								>
+							{/if}
+						{/each}
 					</div>
 				{/each}
 			</div>
@@ -408,10 +664,14 @@
 <style>
 	.lg-row {
 		display: grid;
+		grid-template-columns: var(--cols);
 		align-items: center;
 		font-size: 0.6875rem;
 		white-space: nowrap;
-		min-width: 49.375rem;
+	}
+	/* Width changes from the layout ease rather than jump. */
+	.lg-settle .lg-row {
+		transition: grid-template-columns 140ms ease-out;
 	}
 	/* Each cell's box is trimmed to its capitals, so the row centres the
 	   text itself rather than a line box whose glyph position depends on
@@ -431,43 +691,4 @@
 		margin: 0 !important;
 	}
 
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
-	/* The mobile Ledger fits its width: no sideways scroll. Host and Path share
-	   what the fixed columns leave, and a narrow screen (the iPhone Duo folded)
-	   drops Time, Type, Size and Proto. Cells carry data-col
-	   (LedgerTable.svelte); the desktop keeps the inline template and its
-	   scroll. Each template has one track per shown column, in
-	   LEDGER_COLUMNS order (table.test.js checks): a cell without a track
-	   wraps onto a second line inside the row. */
-	:global(html.mobile .ledger-table) {
-		container-type: inline-size;
-		overflow-x: hidden;
-	}
-	:global(html.mobile .ledger-table .lg-row) {
-		min-width: 0;
-		grid-template-columns: 2.75rem 2rem 4.375rem 3.5rem minmax(0, 1fr) minmax(0, 1.6fr) 3.25rem 3rem 3.5rem 3.5rem !important;
-	}
-
-	@container (max-width: 36rem) {
-		:global(html.mobile .ledger-table .lg-row) {
-			grid-template-columns: 2.75rem 2rem 3.5rem minmax(0, 1fr) minmax(0, 1.6fr) 3.25rem !important;
-		}
-		:global(html.mobile .ledger-table [data-col="time"]),
-		:global(html.mobile .ledger-table [data-col="type"]),
-		:global(html.mobile .ledger-table [data-col="size"]),
-		:global(html.mobile .ledger-table [data-col="protocol"]) {
-			display: none;
-		}
-	}
-	/* The mobile Ledger at its narrowest drops the row number too. */
-	@container (max-width: 26rem) {
-		:global(html.mobile .ledger-table .lg-row) {
-			grid-template-columns: 2rem 3.5rem minmax(0, 0.8fr) minmax(0, 1.6fr) 3.25rem !important;
-		}
-		:global(html.mobile .ledger-table [data-col="number"]) {
-			display: none;
-		}
-	}
 </style>

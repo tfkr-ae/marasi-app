@@ -108,6 +108,13 @@ test("⌘\\ toggles the Ledger's sitemap dock with the drawer open or closed", (
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "ledger.drawer-open.toggle-sidebar");
 });
 
+test("⌘J opens the Ledger's Columns menu with the drawer open or closed", () => {
+  const dispatcher = mac();
+  const press = () => cmd("j", "KeyJ");
+  assert.equal(dispatcher.resolve(press(), on("/ledger")), "ledger.drawer-closed.columns");
+  assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "ledger.drawer-open.columns");
+});
+
 test("a Skeleton drawer over the Ledger, such as an extension's, is not the Ledger drawer", () => {
   const dispatcher = mac();
   const state = { ...on("/ledger"), drawer: { open: true, id: "extension-drawer", meta: {} } };

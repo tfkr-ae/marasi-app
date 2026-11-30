@@ -25,6 +25,7 @@ import {
 	RadioIcon,
 	PanelLeftIcon,
 	MenuIcon,
+	Columns3Icon,
 } from "lucide-svelte";
 import { lineWrap } from "../../stores";
 import { testCaseStore } from "../../stores/testCaseStore";
@@ -79,6 +80,9 @@ export function createLedgerMenus({
 			else dock()?.expand(true);
 		},
 	};
+
+	// Columns…: the toolbar's Columns menu, drawer open or closed.
+	const columns = { icon: Columns3Icon, handler: () => toolbar()?.openColumns() };
 
 	// Search, Filter and Open request, with the drawer open or closed.
 	const focusQuery = { icon: SearchIcon, handler: () => toggleFocus(document.getElementById("searchBox")) };
@@ -137,6 +141,7 @@ export function createLedgerMenus({
 		{ actionId: "ledger.drawer-closed.open-request", ...openRequest("ledger.drawer-closed.open-request") },
 		{ actionId: "ledger.drawer-closed.toggle-sidebar", ...toggleSidebar },
 		{ actionId: "ledger.drawer-closed.focus-sitemap", ...focusSitemap },
+		{ actionId: "ledger.drawer-closed.columns", ...columns },
 	];
 
 	// Each drawer action works on the focused pair.
@@ -342,6 +347,7 @@ export function createLedgerMenus({
 		},
 		{ actionId: "ledger.drawer-open.toggle-sidebar", ...toggleSidebar },
 		{ actionId: "ledger.drawer-open.focus-sitemap", ...focusSitemap },
+		{ actionId: "ledger.drawer-open.columns", ...columns },
 	];
 	const websocketDrawerMenuItem = {
 		actionId: "ledger.drawer-open.websocket.open-stream",

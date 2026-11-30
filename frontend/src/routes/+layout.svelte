@@ -117,6 +117,7 @@
 	import { kindOf, MESSAGES_MODAL } from "../lib/messages/kinds.js";
 	import KeybindingsModal from "../lib/components/Keybindings/KeybindingsModal.svelte";
 	import LicencesModal from "../lib/LicencesModal.svelte";
+	import ColumnsSheet from "../lib/ledger/ColumnsSheet.svelte";
 	import GlobalMenu from "../lib/components/MarasiMenu/GlobalMenu.svelte";
 	import SelectionChefButton from "../lib/tools/cyberchef/SelectionChefButton.svelte";
 	import EditorSelectionMenu from "../lib/tools/EditorSelectionMenu.svelte";
@@ -425,6 +426,8 @@
 		ExportReport: { ref: ExportReview },
 		Connections: { ref: ConnectionsModal },
 		Licences: { ref: LicencesModal },
+		// The phone's Ledger Columns sheet (LedgerToolbar.svelte).
+		LedgerColumns: { ref: ColumnsSheet },
 		QuitQuestion: { ref: QuitQuestionModal },
 	};
 	// Text size sizes the root element, so everything in rem follows it.

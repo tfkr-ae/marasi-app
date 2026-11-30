@@ -1,7 +1,11 @@
 <script>
-	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks and Types menus, and the query fields panel.
-	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { Search, X, LoaderCircle, CircleHelp, CircleAlert, TriangleAlert, Tags, Highlighter } from "lucide-svelte";
+	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks, Types and Columns menus (a sheet on a phone), and the query fields panel.
+	import { tick } from "svelte";
+	import { writable } from "svelte/store";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { Search, X, LoaderCircle, CircleHelp, CircleAlert, TriangleAlert, Tags, Highlighter, Columns3 } from "lucide-svelte";
+	import ColumnsMenu from "./ColumnsMenu.svelte";
+	import { mobile } from "../platform.js";
 	import QueryFieldList from "../components/QueryFieldList.svelte";
 	import LedgerQueryBox from "./LedgerQueryBox.svelte";
 	import SavedQueriesMenu from "./SavedQueriesMenu.svelte";
@@ -28,6 +32,50 @@
 
 	// True while the table shows ghost rows; the match count reads "Querying…".
 	export let ghostRows = false;
+	/** The table's columns hidden for room; the Columns button counts them. */
+	export let columnsSqueezed = [];
+	let columnsOpen = false;
+	// The Columns menu opened at the pointer ({ x, y }, px), or null.
+	let columnsAt = null;
+	let columnsPopup;
+	$: columnsTitle = columnsSqueezed.length ? `Columns · ${columnsSqueezed.length} hidden for room` : "Columns";
+
+	// The phone's Columns sheet reads the columns hidden for room live.
+	const modalStore = getModalStore();
+	const squeezedNow = writable([]);
+	$: squeezedNow.set(columnsSqueezed);
+
+	/**
+	 * Opens the Columns menu, focused so Esc closes it: under its button
+	 * (⌘K Columns…), or at `at` ({ x, y }, px; a header right-click). On a
+	 * phone, the Columns sheet.
+	 */
+	export async function openColumns(at = null) {
+		if ($mobile) {
+			if (!$modalStore[0]) {
+				modalStore.trigger({ type: "component", component: "LedgerColumns", meta: { squeezed: squeezedNow } });
+			}
+			return;
+		}
+		columnsOpen = !at;
+		columnsAt = at;
+		await tick();
+		if (at && columnsPopup) {
+			// Kept on screen, 8px from its edges.
+			const box = columnsPopup.getBoundingClientRect();
+			columnsAt = {
+				x: Math.max(8, Math.min(at.x, innerWidth - box.width - 8)),
+				y: Math.max(8, Math.min(at.y, innerHeight - box.height - 8)),
+			};
+		}
+		document.querySelector("#ledgerColumnsMenu input:not(:disabled)")?.focus();
+	}
+
+	function onColumnsPopupKeydown(event) {
+		if (event.key !== "Escape") return;
+		event.stopPropagation();
+		columnsAt = null;
+	}
 
 	const query = select(ledgerStore, (state) => state.query);
 	const queryText = select(ledgerStore, (state) => state.queryText);
@@ -81,6 +129,7 @@
 
 	// Closes the toolbar's panels on a click outside them.
 	function onWindowPointerDown(event) {
+		if (columnsAt && !columnsPopup?.contains(event.target)) columnsAt = null;
 		if (queryFieldsOpen && !event.target.closest?.(".ledger-query-fields, #ledgerQueryFieldsToggle")) {
 			queryFieldsOpen = false;
 		}
@@ -248,6 +297,52 @@
 		/>
 	</ToolbarMenu>
 	<LedgerTypesMenu bind:this={typesMenu} />
+	{#if $mobile}
+		<!-- A phone's Columns opens a sheet (ColumnsSheet.svelte). -->
+		<div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token">
+			<button
+				id="ledgerColumnsButton"
+				type="button"
+				class="flex min-w-0 flex-1 items-center justify-center gap-1 px-1 text-sm"
+				title={columnsTitle}
+				on:click={openColumns}
+			>
+				<!-- The icon stays beside the +N, however narrow the button. -->
+				<Columns3 size={15} class="shrink-0 opacity-70" />
+				<span class="toolbar-label">Columns</span>
+				{#if columnsSqueezed.length}<span class="badge {primary} px-1.5 py-0 text-3xs">+{columnsSqueezed.length}</span
+					>{/if}
+			</button>
+		</div>
+	{:else}
+		<ToolbarMenu
+			id="ledgerColumns"
+			label="Columns"
+			icon={Columns3}
+			title={columnsTitle}
+			badge={columnsSqueezed.length ? `+${columnsSqueezed.length}` : ""}
+			panelClass="w-56"
+			bind:open={columnsOpen}
+			on:open={() => (columnsAt = null)}
+		>
+			<ColumnsMenu squeezed={columnsSqueezed} />
+		</ToolbarMenu>
+		{#if columnsAt}
+			<!-- A header right-click's Columns menu, at the pointer. -->
+			<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+			<div
+				bind:this={columnsPopup}
+				id="ledgerColumnsPopup"
+				class="fixed z-50 max-h-[60vh] w-56 overflow-auto border border-surface-300-600-token bg-surface-100-800-token shadow-xl"
+				style="left: {columnsAt.x}px; top: {columnsAt.y}px"
+				role="dialog"
+				aria-label="Columns"
+				on:keydown={onColumnsPopupKeydown}
+			>
+				<ColumnsMenu squeezed={columnsSqueezed} />
+			</div>
+		{/if}
+	{/if}
 	{#if queryFieldsOpen}
 		<div
 			id="ledgerQueryFields"
@@ -282,9 +377,20 @@
 		padding-top: 0.75rem;
 	}
 
-	@container ledger-toolbar (max-width: 44rem) {
+	/* The labels go once the six labelled buttons and the search area's
+	   shortest one-line width (icon, a 2.5rem query box, its controls and
+	   Live) no longer fit, about 49rem. On a desktop the icon-only buttons
+	   then take 0.5rem a side, so a toolbar as narrow as before the Columns
+	   button keeps one line. */
+	@container ledger-toolbar (max-width: 50rem) {
 		.ledger-toolbar :global(.toolbar-label) {
 			display: none;
+		}
+		:global(html:not(.mobile)) .ledger-toolbar > :global(.toolbar-menu > button),
+		:global(html:not(.mobile)) .ledger-toolbar > :global(.ledger-types > button),
+		:global(html:not(.mobile)) .ledger-toolbar :global(#ledgerLive) {
+			padding-left: 0.5rem;
+			padding-right: 0.5rem;
 		}
 	}
 
@@ -309,7 +415,7 @@
 		}
 		.ledger-search :global(.ledger-query-box) {
 			order: 2;
-			min-width: 4rem;
+			min-width: 2.5rem;
 		}
 		.ledger-search :global(.ledger-query-box-expanded) {
 			flex: 1 1 0%;
