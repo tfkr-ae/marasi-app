@@ -92,6 +92,8 @@
 	let table;
 	let tableArea;
 	let toolbar;
+	// The table's columns hidden for room, for the toolbar's Columns button.
+	let columnsSqueezed = [];
 	// The row menu (LedgerRowMenu.svelte): it opens on the selection or a row.
 	let rowMenu;
 
@@ -220,11 +222,15 @@
 	useMenuActions([...ledgerMenu, websocketDrawerMenuItem, ...drawerMenu]);
 	// The menu lists the actions of the drawer's current state, grouped as
 	// the catalog says, then the Marasi section.
-	$: menuOptions = !$drawerKeys.open
-		? ledgerMenu
-		: canOpenDrawerMessages($drawerKeys.meta)
-			? [websocketDrawerMenuItem, ...drawerMenu]
-			: drawerMenu;
+	// The phone has no Columns menu yet.
+	const COLUMNS_ACTIONS = new Set(["ledger.drawer-closed.columns", "ledger.drawer-open.columns"]);
+	$: menuOptions = (
+		!$drawerKeys.open
+			? ledgerMenu
+			: canOpenDrawerMessages($drawerKeys.meta)
+				? [websocketDrawerMenuItem, ...drawerMenu]
+				: drawerMenu
+	).filter((entry) => !($mobile && COLUMNS_ACTIONS.has(entry.actionId)));
 
 
 	// Puts `text` in the query box and runs it at once, or returns to the
@@ -264,7 +270,7 @@
 	</Dock>
 
 	<div class="flex min-w-0 flex-1 flex-col">
-		<LedgerToolbar bind:this={toolbar} {ghostRows} on:apply={(e) => applyQuery(e.detail)} />
+		<LedgerToolbar bind:this={toolbar} {ghostRows} {columnsSqueezed} on:apply={(e) => applyQuery(e.detail)} />
 
 		<!-- The table, and the drawer below it while a pair is selected. -->
 		<div class="relative flex min-h-0 flex-1 flex-col" bind:this={tableArea}>
@@ -284,6 +290,8 @@
 						pinTop={$newKind === "top" && !$results.hasBefore}
 						resetKey={$results.reset}
 						ghost={ghostRows}
+						bind:squeezed={columnsSqueezed}
+						on:columns={() => toolbar?.openColumns()}
 						on:click={(e) => ledgerStore.clickRow(e.detail.id, e.detail)}
 						on:sweepstart={(e) => ledgerStore.startSweep(e.detail)}
 						on:sweep={(e) => ledgerStore.sweepTo(e.detail)}

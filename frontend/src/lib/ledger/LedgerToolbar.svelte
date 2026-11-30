@@ -1,7 +1,10 @@
 <script>
-	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks and Types menus, and the query fields panel.
+	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks, Types and (on the desktop) Columns menus, and the query fields panel.
+	import { tick } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { Search, X, LoaderCircle, CircleHelp, CircleAlert, TriangleAlert, Tags, Highlighter } from "lucide-svelte";
+	import { Search, X, LoaderCircle, CircleHelp, CircleAlert, TriangleAlert, Tags, Highlighter, Columns3 } from "lucide-svelte";
+	import ColumnsMenu from "./ColumnsMenu.svelte";
+	import { mobile } from "../platform.js";
 	import QueryFieldList from "../components/QueryFieldList.svelte";
 	import LedgerQueryBox from "./LedgerQueryBox.svelte";
 	import SavedQueriesMenu from "./SavedQueriesMenu.svelte";
@@ -28,6 +31,17 @@
 
 	// True while the table shows ghost rows; the match count reads "Querying…".
 	export let ghostRows = false;
+	/** The table's columns hidden for room; the Columns button counts them. */
+	export let columnsSqueezed = [];
+	let columnsOpen = false;
+
+	/** Opens the Columns menu (a header right-click, ⌘K Columns…), focused so Esc closes it. */
+	export async function openColumns() {
+		if ($mobile) return;
+		columnsOpen = true;
+		await tick();
+		document.querySelector("#ledgerColumnsMenu input:not(:disabled)")?.focus();
+	}
 
 	const query = select(ledgerStore, (state) => state.query);
 	const queryText = select(ledgerStore, (state) => state.queryText);
@@ -248,6 +262,19 @@
 		/>
 	</ToolbarMenu>
 	<LedgerTypesMenu bind:this={typesMenu} />
+	{#if !$mobile}
+		<ToolbarMenu
+			id="ledgerColumns"
+			label="Columns"
+			icon={Columns3}
+			title={columnsSqueezed.length ? `Columns · ${columnsSqueezed.length} hidden for room` : "Columns"}
+			badge={columnsSqueezed.length ? `+${columnsSqueezed.length}` : ""}
+			panelClass="w-56"
+			bind:open={columnsOpen}
+		>
+			<ColumnsMenu squeezed={columnsSqueezed} />
+		</ToolbarMenu>
+	{/if}
 	{#if queryFieldsOpen}
 		<div
 			id="ledgerQueryFields"
