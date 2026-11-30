@@ -1,7 +1,6 @@
 <script context="module">
-	// The dock's width and which templates are expanded survive page visits
-	// within a session; a project switch clears the expansion.
-	let savedWidth;
+	// Which templates are expanded survives page visits within a session; a
+	// project switch clears it.
 	let savedExpanded = { version: null, ids: new Set() };
 </script>
 
@@ -9,7 +8,7 @@
 	// The Armory dock: a filter box and the templates as a tree, each
 	// expanding into its runs with their status. Clicking a template selects
 	// it; clicking a run selects its template and the run.
-	import { writable } from "svelte/store";
+	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import {
 		ChevronDown,
 		ChevronRight,
@@ -45,8 +44,8 @@
 	export let onCancelRun = (run) => {};
 	export let onDeleteRun = (run) => {};
 
-	const dockState = writable({ width: savedWidth ?? ARMORY_DOCK.default, collapsed: false });
-	$: savedWidth = $dockState.width;
+	// Its width and collapsed state outlast a restart (lib/workspaceLayout.js).
+	const dockState = layoutAreas.armory_dock;
 
 	let searchInput;
 	let expanded = savedExpanded.version === projectStateVersion ? savedExpanded.ids : new Set();

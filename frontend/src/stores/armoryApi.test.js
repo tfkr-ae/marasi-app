@@ -447,7 +447,6 @@ test("resync keeps the selection, drafts, run settings and search", async () => 
   store.updateRunSettings(T1, { attackType: "broadside", useHTTPS: false, selectedWordlists: ["words.txt"], maxConcurrent: 3 });
   store.selectRun(T1, "r1");
   store.setSearch("fir");
-  store.setDrawerSplit(0.6);
   routes["GET /wordlist"] = { items: [{ name: "new.txt", size: 9 }, { name: "words.txt", size: 120 }] };
   await store.resync();
   const state = get(store);
@@ -456,7 +455,6 @@ test("resync keeps the selection, drafts, run settings and search", async () => 
   assert.equal(state.runSettingsByTemplate[T1].attackType, "broadside");
   assert.equal(state.selectedRunByTemplate[T1], "r1");
   assert.equal(state.search, "fir");
-  assert.equal(state.drawerSplit, 0.6);
   assert.deepEqual(state.wordlists.map((w) => w.Name), ["new.txt", "words.txt"]);
 });
 

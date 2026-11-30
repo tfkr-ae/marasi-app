@@ -68,6 +68,9 @@ type Config struct {
 	// railOrder is the saved app-wide rail order of built-in page ids below
 	// Home (rail_order.go). Empty when uncustomized (omitted from YAML).
 	railOrder []string
+	// workspaceLayout is the saved sizes of the docks and drawers
+	// (workspace_layout.go). Empty when every area is at its defaults.
+	workspaceLayout WorkspaceLayout
 	// savedQueries and hiddenBuiltinQueries are the app-wide saved queries
 	// and the hidden built-in ids (saved_queries.go).
 	savedQueries         []SavedQuery
@@ -233,6 +236,7 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	}
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
 	config.railOrder = parseRailOrder(documentValue(doc, railOrderKey))
+	config.workspaceLayout = parseWorkspaceLayout(documentValue(doc, workspaceLayoutKey))
 	config.savedQueries = parseSavedQueries(documentValue(doc, savedQueriesKey))
 	config.hiddenBuiltinQueries = parseHiddenBuiltins(documentValue(doc, hiddenBuiltinQueriesKey))
 	config.updateSettings = parseUpdateSettings(doc)

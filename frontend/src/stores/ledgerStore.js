@@ -7,7 +7,9 @@ import {
   GetDefaultContentTypeExclusion,
   SetDefaultContentTypeExclusion,
 } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { get } from "svelte/store";
 import { service } from "../lib/service/index.js";
+import { layoutAreas } from "./workspaceLayoutStore.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { armoryStore } from "./armoryStore";
 import { relinked } from "./relinked.js";
@@ -59,6 +61,32 @@ export const ledgerStore = createLedgerStore({
   deleteTraffic: (selection) => relinked(api.deleteTraffic(selection), "all"),
   // Armory templates go through their store, so its list stays current.
   sendToArmory: (requestId) => armoryStore.createTemplateFromRequest(requestId),
+});
+
+// The dock's and drawer's sizes outlast a restart (lib/workspaceLayout.js):
+// the saved areas set the store's layout, and the store's layout changes
+// save them. `syncing` keeps one direction from echoing the other.
+let syncing = false;
+let lastLayout = null;
+const syncLayout = () => {
+  syncing = true;
+  try {
+    ledgerStore.applyLayout({ dock: get(layoutAreas.ledger_dock), drawer: get(layoutAreas.ledger_drawer) });
+  } finally {
+    syncing = false;
+  }
+};
+layoutAreas.ledger_dock.subscribe(syncLayout);
+layoutAreas.ledger_drawer.subscribe(syncLayout);
+ledgerStore.subscribe(({ layout }) => {
+  if (syncing || layout === lastLayout) return;
+  lastLayout = layout;
+  layoutAreas.ledger_dock.set(layout.dock);
+  layoutAreas.ledger_drawer.set({
+    split: layout.drawer.split,
+    leftExpanded: layout.drawer.leftExpanded,
+    rightExpanded: layout.drawer.rightExpanded,
+  });
 });
 
 projectData.register("ledger", {

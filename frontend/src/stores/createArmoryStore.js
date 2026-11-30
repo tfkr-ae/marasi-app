@@ -32,17 +32,15 @@ function initialState(projectStateVersion = 0) {
     templateDraft: null,
     runSettingsByTemplate: {},
     selectedRunByTemplate: {},
-    // The drawer's share of the workspace height, set by dragging its
-    // edge; null until then (see drawerShareOf).
-    drawerSplit: null,
   };
 }
 
-// The drawer's share of the workspace height: the dragged one, or else the
+// The drawer's share of the workspace height: the dragged `split` (the
+// workspace layout's armory_drawer, which outlasts a restart), or else the
 // open traffic section's, so opening a pair covers the table and nothing
 // above it moves; 38 % while the traffic section is folded or unmeasured.
-export function drawerShareOf(state, { trafficOpen, trafficHeight, workspaceHeight }) {
-  if (state.drawerSplit != null) return state.drawerSplit;
+export function drawerShareOf(split, { trafficOpen, trafficHeight, workspaceHeight }) {
+  if (split != null) return split;
   if (!trafficOpen || !trafficHeight || !workspaceHeight) return 0.38;
   return clampDrawerSplit(trafficHeight / workspaceHeight);
 }
@@ -383,10 +381,6 @@ export function createArmoryStore(api) {
           [templateId]: runId,
         },
       })),
-
-    // Dragging the drawer's top edge; the share lasts until a new project.
-    setDrawerSplit: (split) =>
-      update((state) => ({ ...state, drawerSplit: clampDrawerSplit(split) })),
 
     createTemplate: async ({ name, description = "", rawTemplate }) => {
       const template = await CreateArmoryTemplate(
