@@ -81,7 +81,7 @@ export function drawerCopyActions({ hasResponse = false } = {}) {
     {
       id: "copy-url",
       label: "Copy URL",
-      shortLabel: null,
+      shortLabel: "URL",
       icon: "link",
       actionId: `${DRAWER_CONTEXT}.copy-url`,
       disabled: false,
@@ -89,7 +89,7 @@ export function drawerCopyActions({ hasResponse = false } = {}) {
     {
       id: "copy-browser-view-url",
       label: "Copy browser view URL",
-      shortLabel: null,
+      shortLabel: "Browser",
       icon: "globe",
       actionId: `${DRAWER_CONTEXT}.copy-browser-view-url`,
       disabled: false,
@@ -97,7 +97,10 @@ export function drawerCopyActions({ hasResponse = false } = {}) {
   ];
 }
 
-/** Quick-copy and stream actions shown in the widescreen command strip. */
+// The panes' own copy buttons already copy the request and response.
+const PANE_COPY_IDS = new Set(["copy-request", "copy-response"]);
+
+/** Quick-copy (URL and browser view) and stream actions shown in the widescreen command strip. */
 export function commandStripCopyActions({ hasResponse = false, canOpenStream = false } = {}) {
   return [
     ...(canOpenStream
@@ -113,7 +116,7 @@ export function commandStripCopyActions({ hasResponse = false, canOpenStream = f
           },
         ]
       : []),
-    ...drawerCopyActions({ hasResponse }),
+    ...drawerCopyActions({ hasResponse }).filter((action) => !PANE_COPY_IDS.has(action.id)),
   ];
 }
 

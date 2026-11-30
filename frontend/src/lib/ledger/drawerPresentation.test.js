@@ -101,26 +101,21 @@ test("pairHasResponse detects responded, pending, incoming, and body-present pai
   assert.equal(pairHasResponse({ StatusCode: 0 }, { responseBody: "HTTP/1.1 200 OK" }), true);
 });
 
-test("commandStripCopyActions disables Copy response on pending pairs and gates Open messages", () => {
+test("commandStripCopyActions leaves request and response copy to the panes and gates Open messages", () => {
   const pending = commandStripCopyActions({ hasResponse: false, canOpenStream: false });
   assert.deepEqual(
-    pending.map((a) => [a.id, a.actionId, a.disabled]),
+    pending.map((a) => [a.id, a.shortLabel, a.actionId, a.disabled]),
     [
-      ["copy-request", "ledger.drawer-open.copy-raw-request", false],
-      ["copy-response", "ledger.drawer-open.copy-raw-response", true],
-      ["copy-url", "ledger.drawer-open.copy-url", false],
-      ["copy-browser-view-url", "ledger.drawer-open.copy-browser-view-url", false],
+      ["copy-url", "URL", "ledger.drawer-open.copy-url", false],
+      ["copy-browser-view-url", "Browser", "ledger.drawer-open.copy-browser-view-url", false],
     ],
   );
-  assert.equal(pending.find((a) => a.id === "copy-response").disabledHint, "No response yet");
 
   const streamed = commandStripCopyActions({ hasResponse: true, canOpenStream: true });
   assert.deepEqual(
     streamed.map((a) => [a.id, a.actionId, a.disabled]),
     [
       ["open-messages", "ledger.drawer-open.websocket.open-stream", false],
-      ["copy-request", "ledger.drawer-open.copy-raw-request", false],
-      ["copy-response", "ledger.drawer-open.copy-raw-response", false],
       ["copy-url", "ledger.drawer-open.copy-url", false],
       ["copy-browser-view-url", "ledger.drawer-open.copy-browser-view-url", false],
     ],
