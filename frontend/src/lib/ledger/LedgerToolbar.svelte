@@ -377,9 +377,20 @@
 		padding-top: 0.75rem;
 	}
 
-	@container ledger-toolbar (max-width: 44rem) {
+	/* The labels go once the six labelled buttons and the search area's
+	   shortest one-line width (icon, a 2.5rem query box, its controls and
+	   Live) no longer fit, about 49rem. On a desktop the icon-only buttons
+	   then take 0.5rem a side, so a toolbar as narrow as before the Columns
+	   button keeps one line. */
+	@container ledger-toolbar (max-width: 50rem) {
 		.ledger-toolbar :global(.toolbar-label) {
 			display: none;
+		}
+		:global(html:not(.mobile)) .ledger-toolbar > :global(.toolbar-menu > button),
+		:global(html:not(.mobile)) .ledger-toolbar > :global(.ledger-types > button),
+		:global(html:not(.mobile)) .ledger-toolbar :global(#ledgerLive) {
+			padding-left: 0.5rem;
+			padding-right: 0.5rem;
 		}
 	}
 
@@ -404,7 +415,7 @@
 		}
 		.ledger-search :global(.ledger-query-box) {
 			order: 2;
-			min-width: 4rem;
+			min-width: 2.5rem;
 		}
 		.ledger-search :global(.ledger-query-box-expanded) {
 			flex: 1 1 0%;
