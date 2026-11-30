@@ -295,7 +295,7 @@
 			}}
 		>
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane>
-				<div class="flex items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 py-1 text-xs dark:bg-surface-900">
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
 					<span class="lp-request-title font-bold">
 						{dirty ? "Request draft" : "Request"}
 						{#if dirty}<span class="ml-1 text-warning-500" title="Unsaved draft">●</span>{/if}
@@ -323,18 +323,22 @@
 				</div>
 			</section>
 			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane>
-				<div class="flex items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 py-1 text-xs dark:bg-surface-900">
-					<span class="flex items-center font-bold">
-						<span class="lp-side-switch -my-1 -ml-3 mr-2 flex self-stretch"
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
+					<span class="flex items-center self-stretch font-bold">
+						<span class="lp-side-switch -ml-3 mr-2 flex self-stretch"
 							><ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} /></span
 						>
 						<span class="lp-side-label">Response</span>
 						{#if details?.Response}
-							· <span class={statusClass(details.Response.StatusCode)}>{details.Response.StatusCode}</span>
-							· {details.Response.Length} B
+							<!-- One flex item, so its spaces stay; the leading dot only follows the phone's label. -->
+							<span class="lp-response-status"
+								><span class="lp-side-label">&nbsp;·&nbsp;</span><span class={statusClass(details.Response.StatusCode)}
+									>{details.Response.StatusCode}</span
+								>&nbsp;· {details.Response.Length} B</span
+							>
 						{/if}
 						{#if responseView.kind === "response" && responseMode !== "render" && responsePaused}
-							<span class="lp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
+							<span class="lp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>&nbsp;· Not wrapped</span>
 						{/if}
 					</span>
 					<span class="flex items-center gap-3">
@@ -402,9 +406,9 @@
 				</div>
 			</section>
 			<section class="lp-pane-note flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "note"}>
-				<div class="flex items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 py-1 text-xs dark:bg-surface-900">
-					<span class="flex items-center font-bold">
-						<span class="lp-side-switch -my-1 -ml-3 mr-2 flex self-stretch"
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
+					<span class="flex items-center self-stretch font-bold">
+						<span class="lp-side-switch -ml-3 mr-2 flex self-stretch"
 							><ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} /></span
 						>
 						<span class="lp-side-label">Note</span>
@@ -415,7 +419,7 @@
 						>
 					{/if}
 				</div>
-				<div class="lp-note lp-scroll min-h-0 flex-1 overflow-hidden bg-white dark:bg-[#282c34]">
+				<div class="lp-note lp-scroll min-h-0 flex-1 overflow-hidden bg-white pt-1 dark:bg-[#282c34]">
 					<PairNote id={selectedId ?? null} empty="Select an entry to see its note." bind:status={noteStatus} bind:hasNote />
 				</div>
 			</section>
