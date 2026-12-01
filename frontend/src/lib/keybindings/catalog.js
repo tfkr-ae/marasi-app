@@ -231,15 +231,21 @@ const TAIL_FACTORY_ACTIONS = [
   ]),
   // Esc, which goes back to the list, is reserved for the page (gate.js),
   // so the page handles it itself. It has no action: one without a default
-  // key would show as unbound in the factory profile. Next Record is ⌘⇧],
-  // like Next Request, Next Entry and Next Run: Marasi's defaults always use
-  // ⌘ (Ctrl), so they work in the open Marasi menu too.
+  // key would show as unbound in the factory profile. Next and Previous
+  // Record are ⌘] and ⌘[, as the Launchpad's tabs, and the open record's
+  // linked requests step on ⌘⇧] and ⌘⇧[, like Next Request, Next Entry and
+  // Next Run: Marasi's defaults always use ⌘ (Ctrl), so they work in the
+  // open Marasi menu too.
   ...pageActions("logbook", [
     ["focus-search", "Search Logbook", "Jump to search input", "search", primary("shift+s")],
     ["create-finding", "Create Finding", "Create a new draft finding", "create, new, finding", primary("shift+f")],
     ["create-test-case", "Create Test Case", "Draft a new blank test case", "create, new, test, case", primary("shift+t")],
     ["export-report", "Export Report", "Create a report from logbook", "report, template, findings", primary("shift+e")],
-    ["next-record", "Next Record", "Open the next record in the list", "next, record, finding, test, case", primary("shift+]")],
+    ["next-record", "Next Record", "Open the next record in the list", "next, record, finding, test, case", primary("]")],
+    ["previous-record", "Previous Record", "Open the previous record in the list", "previous, record, finding, test, case", primary("[")],
+    ["next-request", "Next Linked Request", "Show the open record's next linked request", "next, request, linked, evidence", primary("shift+]")],
+    ["previous-request", "Previous Linked Request", "Show the open record's previous linked request", "previous, request, linked, evidence", primary("shift+[")],
+    ["toggle-note", "Toggle Note", "Show the linked request's note in the response's place, or the response again", "note, notes, response, request", primary("shift+n")],
   ]),
   ...pageActions("compass", [
     ["toggle-settings", "Toggle Compass Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],

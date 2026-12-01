@@ -24,6 +24,7 @@ export {
   linkedOf,
   nextOf,
   openRecordOf,
+  previousOf,
   reportOf,
   severityCountsOf,
   testCaseCountsOf,

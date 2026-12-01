@@ -65,6 +65,12 @@
 		phonePane = index;
 	}
 
+	/** The note in the response's place, or the response again (logbook.toggle-note). */
+	export function toggleNote() {
+		if (phone) phonePane = phonePane === 2 ? 1 : 2;
+		else side = side === "note" ? "response" : "note";
+	}
+
 	const modalStore = getModalStore();
 	// Tells the expanding pane that Messages opened, so it closes its
 	// expanded view, which would cover the Messages modal.

@@ -64,6 +64,13 @@
 		});
 	}
 	const heading = "mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50";
+
+	// The page's keys for the linked requests (EvidenceViewer).
+	let evidence;
+	/** Picks the linked request `delta` steps away. */
+	export const stepRequest = (delta) => evidence?.stepRequest(delta);
+	/** Toggles the picked request's note. */
+	export const toggleNote = () => evidence?.toggleNote();
 </script>
 
 <div class="logbook-record relative flex h-full min-h-0 flex-col" bind:clientWidth={width} data-kind={kind} data-id={record.ID}>
@@ -102,6 +109,7 @@
 		>
 			{#key `${kind}:${record.ID}`}
 				<EvidenceViewer
+					bind:this={evidence}
 					{store}
 					{kind}
 					recordId={record.ID}

@@ -2,13 +2,15 @@
 	// The Logbook page, in the Ledger's frame: the dock holds the outline
 	// and the create and status controls, the toolbar filters, and the
 	// workspace shows the summary, or a record in its place. Back and Esc
-	// return to the list, Next and ⌘⇧] (logbook.next-record) move through it.
+	// return to the list, Next and ⌘] (logbook.next-record) and ⌘[
+	// (logbook.previous-record) move through it, and ⌘⇧] / ⌘⇧[ step through
+	// the open record's linked requests, ⌘⇧N toggling a request's note.
 	// A record opens on its first missing item (or the one asked for),
 	// filled in place; moving away from one with input asks first. Edit
 	// opens the modal.
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { ArrowRight, BookCheck, Search, ShieldAlert, SquareArrowRightIcon } from "lucide-svelte";
+	import { ArrowLeft, ArrowRight, BookCheck, ChevronDown, ChevronUp, Search, ShieldAlert, SquareArrowRightIcon, StickyNote } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import { primaryVariant, tertiaryVariant } from "../../lib/launchpad/format.js";
@@ -31,6 +33,7 @@
 
 	let dock;
 	let searchInput;
+	let recordView;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: tertiary = tertiaryVariant($modeCurrent);
@@ -40,7 +43,7 @@
 	// An inline fix whose record was deleted elsewhere carries on in the modal.
 	$: if ($logbookStore.session?.remote === "deleted" && !$modalStore.length) showMovedSession(modalStore);
 	$: next = nextOf($logbookStore);
-	// Next's tooltip names the live key, since ⌘⇧] can be remapped.
+	// Next's tooltip names the live key, since ⌘] can be remapped.
 	$: nextKey = shortcutLabel($menuDispatcher, "logbook.next-record");
 	$: nextLabel = $logbookStore.filters.status === "all" ? "Next in progress" : "Next";
 	$: nextTitle = nextKey ? `${nextLabel} (${nextKey})` : nextLabel;
@@ -97,10 +100,26 @@
 		logbookStore.close();
 	}
 
-	// ⌘⇧] by default (logbook.next-record); it waits while the leave prompt is up.
+	// ⌘] by default (logbook.next-record); it waits while the leave prompt is up.
 	function nextRecord() {
 		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
 		logbookStore.openNext();
+	}
+
+	// ⌘[ by default (logbook.previous-record), as Next.
+	function previousRecord() {
+		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		logbookStore.openPrevious();
+	}
+
+	// ⌘⇧] / ⌘⇧[ and ⌘⇧N by default: the open record's linked requests.
+	function stepRequest(delta) {
+		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		recordView?.stepRequest(delta);
+	}
+	function toggleNote() {
+		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		recordView?.toggleNote();
 	}
 
 	// newRecord does nothing while a modal is open.
@@ -126,6 +145,10 @@
 		{ actionId: "logbook.create-test-case", icon: BookCheck, handler: newTestCase },
 		{ actionId: "logbook.export-report", icon: SquareArrowRightIcon, handler: openExport },
 		{ actionId: "logbook.next-record", icon: ArrowRight, handler: nextRecord },
+		{ actionId: "logbook.previous-record", icon: ArrowLeft, handler: previousRecord },
+		{ actionId: "logbook.next-request", icon: ChevronDown, handler: () => stepRequest(1) },
+		{ actionId: "logbook.previous-request", icon: ChevronUp, handler: () => stepRequest(-1) },
+		{ actionId: "logbook.toggle-note", icon: StickyNote, handler: toggleNote },
 	];
 	useMenuActions(logbookMenu);
 </script>
@@ -171,6 +194,7 @@
 		<div class="min-h-0 flex-1 bg-surface-50 dark:bg-surface-900">
 			{#if opened}
 				<LogbookRecord
+					bind:this={recordView}
 					store={logbookStore}
 					kind={opened.kind}
 					record={opened.record}

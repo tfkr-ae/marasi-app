@@ -9,6 +9,7 @@ import {
   groupsOf,
   linkedOf,
   nextOf,
+  previousOf,
   openRecordOf,
   reportOf,
   severityCountsOf,
@@ -441,6 +442,10 @@ const next = (store) => {
   const target = nextOf(get(store));
   return target && [target.kind, target.record.ID];
 };
+const previous = (store) => {
+  const target = previousOf(get(store));
+  return target && [target.kind, target.record.ID];
+};
 
 test("opening a record shows it; closing goes back to the list", async () => {
   const { store } = await loaded(mixed);
@@ -547,6 +552,39 @@ test("Next from a record the list doesn't show starts at the top", async () => {
   store.setStatus("progress");
   store.open("finding", "f1");
   assert.deepEqual(next(store), ["finding", "f2"]);
+});
+
+test("Previous goes back through the list, skipping Done ones, and wraps to the end", async () => {
+  const { store } = await loaded({
+    findings: [
+      finding("f1", { Severity: "High", WriteUp: "" }),
+      finding("f2", { Severity: "Medium" }),
+      finding("f3", { Severity: "Low", Requests: [] }),
+    ],
+    testCases: [testCase("t1", { Title: "A" }), testCase("t2", { Title: "B", Note: "" })],
+  });
+  store.open("testCase", "t2");
+  assert.deepEqual(previous(store), ["finding", "f3"]);
+  store.open("finding", "f3");
+  assert.deepEqual(previous(store), ["finding", "f1"]);
+  store.open("finding", "f1");
+  assert.deepEqual(previous(store), ["testCase", "t2"]);
+  store.setStatus("done");
+  store.open("testCase", "t1");
+  assert.deepEqual(previous(store), ["finding", "f2"]);
+});
+
+test("openPrevious opens the previous record, or keeps the open one when none is", async () => {
+  const { store } = await loaded({
+    findings: [finding("f1", { Severity: "High", WriteUp: "" }), finding("f2", { Severity: "Low", WriteUp: "" })],
+  });
+  store.open("finding", "f2");
+  assert.deepEqual([store.openPrevious()].map((t) => [t.kind, t.record.ID]), [["finding", "f1"]]);
+  assert.deepEqual(opened(store), ["finding", "f1"]);
+  store.setQuery("Finding f1");
+  store.open("finding", "f1");
+  assert.equal(store.openPrevious(), null);
+  assert.deepEqual(opened(store), ["finding", "f1"]);
 });
 
 test("openNext opens the next record, or keeps the open one when none is next", async () => {
