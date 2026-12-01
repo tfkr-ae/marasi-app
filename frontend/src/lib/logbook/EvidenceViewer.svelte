@@ -8,9 +8,11 @@
 	import RequestList from "./RequestList.svelte";
 	import RequestPair from "./RequestPair.svelte";
 	import RequestStepper from "./RequestStepper.svelte";
+	import { tick } from "svelte";
 	import { phoneWidth } from "../platform.js";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
+	import { stepRequest as stepFrom } from "./requestStep.js";
 
 	/** readPair, listLinkedRows, readArtifact and downloadArtifact, as the Logbook store has them. */
 	export let store;
@@ -52,6 +54,30 @@
 	$: if (!requests.some((id) => String(id) === String(request))) request = requests[0] ?? null;
 	$: if (!artifacts.some((a) => String(a.ID) === String(artifactID))) artifactID = artifacts[0]?.ID ?? null;
 	$: artifact = artifacts.find((a) => String(a.ID) === String(artifactID)) ?? null;
+
+	// The page's keys (logbook.next-request, previous-request and
+	// toggle-note) reach the requests through these; each shows the
+	// Requests tab first.
+	let pair;
+	let shownTab = false;
+	function showRequests() {
+		if (!requests.length) return false;
+		shownTab = tab !== "requests";
+		tab = "requests";
+		listOpen = false;
+		return true;
+	}
+	/** Picks the request `delta` steps away; stops at either end. */
+	export function stepRequest(delta) {
+		if (!showRequests() || shownTab) return;
+		request = stepFrom(requests, request, delta);
+	}
+	/** Shows the picked request's note in the response's place, or the response again. */
+	export async function toggleNote() {
+		if (!showRequests()) return;
+		await tick();
+		pair?.toggleNote();
+	}
 </script>
 
 <div class="logbook-evidence flex h-full min-h-0 flex-col">
@@ -74,7 +100,7 @@
 	{#if $phoneWidth && tab === "requests" && requests.length}
 		<RequestStepper ids={requests} read={readRow} bind:selected={request} bind:open={listOpen} />
 		<div class="relative min-h-0 flex-1">
-			{#if request != null}<RequestPair id={request} {read} />{/if}
+			{#if request != null}<RequestPair bind:this={pair} id={request} {read} />{/if}
 			{#if listOpen}
 				<div class="logbook-stepper-list absolute inset-0 z-10 flex flex-col bg-surface-50 dark:bg-surface-900">
 					<RequestList ids={requests} read={readRow} bind:selected={request} roomy on:pick={() => (listOpen = false)} />
@@ -98,7 +124,7 @@
 			<div class="min-h-0 min-w-0 flex-1">
 				{#if tab === "requests"}
 					{#if request != null}
-						<RequestPair id={request} {read} stack={stackPair} />
+						<RequestPair bind:this={pair} id={request} {read} stack={stackPair} />
 					{:else}
 						<p class="p-8 text-center text-2xs opacity-60">No requests</p>
 					{/if}

@@ -199,22 +199,26 @@ test("each page's shared shortcuts run that page's action", () => {
   }
 });
 
-test("the Logbook moves to the next record on ⌘⇧] and has no settings to toggle", () => {
+test("the Logbook moves through records on ⌘] / ⌘[, linked requests on ⌘⇧] / ⌘⇧[, and has no settings to toggle", () => {
   const dispatcher = mac();
   const page = on("/logbook");
-  assert.equal(dispatcher.resolve(cmdShift("}", "BracketRight"), page), "logbook.next-record");
+  assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), page), "logbook.next-record");
   assert.equal(dispatcher.resolve(cmdShift("S", "KeyS"), page), "logbook.focus-search");
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), page), "logbook.create-finding");
   assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), page), "logbook.create-test-case");
   assert.equal(dispatcher.resolve(cmdShift("E", "KeyE"), page), "logbook.export-report");
+  assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), page), "logbook.previous-record");
+  assert.equal(dispatcher.resolve(cmdShift("}", "BracketRight"), page), "logbook.next-request");
+  assert.equal(dispatcher.resolve(cmdShift("{", "BracketLeft"), page), "logbook.previous-request");
+  assert.equal(dispatcher.resolve(cmdShift("N", "KeyN"), page), "logbook.toggle-note");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), page), null);
   // A bare N no longer runs anything.
   assert.equal(dispatcher.resolve(keydown("n", "KeyN"), page), null);
 });
 
-test("Next Record is ⌘⇧] (Ctrl+Shift+]) on both platforms, and Esc stays with the page", () => {
+test("Next Record is ⌘] (Ctrl+]) on both platforms, and Esc stays with the page", () => {
   const catalog = buildCatalog();
-  assert.deepEqual(catalog.get("logbook.next-record").defaults, { [MACOS]: ["meta+shift+]"], [WINDOWS_LINUX]: ["ctrl+shift+]"] });
+  assert.deepEqual(catalog.get("logbook.next-record").defaults, { [MACOS]: ["meta+]"], [WINDOWS_LINUX]: ["ctrl+]"] });
   assert.equal(catalog.get("logbook.toggle-settings"), undefined);
   assert.equal(mac().resolve(keydown("Escape", "Escape"), on("/logbook")), null);
 });

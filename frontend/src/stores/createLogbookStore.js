@@ -267,7 +267,12 @@ export function linkedOf(state, kind, record) {
  * first. With no status filter it skips Done records. Null with nothing
  * open or nothing else to go to.
  */
-export function nextOf(state) {
+export const nextOf = (state) => stepOf(state, 1);
+
+/** The record Previous opens: as nextOf, the other way, wrapping to the end. */
+export const previousOf = (state) => stepOf(state, -1);
+
+function stepOf(state, delta) {
   if (!state.open) return null;
   const groups = groupsOf(state);
   const seen = new Set();
@@ -278,6 +283,7 @@ export function nextOf(state) {
     const key = `${kind}:${record.ID}`;
     return !seen.has(key) && seen.add(key);
   });
+  if (delta < 0) list.reverse();
   const isOpen = ({ kind, record }) => kind === state.open.kind && record.ID === state.open.id;
   const at = list.findIndex(isOpen);
   const after = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];
@@ -727,7 +733,15 @@ export function createLogbookStore(api, timers = globalThis) {
    * none or an unsaved inline fix asks first.
    */
   function openNext() {
-    const target = nextOf(get(store));
+    return openTarget(nextOf(get(store)));
+  }
+
+  /** Opens the record Previous goes to, as openNext. */
+  function openPrevious() {
+    return openTarget(previousOf(get(store)));
+  }
+
+  function openTarget(target) {
     if (!target) return null;
     return open(target.kind, target.record.ID) ? target : null;
   }
@@ -1321,5 +1335,6 @@ export function createLogbookStore(api, timers = globalThis) {
     open,
     close,
     openNext,
+    openPrevious,
   };
 }

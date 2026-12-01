@@ -2,7 +2,7 @@
 	// A record's linked requests as rows to pick from: number, method, host
 	// and path, and status, read with `read` as each row shows. `roomy` rows
 	// (a phone's list) put the host and path on a line of their own.
-	import { createEventDispatcher } from "svelte";
+	import { createEventDispatcher, tick } from "svelte";
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
 
 	/** The linked requests' IDs. */
@@ -29,9 +29,17 @@
 		const row = await read(id).catch(() => null);
 		rows = { ...rows, [id]: row };
 	}
+
+	// A request picked by key (Next or Previous Linked Request) scrolls into view.
+	let list;
+	$: reveal(selected);
+	async function reveal() {
+		await tick();
+		list?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: "nearest" });
+	}
 </script>
 
-<div class="logbook-requests min-h-0 overflow-auto">
+<div class="logbook-requests min-h-0 overflow-auto" bind:this={list}>
 	{#each ids as id (id)}
 		{@const pair = rows[id]}
 		{@const on = String(selected) === String(id)}
