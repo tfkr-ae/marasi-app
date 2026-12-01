@@ -18,7 +18,7 @@
 	import { onDestroy, onMount, tick } from "svelte";
 	import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-svelte";
 	import { DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
-	import { COMPACT_QUERY, mobileCheck } from "../platform.js";
+	import { COMPACT_QUERY, mobileCheck, phoneWidth } from "../platform.js";
 	import { beginPager, movePager } from "../paneSwipe.js";
 	import { pullCommits, pullMode, pullTransform } from "./dockSwipe.js";
 
@@ -43,6 +43,10 @@
 	$: panelWidth = dragging ? liveWidth : width;
 	$: overlay = collapsed && (peeking || !!pulling) && !dragging;
 	$: if (!peekOnHover) peeking = false;
+	// At phone width the open dock covers the page, and the strip stays
+	// under it: the page beside keeps its width whether the dock is open or
+	// closed, so a swipe sliding the panel away shows the page as it stays.
+	$: keepStrip = $phoneWidth;
 
 	function setDock(next) {
 		state.set({ ...$state, ...next });
@@ -204,7 +208,7 @@
 
 <span class="hidden" bind:this={anchor}></span>
 
-{#if collapsed && !dragging}
+{#if (collapsed || keepStrip) && !dragging}
 	<!-- The strip's buttons give keyboard access; the click on its surface is a mouse shortcut. -->
 	<!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 	<aside
