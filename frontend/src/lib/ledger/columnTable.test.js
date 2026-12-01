@@ -100,3 +100,9 @@ test("a border beside an uncapped column, or a capped one below its widest, resi
   const narrow = fit(defaultLayout(), 50, cols);
   assert.equal(canResize(narrow.widths, narrow.shown, narrow.shown.indexOf("time"), cols), true);
 });
+
+test("the last column has no border to resize", () => {
+  const cols = withCaps(COLUMNS, CAPS);
+  const { shown, widths } = fit(defaultLayout(), 200, cols);
+  assert.equal(canResize(widths, shown, shown.length - 1, cols), false);
+});

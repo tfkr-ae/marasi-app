@@ -52,6 +52,8 @@ export function isDoublePress(last, border, at) {
  * Such a border shows no resize cursor and lets the header take its press.
  */
 export function canResize(widths, shown, i, columns) {
+  // The last column has no border after it.
+  if (i < 0 || i >= shown.length - 1) return false;
   const FAR = 1e6;
   return [FAR, -FAR].some((delta) => {
     const moved = trade(widths, shown, i, delta, columns).widths;
