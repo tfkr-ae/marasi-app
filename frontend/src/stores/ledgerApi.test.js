@@ -85,12 +85,29 @@ test("queryTraffic reads a page in display order, as the table's rows", async ()
     OriginProtocol: "http/1.1",
     // A service before streamed state sends none: no streamed pair.
     Streamed: null,
+    // A service before index_cut sends none: no body reads as cut.
+    IndexCut: { Request: false, Response: false },
   });
   assert.equal(page.NextCursor, "n1");
   assert.equal(page.PrevCursor, null);
   assert.equal(page.AsOf, "01900002");
   assert.equal(page.IndexComplete, false);
   assert.equal(page.QueryError, null);
+});
+
+test("queryTraffic rows carry which bodies search reads only in part", async () => {
+  const { api } = setup({
+    "GET /client-settings/marasi-app/ledger.exclusion": notFound,
+    "GET /traffic": {
+      items: [summary(1, { index_cut: { request_body: false, response_body: false } }), summary(2, { index_cut: { request_body: true, response_body: true } })],
+      next_cursor: null,
+      prev_cursor: null,
+      as_of: "01900002",
+    },
+  });
+  const page = await api.queryTraffic({ Query: "", OrderBy: "", Cursor: "", Direction: "forward", AsOf: "", Limit: 200 });
+  assert.deepEqual(page.Items[0].IndexCut, { Request: true, Response: true });
+  assert.deepEqual(page.Items[1].IndexCut, { Request: false, Response: false });
 });
 
 test("queryTraffic rows carry each direction's streamed framing and ending, null for an ordinary pair", async () => {

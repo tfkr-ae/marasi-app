@@ -168,3 +168,37 @@ export function toggleQueryTerm(text, term) {
   const to = next ? next.start : text.length;
   return (text.slice(0, from) + text.slice(to)).trim();
 }
+
+const COMPARISONS = new Set(["=", "!=", "<", "<=", ">", ">="]);
+const BODY_FIELDS = new Set(["request_body", "response_body"]);
+const BOOLEAN_WORDS = new Set(["AND", "OR", "NOT"]);
+
+/**
+ * True when the query reads body text: bare text, request_body: or
+ * response_body:, or regex on either body. Marasi searches only the first
+ * 256 KB of a body's text (marasi docs/adr/2026-12-01-indexed-body-text-is-capped.md),
+ * so such a query can miss text further into a cut body.
+ */
+export function searchesBodyText(text) {
+  const words = queryWords(String(text ?? ""));
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i].text.replace(/^-/, "");
+    if (!word || word === "(" || word === ")" || BOOLEAN_WORDS.has(word)) continue;
+    if (word === "regex" && words[i + 1]?.text === "(") {
+      if (BODY_FIELDS.has((words[i + 2]?.text ?? "").split(",")[0])) return true;
+      // Skip the call's arguments, up to its closing parenthesis.
+      const depth = words[i + 1].depth;
+      i += 2;
+      while (i < words.length && !(words[i].text === ")" && words[i].depth === depth)) i++;
+      continue;
+    }
+    if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
+    const field = /^([A-Za-z_][\w.]*)(?::|!=|<=|>=|=|<|>)/.exec(word);
+    if (field) {
+      if (BODY_FIELDS.has(field[1])) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}

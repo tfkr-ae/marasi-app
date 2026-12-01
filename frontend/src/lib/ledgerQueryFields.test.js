@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendToQuery, hasQueryTerm, hasTopLevelOr, QUERY_FIELDS, QUERY_REGEX, toggleQueryTerm } from "./ledgerQueryFields.js";
+import { appendToQuery, hasQueryTerm, hasTopLevelOr, QUERY_FIELDS, QUERY_REGEX, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
 
 test("toggling a term into an empty query makes it the whole query", () => {
   assert.equal(toggleQueryTerm("", "note:*"), "note:*");
@@ -98,4 +98,37 @@ test("an OR or a parenthesis inside a regex pattern is part of the pattern", () 
   assert.ok(hasTopLevelOr('regex(path, "^/a") OR note:*'));
   assert.ok(hasQueryTerm('regex(path, "(a b)") note:*', "note:*"));
   assert.equal(toggleQueryTerm('regex(path, "^/v\\\\d+") AND note:*', "note:*"), 'regex(path, "^/v\\\\d+")');
+});
+
+test("searchesBodyText: bare text, body fields and regex on a body read body text", () => {
+  for (const query of [
+    "eyJhbGci",
+    '"two words"',
+    "NOT secret",
+    "-secret",
+    'host = "a.test" token',
+    'response_body:"eyJ"',
+    '-request_body:"pass"',
+    'regex(response_body, "abc\\\\d")',
+    'regex(request_body,"abc")',
+    '(status_code >= 500 OR needle)',
+  ]) {
+    assert.ok(searchesBodyText(query), query);
+  }
+});
+
+test("searchesBodyText: fields, heads, notes and regex on other fields don't", () => {
+  for (const query of [
+    "",
+    'host = "*.acme.test"',
+    "status_code >= 500 AND method=POST",
+    'request_head:"authorization" note:"idor"',
+    "launchpad:* NOT streamed:*",
+    'metadata.extension = "workshop"',
+    'regex(path, "^/v\\\\d+/")',
+    'regex(note, "TODO OR FIXME") AND highlight = 1',
+    '(host = "a" OR host = "b")',
+  ]) {
+    assert.ok(!searchesBodyText(query), query);
+  }
 });

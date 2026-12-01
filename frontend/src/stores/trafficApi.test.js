@@ -29,3 +29,9 @@ test("toDetails sets Response.RawBytes to null when response.raw is absent or em
   assert.equal(details.Response.RawBytes, null);
   assert.equal(details.Response.Raw, "");
 });
+
+test("toDetails carries which bodies search reads only in part, none from an older Marasi", () => {
+  const cut = toDetails({ id: "a", request: {}, response: {}, index_cut: { request_body: false, response_body: true } });
+  assert.deepEqual(cut.IndexCut, { Request: false, Response: true });
+  assert.deepEqual(toDetails({ id: "a", request: {}, response: {} }).IndexCut, { Request: false, Response: false });
+});
