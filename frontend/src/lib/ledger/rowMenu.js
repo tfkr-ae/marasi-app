@@ -104,7 +104,8 @@ function pathFolder(path) {
 // are each other's opposite. `also` lists more values under the same
 // field, each with its own operators, offered as the field's own value is.
 // A `presence` field also offers `name:*` and `NOT name:*`, each the
-// other's opposite; one without `value` offers only those.
+// other's opposite; one without `value` offers only those. A `missing`
+// field offers them only when every pair has no value, or, picked, any does.
 const QUERY_MENU_FIELDS = [
   { name: "host", kind: "string", ops: ["=", "!="], value: (pair) => pair.Host || null },
   {
@@ -115,7 +116,14 @@ const QUERY_MENU_FIELDS = [
     also: [{ ops: ["=", "!="], value: (pair) => pathFolder(pair.Path) }],
   },
   { name: "method", kind: "string", ops: ["=", "!="], value: (pair) => pair.Method || null },
-  { name: "status_code", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.StatusCode) || null },
+  // No status (Marasi's -1) until the response: status_code:* and its NOT.
+  {
+    name: "status_code",
+    kind: "number",
+    ops: ORDERED,
+    missing: true,
+    value: (pair) => wholeNumber(pair.StatusCode) || null,
+  },
   { name: "content_type", kind: "string", ops: ["=", "!="], value: (pair) => pair.ContentType || null },
   { name: "number", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.Number) },
   { name: "length", kind: "number", ops: ORDERED, value: (pair) => wholeNumber(pair.Length) },
@@ -181,12 +189,15 @@ function valueTerm(field, op, value) {
 }
 
 // The field's terms over `pairs`, then its `also` values' alike, then a
-// `presence` field's `name:*` and `NOT name:*`.
+// `presence` field's `name:*` and `NOT name:*` (a `missing` field's when
+// every pair has no value, or, picked, any does).
 function fieldTerms(field, pairs, picked) {
+  const none = (pair) => field.value(pair) == null;
+  const missing = field.missing && (picked ? pairs.some(none) : pairs.every(none));
   return [
     ...(field.value ? readerTerms(field, field, pairs, picked) : []),
     ...(field.also ?? []).flatMap((reader) => readerTerms(field, reader, pairs, picked)),
-    ...(field.presence ? presenceTerms(field.name) : []),
+    ...(field.presence || missing ? presenceTerms(field.name) : []),
   ];
 }
 

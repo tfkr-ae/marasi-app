@@ -196,8 +196,31 @@ test("# and Size cells lead with the pair number and the length, each with < and
   ]);
   const pending = query([pair("a", { Number: 7, StatusCode: -1, Length: "" })], {});
   assert.equal(item(pending.sub, "q-length"), undefined, "no response, no length");
-  assert.equal(item(pending.sub, "q-status_code"), undefined, "no response, no status (Marasi's -1)");
+  assert.deepEqual(shape(item(pending.sub, "q-status_code").sub), [
+    { label: "status_code:*", term: "status_code:*" },
+    { label: "NOT status_code:*", term: "NOT status_code:*" },
+  ]);
   assert.ok(item(pending.sub, "q-number"));
+});
+
+test("an empty Status cell (Marasi's -1) leads with status_code:* and NOT status_code:*", () => {
+  const pending = pair("a", { StatusCode: -1 });
+  assert.deepEqual(shape(query([pending], { column: "status" }).sub).slice(0, 3), [
+    { label: "status_code:*", term: "status_code:*" },
+    { label: "NOT status_code:*", term: "NOT status_code:*" },
+    "sep",
+  ]);
+  const mixed = shape(query([pending, pair("b", { StatusCode: 200 })], { column: "status" }).sub);
+  assert.deepEqual(mixed.slice(0, 6), [
+    { label: "status_code = 200", term: "status_code = 200" },
+    { label: "status_code != 200", term: "status_code != 200" },
+    { label: "status_code < 200", term: "status_code < 200" },
+    { label: "status_code > 200", term: "status_code > 200" },
+    { label: "status_code:*", term: "status_code:*" },
+    { label: "NOT status_code:*", term: "NOT status_code:*" },
+  ]);
+  const narrowed = shape(query([pending], { column: "status", query: "NOT status_code:*" }).sub);
+  assert.ok(!narrowed.some((entry) => entry.term?.includes("status_code")), "applied, and its opposite, left out");
 });
 
 test("a Time cell leads with requested_at < and >; responded_at follows for a pair with a response", () => {
@@ -443,14 +466,16 @@ test("several picked pairs: the clicked field ORs their values and drops up to t
   );
   assert.equal(item(menu.sub, "q-status_code"), undefined);
   assert.deepEqual(
-    shape(query(picked, { column: "status" }).sub).slice(0, 4),
+    shape(query(picked, { column: "status" }).sub).slice(0, 6),
     [
       { label: "(status_code = 200 OR status_code = 404)", term: "(status_code = 200 OR status_code = 404)" },
       { label: "status_code != 200", term: "status_code != 200" },
       { label: "status_code != 404", term: "status_code != 404" },
+      { label: "status_code:*", term: "status_code:*" },
+      { label: "NOT status_code:*", term: "NOT status_code:*" },
       "sep",
     ],
-    "the clicked field offers the values the pairs have",
+    "the clicked field offers the values the pairs have, and status_code:* as one has none",
   );
 });
 
