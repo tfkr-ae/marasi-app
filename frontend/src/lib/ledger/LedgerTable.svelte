@@ -29,7 +29,7 @@
 	import { mobile } from "../platform.js";
 	import { handoffBackground } from "../toasts.js";
 	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
-	import { dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
+	import { canResize, dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
 	import {
 		formatSize,
@@ -124,6 +124,9 @@
 	// layout changes once, when it ends.
 	let live = null;
 	$: view = live ?? fitted;
+	// The columns whose right border no drag can move (two capped columns at
+	// their widest): their border shows no resize cursor.
+	$: fixedBorders = new Set(fitted.shown.filter((_, i) => !canResize(fitted.widths, fitted.shown, i, cols)));
 
 	// Width changes from the layout (Undo, a column shown or hidden, a
 	// reset) ease; a drag and a window resize follow at once.
@@ -528,6 +531,7 @@
 						>{column.label}</span
 					>{#if mark}<span class="shrink-0">{mark}</span>{/if}{#if edge}<ColumnBorder
 							touch={$mobile}
+							fixed={!resizing && fixedBorders.has(key)}
 							on:pointerdown={(event) => startResize(event, i)}
 						/>{/if}</button
 				>
@@ -538,7 +542,7 @@
 					data-col={key}
 					title={$mobile ? undefined : "Drag to move"}
 					on:pointerdown={(event) => onHeaderDown(event, key)}
-					>{column.label}{#if edge}<ColumnBorder touch={$mobile} on:pointerdown={(event) => startResize(event, i)} />{/if}</span
+					>{column.label}{#if edge}<ColumnBorder touch={$mobile} fixed={!resizing && fixedBorders.has(key)} on:pointerdown={(event) => startResize(event, i)} />{/if}</span
 				>
 			{/if}
 		{/each}
