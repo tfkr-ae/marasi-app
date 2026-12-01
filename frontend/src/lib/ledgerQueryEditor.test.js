@@ -246,14 +246,15 @@ test("regex( is offered beside the fields, and opens its field list", () => {
 test("after regex( only the fields regex takes are offered", () => {
   const r = querySuggestions("regex(", 6);
   assert.deepEqual(labels(r), [
-    "host", "method", "scheme", "path", "content_type", "client_protocol", "origin_protocol", "upstream_proxy",
+    "host", "method", "scheme", "path", "content_type", "status_code", "client_protocol", "origin_protocol", "upstream_proxy",
     "metadata.", "request_framing", "response_framing",
     "request_head", "request_body", "response_head", "response_body", "note",
   ]);
   assert.equal(r.from, 6);
+  assert.deepEqual(labels(querySuggestions("regex(st", 8)), ["status_code"]);
+  assert.equal(querySuggestions("regex(le", 8), null);
   assert.deepEqual(labels(querySuggestions("NOT regex(pa", 12)), ["path"]);
   assert.deepEqual(labels(querySuggestions("host = x AND regex( res", 23)), ["response_framing", "response_head", "response_body"]);
-  assert.equal(querySuggestions("regex(status", 12), null);
   assert.equal(querySuggestions("regex(path", 10), null);
 });
 
@@ -267,6 +268,9 @@ test("a regex field inserts an empty pattern with the cursor inside it", () => {
   assert.equal(metadata.caret, undefined);
   assert.ok(metadata.next);
   assert.equal(querySuggestions("regex(metadata.", 15), null);
+  const status = querySuggestions("regex(sta", 9).options[0];
+  assert.equal(status.insert, 'status_code, "")');
+  assert.match(status.info, /code's digits/);
 });
 
 test("nothing is offered past a regex field or inside its pattern", () => {

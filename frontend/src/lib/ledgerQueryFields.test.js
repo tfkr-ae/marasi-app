@@ -79,8 +79,17 @@ test("the field list documents status_code presence with :*", () => {
 test("every field regex takes is a query field", () => {
   const names = QUERY_FIELDS.map((f) => f.name);
   for (const name of QUERY_REGEX.fields) assert.ok(names.includes(name), name);
-  assert.ok(!QUERY_REGEX.fields.includes("status_code"));
-  assert.ok(!QUERY_REGEX.fields.includes("metadata"));
+  assert.ok(QUERY_REGEX.fields.includes("status_code"));
+  for (const name of ["metadata", "length", "grpc_status", "number", "id", "requested_at", "responded_at", "launchpad", "finding", "test_case"]) {
+    assert.ok(!QUERY_REGEX.fields.includes(name), name);
+  }
+});
+
+test("regex help says status_code matches its digits and needs anchoring", () => {
+  assert.ok(QUERY_REGEX.help.includes('regex(status_code, "^(401|403|5\\\\d\\\\d)$")'));
+  assert.ok(QUERY_REGEX.help.includes("204"));
+  const field = QUERY_FIELDS.find((f) => f.name === "status_code");
+  assert.ok(field.regexHelp.includes("In-flight pairs never match"));
 });
 
 test("an OR or a parenthesis inside a regex pattern is part of the pattern", () => {

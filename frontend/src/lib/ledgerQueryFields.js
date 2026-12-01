@@ -29,7 +29,7 @@ export const QUERY_FIELDS = [
   { name: "scheme", ops: ["=", "!="], example: 'scheme = "https"', help: "Exact case. * at the start or end is a wildcard." },
   { name: "path", ops: ["=", "!="], example: 'path = "/api/*"', help: "Exact case. * at the start or end is a wildcard." },
   { name: "content_type", ops: ["=", "!="], example: 'content_type = "application/json*"', help: "Exact case. * at the start or end is a wildcard. In-flight pairs have none." },
-  { name: "status_code", ops: ["=", "!=", "<", "<=", ">", ">=", ":"], example: "status_code >= 500", values: { ":": ["*"] }, help: "Whole number. status_code:* for pairs with a response, NOT status_code:* for in-flight pairs." },
+  { name: "status_code", ops: ["=", "!=", "<", "<=", ">", ">=", ":"], example: "status_code >= 500", values: { ":": ["*"] }, help: "Whole number. status_code:* for pairs with a response, NOT status_code:* for in-flight pairs.", regexHelp: 'Matches the code\'s digits, anywhere unless anchored: regex(status_code, "^(401|403|5\\\\d\\\\d)$") for 401, 403 and any 5xx; "4" also matches 204. In-flight pairs never match.' },
   { name: "grpc_status", ops: ["=", "!=", "<", "<=", ">", ">="], example: "grpc_status != 0", help: "The grpc-status a gRPC or gRPC-Web response ended with, a whole number. Other pairs have none and match no comparison, != included." },
   { name: "requested_at", ops: ["=", "!=", "<", "<=", ">", ">="], example: 'requested_at > "2026-10-09T10:00:00Z"', help: "RFC 3339 timestamp." },
   { name: "responded_at", ops: ["=", "!=", "<", "<=", ">", ">="], example: 'responded_at < "2026-10-09T10:00:00Z"', help: "RFC 3339 timestamp." },
@@ -57,9 +57,10 @@ export const QUERY_FIELDS = [
 /**
  * The query function regex(<field>, "<pattern>"), after marasi
  * db/traffic_query_regex.go. `fields` are the fields it takes, in
- * QUERY_FIELDS' order: the structured text fields, metadata.<key> (a key is
- * required) and the indexed text fields, whose pattern needs a literal of 3
- * or more characters.
+ * QUERY_FIELDS' order: the structured text fields and status_code (its
+ * decimal digits), metadata.<key> (a key is required) and the indexed text
+ * fields, whose pattern needs a literal of 3 or more characters. A field's
+ * `regexHelp`, when present, describes regex on it in place of its `help`.
  */
 export const QUERY_REGEX = {
   name: "regex",
@@ -67,10 +68,11 @@ export const QUERY_REGEX = {
   help:
     "Matches a field against a Go RE2 pattern, anywhere in it unless anchored with ^ and $. " +
     "Case-sensitive unless the pattern starts with (?i). Write each backslash twice: \"\\\\d\", \"\\\\.\". " +
+    "On status_code it matches the code's digits, so anchor it: regex(status_code, \"^(401|403|5\\\\d\\\\d)$\"), as \"4\" also matches 204. " +
     "On request_head, request_body, response_head, response_body and note the pattern needs a literal of 3 or more characters. " +
-    "A pair without a value never matches, so NOT regex(...) includes it.",
+    "A pair without a value, such as an in-flight pair's status_code, never matches, so NOT regex(...) includes it.",
   fields: [
-    "host", "method", "scheme", "path", "content_type", "client_protocol", "origin_protocol", "upstream_proxy",
+    "host", "method", "scheme", "path", "content_type", "status_code", "client_protocol", "origin_protocol", "upstream_proxy",
     "metadata.<key>", "request_framing", "response_framing",
     "request_head", "request_body", "response_head", "response_body", "note",
   ],

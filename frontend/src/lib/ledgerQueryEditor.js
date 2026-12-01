@@ -41,7 +41,7 @@ function regexFieldOptions(typed) {
   return QUERY_REGEX.fields
     .map((name) => QUERY_FIELDS.find((f) => f.name === name))
     .map((f) => {
-      const common = { detail: `regex(${f.name}, …)`, info: f.help, kind: "field" };
+      const common = { detail: `regex(${f.name}, …)`, info: f.regexHelp ?? f.help, kind: "field" };
       if (f.name === "metadata.<key>") return { ...common, label: "metadata.", insert: "metadata.", next: true };
       const insert = `${f.name}, "")`;
       return { ...common, label: f.name, insert, caret: insert.length - 2, next: false };
