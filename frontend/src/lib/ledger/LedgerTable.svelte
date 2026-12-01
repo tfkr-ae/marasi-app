@@ -411,13 +411,13 @@
 		sweeping = true;
 		dispatch("sweepstart", id);
 	}
-	// The column (columnLayout.js COLUMNS key) a right-click landed on, which the row
-	// menu's Query leads with; null for a long press, which has no column.
+	// The column (columnLayout.js COLUMNS key) a right-click or a long press
+	// (touch.js sends its contextmenu at the finger) landed on, which the row
+	// menu's Query leads with.
 	// Cells are trimmed to their text's height (text-box) and an empty cell
 	// has none, so a click on the row's blank space falls back to the cell
 	// spanning the click's x.
 	function menuColumn(event) {
-		if (touched) return null;
 		const hit = event.target?.closest?.("[data-col]")?.dataset.col;
 		if (hit) return hit;
 		for (const cell of event.currentTarget?.querySelectorAll?.(":scope > [data-col]") ?? []) {
