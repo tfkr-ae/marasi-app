@@ -229,14 +229,32 @@ export function streamedBadge(streamed) {
 }
 
 /**
+ * The tooltip for a pair whose bodies search reads only in part (its
+ * IndexCut, from trafficApi's toIndexCut), or "" when neither is cut.
+ * `side` ("request" or "response") asks about one body only.
+ */
+export function indexCutLabel(cut, side = null) {
+  const request = Boolean(cut?.Request) && side !== "response";
+  const response = Boolean(cut?.Response) && side !== "request";
+  if (!request && !response) return "";
+  if (side) return "Search covers only the first 256 KB of this body";
+  const which = request && response ? "request and response bodies" : request ? "request body" : "response body";
+  return `Search covers only the first 256 KB of the ${which}`;
+}
+
+/**
  * The badges a row shows, in slot order: { key, label, tone?, slashed? }.
  * `label` is the badge's tooltip and its line in the "+N" list; `tone` is a
- * text colour class.
+ * text colour class. With `bodySearch` (the results come from a query that
+ * reads body text), a pair whose body search read only in part leads with
+ * `search-cut`, so a miss there isn't taken as proof.
  */
-export function rowBadges(row) {
+export function rowBadges(row, { bodySearch = false } = {}) {
   const meta = row?.Metadata ?? {};
   const upgrade = upgradePresentation(upgradeFromLedgerRow(row));
   const badges = [];
+  const cut = bodySearch ? indexCutLabel(row?.IndexCut) : "";
+  if (cut) badges.push({ key: "search-cut", label: cut });
   if (upgrade.isUpgrade) {
     badges.push({
       key: "websocket",

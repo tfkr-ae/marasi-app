@@ -9,6 +9,8 @@
 	import DrawerActionsContent from "./DrawerActionsContent.svelte";
 	import DrawerDetailsContent from "./DrawerDetailsContent.svelte";
 	import DrawerEditorPane from "./DrawerEditorPane.svelte";
+	import IndexCutMark from "./IndexCutMark.svelte";
+	import { indexCutLabel } from "./table.js";
 	import { Code2, Eye } from "lucide-svelte";
 	import { noteIndicator } from "./drawerPresentation.js";
 	import {
@@ -37,6 +39,8 @@
 	export let noteStatus = "saved";
 	export let metadata = null;
 	export let syntaxMode = undefined;
+	/** The pair's IndexCut: which bodies search reads only in part. */
+	export let indexCut = null;
 	export let palette = [];
 	export let findings = [];
 	export let testCases = [];
@@ -341,6 +345,9 @@
 			on:click={() => onTabTap(idx)}
 		>
 			<span>{SWIPE_PANE_LABELS[tab]}</span>
+			{#if tab === "request" || tab === "response"}
+				<IndexCutMark label={indexCutLabel(indexCut, tab)} size={11} />
+			{/if}
 			{#if tab === "response" && hasResponse}
 				<span class="ledger-drawer-mobile-response-mode flex-none" aria-hidden="true">
 					{#if responseMode === "render"}<Eye size={12} />{:else}<Code2 size={12} />{/if}

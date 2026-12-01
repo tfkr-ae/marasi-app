@@ -7,6 +7,8 @@
 	import { Copy } from "lucide-svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
+	import IndexCutMark from "./IndexCutMark.svelte";
+	import { indexCutLabel } from "./table.js";
 	import { paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
 
 	/** "note" or "metadata" while one shows in place of the response; null for Response. */
@@ -18,6 +20,8 @@
 	export let hasResponse = false;
 	export let hasNote = false;
 	export let noteStatus = "saved";
+	/** The pair's IndexCut: which bodies search reads only in part. */
+	export let indexCut = null;
 
 	const dispatch = createEventDispatcher();
 
@@ -31,6 +35,9 @@
 		hasNote,
 		noteStatus,
 	});
+
+	$: requestCut = indexCutLabel(indexCut, "request");
+	$: responseCut = indexCutLabel(indexCut, "response");
 
 	function copyRight() {
 		const copy = header.right.copy;
@@ -56,6 +63,7 @@
 			{#if header.left.sizeText}
 				<span class="font-mono text-3xs tabular-nums opacity-45">{header.left.sizeText}</span>
 			{/if}
+			<IndexCutMark label={requestCut} />
 		</div>
 		<button
 			type="button"
@@ -92,6 +100,9 @@
 		</div>
 
 		<div class="flex flex-none items-stretch gap-1.5">
+			{#if pane === null && responseCut}
+				<span class="flex items-center"><IndexCutMark label={responseCut} /></span>
+			{/if}
 			{#if pane === null && hasResponse}
 				<ResponseModeToggle bind:mode={responseMode} actionId="ledger.drawer-open.toggle-render" flush />
 			{/if}

@@ -218,6 +218,7 @@ test("the dashboard's intercepted count is counting while the intercepted_count 
   assert.equal(groupBuilding({ jobs: [job("intercepted_count", false)] }, "intercepted"), true);
   assert.equal(groupBuilding({ jobs: [job("intercepted_count", true)] }, "intercepted"), false);
   assert.equal(jobLabel("intercepted_count"), "Intercepted count");
+  assert.equal(jobLabel("index_body_cut"), "Body search cut");
 });
 
 test("job.progress shows the running job's progress at once, without a read", async () => {

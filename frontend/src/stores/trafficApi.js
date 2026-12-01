@@ -14,6 +14,15 @@ export function toRoute(route) {
   return route ? { Name: route.name ?? "", Address: route.address ?? "" } : null;
 }
 
+/**
+ * A pair's index_cut as { Request, Response }: true when search reads only
+ * the first 256 KB of that body's text (marasi f8b1f94). Both false for a
+ * pair not indexed yet, and from an older Marasi, which sends none.
+ */
+export function toIndexCut(cut) {
+  return { Request: cut?.request_body === true, Response: cut?.response_body === true };
+}
+
 /** A TrafficSummary as a Ledger row. */
 export function toRow(item) {
   return {
@@ -37,6 +46,7 @@ export function toRow(item) {
     // The streamed state (GLOSSARY Streamed pair): null for an ordinary
     // pair, and from a Marasi before 3cf721d, which sends none.
     Streamed: item.streamed ?? null,
+    IndexCut: toIndexCut(item.index_cut),
   };
 }
 
@@ -148,6 +158,7 @@ export function toDetails(pair) {
     OriginProtocol: pair.origin_protocol ?? "",
     // The streamed state (GLOSSARY Streamed pair), as on rows (toRow).
     Streamed: pair.streamed ?? null,
+    IndexCut: toIndexCut(pair.index_cut),
   };
 }
 

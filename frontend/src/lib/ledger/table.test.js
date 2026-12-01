@@ -4,6 +4,7 @@ import {
   LEDGER_COLUMNS,
   badgeSlots,
   formatSize,
+  indexCutLabel,
   keepRowInPlace,
   rowBadges,
   rowHighlight,
@@ -190,6 +191,26 @@ const keys = (badges) => badges.map((badge) => badge.key);
 test("a plain pair has no badges", () => {
   assert.deepEqual(rowBadges({ Metadata: {} }), []);
   assert.deepEqual(rowBadges({}), []);
+});
+
+test("a pair whose body search reads in part leads its badges only during a body text search", () => {
+  const row = { Metadata: { has_note: 1 }, IndexCut: { Request: false, Response: true } };
+  assert.deepEqual(keys(rowBadges(row)), ["note"]);
+  const badges = rowBadges(row, { bodySearch: true });
+  assert.deepEqual(keys(badges), ["search-cut", "note"]);
+  assert.equal(badges[0].label, "Search covers only the first 256 KB of the response body");
+  assert.deepEqual(keys(rowBadges({ IndexCut: { Request: false, Response: false } }, { bodySearch: true })), []);
+  // A live row has no IndexCut until it is read again.
+  assert.deepEqual(keys(rowBadges({ Metadata: {} }, { bodySearch: true })), []);
+});
+
+test("indexCutLabel names the cut bodies, or one side's", () => {
+  const both = { Request: true, Response: true };
+  assert.equal(indexCutLabel(both), "Search covers only the first 256 KB of the request and response bodies");
+  assert.equal(indexCutLabel({ Request: true, Response: false }), "Search covers only the first 256 KB of the request body");
+  assert.equal(indexCutLabel(both, "request"), "Search covers only the first 256 KB of this body");
+  assert.equal(indexCutLabel({ Request: true, Response: false }, "response"), "");
+  assert.equal(indexCutLabel(undefined), "");
 });
 
 test("badges mark the WebSocket upgrade, launchpads, Armory, interception, edits, notes and host overrides", () => {

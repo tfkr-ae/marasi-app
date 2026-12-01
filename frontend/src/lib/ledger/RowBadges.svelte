@@ -3,10 +3,12 @@
 	// badges line up. Past three, the third slot reads "+N"; hovering it
 	// lists every badge with its label in a fixed-positioned tooltip, so the
 	// table cell doesn't clip it.
-	import { Edit2Icon, EditIcon, FlagIcon, Radio, Replace, SendIcon, Swords, Waves } from "lucide-svelte";
+	import { Edit2Icon, EditIcon, FlagIcon, Radio, Replace, SearchSlash, SendIcon, Swords, Waves } from "lucide-svelte";
 	import { badgeSlots, rowBadges } from "./table.js";
 
 	export let row;
+	/** True while the results come from a query that reads body text. */
+	export let bodySearch = false;
 
 	const ICONS = {
 		websocket: Radio,
@@ -18,9 +20,10 @@
 		"edited-response": EditIcon,
 		note: Edit2Icon,
 		"override-host": Replace,
+		"search-cut": SearchSlash,
 	};
 
-	$: badges = rowBadges(row);
+	$: badges = rowBadges(row, { bodySearch });
 	$: slots = badgeSlots(badges);
 
 	let tip = null;

@@ -54,6 +54,7 @@
 	} from "./table.js";
 	import { sameID } from "./pairs.js";
 	import { METHOD_CLASS, shortTime, statusClass } from "../launchpad/format.js";
+	import { searchesBodyText } from "../ledgerQueryFields.js";
 
 	/** The rows, top to bottom. */
 	/** True when the drawer's border runs right under the table. */
@@ -99,6 +100,9 @@
 	// seen, as the window drops pages while it scrolls. Only its digits matter.
 	let numbers = null;
 	$: numbers = highestNumber(numbers, resultsKey, rows);
+	// A body text search can miss text past a cut body's first 256 KB, so
+	// the badges then mark such pairs.
+	$: bodySearch = searchesBodyText(resultsKey);
 	$: digits = String(Math.max(1, numbers.largest)).length;
 	$: largest = 10 ** digits - 1;
 	// Each capped column's widest value, measured in the page's fonts.
@@ -629,7 +633,7 @@
 									>{row.Number || ""}</span
 								>
 							{:else if key === "badges"}<span class="flex items-center !overflow-visible !pl-1" data-col="badges"
-									><RowBadges {row} /></span
+									><RowBadges {row} {bodySearch} /></span
 								>
 							{:else if key === "time"}<span class={dim} data-col="time">{shortTime(row.RequestedAt)}</span>
 							{:else if key === "method"}<span class={METHOD_CLASS[row.Method] ?? ""} data-col="method"

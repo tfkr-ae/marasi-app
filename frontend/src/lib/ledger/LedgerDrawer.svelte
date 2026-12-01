@@ -175,6 +175,8 @@
 
 	$: pairDetails = sameID(details?.Request?.ID, pair?.ID) ? details : null;
 	$: pairIncoming = sameID(incomingResponse?.ID, pair?.ID) ? incomingResponse : null;
+	// Which bodies search reads only in part: the full read's, else the row's.
+	$: indexCut = pairDetails?.IndexCut ?? pair?.IndexCut ?? null;
 	$: joined.sync({
 		id: pair?.ID,
 		active: (isNarrow || pane === null) && pair?.ID != null,
@@ -297,6 +299,7 @@
 			bind:responseMode
 			{hasNote}
 			{canOpenStream}
+			{indexCut}
 			indexing={prettifiedMoving}
 			{wrapPaused}
 			{pane}
@@ -342,6 +345,7 @@
 					{hasResponse}
 					{hasNote}
 					{noteStatus}
+					{indexCut}
 					on:pane={(e) => (pane = e.detail)}
 					on:action
 					on:copymetadata={copyMetadata}
