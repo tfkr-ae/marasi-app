@@ -266,7 +266,9 @@
 					class="flex items-center justify-end gap-2 border-b border-surface-500/30 bg-surface-50 px-2 py-1 text-3xs dark:bg-surface-900"
 				>
 					<slot name="header" />
-					{#if !collapsed}
+					<!-- A swipe opening the dock shows the button it settles with,
+					     so the header keeps its height and the rows keep their place. -->
+					{#if !collapsed || pulling}
 						<button
 							class="dock-collapse opacity-70 hover:opacity-100"
 							title="Collapse"
@@ -282,7 +284,7 @@
 				<slot />
 			</div>
 		</div>
-		{#if !$$slots.header && !collapsed}
+		{#if !$$slots.header && (!collapsed || pulling)}
 			<button
 				class="dock-collapse absolute right-1.5 top-1.5 z-20 opacity-50 hover:opacity-100"
 				title="Collapse"
