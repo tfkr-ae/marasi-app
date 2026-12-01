@@ -46,6 +46,20 @@ export function isDoublePress(last, border, at) {
 }
 
 /**
+ * True when a drag on the border after shown column `i` of `widths` (the
+ * fitted widths) can change anything, either way. A border between two
+ * capped columns both at their widest can't: neither side can take width.
+ * Such a border shows no resize cursor and lets the header take its press.
+ */
+export function canResize(widths, shown, i, columns) {
+  const FAR = 1e6;
+  return [FAR, -FAR].some((delta) => {
+    const moved = trade(widths, shown, i, delta, columns).widths;
+    return shown.some((key) => Math.abs(moved[key] - widths[key]) > 0.01);
+  });
+}
+
+/**
  * What the table draws while the border after shown column `i` is dragged
  * `delta` rem from `start` (the fitted widths when the drag began): the
  * columns still wider than nothing, their widths and grid template, the
