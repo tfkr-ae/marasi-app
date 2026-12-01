@@ -20,7 +20,7 @@
 	// click still sorts). A right-click on the header asks for the Columns
 	// menu at the pointer (`columns`, with its { x, y }). On a phone the borders are finger-wide (24px), the
 	// header at least 34px tall, and a double tap fits.
-	import { afterUpdate, createEventDispatcher } from "svelte";
+	import { afterUpdate, createEventDispatcher, onMount } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
 	import ColumnBorder from "./ColumnBorder.svelte";
@@ -127,10 +127,14 @@
 
 	// Width changes from the layout (Undo, a column shown or hidden, a
 	// reset) ease; a drag and a window resize follow at once.
+	// The first layout is the one the table opens with: it doesn't ease,
+	// or every visit to the page would slide the columns into place.
 	let easing = false;
 	let easeTimer;
+	let layoutSeen = false;
 	$: noteLayout($columnLayout);
 	function noteLayout() {
+		if (!layoutSeen) return void (layoutSeen = true);
 		easing = true;
 		clearTimeout(easeTimer);
 		easeTimer = setTimeout(() => (easing = false), 200);
@@ -265,6 +269,9 @@
 	}
 
 	let viewport;
+	// The table's width before the first paint: `bind:clientWidth` reports
+	// it a frame late, so the opening frame would fit a guessed width.
+	onMount(() => (tableWidth = viewport.clientWidth));
 	let scrollTop = 0;
 	let height = 600;
 
