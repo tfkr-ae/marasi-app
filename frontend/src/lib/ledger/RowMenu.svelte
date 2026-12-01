@@ -10,7 +10,7 @@
 	// `items` in the same shape, with its `noun` and `scope` for the header;
 	// a menu over something else (an editor's selection) fills the `header`
 	// slot instead.
-	import { createEventDispatcher, tick } from "svelte";
+	import { createEventDispatcher, onDestroy, tick } from "svelte";
 	import {
 		ArrowDown,
 		ArrowDownToLine,
@@ -44,6 +44,7 @@
 		CookingPot,
 	} from "lucide-svelte";
 	import { placeMenu, placeSubmenu } from "./menuPlacement.js";
+	import { AIM_DELAY, CLOSE_DELAY, headsInto } from "./submenuAim.js";
 	import { filterMenu, isPartialSelection, isRunnable, isSwatchRow, menuFor, selectionSummary } from "./rowMenu.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { shortcutLabel } from "../keybindings/keys.js";
@@ -164,6 +165,7 @@
 	}
 
 	function reset() {
+		cancelHover();
 		filter = "";
 		active = -1;
 		subs = [];
@@ -328,15 +330,52 @@
 	// click opens the submenu, so it doesn't open under the finger and take
 	// the tap itself (its first item would run).
 	let touching = false;
+	// An open submenu doesn't close the moment the pointer leaves its row:
+	// moving onto another row waits CLOSE_DELAY first, or AIM_DELAY while
+	// the pointer heads into the submenu (see submenuAim.js), so a diagonal
+	// path across the rows between still reaches it. The pointer reaching
+	// the submenu, or coming back to its row, cancels the wait.
+	let pointer = null;
+	let lastPointer = null;
+	let pendingHover = null;
+	function trackPointer(event) {
+		lastPointer = pointer;
+		pointer = { x: event.clientX, y: event.clientY };
+	}
+	function cancelHover() {
+		if (pendingHover) clearTimeout(pendingHover);
+		pendingHover = null;
+	}
+	onDestroy(cancelHover);
 	function hover(level, index, item) {
+		cancelHover();
+		const open = subs[level];
+		if (open && open.index !== index && !touching) {
+			const panel = subPanels[level]?.getBoundingClientRect();
+			const delay = headsInto(lastPointer, pointer, panel, open.leftward) ? AIM_DELAY : CLOSE_DELAY;
+			pendingHover = setTimeout(() => {
+				pendingHover = null;
+				applyHover(level, index, item);
+			}, delay);
+			return;
+		}
+		applyHover(level, index, item);
+	}
+	function applyHover(level, index, item) {
 		setActive(level, index);
 		keyLevel = level;
+		// Back on the row whose submenu is open: it stays, only deeper ones close.
+		if (subs[level]?.index === index) {
+			closeFrom(level + 1);
+			return;
+		}
 		closeFrom(level);
 		if (Array.isArray(item.sub) && !item.disabled && !touching) openSub(level, index);
 	}
 
 	function onKeydown(event) {
 		if (!open) return;
+		cancelHover();
 		const handled = () => {
 			event.preventDefault();
 			event.stopPropagation();
@@ -401,7 +440,7 @@
 			: plural(summary.count, ...noun);
 </script>
 
-<svelte:window on:keydown|capture={onKeydown} on:pointerdown|capture={onPointerDown} on:blur={() => open && close(false)} on:resize={relayout} />
+<svelte:window on:keydown|capture={onKeydown} on:pointerdown|capture={onPointerDown} on:mousemove={trackPointer} on:blur={() => open && close(false)} on:resize={relayout} />
 
 {#if open && summary}
 	<div
