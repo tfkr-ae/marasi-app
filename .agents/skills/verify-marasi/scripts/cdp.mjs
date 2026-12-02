@@ -43,9 +43,10 @@ const openDrawers = ".drawer, .armory-drawer-box";
 
 // The row menu (Ledger, Armory, Launchpad) is a fixed div, not a <dialog>,
 // and covers the rows under it. Escape closes its deepest submenu first,
-// then the menu. The Logbook's expanded pair is a fixed div too, over the
-// whole page (its header covers the record's Back); Escape closes it.
-const openMenus = ".ledger-row-menu, .logbook-pair-expanded";
+// then the menu. The Logbook's expanded pair (the edit modal's) and its
+// record view's full-screen evidence are fixed divs too, over the whole page
+// (covering the record's Back); Escape closes either.
+const openMenus = ".ledger-row-menu, .logbook-pair-expanded, .logbook-evidence-expanded";
 
 // Excalidraw's own dialogs (Excalidraw Shortcuts on ⌘/, its library and
 // export dialogs) are its React markup, not Skeleton's modal: a `.Modal`
@@ -727,7 +728,7 @@ if (mode === "launch") {
 	await waitFor(`performance.timeOrigin === ${timeOrigin}`, "the page launch loaded (it was reloaded since, so its listener state is stale; run cleanup.sh and relaunch)", 1000);
 	await waitFor(`location.origin === ${JSON.stringify(appOrigin)} && ${viewportMatches} && document.querySelector('[title="Home"]')`, `healthy Marasi browser page, app rail, and ${viewport.width}x${viewport.height} viewport`, 5000);
 	await waitFor(`document.visibilityState === "visible"`, "the Marasi page in front, not hidden behind another tab", 2000);
-	await waitFor(`!${overlayPainted} && !(${paintedSelector(openDrawers)}) && !(${paintedSelector(openMenus)}) && !(${paintedSelector(toolModals)})`, "no open modal, command palette, row menu, expanded Logbook pair, Excalidraw dialog, or drawer left by an earlier drive (dismiss it or relaunch)", 2000);
+	await waitFor(`!${overlayPainted} && !(${paintedSelector(openDrawers)}) && !(${paintedSelector(openMenus)}) && !(${paintedSelector(toolModals)})`, "no open modal, command palette, row menu, expanded Logbook pair or evidence, Excalidraw dialog, or drawer left by an earlier drive (dismiss it or relaunch)", 2000);
 } else if (mode === "reset") {
 	// Dismiss what an earlier drive left open with the same input a user
 	// would: Escape, then a click on the drawer backdrop.

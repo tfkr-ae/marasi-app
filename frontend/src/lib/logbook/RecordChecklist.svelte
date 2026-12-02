@@ -1,6 +1,7 @@
 <script>
 	// What a record needs before the report: the required items, with "3/4"
-	// or "done" on their heading, then the optional ones, where an unset
+	// or "done" on their heading (linked requests count, though they show in
+	// the evidence's tab row), then the optional ones, where an unset
 	// item reads "Not set" without a warning. Every row is one height. A
 	// missing item has a filled Add or Link, a filled one a quiet edit icon;
 	// either opens the item's inline fix under its row. Text cut short at two
@@ -11,7 +12,7 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
 	import { SEVERITY_BADGE } from "./severityColors.js";
-	import { completenessOf } from "../../stores/logbookStore";
+	import { checklistOf } from "./recordPlaces.js";
 
 	/** "finding" or "testCase". */
 	export let kind;
@@ -24,15 +25,13 @@
 	export let fix = null;
 
 	const dispatch = createEventDispatcher();
-	const LINKS = new Set(["Requests", "TestCaseID"]);
+	const LINKS = new Set(["TestCaseID"]);
 	$: primary = primaryVariant($modeCurrent);
 	$: fixing = fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix.item : null;
 
-	$: completeness = completenessOf(kind, record);
-	$: groups = [
-		["Required", completeness.items.filter((item) => item.required)],
-		["Optional", completeness.items.filter((item) => !item.required)],
-	].filter(([, items]) => items.length);
+	// Linked requests show in the evidence's tab row, but still count here.
+	$: completeness = checklistOf(kind, record);
+	$: groups = completeness.groups;
 
 	/** The item read in full, or null; one at a time, and none on another record. */
 	let expanded = null;
@@ -71,10 +70,6 @@
 	}
 
 	function valueOf(key) {
-		if (key === "Requests") {
-			const n = (record.Requests ?? []).length;
-			return `${n} ${n === 1 ? "request" : "requests"}`;
-		}
 		if (key === "TestCaseID") return testCases.find((t) => String(t.ID) === String(record.TestCaseID))?.Title ?? "";
 		return record[key] ?? "";
 	}
