@@ -13,7 +13,7 @@
 	import { tick } from "svelte";
 	import { PanelLeftClose, PanelLeftOpen } from "lucide-svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { neutralVariant } from "../launchpad/format.js";
+	import { primaryVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
@@ -37,7 +37,7 @@
 	export let expandPair = true;
 	export let tab = "requests";
 
-	$: neutral = neutralVariant($modeCurrent);
+	$: primary = primaryVariant($modeCurrent);
 
 	// Not remembered: a record opens with the list folded.
 	let folded = true;
@@ -132,7 +132,7 @@
 				{#if layout !== "stack"}
 					<button
 						type="button"
-						class="logbook-evidence-fold btn btn-sm mb-1 h-6 flex-none gap-1 px-1.5 py-0 text-3xs {neutral} {narrow
+						class="logbook-evidence-fold btn btn-sm mb-1 h-6 flex-none gap-1 px-1.5 py-0 text-3xs {primary} {narrow
 							? 'justify-center'
 							: 'self-start'}"
 						title={narrow ? "Widen the list" : "Fold the list"}

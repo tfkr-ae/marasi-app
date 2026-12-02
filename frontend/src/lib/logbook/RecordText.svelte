@@ -7,7 +7,7 @@
 	// case's Description) is read-only here.
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { ChevronDown, ChevronUp } from "lucide-svelte";
-	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { primaryVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
 	import { clickEdits } from "./recordPlaces.js";
 
@@ -29,7 +29,6 @@
 	export let onLeave = () => {};
 
 	$: primary = primaryVariant($modeCurrent);
-	$: neutral = neutralVariant($modeCurrent);
 	$: filled = !!text?.trim();
 	let open = false;
 	let over = false;
@@ -81,14 +80,16 @@
 		{/if}
 	</div>
 	{#if over}
+		<div class="flex justify-end">
 		<button
 			type="button"
-			class="logbook-text-more btn btn-sm mt-1 gap-1 px-2.5 py-0.5 text-2xs {neutral}"
+			class="logbook-text-more btn btn-sm mt-1 gap-1 px-2.5 py-0.5 text-2xs {primary}"
 			aria-expanded={open}
 			on:click={() => (open = !open)}
 		>
 			{#if open}<ChevronUp size={12} />Show less{:else}<ChevronDown size={12} />Show all{/if}
 		</button>
+		</div>
 	{/if}
 {:else}
 	<div class="logbook-text-empty flex items-center gap-3 border border-dashed border-surface-500/40 px-3 py-3" data-text={itemKey}>

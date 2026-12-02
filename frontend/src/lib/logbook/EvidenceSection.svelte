@@ -11,7 +11,7 @@
 	import { onDestroy } from "svelte";
 	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Link2, Maximize2, Minimize2 } from "lucide-svelte";
-	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { primaryVariant } from "../launchpad/format.js";
 	import { openPageSheet } from "../overlayIsolation.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import EvidenceViewer from "./EvidenceViewer.svelte";
@@ -34,7 +34,6 @@
 
 	const modalStore = getModalStore();
 	$: primary = primaryVariant($modeCurrent);
-	$: neutral = neutralVariant($modeCurrent);
 	$: requests = record.Requests ?? [];
 	$: missing = requestsMissing(kind, record);
 	$: linking = fixOn(fix, kind, record)?.item === "Requests";
@@ -137,15 +136,16 @@
 						{#if !linking}
 							<button
 								type="button"
-								class="logbook-evidence-link btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {missing ? primary : neutral}"
+								class="logbook-evidence-link btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}"
 								title="Link requests"
+								aria-label="Link requests"
 								data-fix-open="Requests"
-								on:click={link}><Link2 size={12} />Link</button
+								on:click={link}><Link2 size={12} />{#if !$phoneWidth}Link{/if}</button
 							>
 						{/if}
 						<button
 							type="button"
-							class="logbook-evidence-expand btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {neutral}"
+							class="logbook-evidence-expand btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}"
 							title={full ? "Collapse (Esc)" : "Expand"}
 							aria-label={full ? "Collapse evidence" : "Expand evidence"}
 							aria-pressed={full}

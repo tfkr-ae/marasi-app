@@ -7,7 +7,7 @@
 	// (LinkedRecords, stacked).
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Check, ChevronRight, Pencil, Plus } from "lucide-svelte";
-	import { neutralVariant } from "../launchpad/format.js";
+	import { primaryVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
 	import LinkedRecords from "./LinkedRecords.svelte";
 	import { cvssOf, fixOn, inChipRow, readinessOf } from "./recordPlaces.js";
@@ -31,7 +31,7 @@
 	$: mine = fixOn(fix, kind, record);
 	$: fixing = mine && inChipRow(mine.item) ? mine.item : null;
 	$: cvss = cvssOf(record);
-	$: neutral = neutralVariant($modeCurrent);
+	$: primary = primaryVariant($modeCurrent);
 	$: nRequests = (record.Requests ?? []).length;
 	$: category = record.Category?.trim() ?? "";
 	const heading = "text-3xs font-bold uppercase tracking-wider opacity-50";
@@ -93,11 +93,13 @@
 				<h2 class="flex-1 {heading}">Test case</h2>
 				<button
 					type="button"
-					class="btn btn-sm px-2 py-0.5 text-2xs {neutral}"
+					class="btn btn-sm px-2 py-0.5 text-2xs {primary}"
+					title={record.TestCaseID ? "Change test case" : "Link test case"}
+					aria-label={record.TestCaseID ? "Change test case" : "Link test case"}
 					data-item="TestCaseID"
 					data-fix-open="TestCaseID"
 					on:click={() => store.startFix("TestCaseID")}
-					>{#if record.TestCaseID}<Pencil size={11} />Change{:else}<Plus size={11} />Link{/if}</button
+					>{#if record.TestCaseID}<Pencil size={11} />{:else}<Plus size={11} />Link{/if}</button
 				>
 			</div>
 		{:else}
