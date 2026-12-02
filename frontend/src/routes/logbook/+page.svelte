@@ -2,7 +2,8 @@
 	// The Logbook page, in the Ledger's frame: the dock holds the outline
 	// and the create and status controls, the toolbar filters, and the
 	// workspace shows the summary, or a record in its place. Back and Esc
-	// return to the list, Next and ⌘] (logbook.next-record) and ⌘[
+	// return through the linked records followed (the store's trail), then
+	// to the list, Next and ⌘] (logbook.next-record) and ⌘[
 	// (logbook.previous-record) move through it, and ⌘⇧] / ⌘⇧[ step through
 	// the open record's linked requests, ⌘⇧N toggling a request's note.
 	// A record opens on its first missing item (or the one asked for),
@@ -54,6 +55,12 @@
 		logbookStore.open(kind, id);
 	}
 
+	// Opens a record linked to the open one, so Back returns to it.
+	function openLinked(kind, id) {
+		if ($modalStore[0]) return;
+		logbookStore.openLinked(kind, id);
+	}
+
 	// Edit opens the record in the modal, over its edit session. An inline
 	// fix with input asks first (Keep editing or Discard).
 	function editOpened() {
@@ -80,8 +87,8 @@
 		});
 	}
 
-	// Esc goes back to the list, unless a modal, a field or an editor has the
-	// key. Esc is reserved for the page (gate.js), so it is handled here, not
+	// Esc is Back (through the store's trail, then to the list), unless a
+	// modal, a field or an editor has the key. Esc is reserved for the page (gate.js), so it is handled here, not
 	// in the menu. Whether a modal was open is noted before the key reaches
 	// it, since its own Esc closes it first.
 	let modalHadKey = false;
@@ -97,7 +104,7 @@
 		}
 		if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], .cm-editor")) return;
 		event.preventDefault();
-		logbookStore.close();
+		logbookStore.back();
 	}
 
 	// ⌘] by default (logbook.next-record); it waits while the leave prompt is up.
@@ -201,11 +208,11 @@
 					focus={opened.focus}
 					hasNext={!!next}
 					{nextTitle}
-					onBack={logbookStore.close}
+					onBack={logbookStore.back}
 					onNext={logbookStore.openNext}
 					onEdit={editOpened}
 					onDelete={deleteRecord}
-					onOpen={openRecord}
+					onOpen={openLinked}
 				/>
 			{:else}
 				<LogbookSummary store={logbookStore} onOpen={openRecord} />

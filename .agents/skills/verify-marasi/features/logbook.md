@@ -3,7 +3,7 @@
 ## Sub-features
 
 - The page: dock outline (`+ Finding`, `+ Test case`, the All · In progress · Done toggle, Group by), the toolbar (search, kind toggles, Severity, Category and Tags menus, Export) and the summary
-- The record view: checklist, inline fixes with their leave prompt, linked records, evidence (requests and artifacts) with Requests missing, Link and Expand in its tab row, the full-screen evidence, and Messages for a streamed or WebSocket pair
+- The record view: checklist, inline fixes with their leave prompt, linked records and Back through them, evidence (requests and artifacts) with Requests missing, Link and Expand in its tab row, the folding list, the full-screen evidence, and Messages for a streamed or WebSocket pair
 - The finding and test case modal and its edit session: Save and close, Close without saving, the dirty prompt
 - Export review, with Include test cases
 
@@ -16,11 +16,11 @@ Select the rail item titled `Logbook` or press `Command+7`.
 - **Dock** (`.logbook-outline`): `#logbookShown` (`N of M shown`), `#logbookNewFinding`, `#logbookNewTestCase`, the status toggle (`.logbook-status`), and one button per record (`.logbook-outline button` with the title as text).
 - **Toolbar** (`.logbook-toolbar`): `#logbookSearch`, `#logbookKind-findings`, `#logbookKind-testCases`, `#logbookSeverityButton`, `#logbookCategoryButton`, `#logbookTagsButton` (panels `#logbook<Name>Panel`), `#logbookClearFilters` (only while a filter is set) and `#logbookExport`.
 - **Summary** (`.logbook-summary`): severity cards (`.logbook-severity-card`), a Test cases card, and one row per record in `.logbook-summary-findings button` and `.logbook-summary-test-cases button`.
-- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The checklist is `.logbook-checklist`, with the Required progress in `.logbook-progress` (`1/4`, or `done`); Linked requests has no row there but still counts. A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix opens above the evidence (`.logbook-evidence-fix`) and searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Evidence (`.logbook-evidence`): its tab row has Requests and Artifacts, then `.logbook-requests-missing` (`Requests missing`, a finding with none), `.logbook-evidence-link` (`Link`, also `[data-fix-open=Requests]`; hidden while that fix is open) and `.logbook-evidence-expand` (`Expand`, aria-label `Expand evidence`, then `Collapse` / `Collapse evidence`). Full screen is `.logbook-evidence-expanded` (a fixed backdrop with the evidence box inset in it); the pair is `.logbook-pair`, with no `.logbook-pair-expand` in the record view. Only the edit modal's pair has `.logbook-pair-expand`, opening `.logbook-pair-expanded`.
+- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The checklist is `.logbook-checklist`, with the Required progress in `.logbook-progress` (`1/4`, or `done`); Linked requests has no row there but still counts. A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix opens above the evidence (`.logbook-evidence-fix`) and searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Linked records are in `.logbook-linked`: a finding's test case or a test case's findings, each with `Open` (`button[title='Open <title>']`). Back (`#logbookBack`, title `Back (Esc)` after following a link, else `Back to the list (Esc)`) and Esc return through the links followed, then to the list. Evidence (`.logbook-evidence`): its tab row has Requests and Artifacts, then `.logbook-requests-missing` (`Requests missing`, a finding with none), `.logbook-evidence-link` (`Link`, also `[data-fix-open=Requests]`; hidden while that fix is open) and `.logbook-evidence-expand` (`Expand`, aria-label `Expand evidence`, then `Collapse` / `Collapse evidence`). Full screen is `.logbook-evidence-expanded` (a fixed backdrop with the evidence box inset in it). The list `.logbook-evidence-list` (`.logbook-requests` or `.logbook-artifacts`) sits beside `.logbook-pair`, which has no `.logbook-pair-expand` in the record view; only the edit modal's pair has it, opening `.logbook-pair-expanded`. The list opens folded (`.logbook-evidence-list.folded`): a request row shows only `#number` and status, an Artifact only its icon, so pick a row by its tooltip (`.logbook-requests button[title*='/profile']`, `METHOD host/path → status`; an Artifact's is `filename (size)`). `.logbook-evidence-fold` (`Widen the list`, then `Fold the list`) widens it to full rows and folds it again; each record opens folded.
 - **Modal**: `[data-record-modal=finding]` or `[data-record-modal=testCase]`, header `New finding` or `Edit finding`, title input `input[placeholder='Finding title']` (or `'Test case title'`), test case category `input[data-field=Category]`, text areas `#logbook-WriteUp`, `#logbook-TreatmentPlan`, `#logbook-Note`. `[data-unsaved-mark]` shows while dirty. The footer has `Close without saving` and `Save and close`; the dirty prompt is `[data-close-prompt]` (`Keep editing`, `Discard`, `Save and close`).
 - **Export**: `.logbook-export`, totals `#exportTotals` (`2 findings · 1 test case · …`, or `no test cases`), the review `.logbook-report-review`, the switch `Include test cases`, `#exportReport`.
 
-Shortcuts: every menu shortcut for this feature is a catalog action in context `logbook` in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys. Next Record is `⌘]` (`cmd+]`), Previous Record `⌘[`; `⌘⇧]` / `⌘⇧[` step the open record's linked requests (the picked row is `.logbook-requests button[aria-current=true]`) and `⌘⇧N` toggles the pair's note (a visible `.logbook-pair-note`; waits only see visible elements, so wait for its absence with `waitNoSelector`, not `.hidden`). On Linux Chrome keeps `Ctrl+Shift+N`; use the Marasi menu. Esc (back to the list) is handled by the page, not the menu.
+Shortcuts: every menu shortcut for this feature is a catalog action in context `logbook` in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys. Next Record is `⌘]` (`cmd+]`), Previous Record `⌘[`; `⌘⇧]` / `⌘⇧[` step the open record's linked requests (the picked row is `.logbook-requests button[aria-current=true]`) and `⌘⇧N` toggles the pair's note (a visible `.logbook-pair-note`; waits only see visible elements, so wait for its absence with `waitNoSelector`, not `.hidden`). On Linux Chrome keeps `Ctrl+Shift+N`; use the Marasi menu. Esc (Back) is handled by the page, not the menu.
 
 ## Driving it with Chrome CDP
 
@@ -119,7 +119,7 @@ Request and response sit side by side (`.logbook-pair` is `grid-cols-2`) at ever
  {"text":"Close without saving"},{"waitNoSelector":"[data-record-modal]"},{"key":"escape"},{"waitSelector":".logbook-summary"}]}
 ```
 
-**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens on the first linked pair (`/profile` here), so pick `/long` in it. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
+**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens folded on the first linked pair (`/profile` here), so pick `/long` in it by its tooltip. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
 
 ```json
 {"name":"group-by-and-wrap","steps":[
@@ -128,7 +128,26 @@ Request and response sit side by side (`.logbook-pair` is `grid-cols-2`) at ever
  {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-record"},
  {"click":".logbook-evidence-link"},{"click":"[data-fix-search]"},{"insert":"long"},
  {"click":"[data-fix=Requests] button","hasText":"/long"},{"click":"[data-fix-save]"},
- {"click":".logbook-record button","hasText":"/long"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
+ {"click":".logbook-requests button[title*='/long']"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
+```
+
+**The folded evidence list.** The record from the last recipe links `/profile` and `/long`. Its list opens folded; a folded row picks its pair, ⌘⇧[ steps back, the toggle widens the list to full rows (the pick stays) and folds it again, the Artifacts tab keeps the fold, and a record opened again starts folded even when it was left wide. A record with no Artifacts folds to an empty column (the preview says `No artifacts`), so an empty folded `.logbook-artifacts` is never visible; the folded Artifact tooltip is covered by `evidenceFold.test.js`. Proven 2026-12-02 with a finding linking `/profile` and `/long`:
+
+```json
+{"name":"evidence-fold","steps":[
+ {"waitSelector":".logbook-evidence-list.folded"},{"waitSelector":".logbook-requests button[title*='/profile']"},
+ {"waitNoText":"/profile","within":".logbook-evidence-list"},
+ {"click":".logbook-requests button[title*='/profile']"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/profile']"},{"waitText":"admin","within":".logbook-pair"},
+ {"key":"cmd+shift+]"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/long']"},
+ {"key":"cmd+shift+["},{"waitSelector":".logbook-requests button[aria-current=true][title*='/profile']"},
+ {"click":".logbook-evidence-fold"},{"waitNoSelector":".logbook-evidence-list.folded"},
+ {"waitText":"/profile","within":".logbook-requests button[aria-current=true]"},{"waitText":"/long","within":".logbook-requests"},
+ {"click":".logbook-requests button","hasText":"/long"},{"waitText":"Not wrapped","within":".logbook-pair"},
+ {"click":".logbook-evidence-fold"},{"waitSelector":".logbook-evidence-list.folded"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/long']"},
+ {"click":"[role=tab]","hasText":"Artifacts"},{"waitText":"No artifacts","within":".logbook-evidence"},{"waitSelector":".logbook-evidence-list.folded"},
+ {"click":".logbook-evidence-fold"},{"waitNoSelector":".logbook-evidence-list.folded"},
+ {"key":"escape"},{"waitSelector":".logbook-summary"},
+ {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-evidence-list.folded"}]}
 ```
 
 Then turn `Wrap lines` off in a Ledger drawer (`[aria-label="Wrap lines"]`) and reopen the record: neither pane has `.cm-lineWrapping` and `Not wrapped` is gone.
@@ -154,6 +173,28 @@ Before the next recipe, create a test case (`#logbookNewTestCase`, title `<marke
 ```
 
 Next Record (⌘]) follows the outline's order (findings by severity then title, then test cases) and skips Done records while the status toggle is on All. With records from an earlier run, it lands on the next In progress record in that order, so wait for that title.
+
+**Back through linked records.** Link both findings to the test case with the Test case inline fix, then follow IDOR → its test case → XSS. Back and Esc return in reverse order, then to the list; Next or opening from the outline would start the trail over.
+
+```json
+{"name":"back-through-links","steps":[
+ {"click":".logbook-outline button","hasText":"<marker> IDOR on profile"},{"waitSelector":".logbook-record"},
+ {"click":"[data-fix-open=TestCaseID]"},{"click":"input[placeholder='Link a test case']"},{"insert":"login"},
+ {"click":"[data-field=TestCaseID] button","hasText":"<marker> login test"},{"click":"[data-fix-save]"},
+ {"waitText":"<marker> login test","within":".logbook-linked"},
+ {"click":".logbook-outline button","hasText":"<marker> XSS in search"},{"waitText":"<marker> XSS in search","within":".logbook-record-head"},
+ {"click":"[data-fix-open=TestCaseID]"},{"click":"input[placeholder='Link a test case']"},{"insert":"login"},
+ {"click":"[data-field=TestCaseID] button","hasText":"<marker> login test"},{"click":"[data-fix-save]"},
+ {"waitText":"<marker> login test","within":".logbook-linked"},
+ {"click":".logbook-outline button","hasText":"<marker> IDOR on profile"},{"waitText":"<marker> IDOR on profile","within":".logbook-record-head"},
+ {"waitSelector":"#logbookBack[title='Back to the list (Esc)']"},
+ {"click":".logbook-linked button[title='Open <marker> login test']"},{"waitText":"<marker> login test","within":".logbook-record-head"},
+ {"waitSelector":"#logbookBack[title='Back (Esc)']"},
+ {"click":".logbook-linked button[title='Open <marker> XSS in search']"},{"waitText":"<marker> XSS in search","within":".logbook-record-head"},
+ {"click":"#logbookBack"},{"waitText":"<marker> login test","within":".logbook-record-head"},
+ {"key":"escape"},{"waitText":"<marker> IDOR on profile","within":".logbook-record-head"},
+ {"click":"#logbookBack"},{"waitNoSelector":".logbook-record"},{"waitSelector":".logbook-summary"}]}
+```
 
 **Export with Include test cases off.** The review drops the test cases; the choice is kept in `reportMetadata`, so the recipe turns it back on.
 
