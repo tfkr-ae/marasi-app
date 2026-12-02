@@ -23,7 +23,7 @@
 	export let editable = true;
 	/** Whether it is a required item that is missing. */
 	export let required = false;
-	/** Height before Show all, in rem. */
+	/** Height before Show all, in rem; 0 shows it all (the phone). */
 	export let maxRem = 14;
 	export let onSave = () => {};
 	export let onLeave = () => {};
@@ -35,7 +35,7 @@
 	// Marks the text cut when it runs past the cap, at any width.
 	function cap(node, limit) {
 		let rem = limit;
-		const measure = () => (over = node.scrollHeight > rem * 16 + 2);
+		const measure = () => (over = rem > 0 && node.scrollHeight > rem * 16 + 2);
 		const observer = new ResizeObserver(measure);
 		observer.observe(node);
 		measure();
@@ -70,8 +70,8 @@
 	>
 		<div
 			use:cap={maxRem}
-			class="whitespace-pre-wrap break-words text-sm leading-relaxed {open ? '' : 'overflow-hidden'}"
-			style={open ? "" : `max-height: ${maxRem}rem`}
+			class="whitespace-pre-wrap break-words text-sm leading-relaxed {open || !maxRem ? '' : 'overflow-hidden'}"
+			style={open || !maxRem ? "" : `max-height: ${maxRem}rem`}
 		>{text}</div>
 		{#if over && !open}
 			<div class="logbook-text-fade pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface-50 dark:from-surface-900"></div>
