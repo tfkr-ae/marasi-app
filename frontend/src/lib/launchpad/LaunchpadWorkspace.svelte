@@ -6,8 +6,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import { vim } from "@replit/codemirror-vim";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, GitCompare, Globe, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
@@ -78,7 +77,7 @@
 	$: endText = selectedId ? launchEndText(launchOf(state, selectedId)) : null;
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
-	$: theme = $modeCurrent ? githubLight : oneDark;
+	$: theme = editorTheme($modeCurrent);
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
 	$: vimExtensions = $marasiConfig.VimEnabled ? [vim()] : [];
 	// Long strings fold in both editors; the panes' titles say when a shown

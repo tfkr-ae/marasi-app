@@ -2,8 +2,7 @@
     import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
     import CodeMirror from "svelte-codemirror-editor";
     import { javascript } from "@codemirror/lang-javascript";
-    import { oneDark } from "@codemirror/theme-one-dark";
-    import { githubLight } from "@uiw/codemirror-theme-github";
+    import { editorTheme } from "../editorTheme.js";
     import { vim } from "@replit/codemirror-vim";
     import { X } from "lucide-svelte";
 
@@ -49,7 +48,7 @@
             bind:value={content}
             lang={javascript()}
             lineWrapping={true}
-            theme={$modeCurrent ? githubLight : oneDark}
+            theme={editorTheme($modeCurrent)}
             extensions={vim()}
             readonly={true}
         />

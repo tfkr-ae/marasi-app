@@ -10,8 +10,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import { vim } from "@replit/codemirror-vim";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
@@ -54,7 +53,7 @@
 	// Forward waits for the edit's parse check, so it greys out meanwhile.
 	$: checking = isChecking(state, item.ID);
 	$: primary = primaryVariant($modeCurrent);
-	$: theme = $modeCurrent ? githubLight : oneDark;
+	$: theme = editorTheme($modeCurrent);
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
 	$: vimExtensions = $marasiConfig.VimEnabled ? [vim()] : [];
 	let paused = false;

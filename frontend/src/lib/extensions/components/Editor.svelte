@@ -1,8 +1,7 @@
 <script>
     import { tick } from "svelte";
     import CodeMirror from "svelte-codemirror-editor";
-    import { oneDark } from "@codemirror/theme-one-dark";
-    import { githubLight } from "@uiw/codemirror-theme-github";
+    import { editorTheme } from "../../editorTheme.js";
     import { modeCurrent } from "@skeletonlabs/skeleton";
     import { vim } from "@replit/codemirror-vim";
     import { extensions_ui, marasiConfig } from "../../../stores";
@@ -55,7 +54,7 @@
 <CodeMirror
     value={localValue}
     class={"text-xs " + classes}
-    theme={$modeCurrent ? githubLight : oneDark}
+    theme={editorTheme($modeCurrent)}
     extensions={[...httpExtensions, ...($marasiConfig?.VimEnabled ? [vim()] : [])]}
     lang={language}
     {readonly}

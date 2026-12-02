@@ -105,7 +105,7 @@ const TAIL_FACTORY_ACTIONS = [
   ...pageActions("ledger.drawer-closed", [
     ["toggle-settings", "Toggle Query Fields", "Show or hide the query fields and examples", "settings, toggle, query, fields, help", primary("p")],
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
-    ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { group: "focus" }],
+    ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["next-page", "Next", "Scroll the table down a page", "next, page down", primary("]")],
     ["previous-page", "Previous", "Scroll the table up a page", "previous, page up", primary("[")],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("shift+o")],
@@ -120,7 +120,7 @@ const TAIL_FACTORY_ACTIONS = [
     // Search, Filter and Open request work with the drawer open too: it no
     // longer covers the table.
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
-    ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { group: "focus" }],
+    ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("shift+o"), { group: "navigate" }],
     // By number across the project, whether the results hold the request or
     // not; ⌘[ / ⌘] go back to the results' lowest or highest number.

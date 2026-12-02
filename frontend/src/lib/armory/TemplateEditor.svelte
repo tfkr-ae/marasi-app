@@ -4,8 +4,7 @@
 	// in it.
 	import CodeMirror from "svelte-codemirror-editor";
 	import { httpHighlighting } from "../httpHighlight.js";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import { vim } from "@replit/codemirror-vim";
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -28,7 +27,7 @@
 		bind:value
 		class="text-xs"
 		styles={{ "&": { fontSize: "0.6875rem" } }}
-		theme={$modeCurrent ? githubLight : oneDark}
+		theme={editorTheme($modeCurrent)}
 		extensions={[
 			...httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing }),
 			...($marasiConfig.VimEnabled ? [vim()] : []),

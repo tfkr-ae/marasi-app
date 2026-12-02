@@ -1114,3 +1114,16 @@ test("shortcut numbering stays anchored to the unfiltered saved rail order when 
     ],
   );
 });
+
+test("⌘F in an editor or field is the editor's find, not the Ledger's Filter", () => {
+  const dispatcher = mac();
+  const inEditor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
+  const inQuery = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" || s === ".ledger-query" ? {} : null) };
+  const inField = { tagName: "INPUT", closest: () => null };
+  for (const state of [on("/ledger"), on("/ledger", requestDrawer())]) {
+    assert.match(dispatcher.resolve(cmd("f", "KeyF"), state), /\.focus-exclusion$/);
+    for (const target of [inEditor, inQuery, inField]) {
+      assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, target), state), null);
+    }
+  }
+});
