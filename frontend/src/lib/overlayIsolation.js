@@ -62,13 +62,33 @@ export function interceptModalEscape(handler) {
 // The mounted isolation's close for the top overlay (isolateOverlays).
 let closeTop = () => false;
 
+// A page's own sheet, not a modal or a drawer (the Logbook's expanded
+// evidence): its close, while it is open. It sits on the page, so a modal
+// or a drawer above it closes first.
+const pageSheets = [];
+
+/**
+ * Registers an open page sheet's close with closeTopOverlay; returns the
+ * function that releases it (call it when the sheet closes).
+ */
+export function openPageSheet(close) {
+  pageSheets.push(close);
+  return () => {
+    const index = pageSheets.lastIndexOf(close);
+    if (index !== -1) pageSheets.splice(index, 1);
+  };
+}
+
 /**
  * Closes the top overlay as Escape does, so a modal that asks before
- * discarding edits still asks: the mobile app's swipe down and its nav
- * tiles use it. Returns whether there was an overlay to close.
+ * discarding edits still asks: the mobile app's swipe down, its nav tiles
+ * and Android's Back use it. Returns whether there was an overlay to close.
  */
 export function closeTopOverlay() {
-  return closeTop();
+  if (closeTop()) return true;
+  if (!pageSheets.length) return false;
+  pageSheets.at(-1)();
+  return true;
 }
 
 /**

@@ -1,7 +1,7 @@
 // Under an overlay the app goes inert, but for the mobile app's navigation.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { modalClosed, setAppInert } from "./overlayIsolation.js";
+import { closeTopOverlay, modalClosed, openPageSheet, setAppInert } from "./overlayIsolation.js";
 
 // A tiny element tree: el("name", ...children).
 function el(name, ...children) {
@@ -80,4 +80,14 @@ test("with no modal closing there is nothing to wait for, and a stuck one stops 
   const started = Date.now();
   await modalClosed({ querySelector: () => ({}) }, 60);
   assert.ok(Date.now() - started < 500);
+});
+
+test("a page's own sheet (the Logbook's expanded evidence) closes as the top overlay, until released", () => {
+  const closed = [];
+  const release = openPageSheet(() => closed.push("evidence"));
+  assert.equal(closeTopOverlay(), true);
+  assert.deepEqual(closed, ["evidence"]);
+  release();
+  assert.equal(closeTopOverlay(), false);
+  assert.deepEqual(closed, ["evidence"]);
 });
