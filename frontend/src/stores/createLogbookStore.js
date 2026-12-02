@@ -98,6 +98,10 @@ function initialState() {
     filters: initialFilters(),
     grouping: { findings: "severity", testCases: "category" },
     open: null,
+    // The Back trail: the records the researcher followed links from, as
+    // { kind, id }, the last one Back's. Opening a record any other way
+    // starts it over.
+    trail: [],
     // The modal's edit session, or null while it is closed:
     // { kind, isNew, original, draft, confirming, saving, error }.
     session: null,
@@ -495,6 +499,7 @@ function removed(state, kind, id) {
       ? { findings: state.findings.map((f) => (sameID(f.TestCaseID, id) ? { ...f, TestCaseID: null } : f)) }
       : {}),
     open: wasOpen ? null : state.open,
+    trail: wasOpen ? [] : state.trail,
     fix: fixed ? null : state.fix,
   };
 }
@@ -711,7 +716,7 @@ export function createLogbookStore(api, timers = globalThis) {
     const before = get(store).filters;
     const filters = change(before);
     if (JSON.stringify(filters) === JSON.stringify(before)) return;
-    guarded(() => store.update((state) => ({ ...state, filters, open: null, fix: null })));
+    guarded(() => store.update((state) => ({ ...state, filters, open: null, fix: null, trail: [] })));
   }
 
   /**
@@ -721,12 +726,46 @@ export function createLogbookStore(api, timers = globalThis) {
    * while an inline fix has unsaved input.
    */
   const open = (kind, id, focus = null) =>
+    guarded(() => store.update((state) => opening({ ...state, trail: [] }, kind, id, focus)));
+
+  const opening = (state, kind, id, focus = null) => ({
+    ...state,
+    open: { kind, id, focus },
+    fix: arrivalFix(state, kind, id, focus),
+  });
+
+  /**
+   * Opens a record linked to the open one (a finding's test case, or one
+   * of a test case's findings), so that Back returns to the open one.
+   * Asks first like open.
+   */
+  const openLinked = (kind, id) =>
     guarded(() =>
-      store.update((state) => ({ ...state, open: { kind, id, focus }, fix: arrivalFix(state, kind, id, focus) })),
+      store.update((state) => {
+        const from = state.open && { kind: state.open.kind, id: state.open.id };
+        return opening({ ...state, trail: from ? [...state.trail, from] : state.trail }, kind, id);
+      }),
+    );
+
+  /**
+   * Back: reopens the last record on the trail that is still listed,
+   * skipping any deleted since, or closes to the list when none is left.
+   * Asks first like open.
+   */
+  const back = () =>
+    guarded(() =>
+      store.update((state) => {
+        const trail = [...state.trail];
+        while (trail.length) {
+          const { kind, id } = trail.pop();
+          if (recordsOf(state, kind).some((r) => r.ID === id)) return opening({ ...state, trail }, kind, id);
+        }
+        return { ...state, open: null, fix: null, trail: [] };
+      }),
     );
 
   /** Closes the open record, back to the list. Asks first like open. */
-  const close = () => guarded(() => store.update((state) => ({ ...state, open: null, fix: null })));
+  const close = () => guarded(() => store.update((state) => ({ ...state, open: null, fix: null, trail: [] })));
 
   /**
    * Opens the record Next goes to and returns it, or null when there is
@@ -1333,6 +1372,8 @@ export function createLogbookStore(api, timers = globalThis) {
     clearFilters,
     setGrouping,
     open,
+    openLinked,
+    back,
     close,
     openNext,
     openPrevious,
