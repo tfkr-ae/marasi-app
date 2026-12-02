@@ -5,7 +5,7 @@ import { get, writable } from "svelte/store";
 import { clampDrawerSplit } from "./createLedgerStore.js";
 import { createRunTrafficView } from "./createArmoryRunTraffic.js";
 import { boundAction } from "../lib/service/boundAction.js";
-import { isActiveRun, toFailedAttempt, toRun, toTemplate, toWordlists } from "./armoryApi.js";
+import { isActiveRun, isPausedRun, toFailedAttempt, toRun, toTemplate, toWordlists } from "./armoryApi.js";
 
 /** How long cancelling the active runs waits for them to stop. */
 export const CANCEL_TIMEOUT_MS = 5000;
@@ -25,7 +25,7 @@ function initialState(projectStateVersion = 0) {
     templates: [],
     runsByTemplate: {},
     wordlists: [],
-    // The runs in progress, run id → template id.
+    // The active runs, in progress or paused: run id → { TemplateID, Paused }.
     activeRuns: {},
     search: "",
     selectedTemplateId: null,
@@ -52,22 +52,41 @@ function sortTemplates(templates) {
   });
 }
 
-// The active set from GET /armory/run?status=in_progress: run id → template id.
-const activeRunsMap = (runs) => Object.fromEntries((runs || []).map((run) => [run.ID, run.TemplateID]));
+// An active run's entry in the active set.
+const activeEntry = (run) => ({ TemplateID: run.TemplateID, Paused: isPausedRun(run) });
 
-/** The ids of the runs in progress. */
+// The active set from GET /armory/run?status=in_progress,paused.
+const activeRunsMap = (runs) => Object.fromEntries((runs || []).map((run) => [run.ID, activeEntry(run)]));
+
+/** The ids of the active runs, in progress or paused. */
 export const activeRunIdsOf = (state) => Object.keys(state.activeRuns);
 
-/** How many runs are in progress, in all and per template (the rail and the template list). */
+/**
+ * How many runs are active (in progress or paused), in all and per template,
+ * and how many of those are paused (the rail, Home and the template list).
+ */
 export function activeCountsOf(state) {
   const byTemplate = {};
-  for (const templateId of Object.values(state.activeRuns)) byTemplate[templateId] = (byTemplate[templateId] ?? 0) + 1;
-  return { total: Object.keys(state.activeRuns).length, byTemplate };
+  const pausedByTemplate = {};
+  let paused = 0;
+  for (const { TemplateID, Paused } of Object.values(state.activeRuns)) {
+    byTemplate[TemplateID] = (byTemplate[TemplateID] ?? 0) + 1;
+    if (Paused) {
+      paused += 1;
+      pausedByTemplate[TemplateID] = (pausedByTemplate[TemplateID] ?? 0) + 1;
+    }
+  }
+  return { total: Object.keys(state.activeRuns).length, paused, byTemplate, pausedByTemplate };
 }
+
+/** Refusals that mean the run moved on before the command reached it. */
+const STALE_RUN_CODES = new Set(["run_not_in_progress", "run_not_paused", "run_not_active", "run_active"]);
 
 export function createArmoryStore(api) {
   const {
     CancelArmoryRun,
+    PauseArmoryRun,
+    ResumeArmoryRun,
     CreateArmoryRun,
     CreateArmoryTemplate,
     CreateArmoryTemplateFromRequest,
@@ -116,7 +135,7 @@ export function createArmoryStore(api) {
       const runs = loaded || [];
       const exists = runs.some((item) => item.ID === run.ID);
       const { [run.ID]: _, ...activeRuns } = state.activeRuns;
-      if (isActiveRun(run)) activeRuns[run.ID] = run.TemplateID;
+      if (isActiveRun(run)) activeRuns[run.ID] = activeEntry(run);
 
       return {
         ...state,
@@ -268,6 +287,21 @@ export function createArmoryStore(api) {
     const state = get({ subscribe });
     if (state.selectedTemplateId && !known.has(state.selectedTemplateId)) removeTemplate(state.selectedTemplateId);
     await Promise.all([runTraffic.showNew(), runTraffic.readFailedAttempts()]);
+  }
+
+  // Runs a command that answers the run as it is afterwards, and keeps it.
+  // A refusal because the run moved on (another client paused or finished
+  // it) reads the run again before it rejects, so the page catches up.
+  async function runCommand(command, id) {
+    const version = projectStateVersion;
+    try {
+      const run = await command(id);
+      if (version === projectStateVersion) upsertRun(run, { always: false });
+      return run;
+    } catch (err) {
+      if (STALE_RUN_CODES.has(err?.code)) await refreshRun(id).catch(() => {});
+      throw err;
+    }
   }
 
   // Cancels every active run, read afresh from the service, and waits until
@@ -462,8 +496,18 @@ export function createArmoryStore(api) {
       await CancelArmoryRun(id);
     },
 
+    /** Pauses a run in progress; it reads paused at once. */
+    pauseRun: (id) => runCommand(PauseArmoryRun, id),
+    /** Resumes a paused run, which sends its kept queue. */
+    resumeRun: (id) => runCommand(ResumeArmoryRun, id),
+
     deleteRun: async (id) => {
-      await DeleteArmoryRun(id);
+      try {
+        await DeleteArmoryRun(id);
+      } catch (err) {
+        if (STALE_RUN_CODES.has(err?.code)) await refreshRun(id).catch(() => {});
+        throw err;
+      }
       removeRun(id);
     },
 

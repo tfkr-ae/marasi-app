@@ -14,6 +14,8 @@
 		ChevronRight,
 		CircleStop,
 		FileText,
+		Pause,
+		Play,
 		Plus,
 		RefreshCw,
 		Rocket,
@@ -23,12 +25,16 @@
 	import Dock from "../dock/Dock.svelte";
 	import { ARMORY_DOCK } from "../dock/dock.js";
 	import RunStatus from "./RunStatus.svelte";
+	import { activeRunsText } from "./armoryBadge.js";
+	import { isActiveRun } from "../../stores/armoryApi.js";
 
 	/** The templates that match the filter. */
 	export let templates = [];
 	export let runsByTemplate = {};
-	// Runs in progress per template id, from the store's active set.
+	// Active runs (in progress or paused) per template id, and the paused
+	// ones, from the store's active set.
 	export let runningByTemplate = {};
+	export let pausedByTemplate = {};
 	export let selectedTemplateId = null;
 	export let selectedRunId = null;
 	export let search = "";
@@ -42,6 +48,8 @@
 	export let onRefresh = () => {};
 	export let onStartRun = (run) => {};
 	export let onCancelRun = (run) => {};
+	export let onPauseRun = (run) => {};
+	export let onResumeRun = (run) => {};
 	export let onDeleteRun = (run) => {};
 
 	// Its width and collapsed state outlast a restart (lib/workspaceLayout.js).
@@ -170,7 +178,8 @@
 						<span
 							class="badge variant-filled-primary flex-none px-1 py-px text-3xs leading-none"
 							data-testid="armory-template-running"
-							title="{runningByTemplate[template.ID]} running">{runningByTemplate[template.ID]}</span
+							title={activeRunsText(runningByTemplate[template.ID], pausedByTemplate[template.ID] ?? 0)}
+							>{runningByTemplate[template.ID]}</span
 						>
 					{/if}
 					{#if runs}<span class="flex-none text-3xs opacity-60">{runs.length}</span>{/if}
@@ -206,7 +215,22 @@
 											aria-label="Start run"
 											on:click|stopPropagation={() => onStartRun(run)}><Rocket size={12} /></button
 										>
-									{:else if run.Status === "in_progress"}
+									{:else if isActiveRun(run)}
+										{#if run.Status === "paused"}
+											<button
+												class="opacity-70 hover:opacity-100"
+												title="Resume run"
+												aria-label="Resume run"
+												on:click|stopPropagation={() => onResumeRun(run)}><Play size={12} /></button
+											>
+										{:else}
+											<button
+												class="opacity-70 hover:opacity-100"
+												title="Pause run"
+												aria-label="Pause run"
+												on:click|stopPropagation={() => onPauseRun(run)}><Pause size={12} /></button
+											>
+										{/if}
 										<button
 											class="opacity-70 hover:opacity-100"
 											title="Cancel run"
@@ -214,7 +238,7 @@
 											on:click|stopPropagation={() => onCancelRun(run)}><CircleStop size={12} /></button
 										>
 									{/if}
-									{#if run.Status !== "in_progress"}
+									{#if !isActiveRun(run)}
 										<button
 											class="opacity-70 hover:opacity-100"
 											title="Delete run"

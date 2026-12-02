@@ -163,6 +163,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["save-template", "Save Armory Template", "Save the selected request template", "save, template", primary("shift+s"), { group: "templates" }],
     ["launch-run", "Launch Armory Run", "Save the template and start a run", "launch, start, run", primary("shift+l"), { group: "runs" }],
     ["cancel-run", "Cancel Armory Run", "Cancel the selected active run", "cancel, stop, run", primary("shift+c"), { group: "runs" }],
+    ["pause-run", "Pause or Resume Armory Run", "Pause the selected run in progress, or resume it when paused", "pause, resume, continue, hold, run", primary("alt+p"), { group: "runs" }],
     ["refresh-runs", "Refresh Armory Runs", "Refresh run status", "refresh, runs, traffic", primary("shift+r"), { group: "runs" }],
   ]),
   ...pageActions("armory.drawer", [

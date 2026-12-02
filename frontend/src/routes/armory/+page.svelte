@@ -30,6 +30,7 @@
 		Eye,
 		FilePlus2,
 		ListChecks,
+		Pause,
 		RefreshCw,
 		Rocket,
 		Save,
@@ -41,6 +42,7 @@
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { armoryDrawer, useMenuActions } from "../../lib/keybindings/app.js";
 	import { activeCountsOf, armoryStore, drawerShareOf } from "../../stores/armoryStore";
+	import { isActiveRun } from "../../stores/armoryApi.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import {
 		groupSelection,
@@ -422,12 +424,44 @@
 		}
 	}
 
+	// The refusals a run command can meet, in the toast's words.
+	const RUN_REFUSALS = {
+		run_not_in_progress: "Run is no longer in progress",
+		run_not_paused: "Run is not paused",
+		run_not_active: "Run has already finished",
+		run_active: "Cancel the run before deleting it",
+	};
+
+	function reportRunError(error) {
+		const refusal = RUN_REFUSALS[error?.code];
+		if (refusal) notify(refusal, "variant-filled-warning");
+		else reportError(error);
+	}
+
+	async function pauseRun(run) {
+		try {
+			await armoryStore.pauseRun(run.ID);
+			notify("Run paused");
+		} catch (error) {
+			reportRunError(error);
+		}
+	}
+
+	async function resumeRun(run) {
+		try {
+			await armoryStore.resumeRun(run.ID);
+			notify("Run resumed");
+		} catch (error) {
+			reportRunError(error);
+		}
+	}
+
 	async function cancelRun(run) {
 		try {
 			await armoryStore.cancelRun(run.ID);
 			notify("Run cancellation requested");
 		} catch (error) {
-			reportError(error);
+			reportRunError(error);
 		}
 	}
 
@@ -452,7 +486,7 @@
 						);
 					}
 				} catch (error) {
-					reportError(error);
+					reportRunError(error);
 				}
 			},
 		});
@@ -701,11 +735,19 @@
 			handler: () => {
 				if (
 					!$modalStore[0] &&
-					selectedRun?.Status ===
-						"in_progress"
+					isActiveRun(selectedRun ?? {})
 				) {
 					cancelRun(selectedRun);
 				}
+			},
+		},
+		{
+			actionId: "armory.page.pause-run",
+			icon: Pause,
+			handler: () => {
+				if ($modalStore[0]) return;
+				if (selectedRun?.Status === "in_progress") pauseRun(selectedRun);
+				else if (selectedRun?.Status === "paused") resumeRun(selectedRun);
 			},
 		},
 		{
@@ -754,6 +796,7 @@
 		templates={filteredTemplates}
 		runsByTemplate={$armoryStore.runsByTemplate}
 		runningByTemplate={activeCountsOf($armoryStore).byTemplate}
+		pausedByTemplate={activeCountsOf($armoryStore).pausedByTemplate}
 		{selectedTemplateId}
 		{selectedRunId}
 		{projectStateVersion}
@@ -765,6 +808,8 @@
 		onRefresh={refreshRuns}
 		onStartRun={startRun}
 		onCancelRun={cancelRun}
+		onPauseRun={pauseRun}
+		onResumeRun={resumeRun}
 		onDeleteRun={deleteRun}
 	/>
 

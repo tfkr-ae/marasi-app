@@ -197,8 +197,9 @@
 	$: settingsIndicator = settingsIconIndicator($updateState);
 	// The Checkpoint icon's intercepted-count badge (see checkpointBadge).
 	$: heldBadge = checkpointBadge($checkpointStore.items.length);
-	// The Armory icon's runs-in-progress badge (see armoryBadge).
-	$: runningBadge = armoryBadge(activeCountsOf($armoryStore).total);
+	// The Armory icon's active-runs badge, paused ones included (see armoryBadge).
+	$: armoryCounts = activeCountsOf($armoryStore);
+	$: runningBadge = armoryBadge(armoryCounts.total, armoryCounts.paused);
 	$: railTileTitles = {
 		checkpoint: heldBadge.title,
 		armory: runningBadge.title,
@@ -759,7 +760,7 @@
 										<span
 											class="badge-icon variant-filled-primary pointer-events-none absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none ring-2 ring-surface-50 dark:ring-surface-800"
 											data-testid="armory-badge"
-											aria-label="{runningBadge.label} running"
+											aria-label={runningBadge.text}
 										>{runningBadge.label}</span>
 									{/if}
 								</div>

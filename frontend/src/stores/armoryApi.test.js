@@ -66,7 +66,8 @@ function serviceRoutes() {
     const runs = Object.entries(routes)
       .filter(([key]) => /^GET \/armory\/template\/[^/]+\/run$/.test(key))
       .flatMap(([, list]) => list.items);
-    return { items: query.status ? runs.filter((r) => r.status === query.status) : runs };
+    const statuses = query.status?.split(",");
+    return { items: statuses ? runs.filter((r) => statuses.includes(r.status)) : runs };
   };
   return routes;
 }
@@ -86,12 +87,14 @@ test("populate reads every template with its raw text, sorted by id", async () =
   ]);
 });
 
-test("populate reads the active runs across templates with one GET /armory/run?status=in_progress", async () => {
-  const { store, client } = setup();
+test("populate reads the active runs, in progress or paused, across templates with one GET /armory/run", async () => {
+  const routes = serviceRoutes();
+  routes[`GET /armory/template/${T2}/run`].items.push(run("r6", T2, "paused"));
+  const { store, client } = setup(routes);
   await store.populate();
-  assert.deepEqual(activeRunIdsOf(get(store)).sort(), ["r2", "r3"]);
+  assert.deepEqual(activeRunIdsOf(get(store)).sort(), ["r2", "r3", "r6"]);
   const runReads = client.calls.filter(([m, p]) => m === "GET" && /\/run$/.test(p));
-  assert.deepEqual(runReads, [["GET", "/armory/run", { status: "in_progress" }]]);
+  assert.deepEqual(runReads, [["GET", "/armory/run", { status: "in_progress,paused" }]]);
 });
 
 test("the active runs count per template, for the rail and the template list", async () => {
@@ -99,7 +102,7 @@ test("the active runs count per template, for the rail and the template list", a
   routes[`GET /armory/template/${T1}/run`].items.push(run("r5", T1, "in_progress"));
   const { store } = setup(routes);
   await store.populate();
-  assert.deepEqual(activeCountsOf(get(store)), { total: 3, byTemplate: { [T1]: 2, [T2]: 1 } });
+  assert.deepEqual(activeCountsOf(get(store)), { total: 3, paused: 0, byTemplate: { [T1]: 2, [T2]: 1 }, pausedByTemplate: {} });
 });
 
 test("populate asks for the wordlists and active runs without waiting for the templates", async () => {
@@ -121,7 +124,7 @@ test("populate asks for the wordlists and active runs without waiting for the te
   const state = get(store);
   assert.deepEqual(state.templates.map((t) => t.ID), [T1, T2]);
   assert.deepEqual(state.wordlists, [{ Name: "words.txt", Size: 120 }]);
-  assert.deepEqual(activeCountsOf(state), { total: 2, byTemplate: { [T1]: 1, [T2]: 1 } });
+  assert.deepEqual(activeCountsOf(state), { total: 2, paused: 0, byTemplate: { [T1]: 1, [T2]: 1 }, pausedByTemplate: {} });
 });
 
 test("populate reads the wordlists with their names and sizes", async () => {
@@ -534,4 +537,76 @@ test("with nothing running, cancelling calls nothing", async () => {
   await store.populate();
   await store.cancelActiveRuns({ sleep: async () => {} });
   assert.ok(!client.calls.some(([m]) => m === "POST"));
+});
+
+test("pausing a run keeps it active and counts it paused, and resuming it runs again", async () => {
+  const { store, client, routes } = setup();
+  await store.populate();
+  await store.loadRuns(T1);
+  routes["POST /armory/run/r2/pause"] = run("r2", T1, "paused", { progress: { entries: 7, failed_attempts: 0 } });
+  const paused = await store.pauseRun("r2");
+  assert.equal(paused.Status, "paused");
+  let state = get(store);
+  assert.equal(state.runsByTemplate[T1].find((r) => r.ID === "r2").Status, "paused");
+  assert.deepEqual(activeCountsOf(state), { total: 2, paused: 1, byTemplate: { [T1]: 1, [T2]: 1 }, pausedByTemplate: { [T1]: 1 } });
+
+  routes["POST /armory/run/r2/resume"] = run("r2", T1, "in_progress");
+  await store.resumeRun("r2");
+  state = get(store);
+  assert.equal(state.runsByTemplate[T1].find((r) => r.ID === "r2").Status, "in_progress");
+  assert.equal(activeCountsOf(state).paused, 0);
+  assert.deepEqual(
+    client.calls.filter(([m]) => m === "POST").map(([, p]) => p),
+    ["/armory/run/r2/pause", "/armory/run/r2/resume"],
+  );
+});
+
+test("an armory.run.updated event to paused, then cancelled, moves the run through the active set", async () => {
+  const { store } = setup();
+  await store.populate();
+  store.onRun(run("r3", T2, "paused"));
+  assert.deepEqual(activeCountsOf(get(store)).pausedByTemplate, { [T2]: 1 });
+  store.onRun(run("r3", T2, "cancelled"));
+  assert.deepEqual(activeRunIdsOf(get(store)), ["r2"]);
+});
+
+for (const [command, code] of [["pauseRun", "run_not_in_progress"], ["resumeRun", "run_not_paused"]]) {
+  test(`${command} refused with ${code} reads the run again and rejects with the code`, async () => {
+    const { store, routes } = setup();
+    await store.populate();
+    await store.loadRuns(T1);
+    const action = command === "pauseRun" ? "pause" : "resume";
+    routes[`POST /armory/run/r2/${action}`] = () => {
+      throw Object.assign(new Error(`POST /armory/run/r2/${action}: ${code}`), { code });
+    };
+    routes["GET /armory/run/r2"] = run("r2", T1, "complete");
+    await assert.rejects(store[command]("r2"), (err) => err.code === code);
+    assert.equal(get(store).runsByTemplate[T1].find((r) => r.ID === "r2").Status, "complete");
+    assert.deepEqual(activeRunIdsOf(get(store)), ["r3"]);
+  });
+}
+
+test("deleting a paused run refused with run_active keeps it and reads it again", async () => {
+  const { store, routes } = setup();
+  await store.populate();
+  await store.loadRuns(T1);
+  routes["DELETE /armory/run/r2"] = () => {
+    throw Object.assign(new Error("DELETE /armory/run/r2: run_active"), { code: "run_active" });
+  };
+  routes["GET /armory/run/r2"] = run("r2", T1, "paused");
+  await assert.rejects(store.deleteRun("r2"), (err) => err.code === "run_active");
+  assert.equal(get(store).runsByTemplate[T1].find((r) => r.ID === "r2").Status, "paused");
+});
+
+test("cancelling the active runs cancels paused ones too", async () => {
+  const routes = serviceRoutes();
+  routes[`GET /armory/template/${T1}/run`] = { items: [run("r2", T1, "paused")] };
+  routes[`GET /armory/template/${T2}/run`] = { items: [] };
+  routes["POST /armory/run/r2/cancel"] = run("r2", T1, "cancelled");
+  routes["GET /armory/run/r2"] = run("r2", T1, "cancelled");
+  const { store, client } = setup(routes);
+  await store.populate();
+  await store.cancelActiveRuns({ sleep: async () => {} });
+  assert.ok(client.calls.some(([m, p]) => m === "POST" && p === "/armory/run/r2/cancel"));
+  assert.deepEqual(activeRunIdsOf(get(store)), []);
 });

@@ -483,7 +483,7 @@ test("the Armory page groups Templates and Runs, with the rest loose", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "armory.page"), [
     ["templates", "Templates", "T", ["create-template", "edit-template", "next-template", "previous-template", "save-template"]],
-    ["runs", "Runs", "R", ["cancel-run", "launch-run", "next-run", "previous-run", "refresh-runs"]],
+    ["runs", "Runs", "R", ["cancel-run", "launch-run", "next-run", "pause-run", "previous-run", "refresh-runs"]],
   ]);
   for (const slug of ["toggle-settings", "open-first-request", "select-all-traffic"]) {
     assert.equal(catalog.get(`armory.page.${slug}`).group, undefined, slug);

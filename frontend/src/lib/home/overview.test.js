@@ -87,6 +87,12 @@ test("Armory runs counts the runs in progress and opens the Armory", () => {
   assert.deepEqual(runs.destination, { page: "armory" });
 });
 
+test("Armory runs counts paused runs too, and says how many are paused", () => {
+  const runs = figure({ ...project, activeRuns: 3, pausedRuns: 1 }, "armory");
+  assert.equal(runs.value, "3");
+  assert.equal(runs.sub, "1 paused");
+});
+
 test("Test cases done reads done / total and opens the Logbook's test cases", () => {
   const testCases = [{ done: true }, { done: false }, { done: true }];
   const cases = figure({ ...project, testCases }, "test-cases");
