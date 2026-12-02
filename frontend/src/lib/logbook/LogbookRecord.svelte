@@ -1,8 +1,9 @@
 <script>
 	// A finding or test case in the workspace: Back, its severity (or the
 	// test-case icon) and title, then Next, Edit and Delete; below, the chip
-	// row (readiness, CVSS, test case or category: RecordChips), the
-	// required texts, a test case's findings and the evidence (whose tab row
+	// row (readiness, CVSS, test case or category: RecordChips), the text
+	// tabs (RecordTexts: a click on the text edits it; a test case's
+	// Findings tab folds its findings open) and the evidence (whose tab row
 	// holds the linked requests: EvidenceSection). An item filled in place
 	// saves on its own; moving away from one with input asks first.
 	import { phoneWidth } from "../platform.js";
@@ -12,9 +13,8 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastError } from "../toasts.js";
 	import EvidenceSection from "./EvidenceSection.svelte";
-	import LinkedRecords from "./LinkedRecords.svelte";
-	import RecordChecklist from "./RecordChecklist.svelte";
 	import RecordChips from "./RecordChips.svelte";
+	import RecordTexts from "./RecordTexts.svelte";
 	import { SEVERITY_BADGE } from "./severityColors.js";
 	import { ITEMS, linkedOf } from "../../stores/logbookStore";
 
@@ -56,15 +56,19 @@
 		} else if (result.error) toastError(toastStore, "Not saved", result.error);
 	}
 	$: links = linkedOf($store, kind, record);
-	// A new record starts at the top, or at the item it opened at.
+	// A record opens at the item it opened on (`focus`, else the first
+	// missing one its fix arrived at): its tab, chip or the evidence's Link,
+	// with the fix open and scrolled into view; else at the top.
 	let shown = null;
 	$: if (body && `${kind}:${record.ID}:${focus}` !== shown) {
 		shown = `${kind}:${record.ID}:${focus}`;
-		tick().then(() => {
-			const item = focus && body?.querySelector(`[data-item="${focus}"]`);
-			if (item) item.scrollIntoView?.({ block: "center" });
-			else body?.scrollTo?.({ top: 0 });
-		});
+		const at = focus ?? (fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix.item : null);
+		body.scrollTo?.({ top: 0 });
+		if (at)
+			tick().then(() => {
+				const place = body?.querySelector(`.logbook-fix[data-fix="${at}"]`) ?? body?.querySelector(`[data-item="${at}"]`);
+				place?.scrollIntoView?.({ block: "nearest" });
+			});
 	}
 	const heading = "mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50";
 
@@ -100,13 +104,15 @@
 		>
 	</header>
 	<!-- A modal makes the page inert, and Chrome then drops this pane's
-	     scrollbar; the stable gutter keeps the checklist's buttons where they
+	     scrollbar; the stable gutter keeps the record's buttons where they
 	     were when the modal closes and the scrollbar comes back. -->
 	<div bind:this={body} bind:clientHeight={bodyHeight} class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3 [scrollbar-gutter:stable]">
 		<RecordChips {store} {kind} {record} {fix} testCases={$store.testCases} {onOpen} onSave={saveFix} onLeave={onBack} />
-		<div class="mt-4"><RecordChecklist {kind} {record} {store} {fix} testCases={$store.testCases} on:save={saveFix} on:leave={onBack} /></div>
-		<!-- A finding's test case is a chip; a test case lists its findings. -->
-		{#if kind === "testCase"}<div class="mt-5"><LinkedRecords {kind} {links} wide={width > 900} {onOpen} /></div>{/if}
+		{#key `${kind}:${record.ID}`}
+			<div class="mt-4">
+				<RecordTexts {store} {kind} {record} {fix} testCases={$store.testCases} {links} wide={width > 900} {onOpen} onSave={saveFix} onLeave={onBack} />
+			</div>
+		{/key}
 		<h2 class="{heading} mt-5">Evidence</h2>
 		<EvidenceSection
 			bind:this={evidence}
