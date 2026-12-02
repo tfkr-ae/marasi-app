@@ -283,6 +283,16 @@ html.mobile .key-hints {
 	html.mobile .settings-row > * {
 		flex-wrap: wrap;
 	}
+	/* A row whose control is a toggle keeps it beside the label,
+	   centred in the row. */
+	html.mobile .settings-row:has(> .settings-control > .slide-toggle) {
+		flex-direction: row;
+		align-items: center;
+		gap: 1rem;
+	}
+	html.mobile .settings-row > .settings-control:has(> .slide-toggle) {
+		width: auto;
+	}
 	html.mobile .narrow-full {
 		width: 100%;
 	}
