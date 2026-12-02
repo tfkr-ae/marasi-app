@@ -552,7 +552,9 @@
 									{#if row.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
 									{#if row.open}<FolderOpen size={12} class="opacity-60" />{:else}<Folder size={12} class="opacity-60" />{/if}
 									<span class="font-mono {row.key === 'pending' ? 'opacity-50' : statusClass(Number(row.key))}">{row.key}</span>
+									<!-- In the count column, with the status column left empty. -->
 									<span class="ml-auto opacity-50">{row.count}</span>
+									<span class="w-7 flex-none"></span>
 								</button>
 							{:else}
 								{@const entry = row.entry}
@@ -623,6 +625,8 @@
 											as {COMPARE_SIDES[compare.picking].label}
 										</span>
 									{/if}
+									<!-- Size, then status: the columns of the launchpad row's count and last status. -->
+									<span class="-mr-0.5 w-9 flex-none text-right opacity-50">{entryLengthText(entry)}</span>
 									{#if launch?.Status === "pending"}
 										<span class="flex w-7 flex-none justify-end opacity-60" title="Launching">
 											<LoaderCircle size={12} class="animate-spin" />
@@ -638,7 +642,6 @@
 									{:else}
 										<span class="w-7 flex-none text-right {statusClass(entry.StatusCode)}">{entry.StatusCode || "…"}</span>
 									{/if}
-									<span class="w-9 flex-none text-right opacity-50">{entryLengthText(entry)}</span>
 								</button>
 							{/if}
 						{/each}
