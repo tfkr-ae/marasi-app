@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AXIS_LOCK, DISTANCE, FLICK_MIN } from "./ledger/drawerSwipe.js";
-import { EDGE_RESISTANCE, beginPager, dragOffset, endPager, movePager, tabsTakeSwipe } from "./paneSwipe.js";
+import { EDGE_RESISTANCE, beginPager, dragOffset, endPager, movePager, tabsTakeSwipe, panesTakeSwipe } from "./paneSwipe.js";
 
 /** Moves from startX to endX in `steps` even steps over `ms`. */
 function swipe({ startX = 200, endX, startY = 300, endY = 300, ms = 200, steps = 4 }) {
@@ -101,4 +101,20 @@ test("a swipe the tabs take settles on the next tab, and never past either end",
   // Writeup has nothing before it, Details nothing after.
   assert.equal(endPager(right, 0, 3), 0);
   assert.equal(endPager(left, 2, 3), 2);
+});
+
+// The request's panes inside the record's tabs give the tabs the swipes
+// the tabs take, and don't move under them.
+test("inside the record's tabs the request panes leave the tabs' swipes alone", () => {
+  const panes = (paneIndex, dx) => panesTakeSwipe({ dx, paneIndex, paneCount: 3, inTabs: true });
+  assert.equal(panes(0, 60), false, "rightward on Request goes to the tabs");
+  assert.equal(panes(2, -60), false, "leftward on Note goes to the tabs");
+  assert.equal(panes(0, -60), true);
+  assert.equal(panes(1, 60), true);
+  assert.equal(panes(2, 60), true);
+});
+
+test("outside the record's tabs the request panes take every swipe, damped at the ends", () => {
+  assert.equal(panesTakeSwipe({ dx: 60, paneIndex: 0, paneCount: 3, inTabs: false }), true);
+  assert.equal(panesTakeSwipe({ dx: -60, paneIndex: 2, paneCount: 3, inTabs: false }), true);
 });

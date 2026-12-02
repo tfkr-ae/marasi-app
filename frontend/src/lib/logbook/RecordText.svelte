@@ -7,7 +7,7 @@
 	// case's Description) is read-only here.
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { ChevronDown, ChevronUp } from "lucide-svelte";
-	import { primaryVariant } from "../launchpad/format.js";
+	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
 	import { clickEdits } from "./recordPlaces.js";
 
@@ -29,13 +29,16 @@
 	export let onLeave = () => {};
 
 	$: primary = primaryVariant($modeCurrent);
+	$: neutral = neutralVariant($modeCurrent);
 	$: filled = !!text?.trim();
 	let open = false;
 	let over = false;
-	// Marks the text cut when it runs past the cap, at any width.
+	// Marks the text cut when it runs past the cap, at any width. A rem is
+	// the root font size, which Text size (and a phone's own) scales.
+	const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 	function cap(node, limit) {
 		let rem = limit;
-		const measure = () => (over = rem > 0 && node.scrollHeight > rem * 16 + 2);
+		const measure = () => (over = rem > 0 && node.scrollHeight > rem * remPx() + 2);
 		const observer = new ResizeObserver(measure);
 		observer.observe(node);
 		measure();
@@ -80,7 +83,7 @@
 	{#if over}
 		<button
 			type="button"
-			class="logbook-text-more mt-1 flex items-center gap-1 text-2xs font-semibold opacity-70 hover:opacity-100"
+			class="logbook-text-more btn btn-sm mt-1 gap-1 px-2.5 py-0.5 text-2xs {neutral}"
 			aria-expanded={open}
 			on:click={() => (open = !open)}
 		>

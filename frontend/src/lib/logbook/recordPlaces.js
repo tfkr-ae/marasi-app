@@ -58,8 +58,8 @@ export function textTabOf(kind, item) {
   return textTabsOf(kind, {}).some((tab) => tab.key === item && tab.editable) ? item : null;
 }
 
-/** The phone's record tabs, by index: the texts, the evidence, the details. */
-export const PHONE_TABS = { text: 0, evidence: 1, details: 2 };
+/** The phone's record tabs, by key, in order: the texts, the evidence, the details. */
+export const PHONE_TABS = ["text", "evidence", "details"];
 
 /**
  * The record's tabs on a phone: { key, label, count?, dot? }. The first
@@ -68,19 +68,44 @@ export const PHONE_TABS = { text: 0, evidence: 1, details: 2 };
  * missing.
  */
 export function phoneTabsOf(kind, record) {
-  return [
-    { key: "text", label: TEXT_TABS[kind][0][1] },
-    { key: "evidence", label: "Evidence", count: (record.Requests ?? []).length },
-    { key: "details", label: "Details", dot: !readinessOf(kind, record).ready },
-  ];
+  const tabs = {
+    text: { label: TEXT_TABS[kind][0][1] },
+    evidence: { label: "Evidence", count: (record.Requests ?? []).length },
+    details: { label: "Details", dot: !readinessOf(kind, record).ready },
+  };
+  return PHONE_TABS.map((key) => ({ key, ...tabs[key] }));
 }
 
-/** The phone tab (PHONE_TABS) that holds an item's inline fix, or null. */
+/** The key of the phone tab (PHONE_TABS) that holds an item's inline fix, or null. */
 export function phoneTabOf(item) {
   if (!item) return null;
-  if (item === IN_EVIDENCE) return PHONE_TABS.evidence;
-  if (IN_CHIPS.has(item)) return PHONE_TABS.details;
-  return PHONE_TABS.text;
+  if (item === IN_EVIDENCE) return "evidence";
+  if (IN_CHIPS.has(item)) return "details";
+  return "text";
+}
+
+/** The open inline fix when it is on this record (ids compare as text), else null. */
+export function fixOn(fix, kind, record) {
+  return fix && fix.kind === kind && String(fix.id) === String(record?.ID) ? fix : null;
+}
+
+/** A finding's CVSS as shown: { score: "7.5", vector } without "CVSS:3.1/", or null with no vector. */
+export function cvssOf(record) {
+  const vector = record?.CVSSVector?.trim();
+  if (!vector) return null;
+  return { score: Number(record.CVSSScore).toFixed(1), vector: vector.replace("CVSS:3.1/", "") };
+}
+
+/**
+ * The evidence viewer's layout in the record view: the list's width
+ * (340px full screen, 300px in a record view past 1000px, else 240px), and
+ * "stack" (the list above the viewer) on mobile under 560px, else "split".
+ */
+export function evidenceLayoutOf({ full = false, mobile = false, width = 0 }) {
+  return {
+    listWidth: full ? 340 : width > 1000 ? 300 : 240,
+    layout: mobile && !full && width < 560 ? "stack" : "split",
+  };
 }
 
 /**

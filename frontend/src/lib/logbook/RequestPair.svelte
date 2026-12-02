@@ -31,7 +31,7 @@
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
 	import { noteIndicator } from "../ledger/drawerPresentation.js";
 	import { phoneWidth } from "../platform.js";
-	import { swipePanes } from "../paneSwipe.js";
+	import { panesTakeSwipe, swipePanes } from "../paneSwipe.js";
 
 	/** The pair's ID. */
 	export let id;
@@ -61,6 +61,13 @@
 		["note", "Note"],
 	];
 	let phonePane = 0;
+	// In the Logbook record's phone tabs (not their full-screen sheet), a
+	// swipe the tabs take moves only the tabs (panesTakeSwipe).
+	const panesTake = (dx, target) => {
+		const at = target?.closest ? target : target?.parentElement;
+		const inTabs = !!at?.closest(".logbook-phone-pager") && !at.closest(".logbook-evidence-expanded");
+		return panesTakeSwipe({ dx, paneIndex: phonePane, paneCount: PHONE_PANES.length, inTabs });
+	};
 	$: phone = $phoneWidth && !expanded;
 	$: note = noteIndicator(noteStatus, hasNote);
 	function tapPane(index) {
@@ -183,7 +190,7 @@
 		<div
 			class="logbook-pair-stage relative flex min-h-0 flex-1 overflow-hidden"
 			style="--pane-index: {phonePane}"
-			use:swipePanes={{ index: phonePane, count: PHONE_PANES.length, onChange: (next) => (phonePane = next) }}
+			use:swipePanes={{ index: phonePane, count: PHONE_PANES.length, takes: panesTake, onChange: (next) => (phonePane = next) }}
 		>
 			{#each [0, 1] as i (i)}
 				<section class="relative flex min-h-0 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]">
