@@ -324,3 +324,9 @@ test("MergeView builds cleanly with hiddenHeaders extension", () => {
   });
   assert.equal(hiddenHeaderCount(a), 4);
 });
+
+test("hidden-header placeholder theme avoids forcing horizontal scrolling", () => {
+  const src = readFileSync(fileURLToPath(new URL("./hiddenHeaders.js", import.meta.url)), "utf8");
+  assert.match(src, /contain:\s*"inline-size"/, "placeholder uses inline-size containment so it never widens .cm-content");
+  assert.match(src, /"\.cm-hidden-headers-names":\s*\{[\s\S]*?flex:\s*"0 1 auto"[\s\S]*?minWidth:\s*"0"/);
+});

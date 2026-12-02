@@ -334,7 +334,13 @@ const theme = EditorView.baseTheme({
     display: "flex",
     alignItems: "center",
     gap: "0.35rem",
+    width: "100%",
     maxWidth: "100%",
+    minWidth: "0",
+    // Keep the placeholder's intrinsic inline size at zero so a long header
+    // preview never widens CodeMirror's flex `.cm-content` or forces a
+    // horizontal scrollbar when line wrapping is off.
+    contain: "inline-size",
     boxSizing: "border-box",
     cursor: "pointer",
     padding: "1px 6px",
@@ -351,10 +357,11 @@ const theme = EditorView.baseTheme({
     backgroundColor: "rgba(127, 127, 127, 0.22)",
   },
   ".cm-hidden-headers-label": {
-    flexShrink: "0",
+    flex: "0 0 auto",
     whiteSpace: "nowrap",
   },
   ".cm-hidden-headers-names": {
+    flex: "0 1 auto",
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -362,13 +369,13 @@ const theme = EditorView.baseTheme({
     opacity: "0.75",
   },
   ".cm-hidden-headers-sent": {
-    flexShrink: "0",
+    flex: "0 0 auto",
     whiteSpace: "nowrap",
     opacity: "0.7",
     fontStyle: "italic",
   },
   ".cm-hidden-headers-action": {
-    flexShrink: "0",
+    flex: "0 0 auto",
     whiteSpace: "nowrap",
     textDecoration: "underline",
     opacity: "0.9",
