@@ -60,13 +60,42 @@ export function dragOffset(gesture, index, count) {
 }
 
 /**
+ * Whether the Logbook record's phone tabs (Writeup | Evidence | Details)
+ * take a horizontal swipe of sign `dx` that started `on`:
+ * - "stepper" (the request stepper or its list), "field" (a text field) or
+ *   "sheet" (the full-screen evidence): no, those keep their own swipe;
+ * - "panes" (the request's Request | Response | Note, at `paneIndex` of
+ *   `paneCount`): only rightward from the first pane or leftward from the
+ *   last, so the panes page first;
+ * - anywhere else: yes.
+ */
+export function tabsTakeSwipe({ on, dx, paneIndex = 0, paneCount = 1 }) {
+  if (on === "stepper" || on === "field" || on === "sheet") return false;
+  if (on === "panes") return dx > 0 ? paneIndex === 0 : paneIndex >= paneCount - 1;
+  return true;
+}
+
+/**
+ * Whether the request's panes (at `paneIndex` of `paneCount`) take a
+ * horizontal swipe of sign `dx`. Inside the Logbook record's phone tabs
+ * (`inTabs`) they leave the tabs the swipes the tabs take (tabsTakeSwipe),
+ * so only one pager moves; elsewhere they take every swipe.
+ */
+export function panesTakeSwipe({ dx, paneIndex = 0, paneCount = 1, inTabs = false }) {
+  return !inTabs || !tabsTakeSwipe({ on: "panes", dx, paneIndex, paneCount });
+}
+
+/**
  * Svelte action: pages between `count` panes inside `node` on a horizontal
  * swipe while `enabled()` holds. The pane on show is the caller's (`index`);
  * a settled swipe calls `onChange(next)`. While dragging, `node` carries
  * `data-swiping` and the `--swipe-dx` CSS variable, which its CSS adds to
  * the panes' resting transform. With `pullLeft` (a Dock's `pullHandoff`),
  * a right swipe on the first pane is offered to it first, and while it
- * takes the swipe the panes stay put.
+ * takes the swipe the panes stay put. With `takes(dx, target)`, a swipe
+ * whose axis locks sideways is left alone unless it returns true for the
+ * drag's direction and the element the touch started on (the Logbook
+ * record's tabs, `tabsTakeSwipe`), so a pager inside keeps its own swipe.
  */
 export function swipePanes(node, params) {
   let options = params;
@@ -74,6 +103,9 @@ export function swipePanes(node, params) {
   let frame = 0;
   // Whether the page's sidebar took this swipe (null: not yet asked).
   let handoff = null;
+  let startTarget = null;
+  // Whether `takes` let this pager have the swipe (null: not yet asked).
+  let taken = null;
 
   const paint = () => {
     frame = 0;
@@ -84,6 +116,8 @@ export function swipePanes(node, params) {
     frame = 0;
     gesture = null;
     handoff = null;
+    startTarget = null;
+    taken = null;
     delete node.dataset.swiping;
     node.style.removeProperty("--swipe-dx");
   };
@@ -92,6 +126,7 @@ export function swipePanes(node, params) {
     if (event.touches.length !== 1 || !(options.enabled?.() ?? true)) return reset();
     const touch = event.touches[0];
     gesture = beginPager({ x: touch.clientX, y: touch.clientY, time: performance.now() });
+    startTarget = event.target;
   }
   function onMove(event) {
     if (!gesture || event.touches.length !== 1) return;
@@ -99,6 +134,8 @@ export function swipePanes(node, params) {
     const step = movePager(gesture, { x: touch.clientX, y: touch.clientY, time: performance.now() });
     gesture = step.gesture;
     if (!step.preventDefault) return;
+    if (taken === null) taken = options.takes ? !!options.takes(gesture.dx, startTarget) : true;
+    if (!taken) return reset();
     if (event.cancelable) event.preventDefault();
     if (handoff === null) {
       handoff = options.index === 0 && gesture.dx > 0 && !!options.pullLeft?.move(gesture);

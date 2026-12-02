@@ -2,8 +2,9 @@
 	// A linked request and its response in the Ledger drawer's CodeMirror
 	// editor, side by side or stacked. Wrapping follows the app's Wrap lines
 	// and Line wrapping, as the Ledger and Launchpad editors do, and a pane
-	// says "Not wrapped" when a long line stops it. Expand opens the pair
-	// nearly full screen; Esc or a click outside closes only that, even over
+	// says "Not wrapped" when a long line stops it. Expand (the edit
+	// modal's; the record view expands its whole evidence section instead)
+	// opens the pair nearly full screen; Esc or a click outside closes only that, even over
 	// a modal. A streamed pair or a WebSocket upgrade offers Messages, which
 	// opens the Messages modal as the Ledger's Open messages does. The
 	// response pane's Note tab shows the pair's note there, to read or edit.
@@ -30,7 +31,7 @@
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
 	import { noteIndicator } from "../ledger/drawerPresentation.js";
 	import { phoneWidth } from "../platform.js";
-	import { swipePanes } from "../paneSwipe.js";
+	import { panesTakeSwipe, swipePanes } from "../paneSwipe.js";
 
 	/** The pair's ID. */
 	export let id;
@@ -40,6 +41,8 @@
 	export let stack = false;
 	/** Inside the expanded view, so no Expand of its own. */
 	export let expanded = false;
+	/** Offers its own Expand; off in the record view, whose evidence section expands whole. */
+	export let expandable = true;
 	/** Offers Messages; off inside a modal, which the Messages modal would queue behind. */
 	export let messages = true;
 	/** "raw" | "render" for the response pane; preserved when expanding. */
@@ -58,6 +61,13 @@
 		["note", "Note"],
 	];
 	let phonePane = 0;
+	// In the Logbook record's phone tabs (not their full-screen sheet), a
+	// swipe the tabs take moves only the tabs (panesTakeSwipe).
+	const panesTake = (dx, target) => {
+		const at = target?.closest ? target : target?.parentElement;
+		const inTabs = !!at?.closest(".logbook-phone-pager") && !at.closest(".logbook-evidence-expanded");
+		return panesTakeSwipe({ dx, paneIndex: phonePane, paneCount: PHONE_PANES.length, inTabs });
+	};
 	$: phone = $phoneWidth && !expanded;
 	$: note = noteIndicator(noteStatus, hasNote);
 	function tapPane(index) {
@@ -180,7 +190,7 @@
 		<div
 			class="logbook-pair-stage relative flex min-h-0 flex-1 overflow-hidden"
 			style="--pane-index: {phonePane}"
-			use:swipePanes={{ index: phonePane, count: PHONE_PANES.length, onChange: (next) => (phonePane = next) }}
+			use:swipePanes={{ index: phonePane, count: PHONE_PANES.length, takes: panesTake, onChange: (next) => (phonePane = next) }}
 		>
 			{#each [0, 1] as i (i)}
 				<section class="relative flex min-h-0 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]">
@@ -248,7 +258,7 @@
 								title="Open messages"
 								on:click={openMessages}><Radio size={11} />Messages</button
 							>{/if}
-						{#if !expanded}<button
+						{#if expandable && !expanded}<button
 								type="button"
 								class="logbook-pair-expand flex items-center gap-1 font-normal normal-case tracking-normal opacity-70 hover:opacity-100"
 								title="Expand"

@@ -1,5 +1,5 @@
 <script>
-	// One checklist item filled in place, over the Logbook store's inline
+	// One item filled in place, over the Logbook store's inline
 	// fix: text with ⌘↵ to save, the CVSS picker, a traffic search to link
 	// requests, a test case pick or a category. Nothing is written until
 	// Save; Cancel drops it. Esc in a field goes Back, which asks first when
@@ -40,6 +40,16 @@
 	}
 
 	const save = () => dirty && !fix.saving && dispatch("save");
+
+	// A text field as tall as its text, growing as the researcher types.
+	function grow(node) {
+		const fit = () => {
+			node.style.height = "auto";
+			node.style.height = `${node.scrollHeight + 2}px`;
+		};
+		requestAnimationFrame(fit);
+		return { update: () => requestAnimationFrame(fit) };
+	}
 
 	function onKeydown(event) {
 		const field = event.target?.closest?.("input, textarea");
@@ -90,8 +100,9 @@
 <div bind:this={box} class="logbook-fix space-y-2 px-3 pb-3 pt-1" data-fix={fix.item} on:keydown={onKeydown}>
 	{#if TEXTS[fix.item]}
 		<textarea
-			class="textarea w-full border-0 text-xs leading-relaxed"
-			rows="5"
+			class="textarea w-full resize-none border-0 text-sm leading-relaxed"
+			rows="3"
+			use:grow={draft[fix.item]}
 			placeholder={TEXTS[fix.item]}
 			value={draft[fix.item] ?? ""}
 			on:input={(e) => store.updateFix({ [fix.item]: e.currentTarget.value })}
@@ -113,10 +124,11 @@
 			on:change={(e) => store.updateFix({ CVSSVector: e.detail.vector, CVSSScore: e.detail.score ?? 0 })}
 		/>
 	{:else if fix.item === "TestCaseID"}
-		<TestCasePicker value={draft.TestCaseID} {testCases} on:change={(e) => store.updateFix({ TestCaseID: e.detail })} />
+		<TestCasePicker flat value={draft.TestCaseID} {testCases} on:change={(e) => store.updateFix({ TestCaseID: e.detail })} />
 	{:else if fix.item === "Requests"}
 		<div class="relative">
-			<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2 focus-within:ring-1 focus-within:ring-primary-500/60">
+			<!-- Flat in the page: no focus ring around the search. -->
+			<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2">
 				<Search size={12} class="flex-none opacity-60" />
 				<input
 					class="h-6 min-w-0 flex-1 border-0 bg-transparent p-0 text-xs placeholder:opacity-60 focus:ring-0"

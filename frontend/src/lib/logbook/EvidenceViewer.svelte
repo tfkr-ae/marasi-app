@@ -2,13 +2,18 @@
 	// A record's evidence: Requests and Artifacts tabs, each a list beside
 	// (or above) a viewer: the request and response pair, or the artifact's
 	// preview. The lists and viewers are their own components, so an editor
-	// can put its own lists beside the same viewers.
+	// can put its own lists beside the same viewers. Beside the viewer the
+	// list starts folded to a narrow column (numbers and statuses, or
+	// icons) each time the viewer mounts; a toggle widens it.
 	import ArtifactList from "./ArtifactList.svelte";
 	import ArtifactPreview from "./ArtifactPreview.svelte";
 	import RequestList from "./RequestList.svelte";
 	import RequestPair from "./RequestPair.svelte";
 	import RequestStepper from "./RequestStepper.svelte";
 	import { tick } from "svelte";
+	import { PanelLeftClose, PanelLeftOpen } from "lucide-svelte";
+	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { neutralVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
@@ -28,7 +33,15 @@
 	export let listWidth = 280;
 	/** The request above the response inside the viewer. */
 	export let stackPair = false;
+	/** The pair offers its own Expand; off where the container expands the whole section. */
+	export let expandPair = true;
 	export let tab = "requests";
+
+	$: neutral = neutralVariant($modeCurrent);
+
+	// Not remembered: a record opens with the list folded.
+	let folded = true;
+	$: narrow = folded && layout !== "stack";
 
 	// On a phone the requests are a stepper above the pair; tapping it opens
 	// the full list over the pair.
@@ -100,7 +113,7 @@
 	{#if $phoneWidth && tab === "requests" && requests.length}
 		<RequestStepper ids={requests} read={readRow} bind:selected={request} bind:open={listOpen} />
 		<div class="relative min-h-0 flex-1">
-			{#if request != null}<RequestPair bind:this={pair} id={request} {read} />{/if}
+			{#if request != null}<RequestPair bind:this={pair} id={request} {read} expandable={expandPair} on:messages />{/if}
 			{#if listOpen}
 				<div class="logbook-stepper-list absolute inset-0 z-10 flex flex-col bg-surface-50 dark:bg-surface-900">
 					<RequestList ids={requests} read={readRow} bind:selected={request} roomy on:pick={() => (listOpen = false)} />
@@ -110,21 +123,35 @@
 	{:else}
 		<div class="flex min-h-0 flex-1 {layout === 'stack' ? 'flex-col' : ''}">
 			<div
-				class="flex min-h-0 flex-none flex-col p-1.5 {layout === 'stack'
+				class="logbook-evidence-list flex min-h-0 flex-none flex-col {narrow ? 'px-0.5 py-1' : 'p-1.5'} {layout === 'stack'
 					? 'max-h-[40%] border-b'
 					: 'border-r'} border-surface-500/30"
-				style={layout === "stack" ? "" : `width: ${listWidth}px`}
+				class:folded={narrow}
+				style={layout === "stack" ? "" : `width: ${narrow ? 52 : listWidth}px`}
 			>
+				{#if layout !== "stack"}
+					<button
+						type="button"
+						class="logbook-evidence-fold btn btn-sm mb-1 h-6 flex-none gap-1 px-1.5 py-0 text-3xs {neutral} {narrow
+							? 'justify-center'
+							: 'self-start'}"
+						title={narrow ? "Widen the list" : "Fold the list"}
+						aria-label={narrow ? "Widen the list" : "Fold the list"}
+						aria-expanded={!narrow}
+						on:click={() => (folded = !folded)}
+						>{#if narrow}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} /><span class="uppercase tracking-wider">Fold</span>{/if}</button
+					>
+				{/if}
 				{#if tab === "requests"}
-					<RequestList ids={requests} read={readRow} bind:selected={request} />
+					<RequestList ids={requests} read={readRow} bind:selected={request} compact={narrow} />
 				{:else}
-					<ArtifactList {artifacts} bind:selected={artifactID} />
+					<ArtifactList {artifacts} bind:selected={artifactID} compact={narrow} />
 				{/if}
 			</div>
 			<div class="min-h-0 min-w-0 flex-1">
 				{#if tab === "requests"}
 					{#if request != null}
-						<RequestPair bind:this={pair} id={request} {read} stack={stackPair} />
+						<RequestPair bind:this={pair} id={request} {read} stack={stackPair} expandable={expandPair} on:messages />
 					{:else}
 						<p class="p-8 text-center text-2xs opacity-60">No requests</p>
 					{/if}

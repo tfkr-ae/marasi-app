@@ -3,7 +3,7 @@
 ## Sub-features
 
 - The page: dock outline (`+ Finding`, `+ Test case`, the All · In progress · Done toggle, Group by), the toolbar (search, kind toggles, Severity, Category and Tags menus, Export) and the summary
-- The record view: checklist, inline fixes with their leave prompt, linked records, evidence (requests and artifacts), the expanded pair and Messages for a streamed or WebSocket pair
+- The record view: the chip row (readiness, CVSS, test case or category), the text tabs with click to edit, inline fixes with their leave prompt, linked records and Back through them, evidence (requests and artifacts) with Requests missing, Link and Expand in its tab row, the folding list, the full-screen evidence, and Messages for a streamed or WebSocket pair
 - The finding and test case modal and its edit session: Save and close, Close without saving, the dirty prompt
 - Export review, with Include test cases
 
@@ -16,11 +16,11 @@ Select the rail item titled `Logbook` or press `Command+7`.
 - **Dock** (`.logbook-outline`): `#logbookShown` (`N of M shown`), `#logbookNewFinding`, `#logbookNewTestCase`, the status toggle (`.logbook-status`), and one button per record (`.logbook-outline button` with the title as text).
 - **Toolbar** (`.logbook-toolbar`): `#logbookSearch`, `#logbookKind-findings`, `#logbookKind-testCases`, `#logbookSeverityButton`, `#logbookCategoryButton`, `#logbookTagsButton` (panels `#logbook<Name>Panel`), `#logbookClearFilters` (only while a filter is set) and `#logbookExport`.
 - **Summary** (`.logbook-summary`): severity cards (`.logbook-severity-card`), a Test cases card, and one row per record in `.logbook-summary-findings button` and `.logbook-summary-test-cases button`.
-- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The checklist is `.logbook-checklist`, with the Required progress in `.logbook-progress` (`1/4`, or `done`). A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Evidence: `.logbook-pair` with `.logbook-pair-expand`; the expanded pair is `.logbook-pair-expanded`.
+- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The chip row is `.logbook-chips`: `.logbook-readiness` (`1/4 required`, its `title` `Missing: …`, or `Ready`, counting Linked requests too), a finding's CVSS chip `[data-fix-open=CVSSVector]` (`CVSS 9.1` and the vector, or `+ CVSS score`) and test case chip (`[data-open-test-case]` opens it, `[data-fix-open=TestCaseID]` is its pencil or `+ Test case`), a test case's `[data-fix-open=Category]`. A chip's fix opens under the row in `.logbook-chip-fix`. There is no checklist. The text sits in tabs (`.logbook-texts`, `[data-text-tab=<key>]`, `role=tab` with `aria-selected`): a finding's `WriteUp` and `TreatmentPlan` (Writeup | Treatment plan), a test case's `Note`, `Description` and `Findings`; a tab whose required item is missing carries `[data-missing]` and a warning icon. Each panel is `[data-text-panel=<key>]` (also `[data-item=<key>]`); all of them share one grid cell, the others `invisible`, so the evidence below stays put when the tab changes (prove it with a `hover` on `.logbook-evidence-link` per tab: its `y` in `-steps.json` must not change). Rendered text is `[data-text=<key>]` (title `Click to edit the writeup`), cut at 14rem with `.logbook-text-fade` and `.logbook-text-more` (`Show all`, then `Show less`). A click on it opens its fix in place of the text, the field as tall as the text; a drag that selects text doesn't. Missing text is a dashed `.logbook-text-empty` (`No writeup yet`) with Add (`[data-fix-open=<key>]`). A test case's Description is read-only (`No description`, no Add; Edit changes it). Its Findings tab holds `.logbook-linked`: each finding folds open (`button[aria-expanded]`) and has `Open` (`button[title='Open <title>']`), which Back returns from. An inline fix on a text brings its tab forward; a record opened on an item (a new record's first missing one, or an export gap) shows its tab, chip or Link with the fix open. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix opens above the evidence (`.logbook-evidence-fix`) and searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Back (`#logbookBack`, title `Back (Esc)` after following a link, else `Back to the list (Esc)`) and Esc return through the links followed, then to the list. Evidence (`.logbook-evidence`): its tab row has Requests and Artifacts, then `.logbook-requests-missing` (`Requests missing`, a finding with none), `.logbook-evidence-link` (`Link`, also `[data-fix-open=Requests]`; hidden while that fix is open) and `.logbook-evidence-expand` (`Expand`, aria-label `Expand evidence`, then `Collapse` / `Collapse evidence`). Full screen is `.logbook-evidence-expanded` (a fixed layer with the evidence box inset in it, over `.logbook-evidence-backdrop`). On a phone the box is a swipe-down sheet (`.logbook-evidence-sheet`, with `.logbook-evidence-handle` above the tabs), which the server build never shows (it reports a desktop OS): check it on the iOS simulator, swiping down from the handle (closes past 110 px or on a flick, springs back on a short slow drag, the backdrop fading meanwhile), sideways on the panes (pages them), and down inside an editor's text (no close). On a phone the record has no chip row or text tabs: it shows three tabs under its header (`.logbook-phone-tabs`, `[data-phone-tab=text|evidence|details]`, `role=tab` with `aria-selected`): `Writeup` (a test case's `Note`), `Evidence N` and `Details`, with `.logbook-details-dot` while a required item is missing. The server build never shows them either: check them on the iOS simulator. A horizontal swipe pages the tabs (`.logbook-phone-pager`); on the Evidence tab a swipe over the pair pages Request → Response → Note first and moves to Details only leftward from Note, to Writeup only rightward from Request; a swipe on the stepper (`.logbook-stepper`) still steps requests. Writeup shows each text in full (no `.logbook-text-more`), a tap starting its fix. Details (`.logbook-details`) lists Required, CVSS score (`[data-fix-open=CVSSVector]`) or Category, and Requests (`[data-details-requests]`, `N linked`, which shows the Evidence tab), then the test case (header `Change` or `Link`, `[data-fix-open=TestCaseID]`, which opens the picker in `.logbook-chip-fix`) or the findings, each a fold (`.logbook-linked-fold`, `button[aria-expanded]`) that opens to the full title, its texts, `Done` or `In progress`, and `Open`. Starting a fix shows its tab; ⌘⇧] / ⌘⇧[ and ⌘⇧N show Evidence. The list `.logbook-evidence-list` (`.logbook-requests` or `.logbook-artifacts`) sits beside `.logbook-pair`, which has no `.logbook-pair-expand` in the record view; only the edit modal's pair has it, opening `.logbook-pair-expanded`. The list opens folded (`.logbook-evidence-list.folded`): a request row shows only `#number` and status, an Artifact only its icon, so pick a row by its tooltip (`.logbook-requests button[title*='/profile']`, `METHOD host/path → status`; an Artifact's is `filename (size)`). `.logbook-evidence-fold` (`Widen the list`, then `Fold the list`) widens it to full rows and folds it again; each record opens folded.
 - **Modal**: `[data-record-modal=finding]` or `[data-record-modal=testCase]`, header `New finding` or `Edit finding`, title input `input[placeholder='Finding title']` (or `'Test case title'`), test case category `input[data-field=Category]`, text areas `#logbook-WriteUp`, `#logbook-TreatmentPlan`, `#logbook-Note`. `[data-unsaved-mark]` shows while dirty. The footer has `Close without saving` and `Save and close`; the dirty prompt is `[data-close-prompt]` (`Keep editing`, `Discard`, `Save and close`).
 - **Export**: `.logbook-export`, totals `#exportTotals` (`2 findings · 1 test case · …`, or `no test cases`), the review `.logbook-report-review`, the switch `Include test cases`, `#exportReport`.
 
-Shortcuts: every menu shortcut for this feature is a catalog action in context `logbook` in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys. Next Record is `⌘]` (`cmd+]`), Previous Record `⌘[`; `⌘⇧]` / `⌘⇧[` step the open record's linked requests (the picked row is `.logbook-requests button[aria-current=true]`) and `⌘⇧N` toggles the pair's note (a visible `.logbook-pair-note`; waits only see visible elements, so wait for its absence with `waitNoSelector`, not `.hidden`). On Linux Chrome keeps `Ctrl+Shift+N`; use the Marasi menu. Esc (back to the list) is handled by the page, not the menu.
+Shortcuts: every menu shortcut for this feature is a catalog action in context `logbook` in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys. Next Record is `⌘]` (`cmd+]`), Previous Record `⌘[`; `⌘⇧]` / `⌘⇧[` step the open record's linked requests (the picked row is `.logbook-requests button[aria-current=true]`) and `⌘⇧N` toggles the pair's note (a visible `.logbook-pair-note`; waits only see visible elements, so wait for its absence with `waitNoSelector`, not `.hidden`). On Linux Chrome keeps `Ctrl+Shift+N`; use the Marasi menu. Esc (Back) is handled by the page, not the menu.
 
 ## Driving it with Chrome CDP
 
@@ -55,11 +55,12 @@ A fresh scratchpad has no records and no traffic. Send a few requests through th
  {"waitText":"<marker> IDOR on profile","within":".logbook-record"},{"waitNoText":"<marker> renamed"}]}
 ```
 
-**Checklist and inline fixes, with the leave prompt.** The record opened on its first missing item. Back with unsaved input asks; Esc keeps editing; Discard drops the input. Each Save opens the next missing item; the last one makes the record Done with a toast. A CVSS fix sets the severity from the score (Critical for the vector below).
+**Chips, text tabs and inline fixes, with the leave prompt.** The record opened on its first missing item, the writeup's fix open in its tab. Back with unsaved input asks; Esc keeps editing; Discard drops the input. Cancel leaves the dashed placeholder, whose Add opens the fix again. Each Save opens the next missing item; the last one makes the record Done with a toast. A CVSS fix sets the severity from the score (Critical for the vector below). Then a click on the writeup's text edits it in place.
 
 ```json
-{"name":"checklist-inline-fix","steps":[
- {"waitSelector":"[data-fix=WriteUp]"},{"waitText":"0/4","within":".logbook-progress"},
+{"name":"inline-fix","steps":[
+ {"waitSelector":"[data-text-panel=WriteUp] [data-fix=WriteUp]"},{"waitText":"0/4 required","within":".logbook-readiness"},
+ {"waitSelector":"[data-text-tab=WriteUp][data-missing]"},
  {"click":"[data-fix=WriteUp] textarea"},{"insert":"<marker> steps to reproduce"},
  {"click":"#logbookBack"},{"waitSelector":"[data-leave-prompt]"},
  {"key":"escape"},{"waitNoSelector":"[data-leave-prompt]"},{"waitSelector":".logbook-record"},
@@ -67,53 +68,128 @@ A fresh scratchpad has no records and no traffic. Send a few requests through th
  {"text":"Discard","within":"[data-leave-prompt]"},{"waitNoSelector":".logbook-record"},{"waitSelector":".logbook-summary"},
  {"click":".logbook-summary-findings button","hasText":"<marker> IDOR on profile"},{"waitSelector":"[data-fix=WriteUp]"},
  {"waitNoText":"<marker> steps to reproduce"},
+ {"click":"[data-fix-cancel]"},{"waitText":"No writeup yet","within":"[data-text-panel=WriteUp]"},
+ {"click":"[data-text-panel=WriteUp] [data-fix-open=WriteUp]"},
  {"click":"[data-fix=WriteUp] textarea"},{"insert":"<marker> steps to reproduce"},{"key":"cmd+enter"},
- {"waitSelector":"[data-fix=CVSSVector]"},{"waitText":"1/4","within":".logbook-progress"},
+ {"waitSelector":".logbook-chip-fix [data-fix=CVSSVector]"},{"waitText":"1/4 required","within":".logbook-readiness"},
+ {"waitText":"CVSS score","within":".logbook-chips"},{"waitNoSelector":"[data-text-tab=WriteUp][data-missing]"},
  {"click":"[data-fix=CVSSVector] [role=group][aria-label=Integrity] button","hasText":"None"},
- {"click":"[data-fix-save]"},{"waitSelector":"[data-fix=TreatmentPlan]"},{"waitText":"2/4","within":".logbook-progress"},
+ {"click":"[data-fix-save]"},{"waitSelector":"[data-text-tab=TreatmentPlan][aria-selected=true]"},{"waitSelector":"[data-text-panel=TreatmentPlan] [data-fix=TreatmentPlan]"},{"waitText":"2/4 required","within":".logbook-readiness"},
+ {"waitText":"9.1","within":"[data-fix-open=CVSSVector]"},
  {"click":"[data-fix=TreatmentPlan] textarea"},{"insert":"<marker> check ownership"},{"key":"cmd+enter"},
- {"waitSelector":"[data-fix=Requests]"},{"waitText":"3/4","within":".logbook-progress"},
+ {"waitSelector":".logbook-evidence-fix [data-fix=Requests]"},{"waitText":"3/4 required","within":".logbook-readiness"},
  {"click":"[data-fix-search]"},{"insert":"profile"},{"click":"[data-fix=Requests] button","hasText":"/profile"},
  {"waitText":"new","within":"[data-fix=Requests]"},{"click":"[data-fix-save]"},
- {"waitText":"done","within":".logbook-progress"},{"waitText":"Finding done"}]}
+ {"waitText":"Ready","within":".logbook-readiness"},{"waitText":"Finding done"},
+ {"click":"[data-fix-open=CVSSVector]"},{"waitSelector":".logbook-chip-fix [data-testid=cvss-calculator]"},
+ {"click":"[data-fix-cancel]"},{"waitNoSelector":".logbook-chip-fix"},
+ {"click":"[data-text-tab=WriteUp]"},{"click":"[data-text=WriteUp]"},{"waitSelector":"[data-text-panel=WriteUp] [data-fix=WriteUp] textarea"},
+ {"key":"cmd+a"},{"insert":"<marker> steps to reproduce, edited"},{"key":"cmd+enter"},
+ {"waitText":"<marker> steps to reproduce, edited","within":"[data-text=WriteUp]"}]}
 ```
 
-**The expanded pair** closes alone, on Esc and on a click outside; Esc then goes back to the list:
+The CVSS fix opens under the chip row (`.logbook-chip-fix`), not in a tab; after Save the chip reads `CVSS 9.1` with the vector, and a click on it opens the picker again. The picker's own frame is the only box there.
+
+**Text tabs: the cap, the evidence staying put, selection, and an export gap.** A new finding (`<marker> long writeup`) gets a 22-line writeup (`<long text>`: 22 lines joined by `\n`, each starting `<marker> step N:`). It is cut with a fade and Show all; the three hovers on Link must record the same `y` in `-steps.json` (the Writeup tab, the much shorter Treatment plan tab, and Writeup again). A drag that selects text opens no fix; a plain click does. An export gap on the treatment plan opens that tab with its fix. Proven 2026-12-02 in light and dark (Link at `y` 499.5 on every tab):
 
 ```json
-{"name":"expanded-pair","steps":[
- {"waitSelector":".logbook-record"},{"waitText":"admin","within":".logbook-pair"},
- {"click":".logbook-record .logbook-pair-expand"},{"waitSelector":".logbook-pair-expanded"},
- {"key":"escape"},{"waitNoSelector":".logbook-pair-expanded"},{"waitSelector":".logbook-record"},
- {"click":".logbook-record .logbook-pair-expand"},{"waitSelector":".logbook-pair-expanded"},
- {"click":".logbook-pair-expanded","edge":"top"},{"waitNoSelector":".logbook-pair-expanded"},{"waitSelector":".logbook-record"},
+{"name":"text-tabs","steps":[
+ {"click":"#logbookNewFinding"},{"waitSelector":"[data-record-modal=finding]"},
+ {"click":"input[placeholder='Finding title']"},{"insert":"<marker> long writeup"},
+ {"text":"Save and close"},{"waitNoSelector":"[data-record-modal]"},
+ {"click":".logbook-summary-findings button","hasText":"<marker> long writeup"},
+ {"waitSelector":"[data-text-panel=WriteUp] .logbook-fix[data-fix=WriteUp]"},{"waitSelector":"[data-text-tab=TreatmentPlan][data-missing]"},
+ {"click":"[data-fix=WriteUp] textarea"},{"insert":"<long text>"},{"key":"cmd+enter"},
+ {"waitSelector":".logbook-chip-fix [data-fix=CVSSVector]"},{"click":"[data-fix-cancel]"},{"waitNoSelector":".logbook-chip-fix"},
+ {"waitSelector":".logbook-text-fade"},{"text":"Show all","within":".logbook-texts"},{"waitNoSelector":".logbook-text-fade"},
+ {"text":"Show less","within":".logbook-texts"},{"waitSelector":".logbook-text-fade"},
+ {"hover":".logbook-evidence-link"},
+ {"click":"[data-text-tab=TreatmentPlan]"},{"waitText":"No treatment plan yet","within":".logbook-texts"},
+ {"hover":".logbook-evidence-link"},
+ {"click":"[data-text-tab=WriteUp]"},{"waitText":"step 1:","within":"[data-text-panel=WriteUp]"},
+ {"hover":".logbook-evidence-link"},
+ {"drag":"[data-text=WriteUp]","to":"[data-text=WriteUp]","toEdge":"top"},{"waitNoSelector":"[data-text-panel=WriteUp] .logbook-fix"},
+ {"click":"[data-text=WriteUp]"},{"waitSelector":"[data-text-panel=WriteUp] .logbook-fix[data-fix=WriteUp] textarea"},
+ {"click":"[data-fix-cancel]"},{"key":"escape"},{"waitSelector":".logbook-summary"},
+ {"click":"#logbookExport"},{"waitSelector":".logbook-export"},
+ {"click":".logbook-export button[aria-expanded]","hasText":"Needs work"},
+ {"click":".logbook-gap[data-item=TreatmentPlan]","hasText":"<marker> long writeup"},{"waitNoSelector":".logbook-export"},
+ {"waitSelector":"[data-text-tab=TreatmentPlan][aria-selected=true]"},{"waitSelector":"[data-text-panel=TreatmentPlan] .logbook-fix[data-fix=TreatmentPlan]"},
+ {"click":"[data-fix-cancel]"},{"key":"escape"},{"waitSelector":".logbook-summary"}]}
+```
+
+A test case's tabs (Note | Description | Findings, Description read-only with `No description` and no Add, a finding folded open in Findings, Open then Back) were proven the same day through its chip; `back-through-links` below opens the Findings tab.
+
+**Link and full-screen evidence.** A finding with no linked requests says `Requests missing` in the evidence's tab row; `Link` opens the requests fix above the evidence. Expand puts the whole section full screen; the request keys and the note key work there; Esc collapses without leaving the record, then a second Esc goes Back. A press on the backdrop and Collapse also end it. Run it on a new finding (`<marker> linked`), with `/profile` and `/orders` in the traffic:
+
+```json
+{"name":"evidence-link-expand","steps":[
+ {"click":"#logbookNewFinding"},{"waitSelector":"[data-record-modal=finding]"},
+ {"click":"input[placeholder='Finding title']"},{"insert":"<marker> linked"},
+ {"text":"Save and close"},{"waitNoSelector":"[data-record-modal]"},
+ {"click":".logbook-summary-findings button","hasText":"<marker> linked"},{"waitSelector":"[data-fix=WriteUp]"},
+ {"waitText":"Requests missing","within":".logbook-evidence"},
+ {"click":".logbook-evidence-link"},{"waitSelector":".logbook-evidence-fix [data-fix=Requests]"},{"waitNoSelector":"[data-fix=WriteUp]"},
+ {"click":"[data-fix-search]"},{"insert":"profile"},{"click":"[data-fix=Requests] button","hasText":"/profile"},
+ {"click":"[data-fix-search]"},{"insert":"orders"},{"click":"[data-fix=Requests] button","hasText":"/orders"},
+ {"click":"[data-fix-save]"},{"waitNoText":"Requests missing","within":".logbook-evidence"},{"waitText":"1/4 required","within":".logbook-readiness"},
+ {"waitText":"admin","within":".logbook-pair"},{"waitNoSelector":".logbook-record .logbook-pair-expand"},
+ {"click":".logbook-evidence-expand"},{"waitSelector":".logbook-evidence-expanded"},
+ {"key":"cmd+shift+]"},{"waitText":"/orders","within":".logbook-evidence-expanded .logbook-pair"},
+ {"key":"cmd+shift+n"},{"waitSelector":".logbook-evidence-expanded .logbook-pair-note"},
+ {"key":"cmd+shift+n"},{"waitNoSelector":".logbook-evidence-expanded .logbook-pair-note"},
+ {"key":"escape"},{"waitNoSelector":".logbook-evidence-expanded"},{"waitSelector":".logbook-record"},
+ {"click":".logbook-evidence-expand"},{"waitSelector":".logbook-evidence-expanded"},
+ {"click":".logbook-evidence-expanded","edge":"top"},{"waitNoSelector":".logbook-evidence-expanded"},{"waitSelector":".logbook-record"},
+ {"click":".logbook-evidence-expand"},{"waitSelector":".logbook-evidence-expanded"},
+ {"text":"Collapse evidence"},{"waitNoSelector":".logbook-evidence-expanded"},
+ {"key":"cmd+shift+["},{"waitText":"/profile","within":".logbook-pair"},
  {"key":"escape"},{"waitNoSelector":".logbook-record"},{"waitSelector":".logbook-summary"}]}
 ```
 
-**Messages.** A linked streamed pair or WebSocket upgrade shows `Messages` (`.logbook-pair-messages`, title `Open messages`) in the pair's Response header, beside Expand; it opens the Messages modal as the Ledger does. From the expanded pair it closes the expanded view first. The edit modal's evidence has no `Messages` (Skeleton would queue the Messages modal behind it). Proven with a finding made from a `/ws-lp` upgrade's launchpad entry (`Finding › New finding from this request`, see `launchpad/menus.md`) that carried `hello-lp-1`:
+Request and response sit side by side (`.logbook-pair` is `grid-cols-2`) at every desktop width, in place and full screen. The full-screen evidence is a fixed overlay over the page, so doctor counts a leftover one as residue and `reset.sh` closes it with Escape.
+
+**Messages.** A linked streamed pair or WebSocket upgrade shows `Messages` (`.logbook-pair-messages`, title `Open messages`) in the pair's Response header; it opens the Messages modal as the Ledger does. From the full-screen evidence it collapses it first. The edit modal's evidence has no `Messages` (Skeleton would queue the Messages modal behind it). Proven with a finding made from a `/ws-lp` upgrade's launchpad entry (`Finding › New finding from this request`, see `launchpad/menus.md`) that carried `hello-lp-1`:
 
 ```json
 {"name":"lb-messages","steps":[
  {"click":".logbook-summary-findings button","hasText":"WS finding 27"},{"waitSelector":".logbook-record"},
  {"click":".logbook-record .logbook-pair-messages"},{"waitText":"hello-lp-1"},{"waitText":"Close Connection"},{"key":"escape"},{"waitNoText":"hello-lp-1"},
- {"click":".logbook-record .logbook-pair-expand"},{"waitSelector":".logbook-pair-expanded"},
- {"click":".logbook-pair-expanded .logbook-pair-messages"},{"waitNoSelector":".logbook-pair-expanded"},{"waitText":"hello-lp-1"},{"key":"escape"},{"waitNoText":"hello-lp-1"},
+ {"click":".logbook-evidence-expand"},{"waitSelector":".logbook-evidence-expanded"},
+ {"click":".logbook-evidence-expanded .logbook-pair-messages"},{"waitNoSelector":".logbook-evidence-expanded"},{"waitText":"hello-lp-1"},{"key":"escape"},{"waitNoText":"hello-lp-1"},
  {"click":"#logbookEdit"},{"waitText":"Edit finding"},{"waitNoSelector":"[data-record-modal] .logbook-pair-messages"},
  {"text":"Close without saving"},{"waitNoSelector":"[data-record-modal]"},{"key":"escape"},{"waitSelector":".logbook-summary"}]}
 ```
 
-The expanded pair is a fixed overlay over the page, so doctor counts a leftover one as residue and `reset.sh` closes it with Escape.
-
-**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens on the first linked pair (`/profile` here), so pick `/long` in it. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
+**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens folded on the first linked pair (`/profile` here), so pick `/long` in it by its tooltip. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
 
 ```json
 {"name":"group-by-and-wrap","steps":[
  {"click":"button[title=\"Group by\"]","nth":1},{"waitSelector":"[role=menu]"},
  {"click":"[role=menu] [role=menuitemradio]","hasText":"No grouping"},{"waitNoSelector":"[role=menu]"},
  {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-record"},
- {"click":"[data-fix-open=Requests]"},{"click":"[data-fix-search]"},{"insert":"long"},
+ {"click":".logbook-evidence-link"},{"click":"[data-fix-search]"},{"insert":"long"},
  {"click":"[data-fix=Requests] button","hasText":"/long"},{"click":"[data-fix-save]"},
- {"click":".logbook-record button","hasText":"/long"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
+ {"click":".logbook-requests button[title*='/long']"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
+```
+
+**The folded evidence list.** The record from the last recipe links `/profile` and `/long`. Its list opens folded; a folded row picks its pair, ⌘⇧[ steps back, the toggle widens the list to full rows (the pick stays) and folds it again, the Artifacts tab keeps the fold, and a record opened again starts folded even when it was left wide. A record with no Artifacts folds to an empty column (the preview says `No artifacts`), so an empty folded `.logbook-artifacts` is never visible; the folded Artifact tooltip is covered by `evidenceFold.test.js`. Proven 2026-12-02 with a finding linking `/profile` and `/long`:
+
+```json
+{"name":"evidence-fold","steps":[
+ {"waitSelector":".logbook-evidence-list.folded"},{"waitSelector":".logbook-requests button[title*='/profile']"},
+ {"waitNoText":"/profile","within":".logbook-evidence-list"},
+ {"click":".logbook-requests button[title*='/profile']"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/profile']"},{"waitText":"admin","within":".logbook-pair"},
+ {"key":"cmd+shift+]"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/long']"},
+ {"key":"cmd+shift+["},{"waitSelector":".logbook-requests button[aria-current=true][title*='/profile']"},
+ {"click":".logbook-evidence-fold"},{"waitNoSelector":".logbook-evidence-list.folded"},
+ {"waitText":"/profile","within":".logbook-requests button[aria-current=true]"},{"waitText":"/long","within":".logbook-requests"},
+ {"click":".logbook-requests button","hasText":"/long"},{"waitText":"Not wrapped","within":".logbook-pair"},
+ {"click":".logbook-evidence-fold"},{"waitSelector":".logbook-evidence-list.folded"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/long']"},
+ {"click":"[role=tab]","hasText":"Artifacts"},{"waitText":"No artifacts","within":".logbook-evidence"},{"waitSelector":".logbook-evidence-list.folded"},
+ {"click":".logbook-evidence-fold"},{"waitNoSelector":".logbook-evidence-list.folded"},
+ {"key":"escape"},{"waitSelector":".logbook-summary"},
+ {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-evidence-list.folded"}]}
 ```
 
 Then turn `Wrap lines` off in a Ledger drawer (`[aria-label="Wrap lines"]`) and reopen the record: neither pane has `.cm-lineWrapping` and `Not wrapped` is gone.
@@ -140,6 +216,32 @@ Before the next recipe, create a test case (`#logbookNewTestCase`, title `<marke
 
 Next Record (⌘]) follows the outline's order (findings by severity then title, then test cases) and skips Done records while the status toggle is on All. With records from an earlier run, it lands on the next In progress record in that order, so wait for that title.
 
+**Test case chip and Back through linked records.** Link both findings to the test case through the `+ Test case` chip (its picker opens under the chips, its search with no focus ring), then follow IDOR → its test case (the chip's title) → XSS. Back and Esc return in reverse order, then to the list; Next or opening from the outline would start the trail over.
+
+```json
+{"name":"back-through-links","steps":[
+ {"click":".logbook-outline button","hasText":"<marker> IDOR on profile"},{"waitSelector":".logbook-record"},
+ {"waitText":"Test case","within":"[data-fix-open=TestCaseID]"},{"waitNoSelector":".logbook-linked"},
+ {"click":"[data-fix-open=TestCaseID]"},{"waitSelector":".logbook-chip-fix [data-fix=TestCaseID]"},
+ {"click":"input[placeholder='Link a test case']"},{"insert":"login"},
+ {"click":"[data-field=TestCaseID] button","hasText":"<marker> login test"},{"click":"[data-fix-save]"},
+ {"waitText":"<marker> login test","within":"[data-open-test-case]"},
+ {"click":".logbook-outline button","hasText":"<marker> XSS in search"},{"waitText":"<marker> XSS in search","within":".logbook-record-head"},
+ {"click":"[data-fix-open=TestCaseID]"},{"click":"input[placeholder='Link a test case']"},{"insert":"login"},
+ {"click":"[data-field=TestCaseID] button","hasText":"<marker> login test"},{"click":"[data-fix-save]"},
+ {"waitText":"<marker> login test","within":"[data-open-test-case]"},
+ {"click":".logbook-outline button","hasText":"<marker> IDOR on profile"},{"waitText":"<marker> IDOR on profile","within":".logbook-record-head"},
+ {"waitSelector":"#logbookBack[title='Back to the list (Esc)']"},
+ {"click":"[data-open-test-case]"},{"waitText":"<marker> login test","within":".logbook-record-head"},
+ {"waitText":"Category","within":".logbook-chips"},
+ {"waitSelector":"#logbookBack[title='Back (Esc)']"},
+ {"click":"[data-text-tab=Findings]"},
+ {"click":".logbook-linked button[title='Open <marker> XSS in search']"},{"waitText":"<marker> XSS in search","within":".logbook-record-head"},
+ {"click":"#logbookBack"},{"waitText":"<marker> login test","within":".logbook-record-head"},
+ {"key":"escape"},{"waitText":"<marker> IDOR on profile","within":".logbook-record-head"},
+ {"click":"#logbookBack"},{"waitNoSelector":".logbook-record"},{"waitSelector":".logbook-summary"}]}
+```
+
 **Export with Include test cases off.** The review drops the test cases; the choice is kept in `reportMetadata`, so the recipe turns it back on.
 
 ```json
@@ -160,7 +262,7 @@ Then check the project: `sqlite3 -readonly <project> "select title, severity, cv
 
 - Export report and artifact downloads render or read on the service, then hand the bytes to `SaveFileAs`, whose native Save dialog the server build refuses (`file dialogs not available in server mode`, an error toast; [native.md](native.md)). Prove the service part in `logbook-<recipe>-network.json`: `POST /report` answers 200, and its body carries `assessor` (the OS user name) and the top-level `include_test_cases`. The body and file name are covered by `logbookApi.test.js`, the dialog and write by `app_save_file_test.go`.
 - The Logbook reads findings and test cases only on load, Edit (that one record) and a reconnect's resync: it doesn't follow `finding.*` or `test-case.*` events, so a change made through the service from outside shows after the next resync or Edit.
-- A click outside a modal needs `"edge":"top"` on `.modal-backdrop`: the modal covers the backdrop's centre. The same goes for `.logbook-pair-expanded`.
+- A click outside a modal needs `"edge":"top"` on `.modal-backdrop`: the modal covers the backdrop's centre. The same goes for `.logbook-evidence-expanded` and the edit modal's `.logbook-pair-expanded`.
 - Escape on a dirty record modal only toggles its prompt. `reset.sh` answers `Discard` on `[data-close-prompt]`.
 - The Marasi menu's search matches a page action's keywords, not its label: `next` finds Next Record, `export` finds nothing.
 - Severity in the modal is a segmented control, not a `<select>`. The CVSS picker is `[data-testid=cvss-calculator]`: pick with `{"click":"[role=group][aria-label=Integrity] button","hasText":"None"}`. Group labels render uppercase (`EXPLOITABILITY`). `Paste vector`, `Copy vector` and `Clear score` are titled icon buttons; a refused paste shows `Not a CVSS 3.1 vector`.

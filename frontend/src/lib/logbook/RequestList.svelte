@@ -1,9 +1,12 @@
 <script>
 	// A record's linked requests as rows to pick from: number, method, host
 	// and path, and status, read with `read` as each row shows. `roomy` rows
-	// (a phone's list) put the host and path on a line of their own.
+	// (a phone's list) put the host and path on a line of their own;
+	// `compact` rows (the record view's folded list) show only the number and
+	// status, with the rest in a tooltip.
 	import { createEventDispatcher, tick } from "svelte";
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
+	import { requestTip } from "./evidenceFold.js";
 
 	/** The linked requests' IDs. */
 	export let ids = [];
@@ -13,6 +16,8 @@
 	export let selected = null;
 	/** Two-line rows, for a phone. */
 	export let roomy = false;
+	/** Number and status only, for the folded list. */
+	export let compact = false;
 
 	/** `pick`: a row was tapped. */
 	const dispatch = createEventDispatcher();
@@ -43,7 +48,25 @@
 	{#each ids as id (id)}
 		{@const pair = rows[id]}
 		{@const on = String(selected) === String(id)}
-		{#if roomy}
+		{#if compact}
+			<button
+				type="button"
+				class="relative flex h-8 w-full flex-col items-center justify-center font-mono text-3xs leading-tight {on
+					? 'bg-primary-500/20'
+					: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
+				aria-current={on ? "true" : undefined}
+				title={pair ? requestTip(pair) : pair === null ? "Request not found" : undefined}
+				on:click={() => pick(id)}
+			>
+				{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
+				{#if pair}
+					<span class="opacity-60">#{pair.Request?.Number}</span>
+					<span class={statusClass(pair.Response?.StatusCode)}>{pair.Response?.StatusCode || ""}</span>
+				{:else}
+					<span class="opacity-50">{pair === null ? "?" : "…"}</span>
+				{/if}
+			</button>
+		{:else if roomy}
 			<button
 				type="button"
 				class="relative block w-full border-b border-surface-500/15 py-2 pl-3 pr-2 text-left font-mono text-2xs {on
@@ -87,6 +110,7 @@
 			</button>
 		{/if}
 	{:else}
-		<p class="px-2 py-3 text-center text-2xs opacity-60">No requests linked</p>
+		<!-- The folded column is too narrow for it; the viewer beside says it. -->
+		{#if !compact}<p class="px-2 py-3 text-center text-2xs opacity-60">No requests linked</p>{/if}
 	{/each}
 </div>

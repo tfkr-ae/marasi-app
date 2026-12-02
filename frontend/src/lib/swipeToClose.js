@@ -5,9 +5,12 @@
 // unsaved edits still asks first and springs back. A swipe starts only
 // where there is nothing above to scroll back to, and not inside an editor
 // or a text field (but for the sheet's header), so it never fights a
-// scroll or a selection.
+// scroll or a selection. A sheet over a backdrop of its own (the element
+// just before it, marked data-sheet-backdrop) fades that backdrop as it
+// goes down.
 
-export const SHEETS = "dialog[open], .logbook-pair-expanded, .modal-backdrop, .drawer-backdrop";
+export const SHEETS =
+  "dialog[open], .logbook-pair-expanded, .logbook-evidence-sheet, .modal-backdrop, .drawer-backdrop";
 const NO_SWIPE =
   "input, textarea, select, [contenteditable=''], [contenteditable='true'], .cm-editor, .monaco-editor, [data-no-swipe]";
 export const HEADER_PX = 72; // from the sheet's top, where a swipe always starts
@@ -35,6 +38,11 @@ function scrolledDown(target, sheet) {
 }
 
 const isDialog = (sheet) => sheet.tagName === "DIALOG";
+
+function backdropOf(sheet) {
+  const before = sheet.previousElementSibling;
+  return before?.matches?.("[data-sheet-backdrop]") ? before : null;
+}
 
 const browserTime = {
   frame: (fn) => requestAnimationFrame(fn),
@@ -65,14 +73,16 @@ export function installSwipeToClose(
     const touch = event.touches[0];
     const inHeader = touch.clientY - sheet.getBoundingClientRect().top < HEADER_PX;
     if (!inHeader && (target.closest(NO_SWIPE) || scrolledDown(target, sheet))) return;
-    drag = { sheet, x: touch.clientX, y: touch.clientY, t: event.timeStamp, dy: 0, v: 0, on: false };
+    drag = { sheet, backdrop: backdropOf(sheet), x: touch.clientX, y: touch.clientY, t: event.timeStamp, dy: 0, v: 0, on: false };
   }
 
   // The sheet moves once a frame, on its own layer, however many touch
   // events arrive in between.
   const paint = () => {
     frame = 0;
-    if (drag?.on) drag.sheet.style.transform = `translate3d(0, ${drag.dy}px, 0)`;
+    if (!drag?.on) return;
+    drag.sheet.style.transform = `translate3d(0, ${drag.dy}px, 0)`;
+    if (drag.backdrop) drag.backdrop.style.opacity = String(Math.max(0, 1 - drag.dy / Math.max(height(), 1)));
   };
 
   function move(event) {
@@ -92,6 +102,7 @@ export function installSwipeToClose(
       drag.on = true;
       drag.sheet.style.transition = "none";
       drag.sheet.style.willChange = "transform";
+      if (drag.backdrop) drag.backdrop.style.transition = "none";
     }
     event.preventDefault();
     const dt = Math.max(event.timeStamp - drag.t, 1);
@@ -110,14 +121,19 @@ export function installSwipeToClose(
     if (!current?.on) return;
     if (frame) time.cancelFrame(frame);
     frame = 0;
-    const { sheet } = current;
+    const { sheet, backdrop } = current;
     const settle = () => {
       sheet.style.transition = "";
       sheet.style.willChange = "";
+      if (backdrop) backdrop.style.transition = "";
     };
     const springBack = () => {
       sheet.style.transition = SPRING;
       sheet.style.transform = "";
+      if (backdrop) {
+        backdrop.style.transition = `opacity ${SPRING_MS}ms`;
+        backdrop.style.opacity = "";
+      }
       // A timer, not transitionend: a child's transition bubbles up too.
       time.later(settle, SPRING_MS + 20);
     };
@@ -130,6 +146,10 @@ export function installSwipeToClose(
     const ms = slideOutMs(Math.max(height() - current.dy, 0), current.v);
     sheet.style.transition = `transform ${ms}ms cubic-bezier(0.3, 0.6, 0.4, 1)`;
     sheet.style.transform = "translate3d(0, 100%, 0)";
+    if (backdrop) {
+      backdrop.style.transition = `opacity ${ms}ms`;
+      backdrop.style.opacity = "0";
+    }
     time.later(() => {
       const before = snapshot();
       close();
@@ -138,12 +158,15 @@ export function installSwipeToClose(
       time.frame(() => {
         const after = snapshot();
         const moved = after.length !== before.length || after.some((value, i) => value !== before[i]);
-        const closed = !sheet.isConnected || (isDialog(sheet) && !sheet.open) || moved;
+        // A page's sheet stays in the page too, as a sheet no longer.
+        const stays = (isDialog(sheet) && !sheet.open) || (sheet.matches && !sheet.matches(SHEETS));
+        const closed = !sheet.isConnected || stays || moved;
         if (!closed) return springBack();
-        // A dialog stays in the page, shut: put it back for next time.
-        // (A modal on its way out keeps going down.)
-        if (isDialog(sheet)) {
+        // A dialog or a page's sheet stays in the page, shut: put it back
+        // for next time. (A modal on its way out keeps going down.)
+        if (stays) {
           sheet.style.transform = "";
+          if (backdrop) backdrop.style.opacity = "";
           settle();
         }
       });
