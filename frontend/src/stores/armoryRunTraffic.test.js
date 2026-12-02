@@ -1245,41 +1245,53 @@ test("a filtered run's arrivals wait behind n new, and another run opens unfilte
 });
 
 const grpcOf = (view) => runTrafficRows(get(view)).map((row) => row.GrpcStatus ?? null);
-const streamedResponse = (n) => ({ ID: id(n), StatusCode: 200, Streamed: { response: { framing: "grpc", ending: "complete" } } });
+const streamedResponse = (n, grpc) => ({
+  ID: id(n),
+  StatusCode: 200,
+  Streamed: { response: { framing: "grpc", ending: "complete" } },
+  ...(grpc === undefined ? {} : { GrpcStatus: grpc }),
+});
 
-test("a gRPC call's grpc-status fills its row once its response is stored, and the rows stay put", async () => {
-  const pairs = [pair(1, { status: 0 }), pair(2, { status: 0 })];
-  const { api, view } = await opened(pairs);
-  api.pairs = [pair(1, { grpc: 3 }), pair(2, { status: 0 })];
+test("a gRPC call's response event fills its grpc-status in place, with no read", async () => {
+  const { api, view } = await opened([pair(1, { status: 0 }), pair(2, { status: 0 })]);
+  const reads = api.calls.length;
 
-  view.onResponse(streamedResponse(1));
+  view.onResponse(streamedResponse(1, 3));
   view.flush();
   await view.settled();
 
   assert.deepEqual(numbers(view), [1, 2]);
   assert.deepEqual(grpcOf(view), [3, null]);
-  assert.equal(api.calls.at(-1).Query, `id = "${id(1)}"`);
-});
-
-test("a grpc-status not stored yet is asked for again at the next flush", async () => {
-  const { api, view } = await opened([pair(1, { status: 0 })]);
-
-  view.onResponse(streamedResponse(1));
-  view.flush();
-  await view.settled();
-  assert.deepEqual(grpcOf(view), [null]);
-
-  api.pairs = [pair(1, { grpc: 13 })];
-  view.flush();
-  await view.settled();
-  assert.deepEqual(grpcOf(view), [13]);
-});
-
-test("a response that isn't streamed asks for no grpc-status", async () => {
-  const { api, view } = await opened([pair(1, { status: 0 })]);
-  const reads = api.calls.length;
-  view.onResponse({ ID: id(1), StatusCode: 200 });
-  view.flush();
-  await view.settled();
   assert.equal(api.calls.length, reads);
+});
+
+test("grouped by grpc-status, a gRPC run's groups are each status, with the unanswered pairs as …", async () => {
+  const { api, view } = await opened(grpcRun());
+
+  await view.groupBy("grpc");
+
+  assert.ok(api.calls.some((call) => call.count === "grpc_status"));
+  assert.deepEqual(groups(view), ["13=1", "=1", "0=2", "3=2"]);
+  assert.equal(groupOf(view, "3").query, `metadata.armory_run_id = "${RUN}" AND (grpc_status = 3)`);
+  assert.equal(groupOf(view, "").query, `metadata.armory_run_id = "${RUN}" AND (NOT grpc_status >= 0)`);
+  await view.expandAll();
+  assert.deepEqual(numbers(view), [5, 4, 1, 3, 2, 6]);
+});
+
+test("grouped by grpc-status, a group selects as its query, and a response moves its pair's count", async () => {
+  const { api, view } = await opened(grpcRun());
+  await view.groupBy("grpc");
+
+  await view.toggleGroupSelection("3");
+  assert.equal(runSelectionLabel(get(view)), "2 selected");
+  assert.equal(runSelectionSpec(get(view)).query, `metadata.armory_run_id = "${RUN}" AND (grpc_status = 3)`);
+  assert.equal(isPairSelected(get(view), id(2)), true);
+  assert.equal(isPairSelected(get(view), id(1)), false);
+
+  api.pairs = api.pairs.map((p) => (p.Number === 4 ? pair(4, { grpc: 3 }) : p));
+  view.onResponse(streamedResponse(4, 3));
+  view.flush();
+  await view.settled();
+  // The counts follow it; its row stays in … until the view reads again.
+  assert.deepEqual(groups(view).sort(), ["0=2", "13=1", "3=3", "=0"]);
 });

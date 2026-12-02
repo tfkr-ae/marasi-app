@@ -109,6 +109,8 @@
 		{ key: "status", label: "Status" },
 		{ key: "length", label: "Length" },
 	];
+	// A gRPC run groups by grpc-status too; so does any run while it's grouped that way.
+	$: groupings = grpc || groupBy === "grpc" ? [...GROUPINGS, { key: "grpc", label: "gRPC status" }] : GROUPINGS;
 
 	// What the list draws, top to bottom: a group's header, its rows while
 	// open, and a "more" row where its unread pages start.
@@ -202,7 +204,7 @@
 		{#if open && requests}
 			<div class="mr-auto flex items-center gap-1" role="radiogroup" aria-label="Group by">
 				<span class="trim mr-0.5 whitespace-nowrap text-xs opacity-60">Group by</span>
-				{#each GROUPINGS as grouping (grouping.label)}
+				{#each groupings as grouping (grouping.label)}
 					<button
 						type="button"
 						class="btn btn-sm h-5 rounded-none px-2 py-0 text-2xs {groupBy === grouping.key
