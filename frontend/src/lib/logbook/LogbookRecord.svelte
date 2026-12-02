@@ -9,12 +9,16 @@
 	import { phoneWidth } from "../platform.js";
 	import { tick } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { ArrowLeft, ArrowRight, BookCheck, Pencil, Trash2 } from "lucide-svelte";
+	import { AlertTriangle, ArrowLeft, ArrowRight, BookCheck, Pencil, Trash2 } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastError } from "../toasts.js";
 	import EvidenceSection from "./EvidenceSection.svelte";
 	import RecordChips from "./RecordChips.svelte";
+	import RecordDetails from "./RecordDetails.svelte";
+	import RecordText from "./RecordText.svelte";
 	import RecordTexts from "./RecordTexts.svelte";
+	import { PHONE_TABS, phoneTabOf, phoneTabsOf, textTabsOf } from "./recordPlaces.js";
+	import { swipePanes, tabsTakeSwipe } from "../paneSwipe.js";
 	import { SEVERITY_BADGE } from "./severityColors.js";
 	import { ITEMS, linkedOf } from "../../stores/logbookStore";
 
@@ -36,9 +40,7 @@
 	export let onOpen = (kind, id) => {};
 
 	let width = 0;
-	// The record's scrolling body: on a phone the evidence box is as tall as
-	// it, so scrolled down to it, the stepper and pair fill the screen.
-	let bodyHeight = 0;
+	// The record's scrolling body (not on a phone, whose tabs scroll each).
 	let body;
 	let keepButton;
 	const toastStore = getToastStore();
@@ -72,12 +74,59 @@
 	}
 	const heading = "mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50";
 
-	// The page's keys for the linked requests (EvidenceSection).
+	// On a phone: Writeup (or Note) | Evidence | Details, paged by a
+	// horizontal swipe (paneSwipe.js) that the swipes inside keep where
+	// they apply (tabsTakeSwipe).
+	let tab = PHONE_TABS.text;
+	$: phoneTabs = phoneTabsOf(kind, record);
+	$: texts = textTabsOf(kind, record).filter((t) => t.key !== "Findings");
+	$: mine = fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix : null;
+	// Each record opens on its first tab, or the one holding the item it
+	// opened at; a fix shows the tab that holds it.
+	let tabFor = null;
+	$: if (`${kind}:${record.ID}:${focus}` !== tabFor) {
+		tabFor = `${kind}:${record.ID}:${focus}`;
+		tab = phoneTabOf(focus) ?? PHONE_TABS.text;
+	}
+	// Only on a new fix (its `seq`), so a swipe away from an open one stays.
+	let followed = null;
+	$: follow(mine);
+	function follow(next) {
+		const key = next ? `${tabFor}:${next.item}:${next.seq}` : null;
+		if (key === followed) return;
+		followed = key;
+		const to = phoneTabOf(next?.item);
+		if (to != null) tab = to;
+	}
+	function takes(dx, target) {
+		const at = target?.closest ? target : target?.parentElement;
+		if (!at) return true;
+		if (at.closest(".logbook-evidence-expanded")) return tabsTakeSwipe({ on: "sheet", dx });
+		if (at.closest(".logbook-stepper, .logbook-stepper-list")) return tabsTakeSwipe({ on: "stepper", dx });
+		if (at.closest("textarea, input, select")) return tabsTakeSwipe({ on: "field", dx });
+		const stage = at.closest(".logbook-pair-stage");
+		if (!stage) return tabsTakeSwipe({ on: "other", dx });
+		return tabsTakeSwipe({
+			on: "panes",
+			dx,
+			paneIndex: Number(stage.style.getPropertyValue("--pane-index")) || 0,
+			paneCount: stage.querySelectorAll(":scope > section").length,
+		});
+	}
+
+	// The page's keys for the linked requests (EvidenceSection); on a phone
+	// they show the Evidence tab first.
 	let evidence;
 	/** Picks the linked request `delta` steps away. */
-	export const stepRequest = (delta) => evidence?.stepRequest(delta);
+	export const stepRequest = (delta) => {
+		tab = PHONE_TABS.evidence;
+		evidence?.stepRequest(delta);
+	};
 	/** Toggles the picked request's note. */
-	export const toggleNote = () => evidence?.toggleNote();
+	export const toggleNote = () => {
+		tab = PHONE_TABS.evidence;
+		evidence?.toggleNote();
+	};
 </script>
 
 <div class="logbook-record relative flex h-full min-h-0 flex-col" bind:clientWidth={width} data-kind={kind} data-id={record.ID}>
@@ -103,10 +152,96 @@
 			><span class="flex h-5 items-center"><Trash2 size={14} /></span></button
 		>
 	</header>
+	{#if $phoneWidth}
+		<div class="logbook-phone-tabs flex h-10 flex-none items-stretch border-b border-surface-500/30 text-xs" role="tablist">
+			{#each phoneTabs as t, i (t.key)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={tab === i}
+					data-phone-tab={t.key}
+					class="relative flex flex-1 items-center justify-center gap-1 {tab === i ? 'font-bold' : 'opacity-70'}"
+					on:click={() => (tab = i)}
+				>
+					{t.label}
+					{#if t.count != null}<span class="text-3xs font-normal opacity-60">{t.count}</span>{/if}
+					{#if t.dot}<span class="logbook-details-dot h-1.5 w-1.5 rounded-full bg-warning-500" title="Required items missing"></span>{/if}
+					{#if tab === i}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
+				</button>
+			{/each}
+		</div>
+		<!-- The tabs slide by `left`, not a transform, so the evidence's full
+		     screen (position: fixed) inside them still covers the screen. -->
+		<div
+			class="logbook-phone-pager relative min-h-0 flex-1 overflow-hidden"
+			style="--tab-index: {tab}"
+			use:swipePanes={{ index: tab, count: phoneTabs.length, takes, onChange: (next) => (tab = next) }}
+		>
+			<div class="logbook-phone-track absolute inset-y-0 flex" style="width: {phoneTabs.length * 100}%">
+				<div class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="text" aria-hidden={tab !== 0}>
+					{#key `${kind}:${record.ID}`}
+						<div class="space-y-5 pb-20">
+							{#each texts as t (t.key)}
+								<section data-item={t.key}>
+									<h2 class="{heading} flex items-center gap-1.5">
+										{t.label}
+										{#if t.missing}<AlertTriangle size={11} class="text-warning-700 opacity-100 dark:text-warning-400" />{/if}
+									</h2>
+									<RecordText
+										{store}
+										testCases={$store.testCases}
+										onSave={saveFix}
+										onLeave={onBack}
+										fix={mine?.item === t.key ? mine : null}
+										itemKey={t.key}
+										label={t.label}
+										text={record[t.key] ?? ""}
+										editable={t.editable}
+										required={t.missing}
+										maxRem={0}
+									/>
+								</section>
+							{/each}
+						</div>
+					{/key}
+				</div>
+				<div class="logbook-phone-pane flex h-full w-1/3 flex-none flex-col" data-phone-pane="evidence" aria-hidden={tab !== 1}>
+					<EvidenceSection
+						bind:this={evidence}
+						{store}
+						{kind}
+						{record}
+						{fix}
+						testCases={$store.testCases}
+						{width}
+						boxStyle="min-height: 0; --tw-ring-shadow: 0 0 #0000"
+						onSave={saveFix}
+						onLeave={onBack}
+					/>
+				</div>
+				<div class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="details" aria-hidden={tab !== 2}>
+					{#key `${kind}:${record.ID}`}
+						<RecordDetails
+							{store}
+							{kind}
+							{record}
+							{fix}
+							{links}
+							testCases={$store.testCases}
+							{onOpen}
+							onRequests={() => (tab = PHONE_TABS.evidence)}
+							onSave={saveFix}
+							onLeave={onBack}
+						/>
+					{/key}
+				</div>
+			</div>
+		</div>
+	{:else}
 	<!-- A modal makes the page inert, and Chrome then drops this pane's
 	     scrollbar; the stable gutter keeps the record's buttons where they
 	     were when the modal closes and the scrollbar comes back. -->
-	<div bind:this={body} bind:clientHeight={bodyHeight} class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3 [scrollbar-gutter:stable]">
+	<div bind:this={body} class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3 [scrollbar-gutter:stable]">
 		<RecordChips {store} {kind} {record} {fix} testCases={$store.testCases} {onOpen} onSave={saveFix} onLeave={onBack} />
 		{#key `${kind}:${record.ID}`}
 			<div class="mt-4">
@@ -122,11 +257,11 @@
 			{fix}
 			testCases={$store.testCases}
 			{width}
-			boxStyle={$phoneWidth ? `flex: none; height: ${Math.max(440, bodyHeight - 24)}px` : ""}
 			onSave={saveFix}
 			onLeave={onBack}
 		/>
 	</div>
+	{/if}
 	{#if leaving}
 		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 		<div class="absolute inset-0 z-40 flex items-center justify-center bg-black/30" on:mousedown|self={() => store.keepFix()}>
@@ -143,6 +278,23 @@
 </div>
 
 <style>
+	/* The phone's tabs: the track sits one tab-width left per tab and
+	   follows the finger by paneSwipe.js's --swipe-dx, with no transition
+	   while it drags. Each tab resets --swipe-dx, so the pagers inside (the
+	   stepper, the request's panes) don't inherit the tabs' drag. */
+	:global(.logbook-phone-pager) {
+		touch-action: pan-y;
+	}
+	:global(.logbook-phone-track) {
+		left: calc(var(--tab-index, 0) * -100% + var(--swipe-dx, 0px));
+		transition: left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	:global(.logbook-phone-pager[data-swiping] > .logbook-phone-track) {
+		transition: none;
+	}
+	:global(.logbook-phone-pane) {
+		--swipe-dx: 0px;
+	}
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */

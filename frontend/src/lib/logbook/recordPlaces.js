@@ -58,6 +58,31 @@ export function textTabOf(kind, item) {
   return textTabsOf(kind, {}).some((tab) => tab.key === item && tab.editable) ? item : null;
 }
 
+/** The phone's record tabs, by index: the texts, the evidence, the details. */
+export const PHONE_TABS = { text: 0, evidence: 1, details: 2 };
+
+/**
+ * The record's tabs on a phone: { key, label, count?, dot? }. The first
+ * names the record's main text (Writeup, or a test case's Note); Evidence
+ * counts the linked requests; Details has a dot while a required item is
+ * missing.
+ */
+export function phoneTabsOf(kind, record) {
+  return [
+    { key: "text", label: TEXT_TABS[kind][0][1] },
+    { key: "evidence", label: "Evidence", count: (record.Requests ?? []).length },
+    { key: "details", label: "Details", dot: !readinessOf(kind, record).ready },
+  ];
+}
+
+/** The phone tab (PHONE_TABS) that holds an item's inline fix, or null. */
+export function phoneTabOf(item) {
+  if (!item) return null;
+  if (item === IN_EVIDENCE) return PHONE_TABS.evidence;
+  if (IN_CHIPS.has(item)) return PHONE_TABS.details;
+  return PHONE_TABS.text;
+}
+
 /**
  * Whether a click on rendered text starts its inline fix: not when it lands
  * on a button, or ends a selection (one there now that wasn't at the press;

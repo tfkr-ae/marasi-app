@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clickEdits, inChipRow, readinessOf, requestsMissing, textTabOf, textTabsOf } from "./recordPlaces.js";
+import { PHONE_TABS, clickEdits, inChipRow, phoneTabOf, phoneTabsOf, readinessOf, requestsMissing, textTabOf, textTabsOf } from "./recordPlaces.js";
 
 const finding = (patch = {}) => ({
   ID: 1,
@@ -90,4 +90,34 @@ test("a click on the text edits it, unless it ends a selection or lands on a but
 test("a click inside a selection it didn't make edits: it ends no selection", () => {
   assert.equal(clickEdits({ selection: "steps to", selectionAtPress: "steps to", onButton: false }), true);
   assert.equal(clickEdits({ selection: "steps to", selectionAtPress: "", onButton: false }), false);
+});
+
+test("on a phone a finding reads Writeup | Evidence | Details, a test case Note | Evidence | Details", () => {
+  assert.deepEqual(
+    phoneTabsOf("finding", finding({ Requests: [4, 5] })).map((t) => t.label),
+    ["Writeup", "Evidence", "Details"],
+  );
+  assert.deepEqual(
+    phoneTabsOf("testCase", testCase()).map((t) => t.label),
+    ["Note", "Evidence", "Details"],
+  );
+  assert.equal(phoneTabsOf("finding", finding({ Requests: [4, 5] }))[1].count, 2);
+});
+
+test("Details carries a dot while required items are missing", () => {
+  const dot = (kind, record) => phoneTabsOf(kind, record)[2].dot;
+  assert.equal(dot("finding", finding({ WriteUp: "x" })), true);
+  assert.equal(dot("finding", finding({ WriteUp: "x", TreatmentPlan: "y", CVSSVector: "CVSS:3.1/AV:N", Requests: [1] })), false);
+  assert.equal(dot("testCase", testCase({ Note: "n" })), false);
+});
+
+test("an item's inline fix shows on the phone tab that holds it", () => {
+  assert.equal(phoneTabOf("WriteUp"), PHONE_TABS.text);
+  assert.equal(phoneTabOf("TreatmentPlan"), PHONE_TABS.text);
+  assert.equal(phoneTabOf("Note"), PHONE_TABS.text);
+  assert.equal(phoneTabOf("Requests"), PHONE_TABS.evidence);
+  assert.equal(phoneTabOf("CVSSVector"), PHONE_TABS.details);
+  assert.equal(phoneTabOf("TestCaseID"), PHONE_TABS.details);
+  assert.equal(phoneTabOf("Category"), PHONE_TABS.details);
+  assert.equal(phoneTabOf(null), null);
 });
