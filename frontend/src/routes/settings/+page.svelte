@@ -55,7 +55,8 @@
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { connectionsModal } from "../../lib/connection/modal.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
-	import { MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck } from "../../lib/platform.js";
+	import { MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth } from "../../lib/platform.js";
+	import { swipePanes } from "../../lib/paneSwipe.js";
 	import { followChromeConfig } from "../../lib/chromeConfigEvents.js";
 	import { service } from "../../lib/service/index.js";
 	import { isSuperseded } from "../../lib/service/errors.js";
@@ -129,6 +130,16 @@
 	// one section, not both, as iOS Settings does: choosing a section opens
 	// it, and Back returns to the list (app.css, .settings-listing).
 	let listing = true;
+	// A right swipe on an open section goes back to the list, as iOS's edge
+	// swipe does. It is a two-pane pager (list, section) on the section's
+	// side; a swipe that starts in a field keeps moving the caret.
+	$: backSwipe = {
+		index: 1,
+		count: 2,
+		enabled: () => $phoneWidth && !listing,
+		takes: (dx, target) => dx > 0 && !target?.closest?.("input, textarea, select, [contenteditable]"),
+		onChange: () => (listing = true),
+	};
 	// ?section=<id> opens a section, as the update panel's link to the
 	// Channel setting does. Choosing a section puts it in the URL, so that
 	// link switches section even after the researcher moved to another one.
@@ -715,7 +726,7 @@
 			{/each}
 		</nav>
 
-		<section class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4">
+		<section class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4" use:swipePanes={backSwipe}>
 			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={() => (listing = true)}>
 				<ChevronLeft size={16} />Settings
 			</button>
@@ -1020,7 +1031,7 @@
 								id="settingsNewHiddenHeader"
 								type="text"
 								placeholder="Filter, or add a header (sec-fetch-* or etag)"
-								class="py-0 font-mono text-sm"
+								class="h-full py-0 font-mono text-sm"
 								spellcheck="false"
 								autocomplete="off"
 								bind:value={hiddenHeaderFind}
@@ -1187,7 +1198,7 @@
 					</table>
 				</div>
 			{:else if section === "content-types"}
-				<div class="sticky -top-4 z-10 -mt-4 bg-surface-50-900-token pb-3 pt-4">
+				<div class="settings-sticky sticky -top-4 z-10 -mt-4 bg-surface-50-900-token pb-3 pt-4">
 					<h3 class="text-sm font-bold">Content Types</h3>
 					<p class="mb-3 text-xs opacity-70">
 						The Ledger hides these types in every project that follows the app default. A project
@@ -1200,7 +1211,7 @@
 								id="settingsNewContentType"
 								type="text"
 								placeholder="Filter, or add a type (text/css or image/*)"
-								class="font-mono text-sm"
+								class="h-full py-0 font-mono text-sm"
 								spellcheck="false"
 								autocomplete="off"
 								bind:value={contentTypeFind}
@@ -1744,11 +1755,37 @@
 		:global(html.mobile .settings-chevron) {
 			display: block;
 		}
+		/* Back stays at the top of a scrolled section, above its sticky
+		   head (.settings-sticky), and covers the section's top padding so
+		   no scrolled row shows above it. */
 		:global(html.mobile .settings-back) {
 			display: flex;
+			position: sticky;
+			top: -0.75rem;
+			z-index: 20;
+			width: 100%;
+			height: 2.5rem;
+			margin: -0.75rem 0 0;
+			padding-top: 0.75rem;
+			padding-bottom: 0.5rem;
+			background: rgb(var(--color-surface-50));
+		}
+		:global(html.mobile.dark .settings-back) {
+			background: rgb(var(--color-surface-900));
 		}
 		:global(html.mobile .settings-section) {
 			padding: 0.75rem 0;
+		}
+		/* The section follows a back swipe (backSwipe, swipePanes). */
+		:global(html.mobile .settings-section[data-swiping]) {
+			transform: translateX(var(--swipe-dx, 0px));
+		}
+		/* A sticky head sits below the Back link: the desktop's pull up
+		   into the section's 1rem top padding would cover it. */
+		:global(html.mobile .settings-sticky) {
+			top: 1.75rem;
+			margin-top: 0;
+			padding-top: 0;
 		}
 		/* A settings table stacks: its head hides, each row is a card whose
 		   values wrap, and the add row is a form, one full-width field to a
