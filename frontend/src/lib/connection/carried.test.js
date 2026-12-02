@@ -508,13 +508,16 @@ test("serviceCLIMismatch flags a service other than the carried CLI, never a new
   const carried = { available: true, version: "20.11.2026", channel: "release" };
   const at = (version, channel = "release") => ({ version, channel });
 
-  assert.deepEqual(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried }), {
+  assert.deepEqual(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried, installable: true }), {
     running: "01.11.2026",
     carried: "20.11.2026",
     channel: "release",
     remote: false,
+    canInstall: true,
     canUpdate: false,
   });
+  // A platform that doesn't carry the CLI (an Intel Mac) still flags it, without Install.
+  assert.equal(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried }).canInstall, false);
   // Another channel differs too.
   assert.ok(serviceCLIMismatch({ connection: local, status: at("20.11.2026 (nightly abc1234)", "nightly"), carried }));
   // The same build, or a service that updated past it, matches.
@@ -529,6 +532,7 @@ test("serviceCLIMismatch flags a service other than the carried CLI, never a new
     carried: "20.11.2026",
     channel: "release",
     remote: true,
+    canInstall: false,
     canUpdate: true,
   });
   const otherChannel = serviceCLIMismatch({
@@ -539,4 +543,30 @@ test("serviceCLIMismatch flags a service other than the carried CLI, never a new
   assert.equal(otherChannel.canUpdate, false);
   assert.equal(serviceCLIMismatch({ connection: { kind: "remote" }, status: at("25.11.2026"), carried }), null);
   assert.equal(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried: { available: false } }), null);
+});
+
+test("serviceCLIMismatch flags a remote against a mobile build's recorded Marasi release", () => {
+  // iOS and Android carry no CLI: BuiltWithMarasi names the release, CarriedCLI is unavailable.
+  const built = { available: true, version: "03.12.2026 (nightly 48b9fec)", channel: "nightly" };
+  const remote = { kind: "remote" };
+  assert.deepEqual(
+    serviceCLIMismatch({
+      connection: remote,
+      status: { version: "28.11.2026 (nightly 1a2b3c4)", channel: "nightly" },
+      carried: built,
+      installable: false,
+    }),
+    {
+      running: "28.11.2026 (nightly 1a2b3c4)",
+      carried: "03.12.2026 (nightly 48b9fec)",
+      channel: "nightly",
+      remote: true,
+      canInstall: false,
+      canUpdate: true,
+    },
+  );
+  assert.equal(
+    serviceCLIMismatch({ connection: remote, status: { version: built.version, channel: "nightly" }, carried: built }),
+    null,
+  );
 });

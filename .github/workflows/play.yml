@@ -102,6 +102,18 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/signing"
           printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/signing/upload.p12"
+      # The Marasi CLI release this build is made with: the latest on its
+      # channel, verified as build.yml's carried CLI is. The app carries no
+      # CLI here, only this version, which the start screen checks a
+      # connected service against (cli_carried.go's carriedMarasiVersion).
+      - name: Marasi version
+        env:
+          CHANNEL: ${{ inputs.channel || 'release' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          marasi_version=$(go run ./cmd/carry-cli -channel "$CHANNEL" -version-only)
+          echo "Built for Marasi $marasi_version ($CHANNEL)."
+          echo "MARASI_VERSION=$marasi_version" >> "$GITHUB_ENV"
       - name: Build
         env:
           VERSION: ${{ inputs.version }}
@@ -115,7 +127,7 @@ jobs:
           # The iOS build number (YYYYMMDDHHMM) is too big for it.
           export VERSION=${VERSION:-$(date -u '+%d.%m.%Y')}
           export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/signing/upload.p12"
-          wails3 task android:bundle CHANNEL="$CHANNEL" VERSION="$VERSION"
+          wails3 task android:bundle CHANNEL="$CHANNEL" VERSION="$VERSION" MARASI_VERSION="$MARASI_VERSION"
       - name: Service account
         env:
           PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_B64 }}

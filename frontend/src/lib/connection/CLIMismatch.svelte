@@ -1,10 +1,11 @@
 <script>
-	// The running Marasi isn't the CLI this app carries (connectionStore's
-	// cliMismatch, lib/connection/carried.js serviceCLIMismatch). Shown on the
-	// start screen before the first load, every launch while they differ.
-	// Local: Install puts the carried CLI in place and restarts the instance
-	// on its project (Go's InstallCarriedCLI, then RestartLocalInstance),
-	// after a confirm when another program started it. A remote older on the
+	// The running Marasi isn't the release this app was made with
+	// (connectionStore's cliMismatch, lib/connection/carried.js
+	// serviceCLIMismatch). Shown on the start screen before the first load,
+	// every launch while they differ. Local, where this platform carries the
+	// CLI: Install puts it in place and restarts the instance on its project
+	// (Go's InstallCarriedCLI, then RestartLocalInstance), after a confirm
+	// when another program started it. A remote older on the
 	// same channel: Update installs its channel's latest through the control
 	// API and restarts it (lib/connection/remoteUpdate.js). Continue loads the
 	// project on the running version.
@@ -84,7 +85,7 @@
 <div class="space-y-2 text-xs text-center" data-testid="cli-mismatch">
 	<p>
 		{mismatch.remote ? `${name} runs` : ""} Marasi {mismatch.running}{mismatch.remote ? "." : " is running."} This app
-		includes {mismatch.carried}.
+		{mismatch.canInstall ? "includes" : "expects"} {mismatch.carried}.
 	</p>
 	{#if confirming}
 		<p class="opacity-70" data-testid="cli-mismatch-confirm">
@@ -92,11 +93,11 @@
 		</p>
 	{/if}
 	<div class="flex justify-center gap-2">
-		{#if !mismatch.remote}
+		{#if mismatch.canInstall}
 			<button type="button" class={primary} disabled={!!busy} on:click={install} data-testid="cli-mismatch-install">
 				{busy || (confirming ? "Install & restart" : `Install ${mismatch.carried}`)}
 			</button>
-		{:else if canUpdate}
+		{:else if mismatch.remote && canUpdate}
 			<button type="button" class={primary} disabled={!!busy} on:click={update} data-testid="cli-mismatch-update">
 				{busy || `Update ${name}`}
 			</button>

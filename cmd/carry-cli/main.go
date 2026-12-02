@@ -9,6 +9,13 @@
 //
 //	go run ./cmd/carry-cli -channel nightly -platform darwin/arm64 -out carried_cli
 //
+// With -version-only it verifies the same release's signed checksums and
+// prints only its version, for the iOS and Android builds, which carry no
+// CLI but check a connected service against it (cli_carried.go's
+// carriedMarasiVersion).
+//
+//	go run ./cmd/carry-cli -channel nightly -version-only
+//
 // GH_TOKEN, when set, authenticates the GitHub API requests.
 package main
 
@@ -53,7 +60,9 @@ type carryOptions struct {
 	// source is the GitHub releases API of the Marasi repository.
 	source string
 	// out is the folder to write; it must not exist.
-	out    string
+	out string
+	// versionOnly prints the verified version and writes nothing.
+	versionOnly bool
 	token  string
 	client *http.Client
 }
@@ -68,7 +77,16 @@ func main() {
 	flag.StringVar(&opts.channel, "channel", "", "the app's channel: release or nightly")
 	flag.StringVar(&opts.platform, "platform", runtime.GOOS+"/"+runtime.GOARCH, "the platform to carry the CLI for, as GOOS/GOARCH")
 	flag.StringVar(&opts.out, "out", "carried_cli", "the folder to write marasi.gz and carried.json to")
+	flag.BoolVar(&opts.versionOnly, "version-only", false, "print the verified version of the channel's latest CLI and write nothing")
 	flag.Parse()
+	if opts.versionOnly {
+		version, err := latestVersion(context.Background(), opts)
+		if err != nil {
+			log.Fatalf("carry-cli: %v", err)
+		}
+		fmt.Println(version)
+		return
+	}
 	if err := carry(context.Background(), opts); err != nil {
 		log.Fatalf("carry-cli: %v", err)
 	}
@@ -93,18 +111,21 @@ func releaseAsset(release marasicli.Release, name string) (string, error) {
 	return "", fmt.Errorf("the release has no %s", name)
 }
 
-func carry(ctx context.Context, opts carryOptions) error {
+// signedRelease is the channel's latest CLI release, whose checksums.txt
+// carries the key's signature and a trusted comment naming its version.
+type signedRelease struct {
+	release   marasicli.Release
+	version   string
+	checksums []byte
+}
+
+func latestRelease(ctx context.Context, opts carryOptions) (signedRelease, error) {
 	if opts.channel != "release" && opts.channel != "nightly" {
-		return fmt.Errorf("channel %q isn't release or nightly", opts.channel)
+		return signedRelease{}, fmt.Errorf("channel %q isn't release or nightly", opts.channel)
 	}
-	asset, ok := marasicli.Assets[opts.platform]
-	if !ok {
-		return fmt.Errorf("no Marasi CLI build for %s", opts.platform)
-	}
-	goos, goarch, _ := strings.Cut(opts.platform, "/")
 	var key minisign.PublicKey
 	if err := key.UnmarshalText([]byte(opts.key)); err != nil {
-		return fmt.Errorf("reading the public key: %w", err)
+		return signedRelease{}, fmt.Errorf("reading the public key: %w", err)
 	}
 
 	releaseURL := opts.source + "/releases/latest"
@@ -113,11 +134,11 @@ func carry(ctx context.Context, opts carryOptions) error {
 	}
 	body, err := opts.get(ctx, releaseURL, smallLimit*16)
 	if err != nil {
-		return fmt.Errorf("reading the %s release: %w", opts.channel, err)
+		return signedRelease{}, fmt.Errorf("reading the %s release: %w", opts.channel, err)
 	}
 	var release marasicli.Release
 	if err := json.Unmarshal(body, &release); err != nil {
-		return fmt.Errorf("reading the %s release: %w", opts.channel, err)
+		return signedRelease{}, fmt.Errorf("reading the %s release: %w", opts.channel, err)
 	}
 	version := release.TagName
 	if opts.channel == "nightly" {
@@ -126,20 +147,40 @@ func carry(ctx context.Context, opts carryOptions) error {
 
 	checksums, err := opts.getAsset(ctx, release, "checksums.txt", smallLimit)
 	if err != nil {
-		return err
+		return signedRelease{}, err
 	}
 	signature, err := opts.getAsset(ctx, release, "checksums.txt.minisig", smallLimit)
 	if err != nil {
-		return err
+		return signedRelease{}, err
 	}
 	if !minisign.Verify(key, checksums, signature) {
-		return errors.New("checksums.txt.minisig: signature check failed")
+		return signedRelease{}, errors.New("checksums.txt.minisig: signature check failed")
 	}
 	want := marasicli.TrustedComment(opts.channel, version)
 	if got := marasicli.SignatureComment(signature); got != want {
-		return fmt.Errorf("checksums.txt.minisig: trusted comment %q, want %q", got, want)
+		return signedRelease{}, fmt.Errorf("checksums.txt.minisig: trusted comment %q, want %q", got, want)
 	}
-	sum, ok := marasicli.ParseChecksums(checksums)[asset]
+	return signedRelease{release: release, version: version, checksums: checksums}, nil
+}
+
+// latestVersion is the verified version of the channel's latest CLI.
+func latestVersion(ctx context.Context, opts carryOptions) (string, error) {
+	signed, err := latestRelease(ctx, opts)
+	return signed.version, err
+}
+
+func carry(ctx context.Context, opts carryOptions) error {
+	asset, ok := marasicli.Assets[opts.platform]
+	if !ok {
+		return fmt.Errorf("no Marasi CLI build for %s", opts.platform)
+	}
+	goos, goarch, _ := strings.Cut(opts.platform, "/")
+	signed, err := latestRelease(ctx, opts)
+	if err != nil {
+		return err
+	}
+	release, version := signed.release, signed.version
+	sum, ok := marasicli.ParseChecksums(signed.checksums)[asset]
 	if !ok {
 		return fmt.Errorf("the signed checksums don't list %s", asset)
 	}

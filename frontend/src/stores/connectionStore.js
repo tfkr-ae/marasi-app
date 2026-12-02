@@ -5,6 +5,7 @@
 // client. The lifecycle is in createConnectionStore.js.
 import {
   AddRecentProject,
+  BuiltWithMarasi,
   CarriedCLI,
   ClaimOwnedRun,
   ConfirmFollowProject,
@@ -55,11 +56,14 @@ export const connectionStore = createConnectionStore({
   confirmSwitch: () => ConfirmProjectSwitch(),
   // Another client opened `project`: the same prompt, naming it.
   confirmFollow: (project) => ConfirmFollowProject(projectName(project)),
-  // Before the first load: a service other than the CLI this build carries
-  // waits on the start screen for Install (local) or Update (a remote), or
-  // Continue.
-  cliMismatch: async (connection, status) =>
-    serviceCLIMismatch({ connection, status, carried: await CarriedCLI() }),
+  // Before the first load: a service other than the Marasi release this
+  // build was made with waits on the start screen for Install (a local one,
+  // where this platform carries the CLI) or Update (a remote), or Continue.
+  // iOS and Android carry no CLI, only its version (BuiltWithMarasi).
+  cliMismatch: async (connection, status) => {
+    const [built, carried] = await Promise.all([BuiltWithMarasi(), CarriedCLI()]);
+    return serviceCLIMismatch({ connection, status, carried: built, installable: carried?.available });
+  },
 });
 
 // Reconnects compare the service's project with the one loaded last, which

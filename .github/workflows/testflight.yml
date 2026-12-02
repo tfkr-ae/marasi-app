@@ -107,6 +107,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/signing"
           printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/signing/appstore.mobileprovision"
           build/ios/scripts/appstore-entitlements.sh "$RUNNER_TEMP/signing/appstore.mobileprovision" "$RUNNER_TEMP/signing/appstore.entitlements"
+      # The Marasi CLI release this build is made with: the latest on its
+      # channel, verified as build.yml's carried CLI is. The app carries no
+      # CLI here, only this version, which the start screen checks a
+      # connected service against (cli_carried.go's carriedMarasiVersion).
+      - name: Marasi version
+        env:
+          CHANNEL: ${{ inputs.channel || 'release' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          marasi_version=$(go run ./cmd/carry-cli -channel "$CHANNEL" -version-only)
+          echo "Built for Marasi $marasi_version ($CHANNEL)."
+          echo "MARASI_VERSION=$marasi_version" >> "$GITHUB_ENV"
       - name: Build
         env:
           VERSION: ${{ inputs.version }}
@@ -121,7 +133,7 @@ jobs:
             CODESIGN_IDENTITY="$identity" \
             PROVISIONING_PROFILE="$RUNNER_TEMP/signing/appstore.mobileprovision" \
             ENTITLEMENTS_FILE="$RUNNER_TEMP/signing/appstore.entitlements" \
-            CHANNEL="$CHANNEL" VERSION="$VERSION"
+            CHANNEL="$CHANNEL" VERSION="$VERSION" MARASI_VERSION="$MARASI_VERSION"
           codesign --verify --strict --verbose=2 bin/marasi-app.app
       - name: Upload to TestFlight
         env:

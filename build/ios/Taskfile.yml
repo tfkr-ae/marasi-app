@@ -59,7 +59,10 @@ tasks:
       # (Settings → About), each only when its environment variable is set,
       # as on the desktop. Kept out of BUILD_FLAGS, which binding generation
       # quotes.
-      LDFLAGS_X: '{{if .CHANNEL}} -X main.buildChannel={{.CHANNEL}}{{end}}{{if .VERSION}} -X ''main.version={{.VERSION}}''{{end}}'
+      # MARASI_VERSION is the Marasi CLI release the build is made with
+      # (cmd/carry-cli -version-only), for the start screen's version check
+      # (cli_carried.go's carriedMarasiVersion); mobile carries no CLI.
+      LDFLAGS_X: '{{if .CHANNEL}} -X main.buildChannel={{.CHANNEL}}{{end}}{{if .VERSION}} -X ''main.version={{.VERSION}}''{{end}}{{if .MARASI_VERSION}} -X ''main.carriedMarasiVersion={{.MARASI_VERSION}}''{{end}}'
       LDFLAGS: '{{if eq .PRODUCTION "true"}}-w -s{{end}}{{.LDFLAGS_X}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
       OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
