@@ -12,6 +12,8 @@
 	import RequestStepper from "./RequestStepper.svelte";
 	import { tick } from "svelte";
 	import { PanelLeftClose, PanelLeftOpen } from "lucide-svelte";
+	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { neutralVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
@@ -34,6 +36,8 @@
 	/** The pair offers its own Expand; off where the container expands the whole section. */
 	export let expandPair = true;
 	export let tab = "requests";
+
+	$: neutral = neutralVariant($modeCurrent);
 
 	// Not remembered: a record opens with the list folded.
 	let folded = true;
@@ -128,9 +132,9 @@
 				{#if layout !== "stack"}
 					<button
 						type="button"
-						class="logbook-evidence-fold mb-1 flex h-6 flex-none items-center gap-1 px-1.5 text-3xs opacity-60 hover:opacity-100 {narrow
+						class="logbook-evidence-fold btn btn-sm mb-1 h-6 flex-none gap-1 px-1.5 py-0 text-3xs {neutral} {narrow
 							? 'justify-center'
-							: ''}"
+							: 'self-start'}"
 						title={narrow ? "Widen the list" : "Fold the list"}
 						aria-label={narrow ? "Widen the list" : "Fold the list"}
 						aria-expanded={!narrow}

@@ -76,6 +76,16 @@ export function tabsTakeSwipe({ on, dx, paneIndex = 0, paneCount = 1 }) {
 }
 
 /**
+ * Whether the request's panes (at `paneIndex` of `paneCount`) take a
+ * horizontal swipe of sign `dx`. Inside the Logbook record's phone tabs
+ * (`inTabs`) they leave the tabs the swipes the tabs take (tabsTakeSwipe),
+ * so only one pager moves; elsewhere they take every swipe.
+ */
+export function panesTakeSwipe({ dx, paneIndex = 0, paneCount = 1, inTabs = false }) {
+  return !inTabs || !tabsTakeSwipe({ on: "panes", dx, paneIndex, paneCount });
+}
+
+/**
  * Svelte action: pages between `count` panes inside `node` on a horizontal
  * swipe while `enabled()` holds. The pane on show is the caller's (`index`);
  * a settled swipe calls `onChange(next)`. While dragging, `node` carries

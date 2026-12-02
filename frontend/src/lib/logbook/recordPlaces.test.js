@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHONE_TABS, clickEdits, inChipRow, phoneTabOf, phoneTabsOf, readinessOf, requestsMissing, textTabOf, textTabsOf } from "./recordPlaces.js";
+import {
+  PHONE_TABS,
+  clickEdits,
+  cvssOf,
+  evidenceLayoutOf,
+  fixOn,
+  inChipRow,
+  phoneTabOf,
+  phoneTabsOf,
+  readinessOf,
+  requestsMissing,
+  textTabOf,
+  textTabsOf,
+} from "./recordPlaces.js";
 
 const finding = (patch = {}) => ({
   ID: 1,
@@ -112,12 +125,49 @@ test("Details carries a dot while required items are missing", () => {
 });
 
 test("an item's inline fix shows on the phone tab that holds it", () => {
-  assert.equal(phoneTabOf("WriteUp"), PHONE_TABS.text);
-  assert.equal(phoneTabOf("TreatmentPlan"), PHONE_TABS.text);
-  assert.equal(phoneTabOf("Note"), PHONE_TABS.text);
-  assert.equal(phoneTabOf("Requests"), PHONE_TABS.evidence);
-  assert.equal(phoneTabOf("CVSSVector"), PHONE_TABS.details);
-  assert.equal(phoneTabOf("TestCaseID"), PHONE_TABS.details);
-  assert.equal(phoneTabOf("Category"), PHONE_TABS.details);
+  assert.equal(phoneTabOf("WriteUp"), "text");
+  assert.equal(phoneTabOf("TreatmentPlan"), "text");
+  assert.equal(phoneTabOf("Note"), "text");
+  assert.equal(phoneTabOf("Requests"), "evidence");
+  assert.equal(phoneTabOf("CVSSVector"), "details");
+  assert.equal(phoneTabOf("TestCaseID"), "details");
+  assert.equal(phoneTabOf("Category"), "details");
   assert.equal(phoneTabOf(null), null);
+});
+
+test("the phone's tabs are named by one key each, in order", () => {
+  assert.deepEqual(PHONE_TABS, ["text", "evidence", "details"]);
+  assert.deepEqual(
+    phoneTabsOf("finding", finding()).map((t) => t.key),
+    ["text", "evidence", "details"],
+  );
+});
+
+test("the open fix belongs to a record only when its kind and id match", () => {
+  const fix = { kind: "finding", id: "1", item: "WriteUp" };
+  assert.equal(fixOn(fix, "finding", finding({ ID: 1 })), fix, "ids compare as text");
+  assert.equal(fixOn(fix, "finding", finding({ ID: 2 })), null);
+  assert.equal(fixOn(fix, "testCase", testCase({ ID: 1 })), null);
+  assert.equal(fixOn(null, "finding", finding()), null);
+});
+
+test("the CVSS score shows to one decimal with the vector after its version", () => {
+  assert.deepEqual(cvssOf(finding({ CVSSScore: 7, CVSSVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N" })), {
+    score: "7.0",
+    vector: "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+  });
+  assert.equal(cvssOf(finding({ CVSSScore: 0, CVSSVector: "  " })), null, "no vector, no score");
+});
+
+test("the evidence list is 340px full screen, 300px past 1000px wide, else 240px", () => {
+  assert.equal(evidenceLayoutOf({ full: true, width: 500 }).listWidth, 340);
+  assert.equal(evidenceLayoutOf({ width: 1001 }).listWidth, 300);
+  assert.equal(evidenceLayoutOf({ width: 1000 }).listWidth, 240);
+});
+
+test("on mobile under 560px wide the evidence list stacks above the viewer, except full screen", () => {
+  assert.equal(evidenceLayoutOf({ mobile: true, width: 559 }).layout, "stack");
+  assert.equal(evidenceLayoutOf({ mobile: true, width: 560 }).layout, "split");
+  assert.equal(evidenceLayoutOf({ mobile: true, full: true, width: 400 }).layout, "split");
+  assert.equal(evidenceLayoutOf({ mobile: false, width: 400 }).layout, "split", "a narrow desktop window keeps the split");
 });

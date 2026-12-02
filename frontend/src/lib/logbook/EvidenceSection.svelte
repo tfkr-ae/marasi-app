@@ -11,12 +11,12 @@
 	import { onDestroy } from "svelte";
 	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Link2, Maximize2, Minimize2 } from "lucide-svelte";
-	import { primaryVariant } from "../launchpad/format.js";
+	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { openPageSheet } from "../overlayIsolation.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import EvidenceViewer from "./EvidenceViewer.svelte";
 	import InlineFix from "./InlineFix.svelte";
-	import { requestsMissing } from "./recordPlaces.js";
+	import { evidenceLayoutOf, fixOn, requestsMissing } from "./recordPlaces.js";
 
 	export let store;
 	/** "finding" or "testCase". */
@@ -34,14 +34,16 @@
 
 	const modalStore = getModalStore();
 	$: primary = primaryVariant($modeCurrent);
+	$: neutral = neutralVariant($modeCurrent);
 	$: requests = record.Requests ?? [];
 	$: missing = requestsMissing(kind, record);
-	$: linking = fix?.item === "Requests" && fix.kind === kind && String(fix.id) === String(record.ID);
+	$: linking = fixOn(fix, kind, record)?.item === "Requests";
 
 	let full = false;
 	// The leave prompt sits in the record view, under the full screen.
 	$: if (fix?.leaving) full = false;
 	$: sheet = full && $phoneWidth;
+	$: shape = evidenceLayoutOf({ full, mobile: $mobile, width });
 
 	// While full screen, closeTopOverlay (a swipe down, Android's Back)
 	// collapses it.
@@ -55,7 +57,12 @@
 
 	function onKeydown(event) {
 		if (!full || event.key !== "Escape" || $modalStore[0]) return;
-		if (event.target?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+		// A field keeps its Esc; the request, response and note editors
+		// (CodeMirror) don't, so Esc collapses from inside them too. The
+		// capture listener stops it before the page's Esc goes Back.
+		const at = event.target?.closest ? event.target : null;
+		if (at?.closest("input, textarea, select")) return;
+		if (at?.closest("[contenteditable='true']") && !at.closest(".cm-editor")) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		full = false;
@@ -115,24 +122,22 @@
 					recordId={record.ID}
 					{requests}
 					artifacts={record.Artifacts ?? []}
-					listWidth={full ? 340 : width > 1000 ? 300 : 240}
-					layout={$mobile && !full && width < 560 ? "stack" : "split"}
+					listWidth={shape.listWidth}
+					layout={shape.layout}
 					expandPair={false}
 					on:messages={() => (full = false)}
 				>
 					<svelte:fragment slot="tabs">
 						<span class="flex-1"></span>
 						{#if missing}
-							<span class="logbook-requests-missing flex items-center gap-1 px-1 text-2xs font-semibold text-warning-800 dark:text-warning-400"
-								><AlertTriangle size={11} />{$phoneWidth ? "Missing" : "Requests missing"}</span
+							<span class="logbook-requests-missing flex flex-none items-center gap-1 whitespace-nowrap px-1 text-2xs font-semibold text-warning-800 dark:text-warning-400"
+								><AlertTriangle size={11} class="flex-none" />Requests missing</span
 							>
 						{/if}
 						{#if !linking}
 							<button
 								type="button"
-								class="logbook-evidence-link flex items-center gap-1 text-2xs {missing
-									? `btn btn-sm px-2.5 py-0.5 ${primary}`
-									: 'px-2 opacity-70 hover:opacity-100'}"
+								class="logbook-evidence-link btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {missing ? primary : neutral}"
 								title="Link requests"
 								data-fix-open="Requests"
 								on:click={link}><Link2 size={12} />Link</button
@@ -140,7 +145,7 @@
 						{/if}
 						<button
 							type="button"
-							class="logbook-evidence-expand flex items-center gap-1 px-2 text-2xs opacity-70 hover:opacity-100"
+							class="logbook-evidence-expand btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {neutral}"
 							title={full ? "Collapse (Esc)" : "Expand"}
 							aria-label={full ? "Collapse evidence" : "Expand evidence"}
 							aria-pressed={full}

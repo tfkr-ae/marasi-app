@@ -5,10 +5,12 @@
 	// under it, then the finding's test case (Change or Link in its
 	// header) or the test case's findings, each folding open in place
 	// (LinkedRecords, stacked).
+	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Check, ChevronRight, Pencil, Plus } from "lucide-svelte";
+	import { neutralVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
 	import LinkedRecords from "./LinkedRecords.svelte";
-	import { inChipRow, readinessOf } from "./recordPlaces.js";
+	import { cvssOf, fixOn, inChipRow, readinessOf } from "./recordPlaces.js";
 
 	export let store;
 	/** "finding" or "testCase". */
@@ -26,7 +28,10 @@
 	export let onLeave = () => {};
 
 	$: readiness = readinessOf(kind, record);
-	$: fixing = fix && fix.kind === kind && String(fix.id) === String(record.ID) && inChipRow(fix.item) ? fix.item : null;
+	$: mine = fixOn(fix, kind, record);
+	$: fixing = mine && inChipRow(mine.item) ? mine.item : null;
+	$: cvss = cvssOf(record);
+	$: neutral = neutralVariant($modeCurrent);
 	$: nRequests = (record.Requests ?? []).length;
 	$: category = record.Category?.trim() ?? "";
 	const heading = "text-3xs font-bold uppercase tracking-wider opacity-50";
@@ -52,16 +57,16 @@
 			{#if kind === "finding"}
 				<button type="button" class={row} data-item="CVSSVector" data-fix-open="CVSSVector" on:click={() => store.startFix("CVSSVector")}>
 					<span class="font-semibold">CVSS score</span>
-					{#if record.CVSSVector?.trim()}
+					{#if cvss}
 						<span class="flex min-w-0 items-center gap-2"
-							><b class="tabular-nums">{Number(record.CVSSScore).toFixed(1)}</b><code class="truncate bg-transparent p-0 font-mono text-3xs opacity-60"
-								>{record.CVSSVector.replace("CVSS:3.1/", "")}</code
+							><b class="tabular-nums">{cvss.score}</b><code class="truncate bg-transparent p-0 font-mono text-3xs opacity-60"
+								>{cvss.vector}</code
 							></span
 						>
 					{:else}
 						<span class="flex items-center gap-1 {warn}"><AlertTriangle size={11} />Missing</span>
 					{/if}
-					<span class="p-1 opacity-50">{#if record.CVSSVector?.trim()}<Pencil size={12} />{:else}<Plus size={12} />{/if}</span>
+					<span class="p-1 opacity-50">{#if cvss}<Pencil size={12} />{:else}<Plus size={12} />{/if}</span>
 				</button>
 			{:else}
 				<button type="button" class={row} data-item="Category" data-fix-open="Category" on:click={() => store.startFix("Category")}>
@@ -88,7 +93,7 @@
 				<h2 class="flex-1 {heading}">Test case</h2>
 				<button
 					type="button"
-					class="flex min-h-9 items-center gap-1 px-1 text-2xs opacity-70 hover:opacity-100"
+					class="btn btn-sm px-2 py-0.5 text-2xs {neutral}"
 					data-item="TestCaseID"
 					data-fix-open="TestCaseID"
 					on:click={() => store.startFix("TestCaseID")}

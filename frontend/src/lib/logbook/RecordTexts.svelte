@@ -9,7 +9,7 @@
 	import { AlertTriangle } from "lucide-svelte";
 	import LinkedRecords from "./LinkedRecords.svelte";
 	import RecordText from "./RecordText.svelte";
-	import { textTabOf, textTabsOf } from "./recordPlaces.js";
+	import { fixOn, textTabOf, textTabsOf } from "./recordPlaces.js";
 
 	export let store;
 	/** "finding" or "testCase". */
@@ -26,7 +26,7 @@
 	export let onLeave = () => {};
 
 	$: tabs = textTabsOf(kind, record);
-	$: mine = fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix : null;
+	$: mine = fixOn(fix, kind, record);
 	$: fixTab = textTabOf(kind, mine?.item);
 
 	let active = null;

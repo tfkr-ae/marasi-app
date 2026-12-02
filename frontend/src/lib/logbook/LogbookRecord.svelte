@@ -17,7 +17,7 @@
 	import RecordDetails from "./RecordDetails.svelte";
 	import RecordText from "./RecordText.svelte";
 	import RecordTexts from "./RecordTexts.svelte";
-	import { PHONE_TABS, phoneTabOf, phoneTabsOf, textTabsOf } from "./recordPlaces.js";
+	import { PHONE_TABS, fixOn, phoneTabOf, phoneTabsOf, textTabsOf } from "./recordPlaces.js";
 	import { swipePanes, tabsTakeSwipe } from "../paneSwipe.js";
 	import { SEVERITY_BADGE } from "./severityColors.js";
 	import { ITEMS, linkedOf } from "../../stores/logbookStore";
@@ -40,8 +40,10 @@
 	export let onOpen = (kind, id) => {};
 
 	let width = 0;
-	// The record's scrolling body (not on a phone, whose tabs scroll each).
+	// The record's scrolling body on the desktop; on a phone each tab's
+	// pane scrolls on its own (`panes`, by PHONE_TABS key).
 	let body;
+	let panes = {};
 	let keepButton;
 	const toastStore = getToastStore();
 
@@ -60,33 +62,41 @@
 	$: links = linkedOf($store, kind, record);
 	// A record opens at the item it opened on (`focus`, else the first
 	// missing one its fix arrived at): its tab, chip or the evidence's Link,
-	// with the fix open and scrolled into view; else at the top.
+	// with the fix open and scrolled into view; else at the top. On a phone
+	// that is inside the pane of the tab holding it, scrolled by hand:
+	// scrollIntoView would also scroll the tabs' pager sideways.
 	let shown = null;
-	$: if (body && `${kind}:${record.ID}:${focus}` !== shown) {
+	$: if (($phoneWidth ? panes.text : body) && `${kind}:${record.ID}:${focus}` !== shown) {
 		shown = `${kind}:${record.ID}:${focus}`;
-		const at = focus ?? (fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix.item : null);
-		body.scrollTo?.({ top: 0 });
-		if (at)
-			tick().then(() => {
-				const place = body?.querySelector(`.logbook-fix[data-fix="${at}"]`) ?? body?.querySelector(`[data-item="${at}"]`);
-				place?.scrollIntoView?.({ block: "nearest" });
-			});
+		const at = focus ?? fixOn(fix, kind, record)?.item ?? null;
+		// After the tab has followed the fix (follow, below).
+		tick().then(() => {
+			for (const container of $phoneWidth ? Object.values(panes) : [body]) container?.scrollTo?.({ top: 0 });
+			if (at) reveal($phoneWidth ? panes[tab] : body, at);
+		});
+	}
+	function reveal(container, at) {
+		const place = container?.querySelector(`.logbook-fix[data-fix="${at}"]`) ?? container?.querySelector(`[data-item="${at}"]`);
+		if (!place) return;
+		if (container === body) return place.scrollIntoView?.({ block: "nearest" });
+		const top = place.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+		container.scrollTo?.({ top: Math.max(0, top - 12) });
 	}
 	const heading = "mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50";
 
 	// On a phone: Writeup (or Note) | Evidence | Details, paged by a
 	// horizontal swipe (paneSwipe.js) that the swipes inside keep where
 	// they apply (tabsTakeSwipe).
-	let tab = PHONE_TABS.text;
+	let tab = "text";
 	$: phoneTabs = phoneTabsOf(kind, record);
 	$: texts = textTabsOf(kind, record).filter((t) => t.key !== "Findings");
-	$: mine = fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix : null;
+	$: mine = fixOn(fix, kind, record);
 	// Each record opens on its first tab, or the one holding the item it
 	// opened at; a fix shows the tab that holds it.
 	let tabFor = null;
 	$: if (`${kind}:${record.ID}:${focus}` !== tabFor) {
 		tabFor = `${kind}:${record.ID}:${focus}`;
-		tab = phoneTabOf(focus) ?? PHONE_TABS.text;
+		tab = phoneTabOf(focus) ?? "text";
 	}
 	// Only on a new fix (its `seq`), so a swipe away from an open one stays.
 	let followed = null;
@@ -119,12 +129,12 @@
 	let evidence;
 	/** Picks the linked request `delta` steps away. */
 	export const stepRequest = (delta) => {
-		tab = PHONE_TABS.evidence;
+		tab = "evidence";
 		evidence?.stepRequest(delta);
 	};
 	/** Toggles the picked request's note. */
 	export const toggleNote = () => {
-		tab = PHONE_TABS.evidence;
+		tab = "evidence";
 		evidence?.toggleNote();
 	};
 </script>
@@ -154,19 +164,19 @@
 	</header>
 	{#if $phoneWidth}
 		<div class="logbook-phone-tabs flex h-10 flex-none items-stretch border-b border-surface-500/30 text-xs" role="tablist">
-			{#each phoneTabs as t, i (t.key)}
+			{#each phoneTabs as t (t.key)}
 				<button
 					type="button"
 					role="tab"
-					aria-selected={tab === i}
+					aria-selected={tab === t.key}
 					data-phone-tab={t.key}
-					class="relative flex flex-1 items-center justify-center gap-1 {tab === i ? 'font-bold' : 'opacity-70'}"
-					on:click={() => (tab = i)}
+					class="relative flex flex-1 items-center justify-center gap-1 {tab === t.key ? 'font-bold' : 'opacity-70'}"
+					on:click={() => (tab = t.key)}
 				>
 					{t.label}
 					{#if t.count != null}<span class="text-3xs font-normal opacity-60">{t.count}</span>{/if}
 					{#if t.dot}<span class="logbook-details-dot h-1.5 w-1.5 rounded-full bg-warning-500" title="Required items missing"></span>{/if}
-					{#if tab === i}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
+					{#if tab === t.key}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
 				</button>
 			{/each}
 		</div>
@@ -174,11 +184,11 @@
 		     screen (position: fixed) inside them still covers the screen. -->
 		<div
 			class="logbook-phone-pager relative min-h-0 flex-1 overflow-hidden"
-			style="--tab-index: {tab}"
-			use:swipePanes={{ index: tab, count: phoneTabs.length, takes, onChange: (next) => (tab = next) }}
+			style="--tab-index: {PHONE_TABS.indexOf(tab)}"
+			use:swipePanes={{ index: PHONE_TABS.indexOf(tab), count: PHONE_TABS.length, takes, onChange: (next) => (tab = PHONE_TABS[next]) }}
 		>
-			<div class="logbook-phone-track absolute inset-y-0 flex" style="width: {phoneTabs.length * 100}%">
-				<div class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="text" aria-hidden={tab !== 0}>
+			<div class="logbook-phone-track absolute inset-y-0 flex" style="width: {PHONE_TABS.length * 100}%">
+				<div bind:this={panes.text} class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="text" aria-hidden={tab !== "text"}>
 					{#key `${kind}:${record.ID}`}
 						<div class="space-y-5 pb-20">
 							{#each texts as t (t.key)}
@@ -205,7 +215,7 @@
 						</div>
 					{/key}
 				</div>
-				<div class="logbook-phone-pane flex h-full w-1/3 flex-none flex-col" data-phone-pane="evidence" aria-hidden={tab !== 1}>
+				<div bind:this={panes.evidence} class="logbook-phone-pane flex h-full w-1/3 flex-none flex-col" data-phone-pane="evidence" aria-hidden={tab !== "evidence"}>
 					<EvidenceSection
 						bind:this={evidence}
 						{store}
@@ -219,7 +229,7 @@
 						onLeave={onBack}
 					/>
 				</div>
-				<div class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="details" aria-hidden={tab !== 2}>
+				<div bind:this={panes.details} class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="details" aria-hidden={tab !== "details"}>
 					{#key `${kind}:${record.ID}`}
 						<RecordDetails
 							{store}
@@ -229,7 +239,7 @@
 							{links}
 							testCases={$store.testCases}
 							{onOpen}
-							onRequests={() => (tab = PHONE_TABS.evidence)}
+							onRequests={() => (tab = "evidence")}
 							onSave={saveFix}
 							onLeave={onBack}
 						/>
