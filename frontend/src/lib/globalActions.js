@@ -4,7 +4,7 @@ import { goto } from "$app/navigation";
 import { get } from "svelte/store";
 import { SaveFileAs, CopyCertToClipboard } from "./bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { createCertificateActions } from "./certificate.js";
-import { listenerStart } from "./listenerInterfaces.js";
+import { listenerEndpoint, listenerStart } from "./listenerInterfaces.js";
 import { service } from "./service/index.js";
 import { isSuperseded } from "./service/errors.js";
 import { setWindowTitle } from "./runtime.js";
@@ -22,7 +22,7 @@ export function setupListener(r, toastStore) {
 		.setListener(r.addr, r.port, { fallback })
 		.then((listener) => {
 			toastStore.trigger({
-				message: "Listening on " + listener.address + ":" + listener.port,
+				message: "Listening on " + listenerEndpoint(listener),
 				background: "variant-filled-success",
 			});
 			return listener;
