@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ARMORY_DOCK, DOCK, DOCK_SNAP, DOCK_STRIP, LEDGER_DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
 
-test("the Launchpad dock starts 400px wide", () => {
-  assert.equal(DOCK.default, 400);
+test("the Launchpad dock starts 320px wide", () => {
+  assert.equal(DOCK.default, 320);
 });
 
 test("dragging follows the pointer but never past 640px", () => {

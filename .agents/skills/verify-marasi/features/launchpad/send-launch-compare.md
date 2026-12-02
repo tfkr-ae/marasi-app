@@ -2,14 +2,14 @@
 
 ## Driving it with Chrome CDP
 
-Run `scripts/drive.sh launchpad` for route proof. It requires `Group by status`, which the dock paints on every visit (the dock always mounts expanded). A `launchpad` drive therefore fails while the dock is collapsed to its strip: expand it (or start the recipe before collapsing) first. Proven handoff from Ledger:
+Run `scripts/drive.sh launchpad` for route proof. It requires the tree (`[data-launchpad-tree]`), which the dock paints on every visit (the dock always mounts expanded). A `launchpad` drive therefore fails while the dock is collapsed to its strip: expand it (or start the recipe before collapsing) first. Proven handoff from Ledger:
 
 ```json
 {"name":"send-to-launchpad","steps":[
  {"click":".ledger-row","hasText":"/compass-allowed"},{"waitSelector":".ledger-drawer"},
  {"key":"cmd+shift+l"},{"waitText":"to a new launchpad"},
  {"text":"Jump to Launchpad"},{"waitPath":"/launchpad"},{"waitNoSelector":".ledger-drawer"},
- {"waitText":"Group by status"}]}
+ {"waitSelector":"[data-launchpad-tree]"}]}
 ```
 
 The Ledger keeps its selection, so its drawer is open again on the next Ledger visit; close it there before the next Ledger recipe.
@@ -91,7 +91,7 @@ Tree, prompts and dock:
 ```json
 {"name":"tree","steps":[
  {"text":"Show 4 more"},{"waitNoText":"earlier entries"},
- {"click":"div[role=switch]:has(input[name=\"Group by status\"])"},{"waitSelector":".lp-group"},
+ {"click":"button[aria-label=\"Group by status\"]"},{"waitSelector":".lp-group"},
  {"click":".lp-group","hasText":"200"},
  {"click":"input[aria-label=\"Search launchpads\"]"},{"insert":"replay-1"},{"key":"escape"},
  {"click":".lp-entry","hasText":"/replay-13"},{"waitText":"Discard the draft?"},{"text":"Confirm"},
