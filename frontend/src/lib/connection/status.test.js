@@ -10,6 +10,7 @@ import {
   reachingText,
   removeBlock,
   startupOffersConnections,
+  startupOffersContinue,
   startupOffersProjectSwitch,
   startupOffersRetry,
   startupText,
@@ -138,4 +139,17 @@ test("Remove waits for a switch away, then for a stop of the run the app owns", 
   assert.equal(removeBlock({ isActive: true, ownedRun: true }), "Switch away first");
   assert.equal(removeBlock({ isActive: false, ownedRun: true }), "Stop it first");
   assert.equal(removeBlock({ isActive: false, ownedRun: false }), null);
+});
+
+test("the start screen offers Continue only after the project failed to load, and holds Retry during a CLI mismatch", () => {
+  assert.equal(startupOffersContinue({ phase: "failed", loadFailed: true, project: "/p/a.marasi" }), true);
+  assert.equal(startupOffersContinue({ phase: "failed", loadFailed: false, project: "/p/a.marasi" }), false);
+  assert.equal(startupOffersContinue({ phase: "connected", loadFailed: false, project: "/p/a.marasi" }), false);
+  const mismatch = { running: "01.11.2026", carried: "20.11.2026" };
+  assert.equal(startupOffersRetry({ phase: "connected", cliMismatch: mismatch }, true), false);
+  assert.equal(startupOffersProjectSwitch({ phase: "connected", cliMismatch: mismatch }, true), false);
+  assert.equal(
+    startupText({ phase: "connected", connection: { kind: "local", id: "local" }, cliMismatch: mismatch }),
+    "Marasi version mismatch",
+  );
 });

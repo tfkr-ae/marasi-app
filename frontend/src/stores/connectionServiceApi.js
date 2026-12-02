@@ -27,7 +27,9 @@ export function connectionServiceApi(client, projectStore) {
     // The project the service has open, whichever it is: the scratchpad on a
     // fresh instance, or what it had open when the app attached.
     loadProject: (status, options) => projectStore.loadService(status.project, options),
-    loadDeclined: () => projectStore.closeFollowed(),
+    // Enter the project though its first load failed (the start screen's Continue).
+    markLoaded: (path) => projectStore.loaded(path),
+    loadDeclined:() => projectStore.closeFollowed(),
     reloadProject: (status, options) => projectStore.reload(status.project, options),
     holdWrites: (on) => client.holdWrites(on),
   };

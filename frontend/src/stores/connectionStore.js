@@ -5,6 +5,7 @@
 // client. The lifecycle is in createConnectionStore.js.
 import {
   AddRecentProject,
+  CarriedCLI,
   ClaimOwnedRun,
   ConfirmFollowProject,
   ConfirmProjectSwitch,
@@ -27,6 +28,7 @@ import { trackRecents } from "./recentProjects.js";
 import { projectData } from "./projectData.js";
 import { homeStore } from "./homeStore.js";
 import { projectName } from "../lib/openProgress.js";
+import { serviceCLIMismatch } from "../lib/connection/carried.js";
 
 export const connectionStore = createConnectionStore({
   ...connectionServiceApi(service, projectStore),
@@ -53,6 +55,11 @@ export const connectionStore = createConnectionStore({
   confirmSwitch: () => ConfirmProjectSwitch(),
   // Another client opened `project`: the same prompt, naming it.
   confirmFollow: (project) => ConfirmFollowProject(projectName(project)),
+  // Before the first load: a service other than the CLI this build carries
+  // waits on the start screen for Install (local) or Update (a remote), or
+  // Continue.
+  cliMismatch: async (connection, status) =>
+    serviceCLIMismatch({ connection, status, carried: await CarriedCLI() }),
 });
 
 // Reconnects compare the service's project with the one loaded last, which

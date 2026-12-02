@@ -193,6 +193,36 @@ export function proactiveCarriedUpgrade({
 }
 
 /**
+ * The start screen's version check, before the first load: the running
+ * service (`status.version`, `status.channel` from GET /service/status)
+ * differs from the CLI this build carries. Returns `{running, carried,
+ * channel, remote, canUpdate}` or null. Never flags a dev build on either
+ * side, nor a service strictly newer on the carried CLI's own channel (a
+ * self-updated service; installing would downgrade it). A local service
+ * takes the carried CLI (Install); a remote can only update itself to its
+ * channel's latest (`canUpdate`: it is older on the carried CLI's channel).
+ */
+export function serviceCLIMismatch({ connection = null, status = null, carried = null } = {}) {
+  const kind = connection?.kind;
+  if (kind !== "local" && kind !== "remote") return null;
+  if (!carried?.available || !carried.version || carried.version === "dev") return null;
+  const running = status?.version;
+  if (!running || running === "dev") return null;
+  const runningChannel = status?.channel || null;
+  if (running === carried.version && (!runningChannel || runningChannel === carried.channel)) return null;
+  const service = { available: true, found: true, version: running, channel: runningChannel ?? carried.channel };
+  if (isCarriedNewer(service, { found: true, version: carried.version, channel: carried.channel })) return null;
+  const remote = kind === "remote";
+  return {
+    running,
+    carried: carried.version,
+    channel: carried.channel,
+    remote,
+    canUpdate: remote && isCarriedNewer(carried, service),
+  };
+}
+
+/**
  * Calm inline channel-mismatch notice for desktop local connections when the
  * desktop app's build channel differs from the connected non-dev local
  * service's channel, or null otherwise.

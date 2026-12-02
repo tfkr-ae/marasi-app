@@ -7,11 +7,14 @@
 	import { QUIT_QUESTION_EVENT, quitAnswerOf } from "../lib/connection/quitQuestion.js";
 	import ConnectionRailTile from "../lib/connection/ConnectionRailTile.svelte";
 	import OutdatedInstance from "../lib/connection/OutdatedInstance.svelte";
+	import CLIMismatch from "../lib/connection/CLIMismatch.svelte";
+	import { projectName } from "../lib/openProgress.js";
 	import {
 		filePickerShown,
 		pagesHeld,
 		SLOW_LOAD_MS,
 		startupOffersConnections,
+		startupOffersContinue,
 		startupOffersProjectSwitch,
 		startupOffersRetry,
 		startupText,
@@ -986,6 +989,10 @@
 						<p class="mt-2 max-w-md text-xs text-center opacity-70 break-words">
 							{$connectionStore.error}
 						</p>
+					{:else if $connectionStore.phase === "connected" && $connectionStore.cliMismatch}
+						<div class="mt-2 max-w-md">
+							<CLIMismatch mismatch={$connectionStore.cliMismatch} />
+						</div>
 					{:else if $connectionStore.phase === "connected" && $startupPart}
 						<p class="mt-2 text-xs text-center opacity-70" data-testid="startup-part">
 							{$startupPart.label}
@@ -1000,6 +1007,16 @@
 									on:click={() => connectionStore.retry()}
 								>
 									Retry
+								</button>
+							{/if}
+							{#if startupOffersContinue($connectionStore)}
+								<button
+									type="button"
+									class="btn btn-sm {neutralVariant($modeCurrent)}"
+									data-testid="startup-continue"
+									on:click={() => connectionStore.continueProject()}
+								>
+									Continue with {projectName($connectionStore.project)}
 								</button>
 							{/if}
 							{#if startupOffersProjectSwitch($connectionStore, slowLoad)}
