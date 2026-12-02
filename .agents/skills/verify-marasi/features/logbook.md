@@ -3,7 +3,7 @@
 ## Sub-features
 
 - The page: dock outline (`+ Finding`, `+ Test case`, the All · In progress · Done toggle, Group by), the toolbar (search, kind toggles, Severity, Category and Tags menus, Export) and the summary
-- The record view: checklist, inline fixes with their leave prompt, linked records and Back through them, evidence (requests and artifacts) with Requests missing, Link and Expand in its tab row, the folding list, the full-screen evidence, and Messages for a streamed or WebSocket pair
+- The record view: the chip row (readiness, CVSS, test case or category), the checklist, inline fixes with their leave prompt, linked records and Back through them, evidence (requests and artifacts) with Requests missing, Link and Expand in its tab row, the folding list, the full-screen evidence, and Messages for a streamed or WebSocket pair
 - The finding and test case modal and its edit session: Save and close, Close without saving, the dirty prompt
 - Export review, with Include test cases
 
@@ -16,7 +16,7 @@ Select the rail item titled `Logbook` or press `Command+7`.
 - **Dock** (`.logbook-outline`): `#logbookShown` (`N of M shown`), `#logbookNewFinding`, `#logbookNewTestCase`, the status toggle (`.logbook-status`), and one button per record (`.logbook-outline button` with the title as text).
 - **Toolbar** (`.logbook-toolbar`): `#logbookSearch`, `#logbookKind-findings`, `#logbookKind-testCases`, `#logbookSeverityButton`, `#logbookCategoryButton`, `#logbookTagsButton` (panels `#logbook<Name>Panel`), `#logbookClearFilters` (only while a filter is set) and `#logbookExport`.
 - **Summary** (`.logbook-summary`): severity cards (`.logbook-severity-card`), a Test cases card, and one row per record in `.logbook-summary-findings button` and `.logbook-summary-test-cases button`.
-- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The checklist is `.logbook-checklist`, with the Required progress in `.logbook-progress` (`1/4`, or `done`); Linked requests has no row there but still counts. A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix opens above the evidence (`.logbook-evidence-fix`) and searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Linked records are in `.logbook-linked`: a finding's test case or a test case's findings, each with `Open` (`button[title='Open <title>']`). Back (`#logbookBack`, title `Back (Esc)` after following a link, else `Back to the list (Esc)`) and Esc return through the links followed, then to the list. Evidence (`.logbook-evidence`): its tab row has Requests and Artifacts, then `.logbook-requests-missing` (`Requests missing`, a finding with none), `.logbook-evidence-link` (`Link`, also `[data-fix-open=Requests]`; hidden while that fix is open) and `.logbook-evidence-expand` (`Expand`, aria-label `Expand evidence`, then `Collapse` / `Collapse evidence`). Full screen is `.logbook-evidence-expanded` (a fixed backdrop with the evidence box inset in it). The list `.logbook-evidence-list` (`.logbook-requests` or `.logbook-artifacts`) sits beside `.logbook-pair`, which has no `.logbook-pair-expand` in the record view; only the edit modal's pair has it, opening `.logbook-pair-expanded`. The list opens folded (`.logbook-evidence-list.folded`): a request row shows only `#number` and status, an Artifact only its icon, so pick a row by its tooltip (`.logbook-requests button[title*='/profile']`, `METHOD host/path → status`; an Artifact's is `filename (size)`). `.logbook-evidence-fold` (`Widen the list`, then `Fold the list`) widens it to full rows and folds it again; each record opens folded.
+- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The chip row is `.logbook-chips`: `.logbook-readiness` (`1/4 required`, its `title` `Missing: …`, or `Ready`, counting Linked requests too), a finding's CVSS chip `[data-fix-open=CVSSVector]` (`CVSS 9.1` and the vector, or `+ CVSS score`) and test case chip (`[data-open-test-case]` opens it, `[data-fix-open=TestCaseID]` is its pencil or `+ Test case`), a test case's `[data-fix-open=Category]`. A chip's fix opens under the row in `.logbook-chip-fix`. The checklist `.logbook-checklist` has only the Required texts (Writeup, Treatment plan; a test case's Note): no CVSS score, Test case, Category or Linked requests row, and no Optional group. A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix opens above the evidence (`.logbook-evidence-fix`) and searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. A test case's findings are in `.logbook-linked`, each with `Open` (`button[title='Open <title>']`). Back (`#logbookBack`, title `Back (Esc)` after following a link, else `Back to the list (Esc)`) and Esc return through the links followed, then to the list. Evidence (`.logbook-evidence`): its tab row has Requests and Artifacts, then `.logbook-requests-missing` (`Requests missing`, a finding with none), `.logbook-evidence-link` (`Link`, also `[data-fix-open=Requests]`; hidden while that fix is open) and `.logbook-evidence-expand` (`Expand`, aria-label `Expand evidence`, then `Collapse` / `Collapse evidence`). Full screen is `.logbook-evidence-expanded` (a fixed backdrop with the evidence box inset in it). The list `.logbook-evidence-list` (`.logbook-requests` or `.logbook-artifacts`) sits beside `.logbook-pair`, which has no `.logbook-pair-expand` in the record view; only the edit modal's pair has it, opening `.logbook-pair-expanded`. The list opens folded (`.logbook-evidence-list.folded`): a request row shows only `#number` and status, an Artifact only its icon, so pick a row by its tooltip (`.logbook-requests button[title*='/profile']`, `METHOD host/path → status`; an Artifact's is `filename (size)`). `.logbook-evidence-fold` (`Widen the list`, then `Fold the list`) widens it to full rows and folds it again; each record opens folded.
 - **Modal**: `[data-record-modal=finding]` or `[data-record-modal=testCase]`, header `New finding` or `Edit finding`, title input `input[placeholder='Finding title']` (or `'Test case title'`), test case category `input[data-field=Category]`, text areas `#logbook-WriteUp`, `#logbook-TreatmentPlan`, `#logbook-Note`. `[data-unsaved-mark]` shows while dirty. The footer has `Close without saving` and `Save and close`; the dirty prompt is `[data-close-prompt]` (`Keep editing`, `Discard`, `Save and close`).
 - **Export**: `.logbook-export`, totals `#exportTotals` (`2 findings · 1 test case · …`, or `no test cases`), the review `.logbook-report-review`, the switch `Include test cases`, `#exportReport`.
 
@@ -55,11 +55,11 @@ A fresh scratchpad has no records and no traffic. Send a few requests through th
  {"waitText":"<marker> IDOR on profile","within":".logbook-record"},{"waitNoText":"<marker> renamed"}]}
 ```
 
-**Checklist and inline fixes, with the leave prompt.** The record opened on its first missing item. Back with unsaved input asks; Esc keeps editing; Discard drops the input. Each Save opens the next missing item; the last one makes the record Done with a toast. A CVSS fix sets the severity from the score (Critical for the vector below).
+**Chips, checklist and inline fixes, with the leave prompt.** The record opened on its first missing item. Back with unsaved input asks; Esc keeps editing; Discard drops the input. Each Save opens the next missing item; the last one makes the record Done with a toast. A CVSS fix sets the severity from the score (Critical for the vector below).
 
 ```json
 {"name":"checklist-inline-fix","steps":[
- {"waitSelector":"[data-fix=WriteUp]"},{"waitText":"0/4","within":".logbook-progress"},
+ {"waitSelector":"[data-fix=WriteUp]"},{"waitText":"0/4 required","within":".logbook-readiness"},
  {"click":"[data-fix=WriteUp] textarea"},{"insert":"<marker> steps to reproduce"},
  {"click":"#logbookBack"},{"waitSelector":"[data-leave-prompt]"},
  {"key":"escape"},{"waitNoSelector":"[data-leave-prompt]"},{"waitSelector":".logbook-record"},
@@ -68,15 +68,21 @@ A fresh scratchpad has no records and no traffic. Send a few requests through th
  {"click":".logbook-summary-findings button","hasText":"<marker> IDOR on profile"},{"waitSelector":"[data-fix=WriteUp]"},
  {"waitNoText":"<marker> steps to reproduce"},
  {"click":"[data-fix=WriteUp] textarea"},{"insert":"<marker> steps to reproduce"},{"key":"cmd+enter"},
- {"waitSelector":"[data-fix=CVSSVector]"},{"waitText":"1/4","within":".logbook-progress"},
+ {"waitSelector":".logbook-chip-fix [data-fix=CVSSVector]"},{"waitText":"1/4 required","within":".logbook-readiness"},
+ {"waitText":"CVSS score","within":".logbook-chips"},{"waitNoText":"CVSS score","within":".logbook-checklist"},
  {"click":"[data-fix=CVSSVector] [role=group][aria-label=Integrity] button","hasText":"None"},
- {"click":"[data-fix-save]"},{"waitSelector":"[data-fix=TreatmentPlan]"},{"waitText":"2/4","within":".logbook-progress"},
+ {"click":"[data-fix-save]"},{"waitSelector":"[data-fix=TreatmentPlan]"},{"waitText":"2/4 required","within":".logbook-readiness"},
+ {"waitText":"9.1","within":"[data-fix-open=CVSSVector]"},
  {"click":"[data-fix=TreatmentPlan] textarea"},{"insert":"<marker> check ownership"},{"key":"cmd+enter"},
- {"waitSelector":".logbook-evidence-fix [data-fix=Requests]"},{"waitText":"3/4","within":".logbook-progress"},
+ {"waitSelector":".logbook-evidence-fix [data-fix=Requests]"},{"waitText":"3/4 required","within":".logbook-readiness"},
  {"click":"[data-fix-search]"},{"insert":"profile"},{"click":"[data-fix=Requests] button","hasText":"/profile"},
  {"waitText":"new","within":"[data-fix=Requests]"},{"click":"[data-fix-save]"},
- {"waitText":"done","within":".logbook-progress"},{"waitText":"Finding done"}]}
+ {"waitText":"Ready","within":".logbook-readiness"},{"waitText":"Finding done"},
+ {"click":"[data-fix-open=CVSSVector]"},{"waitSelector":".logbook-chip-fix [data-testid=cvss-calculator]"},
+ {"click":"[data-fix-cancel]"},{"waitNoSelector":".logbook-chip-fix"}]}
 ```
+
+The CVSS fix opens under the chip row (`.logbook-chip-fix`), not in the checklist; after Save the chip reads `CVSS 9.1` with the vector, and a click on it opens the picker again. The picker's own frame is the only box there.
 
 **Link and full-screen evidence.** A finding with no linked requests says `Requests missing` in the evidence's tab row; `Link` opens the requests fix above the evidence. Expand puts the whole section full screen; the request keys and the note key work there; Esc collapses without leaving the record, then a second Esc goes Back. A press on the backdrop and Collapse also end it. Run it on a new finding (`<marker> linked`), with `/profile` and `/orders` in the traffic:
 
@@ -90,7 +96,7 @@ A fresh scratchpad has no records and no traffic. Send a few requests through th
  {"click":".logbook-evidence-link"},{"waitSelector":".logbook-evidence-fix [data-fix=Requests]"},{"waitNoSelector":"[data-fix=WriteUp]"},
  {"click":"[data-fix-search]"},{"insert":"profile"},{"click":"[data-fix=Requests] button","hasText":"/profile"},
  {"click":"[data-fix-search]"},{"insert":"orders"},{"click":"[data-fix=Requests] button","hasText":"/orders"},
- {"click":"[data-fix-save]"},{"waitNoText":"Requests missing","within":".logbook-evidence"},{"waitText":"1/4","within":".logbook-progress"},
+ {"click":"[data-fix-save]"},{"waitNoText":"Requests missing","within":".logbook-evidence"},{"waitText":"1/4 required","within":".logbook-readiness"},
  {"waitText":"admin","within":".logbook-pair"},{"waitNoSelector":".logbook-record .logbook-pair-expand"},
  {"click":".logbook-evidence-expand"},{"waitSelector":".logbook-evidence-expanded"},
  {"key":"cmd+shift+]"},{"waitText":"/orders","within":".logbook-evidence-expanded .logbook-pair"},
@@ -174,21 +180,24 @@ Before the next recipe, create a test case (`#logbookNewTestCase`, title `<marke
 
 Next Record (⌘]) follows the outline's order (findings by severity then title, then test cases) and skips Done records while the status toggle is on All. With records from an earlier run, it lands on the next In progress record in that order, so wait for that title.
 
-**Back through linked records.** Link both findings to the test case with the Test case inline fix, then follow IDOR → its test case → XSS. Back and Esc return in reverse order, then to the list; Next or opening from the outline would start the trail over.
+**Test case chip and Back through linked records.** Link both findings to the test case through the `+ Test case` chip (its picker opens under the chips, its search with no focus ring), then follow IDOR → its test case (the chip's title) → XSS. Back and Esc return in reverse order, then to the list; Next or opening from the outline would start the trail over.
 
 ```json
 {"name":"back-through-links","steps":[
  {"click":".logbook-outline button","hasText":"<marker> IDOR on profile"},{"waitSelector":".logbook-record"},
- {"click":"[data-fix-open=TestCaseID]"},{"click":"input[placeholder='Link a test case']"},{"insert":"login"},
+ {"waitText":"Test case","within":"[data-fix-open=TestCaseID]"},{"waitNoSelector":".logbook-linked"},
+ {"click":"[data-fix-open=TestCaseID]"},{"waitSelector":".logbook-chip-fix [data-fix=TestCaseID]"},
+ {"click":"input[placeholder='Link a test case']"},{"insert":"login"},
  {"click":"[data-field=TestCaseID] button","hasText":"<marker> login test"},{"click":"[data-fix-save]"},
- {"waitText":"<marker> login test","within":".logbook-linked"},
+ {"waitText":"<marker> login test","within":"[data-open-test-case]"},
  {"click":".logbook-outline button","hasText":"<marker> XSS in search"},{"waitText":"<marker> XSS in search","within":".logbook-record-head"},
  {"click":"[data-fix-open=TestCaseID]"},{"click":"input[placeholder='Link a test case']"},{"insert":"login"},
  {"click":"[data-field=TestCaseID] button","hasText":"<marker> login test"},{"click":"[data-fix-save]"},
- {"waitText":"<marker> login test","within":".logbook-linked"},
+ {"waitText":"<marker> login test","within":"[data-open-test-case]"},
  {"click":".logbook-outline button","hasText":"<marker> IDOR on profile"},{"waitText":"<marker> IDOR on profile","within":".logbook-record-head"},
  {"waitSelector":"#logbookBack[title='Back to the list (Esc)']"},
- {"click":".logbook-linked button[title='Open <marker> login test']"},{"waitText":"<marker> login test","within":".logbook-record-head"},
+ {"click":"[data-open-test-case]"},{"waitText":"<marker> login test","within":".logbook-record-head"},
+ {"waitText":"Category","within":".logbook-chips"},
  {"waitSelector":"#logbookBack[title='Back (Esc)']"},
  {"click":".logbook-linked button[title='Open <marker> XSS in search']"},{"waitText":"<marker> XSS in search","within":".logbook-record-head"},
  {"click":"#logbookBack"},{"waitText":"<marker> login test","within":".logbook-record-head"},
