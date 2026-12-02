@@ -90,6 +90,15 @@
 	import {
 		exclusionGroups,
 	} from "../../lib/ledger/contentTypes.js";
+	import {
+		defaultHiddenHeaders,
+		effectiveHiddenHeaders,
+		hasProjectHiddenHeaders,
+		hiddenHeadersEnabled,
+		hiddenHeadersStore,
+		setHiddenHeadersEnabled,
+	} from "../../stores/hiddenHeadersStore.js";
+	import { SEEDED_HIDDEN_HEADERS, headerRuleList } from "../../lib/hiddenHeadersRules.js";
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
 
@@ -167,6 +176,16 @@
 	// Settings → Content Types' one box: it filters the list, and Enter adds
 	// what it holds when that is a new type/subtype or type/*.
 	let contentTypeFind = "";
+	// Settings → Keyboard & Editor's hidden headers box and scope ("app" | "project").
+	let hiddenHeaderFind = "";
+	let hiddenHeaderScope = "app";
+	const projectLoadedForHeaders = hiddenHeadersStore.projectLoaded;
+	$: if (!$projectLoadedForHeaders && hiddenHeaderScope === "project") hiddenHeaderScope = "app";
+	$: activeHiddenHeaders = hiddenHeaderScope === "project" ? $effectiveHiddenHeaders : $defaultHiddenHeaders;
+	$: hiddenHeaderList = headerRuleList(activeHiddenHeaders, hiddenHeaderFind);
+	$: defaultHiddenHeadersAtSeed =
+		$defaultHiddenHeaders.length === SEEDED_HIDDEN_HEADERS.length &&
+		$defaultHiddenHeaders.every((item, i) => item === SEEDED_HIDDEN_HEADERS[i]);
 
 	// The app default content-type exclusion, which every project follows
 	// until it keeps its own list from the Ledger's Types menu.
@@ -425,6 +444,32 @@
 		if (!contentTypeList.addable) return;
 		saveDefaultExclusion([...$defaultExclusion, contentTypeList.addable]);
 		contentTypeFind = "";
+	}
+	function saveHiddenHeadersList(next) {
+		const op =
+			hiddenHeaderScope === "project"
+				? hiddenHeadersStore.saveProject(next)
+				: hiddenHeadersStore.saveDefault(next);
+		op.catch((error) => {
+			toastError(toastStore, "Error saving hidden headers", error);
+		});
+	}
+	function addHiddenHeader() {
+		if (!hiddenHeaderList.addable) return;
+		saveHiddenHeadersList([...activeHiddenHeaders, hiddenHeaderList.addable]);
+		hiddenHeaderFind = "";
+	}
+	function removeHiddenHeader(rule) {
+		saveHiddenHeadersList(activeHiddenHeaders.filter((item) => item !== rule));
+	}
+	function resetHiddenHeaders() {
+		const op =
+			hiddenHeaderScope === "project"
+				? hiddenHeadersStore.resetProject()
+				: hiddenHeadersStore.resetDefault();
+		op.catch((error) => {
+			toastError(toastStore, "Error resetting hidden headers", error);
+		});
 	}
 
 	// Settings → Upstream Proxy. The list is this machine's and the selection
@@ -885,6 +930,149 @@
 							>
 						{/each}
 					</div>
+				</div>
+				<div class={row}>
+					<div>
+						<p>Hide noisy headers</p>
+						<p class="text-xs opacity-70">
+							Collapse matching HTTP headers in read-only and editable pair editors without modifying the raw message
+						</p>
+					</div>
+					<div class="{control} justify-end">
+						<SlideToggle
+							name="hide-noisy-headers"
+							label="Hide noisy headers"
+							active="bg-primary-500"
+							checked={$hiddenHeadersEnabled}
+							on:change={(event) => {
+								setHiddenHeadersEnabled(event.currentTarget.checked).catch((error) => {
+									toastError(toastStore, "Failed to save hidden headers setting", error);
+								});
+							}}
+						/>
+					</div>
+				</div>
+				<div class="py-3" id="settingsHiddenHeadersSection">
+					<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+						<div>
+							<p class="font-semibold">Hidden header rules</p>
+							<p class="text-xs opacity-70">
+								{#if hiddenHeaderScope === "project"}
+									{#if $hasProjectHiddenHeaders}
+										This project uses its own list instead of the app default.
+									{:else}
+										Following the app default. Adding or removing a rule saves a list for this project.
+									{/if}
+								{:else}
+									Applied to both requests and responses. Exact names or prefix wildcards like <code class="font-mono">sec-fetch-*</code>.
+								{/if}
+							</p>
+						</div>
+						<div class="flex items-center gap-2">
+							{#if $projectLoadedForHeaders}
+								<div class="flex border border-surface-300 dark:border-surface-600 text-xs" role="tablist" aria-label="Hidden header scope">
+									<button
+										type="button"
+										role="tab"
+										aria-selected={hiddenHeaderScope === "app"}
+										class="px-2.5 py-1 {hiddenHeaderScope === 'app'
+											? 'bg-primary-500 text-white font-semibold'
+											: 'opacity-70 hover:opacity-100'}"
+										on:click={() => (hiddenHeaderScope = "app")}>App default</button
+									>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={hiddenHeaderScope === "project"}
+										class="flex items-center gap-1.5 border-l border-surface-300 dark:border-surface-600 px-2.5 py-1 {hiddenHeaderScope === 'project'
+											? 'bg-primary-500 text-white font-semibold'
+											: 'opacity-70 hover:opacity-100'}"
+										on:click={() => (hiddenHeaderScope = "project")}
+									>
+										<span>This project</span>
+										{#if $hasProjectHiddenHeaders}
+											<span class="h-1.5 w-1.5 rounded-full {hiddenHeaderScope === 'project' ? 'bg-white' : 'bg-primary-500'}" aria-hidden="true"></span>
+										{/if}
+									</button>
+								</div>
+							{/if}
+							{#if hiddenHeaderScope === "project"}
+								<button
+									type="button"
+									class="btn btn-sm {neutral}"
+									disabled={!$hasProjectHiddenHeaders}
+									on:click={resetHiddenHeaders}>Reset to app default</button
+								>
+							{:else}
+								<button
+									type="button"
+									class="btn btn-sm {neutral}"
+									disabled={defaultHiddenHeadersAtSeed}
+									on:click={resetHiddenHeaders}>Reset to defaults</button
+								>
+							{/if}
+						</div>
+					</div>
+					<div class="flex items-stretch gap-2">
+						<div class="input-group input-group-divider h-8 flex-1 grid-cols-[auto_minmax(0,1fr)]">
+							<div class="input-group-shim"><Search size={15} /></div>
+							<input
+								id="settingsNewHiddenHeader"
+								type="text"
+								placeholder="Filter, or add a header (sec-fetch-* or etag)"
+								class="font-mono text-sm"
+								spellcheck="false"
+								autocomplete="off"
+								bind:value={hiddenHeaderFind}
+								on:keydown={(e) => {
+									if (e.key === "Enter") addHiddenHeader();
+									if (e.key === "Escape") hiddenHeaderFind = "";
+								}}
+							/>
+						</div>
+						<button
+							type="button"
+							class="btn btn-sm shrink-0 {primary}"
+							disabled={!hiddenHeaderList.addable}
+							on:click={addHiddenHeader}
+							>{hiddenHeaderList.addable ? `Add ${hiddenHeaderList.addable}` : "Add"}</button
+						>
+					</div>
+					<p class="mt-1.5 text-xs opacity-60" id="settingsHiddenHeaderCount">
+						{#if hiddenHeaderList.exists}
+							Already hidden.
+						{:else if hiddenHeaderList.invalid}
+							Enter a header name or prefix wildcard (e.g. sec-fetch-*).
+						{:else if hiddenHeaderFind.trim()}
+							{hiddenHeaderList.shown} of {hiddenHeaderList.total} match.{hiddenHeaderList.addable
+								? ` Enter adds ${hiddenHeaderList.addable}.`
+								: ""}
+						{:else}
+							{hiddenHeaderList.total} {hiddenHeaderList.total === 1 ? "rule" : "rules"} configured.
+						{/if}
+					</p>
+					<ul id="settingsHiddenHeadersList" class="mt-2 columns-[16rem] gap-x-8">
+						{#each hiddenHeaderList.items as rule (rule)}
+							<li
+								data-header-rule={rule}
+								class="group flex break-inside-avoid items-center justify-between gap-2 border-b border-surface-300/60 py-1 pl-1 dark:border-surface-600/60"
+							>
+								<span class="truncate font-mono text-sm" title={rule}>{rule}</span>
+								<button
+									type="button"
+									class="p-0.5 opacity-40 hover:bg-surface-300 hover:opacity-100 group-hover:opacity-80 dark:hover:bg-surface-600"
+									title="Remove {rule}"
+									aria-label="Remove {rule}"
+									on:click={() => removeHiddenHeader(rule)}
+									><X size={14} /></button
+								>
+							</li>
+						{:else}
+							{#if !hiddenHeaderFind.trim()}
+								<li class="text-xs opacity-60">No headers hidden.</li>
+							{/if}
+						{/each}
+					</ul>
 				</div>
 			{:else if section === "listener"}
 				<h3 class="text-sm font-bold">Listener</h3>

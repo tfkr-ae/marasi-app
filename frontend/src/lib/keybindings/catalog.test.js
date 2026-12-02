@@ -417,7 +417,7 @@ test("the global menu groups gather Marasi's own actions as the spec lists them"
   assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
   assert.deepEqual(inGroup("browser").sort(), ["copy-certificate", "download-certificate", "start-chrome", "toggle-intercept"]);
   assert.deepEqual(inGroup("appearance").sort(), [
-    "decrease-text-size", "increase-text-size", "reset-text-size", "toggle-light-mode", "toggle-vim",
+    "decrease-text-size", "increase-text-size", "reset-text-size", "toggle-hidden-headers", "toggle-light-mode", "toggle-vim",
   ]);
   assert.equal(catalog.get("global.jump-to-toast").group, undefined);
   assert.equal(catalog.get("global.open-menu").group, undefined);

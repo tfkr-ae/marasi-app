@@ -13,6 +13,7 @@ import "./stores/armoryStore";
 import "./stores/launchpadStore";
 import "./stores/checkpointStore";
 import { readHighlights } from "./stores/highlightsStore";
+import { readHiddenHeaders } from "./stores/hiddenHeadersStore";
 import { readRailOrder } from "./stores/railOrderStore";
 import { readWorkspaceLayout } from "./stores/workspaceLayoutStore.js";
 import { readColumnLayouts } from "./stores/columnLayoutStore.js";
@@ -88,7 +89,7 @@ export async function readConfig() {
   lineWrap.set(wrapStartsOn(config.WrapMode));
   // Set before anything is drawn, so the app never shows at Default first.
   textSize.set(textSizeFrom(config.TextSize));
-  await Promise.all([readKeybindings(), readHighlights(), readRailOrder(), readWorkspaceLayout(), readColumnLayouts()]);
+  await Promise.all([readKeybindings(), readHighlights(), readHiddenHeaders(), readRailOrder(), readWorkspaceLayout(), readColumnLayouts()]);
 }
 
 // Saved keybinding profiles ({ config, problem }) from the app config; the

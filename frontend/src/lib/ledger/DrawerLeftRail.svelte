@@ -4,7 +4,8 @@
 	// command strip's left corner toggle into the details column (pair facts,
 	// highlight swatches, note preview, linked records, and view checkboxes).
 	import { createEventDispatcher } from "svelte";
-	import { Braces, Sparkles, StickyNote, WrapText } from "lucide-svelte";
+	import { Braces, EyeOff, Sparkles, StickyNote, WrapText } from "lucide-svelte";
+	import { hiddenHeadersEnabled, toggleHiddenHeaders } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import DrawerDetailsContent from "./DrawerDetailsContent.svelte";
 	import { DRAWER_CONTEXT, noteIndicator, shortcutTooltip } from "./drawerPresentation.js";
@@ -125,6 +126,16 @@
 		>
 			<WrapText size={14} />
 			{#if wrapPaused}<span class="ledger-drawer-wrap-suspended {indexingDot}"></span>{/if}
+		</button>
+		<button
+			type="button"
+			class="ledger-drawer-hide-headers relative {railButton} {$hiddenHeadersEnabled ? 'text-primary-500' : ''}"
+			title={shortcutTooltip("Hide noisy headers", "global.toggle-hidden-headers", keymap)}
+			aria-label="Hide noisy headers"
+			aria-pressed={$hiddenHeadersEnabled}
+			on:click={() => toggleHiddenHeaders().catch(() => {})}
+		>
+			<EyeOff size={14} />
 		</button>
 	</nav>
 {/if}

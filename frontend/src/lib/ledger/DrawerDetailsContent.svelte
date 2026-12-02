@@ -3,7 +3,8 @@
 	// narrow-mobile left details sidebar: pair facts, highlight swatches, note
 	// preview + Add/Edit, linked records, and Prettify/Wrap view checkboxes.
 	import { createEventDispatcher } from "svelte";
-	import { Pencil, Sparkles, WrapText } from "lucide-svelte";
+	import { EyeOff, Pencil, Sparkles, WrapText } from "lucide-svelte";
+	import { hiddenHeadersEnabled, setHiddenHeadersEnabled } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { shortcutLabel } from "../keybindings/keys.js";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
@@ -35,6 +36,7 @@
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
 	$: noteInfo = noteIndicator(noteStatus, hasNote, { active: noteActive });
 	$: wrapShortcut = shortcutLabel(keymap, `${DRAWER_CONTEXT}.toggle-word-wrap`);
+	$: headersShortcut = shortcutLabel(keymap, "global.toggle-hidden-headers");
 
 	const heading = "px-3 pb-1 pt-3 text-3xs font-semibold uppercase tracking-wide opacity-50";
 	$: rowClass = touch
@@ -101,7 +103,7 @@
 	<span class="flex-1">Prettify</span>
 	<input type="checkbox" class={checkboxClass} bind:checked={prettify} />
 </label>
-<label class="{rowClass} {touch ? 'mb-3' : 'mb-2'}" title={wrapPaused ? WRAP_SUSPENDED : null}>
+<label class={rowClass} title={wrapPaused ? WRAP_SUSPENDED : null}>
 	<span class="relative flex-none">
 		<WrapText size={iconSize} class={touch && wrap ? "text-primary-500" : "opacity-70"} />
 		{#if wrapPaused}
@@ -113,4 +115,19 @@
 		<kbd class="text-3xs opacity-50">{wrapShortcut}</kbd>
 	{/if}
 	<input type="checkbox" class={checkboxClass} bind:checked={wrap} />
+</label>
+<label class="{rowClass} {touch ? 'mb-3' : 'mb-2'}">
+	<span class="relative flex-none">
+		<EyeOff size={iconSize} class={touch && $hiddenHeadersEnabled ? "text-primary-500" : "opacity-70"} />
+	</span>
+	<span class="flex-1">Hide noisy headers</span>
+	{#if headersShortcut}
+		<kbd class="text-3xs opacity-50">{headersShortcut}</kbd>
+	{/if}
+	<input
+		type="checkbox"
+		class={checkboxClass}
+		checked={$hiddenHeadersEnabled}
+		on:change={(event) => setHiddenHeadersEnabled(event.currentTarget.checked).catch(() => {})}
+	/>
 </label>

@@ -15,8 +15,10 @@
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
 	import { lineWrap, marasiConfig } from "../../stores";
+	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { isChecking, isDirty, parseErrorOf, refusalOf, textOf } from "../../stores/checkpointStore";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
+	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
 	import { primaryVariant, statusClass } from "../launchpad/format.js";
 	import { interceptedFor, itemTitle, offersInterceptResponse, streamedHead } from "./items.js";
@@ -59,12 +61,26 @@
 	let paused = false;
 	let contextPaused = false;
 	$: editExtensions = [
-		...(item.Type === "websocket" ? [] : httpExtensions),
+		...(item.Type === "websocket"
+			? []
+			: [
+					...httpExtensions,
+					...hiddenHeaders({
+						enabled: $hiddenHeadersState.enabled,
+						matcher: $hiddenHeadersState.matcher,
+						editable: true,
+					}),
+				]),
 		...vimExtensions,
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (paused = on) }),
 	];
 	$: contextExtensions = [
 		...httpExtensions,
+		...hiddenHeaders({
+			enabled: $hiddenHeadersState.enabled,
+			matcher: $hiddenHeadersState.matcher,
+			editable: false,
+		}),
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (contextPaused = on) }),
 	];
 

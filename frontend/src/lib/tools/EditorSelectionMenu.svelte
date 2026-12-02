@@ -13,29 +13,43 @@
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { EditorView } from "@codemirror/view";
 	import RowMenu from "../ledger/RowMenu.svelte";
-	import { editorMenuFor, selectionAt, selectionHeader } from "./editorMenu.js";
+	import { editorMenuFor, headerAtContext, selectionAt, selectionHeader } from "./editorMenu.js";
 	import { recipes } from "./documents.js";
 	import { sendTextToChef } from "./cyberchef/sendAction.js";
 	import { chefShown } from "../platform.js";
+	import { hiddenHeadersStore } from "../../stores/hiddenHeadersStore.js";
+	import { toastError } from "../toasts.js";
 
 	const toastStore = getToastStore();
 	const OVERLAY = "dialog[open], .modal-backdrop, .drawer-backdrop";
 
 	let menu = { open: false, x: 0, y: 0 };
-	// The selection the menu acts on: { editor, view, text }.
+	// The selection the menu acts on: { editor, view, text } or null.
 	let selection = null;
+	// The HTTP header under the pointer: { editor, view, header } or null.
+	let clickedHeader = null;
 	let host = null;
 
-	$: items = menu.open ? editorMenuFor({ recipes: $recipes, chef: $chefShown }) : [];
+	$: items = menu.open
+		? editorMenuFor({
+				recipes: $recipes,
+				chef: $chefShown,
+				header: clickedHeader?.header ?? null,
+				hasSelection: Boolean(selection?.text),
+			})
+		: [];
 	$: header = selection ? selectionHeader(selection.text) : null;
 
 	function onContextMenu(event) {
 		if (event.defaultPrevented) return;
-		const found = selectionAt(event.target, (el) => EditorView.findFromDOM(el), document.getSelection());
-		if (!found) return;
+		const findView = (el) => EditorView.findFromDOM(el);
+		const found = selectionAt(event.target, findView, document.getSelection());
+		const hdr = headerAtContext(event.target, findView, { x: event.clientX, y: event.clientY });
+		if (!found && !hdr) return;
 		event.preventDefault();
 		selection = found;
-		host = found.editor.closest(OVERLAY);
+		clickedHeader = hdr;
+		host = (found ?? hdr).editor.closest(OVERLAY);
 		menu = { open: true, x: event.clientX, y: event.clientY };
 	}
 
@@ -59,7 +73,31 @@
 		}
 	}
 
+	async function hideClickedHeader(name, displayName) {
+		try {
+			const res = await hiddenHeadersStore.hideHeader(name);
+			const where = res.scope === "project" ? " for this project" : "";
+			toastStore.trigger({
+				message: `Hid ${displayName || res.rule}${where}`,
+				background: "variant-filled-success",
+				timeout: 4000,
+				action: {
+					label: "Undo",
+					response: () => {
+						res.undo().catch((error) => toastError(toastStore, "Failed to undo", error));
+					},
+				},
+			});
+		} catch (error) {
+			toastError(toastStore, "Failed to hide header", error);
+		}
+	}
+
 	function run(action) {
+		if (action.type === "hide-header") {
+			hideClickedHeader(action.name, action.displayName);
+			return;
+		}
 		const text = selection?.text;
 		if (!text) return;
 		if (action.type === "copy") copy(text);
@@ -84,7 +122,8 @@
 	}
 
 	function onClose(event) {
-		if (event.detail.refocus && selection?.view?.dom.isConnected) selection.view.focus();
+		const view = (selection ?? clickedHeader)?.view;
+		if (event.detail.refocus && view?.dom.isConnected) view.focus();
 	}
 
 	onMount(() => {
@@ -107,9 +146,16 @@
 				on:close={onClose}
 			>
 				<div slot="header" data-testid="editor-menu-header">
-					<div class="font-semibold">Selection <span class="font-normal opacity-60">· {header?.size ?? ""}</span></div>
-					{#if header?.preview}
-						<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title={header.preview}>{header.preview}</div>
+					{#if header}
+						<div class="font-semibold">Selection <span class="font-normal opacity-60">· {header.size}</span></div>
+						{#if header.preview}
+							<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title={header.preview}>{header.preview}</div>
+						{/if}
+					{:else if clickedHeader?.header}
+						<div class="font-semibold">Header</div>
+						<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title={clickedHeader.header.name}>
+							{clickedHeader.header.name}
+						</div>
 					{/if}
 				</div>
 			</RowMenu>
