@@ -170,6 +170,63 @@ test("a drag in a text field selects text; from the header it closes", () => {
   assert.deepEqual(header.calls, ["close"]);
 });
 
+// The Logbook's evidence sheet: found by its own class (as the page marks
+// it, among the selectors SHEETS lists), with its backdrop just before it.
+// Closing takes the class away; the box stays in the page.
+function evidenceSheet({ closes = true } = {}) {
+  const root = fakeRoot();
+  const time = fakeTime();
+  const backdrop = { style: {}, matches: (s) => s === "[data-sheet-backdrop]" };
+  const sheet = {
+    tagName: "DIV",
+    isConnected: true,
+    style: {},
+    parentElement: null,
+    previousElementSibling: backdrop,
+    classes: ["logbook-evidence-sheet"],
+    matches: (s) => s.split(",").some((one) => sheet.classes.includes(one.trim().slice(1))),
+    getBoundingClientRect: () => ({ top: 0 }),
+  };
+  const target = {
+    parentElement: sheet,
+    scrollTop: 0,
+    closest: (s) => (s.split(",").some((one) => one.trim() === ".logbook-evidence-sheet") ? sheet : null),
+  };
+  const calls = [];
+  installSwipeToClose(root, {
+    close: () => {
+      calls.push("close");
+      if (closes) sheet.classes = [];
+    },
+    snapshot: () => [],
+    height: () => 800,
+    time,
+  });
+  return { root, time, sheet, backdrop, target, calls };
+}
+
+test("the Logbook's evidence sheet is a sheet: a long drag closes it and leaves it in place for next time", () => {
+  const { root, time, sheet, backdrop, target, calls } = evidenceSheet();
+  drag(root, target, 300, 600);
+  time.run();
+  assert.deepEqual(calls, ["close"]);
+  assert.equal(sheet.style.transform, "");
+  assert.equal(backdrop.style.opacity, "");
+});
+
+test("the backdrop fades as the sheet is dragged, and comes back on a short drag", () => {
+  const { root, time, backdrop, target, calls } = evidenceSheet();
+  root.send("touchstart", touch(target, 300, 0));
+  root.send("touchmove", touch(target, 700, 16));
+  time.run();
+  assert.equal(backdrop.style.opacity, "0.5");
+  root.send("touchmove", touch(target, 330, 400));
+  root.send("touchend", {});
+  time.run();
+  assert.deepEqual(calls, []);
+  assert.equal(backdrop.style.opacity, "");
+});
+
 test("stopping removes every listener", () => {
   const { root, stop } = setup();
   assert.equal(root.listening(), 4);
