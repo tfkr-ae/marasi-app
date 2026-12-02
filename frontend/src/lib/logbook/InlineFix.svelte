@@ -1,5 +1,5 @@
 <script>
-	// One checklist item filled in place, over the Logbook store's inline
+	// One item filled in place, over the Logbook store's inline
 	// fix: text with ⌘↵ to save, the CVSS picker, a traffic search to link
 	// requests, a test case pick or a category. Nothing is written until
 	// Save; Cancel drops it. Esc in a field goes Back, which asks first when
@@ -113,7 +113,7 @@
 			on:change={(e) => store.updateFix({ CVSSVector: e.detail.vector, CVSSScore: e.detail.score ?? 0 })}
 		/>
 	{:else if fix.item === "TestCaseID"}
-		<TestCasePicker value={draft.TestCaseID} {testCases} on:change={(e) => store.updateFix({ TestCaseID: e.detail })} />
+		<TestCasePicker flat value={draft.TestCaseID} {testCases} on:change={(e) => store.updateFix({ TestCaseID: e.detail })} />
 	{:else if fix.item === "Requests"}
 		<div class="relative">
 			<!-- Flat in the page: no focus ring around the search. -->

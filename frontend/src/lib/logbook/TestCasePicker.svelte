@@ -7,6 +7,8 @@
 	/** The linked test case's ID, or null. */
 	export let value = null;
 	export let testCases = [];
+	/** Flat in the page (an inline fix): no focus ring around the search. */
+	export let flat = false;
 	const dispatch = createEventDispatcher();
 	let q = "";
 	let focused = false;
@@ -34,7 +36,7 @@
 	</div>
 {:else}
 	<div class="relative" data-field="TestCaseID">
-		<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2 focus-within:ring-1 focus-within:ring-primary-500/60">
+		<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2 {flat ? '' : 'focus-within:ring-1 focus-within:ring-primary-500/60'}">
 			<Search size={12} class="flex-none opacity-60" />
 			<input
 				class="h-6 min-w-0 flex-1 border-0 bg-transparent p-0 text-xs placeholder:opacity-60 focus:ring-0"

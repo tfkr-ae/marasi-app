@@ -1,8 +1,9 @@
 <script>
 	// A finding or test case in the workspace: Back, its severity (or the
-	// test-case icon) and title, then Next, Edit and Delete; below, what it
-	// needs, its linked records and its evidence (whose tab row holds the
-	// linked requests: EvidenceSection). An item filled in place
+	// test-case icon) and title, then Next, Edit and Delete; below, the chip
+	// row (readiness, CVSS, test case or category: RecordChips), the
+	// required texts, a test case's findings and the evidence (whose tab row
+	// holds the linked requests: EvidenceSection). An item filled in place
 	// saves on its own; moving away from one with input asks first.
 	import { phoneWidth } from "../platform.js";
 	import { tick } from "svelte";
@@ -13,6 +14,7 @@
 	import EvidenceSection from "./EvidenceSection.svelte";
 	import LinkedRecords from "./LinkedRecords.svelte";
 	import RecordChecklist from "./RecordChecklist.svelte";
+	import RecordChips from "./RecordChips.svelte";
 	import { SEVERITY_BADGE } from "./severityColors.js";
 	import { ITEMS, linkedOf } from "../../stores/logbookStore";
 
@@ -101,8 +103,10 @@
 	     scrollbar; the stable gutter keeps the checklist's buttons where they
 	     were when the modal closes and the scrollbar comes back. -->
 	<div bind:this={body} bind:clientHeight={bodyHeight} class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3 [scrollbar-gutter:stable]">
-		<RecordChecklist {kind} {record} {store} {fix} testCases={$store.testCases} on:save={saveFix} on:leave={onBack} />
-		<div class="mt-5"><LinkedRecords {kind} {links} wide={width > 900} {onOpen} /></div>
+		<RecordChips {store} {kind} {record} {fix} testCases={$store.testCases} {onOpen} onSave={saveFix} onLeave={onBack} />
+		<div class="mt-4"><RecordChecklist {kind} {record} {store} {fix} testCases={$store.testCases} on:save={saveFix} on:leave={onBack} /></div>
+		<!-- A finding's test case is a chip; a test case lists its findings. -->
+		{#if kind === "testCase"}<div class="mt-5"><LinkedRecords {kind} {links} wide={width > 900} {onOpen} /></div>{/if}
 		<h2 class="{heading} mt-5">Evidence</h2>
 		<EvidenceSection
 			bind:this={evidence}
