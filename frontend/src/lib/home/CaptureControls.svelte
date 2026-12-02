@@ -10,6 +10,7 @@
 	import { ChromeIcon } from "svelte-feather-icons";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { COMPACT_QUERY } from "../platform.js";
+	import { listenerEndpoint } from "../listenerInterfaces.js";
 	export let listener = { status: false, address: "", port: "" };
 	export let listenerBusy = false;
 	export let chromeProfiles = [];
@@ -39,7 +40,7 @@
 	<div class="btn-group btn-group-sm [&>button]:!text-xs [&>button]:!px-3 [&>button]:!py-1.5 {full} {$modeCurrent ? 'light-ghost-group' : 'variant-filled'}">
 		<button type="button" class="{neutral} {compact ? 'flex-1 min-w-0 !justify-start' : ''}" title="Change listener" on:click={() => dispatch("editListener")}>
 			<span class="truncate font-mono text-2xs" data-testid="home-listener"
-				>{listener.status ? `${listener.address}:${listener.port}` : "Listener off"}</span
+				>{listener.status ? listenerEndpoint(listener) : "Listener off"}</span
 			>
 			<span class="flex w-2.5 h-2.5 shrink-0 rounded-full {listener.status ? 'bg-success-500' : 'bg-primary-500'}"></span>
 		</button>

@@ -4,7 +4,8 @@
 import qrcode from "qrcode-generator";
 import { isIP } from "../../stores/createConnectionStore.js";
 
-const ALL = "0.0.0.0";
+/** The address that listens on every interface. */
+export const ALL = "0.0.0.0";
 const loopback = (address) => address === "::1" || address.startsWith("127.");
 // Tailscale hands out addresses in 100.64.0.0/10.
 const tailscale = (address) => {

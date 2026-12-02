@@ -1,7 +1,7 @@
 <script>
 	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { service } from "../service/index.js";
-	import { listenerAddresses, listenerStart, startingInterface } from "../listenerInterfaces.js";
+	import { listenerEndpoint, listenerOptions, listenerStart, startingInterface } from "../listenerInterfaces.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { onMount } from "svelte";
 	import { marasiConfig } from "../../stores";
@@ -19,7 +19,7 @@
 	const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm bg-surface-50-800-token text-surface-900-50-token';
 	const cForm = 'space-y-3';
 	function onInput() {
-		const addr = interfaceList[selectedInterface];
+		const addr = interfaceList[selectedInterface]?.address;
 		if (addr && port !== "" && port !== null && port !== undefined) {
 			$modalStore[0].response({ addr, port: port.toString() });
 			modalStore.close();
@@ -30,10 +30,10 @@
 		modalStore.close();
 	}
 	onMount(() => {
-		// The service host's interfaces, so a remote offers its own.
-		listenerAddresses(service)
-			.then((interfaces) => {
-				interfaceList = interfaces;
+		// The service host's interfaces, so a remote offers its own, plus all interfaces.
+		listenerOptions(service)
+			.then((options) => {
+				interfaceList = options;
 				selectedInterface = startingInterface(interfaceList, start.address);
 			})
 			.catch((error) => console.error("Reading the service's interfaces failed:", error));
@@ -59,7 +59,7 @@
 							($homeStore.listener.status ? "bg-success-500" : "bg-primary-500")}
 					></span>
 					{$homeStore.listener.status
-						? `${$homeStore.listener.address}:${$homeStore.listener.port}`
+						? listenerEndpoint($homeStore.listener)
 						: "Off"}
 				</span>
 			</div>
@@ -69,10 +69,8 @@
 		</header>
 		<form class="modal-form {cForm}" on:submit|preventDefault={onInput}>
 			<select bind:value={selectedInterface} class="select h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0">
-				{#each interfaceList as proxyInterface, index}
-					<option value={index}
-						>{proxyInterface}</option
-					>
+				{#each interfaceList as option, index (option.address)}
+					<option value={index}>{option.label}</option>
 				{/each}
 			</select>
 			<input

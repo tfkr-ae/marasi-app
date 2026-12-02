@@ -58,6 +58,16 @@ Drive the listener button (`[data-testid=home-listener]`, `Listener off` when th
  {"text":"Update"},{"waitText":"Listening on"},{"waitText":":<NP>","within":"[data-testid=home-listener]"}]}
 ```
 
+The interface select lists the service host's addresses as `<address> · <interface>`, then `0.0.0.0 · all interfaces`, then loopback, as Share does. The service reports a listener on all interfaces as `[::]:<port>`; the modal then reopens on `0.0.0.0 · all interfaces`, and Home, the modal and the toast read `[::]:<port>`. The select has focus when the modal opens, so `{"key":"0"}` picks it. Proven:
+
+```json
+{"name":"all-interfaces","steps":[
+ {"click":"[data-testid=home-listener]"},{"waitText":"Setup Listener"},{"waitSelector":"select:focus"},{"key":"0"},
+ {"text":"Update"},{"waitText":"Listening on [::]:"},{"waitText":"[::]:","within":"[data-testid=home-listener]"}]}
+```
+
+Then `lsof -nP -iTCP:<proxy port> -sTCP:LISTEN` shows `*:<proxy port>`, and `curl -x http://<LAN address>:<proxy port> http://example.com/<marker>` appears in the Ledger.
+
 Stopping and starting the proxy listener without stopping the service works from all three places — the Home toggle (`[data-testid=home-listener-toggle]`), the `Setup Listener` modal (`[data-testid=listener-modal-stop]` / `[data-testid=listener-modal-submit]`), and `⌘⇧P` / `⌘K` (`Stop Listener` / `Start Listener`). Starting again reuses the last active address and port.
 
 `lsof -nP -t -iTCP:<NP> -sTCP:LISTEN` must print the service PID (`service.pid`), not the app's. Prove Open Project with `scripts/drive.sh dashboard compare "Open Project" "cmd+o"`; that clicks the dashboard button and then sends `⌘+O` (the catalog's `global.open-project` action), and both must paint the same `Switch Projects` overlay. Compare waits for the overlay text to settle before capturing, because the modal's list stays empty until the service's project list arrives. `Browse…`, Download Certificate and Copy Certificate need a native dialog or the clipboard; see [native.md](native.md) for what the server build shows and how to check them.
