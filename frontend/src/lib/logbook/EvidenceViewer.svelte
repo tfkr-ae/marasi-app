@@ -2,13 +2,16 @@
 	// A record's evidence: Requests and Artifacts tabs, each a list beside
 	// (or above) a viewer: the request and response pair, or the artifact's
 	// preview. The lists and viewers are their own components, so an editor
-	// can put its own lists beside the same viewers.
+	// can put its own lists beside the same viewers. Beside the viewer the
+	// list starts folded to a narrow column (numbers and statuses, or
+	// icons) each time the viewer mounts; a toggle widens it.
 	import ArtifactList from "./ArtifactList.svelte";
 	import ArtifactPreview from "./ArtifactPreview.svelte";
 	import RequestList from "./RequestList.svelte";
 	import RequestPair from "./RequestPair.svelte";
 	import RequestStepper from "./RequestStepper.svelte";
 	import { tick } from "svelte";
+	import { PanelLeftClose, PanelLeftOpen } from "lucide-svelte";
 	import { phoneWidth } from "../platform.js";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
@@ -29,6 +32,10 @@
 	/** The request above the response inside the viewer. */
 	export let stackPair = false;
 	export let tab = "requests";
+
+	// Not remembered: a record opens with the list folded.
+	let folded = true;
+	$: narrow = folded && layout !== "stack";
 
 	// On a phone the requests are a stepper above the pair; tapping it opens
 	// the full list over the pair.
@@ -110,15 +117,29 @@
 	{:else}
 		<div class="flex min-h-0 flex-1 {layout === 'stack' ? 'flex-col' : ''}">
 			<div
-				class="flex min-h-0 flex-none flex-col p-1.5 {layout === 'stack'
+				class="logbook-evidence-list flex min-h-0 flex-none flex-col {narrow ? 'px-0.5 py-1' : 'p-1.5'} {layout === 'stack'
 					? 'max-h-[40%] border-b'
 					: 'border-r'} border-surface-500/30"
-				style={layout === "stack" ? "" : `width: ${listWidth}px`}
+				class:folded={narrow}
+				style={layout === "stack" ? "" : `width: ${narrow ? 52 : listWidth}px`}
 			>
+				{#if layout !== "stack"}
+					<button
+						type="button"
+						class="logbook-evidence-fold mb-1 flex h-6 flex-none items-center gap-1 px-1.5 text-3xs opacity-60 hover:opacity-100 {narrow
+							? 'justify-center'
+							: ''}"
+						title={narrow ? "Widen the list" : "Fold the list"}
+						aria-label={narrow ? "Widen the list" : "Fold the list"}
+						aria-expanded={!narrow}
+						on:click={() => (folded = !folded)}
+						>{#if narrow}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} /><span class="uppercase tracking-wider">Fold</span>{/if}</button
+					>
+				{/if}
 				{#if tab === "requests"}
-					<RequestList ids={requests} read={readRow} bind:selected={request} />
+					<RequestList ids={requests} read={readRow} bind:selected={request} compact={narrow} />
 				{:else}
-					<ArtifactList {artifacts} bind:selected={artifactID} />
+					<ArtifactList {artifacts} bind:selected={artifactID} compact={narrow} />
 				{/if}
 			</div>
 			<div class="min-h-0 min-w-0 flex-1">

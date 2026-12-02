@@ -16,7 +16,7 @@ Select the rail item titled `Logbook` or press `Command+7`.
 - **Dock** (`.logbook-outline`): `#logbookShown` (`N of M shown`), `#logbookNewFinding`, `#logbookNewTestCase`, the status toggle (`.logbook-status`), and one button per record (`.logbook-outline button` with the title as text).
 - **Toolbar** (`.logbook-toolbar`): `#logbookSearch`, `#logbookKind-findings`, `#logbookKind-testCases`, `#logbookSeverityButton`, `#logbookCategoryButton`, `#logbookTagsButton` (panels `#logbook<Name>Panel`), `#logbookClearFilters` (only while a filter is set) and `#logbookExport`.
 - **Summary** (`.logbook-summary`): severity cards (`.logbook-severity-card`), a Test cases card, and one row per record in `.logbook-summary-findings button` and `.logbook-summary-test-cases button`.
-- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The checklist is `.logbook-checklist`, with the Required progress in `.logbook-progress` (`1/4`, or `done`). A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Evidence: `.logbook-pair` with `.logbook-pair-expand`; the expanded pair is `.logbook-pair-expanded`.
+- **Record view** (`.logbook-record`, in place of the summary): `#logbookBack`, `#logbookNext` (title `Next in progress (⌘])` with the status toggle on All, else `Next (⌘])`; the key is the live binding of `logbook.next-record`), `#logbookEdit`, `#logbookDelete`. The checklist is `.logbook-checklist`, with the Required progress in `.logbook-progress` (`1/4`, or `done`). A row clamps its text to two lines; a done item whose text runs past them gets a chevron `[data-expand=<item>]` (title `Expand`, then `Collapse`), and it or a click on the text (`p[title='Click to read in full']`) shows the full text read-only in `[data-expanded=<item>]`, one item at a time. The open fix is `.logbook-fix[data-fix=<item>]` (`WriteUp`, `CVSSVector`, `TreatmentPlan`, `Requests`, `Note`, `Category`, `TestCaseID`) with `[data-fix-save]` and `[data-fix-cancel]`; the requests fix searches with `[data-fix-search]`. The leave prompt is `[data-leave-prompt]`. Evidence: the list `.logbook-evidence-list` (`.logbook-requests` or `.logbook-artifacts`) beside `.logbook-pair` with `.logbook-pair-expand`; the expanded pair is `.logbook-pair-expanded`. The list opens folded (`.logbook-evidence-list.folded`): a request row shows only `#number` and status, an Artifact only its icon, so pick a row by its tooltip (`.logbook-requests button[title*='/profile']`, `METHOD host/path → status`; an Artifact's is `filename (size)`). `.logbook-evidence-fold` (`Widen the list`, then `Fold the list`) widens it to full rows and folds it again; each record opens folded.
 - **Modal**: `[data-record-modal=finding]` or `[data-record-modal=testCase]`, header `New finding` or `Edit finding`, title input `input[placeholder='Finding title']` (or `'Test case title'`), test case category `input[data-field=Category]`, text areas `#logbook-WriteUp`, `#logbook-TreatmentPlan`, `#logbook-Note`. `[data-unsaved-mark]` shows while dirty. The footer has `Close without saving` and `Save and close`; the dirty prompt is `[data-close-prompt]` (`Keep editing`, `Discard`, `Save and close`).
 - **Export**: `.logbook-export`, totals `#exportTotals` (`2 findings · 1 test case · …`, or `no test cases`), the review `.logbook-report-review`, the switch `Include test cases`, `#exportReport`.
 
@@ -104,7 +104,7 @@ A fresh scratchpad has no records and no traffic. Send a few requests through th
 
 The expanded pair is a fixed overlay over the page, so doctor counts a leftover one as residue and `reset.sh` closes it with Escape.
 
-**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens on the first linked pair (`/profile` here), so pick `/long` in it. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
+**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens folded on the first linked pair (`/profile` here), so pick `/long` in it by its tooltip. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
 
 ```json
 {"name":"group-by-and-wrap","steps":[
@@ -113,7 +113,26 @@ The expanded pair is a fixed overlay over the page, so doctor counts a leftover 
  {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-record"},
  {"click":"[data-fix-open=Requests]"},{"click":"[data-fix-search]"},{"insert":"long"},
  {"click":"[data-fix=Requests] button","hasText":"/long"},{"click":"[data-fix-save]"},
- {"click":".logbook-record button","hasText":"/long"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
+ {"click":".logbook-requests button[title*='/long']"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
+```
+
+**The folded evidence list.** The record from the last recipe links `/profile` and `/long`. Its list opens folded; a folded row picks its pair, ⌘⇧[ steps back, the toggle widens the list to full rows (the pick stays) and folds it again, the Artifacts tab keeps the fold, and a record opened again starts folded even when it was left wide. A record with no Artifacts folds to an empty column (the preview says `No artifacts`), so an empty folded `.logbook-artifacts` is never visible; the folded Artifact tooltip is covered by `evidenceFold.test.js`. Proven 2026-12-02 with a finding linking `/profile` and `/long`:
+
+```json
+{"name":"evidence-fold","steps":[
+ {"waitSelector":".logbook-evidence-list.folded"},{"waitSelector":".logbook-requests button[title*='/profile']"},
+ {"waitNoText":"/profile","within":".logbook-evidence-list"},
+ {"click":".logbook-requests button[title*='/profile']"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/profile']"},{"waitText":"admin","within":".logbook-pair"},
+ {"key":"cmd+shift+]"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/long']"},
+ {"key":"cmd+shift+["},{"waitSelector":".logbook-requests button[aria-current=true][title*='/profile']"},
+ {"click":".logbook-evidence-fold"},{"waitNoSelector":".logbook-evidence-list.folded"},
+ {"waitText":"/profile","within":".logbook-requests button[aria-current=true]"},{"waitText":"/long","within":".logbook-requests"},
+ {"click":".logbook-requests button","hasText":"/long"},{"waitText":"Not wrapped","within":".logbook-pair"},
+ {"click":".logbook-evidence-fold"},{"waitSelector":".logbook-evidence-list.folded"},{"waitSelector":".logbook-requests button[aria-current=true][title*='/long']"},
+ {"click":"[role=tab]","hasText":"Artifacts"},{"waitText":"No artifacts","within":".logbook-evidence"},{"waitSelector":".logbook-evidence-list.folded"},
+ {"click":".logbook-evidence-fold"},{"waitNoSelector":".logbook-evidence-list.folded"},
+ {"key":"escape"},{"waitSelector":".logbook-summary"},
+ {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-evidence-list.folded"}]}
 ```
 
 Then turn `Wrap lines` off in a Ledger drawer (`[aria-label="Wrap lines"]`) and reopen the record: neither pane has `.cm-lineWrapping` and `Not wrapped` is gone.
