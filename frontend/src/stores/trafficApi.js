@@ -84,6 +84,9 @@ export function toResponseEvent(data) {
     // Only a streamed pair's response carries its streamed state; any
     // other leaves the row's.
     ...(data.streamed ? { Streamed: data.streamed } : {}),
+    // The grpc-status a gRPC or gRPC-Web call ended with; left out for any
+    // other pair, so the row's stands.
+    ...(data.grpc_status != null ? { GrpcStatus: data.grpc_status } : {}),
   };
 }
 

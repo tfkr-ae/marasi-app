@@ -76,11 +76,12 @@ export function stepRequest(rows, openId, delta) {
 }
 
 /**
- * A group header's value: the status code, the exact length in bytes, or
- * "…" for the pairs with no response yet ("").
+ * A group header's value: the status code, the exact length in bytes, the
+ * grpc-status with its name, or "…" for the pairs with none yet ("").
  */
 export function groupLabel(groupBy, value) {
   if (value === "") return "…";
+  if (groupBy === "grpc") return grpcStatusText(Number(value));
   return groupBy === "length" ? `${Number(value).toLocaleString("en-US")} B` : value;
 }
 

@@ -28,6 +28,9 @@ test("a group header names its value: the status code, the exact length, or … 
   assert.equal(groupLabel("length", "0"), "0 B");
   assert.equal(groupLabel("status", ""), "…");
   assert.equal(groupLabel("length", ""), "…");
+  assert.equal(groupLabel("grpc", "0"), "0 OK");
+  assert.equal(groupLabel("grpc", "7"), "7 PERMISSION_DENIED");
+  assert.equal(groupLabel("grpc", ""), "…");
 });
 
 test("a group's share always has one decimal, so the decimal points line up", () => {

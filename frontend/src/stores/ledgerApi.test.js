@@ -449,6 +449,11 @@ test("stream events map to the live request, response and upgrade shapes the Led
   const ended = { request: { framing: "grpc", ending: "complete" }, response: { framing: "grpc", ending: "complete" } };
   assert.deepEqual(toResponseEvent({ id: "a", streamed: ended }).Streamed, ended);
   assert.equal("Streamed" in toResponseEvent({ id: "a" }), false);
+  // A gRPC call's response carries the grpc-status it ended with, 0 too;
+  // any other pair's leaves it out.
+  assert.equal(toResponseEvent({ id: "a", grpc_status: 7 }).GrpcStatus, 7);
+  assert.equal(toResponseEvent({ id: "a", grpc_status: 0 }).GrpcStatus, 0);
+  assert.equal("GrpcStatus" in toResponseEvent({ id: "a" }), false);
   assert.deepEqual(toStreamedEvent({ pair_id: "a", framings: { request: "sse" }, streamed: ended }), { ID: "a", Streamed: ended });
   assert.deepEqual(toStreamedEvent({ pair_id: "a" }), { ID: "a", Streamed: null });
   assert.deepEqual(

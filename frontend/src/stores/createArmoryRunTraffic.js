@@ -90,7 +90,7 @@ function initialState(sort = { column: null, desc: false }, groupBy = null) {
     grpcStatus: "",
     // column is null for # order, else "number", "time", "status" or "size".
     sort,
-    // null for one list, else "status" or "length".
+    // null for one list, else "status", "length" or "grpc".
     groupBy,
     grouping: emptyGrouping(),
     list: emptyList(),
@@ -123,14 +123,8 @@ export function orderBy(sort) {
 
 // The field each grouping counts and narrows by, and the column it makes
 // a constant within a group.
-const GROUP_FIELDS = { status: "status_code", length: "length" };
-const GROUP_COLUMNS = { status: "status", length: "size" };
-
-/** The most streamed pairs one read asks for the grpc-status of. */
-const STATUS_READ_LIMIT = 100;
-
-/** How many flushes look for a streamed pair's grpc-status before giving up. */
-const STATUS_READ_TRIES = 10;
+const GROUP_FIELDS = { status: "status_code", length: "length", grpc: "grpc_status" };
+const GROUP_COLUMNS = { status: "status", length: "size", grpc: "grpc" };
 
 /** A group above this share of the run starts folded. */
 export const FOLD_SHARE = 0.4;
@@ -250,9 +244,11 @@ function rowRange(rows, a, b) {
   return rows.slice(Math.min(i, j), Math.max(i, j) + 1).map((row) => String(row.ID));
 }
 
-// A row's value under a grouping: "" while it has no response.
+// A row's value under a grouping: "" while it has no response, and by
+// grpc-status for a pair with none.
 function rowValue(groupBy, row) {
   if (!row.StatusCode) return "";
+  if (groupBy === "grpc") return row.GrpcStatus == null ? "" : String(row.GrpcStatus);
   return String(groupBy === "status" ? row.StatusCode : row.Length);
 }
 
@@ -444,11 +440,6 @@ export function createRunTrafficView(api) {
   // once it is back.
   let counting = null;
   let recountDue = false;
-  // Streamed pairs whose response event came, by ID, with how many reads
-  // have looked for their grpc-status: the event doesn't carry it, and
-  // Marasi stores it just after announcing the response.
-  let statusDue = new Map();
-  let statusReading = null;
 
   // A list is the whole run's (key null) or one group's (its value).
   function listOf(state, key) {
@@ -644,57 +635,6 @@ export function createRunTrafficView(api) {
    * counts follow it. While a read is under way the events wait for it.
    */
   function flush() {
-    flushEvents();
-    readStatuses();
-  }
-
-  // Reads the grpc-status of the streamed pairs answered since, among the
-  // rows read, and fills it in their rows, which stay where they are. A
-  // status not stored yet is asked for again at the next flush, a few
-  // times.
-  function readStatuses() {
-    if (statusReading || statusDue.size === 0) return;
-    const { runId } = current;
-    const known = new Set(readRows(current).map((row) => String(row.ID)));
-    if (current.openRow) known.add(String(current.openRow.ID));
-    for (const key of statusDue.keys()) if (runId == null || !known.has(key)) statusDue.delete(key);
-    const ids = [...statusDue.keys()].slice(0, STATUS_READ_LIMIT);
-    if (ids.length === 0) return;
-    const gen = generation;
-    statusReading = api
-      .queryRunTraffic(String(runId), {
-        Query: ids.map((key) => `id = ${JSON.stringify(key)}`).join(" OR "),
-        OrderBy: "requested_at",
-        Limit: ids.length,
-      })
-      .then((page) => {
-        if (gen !== generation) return;
-        const found = new Map();
-        for (const item of page.Items ?? []) if (item.GrpcStatus != null) found.set(String(item.ID), item.GrpcStatus);
-        for (const key of ids) {
-          const tries = (statusDue.get(key) ?? 0) + 1;
-          if (found.has(key) || tries >= STATUS_READ_TRIES) statusDue.delete(key);
-          else statusDue.set(key, tries);
-        }
-        if (found.size) patchRows(found);
-      })
-      .catch((err) => console.error("Reading grpc-status failed:", err))
-      .finally(() => (statusReading = null));
-  }
-
-  // Fills each row's grpc-status from `statuses` (ID → status).
-  function patchRows(statuses) {
-    const patch = (row) => (statuses.has(String(row.ID)) ? { ...row, GrpcStatus: statuses.get(String(row.ID)) } : row);
-    const patchList = (l) => ({ ...l, rows: l.rows.map(patch) });
-    update((state) => ({
-      ...state,
-      list: patchList(state.list),
-      grouping: { ...state.grouping, lists: new Map([...state.grouping.lists].map(([key, l]) => [key, patchList(l)])) },
-      openRow: state.openRow && patch(state.openRow),
-    }));
-  }
-
-  function flushEvents() {
     if (requestBuffer.length === 0 && responseBuffer.size === 0) return;
     const { runId, sort, list, groupBy, grpcStatus } = current;
     if (runId == null) {
@@ -881,7 +821,8 @@ export function createRunTrafficView(api) {
     },
 
     /**
-     * Groups the traffic by "status" or "length", or not at all (null).
+     * Groups the traffic by "status", "length" or "grpc" (grpc-status), or
+     * not at all (null).
      * Groups over FOLD_SHARE of the run start folded, and a sort on the
      * grouped column goes back to # order.
      */
@@ -1106,7 +1047,6 @@ export function createRunTrafficView(api) {
       generation++;
       requestBuffer = [];
       responseBuffer = new Map();
-      statusDue = new Map();
       set(initialState());
     },
 
@@ -1115,10 +1055,9 @@ export function createRunTrafficView(api) {
     },
     onResponse(res) {
       responseBuffer.set(String(res.ID), res);
-      if (res.Streamed) statusDue.set(String(res.ID), 0);
     },
     flush,
     /** Resolves once a read or count a flush started is back. */
-    settled: () => Promise.all([reading, statusReading]).then(() => {}),
+    settled: () => reading.then(() => {}),
   };
 }
