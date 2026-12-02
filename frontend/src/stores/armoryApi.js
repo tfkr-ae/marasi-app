@@ -69,8 +69,14 @@ export function toWordlists(list) {
   return (list?.items ?? []).map((item) => ({ Name: item.name, Size: item.size }));
 }
 
-/** Whether a run is sending requests. */
-export const isActiveRun = (run) => run.Status === "in_progress";
+/** The statuses of a run that has started and not finished. */
+export const ACTIVE_RUN_STATUSES = Object.freeze(["in_progress", "paused"]);
+
+/** Whether a run has started and not finished: in progress or paused. */
+export const isActiveRun = (run) => ACTIVE_RUN_STATUSES.includes(run.Status);
+
+/** Whether a run is paused: it sends nothing until it is resumed. */
+export const isPausedRun = (run) => run.Status === "paused";
 
 /** A pair in a traffic page, in the row fields the run table reads. */
 export function toPairSummary(pair) {
@@ -172,9 +178,9 @@ export function createArmoryApi(client) {
       const list = await client.get(`${runPath(id)}/failed-attempts`);
       return (list?.items ?? []).map(toFailedAttempt);
     },
-    // Every template's runs in progress, in one call.
+    // Every template's active runs, in progress or paused, in one call.
     async GetActiveArmoryRuns() {
-      const list = await client.get("/armory/run", { status: "in_progress" });
+      const list = await client.get("/armory/run", { status: ACTIVE_RUN_STATUSES.join(",") });
       return (list?.items ?? []).map(toRun);
     },
     ValidateArmoryRun: (rawTemplate, attackType, wordlists, maxConcurrent) =>
@@ -197,6 +203,10 @@ export function createArmoryApi(client) {
     },
     StartArmoryRun: async (id) => toRun(await client.post(`${runPath(id)}/start`)),
     CancelArmoryRun: async (id) => toRun(await client.post(`${runPath(id)}/cancel`)),
+    // A paused run reads paused at once; requests already being sent still
+    // finish, so its progress may rise by up to its max_concurrent.
+    PauseArmoryRun: async (id) => toRun(await client.post(`${runPath(id)}/pause`)),
+    ResumeArmoryRun: async (id) => toRun(await client.post(`${runPath(id)}/resume`)),
     DeleteArmoryRun: (id) => client.del(runPath(id)),
 
     GetArmoryWordlists: async () => toWordlists(await client.get("/wordlist")),

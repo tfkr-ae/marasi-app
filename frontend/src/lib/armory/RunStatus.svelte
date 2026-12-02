@@ -1,10 +1,11 @@
 <script>
-	// A run's status as a badge: draft, in progress, complete, failed or
-	// cancelled.
+	// A run's status as a badge: draft, in progress, paused, complete, failed
+	// or cancelled.
 	export let status = "draft";
 	const CLASS = {
 		complete: "variant-filled-success",
 		in_progress: "variant-filled-primary",
+		paused: "variant-soft-primary",
 		failed: "variant-filled-error",
 		cancelled: "variant-filled-warning",
 	};

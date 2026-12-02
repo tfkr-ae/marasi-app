@@ -40,7 +40,7 @@ const readCount = (read, n) => (read ? count(n) : null);
  * - dashboard: { requests, intercepted, interceptedComplete, notes, launchpads, projectBytes }, null until read
  * - scope: { defaultAllow, includeCount, excludeCount }, null until read
  * - held: requests intercepted in Checkpoint; interceptAll: the Intercept all flag
- * - activeRuns: Armory runs in progress
+ * - activeRuns: active Armory runs, in progress or paused; pausedRuns: those paused
  * - testCases: [{ done }]; findings: [{ severity, done }]
  * - listenerStopped: the researcher stopped the listener
  * - statusClasses: { "2xx", "3xx", "4xx", "5xx" } pairs per class, null until read
@@ -146,7 +146,7 @@ export function overviewOf(state) {
         id: "armory",
         label: "Armory runs",
         value: count(state.activeRuns),
-        sub: "in progress",
+        sub: state.pausedRuns ? `${count(state.pausedRuns)} paused` : "in progress",
         colour: "secondary",
         glyph: 900,
         destination: { page: "armory" },

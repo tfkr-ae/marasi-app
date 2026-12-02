@@ -23,6 +23,7 @@ export const overview = derived(
       held: $checkpoint.items.length,
       interceptAll: $interceptAll,
       activeRuns: activeCountsOf($armory).total,
+      pausedRuns: activeCountsOf($armory).paused,
       testCases: $testCases.map((t) => ({ done: completenessOf("testCase", t).status === "done" })),
       findings: $findings.map((f) => ({ severity: f.Severity, done: completenessOf("finding", f).status === "done" })),
       statusClasses: $home.statusClasses,
