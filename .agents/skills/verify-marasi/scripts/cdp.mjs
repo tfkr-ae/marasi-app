@@ -22,7 +22,8 @@ const routes = {
 	// The rail icon's title gains " · N intercepted" while items are held.
 	// "Intercepted" is the dock's header, or its strip label when collapsed.
 	checkpoint: { selector: '[title="Checkpoint"], [title^="Checkpoint · "]', path: "/checkpoint", expected: "Intercepted" },
-	launchpad: { selector: '[title="Launchpad"]', path: "/launchpad", expected: "Group by status" },
+	// The launchpad tree, which only this page paints.
+	launchpad: { selector: '[title="Launchpad"]', path: "/launchpad", page: "[data-launchpad-tree]" },
 	// "Templates" is the dock's header, or its strip label when collapsed.
 	armory: { selector: '[title="Armory"], [title^="Armory · "]', path: "/armory", expected: "Templates" },
 	logbook: { selector: '[title="Logbook"]', path: "/logbook", expected: "In progress" },

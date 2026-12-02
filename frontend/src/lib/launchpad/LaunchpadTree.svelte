@@ -7,9 +7,10 @@
 	// The Launchpad file tree: one scroll container, sticky launchpad rows,
 	// each list in entry order, windowed to its last entries.
 	// Row building lives in treeRows.js; this component only renders.
-	import { modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
+	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { afterUpdate, onDestroy, tick } from "svelte";
-	import { ArrowDown, Ban, ChevronDown, CircleAlert, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Plus, Search } from "lucide-svelte";
+	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus, Search } from "lucide-svelte";
+	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
@@ -44,6 +45,9 @@
 	let newNameInput;
 
 	$: primary = primaryVariant($modeCurrent);
+	// The dock's auto-hide, shown as an icon in the header.
+	const dockState = layoutAreas.launchpad_dock;
+	$: autoHide = $dockState.autoHide;
 	$: state = $store;
 	$: results = searchLaunchpads(state);
 	$: searching = state.search.trim().length > 0;
@@ -325,39 +329,54 @@
 
 <div class="flex h-full min-h-0 flex-col">
 	<header class="space-y-2 border-b border-surface-500/30 p-3">
-		<div class="flex items-center justify-between">
-			<h2 class="min-w-0 truncate font-bold">
-				Launchpads <span class="text-xs font-normal opacity-50">{state.launchpads.length}</span>
+		<div class="flex items-center justify-between gap-2 pr-5">
+			<h2 class="min-w-0 truncate text-sm font-bold">
+				Launchpads <span class="text-2xs font-normal opacity-50">{state.launchpads.length}</span>
 			</h2>
-			<div class="flex gap-1">
-				<button class="lp-expand-all btn btn-sm variant-soft px-2" aria-label="Expand all" title="Expand all" on:click={openAll}>
-					<ChevronsUpDown size={16} />
-				</button>
+			<div class="flex items-center gap-2">
 				<button
-					class="lp-collapse-all btn btn-sm variant-soft px-2"
-					aria-label="Collapse all"
-					title="Collapse all"
-					on:click={closeAll}
+					class="opacity-50 hover:opacity-100 {autoHide ? 'text-primary-500 !opacity-100' : ''}"
+					aria-label="Auto-hide while editing"
+					title="Auto-hide while editing: {autoHide ? 'on' : 'off'}"
+					aria-pressed={autoHide}
+					on:click={() => dockState.set({ autoHide: !autoHide })}
 				>
-					<ChevronsDownUp size={16} />
+					{#if autoHide}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
 				</button>
-				<button class="btn btn-sm {primary} px-2" aria-label="New launchpad" title="New launchpad" on:click={startCreate}>
-					<Plus size={16} />
+				<button class="lp-expand-all opacity-50 hover:opacity-100" aria-label="Expand all" title="Expand all" on:click={openAll}>
+					<ChevronsUpDown size={14} />
+				</button>
+				<button class="lp-collapse-all opacity-50 hover:opacity-100" aria-label="Collapse all" title="Collapse all" on:click={closeAll}>
+					<ChevronsDownUp size={14} />
+				</button>
+				<button class="opacity-50 hover:opacity-100" aria-label="New launchpad" title="New launchpad" on:click={startCreate}>
+					<Plus size={14} />
 				</button>
 			</div>
 		</div>
-		<div class="input-group input-group-divider grid-cols-[auto_1fr]">
-			<div class="input-group-shim"><Search size={14} /></div>
-			<input
-				bind:this={searchInput}
-				type="search"
-				class="text-sm"
-				placeholder="Search launchpads and entries…"
-				aria-label="Search launchpads"
-				value={state.search}
-				on:input={(e) => store.setSearch(e.currentTarget.value)}
-				on:keydown={(e) => e.key === "Escape" && store.setSearch("")}
-			/>
+		<div class="flex gap-1">
+			<div class="input-group input-group-divider h-8 flex-1 grid-cols-[auto_1fr]">
+				<div class="input-group-shim px-2"><Search size={13} /></div>
+				<input
+					bind:this={searchInput}
+					type="search"
+					class="text-xs"
+					placeholder="Search launchpads"
+					aria-label="Search launchpads"
+					value={state.search}
+					on:input={(e) => store.setSearch(e.currentTarget.value)}
+					on:keydown={(e) => e.key === "Escape" && store.setSearch("")}
+				/>
+			</div>
+			<button
+				class="btn btn-sm h-8 px-2 {groupByStatus ? primary : 'opacity-60 hover:opacity-100'}"
+				aria-label="Group by status"
+				title="Group by status"
+				aria-pressed={groupByStatus}
+				on:click={() => (groupByStatus = !groupByStatus)}
+			>
+				<Layers size={13} />
+			</button>
 		</div>
 		{#if searching && entrySearch.status === "error"}
 			<p class="lp-search-error text-xs text-error-500" role="alert">{entrySearch.error}</p>
@@ -366,10 +385,6 @@
 		{:else if searching && entrySearch.status === "idle"}
 			<p class="lp-search-status text-xs opacity-60">Type 3 or more characters to search entries.</p>
 		{/if}
-		<div class="flex items-center justify-between">
-			<span class="text-sm font-bold">Group by status</span>
-			<SlideToggle name="Group by status" size="sm" bind:checked={groupByStatus} />
-		</div>
 		{#if creating}
 			<input
 				bind:this={newNameInput}
@@ -422,7 +437,7 @@
 						data-tree-row={open ? undefined : ""}
 						data-drop="launchpad"
 						data-drop-launchpad={launchpad.ID}
-						class="lp-row flex items-center gap-1.5 border-l-4 pr-3 text-sm {open ? 'sticky top-0 z-10' : ''} {isSelected
+						class="lp-row flex items-center gap-1.5 border-l-2 pr-3 text-xs {open ? 'sticky top-0 z-10' : ''} {isSelected
 							? 'border-primary-500 bg-surface-200 dark:bg-surface-700'
 							: 'border-transparent bg-surface-50 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800'} {dropHere
 							? drag.refused
@@ -434,7 +449,7 @@
 						on:contextmenu|preventDefault={(event) => rightClickLaunchpad(event, launchpad.ID)}
 					>
 						<button
-							class="py-1.5 pl-1.5 opacity-60 hover:opacity-100"
+							class="py-1 pl-1.5 opacity-60 hover:opacity-100"
 							aria-label={`${open ? "Collapse" : "Expand"} ${launchpad.Name}`}
 							aria-expanded={!!open}
 							on:click={() => (expanded = { ...expanded, [launchpad.ID]: !open })}
@@ -442,7 +457,7 @@
 							{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
 						</button>
 						<button
-							class="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
+							class="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
 							aria-current={isSelected ? "true" : undefined}
 							data-dock-pick
 							on:click={() => pickLaunchpad(launchpad.ID)}
@@ -463,11 +478,11 @@
 							{/if}
 						</button>
 						{#if unseen}
-							<span class="badge {primary} px-1.5 py-0 text-3xs" title="{unseen} new {unseen === 1 ? 'entry' : 'entries'}"
+							<span class="badge {primary} w-8 flex-none justify-center px-1 py-0 text-3xs tabular-nums" title="{unseen} new {unseen === 1 ? 'entry' : 'entries'}"
 								>+{unseen}</span
 							>
 						{/if}
-						<span class="flex-none text-3xs opacity-50" title="Entries">{summary.count || ""}</span>
+						<span class="w-5 flex-none text-right text-3xs tabular-nums opacity-50" title="Entries">{summary.count || ""}</span>
 						{#if summary.lastStatus}
 							<span
 								class="w-7 flex-none text-right font-mono text-3xs {statusClass(summary.lastStatus)}"
@@ -491,14 +506,14 @@
 
 					{#if open}
 						{#if matchedEntries}
-							<p data-tree-row class="lp-match-count py-1 pl-10 text-xs opacity-60">
+							<p data-tree-row class="lp-match-count py-1 pl-7 text-xs opacity-60">
 								{matchCount} matching {matchCount === 1 ? "entry" : "entries"}
 							</p>
 						{/if}
 						{#if state.entriesByLaunchpad[launchpad.ID] === undefined}
-							<p data-tree-row class="py-1 pl-10 text-xs opacity-50">Loading…</p>
+							<p data-tree-row class="py-1 pl-7 text-xs opacity-50">Loading…</p>
 						{:else if entries.length === 0}
-							<p data-tree-row class="py-1 pl-10 text-xs opacity-50">Empty launchpad</p>
+							<p data-tree-row class="py-1 pl-7 text-xs opacity-50">Empty launchpad</p>
 						{/if}
 						{#each rows as row (rowKey(row))}
 							{#if row.kind === "more"}
@@ -506,9 +521,9 @@
 								<div
 									data-tree-row
 									data-list={row.list}
-									class="lp-more relative flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 text-2xs {row.depth === 2
-										? 'pl-14'
-										: 'pl-10'}"
+									class="lp-more relative flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 text-2xs leading-4 {row.depth === 2
+										? 'pl-11'
+										: 'pl-7'}"
 								>
 									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
 									{#if row.depth === 2}<span class="absolute bottom-0 left-[2.4rem] top-0 border-l border-surface-500/30"></span>{/if}
@@ -548,10 +563,10 @@
 								{@const launch = launchOf(state, entry.ID, entry)}
 								{@const endText = launchEndText(launch)}
 								<button
-									class="lp-entry group relative flex w-full select-none items-center gap-2 py-[3px] pr-3 text-left font-mono text-2xs {row.depth ===
+									class="lp-entry group relative flex w-full select-none items-center gap-2 py-[3px] pr-3 text-left font-mono text-2xs leading-4 {row.depth ===
 									2
-										? 'pl-14'
-										: 'pl-10'} {active
+										? 'pl-11'
+										: 'pl-7'} {active
 										? 'bg-primary-500/20'
 										: picked
 											? 'bg-primary-500/15'
@@ -593,7 +608,7 @@
 									{/if}
 									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
 									{#if row.depth === 2}<span class="absolute bottom-0 left-[2.4rem] top-0 border-l border-surface-500/30"></span>{/if}
-									<span class="flex w-9 flex-none items-center justify-end gap-1 opacity-60">
+									<span class="flex w-6 flex-none items-center justify-end gap-1 opacity-60">
 										{row.index + 1}
 									</span>
 									<span class="w-11 flex-none opacity-60">{entry.Method}</span>

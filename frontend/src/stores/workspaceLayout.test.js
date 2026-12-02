@@ -44,7 +44,7 @@ test("a saved layout loads on read, sanitized field by field", async () => {
   assert.deepEqual(get(layout.areas.ledger_dock), { width: 560, collapsed: true });
   assert.deepEqual(get(layout.areas.ledger_drawer), { split: 0.6, leftExpanded: false, rightExpanded: false });
   assert.deepEqual(get(layout.areas.armory_drawer), { split: 0.15 });
-  assert.deepEqual(get(layout.areas.launchpad_dock), { width: 400, collapsed: false, autoHide: true });
+  assert.deepEqual(get(layout.areas.launchpad_dock), { width: 320, collapsed: false, autoHide: true });
   assert.equal(get(layout.isDefault), false);
   assert.deepEqual(api.calls, [], "loading saves nothing");
 });

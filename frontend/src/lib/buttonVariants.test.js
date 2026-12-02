@@ -30,10 +30,9 @@ const THEME_VARIANTS = new Set(
 // exact number of offending `token`s in `file`: a new one fails, and fixing
 // one means lowering the count (or removing the entry).
 const GRANDFATHERED = [
-  // The neutral soft style of small toolbar buttons (expand/collapse all,
+  // The neutral soft style of small toolbar buttons (collapse all,
   // cancel an inline edit) and of an unselected tab or toggle.
   { file: "lib/dock/Dock.svelte", token: "variant-soft", count: 2, reason: "dock toolbar icon buttons" },
-  { file: "lib/launchpad/LaunchpadTree.svelte", token: "variant-soft", count: 2, reason: "expand/collapse all icon buttons" },
   { file: "lib/launchpad/LaunchpadWorkspace.svelte", token: "variant-soft", count: 3, reason: "cancel rename, unselected Compare toggle, tree toggle" },
   { file: "lib/launchpad/LaunchpadCompare.svelte", token: "variant-soft", count: 2, reason: "swap button and unselected compare tab" },
   { file: "lib/ledger/LedgerSitemap.svelte", token: "variant-soft", count: 1, reason: "collapse-all icon button" },

@@ -9,7 +9,7 @@ export const DOCK_STRIP = 44;
 export const DOCK_SNAP = 64;
 
 /** The Launchpad dock's limits, in px. */
-export const DOCK = { default: 400, max: 640, snap: DOCK_SNAP };
+export const DOCK = { default: 320, max: 640, snap: DOCK_SNAP };
 
 /** The Ledger dock's limits, in px. */
 export const LEDGER_DOCK = { default: 320, max: 560, snap: DOCK_SNAP };

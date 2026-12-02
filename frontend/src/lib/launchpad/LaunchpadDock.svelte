@@ -3,7 +3,6 @@
 	// auto-hide on, focusing the editor collapses it and hovering the strip
 	// peeks the tree. The page binds launchpad.toggle-sidebar to toggle().
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { Eye, EyeOff } from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
 	import { DOCK } from "../dock/dock.js";
 	import { dirtyLaunchpadIds } from "../../stores/launchpadStore";
@@ -53,17 +52,6 @@
 				title="{dirtyCount} unsaved {dirtyCount === 1 ? 'draft' : 'drafts'}">{dirtyCount}</span
 			>
 		{/if}
-	</svelte:fragment>
-	<svelte:fragment slot="header">
-		<button
-			class="flex min-w-0 items-center gap-1 opacity-70 hover:opacity-100"
-			title="Collapse the sidebar when the editor is focused"
-			aria-pressed={autoHide}
-			on:click={() => dockState.set({ autoHide: !autoHide })}
-		>
-			{#if autoHide}<EyeOff size={12} />{:else}<Eye size={12} />{/if}
-			<span>Auto-hide while editing: {autoHide ? "on" : "off"}</span>
-		</button>
 	</svelte:fragment>
 	<slot />
 </Dock>
