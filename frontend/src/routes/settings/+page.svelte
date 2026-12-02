@@ -968,7 +968,7 @@
 								{/if}
 							</p>
 						</div>
-						<div class="flex items-center gap-2">
+						<div class="flex items-stretch gap-2 max-sm:w-full">
 							{#if $projectLoadedForHeaders}
 								<div class="flex border border-surface-300 dark:border-surface-600 text-xs" role="tablist" aria-label="Hidden header scope">
 									<button
@@ -999,14 +999,14 @@
 							{#if hiddenHeaderScope === "project"}
 								<button
 									type="button"
-									class="btn btn-sm {neutral}"
+									class="btn btn-sm max-sm:ml-auto {neutral}"
 									disabled={!$hasProjectHiddenHeaders}
 									on:click={resetHiddenHeaders}>Reset to app default</button
 								>
 							{:else}
 								<button
 									type="button"
-									class="btn btn-sm {neutral}"
+									class="btn btn-sm max-sm:ml-auto {neutral}"
 									disabled={defaultHiddenHeadersAtSeed}
 									on:click={resetHiddenHeaders}>Reset to defaults</button
 								>
@@ -1020,7 +1020,7 @@
 								id="settingsNewHiddenHeader"
 								type="text"
 								placeholder="Filter, or add a header (sec-fetch-* or etag)"
-								class="font-mono text-sm"
+								class="py-0 font-mono text-sm"
 								spellcheck="false"
 								autocomplete="off"
 								bind:value={hiddenHeaderFind}
