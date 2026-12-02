@@ -4,8 +4,7 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import CodeMirror from "svelte-codemirror-editor";
 	import { vim } from "@replit/codemirror-vim";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import {
 		ArrowDownLeft,
 		ArrowUpRight,
@@ -177,7 +176,7 @@
 			<CodeMirror
 				class="h-full w-full text-xs"
 				bind:value={payloadText}
-				theme={$modeCurrent ? githubLight : oneDark}
+				theme={editorTheme($modeCurrent)}
 				extensions={[appKeys, ...($marasiConfig.VimEnabled ? [vim()] : []), longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode })]}
 			/>
 		</div>

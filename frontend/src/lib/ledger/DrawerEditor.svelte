@@ -5,8 +5,7 @@
 	// `suspend` event says whether a shown one stopped the lines wrapping.
 	import { createEventDispatcher } from "svelte";
 	import CodeMirror from "svelte-codemirror-editor";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import { vim } from "@replit/codemirror-vim";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { marasiConfig } from "../../stores";
@@ -44,7 +43,7 @@
 	class="ledger-editor h-full min-h-0"
 	bind:value
 	lang={lang === "http" ? undefined : lang}
-	theme={$modeCurrent ? githubLight : oneDark}
+	theme={editorTheme($modeCurrent)}
 	extensions={[
 		...httpExtensions,
 		...($marasiConfig.VimEnabled ? [vim()] : []),

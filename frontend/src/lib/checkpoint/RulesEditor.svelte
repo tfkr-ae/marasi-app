@@ -4,8 +4,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { StreamLanguage } from "@codemirror/language";
 	import { lua } from "@codemirror/legacy-modes/mode/lua";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import { vim } from "@replit/codemirror-vim";
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -36,7 +35,7 @@
 			on:ready={(event) => (editor = event.detail)}
 			class="text-xs"
 			styles={{ "&": { fontSize: "0.6875rem" } }}
-			theme={$modeCurrent ? githubLight : oneDark}
+			theme={editorTheme($modeCurrent)}
 			{extensions}
 		/>
 	</div>

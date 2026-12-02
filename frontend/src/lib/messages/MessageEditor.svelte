@@ -6,8 +6,7 @@
 	// and meant for its Checkpoint tab too; it knows nothing of any of them.
 	import CodeMirror from "svelte-codemirror-editor";
 	import { Decoration, EditorView } from "@codemirror/view";
-	import { oneDark } from "@codemirror/theme-one-dark";
-	import { githubLight } from "@uiw/codemirror-theme-github";
+	import { editorTheme } from "../editorTheme.js";
 	import { vim } from "@replit/codemirror-vim";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { createEventDispatcher } from "svelte";
@@ -62,7 +61,7 @@
 		];
 	}
 
-	$: theme = $modeCurrent ? githubLight : oneDark;
+	$: theme = editorTheme($modeCurrent);
 	$: extensions = [
 		appKeys,
 		...($marasiConfig.VimEnabled && !readonly ? [vim()] : []),
