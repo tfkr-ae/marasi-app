@@ -14,6 +14,8 @@
 	export let links = [];
 	/** Two columns when there is room. */
 	export let wide = false;
+	/** Leaves the heading to a tab that already names it. */
+	export let bare = false;
 	export let onOpen = (kind, id) => {};
 
 	let unfolded = new Set();
@@ -43,8 +45,10 @@
 <div class="logbook-linked">
 	<div class="flex items-start gap-2">
 		<h2 class="{heading} flex flex-1 gap-2">
-			<span>{kind === "finding" ? "Test case" : "Findings"}</span>
-			{#if kind === "testCase"}<span class="font-normal">{links.length}</span>{/if}
+			{#if !bare}
+				<span>{kind === "finding" ? "Test case" : "Findings"}</span>
+				{#if kind === "testCase"}<span class="font-normal">{links.length}</span>{/if}
+			{/if}
 		</h2>
 		{#if kind === "testCase"}
 			<button

@@ -41,6 +41,16 @@
 
 	const save = () => dirty && !fix.saving && dispatch("save");
 
+	// A text field as tall as its text, growing as the researcher types.
+	function grow(node) {
+		const fit = () => {
+			node.style.height = "auto";
+			node.style.height = `${node.scrollHeight + 2}px`;
+		};
+		requestAnimationFrame(fit);
+		return { update: () => requestAnimationFrame(fit) };
+	}
+
 	function onKeydown(event) {
 		const field = event.target?.closest?.("input, textarea");
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -90,8 +100,9 @@
 <div bind:this={box} class="logbook-fix space-y-2 px-3 pb-3 pt-1" data-fix={fix.item} on:keydown={onKeydown}>
 	{#if TEXTS[fix.item]}
 		<textarea
-			class="textarea w-full border-0 text-xs leading-relaxed"
-			rows="5"
+			class="textarea w-full resize-none border-0 text-sm leading-relaxed"
+			rows="3"
+			use:grow={draft[fix.item]}
 			placeholder={TEXTS[fix.item]}
 			value={draft[fix.item] ?? ""}
 			on:input={(e) => store.updateFix({ [fix.item]: e.currentTarget.value })}
