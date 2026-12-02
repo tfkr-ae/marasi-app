@@ -38,6 +38,11 @@
 //                                                    another attempt began
 //   reloadProject(status, {current})                  the same, as after a switch
 //                                                    (the pages remount)
+//   markLoaded(path)                                  record `path` as loaded though
+//                                                    its first load failed
+//   cliMismatch(connection, status) -> mismatch|null  optional: the running local
+//                                                    service differs from the CLI the
+//                                                    app carries; the first load waits
 //   readControl(link) -> GET /service/control-listener/status
 //   updateControl(body, link) -> POST /service/control-listener/update
 //   forgetPassword(id, origins)                       a remote's password is off (Go)
@@ -126,6 +131,10 @@ export function initialConnection() {
     // session failed loading it rather than reaching the service.
     loaded: false,
     loadFailed: false,
+    // The running local service's version differs from the CLI this app
+    // carries ({running, carried, channel}, lib/connection/carried.js): the
+    // first load waits for Install or Continue on the start screen.
+    cliMismatch: null,
     // Reconnect attempts since the stream dropped, and whether one is
     // reaching the service now.
     attempt: 0,
@@ -269,6 +278,7 @@ function begin(state) {
     stopError: null,
     loaded: false,
     loadFailed: false,
+    cliMismatch: null,
   };
   const { connection } = state;
   reset.session = state.session + 1;
@@ -574,6 +584,8 @@ export function reduce(state, action) {
       const patch = {
         attempt: 0,
         trying: false,
+        // An Update from the start screen's version check restarted it.
+        cliMismatch: null,
         restarting: false,
         appRestarting: false,
         claimOwnedRun: false,
@@ -590,9 +602,11 @@ export function reduce(state, action) {
       if (status.project === state.project && restarted && state.appRestarting) {
         // An app-initiated restart already passed the unsaved-work guard
         // before sending POST /service/restart; reload without asking twice.
+        // Before the first load (the start screen's Update), it is the first
+        // load, with its version check and Continue on failure.
         return go(state, { ...patch, phase: "connected" }, [
           { type: "open-events", resume: false },
-          { type: "reload-project", status },
+          { type: state.loaded ? "reload-project" : "load-project", status },
         ]);
       }
       return go(state, { ...patch, phase: "project-changed", pendingProject: status.project }, [
@@ -769,6 +783,36 @@ export function reduce(state, action) {
       // why and offers Retry, which reaches the service again.
       if (state.phase !== "connected" || state.loaded) return refuse(state, "No project is loading.");
       return go(state, { phase: "failed", error: action.error, loadFailed: true }, [{ type: "close-events" }]);
+
+    case "CONTINUE_PROJECT":
+      // After a failed first load, enter the project anyway: the stores
+      // that loaded keep their data, the stream reopens and every store
+      // reads again in place.
+      if (state.phase !== "failed" || !state.loadFailed || !state.project) {
+        return refuse(state, "No project failed to load.");
+      }
+      return go(state, { phase: "connected", loaded: true, loadFailed: false, error: null }, [
+        { type: "open-events", resume: false },
+        { type: "mark-loaded", path: state.project },
+        { type: "resync" },
+      ]);
+
+    case "CLI_MISMATCH":
+      // The running local service isn't the CLI this app carries: the first
+      // load waits while the start screen offers Install or Continue.
+      if (state.phase !== "connected" || state.loaded) return refuse(state, "No project is loading.");
+      // The stream closes meanwhile, so an Install's restart isn't a drop.
+      return go(state, { cliMismatch: action.mismatch }, [{ type: "close-events" }]);
+
+    case "KEEP_SERVICE_VERSION":
+      // Continue with the running version: load its project as it is.
+      if (state.phase !== "connected" || state.loaded || !state.cliMismatch) {
+        return refuse(state, "No version mismatch waits.");
+      }
+      return go(state, { cliMismatch: null }, [
+        { type: "open-events", resume: false },
+        { type: "load-project", status: { project: state.project }, skipCLICheck: true },
+      ]);
 
     case "RETRY":
       // A first load that hasn't finished can start over too: one read
@@ -1181,7 +1225,23 @@ export function createConnectionStore(api, timers = globalThis) {
         }
         settle(session, { type: "INSTANCE_STOPPED" });
         return;
+      case "mark-loaded":
+        api.markLoaded?.(step.path);
+        return;
       case "load-project":
+        if (!step.skipCLICheck && api.cliMismatch) {
+          let mismatch = null;
+          try {
+            mismatch = await api.cliMismatch(get(store).connection, step.status);
+          } catch (err) {
+            console.error("Comparing the service with the carried CLI failed:", err);
+          }
+          if (!current(session)) return;
+          if (mismatch) {
+            settle(session, { type: "CLI_MISMATCH", mismatch });
+            return;
+          }
+        }
         try {
           await api.loadProject(step.status, { current: () => current(session) });
         } catch (err) {
@@ -1218,6 +1278,10 @@ export function createConnectionStore(api, timers = globalThis) {
       }
       return dispatch({ type: "APP_STARTED", remoteOnly });
     },
+    /** Enters the project after its first load failed, with what did load. */
+    continueProject: () => dispatch({ type: "CONTINUE_PROJECT" }),
+    /** Loads the project on the running service despite a CLI version mismatch. */
+    keepServiceVersion: () => dispatch({ type: "KEEP_SERVICE_VERSION" }),
     /** Begins again after a failure, or reaches a stopped remote again. */
     retry: () => dispatch({ type: "RETRY" }),
     /** Stops the active connection's instance, asking first for a remote or a run that isn't the app's. */

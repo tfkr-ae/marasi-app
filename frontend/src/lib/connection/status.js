@@ -53,12 +53,12 @@ export const pagesHeld = (phase) => phase === "project-changed" || phase === "st
  * before the first project loads: a remote or a named local connection by
  * its name, Local as Marasi.
  */
-export function startupText({ phase, connection, project = null, loadFailed = false }) {
+export function startupText({ phase, connection, project = null, loadFailed = false, cliMismatch = null }) {
   const reaching = reachingText({ phase, connection });
   if (reaching) return reaching;
   const text = {
     idle: "Starting…",
-    connected: "Loading project…",
+    connected: cliMismatch ? "Marasi version mismatch" : "Loading project…",
     failed: loadFailed ? `Couldn't load ${project ? projectName(project) : "the project"}` : `Couldn't reach ${startupName(connection)}`,
     "auth-failed": phaseLabel("auth-failed"),
     unpaired: "Pair with Marasi on your computer to start",
@@ -110,7 +110,8 @@ export const SLOW_LOAD_MS = 15_000;
  * Whether the start screen offers Retry: after a failure, and once the
  * first load has taken `slow` (SLOW_LOAD_MS), since a read may never answer.
  */
-export const startupOffersRetry = ({ phase }, slow) => phase === "failed" || (phase === "connected" && slow);
+export const startupOffersRetry = ({ phase, cliMismatch = null }, slow) =>
+  phase === "failed" || (phase === "connected" && slow && !cliMismatch);
 
 /**
  * Whether the start screen offers Switch project…: once the service has
@@ -118,5 +119,13 @@ export const startupOffersRetry = ({ phase }, slow) => phase === "failed" || (ph
  * `slow` (SLOW_LOAD_MS), so the researcher can open another project on the
  * running service.
  */
-export const startupOffersProjectSwitch = ({ phase, loadFailed = false }, slow = false) =>
-  (phase === "failed" && Boolean(loadFailed)) || (phase === "connected" && Boolean(slow));
+export const startupOffersProjectSwitch = ({ phase, loadFailed = false, cliMismatch = null }, slow = false) =>
+  (phase === "failed" && Boolean(loadFailed)) || (phase === "connected" && Boolean(slow) && !cliMismatch);
+
+/**
+ * Whether the start screen offers Continue with <project>: loading the
+ * service's project failed, so the researcher can enter it with what did
+ * load (a store whose read the service doesn't answer stays empty).
+ */
+export const startupOffersContinue = ({ phase, loadFailed = false, project = null }) =>
+  phase === "failed" && Boolean(loadFailed) && Boolean(project);

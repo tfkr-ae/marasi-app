@@ -213,6 +213,8 @@ test("local owned restart runs unsaved-work guard, posts force:false, reconnects
   const unsub = store.subscribe((s) => {
     if (s.restarting) seenRestartingPhase = true;
   });
+  // A restart from the pages follows the first load.
+  store.dispatch({ type: "PROJECT_LOADED", path: "/p/app.marasi" });
 
   assert.equal(store.restart(), null);
   await settle();

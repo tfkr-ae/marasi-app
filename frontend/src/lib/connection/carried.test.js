@@ -9,6 +9,7 @@ import {
   proactiveCarriedUpgrade,
   readDismissedCarriedVersion,
   runCarriedInstall,
+  serviceCLIMismatch,
   writeDismissedCarriedVersion,
 } from "./carried.js";
 import { superseded } from "../service/errors.js";
@@ -501,3 +502,41 @@ test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST
 });
 
 
+
+test("serviceCLIMismatch flags a service other than the carried CLI, never a newer same-channel one or dev", () => {
+  const local = { kind: "local" };
+  const carried = { available: true, version: "20.11.2026", channel: "release" };
+  const at = (version, channel = "release") => ({ version, channel });
+
+  assert.deepEqual(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried }), {
+    running: "01.11.2026",
+    carried: "20.11.2026",
+    channel: "release",
+    remote: false,
+    canUpdate: false,
+  });
+  // Another channel differs too.
+  assert.ok(serviceCLIMismatch({ connection: local, status: at("20.11.2026 (nightly abc1234)", "nightly"), carried }));
+  // The same build, or a service that updated past it, matches.
+  assert.equal(serviceCLIMismatch({ connection: local, status: at("20.11.2026"), carried }), null);
+  assert.equal(serviceCLIMismatch({ connection: local, status: at("25.11.2026"), carried }), null);
+  // Dev builds, a remote, and a build carrying nothing never flag.
+  assert.equal(serviceCLIMismatch({ connection: local, status: at("dev", ""), carried }), null);
+  assert.equal(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried: { ...carried, version: "dev" } }), null);
+  // A remote older on the same channel can update; on another channel it can only continue.
+  assert.deepEqual(serviceCLIMismatch({ connection: { kind: "remote" }, status: at("01.11.2026"), carried }), {
+    running: "01.11.2026",
+    carried: "20.11.2026",
+    channel: "release",
+    remote: true,
+    canUpdate: true,
+  });
+  const otherChannel = serviceCLIMismatch({
+    connection: { kind: "remote" },
+    status: at("20.11.2026 (nightly abc1234)", "nightly"),
+    carried,
+  });
+  assert.equal(otherChannel.canUpdate, false);
+  assert.equal(serviceCLIMismatch({ connection: { kind: "remote" }, status: at("25.11.2026"), carried }), null);
+  assert.equal(serviceCLIMismatch({ connection: local, status: at("01.11.2026"), carried: { available: false } }), null);
+});
