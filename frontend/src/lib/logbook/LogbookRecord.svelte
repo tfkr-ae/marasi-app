@@ -1,15 +1,16 @@
 <script>
 	// A finding or test case in the workspace: Back, its severity (or the
 	// test-case icon) and title, then Next, Edit and Delete; below, what it
-	// needs, its linked records and its evidence. An item filled in place
+	// needs, its linked records and its evidence (whose tab row holds the
+	// linked requests: EvidenceSection). An item filled in place
 	// saves on its own; moving away from one with input asks first.
-	import { mobile, phoneWidth } from "../platform.js";
+	import { phoneWidth } from "../platform.js";
 	import { tick } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ArrowLeft, ArrowRight, BookCheck, Pencil, Trash2 } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastError } from "../toasts.js";
-	import EvidenceViewer from "./EvidenceViewer.svelte";
+	import EvidenceSection from "./EvidenceSection.svelte";
 	import LinkedRecords from "./LinkedRecords.svelte";
 	import RecordChecklist from "./RecordChecklist.svelte";
 	import { SEVERITY_BADGE } from "./severityColors.js";
@@ -65,7 +66,7 @@
 	}
 	const heading = "mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50";
 
-	// The page's keys for the linked requests (EvidenceViewer).
+	// The page's keys for the linked requests (EvidenceSection).
 	let evidence;
 	/** Picks the linked request `delta` steps away. */
 	export const stepRequest = (delta) => evidence?.stepRequest(delta);
@@ -103,24 +104,18 @@
 		<RecordChecklist {kind} {record} {store} {fix} testCases={$store.testCases} on:save={saveFix} on:leave={onBack} />
 		<div class="mt-5"><LinkedRecords {kind} {links} wide={width > 900} {onOpen} /></div>
 		<h2 class="{heading} mt-5">Evidence</h2>
-		<div
-			class="logbook-record-evidence min-h-[27.5rem] flex-1 ring-1 ring-surface-500/30"
-			style={$phoneWidth ? `flex: none; height: ${Math.max(440, bodyHeight - 24)}px` : ""}
-		>
-			{#key `${kind}:${record.ID}`}
-				<EvidenceViewer
-					bind:this={evidence}
-					{store}
-					{kind}
-					recordId={record.ID}
-					requests={record.Requests ?? []}
-					artifacts={record.Artifacts ?? []}
-					listWidth={width > 1000 ? 300 : 240}
-					layout={$mobile && width < 560 ? "stack" : "split"}
-					stackPair={width < 860}
-				/>
-			{/key}
-		</div>
+		<EvidenceSection
+			bind:this={evidence}
+			{store}
+			{kind}
+			{record}
+			{fix}
+			testCases={$store.testCases}
+			{width}
+			boxStyle={$phoneWidth ? `flex: none; height: ${Math.max(440, bodyHeight - 24)}px` : ""}
+			onSave={saveFix}
+			onLeave={onBack}
+		/>
 	</div>
 	{#if leaving}
 		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->

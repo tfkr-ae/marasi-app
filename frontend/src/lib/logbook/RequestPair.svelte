@@ -2,8 +2,9 @@
 	// A linked request and its response in the Ledger drawer's CodeMirror
 	// editor, side by side or stacked. Wrapping follows the app's Wrap lines
 	// and Line wrapping, as the Ledger and Launchpad editors do, and a pane
-	// says "Not wrapped" when a long line stops it. Expand opens the pair
-	// nearly full screen; Esc or a click outside closes only that, even over
+	// says "Not wrapped" when a long line stops it. Expand (the edit
+	// modal's; the record view expands its whole evidence section instead)
+	// opens the pair nearly full screen; Esc or a click outside closes only that, even over
 	// a modal. A streamed pair or a WebSocket upgrade offers Messages, which
 	// opens the Messages modal as the Ledger's Open messages does. The
 	// response pane's Note tab shows the pair's note there, to read or edit.
@@ -40,6 +41,8 @@
 	export let stack = false;
 	/** Inside the expanded view, so no Expand of its own. */
 	export let expanded = false;
+	/** Offers its own Expand; off in the record view, whose evidence section expands whole. */
+	export let expandable = true;
 	/** Offers Messages; off inside a modal, which the Messages modal would queue behind. */
 	export let messages = true;
 	/** "raw" | "render" for the response pane; preserved when expanding. */
@@ -248,7 +251,7 @@
 								title="Open messages"
 								on:click={openMessages}><Radio size={11} />Messages</button
 							>{/if}
-						{#if !expanded}<button
+						{#if expandable && !expanded}<button
 								type="button"
 								class="logbook-pair-expand flex items-center gap-1 font-normal normal-case tracking-normal opacity-70 hover:opacity-100"
 								title="Expand"

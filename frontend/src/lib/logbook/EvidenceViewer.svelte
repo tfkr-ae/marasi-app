@@ -31,6 +31,8 @@
 	export let listWidth = 280;
 	/** The request above the response inside the viewer. */
 	export let stackPair = false;
+	/** The pair offers its own Expand; off where the container expands the whole section. */
+	export let expandPair = true;
 	export let tab = "requests";
 
 	// Not remembered: a record opens with the list folded.
@@ -107,7 +109,7 @@
 	{#if $phoneWidth && tab === "requests" && requests.length}
 		<RequestStepper ids={requests} read={readRow} bind:selected={request} bind:open={listOpen} />
 		<div class="relative min-h-0 flex-1">
-			{#if request != null}<RequestPair bind:this={pair} id={request} {read} />{/if}
+			{#if request != null}<RequestPair bind:this={pair} id={request} {read} expandable={expandPair} on:messages />{/if}
 			{#if listOpen}
 				<div class="logbook-stepper-list absolute inset-0 z-10 flex flex-col bg-surface-50 dark:bg-surface-900">
 					<RequestList ids={requests} read={readRow} bind:selected={request} roomy on:pick={() => (listOpen = false)} />
@@ -145,7 +147,7 @@
 			<div class="min-h-0 min-w-0 flex-1">
 				{#if tab === "requests"}
 					{#if request != null}
-						<RequestPair bind:this={pair} id={request} {read} stack={stackPair} />
+						<RequestPair bind:this={pair} id={request} {read} stack={stackPair} expandable={expandPair} on:messages />
 					{:else}
 						<p class="p-8 text-center text-2xs opacity-60">No requests</p>
 					{/if}
