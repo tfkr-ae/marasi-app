@@ -442,6 +442,7 @@ func TestRetiredCLIUpdaterBindingsAreRemovedAndRetainedFlowsExist(t *testing.T) 
 		"DefaultCLIInstallDir",
 		"InstallCLI",
 		"CarriedCLI",
+		"BuiltWithMarasi",
 		"InstallCarriedCLI",
 		"RestartLocalInstance",
 		"ClaimOwnedRun",

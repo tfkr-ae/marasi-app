@@ -380,3 +380,29 @@ func TestInstallCarriedCLIWithoutACLIIsAnError(t *testing.T) {
 		t.Fatalf("err = %v, want errNoCLI", err)
 	}
 }
+
+func TestBuiltWithMarasiNamesTheCarriedCopyOrTheMobileRecord(t *testing.T) {
+	c := newCarriedInstall(t)
+	if got := c.app.BuiltWithMarasi(); !got.Available || got.Version != "30.10.2026" || got.Channel != "release" {
+		t.Fatalf("BuiltWithMarasi = %+v, want the carried 30.10.2026 on release", got)
+	}
+	c.app.cliRuntime.carried = carriedCopy(t, cliBinaryOld, "29.10.2026", "release", "darwin", "arm64")
+	if got := c.app.BuiltWithMarasi(); got.Version != "29.10.2026" {
+		t.Fatalf("BuiltWithMarasi = %+v, want another platform's copy's version", got)
+	}
+
+	c.app.cliRuntime.carried = nil
+	defer func(v, ch string) { carriedMarasiVersion, buildChannel = v, ch }(carriedMarasiVersion, buildChannel)
+	carriedMarasiVersion, buildChannel = "03.12.2026 (nightly abc1234)", "nightly"
+	if got := c.app.BuiltWithMarasi(); !got.Available || got.Version != carriedMarasiVersion || got.Channel != "nightly" {
+		t.Fatalf("BuiltWithMarasi = %+v, want the mobile record", got)
+	}
+	buildChannel = "dev"
+	if got := c.app.BuiltWithMarasi(); got.Available {
+		t.Fatalf("BuiltWithMarasi = %+v on a dev build, want none", got)
+	}
+	carriedMarasiVersion, buildChannel = "", "release"
+	if got := c.app.BuiltWithMarasi(); got.Available {
+		t.Fatalf("BuiltWithMarasi = %+v without a record, want none", got)
+	}
+}

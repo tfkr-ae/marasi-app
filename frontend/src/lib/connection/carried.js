@@ -195,14 +195,17 @@ export function proactiveCarriedUpgrade({
 /**
  * The start screen's version check, before the first load: the running
  * service (`status.version`, `status.channel` from GET /service/status)
- * differs from the CLI this build carries. Returns `{running, carried,
- * channel, remote, canUpdate}` or null. Never flags a dev build on either
- * side, nor a service strictly newer on the carried CLI's own channel (a
+ * differs from the Marasi release this build was made with (`carried`, Go's
+ * BuiltWithMarasi: the carried CLI's, or on iOS and Android, which carry
+ * none, its recorded version). Returns `{running, carried, channel, remote,
+ * canInstall, canUpdate}` or null. Never flags a dev build on either side,
+ * nor a service strictly newer on that release's own channel (a
  * self-updated service; installing would downgrade it). A local service
- * takes the carried CLI (Install); a remote can only update itself to its
- * channel's latest (`canUpdate`: it is older on the carried CLI's channel).
+ * takes the carried CLI when this platform carries it (`installable`, Go's
+ * CarriedCLI().available: Install); a remote can only update itself to its
+ * channel's latest (`canUpdate`: it is older on that channel).
  */
-export function serviceCLIMismatch({ connection = null, status = null, carried = null } = {}) {
+export function serviceCLIMismatch({ connection = null, status = null, carried = null, installable = false } = {}) {
   const kind = connection?.kind;
   if (kind !== "local" && kind !== "remote") return null;
   if (!carried?.available || !carried.version || carried.version === "dev") return null;
@@ -218,6 +221,7 @@ export function serviceCLIMismatch({ connection = null, status = null, carried =
     carried: carried.version,
     channel: carried.channel,
     remote,
+    canInstall: !remote && !!installable,
     canUpdate: remote && isCarriedNewer(carried, service),
   };
 }

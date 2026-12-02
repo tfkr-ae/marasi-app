@@ -110,6 +110,34 @@ func (a *App) CarriedCLI() CarriedCLIInfo {
 	return CarriedCLIInfo{Available: true, Version: carried.Version, Channel: carried.Channel}
 }
 
+// carriedMarasiVersion is the Marasi CLI version an iOS or Android release
+// or nightly build was made with (cmd/carry-cli -version-only, set with
+// -X 'main.carriedMarasiVersion=...'), on buildChannel. Those builds carry no
+// CLI, but still check a connected service against it.
+var carriedMarasiVersion string
+
+// BuiltMarasi is the Marasi CLI release this build was made with.
+type BuiltMarasi struct {
+	// Available is false on a development build; the rest is then empty.
+	Available bool   `json:"available"`
+	Version   string `json:"version"`
+	Channel   string `json:"channel"`
+}
+
+// BuiltWithMarasi reports the Marasi release this build was made with, which
+// the start screen checks the running service against before the first load:
+// the carried copy's (for any platform), else carriedMarasiVersion. Only
+// CarriedCLI says whether this platform can install it.
+func (a *App) BuiltWithMarasi() BuiltMarasi {
+	if carried := a.cliRuntime.carried; carried != nil {
+		return BuiltMarasi{Available: true, Version: carried.Version, Channel: carried.Channel}
+	}
+	if carriedMarasiVersion == "" || carriedMarasiVersion == "dev" || (buildChannel != "release" && buildChannel != "nightly") {
+		return BuiltMarasi{}
+	}
+	return BuiltMarasi{Available: true, Version: carriedMarasiVersion, Channel: buildChannel}
+}
+
 // InstallCarriedCLI replaces the CLI the app uses with the copy this build
 // carries, without the network, when the researcher applies or reinstalls the
 // carried CLI in Connections. It overwrites even when the installed CLI has

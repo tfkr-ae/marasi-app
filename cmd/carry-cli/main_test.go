@@ -225,3 +225,37 @@ func TestCarryRefusesAPlatformWithNoCLIBuild(t *testing.T) {
 		t.Fatalf("carry = %v, want no build for darwin/amd64", err)
 	}
 }
+
+func TestLatestVersionVerifiesTheReleaseAndWritesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		channel, path, tag, name, version string
+	}{
+		{"release", "/releases/latest", "06.11.2026", "06.11.2026", "06.11.2026"},
+		{"nightly", "/releases/tags/nightly", "nightly", "07.11.2026 (nightly 7d411bd)", "07.11.2026 (nightly 7d411bd)"},
+	} {
+		t.Run(tc.channel, func(t *testing.T) {
+			r := newReleases(t)
+			public, private := newKey(t)
+			r.publish(tc.path, &release{tag: tc.tag, name: tc.name}, "marasi-linux-amd64", cliBuild, nil, private, "marasi "+tc.channel+" "+tc.version)
+			opts := options(t, r, public, tc.channel)
+			opts.platform = "ios/arm64"
+
+			got, err := latestVersion(context.Background(), opts)
+			if err != nil || got != tc.version {
+				t.Fatalf("latestVersion = %q, %v, want %q", got, err, tc.version)
+			}
+			if _, err := os.Stat(opts.out); !os.IsNotExist(err) {
+				t.Fatalf("latestVersion wrote %s", opts.out)
+			}
+		})
+	}
+}
+
+func TestLatestVersionRefusesAnUnverifiedRelease(t *testing.T) {
+	r := newReleases(t)
+	public, private := newKey(t)
+	r.publish("/releases/latest", &release{tag: "06.11.2026"}, "marasi-linux-amd64", cliBuild, nil, private, "marasi nightly 06.11.2026")
+	if _, err := latestVersion(context.Background(), options(t, r, public, "release")); err == nil || !strings.Contains(err.Error(), "trusted comment") {
+		t.Fatalf("latestVersion = %v, want a trusted comment error", err)
+	}
+}
