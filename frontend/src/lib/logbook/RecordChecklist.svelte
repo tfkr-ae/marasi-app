@@ -1,17 +1,16 @@
 <script>
-	// What a record needs before the report: the required items, with "3/4"
-	// or "done" on their heading (linked requests count, though they show in
-	// the evidence's tab row), then the optional ones, where an unset
-	// item reads "Not set" without a warning. Every row is one height. A
-	// missing item has a filled Add or Link, a filled one a quiet edit icon;
+	// The record's required texts (a finding's writeup and treatment plan, a
+	// test case's note). The chip row above counts them with every other
+	// required item; the CVSS score, test case and category are chips, and
+	// linked requests sit in the evidence. Every row is one height. A
+	// missing item has a filled Add, a filled one a quiet edit icon;
 	// either opens the item's inline fix under its row. Text cut short at two
 	// lines expands in place, read-only, from a click on it or its chevron.
 	import { createEventDispatcher } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { AlertTriangle, Check, ChevronDown, ChevronUp, CircleDashed, Pencil } from "lucide-svelte";
+	import { AlertTriangle, Check, ChevronDown, ChevronUp, Pencil } from "lucide-svelte";
 	import { primaryVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
-	import { SEVERITY_BADGE } from "./severityColors.js";
 	import { checklistOf } from "./recordPlaces.js";
 
 	/** "finding" or "testCase". */
@@ -25,13 +24,9 @@
 	export let fix = null;
 
 	const dispatch = createEventDispatcher();
-	const LINKS = new Set(["TestCaseID"]);
 	$: primary = primaryVariant($modeCurrent);
 	$: fixing = fix && fix.kind === kind && String(fix.id) === String(record.ID) ? fix.item : null;
-
-	// Linked requests show in the evidence's tab row, but still count here.
-	$: completeness = checklistOf(kind, record);
-	$: groups = completeness.groups;
+	$: groups = checklistOf(kind, record).groups;
 
 	/** The item read in full, or null; one at a time, and none on another record. */
 	let expanded = null;
@@ -69,32 +64,14 @@
 		};
 	}
 
-	function valueOf(key) {
-		if (key === "TestCaseID") return testCases.find((t) => String(t.ID) === String(record.TestCaseID))?.Title ?? "";
-		return record[key] ?? "";
-	}
+	const valueOf = (key) => record[key] ?? "";
 </script>
 
 <div class="logbook-checklist space-y-4">
 	{#each groups as [group, items] (group)}
 		<div>
-			<div class="mb-1.5 flex items-center gap-2 text-3xs font-bold uppercase tracking-wider">
-				<span class="opacity-50">{group}</span>
-				{#if group === "Required"}
-					{#if completeness.status === "done"}
-						<span class="logbook-progress flex items-center gap-1 normal-case tracking-normal text-success-700 dark:text-success-400"
-							><Check size={11} />done</span
-						>
-					{:else}
-						<span class="logbook-progress normal-case tracking-normal text-warning-800 dark:text-warning-400"
-							>{completeness.done}/{completeness.total}</span
-						>
-					{/if}
-				{/if}
-			</div>
-			<div
-				class="divide-y divide-surface-500/20 ring-1 {group === 'Optional' ? 'ring-surface-500/15' : 'ring-surface-500/25'}"
-			>
+			<div class="mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50">{group}</div>
+			<div class="divide-y divide-surface-500/20 ring-1 ring-surface-500/25">
 				{#each items as item (item.key)}
 					{@const value = valueOf(item.key)}
 					<div class={item.key === fixing ? "bg-primary-500/5 shadow-[inset_3px_0_0] shadow-primary-500" : ""}>
@@ -105,27 +82,12 @@
 					>
 						<div class="flex items-center gap-2 text-2xs font-semibold {expanded === item.key ? 'self-start pt-4' : ''}">
 							{#if item.done}<Check size={13} class="flex-none text-success-600 dark:text-success-500" />
-							{:else if item.required}<AlertTriangle size={13} class="flex-none text-warning-800 dark:text-warning-500" />
-							{:else}<CircleDashed size={12} class="flex-none opacity-40" />{/if}
+							{:else}<AlertTriangle size={13} class="flex-none text-warning-800 dark:text-warning-500" />{/if}
 							<span class="whitespace-nowrap">{item.label}</span>
 						</div>
 						<div class="min-w-0">
 							{#if !item.done}
-								<p class="text-2xs {item.required ? 'font-semibold text-warning-800 dark:text-warning-400' : 'opacity-50'}">
-									{item.required ? "Missing" : "Not set"}
-								</p>
-							{:else if item.key === "CVSSVector"}
-								<p class="flex items-center gap-2 text-xs">
-									<b class="tabular-nums">{Number(record.CVSSScore).toFixed(1)}</b>
-									<!-- The record's own severity, as its header shows. -->
-									{#if record.Severity}<span
-											class="badge px-1.5 py-0.5 text-3xs font-bold {SEVERITY_BADGE[record.Severity] ?? 'variant-soft'}"
-											>{record.Severity}</span
-										>{/if}
-									<code class="min-w-0 truncate bg-transparent p-0 font-mono text-2xs opacity-70" title={record.CVSSVector}
-										>{record.CVSSVector.replace("CVSS:3.1/", "")}</code
-									>
-								</p>
+								<p class="text-2xs font-semibold text-warning-800 dark:text-warning-400">Missing</p>
 							{:else if expanded === item.key}
 								<p class="whitespace-pre-wrap break-words py-3 text-xs leading-relaxed" data-expanded={item.key}>{value}</p>
 							{:else if clipped[item.key]}
@@ -170,7 +132,7 @@
 										type="button"
 										class="btn btn-sm px-2.5 py-0.5 text-2xs {primary}"
 										data-fix-open={item.key}
-										on:click={() => store.startFix(item.key)}>{LINKS.has(item.key) ? "Link" : "Add"}</button
+										on:click={() => store.startFix(item.key)}>Add</button
 									>
 								{/if}
 							{/if}

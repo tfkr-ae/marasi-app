@@ -46,7 +46,7 @@ test("a finding card shows its severity badge, CVSS, title, write-up and counts"
 test("a finding with no severity has the Logbook's no-severity badge", () => {
   const content = cardContent({ kind: "finding", id: "f2" }, { ID: "f2", Title: "Open redirect", Severity: "" });
   assert.equal(content.chips[0].text, "No severity");
-  // As LogbookSummary, LogbookRecord and RecordChecklist draw it.
+  // As LogbookSummary and LogbookRecord draw it.
   assert.equal(content.chips[0].classes, "variant-soft");
 });
 
