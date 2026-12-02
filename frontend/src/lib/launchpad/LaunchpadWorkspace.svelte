@@ -11,7 +11,9 @@
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, GitCompare, Globe, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
 	import { lineWrap, marasiConfig } from "../../stores";
+	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
+	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
 	import { isDraftDirty, launchOf, pendingLaunchOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
@@ -88,11 +90,21 @@
 	const onResponseSuspend = (suspended) => (responsePaused = suspended);
 	$: draftExtensions = [
 		...httpExtensions,
+		...hiddenHeaders({
+			enabled: $hiddenHeadersState.enabled,
+			matcher: $hiddenHeadersState.matcher,
+			editable: true,
+		}),
 		...vimExtensions,
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onDraftSuspend }),
 	];
 	$: responseExtensions = [
 		...httpExtensions,
+		...hiddenHeaders({
+			enabled: $hiddenHeadersState.enabled,
+			matcher: $hiddenHeadersState.matcher,
+			editable: false,
+		}),
 		...vimExtensions,
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onResponseSuspend }),
 	];

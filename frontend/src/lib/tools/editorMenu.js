@@ -7,29 +7,46 @@
 //   { type: "copy" }                    the selected text to the clipboard
 //   { type: "send-to-chef", target }    the selected text into recipe
 //                                       `target` (an id, or "new")
+//   { type: "hide-header", name, displayName }
+//                                       adds an HTTP header to the hidden list
+import { hiddenHeadersField } from "../hiddenHeaders.js";
+import { headerAtLine } from "../hiddenHeadersRules.js";
 import { documentTargetItem } from "./documentTargets.js";
 
 /**
- * The menu for a selection. `recipes` is the recipe collection's
- * { items, openId }; `chef` is whether the app offers CyberChef.
+ * The menu for an editor right-click. `recipes` is the recipe collection's
+ * { items, openId }; `chef` is whether the app offers CyberChef; `header` is
+ * the HTTP header `{ name, lowerName }` under the pointer when right-clicking
+ * in an HTTP pair editor; `hasSelection` is false on a header-only right-click.
  */
-export function editorMenuFor({ recipes = null, chef = true } = {}) {
-  return [
-    { id: "copy", label: "Copy", icon: "copy", action: { type: "copy" } },
-    ...(chef
-      ? [
-          documentTargetItem({
-            id: "chef",
-            label: "Send to CyberChef",
-            icon: "cooking-pot",
-            noun: "recipe",
-            documents: recipes,
-            actionId: "global.send-to-cyberchef",
-            action: { type: "send-to-chef" },
-          }),
-        ]
-      : []),
-  ];
+export function editorMenuFor({ recipes = null, chef = true, header = null, hasSelection = true } = {}) {
+  const items = [];
+  if (hasSelection) {
+    items.push({ id: "copy", label: "Copy", icon: "copy", action: { type: "copy" } });
+    if (chef) {
+      items.push(
+        documentTargetItem({
+          id: "chef",
+          label: "Send to CyberChef",
+          icon: "cooking-pot",
+          noun: "recipe",
+          documents: recipes,
+          actionId: "global.send-to-cyberchef",
+          action: { type: "send-to-chef" },
+        }),
+      );
+    }
+  }
+  if (header) {
+    if (items.length > 0) items.push("sep");
+    items.push({
+      id: "hide-header",
+      label: `Hide ${header.name}`,
+      icon: "eye-off",
+      action: { type: "hide-header", name: header.lowerName, displayName: header.name },
+    });
+  }
+  return items;
 }
 
 /** What the menu's header says about `text`: its size and first line. */
@@ -62,4 +79,21 @@ export function selectionAt(target, findView, domSelection = null) {
     text = domSelection.toString();
   }
   return text ? { editor, view, text } : null;
+}
+
+/**
+ * The HTTP header under `coords` (`{ x, y }`) in a CodeMirror HTTP editor that
+ * mounts `hiddenHeaders`, or null when outside one, on the start line, or in
+ * the body. Returns `{ editor, view, header }`.
+ */
+export function headerAtContext(target, findView, coords) {
+  const editor = target?.closest?.(".cm-editor");
+  if (!editor || editor.closest(".ledger-query")) return null;
+  const view = findView(editor);
+  if (!view?.state?.field?.(hiddenHeadersField, false)) return null;
+  const pos = view.posAtCoords?.(coords);
+  if (pos == null) return null;
+  const line = view.state.doc.lineAt(pos);
+  const header = headerAtLine(view.state.doc, line.number);
+  return header ? { editor, view, header } : null;
 }

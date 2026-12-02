@@ -12,6 +12,8 @@
 	import { githubLight } from "@uiw/codemirror-theme-github";
 	import { ArrowLeftRight, GitCompare } from "lucide-svelte";
 	import { lineWrap, marasiConfig } from "../../stores";
+	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
+	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { wrapsLines } from "../lineWrap.js";
 	import { changedLineCount, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
 	import { primaryVariant, statusClass } from "./format.js";
@@ -50,14 +52,16 @@
 		light: $modeCurrent,
 		wrap: wrapsLines(leftText, $lineWrap, $marasiConfig.WrapMode) && wrapsLines(rightText, $lineWrap, $marasiConfig.WrapMode),
 		syntaxMode: $marasiConfig.SyntaxMode,
+		hiddenHeaders: $hiddenHeadersState,
 	};
 
 	let changes = 0;
 	let approximate = false;
 
 	// Builds the MergeView into `node`, and rebuilds it whenever A, B, the
-	// view, their texts, the theme, wrapping or syntax mode change; destroyed with the node.
-	const MERGE_KEYS = ["leftId", "rightId", "part", "a", "b", "light", "wrap", "syntaxMode"];
+	// view, their texts, the theme, wrapping, syntax mode or hidden headers
+	// change; destroyed with the node.
+	const MERGE_KEYS = ["leftId", "rightId", "part", "a", "b", "light", "wrap", "syntaxMode", "hiddenHeaders"];
 	function mergeView(node, config) {
 		let current;
 		let editor;
@@ -65,6 +69,11 @@
 			editor?.destroy();
 			current = next;
 			const highlighting = httpHighlighting({ mode: next.syntaxMode });
+			const hiding = hiddenHeaders({
+				enabled: next.hiddenHeaders.enabled,
+				matcher: next.hiddenHeaders.matcher,
+				editable: false,
+			});
 			const side = (doc) => ({
 				doc,
 				extensions: [
@@ -72,6 +81,7 @@
 					EditorView.editable.of(false),
 					next.light ? githubLight : oneDark,
 					...highlighting,
+					...hiding,
 					...(highlighting.length ? [foldGutter(), keymap.of(foldKeymap)] : []),
 					next.wrap ? EditorView.lineWrapping : [],
 				],

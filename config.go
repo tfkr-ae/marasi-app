@@ -63,6 +63,10 @@ type Config struct {
 	// contentTypeExclusion is the app default content-type exclusion, which
 	// projects without their own list follow (docs/adr/2026-10-16-app-defaults-with-project-overrides.md).
 	contentTypeExclusion []string
+	// hiddenHeaders is the app-wide toggle and default noisy-header list
+	// hidden in HTTP request/response editors (hidden_headers.go). Omitted from
+	// YAML while at its defaults.
+	hiddenHeaders HiddenHeadersConfig
 	// highlights is the 8 highlight colours and app labels (highlights.go).
 	highlights []Highlight
 	// railOrder is the saved app-wide rail order of built-in page ids below
@@ -238,6 +242,7 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 		config.contentTypeExclusion = slices.Clone(seededContentTypeExclusion)
 		log.Printf("[!] %s in %s left untouched, using the seeded default: %v", contentTypeExclusionConfigKey, config.path(), err)
 	}
+	config.hiddenHeaders = parseHiddenHeaders(documentValue(doc, hiddenHeadersConfigKey))
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
 	config.railOrder = parseRailOrder(documentValue(doc, railOrderKey))
 	config.workspaceLayout = parseWorkspaceLayout(documentValue(doc, workspaceLayoutKey))

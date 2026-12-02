@@ -27,6 +27,7 @@
 		CompassIcon,
 		Copy,
 		Download,
+		EyeOff,
 		FlagIcon,
 		FolderOpen,
 		PartyPopper,
@@ -91,6 +92,8 @@
 	import { sendFocusedToChef, trackEditors } from "../../tools/cyberchef/sendAction.js";
 	import { interactActivator } from "../../interact.js";
 	import { railOrder } from "../../../stores/railOrderStore.js";
+	import { toggleHiddenHeaders } from "../../../stores/hiddenHeadersStore.js";
+	import { toastError } from "../../toasts.js";
 	import { toggleServiceLog } from "../../serviceLog.js";
 
 	const drawerStore = getDrawerStore();
@@ -159,6 +162,10 @@
 			ToggleFlag("vim_enabled").then((config) =>
 				marasiConfig.set(config),
 			),
+		"global.toggle-hidden-headers": () =>
+			toggleHiddenHeaders().catch((error) =>
+				toastError(toastStore, "Failed to save hidden headers setting", error),
+			),
 		"global.toggle-light-mode": () => setLightMode(!get(modeCurrent)),
 		"global.increase-text-size": () => changeTextSize(largerTextSize),
 		"global.decrease-text-size": () => changeTextSize(smallerTextSize),
@@ -205,6 +212,7 @@
 		"global.setup-listener": Binoculars,
 		"global.toggle-listener": Power,
 		"global.toggle-vim": ToggleLeft,
+		"global.toggle-hidden-headers": EyeOff,
 		"global.toggle-light-mode": Sun,
 		"global.increase-text-size": AArrowUp,
 		"global.decrease-text-size": AArrowDown,

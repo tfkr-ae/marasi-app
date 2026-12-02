@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editorMenuFor, selectionAt, selectionHeader } from "./editorMenu.js";
+import { EditorState } from "@codemirror/state";
+import { hiddenHeaders } from "../hiddenHeaders.js";
+import { compileHeaderMatcher } from "../hiddenHeadersRules.js";
+import { editorMenuFor, headerAtContext, selectionAt, selectionHeader } from "./editorMenu.js";
 
 const recipes = { items: [{ id: "recipe-1", name: "Recipe 1" }, { id: "recipe-2", name: "JWT" }], openId: "recipe-2" };
 
@@ -52,4 +55,33 @@ test("an editor that leaves its selection to the page gives the page's", () => {
   const { el, findView } = editor({ doc: "abc" });
   const domSelection = { isCollapsed: false, anchorNode: {}, toString: () => "bc" };
   assert.equal(selectionAt(el, findView, domSelection).text, "bc");
+});
+
+test("editorMenuFor offers Hide <header> with or without a selection", () => {
+  const header = { name: "X-Trace-Id", lowerName: "x-trace-id" };
+  const both = editorMenuFor({ recipes, header, hasSelection: true });
+  assert.deepEqual(
+    both.map((item) => (item === "sep" ? "sep" : item.id)),
+    ["copy", "chef", "sep", "hide-header"],
+  );
+  assert.deepEqual(both[3].action, { type: "hide-header", name: "x-trace-id", displayName: "X-Trace-Id" });
+
+  const headerOnly = editorMenuFor({ recipes, header, hasSelection: false });
+  assert.deepEqual(headerOnly.map((item) => item.id), ["hide-header"]);
+  assert.equal(headerOnly[0].label, "Hide X-Trace-Id");
+});
+
+test("headerAtContext detects a header line in HTTP editors and ignores start lines and bodies", () => {
+  const doc = "GET /api HTTP/1.1\nHost: example.com\nX-Trace-Id: abc\n\nX-Body-Key: 123";
+  const state = EditorState.create({
+    doc,
+    extensions: hiddenHeaders({ enabled: true, matcher: compileHeaderMatcher(["etag"]) }),
+  });
+  const el = { closest: (sel) => (sel === ".cm-editor" ? el : null) };
+  const viewAt = (pos) => ({ state, posAtCoords: () => pos });
+
+  assert.equal(headerAtContext(el, () => viewAt(0), { x: 0, y: 0 }), null, "start line ignored");
+  const hit = headerAtContext(el, () => viewAt(doc.indexOf("X-Trace-Id")), { x: 0, y: 0 });
+  assert.equal(hit?.header.lowerName, "x-trace-id");
+  assert.equal(headerAtContext(el, () => viewAt(doc.indexOf("X-Body-Key")), { x: 0, y: 0 }), null, "body ignored");
 });

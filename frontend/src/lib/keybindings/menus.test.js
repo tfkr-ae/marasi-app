@@ -1127,3 +1127,14 @@ test("⌘F in an editor or field is the editor's find, not the Ledger's Filter",
     }
   }
 });
+
+test("⌘⌥H and Ctrl+Alt+H toggle hidden headers across HTTP editor routes", () => {
+  const macDisp = mac();
+  const winDisp = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
+  const macPress = { key: "˙", code: "KeyH", metaKey: true, altKey: true };
+  const winPress = { key: "h", code: "KeyH", ctrlKey: true, altKey: true };
+  for (const state of [on("/ledger", requestDrawer()), on("/launchpad"), on("/checkpoint"), on("/logbook"), on("/armory")]) {
+    assert.equal(macDisp.resolve(macPress, state), "global.toggle-hidden-headers", state.route);
+    assert.equal(winDisp.resolve(winPress, state), "global.toggle-hidden-headers", state.route);
+  }
+});

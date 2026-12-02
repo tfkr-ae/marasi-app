@@ -9,7 +9,9 @@
 	import { vim } from "@replit/codemirror-vim";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { marasiConfig } from "../../stores";
+	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { httpHighlighting } from "../httpHighlight.js";
+	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { clearSelectionOnBlur } from "./leaveEditor.js";
 	import { longStrings } from "../longStrings.js";
 
@@ -26,6 +28,14 @@
 	const dispatch = createEventDispatcher();
 	const onSuspend = (suspended) => dispatch("suspend", suspended);
 	$: httpExtensions = lang === "http" ? httpHighlighting({ mode: syntaxMode }) : [];
+	$: hiddenHeaderExtensions =
+		lang === "http"
+			? hiddenHeaders({
+					enabled: $hiddenHeadersState.enabled,
+					matcher: $hiddenHeadersState.matcher,
+					editable: !readonly,
+				})
+			: [];
 	const styles = {
 		"&": { height: "100%", fontSize: "0.6875rem" },
 		// Scrolling stops at the editor's edges: no bounce past them and no
@@ -46,6 +56,7 @@
 	theme={editorTheme($modeCurrent)}
 	extensions={[
 		...httpExtensions,
+		...hiddenHeaderExtensions,
 		...($marasiConfig.VimEnabled ? [vim()] : []),
 		clearSelectionOnBlur,
 		longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend }),
