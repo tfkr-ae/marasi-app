@@ -237,6 +237,28 @@ func (a *App) OpenFileDialog() (string, error) {
 	return a.openFileDialog(dialogOptions)
 }
 
+// projectFolderEnv, when set, is used as the chosen folder instead of
+// showing the native folder picker, which tests and the headless
+// verification (verify-marasi) cannot drive.
+const projectFolderEnv = "MARASI_PROJECT_FOLDER"
+
+// ChooseProjectFolder shows a folder picker for where a new project goes and
+// returns the chosen folder, or "" when cancelled.
+func (a *App) ChooseProjectFolder() (string, error) {
+	if folder := os.Getenv(projectFolderEnv); folder != "" {
+		return folder, nil
+	}
+	return a.openFileDialog(openDialogOptions{Title: "Choose Project Folder", Folder: true})
+}
+
+// ProjectFileExists reports whether path names an existing file or folder on
+// this machine, so creating a project in a chosen folder never opens one
+// that is already there.
+func (a *App) ProjectFileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 // ConfirmProjectSwitch asks before a project switch discards unsaved
 // Launchpad drafts or cancels active Armory runs, and reports whether the
 // switch goes ahead. The frontend opens the project on the service once it

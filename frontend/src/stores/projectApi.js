@@ -13,6 +13,7 @@ const projectEvents = [
 ];
 
 export function createProjectApi(client, { confirmSwitch, loadProject, recentProjects = async () => [] }) {
+  const namedProjects = () => client.get("/project/list").then((list) => list.items ?? []);
   return {
     /** The client bound to the connection it points at now (client.js). */
     bind: () => client.bind(),
@@ -35,7 +36,7 @@ export function createProjectApi(client, { confirmSwitch, loadProject, recentPro
      */
     async listProjects() {
       const [items, recents] = await Promise.all([
-        client.get("/project/list").then((list) => list.items ?? []),
+        namedProjects(),
         recentProjects().catch((err) => {
           console.error("Reading recent projects failed:", err);
           return [];
@@ -49,6 +50,8 @@ export function createProjectApi(client, { confirmSwitch, loadProject, recentPro
         .sort((a, b) => Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt));
       return [...opened, ...others];
     },
+    /** The service's named projects, `[{name, path}]`, the projects in its projects folder. */
+    namedProjects: async () => (await namedProjects()).map(({ name, project }) => ({ name, path: project })),
     loadProject,
     /** Calls `handler(name, data)` for each project.* event; returns the unsubscribe. */
     onProjectEvent(handler) {
@@ -107,4 +110,43 @@ export function newProject(text) {
   const target = projectTarget(text);
   if (target.name !== undefined) return { name: target.name, path: null };
   return { name: target.path.split(/[\\/]/).pop().replace(/\.marasi$/, ""), path: target.path };
+}
+
+/**
+ * The service's projects folder, from its named projects
+ * (`namedProjects`): the folder holding them, or null with none listed.
+ */
+export function projectsFolder(named) {
+  const path = named?.[0]?.path;
+  if (!path) return null;
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return cut > 0 ? path.slice(0, cut) : null;
+}
+
+/**
+ * What the New Project modal creates for the typed `name` in `folder` (null:
+ * the service's projects folder, where `named` lists what is already there):
+ * `{name, target, path}`, with `target` the open (`{name}` or `{path}`) and
+ * `path` the file it makes (null when the projects folder is unknown), or
+ * `{error}` for a name that can't be one, or one the projects folder holds.
+ * A chosen folder's file is checked on this machine by the caller.
+ */
+export function newProjectPlan({ name, folder = null, named = [] }) {
+  const clean = String(name ?? "").trim().replace(/\.marasi$/i, "").trim();
+  if (!clean) return { error: "Name the project" };
+  if (/[\\/]/.test(clean) || clean === "." || clean === "..") return { error: "A name can't hold / or \\" };
+  if (folder) {
+    const path = inFolder(folder, clean);
+    return { name: clean, target: { path }, path };
+  }
+  const lower = clean.toLowerCase();
+  if (named.some((p) => p.name.toLowerCase() === lower)) return { error: `${clean} already exists` };
+  const home = projectsFolder(named);
+  return { name: clean, target: { name: clean }, path: home ? inFolder(home, clean) : null };
+}
+
+// The project file `name` makes in `folder`, with the folder's separator.
+function inFolder(folder, name) {
+  const sep = folder.includes("\\") && !folder.includes("/") ? "\\" : "/";
+  return folder.replace(/[\\/]+$/, "") + sep + name + ".marasi";
 }

@@ -22,8 +22,11 @@ func (a *App) useDesktopRuntime() {
 	a.messageDialog = nativeMessageDialog(goruntime.GOOS, a.showMessageDialog)
 	a.openFileDialog = func(options openDialogOptions) (string, error) {
 		return fileDialogResult(a.wails.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-			Title:   options.Title,
-			Filters: wailsFileFilters(options.Filters),
+			Title:                options.Title,
+			Filters:              wailsFileFilters(options.Filters),
+			CanChooseFiles:       !options.Folder,
+			CanChooseDirectories: options.Folder,
+			CanCreateDirectories: options.Folder,
 		}).PromptForSingleSelection())
 	}
 	a.saveFileDialog = func(options saveDialogOptions) (string, error) {

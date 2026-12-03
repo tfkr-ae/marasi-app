@@ -338,5 +338,6 @@ export function createProjectStore(api, timers = globalThis) {
     held: () => api.heldCheckpointIDs(),
     /** The service's projects, most recent first. */
     list: () => api.listProjects(),
+    named: () => api.namedProjects(),
   };
 }

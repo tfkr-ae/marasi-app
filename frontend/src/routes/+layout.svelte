@@ -111,6 +111,7 @@
 	import MetadataModal from "../lib/components/MetadataModal.svelte";
 	import InterfaceModal from "../lib/components/InterfaceModal.svelte";
 	import ProjectModal from "../lib/components/ProjectModal.svelte";
+	import NewProjectModal from "../lib/components/NewProjectModal.svelte";
 	import StartupStepper from "../lib/components/StartupStepper.svelte";
 	import ExtensionUI from "../lib/extensions/ExtensionUI.svelte";
 	import ModalWrapper from "../lib/extensions/components/ExtensionModalWrapper.svelte";
@@ -414,6 +415,7 @@
 		Startup: { ref: StartupStepper },
 		Interface: { ref: InterfaceModal },
 		Project: { ref: ProjectModal },
+		NewProject: { ref: NewProjectModal },
 		MenuInput: { ref: MenuModal },
 		Metadata: { ref: MetadataModal },
 		// The finding and test case modal (lib/logbook/recordEditor.js).
