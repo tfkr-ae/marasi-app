@@ -12,6 +12,10 @@
 //   loadProject(path, part, live)    the app's full load; part(signal);
 //                                    it stops once live() is false
 //   onProjectEvent(handler) -> stop  the service's project.* events
+//   renameProject(target, newName, link) -> {name, project}
+//                                    POST /project/rename
+//   renameRecentProject(path, name, newPath)  the active connection's
+//                                    recent project moves (Go)
 //
 // The service waits for held Checkpoint items instead of refusing, so the
 // store refuses first, as the app always has. A failed open leaves the
@@ -339,5 +343,30 @@ export function createProjectStore(api, timers = globalThis) {
     /** The projects to offer and whether the service manages them (`listProjects`). */
     list: () => api.listProjects(),
     named: () => api.namedProjects(),
+    /**
+     * Renames `target` (`projectTarget`) to `newName` on the service, then
+     * moves the active connection's recent project with it. Resolves to
+     * `{status: "renamed", name, path}`, or `{status: "superseded"}` once
+     * the client left the connection; rejects with the service's coded
+     * refusal.
+     */
+    async rename(target, newName) {
+      const link = api.bind();
+      let renamed;
+      try {
+        renamed = await api.renameProject(target, newName, link);
+      } catch (error) {
+        if (!link.live() || isSuperseded(error)) return superseded;
+        throw error;
+      }
+      if (!link.live()) return superseded;
+      const from = target.path ?? null;
+      if (from) {
+        await api
+          .renameRecentProject(from, renamed.name, renamed.project)
+          .catch((err) => console.error("Renaming the recent project failed:", err));
+      }
+      return { status: "renamed", name: renamed.name, path: renamed.project };
+    },
   };
 }

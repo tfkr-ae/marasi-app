@@ -332,3 +332,45 @@ func TestPlatformKeychainIsUsedInEveryBuild(t *testing.T) {
 		t.Fatalf("the password went elsewhere: %v", kc.items)
 	}
 }
+
+func TestRenamingARecentProjectKeepsItsPlace(t *testing.T) {
+	app, dir := connectionsApp(t, nil)
+	saved := addLab(t, app)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
+	must(app.AddRecentProject("local", "beta", "/me/beta.marasi"))
+	must(app.AddRecentProject(saved.ID, "alpha", "/me/alpha.marasi"))
+	opened := app.RecentProjects("local")[1].Opened
+
+	must(app.RenameRecentProject("local", "/me/alpha.marasi", "gamma", "/me/gamma.marasi"))
+
+	local := loadConfigApp(t, dir).RecentProjects("local")
+	if len(local) != 2 || local[0].Path != "/me/beta.marasi" || local[1].Name != "gamma" || local[1].Path != "/me/gamma.marasi" || local[1].Opened != opened {
+		t.Fatalf("local %+v", local)
+	}
+	// Only that connection's recents move.
+	if remote := app.RecentProjects(saved.ID); len(remote) != 1 || remote[0].Path != "/me/alpha.marasi" {
+		t.Fatalf("remote %+v", remote)
+	}
+}
+
+func TestRenamingARecentProjectNotInTheListChangesNothing(t *testing.T) {
+	app, _ := connectionsApp(t, nil)
+	if err := app.AddRecentProject("local", "beta", "/me/beta.marasi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RenameRecentProject("local", "/me/alpha.marasi", "gamma", "/me/gamma.marasi"); err != nil {
+		t.Fatal(err)
+	}
+	if local := app.RecentProjects("local"); len(local) != 1 || local[0].Path != "/me/beta.marasi" {
+		t.Fatalf("local %+v", local)
+	}
+	if err := app.RenameRecentProject("nope", "/x.marasi", "y", "/y.marasi"); err == nil {
+		t.Fatal("renamed a recent of an unknown connection")
+	}
+}

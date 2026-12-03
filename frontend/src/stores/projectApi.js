@@ -3,7 +3,7 @@
 // client"). `confirmSwitch` (the native unsaved-work prompt) and
 // `loadProject` (the app's full project load) come from the app, and
 // `recentProjects` (the projects opened on the active connection, from app
-// config) too.
+// config) and `renameRecentProject` (moves one of them) too.
 const projectEvents = [
   "project.opening",
   "project.upgrading",
@@ -12,7 +12,10 @@ const projectEvents = [
   "project.opening_failed",
 ];
 
-export function createProjectApi(client, { confirmSwitch, loadProject, recentProjects = async () => [] }) {
+export function createProjectApi(
+  client,
+  { confirmSwitch, loadProject, recentProjects = async () => [], renameRecentProject = async () => {} },
+) {
   const namedProjects = () => client.get("/project/list").then((list) => list.items ?? []);
   return {
     /** The client bound to the connection it points at now (client.js). */
@@ -57,6 +60,14 @@ export function createProjectApi(client, { confirmSwitch, loadProject, recentPro
       const manages = !items.length || items.some((item) => "pairs" in item);
       return { projects: [...opened, ...others], manages };
     },
+    /**
+     * Renames `target` (`projectTarget`) to `newName` on the service;
+     * resolves to the renamed project's `{name, project}`, or rejects with
+     * the service's coded error. Through `link`, a bind(), when given.
+     */
+    renameProject: (target, newName, link = client) => link.post("/project/rename", { ...target, new_name: newName }),
+    /** Moves the active connection's recent project at `path` to `name` at `newPath`. */
+    renameRecentProject,
     /** The service's named projects, `[{name, path}]`, the projects in its projects folder. */
     namedProjects: async () => (await namedProjects()).map(({ name, project }) => ({ name, path: project })),
     loadProject,
