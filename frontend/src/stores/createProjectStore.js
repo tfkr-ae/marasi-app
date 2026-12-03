@@ -8,7 +8,7 @@
 //   heldCheckpointIDs(link) -> [id]  GET /checkpoint
 //   confirmSwitch() -> bool          the native unsaved-work prompt (Go)
 //   open({name} | {path}, link) -> path  POST /project/open
-//   listProjects() -> [{name, path, modifiedAt}]
+//   listProjects() -> {projects: [{name, path, modifiedAt, size, pairs}], manages}
 //   loadProject(path, part, live)    the app's full load; part(signal);
 //                                    it stops once live() is false
 //   onProjectEvent(handler) -> stop  the service's project.* events
@@ -95,7 +95,7 @@ export function createProjectStore(api, timers = globalThis) {
     patch({ opening: failed, shown: true });
     api
       .listProjects()
-      .then((recents) => updateOpening((state) => (state === failed ? withRecents(state, recents) : state)))
+      .then(({ projects }) => updateOpening((state) => (state === failed ? withRecents(state, projects) : state)))
       .catch((err) => console.error("Listing projects failed:", err));
     return { status: "failed", error };
   }
@@ -336,7 +336,7 @@ export function createProjectStore(api, timers = globalThis) {
     closeFollowed: () => endFollowed({ close: true }),
     /** The ids of the items Checkpoint holds, which refuse a switch. */
     held: () => api.heldCheckpointIDs(),
-    /** The service's projects, most recent first. */
+    /** The projects to offer and whether the service manages them (`listProjects`). */
     list: () => api.listProjects(),
     named: () => api.namedProjects(),
   };

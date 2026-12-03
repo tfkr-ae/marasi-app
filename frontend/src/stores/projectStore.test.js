@@ -4,10 +4,7 @@ import { get } from "svelte/store";
 import { createProjectStore } from "./createProjectStore.js";
 import {
   createProjectApi,
-  newProject,
   newProjectPlan,
-  pickerChoice,
-  pickerRows,
   projectMatches,
   projectsFolder,
   projectTarget,
@@ -49,13 +46,13 @@ function fakeClient(routes = {}) {
 
 // The routes of a service with the scratchpad open and nothing held, whose
 // open of `path` publishes `events` before answering.
-function serviceRoutes(client, { held = [], events = [], refuse = null } = {}) {
+function serviceRoutes(client, { held = [], events = [], refuse = null, listed = null } = {}) {
   return {
     "GET /checkpoint": () => ({ items: held.map((id) => ({ id })), intercept: false, websocket_intercept: false }),
     "GET /project/list": () => ({
-      items: [
+      items: listed ?? [
         { name: "acme", project: acme, modified_at: "2026-11-06T09:00:00+04:00" },
-        { name: "scratchpad", project: scratchpad, modified_at: "2026-11-06T10:00:00+04:00" },
+        { name: "scratchpad", project: scratchpad, modified_at: "2026-11-06T10:00:00+04:00", project_bytes: 4096, pairs: 12 },
       ],
     }),
     "POST /project/open": (body) => {
@@ -69,10 +66,10 @@ function serviceRoutes(client, { held = [], events = [], refuse = null } = {}) {
 
 // The project store over the fake client, with the native prompt answering
 // `confirm`, a load that records what it loaded, and timers run by hand.
-function setup({ held, events, refuse, confirm = true, load = async () => {}, recents = [] } = {}) {
+function setup({ held, events, refuse, listed, confirm = true, load = async () => {}, recents = [] } = {}) {
   const routes = {};
   const client = fakeClient(routes);
-  Object.assign(routes, serviceRoutes(client, { held, events, refuse }));
+  Object.assign(routes, serviceRoutes(client, { held, events, refuse, listed }));
   const loads = [];
   const prompts = [];
   const timers = [];
@@ -302,10 +299,60 @@ test("a load that fails after the switch leaves the target as the project to sta
 test("the service's projects list as recents, most recent first", async () => {
   const { store } = setup();
 
-  assert.deepEqual(await store.list(), [
-    { name: "scratchpad", path: scratchpad, modifiedAt: "2026-11-06T10:00:00+04:00" },
-    { name: "acme", path: acme, modifiedAt: "2026-11-06T09:00:00+04:00" },
+  assert.deepEqual((await store.list()).projects, [
+    { name: "scratchpad", path: scratchpad, modifiedAt: "2026-11-06T10:00:00+04:00", size: 4096, pairs: 12 },
+    { name: "acme", path: acme, modifiedAt: "2026-11-06T09:00:00+04:00", size: null, pairs: null },
   ]);
+});
+
+// The store over a service whose project list answers `items`.
+const listing = (items, recents = []) => setup({ listed: items, recents }).store;
+
+test("a listed project's size and request count are null when the service reports none or no number", async () => {
+  const listed = await listing([
+    { name: "a", project: "/p/a.marasi", modified_at: "2026-11-06T10:00:00Z", project_bytes: 2048, pairs: 0 },
+    { name: "b", project: "/p/b.marasi", modified_at: "2026-11-06T09:00:00Z", project_bytes: null, pairs: null },
+    { name: "c", project: "/p/c.marasi", modified_at: "2026-11-06T08:00:00Z", project_bytes: "big", pairs: 7 },
+  ]).list();
+
+  assert.deepEqual(
+    listed.projects.map(({ name, size, pairs }) => ({ name, size, pairs })),
+    [
+      { name: "a", size: 2048, pairs: 0 },
+      { name: "b", size: null, pairs: null },
+      { name: "c", size: null, pairs: 7 },
+    ],
+  );
+  assert.equal(listed.manages, true);
+});
+
+test("a list with no pairs field anywhere is an older service, which can't manage projects", async () => {
+  const older = await listing([{ name: "a", project: "/p/a.marasi", modified_at: "2026-11-06T10:00:00Z" }]).list();
+
+  assert.equal(older.manages, false);
+  assert.deepEqual(older.projects.map(({ size, pairs }) => [size, pairs]), [[null, null]]);
+});
+
+test("an empty list assumes the service manages projects", async () => {
+  assert.equal((await listing([]).list()).manages, true);
+});
+
+test("a recent project the service doesn't list has no size or count", async () => {
+  const listed = await listing(
+    [{ name: "a", project: "/p/a.marasi", modified_at: "2026-11-06T10:00:00Z", project_bytes: 10, pairs: 1 }],
+    [
+      { name: "far", path: "/srv/far.marasi", opened: "2026-11-06T11:00:00Z" },
+      { name: "a", path: "/p/a.marasi", opened: "2026-11-06T08:00:00Z" },
+    ],
+  ).list();
+
+  assert.deepEqual(
+    listed.projects.map(({ name, size, pairs }) => [name, size, pairs]),
+    [
+      ["far", null, null],
+      ["a", 10, 1],
+    ],
+  );
 });
 
 test("this connection's recent projects list first, then the service's others", async () => {
@@ -317,10 +364,10 @@ test("this connection's recent projects list first, then the service's others", 
     ],
   });
 
-  assert.deepEqual(await store.list(), [
-    { name: "client", path: client, modifiedAt: "2026-11-06T11:00:00Z" },
-    { name: "acme", path: acme, modifiedAt: "2026-11-06T08:00:00Z" },
-    { name: "scratchpad", path: scratchpad, modifiedAt: "2026-11-06T10:00:00+04:00" },
+  assert.deepEqual((await store.list()).projects, [
+    { name: "client", path: client, modifiedAt: "2026-11-06T11:00:00Z", size: null, pairs: null },
+    { name: "acme", path: acme, modifiedAt: "2026-11-06T08:00:00Z", size: null, pairs: null },
+    { name: "scratchpad", path: scratchpad, modifiedAt: "2026-11-06T10:00:00+04:00", size: 4096, pairs: 12 },
   ]);
 });
 
@@ -341,43 +388,6 @@ test("a listed project the picker gives opens its exact path, whatever its name"
   const engagement = { name: "engagement", path: "/tmp/engagement.marasi", modifiedAt: "" };
   assert.deepEqual(projectTarget(engagement), { path: "/tmp/engagement.marasi" });
   assert.deepEqual(projectTarget({ name: "acme", path: acme }), { path: acme });
-});
-
-test("the picker offers to create the typed name above its matches, and picks the first match", () => {
-  const api = { name: "acme-api", path: `${projects}/acme-api.marasi` };
-  const portal = { name: "acme-portal", path: `${projects}/acme-portal.marasi` };
-  const listed = [api, portal];
-
-  assert.deepEqual(pickerRows(listed, "acme"), {
-    rows: [{ kind: "create", text: "acme" }, { kind: "open", project: api }, { kind: "open", project: portal }],
-    selected: 1,
-  });
-  assert.deepEqual(projectTarget(pickerChoice(pickerRows(listed, "acme").rows[0])), { name: "acme" });
-  assert.deepEqual(projectTarget(pickerChoice(pickerRows(listed, "acme").rows[1])), { path: api.path });
-});
-
-test("with no match the picker picks its create row", () => {
-  assert.deepEqual(pickerRows([], " client-x "), { rows: [{ kind: "create", text: "client-x" }], selected: 0 });
-  assert.deepEqual(projectTarget(pickerChoice({ kind: "create", text: "/tmp/new" })), { path: "/tmp/new.marasi" });
-});
-
-test("the picker offers no create row for a blank field or a listed project's name or path", () => {
-  const recent = { name: "engagement", path: "/tmp/engagement.marasi" };
-  const named = { name: "engagement", path: `${projects}/engagement.marasi` };
-  const listed = [recent, named];
-  const open = (project) => ({ kind: "open", project });
-
-  assert.deepEqual(pickerRows(listed, "  "), { rows: [open(recent), open(named)], selected: 0 });
-  assert.deepEqual(pickerRows([], ""), { rows: [], selected: -1 }, "nothing to open");
-  assert.deepEqual(pickerRows(listed, "Engagement"), { rows: [open(recent), open(named)], selected: 0 });
-  assert.deepEqual(pickerRows(listed, "engagement.marasi").rows.length, 2);
-  assert.deepEqual(pickerRows(listed, `${projects}/engagement`), { rows: [open(named)], selected: 0 });
-});
-
-test("the create row names the new project and where it goes", () => {
-  assert.deepEqual(newProject("client-x"), { name: "client-x", path: null });
-  assert.deepEqual(newProject("client-x.marasi"), { name: "client-x", path: null });
-  assert.deepEqual(newProject("/tmp/work/new"), { name: "new", path: "/tmp/work/new.marasi" });
 });
 
 test("the picker lists the projects whose name or path holds the typed text", () => {

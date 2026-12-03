@@ -129,7 +129,7 @@ export function projectModal(toastStore, modalStore) {
 		type: "component",
 		component: "Project",
 		toggleAction: "global.open-project",
-		title: "Switch Projects",
+		title: "Projects",
 		response: (r) => {
 			if (r) openProjectFile(r, toastStore, modalStore);
 		},
