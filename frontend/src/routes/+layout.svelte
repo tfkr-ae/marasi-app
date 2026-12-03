@@ -593,6 +593,9 @@
 			failed: (name) =>
 				toastWarning(toastStore, `Couldn't open ${name}`),
 		});
+		// Renames and deletes on the service, another client's too: the
+		// recent projects follow them, and an open Projects re-lists.
+		const stopFollowingChanges = projectStore.followChanges();
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
 		const stopReportingToolDocuments = reportOpenToolDocuments();
@@ -654,6 +657,7 @@
 		return () => {
 			stopTouch();
 			stopFollowing();
+			stopFollowingChanges();
 			stopReportingDrafts();
 			stopReportingLogbookEdits();
 			stopReportingToolDocuments();
