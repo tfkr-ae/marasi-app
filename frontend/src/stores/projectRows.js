@@ -3,6 +3,7 @@
 import { openedAgo, parseTime } from "../lib/openProgress.js";
 import { count, formatBytes } from "../lib/home/overview.js";
 import { projectMatches, projectTarget } from "./projectApi.js";
+import { folderOf } from "./projectNames.js";
 
 const UNKNOWN = "—";
 
@@ -57,7 +58,10 @@ function actionsFor(open, { manages, fileBrowsing }) {
  *   `openPath` first under every `sort`; `actions` maps each action shown
  *   to `{disabled, reason}`. A filter holding a path separator that matches
  *   nothing gives one `{kind: "path", key, text, target}` row instead.
- * - `count` and `total`: every project, and the sizes the service reported.
+ * - `count` and `total`: every project, and the sizes the service reported
+ *   (— when it reported none, as an older Marasi doesn't).
+ * - `empty`: why there are no rows ("No projects match", "No projects
+ *   yet"), or null.
  * - `openOther`: whether to offer Open Other….
  * `manages` is whether the service can rename, duplicate and delete;
  * `fileBrowsing` whether this machine can browse the project files (a
@@ -79,60 +83,17 @@ export function projectRows({ projects, openPath = null, filter = "", sort = DEF
   }));
   const text = String(filter).trim();
   if (!rows.length && /[\\/]/.test(text)) rows.push({ kind: "path", key: `path:${text}`, text, target: projectTarget(text) });
-  const total = projects.reduce((sum, p) => sum + (p.size ?? 0), 0);
-  return { rows, count: projects.length, total: formatBytes(total), openOther: fileBrowsing };
+  const sized = projects.filter((p) => p.size !== null && p.size !== undefined);
+  const total = sized.length ? formatBytes(sized.reduce((sum, p) => sum + p.size, 0)) : UNKNOWN;
+  const empty = rows.length ? null : projects.length ? "No projects match" : "No projects yet";
+  return { rows, count: projects.length, total, empty, openOther: fileBrowsing };
 }
 
 // The folder holding `path`, with a home folder (/Users/x, /home/x, /root,
 // C:\Users\x) as ~. The path is on the service's machine, so its home is
 // read from the path rather than asked of this one.
 function displayFolder(path) {
-  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  const folder = cut > 0 ? path.slice(0, cut) : path;
-  return folder.replace(/^(?:\/(?:Users|home)\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)(?=$|[\\/])/, "~");
-}
-
-/**
- * What renaming `project` to the typed `name` would do, checked as Marasi
- * will (its CleanProjectName and taken-name rules): `{name, error, same}`,
- * with `name` trimmed and one ".marasi" dropped, `error` the reason Marasi
- * would refuse it (null when it wouldn't), and `same` true when nothing
- * changes. Only `projects` in the same folder can hold the name.
- */
-export function renameCheck({ projects, project, name }) {
-  const typed = String(name ?? "").trim();
-  const clean = typed.endsWith(".marasi") ? typed.slice(0, -".marasi".length) : typed;
-  const result = (error, same = false) => ({ name: clean, error, same });
-  if (!clean.trim()) return result("Name the project");
-  if (clean.endsWith(".marasi")) return result("Only one .marasi suffix");
-  if (/[\\/:]/.test(clean)) return result("A name can't hold /, \\ or :");
-  if (clean === "." || clean === "..") return result("A name can't be . or ..");
-  if (clean === project.name) return result(null, true);
-  const lower = clean.toLowerCase();
-  if (lower === project.name.toLowerCase()) return result("Marasi can't change only the case of a name");
-  const folder = folderOf(project.path);
-  if (projects.some((p) => p.path !== project.path && folderOf(p.path) === folder && p.name.toLowerCase() === lower)) {
-    return result(`${clean} already exists`);
-  }
-  return result(null);
-}
-
-function folderOf(path) {
-  return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
-}
-
-/**
- * The name a duplicate of the project named `name` takes: the first of
- * `<name>-copy`, `<name>-copy-2`, `<name>-copy-3` … no listed project
- * (`projects`) has, ignoring case.
- */
-export function copyName(projects, name) {
-  const taken = new Set(projects.map((p) => p.name.toLowerCase()));
-  const base = `${name}-copy`;
-  if (!taken.has(base.toLowerCase())) return base;
-  let n = 2;
-  while (taken.has(`${base}-${n}`.toLowerCase())) n++;
-  return `${base}-${n}`;
+  return folderOf(path).replace(/^(?:\/(?:Users|home)\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)(?=$|[\\/])/, "~");
 }
 
 // On a phone there are no column headers: a select beside the filter picks
@@ -143,15 +104,3 @@ export const PHONE_SORTS = [
   { label: "Most requests", sort: { by: "pairs", reversed: false } },
   { label: "Name", sort: { by: "name", reversed: false } },
 ];
-
-/**
- * What Escape or Android's Back undoes next in Projects: the action sheet's
- * delete confirm ("keep"), the action sheet ("sheet"), a row's rename or
- * delete confirm ("edit"), else nothing, so Projects closes (null).
- */
-export function backStep({ sheet = false, confirming = false, renaming = false, deleting = false } = {}) {
-  if (sheet && confirming) return "keep";
-  if (sheet) return "sheet";
-  if (renaming || deleting) return "edit";
-  return null;
-}

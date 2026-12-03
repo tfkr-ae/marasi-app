@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backStep, copyName, projectRows, renameCheck, sortBy, DEFAULT_SORT, PHONE_SORTS } from "./projectRows.js";
+import { projectRows, sortBy, DEFAULT_SORT, PHONE_SORTS } from "./projectRows.js";
 
 const now = Date.parse("2026-12-03T12:00:00Z");
 const p = (name, { size = null, pairs = null, modifiedAt = "2026-12-01T12:00:00Z", dir = "/Users/r/.marasi/projects" } = {}) => ({
@@ -52,7 +52,8 @@ test("the header counts every project and adds up only the sizes the service rep
   const model = rows({ filter: "acme" });
   assert.equal(model.count, 5, "the filter doesn't change the count");
   assert.equal(model.total, "3.0 MB", "3 MB + 2 KB + 500 B + 1 KB, ghost's unknown size left out");
-  assert.equal(projectRows({ projects: [ghost], now }).total, "0 B");
+  assert.equal(projectRows({ projects: [ghost], now }).total, "—", "no size known: an older Marasi");
+  assert.equal(projectRows({ projects: [], now }).total, "—");
 });
 
 test("a row reads its size as Home does, its requests with grouped digits and unknowns as —", () => {
@@ -128,52 +129,6 @@ test("Show in Finder and Open Other… are offered only where the files can be b
   assert.equal(remote.openOther, false);
 });
 
-// What renaming `project` to `name` would do, among `all`.
-const check = (name, project = beta, projects = all) => renameCheck({ projects, project, name });
-
-test("a new name is trimmed, with one .marasi suffix dropped", () => {
-  assert.deepEqual(check("  beta-2026.marasi "), { name: "beta-2026", error: null, same: false });
-});
-
-test("an empty name, a separator, a colon, . or .. can't name a project", () => {
-  for (const name of ["", "   ", ".marasi"]) assert.equal(check(name).error, "Name the project", JSON.stringify(name));
-  for (const name of ["a/b", "a\\b", "c:d"]) assert.equal(check(name).error, "A name can't hold /, \\ or :", name);
-  for (const name of [".", ".."]) assert.equal(check(name).error, "A name can't be . or ..", name);
-  assert.equal(check("x.marasi.marasi").error, "Only one .marasi suffix");
-  assert.equal(check("v1..2").error, null);
-});
-
-test("a name another project in the folder has, in any case, is taken", () => {
-  assert.equal(check("ACME").error, "ACME already exists");
-  // A project of that name elsewhere doesn't hold the name in this folder.
-  const other = p("gamma", { dir: "/work" });
-  assert.equal(check("gamma", beta, [...all, other]).error, null);
-});
-
-test("a change of case alone gets its own message", () => {
-  assert.equal(check("Beta").error, "Marasi can't change only the case of a name");
-});
-
-test("the same name changes nothing", () => {
-  assert.deepEqual(check(" beta "), { name: "beta", error: null, same: true });
-  assert.deepEqual(check("beta.marasi"), { name: "beta", error: null, same: true });
-});
-
-const listed = (...names) => names.map((name) => ({ name, path: `/p/${name}.marasi` }));
-
-test("a copy takes <name>-copy when it is free", () => {
-  assert.equal(copyName(listed("acme", "beta"), "acme"), "acme-copy");
-});
-
-test("a copy skips -copy, -copy-2 … names already listed, in any case", () => {
-  assert.equal(copyName(listed("acme", "acme-copy"), "acme"), "acme-copy-2");
-  assert.equal(copyName(listed("acme", "ACME-Copy", "acme-COPY-2", "acme-copy-4"), "acme"), "acme-copy-3");
-});
-
-test("a copy of a copy adds its own -copy", () => {
-  assert.equal(copyName(listed("acme-copy"), "acme-copy"), "acme-copy-copy");
-});
-
 test("on a phone the sort select offers Recent, Largest, Most requests and Name", () => {
   assert.deepEqual(PHONE_SORTS.map((s) => s.label), ["Recent", "Largest", "Most requests", "Name"]);
   const pick = (label) => names(rows({ sort: PHONE_SORTS.find((s) => s.label === label).sort }));
@@ -183,10 +138,9 @@ test("on a phone the sort select offers Recent, Largest, Most requests and Name"
   assert.deepEqual(pick("Name"), ["scratchpad", "acme", "beta", "ghost", "Zeta"]);
 });
 
-test("Escape and Back undo one step: the sheet's delete confirm, the sheet, a row edit, then Projects", () => {
-  assert.equal(backStep({ sheet: true, confirming: true }), "keep");
-  assert.equal(backStep({ sheet: true }), "sheet");
-  assert.equal(backStep({ renaming: true }), "edit");
-  assert.equal(backStep({ deleting: true }), "edit");
-  assert.equal(backStep({}), null);
+test("no rows says why: nothing matches the filter, or there are no projects", () => {
+  assert.equal(rows().empty, null);
+  assert.equal(rows({ filter: "nothing-like-this" }).empty, "No projects match");
+  assert.equal(projectRows({ projects: [], now }).empty, "No projects yet");
+  assert.equal(rows({ filter: "/tmp/x.marasi" }).empty, null, "the Open path row");
 });
