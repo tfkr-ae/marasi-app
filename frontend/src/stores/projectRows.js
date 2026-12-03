@@ -120,3 +120,17 @@ export function renameCheck({ projects, project, name }) {
 function folderOf(path) {
   return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
 }
+
+/**
+ * The name a duplicate of the project named `name` takes: the first of
+ * `<name>-copy`, `<name>-copy-2`, `<name>-copy-3` … no listed project
+ * (`projects`) has, ignoring case.
+ */
+export function copyName(projects, name) {
+  const taken = new Set(projects.map((p) => p.name.toLowerCase()));
+  const base = `${name}-copy`;
+  if (!taken.has(base.toLowerCase())) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`.toLowerCase())) n++;
+  return `${base}-${n}`;
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { projectRows, renameCheck, sortBy, DEFAULT_SORT } from "./projectRows.js";
+import { copyName, projectRows, renameCheck, sortBy, DEFAULT_SORT } from "./projectRows.js";
 
 const now = Date.parse("2026-12-03T12:00:00Z");
 const p = (name, { size = null, pairs = null, modifiedAt = "2026-12-01T12:00:00Z", dir = "/Users/r/.marasi/projects" } = {}) => ({
@@ -157,4 +157,19 @@ test("a change of case alone gets its own message", () => {
 test("the same name changes nothing", () => {
   assert.deepEqual(check(" beta "), { name: "beta", error: null, same: true });
   assert.deepEqual(check("beta.marasi"), { name: "beta", error: null, same: true });
+});
+
+const listed = (...names) => names.map((name) => ({ name, path: `/p/${name}.marasi` }));
+
+test("a copy takes <name>-copy when it is free", () => {
+  assert.equal(copyName(listed("acme", "beta"), "acme"), "acme-copy");
+});
+
+test("a copy skips -copy, -copy-2 … names already listed, in any case", () => {
+  assert.equal(copyName(listed("acme", "acme-copy"), "acme"), "acme-copy-2");
+  assert.equal(copyName(listed("acme", "ACME-Copy", "acme-COPY-2", "acme-copy-4"), "acme"), "acme-copy-3");
+});
+
+test("a copy of a copy adds its own -copy", () => {
+  assert.equal(copyName(listed("acme-copy"), "acme-copy"), "acme-copy-copy");
 });
