@@ -159,10 +159,11 @@ export async function openNewProject(toastStore, modalStore) {
 	if (get(modalStore)[0]) return;
 	modalStore.trigger(
 		held?.length
-			? heldModal()
+			? { ...heldModal(), toggleAction: "global.new-project" }
 			: {
 					type: "component",
 					component: "NewProject",
+					toggleAction: "global.new-project",
 					title: "New Project",
 					response: (target) => {
 						if (target) createProject(target, toastStore, modalStore);

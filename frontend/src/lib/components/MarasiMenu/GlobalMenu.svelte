@@ -30,6 +30,7 @@
 		EyeOff,
 		FlagIcon,
 		FolderOpen,
+		FolderPlus,
 		PartyPopper,
 		Network,
 		Power,
@@ -66,6 +67,7 @@
 		copyCertificate,
 		downloadCertificate,
 		listenerModal,
+		openNewProject,
 		openProjectPicker,
 		toggleListener,
 	} from "../../globalActions.js";
@@ -156,6 +158,11 @@
 			if (!top) openProjectPicker(toastStore, modalStore);
 			else if (top.toggleAction === "global.open-project") modalStore.close();
 		},
+		"global.new-project": () => {
+			const top = get(modalStore)[0];
+			if (!top) openNewProject(toastStore, modalStore);
+			else if (top.toggleAction === "global.new-project") modalStore.close();
+		},
 		"global.setup-listener": () => toggleModal(listenerModal(toastStore)),
 		"global.toggle-listener": () => toggleListener(toastStore),
 		"global.toggle-vim": () =>
@@ -209,6 +216,7 @@
 		"global.copy-certificate": Copy,
 		"global.jump-to-toast": PartyPopper,
 		"global.open-project": FolderOpen,
+		"global.new-project": FolderPlus,
 		"global.setup-listener": Binoculars,
 		"global.toggle-listener": Power,
 		"global.toggle-vim": ToggleLeft,

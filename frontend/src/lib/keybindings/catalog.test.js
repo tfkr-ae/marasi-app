@@ -29,6 +29,7 @@ test("global navigation and Home actions keep today's labels and default keys", 
     ["global.copy-certificate", "Copy Certificate", "meta+shift+,", "ctrl+shift+,"],
     ["global.jump-to-toast", "Jump to Toast", "meta+.", "ctrl+."],
     ["global.open-project", "Open Project", "meta+o", "ctrl+o"],
+    ["global.new-project", "New Project", "meta+n", "ctrl+n"],
     ["global.setup-listener", "Setup Listener", "meta+l", "ctrl+l"],
     ["global.toggle-listener", "Toggle Listener", "meta+shift+p", "ctrl+shift+p"],
     ["global.toggle-vim", "Toggle Vim Mode", "meta+t", "ctrl+t"],
@@ -414,7 +415,7 @@ test("the global menu groups gather Marasi's own actions as the spec lists them"
     "go-home", "go-ledger", "go-compass", "go-checkpoint", "go-launchpad",
     "go-armory", "go-logbook", "go-workshop", "go-cyberchef", "go-excalidraw", "go-interact", "go-settings", "open-extension.port-scanner",
   ]);
-  assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
+  assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "new-project", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
   assert.deepEqual(inGroup("browser").sort(), ["copy-certificate", "download-certificate", "start-chrome", "toggle-intercept"]);
   assert.deepEqual(inGroup("appearance").sort(), [
     "decrease-text-size", "increase-text-size", "reset-text-size", "toggle-hidden-headers", "toggle-light-mode", "toggle-vim",
