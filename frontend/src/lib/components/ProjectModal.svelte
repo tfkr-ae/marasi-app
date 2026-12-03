@@ -3,28 +3,31 @@
     // to sort, filter and open. The rows come from `projectRows`
     // (stores/projectRows.js); opening answers the modal's response with a
     // `{name, path}` project or a typed path, as `openProjectFile` takes.
-    // Renaming edits the name cell in place (`renameCheck` checks it as the
-    // service will) and keeps Projects open. Duplicating makes a copy under
-    // the first free `-copy` name (`copyName`) and selects it. Deleting asks
-    // first, in the row. At phone width (`phoneWidth`) the rows are two
+    // Renaming edits the name cell in place (`renameCheck` in
+    // stores/projectNames.js checks it as the service will) and keeps
+    // Projects open. Rename, Duplicate and Delete run through
+    // `createProjectActions` (stores/projectActions.js); a duplicate's copy
+    // is selected and scrolled to. Deleting asks first, in the row. At phone width (`phoneWidth`) the rows are two
     // lines, a select sorts, and a row's ⋯ opens ProjectActionSheet; on a
     // tablet the table fills the sheet.
     import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
     import { onDestroy, onMount, tick } from "svelte";
     import { projectStore, loadedProject } from "../../stores/projectStore.js";
-    import { DEFAULT_SORT, PHONE_SORTS, backStep, copyName, projectRows, renameCheck, sortBy } from "../../stores/projectRows.js";
-    import { projectTarget } from "../../stores/projectApi.js";
-    import { serviceErrorMessage } from "../service/errors.js";
+    import { DEFAULT_SORT, PHONE_SORTS, projectRows, sortBy } from "../../stores/projectRows.js";
+    import { renameCheck } from "../../stores/projectNames.js";
+    import { backStep, createProjectActions } from "../../stores/projectActions.js";
     import { toastDone, toastError } from "../toasts.js";
     import { connectionStore } from "../../stores/connectionStore.js";
     import { filePickerShown } from "../connection/status.js";
     import { mobile, phoneWidth } from "../platform.js";
     import ProjectActionSheet from "./ProjectActionSheet.svelte";
+    import ProjectFilterField from "./ProjectFilterField.svelte";
+    import ProjectRenameField from "./ProjectRenameField.svelte";
     import { openNewProject } from "../globalActions.js";
     import { interceptModalEscape, modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
     import { OpenFileDialog, RevealProjectFile } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, Copy, FolderOpen, FolderSearch, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "lucide-svelte";
+    import { ArrowDown, ArrowUp, Copy, FolderOpen, FolderSearch, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -113,7 +116,8 @@
         try {
             await RevealProjectFile(row.project.path);
         } catch (error) {
-            toastError(toastStore, "Failed to show the project", error);
+            console.error("Showing the project file failed:", error);
+            toastError(toastStore, "Couldn't show the project");
         }
     }
 
@@ -127,8 +131,13 @@
 
     async function select(index) {
         selectedKey = model.rows[index]?.key ?? null;
+        await scrollToSelected();
+    }
+
+    // The selected row, a table row or a phone row, into view.
+    async function scrollToSelected() {
         await tick();
-        body?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
+        body?.querySelector(".selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
     }
 
     function list() {
@@ -138,14 +147,21 @@
             .catch((error) => console.error("Listing projects failed:", error));
     }
 
-    async function startRename(row) {
+    const actions = createProjectActions({
+        store: projectStore,
+        list,
+        done: (message) => toastDone(toastStore, message),
+        failed: (message) => toastError(toastStore, message),
+        busy: (key) => (busyKey = key),
+        select: (key) => (selectedKey = key),
+    });
+
+    function startRename(row) {
         if (row.actions.rename?.disabled) return;
         selectedKey = row.key;
         deleting = null;
         renaming = row;
         draft = row.project.name;
-        await tick();
-        body?.querySelector("input[name=project-name]")?.select();
     }
 
     function cancelRename() {
@@ -203,82 +219,33 @@
         body?.querySelector("[data-testid=project-keep]")?.focus();
     }
 
-    async function confirmDelete() {
+    function confirmDelete() {
         const row = deleting;
-        if (!row || busyKey) return;
+        if (!row || actions.busy) return;
         deleting = null;
-        busyKey = row.key;
-        try {
-            const result = await projectStore.remove(projectTarget(row.project));
-            if (result.status !== "deleted") return;
-            toastDone(toastStore, `Deleted ${result.name}`);
-            await list();
-        } catch (error) {
-            toastError(toastStore, serviceErrorMessage(error, `Couldn't delete ${row.project.name}`));
-            if (error?.code === "project_not_found" || error?.code === "project_changed") await list();
-        } finally {
-            busyKey = null;
-        }
+        actions.remove(row);
     }
 
     // Saves the typed name: an invalid one stays to fix (or, on blur,
     // cancels), the same name just closes the field.
-    async function saveRename({ blur = false } = {}) {
+    function saveRename({ blur = false } = {}) {
         const row = renaming;
-        if (!row || busyKey) return;
+        if (!row || actions.busy) return;
         if (check.error) {
             if (blur) cancelRename();
             return;
         }
         renaming = null;
-        if (check.same) return;
-        const name = check.name;
-        busyKey = row.key;
-        try {
-            const result = await projectStore.rename(projectTarget(row.project), name);
-            if (result.status !== "renamed") return;
-            selectedKey = result.path;
-            toastDone(toastStore, `Renamed to ${result.name}`);
-            await list();
-        } catch (error) {
-            toastError(toastStore, serviceErrorMessage(error, `Couldn't rename ${row.project.name}`));
-            if (error?.code === "project_not_found" || error?.code === "project_changed") await list();
-        } finally {
-            busyKey = null;
-        }
+        if (!check.same) actions.rename(row, check.name);
     }
 
-    // Duplicates the row's project in its folder, then selects the copy and
-    // scrolls it into view.
+    // Duplicates the row's project in its folder, then scrolls to the copy,
+    // which the action selects.
     async function duplicate(row) {
-        if (row.actions.duplicate?.disabled || busyKey) return;
+        if (row.actions.duplicate?.disabled || actions.busy) return;
         // A delete asking on another row backs out.
         deleting = null;
-        busyKey = row.key;
-        try {
-            const result = await projectStore.duplicate(projectTarget(row.project), copyName(projects, row.project.name));
-            if (result.status !== "duplicated") return;
-            toastDone(toastStore, `Duplicated as ${result.name}`);
-            selectedKey = result.path;
-            await list();
-            await tick();
-            body?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
-        } catch (error) {
-            toastError(toastStore, serviceErrorMessage(error, `Couldn't duplicate ${row.project.name}`));
-            if (error?.code === "project_not_found" || error?.code === "project_changed") await list();
-        } finally {
-            busyKey = null;
-        }
-    }
-
-    function renameKeydown(event) {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            event.stopPropagation();
-            saveRename();
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.stopPropagation();
-        }
+        if (await actions.duplicate(row, projects)) await scrollToSelected();
     }
 
     function handleKeydown(event) {
@@ -293,11 +260,6 @@
             event.preventDefault();
             openRow();
         }
-    }
-
-    // Not on mobile: a focused field asks for the keyboard.
-    function focus(node) {
-        if (!$mobile) setTimeout(() => node.focus(), 10);
     }
 
     onMount(() => {
@@ -317,19 +279,7 @@
         </header>
 
         <div class="flex gap-2 px-4 py-3">
-            <label class="flex items-center gap-2 bg-white dark:bg-surface-700 px-3 h-10 flex-1 min-w-0">
-                <Search size={15} class="opacity-50 shrink-0" />
-                <input class="bg-transparent border-0 ring-0 focus:ring-0 p-0 text-base w-full"
-                       type="search"
-                       name="project-filter"
-                       aria-label="Filter projects"
-                       autocomplete="off"
-                       autocorrect="off"
-                       autocapitalize="off"
-                       spellcheck="false"
-                       placeholder="Filter"
-                       bind:value={filter} />
-            </label>
+            <ProjectFilterField phone bind:value={filter} />
             <select class="select h-10 w-auto py-0 pl-3 pr-8 text-sm bg-white dark:bg-surface-700 border-0 rounded-none"
                     name="project-sort" aria-label="Sort" bind:value={phoneSort}>
                 {#each PHONE_SORTS as choice}<option value={choice.label}>{choice.label}</option>{/each}
@@ -338,30 +288,18 @@
 
         <ul bind:this={body} class="flex-1 overflow-y-auto bg-white dark:bg-surface-700">
             {#each model.rows as row (row.key)}
-                <li class="phone-row" data-testid="project-row" aria-busy={busyKey === row.key}>
+                <li class="phone-row" class:selected={row.key === selectedKey} data-testid="project-row" aria-busy={busyKey === row.key}>
                     {#if row.kind === "path"}
                         <button class="flex-1 min-w-0 text-left py-3" on:click={() => openRow(row)}>
-                            <div class="font-medium text-[0.9375rem]">Open path</div>
+                            <div class="font-medium text-sm">Open path</div>
                             <div class="text-xs opacity-60 truncate mt-0.5">{row.target.path}</div>
                         </button>
                     {:else if renaming?.key === row.key}
                         <div class="flex-1 min-w-0 py-2 pr-3">
-                            <input class="input h-10 px-2 text-base w-full rounded-none {check?.error ? 'input-error' : ''}"
-                                   type="text"
-                                   name="project-name"
-                                   aria-label="New name for {row.project.name}"
-                                   aria-invalid={!!check?.error}
-                                   autocomplete="off"
-                                   autocorrect="off"
-                                   autocapitalize="off"
-                                   spellcheck="false"
-                                   bind:value={draft}
-                                   on:keydown={renameKeydown} />
-                            <div class="flex items-center gap-2 mt-2">
-                                <span class="text-xs flex-1 min-w-0 truncate {check?.error ? 'text-error-500' : 'opacity-60'}" data-testid="rename-error">{check?.error ?? `${check?.name ?? ""}.marasi`}</span>
+                            <ProjectRenameField phone name={row.project.name} {check} bind:value={draft} on:save={() => saveRename()}>
                                 <button class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={cancelRename}>Cancel</button>
                                 <button class="btn btn-sm {primaryVariant($modeCurrent)}" disabled={!!check?.error} on:click={() => saveRename()}>Rename</button>
-                            </div>
+                            </ProjectRenameField>
                         </div>
                     {:else}
                         <button class="flex-1 min-w-0 text-left py-3"
@@ -369,7 +307,7 @@
                                 title={row.actions.open.reason ?? `Open ${row.project.name}`}
                                 on:click={() => openRow(row)}>
                             <div class="flex items-center gap-2">
-                                <span class="font-medium truncate text-[0.9375rem]">{row.project.name}</span>
+                                <span class="font-medium truncate text-sm">{row.project.name}</span>
                                 {#if row.open}<span class="badge text-3xs variant-soft-primary rounded-none shrink-0">Open</span>{/if}
                                 <span class="flex-1"></span>
                                 <span class="tabular-nums shrink-0">{row.size}</span>
@@ -387,8 +325,8 @@
                     {/if}
                 </li>
             {/each}
-            {#if ready && !model.rows.length}
-                <li class="p-6 text-center text-xs opacity-60">{projects.length ? "No projects match" : "No projects yet"}</li>
+            {#if ready && model.empty}
+                <li class="p-6 text-center text-xs opacity-60">{model.empty}</li>
             {/if}
         </ul>
 
@@ -421,20 +359,7 @@
                 {model.count} {model.count === 1 ? "project" : "projects"} · {model.total} on disk
             </span>
             <div class="flex-1"></div>
-            <label class="flex items-center gap-2 bg-white dark:bg-surface-700 px-2 h-8 w-64 max-w-full">
-                <Search size={14} class="opacity-50 shrink-0" />
-                <input class="bg-transparent border-0 ring-0 focus:ring-0 p-0 text-sm w-full"
-                       type="search"
-                       name="project-filter"
-                       aria-label="Filter projects"
-                       autocomplete="off"
-                       autocorrect="off"
-                       autocapitalize="off"
-                       spellcheck="false"
-                       placeholder="Filter by name or path"
-                       use:focus
-                       bind:value={filter} />
-            </label>
+            <ProjectFilterField autofocus placeholder="Filter by name or path" bind:value={filter} />
             <button aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
         </header>
 
@@ -474,21 +399,7 @@
                             {:else}
                                 <td class="px-3 py-2">
                                     {#if renaming?.key === row.key}
-                                        <input class="input h-7 py-0 px-1 text-sm w-full rounded-none {check?.error ? 'input-error' : ''}"
-                                               type="text"
-                                               name="project-name"
-                                               aria-label="New name for {row.project.name}"
-                                               aria-invalid={!!check?.error}
-                                               autocomplete="off"
-                                               autocorrect="off"
-                                               autocapitalize="off"
-                                               spellcheck="false"
-                                               bind:value={draft}
-                                               on:keydown={renameKeydown}
-                                               on:blur={() => saveRename({ blur: true })}
-                                               on:click|stopPropagation
-                                               on:dblclick|stopPropagation />
-                                        {#if check?.error}<div class="text-xs text-error-500 mt-0.5" data-testid="rename-error">{check.error}</div>{/if}
+                                        <ProjectRenameField name={row.project.name} {check} bind:value={draft} on:save={() => saveRename()} on:blur={() => saveRename({ blur: true })} />
                                     {:else}
                                         <div class="font-medium truncate flex items-center gap-2">
                                             <span class="truncate" title={row.project.name}>{row.project.name}</span>
@@ -552,8 +463,8 @@
                     {/each}
                 </tbody>
             </table>
-            {#if ready && !model.rows.length}
-                <div class="p-6 text-center text-xs opacity-60">{projects.length ? "No projects match" : "No projects yet"}</div>
+            {#if ready && model.empty}
+                <div class="p-6 text-center text-xs opacity-60">{model.empty}</div>
             {/if}
         </div>
 
@@ -588,6 +499,14 @@
 
     .phone-row > button:first-child:active {
         opacity: 0.6;
+    }
+
+    .phone-row.selected {
+        background-color: rgb(var(--color-primary-100));
+    }
+
+    :global(.dark) .phone-row.selected {
+        background-color: rgb(var(--color-primary-500) / 0.2);
     }
 
     .phone-row[aria-busy="true"] {

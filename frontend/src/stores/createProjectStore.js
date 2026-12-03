@@ -46,6 +46,7 @@
 // them, then `onChanged` watchers (an open Projects) hear.
 import { get, writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
+import { boundAction } from "../lib/service/boundAction.js";
 import {
   loadPart,
   openingFor,
@@ -314,6 +315,20 @@ export function createProjectStore(api, timers = globalThis) {
     return project;
   }
 
+  // Runs `steps(action)`, an action bound to the connection now
+  // (boundAction.js, with its `link` for the calls); resolves to null once
+  // the client left that connection.
+  async function bound(steps) {
+    const link = api.bind();
+    const action = { ...boundAction(link), link };
+    try {
+      return await steps(action);
+    } catch (error) {
+      if (isSuperseded(error)) return null;
+      throw error;
+    }
+  }
+
   return {
     subscribe: store.subscribe,
     /** Records the service's project, at `path`, as loaded (on connecting). */
@@ -395,15 +410,8 @@ export function createProjectStore(api, timers = globalThis) {
      * refusal.
      */
     async rename(target, newName) {
-      const link = api.bind();
-      let renamed;
-      try {
-        renamed = await api.renameProject(target, newName, link);
-      } catch (error) {
-        if (!link.live() || isSuperseded(error)) return superseded;
-        throw error;
-      }
-      if (!link.live()) return superseded;
+      const renamed = await bound((action) => action.step(() => api.renameProject(target, newName, action.link)));
+      if (!renamed) return superseded;
       const from = target.path ?? null;
       if (from) {
         await api
@@ -419,15 +427,8 @@ export function createProjectStore(api, timers = globalThis) {
      * rejects with the service's coded refusal.
      */
     async duplicate(target, newName) {
-      const link = api.bind();
-      let copy;
-      try {
-        copy = await api.duplicateProject(target, newName, link);
-      } catch (error) {
-        if (!link.live() || isSuperseded(error)) return superseded;
-        throw error;
-      }
-      if (!link.live()) return superseded;
+      const copy = await bound((action) => action.step(() => api.duplicateProject(target, newName, action.link)));
+      if (!copy) return superseded;
       return { status: "duplicated", name: copy.name, path: copy.project };
     },
     /**
@@ -438,15 +439,8 @@ export function createProjectStore(api, timers = globalThis) {
      * doesn't ask, so the caller confirms first.
      */
     async remove(target) {
-      const link = api.bind();
-      let deleted;
-      try {
-        deleted = await api.deleteProject(target, link);
-      } catch (error) {
-        if (!link.live() || isSuperseded(error)) return superseded;
-        throw error;
-      }
-      if (!link.live()) return superseded;
+      const deleted = await bound((action) => action.step(() => api.deleteProject(target, action.link)));
+      if (!deleted) return superseded;
       const path = deleted.project ?? target.path ?? null;
       if (path) {
         await api.removeRecentProject(path).catch((err) => console.error("Removing the recent project failed:", err));

@@ -88,3 +88,22 @@ func TestRevealProjectFileRefusesWhatIsNotAProjectFile(t *testing.T) {
 		})
 	}
 }
+
+func TestServerRevealLogsEachRevealToTheNamedFile(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "reveals.log")
+	reveal := serverReveal(log)
+
+	for _, path := range []string{"/p/acme.marasi", "/p/beta.marasi"} {
+		if err := reveal(revealCommand("darwin", path)); err != nil {
+			t.Fatalf("wanted the reveal logged, got %v", err)
+		}
+	}
+
+	got, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/usr/bin/open -R /p/acme.marasi\n/usr/bin/open -R /p/beta.marasi\n"; string(got) != want {
+		t.Fatalf("wanted %q, got %q", want, got)
+	}
+}

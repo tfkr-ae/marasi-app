@@ -19,9 +19,9 @@ type revealCall struct {
 	ignoreExit bool
 }
 
-// revealLogEnv, when set, names a file each reveal is appended to instead of
-// opening a file manager, which the headless verification (verify-marasi)
-// cannot see.
+// revealLogEnv, when set in a -tags server build, names a file each reveal
+// is appended to instead of opening a file manager, which the headless
+// verification (verify-marasi) cannot see. Release builds never read it.
 const revealLogEnv = "MARASI_REVEAL_LOG"
 
 // revealCommand is the command that reveals path on goos: Finder's reveal on
@@ -56,9 +56,13 @@ func (a *App) RevealProjectFile(path string) error {
 	return a.revealFile(revealCommand(goruntime.GOOS, filepath.Clean(path)))
 }
 
-// runReveal runs a reveal command, or logs it to MARASI_REVEAL_LOG.
-func runReveal(call revealCall) error {
-	if log := os.Getenv(revealLogEnv); log != "" {
+// serverReveal is a server build's reveal: it appends each command line to
+// the file at log, or runs the command when log is empty.
+func serverReveal(log string) func(revealCall) error {
+	if log == "" {
+		return runReveal
+	}
+	return func(call revealCall) error {
 		file, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			return err
@@ -67,6 +71,10 @@ func runReveal(call revealCall) error {
 		_, err = fmt.Fprintln(file, strings.Join(append([]string{call.name}, call.args...), " "))
 		return err
 	}
+}
+
+// runReveal runs a reveal command.
+func runReveal(call revealCall) error {
 	cmd := exec.Command(call.name, call.args...)
 	configureRevealCmd(cmd, call)
 	out, err := cmd.CombinedOutput()
