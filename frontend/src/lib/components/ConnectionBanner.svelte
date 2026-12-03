@@ -59,7 +59,7 @@
 		const stops = SERVICE_UPDATE_EVENTS.map((event) =>
 			service.on(event, (data) => {
 				const toast = serviceUpdateToast(event, data ?? {}, $connectionStore.connection.name);
-				if (toast) toastStore.trigger({ ...toast, timeout: 5000 });
+				if (toast) toastStore.trigger(toast);
 			}),
 		);
 		return () => stops.forEach((stop) => stop());

@@ -13,6 +13,7 @@
 	import MessagesTable from "../messages/MessagesTable.svelte";
 	import WebSocketMessageProperties from "./WebSocketMessageProperties.svelte";
 
+	import { toastDone } from "../toasts.js";
 	export let requestId;
 	export let onOpenInject = () => {};
 
@@ -126,10 +127,7 @@
 			payload: formatPayload(selected),
 		});
 		onOpenInject();
-		toastStore.trigger({
-			message: "Copied to Inject",
-			background: "variant-filled-success",
-		});
+		toastDone(toastStore, "Copied to Inject");
 	}
 
 	async function load() {

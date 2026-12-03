@@ -18,7 +18,7 @@
 	import { sendTextToChef } from "./cyberchef/sendAction.js";
 	import { chefShown } from "../platform.js";
 	import { hiddenHeadersStore } from "../../stores/hiddenHeadersStore.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastDone, toastUndo } from "../toasts.js";
 
 	const toastStore = getToastStore();
 	const OVERLAY = "dialog[open], .modal-backdrop, .drawer-backdrop";
@@ -67,9 +67,9 @@
 	async function copy(text) {
 		try {
 			await navigator.clipboard.writeText(text);
-			toastStore.trigger({ message: "Copied", background: "variant-filled-success", timeout: 1500 });
+			toastDone(toastStore, "Copied");
 		} catch {
-			toastStore.trigger({ message: "Failed to copy", background: "variant-filled-error" });
+			toastError(toastStore, "Failed to copy");
 		}
 	}
 
@@ -77,16 +77,8 @@
 		try {
 			const res = await hiddenHeadersStore.hideHeader(name);
 			const where = res.scope === "project" ? " for this project" : "";
-			toastStore.trigger({
-				message: `Hid ${displayName || res.rule}${where}`,
-				background: "variant-filled-success",
-				timeout: 4000,
-				action: {
-					label: "Undo",
-					response: () => {
-						res.undo().catch((error) => toastError(toastStore, "Failed to undo", error));
-					},
-				},
+			toastUndo(toastStore, `Hid ${displayName || res.rule}${where}`, () => {
+				res.undo().catch((error) => toastError(toastStore, "Failed to undo", error));
 			});
 		} catch (error) {
 			toastError(toastStore, "Failed to hide header", error);

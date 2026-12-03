@@ -11,9 +11,9 @@ const recorder = () => {
 test("a Forward or Drop toasts the outcomes the researcher must know about, and nothing when it went through", async () => {
   const cases = [
     ["forwarded", []],
-    ["unparsed", [["Edit doesn't parse", "variant-filled-warning"]]],
-    ["refused", [["Refused by Marasi", "variant-filled-warning"]]],
-    ["gone", [["Already gone", "variant-filled-surface"]]],
+    ["unparsed", [["Edit doesn't parse", "neutral"]]],
+    ["refused", [["Refused by Marasi", "warning"]]],
+    ["gone", [["Already gone", "warning"]]],
   ];
   for (const [result, expected] of cases) {
     const { toasts, toast } = recorder();
@@ -35,8 +35,8 @@ test("a failed call toasts what failed, never the service's text; a superseded o
     }, toast);
     reportFailure("Stream intercept", new Error("refused"), toast);
     assert.deepEqual(toasts, [
-      ["Drop failed", "variant-filled-error"],
-      ["Stream intercept failed", "variant-filled-error"],
+      ["Drop failed", "error"],
+      ["Stream intercept failed", "error"],
     ]);
   } finally {
     console.error = logged;

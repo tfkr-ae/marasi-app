@@ -20,6 +20,7 @@
 		offersSendUncompressed,
 	} from "../websocket/inject.js";
 
+	import { toastDone, toastError } from "../toasts.js";
 	export let requestId;
 
 	const toastStore = getToastStore();
@@ -67,18 +68,12 @@
 				payloadText,
 				showSendUncompressed && neverCompress,
 			);
-			toastStore.trigger({
-				message: "WebSocket message injected",
-				background: "variant-filled-success",
-			});
+			toastDone(toastStore, "WebSocket message injected");
 		} catch (err) {
 			// A connection switch stopped it: nothing to report.
 			if (isSuperseded(err)) return;
 			error = String(err);
-			toastStore.trigger({
-				message: "Unable to inject WebSocket message",
-				background: "variant-filled-error",
-			});
+			toastError(toastStore, "Failed to inject the WebSocket message");
 		} finally {
 			injecting = false;
 		}

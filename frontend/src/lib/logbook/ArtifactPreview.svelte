@@ -8,7 +8,7 @@
 	import { Download, FileIcon, Maximize2, Minimize2 } from "lucide-svelte";
 	import DrawerEditor from "../ledger/DrawerEditor.svelte";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastDone } from "../toasts.js";
 	import { lineWrap } from "../../stores";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
 	import { artifactBytes, artifactText, formatSize, previewOf } from "./artifacts.js";
@@ -60,7 +60,7 @@
 	async function download() {
 		try {
 			if (await store.downloadArtifact(artifact.ID))
-				toastStore.trigger({ message: "Saved", background: "variant-filled-success" });
+				toastDone(toastStore, "Saved");
 		} catch (error) {
 			toastError(toastStore, "Failed to save the artifact", error);
 		}
