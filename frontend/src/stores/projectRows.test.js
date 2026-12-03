@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyName, projectRows, renameCheck, sortBy, DEFAULT_SORT } from "./projectRows.js";
+import { backStep, copyName, projectRows, renameCheck, sortBy, DEFAULT_SORT, PHONE_SORTS } from "./projectRows.js";
 
 const now = Date.parse("2026-12-03T12:00:00Z");
 const p = (name, { size = null, pairs = null, modifiedAt = "2026-12-01T12:00:00Z", dir = "/Users/r/.marasi/projects" } = {}) => ({
@@ -172,4 +172,21 @@ test("a copy skips -copy, -copy-2 … names already listed, in any case", () => 
 
 test("a copy of a copy adds its own -copy", () => {
   assert.equal(copyName(listed("acme-copy"), "acme-copy"), "acme-copy-copy");
+});
+
+test("on a phone the sort select offers Recent, Largest, Most requests and Name", () => {
+  assert.deepEqual(PHONE_SORTS.map((s) => s.label), ["Recent", "Largest", "Most requests", "Name"]);
+  const pick = (label) => names(rows({ sort: PHONE_SORTS.find((s) => s.label === label).sort }));
+  assert.deepEqual(pick("Recent"), ["scratchpad", "acme", "ghost", "Zeta", "beta"]);
+  assert.deepEqual(pick("Largest"), ["scratchpad", "acme", "beta", "Zeta", "ghost"]);
+  assert.deepEqual(pick("Most requests"), ["scratchpad", "acme", "Zeta", "beta", "ghost"]);
+  assert.deepEqual(pick("Name"), ["scratchpad", "acme", "beta", "ghost", "Zeta"]);
+});
+
+test("Escape and Back undo one step: the sheet's delete confirm, the sheet, a row edit, then Projects", () => {
+  assert.equal(backStep({ sheet: true, confirming: true }), "keep");
+  assert.equal(backStep({ sheet: true }), "sheet");
+  assert.equal(backStep({ renaming: true }), "edit");
+  assert.equal(backStep({ deleting: true }), "edit");
+  assert.equal(backStep({}), null);
 });

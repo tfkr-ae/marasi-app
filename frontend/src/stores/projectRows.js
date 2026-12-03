@@ -134,3 +134,24 @@ export function copyName(projects, name) {
   while (taken.has(`${base}-${n}`.toLowerCase())) n++;
   return `${base}-${n}`;
 }
+
+// On a phone there are no column headers: a select beside the filter picks
+// the sort, each in its default direction.
+export const PHONE_SORTS = [
+  { label: "Recent", sort: DEFAULT_SORT },
+  { label: "Largest", sort: { by: "size", reversed: false } },
+  { label: "Most requests", sort: { by: "pairs", reversed: false } },
+  { label: "Name", sort: { by: "name", reversed: false } },
+];
+
+/**
+ * What Escape or Android's Back undoes next in Projects: the action sheet's
+ * delete confirm ("keep"), the action sheet ("sheet"), a row's rename or
+ * delete confirm ("edit"), else nothing, so Projects closes (null).
+ */
+export function backStep({ sheet = false, confirming = false, renaming = false, deleting = false } = {}) {
+  if (sheet && confirming) return "keep";
+  if (sheet) return "sheet";
+  if (renaming || deleting) return "edit";
+  return null;
+}
