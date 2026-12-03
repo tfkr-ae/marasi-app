@@ -302,6 +302,8 @@
 
     onMount(() => {
         list().finally(() => (ready = true));
+        // Another client's rename, duplicate or delete: read the list again.
+        return projectStore.onChanged(() => list());
     });
 </script>
 

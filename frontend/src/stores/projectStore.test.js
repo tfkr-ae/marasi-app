@@ -453,6 +453,19 @@ test("an open another client starts shows the opening screen, following the serv
   assert.deepEqual(get(store).loaded, { name: "scratchpad", path: scratchpad }, "the pages stay until the load");
 });
 
+test("another client's rename, duplicate or delete isn't an open to follow", () => {
+  const { client, store, timers, opened, failed } = following();
+
+  client.emit("project.renamed", { name: "acme", project: acme, new_name: "beta", new_project: "/cfg/projects/beta.marasi" });
+  client.emit("project.duplicated", { name: "acme", project: acme, new_name: "acme-copy", new_project: "/cfg/projects/acme-copy.marasi" });
+  client.emit("project.deleted", { name: "acme", project: acme });
+  timers.forEach((fire) => fire());
+
+  assert.equal(get(store).opening, null);
+  assert.equal(get(store).shown, false);
+  assert.deepEqual([opened, failed], [[], []]);
+});
+
 test("another client's opened project is handed on to load, once", () => {
   const { client, opened, loads } = following();
 
