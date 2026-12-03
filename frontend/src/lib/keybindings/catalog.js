@@ -123,13 +123,13 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
     ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("shift+o"), { group: "navigate" }],
-    // By number across the project, whether the results hold the request or
-    // not; ⌘[ / ⌘] go back to the results' lowest or highest number.
-    ["next-request", "Next Request", "Open the request with the next number, in the results or not", "next, number", primary("shift+]"), { group: "navigate" }],
+    // By number within the results (the query and the type filter); ⌘[ / ⌘]
+    // go to the results' lowest or highest number.
+    ["next-request", "Next Request", "Open the result with the next number", "next, number", primary("shift+]"), { group: "navigate" }],
     ["first-result", "First Result", "Open the results' lowest-numbered request", "first, lowest, oldest, start, results", primary("["), { group: "navigate" }],
     ["last-result", "Last Result", "Open the results' highest-numbered request", "last, highest, newest, end, results", primary("]"), { group: "navigate" }],
     ["send-to-armory", "Send to Armory", "Create an Armory template from each selected request", "armory template request", primary("shift+a"), { group: "send" }],
-    ["previous-request", "Previous Request", "Open the request with the previous number, in the results or not", "previous, number", primary("shift+["), { group: "navigate" }],
+    ["previous-request", "Previous Request", "Open the result with the previous number", "previous, number", primary("shift+["), { group: "navigate" }],
     ["send-to-launchpad", "Send to Launchpad", "Send the selected requests to a new launchpad", "launchpad", primary("shift+l"), { group: "send" }],
     ["create-test-case", "Create Test Case", "Create a new test case from the selected requests", "create,test,case", primary("shift+t"), { group: "logbook" }],
     ["link-test-case", "Link to Test Case", "Attach request to an existing test case", "link,attach,existing", primary("shift+b"), { group: "logbook" }],

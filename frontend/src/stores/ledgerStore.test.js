@@ -649,9 +649,9 @@ test("next and previous go on from a request that isn't loaded, by #, back into 
   assert.equal(focusedPair(get(store))?.Number, 199, "and steps by the table's order from there");
 });
 
-test("⌘⇧] and ⌘⇧[ step by # through the project, past the query and the type filter", async () => {
+test("⌘⇧] and ⌘⇧[ step by # through the results, skipping what the query and the type filter leave out", async () => {
   const api = fakeApi({
-    traffic: pairs(50, (n) => (n === 12 ? { ContentType: "image/png" } : {})),
+    traffic: pairs(50, (n) => (n === 13 ? { ContentType: "image/png" } : {})),
     exclusion: ["image/png"],
     queries: { odd: (p) => p.Number % 2 === 1 },
   });
@@ -661,22 +661,35 @@ test("⌘⇧] and ⌘⇧[ step by # through the project, past the query and the 
   await store.runQuery();
   const rows = tableRows(get(store));
   store.selectPair(idOf(11));
-  assert.equal((await store.stepNumber(1)).pair.Number, 12);
+  assert.equal((await store.stepNumber(1)).pair.Number, 15, "12 and 14 fail the query, 13 the type filter");
   let state = get(store);
-  assert.equal(focusedPair(state)?.Number, 12, "the next # opens, though the query and the filter leave it out");
+  assert.equal(focusedPair(state)?.Number, 15);
+  assert.ok(tableRows(state).some((row) => row.ID === idOf(15)), "a loaded one is selected in the table");
   assert.equal(tableRows(state), rows, "the table is as it was");
-  await store.stepNumber(1);
-  state = get(store);
-  assert.equal(focusedPair(state)?.Number, 13);
-  assert.ok(tableRows(state).some((row) => row.ID === idOf(13)), "a loaded one is selected in the table");
   await store.stepNumber(-1);
-  await store.stepNumber(-1);
-  assert.equal(focusedPair(get(store))?.Number, 11, "previous goes down by #");
-  store.selectPair(idOf(49));
+  assert.equal(focusedPair(get(store))?.Number, 11, "previous skips the same pairs");
+  store.selectPair(idOf(47));
   await store.stepNumber(1);
-  assert.equal(focusedPair(get(store))?.Number, 50);
-  assert.deepEqual(await store.stepNumber(1), { pair: null }, "nothing past the newest pair");
-  assert.equal(focusedPair(get(store))?.Number, 50, "the focus stays");
+  assert.equal(focusedPair(get(store))?.Number, 49);
+  assert.deepEqual(await store.stepNumber(1), { pair: null }, "nothing past the results' highest #");
+  assert.equal(focusedPair(get(store))?.Number, 49, "the focus stays");
+  store.selectPair(idOf(1));
+  assert.deepEqual(await store.stepNumber(-1), { pair: null }, "nothing below the lowest");
+});
+
+test("⌘⇧] from a request opened outside the results goes on to the next result", async () => {
+  const api = fakeApi({ traffic: pairs(50), queries: { odd: (p) => p.Number % 2 === 1 } });
+  const store = createLedgerStore(api);
+  await store.populate();
+  store.setQueryText("odd");
+  await store.runQuery();
+  await store.goToNumber(20);
+  assert.equal(focusedPair(get(store))?.Number, 20, "20 opens on its own");
+  await store.stepNumber(1);
+  assert.equal(focusedPair(get(store))?.Number, 21);
+  await store.goToNumber(20);
+  await store.stepNumber(-1);
+  assert.equal(focusedPair(get(store))?.Number, 19);
 });
 
 test("⌘[ and ⌘] open the results' first and last pairs, reading their page when it isn't loaded", async () => {

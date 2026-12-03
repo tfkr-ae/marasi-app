@@ -51,29 +51,32 @@ export function createNavigation(core, api, win, sel) {
   }
 
   /**
-   * ⌘⇧] / ⌘⇧[: the pair with the next higher (`step` > 0) or lower number
-   * in the project, whether the results hold it or not, past the query, the
-   * type exclusion and the results' as_of. A loaded pair is selected in the
-   * table; any other opens on its own. Returns { pair }, null at either end
-   * of the project or when the focus moved on before the pair arrived.
+   * ⌘⇧] / ⌘⇧[: the results' pair with the next higher (`step` > 0) or lower
+   * number, under the query, the type exclusion and the as_of the table
+   * shows, so a step never lands on a pair the filtered list leaves out. It
+   * goes on from a pair opened outside the results too. A loaded pair is
+   * selected in the table; any other opens on its own. Returns { pair },
+   * null at either end of the results or when the focus moved on before the
+   * pair arrived.
    */
   async function stepNumber(step) {
     const from = core.current.selection.focus;
     if (from == null) return { pair: null };
     const number = pairNumber(from);
     if (number === "?") return { pair: null };
-    let pair = shownPairAtNumber(number + Math.sign(step)) ?? null;
-    if (!pair) {
-      try {
-        const page = await api.queryTraffic({
-          ...pageRequest(`number ${step > 0 ? ">" : "<"} ${number}`, core.current.sort, { Limit: 1 }),
-          OrderBy: step > 0 ? "number" : "number desc",
-          IgnoreExclusion: true,
-        });
-        pair = page.QueryError ? null : (page.Items?.[0] ?? null);
-      } catch (err) {
-        console.error("Reading traffic failed:", err);
-      }
+    const r = core.current.results;
+    let pair = null;
+    try {
+      const page = await api.queryTraffic({
+        ...pageRequest(withinQuery(`number ${step > 0 ? ">" : "<"} ${number}`), core.current.sort, {
+          AsOf: r.shownAsOf ?? r.asOf ?? "",
+          Limit: 1,
+        }),
+        OrderBy: step > 0 ? "number" : "number desc",
+      });
+      pair = page.QueryError ? null : (page.Items?.[0] ?? null);
+    } catch (err) {
+      console.error("Reading traffic failed:", err);
     }
     if (!pair || !sameID(core.current.selection.focus, from)) return { pair: null };
     const shown = findShownPair(pair.ID);
