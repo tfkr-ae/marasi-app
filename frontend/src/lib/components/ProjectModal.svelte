@@ -1,57 +1,101 @@
 <script>
-    import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
+    // Projects (⌘O): every project with its size, requests and last change,
+    // to sort, filter and open. The rows come from `projectRows`
+    // (stores/projectRows.js); opening answers the modal's response with a
+    // `{name, path}` project or a typed path, as `openProjectFile` takes.
+    import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
     import { onMount, tick } from "svelte";
-    import { projectStore } from "../../stores/projectStore.js";
-    import { newProject, pickerChoice, pickerRows } from "../../stores/projectApi.js";
+    import { projectStore, loadedProject } from "../../stores/projectStore.js";
+    import { DEFAULT_SORT, projectRows, sortBy } from "../../stores/projectRows.js";
     import { connectionStore } from "../../stores/connectionStore.js";
     import { filePickerShown } from "../connection/status.js";
+    import { mobile } from "../platform.js";
+    import { openNewProject } from "../globalActions.js";
+    import { modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
     import { OpenFileDialog } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { FolderOpen, Plus, X } from "lucide-svelte";
+    import { ArrowDown, ArrowUp, FolderOpen, Plus, Search, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
+    const toastStore = getToastStore();
+
+    const COLUMNS = [
+        { by: "name", label: "Name", width: "w-auto" },
+        { by: "size", label: "Size", width: "w-28 text-right" },
+        { by: "pairs", label: "Requests", width: "w-28 text-right" },
+        { by: "modified", label: "Modified", width: "w-40 text-right" },
+    ];
+
+    // Name runs A–Z, the other columns largest or newest first, until reversed.
+    $: ascending = (by) => (by === "name") !== sort.reversed;
 
     let projects = [];
-    let rows = [];
+    let manages = true;
     let ready = false;
-    let input = "";
-    let selected = -1;
-    let list;
+    let filter = "";
+    let sort = DEFAULT_SORT;
+    let selectedKey = null;
+    let body;
 
-    // Typed text that names no listed project gets a Create row above the
-    // matches; Enter takes the selected row (pickerRows).
-    $: ({ rows, selected } = pickerRows(projects, input));
-    $: row = rows[selected];
-    $: creating = row?.kind === "create" ? newProject(row.text) : null;
+    $: model = projectRows({
+        projects,
+        openPath: $loadedProject?.path ?? null,
+        filter,
+        sort,
+        manages,
+        fileBrowsing: filePickerShown($connectionStore.connection) && !$mobile,
+    });
+    // The selection follows its project through sorting and filtering, else
+    // falls to the first row.
+    $: selectedIndex = Math.max(0, model.rows.findIndex((r) => r.key === selectedKey));
+    $: selected = model.rows[selectedIndex];
 
-    function choose(r = row) {
-        if (!r) return;
-        $modalStore[0].response(pickerChoice(r));
+    function openRow(row = selected) {
+        if (!row) return;
+        if (row.kind === "path") respond(row.text);
+        else if (!row.actions.open.disabled) respond(row.project);
+    }
+
+    function respond(choice) {
+        $modalStore[0].response(choice);
         modalStore.close();
     }
 
-    async function openFileSelector() {
+    async function openOther() {
         try {
-            const selectedPath = await OpenFileDialog();
-            if (selectedPath) {
-                $modalStore[0].response(selectedPath);
-                modalStore.close();
-            }
+            const path = await OpenFileDialog();
+            if (path) respond(path);
         } catch (error) {
             console.error("Error opening file dialog:", error);
         }
     }
 
-    async function handleKeydown(event) {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            choose();
+    // New Project once Projects has faded out: Skeleton tears down a modal
+    // opened during the fade (modalClosed).
+    async function newProject() {
+        modalStore.close();
+        await modalClosed();
+        openNewProject(toastStore, modalStore);
+    }
+
+    async function select(index) {
+        selectedKey = model.rows[index]?.key ?? null;
+        await tick();
+        body?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
+    }
+
+    function handleKeydown(event) {
+        if (event.key === "Escape") {
+            event.stopImmediatePropagation();
+            modalStore.close();
         } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            selected = Math.max(0, Math.min(rows.length - 1, selected + (event.key === "ArrowDown" ? 1 : -1)));
-            await tick();
-            list?.querySelector(".project-item.selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            select(Math.max(0, Math.min(model.rows.length - 1, selectedIndex + step)));
+        } else if (event.key === "Enter" && !event.target.closest?.("button")) {
+            event.preventDefault();
+            openRow();
         }
     }
 
@@ -60,10 +104,9 @@
     }
 
     onMount(() => {
-        // The recent projects, then the service's other named projects.
         projectStore
             .list()
-            .then((listed) => (projects = listed))
+            .then((listed) => ({ projects, manages } = listed))
             .catch((error) => console.error("Listing projects failed:", error))
             .finally(() => (ready = true));
     });
@@ -71,116 +114,119 @@
 
 {#if $modalStore[0]}
     <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div class="card p-4 w-modal shadow-xl space-y-3 text-sm bg-surface-50-800-token text-surface-900-50-token rounded-0" on:keydown={(event) => {
-        if (event.key === "Escape") {
-            event.stopImmediatePropagation();
-            modalStore.close();
-        }
-    }}>
-        <header class="flex justify-between items-center">
-            <h2 class="text-base font-bold">{$modalStore[0].title ?? "(title missing)"}</h2>
-            <button class="text-2xl leading-none" aria-label="Close" on:click={modalStore.close}>
-                <X size={16} />
-            </button>
+    <div class="projects card w-[min(1040px,94vw)] max-h-[80vh] flex flex-col shadow-xl text-sm bg-surface-50-800-token text-surface-900-50-token rounded-0"
+         data-testid="projects"
+         on:keydown={handleKeydown}>
+        <header class="flex flex-wrap items-center gap-x-3 gap-y-2 p-4 pb-3">
+            <h2 class="text-base font-bold">Projects</h2>
+            <span class="text-xs opacity-60" data-testid="projects-summary">
+                {model.count} {model.count === 1 ? "project" : "projects"} · {model.total} on disk
+            </span>
+            <div class="flex-1"></div>
+            <label class="flex items-center gap-2 bg-white dark:bg-surface-700 px-2 h-8 w-64 max-w-full">
+                <Search size={14} class="opacity-50 shrink-0" />
+                <input class="bg-transparent border-0 ring-0 focus:ring-0 p-0 text-sm w-full"
+                       type="search"
+                       name="project-filter"
+                       aria-label="Filter projects"
+                       autocomplete="off"
+                       autocorrect="off"
+                       autocapitalize="off"
+                       spellcheck="false"
+                       placeholder="Filter by name or path"
+                       use:focus
+                       bind:value={filter} />
+            </label>
+            <button aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
         </header>
-        <form class="space-y-3" on:submit|preventDefault>
-            <input class="input w-full h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
-                   type="search"
-                   name="project-name"
-                   autocomplete="off"
-                   autocorrect="off"
-                   autocapitalize="off"
-                   spellcheck="false"
-                   use:focus
-                   bind:value={input}
-                   placeholder="Find or create a project"
-                   on:keydown={handleKeydown} />
 
-            <div bind:this={list} class="card w-full h-64 overflow-y-auto p-0 bg-white dark:bg-surface-700">
-                {#if !input.trim()}
-                    <div class="px-4 py-2 text-xs opacity-60 flex items-center gap-2">
-                        <Plus size={12} /> Type a name to create a project
-                    </div>
-                {/if}
-                <ul class="project-list">
-                    {#each rows as r, i}
-                        <!-- svelte-ignore a11y-click-events-have-key-events -->
-                        <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-                        <li class="project-item {selected === i ? 'selected' : ''} {r.kind}"
-                            on:click={() => (selected = i)}
-                            on:dblclick={() => choose(r)}>
-                            {#if r.kind === "create"}
-                                {@const made = newProject(r.text)}
-                                <div class="project-name flex items-center gap-2"><Plus size={14} /> Create “{made.name}”</div>
-                                <div class="project-path">New project · {made.path ?? "Projects folder"}</div>
+        <div bind:this={body} class="overflow-y-auto flex-1 min-h-[12rem] bg-white dark:bg-surface-700 mx-4">
+            <table class="w-full text-left table-fixed">
+                <thead class="sticky top-0 z-10 bg-surface-100 dark:bg-surface-600 text-xs uppercase tracking-wide">
+                    <tr>
+                        {#each COLUMNS as column}
+                            <th class="px-3 py-2 font-medium {column.width}"
+                                aria-sort={sort.by === column.by ? (ascending(column.by) ? "ascending" : "descending") : "none"}>
+                                <button class="inline-flex items-center gap-1 uppercase" on:click={() => (sort = sortBy(sort, column.by))}>
+                                    {column.label}
+                                    {#if sort.by === column.by}
+                                        <svelte:component this={ascending(column.by) ? ArrowUp : ArrowDown} size={11} />
+                                    {/if}
+                                </button>
+                            </th>
+                        {/each}
+                        <th class="px-3 py-2 w-24"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each model.rows as row, i (row.key)}
+                        <tr class="project-row {i === selectedIndex ? 'selected' : ''}"
+                            data-testid="project-row"
+                            on:click={() => (selectedKey = row.key)}
+                            on:dblclick={() => openRow(row)}>
+                            {#if row.kind === "path"}
+                                <td class="px-3 py-2" colspan="4">
+                                    <div class="font-medium truncate">Open path</div>
+                                    <div class="text-xs opacity-60 truncate">{row.target.path}</div>
+                                </td>
+                                <td class="px-3 py-2 text-right">
+                                    <button class="btn btn-sm h-7 {primaryVariant($modeCurrent)}" on:click|stopPropagation={() => openRow(row)}>Open</button>
+                                </td>
                             {:else}
-                                <div class="project-name">{r.project.name}</div>
-                                <div class="project-path">{r.project.path}</div>
+                                <td class="px-3 py-2">
+                                    <div class="font-medium truncate flex items-center gap-2">
+                                        <span class="truncate" title={row.project.name}>{row.project.name}</span>
+                                        {#if row.open}<span class="badge text-3xs variant-soft-primary rounded-none">Open</span>{/if}
+                                    </div>
+                                    <div class="text-xs opacity-60 truncate" title={row.project.path}>{row.folder}</div>
+                                </td>
+                                <td class="px-3 py-2 text-right tabular-nums">{row.size}</td>
+                                <td class="px-3 py-2 text-right tabular-nums opacity-80">{row.pairs}</td>
+                                <td class="px-3 py-2 text-right opacity-80 truncate" title={row.project.modifiedAt}>{row.changed}</td>
+                                <td class="px-3 py-2 text-right">
+                                    <button class="btn btn-sm h-7 {primaryVariant($modeCurrent)}"
+                                            disabled={row.actions.open.disabled}
+                                            title={row.actions.open.reason ?? `Open ${row.project.name}`}
+                                            on:click|stopPropagation={() => openRow(row)}>Open</button>
+                                </td>
                             {/if}
-                        </li>
-                        {#if r.kind === "create" && rows.length > 1}
-                            <li class="text-xs opacity-50 px-4 pt-2 pb-1 uppercase tracking-wide">Existing projects</li>
-                        {/if}
+                        </tr>
                     {/each}
-                </ul>
-                {#if ready && !rows.length}
-                    <div class="p-4 text-center text-xs opacity-70">No projects yet</div>
-                {/if}
-            </div>
+                </tbody>
+            </table>
+            {#if ready && !model.rows.length}
+                <div class="p-6 text-center text-xs opacity-60">{projects.length ? "No projects match" : "No projects yet"}</div>
+            {/if}
+        </div>
 
-            <div class="flex gap-2">
-                <!-- Browse: local only; a remote's projects open from the list or a typed path. -->
-                {#if filePickerShown($connectionStore.connection)}
-                    <button type="button" class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={openFileSelector}>
-                        <FolderOpen size={14} /><span>Browse…</span>
-                    </button>
-                {/if}
-                <button type="button" class="btn btn-sm flex-1 min-w-0 {primaryVariant($modeCurrent)}" disabled={!row} on:click={() => choose()}>
-                    <span class="truncate">
-                        {#if creating}Create “{creating.name}”{:else if row}Open {row.project.name}{:else}Open{/if}
-                    </span>
+        <footer class="flex items-center gap-2 p-4 pt-3">
+            <!-- Open Other…: a local connection on the desktop; a remote opens from the list or a typed path. -->
+            {#if model.openOther}
+                <button class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={openOther}>
+                    <FolderOpen size={14} /><span>Open Other…</span>
                 </button>
-            </div>
-        </form>
+            {/if}
+            <div class="flex-1"></div>
+            <button class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={newProject}>
+                <Plus size={14} /><span>New Project</span>
+            </button>
+        </footer>
     </div>
 {/if}
 
 <style>
-    .project-list {
-        list-style-type: none;
-        padding: 0;
-        margin: 0;
+    .project-row {
+        cursor: default;
+        border-top: 1px solid rgb(var(--color-surface-500) / 0.15);
     }
 
-    .project-item {
-        padding: 0.75rem 1rem;
-        cursor: pointer;
-    }
-
-    .project-item.create {
-        border-bottom: 1px dashed rgb(var(--color-surface-500) / 0.3);
-    }
-
-    .project-item:hover,
-    .project-item.selected {
+    .project-row:hover,
+    .project-row.selected {
         background-color: rgb(var(--color-primary-100));
     }
 
-    :global(.dark) .project-item:hover,
-    :global(.dark) .project-item.selected {
+    :global(.dark) .project-row:hover,
+    :global(.dark) .project-row.selected {
         background-color: rgb(var(--color-primary-500) / 0.2);
-    }
-
-    .project-name {
-        font-weight: 500;
-        margin-bottom: 0.25rem;
-    }
-
-    .project-path {
-        font-size: 0.8rem;
-        opacity: 0.7;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
 </style>
