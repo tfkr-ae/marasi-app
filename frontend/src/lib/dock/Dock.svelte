@@ -309,9 +309,8 @@
 	<div class="relative w-0 flex-none">
 		<!-- svelte-ignore a11y-no-static-element-interactions -->
 		<div
-			class="lp-resize absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize transition-colors hover:bg-primary-500/60 {dragging
-				? 'bg-primary-500'
-				: ''}"
+			class="lp-resize resize-handle resize-handle-col absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize"
+			class:resizing={dragging}
 			title="Drag to resize, drag left to collapse"
 			on:pointerdown|preventDefault={startDrag}
 		></div>

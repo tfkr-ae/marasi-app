@@ -148,12 +148,16 @@
 		closeDrawer();
 	}
 
-	// Drag the drawer's top edge to resize it.
+	// Drag the drawer's top edge to resize it. `drawerResizing` keeps the
+	// handle's line shown while the pointer drifts off it mid-drag.
+	let drawerResizing = false;
 	function startDrawerResize(event) {
 		event.preventDefault();
+		drawerResizing = true;
 		const rect = tableArea.getBoundingClientRect();
 		const move = (e) => ledgerStore.setDrawerSplit((rect.bottom - e.clientY) / rect.height);
 		const up = () => {
+			drawerResizing = false;
 			window.removeEventListener("pointermove", move);
 			window.removeEventListener("pointerup", up);
 		};
@@ -319,7 +323,8 @@
 					<div class="relative h-0 flex-none">
 						<!-- svelte-ignore a11y-no-static-element-interactions -->
 						<div
-							class="ledger-drawer-resize absolute inset-x-0 -top-1 z-30 h-2 cursor-row-resize hover:bg-primary-500/50"
+							class="ledger-drawer-resize resize-handle resize-handle-row absolute inset-x-0 -top-1 z-30 h-2 cursor-row-resize"
+							class:resizing={drawerResizing}
 							title="Drag to resize the drawer"
 							on:pointerdown={startDrawerResize}
 						></div>

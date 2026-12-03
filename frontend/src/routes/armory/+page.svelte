@@ -549,11 +549,14 @@
 	}
 
 	// Drag the drawer's top edge to resize it, as in the Ledger.
+	let drawerResizing = false;
 	function startDrawerResize(event) {
 		event.preventDefault();
+		drawerResizing = true;
 		const rect = workspace.getBoundingClientRect();
 		const move = (e) => armoryDrawerLayout.set({ split: (rect.bottom - e.clientY) / rect.height });
 		const up = () => {
+			drawerResizing = false;
 			window.removeEventListener("pointermove", move);
 			window.removeEventListener("pointerup", up);
 		};
@@ -933,7 +936,8 @@
 						<!-- The handle takes no room: it straddles the red top line. -->
 						<!-- svelte-ignore a11y-no-static-element-interactions -->
 						<div
-							class="armory-drawer-resize absolute inset-x-0 -top-1 z-[301] h-2 cursor-row-resize hover:bg-primary-500/50"
+							class="armory-drawer-resize resize-handle resize-handle-row absolute inset-x-0 -top-1 z-[301] h-2 cursor-row-resize"
+							class:resizing={drawerResizing}
 							title="Drag to resize the drawer"
 							on:pointerdown={startDrawerResize}
 						></div>
