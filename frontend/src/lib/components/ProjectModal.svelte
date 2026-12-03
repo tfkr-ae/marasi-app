@@ -5,7 +5,8 @@
     // `{name, path}` project or a typed path, as `openProjectFile` takes.
     // Renaming edits the name cell in place (`renameCheck` checks it as the
     // service will) and keeps Projects open. Duplicating makes a copy under
-    // the first free `-copy` name (`copyName`) and selects it.
+    // the first free `-copy` name (`copyName`) and selects it. Deleting asks
+    // first, in the row.
     import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
     import { onDestroy, onMount, tick } from "svelte";
     import { projectStore, loadedProject } from "../../stores/projectStore.js";
@@ -20,7 +21,7 @@
     import { interceptModalEscape, modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
     import { OpenFileDialog, RevealProjectFile } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, Copy, FolderOpen, FolderSearch, Pencil, Plus, Search, X } from "lucide-svelte";
+    import { ArrowDown, ArrowUp, Copy, FolderOpen, FolderSearch, Pencil, Plus, Search, Trash2, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -43,19 +44,21 @@
     let sort = DEFAULT_SORT;
     let selectedKey = null;
     let body;
-    // The row whose name is being edited, the typed name, and the row whose
-    // action runs.
+    // The row whose name is being edited, the typed name, the row whose
+    // delete awaits its confirm, and the row whose action runs.
     let renaming = null;
     let draft = "";
+    let deleting = null;
     let busyKey = null;
 
     $: check = renaming ? renameCheck({ projects, project: renaming.project, name: draft }) : null;
 
-    // While a name is being edited, Escape (and Android's Back) cancels the
-    // rename, not Projects.
+    // While a name is being edited or a delete asks, Escape (and Android's
+    // Back) cancels that, not Projects.
     let releaseEscape = null;
-    $: if (renaming && !releaseEscape) releaseEscape = interceptModalEscape(cancelRename);
-    $: if (!renaming && releaseEscape) {
+    $: editing = !!(renaming || deleting);
+    $: if (editing && !releaseEscape) releaseEscape = interceptModalEscape(cancelEdit);
+    $: if (!editing && releaseEscape) {
         releaseEscape();
         releaseEscape = null;
     }
@@ -127,6 +130,7 @@
     async function startRename(row) {
         if (row.actions.rename?.disabled) return;
         selectedKey = row.key;
+        deleting = null;
         renaming = row;
         draft = row.project.name;
         await tick();
@@ -135,6 +139,38 @@
 
     function cancelRename() {
         renaming = null;
+    }
+
+    function cancelEdit() {
+        renaming = null;
+        deleting = null;
+    }
+
+    async function askDelete(row) {
+        if (row.actions.delete?.disabled) return;
+        selectedKey = row.key;
+        renaming = null;
+        deleting = row;
+        await tick();
+        body?.querySelector("[data-testid=project-keep]")?.focus();
+    }
+
+    async function confirmDelete() {
+        const row = deleting;
+        if (!row || busyKey) return;
+        deleting = null;
+        busyKey = row.key;
+        try {
+            const result = await projectStore.remove(projectTarget(row.project));
+            if (result.status !== "deleted") return;
+            toastDone(toastStore, `Deleted ${result.name}`);
+            await list();
+        } catch (error) {
+            toastError(toastStore, serviceErrorMessage(error, `Couldn't delete ${row.project.name}`));
+            if (error?.code === "project_not_found" || error?.code === "project_changed") await list();
+        } finally {
+            busyKey = null;
+        }
     }
 
     // Saves the typed name: an invalid one stays to fix (or, on blur,
@@ -168,6 +204,8 @@
     // scrolls it into view.
     async function duplicate(row) {
         if (row.actions.duplicate?.disabled || busyKey) return;
+        // A delete asking on another row backs out.
+        deleting = null;
         busyKey = row.key;
         try {
             const result = await projectStore.duplicate(projectTarget(row.project), copyName(projects, row.project.name));
@@ -309,6 +347,17 @@
                                 <td class="px-3 py-2 text-right tabular-nums opacity-80">{row.pairs}</td>
                                 <td class="px-3 py-2 text-right opacity-80 truncate" title={row.project.modifiedAt}>{row.changed}</td>
                                 <td class="px-3 py-2">
+                                    {#if deleting?.key === row.key}
+                                    <div class="flex justify-end items-center gap-1" data-testid="project-delete-confirm">
+                                        <button class="btn btn-sm h-7 {primaryVariant($modeCurrent)}"
+                                                data-testid="project-delete-confirm-button"
+                                                title="Delete {row.project.name} ({row.size}) for good"
+                                                on:click|stopPropagation={confirmDelete}>Delete</button>
+                                        <button class="btn btn-sm h-7 {neutralVariant($modeCurrent)}"
+                                                data-testid="project-keep"
+                                                on:click|stopPropagation={cancelEdit}>Keep</button>
+                                    </div>
+                                    {:else}
                                     <div class="row-actions flex justify-end items-center gap-1">
                                         {#if row.actions.rename}
                                             <button aria-label="Rename {row.project.name}"
@@ -330,11 +379,19 @@
                                                     disabled={row.actions.duplicate.disabled || busyKey === row.key}
                                                     on:click|stopPropagation={() => duplicate(row)}><Copy size={14} /></button>
                                         {/if}
+                                        {#if row.actions.delete}
+                                            <button aria-label="Delete {row.project.name}"
+                                                    title={row.actions.delete.reason ?? "Delete"}
+                                                    data-testid="project-delete"
+                                                    disabled={row.actions.delete.disabled || busyKey === row.key}
+                                                    on:click|stopPropagation={() => askDelete(row)}><Trash2 size={14} /></button>
+                                        {/if}
                                         <button class="btn btn-sm h-7 ml-1 {primaryVariant($modeCurrent)}"
                                                 disabled={row.actions.open.disabled || busyKey === row.key}
                                                 title={row.actions.open.reason ?? `Open ${row.project.name}`}
                                                 on:click|stopPropagation={() => openRow(row)}>Open</button>
                                     </div>
+                                    {/if}
                                 </td>
                             {/if}
                         </tr>

@@ -18,6 +18,10 @@
 //                                    POST /project/duplicate
 //   renameRecentProject(path, name, newPath)  the active connection's
 //                                    recent project moves (Go)
+//   deleteProject(target, link) -> {name, project}
+//                                    POST /project/delete
+//   removeRecentProject(path)        the active connection's recent
+//                                    project goes (Go)
 //
 // The service waits for held Checkpoint items instead of refusing, so the
 // store refuses first, as the app always has. A failed open leaves the
@@ -387,6 +391,29 @@ export function createProjectStore(api, timers = globalThis) {
       }
       if (!link.live()) return superseded;
       return { status: "duplicated", name: copy.name, path: copy.project };
+    },
+    /**
+     * Deletes `target` (`projectTarget`) on the service, then drops the
+     * active connection's recent project. Resolves to `{status: "deleted",
+     * name, path}`, or `{status: "superseded"}` once the client left the
+     * connection; rejects with the service's coded refusal. The service
+     * doesn't ask, so the caller confirms first.
+     */
+    async remove(target) {
+      const link = api.bind();
+      let deleted;
+      try {
+        deleted = await api.deleteProject(target, link);
+      } catch (error) {
+        if (!link.live() || isSuperseded(error)) return superseded;
+        throw error;
+      }
+      if (!link.live()) return superseded;
+      const path = deleted.project ?? target.path ?? null;
+      if (path) {
+        await api.removeRecentProject(path).catch((err) => console.error("Removing the recent project failed:", err));
+      }
+      return { status: "deleted", name: deleted.name, path };
     },
   };
 }

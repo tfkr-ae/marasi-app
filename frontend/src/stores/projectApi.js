@@ -3,7 +3,8 @@
 // client"). `confirmSwitch` (the native unsaved-work prompt) and
 // `loadProject` (the app's full project load) come from the app, and
 // `recentProjects` (the projects opened on the active connection, from app
-// config) and `renameRecentProject` (moves one of them) too.
+// config), `renameRecentProject` (moves one of them) and
+// `removeRecentProject` (drops one) too.
 const projectEvents = [
   "project.opening",
   "project.upgrading",
@@ -14,7 +15,13 @@ const projectEvents = [
 
 export function createProjectApi(
   client,
-  { confirmSwitch, loadProject, recentProjects = async () => [], renameRecentProject = async () => {} },
+  {
+    confirmSwitch,
+    loadProject,
+    recentProjects = async () => [],
+    renameRecentProject = async () => {},
+    removeRecentProject = async () => {},
+  },
 ) {
   const namedProjects = () => client.get("/project/list").then((list) => list.items ?? []);
   return {
@@ -74,6 +81,15 @@ export function createProjectApi(
     duplicateProject: (target, newName, link = client) => link.post("/project/duplicate", { ...target, new_name: newName }),
     /** Moves the active connection's recent project at `path` to `name` at `newPath`. */
     renameRecentProject,
+    /**
+     * Deletes `target` (`projectTarget`) on the service, with its WAL, SHM
+     * and lock files; resolves to the deleted project's `{name, project}`,
+     * or rejects with the service's coded error. Through `link`, a bind(),
+     * when given.
+     */
+    deleteProject: (target, link = client) => link.post("/project/delete", { ...target }),
+    /** Drops the active connection's recent project at `path`. */
+    removeRecentProject,
     /** The service's named projects, `[{name, path}]`, the projects in its projects folder. */
     namedProjects: async () => (await namedProjects()).map(({ name, project }) => ({ name, path: project })),
     loadProject,

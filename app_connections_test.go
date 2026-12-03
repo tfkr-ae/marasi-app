@@ -374,3 +374,44 @@ func TestRenamingARecentProjectNotInTheListChangesNothing(t *testing.T) {
 		t.Fatal("renamed a recent of an unknown connection")
 	}
 }
+
+func TestRemovingARecentProjectDropsOnlyThatEntry(t *testing.T) {
+	app, dir := connectionsApp(t, nil)
+	saved := addLab(t, app)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
+	must(app.AddRecentProject("local", "beta", "/me/beta.marasi"))
+	must(app.AddRecentProject(saved.ID, "alpha", "/me/alpha.marasi"))
+
+	must(app.RemoveRecentProject("local", "/me/alpha.marasi"))
+
+	local := loadConfigApp(t, dir).RecentProjects("local")
+	if len(local) != 1 || local[0].Path != "/me/beta.marasi" {
+		t.Fatalf("local %+v", local)
+	}
+	// Only that connection's recents change.
+	if remote := app.RecentProjects(saved.ID); len(remote) != 1 || remote[0].Path != "/me/alpha.marasi" {
+		t.Fatalf("remote %+v", remote)
+	}
+}
+
+func TestRemovingARecentProjectNotInTheListChangesNothing(t *testing.T) {
+	app, _ := connectionsApp(t, nil)
+	if err := app.AddRecentProject("local", "beta", "/me/beta.marasi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RemoveRecentProject("local", "/me/alpha.marasi"); err != nil {
+		t.Fatal(err)
+	}
+	if local := app.RecentProjects("local"); len(local) != 1 || local[0].Path != "/me/beta.marasi" {
+		t.Fatalf("local %+v", local)
+	}
+	if err := app.RemoveRecentProject("nope", "/x.marasi"); err == nil {
+		t.Fatal("removed a recent of an unknown connection")
+	}
+}
