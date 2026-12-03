@@ -47,6 +47,9 @@ type App struct {
 	shareFile func(name string, data []byte) (string, error)
 	// setClipboardText puts text on the system clipboard. Tests replace it.
 	setClipboardText func(text string) error
+	// revealFile runs a command that shows a file in the system file
+	// manager (reveal_file.go). Tests replace it.
+	revealFile func(revealCall) error
 	// The local instance (local_instance.go). runCLI runs the Marasi CLI,
 	// findCLI finds it, and newPassword generates a control password; tests
 	// replace all three. cliConfigDir is the --config-dir every CLI call

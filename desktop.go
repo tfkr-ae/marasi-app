@@ -38,6 +38,7 @@ func (a *App) useDesktopRuntime() {
 		}).PromptForSingleSelection())
 	}
 	a.shareFile = platformShareFile
+	a.revealFile = runReveal
 	a.setClipboardText = func(text string) error {
 		if !a.wails.Clipboard.SetText(text) {
 			return errors.New("copying to the clipboard failed")
