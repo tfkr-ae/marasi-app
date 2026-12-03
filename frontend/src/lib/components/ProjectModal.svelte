@@ -13,8 +13,9 @@
     import { openNewProject } from "../globalActions.js";
     import { modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
-    import { OpenFileDialog } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, FolderOpen, Plus, Search, X } from "lucide-svelte";
+    import { OpenFileDialog, RevealProjectFile } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
+    import { toastError } from "../toasts.js";
+    import { ArrowDown, ArrowUp, FolderOpen, FolderSearch, Plus, Search, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -68,6 +69,15 @@
             if (path) respond(path);
         } catch (error) {
             console.error("Error opening file dialog:", error);
+        }
+    }
+
+    // Show in Finder: a local connection on the desktop only (row.actions.reveal).
+    async function reveal(row) {
+        try {
+            await RevealProjectFile(row.project.path);
+        } catch (error) {
+            toastError(toastStore, "Failed to show the project", error);
         }
     }
 
@@ -155,7 +165,7 @@
                                 </button>
                             </th>
                         {/each}
-                        <th class="px-3 py-2 w-24"><span class="sr-only">Actions</span></th>
+                        <th class="px-3 py-2 w-32"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -183,11 +193,20 @@
                                 <td class="px-3 py-2 text-right tabular-nums">{row.size}</td>
                                 <td class="px-3 py-2 text-right tabular-nums opacity-80">{row.pairs}</td>
                                 <td class="px-3 py-2 text-right opacity-80 truncate" title={row.project.modifiedAt}>{row.changed}</td>
-                                <td class="px-3 py-2 text-right">
-                                    <button class="btn btn-sm h-7 {primaryVariant($modeCurrent)}"
-                                            disabled={row.actions.open.disabled}
-                                            title={row.actions.open.reason ?? `Open ${row.project.name}`}
-                                            on:click|stopPropagation={() => openRow(row)}>Open</button>
+                                <td class="px-3 py-2">
+                                    <div class="row-actions flex justify-end items-center gap-1">
+                                        {#if row.actions.reveal}
+                                            <button title="Show in Finder"
+                                                    aria-label="Show {row.project.name} in Finder"
+                                                    data-testid="project-reveal"
+                                                    disabled={row.actions.reveal.disabled}
+                                                    on:click|stopPropagation={() => reveal(row)}><FolderSearch size={14} /></button>
+                                        {/if}
+                                        <button class="btn btn-sm h-7 ml-1 {primaryVariant($modeCurrent)}"
+                                                disabled={row.actions.open.disabled}
+                                                title={row.actions.open.reason ?? `Open ${row.project.name}`}
+                                                on:click|stopPropagation={() => openRow(row)}>Open</button>
+                                    </div>
                                 </td>
                             {/if}
                         </tr>
@@ -228,5 +247,29 @@
     :global(.dark) .project-row:hover,
     :global(.dark) .project-row.selected {
         background-color: rgb(var(--color-primary-500) / 0.2);
+    }
+
+    /* Row action icons: faint until the row is hovered or selected. */
+    .row-actions > button:not(.btn) {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        opacity: 0.4;
+    }
+
+    .project-row:hover .row-actions > button:not(.btn),
+    .project-row.selected .row-actions > button:not(.btn) {
+        opacity: 0.8;
+    }
+
+    .row-actions > button:not(.btn):hover {
+        opacity: 1 !important;
+        background: rgb(var(--color-surface-500) / 0.15);
+    }
+
+    .row-actions > button:not(.btn):disabled {
+        opacity: 0.15 !important;
+        cursor: not-allowed;
     }
 </style>
