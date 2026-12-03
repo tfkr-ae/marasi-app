@@ -11,6 +11,9 @@ const projectEvents = [
   "project.waiting",
   "project.opened",
   "project.opening_failed",
+  "project.renamed",
+  "project.duplicated",
+  "project.deleted",
 ];
 
 export function createProjectApi(

@@ -40,6 +40,10 @@
 // `follow` keeps a standing project.* listener for opens another client
 // (the Marasi CLI, another app) starts: it shows the opening screen and
 // hands the opened project on, since loading it asks first.
+//
+// `followChanges` keeps another for the renames, duplicates and deletes
+// another client makes: the active connection's recent projects follow
+// them, then `onChanged` watchers (an open Projects) hear.
 import { get, writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 import {
@@ -58,6 +62,9 @@ import {
 // The opening screen waits this long once an open is underway before it
 // shows, so quick switches stay instant.
 const openingDelay = 300;
+
+// The service's events for projects changed in place.
+const changeEvents = new Set(["project.renamed", "project.duplicated", "project.deleted"]);
 
 const projectAt = (path) => ({ name: projectName(path), path });
 
@@ -90,6 +97,8 @@ export function createProjectStore(api, timers = globalThis) {
   let latest = 0;
   let screenOf = 0;
   const superseded = { status: "superseded" };
+  // The handlers `onChanged` registered.
+  const watchers = new Set();
 
   // Begins a run: `live()` holds while no newer run has begun, the
   // caller's `current()` holds, and the client is on the connection it was
@@ -196,6 +205,8 @@ export function createProjectStore(api, timers = globalThis) {
    */
   function follow({ opened = () => {}, failed = () => {} } = {}) {
     return api.onProjectEvent((event, data) => {
+      // A rename, duplicate or delete is followChanges'.
+      if (changeEvents.has(event)) return;
       const path = typeof data?.project === "string" ? data.project : null;
       const { loaded, opening } = get(store);
       if (own?.() || !path || !loaded) return;
@@ -315,6 +326,33 @@ export function createProjectStore(api, timers = globalThis) {
     reload,
     loadService,
     follow,
+    /**
+     * Follows the renames, duplicates and deletes the service reports,
+     * another client's or the app's own, until the returned function is
+     * called: a rename moves the active connection's recent project and a
+     * delete drops it (writes that change nothing for one already moved),
+     * then each `onChanged` handler gets the event's name.
+     */
+    followChanges() {
+      return api.onProjectEvent(async (event, data) => {
+        if (!changeEvents.has(event) || typeof data?.project !== "string") return;
+        try {
+          if (event === "project.renamed") await api.renameRecentProject(data.project, data.new_name, data.new_project);
+          if (event === "project.deleted") await api.removeRecentProject(data.project);
+        } catch (err) {
+          console.error("Updating the recent projects failed:", err);
+        }
+        for (const handler of [...watchers]) handler(event, data);
+      });
+    },
+    /**
+     * Calls `handler(event, data)` after each change `followChanges`
+     * follows; returns the function that stops.
+     */
+    onChanged(handler) {
+      watchers.add(handler);
+      return () => watchers.delete(handler);
+    },
     /**
      * Leaves the connection (a new connection session began): every run
      * is superseded, the opening screen and a followed open close, and
