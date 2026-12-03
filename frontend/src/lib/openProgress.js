@@ -211,7 +211,7 @@ export const projectName = (path) =>
 
 // An RFC 3339 time as epoch ms, its fraction cut to milliseconds, which
 // every engine parses. NaN when it doesn't match.
-function parseTime(text) {
+export function parseTime(text) {
   const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/.exec(String(text ?? ""));
   if (!match) return NaN;
   const [, time, fraction = "0", zone] = match;
@@ -221,7 +221,7 @@ function parseTime(text) {
 // How long before `now` a project last opened, from the RFC 3339 `text`:
 // "Just now", "20 minutes ago", "Yesterday", "Last week", up to four weeks,
 // then the day it opened ("2026-08-02"). Empty when the time doesn't parse.
-function openedAgo(text, now) {
+export function openedAgo(text, now) {
   const at = parseTime(text);
   if (Number.isNaN(at)) return "";
   const minutes = Math.floor(Math.max(0, now - at) / 60000);

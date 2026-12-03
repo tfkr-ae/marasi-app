@@ -8,10 +8,20 @@
 //   heldCheckpointIDs(link) -> [id]  GET /checkpoint
 //   confirmSwitch() -> bool          the native unsaved-work prompt (Go)
 //   open({name} | {path}, link) -> path  POST /project/open
-//   listProjects() -> [{name, path, modifiedAt}]
+//   listProjects() -> {projects: [{name, path, modifiedAt, size, pairs}], manages}
 //   loadProject(path, part, live)    the app's full load; part(signal);
 //                                    it stops once live() is false
 //   onProjectEvent(handler) -> stop  the service's project.* events
+//   renameProject(target, newName, link) -> {name, project}
+//                                    POST /project/rename
+//   duplicateProject(target, newName, link) -> {name, project}
+//                                    POST /project/duplicate
+//   renameRecentProject(path, name, newPath)  the active connection's
+//                                    recent project moves (Go)
+//   deleteProject(target, link) -> {name, project}
+//                                    POST /project/delete
+//   removeRecentProject(path)        the active connection's recent
+//                                    project goes (Go)
 //
 // The service waits for held Checkpoint items instead of refusing, so the
 // store refuses first, as the app always has. A failed open leaves the
@@ -30,8 +40,13 @@
 // `follow` keeps a standing project.* listener for opens another client
 // (the Marasi CLI, another app) starts: it shows the opening screen and
 // hands the opened project on, since loading it asks first.
+//
+// `followChanges` keeps another for the renames, duplicates and deletes
+// another client makes: the active connection's recent projects follow
+// them, then `onChanged` watchers (an open Projects) hear.
 import { get, writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
+import { boundAction } from "../lib/service/boundAction.js";
 import {
   loadPart,
   openingFor,
@@ -48,6 +63,9 @@ import {
 // The opening screen waits this long once an open is underway before it
 // shows, so quick switches stay instant.
 const openingDelay = 300;
+
+// The service's events for projects changed in place.
+const changeEvents = new Set(["project.renamed", "project.duplicated", "project.deleted"]);
 
 const projectAt = (path) => ({ name: projectName(path), path });
 
@@ -80,6 +98,8 @@ export function createProjectStore(api, timers = globalThis) {
   let latest = 0;
   let screenOf = 0;
   const superseded = { status: "superseded" };
+  // The handlers `onChanged` registered.
+  const watchers = new Set();
 
   // Begins a run: `live()` holds while no newer run has begun, the
   // caller's `current()` holds, and the client is on the connection it was
@@ -95,7 +115,7 @@ export function createProjectStore(api, timers = globalThis) {
     patch({ opening: failed, shown: true });
     api
       .listProjects()
-      .then((recents) => updateOpening((state) => (state === failed ? withRecents(state, recents) : state)))
+      .then(({ projects }) => updateOpening((state) => (state === failed ? withRecents(state, projects) : state)))
       .catch((err) => console.error("Listing projects failed:", err));
     return { status: "failed", error };
   }
@@ -186,6 +206,8 @@ export function createProjectStore(api, timers = globalThis) {
    */
   function follow({ opened = () => {}, failed = () => {} } = {}) {
     return api.onProjectEvent((event, data) => {
+      // A rename, duplicate or delete is followChanges'.
+      if (changeEvents.has(event)) return;
       const path = typeof data?.project === "string" ? data.project : null;
       const { loaded, opening } = get(store);
       if (own?.() || !path || !loaded) return;
@@ -293,6 +315,20 @@ export function createProjectStore(api, timers = globalThis) {
     return project;
   }
 
+  // Runs `steps(action)`, an action bound to the connection now
+  // (boundAction.js, with its `link` for the calls); resolves to null once
+  // the client left that connection.
+  async function bound(steps) {
+    const link = api.bind();
+    const action = { ...boundAction(link), link };
+    try {
+      return await steps(action);
+    } catch (error) {
+      if (isSuperseded(error)) return null;
+      throw error;
+    }
+  }
+
   return {
     subscribe: store.subscribe,
     /** Records the service's project, at `path`, as loaded (on connecting). */
@@ -305,6 +341,33 @@ export function createProjectStore(api, timers = globalThis) {
     reload,
     loadService,
     follow,
+    /**
+     * Follows the renames, duplicates and deletes the service reports,
+     * another client's or the app's own, until the returned function is
+     * called: a rename moves the active connection's recent project and a
+     * delete drops it (writes that change nothing for one already moved),
+     * then each `onChanged` handler gets the event's name.
+     */
+    followChanges() {
+      return api.onProjectEvent(async (event, data) => {
+        if (!changeEvents.has(event) || typeof data?.project !== "string") return;
+        try {
+          if (event === "project.renamed") await api.renameRecentProject(data.project, data.new_name, data.new_project);
+          if (event === "project.deleted") await api.removeRecentProject(data.project);
+        } catch (err) {
+          console.error("Updating the recent projects failed:", err);
+        }
+        for (const handler of [...watchers]) handler(event, data);
+      });
+    },
+    /**
+     * Calls `handler(event, data)` after each change `followChanges`
+     * follows; returns the function that stops.
+     */
+    onChanged(handler) {
+      watchers.add(handler);
+      return () => watchers.delete(handler);
+    },
     /**
      * Leaves the connection (a new connection session began): every run
      * is superseded, the opening screen and a followed open close, and
@@ -336,8 +399,53 @@ export function createProjectStore(api, timers = globalThis) {
     closeFollowed: () => endFollowed({ close: true }),
     /** The ids of the items Checkpoint holds, which refuse a switch. */
     held: () => api.heldCheckpointIDs(),
-    /** The service's projects, most recent first. */
+    /** The projects to offer and whether the service manages them (`listProjects`). */
     list: () => api.listProjects(),
     named: () => api.namedProjects(),
+    /**
+     * Renames `target` (`projectTarget`) to `newName` on the service, then
+     * moves the active connection's recent project with it. Resolves to
+     * `{status: "renamed", name, path}`, or `{status: "superseded"}` once
+     * the client left the connection; rejects with the service's coded
+     * refusal.
+     */
+    async rename(target, newName) {
+      const renamed = await bound((action) => action.step(() => api.renameProject(target, newName, action.link)));
+      if (!renamed) return superseded;
+      const from = target.path ?? null;
+      if (from) {
+        await api
+          .renameRecentProject(from, renamed.name, renamed.project)
+          .catch((err) => console.error("Renaming the recent project failed:", err));
+      }
+      return { status: "renamed", name: renamed.name, path: renamed.project };
+    },
+    /**
+     * Copies `target` (`projectTarget`) to a project named `newName` on the
+     * service. Resolves to `{status: "duplicated", name, path}` of the copy,
+     * or `{status: "superseded"}` once the client left the connection;
+     * rejects with the service's coded refusal.
+     */
+    async duplicate(target, newName) {
+      const copy = await bound((action) => action.step(() => api.duplicateProject(target, newName, action.link)));
+      if (!copy) return superseded;
+      return { status: "duplicated", name: copy.name, path: copy.project };
+    },
+    /**
+     * Deletes `target` (`projectTarget`) on the service, then drops the
+     * active connection's recent project. Resolves to `{status: "deleted",
+     * name, path}`, or `{status: "superseded"}` once the client left the
+     * connection; rejects with the service's coded refusal. The service
+     * doesn't ask, so the caller confirms first.
+     */
+    async remove(target) {
+      const deleted = await bound((action) => action.step(() => api.deleteProject(target, action.link)));
+      if (!deleted) return superseded;
+      const path = deleted.project ?? target.path ?? null;
+      if (path) {
+        await api.removeRecentProject(path).catch((err) => console.error("Removing the recent project failed:", err));
+      }
+      return { status: "deleted", name: deleted.name, path };
+    },
   };
 }
