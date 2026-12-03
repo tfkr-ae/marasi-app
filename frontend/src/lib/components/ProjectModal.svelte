@@ -4,12 +4,13 @@
     // (stores/projectRows.js); opening answers the modal's response with a
     // `{name, path}` project or a typed path, as `openProjectFile` takes.
     // Renaming edits the name cell in place (`renameCheck` checks it as the
-    // service will) and keeps Projects open; so does deleting, after a
-    // confirm in the row.
+    // service will) and keeps Projects open. Duplicating makes a copy under
+    // the first free `-copy` name (`copyName`) and selects it. Deleting asks
+    // first, in the row.
     import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
     import { onDestroy, onMount, tick } from "svelte";
     import { projectStore, loadedProject } from "../../stores/projectStore.js";
-    import { DEFAULT_SORT, projectRows, renameCheck, sortBy } from "../../stores/projectRows.js";
+    import { DEFAULT_SORT, copyName, projectRows, renameCheck, sortBy } from "../../stores/projectRows.js";
     import { projectTarget } from "../../stores/projectApi.js";
     import { serviceErrorMessage } from "../service/errors.js";
     import { toastDone, toastError } from "../toasts.js";
@@ -20,7 +21,7 @@
     import { interceptModalEscape, modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
     import { OpenFileDialog, RevealProjectFile } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, FolderOpen, FolderSearch, Pencil, Plus, Search, Trash2, X } from "lucide-svelte";
+    import { ArrowDown, ArrowUp, Copy, FolderOpen, FolderSearch, Pencil, Plus, Search, Trash2, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -199,6 +200,29 @@
         }
     }
 
+    // Duplicates the row's project in its folder, then selects the copy and
+    // scrolls it into view.
+    async function duplicate(row) {
+        if (row.actions.duplicate?.disabled || busyKey) return;
+        // A delete asking on another row backs out.
+        deleting = null;
+        busyKey = row.key;
+        try {
+            const result = await projectStore.duplicate(projectTarget(row.project), copyName(projects, row.project.name));
+            if (result.status !== "duplicated") return;
+            toastDone(toastStore, `Duplicated as ${result.name}`);
+            selectedKey = result.path;
+            await list();
+            await tick();
+            body?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
+        } catch (error) {
+            toastError(toastStore, serviceErrorMessage(error, `Couldn't duplicate ${row.project.name}`));
+            if (error?.code === "project_not_found" || error?.code === "project_changed") await list();
+        } finally {
+            busyKey = null;
+        }
+    }
+
     function renameKeydown(event) {
         if (event.key === "Enter") {
             event.preventDefault();
@@ -275,7 +299,7 @@
                                 </button>
                             </th>
                         {/each}
-                        <th class="px-3 py-2 w-40"><span class="sr-only">Actions</span></th>
+                        <th class="px-3 py-2 w-44"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -347,6 +371,13 @@
                                                     data-testid="project-reveal"
                                                     disabled={row.actions.reveal.disabled}
                                                     on:click|stopPropagation={() => reveal(row)}><FolderSearch size={14} /></button>
+                                        {/if}
+                                        {#if row.actions.duplicate}
+                                            <button aria-label="Duplicate {row.project.name}"
+                                                    title={row.actions.duplicate.reason ?? "Duplicate"}
+                                                    data-testid="project-duplicate"
+                                                    disabled={row.actions.duplicate.disabled || busyKey === row.key}
+                                                    on:click|stopPropagation={() => duplicate(row)}><Copy size={14} /></button>
                                         {/if}
                                         {#if row.actions.delete}
                                             <button aria-label="Delete {row.project.name}"
