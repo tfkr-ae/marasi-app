@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { toastSettings } from "./toasts.js";
 import {
   channelSettingPath,
   channelSwitchNotice,
@@ -28,10 +29,7 @@ import {
 const running = { Channel: "release", Version: "16.10.2026" };
 
 test("a check that finds nothing says the researcher is on the latest build of their channel", () => {
-  assert.deepEqual(checkResultNotice({ Outcome: "none", Channel: "release", Running: running }), {
-    message: "You're on the latest release build",
-    background: "variant-filled-success",
-  });
+  assert.deepEqual(checkResultNotice({ Outcome: "none", Channel: "release", Running: running }), toastSettings("neutral", "You're on the latest release build"));
   assert.equal(
     checkResultNotice({ Outcome: "none", Channel: "nightly", Running: running }).message,
     "You're on the latest nightly build",
@@ -41,18 +39,12 @@ test("a check that finds nothing says the researcher is on the latest build of t
 test("a failed check states the reason", () => {
   assert.deepEqual(
     checkResultNotice({ Outcome: "failed", Channel: "release", Reason: "could not reach GitHub: no such host" }),
-    {
-      message: "Could not check for updates: could not reach GitHub: no such host",
-      background: "variant-filled-error",
-    },
+    toastSettings("error", "Could not check for updates: could not reach GitHub: no such host"),
   );
 });
 
 test("a development build says it does not check for updates", () => {
-  assert.deepEqual(checkResultNotice({ Outcome: "unavailable", Channel: "" }), {
-    message: "Development builds don't check for updates",
-    background: "variant-filled-warning",
-  });
+  assert.deepEqual(checkResultNotice({ Outcome: "unavailable", Channel: "" }), toastSettings("neutral", "Development builds don't check for updates"));
 });
 
 test("a check that finds an update has no notice, because the details panel opens instead", () => {
@@ -174,10 +166,7 @@ test("switching to nightly shows what the immediate check found, or opens the pa
 test("switching a nightly to release says the nightly stays until a newer release", () => {
   const nightly = { Channel: "nightly", Version: "17.10.2026 (nightly abc1234)" };
 
-  assert.deepEqual(channelSwitchNotice({ Settings: { Channel: "release" }, Check: null }, nightly), {
-    message: "Switched to release. You keep this nightly until a newer release is published; Reinstall latest release goes back now.",
-    background: "variant-filled-success",
-  });
+  assert.deepEqual(channelSwitchNotice({ Settings: { Channel: "release" }, Check: null }, nightly), toastSettings("neutral", "Switched to release. You keep this nightly until a newer release is published; Reinstall latest release goes back now."));
   assert.equal(
     channelSwitchNotice({ Settings: { Channel: "release" }, Check: null }, running).message,
     "Switched to release",

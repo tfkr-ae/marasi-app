@@ -8,6 +8,7 @@
 import { get, writable } from "svelte/store";
 import { isSuperseded, serviceErrorMessage } from "../lib/service/errors.js";
 import { toUpdateEvent } from "./serviceUpdateApi.js";
+import { toastSettings } from "../lib/toasts.js";
 
 /** The events this store follows. */
 export const SERVICE_UPDATE_EVENTS = ["update.available", "update.progress", "update.installed", "update.failed"];
@@ -606,11 +607,11 @@ export function followConnection(connectionStore, updateStore) {
 
 /** The short toast for the event on the connection named `name`, or null. */
 export function serviceUpdateToast(event, data, name) {
-  if (event === "update.available") return { message: `Marasi ${data.version} available on ${name}`, background: "variant-filled-primary" };
-  if (event === "update.installed") return { message: `Marasi ${data.version} installed on ${name}`, background: "variant-filled-success" };
+  if (event === "update.available") return toastSettings("neutral", `Marasi ${data.version} available on ${name}`);
+  if (event === "update.installed") return toastSettings("success", `Marasi ${data.version} installed on ${name}`);
   if (event === "update.failed") {
     if (data?.kind === "cancelled") return null;
-    return { message: `Marasi update failed on ${name}: ${data.message}`, background: "variant-filled-error" };
+    return toastSettings("error", `Marasi update failed on ${name}: ${data.message}`);
   }
   return null;
 }

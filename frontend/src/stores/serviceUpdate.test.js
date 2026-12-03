@@ -2,6 +2,7 @@
 // the service runs updating itself, apart from the app's updates.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { toastSettings } from "../lib/toasts.js";
 import { get } from "svelte/store";
 import * as serviceUpdateModule from "./serviceUpdate.js";
 import { createServiceUpdateStore, SERVICE_UPDATE_EVENTS, serviceUpdateToast } from "./serviceUpdate.js";
@@ -47,9 +48,9 @@ test("clear forgets the last service's update, on a connection switch", () => {
 });
 
 test("available, installed and failed toast briefly; progress doesn't", () => {
-  assert.deepEqual(serviceUpdateToast("update.available", available, "Local"), { message: "Marasi v1.4.0 available on Local", background: "variant-filled-primary" });
-  assert.deepEqual(serviceUpdateToast("update.installed", { version: "v1.4.0" }, "Local"), { message: "Marasi v1.4.0 installed on Local", background: "variant-filled-success" });
-  assert.deepEqual(serviceUpdateToast("update.failed", { version: "v1.4.0", message: "disk full" }, "Local"), { message: "Marasi update failed on Local: disk full", background: "variant-filled-error" });
+  assert.deepEqual(serviceUpdateToast("update.available", available, "Local"), toastSettings("neutral", "Marasi v1.4.0 available on Local"));
+  assert.deepEqual(serviceUpdateToast("update.installed", { version: "v1.4.0" }, "Local"), toastSettings("success", "Marasi v1.4.0 installed on Local"));
+  assert.deepEqual(serviceUpdateToast("update.failed", { version: "v1.4.0", message: "disk full" }, "Local"), toastSettings("error", "Marasi update failed on Local: disk full"));
   assert.equal(serviceUpdateToast("update.progress", {}, "Local"), null);
 });
 

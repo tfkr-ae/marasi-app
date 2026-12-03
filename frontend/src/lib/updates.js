@@ -1,6 +1,7 @@
 // What the frontend shows for updates (GLOSSARY "Updates"). The Go side
 // decides whether a build is an update; this module turns its UpdateCheck and
 // UpdateState into what the researcher sees.
+import { toastSettings } from "./toasts.js";
 
 /**
  * The toast a "Check for updates…" result shows, or null when the details
@@ -11,20 +12,11 @@ export function checkResultNotice(check) {
     case "available":
       return null;
     case "none":
-      return {
-        message: `You're on the latest ${check.Channel} build`,
-        background: "variant-filled-success",
-      };
+      return toastSettings("neutral", `You're on the latest ${check.Channel} build`);
     case "unavailable":
-      return {
-        message: "Development builds don't check for updates",
-        background: "variant-filled-warning",
-      };
+      return toastSettings("neutral", "Development builds don't check for updates");
     default:
-      return {
-        message: `Could not check for updates: ${check?.Reason || "unknown error"}`,
-        background: "variant-filled-error",
-      };
+      return toastSettings("error", `Could not check for updates: ${check?.Reason || "unknown error"}`);
   }
 }
 
@@ -43,13 +35,12 @@ export function channelSwitchNotice(change, running) {
   }
   const channel = change?.Settings?.Channel ?? "";
   if (channel === "release" && running?.Channel === "nightly") {
-    return {
-      message:
-        "Switched to release. You keep this nightly until a newer release is published; Reinstall latest release goes back now.",
-      background: "variant-filled-success",
-    };
+    return toastSettings(
+      "neutral",
+      "Switched to release. You keep this nightly until a newer release is published; Reinstall latest release goes back now.",
+    );
   }
-  return { message: `Switched to ${channel}`, background: "variant-filled-success" };
+  return toastSettings("neutral", `Switched to ${channel}`);
 }
 
 /**

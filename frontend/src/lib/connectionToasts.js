@@ -6,6 +6,8 @@
 //   const update = createConnectionToasts(toastStore);
 //   connectionStore.subscribe(update);
 
+import { toastDone, toastError, toastSuccess, toastWarning } from "./toasts.js";
+
 export function createConnectionToasts(toastStore) {
   let previous = null;
   let dropped = null;
@@ -15,20 +17,19 @@ export function createConnectionToasts(toastStore) {
     const { phase } = state;
     const name = state.connection?.name ?? "Marasi";
     if (phase === "reconnecting" && previous === "connected") {
-      dropped = toastStore.trigger({
-        message: state.restarting ? `Restarting ${name}…` : `Lost connection to ${name}. Reconnecting…`,
-        background: "variant-filled-warning",
-        autohide: false,
-      });
+      // A restart the service announced is expected; a dropped stream is not.
+      dropped = state.restarting
+        ? toastDone(toastStore, `Restarting ${name}…`, { sticky: true })
+        : toastWarning(toastStore, `Lost connection to ${name}. Reconnecting…`, { sticky: true });
     } else if (previous === "reconnecting" && phase !== "reconnecting") {
       if (dropped !== null) toastStore.close(dropped);
       dropped = null;
       if (phase === "connected" || phase === "project-changed") {
-        toastStore.trigger({ message: `Reconnected to ${name}`, background: "variant-filled-success", timeout: 3000 });
+        toastSuccess(toastStore, `Reconnected to ${name}`);
       }
     }
     if (state.restartError && state.restartError !== restartError) {
-      toastStore.trigger({ message: `Restart failed: ${state.restartError}`, background: "variant-filled-error" });
+      toastError(toastStore, `Restart failed: ${state.restartError}`);
     }
     restartError = state.restartError ?? null;
     previous = phase;

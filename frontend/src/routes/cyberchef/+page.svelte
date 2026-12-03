@@ -19,7 +19,7 @@
 	import { recipeFile } from "../../lib/tools/cyberchef/recipeFile.js";
 	import { ledgerStore } from "../../stores/ledgerStore.js";
 	import { RAW_ONLY } from "../../stores/trafficApi.js";
-	import { toastError } from "../../lib/toasts.js";
+	import { toastDone, toastError } from "../../lib/toasts.js";
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { chefShown } from "../../lib/platform.js";
 
@@ -104,7 +104,7 @@
 			const current = (await adapter.getInputTabs()).find((tab) => tab.num === num)?.text ?? "";
 			const result = swapInput(source, current, details, want);
 			if (result.refused) {
-				toastStore.trigger({ message: "No response yet", background: "variant-filled-warning" });
+				toastDone(toastStore, "No response yet");
 				return;
 			}
 			if (result.ask && !(await confirmReplace())) return;

@@ -5,6 +5,7 @@
 // passes on (errorCodes.js). The ids are the pending launches' pairs.
 import { codeIDs } from "./errorCodes.js";
 
+import { toastWarning } from "./toasts.js";
 /** The pending pairs a refusal names, or null for any other error. */
 export const pendingLaunchIDs = (error) => codeIDs(error, "launch_pending");
 
@@ -47,7 +48,7 @@ export const DELETE_LAUNCHPAD_PENDING_HINT = "Launching: cancel or wait";
 
 /** Shows `message`, why something still launching stopped an action, as a warning toast. */
 export function warnLaunching(toastStore, message) {
-  toastStore.trigger({ message, background: "variant-filled-warning" });
+  toastWarning(toastStore, message);
 }
 
 /**

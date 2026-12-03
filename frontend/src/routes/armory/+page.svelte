@@ -19,7 +19,7 @@
 	// armoryStore in step.
 	import { onMount } from "svelte";
 	import { get } from "svelte/store";
-	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import {
 		ArrowLeft,
 		ArrowRight,
@@ -65,7 +65,7 @@
 	import { sameID } from "../../lib/ledger/pairs.js";
 	import { linkedTo } from "../../lib/ledger/drawer.js";
 	import { newRecord } from "../../lib/logbook/recordEditor.js";
-	import { toastError, toastJump } from "../../lib/toasts.js";
+	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
 	import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
 	import { armoryMenuFor, pairTarget, runArmoryAction } from "../../lib/armory/rowMenu.js";
 	import RowMenu from "../../lib/ledger/RowMenu.svelte";
@@ -267,14 +267,12 @@
 		}, 300);
 	}
 
-	function notify(message, background = "variant-filled-success") {
-		toastStore.trigger({ message, background });
-	}
+	const notify = (message, kind = "neutral") => showToast(toastStore, kind, message);
 
 	// A connection switch stopped the action: nothing to report.
 	function reportError(error) {
 		if (isSuperseded(error)) return;
-		notify(String(error), "variant-filled-error");
+		notify(String(error), "error");
 	}
 
 	async function selectTemplate(template) {
@@ -434,7 +432,7 @@
 
 	function reportRunError(error) {
 		const refusal = RUN_REFUSALS[error?.code];
-		if (refusal) notify(refusal, "variant-filled-warning");
+		if (refusal) notify(refusal);
 		else reportError(error);
 	}
 
@@ -569,7 +567,7 @@
 		navigator.clipboard
 			.writeText(text)
 			.then(() => notify(COPIED[what]))
-			.catch(() => notify("Copy failed", "variant-filled-error"));
+			.catch(() => notify("Failed to copy", "error"));
 	}
 
 	// The traffic row menu (lib/armory/rowMenu.js, drawn by the Ledger's
@@ -611,9 +609,9 @@
 				})
 			: [];
 
-	// The Ledger's handoff toast.
+	// A jump toast, as the Ledger shows.
 	function notifyJump(message, path) {
-		toastJump(toastStore, message, "Jump to Launchpad", $modeCurrent, () => goto(path));
+		toastJump(toastStore, message, "Jump to Launchpad", () => goto(path));
 	}
 
 	const refreshLaunchpads = () =>

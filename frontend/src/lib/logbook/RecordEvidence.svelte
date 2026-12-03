@@ -16,6 +16,7 @@
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
 
+	import { toastError } from "../toasts.js";
 	export let session;
 	export let tab = "requests";
 	const toastStore = getToastStore();
@@ -113,7 +114,7 @@
 	function add(files) {
 		const list = Array.from(files ?? []);
 		const tooBig = list.filter((file) => file.size > MAX_ARTIFACT_BYTES);
-		for (const file of tooBig) toastStore.trigger({ message: `Too large: ${file.name} (20 MB max)`, background: "variant-filled-error" });
+		for (const file of tooBig) toastError(toastStore, `Too large: ${file.name} (20 MB max)`);
 		const fitting = list.filter((file) => file.size <= MAX_ARTIFACT_BYTES);
 		if (!fitting.length) return;
 		const before = new Set(draft.Artifacts.map((a) => a.ID));

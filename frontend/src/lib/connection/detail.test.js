@@ -1,6 +1,7 @@
 // Presentation helpers for the Connection details layout (ConnectionDetail.svelte).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { toastSettings } from "../toasts.js";
 import {
   contextualSlotErrors,
   contextualSlotKind,
@@ -401,14 +402,8 @@ test("contextualSlotKind enforces strict 7-tier precedence (at most one card at 
 });
 
 test("serviceUpdateCheckToast formats up-to-date notices and stays quiet for superseded or card-backed outcomes", () => {
-  assert.deepEqual(serviceUpdateCheckToast({ ok: true, kind: "up-to-date", channel: "release" }, "Lab"), {
-    message: "Lab is on the latest release build",
-    background: "variant-filled-success",
-  });
-  assert.deepEqual(serviceUpdateCheckToast({ ok: true, kind: "up-to-date", channel: null }, "Lab"), {
-    message: "Lab is up to date",
-    background: "variant-filled-success",
-  });
+  assert.deepEqual(serviceUpdateCheckToast({ ok: true, kind: "up-to-date", channel: "release" }, "Lab"), toastSettings("neutral", "Lab is on the latest release build"));
+  assert.deepEqual(serviceUpdateCheckToast({ ok: true, kind: "up-to-date", channel: null }, "Lab"), toastSettings("neutral", "Lab is up to date"));
   assert.equal(serviceUpdateCheckToast({ ok: false, superseded: true }, "Lab"), null);
   assert.equal(serviceUpdateCheckToast({ ok: true, kind: "available" }, "Lab"), null);
   assert.equal(serviceUpdateCheckToast({ ok: false, kind: "error" }, "Lab"), null);

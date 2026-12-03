@@ -27,6 +27,7 @@
     import { marasiCompletionSource } from "../../lib/autocomplete/autocomplete";
     import { isSuperseded } from "../../lib/service/errors.js";
 
+    import { toastDone, toastError } from "../../lib/toasts.js";
     const toastStore = getToastStore();
     const drawerStore = getDrawerStore();
     let compassMenu = [
@@ -42,21 +43,11 @@
             icon: SquarePlay,
             handler: () => {
                 extensionsStore.run("compass", $compassCode)
-                    .then(() => {
-                        const toastSettings = {
-                            message: "Updated Compass",
-                            background: "variant-filled-success",
-                        };
-                        toastStore.trigger(toastSettings);
-                    })
+                    .then(() => toastDone(toastStore, "Updated Compass"))
                     .catch((error) => {
                         // A connection switch stopped it: nothing to report.
                         if (isSuperseded(error)) return;
-                        const toastSettings = {
-                            message: "Error updating rules",
-                            background: "variant-filled-error",
-                        };
-                        toastStore.trigger(toastSettings);
+                        toastError(toastStore, "Failed to update the rules", error);
                     });
             },
         },

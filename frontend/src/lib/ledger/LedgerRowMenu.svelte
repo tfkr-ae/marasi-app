@@ -18,6 +18,7 @@
 	import { drawings, recipes } from "../tools/documents.js";
 	import { chefShown } from "../platform.js";
 
+	import { toastDone } from "../toasts.js";
 	// The table (LedgerTable) and the area that holds it, to place the menu.
 	export let table;
 	export let tableArea;
@@ -96,7 +97,7 @@
 		const item = menuAction(menuFor(target.pairs, context), actionId);
 		if (!item) return;
 		if (item.disabled) {
-			toastStore.trigger({ message: item.hint, background: "variant-filled-warning", timeout: 2000 });
+			toastDone(toastStore, item.hint);
 			return;
 		}
 		runMenuAction(item.action, target);

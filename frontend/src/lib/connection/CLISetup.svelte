@@ -14,6 +14,7 @@
 	import { neutralButton, primaryButton } from "../launchpad/format.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { cliResultText } from "./cli.js";
+	import { toastDone, toastSuccess } from "../toasts.js";
 	import CLIProgress from "./CLIProgress.svelte";
 
 	const toastStore = getToastStore();
@@ -51,7 +52,7 @@
 				problem = cliResultText(result);
 				return;
 			}
-			toastStore.trigger({ message: cliResultText(result) });
+			toastSuccess(toastStore, cliResultText(result));
 			dispatch("found", result.cli);
 			connectionStore.retry();
 		});
@@ -59,7 +60,7 @@
 	const use = () =>
 		run(async () => {
 			const info = await UseCLIPath(path);
-			toastStore.trigger({ message: "Marasi CLI set" });
+			toastDone(toastStore, "Marasi CLI set");
 			dispatch("found", info);
 			connectionStore.retry();
 		});

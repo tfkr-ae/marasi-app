@@ -9,7 +9,7 @@
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { Send } from "lucide-svelte";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { toastError } from "../toasts.js";
+	import { showToast, toastError } from "../toasts.js";
 	import { openDirections, streamedPairStore } from "../../stores/streamedPairStore.js";
 	import MessageEditor from "./MessageEditor.svelte";
 	import { TEXT_FORM_FRAMINGS } from "./streamMessage.js";
@@ -64,10 +64,7 @@
 		});
 		if (outcome.ok) {
 			const dropped = outcome.message?.Metadata?.dropped;
-			toastStore.trigger({
-				message: dropped ? "Injected message dropped" : "Message injected",
-				background: dropped ? "variant-filled-warning" : "variant-filled-success",
-			});
+			showToast(toastStore, dropped ? "warning" : "neutral", dropped ? "Injected message dropped" : "Message injected");
 			return;
 		}
 		if (outcome.superseded || outcome.busy) return;

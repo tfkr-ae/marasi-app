@@ -5,7 +5,7 @@
 // - Calm inline channel-mismatch detection (desktop app channel vs local service channel)
 // - Install & restart orchestration (POST /service/restart when connected & supported,
 //   falling back to Go's RestartLocalInstance otherwise)
-import { toastError } from "../toasts.js";
+import { toastError, toastSuccess } from "../toasts.js";
 import { cliResultText } from "./cli.js";
 
 const VALID_CHANNELS = new Set(["release", "nightly"]);
@@ -306,10 +306,8 @@ export async function runCarriedInstall({ installCarried, toastStore, ...options
   try {
     const outcome = await installCarried(options);
     if (outcome?.text) {
-      toastStore.trigger({
-        message: outcome.text,
-        ...(outcome.ok ? {} : { background: "variant-filled-error" }),
-      });
+      if (outcome.ok) toastSuccess(toastStore, outcome.text);
+      else toastError(toastStore, outcome.text);
     }
     return outcome;
   } catch (err) {

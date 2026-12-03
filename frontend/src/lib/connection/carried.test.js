@@ -2,6 +2,7 @@
 // dismissal persistence, channel-mismatch detection, and Install & restart.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { toastSettings } from "../toasts.js";
 import {
   applyCarriedCLI,
   isCarriedNewer,
@@ -240,7 +241,7 @@ test("runCarriedInstall orchestrates install + toasts and routes thrown errors t
       toastStore,
     });
     assert.equal(outcome?.ok, true);
-    assert.deepEqual(toasts, [{ message: "Marasi CLI 24.11.2026 installed" }]);
+    assert.deepEqual(toasts, [toastSettings("success", "Marasi CLI 24.11.2026 installed")]);
   }
 
   // Failed outcome
@@ -252,7 +253,7 @@ test("runCarriedInstall orchestrates install + toasts and routes thrown errors t
       toastStore,
     });
     assert.equal(outcome?.ok, false);
-    assert.deepEqual(toasts, [{ message: "Checksum mismatch", background: "variant-filled-error" }]);
+    assert.deepEqual(toasts, [toastSettings("error", "Checksum mismatch")]);
   }
 
   // Thrown error uses toastError (prefixes context and hides superseded)
@@ -266,7 +267,7 @@ test("runCarriedInstall orchestrates install + toasts and routes thrown errors t
       toastStore,
     });
     assert.equal(toasts.length, 1);
-    assert.equal(toasts[0].background, "variant-filled-error");
+    assert.equal(toasts[0].background, toastSettings("error", "").background);
     assert.match(toasts[0].message, /Carried CLI install failed/);
 
     toasts.length = 0;

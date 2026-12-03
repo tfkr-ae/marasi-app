@@ -11,7 +11,7 @@
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, ArrowLeft, ArrowRight, BookCheck, Pencil, Trash2 } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastDone } from "../toasts.js";
 	import EvidenceSection from "./EvidenceSection.svelte";
 	import RecordChips from "./RecordChips.svelte";
 	import RecordDetails from "./RecordDetails.svelte";
@@ -56,7 +56,7 @@
 	async function saveFix() {
 		const result = await store.saveFix();
 		if (result.ok) {
-			if (result.done) toastStore.trigger({ message: `${result.kind === "finding" ? "Finding" : "Test case"} done`, background: "variant-filled-success" });
+			if (result.done) toastDone(toastStore, `${result.kind === "finding" ? "Finding" : "Test case"} done`);
 		} else if (result.error) toastError(toastStore, "Not saved", result.error);
 	}
 	$: links = linkedOf($store, kind, record);

@@ -3,7 +3,7 @@
     // workspace with the Launchpad draft and response side by side. State
     // and API calls live in launchpadStore; this page wires confirmations,
     // toasts and the existing launchpad.* catalog actions.
-    import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+    import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
     import {
         ArrowDownIcon,
         ArrowDownToLineIcon,
@@ -73,7 +73,7 @@
     import { isStreamRequestOpen, STREAM_REQUEST_OPEN_TEXT } from "../../lib/launchpad/streamRequestOpen.js";
     import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
-    import { handoffBackground, toastError } from "../../lib/toasts.js";
+    import { toastError, toastDone, toastWarning } from "../../lib/toasts.js";
     import { BROWSER_VIEW_COPIED, browserViewRefusal, browserViewURL } from "../../lib/browserView.js";
 
     const modalStore = getModalStore();
@@ -104,10 +104,7 @@
     async function openJump(id) {
         const { found, entryId, needsConfirm } = await launchpadStore.jumpTo(id);
         if (!found) {
-            toastStore.trigger({
-                message: "That launchpad no longer exists.",
-                background: "variant-filled-warning",
-            });
+            toastWarning(toastStore, "That launchpad no longer exists");
             return;
         }
         if (!entryId) return;
@@ -129,10 +126,8 @@
         if (announced.has(orphan.launchpadId)) continue;
         announced.add(orphan.launchpadId);
         let restoring = false;
-        toastStore.trigger({
-            message: `Another client deleted "${orphan.name}". Restore its unsaved draft?`,
-            background: "variant-filled-warning",
-            autohide: false,
+        toastWarning(toastStore, `Another client deleted "${orphan.name}". Restore its unsaved draft?`, {
+            sticky: true,
             action: {
                 label: "Restore",
                 response: () => {
@@ -180,7 +175,7 @@
             const result = await launchpadStore.moveEntries(move, options);
             if (result.needsConfirm) return confirmMove(move);
             if (result.refused) {
-                toastStore.trigger({ message: result.refused, background: "variant-filled-warning" });
+                toastDone(toastStore, result.refused);
             }
             return result;
         } catch (err) {
@@ -381,10 +376,7 @@
                 );
                 return;
             }
-            toastStore.trigger({
-                message: `Removed ${count === 1 ? "1 entry" : `${count} entries`} from "${name}"`,
-                background: "variant-filled-success",
-            });
+            toastDone(toastStore, `Removed ${count === 1 ? "1 entry" : `${count} entries`} from "${name}"`);
         } catch (err) {
             if (toastLaunchingRefusal(toastStore, err, "removed", "entry")) return;
             console.error("Launchpad remove error:", err);
@@ -423,18 +415,14 @@
                 : await launchpadStore.unlinkEntriesFromRecord(ids, kind, id);
         } catch (err) {
             console.error("Launchpad link error:", err);
-            toastStore.trigger({
-                message: `Failed to ${link ? "link" : "unlink"} ${requestCount(ids.length)}: ${String(err)}`,
-                background: "variant-filled-error",
-                timeout: 10000,
+            toastError(toastStore, `Failed to ${link ? "link" : "unlink"} ${requestCount(ids.length)}`, err, {
                 action: { label: "Retry", response: () => changeLinks(ids, how, { id, title }) },
             });
             return;
         }
-        const background = handoffBackground($modeCurrent);
         const change = { type: link ? "link" : "unlink", noun, name: title };
         const message = count ? linkedText(change, count) : unchangedText(change, ids.length, "request");
-        toastStore.trigger({ message, background });
+        toastDone(toastStore, message);
     }
 
     // ⌘⇧↑ ⌘⇧↓ ⌘↑ ⌘↓, ⌘⇧F and ⌘⇧B in the tree: the menu's Order or New
@@ -447,7 +435,7 @@
         const item = menuAction(entryMenuFor(input), actionId);
         if (!item) return;
         if (item.disabled) {
-            toastStore.trigger({ message: item.hint, background: "variant-filled-warning", timeout: 2000 });
+            toastDone(toastStore, item.hint);
             return;
         }
         runEntryAction(item.action);
@@ -492,10 +480,7 @@
                 launchpadStore.deleteLaunchpad(launchpad.ID).catch((err) => {
                     if (pendingLaunchIDs(err)) return warnDeleteLaunching();
                     console.error("Deleting the launchpad failed:", err);
-                    toastStore.trigger({
-                        message: "Failed to delete the launchpad",
-                        background: "variant-filled-error",
-                    });
+                    toastError(toastStore, "Failed to delete the launchpad");
                 }),
         );
     }
@@ -510,30 +495,21 @@
         // While a launch is pending, the Launch button is Cancel.
         if (!id || pendingLaunchOf(state, id)) return;
         if (!$listener.status) {
-            toastStore.trigger({
-                message: "Listener is offline.",
-                background: "variant-filled-error",
-            });
+            toastWarning(toastStore, "Listener is offline");
             return;
         }
         try {
             // The launched entry arrives through the layout's request event
             // and the store selects it; launch-finished ends it.
             await launchpadStore.launch(id);
-            toastStore.trigger({
-                message: "Request launched",
-                background: "variant-filled-success",
-            });
+            toastDone(toastStore, "Request launched");
         } catch (err) {
             if (isStreamRequestOpen(err)) {
-                toastStore.trigger({ message: STREAM_REQUEST_OPEN_TEXT, background: "variant-filled-warning" });
+                toastDone(toastStore, STREAM_REQUEST_OPEN_TEXT);
                 return;
             }
             console.error("Launchpad error:", err);
-            toastStore.trigger({
-                message: "Failed to launch the request",
-                background: "variant-filled-error",
-            });
+            toastError(toastStore, "Failed to launch the request");
         }
     }
 
@@ -546,10 +522,7 @@
             await launchpadStore.cancelLaunch(id);
         } catch (err) {
             console.error("Launchpad cancel error:", err);
-            toastStore.trigger({
-                message: "Failed to cancel the launch",
-                background: "variant-filled-error",
-            });
+            toastError(toastStore, "Failed to cancel the launch");
         }
     }
 
@@ -585,7 +558,7 @@
     function copyBrowserView(entryId) {
         navigator.clipboard
             .writeText(browserViewURL(entryId))
-            .then(() => toastStore.trigger({ message: BROWSER_VIEW_COPIED, background: "variant-filled-success" }))
+            .then(() => toastDone(toastStore, BROWSER_VIEW_COPIED))
             .catch((err) => toastError(toastStore, "Failed to copy the browser view URL", err));
     }
 
@@ -595,7 +568,7 @@
         if (!selected) return;
         const refused = browserViewRefusal(selected.entry);
         if (refused) {
-            toastStore.trigger({ message: refused, background: "variant-filled-warning", timeout: 2000 });
+            toastDone(toastStore, refused);
             return;
         }
         copyBrowserView(selected.entry.ID);

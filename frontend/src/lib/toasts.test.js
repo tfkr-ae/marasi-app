@@ -1,40 +1,87 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handoffBackground, toastError, toastJump } from "./toasts.js";
+import {
+  LONG_TOAST_MS,
+  SHORT_TOAST_MS,
+  TOAST_KINDS,
+  toastDone,
+  toastError,
+  toastJump,
+  toastSettings,
+  toastSuccess,
+  toastUndo,
+  toastWarning,
+} from "./toasts.js";
 import { superseded } from "./service/errors.js";
-
-test("handoff toasts are surface-coloured, with a border in light mode", () => {
-  assert.equal(handoffBackground(true), "bg-surface-50 text-surface-900 border border-surface-300");
-  assert.equal(handoffBackground(false), "bg-surface-100 text-surface-900");
-});
-
-test("a jump toast closes itself and leaves for its page", () => {
-  const calls = [];
-  const toastStore = {
-    trigger: (toast) => {
-      calls.push(["trigger", toast]);
-      return "t1";
-    },
-    close: (id) => calls.push(["close", id]),
-  };
-  toastJump(toastStore, "Sent to a new launchpad", "Jump to Launchpad", true, () => calls.push(["go"]));
-  const [, toast] = calls[0];
-  assert.equal(toast.message, "Sent to a new launchpad");
-  assert.equal(toast.background, "bg-surface-50 text-surface-900 border border-surface-300");
-  assert.equal(toast.action.label, "Jump to Launchpad");
-  toast.action.response();
-  assert.deepEqual(calls.slice(1), [["close", "t1"], ["go"]]);
-});
 
 const recorder = () => {
   const toasts = [];
-  return { toasts, store: { trigger: (toast) => toasts.push(toast.message) } };
+  return { toasts, store: { trigger: (toast) => (toasts.push(toast), `t${toasts.length}`) } };
 };
+
+test("each kind has its own colour", () => {
+  const backgrounds = TOAST_KINDS.map((kind) => toastSettings(kind, "x").background);
+  assert.deepEqual(backgrounds, ["toast-neutral", "variant-filled-success", "variant-filled-warning", "variant-filled-error"]);
+});
+
+test("an unknown kind is neutral", () => {
+  assert.deepEqual(toastSettings("primary", "x"), toastSettings("neutral", "x"));
+});
+
+test("confirmations are short; warnings, errors and toasts with a button are long", () => {
+  assert.equal(toastSettings("neutral", "x").timeout, SHORT_TOAST_MS);
+  assert.equal(toastSettings("success", "x").timeout, SHORT_TOAST_MS);
+  assert.equal(toastSettings("warning", "x").timeout, LONG_TOAST_MS);
+  assert.equal(toastSettings("error", "x").timeout, LONG_TOAST_MS);
+  assert.equal(toastSettings("neutral", "x", { action: { label: "Undo", response() {} } }).timeout, LONG_TOAST_MS);
+});
+
+test("a sticky toast stays until it is dismissed", () => {
+  const settings = toastSettings("warning", "Lost connection", { sticky: true });
+  assert.equal(settings.autohide, false);
+  assert.equal(settings.timeout, undefined);
+  // It shows its whole message, where others stop at three lines.
+  assert.equal(settings.classes, "toast-full");
+  assert.equal(toastSettings("warning", "x").classes, undefined);
+});
+
+test("the kind helpers show their kind and return the toast's id", () => {
+  const { toasts, store } = recorder();
+  assert.equal(toastDone(store, "Copied"), "t1");
+  toastSuccess(store, "Reconnected");
+  toastWarning(store, "Pair not found");
+  assert.deepEqual(toasts, [
+    toastSettings("neutral", "Copied"),
+    toastSettings("success", "Reconnected"),
+    toastSettings("warning", "Pair not found"),
+  ]);
+});
+
+test("a jump toast is neutral and its button leaves for the page", () => {
+  const { toasts, store } = recorder();
+  let went = false;
+  toastJump(store, "Sent to a new launchpad", "Jump to Launchpad", () => (went = true));
+  const [toast] = toasts;
+  assert.equal(toast.background, "toast-neutral");
+  assert.equal(toast.action.label, "Jump to Launchpad");
+  toast.action.response();
+  assert.equal(went, true);
+});
+
+test("an undo toast is neutral with an Undo button", () => {
+  const { toasts, store } = recorder();
+  let undone = false;
+  toastUndo(store, "Hid Time", () => (undone = true));
+  assert.equal(toasts[0].background, "toast-neutral");
+  assert.equal(toasts[0].action.label, "Undo");
+  toasts[0].action.response();
+  assert.equal(undone, true);
+});
 
 test("an error toast names the message and the error", () => {
   const { toasts, store } = recorder();
   toastError(store, "Failed to create launchpads", new Error("refused"));
-  assert.deepEqual(toasts, ["Failed to create launchpads: Error: refused"]);
+  assert.deepEqual(toasts, [toastSettings("error", "Failed to create launchpads: Error: refused")]);
 });
 
 test("an action a connection switch stopped shows no toast", () => {

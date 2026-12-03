@@ -27,6 +27,7 @@
     import { marasiCompletionSource } from "../../lib/autocomplete/autocomplete";
     import { isSuperseded } from "../../lib/service/errors.js";
 
+    import { toastDone, toastError } from "../../lib/toasts.js";
     let accOpened = false;
     const toastStore = getToastStore();
     const drawerStore = getDrawerStore();
@@ -36,19 +37,12 @@
         extensionsStore
             .run(WORKSHOP, $workshopCode)
             .then(() =>
-                toastStore.trigger({
-                    message: "Ran Workshop",
-                    background: "variant-filled-success",
-                }),
+                toastDone(toastStore, "Ran Workshop"),
             )
             .catch((error) => {
                 // A connection switch stopped it: nothing to report.
                 if (isSuperseded(error)) return;
-                toastStore.trigger({
-                    message: luaErrorText(error),
-                    background: "variant-filled-error",
-                    autohide: false,
-                });
+                toastError(toastStore, luaErrorText(error), undefined, { sticky: true });
             });
     }
     const workshopMenu = [
