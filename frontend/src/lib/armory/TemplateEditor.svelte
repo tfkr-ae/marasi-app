@@ -9,6 +9,7 @@
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { armoryCompletionSource } from "../autocomplete/armory";
+	import { armoryMarkerWrap } from "./templateEditor.js";
 	import { longStrings } from "../longStrings.js";
 	import { lineWrap, marasiConfig } from "../../stores";
 
@@ -31,6 +32,7 @@
 		extensions={[
 			...httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing }),
 			...($marasiConfig.VimEnabled ? [vim()] : []),
+			armoryMarkerWrap,
 			autocompletion({ override: [armoryCompletionSource] }),
 			longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
 		]}
