@@ -18,8 +18,8 @@
     import { openNewProject } from "../globalActions.js";
     import { interceptModalEscape, modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
-    import { OpenFileDialog } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, FolderOpen, Pencil, Plus, Search, X } from "lucide-svelte";
+    import { OpenFileDialog, RevealProjectFile } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
+    import { ArrowDown, ArrowUp, FolderOpen, FolderSearch, Pencil, Plus, Search, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -90,6 +90,15 @@
             if (path) respond(path);
         } catch (error) {
             console.error("Error opening file dialog:", error);
+        }
+    }
+
+    // Show in Finder: a local connection on the desktop only (row.actions.reveal).
+    async function reveal(row) {
+        try {
+            await RevealProjectFile(row.project.path);
+        } catch (error) {
+            toastError(toastStore, "Failed to show the project", error);
         }
     }
 
@@ -280,11 +289,17 @@
                                 <td class="px-3 py-2">
                                     <div class="row-actions flex justify-end items-center gap-1">
                                         {#if row.actions.rename}
-                                            <button class="icon-action"
-                                                    aria-label="Rename {row.project.name}"
+                                            <button aria-label="Rename {row.project.name}"
                                                     title={row.actions.rename.reason ?? "Rename"}
                                                     disabled={row.actions.rename.disabled || busyKey === row.key}
                                                     on:click|stopPropagation={() => startRename(row)}><Pencil size={14} /></button>
+                                        {/if}
+                                        {#if row.actions.reveal}
+                                            <button title="Show in Finder"
+                                                    aria-label="Show {row.project.name} in Finder"
+                                                    data-testid="project-reveal"
+                                                    disabled={row.actions.reveal.disabled}
+                                                    on:click|stopPropagation={() => reveal(row)}><FolderSearch size={14} /></button>
                                         {/if}
                                         <button class="btn btn-sm h-7 ml-1 {primaryVariant($modeCurrent)}"
                                                 disabled={row.actions.open.disabled || busyKey === row.key}
@@ -339,7 +354,7 @@
 
     /* Row action icons: faint until the row is hovered or selected; always
        shown, with bigger targets, on touch (no hover). */
-    .icon-action {
+    .row-actions > button:not(.btn) {
         display: grid;
         place-items: center;
         width: 28px;
@@ -347,23 +362,23 @@
         opacity: 0.4;
     }
 
-    .project-row:hover .icon-action,
-    .project-row.selected .icon-action {
+    .project-row:hover .row-actions > button:not(.btn),
+    .project-row.selected .row-actions > button:not(.btn) {
         opacity: 0.8;
     }
 
-    .icon-action:hover:not(:disabled) {
+    .row-actions > button:not(.btn):hover {
         opacity: 1 !important;
         background: rgb(var(--color-surface-500) / 0.15);
     }
 
-    :global(html.mobile) .icon-action {
+    :global(html.mobile) .row-actions > button:not(.btn) {
         opacity: 0.7;
         width: 36px;
         height: 36px;
     }
 
-    .icon-action:disabled {
+    .row-actions > button:not(.btn):disabled {
         opacity: 0.15 !important;
         cursor: not-allowed;
     }
