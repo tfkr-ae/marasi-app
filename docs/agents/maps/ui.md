@@ -62,7 +62,7 @@ Every code editor is `svelte-codemirror-editor`'s `CodeMirror`:
 - `WebSocketInject.svelte`, `WebSocketCheckpoint.svelte` and `WebSocketMessagesTable.svelte` are the WebSocket editors.
 - `lib/checkpoint/ItemWorkspace.svelte` holds the intercepted item and its context; `lib/checkpoint/RulesEditor.svelte` holds the Checkpoint rules.
 - `lib/extensions/components/Editor.svelte` is the editor an extension interface gets.
-- `lib/armory/TemplateEditor.svelte` holds the Armory request template (opts into Armory overlays and framed message-form body highlighting via `httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing })`).
+- `lib/armory/TemplateEditor.svelte` holds the Armory request template (opts into Armory overlays and framed message-form body highlighting via `httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing })`, and wraps a highlighted selection in `@@...@@` when the researcher types or pastes `@@` via `armoryMarkerWrap` in `lib/armory/templateEditor.js`).
 - Compass and Workshop create their own in the route file.
 
 Each editor's `theme` is `editorTheme($modeCurrent)` (`lib/editorTheme.js`): githubLight or oneDark plus `lib/editorSearch.js`, which restyles CodeMirror's find panel (⌘F) through its class names in the app's look (font, surfaces, square fields, primary-variant buttons). The Ledger query box has no find panel, and ⌘F in an editor or field is the editor's, not the Ledger's Filter (`yieldsToEditors`).
