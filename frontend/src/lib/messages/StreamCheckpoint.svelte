@@ -16,6 +16,7 @@
 	import StreamInterceptToggle from "../checkpoint/StreamInterceptToggle.svelte";
 	import MessageEditor from "./MessageEditor.svelte";
 
+	import { showToast } from "../toasts.js";
 	export let pairId;
 
 	const toastStore = getToastStore();
@@ -35,9 +36,7 @@
 	$: language = selected?.textForm && codec ? textLanguage(selected.text, codec) : (selected?.language ?? null);
 	$: primary = primaryVariant($modeCurrent);
 
-	function toast(message, background = "variant-filled-surface") {
-		toastStore.trigger({ message, background, timeout: 3000 });
-	}
+	const toast = (message, kind) => showToast(toastStore, kind, message);
 
 	// As the Checkpoint page reports a single Forward or Drop.
 	async function settle(what, run) {

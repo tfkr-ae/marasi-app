@@ -95,7 +95,7 @@
 	import { interactActivator } from "../../interact.js";
 	import { railOrder } from "../../../stores/railOrderStore.js";
 	import { toggleHiddenHeaders } from "../../../stores/hiddenHeadersStore.js";
-	import { toastError } from "../../toasts.js";
+	import { toastError, toastWarning } from "../../toasts.js";
 	import { toggleServiceLog } from "../../serviceLog.js";
 
 	const drawerStore = getDrawerStore();
@@ -269,10 +269,7 @@
 		$menuDispatcher.problem !== reportedKeybindingProblem
 	) {
 		reportedKeybindingProblem = $menuDispatcher.problem;
-		toastStore.trigger({
-			message: `Keybindings: ${reportedKeybindingProblem}`,
-			background: "variant-filled-warning",
-		});
+		toastWarning(toastStore, `Keybindings: ${reportedKeybindingProblem}`);
 	}
 
 	// Extension navigation handlers follow the loaded extensions.

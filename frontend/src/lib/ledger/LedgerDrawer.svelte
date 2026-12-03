@@ -22,7 +22,7 @@
 	import { sameID } from "./pairs.js";
 	import { browserViewRefusal } from "../browserView.js";
 	import { phoneWidth } from "../platform.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastDone } from "../toasts.js";
 	import { lineWrap, marasiConfig, prettify } from "../../stores";
 	import { groupBuilding, jobsStore } from "../../stores/jobsStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
@@ -214,7 +214,7 @@
 		if (metadata == null) return;
 		navigator.clipboard
 			.writeText(metadata)
-			.then(() => toastStore.trigger({ message: "Metadata copied to clipboard", background: "variant-filled-success" }))
+			.then(() => toastDone(toastStore, "Metadata copied to clipboard"))
 			.catch(() => toastError(toastStore, "Failed to copy metadata"));
 	}
 

@@ -99,7 +99,7 @@
 	async function checkForUpdate() {
 		const result = await serviceUpdateStore.check();
 		const toast = serviceUpdateCheckToast(result, connection.name);
-		if (toast) toastStore.trigger({ ...toast, timeout: 4000 });
+		if (toast) toastStore.trigger(toast);
 	}
 
 	function handleUpdateAction() {

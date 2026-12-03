@@ -30,6 +30,7 @@ import WebSocketConnection from "../components/WebSocketConnection.svelte";
 import WebSocketInject from "../components/WebSocketInject.svelte";
 import WebSocketMessagesTable from "../components/WebSocketMessagesTable.svelte";
 
+import { toastDone, toastError } from "../toasts.js";
 const base = MESSAGE_KINDS.websocket;
 
 // Each tab's icon, component and menu actions. A menu action's `run`
@@ -113,17 +114,11 @@ export const websocketKind = {
 				async run() {
 					try {
 						await webSocketStore.close(requestId, 1000, "");
-						toastStore.trigger({
-							message: "WebSocket connection closed",
-							background: "variant-filled-success",
-						});
+						toastDone(toastStore, "WebSocket connection closed");
 					} catch (error) {
 						// A connection switch stopped it: nothing to report.
 						if (isSuperseded(error)) return;
-						toastStore.trigger({
-							message: `Unable to close WebSocket connection: ${error}`,
-							background: "variant-filled-error",
-						});
+						toastError(toastStore, "Failed to close the WebSocket connection", error);
 					}
 				},
 			},

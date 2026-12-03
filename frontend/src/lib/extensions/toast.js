@@ -1,9 +1,11 @@
 // The toast an extension renders at the "toast" target
 // (marasi.gui:render("toast", {message, variant})), as Skeleton toast
-// settings. An unknown variant shows as primary.
-const variants = ["primary", "secondary", "tertiary", "success", "warning", "error", "surface"];
+// settings. The variants "success", "warning" and "error" keep their kind
+// (lib/toasts.js); any other variant ("primary", "surface", none) is neutral.
+import { toastSettings } from "../toasts.js";
+
+const kinds = { success: "success", warning: "warning", error: "error" };
 
 export function extensionToast(schema = {}) {
-  const variant = variants.includes(schema.variant) ? schema.variant : "primary";
-  return { message: schema.message, background: `variant-filled-${variant}` };
+  return toastSettings(kinds[schema.variant] ?? "neutral", schema.message);
 }

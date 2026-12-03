@@ -258,7 +258,7 @@
 		// A connection switch stopped it: nothing to report.
 		if (isSuperseded(err)) return;
 		console.error(`${message}:`, err);
-		toastStore.trigger({ message, background: "variant-filled-error" });
+		toastError(toastStore, message);
 	};
 	function addChromePath() {
 		AddChromePath(selectedPath, selectedOS)

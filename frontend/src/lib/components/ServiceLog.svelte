@@ -11,6 +11,7 @@
 	import { mobile } from "../platform.js";
 	import { LEVEL_FILTERS, canOpenPair, filterByLevel, openPair } from "../serviceLog.js";
 
+	import { toastWarning } from "../toasts.js";
 	/** Docked on Home: a card, inset like Home's other cards, with no drawer. */
 	export let embedded = false;
 
@@ -40,7 +41,7 @@
 			},
 			ledger: ledgerStore,
 		});
-		if (!opened) toastStore.trigger({ message: "Pair not found", background: "variant-filled-warning" });
+		if (!opened) toastWarning(toastStore, "Pair not found");
 	}
 
 	const seg = "inline-flex h-6 flex-none items-center px-2 text-2xs font-semibold";

@@ -6,6 +6,7 @@ import { EditorView } from "@codemirror/view";
 import { chefInbox, editorTracker, pairInput, textOfEditor } from "./send.js";
 import { recipes } from "../documents.js";
 
+import { toastDone } from "../../toasts.js";
 const findView = (el) => EditorView.findFromDOM(el);
 const tracker = editorTracker(findView);
 
@@ -27,7 +28,7 @@ const REFUSED = {
  */
 function send(result, toastStore, target = null) {
   if (result.refused) {
-    toastStore.trigger({ message: REFUSED[result.refused], background: "variant-filled-warning" });
+    toastDone(toastStore, REFUSED[result.refused]);
     return false;
   }
   openRecipe(target);

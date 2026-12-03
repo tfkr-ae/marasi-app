@@ -36,7 +36,7 @@
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { primaryVariant, neutralVariant } from "../launchpad/format.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastDone } from "../toasts.js";
 	import { documentArtifacts, recordTitle } from "./toolItems.js";
 	import { recordKey } from "./documentArtifacts.js";
 	import { RECORD_KINDS, recordLabel, recordName, recordsOf } from "./recordKinds.js";
@@ -87,7 +87,7 @@
 			const attached = await documentArtifacts.attach(target, chosen, file);
 			if (!project.live()) return;
 			documents.change(target.id, { attached });
-			toastStore.trigger({ message: `Attached ${file.name}`, background: "variant-filled-success" });
+			toastDone(toastStore, `Attached ${file.name}`);
 			close();
 		} catch (err) {
 			toastError(toastStore, "Attach failed", err);

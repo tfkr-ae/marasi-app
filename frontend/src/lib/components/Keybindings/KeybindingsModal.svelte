@@ -34,6 +34,7 @@
 	import MenuGroupRows from "./MenuGroupRows.svelte";
 	import ModalCard from "./ModalCard.svelte";
 
+	import { toastDone } from "../../toasts.js";
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const inputClass = "h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0";
@@ -232,7 +233,7 @@
 			saveError = `Not saved: ${result.error}`;
 			return;
 		}
-		toastStore.trigger({ message: "Keybindings saved", background: "variant-filled-success" });
+		toastDone(toastStore, "Keybindings saved");
 		close();
 	}
 

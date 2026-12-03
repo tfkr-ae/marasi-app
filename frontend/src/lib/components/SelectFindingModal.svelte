@@ -6,6 +6,7 @@
 	} from "@skeletonlabs/skeleton";
 	import { X } from "lucide-svelte";
 	import { findingStore } from "../../stores/findingStore";
+	import { toastDone, toastError } from "../toasts.js";
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const placeholder = "Search for existing finding...";
@@ -93,23 +94,13 @@
 										requestID,
 									)
 								) {
-									toastStore.trigger(
-										{
-											message: "Already linked",
-											background: "variant-filled-warning",
-										},
-									);
+									toastDone(toastStore, "Already linked");
 								} else {
 									await findingStore.linkRequest(
 										selectedID,
 										requestID,
 									);
-									toastStore.trigger(
-										{
-											message: "Linked successfully",
-											background: "variant-filled-success",
-										},
-									);
+									toastDone(toastStore, "Linked");
 								}
 							} else {
 								if (
@@ -117,30 +108,17 @@
 										requestID,
 									)
 								) {
-									toastStore.trigger(
-										{
-											message: "Not currently linked",
-											background: "variant-filled-warning",
-										},
-									);
+									toastDone(toastStore, "Not linked");
 								} else {
 									await findingStore.unlinkRequest(
 										selectedID,
 										requestID,
 									);
-									toastStore.trigger(
-										{
-											message: "Unlinked successfully",
-											background: "variant-filled-success",
-										},
-									);
+									toastDone(toastStore, "Unlinked");
 								}
 							}
 						} catch (err) {
-							toastStore.trigger({
-								message: `Error: ${err.message}`,
-								background: "variant-filled-error",
-							});
+							toastError(toastStore, mode === "link" ? "Failed to link" : "Failed to unlink", err.message);
 						}
 
 						modalStore.close();

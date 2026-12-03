@@ -32,6 +32,7 @@ import { testCaseStore } from "../../stores/testCaseStore";
 import { findingStore } from "../../stores/findingStore";
 import { ledgerStore, focusedPair } from "../../stores/ledgerStore";
 
+import { toastDone, toastWarning } from "../toasts.js";
 /**
  * The menus over the page. `table()`, `dock()`, `sitemapFind()` and
  * `toolbar()` return the page's bound components; `isDrawerOpen()` is its
@@ -103,11 +104,7 @@ export function createLedgerMenus({
 				const number = parseInt(requestIndex);
 				ledgerStore.goToNumber(number).then(({ pair }) => {
 					if (pair) return selectAndReveal(pair.ID);
-					toastStore.trigger({
-						message: `No request ${number} in this project`,
-						background: "variant-filled-warning",
-						timeout: 2500,
-					});
+					toastWarning(toastStore, `No request ${number} in this project`);
 				});
 			});
 		},
@@ -205,10 +202,7 @@ export function createLedgerMenus({
 					return;
 				}
 				if (get(testCaseStore).length === 0) {
-					toastStore.trigger({
-						message: "No existing test cases found...",
-						background: "variant-filled-warning",
-					});
+					toastDone(toastStore, "No test cases yet");
 					return;
 				}
 				modalStore.trigger({
@@ -228,10 +222,7 @@ export function createLedgerMenus({
 					return;
 				}
 				if (!get(testCaseStore).some((tc) => tc.Requests?.includes(id))) {
-					toastStore.trigger({
-						message: "No test cases linked to this request.",
-						background: "variant-filled-warning",
-					});
+					toastDone(toastStore, "No test cases linked");
 					return;
 				}
 				modalStore.trigger({
@@ -258,10 +249,7 @@ export function createLedgerMenus({
 					return;
 				}
 				if (get(findingStore).length === 0) {
-					toastStore.trigger({
-						message: "No existing findings found...",
-						background: "variant-filled-warning",
-					});
+					toastDone(toastStore, "No findings yet");
 					return;
 				}
 				modalStore.trigger({
@@ -281,10 +269,7 @@ export function createLedgerMenus({
 					return;
 				}
 				if (!get(findingStore).some((fnd) => fnd.Requests?.includes(id))) {
-					toastStore.trigger({
-						message: "No findings linked to this request.",
-						background: "variant-filled-warning",
-					});
+					toastDone(toastStore, "No findings linked");
 					return;
 				}
 				modalStore.trigger({

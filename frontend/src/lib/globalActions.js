@@ -14,6 +14,7 @@ import { homeStore } from "../stores/homeStore.js";
 import { projectStore } from "../stores/projectStore.js";
 import { projectTarget } from "../stores/projectApi.js";
 
+import { toastDone, toastError } from "./toasts.js";
 // Starts or moves the service's proxy listener. The app's default port falls
 // back to a free one when it is taken, as the app's instance does.
 export function setupListener(r, toastStore) {
@@ -21,19 +22,13 @@ export function setupListener(r, toastStore) {
 	return homeStore
 		.setListener(r.addr, r.port, { fallback })
 		.then((listener) => {
-			toastStore.trigger({
-				message: "Listening on " + listenerEndpoint(listener),
-				background: "variant-filled-success",
-			});
+			toastDone(toastStore, "Listening on " + listenerEndpoint(listener));
 			return listener;
 		})
 		.catch((err) => {
 			if (isSuperseded(err)) return null;
 			console.error("Setting up the listener failed:", err);
-			toastStore.trigger({
-				message: "Failed to setup listener on " + r.addr + ":" + r.port,
-				background: "variant-filled-error",
-			});
+			toastError(toastStore, "Failed to set up the listener on " + r.addr + ":" + r.port);
 			return null;
 		});
 }
@@ -43,19 +38,13 @@ export function stopListener(toastStore) {
 	return homeStore
 		.stopListener()
 		.then((listener) => {
-			toastStore.trigger({
-				message: "Listener stopped",
-				background: "variant-filled-success",
-			});
+			toastDone(toastStore, "Listener stopped");
 			return listener;
 		})
 		.catch((err) => {
 			if (isSuperseded(err)) return null;
 			console.error("Stopping the listener failed:", err);
-			toastStore.trigger({
-				message: "Failed to stop listener",
-				background: "variant-filled-error",
-			});
+			toastError(toastStore, "Failed to stop the listener");
 			return null;
 		});
 }
@@ -106,18 +95,12 @@ async function settle(opening, toastStore, modalStore, verb = "Opened") {
 		if (result?.status !== "opened") return null;
 		setWindowTitle(result.project.name);
 		goto("/");
-		toastStore?.trigger({
-			message: verb + " " + result.project.name + " project",
-			background: "variant-filled-success",
-		});
+		if (toastStore) toastDone(toastStore, verb + " " + result.project.name + " project");
 		return result.project;
 	} catch (err) {
 		if (!isSuperseded(err)) {
 			console.error("Opening project failed:", err);
-			toastStore?.trigger({
-				message: "Couldn't open project: " + (err?.message ?? err),
-				background: "variant-filled-error",
-			});
+			if (toastStore) toastError(toastStore, "Couldn't open the project", err?.message ?? err);
 		}
 		return null;
 	} finally {
@@ -196,16 +179,10 @@ export async function downloadCertificate(toastStore) {
 	try {
 		const saved = await certificate.download();
 		if (saved) {
-			toastStore.trigger({
-				message: "Certificate saved successfully",
-				background: "variant-filled-success",
-			});
+			toastDone(toastStore, "Certificate saved");
 		}
 	} catch (err) {
-		toastStore.trigger({
-			message: "Failed to save certificate: " + err,
-			background: "variant-filled-error",
-		});
+		toastError(toastStore, "Failed to save the certificate", err);
 	}
 }
 
@@ -213,16 +190,10 @@ export async function copyCertificate(toastStore) {
 	try {
 		const copied = await certificate.copy();
 		if (copied) {
-			toastStore.trigger({
-				message: "Certificate copied to clipboard",
-				background: "variant-filled-success",
-			});
+			toastDone(toastStore, "Certificate copied");
 		}
 	} catch (err) {
-		toastStore.trigger({
-			message: "Failed to copy certificate: " + err,
-			background: "variant-filled-error",
-		});
+		toastError(toastStore, "Failed to copy the certificate", err);
 	}
 }
 
@@ -230,9 +201,6 @@ export async function copyCertificate(toastStore) {
 // why Chrome didn't start, or fallback (chromeErrorText).
 export function chromeError(toastStore, fallback) {
 	return (error) => {
-		toastStore.trigger({
-			message: chromeErrorText(error, fallback),
-			background: "variant-filled-error",
-		});
+		toastError(toastStore, chromeErrorText(error, fallback));
 	};
 }

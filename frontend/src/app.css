@@ -51,6 +51,29 @@ body {
     calc(1rem + var(--safe-bottom))
     calc(1rem + var(--safe-left));
 }
+/* Toasts (lib/toasts.js, the <Toast> in +layout.svelte). Skeleton hard-codes
+   text-base on the message; toasts take the body text size instead, and a
+   long message (an error with its cause) stops at three lines unless the
+   toast is sticky (.toast-full), which is read at leisure. */
+.snackbar .toast > .text-base {
+  @apply text-xs;
+  overflow-wrap: anywhere;
+}
+.snackbar .toast:not(.toast-full) > .text-base {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+/* The neutral kind: a light surface in both modes. In light mode an inset
+   ring sets it off from the page without changing its size. */
+.toast-neutral {
+  @apply bg-surface-50 text-surface-900 ring-1 ring-inset ring-surface-300;
+}
+.dark .toast-neutral {
+  @apply bg-surface-100 ring-0;
+}
+
 .snackbar-wrapper,
 .drawer-backdrop {
   padding: var(--safe-top) var(--safe-right)

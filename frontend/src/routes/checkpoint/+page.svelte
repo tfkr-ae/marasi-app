@@ -20,6 +20,7 @@
 	import { bulkTargets, dropTitle, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
+	import { showToast } from "../../lib/toasts.js";
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
 	const drawerStore = getDrawerStore();
@@ -65,9 +66,7 @@
 	$: selected = entries.find((entry) => entry.ID === state.selectedId) ?? null;
 	$: index = selected ? entries.indexOf(selected) : -1;
 
-	function toast(message, background = "variant-filled-surface") {
-		toastStore.trigger({ message, background, timeout: 3000 });
-	}
+	const toast = (message, kind) => showToast(toastStore, kind, message);
 	const failed = (what, err) => reportFailure(what, err, toast);
 
 	async function forward(id, options = {}) {
@@ -81,7 +80,7 @@
 	async function runBulk(kind, ids) {
 		try {
 			const result = await store.bulk(kind, ids);
-			toast(result.text, result.failed ? "variant-filled-warning" : "variant-filled-success");
+			toast(result.text, result.failed ? "warning" : "neutral");
 		} catch (err) {
 			failed(kind === "forward" ? "Forward" : "Drop", err);
 		}
@@ -121,7 +120,7 @@
 		const code = $checkpointCode;
 		try {
 			await checkpointRules.apply(code);
-			toast("Rules updated", "variant-filled-success");
+			toast("Rules updated", "neutral");
 		} catch (err) {
 			failed("Update rules", err);
 		}

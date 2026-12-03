@@ -27,6 +27,7 @@
 	} from "../../keybindings/settings.js";
 	import ModalCard from "./ModalCard.svelte";
 
+	import { toastDone } from "../../toasts.js";
 	export let catalog;
 	export let draft;
 	export let profileId;
@@ -101,10 +102,7 @@
 		}
 		onEdit(result.draft);
 		profileId = result.profileId;
-		toastStore.trigger({
-			message: `Imported ${result.name}. It is not active; save to keep it.`,
-			background: "variant-filled-success",
-		});
+		toastDone(toastStore, `Imported ${result.name}. It is not active; save to keep it.`);
 	}
 
 	// Exports the profile as the modal shows it, unsaved edits included.
@@ -112,7 +110,7 @@
 		const source = profile;
 		try {
 			const path = await ExportKeybindingProfile(exportFileName(source), exportProfile(source));
-			if (path) toastStore.trigger({ message: `Exported ${source.name} to ${fileName(path)}`, background: "variant-filled-success" });
+			if (path) toastDone(toastStore, `Exported ${source.name} to ${fileName(path)}`);
 		} catch (error) {
 			notice = { title: "Profile not exported", body: String(error) };
 		}

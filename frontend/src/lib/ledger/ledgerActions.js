@@ -2,15 +2,16 @@
 import { goto } from "$app/navigation";
 import { tick } from "svelte";
 import { get } from "svelte/store";
-import { modeCurrent } from "@skeletonlabs/skeleton";
 import { canOpenDrawerMessages } from "../messages/open.js";
 import { curlCommand, markdownTable, narrowQuery, pairURL, similarIDs } from "./rowMenu.js";
 import { linkedText, plural, requestCount, unchangedText } from "./counts.js";
 import { LAUNCHPADS_EACH_MAX, sameID } from "./pairs.js";
 import {
-	handoffBackground as handoffStyle,
+	toastDone,
 	toastError as showError,
 	toastJump as showJump,
+	toastUndo,
+	toastWarning,
 } from "../toasts.js";
 import { incompleteJobs, incompleteText } from "./selectionIncomplete.js";
 import { toastLaunchingRefusal } from "../launchPending.js";
@@ -38,13 +39,10 @@ import {
  * metadata in the drawer.
  */
 export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, showInDrawer }) {
-	// The toast style the Ledger's handoffs use.
-	const handoff = () => handoffStyle(get(modeCurrent));
-
 	function copyText(text, done, failed) {
 		navigator.clipboard
 			.writeText(text ?? "")
-			.then(() => toastStore.trigger({ message: done, background: "variant-filled-success" }))
+			.then(() => toastDone(toastStore, done))
 			.catch(() => toastError(failed));
 	}
 
@@ -56,10 +54,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	function bulkFailed(message, error, retry) {
 		const jobs = incompleteJobs(error);
 		if (!jobs) return toastError(message, error);
-		toastStore.trigger({
-			message: `${message}: ${incompleteText(jobs)}`,
-			background: "variant-filled-warning",
-			timeout: 10000,
+		toastWarning(toastStore, `${message}: ${incompleteText(jobs)}`, {
 			action: { label: "Retry", response: retry },
 		});
 	}
@@ -76,7 +71,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 
 	// A toast with a button that leaves for another page.
 	function toastJump(message, label, path) {
-		showJump(toastStore, message, label, get(modeCurrent), () => goto(path));
+		showJump(toastStore, message, label, () => goto(path));
 	}
 
 	// "Request 4", or "3 requests".
@@ -102,7 +97,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	// selection's pairs aren't all loaded, so it says why.
 	function unchanged(target, change) {
 		if (!target.all) return;
-		toastStore.trigger({ message: unchangedText(change, target.count), background: handoff() });
+		toastDone(toastStore, unchangedText(change, target.count));
 	}
 
 	// The row menu's confirmation modal; `onConfirm` runs only once confirmed.
@@ -219,10 +214,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 			const count = await ledgerStore.removeFromLaunchpad(target.selection, launchpadId);
 			refreshLaunchpads();
 			if (!count) return unchanged(target, { type: "remove-from-launchpad", name: name || UNTITLED_LAUNCHPAD });
-			toastStore.trigger({
-				message: `Removed ${requestCount(count)} from "${name || UNTITLED_LAUNCHPAD}"`,
-				background: handoff(),
-			});
+			toastDone(toastStore, `Removed ${requestCount(count)} from "${name || UNTITLED_LAUNCHPAD}"`);
 		} catch (error) {
 			if (launchingRefused(error, "removed")) return;
 			bulkFailed(`Failed to remove ${describeTarget(target)} from "${name}"`, error, () =>
@@ -244,7 +236,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		}
 		const change = { type: verb === "Linked" ? "link" : "unlink", noun, name: title };
 		if (!count) return unchanged(target, change);
-		toastStore.trigger({ message: linkedText(change, count), background: handoff() });
+		toastDone(toastStore, linkedText(change, count));
 	}
 
 	// Appends a note to every selected pair's note, after a blank line where
@@ -263,7 +255,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 					try {
 						const count = await ledgerStore.appendNote(target.selection, text);
 						if (!count) return unchanged(target, { type: "append-note" });
-						toastStore.trigger({ message: `Appended a note to ${requestCount(count)}`, background: handoff() });
+						toastDone(toastStore, `Appended a note to ${requestCount(count)}`);
 					} catch (error) {
 						bulkFailed("Failed to append the note", error, append);
 					}
@@ -279,7 +271,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 			try {
 				const count = await ledgerStore.clearNotes(target.selection);
 				if (!count) return unchanged(target, { type: "clear-notes" });
-				toastStore.trigger({ message: `Cleared ${plural(count, "note")}`, background: handoff() });
+				toastDone(toastStore, `Cleared ${plural(count, "note")}`);
 			} catch (error) {
 				bulkFailed("Failed to clear the notes", error, clear);
 			}
@@ -316,7 +308,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 					refreshLaunchpads();
 					sitemapStore.reload();
 					if (!count) return unchanged(target, { type: "delete" });
-					toastStore.trigger({ message: `Deleted ${requestCount(count)}`, background: handoff() });
+					toastDone(toastStore, `Deleted ${requestCount(count)}`);
 				} catch (error) {
 					if (launchingRefused(error, "deleted")) return;
 					bulkFailed(`Failed to delete ${what}`, error, remove);
@@ -332,13 +324,9 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		try {
 			const changed = await ledgerStore.setHighlight(target.selection, number);
 			if (!changed) return unchanged(target, number == null ? { type: "clear-highlight" } : { type: "highlight", name });
-			toastStore.trigger({
-				message:
-					number == null
+			toastDone(toastStore, number == null
 						? `Cleared the highlight on ${requestCount(changed)}`
-						: `Highlighted ${requestCount(changed)} "${name}"`,
-				background: handoff(),
-			});
+						: `Highlighted ${requestCount(changed)} "${name}"`);
 		} catch (error) {
 			bulkFailed(`Failed to highlight ${describeTarget(target)}`, error, () => highlightPairs(target, number));
 		}
@@ -393,7 +381,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		const text = narrowQuery(get(ledgerStore).queryText, term);
 		ledgerStore.setQueryText(text);
 		ledgerStore.runQuery(text);
-		toastStore.trigger({ message: `Narrowed the query: ${term}`, background: handoff() });
+		toastDone(toastStore, `Narrowed the query: ${term}`);
 	}
 
 	async function hideType(contentType) {
@@ -401,23 +389,13 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		if (exclusion.includes(contentType)) return;
 		const before = [...exclusion];
 		await ledgerStore.saveExclusion([...before, contentType]);
-		const toastId = toastStore.trigger({
-			message: `Hid ${contentType}`,
-			background: handoff(),
-			action: {
-				label: "Undo",
-				response: () => {
-					toastStore.close(toastId);
-					ledgerStore.saveExclusion(before);
-				},
-			},
-		});
+		toastUndo(toastStore, `Hid ${contentType}`, () => ledgerStore.saveExclusion(before));
 	}
 
 	function selectSimilar(pairs, kind, number) {
 		const ids = similarIDs(kind, tableRows(get(ledgerStore)), pairs, number);
 		ledgerStore.selectIDs(ids);
-		toastStore.trigger({ message: `Selected ${requestCount(ids.length)}`, background: handoff() });
+		toastDone(toastStore, `Selected ${requestCount(ids.length)}`);
 	}
 
 

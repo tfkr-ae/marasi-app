@@ -104,7 +104,7 @@
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
-	import { toastError } from "../lib/toasts.js";
+	import { showToast, toastError, toastWarning } from "../lib/toasts.js";
 	import { railOrder, railPages, saveRailOrder } from "../stores/railOrderStore.js";
 	import BottomBar from "../lib/components/BottomBar.svelte";
 	import MenuModal from "../lib/components/MenuModal.svelte";
@@ -591,11 +591,7 @@
 		const stopFollowing = projectStore.follow({
 			opened: (path) => connectionStore.followSwitch(path),
 			failed: (name) =>
-				toastStore.trigger({
-					message: `Couldn't open ${name}`,
-					background: "variant-filled-warning",
-					timeout: 3000,
-				}),
+				toastWarning(toastStore, `Couldn't open ${name}`),
 		});
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
@@ -630,16 +626,11 @@
 				({ item, editLost }) => {
 					const context =
 						get(checkpointItemContext)[keyOf(item)];
-					toastStore.trigger({
-						message: abandonText(
-							abandonLabel(item, context),
-							editLost,
-						),
-						background: editLost
-							? "variant-filled-warning"
-							: "variant-filled-surface",
-						timeout: 3000,
-					});
+					showToast(
+						toastStore,
+						editLost ? "warning" : "neutral",
+						abandonText(abandonLabel(item, context), editLost),
+					);
 				},
 			);
 		});
@@ -1071,12 +1062,17 @@
 	</div>
 {/if}
 <!-- Bottom-right toasts would cover the Keybindings modal's Save button;
-     while it is open they show at the top, over its title. -->
+     while it is open they show at the top, over its title. Every toast is
+     one width and sits on the body text size (text-xs, set in app.css), all
+     in rem, so Text size scales it; its colour comes from its kind
+     (lib/toasts.js). -->
 <Toast
 	position={$modalStore[0]?.component === "Keybindings" ? "t" : "br"}
-	buttonAction={$modeCurrent
-		? "btn variant-ghost-primary border-0 ring-0"
-		: "btn variant-filled-primary"}
+	width="w-[24rem] max-w-full"
+	padding="px-3 py-2"
+	spacing="space-x-3"
+	buttonAction={`btn btn-sm text-xs ${primaryVariant($modeCurrent)}`}
+	buttonDismiss="btn-icon h-6 w-6 flex-none text-xs opacity-70 hover:opacity-100"
 />
 <!-- The built-in confirm, alert and prompt dialogs take the type scale the
      component modals use: a text-base title, text-sm body and btn-sm buttons. -->

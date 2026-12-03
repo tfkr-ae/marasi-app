@@ -11,7 +11,7 @@
 	import { onMount } from "svelte";
 	import { FileText, RotateCcw, SquareArrowRight, X } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastDone } from "../toasts.js";
 	import { reportMetadata } from "../../stores";
 	import { logbookStore } from "../../stores/logbookStore";
 	import { keptTemplate, reportTemplateEvents } from "../../stores/logbookEvents.js";
@@ -67,7 +67,7 @@
 		restoring = true;
 		try {
 			await logbookStore.restoreDefaultTemplate();
-			toastStore.trigger({ message: "Default template restored", background: "variant-filled-success" });
+			toastDone(toastStore, "Default template restored");
 		} catch (error) {
 			toastError(toastStore, "Failed to restore the default template", error);
 		} finally {
@@ -96,7 +96,7 @@
 		};
 		try {
 			if (await logbookStore.exportReport(template, metadata)) {
-				toastStore.trigger({ message: "Report saved", background: "variant-filled-success" });
+				toastDone(toastStore, "Report saved");
 				modalStore.close();
 			}
 		} catch (error) {

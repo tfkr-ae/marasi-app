@@ -21,13 +21,13 @@
 	// menu at the pointer (`columns`, with its { x, y }). On a phone the borders are finger-wide (24px), the
 	// header at least 34px tall, and a double tap fits.
 	import { afterUpdate, createEventDispatcher, onMount } from "svelte";
-	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getToastStore } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
 	import ColumnBorder from "./ColumnBorder.svelte";
 	import { systemTextScale, textScale, textSize } from "../../stores/textSizeStore.js";
 	import { columnLayoutFor } from "../../stores/columnLayoutStore.js";
 	import { mobile } from "../platform.js";
-	import { handoffBackground } from "../toasts.js";
+	import { toastUndo } from "../toasts.js";
 	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
 	import { canResize, dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
@@ -150,18 +150,7 @@
 	function commit({ layout, hid }, before) {
 		columnLayout.set(layout);
 		if (!hid.length) return;
-		const toastId = toastStore.trigger({
-			message: hidMessage(hid, cols),
-			background: handoffBackground($modeCurrent),
-			timeout: 6000,
-			action: {
-				label: "Undo",
-				response: () => {
-					toastStore.close(toastId);
-					columnLayout.set(before);
-				},
-			},
-		});
+		toastUndo(toastStore, hidMessage(hid, cols), () => columnLayout.set(before));
 	}
 
 	// ---- Resize: drag the border after shown column `i`. Move and release

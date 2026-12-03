@@ -2,6 +2,7 @@
 // identity header metadata, inline stop/restart confirmation copy, service update
 // actions/progress/contextual-slot precedence, and collapsed setup disclosure header.
 import { nightlyNotes } from "../updates.js";
+import { toastSettings } from "../toasts.js";
 
 /** Host, instance, and OS metadata line under the connection name. */
 export function detailWhereText(connection, { instance = null, os = null } = {}) {
@@ -302,12 +303,10 @@ export function contextualSlotErrors(slot, connectionState, updateState) {
 /** Clean toast for an explicit `Check update` that found the service up to date. */
 export function serviceUpdateCheckToast(result, connectionName) {
   if (!result?.ok || result.kind !== "up-to-date") return null;
-  return {
-    message: result.channel
-      ? `${connectionName} is on the latest ${result.channel} build`
-      : `${connectionName} is up to date`,
-    background: "variant-filled-success",
-  };
+  return toastSettings(
+    "neutral",
+    result.channel ? `${connectionName} is on the latest ${result.channel} build` : `${connectionName} is up to date`,
+  );
 }
 
 /** Formats available service update release notes (stripping nightly metadata headers). */
