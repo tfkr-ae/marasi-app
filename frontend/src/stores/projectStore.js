@@ -2,7 +2,7 @@
 // unsaved-work prompt, and the app's full project load. The open flow is in
 // createProjectStore.js.
 import { derived, get } from "svelte/store";
-import { ConfirmProjectSwitch, RecentProjects, RenameRecentProject } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { ConfirmProjectSwitch, RecentProjects, RemoveRecentProject, RenameRecentProject } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { service } from "../lib/service/index.js";
 import { projectName } from "../lib/openProgress.js";
 import { activeProject, resetProject } from "../stores.js";
@@ -38,6 +38,7 @@ export const projectStore = createProjectStore(
     loadProject,
     recentProjects: () => RecentProjects(get(activeConnectionId)),
     renameRecentProject: (path, name, newPath) => RenameRecentProject(get(activeConnectionId), path, name, newPath),
+    removeRecentProject: (path) => RemoveRecentProject(get(activeConnectionId), path),
   }),
 );
 

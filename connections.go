@@ -496,6 +496,28 @@ func (a *App) RenameRecentProject(id, path, newName, newPath string) error {
 	return nil
 }
 
+// RemoveRecentProject drops connection `id`'s recent project at `path`, for
+// a project deleted from Projects. A path not among the recents changes
+// nothing.
+func (a *App) RemoveRecentProject(id, path string) error {
+	a.Config.mu.Lock()
+	defer a.Config.mu.Unlock()
+	if id != localConnectionID && a.findConnection(id) < 0 {
+		return fmt.Errorf("no connection %s", id)
+	}
+	list := a.Config.recentProjects[id]
+	if !slices.ContainsFunc(list, func(r RecentProject) bool { return r.Path == path }) {
+		return nil
+	}
+	recents := cloneRecents(a.Config.recentProjects)
+	recents[id] = slices.DeleteFunc(slices.Clone(list), func(r RecentProject) bool { return r.Path == path })
+	if err := writeConfigKeys(a.Config.path(), map[string]any{recentProjectsKey: recents}); err != nil {
+		return fmt.Errorf("saving recent projects: %w", err)
+	}
+	a.Config.recentProjects = recents
+	return nil
+}
+
 func cloneRecents(recents map[string][]RecentProject) map[string][]RecentProject {
 	next := make(map[string][]RecentProject, len(recents))
 	for id, list := range recents {
