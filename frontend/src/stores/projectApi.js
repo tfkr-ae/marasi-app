@@ -66,6 +66,12 @@ export function createProjectApi(
      * the service's coded error. Through `link`, a bind(), when given.
      */
     renameProject: (target, newName, link = client) => link.post("/project/rename", { ...target, new_name: newName }),
+    /**
+     * Copies `target` (`projectTarget`) to a project named `newName` in the
+     * same folder; resolves to the copy's `{name, project}`, or rejects with
+     * the service's coded error. Through `link`, a bind(), when given.
+     */
+    duplicateProject: (target, newName, link = client) => link.post("/project/duplicate", { ...target, new_name: newName }),
     /** Moves the active connection's recent project at `path` to `name` at `newPath`. */
     renameRecentProject,
     /** The service's named projects, `[{name, path}]`, the projects in its projects folder. */

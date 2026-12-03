@@ -14,6 +14,8 @@
 //   onProjectEvent(handler) -> stop  the service's project.* events
 //   renameProject(target, newName, link) -> {name, project}
 //                                    POST /project/rename
+//   duplicateProject(target, newName, link) -> {name, project}
+//                                    POST /project/duplicate
 //   renameRecentProject(path, name, newPath)  the active connection's
 //                                    recent project moves (Go)
 //
@@ -367,6 +369,24 @@ export function createProjectStore(api, timers = globalThis) {
           .catch((err) => console.error("Renaming the recent project failed:", err));
       }
       return { status: "renamed", name: renamed.name, path: renamed.project };
+    },
+    /**
+     * Copies `target` (`projectTarget`) to a project named `newName` on the
+     * service. Resolves to `{status: "duplicated", name, path}` of the copy,
+     * or `{status: "superseded"}` once the client left the connection;
+     * rejects with the service's coded refusal.
+     */
+    async duplicate(target, newName) {
+      const link = api.bind();
+      let copy;
+      try {
+        copy = await api.duplicateProject(target, newName, link);
+      } catch (error) {
+        if (!link.live() || isSuperseded(error)) return superseded;
+        throw error;
+      }
+      if (!link.live()) return superseded;
+      return { status: "duplicated", name: copy.name, path: copy.project };
     },
   };
 }
