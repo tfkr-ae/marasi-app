@@ -23,5 +23,8 @@
 	on:pointerdown
 	on:click|stopPropagation
 >
-	<span class="h-full w-px bg-surface-300 group-hover:w-[2px] group-hover:bg-primary-500 dark:bg-surface-600"></span>
+	<!-- Hover shows the 2px primary line after the resize handles' pause (app.css, .resize-handle). -->
+	<span
+		class="h-full w-px bg-surface-300 transition-[width,background-color] duration-100 group-hover:w-[2px] group-hover:bg-primary-500 group-hover:delay-150 dark:bg-surface-600"
+	></span>
 </span>

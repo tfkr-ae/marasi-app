@@ -186,6 +186,44 @@ html.mobile .cm-editor * {
 	user-select: text;
 }
 
+/* The resize handles (the docks, the Ledger and Armory drawers): a
+   zero-width grab area over the border, which shows a 2px primary line
+   centred on it, as a Ledger column border does (lib/ledger/ColumnBorder).
+   Hover shows it after a short pause, so a pointer passing over doesn't
+   flash it; `.resizing` shows it at once and keeps it for the whole drag.
+   `.resize-handle-col` is a vertical edge, `.resize-handle-row` a
+   horizontal one. */
+.resize-handle::before {
+	content: "";
+	position: absolute;
+	pointer-events: none;
+	background-color: rgb(var(--color-primary-500));
+	opacity: 0;
+	transition: opacity 100ms ease;
+}
+.resize-handle-col::before {
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	width: 2px;
+	margin-left: -1px;
+}
+.resize-handle-row::before {
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 2px;
+	margin-top: -1px;
+}
+.resize-handle:hover::before {
+	opacity: 1;
+	transition-delay: 150ms;
+}
+.resize-handle.resizing::before {
+	opacity: 1;
+	transition-delay: 0s;
+}
+
 /* Touch drags the resize handles (the docks, the Ledger and Armory
    drawers): without touch-action the page takes the drag as a scroll and
    cancels it. The handles also grow to a finger's width. */
