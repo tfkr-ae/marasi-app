@@ -3,18 +3,23 @@
     // to sort, filter and open. The rows come from `projectRows`
     // (stores/projectRows.js); opening answers the modal's response with a
     // `{name, path}` project or a typed path, as `openProjectFile` takes.
+    // Renaming edits the name cell in place (`renameCheck` checks it as the
+    // service will) and keeps Projects open.
     import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-    import { onMount, tick } from "svelte";
+    import { onDestroy, onMount, tick } from "svelte";
     import { projectStore, loadedProject } from "../../stores/projectStore.js";
-    import { DEFAULT_SORT, projectRows, sortBy } from "../../stores/projectRows.js";
+    import { DEFAULT_SORT, projectRows, renameCheck, sortBy } from "../../stores/projectRows.js";
+    import { projectTarget } from "../../stores/projectApi.js";
+    import { serviceErrorMessage } from "../service/errors.js";
+    import { toastDone, toastError } from "../toasts.js";
     import { connectionStore } from "../../stores/connectionStore.js";
     import { filePickerShown } from "../connection/status.js";
     import { mobile } from "../platform.js";
     import { openNewProject } from "../globalActions.js";
-    import { modalClosed } from "../overlayIsolation.js";
+    import { interceptModalEscape, modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
     import { OpenFileDialog } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, FolderOpen, Plus, Search, X } from "lucide-svelte";
+    import { ArrowDown, ArrowUp, FolderOpen, Pencil, Plus, Search, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -37,6 +42,23 @@
     let sort = DEFAULT_SORT;
     let selectedKey = null;
     let body;
+    // The row whose name is being edited, the typed name, and the row whose
+    // action runs.
+    let renaming = null;
+    let draft = "";
+    let busyKey = null;
+
+    $: check = renaming ? renameCheck({ projects, project: renaming.project, name: draft }) : null;
+
+    // While a name is being edited, Escape (and Android's Back) cancels the
+    // rename, not Projects.
+    let releaseEscape = null;
+    $: if (renaming && !releaseEscape) releaseEscape = interceptModalEscape(cancelRename);
+    $: if (!renaming && releaseEscape) {
+        releaseEscape();
+        releaseEscape = null;
+    }
+    onDestroy(() => releaseEscape?.());
 
     $: model = projectRows({
         projects,
@@ -85,6 +107,63 @@
         body?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest", behavior: "auto" });
     }
 
+    function list() {
+        return projectStore
+            .list()
+            .then((listed) => ({ projects, manages } = listed))
+            .catch((error) => console.error("Listing projects failed:", error));
+    }
+
+    async function startRename(row) {
+        if (row.actions.rename?.disabled) return;
+        selectedKey = row.key;
+        renaming = row;
+        draft = row.project.name;
+        await tick();
+        body?.querySelector("input[name=project-name]")?.select();
+    }
+
+    function cancelRename() {
+        renaming = null;
+    }
+
+    // Saves the typed name: an invalid one stays to fix (or, on blur,
+    // cancels), the same name just closes the field.
+    async function saveRename({ blur = false } = {}) {
+        const row = renaming;
+        if (!row || busyKey) return;
+        if (check.error) {
+            if (blur) cancelRename();
+            return;
+        }
+        renaming = null;
+        if (check.same) return;
+        const name = check.name;
+        busyKey = row.key;
+        try {
+            const result = await projectStore.rename(projectTarget(row.project), name);
+            if (result.status !== "renamed") return;
+            selectedKey = result.path;
+            toastDone(toastStore, `Renamed to ${result.name}`);
+            await list();
+        } catch (error) {
+            toastError(toastStore, serviceErrorMessage(error, `Couldn't rename ${row.project.name}`));
+            if (error?.code === "project_not_found" || error?.code === "project_changed") await list();
+        } finally {
+            busyKey = null;
+        }
+    }
+
+    function renameKeydown(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            event.stopPropagation();
+            saveRename();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.stopPropagation();
+        }
+    }
+
     function handleKeydown(event) {
         if (event.key === "Escape") {
             event.stopImmediatePropagation();
@@ -104,11 +183,7 @@
     }
 
     onMount(() => {
-        projectStore
-            .list()
-            .then((listed) => ({ projects, manages } = listed))
-            .catch((error) => console.error("Listing projects failed:", error))
-            .finally(() => (ready = true));
+        list().finally(() => (ready = true));
     });
 </script>
 
@@ -155,15 +230,16 @@
                                 </button>
                             </th>
                         {/each}
-                        <th class="px-3 py-2 w-24"><span class="sr-only">Actions</span></th>
+                        <th class="px-3 py-2 w-40"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {#each model.rows as row, i (row.key)}
                         <tr class="project-row {i === selectedIndex ? 'selected' : ''}"
                             data-testid="project-row"
+                            aria-busy={busyKey === row.key}
                             on:click={() => (selectedKey = row.key)}
-                            on:dblclick={() => openRow(row)}>
+                            on:dblclick={() => renaming?.key !== row.key && openRow(row)}>
                             {#if row.kind === "path"}
                                 <td class="px-3 py-2" colspan="4">
                                     <div class="font-medium truncate">Open path</div>
@@ -174,20 +250,47 @@
                                 </td>
                             {:else}
                                 <td class="px-3 py-2">
-                                    <div class="font-medium truncate flex items-center gap-2">
-                                        <span class="truncate" title={row.project.name}>{row.project.name}</span>
-                                        {#if row.open}<span class="badge text-3xs variant-soft-primary rounded-none">Open</span>{/if}
-                                    </div>
-                                    <div class="text-xs opacity-60 truncate" title={row.project.path}>{row.folder}</div>
+                                    {#if renaming?.key === row.key}
+                                        <input class="input h-7 py-0 px-1 text-sm w-full rounded-none {check?.error ? 'input-error' : ''}"
+                                               type="text"
+                                               name="project-name"
+                                               aria-label="New name for {row.project.name}"
+                                               aria-invalid={!!check?.error}
+                                               autocomplete="off"
+                                               autocorrect="off"
+                                               autocapitalize="off"
+                                               spellcheck="false"
+                                               bind:value={draft}
+                                               on:keydown={renameKeydown}
+                                               on:blur={() => saveRename({ blur: true })}
+                                               on:click|stopPropagation
+                                               on:dblclick|stopPropagation />
+                                        {#if check?.error}<div class="text-xs text-error-500 mt-0.5" data-testid="rename-error">{check.error}</div>{/if}
+                                    {:else}
+                                        <div class="font-medium truncate flex items-center gap-2">
+                                            <span class="truncate" title={row.project.name}>{row.project.name}</span>
+                                            {#if row.open}<span class="badge text-3xs variant-soft-primary rounded-none">Open</span>{/if}
+                                        </div>
+                                        <div class="text-xs opacity-60 truncate" title={row.project.path}>{row.folder}</div>
+                                    {/if}
                                 </td>
                                 <td class="px-3 py-2 text-right tabular-nums">{row.size}</td>
                                 <td class="px-3 py-2 text-right tabular-nums opacity-80">{row.pairs}</td>
                                 <td class="px-3 py-2 text-right opacity-80 truncate" title={row.project.modifiedAt}>{row.changed}</td>
-                                <td class="px-3 py-2 text-right">
-                                    <button class="btn btn-sm h-7 {primaryVariant($modeCurrent)}"
-                                            disabled={row.actions.open.disabled}
-                                            title={row.actions.open.reason ?? `Open ${row.project.name}`}
-                                            on:click|stopPropagation={() => openRow(row)}>Open</button>
+                                <td class="px-3 py-2">
+                                    <div class="row-actions flex justify-end items-center gap-1">
+                                        {#if row.actions.rename}
+                                            <button class="icon-action"
+                                                    aria-label="Rename {row.project.name}"
+                                                    title={row.actions.rename.reason ?? "Rename"}
+                                                    disabled={row.actions.rename.disabled || busyKey === row.key}
+                                                    on:click|stopPropagation={() => startRename(row)}><Pencil size={14} /></button>
+                                        {/if}
+                                        <button class="btn btn-sm h-7 ml-1 {primaryVariant($modeCurrent)}"
+                                                disabled={row.actions.open.disabled || busyKey === row.key}
+                                                title={row.actions.open.reason ?? `Open ${row.project.name}`}
+                                                on:click|stopPropagation={() => openRow(row)}>Open</button>
+                                    </div>
                                 </td>
                             {/if}
                         </tr>
@@ -228,5 +331,40 @@
     :global(.dark) .project-row:hover,
     :global(.dark) .project-row.selected {
         background-color: rgb(var(--color-primary-500) / 0.2);
+    }
+
+    .project-row[aria-busy="true"] {
+        opacity: 0.6;
+    }
+
+    /* Row action icons: faint until the row is hovered or selected; always
+       shown, with bigger targets, on touch (no hover). */
+    .icon-action {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        opacity: 0.4;
+    }
+
+    .project-row:hover .icon-action,
+    .project-row.selected .icon-action {
+        opacity: 0.8;
+    }
+
+    .icon-action:hover:not(:disabled) {
+        opacity: 1 !important;
+        background: rgb(var(--color-surface-500) / 0.15);
+    }
+
+    :global(html.mobile) .icon-action {
+        opacity: 0.7;
+        width: 36px;
+        height: 36px;
+    }
+
+    .icon-action:disabled {
+        opacity: 0.15 !important;
+        cursor: not-allowed;
     }
 </style>

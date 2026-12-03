@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { projectRows, sortBy, DEFAULT_SORT } from "./projectRows.js";
+import { projectRows, renameCheck, sortBy, DEFAULT_SORT } from "./projectRows.js";
 
 const now = Date.parse("2026-12-03T12:00:00Z");
 const p = (name, { size = null, pairs = null, modifiedAt = "2026-12-01T12:00:00Z", dir = "/Users/r/.marasi/projects" } = {}) => ({
@@ -126,4 +126,35 @@ test("Show in Finder and Open Other… are offered only where the files can be b
   const remote = rows({ fileBrowsing: false });
   assert.equal(remote.rows[1].actions.reveal, undefined);
   assert.equal(remote.openOther, false);
+});
+
+// What renaming `project` to `name` would do, among `all`.
+const check = (name, project = beta, projects = all) => renameCheck({ projects, project, name });
+
+test("a new name is trimmed, with one .marasi suffix dropped", () => {
+  assert.deepEqual(check("  beta-2026.marasi "), { name: "beta-2026", error: null, same: false });
+});
+
+test("an empty name, a separator, a colon, . or .. can't name a project", () => {
+  for (const name of ["", "   ", ".marasi"]) assert.equal(check(name).error, "Name the project", JSON.stringify(name));
+  for (const name of ["a/b", "a\\b", "c:d"]) assert.equal(check(name).error, "A name can't hold /, \\ or :", name);
+  for (const name of [".", ".."]) assert.equal(check(name).error, "A name can't be . or ..", name);
+  assert.equal(check("x.marasi.marasi").error, "Only one .marasi suffix");
+  assert.equal(check("v1..2").error, null);
+});
+
+test("a name another project in the folder has, in any case, is taken", () => {
+  assert.equal(check("ACME").error, "ACME already exists");
+  // A project of that name elsewhere doesn't hold the name in this folder.
+  const other = p("gamma", { dir: "/work" });
+  assert.equal(check("gamma", beta, [...all, other]).error, null);
+});
+
+test("a change of case alone gets its own message", () => {
+  assert.equal(check("Beta").error, "Marasi can't change only the case of a name");
+});
+
+test("the same name changes nothing", () => {
+  assert.deepEqual(check(" beta "), { name: "beta", error: null, same: true });
+  assert.deepEqual(check("beta.marasi"), { name: "beta", error: null, same: true });
 });

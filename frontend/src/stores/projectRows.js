@@ -91,3 +91,32 @@ function displayFolder(path) {
   const folder = cut > 0 ? path.slice(0, cut) : path;
   return folder.replace(/^(?:\/(?:Users|home)\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)(?=$|[\\/])/, "~");
 }
+
+/**
+ * What renaming `project` to the typed `name` would do, checked as Marasi
+ * will (its CleanProjectName and taken-name rules): `{name, error, same}`,
+ * with `name` trimmed and one ".marasi" dropped, `error` the reason Marasi
+ * would refuse it (null when it wouldn't), and `same` true when nothing
+ * changes. Only `projects` in the same folder can hold the name.
+ */
+export function renameCheck({ projects, project, name }) {
+  const typed = String(name ?? "").trim();
+  const clean = typed.endsWith(".marasi") ? typed.slice(0, -".marasi".length) : typed;
+  const result = (error, same = false) => ({ name: clean, error, same });
+  if (!clean.trim()) return result("Name the project");
+  if (clean.endsWith(".marasi")) return result("Only one .marasi suffix");
+  if (/[\\/:]/.test(clean)) return result("A name can't hold /, \\ or :");
+  if (clean === "." || clean === "..") return result("A name can't be . or ..");
+  if (clean === project.name) return result(null, true);
+  const lower = clean.toLowerCase();
+  if (lower === project.name.toLowerCase()) return result("Marasi can't change only the case of a name");
+  const folder = folderOf(project.path);
+  if (projects.some((p) => p.path !== project.path && folderOf(p.path) === folder && p.name.toLowerCase() === lower)) {
+    return result(`${clean} already exists`);
+  }
+  return result(null);
+}
+
+function folderOf(path) {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
+}
