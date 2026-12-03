@@ -2,7 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createProjectStore } from "./createProjectStore.js";
-import { createProjectApi, newProject, pickerChoice, pickerRows, projectMatches, projectTarget } from "./projectApi.js";
+import {
+  createProjectApi,
+  newProject,
+  newProjectPlan,
+  pickerChoice,
+  pickerRows,
+  projectMatches,
+  projectsFolder,
+  projectTarget,
+} from "./projectApi.js";
 import { openingScreen } from "../lib/openProgress.js";
 import { serviceError } from "../lib/service/errors.js";
 
@@ -550,4 +559,44 @@ test("another client opening the project the app's own open failed on is still f
   client.emit("project.opened", { project: acme });
 
   assert.deepEqual(opened, [acme]);
+});
+
+test("New Project creates a fresh name in the service's projects folder", () => {
+  const named = [
+    { name: "acme", path: acme },
+    { name: "scratchpad", path: scratchpad },
+  ];
+  assert.equal(projectsFolder(named), projects);
+  assert.equal(projectsFolder([]), null);
+  assert.deepEqual(newProjectPlan({ name: " client-x.marasi ", named }), {
+    name: "client-x",
+    target: { name: "client-x" },
+    path: `${projects}/client-x.marasi`,
+  });
+  // Unknown folder: still created by name, the path just isn't shown.
+  assert.deepEqual(newProjectPlan({ name: "client-x" }), { name: "client-x", target: { name: "client-x" }, path: null });
+});
+
+test("New Project refuses a name it would open instead of create", () => {
+  const named = [{ name: "acme", path: acme }];
+  assert.deepEqual(newProjectPlan({ name: "ACME", named }), { error: "ACME already exists" });
+  assert.deepEqual(newProjectPlan({ name: "  ", named }), { error: "Name the project" });
+  assert.ok(newProjectPlan({ name: "a/b", named }).error);
+  assert.ok(newProjectPlan({ name: "..", named }).error);
+});
+
+test("New Project in a chosen folder opens its path, with the folder's separator", () => {
+  // The projects folder's names don't stop a project elsewhere.
+  assert.deepEqual(newProjectPlan({ name: "acme", folder: "/work/engagements/", named: [{ name: "acme", path: acme }] }), {
+    name: "acme",
+    target: { path: "/work/engagements/acme.marasi" },
+    path: "/work/engagements/acme.marasi",
+  });
+  assert.equal(newProjectPlan({ name: "acme", folder: "C:\\Work" }).path, "C:\\Work\\acme.marasi");
+});
+
+test("namedProjects lists only the service's projects folder", async () => {
+  const client = fakeClient({ "GET /project/list": () => ({ items: [{ name: "acme", project: acme, modified_at: "2026-01-01T00:00:00Z" }] }) });
+  const api = createProjectApi(client, { recentProjects: async () => [{ name: "elsewhere", path: "/x/elsewhere.marasi" }] });
+  assert.deepEqual(await api.namedProjects(), [{ name: "acme", path: acme }]);
 });

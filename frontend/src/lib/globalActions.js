@@ -76,13 +76,18 @@ export function openProjectFile(r, toastStore, modalStore) {
 	return settle(projectStore.open(projectTarget(r)), toastStore, modalStore);
 }
 
+/** Creates the New Project modal's `target` ({name} or {path}) and opens it. */
+export function createProject(target, toastStore, modalStore) {
+	return settle(projectStore.open(target), toastStore, modalStore, "Created");
+}
+
 /** Re-runs the last open, for the opening screen's Try again. */
 export function retryOpen(toastStore, modalStore) {
 	return settle(projectStore.retry(), toastStore, modalStore);
 }
 
 // Shows what an open ended in.
-async function settle(opening, toastStore, modalStore) {
+async function settle(opening, toastStore, modalStore, verb = "Opened") {
 	appState.update((s) => ({ ...s, isReady: false }));
 	try {
 		const result = await opening;
@@ -90,7 +95,7 @@ async function settle(opening, toastStore, modalStore) {
 		if (result?.status !== "opened") return null;
 		setWindowTitle(result.project.name);
 		goto("/");
-		if (toastStore) toastDone(toastStore, "Opened " + result.project.name + " project");
+		if (toastStore) toastDone(toastStore, verb + " " + result.project.name + " project");
 		return result.project;
 	} catch (err) {
 		if (!isSuperseded(err)) {
@@ -129,6 +134,25 @@ export function projectModal(toastStore, modalStore) {
 			if (r) openProjectFile(r, toastStore, modalStore);
 		},
 	};
+}
+
+// The New Project modal, refused like the picker while Checkpoint holds items.
+export async function openNewProject(toastStore, modalStore) {
+	const held = await projectStore.held().catch(() => []);
+	if (get(modalStore)[0]) return;
+	modalStore.trigger(
+		held?.length
+			? { ...heldModal(), toggleAction: "global.new-project" }
+			: {
+					type: "component",
+					component: "NewProject",
+					toggleAction: "global.new-project",
+					title: "New Project",
+					response: (target) => {
+						if (target) createProject(target, toastStore, modalStore);
+					},
+				},
+	);
 }
 
 export function listenerModal(toastStore) {

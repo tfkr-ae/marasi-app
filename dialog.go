@@ -28,10 +28,12 @@ type fileFilter struct {
 	Pattern     string
 }
 
-// openDialogOptions describes a dialog that picks one existing file.
+// openDialogOptions describes a dialog that picks one existing file, or
+// one folder when Folder is set.
 type openDialogOptions struct {
 	Title   string
 	Filters []fileFilter
+	Folder  bool
 }
 
 // saveDialogOptions describes a dialog that picks where to save a file.

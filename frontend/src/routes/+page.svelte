@@ -13,6 +13,7 @@
 		chromeError,
 		downloadCertificate,
 		listenerModal,
+		openNewProject,
 		openProjectPicker,
 		toggleListener,
 	} from "../lib/globalActions.js";
@@ -93,6 +94,9 @@
 				on:toggleListener={() => toggleListener(toastStore)}
 				on:openProject={() => {
 					if (!$modalStore[0]) openProjectPicker(toastStore, modalStore);
+				}}
+				on:newProject={() => {
+					if (!$modalStore[0]) openNewProject(toastStore, modalStore);
 				}}
 				on:downloadCertificate={() => downloadCertificate(toastStore)}
 				on:startChrome={(e) => startChrome(e.detail)}

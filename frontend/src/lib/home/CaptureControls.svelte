@@ -1,12 +1,14 @@
 <script>
 	// Home's capture controls: the listener group (address, Stop/Start, Open
-	// Project), Download Certificate, Start Chrome with its profiles (not on
-	// a phone) and the Service log (unless Home docks it). From 40rem up they form a row that wraps
-	// between controls, never inside one, so none is clipped; below it they
-	// stack full-width, Open Project on its own row so the listener group fits. Every button is the same height, in text-xs.
+	// Project, New Project), Download Certificate, Start Chrome with its
+	// profiles (not on a phone) and the Service log (unless Home docks it).
+	// From 40rem up they form a row that wraps between controls, never inside
+	// one, so none is clipped; below it they stack full-width, Open and New
+	// Project sharing a row so the listener group fits. Every button is the
+	// same height, in text-xs.
 	import { createEventDispatcher, onMount } from "svelte";
 	import { modeCurrent, popup } from "@skeletonlabs/skeleton";
-	import { ChevronDown, Download, FolderOpen, Play, ScrollText, Square } from "lucide-svelte";
+	import { ChevronDown, Download, FolderOpen, FolderPlus, Play, ScrollText, Square } from "lucide-svelte";
 	import { ChromeIcon } from "svelte-feather-icons";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { COMPACT_QUERY } from "../platform.js";
@@ -59,12 +61,20 @@
 			<button type="button" class={neutral} title="Open Project" on:click={() => dispatch("openProject")}>
 				<FolderOpen size={14} /><span>Open Project</span>
 			</button>
+			<button type="button" class={neutral} title="New Project" data-testid="home-new-project" on:click={() => dispatch("newProject")}>
+				<FolderPlus size={14} /><span>New Project</span>
+			</button>
 		{/if}
 	</div>
 	{#if compact}
-		<button type="button" class="{neutral} {full}" title="Open Project" on:click={() => dispatch("openProject")}>
-			<FolderOpen size={14} /><span>Open Project</span>
-		</button>
+		<div class="btn-group btn-group-sm w-full [&>button]:!text-xs [&>button]:!px-3 [&>button]:!py-1.5 {$modeCurrent ? 'light-ghost-group' : 'variant-filled'}">
+			<button type="button" class="{neutral} flex-1 min-w-0 !justify-start" title="Open Project" on:click={() => dispatch("openProject")}>
+				<FolderOpen size={14} /><span>Open Project</span>
+			</button>
+			<button type="button" class="{neutral} flex-1 min-w-0 !justify-start" title="New Project" data-testid="home-new-project" on:click={() => dispatch("newProject")}>
+				<FolderPlus size={14} /><span>New Project</span>
+			</button>
+		</div>
 	{/if}
 	<button type="button" class="{primary} {full}" on:click={() => dispatch("downloadCertificate")}>
 		<Download size={14} /><span>Download Certificate</span>

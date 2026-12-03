@@ -19,6 +19,7 @@
     "global.add-to-drawing": {"macos":["meta+shift+;"],"windows-linux":["ctrl+shift+;"]},
     "global.jump-to-toast": {"macos":["meta+."],"windows-linux":["ctrl+."]},
     "global.open-project": {"macos":["meta+o"],"windows-linux":["ctrl+o"]},
+    "global.new-project": {"macos":["meta+n"],"windows-linux":["ctrl+n"]},
     "global.setup-listener": {"macos":["meta+l"],"windows-linux":["ctrl+l"]},
     "global.toggle-listener": {"macos":["meta+shift+p"],"windows-linux":["ctrl+shift+p"]},
     "global.toggle-vim": {"macos":["meta+t"],"windows-linux":["ctrl+t"]},

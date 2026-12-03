@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -230,5 +231,41 @@ func TestRestartToUpdateRelaunches(t *testing.T) {
 	}
 	if !relaunched {
 		t.Fatal("wanted the installed build relaunched")
+	}
+}
+
+func TestChooseProjectFolderAsksForAFolder(t *testing.T) {
+	app := newTestApp(t)
+	var asked openDialogOptions
+	app.openFileDialog = func(options openDialogOptions) (string, error) {
+		asked = options
+		return "/tmp/engagements", nil
+	}
+	folder, err := app.ChooseProjectFolder()
+	if folder != "/tmp/engagements" || err != nil || !asked.Folder {
+		t.Fatalf("\nwanted:\n/tmp/engagements from a folder dialog\ngot:\n%q %v (folder dialog %v)", folder, err, asked.Folder)
+	}
+
+	t.Setenv(projectFolderEnv, "/tmp/stubbed")
+	app.openFileDialog = func(openDialogOptions) (string, error) {
+		t.Fatal("wanted no dialog with MARASI_PROJECT_FOLDER set")
+		return "", nil
+	}
+	if folder, err := app.ChooseProjectFolder(); folder != "/tmp/stubbed" || err != nil {
+		t.Fatalf("wanted the stubbed folder, got %q %v", folder, err)
+	}
+}
+
+func TestProjectFileExists(t *testing.T) {
+	app := newTestApp(t)
+	dir := t.TempDir()
+	if app.ProjectFileExists(filepath.Join(dir, "acme.marasi")) {
+		t.Fatal("wanted a missing project to not exist")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "acme.marasi"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !app.ProjectFileExists(filepath.Join(dir, "acme.marasi")) {
+		t.Fatal("wanted an existing project to exist")
 	}
 }
