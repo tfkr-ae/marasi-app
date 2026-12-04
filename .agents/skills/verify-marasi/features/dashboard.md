@@ -6,7 +6,7 @@
 - Home's project size, Pending row, Responses by status and Findings breakdowns, and the Service log (docked on Home in a large desktop window, else the bottom drawer)
 - Listener status (live from `listener.*`) and listener reconfiguration
 - Open Project, Download Certificate, and Start Chrome actions
-- Switching projects: the `Switch Projects` picker, the opening screen (steps, a locked project), and the refusal while Checkpoint holds items
+- Switching and managing projects: the `Projects` manager (open, filter, sort, rename, duplicate, delete), the opening screen (steps, a locked project), and the refusal while Checkpoint holds items
 - Global light/dark appearance toggle; the app reopens in the scheme chosen last (`⌘U`, Settings › Appearance › Dark mode), else the system's
 - The Connections modal: the rail's connection tile (`[data-testid=connection-tile]`, the connection's name, `Local`) or `⌘9` (`global.connections`, `Connections…` in the menu). It holds every connection control: Restart, Stop, service updates and channel, the local CLI path and carried CLI, and When quitting (Settings has no Connection section)
 
@@ -63,14 +63,17 @@ The interface select lists the service host's addresses as `<address> · <interf
 ```json
 {"name":"all-interfaces","steps":[
  {"click":"[data-testid=home-listener]"},{"waitText":"Setup Listener"},{"waitSelector":"select:focus"},{"key":"0"},
- {"text":"Update"},{"waitText":"Listening on [::]:"},{"waitText":"[::]:","within":"[data-testid=home-listener]"}]}
+ {"click":"input[placeholder=\"8080\"]"},{"key":"cmd+a"},{"insert":"<NP2>"},
+ {"text":"Update"},{"waitText":"Listening on [::]:<NP2>"},{"waitText":"[::]:<NP2>","within":"[data-testid=home-listener]"}]}
 ```
+
+`<NP2>` is a different free port. On Linux, keeping the current port is refused: the service binds the new wildcard address before releasing the old loopback one, so the update is `409 Conflict` (`binding proxy listener on 0.0.0.0:<port>: … address already in use` in `instances/default.log`), and the listener stays on `127.0.0.1:<port>`; `marasi listener update --address 0.0.0.0 --port <same port>` gives the same 409. Write `<NP2>` to `proxy-port` afterwards, since doctor checks it.
 
 Then `lsof -nP -iTCP:<proxy port> -sTCP:LISTEN` shows `*:<proxy port>`, and `curl -x http://<LAN address>:<proxy port> http://example.com/<marker>` appears in the Ledger.
 
 Stopping and starting the proxy listener without stopping the service works from all three places — the Home toggle (`[data-testid=home-listener-toggle]`), the `Setup Listener` modal (`[data-testid=listener-modal-stop]` / `[data-testid=listener-modal-submit]`), and `⌘⇧P` / `⌘K` (`Stop Listener` / `Start Listener`). Starting again reuses the last active address and port.
 
-`lsof -nP -t -iTCP:<NP> -sTCP:LISTEN` must print the service PID (`service.pid`), not the app's. Prove Open Project with `scripts/drive.sh dashboard compare "Open Project" "cmd+o"`; that clicks the dashboard button and then sends `⌘+O` (the catalog's `global.open-project` action), and both must paint the same `Switch Projects` overlay. Compare waits for the overlay text to settle before capturing, because the modal's list stays empty until the service's project list arrives. `Browse…`, Download Certificate and Copy Certificate need a native dialog or the clipboard; see [native.md](native.md) for what the server build shows and how to check them.
+`lsof -nP -t -iTCP:<NP> -sTCP:LISTEN` must print the service PID (`service.pid`), not the app's. Prove Open Project with `scripts/drive.sh dashboard compare "Open Project" "cmd+o"`; that clicks the dashboard button and then sends `⌘+O` (the catalog's `global.open-project` action), and both must paint the same `Projects` overlay. Compare waits for the overlay text to settle before capturing, because the modal's list stays empty until the service's project list arrives. `Browse…`, Download Certificate and Copy Certificate need a native dialog or the clipboard; see [native.md](native.md) for what the server build shows and how to check them.
 
 Run `scripts/drive.sh dashboard theme` to leave Home for Settings, toggle light/dark mode with `Command+U`, and toggle it back. This proves the global shortcut reads the live theme after navigating away from the dashboard.
 
@@ -100,18 +103,37 @@ Row `2` is the first restart after a launch; count up for later ones.
 
 With a Checkpoint item held, the confirmed restart is refused and `Checkpoint has intercepted items` opens over the modal with `Forward or drop them to restart.` and `Open Checkpoint`. With unsaved work (a Launchpad draft, Logbook edits, an open CyberChef recipe or Excalidraw drawing, an Armory run) Restart first asks the native unsaved-work question, which the server build declines: nothing happens and no request is sent ([native.md](native.md)).
 
-### Switching projects
+### Switching and managing projects
 
-`⌘O` or `Open Project` opens `Switch Projects`: a `Find or create a project` field (`input[type=search]`) over the service's named projects (`li.project-item`, `GET /project/list`, most recent first). Typed text that names no listed project (ignoring case and `.marasi`) gets a `Create “<name>”` row (`li.project-item.create`, `New project · Projects folder` or the typed path) above an `Existing projects` header and the matches. Enter, or the button beside `Browse…`, takes the project the text names, else the first match, else the Create row; a click on a row selects it, a double-click opens it, and the button names what it will do (`Open <name>` or `Create “<name>”`). A name opens or creates `<config dir>/projects/<name>.marasi` on the service, and an absolute path (`.marasi` added when missing) opens that file, as `Browse…` would. Both go through `POST /project/open`; check the result with `GET /service/status`'s `project`. A slow or failed open covers the app with the opening screen (the project's name and path, steps Lock, Open, Upgrade, Wait, Load, one sentence, and a collapsed `Details` listing the service's `project.*` events); a quick open shows none, so the screen is reached by failing. Proven, opening a new project and switching back:
+`⌘O` or `Open Project` opens `Projects` (`[data-testid=projects]`), the project manager over the service's named projects (`GET /project/list`). The header reads `<n> project(s) · <size> on disk` (`[data-testid=projects-summary]`, not narrowed by the filter) beside the filter field (`input[placeholder="Filter by name or path"]`, focused on open). The table (`[data-testid=project-row]`) has NAME (the name and its folder), SIZE, REQUESTS and MODIFIED; each header is a button that sorts it (`th[aria-sort]`), MODIFIED newest first by default. The project the service has open carries an `Open` badge and its Rename, Duplicate, Delete and Open are disabled (the Open button's title says `Already open`). Each other row has icon buttons `Rename <name>`, `Show in Finder` (`[data-testid=project-reveal]`, local desktop only), `Duplicate <name>` (`[data-testid=project-duplicate]`), `Delete <name>` (`[data-testid=project-delete]`) and an `Open` button (title `Open <name>`). The footer has `Open Other…` (native dialog, [native.md](native.md)) and `New Project`. Escape closes it.
+
+- Filtering narrows by name or path; text that matches nothing reads `No projects match`, and text with a path separator that matches nothing gives one `Open path` row for that path. Enter or a double-click opens the selected row, as does its `Open` button or ↑/↓ then Enter; the toast reads `Opened <name> project`. A name or path opens through `POST /project/open`; check `GET /service/status`'s `project`.
+- Rename (pencil) swaps the name for a field with the whole name selected, so typing replaces it; Enter saves with a toast `Renamed to <name>` and selects the renamed row.
+- Duplicate copies a closed project beside the original under its first free `-copy` name, toast `Duplicated as <name>-copy`, and selects the copy.
+- Delete swaps the row's buttons for `Delete` (`[data-testid=project-delete-confirm-button]`) and `Keep` (`[data-testid=project-keep]`). `Keep` leaves the project; `Delete` removes it for good, toast `Deleted <name>`, and the summary drops by one. Escape undoes the rename or confirm before it closes the manager.
+- These go through `project rename|duplicate|delete` on the service, which refuses a project that is open (its `-wal` and `-shm` files go with it), so the open row's buttons are disabled.
+
+A drive starts only from a page with no overlay, so open the manager inside the recipe, and run `scripts/reset.sh` before the next drive. Proven, with `scratchpad` open and `acme` created by `new-project-default` below:
 
 ```json
-{"name":"open-second","steps":[
- {"key":"cmd+o"},{"waitText":"Switch Projects"},{"waitText":"scratchpad"},{"click":"input[type=search]"},{"insert":"second"},
- {"waitText":"Create “second”"},{"key":"enter"},{"waitText":"second","within":"[data-testid=home-project]","timeoutMs":20000},{"waitText":"Opened second project"}]}
-{"name":"back-to-scratchpad","steps":[
- {"key":"cmd+o"},{"waitText":"Switch Projects"},{"click":"li.project-item","hasText":"scratchpad"},{"text":"Open scratchpad"},
- {"waitText":"scratchpad","within":"[data-testid=home-project]","timeoutMs":20000}]}
+{"name":"manager-actions","steps":[{"key":"cmd+o"},{"waitText":"2 projects","within":"[data-testid=projects-summary]"},
+ {"click":"button[aria-label=\"Duplicate acme\"]"},{"waitText":"acme","within":"[data-testid=projects]"}]}
 ```
+
+(Duplicate on the open project does nothing, since its button is disabled.) Against the project that is not open:
+
+```json
+{"name":"manager-rename-delete","steps":[{"key":"cmd+o"},{"waitText":"2 projects","within":"[data-testid=projects-summary]"},
+ {"click":"button[aria-label=\"Duplicate scratchpad\"]"},{"waitText":"Duplicated as scratchpad-copy"},{"waitText":"3 projects","within":"[data-testid=projects-summary]"},
+ {"click":"button[aria-label=\"Rename scratchpad-copy\"]"},{"insert":"tmp-two"},{"key":"enter"},{"waitText":"Renamed to tmp-two"},
+ {"click":"button[aria-label=\"Delete tmp-two\"]"},{"waitSelector":"[data-testid=project-delete-confirm]"},{"click":"[data-testid=project-keep]"},{"waitNoSelector":"[data-testid=project-delete-confirm]"},
+ {"click":"button[aria-label=\"Delete tmp-two\"]"},{"click":"[data-testid=project-delete-confirm-button]"},{"waitText":"Deleted tmp-two"},{"waitText":"2 projects","within":"[data-testid=projects-summary]"},
+ {"click":"input[placeholder=\"Filter by name or path\"]"},{"insert":"zzz"},{"waitText":"No projects match","within":"[data-testid=projects]"},{"insert":"/x"},{"waitText":"Open path","within":"[data-testid=projects]"}]}
+{"name":"manager-open","steps":[{"key":"cmd+o"},{"waitText":"2 projects","within":"[data-testid=projects-summary]"},
+ {"click":"button[title=\"Open scratchpad\"]"},{"waitText":"scratchpad","within":"[data-testid=home-project]","timeoutMs":20000},{"waitText":"Opened scratchpad"}]}
+```
+
+The service's projects folder then holds only `acme` and `scratchpad` again.
 
 `New Project`, `⌘N` (`global.new-project`, also `New Project` in `⌘K` under Project, and from any page) opens `New Project` (`[data-testid=new-project-modal]`), and `⌘N` closes it again; `scripts/drive.sh dashboard compare "New Project" "cmd+n"` proves both paths paint it. The modal has a name (`[data-testid=new-project-name]`), the location (`[data-testid=new-project-location]`, the service's projects folder from `GET /project/list`), `Change…` (`[data-testid=new-project-change-folder]`, local only) and, once changed, a reset (`[data-testid=new-project-default-folder]`); the hint line (`[data-testid=new-project-hint]`) shows the file it will make or why it can't. It never opens an existing project: a name the projects folder holds (ignoring case) reads `<name> already exists`, a file already in the chosen folder `<name> already exists there`, and Create stays disabled. The folder picker is native, so launch with `MARASI_PROJECT_FOLDER=<absolute dir>` and `Change…` takes that folder. Proven (launched with `MARASI_PROJECT_FOLDER=/tmp/vnp-elsewhere`):
 
@@ -132,23 +154,23 @@ A project another instance holds is refused (`409 project_already_open`, read as
 
 ```json
 {"name":"locked","steps":[
- {"key":"cmd+o"},{"waitText":"Switch Projects"},{"click":"input[type=search]"},{"insert":"/private/tmp/<dir>/locked.marasi"},{"key":"enter"},
+ {"key":"cmd+o"},{"waitText":"Projects","within":"[data-testid=projects]"},{"click":"input[placeholder=\"Filter by name or path\"]"},{"insert":"/private/tmp/<dir>/locked.marasi"},{"waitText":"Open path","within":"[data-testid=projects]"},{"key":"enter"},
  {"waitText":"The project is opened by another instance.","timeoutMs":20000},{"waitText":"Open another project"},
  {"text":"Details"},{"waitText":"project.opening_failed"},{"text":"Stay in scratchpad"},
  {"waitNoText":"opened by another instance"},{"waitText":"scratchpad","within":"[data-testid=home-project]"}]}
 ```
 
-The service keeps the scratchpad open (`GET /service/status`).
+The service keeps the scratchpad open (`GET /service/status`). Not re-proven on 2026-12-04: on Linux the typed-path `Open path` row (Enter, or its `Open`) closed the manager with no `POST /project/open` and no opening screen, while `project open --path` of the same file is `409 Conflict`. Check Home's `Armory runs` figure first, since a stale `in progress` run (see [armory.md](armory.md)) may block the switch, and press `Refresh runs` on Armory before retrying.
 
 While Checkpoint holds an item, `⌘O` and `Open Project` open `Checkpoint has intercepted items` (`Forward or drop them to switch projects.`) instead of the picker, with `Open Checkpoint` (goes to `/checkpoint`) and `Cancel`; `⌘O` closes it again. An item held after the picker opened refuses the open the same way (the project store reads `GET /checkpoint` before `POST /project/open`, because the service would wait instead), and the same modal shows; doctor refuses a drive while the picker is open, so that case is covered by `projectStore.test.js`. Hold one with intercept on (`POST /checkpoint/intercept {"intercept":true}` with the service password) and a background request through the proxy, then, from Home:
 
 ```json
 {"name":"held-switch-open-checkpoint","steps":[
- {"key":"cmd+o"},{"waitText":"Checkpoint has intercepted items"},{"waitText":"Forward or drop them to switch projects."},{"waitNoText":"Switch Projects"},
+ {"key":"cmd+o"},{"waitText":"Checkpoint has intercepted items"},{"waitText":"Forward or drop them to switch projects."},{"waitNoSelector":"[data-testid=projects]"},
  {"text":"Open Checkpoint"},{"waitText":"item 1 of 1"},{"waitNoText":"Checkpoint has intercepted items"}]}
 ```
 
-After `Forward`, `⌘O` opens `Switch Projects` again.
+After `Forward`, `⌘O` opens `Projects` again.
 
 ## Drop and reconnect
 
