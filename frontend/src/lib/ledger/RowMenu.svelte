@@ -44,7 +44,7 @@
 		CookingPot,
 	} from "lucide-svelte";
 	import { placeMenu, placeSubmenu } from "./menuPlacement.js";
-	import { AIM_DELAY, CLOSE_DELAY, headsInto } from "./submenuAim.js";
+	import { AIM_DELAY, headsInto } from "./submenuAim.js";
 	import { filterMenu, isPartialSelection, isRunnable, isSwatchRow, menuFor, selectionSummary } from "./rowMenu.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { shortcutLabel } from "../keybindings/keys.js";
@@ -330,33 +330,46 @@
 	// click opens the submenu, so it doesn't open under the finger and take
 	// the tap itself (its first item would run).
 	let touching = false;
-	// An open submenu doesn't close the moment the pointer leaves its row:
-	// moving onto another row waits CLOSE_DELAY first, or AIM_DELAY while
-	// the pointer heads into the submenu (see submenuAim.js), so a diagonal
-	// path across the rows between still reaches it. The pointer reaching
-	// the submenu, or coming back to its row, cancels the wait.
+	// An open submenu doesn't close the moment the pointer leaves its row
+	// while the pointer heads into it (see submenuAim.js), so a diagonal
+	// path across the rows between still reaches it. The switch to the row
+	// under the pointer waits until the pointer stops heading there, or
+	// AIM_DELAY if it rests on the way; any other move switches at once.
+	// The pointer reaching the submenu, or coming back to its row, cancels
+	// the wait.
 	let pointer = null;
-	let lastPointer = null;
+	// The pointer a few moves back, so a 1 px wobble doesn't read as a turn.
+	let trail = [];
 	let pendingHover = null;
+	// A row's mouseenter comes before the window's mousemove for the same
+	// move, so hover records the point itself and the mousemove skips it.
 	function trackPointer(event) {
-		lastPointer = pointer;
+		if (pointer?.x === event.clientX && pointer?.y === event.clientY) return;
 		pointer = { x: event.clientX, y: event.clientY };
+		trail = [...trail.slice(-2), pointer];
+		if (pendingHover && !aiming(pendingHover.level)) flushHover();
+	}
+	function aiming(level) {
+		const open = subs[level];
+		const panel = subPanels[level]?.getBoundingClientRect();
+		return headsInto(trail[0], pointer, panel, open?.leftward);
 	}
 	function cancelHover() {
-		if (pendingHover) clearTimeout(pendingHover);
+		if (pendingHover) clearTimeout(pendingHover.timer);
 		pendingHover = null;
 	}
-	onDestroy(cancelHover);
-	function hover(level, index, item) {
+	function flushHover() {
+		const pending = pendingHover;
 		cancelHover();
+		if (pending) applyHover(pending.level, pending.index, pending.item);
+	}
+	onDestroy(cancelHover);
+	function hover(event, level, index, item) {
+		cancelHover();
+		trackPointer(event);
 		const open = subs[level];
-		if (open && open.index !== index && !touching) {
-			const panel = subPanels[level]?.getBoundingClientRect();
-			const delay = headsInto(lastPointer, pointer, panel, open.leftward) ? AIM_DELAY : CLOSE_DELAY;
-			pendingHover = setTimeout(() => {
-				pendingHover = null;
-				applyHover(level, index, item);
-			}, delay);
+		if (open && open.index !== index && !touching && aiming(level)) {
+			pendingHover = { level, index, item, timer: setTimeout(flushHover, AIM_DELAY) };
 			return;
 		}
 		applyHover(level, index, item);
@@ -528,7 +541,7 @@
 						class="ledger-highlight-swatches flex items-center gap-1 px-3 py-[5px] {active === i ? 'bg-primary-500/20' : ''}"
 						role="group"
 						aria-label={item.label}
-						on:mouseenter={() => hover(0, i, item)}
+						on:mouseenter={(event) => hover(event, 0, i, item)}
 					>
 						<span class="w-4 flex-none opacity-70"><Highlighter size={13} /></span>
 						{#each item.swatches as swatch, k (swatch.id)}
@@ -576,7 +589,7 @@
 							{item.danger ? 'text-error-600 dark:text-error-400' : ''}
 							{(active === i || subs[0]?.index === i) && !item.disabled ? 'bg-primary-500/20' : ''}"
 						title={item.disabled ? item.hint : ""}
-						on:mouseenter={() => hover(0, i, item)}
+						on:mouseenter={(event) => hover(event, 0, i, item)}
 						on:mousedown|preventDefault
 						on:click={() => choose(item, 0, i)}
 					>
@@ -633,7 +646,7 @@
 									{item.danger ? 'text-error-600 dark:text-error-400' : ''}
 									{(panel.active === j || subs[level]?.index === j) && !item.disabled ? 'bg-primary-500/20' : ''}"
 								title={item.disabled ? item.hint : item.label}
-								on:mouseenter={() => hover(level, j, item)}
+								on:mouseenter={(event) => hover(event, level, j, item)}
 								on:mousedown|preventDefault
 								on:click={() => choose(item, level, j)}
 							>

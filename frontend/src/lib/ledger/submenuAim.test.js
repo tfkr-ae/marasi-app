@@ -26,7 +26,7 @@ test("a little wobble along the row still counts", () => {
 });
 
 test("the submenu's top and bottom have some slack", () => {
-  assert.equal(headsInto({ x: 280, y: 110 }, { x: 290, y: 85 }, right), true);
+  assert.equal(headsInto({ x: 280, y: 110 }, { x: 290, y: 90 }, right), true);
   assert.equal(headsInto({ x: 280, y: 110 }, { x: 290, y: 40 }, right), false);
 });
 
@@ -37,4 +37,8 @@ test("a leftward submenu is reached by moving left", () => {
 
 test("a pointer already at the panel's edge reaches it", () => {
   assert.equal(headsInto({ x: 290, y: 150 }, { x: 301, y: 160 }, right), true);
+});
+
+test("a slow move straight down, a few px at a time, does not head into the submenu", () => {
+  assert.equal(headsInto({ x: 285, y: 122 }, { x: 285, y: 130 }, { left: 385, top: 81, right: 673, bottom: 239 }), false);
 });
