@@ -5,6 +5,7 @@
 - The dock: request templates and their runs as a tree, with run status badges
 - The template header (name, description, Save, Delete) and the request editor with `@@x@@` payload positions
 - Run settings: attack type, concurrency, HTTPS, wordlists, and the pinned Launch / Save as draft footer
+- Pause and resume a run in progress: a `Pause run` / `Resume run` button on the run's row and `⌘⌥P` (`armory.page.pause-run`, `Pause or Resume Armory Run`); a paused run shows a `paused` badge
 - Persisted runs, statuses kept current by the service's `armory.run.*` events, and the run's traffic table: read a page at a time, sorted by #, Time, Status or Length
 - Group by None, Status or Length: a section per value, counted by Marasi, with fold, Expand all and Collapse all
 - The traffic Selection: ⌘-click, ⇧-click, the selected count and Clear
@@ -52,6 +53,27 @@ Run `scripts/drive.sh armory` for route proof (`/armory` plus `Templates`).
 ```
 
 Then query `select status, max_concurrent from armory_run`, and check that `request` rows carry `json_extract(metadata,'$.armory_run_id')`.
+
+**Pause and resume.** A run row in `in progress` has `Pause run` (`[aria-label="Pause run"]`, `Cancel run` beside it); `paused` has `Resume run` (`[aria-label="Resume run"]`) in its place. The toasts read `Run paused` and `Run resumed`; a command the run has moved past reads `Run is no longer in progress`, `Run is not paused`, `Run has already finished` or, for delete, `Cancel the run before deleting it`. The service stops handing out queued requests while paused (`marasi armory run get` shows `paused`, `GET /armory` rows `status` `paused`); a paused run still counts as active for the template badge and the rail badge, and blocks a project switch. Seed with an origin that sleeps (a `ThreadingHTTPServer` answering after 0.5 s on `127.0.0.1:18835`), a wordlist `slow-paths.txt` of 30 lines uploaded as in `seed-run`, and `Concurrency` 1 (click the field, ⌘A, insert `1`) so the run lasts long enough to pause. Proven:
+
+```json
+{"name":"pause-run","steps":[
+ {"click":"[aria-label=\"Create template\"]"},{"waitSelector":".modal-example-form input"},
+ {"click":".modal-example-form input"},{"insert":"pause-two"},{"text":"Create","within":".modal-example-form"},
+ {"waitText":"Template created"},{"waitNoSelector":".modal-example-form"},
+ {"click":".armory-editor .cm-content"},{"key":"cmd+a"},{"insert":"GET /@@x@@ HTTP/1.1\nHost: 127.0.0.1:18835\nAccept: */*\n\n"},
+ {"text":"Save"},{"waitText":"Template saved"},
+ {"click":"div[role=switch]:has(input[name=\"Armory HTTPS\"])"},
+ {"waitSelector":"div[role=switch][aria-checked=false]:has(input[name=\"Armory HTTPS\"])"},
+ {"text":"Add wordlist"},{"waitSelector":"[aria-label=\"Refresh wordlists\"]"},{"click":"[aria-label=\"Refresh wordlists\"]"},
+ {"text":"slow-paths.txt"},{"waitSelector":"[aria-label=\"Remove slow-paths.txt\"]"},
+ {"click":"input[type=number]"},{"key":"cmd+a"},{"insert":"1"},
+ {"waitEnabledText":"Launch"},{"text":"Launch"},{"waitText":"Run started"},
+ {"waitSelector":"[aria-label=\"Pause run\"]"},{"click":"[aria-label=\"Pause run\"]"},{"waitText":"Run paused"},{"waitSelector":"[aria-label=\"Resume run\"]"}]}
+{"name":"resume-run","steps":[{"click":"[aria-label=\"Resume run\"]"},{"waitText":"Run resumed"},{"waitText":"in progress","within":"[role=tree]"},{"waitText":"30 items","timeoutMs":40000}]}
+```
+
+`select status from armory_run` reads `paused` after the first and, once the second ends, `complete` for the new run (other, older runs also read `complete`, so wait on `30 items` rather than a `complete` badge). Reset between drives (`scripts/reset.sh`), since each drive refuses to start over an overlay.
 
 **Sorting by Length.** Seed a run whose responses differ in length: the seed recipe with template `GET /probe?size=@@x@@ HTTP/1.1` and a wordlist of 250 shuffled numbers (`seq 1 250 | sort -R`). Watched live in # order, the run's pairs join the end, so it reads `250 items`. A sort reads from the top, 200 rows at a time:
 
@@ -149,6 +171,8 @@ Esc closes the drawer even with focus in the template editor or a field. The det
 **Narrow widths.** The driver keeps the page at 1600x900. To check reflow, resize the headless window with `Browser.setWindowBounds` after `Page.bringToFront` on the Wails page (otherwise the window can resize while the page keeps 1600 px, as when a stray `chrome://settings/help` tab is in front), then restore 1600x900 before the next drive.
 
 ## Gotchas
+
+- Product issue seen 2026-12-04, not fixed here: a run paused and resumed at the default concurrency 10 against a fast origin (30 requests in about a second) finished `complete` in the service, but the dock kept its badge `in progress`, Home kept counting it under `Armory runs` `in progress`, and the Armory rail badge stayed. `Refresh runs` (`[aria-label="Refresh runs"]`) corrects it. The same run at concurrency 1 updated live. Look for it before blaming a recipe that waits for `complete` after a resume.
 
 - From the Ledger: open a pair's drawer and press `⌘⇧A` (toast `Request N sent to Armory`). The app calls `POST /armory/template/from-pair/{id}`, so the template is the one `marasi armory template create --from-pair` builds (needs Marasi 0db2351 or later): named `<METHOD> <host> <path>`, no description, `\` and `@` escaped so it renders back to the capture, and a gRPC, gRPC-Web or Connect call as a message-form body with its framing (`--- message ---` then the protoscope text form). Compare the two with `template get --json`. An ordinary request is stored as it went to the origin, an origin-form line (`GET /ledger-first HTTP/1.1`) with a `Host` header and curl's other headers, and `Use HTTPS` starts on. Put a payload position in the request line, turn HTTPS off for an `http` origin, then Launch. The run's badge sits under the template, so expand it with `[role=tree] button[aria-label=Expand]` before waiting for `complete`.
 - **The active set.** The store reads every template's active runs, in progress or paused, with one `GET /armory/run?status=in_progress,paused` on load, resync and before cancelling, then follows `armory.run.*`. The rail's Armory icon carries a badge with the count (`[data-testid=armory-badge]`, `aria-label` and title `Armory · n running`, `1 running · 1 paused` or `n paused`), and each template row in the tree a primary chip with its own count (`[data-testid=armory-template-running]`, title likewise), collapsed or not. Home's `Armory runs` figure counts them too and reads `n paused` under the number while any is paused. Proven: two runs from two templates started over the CLI show `2` on the rail and `1` on each row; stopping the control listener from outside (`service control stop`) drops and reconnects the app, and the resync reads the set again with that one request; `GET /armory/template/{id}/run` goes out only for a template whose run list the dock has open.
