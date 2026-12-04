@@ -6,7 +6,8 @@
 
 /** How bare text and the boolean operators work, shown above the fields. */
 export const QUERY_PREAMBLE =
-  "Bare text, for example eyJhbGci, matches pairs that contain it in any text part: request, response, note or metadata. " +
+  "Bare text, for example eyJhbGci, matches pairs that contain it in any text part: request, response, note, metadata, " +
+  "a linked finding or test case, or the pair's WebSocket or stream messages. " +
   "Text terms need 3 or more characters. " +
   "Combine conditions with AND, OR, NOT, - and parentheses; a space between them means AND. " +
   "Quote a UUID wherever a field takes one.";
@@ -14,6 +15,9 @@ export const QUERY_PREAMBLE =
 // A streamed direction's message framings (GLOSSARY Message framing), then
 // "*" for any.
 const FRAMING_VALUES = ['"grpc"', '"grpc-web"', '"connect"', '"sse"', '"ndjson"', '"*"'];
+
+// A finding's severities, as Marasi stores them (any case matches).
+const SEVERITY_VALUES = ['"Critical"', '"High"', '"Medium"', '"Low"', '"Informational"'];
 
 /**
  * One entry per field: its name, the operators it accepts, an example that
@@ -41,8 +45,15 @@ export const QUERY_FIELDS = [
   { name: "highlight", ops: ["=", "!=", ":"], example: "highlight = 1", values: { ":": ["*"] }, help: "Highlight colour, 1 to 8. highlight:* for any highlighted pair." },
   { name: "sitemap", ops: ["=", "!="], example: 'sitemap = "https://api.acme.test/v2"', help: 'A sitemap node and everything under it, quoted; != for pairs outside it.' },
   { name: "launchpad", ops: ["=", "!=", ":"], example: "launchpad:*", values: { "=": [], "!=": [] }, help: 'Launchpad membership: launchpad = "<uuid>" for one launchpad, launchpad != "<uuid>" for pairs outside it, launchpad:* for pairs in any launchpad.' },
-  { name: "finding", ops: ["=", "!=", ":"], example: "finding:*", values: { "=": [], "!=": [] }, help: 'Linked to a finding: finding = "<uuid>" for one finding, finding != "<uuid>" for pairs not linked to it, finding:* for pairs linked to any finding.' },
-  { name: "test_case", ops: ["=", "!=", ":"], example: "test_case:*", values: { "=": [], "!=": [] }, help: 'Linked to a test case: test_case = "<uuid>" for one test case, test_case != "<uuid>" for pairs not linked to it, test_case:* for pairs linked to any test case.' },
+  { name: "finding", ops: ["=", "!=", ":"], example: 'finding:"IDOR"', values: { ":": ['"IDOR"', "*"], "=": [], "!=": [] }, help: 'Linked findings. finding:"text" searches their title, writeup, treatment plan and CVSS vector, ignoring case, with no 3-character minimum. finding:* for pairs linked to any finding, finding = "<uuid>" for one finding.' },
+  { name: "finding.severity", ops: ["=", "!="], example: 'finding.severity = "high"', values: { "=": SEVERITY_VALUES, "!=": SEVERITY_VALUES }, help: "A linked finding's severity, any case. * at the start or end is a wildcard." },
+  { name: "finding.cvss_score", ops: ["=", "!=", "<", "<=", ">", ">="], example: "finding.cvss_score >= 7.0", help: "A linked finding's CVSS score, a whole or decimal number." },
+  { name: "test_case", ops: ["=", "!=", ":"], example: 'test_case:"login"', values: { ":": ['"login"', "*"], "=": [], "!=": [] }, help: 'Linked test cases. test_case:"text" searches their title, description, category, tags and note, ignoring case, with no 3-character minimum. test_case:* for pairs linked to any test case, test_case = "<uuid>" for one test case.' },
+  { name: "test_case.category", ops: ["=", "!="], example: 'test_case.category = "Authentication"', help: "A linked test case's category. Exact case. * at the start or end is a wildcard." },
+  { name: "test_case.tags", ops: [":"], example: 'test_case.tags:"owasp"', values: { ":": ['"owasp"', "*"] }, help: "A tag on a linked test case, any case. test_case.tags:* for pairs linked to a test case with any tag." },
+  { name: "websocket", ops: ["=", "!=", ":"], example: "websocket:*", values: { ":": ["*"], "=": [], "!=": [] }, help: 'websocket:* for pairs that upgraded to a WebSocket connection; websocket = "<uuid>" for the pair of one connection.' },
+  { name: "websocket_message", ops: [":"], example: 'websocket_message:"token"', values: { ":": ['"token"', "*"] }, help: "Contains, ignoring case, in the payload or metadata of any of the pair's WebSocket messages. Opaque binary payloads never match. websocket_message:* for connections with any message." },
+  { name: "stream_message", ops: [":"], example: 'stream_message:"user_id"', values: { ":": ['"user_id"', "*"] }, help: "Contains, ignoring case, in the payload or metadata of any of the pair's stream messages; protobuf messages are searched in their text form. stream_message:* for streamed pairs with any message." },
   { name: "streamed", ops: [":"], example: "streamed:*", values: { ":": ["*"] }, help: "streamed:* for streamed pairs (gRPC, gRPC-Web, Connect, SSE, NDJSON), NOT streamed:* for every other pair." },
   { name: "request_framing", ops: ["=", "!="], example: 'request_framing = "grpc"', values: { "=": FRAMING_VALUES, "!=": FRAMING_VALUES }, help: 'The request\'s message framing: "grpc", "grpc-web", "connect", "sse" or "ndjson". = "*" for any streamed request; != also matches a request that isn\'t streamed.' },
   { name: "response_framing", ops: ["=", "!="], example: 'response_framing = "sse"', values: { "=": FRAMING_VALUES, "!=": FRAMING_VALUES }, help: 'The response\'s message framing, as for request_framing. = "*" for any streamed response; != also matches a response that isn\'t streamed.' },
@@ -58,8 +69,9 @@ export const QUERY_FIELDS = [
  * The query function regex(<field>, "<pattern>"), after marasi
  * db/traffic_query_regex.go. `fields` are the fields it takes, in
  * QUERY_FIELDS' order: the structured text fields and status_code (its
- * decimal digits), metadata.<key> (a key is required) and the indexed text
- * fields, whose pattern needs a literal of 3 or more characters. A field's
+ * decimal digits), metadata.<key> (a key is required), a linked finding's
+ * or test case's text, and the indexed text fields and messages, whose
+ * pattern needs a literal of 3 or more characters. A field's
  * `regexHelp`, when present, describes regex on it in place of its `help`.
  */
 export const QUERY_REGEX = {
@@ -68,12 +80,14 @@ export const QUERY_REGEX = {
   help:
     "Matches a field against a Go RE2 pattern, anywhere in it unless anchored with ^ and $. " +
     "Case-sensitive unless the pattern starts with (?i). Write each backslash twice: \"\\\\d\", \"\\\\.\". " +
+    "On finding and test_case it matches a linked one's text, as finding: searches it. " +
     "On status_code it matches the code's digits, so anchor it: regex(status_code, \"^(401|403|5\\\\d\\\\d)$\"), as \"4\" also matches 204. " +
-    "On request_head, request_body, response_head, response_body and note the pattern needs a literal of 3 or more characters. " +
+    "On request_head, request_body, response_head, response_body, note, websocket_message and stream_message the pattern needs a literal of 3 or more characters. " +
     "A pair without a value, such as an in-flight pair's status_code, never matches, so NOT regex(...) includes it.",
   fields: [
     "host", "method", "scheme", "path", "content_type", "status_code", "client_protocol", "origin_protocol", "upstream_proxy",
-    "metadata.<key>", "request_framing", "response_framing",
+    "metadata.<key>", "finding", "finding.severity", "test_case", "test_case.category", "test_case.tags",
+    "websocket_message", "stream_message", "request_framing", "response_framing",
     "request_head", "request_body", "response_head", "response_body", "note",
   ],
 };
@@ -201,4 +215,69 @@ export function searchesBodyText(text) {
     return true;
   }
   return false;
+}
+
+// The Ledger field that searches each kind of message, and the field the
+// Messages modal's search names for the same text.
+const MESSAGE_FIELDS = { websocket: "websocket_message", stream: "stream_message" };
+
+/**
+ * The Messages modal's search for the pair a Ledger query found, by the
+ * terms that can match one message of `kind` ("websocket" or "stream"):
+ * positive bare text, `<kind>_message:"text"` and `regex(<kind>_message, …)`,
+ * as bare text and regex(payload, …), joined by OR, since the Ledger's terms
+ * may each have matched another message. "" when the query has none.
+ */
+export function messageSearchFrom(text, kind) {
+  const field = MESSAGE_FIELDS[kind];
+  if (!field) return "";
+  const words = queryWords(String(text ?? ""));
+  const terms = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i].text;
+    if (word === "(" || word === ")" || BOOLEAN_WORDS.has(word)) continue;
+    const negated = word.startsWith("-") || words[i - 1]?.text === "NOT";
+    if (word === "regex" && words[i + 1]?.text === "(") {
+      const depth = words[i + 1].depth;
+      const end = words.findIndex((w, k) => k > i + 1 && w.text === ")" && w.depth === depth);
+      const args = words.slice(i + 2, end === -1 ? words.length : end).map((w) => w.text).join(" ");
+      const call = /^([\w.]+)\s*,\s*("(?:[^"\\]|\\.)*")$/.exec(args);
+      if (!negated && call?.[1] === field) terms.push(`regex(payload, ${call[2]})`);
+      i = end === -1 ? words.length : end;
+      continue;
+    }
+    if (negated) continue;
+    if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
+    const named = /^([A-Za-z_][\w.]*)(?::|!=|<=|>=|=|<|>)(.*)$/.exec(word);
+    if (named) {
+      if (named[1] === field && named[2] && named[2] !== "*") terms.push(named[2]);
+      continue;
+    }
+    terms.push(word.startsWith('"') ? word : JSON.stringify(word));
+  }
+  return [...new Set(terms)].join(" OR ");
+}
+
+// Each matched_in source's name, in the order a row's tooltip lists them.
+const MATCH_SOURCES = [
+  ["request_head", "request head"],
+  ["request_body", "request body"],
+  ["response_head", "response head"],
+  ["response_body", "response body"],
+  ["note", "note"],
+  ["metadata", "metadata"],
+  ["finding", "linked finding"],
+  ["test_case", "linked test case"],
+  ["websocket_message", "WebSocket messages"],
+  ["stream_message", "stream messages"],
+];
+
+/**
+ * The tooltip for a pair's matched_in (the sources a query's text terms
+ * matched, marasi 5da6c4f), or "" when it has none.
+ */
+export function matchedInLabel(sources) {
+  const have = new Set(sources ?? []);
+  const names = MATCH_SOURCES.filter(([key]) => have.has(key)).map(([, name]) => name);
+  return names.length ? `Matched in ${names.join(", ")}` : "";
 }

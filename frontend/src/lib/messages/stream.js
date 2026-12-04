@@ -124,7 +124,7 @@ export const streamKind = {
 			tabCounts: derived(checkpointStore, ($cp) => ({ checkpoint: pairId ? heldOfPair($cp, pairId).length : 0 })),
 			// The same props for the modal's life, so a live message changes none.
 			tabProps: readable({
-				messages: pairId && { pairId, onOpenInject: () => openTab("inject") },
+				messages: pairId && { pairId, search: meta?.search ?? "", onOpenInject: () => openTab("inject") },
 				checkpoint: pairId && { pairId },
 				inject: pairId && { pairId },
 				pair: pairId && { pairId },

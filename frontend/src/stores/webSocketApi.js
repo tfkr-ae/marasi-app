@@ -5,6 +5,7 @@
 // service by the connection's own id, which GET /traffic/{id}/websocket
 // gives. The mappers for stream events live here too.
 import { encodeText } from "./checkpointApi.js";
+import { readMatches } from "../lib/messages/messageSearch.js";
 
 /** The most messages a page of GET /websocket/{id}/message holds. */
 export const MESSAGE_PAGE = 500;
@@ -119,6 +120,17 @@ export function createWebSocketApi(client) {
     async GetWebSocketMessages(requestId) {
       const conn = await connectionOf(requestId);
       return conn ? messagesOf(conn.id) : [];
+    },
+    // The connection's messages that match AIP-160 query `q`, oldest first,
+    // up to the search cap; none while no connection is stored.
+    async SearchWebSocketMessages(requestId, q) {
+      const link = client.bind?.() ?? client;
+      const conn = await connectionOf(requestId, link);
+      if (!conn) return { items: [], complete: true, capped: false };
+      const found = await readMatches((cursor) =>
+        link.get(`/websocket/${conn.id}/message`, { limit: MESSAGE_PAGE, q, ...(cursor ? { cursor } : {}) }),
+      );
+      return { ...found, items: found.items.reverse().map(toMessage) };
     },
     GetWebSocketConnection: async (requestId) => {
       const conn = await connectionOf(requestId);

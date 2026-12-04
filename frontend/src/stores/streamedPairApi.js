@@ -4,6 +4,7 @@
 // shapes become the PascalCase ones the store and the Messages modal read.
 import { codecOf } from "../lib/messages/streamMessage.js";
 import { decodeBase64Text } from "../lib/service/bytes.js";
+import { readMatches } from "../lib/messages/messageSearch.js";
 
 /** The most messages a page of GET /stream/{pair}/message holds. */
 export const MESSAGE_PAGE = 500;
@@ -127,6 +128,13 @@ export function createStreamedPairApi(client) {
     async messagesPage(pairId, cursor, link = client) {
       const page = await link.get(`/stream/${pairId}/message`, { limit: MESSAGE_PAGE, ...(cursor ? { cursor } : {}) });
       return { items: (page.items ?? []).map(toStreamMessage), cursor: page.next_cursor ?? null };
+    },
+    /** The pair's messages that match AIP-160 query `q`, oldest first, up to the search cap. */
+    async search(pairId, q, link = client.bind?.() ?? client) {
+      const found = await readMatches((cursor) =>
+        link.get(`/stream/${pairId}/message`, { limit: MESSAGE_PAGE, q, ...(cursor ? { cursor } : {}) }),
+      );
+      return { ...found, items: found.items.map(toStreamMessage) };
     },
     async pair(pairId, link = client) {
       // The raw heads name the content types; a streamed pair's bodies are

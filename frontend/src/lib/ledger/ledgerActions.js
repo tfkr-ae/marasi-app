@@ -3,6 +3,7 @@ import { goto } from "$app/navigation";
 import { tick } from "svelte";
 import { get } from "svelte/store";
 import { canOpenDrawerMessages } from "../messages/open.js";
+import { messageSearchFrom } from "../ledgerQueryFields.js";
 import { curlCommand, markdownTable, narrowQuery, pairURL, similarIDs } from "./rowMenu.js";
 import { linkedText, plural, requestCount, unchangedText } from "./counts.js";
 import { LAUNCHPADS_EACH_MAX, sameID } from "./pairs.js";
@@ -119,6 +120,15 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 
 	// Opens the focused pair's messages: a streamed pair's stream messages,
 	// or a WebSocket upgrade's connection.
+	// The Messages modal's opening search: the Ledger query's message terms
+	// when the pair matched in its messages of `kind`.
+	function openingSearch(kind) {
+		const state = get(ledgerStore);
+		const source = kind === "stream" ? "stream_message" : "websocket_message";
+		if (!focusedPair(state)?.MatchedIn?.includes(source)) return "";
+		return messageSearchFrom(state.query.ranQuery, kind);
+	}
+
 	async function openWebSocketStream() {
 		const meta = drawerKeybindingState(get(ledgerStore)).meta;
 		if (!isDrawerOpen() || !canOpenDrawerMessages(meta) || get(modalStore)[0]) return;
@@ -127,7 +137,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 				type: "component",
 				component: "WebsocketStream",
 				toggleAction: "ledger.drawer-open.websocket.open-stream",
-				meta: { kind: "stream", pairId: focusedPair(get(ledgerStore)).ID },
+				meta: { kind: "stream", pairId: focusedPair(get(ledgerStore)).ID, search: openingSearch("stream") },
 			});
 			return;
 		}
@@ -142,6 +152,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 					Request: details.Request,
 					Response: get(ledgerStore).selection.incomingResponse || details.Response,
 				}),
+				search: openingSearch("websocket"),
 			},
 		});
 	}

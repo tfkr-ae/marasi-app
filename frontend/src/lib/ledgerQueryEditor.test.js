@@ -79,8 +79,9 @@ test("without ready-made queries an empty box offers the fields on request only"
 test("the nightly's fields are suggested by prefix", () => {
   assert.deepEqual(labels(querySuggestions("hi", 2)), ["highlight"]);
   assert.deepEqual(labels(querySuggestions("si", 2)), ["sitemap"]);
-  assert.deepEqual(labels(querySuggestions("fi", 2)), ["finding"]);
-  assert.deepEqual(labels(querySuggestions("te", 2)), ["test_case"]);
+  assert.deepEqual(labels(querySuggestions("fi", 2)), ["finding", "finding.severity", "finding.cvss_score"]);
+  assert.deepEqual(labels(querySuggestions("te", 2)), ["test_case", "test_case.category", "test_case.tags"]);
+  assert.deepEqual(labels(querySuggestions("webs", 4)), ["websocket", "websocket_message"]);
   assert.deepEqual(labels(querySuggestions("le", 2)), ["length"]);
 });
 
@@ -113,15 +114,31 @@ test("status_code offers :* for pairs with a response, and keeps its numeric com
 });
 
 test("link fields offer * after the colon, and no made-up uuid after =", () => {
-  for (const field of ["launchpad", "finding", "test_case"]) {
+  for (const field of ["launchpad", "finding", "test_case", "websocket"]) {
     assert.deepEqual(labels(querySuggestions(`${field} `, field.length + 1)), ["=", "!=", ":"]);
-    assert.deepEqual(labels(querySuggestions(`${field}:`, field.length + 1)), ["*"]);
+    assert.ok(labels(querySuggestions(`${field}:`, field.length + 1)).includes("*"));
     assert.equal(querySuggestions(`${field} = `, field.length + 3), null);
+  }
+  assert.deepEqual(labels(querySuggestions("launchpad:", 10)), ["*"]);
+});
+
+test("finding and test_case search their linked text after the colon", () => {
+  assert.deepEqual(labels(querySuggestions("finding:", 8)), ['"IDOR"', "*"]);
+  assert.deepEqual(labels(querySuggestions("test_case:", 10)), ['"login"', "*"]);
+  assert.deepEqual(labels(querySuggestions("finding.severity = ", 19)), ['"Critical"', '"High"', '"Medium"', '"Low"', '"Informational"']);
+  assert.deepEqual(labels(querySuggestions("finding.cvss_score ", 19)), ["=", "!=", "<", "<=", ">", ">="]);
+  assert.deepEqual(labels(querySuggestions("test_case.tags:", 15)), ['"owasp"', "*"]);
+});
+
+test("message fields take contains text, or :* for any message", () => {
+  for (const field of ["websocket_message", "stream_message"]) {
+    assert.deepEqual(labels(querySuggestions(`${field} `, field.length + 1)), [":"]);
+    assert.ok(labels(querySuggestions(`${field}:`, field.length + 1)).includes("*"));
   }
 });
 
 test("streamed takes only :*, which NOT negates", () => {
-  assert.deepEqual(labels(querySuggestions("stre", 4)), ["streamed"]);
+  assert.deepEqual(labels(querySuggestions("stre", 4)), ["stream_message", "streamed"]);
   assert.deepEqual(labels(querySuggestions("streamed ", 9)), [":"]);
   assert.deepEqual(labels(querySuggestions("streamed:", 9)), ["*"]);
   assert.deepEqual(labels(querySuggestions("NOT streamed:", 13)), ["*"]);
@@ -247,11 +264,12 @@ test("after regex( only the fields regex takes are offered", () => {
   const r = querySuggestions("regex(", 6);
   assert.deepEqual(labels(r), [
     "host", "method", "scheme", "path", "content_type", "status_code", "client_protocol", "origin_protocol", "upstream_proxy",
-    "metadata.", "request_framing", "response_framing",
+    "metadata.", "finding", "finding.severity", "test_case", "test_case.category", "test_case.tags",
+    "websocket_message", "stream_message", "request_framing", "response_framing",
     "request_head", "request_body", "response_head", "response_body", "note",
   ]);
   assert.equal(r.from, 6);
-  assert.deepEqual(labels(querySuggestions("regex(st", 8)), ["status_code"]);
+  assert.deepEqual(labels(querySuggestions("regex(st", 8)), ["status_code", "stream_message"]);
   assert.equal(querySuggestions("regex(le", 8), null);
   assert.deepEqual(labels(querySuggestions("NOT regex(pa", 12)), ["path"]);
   assert.deepEqual(labels(querySuggestions("host = x AND regex( res", 23)), ["response_framing", "response_head", "response_body"]);

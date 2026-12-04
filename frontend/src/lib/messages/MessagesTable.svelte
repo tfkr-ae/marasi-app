@@ -52,6 +52,8 @@
 	 * message `gapBefore` names (the first one past them), or after the
 	 * list when it names none. */
 	export let gap = false;
+	/** What the list says when it has no messages. */
+	export let emptyText = "No messages yet";
 	export let gapBefore = null;
 
 	let narrowPane = "list";
@@ -236,7 +238,7 @@
 							{:else}
 								<tr>
 									<td colspan={headers.length} class="p-4 text-center opacity-60">
-										No messages yet
+										{emptyText}
 									</td>
 								</tr>
 							{/each}

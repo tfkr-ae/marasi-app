@@ -47,6 +47,10 @@ export function toRow(item) {
     // pair, and from a Marasi before 3cf721d, which sends none.
     Streamed: item.streamed ?? null,
     IndexCut: toIndexCut(item.index_cut),
+    // The sources the query's text terms matched (request_body,
+    // websocket_message, …): [] in the live view, for a query without
+    // text terms, and from a Marasi before 5da6c4f.
+    MatchedIn: item.matched_in ?? [],
   };
 }
 

@@ -348,3 +348,12 @@ test("a pair without a response shows a pending status", () => {
   assert.equal(statusText(204), "204");
 });
 
+
+test("a query result whose text matched leads with where it matched", () => {
+  const row = { Metadata: { has_note: 1 }, MatchedIn: ["websocket_message", "response_body"] };
+  const badges = rowBadges(row);
+  assert.equal(badges[0].key, "matched");
+  assert.equal(badges[0].label, "Matched in response body, WebSocket messages");
+  assert.equal(badges[1].key, "note");
+  assert.deepEqual(rowBadges({ Metadata: {}, MatchedIn: [] }), []);
+});

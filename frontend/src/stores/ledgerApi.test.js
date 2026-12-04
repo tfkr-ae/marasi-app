@@ -87,6 +87,8 @@ test("queryTraffic reads a page in display order, as the table's rows", async ()
     Streamed: null,
     // A service before index_cut sends none: no body reads as cut.
     IndexCut: { Request: false, Response: false },
+    // A service before matched_in, or a query without text terms: none.
+    MatchedIn: [],
   });
   assert.equal(page.NextCursor, "n1");
   assert.equal(page.PrevCursor, null);

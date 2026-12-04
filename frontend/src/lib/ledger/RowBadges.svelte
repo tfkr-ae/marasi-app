@@ -3,7 +3,7 @@
 	// badges line up. Past three, the third slot reads "+N"; hovering it
 	// lists every badge with its label in a fixed-positioned tooltip, so the
 	// table cell doesn't clip it.
-	import { Edit2Icon, EditIcon, FlagIcon, Radio, Replace, SearchSlash, SendIcon, Swords, Waves } from "lucide-svelte";
+	import { Edit2Icon, EditIcon, FlagIcon, Radio, Replace, SearchSlash, SendIcon, Swords, TextSearch, Waves } from "lucide-svelte";
 	import { badgeSlots, rowBadges } from "./table.js";
 
 	export let row;
@@ -21,6 +21,7 @@
 		note: Edit2Icon,
 		"override-host": Replace,
 		"search-cut": SearchSlash,
+		matched: TextSearch,
 	};
 
 	$: badges = rowBadges(row, { bodySearch });
