@@ -32,10 +32,12 @@
 	}
 </script>
 
-<div class="message-search flex min-w-0 flex-1 items-center gap-2 pl-1">
+<!-- At least 12rem wide, so a narrow list bar wraps its other controls
+     below the search rather than squeezing it. -->
+<div class="message-search flex min-w-[12rem] flex-1 basis-[12rem] items-center gap-2 pl-1">
 	<Search size={14} class="shrink-0 opacity-70" />
 	<input
-		class="h-8 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-xs focus:outline-none focus:ring-0"
+		class="h-8 min-w-[5rem] flex-1 border-0 bg-transparent p-0 font-mono text-xs focus:outline-none focus:ring-0"
 		placeholder="Search messages"
 		aria-label="Search messages"
 		title={fields}
@@ -49,7 +51,7 @@
 	/>
 	{#if status}
 		<span
-			class="message-search-status max-w-[55%] shrink-0 truncate text-2xs {$search.error ? 'text-error-500' : 'opacity-60'}"
+			class="message-search-status min-w-0 max-w-[55%] truncate text-2xs {$search.error ? 'text-error-500' : 'opacity-60'}"
 			title={status}>{status}</span
 		>
 	{/if}

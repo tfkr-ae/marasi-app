@@ -3,7 +3,6 @@
 import { upgradeFromLedgerRow, upgradePresentation } from "../websocket/presentation.js";
 import { sameID } from "./pairs.js";
 import { COLUMNS, DEFAULT_ORDER } from "./columnLayout.js";
-import { matchedInLabel } from "../ledgerQueryFields.js";
 
 /**
  * The header row's height in px for rows `rowHeight` px tall (ledgerRowHeight
@@ -246,17 +245,15 @@ export function indexCutLabel(cut, side = null) {
 /**
  * The badges a row shows, in slot order: { key, label, tone?, slashed? }.
  * `label` is the badge's tooltip and its line in the "+N" list; `tone` is a
- * text colour class. A query result whose text terms matched leads with
- * `matched`, naming where (its MatchedIn). With `bodySearch` (the results
- * come from a query that reads body text), a pair whose body search read
- * only in part shows `search-cut` next, so a miss there isn't taken as proof.
+ * text colour class. With `bodySearch` (the results come from a query that
+ * reads body text), a pair whose body search read only in part leads with
+ * `search-cut`, so a miss there isn't taken as proof. Where a query result
+ * matched (its MatchedIn) is drawn by MatchedLanes.svelte, not a badge.
  */
 export function rowBadges(row, { bodySearch = false } = {}) {
   const meta = row?.Metadata ?? {};
   const upgrade = upgradePresentation(upgradeFromLedgerRow(row));
   const badges = [];
-  const matched = matchedInLabel(row?.MatchedIn);
-  if (matched) badges.push({ key: "matched", label: matched, tone: "text-primary-500" });
   const cut = bodySearch ? indexCutLabel(row?.IndexCut) : "";
   if (cut) badges.push({ key: "search-cut", label: cut });
   if (upgrade.isUpgrade) {

@@ -23,12 +23,14 @@
 	import { afterUpdate, createEventDispatcher, onMount } from "svelte";
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
+	import MatchedLanes from "./MatchedLanes.svelte";
+	import { LANES, hasMatches, pickedLane } from "./matchedIn.js";
 	import ColumnBorder from "./ColumnBorder.svelte";
 	import { systemTextScale, textScale, textSize } from "../../stores/textSizeStore.js";
 	import { columnLayoutFor } from "../../stores/columnLayoutStore.js";
 	import { mobile } from "../platform.js";
 	import { toastUndo } from "../toasts.js";
-	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps } from "./columnLayout.js";
+	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps, withLanes } from "./columnLayout.js";
 	import { canResize, dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
 	import {
@@ -60,6 +62,8 @@
 	/** True when the drawer's border runs right under the table. */
 	export let drawerBelow = false;
 	export let rows = [];
+	/** The matched_in lanes picked above the table (MatchedFacets): their rows are marked, the rest dimmed. */
+	export let pickedLanes = new Set();
 	/** The focused pair's ID, or null. */
 	export let focusId = null;
 	/** The selected pairs' IDs, as strings. */
@@ -91,7 +95,9 @@
 	// The phone keeps a column layout, and columns, of its own
 	// (stores/columnLayoutStore.js).
 	$: columnLayout = columnLayoutFor($mobile);
-	$: baseColumns = columnLayout.columns;
+	// While the results carry matched_in, the badges column also holds the lanes.
+	$: lanes = rows.some(hasMatches);
+	$: baseColumns = withLanes(columnLayout.columns, lanes, remPx);
 
 	let header;
 	let tableWidth = 0;
@@ -107,7 +113,7 @@
 	$: largest = 10 ** digits - 1;
 	// Each capped column's widest value, measured in the page's fonts.
 	let caps = {};
-	function measureCaps(columns, remPx, largest) {
+	function measureCaps(columns, remPx, largest, lanes) {
 		const ctx = document.createElement("canvas").getContext("2d");
 		const size = 0.6875 * remPx;
 		const fonts = {
@@ -116,11 +122,12 @@
 		};
 		caps = capsFor(columns, {
 			largest,
+			lanes,
 			remPx,
 			textWidth: (text, kind) => ((ctx.font = fonts[kind]), ctx.measureText(text).width),
 		});
 	}
-	$: if (header && viewport) measureCaps(baseColumns, remPx, largest);
+	$: if (header && viewport) measureCaps(baseColumns, remPx, largest, lanes);
 	$: cols = withCaps(fitNumber(baseColumns, largest), caps);
 	$: fitted = fit($columnLayout, (tableWidth || 1280) / remPx, cols);
 	$: squeezed = fitted.squeezed;
@@ -584,10 +591,11 @@
 					{@const selected = selectedIds.has(String(row.ID))}
 					{@const focused = sameID(row.ID, focusId)}
 					{@const onDrawer = focused && drawerBelow && meetsFooter(range.start + i, scrollTop, rowHeight, rowsHeight)}
-					{@const color = rowHighlight(row, palette)}
+					{@const pick = pickedLane(row, pickedLanes)}
+					{@const color = pick != null && pick >= 0 ? LANES[pick].color : rowHighlight(row, palette)}
 					<!-- svelte-ignore a11y-click-events-have-key-events a11y-interactive-supports-focus -->
 					<div
-						class="lg-row ledger-row relative border-b {onDrawer
+						class="lg-row ledger-row relative border-b {pick === -1 ? 'opacity-30' : ''} {onDrawer
 							? 'border-transparent'
 							: 'border-surface-300/50 dark:border-surface-700/60'} {selected
 							? 'bg-primary-500/25'
@@ -622,7 +630,7 @@
 									>{row.Number || ""}</span
 								>
 							{:else if key === "badges"}<span class="flex items-center !overflow-visible !pl-1" data-col="badges"
-									><RowBadges {row} {bodySearch} /></span
+									>{#if hasMatches(row)}<MatchedLanes {row} />{/if}<RowBadges {row} {bodySearch} /></span
 								>
 							{:else if key === "time"}<span class={dim} data-col="time">{shortTime(row.RequestedAt)}</span>
 							{:else if key === "method"}<span class={METHOD_CLASS[row.Method] ?? ""} data-col="method"

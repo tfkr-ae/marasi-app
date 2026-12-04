@@ -127,13 +127,16 @@
 >
 	<svelte:fragment slot="listBar">
 		<MessageSearch search={finder} fields={SEARCH_FIELDS.stream} />
-		{#each FILTERS as option (option.id)}
-			<button
-				class="btn btn-sm {filter === option.id ? primaryVariant($modeCurrent) : ''}"
-				aria-pressed={filter === option.id}
-				on:click={() => (filter = option.id)}>{option.label}</button
-			>
-		{/each}
+		<!-- One unit, so a narrow bar wraps the whole filter below the search. -->
+		<div class="flex shrink-0 gap-1">
+			{#each FILTERS as option (option.id)}
+				<button
+					class="btn btn-sm {filter === option.id ? primaryVariant($modeCurrent) : ''}"
+					aria-pressed={filter === option.id}
+					on:click={() => (filter = option.id)}>{option.label}</button
+				>
+			{/each}
+		</div>
 	</svelte:fragment>
 	<svelte:fragment slot="gap">
 		<div class="stream-load-more flex justify-center p-2">
