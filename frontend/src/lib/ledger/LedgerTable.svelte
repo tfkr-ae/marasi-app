@@ -323,7 +323,10 @@
 	function noteScroll() {
 		const { index: top, offset } = topRow(scrollTop, rowHeight);
 		anchor = { id: rows[top]?.ID ?? null, offset };
-		const visible = rowsPerView(rowsHeight, rowHeight);
+		// From `height`, not `rowsHeight`: on mount this runs in the same flush
+		// as the measurement in `onMount`, before `rowsHeight` follows it, and
+		// Svelte runs `afterUpdate` once a flush, so it would report too few.
+		const visible = rowsPerView(Math.max(0, height - headerPx), rowHeight);
 		const lastRow = Math.max(rows.length - 1, 0);
 		const view = {
 			first: Math.min(top, lastRow),
