@@ -292,11 +292,16 @@ export function createArmoryStore(api) {
   // Runs a command that answers the run as it is afterwards, and keeps it.
   // A refusal because the run moved on (another client paused or finished
   // it) reads the run again before it rejects, so the page catches up.
+  // Pause and resume act on an active run, so a reply that still calls it
+  // active once an armory.run.* event has taken it out of the active set
+  // (it finished, or was deleted, while the command was answering) is stale
+  // and is not kept.
   async function runCommand(command, id) {
     const version = projectStateVersion;
     try {
       const run = await command(id);
-      if (version === projectStateVersion) upsertRun(run, { always: false });
+      const stale = isActiveRun(run) && !(run.ID in get({ subscribe }).activeRuns);
+      if (version === projectStateVersion && !stale) upsertRun(run, { always: false });
       return run;
     } catch (err) {
       if (STALE_RUN_CODES.has(err?.code)) await refreshRun(id).catch(() => {});
