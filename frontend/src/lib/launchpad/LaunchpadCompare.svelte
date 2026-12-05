@@ -14,6 +14,7 @@
 	import { lineWrap, marasiConfig } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
+	import { compactGutters } from "../editorTheme.js";
 	import { wrapsLines } from "../lineWrap.js";
 	import { changedLineCount, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
 	import { primaryVariant, statusClass } from "./format.js";
@@ -80,6 +81,7 @@
 					EditorState.readOnly.of(true),
 					EditorView.editable.of(false),
 					next.light ? githubLight : oneDark,
+					compactGutters,
 					...highlighting,
 					...hiding,
 					...(highlighting.length ? [foldGutter(), keymap.of(foldKeymap)] : []),
