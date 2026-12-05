@@ -313,8 +313,8 @@ export function withCaps(columns, caps) {
 const CELL_PADDING_PX = 14;
 /** Three 14px badge slots, their gaps, padding and border, in px. */
 const BADGES_PX = 3 * 14 + 4 + 6 + 1;
-/** The matched_in lanes before the badges: six 5px lanes, their 2px gaps and 6px padding, in px. */
-export const LANES_PX = 6 * 5 + 5 * 2 + 6;
+/** The matched_in lanes before the badges: seven 5px lanes, their 2px gaps and 6px padding, in px. */
+export const LANES_PX = 7 * 5 + 6 * 2 + 6;
 
 /**
  * `columns` with the badges column widened by the matched_in lanes while

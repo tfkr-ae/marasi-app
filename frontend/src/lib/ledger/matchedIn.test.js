@@ -7,10 +7,11 @@ const row = (...sources) => ({ MatchedIn: sources });
 const lane = (key) => LANES.findIndex((l) => l.key === key);
 
 test("each source lands in its lane, heads and bodies by side, both message kinds together", () => {
-  assert.deepEqual(lanesOf(row("request_head", "response_body", "stream_message")), [true, true, false, false, false, true]);
-  assert.deepEqual(lanesOf(row("metadata")), [false, false, true, false, false, false]);
+  assert.deepEqual(lanesOf(row("request_head", "response_body", "stream_message")), [true, true, false, false, false, false, true]);
+  assert.deepEqual(lanesOf(row("note")), [false, false, true, false, false, false, false]);
+  assert.deepEqual(lanesOf(row("metadata")), [false, false, false, true, false, false, false], "metadata isn't the note");
   assert.deepEqual(lanesOf(row("websocket_message")), lanesOf(row("stream_message")));
-  assert.deepEqual(lanesOf({}), [false, false, false, false, false, false]);
+  assert.deepEqual(lanesOf({}), [false, false, false, false, false, false, false]);
 });
 
 test("every matched_in source Marasi names has a lane", () => {
@@ -22,9 +23,11 @@ test("every matched_in source Marasi names has a lane", () => {
 });
 
 test("counts go by row, not by source, and skip rows without matched_in", () => {
-  const { counts, matched } = laneCounts([row("request_head", "request_body"), row("finding", "note"), {}, row("finding")]);
-  assert.equal(matched, 3);
+  const { counts, matched } = laneCounts([row("request_head", "request_body"), row("finding", "note"), {}, row("finding"), row("metadata")]);
+  assert.equal(matched, 4);
   assert.equal(counts[lane("request")], 1);
+  assert.equal(counts[lane("note")], 1);
+  assert.equal(counts[lane("metadata")], 1);
   assert.equal(counts[lane("finding")], 2);
   assert.equal(counts[lane("messages")], 0);
   assert.equal(hasMatches({ MatchedIn: [] }), false);
@@ -57,10 +60,10 @@ test("the facets show Marasi's whole-result counts when it sent them, else the l
   assert.equal(loaded.exact, false);
   assert.equal(loaded.matched, 2);
   assert.equal(loaded.counts[lane("finding")], 2);
-  const whole = LANE_GROUPS.map((_, i) => ({ Count: i * 100, Capped: i === 5 }));
+  const whole = LANE_GROUPS.map((_, i) => ({ Count: i * 100, Capped: i === 6 }));
   const exact = facetCounts(rows, whole);
   assert.equal(exact.exact, true);
-  assert.deepEqual(exact.counts, [0, 100, 200, 300, 400, 500]);
-  assert.equal(exact.capped[5], true);
+  assert.deepEqual(exact.counts, [0, 100, 200, 300, 400, 500, 600]);
+  assert.equal(exact.capped[6], true);
   assert.equal(facetCounts(rows, whole.slice(1)).exact, false, "a reply that doesn't match the lanes isn't used");
 });

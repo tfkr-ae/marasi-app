@@ -1,5 +1,5 @@
 // Where a query result matched (Marasi's matched_in, page-scoped), as the
-// Ledger shows it: six lanes, one per source group, drawn on each row
+// Ledger shows it: seven lanes, one per source group, drawn on each row
 // (MatchedLanes.svelte) and counted above the table (MatchedFacets.svelte),
 // where picking lanes marks the rows that matched in them. Plain module.
 
@@ -7,7 +7,8 @@
 export const LANES = Object.freeze([
   { key: "request", label: "Request", color: "#6c9bd2", sources: ["request_head", "request_body"] },
   { key: "response", label: "Response", color: "#85be4d", sources: ["response_head", "response_body"] },
-  { key: "note", label: "Note", color: "#d9a441", sources: ["note", "metadata"] },
+  { key: "note", label: "Note", color: "#d9a441", sources: ["note"] },
+  { key: "metadata", label: "Metadata", color: "#cf6fb0", sources: ["metadata"] },
   { key: "finding", label: "Finding", color: "#e0605a", sources: ["finding"] },
   { key: "test_case", label: "Test case", color: "#a084dc", sources: ["test_case"] },
   { key: "messages", label: "Messages", color: "#3fb0ac", sources: ["websocket_message", "stream_message"] },
