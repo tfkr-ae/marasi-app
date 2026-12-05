@@ -77,3 +77,22 @@ export function pushStyles(reveal, side, strip, transitionMs = 0) {
     `position: relative; z-index: 20; opacity: ${reveal.stripOpacity};` + (ease ? ` transition: opacity ${ease};` : "");
   return { panel, strip: stripStyle };
 }
+
+/**
+ * The inline styles for a wide pull's `reveal` (pushReveal) on a panel
+ * drawn over the page at its "left" or "right" edge instead of beside it
+ * (the Ledger drawer's columns on a touch screen): the page keeps its width
+ * and the panel slides in over it, from fully off its edge (the strip's
+ * width shown) to fully in (the panel's). Returns the panel's style and
+ * how far it is in (`progress`, 0 to 1) for a scrim. `transitionMs`
+ * animates a settling pull.
+ */
+export function overlayStyles(reveal, side, { strip, panel }, transitionMs = 0) {
+  const span = Math.max(1, panel - strip);
+  const progress = Math.max(0, Math.min(1, (reveal.shown - strip) / span));
+  const offset = Math.round(panel * (1 - progress));
+  const x = side === "left" ? -offset : offset;
+  const style =
+    `transform: translate3d(${x}px, 0, 0);` + (transitionMs ? ` transition: transform ${transitionMs}ms ease-out;` : "");
+  return { panel: style, progress };
+}

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DISTANCE, FLICK_MIN } from "../ledger/drawerSwipe.js";
 import { beginPager, movePager } from "../paneSwipe.js";
-import { pullCommits, pullMode, pullTransform, pushReveal, pushStyles } from "./dockSwipe.js";
+import { overlayStyles, pullCommits, pullMode, pullTransform, pushReveal, pushStyles } from "./dockSwipe.js";
 
 function swipe({ startX = 20, endX, startY = 300, endY = 300, ms = 200, steps = 4 }) {
   let gesture = beginPager({ x: startX, y: startY, time: 0 });
@@ -74,4 +74,18 @@ test("a wide pull's styles tuck the panel under the strip at its edge", () => {
   const right = pushStyles(reveal, "right", 36, 180);
   assert.match(right.panel, /margin-right: -174px; clip-path: inset\(0 138px 0 0\)/);
   assert.match(right.panel, /transition: margin-right 180ms ease-out/);
+});
+
+test("an overlay pull slides the panel over the page from off its edge", () => {
+  const sizes = { strip: 36, panel: 224 };
+  const start = overlayStyles(pushReveal("open", 0, sizes), "left", sizes);
+  assert.equal(start.progress, 0);
+  assert.match(start.panel, /translate3d\(-224px, 0, 0\)/);
+  const half = overlayStyles(pushReveal("open", 94, sizes), "right", sizes, 180);
+  assert.equal(half.progress, 0.5);
+  assert.match(half.panel, /translate3d\(112px, 0, 0\); transition: transform 180ms ease-out/);
+  const open = overlayStyles(pushReveal("close", 0, sizes), "left", sizes);
+  assert.equal(open.progress, 1);
+  assert.match(open.panel, /translate3d\(0px, 0, 0\)/);
+  assert.doesNotMatch(open.panel, /transition/);
 });

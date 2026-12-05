@@ -23,7 +23,7 @@
 	import { browserViewRefusal } from "../browserView.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import { beginPager, movePager } from "../paneSwipe.js";
-	import { pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
+	import { overlayStyles, pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
 	import { toastError, toastDone } from "../toasts.js";
 	import { lineWrap, marasiConfig, prettify } from "../../stores";
 	import { groupBuilding, jobsStore } from "../../stores/jobsStore";
@@ -223,9 +223,10 @@
 	// Wider than a phone on a touch screen (unfolded, or a tablet in
 	// landscape), a right swipe on the left rail opens the details and a left
 	// swipe on the right rail opens the actions; the opposite swipe on an open
-	// column closes it. The column follows the finger, pushing the editors
-	// aside as it slides out from under its fading rail (pushReveal), and
-	// rests where the expanded or collapsed drawer draws it.
+	// column closes it. There the columns draw over the editors, which keep
+	// their width: a column follows the finger as it slides in over its rail
+	// (overlayStyles), and a tap on the dimmed editors closes it. On the
+	// desktop an expanded column sits beside the editors instead.
 	const RAIL = 36; // w-9
 	const COLUMN = 224; // w-56
 	const SETTLE_MS = 180;
@@ -255,10 +256,12 @@
 		// By where the finger is, not the touch's target: the browser can hand
 		// a touch on the rail's edge to a neighbour (the sitemap's resize handle).
 		const { clientX: x, clientY: y } = event.touches[0];
-		const under = (selector) => {
-			const box = railBody?.querySelector(selector)?.getBoundingClientRect();
-			return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-		};
+		// Every match: an overlaid column draws over its rail, which stays.
+		const under = (selector) =>
+			[...(railBody?.querySelectorAll(selector) ?? [])].some((el) => {
+				const box = el.getBoundingClientRect();
+				return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+			});
 		const side = under(".ledger-drawer-left-rail, .ledger-drawer-left-column")
 			? "left"
 			: under(".ledger-drawer-right-rail, .ledger-drawer-right-column")
@@ -312,8 +315,29 @@
 		? pushReveal(railPull.mode, railPull.dx, { strip: RAIL, panel: COLUMN, settle: railPull.settle })
 		: null;
 	$: railStyles = railReveal
-		? pushStyles(railReveal, railPull.side, RAIL, railPull.settle ? SETTLE_MS : 0)
+		? railSwipes
+			? overlayStyles(railReveal, railPull.side, { strip: RAIL, panel: COLUMN }, railPull.settle ? SETTLE_MS : 0)
+			: pushStyles(railReveal, railPull.side, RAIL, railPull.settle ? SETTLE_MS : 0)
 		: null;
+	// The editors' dimming under an open or moving column (overlay only).
+	$: scrimProgress = !railSwipes
+		? 0
+		: railPull
+			? Math.max(railStyles?.progress ?? 0, railPull.side === "left" ? (uiRight ? 1 : 0) : uiLeft ? 1 : 0)
+			: uiLeft || uiRight
+				? 1
+				: 0;
+	function closeOverlays() {
+		if (railPull) return;
+		if (uiLeft) {
+			uiLeft = false;
+			dispatch("expandLeft", false);
+		}
+		if (uiRight) {
+			uiRight = false;
+			dispatch("expandRight", false);
+		}
+	}
 	$: leftPullStyles = railPull?.side === "left" ? railStyles : null;
 	$: rightPullStyles = railPull?.side === "right" ? railStyles : null;
 
@@ -426,13 +450,14 @@
 	{:else}
 		<div
 			bind:this={railBody}
-			class="flex min-h-0 flex-1"
-			class:overflow-hidden={!!railPull}
+			class="relative flex min-h-0 flex-1"
+			class:overflow-hidden={!!railPull || railSwipes}
 		>
 			<DrawerLeftRail
 				{pair}
 				expanded={uiLeft}
 				pullStyles={leftPullStyles}
+				overlay={railSwipes}
 				{palette}
 				{note}
 				{noteStatus}
@@ -502,9 +527,20 @@
 					</div>
 				</div>
 			</div>
+			{#if scrimProgress > 0}
+				<button
+					type="button"
+					tabindex="-1"
+					aria-label="Close the side columns"
+					class="ledger-drawer-overlay-scrim absolute inset-0 z-20 cursor-default bg-black"
+					style="opacity: {scrimProgress * 0.4}; transition: opacity {railPull?.settle || !railPull ? SETTLE_MS : 0}ms ease-out"
+					on:click={closeOverlays}
+				></button>
+			{/if}
 			<DrawerRightRail
 				expanded={uiRight}
 				pullStyles={rightPullStyles}
+				overlay={railSwipes}
 				{canOpenStream}
 				{hasResponse}
 				on:action
