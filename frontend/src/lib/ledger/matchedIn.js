@@ -13,6 +13,22 @@ export const LANES = Object.freeze([
   { key: "messages", label: "Messages", color: "#3fb0ac", sources: ["websocket_message", "stream_message"] },
 ]);
 
+/** Each lane's sources, as GET /traffic/count's matched_in groups take them. */
+export const LANE_GROUPS = Object.freeze(LANES.map((lane) => lane.sources));
+
+/**
+ * The facets' counts: Marasi's per-lane counts over the whole results when
+ * it sent them (`whole`, [{ Count, Capped }] in LANES order, from
+ * GET /traffic/count), else the loaded rows' (`exact` false: "first N").
+ */
+export function facetCounts(rows, whole) {
+  if (Array.isArray(whole) && whole.length === LANES.length) {
+    return { counts: whole.map((g) => g.Count), capped: whole.map((g) => g.Capped), exact: true };
+  }
+  const { counts, matched } = laneCounts(rows);
+  return { counts, capped: counts.map(() => false), exact: false, matched };
+}
+
 /** True when the row carries matched_in: a query result whose text terms matched. */
 export const hasMatches = (row) => Boolean(row?.MatchedIn?.length);
 

@@ -286,6 +286,8 @@
 				rows={$rows}
 				picked={pickedLanes}
 				total={$results.count?.count ?? null}
+				whole={$results.count?.matchedIn ?? null}
+				indexComplete={$results.count?.indexComplete ?? true}
 				on:pick={(e) => (pickedLanes = togglePicked(pickedLanes, e.detail))}
 				on:clear={() => (pickedLanes = new Set())}
 			/>

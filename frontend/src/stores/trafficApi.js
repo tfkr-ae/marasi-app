@@ -243,18 +243,32 @@ export async function readTraffic(client, request, exclusion) {
 
 /**
  * Counts traffic, as the binding's CountTraffic did:
- * `{ Count, Capped, IndexComplete, QueryError }`. `after` counts only pairs
- * captured after that id, `asOf` only those up to it.
+ * `{ Count, Capped, IndexComplete, QueryError, MatchedIn }`. `after` counts
+ * only pairs captured after that id, `asOf` only those up to it.
+ * `matchedIn` lists groups of matched_in sources (marasi aa578d5): Marasi
+ * also counts the pairs that matched in each group, once per pair, and
+ * `MatchedIn` holds them in the same order as `[{ Count, Capped }]`. It is
+ * null when none were asked for, when the query has no positive text term,
+ * and from an older Marasi, which ignores the parameter.
  */
-export async function countTraffic(client, { query, after, asOf }, exclusion) {
+export async function countTraffic(client, { query, after, asOf, matchedIn = [] }, exclusion) {
   const params = trafficQuery({ query, exclusion, asOf });
   if (after) params.after = after;
+  if (matchedIn.length) params.matched_in = matchedIn.map((group) => group.join(","));
   try {
     const counted = await client.get("/traffic/count", params);
-    return { Count: counted.count, Capped: counted.capped, IndexComplete: counted.index?.complete ?? true, QueryError: null };
+    return {
+      Count: counted.count,
+      Capped: counted.capped,
+      IndexComplete: counted.index?.complete ?? true,
+      QueryError: null,
+      MatchedIn: Array.isArray(counted.matched_in)
+        ? counted.matched_in.map((group) => ({ Count: group.count, Capped: Boolean(group.capped) }))
+        : null,
+    };
   } catch (err) {
     const queryError = queryErrorOf(err);
-    if (queryError) return { Count: 0, Capped: false, IndexComplete: true, QueryError: queryError };
+    if (queryError) return { Count: 0, Capped: false, IndexComplete: true, QueryError: queryError, MatchedIn: null };
     throw err;
   }
 }

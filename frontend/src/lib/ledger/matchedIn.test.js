@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LANES, hasMatches, laneCounts, lanesOf, pickedLane, togglePicked } from "./matchedIn.js";
+import { LANES, LANE_GROUPS, facetCounts, hasMatches, laneCounts, lanesOf, pickedLane, togglePicked } from "./matchedIn.js";
 import { COLUMNS, LANES_PX, capsFor, withLanes } from "./columnLayout.js";
 
 const row = (...sources) => ({ MatchedIn: sources });
@@ -49,4 +49,18 @@ test("the badges column widens by the lanes only while the results carry matched
   const plain = capsFor(COLUMNS, { largest: 9, remPx, textWidth }).badges;
   const laned = capsFor(COLUMNS, { largest: 9, remPx, textWidth, lanes: true }).badges;
   assert.equal(laned - plain, LANES_PX / remPx);
+});
+
+test("the facets show Marasi's whole-result counts when it sent them, else the loaded rows'", () => {
+  const rows = [row("finding"), row("finding", "note")];
+  const loaded = facetCounts(rows, null);
+  assert.equal(loaded.exact, false);
+  assert.equal(loaded.matched, 2);
+  assert.equal(loaded.counts[lane("finding")], 2);
+  const whole = LANE_GROUPS.map((_, i) => ({ Count: i * 100, Capped: i === 5 }));
+  const exact = facetCounts(rows, whole);
+  assert.equal(exact.exact, true);
+  assert.deepEqual(exact.counts, [0, 100, 200, 300, 400, 500]);
+  assert.equal(exact.capped[5], true);
+  assert.equal(facetCounts(rows, whole.slice(1)).exact, false, "a reply that doesn't match the lanes isn't used");
 });

@@ -1,5 +1,6 @@
 // The results window: reading pages of the live view or a query by cursor, trimming the window, counting the results and new matches.
 import { pairIDSet } from "../../lib/ledger/pairs.js";
+import { LANE_GROUPS } from "../../lib/ledger/matchedIn.js";
 import { emptyResults, locate, tableRows } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
 
@@ -121,7 +122,15 @@ export function createWindow(core, api, { exclusionLoaded }) {
       const hidden = !all ? 0 : all.Capped || counted.Capped || all.QueryError ? null : all.Count - counted.Count;
       updateResults((r) => ({
         ...r,
-        count: { count: counted.Count, capped: counted.Capped },
+        // matchedIn: each lane's count over the whole results (LANES order),
+        // provisional while the search index is behind; null when Marasi
+        // sent none (lib/ledger/matchedIn.js counts the loaded rows then).
+        count: {
+          count: counted.Count,
+          capped: counted.Capped,
+          matchedIn: counted.MatchedIn,
+          indexComplete: counted.IndexComplete,
+        },
         hidden,
       }));
     };
@@ -131,7 +140,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     }
     try {
       const [counted, all] = await Promise.all([
-        api.countTraffic(query.ranQuery, "", { AsOf: asOf }),
+        api.countTraffic(query.ranQuery, "", { AsOf: asOf, MatchedIn: query.ranQuery ? LANE_GROUPS : [] }),
         exclusion.length
           ? api.countTraffic(query.ranQuery, "", { AsOf: asOf, IgnoreExclusion: true })
           : null,

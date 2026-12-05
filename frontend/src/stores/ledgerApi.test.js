@@ -241,6 +241,35 @@ test("countTraffic counts matches after a pair or up to an as_of, minus the excl
   assert.deepEqual(client.calls.at(-1).query, {});
 });
 
+test("countTraffic asks for matched_in groups and reads each group's count in order", async () => {
+  const { api, client } = setup({
+    "GET /client-settings/marasi-app/ledger.exclusion": notFound,
+    "GET /traffic/count": {
+      count: 216,
+      capped: false,
+      index: { complete: true },
+      matched_in: [
+        { sources: ["request_body", "request_head"], count: 80, capped: false },
+        { sources: ["finding"], count: 100000, capped: true },
+      ],
+    },
+  });
+  const counted = await api.countTraffic("zephyr", "", { MatchedIn: [["request_head", "request_body"], ["finding"]] });
+  assert.deepEqual(client.calls.at(-1).query.matched_in, ["request_head,request_body", "finding"]);
+  assert.deepEqual(counted.MatchedIn, [{ Count: 80, Capped: false }, { Count: 100000, Capped: true }]);
+});
+
+test("countTraffic sends no matched_in unless asked, and reads none from an older Marasi", async () => {
+  const { api, client } = setup({
+    "GET /client-settings/marasi-app/ledger.exclusion": notFound,
+    "GET /traffic/count": { count: 3, capped: false, index: { complete: true } },
+  });
+  const counted = await api.countTraffic("zephyr", "", { MatchedIn: [["finding"]] });
+  assert.equal(counted.MatchedIn, null);
+  await api.countTraffic("zephyr", "");
+  assert.equal("matched_in" in client.calls.at(-1).query, false);
+});
+
 test("countTraffic returns an invalid query as data", async () => {
   const { api } = setup({
     "GET /client-settings/marasi-app/ledger.exclusion": notFound,
