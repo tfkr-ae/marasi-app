@@ -2,15 +2,14 @@
 // can keep that submenu open while the pointer crosses the rows between.
 // Plain module: no Svelte or DOM, so tests load it directly.
 
-/** How long an open submenu stays after the pointer leaves its row, in ms. */
-export const CLOSE_DELAY = 200;
-/** How long it stays while the pointer still heads into it, in ms. */
+/** How long an open submenu stays while the pointer rests on another row
+ * on its way into it, in ms. */
 export const AIM_DELAY = 450;
 /** How far above and below the submenu still counts as heading into it, in px. */
 const SLACK = 32;
 /** How far behind the pointer the triangle's apex sits, in px, so a small
  * wobble along the row still counts. */
-const APEX_BACK = 6;
+const APEX_BACK = 2;
 
 /**
  * Whether the move from `from` to `to` ({ x, y }, viewport px) heads into
