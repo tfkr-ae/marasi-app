@@ -272,11 +272,21 @@
 	}
 
 	let viewport;
-	// The table's width before the first paint: `bind:clientWidth` reports
-	// it a frame late, so the opening frame would fit a guessed width.
-	onMount(() => (tableWidth = viewport.clientWidth));
 	let scrollTop = 0;
 	let height = 600;
+	// The table's size, read on mount so the opening frame fits the real width
+	// and rows, then followed. Not `bind:clientWidth`/`bind:clientHeight`:
+	// Svelte 4 adds an iframe for them and forces two extra layouts a visit.
+	onMount(() => {
+		const read = () => {
+			tableWidth = viewport.clientWidth;
+			height = viewport.clientHeight;
+		};
+		read();
+		const observer = new ResizeObserver(read);
+		observer.observe(viewport);
+		return () => observer.disconnect();
+	});
 
 	// Rows grow with the Text size; every scroll and row-position helper takes this height.
 	$: rowHeight = ledgerRowHeight($textSize, $systemTextScale);
@@ -313,7 +323,10 @@
 	function noteScroll() {
 		const { index: top, offset } = topRow(scrollTop, rowHeight);
 		anchor = { id: rows[top]?.ID ?? null, offset };
-		const visible = rowsPerView(rowsHeight, rowHeight);
+		// From `height`, not `rowsHeight`: on mount this runs in the same flush
+		// as the measurement in `onMount`, before `rowsHeight` follows it, and
+		// Svelte runs `afterUpdate` once a flush, so it would report too few.
+		const visible = rowsPerView(Math.max(0, height - headerPx), rowHeight);
 		const lastRow = Math.max(rows.length - 1, 0);
 		const view = {
 			first: Math.min(top, lastRow),
@@ -363,7 +376,7 @@
 	export function reveal(id, { center = false } = {}) {
 		const index = rows.findIndex((row) => sameID(row.ID, id));
 		if (!viewport || index < 0) return;
-		// Measure now: the bound height lags on the first render.
+		// Measure now: `height` follows a resize only once the observer reports.
 		const visible = Math.max(0, viewport.clientHeight - headerPx);
 		const view = { scrollTop: viewport.scrollTop, height: visible, rowHeight };
 		viewport.scrollTop = center ? scrollToCenter(view, index) : scrollToReveal(view, index);
@@ -481,14 +494,12 @@
 <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 <div
 	bind:this={viewport}
-	bind:clientHeight={height}
 	on:scroll={(event) => {
 		typeTip = null;
 		onScroll(event);
 	}}
 	on:keydown={onKeydown}
 	tabindex="0"
-	bind:clientWidth={tableWidth}
 	class="ledger-table no-select relative h-full overflow-y-auto overflow-x-hidden font-mono focus:outline-none"
 	class:lg-settle={easing && !live}
 	class:cursor-col-resize={resizing}
