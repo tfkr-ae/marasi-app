@@ -4,7 +4,7 @@
 	// the left and its control in one fixed-width column on the right, so
 	// inputs, buttons and switches line up. Lists are tables with the add
 	// row underneath.
-	import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
+	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
 	import {
 		SetFlag,
 		ToggleFlag,
@@ -32,6 +32,7 @@
 	} from "@skeletonlabs/skeleton";
 	import { onDestroy, onMount, tick } from "svelte";
 	import { settingsSection } from "../../lib/settingsSection.js";
+	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
 	import { setLightMode } from "../../lib/lightMode.js";
@@ -112,6 +113,7 @@
 		{ id: "upstream", name: "Upstream Proxy", hint: "Route traffic through a proxy", icon: Network },
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
 		{ id: "content-types", name: "Content Types", hint: "Types the Ledger hides", icon: FileType },
+		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
@@ -130,15 +132,22 @@
 	// one section, not both, as iOS Settings does: choosing a section opens
 	// it, and Back returns to the list (app.css, .settings-listing).
 	let listing = true;
+	// The protobuf schema whose detail Settings → Protobuf Schemas shows, or
+	// null for its list.
+	let protoSchemaOpen = null;
 	// A right swipe on an open section goes back to the list, as iOS's edge
 	// swipe does. It is a two-pane pager (list, section) on the section's
-	// side; a swipe that starts in a field keeps moving the caret.
+	// side; a swipe that starts in a field keeps moving the caret. On a
+	// schema's detail it goes back to the schemas first.
 	$: backSwipe = {
 		index: 1,
 		count: 2,
 		enabled: () => $phoneWidth && !listing,
 		takes: (dx, target) => dx > 0 && !target?.closest?.("input, textarea, select, [contenteditable]"),
-		onChange: () => (listing = true),
+		onChange: () => {
+			if (section === "protobuf" && protoSchemaOpen !== null) protoSchemaOpen = null;
+			else listing = true;
+		},
 	};
 	// ?section=<id> opens a section, as the update panel's link to the
 	// Channel setting does. Choosing a section puts it in the URL, so that
@@ -167,6 +176,7 @@
 		document.getElementById(part)?.scrollIntoView({ block: "start" });
 	}
 	function selectSection(id) {
+		protoSchemaOpen = null;
 		section = id;
 		listing = false;
 		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
@@ -1271,6 +1281,8 @@
 						{#if !contentTypeFind.trim()}<p class="text-xs opacity-60">The Ledger hides no types.</p>{/if}
 					{/each}
 				</div>
+			{:else if section === "protobuf"}
+				<ProtoSchemasSection bind:open={protoSchemaOpen} />
 			{:else if section === "browser"}
 				<h3 class="text-sm font-bold">Browser</h3>
 				<p class="mb-4 text-xs opacity-70">Chrome that Marasi starts with the proxy configured.</p>
