@@ -39,3 +39,41 @@ export function pullTransform(mode, dx, settle = null) {
   const shift = mode === "open" ? `calc(-100% + ${Math.max(0, dx)}px)` : `${Math.min(0, dx)}px`;
   return `translate3d(max(-100%, min(0px, ${shift})), 0, 0)`;
 }
+
+/** How far, in px, the panel opens past the strip before the strip has faded out. */
+export const STRIP_FADE = 96;
+
+/**
+ * A pull on a wide screen (an unfolded or landscape tablet), where the open
+ * panel sits beside the page instead of over it: the panel pushes the page
+ * aside as it opens, sliding out from under the strip, which fades away.
+ * Returns how many px the strip and panel take (`shown`, from `strip` to
+ * `panel`), the strip's opacity, and the panel's offset into its edge
+ * (`hidden`: the px still off screen, for a negative margin and a clip).
+ * `settle` ("open" or "closed") is where a released pull comes to rest.
+ */
+export function pushReveal(mode, dx, { strip, panel, settle = null }) {
+  const start = mode === "open" ? strip : panel;
+  const target = settle === "open" ? panel : settle === "closed" ? strip : start + dx;
+  const shown = Math.max(strip, Math.min(panel, target));
+  const stripOpacity = Math.max(0, Math.min(1, 1 - (shown - strip) / STRIP_FADE));
+  return { shown, hidden: panel - shown, stripOpacity };
+}
+
+/**
+ * The inline styles for a wide pull's `reveal` (pushReveal) on a panel at
+ * the page's "left" or "right" edge, laid out beside its `strip`-wide strip
+ * (strip first on the left, panel first on the right): the panel tucks
+ * under the strip by a negative margin and is clipped at the edge, and the
+ * strip, drawn above it, fades. `transitionMs` animates a settling pull.
+ */
+export function pushStyles(reveal, side, strip, transitionMs = 0) {
+  const ease = transitionMs ? `${transitionMs}ms ease-out` : "";
+  const inset = side === "left" ? `0 0 0 ${reveal.hidden}px` : `0 ${reveal.hidden}px 0 0`;
+  const panel =
+    `position: relative; z-index: 10; margin-${side}: ${-reveal.hidden - strip}px; clip-path: inset(${inset});` +
+    (ease ? ` transition: margin-${side} ${ease}, clip-path ${ease};` : "");
+  const stripStyle =
+    `position: relative; z-index: 20; opacity: ${reveal.stripOpacity};` + (ease ? ` transition: opacity ${ease};` : "");
+  return { panel, strip: stripStyle };
+}

@@ -12,6 +12,9 @@
 
 	/** Whether the actions column shows instead of the collapsed rail. */
 	export let expanded = false;
+	/** A swipe moving between the two on a wide screen: both show, with these
+	    styles (dockSwipe.js's pushStyles: { panel, strip }). */
+	export let pullStyles = null;
 	/** Whether the pair is a WebSocket upgrade or streamed pair. */
 	export let canOpenStream = false;
 	/** Whether the pair has a response (enables Copy response). */
@@ -26,15 +29,18 @@
 	const divider = "my-1 w-5 flex-none border-t border-surface-300-600-token";
 </script>
 
-{#if expanded}
+{#if expanded || pullStyles}
 	<aside
+		style={pullStyles?.panel ?? ""}
 		class="ledger-drawer-column ledger-drawer-right-column flex w-56 flex-none flex-col overflow-y-auto border-l border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
 		aria-label="Pair actions"
 	>
 		<DrawerActionsContent {canOpenStream} {hasResponse} on:action />
 	</aside>
-{:else}
+{/if}
+{#if !expanded || pullStyles}
 	<nav
+		style={pullStyles?.strip ?? ""}
 		class="ledger-drawer-rail ledger-drawer-right-rail flex w-9 flex-none flex-col items-center border-l border-surface-300-600-token bg-surface-50 py-1 dark:bg-surface-900"
 		aria-label="Pair workflow actions"
 	>

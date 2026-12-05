@@ -15,6 +15,9 @@
 	export let pair;
 	/** Whether the details column shows instead of the collapsed rail. */
 	export let expanded = false;
+	/** A swipe moving between the two on a wide screen: both show, with these
+	    styles (dockSwipe.js's pushStyles: { panel, strip }). */
+	export let pullStyles = null;
 	/** The highlight palette, [{ number, label, color }]. */
 	export let palette = [];
 	/** The pair's note, or null while it loads. */
@@ -49,30 +52,9 @@
 	const divider = "my-1 w-5 flex-none border-t border-surface-300-600-token";
 </script>
 
-{#if expanded}
-	<aside
-		class="ledger-drawer-column ledger-drawer-left-column flex w-56 flex-none flex-col overflow-y-auto border-r border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
-		aria-label="Request details"
-	>
-		<DrawerDetailsContent
-			{pair}
-			{timing}
-			{palette}
-			{note}
-			{noteStatus}
-			noteActive={pane === "note"}
-			{findings}
-			{testCases}
-			{indexing}
-			{wrapPaused}
-			bind:prettify
-			bind:wrap
-			on:highlight
-			on:openNote={() => dispatch("pane", "note")}
-		/>
-	</aside>
-{:else}
+{#if !expanded || pullStyles}
 	<nav
+		style={pullStyles?.strip ?? ""}
 		class="ledger-drawer-rail ledger-drawer-left-rail flex w-9 flex-none flex-col items-center border-r border-surface-300-600-token bg-surface-50 py-1 dark:bg-surface-900"
 		aria-label="Panes and view"
 	>
@@ -138,4 +120,28 @@
 			<EyeOff size={14} />
 		</button>
 	</nav>
+{/if}
+{#if expanded || pullStyles}
+	<aside
+		style={pullStyles?.panel ?? ""}
+		class="ledger-drawer-column ledger-drawer-left-column flex w-56 flex-none flex-col overflow-y-auto border-r border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
+		aria-label="Request details"
+	>
+		<DrawerDetailsContent
+			{pair}
+			{timing}
+			{palette}
+			{note}
+			{noteStatus}
+			noteActive={pane === "note"}
+			{findings}
+			{testCases}
+			{indexing}
+			{wrapPaused}
+			bind:prettify
+			bind:wrap
+			on:highlight
+			on:openNote={() => dispatch("pane", "note")}
+		/>
+	</aside>
 {/if}
