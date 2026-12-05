@@ -1,5 +1,5 @@
 <script>
-	// A query result's matched_in as six fixed lanes (matchedIn.js), lit in
+	// A query result's matched_in as seven fixed lanes (matchedIn.js), lit in
 	// the lane's colour where the row matched, so each source keeps its
 	// column down the table. The tooltip names the sources.
 	import { matchedInLabel } from "../ledgerQueryFields.js";
