@@ -18,6 +18,9 @@
 	/** A swipe moving between the two on a wide screen: both show, with these
 	    styles (dockSwipe.js's pushStyles: { panel, strip }). */
 	export let pullStyles = null;
+	/** Whether the column draws over the editors (a wide touch screen), the
+	    rail staying in its place beneath it, instead of beside them. */
+	export let overlay = false;
 	/** The highlight palette, [{ number, label, color }]. */
 	export let palette = [];
 	/** The pair's note, or null while it loads. */
@@ -52,9 +55,9 @@
 	const divider = "my-1 w-5 flex-none border-t border-surface-300-600-token";
 </script>
 
-{#if !expanded || pullStyles}
+{#if overlay || !expanded || pullStyles}
 	<nav
-		style={pullStyles?.strip ?? ""}
+		style={overlay ? "" : (pullStyles?.strip ?? "")}
 		class="ledger-drawer-rail ledger-drawer-left-rail flex w-9 flex-none flex-col items-center border-r border-surface-300-600-token bg-surface-50 py-1 dark:bg-surface-900"
 		aria-label="Panes and view"
 	>
@@ -124,7 +127,9 @@
 {#if expanded || pullStyles}
 	<aside
 		style={pullStyles?.panel ?? ""}
-		class="ledger-drawer-column ledger-drawer-left-column flex w-56 flex-none flex-col overflow-y-auto border-r border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
+		class="ledger-drawer-column ledger-drawer-left-column {overlay
+			? 'ledger-drawer-overlay-column absolute inset-y-0 left-0 z-30 shadow-xl'
+			: ''} flex w-56 flex-none flex-col overflow-y-auto border-r border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
 		aria-label="Request details"
 	>
 		<DrawerDetailsContent

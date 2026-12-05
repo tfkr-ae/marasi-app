@@ -15,6 +15,9 @@
 	/** A swipe moving between the two on a wide screen: both show, with these
 	    styles (dockSwipe.js's pushStyles: { panel, strip }). */
 	export let pullStyles = null;
+	/** Whether the column draws over the editors (a wide touch screen), the
+	    rail staying in its place beneath it, instead of beside them. */
+	export let overlay = false;
 	/** Whether the pair is a WebSocket upgrade or streamed pair. */
 	export let canOpenStream = false;
 	/** Whether the pair has a response (enables Copy response). */
@@ -32,15 +35,17 @@
 {#if expanded || pullStyles}
 	<aside
 		style={pullStyles?.panel ?? ""}
-		class="ledger-drawer-column ledger-drawer-right-column flex w-56 flex-none flex-col overflow-y-auto border-l border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
+		class="ledger-drawer-column ledger-drawer-right-column {overlay
+			? 'ledger-drawer-overlay-column absolute inset-y-0 right-0 z-30 shadow-xl'
+			: ''} flex w-56 flex-none flex-col overflow-y-auto border-l border-surface-300-600-token bg-surface-50 text-2xs dark:bg-surface-900"
 		aria-label="Pair actions"
 	>
 		<DrawerActionsContent {canOpenStream} {hasResponse} on:action />
 	</aside>
 {/if}
-{#if !expanded || pullStyles}
+{#if overlay || !expanded || pullStyles}
 	<nav
-		style={pullStyles?.strip ?? ""}
+		style={overlay ? "" : (pullStyles?.strip ?? "")}
 		class="ledger-drawer-rail ledger-drawer-right-rail flex w-9 flex-none flex-col items-center border-l border-surface-300-600-token bg-surface-50 py-1 dark:bg-surface-900"
 		aria-label="Pair workflow actions"
 	>
