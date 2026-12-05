@@ -31,9 +31,22 @@
 	role="toolbar"
 	aria-label="Matched in"
 >
-	<span class="shrink-0 whitespace-nowrap px-1 opacity-60"
-		>Matched in{#if partial}&nbsp;· first {shown.matched.toLocaleString()}{/if}</span
-	>
+	<!-- The label and Show all share one slot, sized to the wider, so picking
+	     a lane never reflows the bar and moves the table (a phone wraps it). -->
+	<span class="grid shrink-0 items-center">
+		<span class="col-start-1 row-start-1 whitespace-nowrap px-1 opacity-60 {picked.size ? 'invisible' : ''}" aria-hidden={picked.size > 0}
+			>Matched in{#if partial}&nbsp;· first {shown.matched.toLocaleString()}{/if}</span
+		>
+		<button
+			type="button"
+			class="ledger-facets-clear btn btn-sm col-start-1 row-start-1 justify-self-start px-2 py-0.5 text-2xs opacity-70 hover:opacity-100 {picked.size
+				? ''
+				: 'invisible'}"
+			tabindex={picked.size ? 0 : -1}
+			aria-hidden={!picked.size}
+			on:click={() => dispatch("clear")}>Show all</button
+		>
+	</span>
 	{#each LANES as lane, i (lane.key)}
 		{@const on = picked.has(i)}
 		<button
@@ -48,9 +61,4 @@
 			></button
 		>
 	{/each}
-	{#if picked.size}
-		<button type="button" class="btn btn-sm shrink-0 px-2 py-0.5 text-2xs opacity-70 hover:opacity-100" on:click={() => dispatch("clear")}
-			>Show all</button
-		>
-	{/if}
 </div>
