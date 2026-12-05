@@ -50,9 +50,15 @@ export function launchEndText(launch) {
   return null;
 }
 
+// What `toLocaleTimeString([], { hour12: false })` formats with, built once:
+// that call builds a new formatter every time, which cost the Ledger about
+// 3 ms a visit for its Time column.
+const timeFormat = new Intl.DateTimeFormat([], { hour12: false, hour: "numeric", minute: "numeric", second: "numeric" });
+
 export function shortTime(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleTimeString([], { hour12: false });
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "Invalid Date" : timeFormat.format(date);
 }
 
 /**
