@@ -83,8 +83,7 @@
 			<div class="min-w-0">
 				<h3 class="break-all font-mono text-sm font-bold">{current.name}</h3>
 				<p class="text-2xs opacity-70">
-					{SOURCE_LABELS[current.source] ?? current.source}{#if current.origin}
-						· <span class="break-all font-mono">{current.origin}</span>{/if}
+					{SOURCE_LABELS[current.source] ?? current.source}{#if current.origin}{" · "}<span class="break-all font-mono">{current.origin}</span>{/if}
 					· added {added(current.addedAt)}
 				</p>
 			</div>
