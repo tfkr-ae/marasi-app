@@ -143,7 +143,10 @@
 				coverage={state.coverage}
 				schemas={state.schemas}
 				unusedSchemas={state.unusedSchemas}
+				pending={state.pending}
+				errors={state.errors}
 				on:open={(event) => (open = event.detail)}
+				on:added={(event) => toastDone(toastStore, addedText(event.detail))}
 			/>
 		{:else if state.coverageStatus === "loading"}
 			<p class="text-xs opacity-60">Loading…</p>

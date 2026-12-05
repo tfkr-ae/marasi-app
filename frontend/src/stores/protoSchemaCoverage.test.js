@@ -331,3 +331,25 @@ test("clear() drops a pending re-read and forgets coverage", async () => {
   assert.equal(state.coverage, null);
   assert.deepEqual(state.unusedSchemas, []);
 });
+
+test("a card's fix that adds a matching schema turns that origin's methods covered", async () => {
+  const { store, routes } = setup({
+    schemas: [],
+    items: [item("http://localhost:50073", "/chat.v1.ChatService/Send", 2)],
+  });
+  routes["POST /proto/schema"] = () => {
+    routes["GET /proto/schema"] = { items: [{ name: "localhost", source: "proto", method_count: 2, added_at: chat.added_at }] };
+    routes["GET /proto/schema/localhost"] = { ...chat, name: "localhost" };
+    return { ...chat, name: "localhost", change: "added" };
+  };
+  await store.load();
+  assert.equal(get(store).coverage.origins[0].missing, 1);
+  await store.addFilesForOrigin("http://localhost:50073", [{ path: "chat.proto", content: "" }]);
+  const { coverage } = get(store);
+  assert.deepEqual(coverage.origins[0], {
+    origin: "http://localhost:50073",
+    methods: [{ path: "/chat.v1.ChatService/Send", calls: 2, schema: "localhost" }],
+    missing: 0,
+  });
+  assert.equal(coverage.covered, 1);
+});

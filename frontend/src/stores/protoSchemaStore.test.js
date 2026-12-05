@@ -578,3 +578,110 @@ test("dismiss forgets the add pane's refusal", async () => {
   store.dismiss(ADD_KEY);
   assert.deepEqual(get(store).errors, {});
 });
+
+// An origin card's fixes: Fetch by reflection and .proto files, keyed by the origin.
+
+test("fetchForOrigin posts only the origin and returns the schema", async () => {
+  const { store, client, reads } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": { ...testDetail, change: "added" },
+  });
+  await store.load();
+  const answer = await store.fetchForOrigin("http://127.0.0.1:9000");
+  const post = client.calls.find((call) => call.method === "POST");
+  assert.equal(post.path, "/proto/schema/fetch");
+  assert.deepEqual(post.body, { origin: "http://127.0.0.1:9000" });
+  assert.deepEqual(answer, { name: "127.0.0.1", change: "added" });
+  assert.equal(reads(), 2);
+});
+
+test("addFilesForOrigin adds the files named after the origin's host, without its port", async () => {
+  const { store, client } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema": { ...chatDetail, name: "api.example", change: "added" },
+  });
+  await store.load();
+  const files = [{ path: "chat/v1/chat.proto", content: "syntax = \"proto3\";" }];
+  const answer = await store.addFilesForOrigin("https://api.example:8443", files);
+  const post = client.calls.find((call) => call.method === "POST");
+  assert.equal(post.path, "/proto/schema");
+  assert.deepEqual(post.body, { name: "api.example", files });
+  assert.deepEqual(answer, { name: "api.example", change: "added" });
+});
+
+for (const [code, status, action] of [
+  ["no_reflection_service", 422, "fetch"],
+  ["proto_fetch_failed", 502, "fetch"],
+  ["out_of_scope", 403, "fetch"],
+  ["invalid_proto_schema", 400, "files"],
+  ["proto_schema_clash", 409, "files"],
+]) {
+  test(`a ${code} refusal from a card lands on that origin, not the add pane`, async () => {
+    const message = `${code}: as Marasi words it`;
+    const route = action === "fetch" ? "POST /proto/schema/fetch" : "POST /proto/schema";
+    const { store, reads } = setup({ ...twoSchemas(), [route]: { status, body: { error: code, message } } });
+    await store.load();
+    const origin = "http://localhost:50073";
+    const answer =
+      action === "fetch"
+        ? await store.fetchForOrigin(origin)
+        : await store.addFilesForOrigin(origin, [{ path: "chat.proto", content: "" }]);
+    assert.equal(answer, null);
+    const state = get(store);
+    assert.deepEqual(state.errors, { [origin]: { code, message } });
+    assert.deepEqual(state.pending, {});
+    assert.equal(reads(), 1);
+  });
+}
+
+test("a card's fix is pending on its origin alone while it runs", async () => {
+  const gate = deferred();
+  const { store } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": async () => {
+      await gate.promise;
+      return { ...testDetail, change: "added" };
+    },
+  });
+  await store.load();
+  const fetching = store.fetchForOrigin("http://127.0.0.1:9000");
+  assert.deepEqual(get(store).pending, { "http://127.0.0.1:9000": true });
+  gate.resolve();
+  await fetching;
+  assert.deepEqual(get(store).pending, {});
+});
+
+test("a card's new fix clears that origin's refusal and leaves another origin's", async () => {
+  let refuse = true;
+  const { store } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": (_query, body) =>
+      refuse || body.origin === "http://b.example"
+        ? { status: 422, body: { error: "no_reflection_service", message: "no reflection" } }
+        : { ...testDetail, change: "added" },
+  });
+  await store.load();
+  await store.fetchForOrigin("http://a.example");
+  await store.fetchForOrigin("http://b.example");
+  refuse = false;
+  await store.fetchForOrigin("http://a.example");
+  assert.deepEqual(Object.keys(get(store).errors), ["http://b.example"]);
+});
+
+test("a card's fix the connection switch superseded is dropped", async () => {
+  const gate = deferred();
+  const { store, switchConnection, reads } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema": async () => {
+      await gate.promise;
+      return { status: 409, body: { error: "proto_schema_clash", message: "late" } };
+    },
+  });
+  await store.load();
+  const adding = store.addFilesForOrigin("http://127.0.0.1:9000", [{ path: "chat.proto", content: "" }]);
+  switchConnection();
+  gate.resolve();
+  assert.equal(await adding, null);
+  assert.deepEqual(get(store).errors, {});
+  assert.equal(reads(), 1);
+});

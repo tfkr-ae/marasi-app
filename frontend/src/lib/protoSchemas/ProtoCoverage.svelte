@@ -4,9 +4,17 @@
 	// each method's calls and matching schema, then the schemas no listed
 	// method uses. Draws protoSchemaStore's `coverage` and `unusedSchemas`;
 	// tapping a schema dispatches `open` with its name.
+	//
+	// A card with a method that has no schema offers its fixes: Fetch by
+	// reflection (only the origin) and .proto files (named after its host).
+	// Both are disabled while that card's fix runs, a refusal shows on the
+	// card, and a fix that works dispatches `added` with `{ name, change }`.
 	import { createEventDispatcher } from "svelte";
-	import { ChevronRight, CircleCheck, CircleDashed } from "lucide-svelte";
-	import { SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
+	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { ChevronRight, CircleCheck, CircleDashed, Radio, Upload } from "lucide-svelte";
+	import { protoSchemaStore, SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
+	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { readProtoFiles } from "./protoFiles.js";
 
 	/** `{ covered, total, origins: [{ origin, methods: [{ path, calls, schema }], missing }] }` */
 	export let coverage;
@@ -14,6 +22,47 @@
 	export let schemas = [];
 	/** The names of the schemas no listed method matches. */
 	export let unusedSchemas = [];
+	/** The store's actions under way and refusals, keyed by origin for a card. */
+	export let pending = {};
+	export let errors = {};
+
+	$: primary = primaryVariant($modeCurrent);
+	$: neutral = neutralVariant($modeCurrent);
+
+	// A pick with no .proto file in it, by origin: it never reaches Marasi.
+	let readErrors = {};
+	const setReadError = (origin, text) => {
+		const next = { ...readErrors };
+		if (text) next[origin] = text;
+		else delete next[origin];
+		readErrors = next;
+	};
+
+	// Marasi's message as is, except no reflection service, which suggests
+	// the other fix.
+	const refusalText = ({ code, message }) =>
+		code === "no_reflection_service" ? "This origin has no reflection service. Try .proto files." : message;
+
+	async function reflect(origin) {
+		setReadError(origin, "");
+		const answer = await protoSchemaStore.fetchForOrigin(origin);
+		if (answer) dispatch("added", answer);
+	}
+
+	async function upload(origin, event) {
+		const input = event.currentTarget;
+		const chosen = [...(input.files ?? [])];
+		input.value = "";
+		if (!chosen.length) return;
+		const files = await readProtoFiles(chosen);
+		if (!files.length) {
+			setReadError(origin, "No .proto files");
+			return;
+		}
+		setReadError(origin, "");
+		const answer = await protoSchemaStore.addFilesForOrigin(origin, files);
+		if (answer) dispatch("added", answer);
+	}
 
 	const dispatch = createEventDispatcher();
 	const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -46,9 +95,46 @@
 						{card.missing ? `${plural(card.missing, "method")} without a schema` : "All read by field name"}
 					</p>
 				</div>
-				<!-- An origin's fixes (Fetch by reflection, .proto files) go here. -->
-				<div class="proto-origin-actions"></div>
+				<div class="proto-origin-actions">
+					{#if card.missing}
+						<button
+							type="button"
+							class="btn btn-sm gap-1 {primary}"
+							disabled={pending[card.origin]}
+							data-testid="proto-origin-fetch"
+							on:click={() => reflect(card.origin)}><Radio size={14} />Fetch by reflection</button
+						>
+						<label
+							class="btn btn-sm gap-1 {neutral}"
+							class:proto-disabled={pending[card.origin]}
+							aria-disabled={pending[card.origin] ? "true" : undefined}
+							data-testid="proto-origin-files"
+						>
+							<Upload size={14} />.proto files
+							<input
+								type="file"
+								class="hidden"
+								multiple
+								accept=".proto"
+								disabled={pending[card.origin]}
+								data-testid="proto-origin-files-input"
+								on:change={(event) => upload(card.origin, event)}
+							/>
+						</label>
+					{/if}
+				</div>
 			</header>
+			{#if readErrors[card.origin]}
+				<p class="proto-origin-error text-xs text-error-500" data-testid="proto-origin-error">{readErrors[card.origin]}</p>
+			{:else if errors[card.origin]}
+				<p
+					class="proto-origin-error whitespace-pre-wrap break-words text-xs text-error-500"
+					data-testid="proto-origin-error"
+					data-code={errors[card.origin].code}
+				>
+					{refusalText(errors[card.origin])}
+				</p>
+			{/if}
 			<ul>
 				{#each card.methods as method (method.path)}
 					<li class:off={!method.schema} data-testid="proto-method">
@@ -138,6 +224,20 @@
 	}
 	.proto-origin-actions:empty {
 		display: none;
+	}
+	.proto-origin-actions label {
+		cursor: pointer;
+	}
+	.proto-origin-actions .proto-disabled {
+		opacity: 0.5;
+		pointer-events: none;
+	}
+	.proto-origin-error {
+		padding: 0.5rem 0.75rem;
+		border-top: 1px solid rgb(var(--color-surface-200));
+	}
+	:global(.dark) .proto-origin-error {
+		border-color: rgb(var(--color-surface-700));
 	}
 	.proto-origin li {
 		display: grid;

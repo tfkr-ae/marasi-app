@@ -36,8 +36,9 @@
 //   pending: { [key]: true }          an action under way, by its key
 //   errors: { [key]: { code, message } }  an action's refusal, by its key
 //
-// An action's key is the schema name for remove(), and ADD_KEY ("add") for
-// the add pane's addFiles(), addDescriptor() and fetch().
+// An action's key is the schema name for remove(), ADD_KEY ("add") for
+// the add pane's addFiles(), addDescriptor() and fetch(), and the origin for
+// an origin card's fetchForOrigin() and addFilesForOrigin().
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 
@@ -421,6 +422,23 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
       const lines = headers.map((line) => line.trim()).filter(Boolean);
       if (lines.length) body.headers = lines;
       return added(ADD_KEY, body.name ?? hostOf(body.origin), (link) => api.fetch(body, link));
+    },
+
+    /**
+     * Fetch by reflection on an origin card: sends only the origin, so
+     * Marasi names the schema after its host. Keyed by the origin.
+     */
+    fetchForOrigin(origin) {
+      return added(origin, hostOf(origin), (link) => api.fetch({ origin }, link));
+    },
+
+    /**
+     * .proto files on an origin card: adds them as a schema named after the
+     * origin's host, without its port. Keyed by the origin.
+     */
+    addFilesForOrigin(origin, files) {
+      const name = hostOf(origin);
+      return added(origin, name, (link) => api.add({ name, files }, link));
     },
 
     /** Forgets the refusal kept on `key`, as when the add pane opens again. */
