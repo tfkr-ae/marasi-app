@@ -10,10 +10,20 @@
 //     body { name, files: [{ path, content }] } or { name, descriptor_set }
 //   fetch(body, link) -> detail + change    POST /proto/schema/fetch
 //     body { origin, name?, headers? }, each header "Name: value"
+//   countByPath(link) -> [{ origin, path, count }]
+//                                           GET /traffic/count/by-path
+//
+// countByPath counts the gRPC, gRPC-Web and Connect pairs by origin and
+// method path, leaving out the Ledger's content-type exclusion (`exclusion`,
+// contentTypeExclusion.js), so it counts what the Ledger lists.
 
 const entry = (name) => `/proto/schema/${encodeURIComponent(name)}`;
 
-export function createProtoSchemaApi(client) {
+/** The query that finds the pairs coverage counts. */
+export const GRPC_FRAMING_QUERY =
+  'request_framing = "grpc" OR request_framing = "grpc-web" OR request_framing = "connect"';
+
+export function createProtoSchemaApi(client, { exclusion = null } = {}) {
   return {
     bind: () => client.bind(),
     list: async (link = client) => (await link.get("/proto/schema"))?.items ?? [],
@@ -21,5 +31,11 @@ export function createProtoSchemaApi(client) {
     remove: (name, link = client) => link.del(entry(name)),
     add: (body, link = client) => link.post("/proto/schema", body),
     fetch: (body, link = client) => link.post("/proto/schema/fetch", body),
+    async countByPath(link = client) {
+      const query = { q: GRPC_FRAMING_QUERY };
+      const exclude = (await exclusion?.effective()) ?? [];
+      if (exclude.length) query.exclude = exclude;
+      return (await link.get("/traffic/count/by-path", query))?.items ?? [];
+    },
   };
 }

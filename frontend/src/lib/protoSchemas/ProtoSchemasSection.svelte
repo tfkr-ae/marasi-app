@@ -13,6 +13,7 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastDone } from "../toasts.js";
 	import ProtoSchemaAdd from "./ProtoSchemaAdd.svelte";
+	import ProtoCoverage from "./ProtoCoverage.svelte";
 
 	/** The name of the schema whose detail shows, or null for the list. */
 	export let open = null;
@@ -137,7 +138,25 @@
 		{:else if state.status === "error"}
 			<p class="text-xs text-error-500">{state.error?.message}</p>
 			<button type="button" class="btn btn-sm mt-2 {primary}" on:click={() => protoSchemaStore.load()}>Retry</button>
+		{:else if state.coverageStatus === "ready"}
+			<ProtoCoverage
+				coverage={state.coverage}
+				schemas={state.schemas}
+				unusedSchemas={state.unusedSchemas}
+				on:open={(event) => (open = event.detail)}
+			/>
+		{:else if state.coverageStatus === "loading"}
+			<p class="text-xs opacity-60">Loading…</p>
 		{:else}
+			{#if state.coverageStatus === "unsupported"}
+				<p class="mb-3 text-xs opacity-70" data-testid="proto-coverage-unsupported">
+					Update Marasi to see which methods read by field name.
+				</p>
+			{:else}
+				<p class="mb-3 text-xs text-error-500" data-testid="proto-coverage-error">
+					Couldn't read coverage: {state.coverageError?.message}
+				</p>
+			{/if}
 			<ul class="border-y border-surface-300 dark:border-surface-600" data-testid="proto-schema-list">
 				{#each state.schemas as schema (schema.name)}
 					<li class="border-b border-surface-300 last:border-b-0 dark:border-surface-600">
