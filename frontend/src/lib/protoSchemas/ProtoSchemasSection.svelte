@@ -2,18 +2,22 @@
 	// Settings → Protobuf Schemas: the open project's protobuf schemas
 	// (GLOSSARY) and one schema's detail, which replaces the list. The state
 	// and actions are protoSchemaStore's; this only draws them. `open` is the
-	// schema whose detail shows, bound by Settings so its right swipe closes
-	// the detail before it leaves the section.
+	// schema whose detail shows, and `adding` whether the add pane
+	// (ProtoSchemaAdd) shows; Settings binds both so its right swipe closes
+	// them before it leaves the section.
 	import { onMount } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { ArrowRight, ChevronLeft, ChevronRight, Trash2 } from "lucide-svelte";
-	import { callType, protoSchemaStore, SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
+	import { ArrowRight, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-svelte";
+	import { addedText, callType, protoSchemaStore, SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
 	import { loadedProject } from "../../stores/projectStore.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastDone } from "../toasts.js";
+	import ProtoSchemaAdd from "./ProtoSchemaAdd.svelte";
 
 	/** The name of the schema whose detail shows, or null for the list. */
 	export let open = null;
+	/** Whether the add pane shows. */
+	export let adding = false;
 
 	const toastStore = getToastStore();
 	$: primary = primaryVariant($modeCurrent);
@@ -38,6 +42,13 @@
 	const short = (type) => type.split(".").pop();
 	const added = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+	// The new schema opens in its detail.
+	function onAdded({ detail }) {
+		adding = false;
+		open = detail.name;
+		toastDone(toastStore, addedText(detail));
+	}
+
 	async function remove(name) {
 		if (await protoSchemaStore.remove(name)) {
 			open = null;
@@ -47,7 +58,9 @@
 </script>
 
 <div class="proto-schemas" data-testid="proto-schemas">
-	{#if current}
+	{#if adding}
+		<ProtoSchemaAdd on:back={() => (adding = false)} on:added={onAdded} />
+	{:else if current}
 		<button type="button" class="mb-2 flex items-center gap-1 text-xs text-primary-500" on:click={() => (open = null)}>
 			<ChevronLeft size={16} />Schemas
 		</button>
@@ -102,9 +115,16 @@
 			{/if}
 		{/if}
 	{:else}
-		<h3 class="text-sm font-bold">
-			Protobuf Schemas{#if $loadedProject?.name}<span class="font-normal opacity-70">{" · "}{$loadedProject.name}</span>{/if}
-		</h3>
+		<div class="flex items-start justify-between gap-2">
+			<h3 class="min-w-0 text-sm font-bold">
+				Protobuf Schemas{#if $loadedProject?.name}<span class="font-normal opacity-70">{" · "}{$loadedProject.name}</span>{/if}
+			</h3>
+			{#if state.status === "ready"}
+				<button type="button" class="btn btn-sm shrink-0 gap-1 {primary}" data-testid="proto-schema-add-open" on:click={() => (adding = true)}
+					><Plus size={14} />Add schema</button
+				>
+			{/if}
+		</div>
 		<p class="mb-4 text-xs opacity-70">gRPC messages read by field name when a schema defines their method.</p>
 		{#if state.status === "loading"}
 			<p class="text-xs opacity-60">Loading…</p>

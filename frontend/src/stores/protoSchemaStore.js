@@ -6,7 +6,7 @@ import { createProtoSchemaApi } from "./protoSchemaApi.js";
 import { createProtoSchemaStore } from "./createProtoSchemaStore.js";
 import { projectData } from "./projectData.js";
 
-export { callType, SOURCE_LABELS } from "./createProtoSchemaStore.js";
+export { ADD_KEY, addedText, callType, SOURCE_LABELS } from "./createProtoSchemaStore.js";
 
 export const protoSchemaStore = createProtoSchemaStore(createProtoSchemaApi(service));
 

@@ -21,12 +21,14 @@
 //   pending: { [key]: true }          an action under way, by its key
 //   errors: { [key]: { code, message } }  an action's refusal, by its key
 //
-// An action's key is the schema name for remove(); the add and fetch
-// actions (later tickets) key by origin or the add pane.
+// An action's key is the schema name for remove(), and ADD_KEY ("add") for
+// the add pane's addFiles(), addDescriptor() and fetch().
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 
 const NO_PROJECT = "no project is open";
+/** The key the add pane's actions keep their pending state and refusal under. */
+export const ADD_KEY = "add";
 // How long an action waits for its own proto.schema.changed before a late
 // one counts as another client's change.
 const OWN_EVENT_WINDOW_MS = 5000;
@@ -68,6 +70,20 @@ export const SOURCE_LABELS = {
   "descriptor-set": "Descriptor set",
   reflection: "Reflection",
 };
+
+// The name Marasi gives a fetch without one: the origin's host, no port.
+function hostOf(origin) {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return origin;
+  }
+}
+
+/** The toast for an add's `{ name, change }`: "Added <name>" or "Replaced <name>". */
+export function addedText({ name, change }) {
+  return `${change === "replaced" ? "Replaced" : "Added"} ${name}`;
+}
 
 const isNotFound = (err) => err?.status === 404;
 const refusal = (err) => ({
@@ -189,6 +205,13 @@ export function createProtoSchemaStore(api) {
     }
   }
 
+  // An add or fetch: the schema's name and whether it was "added" or
+  // "replaced", or null when it was refused or superseded.
+  async function added(key, name, call) {
+    const answer = await act(key, name, call);
+    return answer && { name: answer.name, change: answer.change };
+  }
+
   return {
     subscribe: store.subscribe,
 
@@ -222,6 +245,37 @@ export function createProtoSchemaStore(api) {
     async remove(name) {
       const answer = await act(name, name, (link) => api.remove(name, link));
       return answer !== null;
+    },
+
+    /**
+     * Adds .proto files ([{ path, content }], compiled together) as the
+     * schema `name`, from the add pane. Resolves to { name, change } or null.
+     */
+    addFiles(name, files) {
+      return added(ADD_KEY, name, (link) => api.add({ name, files }, link));
+    },
+
+    /** Adds a descriptor set (base64) as the schema `name`, from the add pane. */
+    addDescriptor(name, base64) {
+      return added(ADD_KEY, name, (link) => api.add({ name, descriptor_set: base64 }, link));
+    },
+
+    /**
+     * Fetches a schema from `origin`'s reflection service, from the add pane.
+     * `name` is optional (Marasi names it after the origin's host), and each
+     * of `headers` is a "Name: value" line; blank ones are dropped.
+     */
+    fetch(origin, name = "", headers = []) {
+      const body = { origin: origin.trim() };
+      if (name.trim()) body.name = name.trim();
+      const lines = headers.map((line) => line.trim()).filter(Boolean);
+      if (lines.length) body.headers = lines;
+      return added(ADD_KEY, body.name ?? hostOf(body.origin), (link) => api.fetch(body, link));
+    },
+
+    /** Forgets the refusal kept on `key`, as when the add pane opens again. */
+    dismiss(key) {
+      setKey("errors", key, undefined);
     },
 
     /** Forgets the last project's schemas and drops reads still under way. */

@@ -135,17 +135,20 @@
 	// The protobuf schema whose detail Settings → Protobuf Schemas shows, or
 	// null for its list.
 	let protoSchemaOpen = null;
+	// Whether Settings → Protobuf Schemas shows its add pane.
+	let protoSchemaAdding = false;
 	// A right swipe on an open section goes back to the list, as iOS's edge
 	// swipe does. It is a two-pane pager (list, section) on the section's
 	// side; a swipe that starts in a field keeps moving the caret. On a
-	// schema's detail it goes back to the schemas first.
+	// schema's detail or the add pane it goes back to the schemas first.
 	$: backSwipe = {
 		index: 1,
 		count: 2,
 		enabled: () => $phoneWidth && !listing,
 		takes: (dx, target) => dx > 0 && !target?.closest?.("input, textarea, select, [contenteditable]"),
 		onChange: () => {
-			if (section === "protobuf" && protoSchemaOpen !== null) protoSchemaOpen = null;
+			if (section === "protobuf" && protoSchemaAdding) protoSchemaAdding = false;
+			else if (section === "protobuf" && protoSchemaOpen !== null) protoSchemaOpen = null;
 			else listing = true;
 		},
 	};
@@ -177,6 +180,7 @@
 	}
 	function selectSection(id) {
 		protoSchemaOpen = null;
+		protoSchemaAdding = false;
 		section = id;
 		listing = false;
 		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
@@ -1282,7 +1286,7 @@
 					{/each}
 				</div>
 			{:else if section === "protobuf"}
-				<ProtoSchemasSection bind:open={protoSchemaOpen} />
+				<ProtoSchemasSection bind:open={protoSchemaOpen} bind:adding={protoSchemaAdding} />
 			{:else if section === "browser"}
 				<h3 class="text-sm font-bold">Browser</h3>
 				<p class="mb-4 text-xs opacity-70">Chrome that Marasi starts with the proxy configured.</p>

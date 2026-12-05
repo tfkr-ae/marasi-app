@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { createProtoSchemaApi } from "./protoSchemaApi.js";
-import { createProtoSchemaStore } from "./createProtoSchemaStore.js";
+import { ADD_KEY, addedText, createProtoSchemaStore } from "./createProtoSchemaStore.js";
 
 const chatSummary = {
   name: "chat",
@@ -388,4 +388,193 @@ test("refresh reads a shown list again and leaves an unshown one alone", async (
   await store.load();
   await store.refresh();
   assert.equal(reads(), 2);
+});
+
+// The add pane: .proto files, a descriptor set or a reflection fetch.
+
+const chatAdded = (change) => ({ ...chatDetail, change });
+
+test("addFiles posts the name and each file with its path", async () => {
+  const { store, client } = setup({ ...twoSchemas(), "POST /proto/schema": chatAdded("added") });
+  await store.load();
+  const files = [
+    { path: "chat/v1/chat.proto", content: 'import "chat/v1/types.proto";' },
+    { path: "chat/v1/types.proto", content: "syntax = \"proto3\";" },
+  ];
+  const answer = await store.addFiles("chat", files);
+  const post = client.calls.find((call) => call.method === "POST");
+  assert.equal(post.path, "/proto/schema");
+  assert.deepEqual(post.body, { name: "chat", files });
+  assert.deepEqual(answer, { name: "chat", change: "added" });
+});
+
+test("addDescriptor posts the name and the descriptor set as base64", async () => {
+  const { store, client } = setup({ ...twoSchemas(), "POST /proto/schema": chatAdded("added") });
+  await store.load();
+  await store.addDescriptor("chat", "CgRjaGF0");
+  const post = client.calls.find((call) => call.method === "POST");
+  assert.equal(post.path, "/proto/schema");
+  assert.deepEqual(post.body, { name: "chat", descriptor_set: "CgRjaGF0" });
+});
+
+test("fetch posts the origin, the name and each header as Name: value", async () => {
+  const { store, client } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": { ...testDetail, name: "interop", change: "added" },
+  });
+  await store.load();
+  const answer = await store.fetch(" https://api.example:8443 ", " interop ", ["authorization: Bearer x", "  ", " x-tenant: 7 "]);
+  const post = client.calls.find((call) => call.method === "POST");
+  assert.equal(post.path, "/proto/schema/fetch");
+  assert.deepEqual(post.body, {
+    origin: "https://api.example:8443",
+    name: "interop",
+    headers: ["authorization: Bearer x", "x-tenant: 7"],
+  });
+  assert.deepEqual(answer, { name: "interop", change: "added" });
+});
+
+test("fetch with no name or headers sends only the origin", async () => {
+  const { store, client } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": { ...testDetail, change: "added" },
+  });
+  await store.load();
+  await store.fetch("http://127.0.0.1:9000", "", []);
+  const post = client.calls.find((call) => call.method === "POST");
+  assert.deepEqual(post.body, { origin: "http://127.0.0.1:9000" });
+});
+
+test("an add reloads the list, and reports a replaced schema apart from a new one", async () => {
+  let items = [testSummary];
+  let change = "added";
+  const { store, reads } = setup({
+    "GET /proto/schema": () => ({ items }),
+    "GET /proto/schema/chat": chatDetail,
+    "GET /proto/schema/127.0.0.1": testDetail,
+    "POST /proto/schema": () => {
+      items = [chatSummary, testSummary];
+      return chatAdded(change);
+    },
+  });
+  await store.load();
+  const first = await store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
+  assert.equal(reads(), 2);
+  assert.deepEqual(get(store).schemas.map((s) => s.name), ["chat", "127.0.0.1"]);
+  assert.equal(addedText(first), "Added chat");
+  change = "replaced";
+  const second = await store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
+  assert.equal(addedText(second), "Replaced chat");
+});
+
+test("an add is pending on the add pane while it runs", async () => {
+  const gate = deferred();
+  const { store } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema": async () => {
+      await gate.promise;
+      return chatAdded("added");
+    },
+  });
+  await store.load();
+  const adding = store.addDescriptor("chat", "CgRjaGF0");
+  assert.deepEqual(get(store).pending, { [ADD_KEY]: true });
+  gate.resolve();
+  await adding;
+  assert.deepEqual(get(store).pending, {});
+});
+
+for (const [code, status, route] of [
+  ["invalid_proto_schema", 400, "POST /proto/schema"],
+  ["proto_schema_clash", 409, "POST /proto/schema"],
+  ["invalid_proto_fetch", 400, "POST /proto/schema/fetch"],
+  ["proto_fetch_failed", 502, "POST /proto/schema/fetch"],
+  ["no_reflection_service", 422, "POST /proto/schema/fetch"],
+  ["out_of_scope", 403, "POST /proto/schema/fetch"],
+]) {
+  test(`a ${code} refusal lands on the add pane with Marasi's message`, async () => {
+    const message = `${code}: as Marasi words it`;
+    const { store, reads } = setup({ ...twoSchemas(), [route]: { status, body: { error: code, message } } });
+    await store.load();
+    const answer = route.endsWith("fetch")
+      ? await store.fetch("http://127.0.0.1:9000", "", [])
+      : await store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
+    assert.equal(answer, null);
+    const state = get(store);
+    assert.deepEqual(state.errors, { [ADD_KEY]: { code, message } });
+    assert.deepEqual(state.pending, {});
+    assert.equal(reads(), 1);
+  });
+}
+
+test("a new add clears the add pane's last refusal", async () => {
+  let refuse = true;
+  const { store } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema": () =>
+      refuse ? { status: 400, body: { error: "invalid_proto_schema", message: "chat.proto:1:1: syntax error" } } : chatAdded("added"),
+  });
+  await store.load();
+  await store.addFiles("chat", [{ path: "chat.proto", content: "x" }]);
+  refuse = false;
+  await store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
+  assert.deepEqual(get(store).errors, {});
+});
+
+test("an add the connection switch superseded is dropped", async () => {
+  const gate = deferred();
+  const { store, switchConnection, reads } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": async () => {
+      await gate.promise;
+      return { ...testDetail, change: "replaced" };
+    },
+  });
+  await store.load();
+  const fetching = store.fetch("http://127.0.0.1:9000", "", []);
+  switchConnection();
+  gate.resolve();
+  assert.equal(await fetching, null);
+  assert.deepEqual(get(store).errors, {});
+  assert.equal(reads(), 1);
+});
+
+test("a refusal the connection switch superseded is dropped", async () => {
+  const gate = deferred();
+  const { store, switchConnection } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema": async () => {
+      await gate.promise;
+      return { status: 409, body: { error: "proto_schema_clash", message: "late" } };
+    },
+  });
+  await store.load();
+  const adding = store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
+  switchConnection();
+  gate.resolve();
+  assert.equal(await adding, null);
+  assert.deepEqual(get(store).errors, {});
+});
+
+test("an unnamed fetch's reload and its own event, named after the host, collapse into one", async () => {
+  const { store, reads } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema/fetch": { ...testDetail, change: "added" },
+  });
+  await store.load();
+  await store.fetch("http://127.0.0.1:9000", "", []);
+  await store.onSchemaChanged({ name: "127.0.0.1", change: "added" });
+  await store.settled();
+  assert.equal(reads(), 2);
+});
+
+test("dismiss forgets the add pane's refusal", async () => {
+  const { store } = setup({
+    ...twoSchemas(),
+    "POST /proto/schema": { status: 400, body: { error: "invalid_proto_schema", message: "bad" } },
+  });
+  await store.load();
+  await store.addFiles("chat", [{ path: "chat.proto", content: "x" }]);
+  store.dismiss(ADD_KEY);
+  assert.deepEqual(get(store).errors, {});
 });
