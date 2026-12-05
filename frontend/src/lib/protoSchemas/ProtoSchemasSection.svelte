@@ -3,22 +3,37 @@
 	// (GLOSSARY) and one schema's detail, which replaces the list. The state
 	// and actions are protoSchemaStore's; this only draws them. `open` is the
 	// schema whose detail shows, and `adding` whether the add pane
-	// (ProtoSchemaAdd) shows; Settings binds both so its right swipe closes
-	// them before it leaves the section.
+	// (ProtoSchemaAdd) shows. Settings binds both, and its Back link and right
+	// swipe call back(), which closes them before Settings leaves the section;
+	// `backTo` names where that Back link goes meanwhile. At phone width
+	// Settings' Back link is the only one: the section's own hide.
 	import { onMount } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { ArrowRight, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-svelte";
+	import { ArrowRight, ChevronLeft, Plus, Trash2 } from "lucide-svelte";
 	import { addedText, callType, protoSchemaStore, SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
 	import { loadedProject } from "../../stores/projectStore.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { plural } from "../ledger/counts.js";
 	import { toastDone } from "../toasts.js";
 	import ProtoSchemaAdd from "./ProtoSchemaAdd.svelte";
 	import ProtoCoverage from "./ProtoCoverage.svelte";
+	import ProtoSchemaRow from "./ProtoSchemaRow.svelte";
 
 	/** The name of the schema whose detail shows, or null for the list. */
 	export let open = null;
 	/** Whether the add pane shows. */
 	export let adding = false;
+	/** Where one step back goes: "Schemas" from the add pane or a detail, else null (out of the section). */
+	export let backTo = null;
+	$: backTo = adding || open !== null ? "Schemas" : null;
+
+	/** One step back: closes the add pane, else the detail. Returns false when there is neither. */
+	export function back() {
+		if (adding) adding = false;
+		else if (open !== null) open = null;
+		else return false;
+		return true;
+	}
 
 	const toastStore = getToastStore();
 	$: primary = primaryVariant($modeCurrent);
@@ -38,7 +53,6 @@
 	let showMessages = false;
 	$: if (open === null) showMessages = false;
 
-	const methods = (n) => `${n} ${n === 1 ? "method" : "methods"}`;
 	// The message type's own name; the full name shows on hover.
 	const short = (type) => type.split(".").pop();
 	const added = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -60,9 +74,9 @@
 
 <div class="proto-schemas" data-testid="proto-schemas">
 	{#if adding}
-		<ProtoSchemaAdd on:back={() => (adding = false)} on:added={onAdded} />
+		<ProtoSchemaAdd on:back={back} on:added={onAdded} />
 	{:else if current}
-		<button type="button" class="mb-2 flex items-center gap-1 text-xs text-primary-500" on:click={() => (open = null)}>
+		<button type="button" class="proto-back mb-2 flex items-center gap-1 text-xs text-primary-500" on:click={back}>
 			<ChevronLeft size={16} />Schemas
 		</button>
 		<div class="proto-detail-head flex flex-wrap items-start justify-between gap-2" data-testid="proto-schema-detail">
@@ -107,7 +121,7 @@
 		{#if current.messages.length}
 			<button type="button" class="mt-4 text-xs text-primary-500" aria-expanded={showMessages} on:click={() => (showMessages = !showMessages)}>
 				{showMessages ? "Hide" : "Show"}
-				{current.messages.length} message {current.messages.length === 1 ? "type" : "types"}
+				{plural(current.messages.length, "message type")}
 			</button>
 			{#if showMessages}
 				<ul class="proto-messages mt-1 font-mono text-2xs opacity-80">
@@ -145,6 +159,8 @@
 				unusedSchemas={state.unusedSchemas}
 				pending={state.pending}
 				errors={state.errors}
+				fetchForOrigin={protoSchemaStore.fetchForOrigin}
+				addFilesForOrigin={protoSchemaStore.addFilesForOrigin}
 				on:open={(event) => (open = event.detail)}
 				on:added={(event) => toastDone(toastStore, addedText(event.detail))}
 			/>
@@ -162,19 +178,7 @@
 			{/if}
 			<ul class="border-y border-surface-300 dark:border-surface-600" data-testid="proto-schema-list">
 				{#each state.schemas as schema (schema.name)}
-					<li class="border-b border-surface-300 last:border-b-0 dark:border-surface-600">
-						<button
-							type="button"
-							class="flex w-full items-center gap-3 px-1 py-2 text-left hover:bg-surface-200 focus:!outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 dark:hover:bg-surface-700"
-							on:click={() => (open = schema.name)}
-						>
-							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="break-all font-mono text-xs">{schema.name}</span>
-								<span class="text-2xs opacity-70">{SOURCE_LABELS[schema.source] ?? schema.source} · {methods(schema.methodCount)}</span>
-							</span>
-							<ChevronRight size={16} class="shrink-0 opacity-50" />
-						</button>
-					</li>
+					<ProtoSchemaRow {schema} on:click={() => (open = schema.name)} />
 				{:else}
 					<li class="py-6 text-center text-xs opacity-70">No schemas. gRPC messages show by field number.</li>
 				{/each}
@@ -202,8 +206,13 @@
 	.proto-messages {
 		columns: 16rem;
 	}
-	/* Phone width: the message types drop under the method. */
+	/* Phone width: the message types drop under the method, and Settings'
+	   own Back link (+page.svelte, .settings-back) steps back instead of
+	   this one. */
 	@media (max-width: 40rem) {
+		:global(html.mobile) .proto-back {
+			display: none;
+		}
 		.proto-method {
 			grid-template-columns: 1fr auto;
 			gap: 0.25rem 0.75rem;

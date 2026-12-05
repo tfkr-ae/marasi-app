@@ -4,7 +4,8 @@
 	// It replaces the section's content; ProtoSchemasSection shows it. The
 	// actions and their refusals are protoSchemaStore's (ADD_KEY); this reads
 	// the chosen files and draws the form. On success it dispatches `added`
-	// with { name, change }.
+	// with { name, change }. At phone width its Back link hides, as the
+	// section's does: Settings' own steps back.
 	import { createEventDispatcher, onMount } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { ChevronLeft, FileCode, Radio, Upload } from "lucide-svelte";
@@ -33,6 +34,9 @@
 	let files = [];
 	let readError = "";
 	let dragging = false;
+	// The hidden file inputs the drop zone and Choose a folder open.
+	let fileInput;
+	let folderInput;
 
 	$: state = $protoSchemaStore;
 	$: busy = Boolean(state.pending[ADD_KEY]);
@@ -94,7 +98,7 @@
 </script>
 
 <div data-testid="proto-schema-add">
-	<button type="button" class="mb-2 flex items-center gap-1 text-xs text-primary-500" on:click={() => dispatch("back")}>
+	<button type="button" class="proto-back mb-2 flex items-center gap-1 text-xs text-primary-500" on:click={() => dispatch("back")}>
 		<ChevronLeft size={16} />Schemas
 	</button>
 	<h3 class="mb-3 text-sm font-bold">Add schema</h3>
@@ -106,7 +110,7 @@
 				role="tab"
 				aria-selected={tab === item.id}
 				data-testid="proto-add-tab-{item.id}"
-				class="btn btn-sm flex-1 gap-1 {tab === item.id ? primary : 'opacity-70 hover:bg-primary-500/10 hover:opacity-100'}"
+				class="btn btn-sm flex-1 gap-1 {tab === item.id ? primary : neutral}"
 				on:click={() => choose(item.id)}
 			>
 				<svelte:component this={item.icon} size={14} />{item.label}
@@ -157,9 +161,12 @@
 				></textarea>
 			</label>
 		{:else}
-			<label
+			<button
+				type="button"
 				class="proto-add-drop {dragging ? 'border-primary-500 bg-primary-500/10' : 'hover:bg-primary-500/5'}"
+				aria-label={protoTab ? "Choose .proto files" : "Choose a descriptor set"}
 				data-testid="proto-add-drop"
+				on:click={() => fileInput.click()}
 				on:dragover|preventDefault={() => (dragging = true)}
 				on:dragleave={() => (dragging = false)}
 				on:drop|preventDefault={drop}
@@ -173,22 +180,35 @@
 						{protoTab ? "Compiled together, so imports resolve" : "protoc --descriptor_set_out --include_imports"}
 					</span>
 				{/if}
-				<!-- A descriptor set takes any file: iOS has no type for .pb or .desc,
-				     so an accept list would grey them out in its file picker. -->
+			</button>
+			<!-- A descriptor set takes any file: iOS has no type for .pb or .desc,
+			     so an accept list would grey them out in its file picker. -->
+			<input
+				type="file"
+				class="hidden"
+				tabindex="-1"
+				multiple={protoTab}
+				accept={protoTab ? ".proto" : undefined}
+				data-testid="proto-add-input"
+				bind:this={fileInput}
+				on:change={picked}
+			/>
+			{#if protoTab}
+				<button
+					type="button"
+					class="-mt-1 self-start text-xs text-primary-500"
+					data-testid="proto-add-folder"
+					on:click={() => folderInput.click()}>Choose a folder</button
+				>
 				<input
 					type="file"
 					class="hidden"
-					multiple={protoTab}
-					accept={protoTab ? ".proto" : undefined}
-					data-testid="proto-add-input"
+					tabindex="-1"
+					webkitdirectory
+					data-testid="proto-add-folder-input"
+					bind:this={folderInput}
 					on:change={picked}
 				/>
-			</label>
-			{#if protoTab}
-				<label class="-mt-1 self-start cursor-pointer text-xs text-primary-500" data-testid="proto-add-folder">
-					Choose a folder
-					<input type="file" class="hidden" webkitdirectory data-testid="proto-add-folder-input" on:change={picked} />
-				</label>
 			{/if}
 		{/if}
 
@@ -198,9 +218,6 @@
 			<p class="whitespace-pre-wrap break-words text-xs text-error-500" data-testid="proto-add-error" data-code={refusal.code}>
 				{refusal.message}
 			</p>
-			{#if refusal.code === "no_reflection_service"}
-				<p class="text-2xs opacity-70">Try .proto files.</p>
-			{/if}
 		{/if}
 
 		<div class="proto-add-actions">
@@ -232,8 +249,12 @@
 		justify-content: flex-end;
 		gap: 0.5rem;
 	}
-	/* Phone width: the tabs wrap and the actions share the width. */
+	/* Phone width: the tabs wrap, the actions share the width, and the Back
+	   link hides (Settings' own steps back). */
 	@media (max-width: 40rem) {
+		:global(html.mobile) .proto-back {
+			display: none;
+		}
 		.proto-add-tabs {
 			flex-wrap: wrap;
 		}

@@ -6,15 +6,17 @@
 	// tapping a schema dispatches `open` with its name.
 	//
 	// A card with a method that has no schema offers its fixes: Fetch by
-	// reflection (only the origin) and .proto files (named after its host).
-	// Both are disabled while that card's fix runs, a refusal shows on the
-	// card, and a fix that works dispatches `added` with `{ name, change }`.
+	// reflection (only the origin) and .proto files (named after its host),
+	// through the actions the section passes in. Both are disabled while that
+	// card's fix runs, a refusal shows on the card, and a fix that works
+	// dispatches `added` with `{ name, change }`.
 	import { createEventDispatcher } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { ChevronRight, CircleCheck, CircleDashed, Radio, Upload } from "lucide-svelte";
-	import { protoSchemaStore, SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
+	import { CircleCheck, CircleDashed, Radio, Upload } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { plural } from "../ledger/counts.js";
 	import { readProtoFiles } from "./protoFiles.js";
+	import ProtoSchemaRow from "./ProtoSchemaRow.svelte";
 
 	/** `{ covered, total, origins: [{ origin, methods: [{ path, calls, schema }], missing }] }` */
 	export let coverage;
@@ -25,6 +27,10 @@
 	/** The store's actions under way and refusals, keyed by origin for a card. */
 	export let pending = {};
 	export let errors = {};
+	/** `(origin) => Promise<{ name, change } | null>`: Fetch by reflection. */
+	export let fetchForOrigin;
+	/** `(origin, files) => Promise<{ name, change } | null>`: .proto files. */
+	export let addFilesForOrigin;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
@@ -38,14 +44,12 @@
 		readErrors = next;
 	};
 
-	// Marasi's message as is, except no reflection service, which suggests
-	// the other fix.
-	const refusalText = ({ code, message }) =>
-		code === "no_reflection_service" ? "This origin has no reflection service. Try .proto files." : message;
+	// Each card's hidden file input, by origin; its .proto files button opens it.
+	const fileInputs = {};
 
 	async function reflect(origin) {
 		setReadError(origin, "");
-		const answer = await protoSchemaStore.fetchForOrigin(origin);
+		const answer = await fetchForOrigin(origin);
 		if (answer) dispatch("added", answer);
 	}
 
@@ -60,12 +64,11 @@
 			return;
 		}
 		setReadError(origin, "");
-		const answer = await protoSchemaStore.addFilesForOrigin(origin, files);
+		const answer = await addFilesForOrigin(origin, files);
 		if (answer) dispatch("added", answer);
 	}
 
 	const dispatch = createEventDispatcher();
-	const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 	$: percent = coverage.total ? (coverage.covered / coverage.total) * 100 : 0;
 	$: unused = unusedSchemas.map((name) => schemas.find((schema) => schema.name === name)).filter(Boolean);
@@ -104,23 +107,24 @@
 							data-testid="proto-origin-fetch"
 							on:click={() => reflect(card.origin)}><Radio size={14} />Fetch by reflection</button
 						>
-						<label
+						<button
+							type="button"
 							class="btn btn-sm gap-1 {neutral}"
-							class:proto-disabled={pending[card.origin]}
-							aria-disabled={pending[card.origin] ? "true" : undefined}
+							disabled={pending[card.origin]}
 							data-testid="proto-origin-files"
+							on:click={() => fileInputs[card.origin]?.click()}><Upload size={14} />.proto files</button
 						>
-							<Upload size={14} />.proto files
-							<input
-								type="file"
-								class="hidden"
-								multiple
-								accept=".proto"
-								disabled={pending[card.origin]}
-								data-testid="proto-origin-files-input"
-								on:change={(event) => upload(card.origin, event)}
-							/>
-						</label>
+						<input
+							type="file"
+							class="hidden"
+							multiple
+							accept=".proto"
+							tabindex="-1"
+							disabled={pending[card.origin]}
+							data-testid="proto-origin-files-input"
+							bind:this={fileInputs[card.origin]}
+							on:change={(event) => upload(card.origin, event)}
+						/>
 					{/if}
 				</div>
 			</header>
@@ -132,7 +136,7 @@
 					data-testid="proto-origin-error"
 					data-code={errors[card.origin].code}
 				>
-					{refusalText(errors[card.origin])}
+					{errors[card.origin].message}
 				</p>
 			{/if}
 			<ul>
@@ -166,21 +170,7 @@
 		<h4 class="mt-6 text-2xs font-bold opacity-70">Unused schemas</h4>
 		<ul class="mt-1 border-y border-surface-300 dark:border-surface-600" data-testid="proto-unused">
 			{#each unused as schema (schema.name)}
-				<li class="border-b border-surface-300 last:border-b-0 dark:border-surface-600">
-					<button
-						type="button"
-						class="flex w-full items-center gap-3 px-1 py-2 text-left hover:bg-surface-200 focus:!outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 dark:hover:bg-surface-700"
-						on:click={() => dispatch("open", schema.name)}
-					>
-						<span class="flex min-w-0 flex-1 flex-col">
-							<span class="break-all font-mono text-xs">{schema.name}</span>
-							<span class="text-2xs opacity-70"
-								>{SOURCE_LABELS[schema.source] ?? schema.source} · {plural(schema.methodCount, "method")}</span
-							>
-						</span>
-						<ChevronRight size={16} class="shrink-0 opacity-50" />
-					</button>
-				</li>
+				<ProtoSchemaRow {schema} on:click={() => dispatch("open", schema.name)} />
 			{/each}
 		</ul>
 	{/if}
@@ -224,13 +214,6 @@
 	}
 	.proto-origin-actions:empty {
 		display: none;
-	}
-	.proto-origin-actions label {
-		cursor: pointer;
-	}
-	.proto-origin-actions .proto-disabled {
-		opacity: 0.5;
-		pointer-events: none;
 	}
 	.proto-origin-error {
 		padding: 0.5rem 0.75rem;

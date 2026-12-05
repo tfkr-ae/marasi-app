@@ -11,8 +11,8 @@
 // proto.schema.changed event doesn't read the list a second time.
 //
 // Coverage: every read also reads GET /traffic/count/by-path (the gRPC,
-// gRPC-Web and Connect pairs by origin and method path, without the Ledger's
-// content-type exclusion) and derives the origin cards from it and the
+// gRPC-Web and Connect pairs by origin and method path, with the Ledger's
+// content-type exclusion, so it counts what the Ledger lists) and derives the origin cards from it and the
 // schemas (coverageOf). A method's schema is the one with a method of exactly
 // its path; reflection lookups, empty paths and host-less origins are left
 // out. streamed_pair.started with a gRPC request framing (onStreamStarted)
@@ -41,6 +41,7 @@
 // an origin card's fetchForOrigin() and addFilesForOrigin().
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
+import { GRPC_FRAMINGS } from "./protoSchemaApi.js";
 
 const NO_PROJECT = "no project is open";
 /** The key the add pane's actions keep their pending state and refusal under. */
@@ -150,13 +151,20 @@ export function unusedOf(schemas, coverage) {
 }
 
 const isNotFound = (err) => err?.status === 404;
-const refusal = (err) => ({
-  code: err?.code ?? "error",
-  message: (typeof err?.body?.message === "string" && err.body.message) || String(err?.message ?? err),
-});
-
-// The request framings whose streams coverage counts.
-const GRPC_FRAMINGS = new Set(["grpc", "grpc-web", "connect"]);
+// The app's own wording for a refusal, by code; any other shows Marasi's
+// message as is.
+const REFUSAL_TEXT = {
+  no_reflection_service: "This origin has no reflection service. Try .proto files.",
+};
+const refusal = (err) => {
+  const code = err?.code ?? "error";
+  return {
+    code,
+    message:
+      REFUSAL_TEXT[code] ??
+      ((typeof err?.body?.message === "string" && err.body.message) || String(err?.message ?? err)),
+  };
+};
 
 export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS } = {}) {
   const initial = () => ({
@@ -185,6 +193,16 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
   // The by-path counts as last read, or null when unknown.
   let counts = null;
 
+  // Binds the connection generation for a read or action: `live()` is false
+  // once a connection switch or clear() superseded it, `inScope()` once
+  // clear() did.
+  function bound() {
+    const mine = scope;
+    const link = api.bind();
+    const inScope = () => mine === scope;
+    return { link, inScope, live: () => inScope() && link.live() };
+  }
+
   // The state with coverage derived from its schemas and the counts.
   function withCoverage(state) {
     if (!counts) return state;
@@ -199,9 +217,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
   }
 
   async function read() {
-    const mine = scope;
-    const link = api.bind();
-    const live = () => mine === scope && link.live();
+    const { link, live } = bound();
     // Coverage needs both: the counts read beside the schemas.
     const counting = countsRead(link, live);
     try {
@@ -275,9 +291,8 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
 
   // Re-reads the counts alone, for the scope and connection of now.
   function recount() {
-    const mine = scope;
-    const link = api.bind();
-    return countsRead(link, () => mine === scope && link.live());
+    const { link, live } = bound();
+    return countsRead(link, live);
   }
 
   // Reads the list, or once more after the read under way.
@@ -312,9 +327,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
   // refusal kept on the key, and one reload after it (or after its own
   // event, whichever comes first). Resolves to the answer, or null.
   async function act(key, name, call) {
-    const mine = scope;
-    const link = api.bind();
-    const live = () => mine === scope && link.live();
+    const { link, live, inScope } = bound();
     const mark = { seen: false, reloaded: false, timer: null };
     own.set(name, mark);
     setKey("pending", key, true);
@@ -337,7 +350,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
       setKey("errors", key, refusal(err));
       return null;
     } finally {
-      if (mine === scope) setKey("pending", key, undefined);
+      if (inScope()) setKey("pending", key, undefined);
     }
   }
 
@@ -383,7 +396,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
      * per burst, so a newly called method shows without reopening.
      */
     onStreamStarted({ streamed } = {}) {
-      if (!shown || !GRPC_FRAMINGS.has(streamed?.request?.framing)) return;
+      if (!shown || !GRPC_FRAMINGS.includes(streamed?.request?.framing)) return;
       if (recountTimer) return;
       recountTimer = setTimeout(() => {
         recountTimer = null;

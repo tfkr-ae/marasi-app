@@ -390,6 +390,34 @@ test("refresh reads a shown list again and leaves an unshown one alone", async (
   assert.equal(reads(), 2);
 });
 
+test("refresh replaces the schemas from Marasi and keeps pending actions and refusals", async () => {
+  let items = [chatSummary, testSummary];
+  const gate = deferred();
+  const { store } = setup({
+    ...twoSchemas(),
+    "GET /proto/schema": () => ({ items }),
+    "POST /proto/schema": { status: 400, body: { error: "invalid_proto_schema", message: "chat.proto:1:1: syntax error" } },
+    "DELETE /proto/schema/127.0.0.1": async () => {
+      await gate.promise;
+      return { name: "127.0.0.1", change: "removed" };
+    },
+  });
+  await store.load();
+  await store.addFiles("chat", [{ path: "chat.proto", content: "x" }]);
+  const removing = store.remove("127.0.0.1");
+  // Another client deleted chat while the stream was down.
+  items = [testSummary];
+  await store.refresh();
+  const state = get(store);
+  assert.deepEqual(state.schemas.map((s) => s.name), ["127.0.0.1"]);
+  assert.deepEqual(state.pending, { "127.0.0.1": true });
+  assert.deepEqual(state.errors, {
+    [ADD_KEY]: { code: "invalid_proto_schema", message: "chat.proto:1:1: syntax error" },
+  });
+  gate.resolve();
+  await removing;
+});
+
 // The add pane: .proto files, a descriptor set or a reflection fetch.
 
 const chatAdded = (change) => ({ ...chatDetail, change });
@@ -484,6 +512,11 @@ test("an add is pending on the add pane while it runs", async () => {
   assert.deepEqual(get(store).pending, {});
 });
 
+// The refusal's message as it shows: Marasi's, except no reflection
+// service, which the app words itself to suggest .proto files.
+const shown = (code, message) =>
+  code === "no_reflection_service" ? "This origin has no reflection service. Try .proto files." : message;
+
 for (const [code, status, route] of [
   ["invalid_proto_schema", 400, "POST /proto/schema"],
   ["proto_schema_clash", 409, "POST /proto/schema"],
@@ -492,7 +525,7 @@ for (const [code, status, route] of [
   ["no_reflection_service", 422, "POST /proto/schema/fetch"],
   ["out_of_scope", 403, "POST /proto/schema/fetch"],
 ]) {
-  test(`a ${code} refusal lands on the add pane with Marasi's message`, async () => {
+  test(`a ${code} refusal lands on the add pane with its message`, async () => {
     const message = `${code}: as Marasi words it`;
     const { store, reads } = setup({ ...twoSchemas(), [route]: { status, body: { error: code, message } } });
     await store.load();
@@ -501,7 +534,7 @@ for (const [code, status, route] of [
       : await store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
     assert.equal(answer, null);
     const state = get(store);
-    assert.deepEqual(state.errors, { [ADD_KEY]: { code, message } });
+    assert.deepEqual(state.errors, { [ADD_KEY]: { code, message: shown(code, message) } });
     assert.deepEqual(state.pending, {});
     assert.equal(reads(), 1);
   });
@@ -628,7 +661,7 @@ for (const [code, status, action] of [
         : await store.addFilesForOrigin(origin, [{ path: "chat.proto", content: "" }]);
     assert.equal(answer, null);
     const state = get(store);
-    assert.deepEqual(state.errors, { [origin]: { code, message } });
+    assert.deepEqual(state.errors, { [origin]: { code, message: shown(code, message) } });
     assert.deepEqual(state.pending, {});
     assert.equal(reads(), 1);
   });

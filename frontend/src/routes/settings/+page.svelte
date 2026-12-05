@@ -137,20 +137,24 @@
 	let protoSchemaOpen = null;
 	// Whether Settings → Protobuf Schemas shows its add pane.
 	let protoSchemaAdding = false;
-	// A right swipe on an open section goes back to the list, as iOS's edge
+	// The open section's component when it has its own levels (bind:this),
+	// with back() stepping up one of them and `sectionBackTo` naming where
+	// that goes (ProtoSchemasSection's add pane and detail).
+	let sectionNav = null;
+	let sectionBackTo = null;
+	// Back, at phone width: one level up inside the section, else to the list.
+	function back() {
+		if (!sectionNav?.back()) listing = true;
+	}
+	// A right swipe on an open section goes back as Back does, as iOS's edge
 	// swipe does. It is a two-pane pager (list, section) on the section's
-	// side; a swipe that starts in a field keeps moving the caret. On a
-	// schema's detail or the add pane it goes back to the schemas first.
+	// side; a swipe that starts in a field keeps moving the caret.
 	$: backSwipe = {
 		index: 1,
 		count: 2,
 		enabled: () => $phoneWidth && !listing,
 		takes: (dx, target) => dx > 0 && !target?.closest?.("input, textarea, select, [contenteditable]"),
-		onChange: () => {
-			if (section === "protobuf" && protoSchemaAdding) protoSchemaAdding = false;
-			else if (section === "protobuf" && protoSchemaOpen !== null) protoSchemaOpen = null;
-			else listing = true;
-		},
+		onChange: back,
 	};
 	// ?section=<id> opens a section, as the update panel's link to the
 	// Channel setting does. Choosing a section puts it in the URL, so that
@@ -173,6 +177,7 @@
 			return;
 		}
 		section = id;
+		sectionBackTo = null;
 		listing = false;
 		if (!part) return;
 		await tick();
@@ -181,6 +186,7 @@
 	function selectSection(id) {
 		protoSchemaOpen = null;
 		protoSchemaAdding = false;
+		sectionBackTo = null;
 		section = id;
 		listing = false;
 		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
@@ -741,8 +747,8 @@
 		</nav>
 
 		<section class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4" use:swipePanes={backSwipe}>
-			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={() => (listing = true)}>
-				<ChevronLeft size={16} />Settings
+			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={back}>
+				<ChevronLeft size={16} />{sectionBackTo ?? "Settings"}
 			</button>
 			{#if section === "appearance"}
 				<h3 class="text-sm font-bold">Appearance</h3>
@@ -1286,7 +1292,12 @@
 					{/each}
 				</div>
 			{:else if section === "protobuf"}
-				<ProtoSchemasSection bind:open={protoSchemaOpen} bind:adding={protoSchemaAdding} />
+				<ProtoSchemasSection
+					bind:this={sectionNav}
+					bind:open={protoSchemaOpen}
+					bind:adding={protoSchemaAdding}
+					bind:backTo={sectionBackTo}
+				/>
 			{:else if section === "browser"}
 				<h3 class="text-sm font-bold">Browser</h3>
 				<p class="mb-4 text-xs opacity-70">Chrome that Marasi starts with the proxy configured.</p>

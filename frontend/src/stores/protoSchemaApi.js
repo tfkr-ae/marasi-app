@@ -19,9 +19,11 @@
 
 const entry = (name) => `/proto/schema/${encodeURIComponent(name)}`;
 
+/** The request framings coverage counts: gRPC, gRPC-Web and Connect. */
+export const GRPC_FRAMINGS = ["grpc", "grpc-web", "connect"];
+
 /** The query that finds the pairs coverage counts. */
-export const GRPC_FRAMING_QUERY =
-  'request_framing = "grpc" OR request_framing = "grpc-web" OR request_framing = "connect"';
+export const GRPC_FRAMING_QUERY = GRPC_FRAMINGS.map((framing) => `request_framing = "${framing}"`).join(" OR ");
 
 export function createProtoSchemaApi(client, { exclusion = null } = {}) {
   return {
