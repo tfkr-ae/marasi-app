@@ -561,6 +561,29 @@ test("pausing a run keeps it active and counts it paused, and resuming it runs a
   );
 });
 
+for (const [command, action, before, reply] of [
+  ["resumeRun", "resume", "paused", "in_progress"],
+  ["pauseRun", "pause", "in_progress", "paused"],
+]) {
+  test(`a ${action} reply that arrives after the run's complete event leaves it complete`, async () => {
+    const { store, routes } = setup();
+    await store.populate();
+    await store.loadRuns(T1);
+    store.onRun(run("r2", T1, before));
+    // The run finishes while the command is answering: its event lands
+    // before the reply, which still calls it active.
+    routes[`POST /armory/run/r2/${action}`] = () => {
+      store.onRun(run("r2", T1, "complete"));
+      return run("r2", T1, reply);
+    };
+    await store[command]("r2");
+    const state = get(store);
+    assert.equal(state.runsByTemplate[T1].find((r) => r.ID === "r2").Status, "complete");
+    assert.deepEqual(activeRunIdsOf(state), ["r3"]);
+    assert.deepEqual(activeCountsOf(state), { total: 1, paused: 0, byTemplate: { [T2]: 1 }, pausedByTemplate: {} });
+  });
+}
+
 test("an armory.run.updated event to paused, then cancelled, moves the run through the active set", async () => {
   const { store } = setup();
   await store.populate();
