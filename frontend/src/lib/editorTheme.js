@@ -13,11 +13,12 @@ import { searchPanelTheme } from "./editorSearch.js";
 
 // CodeMirror's base theme pads each line number 5px left and 3px right and
 // keeps the column at least 20px wide, and pads each fold marker 1px a side.
-// The line numbers keep 2px a side and are always at least two digits wide,
-// so the column doesn't widen at line 10 while you type; the fold markers
-// lose their padding, so the text starts closer to the edge.
+// The line numbers keep 4px on the left and 2px on the right and are always
+// at least two digits wide, so the column doesn't widen at line 10 while you
+// type; the fold markers lose their padding, so the text starts closer to
+// the edge.
 export const compactGutters = EditorView.theme({
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 2px", minWidth: "calc(2ch + 4px)" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 2px 0 4px", minWidth: "calc(2ch + 6px)" },
   ".cm-foldGutter span": { padding: "0" },
 });
 
