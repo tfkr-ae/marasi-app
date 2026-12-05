@@ -18,6 +18,7 @@ import {
   tableRows,
   EVENT_SETTLE_MS,
 } from "./createLedgerStore.js";
+import { LANE_GROUPS } from "../lib/ledger/matchedIn.js";
 
 // Pair IDs sort by capture time, as Marasi's UUIDv7 ids do.
 const idOf = (n) => `p${String(n).padStart(6, "0")}`;
@@ -1408,4 +1409,22 @@ test("traffic.index_complete rereads results the index left incomplete, and only
   store.onIndexComplete();
   await store.settled();
   assert.equal(pageCalls(api).length, reads + 1, "complete results aren't read again");
+});
+
+test("a query's count asks Marasi for each lane's count over the whole results", async () => {
+  const lanes = LANE_GROUPS.map((_, i) => ({ Count: 10 + i, Capped: i === 1 }));
+  const api = fakeApi({
+    traffic: pairs(40),
+    queries: { even: (p) => Number(p.ID.slice(1)) % 2 === 0 },
+    counts: { even: { Count: 20, Capped: false, IndexComplete: false, MatchedIn: lanes } },
+  });
+  const store = createLedgerStore(api);
+  await store.runQuery("");
+  assert.deepEqual(countCalls(api).at(-1).MatchedIn, [], "the live view asks for no lanes");
+  await store.runQuery("even");
+  const asked = countCalls(api).filter((c) => c.Query === "even" && !c.IgnoreExclusion);
+  assert.deepEqual(asked.at(-1).MatchedIn, LANE_GROUPS);
+  const { count } = get(store).results;
+  assert.deepEqual(count.matchedIn, lanes);
+  assert.equal(count.indexComplete, false);
 });

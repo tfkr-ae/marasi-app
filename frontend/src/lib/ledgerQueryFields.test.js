@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendToQuery, hasQueryTerm, hasTopLevelOr, QUERY_FIELDS, QUERY_REGEX, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
+import { appendToQuery, hasQueryTerm, hasTopLevelOr, matchedInLabel, messageSearchFrom, QUERY_FIELDS, QUERY_REGEX, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
 
 test("toggling a term into an empty query makes it the whole query", () => {
   assert.equal(toggleQueryTerm("", "note:*"), "note:*");
@@ -80,7 +80,7 @@ test("every field regex takes is a query field", () => {
   const names = QUERY_FIELDS.map((f) => f.name);
   for (const name of QUERY_REGEX.fields) assert.ok(names.includes(name), name);
   assert.ok(QUERY_REGEX.fields.includes("status_code"));
-  for (const name of ["metadata", "length", "grpc_status", "number", "id", "requested_at", "responded_at", "launchpad", "finding", "test_case"]) {
+  for (const name of ["metadata", "length", "grpc_status", "number", "id", "requested_at", "responded_at", "launchpad", "websocket", "finding.cvss_score"]) {
     assert.ok(!QUERY_REGEX.fields.includes(name), name);
   }
 });
@@ -131,4 +131,20 @@ test("searchesBodyText: fields, heads, notes and regex on other fields don't", (
   ]) {
     assert.ok(!searchesBodyText(query), query);
   }
+});
+
+test("the Messages modal's search keeps the Ledger's message terms, joined by OR", () => {
+  assert.equal(messageSearchFrom("eyJhbGci", "websocket"), '"eyJhbGci"');
+  assert.equal(messageSearchFrom("token secret", "stream"), '"token" OR "secret"');
+  assert.equal(messageSearchFrom('websocket_message:"tok" host = "a.test"', "websocket"), '"tok"');
+  assert.equal(messageSearchFrom('websocket_message:"tok"', "stream"), "");
+  assert.equal(messageSearchFrom('regex(stream_message, "user_\\\\d+") NOT secret -other', "stream"), 'regex(payload, "user_\\\\d+")');
+  assert.equal(messageSearchFrom('status_code >= 500 note:"idor" finding:"IDOR" websocket_message:*', "websocket"), "");
+  assert.equal(messageSearchFrom("abc abc", "websocket"), '"abc"');
+});
+
+test("matched_in reads as the sources' names, in a fixed order", () => {
+  assert.equal(matchedInLabel(["stream_message", "finding", "request_head"]), "Matched in request head, linked finding, stream messages");
+  assert.equal(matchedInLabel([]), "");
+  assert.equal(matchedInLabel(undefined), "");
 });

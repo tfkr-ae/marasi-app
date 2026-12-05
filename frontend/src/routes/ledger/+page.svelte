@@ -16,6 +16,8 @@
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import LedgerToolbar from "../../lib/ledger/LedgerToolbar.svelte";
 	import LedgerTable from "../../lib/ledger/LedgerTable.svelte";
+	import MatchedFacets from "../../lib/ledger/MatchedFacets.svelte";
+	import { hasMatches, togglePicked } from "../../lib/ledger/matchedIn.js";
 	import LedgerSitemap from "../../lib/ledger/LedgerSitemap.svelte";
 	import { activeSitemapNode, chooseSitemapNode, excludeSitemapNode, stripLabel } from "../../lib/ledger/sitemap.js";
 	import { sitemapStore } from "../../stores/sitemapStore";
@@ -246,6 +248,10 @@
 		ledgerStore.runQuery(text);
 	}
 
+	// The matched_in lanes picked in the facets above the table; a new query starts with none.
+	let pickedLanes = new Set();
+	$: $ranQuery, (pickedLanes = new Set());
+	$: matchedResults = $rows.some(hasMatches);
 </script>
 
 <svelte:window on:keydown={onWindowKeydown} />
@@ -275,6 +281,17 @@
 	<div class="flex min-w-0 flex-1 flex-col">
 		<LedgerToolbar bind:this={toolbar} {ghostRows} {columnsSqueezed} on:apply={(e) => applyQuery(e.detail)} />
 
+		{#if matchedResults}
+			<MatchedFacets
+				rows={$rows}
+				picked={pickedLanes}
+				total={$results.count?.count ?? null}
+				whole={$results.count?.matchedIn ?? null}
+				indexComplete={$results.count?.indexComplete ?? true}
+				on:pick={(e) => (pickedLanes = togglePicked(pickedLanes, e.detail))}
+				on:clear={() => (pickedLanes = new Set())}
+			/>
+		{/if}
 		<!-- The table, and the drawer below it while a pair is selected. -->
 		<div class="relative flex min-h-0 flex-1 flex-col" bind:this={tableArea}>
 			{#if !(drawerOpen && $drawerLayout.maximised)}
@@ -286,6 +303,7 @@
 						bind:this={table}
 						drawerBelow={drawerOpen}
 						rows={$rows}
+						{pickedLanes}
 						focusId={focusID}
 						selectedIds={$selection.ids}
 						palette={$highlightPalette}

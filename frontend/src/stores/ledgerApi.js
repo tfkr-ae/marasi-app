@@ -50,7 +50,11 @@ export function createLedgerApi(client, { exclusion }) {
     // after: "" counts every match, else only pairs captured after that id.
     // options: { AsOf, IgnoreExclusion }; AsOf counts only pairs up to it.
     countTraffic: async (query, after, options = {}) =>
-      countTraffic(client, { query, after, asOf: options.AsOf }, await excluded(options.IgnoreExclusion)),
+      countTraffic(
+        client,
+        { query, after, asOf: options.AsOf, matchedIn: options.MatchedIn ?? [] },
+        await excluded(options.IgnoreExclusion),
+      ),
     /** Reads the project's exclusion afresh on the next read. */
     forgetExclusion: () => exclusion.forget(),
 

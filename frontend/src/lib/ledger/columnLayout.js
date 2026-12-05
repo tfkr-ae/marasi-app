@@ -313,20 +313,34 @@ export function withCaps(columns, caps) {
 const CELL_PADDING_PX = 14;
 /** Three 14px badge slots, their gaps, padding and border, in px. */
 const BADGES_PX = 3 * 14 + 4 + 6 + 1;
+/** The matched_in lanes before the badges: six 5px lanes, their 2px gaps and 6px padding, in px. */
+export const LANES_PX = 6 * 5 + 5 * 2 + 6;
+
+/**
+ * `columns` with the badges column widened by the matched_in lanes while
+ * `lanes` is true (the results carry matched_in), so the lanes take their
+ * own room rather than the badges'.
+ */
+export function withLanes(columns, lanes, remPx) {
+  if (!lanes || !columns.badges) return columns;
+  const extra = LANES_PX / remPx;
+  return { ...columns, badges: { ...columns.badges, min: columns.badges.min + extra, share: columns.badges.share + extra } };
+}
 
 /**
  * Each capped column's cap in rem: its widest value (`sample`, or as many
  * 8s as the highest pair number has digits) in the cells' font, or its
  * header label with a sort arrow in the header's font, whichever is wider,
  * plus the cell's padding. `textWidth(text, "cell" | "header")` measures in
- * px in the page's real fonts; `remPx` is the root font size.
+ * px in the page's real fonts; `remPx` is the root font size. With `lanes`,
+ * the badges column also holds the matched_in lanes.
  */
-export function capsFor(columns, { largest, remPx, textWidth }) {
+export function capsFor(columns, { largest, remPx, textWidth, lanes = false }) {
   const caps = {};
   for (const [key, column] of Object.entries(columns)) {
     if (!column.capped) continue;
     if (key === "badges") {
-      caps[key] = BADGES_PX / remPx;
+      caps[key] = (BADGES_PX + (lanes ? LANES_PX : 0)) / remPx;
       continue;
     }
     const sample =

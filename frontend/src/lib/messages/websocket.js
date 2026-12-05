@@ -124,7 +124,7 @@ export const websocketKind = {
 			},
 			// Each tab's props; a tab without props shows `missing`.
 			tabProps: derived(view, (v) => ({
-				stream: requestId && { requestId, onOpenInject: () => openTab("inject") },
+				stream: requestId && { requestId, search: meta?.search ?? "", onOpenInject: () => openTab("inject") },
 				checkpoint: requestId && { requestId },
 				inject: requestId && { requestId },
 				connection: {

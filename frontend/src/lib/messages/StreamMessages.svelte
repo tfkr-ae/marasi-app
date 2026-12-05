@@ -9,17 +9,22 @@
 	// (or UTF-8 text, or read-only hex) with Raw and Metadata toggles.
 	// Immutable: the store replaces what changes, so a live message doesn't
 	// redraw the detail pane.
+	import { onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Binary, Braces, ChevronsDown, Send } from "lucide-svelte";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { streamedPairStore } from "../../stores/streamedPairStore.js";
+	import { streamedPairApi, streamedPairStore } from "../../stores/streamedPairStore.js";
 	import MessagesTable from "./MessagesTable.svelte";
+	import MessageSearch from "./MessageSearch.svelte";
+	import { createMessageSearch, SEARCH_FIELDS } from "./messageSearch.js";
 	import { detailOf, injectDraftOf, messageChips, messagePreview, messageSize, messageTime } from "./streamMessage.js";
 	import { languageExtensions } from "./protobufText.js";
 
 	export let pairId;
 	// Opens the Inject tab (Copy to Inject).
 	export let onOpenInject = () => {};
+	/** The search the modal opens with (the Ledger query's message terms), or "". */
+	export let search = "";
 
 	const FILTERS = [
 		{ id: "all", label: "All" },
@@ -44,9 +49,16 @@
 	$: tailNumbers = hasMore ? new Map() : new Map(tail.map((m, i) => [m.ID, head.length + i + 1]));
 	$: shownOf = (list) => (filter === "all" ? list : list.filter((m) => m.Direction === filter));
 	$: shownTail = shownOf(tail);
-	$: messages = [...shownOf(head), ...shownTail];
+	// While the search box has text, the list shows Marasi's matches (read
+	// again as live messages arrive), with no gap: the search reads them all.
+	const finder = createMessageSearch((q) => streamedPairApi.search(pairId, q));
+	if (search) finder.set(search, { now: true });
+	onDestroy(() => finder.clear());
+	$: searching = Boolean($finder.text.trim());
+	$: if (searching && (head.length || tail.length)) finder.refresh();
+	$: messages = searching ? shownOf($finder.items) : [...shownOf(head), ...shownTail];
 	// Load more sits in the gap before the tail, or at the list's end.
-	$: gapBefore = shownTail[0]?.ID ?? null;
+	$: gapBefore = searching ? null : (shownTail[0]?.ID ?? null);
 	$: details = pair?.details ?? {};
 	$: if (selected) streamedPairStore.select(pairId, selected.ID);
 	// Each direction's codec, from the pair's content types (null: unknown).
@@ -108,18 +120,23 @@
 	isOutgoing={(m) => m.Direction === "request"}
 	isInjected={(m) => Boolean(m.Metadata?.injected)}
 	numberOf={(m) => numbers.get(m.ID) ?? tailNumbers.get(m.ID) ?? ""}
-	gap={hasMore}
+	gap={hasMore && !searching}
+	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : "No messages yet"}
 	{gapBefore}
 	rowChips={messageChips}
 >
 	<svelte:fragment slot="listBar">
-		{#each FILTERS as option (option.id)}
-			<button
-				class="btn btn-sm {filter === option.id ? primaryVariant($modeCurrent) : ''}"
-				aria-pressed={filter === option.id}
-				on:click={() => (filter = option.id)}>{option.label}</button
-			>
-		{/each}
+		<MessageSearch search={finder} fields={SEARCH_FIELDS.stream} />
+		<!-- One unit, so a narrow bar wraps the whole filter below the search. -->
+		<div class="flex shrink-0 gap-1">
+			{#each FILTERS as option (option.id)}
+				<button
+					class="btn btn-sm {filter === option.id ? primaryVariant($modeCurrent) : ''}"
+					aria-pressed={filter === option.id}
+					on:click={() => (filter = option.id)}>{option.label}</button
+				>
+			{/each}
+		</div>
 	</svelte:fragment>
 	<svelte:fragment slot="gap">
 		<div class="stream-load-more flex justify-center p-2">

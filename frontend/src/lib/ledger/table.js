@@ -247,7 +247,8 @@ export function indexCutLabel(cut, side = null) {
  * `label` is the badge's tooltip and its line in the "+N" list; `tone` is a
  * text colour class. With `bodySearch` (the results come from a query that
  * reads body text), a pair whose body search read only in part leads with
- * `search-cut`, so a miss there isn't taken as proof.
+ * `search-cut`, so a miss there isn't taken as proof. Where a query result
+ * matched (its MatchedIn) is drawn by MatchedLanes.svelte, not a badge.
  */
 export function rowBadges(row, { bodySearch = false } = {}) {
   const meta = row?.Metadata ?? {};

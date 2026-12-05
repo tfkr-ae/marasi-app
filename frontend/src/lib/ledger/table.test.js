@@ -347,4 +347,3 @@ test("a pair without a response shows a pending status", () => {
   assert.equal(statusText(undefined), "…");
   assert.equal(statusText(204), "204");
 });
-

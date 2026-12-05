@@ -19,7 +19,9 @@ import {
 } from "./streamedPairApi.js";
 import { STREAMED_PAIR_EVENTS } from "./trafficApi.js";
 
-export const streamedPairStore = createStreamedPairStore(createStreamedPairApi(service));
+/** The modal's api, for its search (lib/messages/messageSearch.js). */
+export const streamedPairApi = createStreamedPairApi(service);
+export const streamedPairStore = createStreamedPairStore(streamedPairApi);
 
 projectData.register("streamed-pairs", {
   signal: loadSignals.traffic,

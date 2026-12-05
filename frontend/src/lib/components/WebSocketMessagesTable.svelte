@@ -5,10 +5,14 @@
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { Braces, Send } from "lucide-svelte";
+	import { onDestroy } from "svelte";
 	import {
+		webSocketApi,
 		webSocketStore,
 		wsInjectDraft,
 	} from "../../stores/webSocketStore";
+	import { createMessageSearch, SEARCH_FIELDS } from "../messages/messageSearch.js";
+	import MessageSearch from "../messages/MessageSearch.svelte";
 	import { messageRow } from "../websocket/presentation.js";
 	import MessagesTable from "../messages/MessagesTable.svelte";
 	import WebSocketMessageProperties from "./WebSocketMessageProperties.svelte";
@@ -16,6 +20,8 @@
 	import { toastDone } from "../toasts.js";
 	export let requestId;
 	export let onOpenInject = () => {};
+	/** The search the modal opens with (the Ledger query's message terms), or "". */
+	export let search = "";
 
 	const toastStore = getToastStore();
 
@@ -25,7 +31,16 @@
 	let view = "frame"; // "frame" | "metadata"
 	let table;
 
-	$: messages = $webSocketStore.messagesByRequestId[requestId] || [];
+	// While the search box has text, the list shows Marasi's matches, read
+	// again as live messages arrive.
+	const finder = createMessageSearch((q) => webSocketApi.SearchWebSocketMessages(requestId, q));
+	if (search) finder.set(search, { now: true });
+	onDestroy(() => finder.clear());
+
+	$: all = $webSocketStore.messagesByRequestId[requestId] || [];
+	$: searching = Boolean($finder.text.trim());
+	$: if (searching && all.length) finder.refresh();
+	$: messages = searching ? $finder.items : all;
 	$: connectionState =
 		$webSocketStore.connectionsByRequestId[requestId]?.State || "";
 
@@ -151,16 +166,20 @@
 	bind:selected
 	{view}
 	{messages}
-	{loading}
 	{error}
 	{columns}
 	{rowClass}
+	{loading}
+	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : "No messages yet"}
 	sourceKey={requestId}
 	isOutgoing={(msg) => msg.Direction === "client"}
 	rowTitle={(msg) => messageRow(msg).tooltip}
 	isInjected={(msg) => Boolean(msg.Metadata?.injected)}
 	detailText={(msg, shown) => (shown === "metadata" ? formatMetadata(msg) : formatPayload(msg))}
 >
+	<svelte:fragment slot="listBar">
+		<MessageSearch search={finder} fields={SEARCH_FIELDS.websocket} />
+	</svelte:fragment>
 	<svelte:fragment slot="summary" let:selected={message}>
 		<span class="chip variant-soft-surface text-xs">
 			{opcodeLabel[message.Opcode] ?? message.Opcode}

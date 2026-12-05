@@ -52,6 +52,8 @@
 	 * message `gapBefore` names (the first one past them), or after the
 	 * list when it names none. */
 	export let gap = false;
+	/** What the list says when it has no messages. */
+	export let emptyText = "No messages yet";
 	export let gapBefore = null;
 
 	let narrowPane = "list";
@@ -176,19 +178,21 @@
 		<div class="msg-panes flex min-h-0 w-full min-w-0 flex-1">
 			<!-- left: table -->
 			<div
-				class="no-select relative min-h-0 w-1/2 min-w-0 border-r border-surface-500/30 font-mono text-xs"
+				class="no-select relative flex min-h-0 w-1/2 min-w-0 flex-col border-r border-surface-500/30 font-mono text-xs"
 				class:pane-off={narrowPane !== "list"}
 			>
 				{#if $$slots.listBar}
+					<!-- Wraps when its controls don't fit (the search keeps a minimum
+					     width), and the list below takes what height is left. -->
 					<div
-						class="msg-list-bar flex h-10 shrink-0 items-center gap-1 border-b border-surface-500/30 bg-surface-100-800-token px-2 font-sans"
+						class="msg-list-bar flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-surface-500/30 bg-surface-100-800-token px-2 py-1 font-sans"
 					>
 						<slot name="listBar" />
 					</div>
 				{/if}
 				<div
 					bind:this={tableScroller}
-					class="overflow-y-auto overflow-x-hidden {$$slots.listBar ? 'h-[calc(100%-2.5rem)]' : 'h-full'}"
+					class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
 					on:scroll={handleTableScroll}
 				>
 					<table class="msg-table table table-hover table-compact w-full table-fixed">
@@ -236,7 +240,7 @@
 							{:else}
 								<tr>
 									<td colspan={headers.length} class="p-4 text-center opacity-60">
-										No messages yet
+										{emptyText}
 									</td>
 								</tr>
 							{/each}

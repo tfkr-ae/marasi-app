@@ -14,7 +14,9 @@ import { createWebSocketApi, toConnection, toHeldMessage, toMessage, toProgress 
 // Draft payload for the Inject tab (set via "Copy to Inject").
 export const wsInjectDraft = writable(null);
 
-export const webSocketStore = createWebSocketStore(createWebSocketApi(service));
+/** The modal's api, for its search (lib/messages/messageSearch.js). */
+export const webSocketApi = createWebSocketApi(service);
+export const webSocketStore = createWebSocketStore(webSocketApi);
 
 projectData.register("websocket", {
   signal: loadSignals.traffic,
