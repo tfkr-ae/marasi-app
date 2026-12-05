@@ -142,6 +142,10 @@ _Avoid_: trailers item, footer
 A gRPC, gRPC-Web or Connect stream message's protobuf payload as protoscope-compatible text, as Marasi defines it; editing it and forwarding gives back exact bytes.
 _Avoid_: protoscope text, prototext, decoded payload
 
+**Protobuf schema**:
+A named set of protobuf message and service definitions held by the open project, added from `.proto` files, a descriptor set, or a reflection fetch from an origin, as Marasi defines it. A gRPC, gRPC-Web or Connect pair whose method a schema defines reads by field name; one no schema defines shows the protobuf text form.
+_Avoid_: proto, descriptor, proto file
+
 ### Logbook
 
 **Artifact**:

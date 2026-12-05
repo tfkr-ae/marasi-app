@@ -4,7 +4,7 @@
 	// the left and its control in one fixed-width column on the right, so
 	// inputs, buttons and switches line up. Lists are tables with the add
 	// row underneath.
-	import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
+	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
 	import {
 		SetFlag,
 		ToggleFlag,
@@ -32,6 +32,7 @@
 	} from "@skeletonlabs/skeleton";
 	import { onDestroy, onMount, tick } from "svelte";
 	import { settingsSection } from "../../lib/settingsSection.js";
+	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
 	import { setLightMode } from "../../lib/lightMode.js";
@@ -112,6 +113,7 @@
 		{ id: "upstream", name: "Upstream Proxy", hint: "Route traffic through a proxy", icon: Network },
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
 		{ id: "content-types", name: "Content Types", hint: "Types the Ledger hides", icon: FileType },
+		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
@@ -130,7 +132,21 @@
 	// one section, not both, as iOS Settings does: choosing a section opens
 	// it, and Back returns to the list (app.css, .settings-listing).
 	let listing = true;
-	// A right swipe on an open section goes back to the list, as iOS's edge
+	// The protobuf schema whose detail Settings → Protobuf Schemas shows, or
+	// null for its list.
+	let protoSchemaOpen = null;
+	// Whether Settings → Protobuf Schemas shows its add pane.
+	let protoSchemaAdding = false;
+	// The open section's component when it has its own levels (bind:this),
+	// with back() stepping up one of them and `sectionBackTo` naming where
+	// that goes (ProtoSchemasSection's add pane and detail).
+	let sectionNav = null;
+	let sectionBackTo = null;
+	// Back, at phone width: one level up inside the section, else to the list.
+	function back() {
+		if (!sectionNav?.back()) listing = true;
+	}
+	// A right swipe on an open section goes back as Back does, as iOS's edge
 	// swipe does. It is a two-pane pager (list, section) on the section's
 	// side; a swipe that starts in a field keeps moving the caret.
 	$: backSwipe = {
@@ -138,7 +154,7 @@
 		count: 2,
 		enabled: () => $phoneWidth && !listing,
 		takes: (dx, target) => dx > 0 && !target?.closest?.("input, textarea, select, [contenteditable]"),
-		onChange: () => (listing = true),
+		onChange: back,
 	};
 	// ?section=<id> opens a section, as the update panel's link to the
 	// Channel setting does. Choosing a section puts it in the URL, so that
@@ -161,12 +177,16 @@
 			return;
 		}
 		section = id;
+		sectionBackTo = null;
 		listing = false;
 		if (!part) return;
 		await tick();
 		document.getElementById(part)?.scrollIntoView({ block: "start" });
 	}
 	function selectSection(id) {
+		protoSchemaOpen = null;
+		protoSchemaAdding = false;
+		sectionBackTo = null;
 		section = id;
 		listing = false;
 		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
@@ -727,8 +747,8 @@
 		</nav>
 
 		<section class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4" use:swipePanes={backSwipe}>
-			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={() => (listing = true)}>
-				<ChevronLeft size={16} />Settings
+			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={back}>
+				<ChevronLeft size={16} />{sectionBackTo ?? "Settings"}
 			</button>
 			{#if section === "appearance"}
 				<h3 class="text-sm font-bold">Appearance</h3>
@@ -1271,6 +1291,13 @@
 						{#if !contentTypeFind.trim()}<p class="text-xs opacity-60">The Ledger hides no types.</p>{/if}
 					{/each}
 				</div>
+			{:else if section === "protobuf"}
+				<ProtoSchemasSection
+					bind:this={sectionNav}
+					bind:open={protoSchemaOpen}
+					bind:adding={protoSchemaAdding}
+					bind:backTo={sectionBackTo}
+				/>
 			{:else if section === "browser"}
 				<h3 class="text-sm font-bold">Browser</h3>
 				<p class="mb-4 text-xs opacity-70">Chrome that Marasi starts with the proxy configured.</p>
