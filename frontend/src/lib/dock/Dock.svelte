@@ -20,7 +20,8 @@
 	import { DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
 	import { COMPACT_QUERY, mobileCheck, phoneWidth } from "../platform.js";
 	import { beginPager, movePager } from "../paneSwipe.js";
-	import { pullCommits, pullMode, pullTransform } from "./dockSwipe.js";
+	import { pullCommits, pullMode, pullTransform, pushReveal, pushStyles } from "./dockSwipe.js";
+	import { DOCK_STRIP } from "./dock.js";
 
 	export let state;
 	export let limits = DOCK;
@@ -41,7 +42,7 @@
 	$: collapsed = $state.collapsed;
 	$: width = $state.width;
 	$: panelWidth = dragging ? liveWidth : width;
-	$: overlay = collapsed && (peeking || !!pulling) && !dragging;
+	$: overlay = collapsed && (peeking || (!!pulling && !widePull)) && !dragging;
 	$: if (!peekOnHover) peeking = false;
 	// At phone width the open dock covers the page, and the strip stays
 	// under it: the page beside keeps its width whether the dock is open or
@@ -96,9 +97,19 @@
 	let anchor;
 	let stripEl;
 	let panelEl;
-	$: pullStyle = pulling
-		? `transform: ${pullTransform(pulling.mode, pulling.dx, pulling.settle)};${pulling.settle ? ` transition: transform ${SETTLE_MS}ms ease-out;` : ""}`
-		: "";
+	// Wider than a phone (unfolded, or a tablet in landscape) the open dock
+	// sits beside the page, so a pull pushes the page aside as it opens: the
+	// panel slides out from under the strip, which fades, and rests exactly
+	// where the opened or collapsed dock draws (pushReveal), so nothing jumps.
+	$: widePull = !!pulling && !keepStrip;
+	$: reveal = widePull ? pushReveal(pulling.mode, pulling.dx, { strip: DOCK_STRIP, panel: width, settle: pulling.settle }) : null;
+	$: wideStyles = reveal ? pushStyles(reveal, "left", DOCK_STRIP, pulling.settle ? SETTLE_MS : 0) : null;
+	$: pullStyle = !pulling
+		? ""
+		: wideStyles
+			? wideStyles.panel
+			: `transform: ${pullTransform(pulling.mode, pulling.dx, pulling.settle)};${pulling.settle ? ` transition: transform ${SETTLE_MS}ms ease-out;` : ""}`;
+	$: stripStyle = wideStyles?.strip ?? "";
 
 	function pullMove(gesture) {
 		if (!onMobile || dragging || pulling?.settle) return false;
@@ -189,6 +200,13 @@
 	}
 
 	function startDrag(event) {
+		// A finger beside the handle can land on it anyway (the browser's
+		// touch adjustment): it's a swipe on the page there, not a resize.
+		if (event.pointerType === "touch") {
+			const box = event.currentTarget.getBoundingClientRect();
+			if (event.clientX < box.left || event.clientX > box.right) return;
+		}
+		event.preventDefault();
 		const startX = event.clientX;
 		const startWidth = collapsed ? 0 : width;
 		dragging = true;
@@ -208,12 +226,13 @@
 
 <span class="hidden" bind:this={anchor}></span>
 
-{#if (collapsed || keepStrip) && !dragging}
+{#if (collapsed || keepStrip || widePull) && !dragging}
 	<!-- The strip's buttons give keyboard access; the click on its surface is a mouse shortcut. -->
 	<!-- svelte-ignore a11y-no-static-element-interactions a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 	<aside
 		bind:this={stripEl}
 		class="lp-strip z-30 flex w-11 flex-none cursor-pointer flex-col items-center gap-2 border-r border-surface-500/30 bg-surface-50 py-2 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800"
+		style={stripStyle}
 		title={expandLabel}
 		on:click={expandFromStrip}
 		on:mouseenter={() => peek(true, 150)}
@@ -312,7 +331,7 @@
 			class="lp-resize resize-handle resize-handle-col absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize"
 			class:resizing={dragging}
 			title="Drag to resize, drag left to collapse"
-			on:pointerdown|preventDefault={startDrag}
+			on:pointerdown={startDrag}
 		></div>
 	</div>
 {/if}
@@ -336,9 +355,11 @@
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
+	/* Wide enough for a finger, and all on the dock's side of its edge: the
+	   page beside takes swipes at its own edge (the Ledger drawer's rails). */
 	:global(html.mobile .lp-resize) {
 		width: 1.5rem;
-		left: -0.75rem;
+		left: -1.5rem;
 	}
 	/* The mobile dock's collapse button sits above the widened resize handle,
 	   which otherwise covers it at the dock's edge and takes the tap. */

@@ -21,7 +21,9 @@
 	import { setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
 	import { sameID } from "./pairs.js";
 	import { browserViewRefusal } from "../browserView.js";
-	import { phoneWidth } from "../platform.js";
+	import { mobile, phoneWidth } from "../platform.js";
+	import { beginPager, movePager } from "../paneSwipe.js";
+	import { pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
 	import { toastError, toastDone } from "../toasts.js";
 	import { lineWrap, marasiConfig, prettify } from "../../stores";
 	import { groupBuilding, jobsStore } from "../../stores/jobsStore";
@@ -218,12 +220,117 @@
 			.catch(() => toastError(toastStore, "Failed to copy metadata"));
 	}
 
-	$: leftCornerOpen = isNarrow ? uiLeft : leftExpanded;
-	$: rightCornerOpen = isNarrow ? uiRight : rightExpanded;
+	// Wider than a phone on a touch screen (unfolded, or a tablet in
+	// landscape), a right swipe on the left rail opens the details and a left
+	// swipe on the right rail opens the actions; the opposite swipe on an open
+	// column closes it. The column follows the finger, pushing the editors
+	// aside as it slides out from under its fading rail (pushReveal), and
+	// rests where the expanded or collapsed drawer draws it.
+	const RAIL = 36; // w-9
+	const COLUMN = 224; // w-56
+	const SETTLE_MS = 180;
+	let railTouch = null; // { side, gesture }
+	let railPull = null; // { side, mode, dx, settle }
+	let railSettleTimer;
+	let railBody;
+	onDestroy(() => clearTimeout(railSettleTimer));
+	$: railSwipes = $mobile && !isNarrow;
+	$: if (!railSwipes && (railTouch || railPull)) resetRailPull();
+	function resetRailPull() {
+		clearTimeout(railSettleTimer);
+		railTouch = null;
+		railPull = null;
+	}
+	// The gesture as the left rail sees it: the right rail's mirrored, so
+	// "open" is always a swipe away from the drawer's edge.
+	const facing = (side, gesture) =>
+		side === "left" ? gesture : { ...gesture, dx: -gesture.dx, velocityX: -gesture.velocityX };
+	function railStart(event) {
+		railTouch = null;
+		if (!railSwipes || !railBody || railPull || event.touches.length !== 1) return;
+		// Only touches on the drawer, or handed to the sitemap's edge beside it,
+		// never a menu or modal drawn over it.
+		const target = event.target;
+		if (!railBody.contains(target) && !target.closest?.(".lp-resize")) return;
+		// By where the finger is, not the touch's target: the browser can hand
+		// a touch on the rail's edge to a neighbour (the sitemap's resize handle).
+		const { clientX: x, clientY: y } = event.touches[0];
+		const under = (selector) => {
+			const box = railBody?.querySelector(selector)?.getBoundingClientRect();
+			return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+		};
+		const side = under(".ledger-drawer-left-rail, .ledger-drawer-left-column")
+			? "left"
+			: under(".ledger-drawer-right-rail, .ledger-drawer-right-column")
+				? "right"
+				: null;
+		if (!side) return;
+		railTouch = { side, gesture: beginPager({ x, y, time: performance.now() }) };
+	}
+	function railMove(event) {
+		if (!railTouch || event.touches.length !== 1) return;
+		const { clientX: x, clientY: y } = event.touches[0];
+		const step = movePager(railTouch.gesture, { x, y, time: performance.now() });
+		const { side } = railTouch;
+		railTouch = { side, gesture: step.gesture };
+		if (step.gesture.axis === "y") return (railTouch = null);
+		if (!step.preventDefault) return;
+		const gesture = facing(side, step.gesture);
+		const open = side === "left" ? uiLeft : uiRight;
+		const mode = railPull?.mode ?? pullMode(gesture, !open);
+		if (!mode) return (railTouch = null);
+		if (event.cancelable) event.preventDefault();
+		railPull = { side, mode, dx: gesture.dx, settle: null };
+	}
+	function railEnd() {
+		const touch = railTouch;
+		railTouch = null;
+		if (!touch || !railPull || railPull.settle) return;
+		const { side, mode } = railPull;
+		const commits = pullCommits(mode, facing(side, touch.gesture));
+		const settle = (mode === "open") === commits ? "open" : "closed";
+		railPull = { ...railPull, settle };
+		clearTimeout(railSettleTimer);
+		railSettleTimer = setTimeout(() => {
+			const opened = settle === "open";
+			if (side === "left" && opened !== uiLeft) {
+				uiLeft = opened;
+				dispatch("expandLeft", opened);
+			}
+			if (side === "right" && opened !== uiRight) {
+				uiRight = opened;
+				dispatch("expandRight", opened);
+			}
+			railPull = null;
+		}, SETTLE_MS);
+	}
+	function railCancel() {
+		railTouch = null;
+		if (railPull && !railPull.settle) railPull = null;
+	}
+	$: railReveal = railPull
+		? pushReveal(railPull.mode, railPull.dx, { strip: RAIL, panel: COLUMN, settle: railPull.settle })
+		: null;
+	$: railStyles = railReveal
+		? pushStyles(railReveal, railPull.side, RAIL, railPull.settle ? SETTLE_MS : 0)
+		: null;
+	$: leftPullStyles = railPull?.side === "left" ? railStyles : null;
+	$: rightPullStyles = railPull?.side === "right" ? railStyles : null;
+
+	$: leftCornerOpen = uiLeft;
+	$: rightCornerOpen = uiRight;
 
 	const paneBox = "relative min-h-0 min-w-0 flex-1 bg-white dark:bg-[#282c34]";
 	const cornerBtn = "flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-200-700-token";
 </script>
+
+<!-- On the window: a touch on a rail's edge can be handed to a neighbour outside the drawer. -->
+<svelte:window
+	on:touchstart|passive={railStart}
+	on:touchmove|nonpassive={railMove}
+	on:touchend|passive={railEnd}
+	on:touchcancel|passive={railCancel}
+/>
 
 <div class="ledger-drawer flex h-full min-h-0 flex-col bg-surface-50 text-2xs dark:bg-surface-900">
 	{#if highlight}
@@ -317,10 +424,15 @@
 			on:responsesuspend={(e) => (responsePaused = e.detail)}
 		/>
 	{:else}
-		<div class="flex min-h-0 flex-1">
+		<div
+			bind:this={railBody}
+			class="flex min-h-0 flex-1"
+			class:overflow-hidden={!!railPull}
+		>
 			<DrawerLeftRail
 				{pair}
-				expanded={leftExpanded}
+				expanded={uiLeft}
+				pullStyles={leftPullStyles}
 				{palette}
 				{note}
 				{noteStatus}
@@ -390,7 +502,13 @@
 					</div>
 				</div>
 			</div>
-			<DrawerRightRail expanded={rightExpanded} {canOpenStream} {hasResponse} on:action />
+			<DrawerRightRail
+				expanded={uiRight}
+				pullStyles={rightPullStyles}
+				{canOpenStream}
+				{hasResponse}
+				on:action
+			/>
 		</div>
 	{/if}
 </div>
