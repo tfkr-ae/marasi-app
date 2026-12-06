@@ -76,14 +76,17 @@ jobs:
           ./scripts/record-checkpoint-parse-cases.sh
           ./scripts/record-lua-reference.sh
       - run: sudo apt-get -yq update && sudo apt-get -yq install libgtk-4-dev libwebkitgtk-6.0-dev
-      # main.go embeds frontend/build, which only exists after a frontend build.
-      - run: mkdir -p frontend/build && touch frontend/build/.keep
-      - run: go test -v -race ./...
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci
-        working-directory: frontend
+      # bootstrap.sh installs wails3 into GOPATH/bin but adds it to PATH only
+      # in its own shell; later steps find it through GITHUB_PATH.
+      - run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      # Creates frontend/build (main.go embeds it), runs npm ci, installs
+      # wails3 and generates the gitignored bindings in
+      # frontend/src/lib/bindings, which the frontend tests import.
+      - run: sh scripts/bootstrap.sh
+      - run: go test -v -race ./...
       - run: npm test
         working-directory: frontend
 
