@@ -5,6 +5,23 @@ import { join } from 'path';
 import { skeleton } from '@skeletonlabs/tw-plugin';
 import { tfkrTheme } from './tfkr-theme'
 import forms from '@tailwindcss/forms';
+import plugin from 'tailwindcss/plugin';
+
+// text-dim-60 and the like: the inherited text colour at that alpha, for
+// quiet labels and icons. Use it instead of opacity-* on text: an opacity
+// makes a layer, and the Android emulator's web view (SwiftShader) leaves
+// such layers unpainted or cut short after a layout change, which can blank
+// unrelated text beside them too (docs/agents/maps/ui.md, Mobile).
+const textDim = plugin(({ matchUtilities, theme }) => {
+	matchUtilities(
+		{
+			'text-dim': (value) => ({
+				color: `color-mix(in srgb, currentColor ${Math.round(parseFloat(value) * 100)}%, transparent)`,
+			}),
+		},
+		{ values: theme('opacity') },
+	);
+});
 /** @type {import('tailwindcss').Config} */
 export default {
 	// 2. Opt for dark mode to be handled via the class method
@@ -35,6 +52,7 @@ export default {
 	},
 	plugins: [
 		forms,
+		textDim,
 		// 4. Append the Skeleton plugin (after other plugins)
 		skeleton({
 			themes: {custom: [tfkrTheme], preset: ["skeleton"]}

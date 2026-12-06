@@ -83,7 +83,7 @@
 		aria-controls="{id}Panel"
 		on:click={toggle}
 	>
-		{#if icon}<svelte:component this={icon} size={15} class="opacity-70" />{/if}
+		{#if icon}<svelte:component this={icon} size={15} class="text-dim-70" />{/if}
 		<span class="toolbar-label">{label}</span>
 		{#if badge !== ""}
 			<span class="badge {primary} max-w-[9rem] truncate px-1.5 py-0 text-3xs">{badge}</span>
