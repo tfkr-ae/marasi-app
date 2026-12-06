@@ -11,14 +11,23 @@ export function editorIn(container) {
   return dom ? EditorView.findFromDOM(dom) : null;
 }
 
-/** Opens or closes find in the editor inside `container`; false when there is none. */
+/** Whether the editor inside `container` has its find panel open. */
+export const findOpenIn = (container) => {
+  const view = editorIn(container);
+  return Boolean(view && searchPanelOpen(view.state));
+};
+
+/**
+ * Opens or closes find in the editor inside `container`: "opened",
+ * "closed", or null when there is no editor.
+ */
 export function toggleFindIn(container) {
   const view = editorIn(container);
-  if (!view) return false;
+  if (!view) return null;
   if (searchPanelOpen(view.state)) {
     closeSearchPanel(view);
-  } else {
-    openSearchPanel(view);
+    return "closed";
   }
-  return true;
+  openSearchPanel(view);
+  return "opened";
 }
