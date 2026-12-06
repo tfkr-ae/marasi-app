@@ -37,7 +37,7 @@ func TestQuitWithoutUnsavedDraftsDoesNotAsk(t *testing.T) {
 
 func TestQuitWithUnsavedDraftsAsksOnceWithTheCount(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(3)
+	app.SetUnsavedDraftCount(from(1), 3)
 	dialog := withDialog(app, "Cancel")
 
 	if prevent := app.beforeClose(); !prevent {
@@ -53,7 +53,7 @@ func TestQuitWithUnsavedDraftsAsksOnceWithTheCount(t *testing.T) {
 
 func TestQuitWithOneUnsavedDraftUsesTheSingular(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	dialog := withDialog(app, "Cancel")
 
 	app.beforeClose()
@@ -64,7 +64,7 @@ func TestQuitWithOneUnsavedDraftUsesTheSingular(t *testing.T) {
 
 func TestQuitConfirmedOverUnsavedDraftsCloses(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(2)
+	app.SetUnsavedDraftCount(from(1), 2)
 	withDialog(app, "Close Marasi")
 
 	if prevent := app.beforeClose(); prevent {
@@ -74,10 +74,10 @@ func TestQuitConfirmedOverUnsavedDraftsCloses(t *testing.T) {
 
 func TestSwitchProjectOverUnsavedDraftsCanBeCancelled(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(2)
+	app.SetUnsavedDraftCount(from(1), 2)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || confirmed {
 		t.Fatalf("wanted the switch cancelled, got %v %v", confirmed, err)
 	}
@@ -88,10 +88,10 @@ func TestSwitchProjectOverUnsavedDraftsCanBeCancelled(t *testing.T) {
 
 func TestSwitchProjectConfirmedOverUnsavedDrafts(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(2)
+	app.SetUnsavedDraftCount(from(1), 2)
 	withDialog(app, "Switch Project")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || !confirmed {
 		t.Fatalf("wanted the switch confirmed, got %v %v", confirmed, err)
 	}
@@ -101,7 +101,7 @@ func TestSwitchProjectWithNothingToLoseNeverAsks(t *testing.T) {
 	app := newTestApp(t)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || !confirmed {
 		t.Fatalf("wanted the switch to go ahead, got %v %v", confirmed, err)
 	}
@@ -112,10 +112,10 @@ func TestSwitchProjectWithNothingToLoseNeverAsks(t *testing.T) {
 
 func TestSwitchProjectOverUnsavedLogbookEditsAsks(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedLogbookEdits(true)
+	app.SetUnsavedLogbookEdits(from(1), true)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || confirmed {
 		t.Fatalf("wanted the switch cancelled, got %v %v", confirmed, err)
 	}
@@ -126,7 +126,7 @@ func TestSwitchProjectOverUnsavedLogbookEditsAsks(t *testing.T) {
 
 func TestQuitOverUnsavedLogbookEditsAsks(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedLogbookEdits(true)
+	app.SetUnsavedLogbookEdits(from(1), true)
 	dialog := withDialog(app, "Cancel")
 
 	if !app.hasWorkToLose() {
@@ -142,11 +142,11 @@ func TestQuitOverUnsavedLogbookEditsAsks(t *testing.T) {
 
 func TestSavedLogbookEditsNoLongerAsk(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedLogbookEdits(true)
-	app.SetUnsavedLogbookEdits(false)
+	app.SetUnsavedLogbookEdits(from(1), true)
+	app.SetUnsavedLogbookEdits(from(1), false)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || !confirmed || len(dialog.asked) != 0 {
 		t.Fatalf("wanted the switch to go ahead without asking, got %v %v %v", confirmed, err, dialog.asked)
 	}
@@ -154,10 +154,10 @@ func TestSavedLogbookEditsNoLongerAsk(t *testing.T) {
 
 func TestFollowProjectNamesReportedLogbookEdits(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedLogbookEdits(true)
+	app.SetUnsavedLogbookEdits(from(1), true)
 	dialog := withDialog(app, "Stay")
 
-	confirmed, err := app.ConfirmFollowProject("other")
+	confirmed, err := app.ConfirmFollowProject(from(1), "other")
 	if err != nil || confirmed {
 		t.Fatalf("wanted Stay, got %v %v", confirmed, err)
 	}

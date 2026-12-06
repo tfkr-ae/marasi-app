@@ -34,6 +34,10 @@ type App struct {
 	launchChrome    func(ChromeLaunch) error
 	marasiConfigDir string
 	Config          *Config
+	// chromeOwners is the connection each Chrome profile was last started
+	// for, by profile (chrome.go).
+	chromeOwnersMu sync.Mutex
+	chromeOwners   map[string]chromeOwner
 	// messageDialog shows a native message dialog and returns the pressed
 	// button. Tests replace it.
 	messageDialog func(messageDialogOptions) (string, error)
@@ -71,22 +75,22 @@ type App struct {
 	locals   map[string]*localInstance
 	// cliRuntime holds the Marasi CLI's replaceable functions (cli.go).
 	cliRuntime cliRuntime
-	// unsavedDrafts is the number of launchpads with a dirty Launchpad
-	// draft, reported by the frontend, which holds drafts in memory only.
-	unsavedDrafts atomic.Int64
-	// unsavedLogbookEdits is whether a Logbook edit session or inline fix
-	// has unsaved input, reported by the frontend.
-	unsavedLogbookEdits atomic.Bool
-	// toolDocs counts the tool pages' in-memory documents
-	// (app_tool_documents.go).
-	toolDocs toolDocuments
-	// activeArmoryRuns is the number of Armory runs active on the service,
-	// reported by the frontend (armory_guard.go). armoryCancelReply waits
-	// for the frontend's answer to a cancel; armoryCancelTimeout bounds it
-	// (0 is the default).
-	activeArmoryRuns    atomic.Int64
+	// windows is the desktop's connection windows (window_seam.go): Wails'
+	// window manager in production, a fake in tests.
+	windows windowSeam
+	// work is each window's unsaved work, reported by its frontend, which
+	// holds it in memory only (window_seam.go).
+	work windowsWork
+	// windowsAt is each window's connection and page, as it reported them
+	// last (window_open.go).
+	windowsAt windowsAt
+	// use is the window used last and the windows being closed
+	// (window_seam.go).
+	use windowsUse
+	// armoryCancelReply waits for the frontend's answer to an Armory cancel
+	// (armory_guard.go); armoryCancelTimeout bounds it (0 is the default).
 	armoryCancelMu      sync.Mutex
-	armoryCancelReply   chan string
+	armoryCancelReply   map[uint]chan string
 	armoryCancelTimeout time.Duration
 
 	// Updates (update.go). build is the running build, from the build-time
@@ -174,7 +178,9 @@ func newApp(configDir string) *App {
 		if app.installer == nil {
 			return errors.New("Marasi cannot relaunch itself on this platform")
 		}
-		return app.installer.relaunch(location)
+		// The new build waits for this copy to exit before it takes the
+		// single instance lock (relaunch_wait.go).
+		return app.installer.relaunch(location, relaunchArgsFor(os.Getpid())...)
 	}
 	app.launchChrome = launchWithMarasi
 	// Marasi's config directory is the local instance's: the CLI's override,
@@ -266,8 +272,8 @@ func (a *App) ProjectFileExists(path string) bool {
 // Launchpad drafts or cancels active Armory runs, and reports whether the
 // switch goes ahead. The frontend opens the project on the service once it
 // does.
-func (a *App) ConfirmProjectSwitch() (bool, error) {
-	return a.confirmLosingWork("Switch Project")
+func (a *App) ConfirmProjectSwitch(ctx context.Context) (bool, error) {
+	return a.confirmLosingWindowWork(callingWindow(ctx), "Switch Project")
 }
 
 // ServiceShutdown is called when Wails shuts the app down, after the quit
@@ -296,6 +302,7 @@ func (a *App) shouldQuit() bool {
 		return true
 	}
 	if !a.hasWorkToLose() && !a.asksOnQuit() {
+		a.saveOpenWindows()
 		a.quitting.Store(true)
 		return true
 	}
@@ -305,16 +312,36 @@ func (a *App) shouldQuit() bool {
 	return false
 }
 
-// windowClosing runs when the researcher closes the window. Closing it quits
+// windowClosing runs when the researcher closes window id. When another
+// window stays open it asks only about this window's work, cancels only its
+// Armory runs, and lets only it close. Closing the last window quits
 // Marasi, so the close is cancelled and Marasi asks and quits instead: one
 // shutdown path on every OS. The quit's own closing of the window goes ahead.
-func (a *App) windowClosing(cancel func()) {
+func (a *App) windowClosing(id uint, cancel func()) {
 	if a.restarting.Load() || a.quitting.Load() {
 		return
 	}
-	cancel()
-	if a.askingToQuit.CompareAndSwap(false, true) {
-		a.askThenQuit()
+	others, ok := a.beginClosing(id)
+	if !ok {
+		// Its close is already asking.
+		cancel()
+		return
+	}
+	if !others {
+		a.endClosing(id)
+		cancel()
+		if a.askingToQuit.CompareAndSwap(false, true) {
+			a.askThenQuit()
+		}
+		return
+	}
+	confirmed, err := a.confirmLosingWindowWork(id, "Close Window")
+	if err != nil {
+		log.Printf("cancelling the window's active Armory runs: %v", err)
+	}
+	if err != nil || !confirmed {
+		a.endClosing(id)
+		cancel()
 	}
 }
 
@@ -345,23 +372,26 @@ func (a *App) beforeClose() bool {
 	if a.askAboutOwnedRuns() {
 		return true
 	}
+	a.saveOpenWindows()
 	a.quitting.Store(true)
 	return false
 }
 
 // SetUnsavedDraftCount records how many launchpads have a dirty Launchpad
-// draft. The frontend calls it whenever that number changes, so quitting or
-// switching the project can warn before the drafts are lost.
-func (a *App) SetUnsavedDraftCount(count int) {
-	a.unsavedDrafts.Store(int64(count))
+// draft in the calling window. The frontend calls it whenever that number
+// changes, so quitting or switching the project can warn before the drafts
+// are lost.
+func (a *App) SetUnsavedDraftCount(ctx context.Context, count int) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.drafts = count })
 }
 
-// SetUnsavedLogbookEdits records whether the Logbook has unsaved edits (an
-// open finding or test case, or an inline fix with input). The frontend
-// calls it whenever that changes, so quitting, switching the project or
-// following another client's switch can warn first.
-func (a *App) SetUnsavedLogbookEdits(unsaved bool) {
-	a.unsavedLogbookEdits.Store(unsaved)
+// SetUnsavedLogbookEdits records whether the calling window's Logbook has
+// unsaved edits (an open finding or test case, or an inline fix with
+// input). The frontend calls it whenever that changes, so quitting,
+// switching the project or following another client's switch can warn
+// first.
+func (a *App) SetUnsavedLogbookEdits(ctx context.Context, unsaved bool) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.logbookEdits = unsaved })
 }
 
 // confirmLosingWork asks once before action discards unsaved Launchpad
@@ -371,20 +401,38 @@ func (a *App) SetUnsavedLogbookEdits(unsaved bool) {
 // true when there is nothing to lose, or the user goes ahead and any active
 // Armory runs were cancelled.
 func (a *App) confirmLosingWork(action string) (bool, error) {
-	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"})
+	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"}, a.work.combined(), a.work.withArmoryRuns())
+}
+
+// confirmLosingWindowWork is confirmLosingWork for window id's work alone:
+// it names only that window's work and cancels only its Armory runs.
+func (a *App) confirmLosingWindowWork(id uint, action string) (bool, error) {
+	work, runsIn := a.windowWork(id)
+	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"}, work, runsIn)
+}
+
+// windowWork is window id's work and, when it has active Armory runs, the
+// window to cancel them in.
+func (a *App) windowWork(id uint) (windowWork, []uint) {
+	work := a.work.window(id)
+	if work.armoryRuns > 0 {
+		return work, []uint{id}
+	}
+	return work, nil
 }
 
 // ConfirmFollowProject asks before loading project, which another client
 // (the Marasi CLI, another app) opened on the service, discards unsaved
 // Launchpad drafts or Logbook edits or cancels active Armory runs. Stay keeps the pages on the project they show. It returns true when
 // there is nothing to lose or the user chose to load it.
-func (a *App) ConfirmFollowProject(project string) (bool, error) {
+func (a *App) ConfirmFollowProject(ctx context.Context, project string) (bool, error) {
 	action := "Load " + project
+	work, runsIn := a.windowWork(callingWindow(ctx))
 	return a.askLosingWork(lossPrompt{
 		lead:   "Another client opened " + project + ".",
 		action: action,
 		cancel: "Stay",
-	})
+	}, work, runsIn)
 }
 
 // lossPrompt is what askLosingWork asks: lead opens the message, action is
@@ -394,22 +442,25 @@ type lossPrompt struct {
 	lead, action, cancel, end string
 }
 
-func (a *App) askLosingWork(prompt lossPrompt) (bool, error) {
+// askLosingWork asks prompt about work, and once the researcher goes ahead
+// cancels the Armory runs in the windows runsIn names.
+
+func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (bool, error) {
 	var losses []string
 	if prompt.lead != "" {
 		losses = append(losses, prompt.lead)
 	}
 	lead := len(losses)
-	if drafts := a.draftsMessage(); drafts != "" {
+	if drafts := draftsMessage(work.drafts); drafts != "" {
 		losses = append(losses, drafts+" "+prompt.action+" will discard them.")
 	}
-	if a.unsavedLogbookEdits.Load() {
+	if work.logbookEdits {
 		losses = append(losses, "The Logbook has unsaved edits. "+prompt.action+" will discard them.")
 	}
-	if docs := a.toolDocumentsMessage(prompt.action); docs != "" {
+	if docs := toolDocumentsMessage(work.toolDocs, prompt.action); docs != "" {
 		losses = append(losses, docs)
 	}
-	hasRuns := a.hasActiveArmoryRuns()
+	hasRuns := work.armoryRuns > 0
 	if hasRuns {
 		losses = append(losses, prompt.action+" will cancel all active Armory runs.")
 	}
@@ -422,19 +473,18 @@ func (a *App) askLosingWork(prompt lossPrompt) (bool, error) {
 	if !hasRuns {
 		return true, nil
 	}
-	return a.cancelArmoryRuns()
+	return a.cancelArmoryRuns(runsIn)
 }
 
 // hasWorkToLose reports whether closing Marasi now would discard unsaved
 // Launchpad drafts, Logbook edits or tool documents, or cancel active Armory
 // runs.
 func (a *App) hasWorkToLose() bool {
-	return a.unsavedDrafts.Load() > 0 || a.unsavedLogbookEdits.Load() || a.hasOpenToolDocuments() || a.hasActiveArmoryRuns()
+	return a.work.combined().losesAnything()
 }
 
-// draftsMessage describes the unsaved Launchpad drafts, or is empty.
-func (a *App) draftsMessage() string {
-	count := a.unsavedDrafts.Load()
+// draftsMessage describes count unsaved Launchpad drafts, or is empty.
+func draftsMessage(count int) string {
 	switch {
 	case count <= 0:
 		return ""

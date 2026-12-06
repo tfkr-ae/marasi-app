@@ -88,6 +88,7 @@
 	import { applyTextSize, systemTextScale, textSize } from "../stores/textSizeStore.js";
 	import { watchSystemTextScale } from "../lib/systemTextScale.js";
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
+	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme } from "../lib/lightMode.js";
 	import { androidBack } from "../lib/androidBack.js";
@@ -98,7 +99,12 @@
 	import RecordModal from "../lib/logbook/RecordModal.svelte";
 	import SelectFindingModal from "../lib/components/SelectFindingModal.svelte";
 	import SelectWordlistModal from "../lib/components/SelectWordlistModal.svelte";
-	import { AnswerQuitQuestion, OpenFileDialog } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
+	import {
+		AnswerQuitQuestion,
+		OpenFileDialog,
+		ReportWindowState,
+	} from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
+	import { startSpec } from "../lib/startSpec.js";
 	import { Moon, PuzzleIcon, Sun } from "lucide-svelte";
 	import { setLightMode } from "../lib/lightMode.js";
 	import { RAIL_ICONS } from "../lib/railIcons.js";
@@ -445,6 +451,42 @@
 	let slowLoad = false;
 	let slowLoadTimer = null;
 	let slowLoadSession = null;
+	// The window's title, project — connection — page (lib/windowTitle.js),
+	// follows each. The project shows once this session's has loaded, so a
+	// connecting window drops it; the title is set only when it changes.
+	$: title = windowTitle({
+		project:
+			$connectionStore.phase === "connected" && $connectionStore.loaded
+				? $loadedProject?.name
+				: null,
+		connection: $connectionStore.connection?.name,
+		page: pageName($page.url.pathname),
+	});
+	$: setWindowTitle(title)?.catch?.((err) =>
+		console.error("Setting the window title failed:", err),
+	);
+	// Go keeps where each window is, so New Window opens on this window's
+	// connection (window_open.go), and a relaunch reopens it there
+	// (window_restore.go). Only a change is reported, and nothing before the
+	// store has picked the window's connection. A window opened on a page
+	// reports that page until it has gone there, so a relaunch that can't
+	// reach the connection doesn't forget it.
+	let reportedAt = "";
+	let startPagePending = Boolean(startSpec.page);
+	$: if (startPagePending && $page.url.pathname === startSpec.page) startPagePending = false;
+	$: if ($connectionStore.phase !== "idle")
+		reportWindowState(
+			$connectionStore.connection.id,
+			startPagePending ? startSpec.page : $page.url.pathname,
+		);
+	function reportWindowState(connectionId, path) {
+		const at = `${connectionId}\n${path}`;
+		if (at === reportedAt) return;
+		reportedAt = at;
+		ReportWindowState(connectionId, path)?.catch?.((err) =>
+			console.error("Reporting the window's state failed:", err),
+		);
+	}
 	$: watchSlowLoad($connectionStore.phase, $connectionStore.session);
 	function watchSlowLoad(phase, session) {
 		if (phase === "connected" && slowLoadSession === session) return;
@@ -478,7 +520,11 @@
 		);
 		readConfig()
 			.then(() => mobileCheck)
-			.then((remoteOnly) => connectionStore.start({ remoteOnly }));
+			.then((remoteOnly) =>
+				// A connection window starts on the connection it was opened
+				// for (lib/startSpec.js), else on the active one.
+				connectionStore.start({ remoteOnly, startId: startSpec.connectionId }),
+			);
 	});
 	// With no Marasi CLI, the Connections modal opens by itself on its CLI
 	// setup, once per failure (lib/connection/cli.js).
@@ -612,8 +658,7 @@
 		StartupRoutine2.then((project) => {
 			stopWaitingForProject();
 			// The project that opened, which may not be the scratchpad, names
-			// the window and the app's project, as a switch does.
-			setWindowTitle(project.name);
+			// the app's project, as a switch does.
 			activeProject.set(project.name);
 			appState.update((s) => ({ ...s, started: true, isReady: true }));
 			removeMenuShortcuts = installMenuShortcuts(shortcutState);
@@ -622,6 +667,11 @@
 			preloadCode("/ledger").catch((err) =>
 				console.error("Preloading the Ledger failed:", err),
 			);
+			// A window opened on a page goes there once its project loads.
+			if (startSpec.page)
+				goto(startSpec.page).catch((err) =>
+					console.error("Opening the window's page failed:", err),
+				);
 
 			// Marasi dropped a held item because its client left. The
 			// toast shows on any page.

@@ -44,15 +44,17 @@
 		Brush,
 		Shapes,
 		ScrollText,
+		AppWindow,
 	} from "lucide-svelte";
 	import MarasiMenu from "./MarasiMenu.svelte";
 	import ExtensionUI from "../../extensions/ExtensionUI.svelte";
 	import { ToggleFlag } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { checkpointStore } from "../../../stores/checkpointStore";
 	import { updatePanelModal } from "../../updates.js";
-	import { connectionsModal } from "../../connection/modal.js";
+	import { connectionsModal, openInWindowModal } from "../../connection/modal.js";
 	import { startChrome } from "../../chrome.js";
-	import { chefShown, hiddenInMenu, mobile } from "../../platform.js";
+	import { chefShown, hiddenInMenu, mobile, windowsShown } from "../../platform.js";
+	import { openNewWindow } from "../../connection/windows.js";
 	import { checkForUpdatesAndShowResult } from "../../../stores/updateStore";
 	import {
 		extensions,
@@ -180,6 +182,8 @@
 		"global.check-for-updates": checkForUpdates,
 		"global.toggle-intercept": () => checkpointStore.toggleIntercept(),
 		"global.connections": () => toggleModal(connectionsModal()),
+		"global.new-window": () => openNewWindow(toastStore),
+		"global.open-in-new-window": () => get(windowsShown) && toggleModal(openInWindowModal()),
 		"global.open-service-log": () => {
 			modalStore.close();
 			// Docked on Home, the log is already there: bring it into view.
@@ -228,6 +232,8 @@
 		"global.check-for-updates": ArrowUpCircle,
 		"global.toggle-intercept": ToggleLeft,
 		"global.connections": Network,
+		"global.new-window": AppWindow,
+		"global.open-in-new-window": AppWindow,
 		"global.open-service-log": ScrollText,
 	};
 
@@ -321,7 +327,11 @@
 		.filter(
 			(action) =>
 				action.id !== OPEN_MENU &&
-				!hiddenInMenu(action.id, { mobile: $mobile, chefShown: $chefShown }),
+				!hiddenInMenu(action.id, {
+					mobile: $mobile,
+					chefShown: $chefShown,
+					windows: $windowsShown,
+				}),
 		)
 		.map((action) =>
 			entry(action, {

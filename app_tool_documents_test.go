@@ -7,10 +7,10 @@ import (
 
 func TestSwitchProjectWithOpenDrawingsAsksOnceAndCancelKeepsThem(t *testing.T) {
 	app := newTestApp(t)
-	app.SetOpenToolDocuments("drawing", 2)
+	app.SetOpenToolDocuments(from(1), "drawing", 2)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || confirmed {
 		t.Fatalf("wanted the switch cancelled, got %v %v", confirmed, err)
 	}
@@ -21,7 +21,7 @@ func TestSwitchProjectWithOpenDrawingsAsksOnceAndCancelKeepsThem(t *testing.T) {
 
 func TestQuitWithOneOpenDrawingAsksInTheSingular(t *testing.T) {
 	app := newTestApp(t)
-	app.SetOpenToolDocuments("drawing", 1)
+	app.SetOpenToolDocuments(from(1), "drawing", 1)
 	dialog := withDialog(app, "Cancel")
 
 	if prevent := app.beforeClose(); !prevent {
@@ -34,11 +34,11 @@ func TestQuitWithOneOpenDrawingAsksInTheSingular(t *testing.T) {
 
 func TestDraftsAndDrawingsShareOneDialog(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(1)
-	app.SetOpenToolDocuments("drawing", 3)
+	app.SetUnsavedDraftCount(from(1), 1)
+	app.SetOpenToolDocuments(from(1), "drawing", 3)
 	dialog := withDialog(app, "Cancel")
 
-	app.ConfirmProjectSwitch()
+	app.ConfirmProjectSwitch(from(1))
 	if len(dialog.asked) != 1 {
 		t.Fatalf("wanted one dialog, got %d", len(dialog.asked))
 	}
@@ -50,11 +50,11 @@ func TestDraftsAndDrawingsShareOneDialog(t *testing.T) {
 
 func TestDocumentKindsAreNamedTogether(t *testing.T) {
 	app := newTestApp(t)
-	app.SetOpenToolDocuments("recipe", 1)
-	app.SetOpenToolDocuments("drawing", 2)
+	app.SetOpenToolDocuments(from(1), "recipe", 1)
+	app.SetOpenToolDocuments(from(1), "drawing", 2)
 	dialog := withDialog(app, "Cancel")
 
-	app.ConfirmProjectSwitch()
+	app.ConfirmProjectSwitch(from(1))
 	if len(dialog.asked) != 1 || !strings.Contains(dialog.asked[0].Message, "2 drawings and 1 recipe exist only in memory") {
 		t.Fatalf("wanted both kinds in one sentence, got %v", dialog.asked)
 	}
@@ -62,14 +62,14 @@ func TestDocumentKindsAreNamedTogether(t *testing.T) {
 
 func TestNoOpenDrawingsNeverAsks(t *testing.T) {
 	app := newTestApp(t)
-	app.SetOpenToolDocuments("drawing", 2)
-	app.SetOpenToolDocuments("drawing", 0)
+	app.SetOpenToolDocuments(from(1), "drawing", 2)
+	app.SetOpenToolDocuments(from(1), "drawing", 0)
 	dialog := withDialog(app, "Cancel")
 
 	if app.hasWorkToLose() {
 		t.Fatal("wanted no work to lose once the drawings are empty")
 	}
-	if confirmed, _ := app.ConfirmProjectSwitch(); !confirmed || len(dialog.asked) != 0 {
+	if confirmed, _ := app.ConfirmProjectSwitch(from(1)); !confirmed || len(dialog.asked) != 0 {
 		t.Fatalf("wanted the switch without asking, got %v and %d dialogs", confirmed, len(dialog.asked))
 	}
 }

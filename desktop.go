@@ -18,6 +18,7 @@ type emitFunc func(name string, data ...any)
 // only this file.
 func (a *App) useDesktopRuntime() {
 	a.emitEvent = a.emit
+	a.windows = &wailsWindows{app: a}
 	a.quitApp = func() { a.wails.Quit() }
 	a.messageDialog = nativeMessageDialog(goruntime.GOOS, a.showMessageDialog)
 	a.openFileDialog = func(options openDialogOptions) (string, error) {

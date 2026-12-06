@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"time"
 )
@@ -20,56 +21,71 @@ const cancelArmoryRunsEvent = "armory-cancel-runs"
 // frontend gives the runs 5 seconds to stop, so this leaves it time to say so.
 const defaultArmoryCancelTimeout = 10 * time.Second
 
-// SetActiveArmoryRunCount records how many Armory runs are active on the
-// service. The frontend calls it whenever that number changes.
-func (a *App) SetActiveArmoryRunCount(count int) {
-	a.activeArmoryRuns.Store(int64(count))
+// SetActiveArmoryRunCount records how many Armory runs the calling window
+// shows as active on the service. The frontend calls it whenever that
+// number changes.
+func (a *App) SetActiveArmoryRunCount(ctx context.Context, count int) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.armoryRuns = count })
 }
 
-// ArmoryRunsCancelled is the frontend's answer to cancelArmoryRunsEvent:
-// problem is "" when no run is active any longer, else why not. An answer
-// nobody waits for is dropped.
-func (a *App) ArmoryRunsCancelled(problem string) {
+// ArmoryRunsCancelled is the frontend's answer to cancelArmoryRunsEvent
+// from the calling window: problem is "" when no run is active there any
+// longer, else why not. An answer nobody waits for is dropped.
+func (a *App) ArmoryRunsCancelled(ctx context.Context, problem string) {
+	id := callingWindow(ctx)
 	a.armoryCancelMu.Lock()
-	reply := a.armoryCancelReply
-	a.armoryCancelReply = nil
+	reply := a.armoryCancelReply[id]
+	delete(a.armoryCancelReply, id)
 	a.armoryCancelMu.Unlock()
 	if reply != nil {
 		reply <- problem
 	}
 }
 
-func (a *App) hasActiveArmoryRuns() bool {
-	return a.activeArmoryRuns.Load() > 0
-}
-
-// cancelArmoryRuns asks the frontend to cancel every active Armory run and
-// waits for its answer. It reports whether the runs stopped.
-func (a *App) cancelArmoryRuns() (bool, error) {
-	reply := make(chan string, 1)
+// cancelArmoryRuns asks each window in windows to cancel its active Armory
+// runs, sending the event to that window alone, and waits for every
+// window's answer. It reports whether the runs stopped.
+func (a *App) cancelArmoryRuns(windows []uint) (bool, error) {
+	if len(windows) == 0 {
+		return true, nil
+	}
+	replies := map[uint]chan string{}
 	a.armoryCancelMu.Lock()
-	a.armoryCancelReply = reply
+	if a.armoryCancelReply == nil {
+		a.armoryCancelReply = map[uint]chan string{}
+	}
+	for _, id := range windows {
+		replies[id] = make(chan string, 1)
+		a.armoryCancelReply[id] = replies[id]
+	}
 	a.armoryCancelMu.Unlock()
 	defer func() {
 		a.armoryCancelMu.Lock()
-		if a.armoryCancelReply == reply {
-			a.armoryCancelReply = nil
+		for id, reply := range replies {
+			if a.armoryCancelReply[id] == reply {
+				delete(a.armoryCancelReply, id)
+			}
 		}
 		a.armoryCancelMu.Unlock()
 	}()
 
-	a.emitEvent(cancelArmoryRunsEvent)
+	for _, id := range windows {
+		a.sendTo(id, cancelArmoryRunsEvent)
+	}
 	timeout := a.armoryCancelTimeout
 	if timeout <= 0 {
 		timeout = defaultArmoryCancelTimeout
 	}
-	select {
-	case problem := <-reply:
-		if problem != "" {
-			return false, errors.New(problem)
+	deadline := time.After(timeout)
+	for _, id := range windows {
+		select {
+		case problem := <-replies[id]:
+			if problem != "" {
+				return false, errors.New(problem)
+			}
+		case <-deadline:
+			return false, errors.New("timed out cancelling active Armory runs")
 		}
-		return true, nil
-	case <-time.After(timeout):
-		return false, errors.New("timed out cancelling active Armory runs")
 	}
+	return true, nil
 }

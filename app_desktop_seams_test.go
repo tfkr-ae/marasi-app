@@ -69,7 +69,7 @@ func TestCancellingAFileDialogDoesNothing(t *testing.T) {
 
 func TestQuittingWithUnsavedWorkCanBeCancelledThenConfirmedOnce(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	dialog := withDialog(app, "Cancel")
 
 	if prevent := app.beforeClose(); !prevent {
@@ -111,7 +111,7 @@ func waitForQuit(t *testing.T, quit <-chan struct{}) {
 
 func TestQuittingWithUnsavedWorkAsksBeforeQuitting(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	answers := make(chan string)
 	app.messageDialog = func(messageDialogOptions) (string, error) { return <-answers, nil }
 	quit := recordQuits(app)
@@ -155,25 +155,25 @@ func waitUntilAnswered(t *testing.T, app *App) {
 
 func TestClosingTheWindowWithUnsavedWorkAsks(t *testing.T) {
 	app := newTestApp(t)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	dialog := withDialog(app, "Cancel")
 	quit := recordQuits(app)
 	cancelled := 0
 	cancel := func() { cancelled++ }
 
-	app.windowClosing(cancel)
+	app.windowClosing(1, cancel)
 	if cancelled != 1 || len(quit) != 0 || len(dialog.asked) != 1 {
 		t.Fatalf("wanted the close cancelled after one dialog, got %d cancels, %d quits, %d dialogs", cancelled, len(quit), len(dialog.asked))
 	}
 
 	dialog.answer = "Close Marasi"
-	app.windowClosing(cancel)
+	app.windowClosing(1, cancel)
 	if len(quit) != 1 || len(dialog.asked) != 2 {
 		t.Fatalf("wanted confirming to quit Marasi, got %d quits after %d dialogs", len(quit), len(dialog.asked))
 	}
 	// Quitting closes the window again, which goes ahead without asking.
 	cancelled = 0
-	app.windowClosing(cancel)
+	app.windowClosing(1, cancel)
 	if cancelled != 0 || len(dialog.asked) != 2 {
 		t.Fatalf("wanted the quit's close to go ahead, got %d cancels and %d dialogs", cancelled, len(dialog.asked))
 	}
@@ -185,7 +185,7 @@ func TestClosingTheWindowQuitsMarasi(t *testing.T) {
 	quit := recordQuits(app)
 	cancelled := false
 
-	app.windowClosing(func() { cancelled = true })
+	app.windowClosing(1, func() { cancelled = true })
 
 	// The close itself is cancelled: the quit closes the window, so every OS
 	// shuts down the same way.

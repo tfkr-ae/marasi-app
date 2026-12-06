@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"slices"
 	"sync"
@@ -65,7 +66,7 @@ type quitQuestion struct {
 
 // AnswerQuitQuestion is the frontend's answer to quitQuestionEvent: keep,
 // stop or cancel, and whether to save keep or stop as When quitting.
-func (a *App) AnswerQuitQuestion(answer string, remember bool) {
+func (a *App) AnswerQuitQuestion(ctx context.Context, answer string, remember bool) {
 	a.quitQuestion.mu.Lock()
 	reply := a.quitQuestion.reply
 	a.quitQuestion.reply = nil
@@ -143,7 +144,8 @@ func (a *App) askAboutOwnedRuns() bool {
 		timeout = defaultQuitQuestionTimeout
 	}
 
-	a.emitEvent(quitQuestionEvent, QuitQuestion{Connections: names})
+	// One window asks: the one the researcher used last.
+	a.sendTo(a.windowUsedLast(), quitQuestionEvent, QuitQuestion{Connections: names})
 	var answer quitAnswer
 	select {
 	case answer = <-reply:

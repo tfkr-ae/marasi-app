@@ -470,7 +470,7 @@ func TestRestartNowWithNothingToLoseRelaunchesTheNewBuildAfterShutdown(t *testin
 
 func TestRestartNowWithUnsavedDraftsAsksOnceThenRelaunches(t *testing.T) {
 	app, _ := newInstalledApp(t)
-	app.SetUnsavedDraftCount(2)
+	app.SetUnsavedDraftCount(from(1), 2)
 	dialog := withDialog(app, "Restart Marasi")
 	restarts := recordRestarts(app)
 
@@ -493,7 +493,7 @@ func TestRestartNowWithUnsavedDraftsAsksOnceThenRelaunches(t *testing.T) {
 
 func TestCancellingTheRestartWarningKeepsTheRestartPending(t *testing.T) {
 	app, _ := newInstalledApp(t)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	dialog := withDialog(app, "Cancel")
 	restarts := recordRestarts(app)
 

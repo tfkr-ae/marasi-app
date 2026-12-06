@@ -6,3 +6,7 @@ export const connectionsModal = () => ({
   component: "Connections",
   toggleAction: "global.connections",
 });
+
+// The same modal from Open in New Window…, to pick the connection whose
+// detail opens it in a window; its key closes it again.
+export const openInWindowModal = () => ({ ...connectionsModal(), toggleAction: "global.open-in-new-window" });

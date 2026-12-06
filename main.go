@@ -4,9 +4,9 @@ import (
 	"embed"
 	"io/fs"
 	"log/slog"
+	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // The frontend build, its compressible files stored only as <name>.gz
@@ -16,6 +16,10 @@ import (
 var assets embed.FS
 
 func main() {
+	// After an update, wait for the old copy to let go of the single
+	// instance lock (relaunch_wait.go).
+	waitForPreviousCopy(os.Args[1:], previousCopyTimeout)
+
 	// Create an instance of the app structure
 	app := NewApp()
 
@@ -32,27 +36,22 @@ func main() {
 		Services: []application.Service{
 			application.NewService(app),
 		},
-		ShouldQuit:   app.shouldQuit,
-		ErrorHandler: handleWailsError,
-		LogLevel:     slog.LevelError,
+		ShouldQuit:     app.shouldQuit,
+		SingleInstance: app.singleInstance(),
+		ErrorHandler:   handleWailsError,
+		LogLevel:       slog.LevelError,
 	}
 	modifyOptionsForIOS(&opts)
 	wails := application.New(opts)
 	app.wails = wails
 	quitOnSignal(app)
-	if menu := applicationMenu(); menu != nil {
+	if menu := applicationMenu(app.newWindowFromMenu); menu != nil {
 		wails.Menu.SetApplicationMenu(menu)
 	}
 
-	window := wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Marasi",
-		Width:            1600,
-		Height:           900,
-		BackgroundColour: application.NewRGB(27, 38, 54),
-	})
-	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		app.windowClosing(event.Cancel)
-	})
+	// The windows open at the last quit or restart, else one on
+	// active_connection (window_restore.go).
+	app.openStartWindows()
 
 	if err := wails.Run(); err != nil {
 		println("Error:", err.Error())

@@ -29,6 +29,8 @@
     "global.decrease-text-size": {"macos":["meta+-"],"windows-linux":["ctrl+-"]},
     "global.reset-text-size": {"macos":["meta+0"],"windows-linux":["ctrl+0"]},
     "global.check-for-updates": {"macos":["meta+shift+u"],"windows-linux":["ctrl+shift+u"]},
+    "global.new-window": {"macos":["meta+alt+n"],"windows-linux":["ctrl+alt+n"]},
+    "global.open-in-new-window": {"macos":["meta+alt+shift+n"],"windows-linux":["ctrl+alt+shift+n"]},
     "global.connections": {"macos":["meta+9"],"windows-linux":["ctrl+9"]},
     "global.open-service-log": {"macos":["meta+alt+l"],"windows-linux":["ctrl+alt+l"]},
     "global.send-to-cyberchef": {"macos":["meta+e"],"windows-linux":["ctrl+e"]},
