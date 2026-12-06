@@ -17,6 +17,7 @@ import {
 	Info,
 	ListIcon,
 	OctagonX,
+	Search,
 	SendIcon,
 	ToggleLeft,
 	Waves,
@@ -41,6 +42,7 @@ const TABS = {
 		icon: ListIcon,
 		component: StreamMessages,
 		menu: [
+			{ actionId: "stream.messages.focus-search", icon: Search, run: (tab) => tab.focusSearch() },
 			{ actionId: "stream.messages.previous-message", icon: ChevronLeft, run: (tab) => tab.selectPrevious() },
 			{ actionId: "stream.messages.next-message", icon: ChevronRight, run: (tab) => tab.selectNext() },
 			{ actionId: "stream.messages.jump-to-bottom", icon: ArrowDown, run: (tab) => tab.jumpToBottom() },

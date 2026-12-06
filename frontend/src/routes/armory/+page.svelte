@@ -26,16 +26,25 @@
 		ChevronDown,
 		ChevronRight,
 		CircleStop,
+		Copy,
 		Edit,
 		Eye,
+		FileOutput,
 		FilePlus2,
+		Link,
 		ListChecks,
+		Maximize2,
+		Menu,
+		PanelLeft,
 		Pause,
+		Pen,
 		RefreshCw,
 		Rocket,
 		Save,
+		Send,
 		SquareArrowUpRight,
 		ToggleLeft,
+		Trash2,
 	} from "lucide-svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/stores";
@@ -127,6 +136,7 @@
 	let drawerMaximised = false;
 	let drawerExpanded = savedDrawerExpanded;
 	let drawerResponseMode = "raw";
+	let armoryDock;
 	let armoryDrawerPane;
 	let workspace;
 	// Measured for the drawer's height until it is dragged (drawerShareOf):
@@ -590,7 +600,8 @@
 
 	function openDrawerMenu(event) {
 		if (!openRow) return;
-		const rect = event.currentTarget.getBoundingClientRect();
+		const anchor = event?.currentTarget ?? document.querySelector(".armory-drawer-actions");
+		const rect = anchor?.getBoundingClientRect?.() ?? { left: 48, bottom: 120 };
 		rowMenu = {
 			open: true,
 			x: rect.left,
@@ -671,6 +682,11 @@
 			},
 		},
 		{
+			actionId: "armory.page.toggle-sidebar",
+			icon: PanelLeft,
+			handler: () => armoryDock?.toggleDock(),
+		},
+		{
 			actionId: "armory.page.next-template",
 			icon: ArrowRight,
 			handler: () => cycleTemplate(1),
@@ -720,6 +736,13 @@
 			handler: () => {
 				if (!$modalStore[0] && selectedTemplate)
 					saveTemplate();
+			},
+		},
+		{
+			actionId: "armory.page.delete-template",
+			icon: Trash2,
+			handler: () => {
+				if (!$modalStore[0] && selectedTemplate) deleteTemplate();
 			},
 		},
 		{
@@ -773,6 +796,41 @@
 			icon: Eye,
 			handler: () => armoryDrawerPane?.toggleRender(),
 		},
+		{
+			actionId: "armory.drawer.toggle-note",
+			icon: Pen,
+			handler: () => armoryDrawerPane?.toggleNote(),
+		},
+		{
+			actionId: "armory.drawer.send-to-launchpad",
+			icon: Send,
+			handler: () => openRow && runRowAction({ type: "new-launchpad" }, pairTarget(openRow)),
+		},
+		{
+			actionId: "armory.drawer.toggle-fullscreen",
+			icon: Maximize2,
+			handler: () => (drawerMaximised = !drawerMaximised),
+		},
+		{
+			actionId: "armory.drawer.copy-url",
+			icon: Link,
+			handler: () => armoryDrawerPane?.copy("url"),
+		},
+		{
+			actionId: "armory.drawer.copy-raw-request",
+			icon: Copy,
+			handler: () => armoryDrawerPane?.copy("request"),
+		},
+		{
+			actionId: "armory.drawer.copy-raw-response",
+			icon: FileOutput,
+			handler: () => armoryDrawerPane?.copy("response"),
+		},
+		{
+			actionId: "armory.drawer.open-row-menu",
+			icon: Menu,
+			handler: () => openDrawerMenu(),
+		},
 	];
 	// The armory.page and armory.drawer menu contexts decide which of these
 	// a key reaches; the menu lists the actions of the drawer's state.
@@ -794,6 +852,7 @@
 <div class="flex h-full min-h-0 overflow-hidden text-sm">
 	<MarasiMenu paletteTier="page" pageName="Armory" pageEntries={menuOptions} />
 	<ArmoryDock
+		bind:this={armoryDock}
 		templates={filteredTemplates}
 		runsByTemplate={$armoryStore.runsByTemplate}
 		runningByTemplate={activeCountsOf($armoryStore).byTemplate}

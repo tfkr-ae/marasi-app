@@ -30,6 +30,7 @@
 	let selected = null;
 	let view = "frame"; // "frame" | "metadata"
 	let table;
+	let searchBox;
 
 	// While the search box has text, the list shows Marasi's matches, read
 	// again as live messages arrive.
@@ -128,6 +129,10 @@
 		table?.jumpToBottom();
 	}
 
+	export function focusSearch() {
+		searchBox?.focus();
+	}
+
 	export function toggleView() {
 		if (!selected) return;
 		view = view === "frame" ? "metadata" : "frame";
@@ -178,7 +183,7 @@
 	detailText={(msg, shown) => (shown === "metadata" ? formatMetadata(msg) : formatPayload(msg))}
 >
 	<svelte:fragment slot="listBar">
-		<MessageSearch search={finder} fields={SEARCH_FIELDS.websocket} />
+		<MessageSearch bind:this={searchBox} search={finder} fields={SEARCH_FIELDS.websocket} />
 	</svelte:fragment>
 	<svelte:fragment slot="summary" let:selected={message}>
 		<span class="chip variant-soft-surface text-xs">

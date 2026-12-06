@@ -6,7 +6,7 @@
 	// confirmations, the toasts and the checkpoint.* shortcuts.
 	import { onDestroy } from "svelte";
 	import { getDrawerStore, getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { CornerDownRight, CornerLeftDown, EditIcon, Eye, FileCode, FilePenLine, Forward, ListChecks, ListX, SquarePlay, ToggleLeft, Waves } from "lucide-svelte";
+	import { ArrowLeft, ArrowRight, CornerDownRight, CornerLeftDown, EditIcon, Eye, FileCode, FilePenLine, Forward, ListChecks, ListX, PanelLeft, RotateCcw, SquarePlay, ToggleLeft, Waves } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../lib/keybindings/app.js";
 	import { checkpointItemContext as itemContext, checkpointRules, checkpointStore } from "../../stores/checkpointStore";
@@ -29,6 +29,7 @@
 	/** "item" or "rules": the workspace's Items | Rules switch. */
 	let view = "item";
 	let collapsed = new Set();
+	let checkpointDock;
 	let workspace;
 	let rulesEditor;
 
@@ -136,19 +137,23 @@
 		if (focus) setTimeout(() => workspace?.focusEditor(), 0);
 	}
 
+	function stepItem(step) {
+		const order = treeOrder(groups, collapsed);
+		if (!order.length) return;
+		const at = order.indexOf(state.selectedId);
+		const next = order[Math.min(order.length - 1, Math.max(0, at < 0 ? 0 : at + step))];
+		if (next && next !== state.selectedId) store.pick(next);
+	}
+
 	// ↑/↓ move the selection in the tree's on-screen order, outside editors,
 	// fields and modals.
 	function onKeydown(event) {
 		if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 		if (event.metaKey || event.ctrlKey || event.altKey || $modalStore.length) return;
 		if (event.target?.closest?.("input, textarea, select, [contenteditable], .cm-editor")) return;
-		const order = treeOrder(groups, collapsed);
-		if (!order.length) return;
+		if (!treeOrder(groups, collapsed).length) return;
 		event.preventDefault();
-		const at = order.indexOf(state.selectedId);
-		const step = event.key === "ArrowDown" ? 1 : -1;
-		const next = order[Math.min(order.length - 1, Math.max(0, at < 0 ? 0 : at + step))];
-		if (next && next !== state.selectedId) store.pick(next);
+		stepItem(event.key === "ArrowDown" ? 1 : -1);
 	}
 
 	const checkpointMenu = [
@@ -156,6 +161,11 @@
 			actionId: "checkpoint.toggle-settings",
 			icon: ToggleLeft,
 			handler: () => (view === "rules" ? showItem() : showRules()),
+		},
+		{
+			actionId: "checkpoint.toggle-sidebar",
+			icon: PanelLeft,
+			handler: () => checkpointDock?.toggle(),
 		},
 		{
 			actionId: "checkpoint.edit-rules",
@@ -166,6 +176,16 @@
 			actionId: "checkpoint.update-rules",
 			icon: SquarePlay,
 			handler: updateRules,
+		},
+		{
+			actionId: "checkpoint.previous-item",
+			icon: ArrowLeft,
+			handler: () => stepItem(-1),
+		},
+		{
+			actionId: "checkpoint.next-item",
+			icon: ArrowRight,
+			handler: () => stepItem(1),
 		},
 		{
 			actionId: "checkpoint.edit-intercepted",
@@ -181,6 +201,11 @@
 			actionId: "checkpoint.drop-intercepted",
 			icon: CornerLeftDown,
 			handler: () => drop(state.selectedId),
+		},
+		{
+			actionId: "checkpoint.revert-edit",
+			icon: RotateCcw,
+			handler: () => view === "item" && workspace?.revert(),
 		},
 		{
 			actionId: "checkpoint.forward-intercept-response",
@@ -233,7 +258,7 @@
 <MarasiMenu paletteTier="page" pageName="Checkpoint" pageEntries={checkpointMenu} />
 
 <div class="cp-page relative flex h-full min-h-0">
-	<CheckpointDock {store} {groups} {now} bind:collapsed onBulk={bulk} onToggleIntercept={toggleIntercept} onToggleStreamIntercept={toggleStreamIntercept} />
+	<CheckpointDock bind:this={checkpointDock} {store} {groups} {now} bind:collapsed onBulk={bulk} onToggleIntercept={toggleIntercept} onToggleStreamIntercept={toggleStreamIntercept} />
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<!-- py-0.5 keeps this row as tall as the dock's header, so their borders line up. -->

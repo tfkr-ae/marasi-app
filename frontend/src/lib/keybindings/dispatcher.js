@@ -60,11 +60,18 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
     if (gate === "blocked") return null;
     const binding = bindingFromEvent(event);
     if (!binding) return null;
-    // Actions that yield to editors leave their keys to a focused field.
+    // Actions that yield to editors leave their keys to a focused field,
+    // and actions disabled on the current route (such as Send to CyberChef
+    // on /cyberchef) stay out of the way of that route's own shortcuts.
     const editing = isEditable(event.target);
     const bound = keymap
       .actionsFor(binding)
-      .filter((id) => !(editing && keymap.catalog.get(id)?.yieldsToEditors));
+      .filter((id) => {
+        const action = keymap.catalog.get(id);
+        if (editing && action?.yieldsToEditors) return false;
+        if (action?.disabledOnRoutes?.includes(state.route)) return false;
+        return true;
+      });
     if (!bound.length) return null;
     for (const contextId of eligibleContextIds(state, keymap.catalog.contexts)) {
       const winner = bound.find((id) => keymap.catalog.get(id).context === contextId);

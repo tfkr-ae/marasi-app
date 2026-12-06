@@ -164,7 +164,7 @@ export function entryMenuFor({
   const viewOff = one ? browserViewRefusal(one) : "One entry at a time";
   return [
     ...(one && canOpenRowMessages(one, { streamedRead: streamedIds.includes(one.ID) ? one.ID : null })
-      ? [{ id: "messages", label: "Open messages", icon: "radio", action: { type: "messages", id: one.ID } }, "sep"]
+      ? [{ id: "messages", label: "Open messages", icon: "radio", actionId: "launchpad.open-messages", action: { type: "messages", id: one.ID } }, "sep"]
       : []),
     {
       id: "move",

@@ -46,13 +46,12 @@ function pageActions(context, rows) {
 }
 
 // The 10 reorderable built-in navigation actions below Home. Their metadata
-// (label, description, keywords, fallbackShortcut) lives on BUILTIN_RAIL_PAGES
-// in railOrder.js. Their order and default keys follow the app rail order:
-// slots 2–8 take primary+2..8, CyberChef and Excalidraw fall back to
-// primary+shift+y / primary+shift+j past slot 8, and other overflow pages
-// have no default shortcut. Every one is marked `positionalDefault: true` so
-// explicit profile overrides stay pinned to their action id and colliding
-// positional defaults yield cleanly (docs/adr/2026-11-27-rail-order-drives-positional-page-defaults.md).
+// (label, description, keywords) lives on BUILTIN_RAIL_PAGES in railOrder.js.
+// Their order and default keys follow the app rail order: slots 2–8 take
+// primary+2..8, and overflow slots 9–17 take primary+alt+shift+1..9. Every
+// one is marked `positionalDefault: true` so explicit profile overrides stay
+// pinned to their action id and colliding positional defaults yield cleanly
+// (docs/adr/2026-11-27-rail-order-drives-positional-page-defaults.md).
 export function railSlotDefaultBinding(page, index, platform) {
   const key = railSlotDefaultKey(page, index);
   if (!key) return null;
@@ -83,205 +82,229 @@ const HEAD_FACTORY_ACTIONS = [
 
 const TAIL_FACTORY_ACTIONS = [
   action("global.go-settings", "Settings", "Configure your settings", "settings", primary(","), { group: "go" }),
-  action("global.start-chrome", "Start Chrome", "Start Browser", "Chrome", primary("`"), { group: "browser" }),
-  action("global.download-certificate", "Download Certificate", "Download Certificate", "certificate,download", primary("d"), { group: "browser" }),
-  action("global.copy-certificate", "Copy Certificate", "Copy Certificate", "certificate,copy", primary("shift+,"), { group: "browser" }),
+  action("global.start-chrome", "Start Chrome", "Start Browser", "Chrome", primary("alt+b"), { group: "browser" }),
+  action("global.download-certificate", "Download Certificate", "Download Certificate", "certificate,download", primary("alt+k"), { group: "browser" }),
+  action("global.copy-certificate", "Copy Certificate", "Copy Certificate", "certificate,copy", primary("alt+shift+k"), { group: "browser" }),
   // Adds the Ledger drawer's pair to the last-opened drawing as a card.
-  action("global.add-to-drawing", "Add to Drawing", "Add the open pair to the last-opened drawing", "drawing, excalidraw, card, add, pair", primary("shift+;")),
+  action("global.add-to-drawing", "Add to Drawing", "Add the open pair to the last-opened drawing", "drawing, excalidraw, card, add, pair", primary("alt+g")),
   action("global.jump-to-toast", "Jump to Toast", "Jump to the active toast", "toast", primary(".")),
-  action("global.open-project", "Open Project", "Open a project", "open project", primary("o"), { group: "project" }),
-  action("global.new-project", "New Project", "Create a project", "new, create, project", primary("n"), { group: "project" }),
-  action("global.setup-listener", "Setup Listener", "Start a new listener", "listener", primary("l"), { group: "project" }),
-  action("global.toggle-listener", "Toggle Listener", "Start or stop the proxy listener", "listener, proxy, start, stop, toggle", primary("shift+p"), { group: "project" }),
-  action("global.toggle-vim", "Toggle Vim Mode", "Toggle Vim Mode in editor views", "vim", primary("t"), { group: "appearance" }),
-  action("global.toggle-hidden-headers", "Toggle Hidden Headers", "Hide or show noisy HTTP headers in request and response editors", "headers, noisy, hide, show, http, editor", primary("alt+h"), { group: "appearance" }),
-  action("global.toggle-light-mode", "Toggle Light Mode", "Switch between light and dark mode", "theme, light, dark, mode, ui", primary("u"), { group: "appearance" }),
+  action("global.open-project", "Open Project", "Open a project", "open project", primary("alt+o"), { group: "project" }),
+  action("global.new-project", "New Project", "Create a project", "new, create, project", primary("alt+n"), { group: "project" }),
+  action("global.setup-listener", "Setup Listener", "Start a new listener", "listener", primary("alt+shift+p"), { group: "project" }),
+  action("global.toggle-listener", "Toggle Listener", "Start or stop the proxy listener", "listener, proxy, start, stop, toggle", primary("alt+p"), { group: "project" }),
+  action("global.toggle-vim", "Toggle Vim Mode", "Toggle Vim Mode in editor views", "vim", primary("alt+v"), { group: "appearance" }),
+  action("global.toggle-hidden-headers", "Toggle Hidden Headers", "Hide or show noisy HTTP headers in request and response editors", "headers, noisy, hide, show, http, editor", primary("shift+h"), { group: "appearance" }),
+  action("global.toggle-light-mode", "Toggle Light Mode", "Switch between light and dark mode", "theme, light, dark, mode, ui", primary("alt+shift+t"), { group: "appearance" }),
   action("global.increase-text-size", "Increase Text Size", "Make all text one size larger", "text, font, size, larger, bigger, zoom in", primary("="), { group: "appearance" }),
   action("global.decrease-text-size", "Decrease Text Size", "Make all text one size smaller", "text, font, size, smaller, zoom out", primary("-"), { group: "appearance" }),
   action("global.reset-text-size", "Reset Text Size", "Set text back to the default size", "text, font, size, reset, default, zoom", primary("0"), { group: "appearance" }),
-  action("global.check-for-updates", "Check for updates…", "Check your channel for a newer build", "update, updates, version, release, nightly", primary("shift+u"), { group: "project" }),
-  action("global.new-window", "New Window", "Open another window on this connection", "window, new, open, connection", primary("alt+n")),
+  action("global.check-for-updates", "Check for updates…", "Check your channel for a newer build", "update, updates, version, release, nightly", primary("alt+u"), { group: "project" }),
+  action("global.new-window", "New Window", "Open another window on this connection", "window, new, open, connection", primary("alt+shift+n")),
   // Picks a connection in Connections, whose detail opens it in a window.
-  action("global.open-in-new-window", "Open in New Window…", "Open a connection in a new window", "window, new, open, connection, remote, local", primary("alt+shift+n")),
+  action("global.open-in-new-window", "Open in New Window…", "Open a connection in a new window", "window, new, open, connection, remote, local", primary("alt+shift+o")),
   action("global.connections", "Connections…", "Switch or manage connections", "connection, connections, remote, local, service, switch", primary("9"), { group: "project" }),
   action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, extension output", primary("alt+l"), { group: "project" }),
-  action("global.send-to-cyberchef", "Send to CyberChef", "Send the selection, or the whole editor, to CyberChef as input", "cyberchef, chef, send, decode, input", primary("e")),
-  action("global.toggle-intercept", "Toggle Intercept", "Turn Intercept all on or off", "intercept, all, toggle, global", primary("i"), { group: "browser" }),
+  // Disabled on /cyberchef so Ctrl+Alt+C reaches CyberChef's Clear recipe on Windows/Linux.
+  action("global.send-to-cyberchef", "Send to CyberChef", "Send the selection, or the whole editor, to CyberChef as input", "cyberchef, chef, send, decode, input", primary("alt+c"), { disabledOnRoutes: ["/cyberchef"] }),
+  action("global.toggle-intercept", "Toggle Intercept", "Turn Intercept all on or off", "intercept, all, toggle, global", primary("shift+i"), { group: "browser" }),
   ...pageActions("ledger.drawer-closed", [
     ["toggle-settings", "Toggle Query Fields", "Show or hide the query fields and examples", "settings, toggle, query, fields, help", primary("p")],
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
     ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["next-page", "Next", "Scroll the table down a page", "next, page down", primary("]")],
     ["previous-page", "Previous", "Scroll the table up a page", "previous, page up", primary("[")],
-    ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("shift+o")],
+    ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("o")],
     ["toggle-sidebar", "Toggle Sitemap Sidebar", "Collapse or expand the sitemap sidebar", "sidebar, dock, sitemap, collapse, expand", primary("\\")],
     ["focus-sitemap", "Find in Sitemap", "Jump to the sitemap's find box, expanding the sidebar", "sitemap, find, search, host, path", primary("shift+\\"), { group: "focus" }],
-    ["columns", "Columns…", "Show, hide or reset the table's columns", "columns, show, hide, reset, width, layout", primary("j")],
+    ["columns", "Columns…", "Show, hide or reset the table's columns", "columns, show, hide, reset, width, layout", primary("shift+p")],
   ]),
   ...pageActions("ledger.drawer-open.websocket", [
-    ["open-stream", "Open Messages", "Open the messages of a WebSocket connection or streamed pair", "open messages websocket upgrade stream streamed grpc sse", primary("shift+g")],
+    ["open-stream", "Open Messages", "Open the messages of a WebSocket connection or streamed pair", "open messages websocket upgrade stream streamed grpc sse", primary("shift+o")],
   ]),
   ...pageActions("ledger.drawer-open", [
     // Search, Filter and Open request work with the drawer open too: it no
     // longer covers the table.
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
     ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
-    ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("shift+o"), { group: "navigate" }],
+    ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("o"), { group: "navigate" }],
     // By number within the results (the query and the type filter); ⌘[ / ⌘]
-    // go to the results' lowest or highest number.
-    ["next-request", "Next Request", "Open the result with the next number", "next, number", primary("shift+]"), { group: "navigate" }],
-    ["first-result", "First Result", "Open the results' lowest-numbered request", "first, lowest, oldest, start, results", primary("["), { group: "navigate" }],
-    ["last-result", "Last Result", "Open the results' highest-numbered request", "last, highest, newest, end, results", primary("]"), { group: "navigate" }],
+    // step to the previous or next request, ⌘⇧[ / ⌘⇧] jump to the results'
+    // lowest or highest number.
+    ["next-request", "Next Request", "Open the result with the next number", "next, number", primary("]"), { group: "navigate" }],
+    ["first-result", "First Result", "Open the results' lowest-numbered request", "first, lowest, oldest, start, results", primary("shift+["), { group: "navigate" }],
+    ["last-result", "Last Result", "Open the results' highest-numbered request", "last, highest, newest, end, results", primary("shift+]"), { group: "navigate" }],
     ["send-to-armory", "Send to Armory", "Create an Armory template from each selected request", "armory template request", primary("shift+a"), { group: "send" }],
-    ["previous-request", "Previous Request", "Open the result with the previous number", "previous, number", primary("shift+["), { group: "navigate" }],
-    ["send-to-launchpad", "Send to Launchpad", "Send the selected requests to a new launchpad", "launchpad", primary("shift+l"), { group: "send" }],
+    ["previous-request", "Previous Request", "Open the result with the previous number", "previous, number", primary("["), { group: "navigate" }],
+    ["send-to-launchpad", "Send to Launchpad", "Send the selected requests to a new launchpad", "launchpad", primary("l"), { group: "send" }],
     ["create-test-case", "Create Test Case", "Create a new test case from the selected requests", "create,test,case", primary("shift+t"), { group: "logbook" }],
-    ["link-test-case", "Link to Test Case", "Attach request to an existing test case", "link,attach,existing", primary("shift+b"), { group: "logbook" }],
-    ["unlink-test-case", "Unlink Test Case", "Remove request from linked test case", "unlink test case", primary("shift+d"), { group: "logbook" }],
+    ["link-test-case", "Link to Test Case", "Attach request to an existing test case", "link,attach,existing", primary("shift+k"), { group: "logbook" }],
+    ["unlink-test-case", "Unlink Test Case", "Remove request from linked test case", "unlink test case", primary("shift+x"), { group: "logbook" }],
     ["create-finding", "Create Finding", "Create a new finding from the selected requests", "create,finding", primary("shift+f"), { group: "logbook" }],
-    ["link-finding", "Link Finding", "Attach request to an existing finding", "link,attach,existing", primary("shift+k"), { group: "logbook" }],
-    ["unlink-finding", "Unlink Finding", "Remove request from linked finding", "unlink test case", primary("shift+x"), { group: "logbook" }],
-    ["view-note", "View Note", "View or modify request note", "note", primary("shift+n"), { group: "view" }],
+    ["link-finding", "Link Finding", "Attach request to an existing finding", "link,attach,existing", primary("shift+l"), { group: "logbook" }],
+    ["unlink-finding", "Unlink Finding", "Remove request from linked finding", "unlink finding", primary("shift+u"), { group: "logbook" }],
+    ["view-note", "View Note", "View or modify request note", "note", primary("n"), { group: "view" }],
     ["view-metadata", "View Metadata", "View metadata for this request", "metadata", primary("shift+m"), { group: "view" }],
-    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("alt+r"), { group: "view" }],
+    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "view" }],
     ["copy-url", "Copy URL", "Copy the selected requests' URLs", "request, url", primary("shift+c"), { group: "copy" }],
+    ["copy-curl", "Copy as cURL", "Copy the selected requests as cURL commands", "request, curl, copy, command", primary("shift+y"), { group: "copy" }],
     ["copy-raw-request", "Copy Raw Request", "Copy the selected complete HTTP requests", "request, raw", primary("shift+r"), { group: "copy" }],
     ["copy-raw-response", "Copy Raw Response", "Copy the selected complete HTTP responses", "response, raw", primary("shift+s"), { group: "copy" }],
     ["copy-browser-view-url", "Copy Browser View URL", "Copy the URL that shows the request's stored response in a proxied browser", "browser, view, response, render, url", primary("shift+v"), { yieldsToEditors: true, group: "copy" }],
     ["open-row-menu", "Open Row Actions", "Open the context menu for the selected requests", "context, menu, actions, selection, right-click", primary("shift+."), { group: "navigate" }],
+    ["delete", "Delete Request", "Delete the selected requests from the project", "delete, remove, request, pair, project", primary("shift+d")],
     ["toggle-fullscreen", "Toggle Fullscreen", "Expand or collapse the request drawer", "toggle, expand", primary("shift+e"), { group: "view" }],
     ["toggle-word-wrap", "Toggle Word Wrap", "Wrap request / response lines", "toggle, linewrap", primary("shift+w"), { group: "view" }],
     ["toggle-sidebar", "Toggle Sitemap Sidebar", "Collapse or expand the sitemap sidebar", "sidebar, dock, sitemap, collapse, expand", primary("\\"), { group: "view" }],
     ["focus-sitemap", "Find in Sitemap", "Jump to the sitemap's find box, expanding the sidebar", "sitemap, find, search, host, path", primary("shift+\\"), { group: "focus" }],
-    ["columns", "Columns…", "Show, hide or reset the table's columns", "columns, show, hide, reset, width, layout", primary("j"), { group: "view" }],
+    ["columns", "Columns…", "Show, hide or reset the table's columns", "columns, show, hide, reset, width, layout", primary("shift+p"), { group: "view" }],
   ]),
   ...pageActions("armory.page", [
     ["toggle-settings", "Toggle Armory Settings", "Toggle attack configuration", "settings, toggle, configuration", primary("p")],
+    ["toggle-sidebar", "Toggle Templates Sidebar", "Collapse or expand the templates sidebar", "sidebar, dock, templates, collapse, expand", primary("\\")],
     ["next-template", "Next Template", "Select the next Armory template", "next template", primary("]"), { group: "templates" }],
     ["previous-template", "Previous Template", "Select the previous Armory template", "previous template", primary("["), { group: "templates" }],
     ["next-run", "Next Run", "Select the next run for this template", "next run", primary("shift+]"), { group: "runs" }],
     ["previous-run", "Previous Run", "Select the previous run for this template", "previous run", primary("shift+["), { group: "runs" }],
-    ["open-first-request", "Open First Request", "Open the first request in the selected run", "open request drawer", primary("shift+o")],
+    ["open-first-request", "Open First Request", "Open the first request in the selected run", "open request drawer", primary("o")],
     ["select-all-traffic", "Select All Traffic", "Select every request in the selected run's traffic", "select, all, traffic, requests", primary("a"), { yieldsToEditors: true }],
-    ["edit-template", "Edit Armory Template", "Jump to the request template editor", "edit template request", primary("shift+e"), { group: "templates" }],
-    ["create-template", "Create Armory Template", "Create a new request template", "create, new, template", primary("shift+t"), { group: "templates" }],
-    ["save-template", "Save Armory Template", "Save the selected request template", "save, template", primary("shift+s"), { group: "templates" }],
-    ["launch-run", "Launch Armory Run", "Save the template and start a run", "launch, start, run", primary("shift+l"), { group: "runs" }],
-    ["cancel-run", "Cancel Armory Run", "Cancel the selected active run", "cancel, stop, run", primary("shift+c"), { group: "runs" }],
-    ["pause-run", "Pause or Resume Armory Run", "Pause the selected run in progress, or resume it when paused", "pause, resume, continue, hold, run", primary("alt+p"), { group: "runs" }],
+    ["edit-template", "Edit Armory Template", "Jump to the request template editor", "edit template request", primary("e"), { group: "templates" }],
+    ["create-template", "Create Armory Template", "Create a new request template", "create, new, template", primary("n"), { group: "templates" }],
+    ["save-template", "Save Armory Template", "Save the selected request template", "save, template", primary("s"), { group: "templates" }],
+    ["delete-template", "Delete Armory Template", "Delete the selected request template", "delete, remove, template", primary("shift+d"), { group: "templates" }],
+    ["launch-run", "Launch Armory Run", "Save the template and start a run", "launch, start, run", primary("enter"), { group: "runs" }],
+    ["cancel-run", "Cancel Armory Run", "Cancel the selected active run", "cancel, stop, run", primary("shift+."), { group: "runs" }],
+    ["pause-run", "Pause or Resume Armory Run", "Pause the selected run in progress, or resume it when paused", "pause, resume, continue, hold, run", primary("shift+p"), { group: "runs" }],
     ["refresh-runs", "Refresh Armory Runs", "Refresh run status", "refresh, runs, traffic", primary("shift+r"), { group: "runs" }],
   ]),
   ...pageActions("armory.drawer", [
-    ["next-request", "Next Request", "Open the next request in this run", "next request", primary("shift+]")],
-    ["previous-request", "Previous Request", "Open the previous request in this run", "previous request", primary("shift+[")],
-    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("alt+r")],
+    ["next-request", "Next Request", "Open the next request in this run", "next request", primary("]")],
+    ["previous-request", "Previous Request", "Open the previous request in this run", "previous request", primary("[")],
+    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r")],
+    ["toggle-note", "Toggle Note", "Show the request's note in the response's place, or the response again", "note, notes, response, request", primary("n")],
+    ["send-to-launchpad", "Send to Launchpad", "Send the open request to a new launchpad", "launchpad, send", primary("l")],
+    ["toggle-fullscreen", "Toggle Fullscreen", "Maximise or restore the request drawer", "toggle, expand, maximise, fullscreen", primary("shift+e")],
+    ["copy-url", "Copy URL", "Copy the open request's URL", "request, url, copy", primary("shift+c")],
+    ["copy-raw-request", "Copy Raw Request", "Copy the open complete HTTP request", "request, raw, copy", primary("shift+r")],
+    ["copy-raw-response", "Copy Raw Response", "Copy the open complete HTTP response", "response, raw, copy", primary("shift+s")],
+    ["open-row-menu", "Open Row Actions", "Open the actions menu for the open request", "context, menu, actions, right-click", primary("shift+.")],
   ]),
   // Ids predate the redesigned page (tabs, a settings accordion) and stay
   // put so saved profiles keep their overrides (docs/adr/2026-10-10-keybinding-profiles-override-factory-defaults.md).
   ...pageActions("launchpad", [
-    ["toggle-settings", "Rename Launchpad", "Edit the launchpad's name and description", "rename, name, description, edit", primary("r"), { group: "view" }],
+    ["toggle-settings", "Rename Launchpad", "Edit the launchpad's name and description", "rename, name, description, edit", primary("shift+r"), { group: "view" }],
     ["next-tab", "Next Launchpad", "Open the next launchpad in the sidebar", "next, launchpad", primary("]"), { group: "navigate" }],
     ["previous-tab", "Previous Launchpad", "Open the previous launchpad in the sidebar", "previous, launchpad", primary("["), { group: "navigate" }],
     ["next-entry", "Next Entry", "Go to next Launchpad entry", "next, entry", primary("shift+]"), { group: "navigate" }],
     ["previous-entry", "Previous Entry", "Go to previous Launchpad entry", "previous, entry", primary("shift+["), { group: "navigate" }],
     ["delete-tab", "Delete Launchpad", "Delete the open launchpad", "delete, launchpad", primary("shift+d"), { group: "launch" }],
-    ["edit-request", "Edit Request", "Edit Current Entry Request", "edit, entry, request", primary("shift+e"), { group: "launch" }],
-    ["toggle-tls", "Toggle TLS", "Toggle TLS Flag", "toggle, tls, https", primary("shift+t"), { group: "launch" }],
-    ["launch", "Launch", "Send request through proxy", "send, launchpad, repeat", primary("shift+l"), { group: "launch" }],
+    ["edit-request", "Edit Request", "Edit Current Entry Request", "edit, entry, request", primary("e"), { group: "launch" }],
+    ["toggle-tls", "Toggle TLS", "Toggle TLS Flag", "toggle, tls, https", primary("t"), { group: "launch" }],
+    ["launch", "Launch", "Send request through proxy", "send, launchpad, repeat", primary("enter"), { group: "launch" }],
     ["cancel-launch", "Cancel Launch", "Cancel the open launchpad's pending launch", "cancel, stop, abort, launch", primary("shift+."), { group: "launch" }],
+    ["revert-draft", "Revert Draft", "Revert the draft to the entry it was seeded from", "revert, reset, discard, draft, undo", primary("shift+u"), { group: "launch" }],
     ["view-notes", "View Notes", "View or edit request notes", "notes", primary("shift+n"), { group: "view" }],
     ["view-metadata", "View Metadata", "View request Metadata", "metadata", primary("shift+m"), { group: "view" }],
-    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("alt+r"), { group: "view" }],
+    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "view" }],
+    ["open-messages", "Open Messages", "Open the messages of a WebSocket or streamed entry", "open, messages, websocket, stream, streamed, grpc, sse", primary("shift+o"), { group: "view" }],
     ["copy-browser-view-url", "Copy Browser View URL", "Copy the URL that shows the open entry's stored response in a proxied browser", "browser, view, response, render, url", primary("shift+v"), { yieldsToEditors: true, group: "view" }],
-    ["focus-search", "Search Launchpads", "Jump to the sidebar search", "search, find, filter", primary("shift+s"), { group: "navigate" }],
-    ["create", "New Launchpad", "Create an empty launchpad", "new, create, add, launchpad", primary("shift+a"), { group: "launch" }],
+    ["focus-search", "Search Launchpads", "Jump to the sidebar search", "search, find, filter", primary("s"), { group: "navigate" }],
+    ["create", "New Launchpad", "Create an empty launchpad", "new, create, add, launchpad", primary("n"), { group: "launch" }],
     ["toggle-sidebar", "Toggle Launchpad Sidebar", "Collapse or expand the launchpad sidebar", "sidebar, dock, collapse, expand", primary("\\"), { group: "view" }],
     ["toggle-group-by-status", "Group by Status", "Group entries into status-code folders", "group, status, folders", primary("shift+g"), { group: "view" }],
     ["toggle-compare", "Compare Entries", "Compare two entries of the open launchpad, or stop comparing", "compare, diff", primary("shift+c"), { group: "compare" }],
-    ["toggle-compare-view", "Switch Compare Request/Response", "Show the request or the response diff while comparing", "compare, diff, request, response", primary("shift+r"), { group: "compare" }],
+    ["toggle-compare-view", "Switch Compare Request/Response", "Show the request or the response diff while comparing", "compare, diff, request, response", primary("shift+s"), { group: "compare" }],
     ["swap-compare", "Swap Compared Entries", "Swap the A and B entries while comparing", "compare, swap", primary("shift+x"), { group: "compare" }],
     ["jump-to-latest", "Jump to Last Entry", "Select the last entry in entry order and scroll the sidebar to it", "last, end, latest, bottom, jump, scroll, select", primary("j"), { group: "navigate" }],
   ]),
   // Esc, which collapses the entry selection, is reserved for the page
   // (gate.js), so the tree handles it itself.
-  // ⌘⇧↑ and ⌘⇧↓ move the entry selection a step, ⌘↑ and ⌘↓ to the ends of
+  // ⌘↑ and ⌘↓ move the entry selection a step, ⌘⇧↑ and ⌘⇧↓ to the ends of
   // its launchpad, as its context menu's Order items do.
   ...pageActions("launchpad.tree", [
     ["select-all-entries", "Select All Entries", "Select every entry of the focused launchpad", "select, all, entries", primary("a"), { yieldsToEditors: true, group: "entries" }],
-    ["move-entries-up", "Move Entries Up", "Move the selected entries above the entry before them", "move, up, order, reorder, entries", primary("shift+arrowup"), { yieldsToEditors: true, group: "entries" }],
-    ["move-entries-down", "Move Entries Down", "Move the selected entries below the entry after them", "move, down, order, reorder, entries", primary("shift+arrowdown"), { yieldsToEditors: true, group: "entries" }],
-    ["move-entries-top", "Move Entries to Top", "Move the selected entries to the start of their launchpad", "move, top, first, order, reorder, entries", primary("arrowup"), { yieldsToEditors: true, group: "entries" }],
-    ["move-entries-bottom", "Move Entries to Bottom", "Move the selected entries to the end of their launchpad", "move, bottom, last, end, order, reorder, entries", primary("arrowdown"), { yieldsToEditors: true, group: "entries" }],
-    // ⌘⇧T is the page's Toggle TLS, which is eligible with the tree.
+    ["move-entries-up", "Move Entries Up", "Move the selected entries above the entry before them", "move, up, order, reorder, entries", primary("arrowup"), { yieldsToEditors: true, group: "entries" }],
+    ["move-entries-down", "Move Entries Down", "Move the selected entries below the entry after them", "move, down, order, reorder, entries", primary("arrowdown"), { yieldsToEditors: true, group: "entries" }],
+    ["move-entries-top", "Move Entries to Top", "Move the selected entries to the start of their launchpad", "move, top, first, order, reorder, entries", primary("shift+arrowup"), { yieldsToEditors: true, group: "entries" }],
+    ["move-entries-bottom", "Move Entries to Bottom", "Move the selected entries to the end of their launchpad", "move, bottom, last, end, order, reorder, entries", primary("shift+arrowdown"), { yieldsToEditors: true, group: "entries" }],
     ["create-finding", "New Finding from Entries", "Create a new finding from the selected entries' requests", "create, new, finding, entries, requests", primary("shift+f"), { yieldsToEditors: true, group: "entries" }],
-    ["create-test-case", "New Test Case from Entries", "Create a new test case from the selected entries' requests", "create, new, test, case, entries, requests", primary("shift+b"), { yieldsToEditors: true, group: "entries" }],
+    ["create-test-case", "New Test Case from Entries", "Create a new test case from the selected entries' requests", "create, new, test, case, entries, requests", primary("shift+t"), { yieldsToEditors: true, group: "entries" }],
   ]),
   // Ids predate the redesigned page (a settings accordion) and stay put so
   // saved profiles keep their overrides; toggle-settings now switches the
   // workspace between Item and Rules.
   ...pageActions("checkpoint", [
     ["toggle-settings", "Toggle Rules", "Switch the workspace between the items and the rules", "rules, item, switch, lua, toggle", primary("p")],
+    ["toggle-sidebar", "Toggle Held Sidebar", "Collapse or expand the intercepted items sidebar", "sidebar, dock, intercepted, held, collapse, expand", primary("\\")],
     ["edit-rules", "Edit Rules", "Open the rules and focus their editor", "rules, lua, code, edit", primary("shift+e"), { group: "rules" }],
     ["update-rules", "Update Rules", "Apply the rules", "rules, lua, code, apply, run", primary("shift+r"), { group: "rules" }],
-    ["edit-intercepted", "Edit Intercepted Item", "Focus the selected item's intercepted side", "intercept, edit, focus", primary("shift+i"), { group: "held" }],
-    ["forward-intercepted", "Forward Intercepted Item", "Forward the selected item", "forward, intercept", primary("shift+f"), { group: "held" }],
-    ["drop-intercepted", "Drop Intercepted Item", "Drop the selected item", "drop, intercept", primary("shift+d"), { group: "held" }],
+    ["previous-item", "Previous Held Item", "Select the previous intercepted item", "previous, item, held, intercept", primary("["), { group: "held" }],
+    ["next-item", "Next Held Item", "Select the next intercepted item", "next, item, held, intercept", primary("]"), { group: "held" }],
+    ["edit-intercepted", "Edit Intercepted Item", "Focus the selected item's intercepted side", "intercept, edit, focus", primary("e"), { group: "held" }],
+    ["forward-intercepted", "Forward Intercepted Item", "Forward the selected item", "forward, intercept", primary("enter"), { group: "held" }],
+    ["drop-intercepted", "Drop Intercepted Item", "Drop the selected item", "drop, intercept", primary("d"), { group: "held" }],
+    ["revert-edit", "Revert Edit", "Revert edits on the selected intercepted item", "revert, reset, undo, edit, intercept", primary("shift+u"), { group: "held" }],
     // The dock's Forward n and Drop n: the picked items, or every item when
     // none are picked.
-    ["forward-picked", "Forward Picked Items", "Forward the picked items, or every item when none are picked", "forward, bulk, picked, all, intercept", primary("shift+a"), { group: "held" }],
-    ["drop-picked", "Drop Picked Items", "Drop the picked items, or every item when none are picked", "drop, bulk, picked, all, intercept", primary("shift+x"), { group: "held" }],
-    ["forward-intercept-response", "Forward + Intercept Response", "Forward the selected request and intercept its response", "forward, intercept, response", primary("shift+s"), { group: "held" }],
-    ["toggle-stream-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream, intercept, toggle, grpc, messages", primary("shift+t"), { group: "held" }],
-    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("alt+r"), { group: "held" }],
-    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("shift+l")],
+    ["forward-picked", "Forward Picked Items", "Forward the picked items, or every item when none are picked", "forward, bulk, picked, all, intercept", primary("shift+f"), { group: "held" }],
+    ["drop-picked", "Drop Picked Items", "Drop the picked items, or every item when none are picked", "drop, bulk, picked, all, intercept", primary("shift+d"), { group: "held" }],
+    ["forward-intercept-response", "Forward + Intercept Response", "Forward the selected request and intercept its response", "forward, intercept, response", primary("shift+enter"), { group: "held" }],
+    ["toggle-stream-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream, intercept, toggle, grpc, messages", primary("t"), { group: "held" }],
+    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "held" }],
+    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
   // Esc, which goes back to the list, is reserved for the page (gate.js),
   // so the page handles it itself. It has no action: one without a default
   // key would show as unbound in the factory profile. Next and Previous
   // Record are ⌘] and ⌘[, as the Launchpad's tabs, and the open record's
-  // linked requests step on ⌘⇧] and ⌘⇧[, like Next Request, Next Entry and
-  // Next Run: Marasi's defaults always use ⌘ (Ctrl), so they work in the
-  // open Marasi menu too.
+  // linked requests step on ⌘⇧] and ⌘⇧[, like Next Entry and Next Run:
+  // Marasi's defaults always use ⌘ (Ctrl), so they work in the open Marasi
+  // menu too.
   ...pageActions("logbook", [
-    ["focus-search", "Search Logbook", "Jump to search input", "search", primary("shift+s")],
-    ["create-finding", "Create Finding", "Create a new draft finding", "create, new, finding", primary("shift+f")],
-    ["create-test-case", "Create Test Case", "Draft a new blank test case", "create, new, test, case", primary("shift+t")],
+    ["focus-search", "Search Logbook", "Jump to search input", "search", primary("s")],
+    ["toggle-sidebar", "Toggle Outline Sidebar", "Collapse or expand the Logbook outline sidebar", "sidebar, dock, outline, collapse, expand", primary("\\")],
+    ["create-finding", "Create Finding", "Create a new draft finding", "create, new, finding", primary("f"), { yieldsToEditors: true }],
+    ["create-test-case", "Create Test Case", "Draft a new blank test case", "create, new, test, case", primary("t")],
+    ["edit-record", "Edit Record", "Edit the open finding or test case", "edit, record, finding, test, case", primary("e")],
+    ["delete-record", "Delete Record", "Delete the open finding or test case", "delete, remove, record, finding, test, case", primary("shift+d")],
     ["export-report", "Export Report", "Create a report from logbook", "report, template, findings", primary("shift+e")],
     ["next-record", "Next Record", "Open the next record in the list", "next, record, finding, test, case", primary("]")],
     ["previous-record", "Previous Record", "Open the previous record in the list", "previous, record, finding, test, case", primary("[")],
     ["next-request", "Next Linked Request", "Show the open record's next linked request", "next, request, linked, evidence", primary("shift+]")],
     ["previous-request", "Previous Linked Request", "Show the open record's previous linked request", "previous, request, linked, evidence", primary("shift+[")],
-    ["toggle-note", "Toggle Note", "Show the linked request's note in the response's place, or the response again", "note, notes, response, request", primary("shift+n")],
+    ["toggle-note", "Toggle Note", "Show the linked request's note in the response's place, or the response again", "note, notes, response, request", primary("n")],
+    ["toggle-render", "Toggle Render", "Switch the linked response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r")],
+    ["toggle-evidence-fullscreen", "Expand Evidence", "Expand or collapse the open record's evidence section", "expand, collapse, fullscreen, evidence", primary("shift+f")],
+    ["link-requests", "Link Requests", "Link requests to the open finding or test case", "link, requests, evidence, attach", primary("shift+l")],
   ]),
   ...pageActions("compass", [
     ["toggle-settings", "Toggle Compass Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],
-    ["update-rules", "Update Compass Code", "Execute compass code", "compass, toggle", primary("shift+r")],
-    ["edit-rules", "Edit Compass", "Jump to Code Editor", "code, editor", primary("shift+e")],
-    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("shift+l")],
+    ["update-rules", "Update Compass Code", "Execute compass code", "compass, toggle", primary("enter")],
+    ["edit-rules", "Edit Compass", "Jump to Code Editor", "code, editor", primary("e")],
+    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
   ...pageActions("workshop", [
     ["toggle-settings", "Toggle Workshop Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],
-    ["edit-code", "Edit Workshop", "Jump to code editor", "edit, code", primary("shift+e")],
-    ["update-code", "Update Workshop", "Execute Workshop Code", "execute, code", primary("shift+r")],
-    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("shift+l")],
+    ["edit-code", "Edit Workshop", "Jump to code editor", "edit, code", primary("e")],
+    ["update-code", "Update Workshop", "Execute Workshop Code", "execute, code", primary("enter")],
+    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
   ...pageActions("cyberchef", [
-    ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("shift+enter")],
-    ["new-recipe", "New Recipe", "Start an empty recipe", "new, recipe", primary("shift+n")],
-    ["switch-recipe", "Switch Recipe", "Open another recipe", "switch, open, load, recipe", primary("shift+o")],
+    ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("enter")],
+    ["new-recipe", "New Recipe", "Start an empty recipe", "new, recipe", primary("n")],
+    ["switch-recipe", "Switch Recipe", "Open another recipe", "switch, open, load, recipe", primary("o")],
     ["rename-recipe", "Rename Recipe", "Rename the open recipe", "rename, save, recipe", primary("shift+r")],
-    ["duplicate-recipe", "Duplicate Recipe", "Copy the open recipe, to reuse it on new input", "duplicate, copy, recipe", primary("shift+e")],
-    ["insert", "Insert Input…", "Add a pair's request or response as input", "insert, input, pair, request, response", primary("shift+i")],
+    ["duplicate-recipe", "Duplicate Recipe", "Copy the open recipe, to reuse it on new input", "duplicate, copy, recipe", primary("shift+c")],
+    ["insert", "Insert Input…", "Add a pair's request or response as input", "insert, input, pair, request, response", primary("i")],
     ["attach", "Attach to Finding or Test Case…", "Attach the input, recipe and output as an Artifact", "attach, artifact, finding, test case", primary("shift+a")],
     ["delete-recipe", "Delete Recipe", "Delete the open recipe", "delete, remove, recipe", primary("shift+d")],
   ]),
   ...pageActions("excalidraw", [
-    ["new-drawing", "New Drawing", "Start a new drawing", "new, drawing, create", primary("shift+n")],
-    ["switch-drawing", "Switch Drawing", "Open another drawing", "switch, open, drawing", primary("shift+o")],
+    ["new-drawing", "New Drawing", "Start a new drawing", "new, drawing, create", primary("n")],
+    ["switch-drawing", "Switch Drawing", "Open another drawing", "switch, open, drawing", primary("o")],
     ["rename-drawing", "Rename Drawing", "Rename the open drawing", "rename, drawing", primary("shift+r")],
-    ["duplicate-drawing", "Duplicate Drawing", "Copy the open drawing", "duplicate, copy, drawing", primary("shift+e")],
+    ["duplicate-drawing", "Duplicate Drawing", "Copy the open drawing", "duplicate, copy, drawing", primary("shift+c")],
     ["delete-drawing", "Delete Drawing", "Delete the open drawing", "delete, remove, drawing", primary("shift+d")],
-    ["insert", "Insert…", "Insert a pair, finding or test case as a card", "insert, card, pair, finding, test case", primary("shift+i")],
+    ["insert", "Insert…", "Insert a pair, finding or test case as a card", "insert, card, pair, finding, test case", primary("i")],
     ["attach", "Attach to Finding or Test Case…", "Attach the drawing as an Artifact", "attach, artifact, finding, test case, svg, png", primary("shift+a")],
     ["shortcuts", "Excalidraw Shortcuts", "Open Excalidraw's help and shortcuts", "excalidraw, help, shortcuts, keys", primary("/")],
   ]),
@@ -291,16 +314,17 @@ const TAIL_FACTORY_ACTIONS = [
     ["close-connection", "Close WebSocket Connection", "Close the active WebSocket connection", "websocket close disconnect", primary("shift+x")],
   ]),
   ...pageActions("websocket.stream", [
+    ["focus-search", "Search Messages", "Jump to the message search input", "websocket search find filter messages", primary("s")],
     ["previous-frame", "Previous WebSocket Message", "Select the previous message in the stream", "websocket previous message", primary("shift+[")],
     ["next-frame", "Next WebSocket Message", "Select the next message in the stream", "websocket next message", primary("shift+]")],
     ["jump-to-bottom", "Jump to Bottom", "Jump to the newest message and resume auto-scroll", "websocket stream bottom newest follow auto-scroll", primary("j")],
     ["toggle-frame-metadata", "Toggle Message Metadata", "Switch between the message payload and metadata", "websocket message metadata payload", primary("shift+m")],
-    ["copy-frame-to-inject", "Copy Message to Inject", "Copy the selected message into the Inject tab", "websocket message copy inject", primary("shift+i")],
+    ["copy-frame-to-inject", "Copy Message to Inject", "Copy the selected message into the Inject tab", "websocket message copy inject", primary("i")],
   ]),
   ...pageActions("websocket.checkpoint", [
-    ["toggle-intercept", "Toggle WebSocket Intercept", "Enable or disable WebSocket interception", "websocket checkpoint intercept toggle", primary("shift+i")],
-    ["forward-frame", "Forward WebSocket Message", "Forward the current intercepted message", "websocket checkpoint forward message", primary("shift+f")],
-    ["drop-frame", "Drop WebSocket Message", "Drop the current intercepted message", "websocket checkpoint drop message", primary("shift+d")],
+    ["toggle-intercept", "Toggle WebSocket Intercept", "Enable or disable WebSocket interception", "websocket checkpoint intercept toggle", primary("i")],
+    ["forward-frame", "Forward WebSocket Message", "Forward the current intercepted message", "websocket checkpoint forward message", primary("enter")],
+    ["drop-frame", "Drop WebSocket Message", "Drop the current intercepted message", "websocket checkpoint drop message", primary("d")],
   ]),
   // The Messages modal on a streamed pair: the same default keys as the
   // WebSocket counterparts, with ids that say "message".
@@ -310,26 +334,27 @@ const TAIL_FACTORY_ACTIONS = [
     ["cancel-pair", "Cancel Streamed Pair", "Cancel the live call", "stream cancel stop call grpc", primary("shift+x")],
   ]),
   ...pageActions("stream.messages", [
+    ["focus-search", "Search Messages", "Jump to the message search input", "stream search find filter messages grpc", primary("s")],
     ["previous-message", "Previous Stream Message", "Select the previous stream message", "stream previous message grpc", primary("shift+[")],
     ["next-message", "Next Stream Message", "Select the next stream message", "stream next message grpc", primary("shift+]")],
     ["jump-to-bottom", "Jump to Bottom", "Jump to the newest message and resume auto-scroll", "stream messages bottom newest follow auto-scroll", primary("j")],
     ["toggle-message-metadata", "Toggle Message Metadata", "Switch between the message and its metadata", "stream message metadata", primary("shift+m")],
-    ["toggle-raw", "Toggle Raw Message", "Switch between the message's text form and its raw payload", "stream message raw payload text form protobuf", primary("shift+r")],
-    ["copy-message-to-inject", "Copy Message to Inject", "Copy the selected message into the Inject tab", "stream message copy inject resend", primary("shift+i")],
+    ["toggle-raw", "Toggle Raw Message", "Switch between the message's text form and its raw payload", "stream message raw payload text form protobuf", primary("r")],
+    ["copy-message-to-inject", "Copy Message to Inject", "Copy the selected message into the Inject tab", "stream message copy inject resend", primary("i")],
   ]),
   ...pageActions("stream.checkpoint", [
-    ["toggle-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream checkpoint intercept toggle grpc", primary("shift+i")],
-    ["forward-message", "Forward Intercepted Message", "Forward the selected intercepted message or trailer block", "stream checkpoint forward message trailers", primary("shift+f")],
-    ["drop-message", "Drop Intercepted Message", "Drop the selected intercepted message or trailer block", "stream checkpoint drop message trailers", primary("shift+d")],
+    ["toggle-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream checkpoint intercept toggle grpc", primary("i")],
+    ["forward-message", "Forward Intercepted Message", "Forward the selected intercepted message or trailer block", "stream checkpoint forward message trailers", primary("enter")],
+    ["drop-message", "Drop Intercepted Message", "Drop the selected intercepted message or trailer block", "stream checkpoint drop message trailers", primary("d")],
   ]),
   ...pageActions("stream.inject", [
-    ["toggle-direction", "Toggle Inject Direction", "Switch between the open directions", "stream inject direction request response", primary("shift+d")],
-    ["inject-message", "Inject Message", "Send the message into the chosen direction", "stream inject send message grpc", primary("shift+enter")],
+    ["toggle-direction", "Toggle Inject Direction", "Switch between the open directions", "stream inject direction request response", primary("d")],
+    ["inject-message", "Inject Message", "Send the message into the chosen direction", "stream inject send message grpc", primary("enter")],
   ]),
   ...pageActions("websocket.inject", [
-    ["toggle-direction", "Toggle Inject Direction", "Switch the injected message direction", "websocket inject direction client server", primary("shift+d")],
-    ["cycle-opcode", "Cycle Inject Opcode", "Select the next WebSocket opcode", "websocket inject opcode cycle", primary("shift+o")],
-    ["inject-frame", "Inject WebSocket Message", "Inject the current message into the connection", "websocket inject send message", primary("shift+enter")],
+    ["toggle-direction", "Toggle Inject Direction", "Switch the injected message direction", "websocket inject direction client server", primary("d")],
+    ["cycle-opcode", "Cycle Inject Opcode", "Select the next WebSocket opcode", "websocket inject opcode cycle", primary("o")],
+    ["inject-frame", "Inject WebSocket Message", "Inject the current message into the connection", "websocket inject send message", primary("enter")],
   ]),
 ];
 

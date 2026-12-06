@@ -125,7 +125,10 @@
 			editor?.focus();
 		}
 	}
-	const revert = () => store.edit(item.ID, item.text);
+	/** Reverts any unsaved edit on the selected held item. */
+	export function revert() {
+		if (dirty) store.edit(item.ID, item.text);
+	}
 	const edit = (event) => store.edit(item.ID, event.detail);
 </script>
 

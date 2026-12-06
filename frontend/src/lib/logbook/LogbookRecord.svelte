@@ -137,6 +137,21 @@
 		tab = "evidence";
 		evidence?.toggleNote();
 	};
+	/** Toggles the picked request's response render mode. */
+	export const toggleRender = () => {
+		tab = "evidence";
+		evidence?.toggleRender();
+	};
+	/** Expands or collapses the evidence section. */
+	export const toggleEvidenceFullscreen = () => {
+		tab = "evidence";
+		evidence?.toggleFullscreen();
+	};
+	/** Starts the linked-requests inline fix. */
+	export const linkRequests = () => {
+		tab = "evidence";
+		evidence?.linkRequests();
+	};
 </script>
 
 <div class="logbook-record relative flex h-full min-h-0 flex-col" bind:clientWidth={width} data-kind={kind} data-id={record.ID}>

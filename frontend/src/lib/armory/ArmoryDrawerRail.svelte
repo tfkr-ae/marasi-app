@@ -44,9 +44,9 @@
 
 	$: hasResponse = Number(pair.StatusCode) > 0;
 	$: copies = [
-		{ label: "Copy request", icon: Copy, what: "request" },
-		{ label: "Copy response", icon: FileOutput, what: "response", disabled: !hasResponse },
-		{ label: "Copy URL", icon: Link, what: "url" },
+		{ label: "Copy request", icon: Copy, what: "request", actionId: `${DRAWER}.copy-raw-request` },
+		{ label: "Copy response", icon: FileOutput, what: "response", actionId: `${DRAWER}.copy-raw-response`, disabled: !hasResponse },
+		{ label: "Copy URL", icon: Link, what: "url", actionId: `${DRAWER}.copy-url` },
 	];
 
 	// "Label (⌘⇧])", or the label alone when the action has no shortcut.
@@ -97,7 +97,7 @@
 			>
 			<button
 				class={headerButton}
-				title={maximiseLabel}
+				title={tip(maximiseLabel, `${DRAWER}.toggle-fullscreen`, keymap)}
 				aria-label={maximiseLabel}
 				aria-pressed={maximised}
 				on:click={onMaximise}
@@ -144,7 +144,7 @@
 		>
 		<button
 			class={railButton}
-			title={maximiseLabel}
+			title={tip(maximiseLabel, `${DRAWER}.toggle-fullscreen`, keymap)}
 			aria-label={maximiseLabel}
 			aria-pressed={maximised}
 			on:click={onMaximise}
@@ -169,7 +169,7 @@
 		{#each copies as copy (copy.what)}
 			<button
 				class={railButton}
-				title={copy.label}
+				title={tip(copy.label, copy.actionId, keymap)}
 				aria-label={copy.label}
 				disabled={copy.disabled}
 				on:click={() => onCopy(copy.what)}><svelte:component this={copy.icon} size={14} /></button
@@ -178,7 +178,7 @@
 		<div class={divider}></div>
 		<button
 			class="armory-drawer-actions {railButton}"
-			title="Actions"
+			title={tip("Actions", `${DRAWER}.open-row-menu`, keymap)}
 			aria-label="Actions"
 			aria-haspopup="menu"
 			on:click={onActions}><ListChecks size={14} /></button

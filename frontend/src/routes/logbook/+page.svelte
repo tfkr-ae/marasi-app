@@ -11,7 +11,7 @@
 	// opens the modal.
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { ArrowLeft, ArrowRight, BookCheck, ChevronDown, ChevronUp, Search, ShieldAlert, SquareArrowRightIcon, StickyNote } from "lucide-svelte";
+	import { ArrowLeft, ArrowRight, BookCheck, ChevronDown, ChevronUp, Eye, Link2, Maximize2, PanelLeft, Pencil, Search, ShieldAlert, SquareArrowRightIcon, StickyNote, Trash2 } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import { primaryVariant, tertiaryVariant } from "../../lib/launchpad/format.js";
@@ -128,6 +128,18 @@
 		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
 		recordView?.toggleNote();
 	}
+	function toggleRender() {
+		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		recordView?.toggleRender();
+	}
+	function toggleEvidenceFullscreen() {
+		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		recordView?.toggleEvidenceFullscreen();
+	}
+	function linkRequests() {
+		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		recordView?.linkRequests();
+	}
 
 	// newRecord does nothing while a modal is open.
 	const newFinding = () => newRecord(modalStore, "finding");
@@ -148,14 +160,20 @@
 				else searchInput.focus();
 			},
 		},
+		{ actionId: "logbook.toggle-sidebar", icon: PanelLeft, handler: () => dock?.toggle() },
 		{ actionId: "logbook.create-finding", icon: ShieldAlert, handler: newFinding },
 		{ actionId: "logbook.create-test-case", icon: BookCheck, handler: newTestCase },
+		{ actionId: "logbook.edit-record", icon: Pencil, handler: editOpened },
+		{ actionId: "logbook.delete-record", icon: Trash2, handler: deleteRecord },
 		{ actionId: "logbook.export-report", icon: SquareArrowRightIcon, handler: openExport },
 		{ actionId: "logbook.next-record", icon: ArrowRight, handler: nextRecord },
 		{ actionId: "logbook.previous-record", icon: ArrowLeft, handler: previousRecord },
 		{ actionId: "logbook.next-request", icon: ChevronDown, handler: () => stepRequest(1) },
 		{ actionId: "logbook.previous-request", icon: ChevronUp, handler: () => stepRequest(-1) },
 		{ actionId: "logbook.toggle-note", icon: StickyNote, handler: toggleNote },
+		{ actionId: "logbook.toggle-render", icon: Eye, handler: toggleRender },
+		{ actionId: "logbook.toggle-evidence-fullscreen", icon: Maximize2, handler: toggleEvidenceFullscreen },
+		{ actionId: "logbook.link-requests", icon: Link2, handler: linkRequests },
 	];
 	useMenuActions(logbookMenu);
 </script>

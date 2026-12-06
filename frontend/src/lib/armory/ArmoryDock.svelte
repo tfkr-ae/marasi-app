@@ -55,7 +55,11 @@
 	// Its width and collapsed state outlast a restart (lib/workspaceLayout.js).
 	const dockState = layoutAreas.armory_dock;
 
+	let dock;
 	let searchInput;
+	export function toggleDock() {
+		dock?.toggle();
+	}
 	let expanded = savedExpanded.version === projectStateVersion ? savedExpanded.ids : new Set();
 	let expandedVersion = projectStateVersion;
 	$: if (projectStateVersion !== expandedVersion) {
@@ -95,6 +99,7 @@
 </script>
 
 <Dock
+	bind:this={dock}
 	state={dockState}
 	limits={ARMORY_DOCK}
 	stripLabel="Templates"

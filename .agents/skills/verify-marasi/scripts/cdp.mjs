@@ -547,15 +547,15 @@ async function driveTheme(route) {
 
 	const initialDark = await evaluate(`document.documentElement.classList.contains("dark")`);
 	await capture("theme-before");
-	fs.writeFileSync(`${evidenceDir}/theme-action.txt`, "input=Command+U twice after leaving dashboard\nexpected=theme changes and returns to its initial value\n");
-	await pressShortcut("cmd+u");
+	fs.writeFileSync(`${evidenceDir}/theme-action.txt`, "input=Command+Option+Shift+T twice after leaving dashboard\nexpected=theme changes and returns to its initial value\n");
+	await pressShortcut("cmd+alt+shift+t");
 	await waitFor(`document.documentElement.classList.contains("dark") !== ${initialDark}`, "theme change");
 	await capture("theme-toggled");
-	await pressShortcut("cmd+u");
+	await pressShortcut("cmd+alt+shift+t");
 	await waitFor(`document.documentElement.classList.contains("dark") === ${initialDark}`, "theme restoration");
 	await capture("theme-restored");
 	fs.writeFileSync(`${evidenceDir}/theme-result.json`, `${JSON.stringify({ initialDark, toggledDark: !initialDark, restoredDark: initialDark }, null, 2)}\n`);
-	console.log(`feature=${feature}\naction=theme\nresult=Command+U changed and restored theme after leaving dashboard\nevidence=${evidenceDir}`);
+	console.log(`feature=${feature}\naction=theme\nresult=Command+Option+Shift+T changed and restored theme after leaving dashboard\nevidence=${evidenceDir}`);
 }
 
 // A visible element matching a CSS selector, as a wait expression.

@@ -91,6 +91,12 @@
 		await tick();
 		pair?.toggleNote();
 	}
+	/** Toggles the picked request's response between raw HTTP and rendered preview. */
+	export async function toggleRender() {
+		if (!showRequests()) return;
+		await tick();
+		pair?.toggleRender();
+	}
 </script>
 
 <div class="logbook-evidence flex h-full min-h-0 flex-col">

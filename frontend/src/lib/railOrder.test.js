@@ -31,8 +31,8 @@ test("canonical built-in rail pages define the 10 reorderable pages below Home",
     "interact",
   ]);
   const byId = Object.fromEntries(BUILTIN_RAIL_PAGES.map((p) => [p.id, p]));
-  assert.equal(byId.cyberchef.fallbackShortcut, "shift+y");
-  assert.equal(byId.excalidraw.fallbackShortcut, "shift+j");
+  assert.equal(byId.cyberchef.fallbackShortcut, undefined);
+  assert.equal(byId.excalidraw.fallbackShortcut, undefined);
   assert.equal(byId.interact.label, "Interactsh");
   assert.equal(byId.interact.actionId, "global.go-interact");
   assert.equal(byId.interact.fallbackShortcut, undefined);
@@ -230,7 +230,7 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
   );
 });
 
-test("railSlotDefaultKey returns digits 2-8 for slots 0-6, fallbackShortcut for 7+, and null otherwise", () => {
+test("railSlotDefaultKey returns digits 2-8 for slots 0-6, alt+shift+1..9 for slots 7-15, and null past 15", () => {
   const pages = resolveRailPages([]);
   assert.deepEqual(
     pages.map((page, index) => [page.id, railSlotDefaultKey(page, index)]),
@@ -242,9 +242,11 @@ test("railSlotDefaultKey returns digits 2-8 for slots 0-6, fallbackShortcut for 
       ["armory", "6"],
       ["logbook", "7"],
       ["workshop", "8"],
-      ["cyberchef", "shift+y"],
-      ["excalidraw", "shift+j"],
-      ["interact", null],
+      ["cyberchef", "alt+shift+1"],
+      ["excalidraw", "alt+shift+2"],
+      ["interact", "alt+shift+3"],
     ],
   );
+  assert.equal(railSlotDefaultKey({ id: "extra9" }, 15), "alt+shift+9");
+  assert.equal(railSlotDefaultKey({ id: "extra10" }, 16), null);
 });

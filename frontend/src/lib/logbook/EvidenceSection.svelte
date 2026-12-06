@@ -77,6 +77,16 @@
 	export const stepRequest = (delta) => viewer?.stepRequest(delta);
 	/** Toggles the picked request's note. */
 	export const toggleNote = () => viewer?.toggleNote();
+	/** Toggles the picked request's response render mode. */
+	export const toggleRender = () => viewer?.toggleRender();
+	/** Expands or collapses the evidence section. */
+	export function toggleFullscreen() {
+		full = !full;
+	}
+	/** Starts the linked-requests inline fix. */
+	export function linkRequests() {
+		link();
+	}
 </script>
 
 <svelte:window on:keydown|capture={onKeydown} />
