@@ -81,6 +81,8 @@ type App struct {
 	// work is each window's unsaved work, reported by its frontend, which
 	// holds it in memory only (window_seam.go).
 	work windowsWork
+	// usedLast is the window used last (window_used_last.go).
+	usedLast usedLast
 	// armoryCancelReply waits for the frontend's answer to an Armory cancel
 	// (armory_guard.go); armoryCancelTimeout bounds it (0 is the default).
 	armoryCancelMu      sync.Mutex
@@ -172,7 +174,9 @@ func newApp(configDir string) *App {
 		if app.installer == nil {
 			return errors.New("Marasi cannot relaunch itself on this platform")
 		}
-		return app.installer.relaunch(location)
+		// The new build waits for this copy to exit before it takes the
+		// single instance lock (relaunch_wait.go).
+		return app.installer.relaunch(location, relaunchArgsFor(os.Getpid())...)
 	}
 	app.launchChrome = launchWithMarasi
 	// Marasi's config directory is the local instance's: the CLI's override,

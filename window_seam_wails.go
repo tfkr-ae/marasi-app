@@ -53,6 +53,9 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		w.app.windowClosing(id, event.Cancel)
 	})
+	window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		w.app.windowUsed(id)
+	})
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		w.mu.Lock()
 		w.opened = slices.DeleteFunc(w.opened, func(o openedWindow) bool { return o.window.ID() == id })
@@ -76,6 +79,9 @@ func (w *wailsWindows) find(id uint) *application.WebviewWindow {
 
 func (w *wailsWindows) focus(id uint) {
 	if window := w.find(id); window != nil {
+		if window.IsMinimised() {
+			window.UnMinimise()
+		}
 		window.Focus()
 	}
 }

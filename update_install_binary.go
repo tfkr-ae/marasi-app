@@ -81,8 +81,8 @@ func (b binaryInstaller) swap(staged, location string) error {
 	return nil
 }
 
-func (b binaryInstaller) relaunch(location string) error {
-	return startDetached(location)
+func (b binaryInstaller) relaunch(location string, args ...string) error {
+	return startDetached(location, args...)
 }
 
 // executableMode keeps the running build's permissions, executable by
