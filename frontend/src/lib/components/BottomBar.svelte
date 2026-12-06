@@ -5,7 +5,7 @@
 	// holds the main pages, Connections, and More, which opens a sheet
 	// upwards with every other page, Settings and the Color Scheme tile. It
 	// hides while the keyboard is up, so editors keep the room.
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { page } from "$app/stores";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { setLightMode } from "../lightMode.js";
@@ -14,6 +14,7 @@
 	import { serviceUpdateStore } from "../../stores/serviceUpdateStore.js";
 	import { connectionTileIndicator } from "../connection/indicators.js";
 	import { phaseLabel, phaseTone } from "../connection/status.js";
+	import { openPageSheet } from "../overlayIsolation.js";
 
 	/** The bar's pages: { id, label, icon, path, go, badge? }. */
 	export let primary = [];
@@ -23,6 +24,15 @@
 
 	let open = false;
 	let keyboard = false;
+	// While open, the sheet is the top page sheet: closeTopOverlay (Android's
+	// Back) closes it before going back a page.
+	let releaseSheet = null;
+	$: if (open && !releaseSheet) releaseSheet = openPageSheet(() => (open = false));
+	$: if (!open && releaseSheet) {
+		releaseSheet();
+		releaseSheet = null;
+	}
+	onDestroy(() => releaseSheet?.());
 	// The bar's height while in view, as
 	// --bottom-bar-height: modals, drawers and toasts stop above it (app.css).
 	let height = 0;

@@ -37,11 +37,12 @@ test("Pairs counts every pair and opens the unfiltered Ledger", () => {
   assert.deepEqual(pairs.destination, { page: "ledger", query: "" });
 });
 
-test("Intercepted counts intercepted pairs and opens the Ledger filtered to them", () => {
+test("Intercepted counts intercepted pairs in the Ledger, says so, and opens the Ledger filtered to them", () => {
   const intercepted = figure(project, "intercepted");
   assert.equal(intercepted.label, "Intercepted");
   assert.equal(intercepted.value, "3");
   assert.equal(intercepted.floor, false);
+  assert.equal(intercepted.sub, "in the Ledger");
   assert.deepEqual(intercepted.destination, { page: "ledger", query: "metadata.intercepted = true" });
 });
 

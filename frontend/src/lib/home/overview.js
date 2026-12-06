@@ -115,7 +115,10 @@ export function overviewOf(state) {
         label: "Intercepted",
         value: readCount(d, d?.intercepted),
         floor,
-        ...(floor && { sub: "counting…" }),
+        // Pairs that left Checkpoint, not the items still in it (In
+        // Checkpoint counts those): Marasi marks a pair intercepted once
+        // its hold ends.
+        sub: floor ? "counting…" : "in the Ledger",
         colour: "warning",
         destination: { page: "ledger", query: "metadata.intercepted = true" },
       },
