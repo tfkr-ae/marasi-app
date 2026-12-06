@@ -85,9 +85,10 @@ type platformInstaller interface {
 	// swap replaces location with staged in one step. On failure location
 	// is unchanged.
 	swap(staged, location string) error
-	// relaunch starts the build installed at location. It is called while
-	// the app shuts down, after the project and listener are released.
-	relaunch(location string) error
+	// relaunch starts the build installed at location with args. It is
+	// called while the app shuts down, after the project and listener are
+	// released.
+	relaunch(location string, args ...string) error
 }
 
 // InstallOutcome is how InstallUpdate ended.
@@ -262,6 +263,7 @@ func (a *App) RestartToUpdate() (bool, error) {
 	if err != nil || !confirmed {
 		return false, err
 	}
+	a.saveOpenWindows()
 	a.restarting.Store(true)
 	a.quitApp()
 	return true, nil

@@ -87,9 +87,11 @@ func (a *App) OpensWindows() bool {
 }
 
 // ReportWindowState records the calling window's connection and page, as
-// the window's frontend reports them whenever either changes.
+// the window's frontend reports them whenever either changes, and saves the
+// open windows for the next launch (window_restore.go).
 func (a *App) ReportWindowState(ctx context.Context, connectionID, page string) {
 	a.windowsAt.report(callingWindow(ctx), windowAt{connectionID: connectionID, page: page})
+	a.windowsChanged()
 }
 
 // OpenConnectionWindow opens a new window on connection id.
@@ -100,7 +102,7 @@ func (a *App) OpenConnectionWindow(_ context.Context, id string) error {
 	if !a.connectionSaved(id) {
 		return fmt.Errorf("no connection %s", id)
 	}
-	a.windows.open(WindowSpec{ConnectionID: id})
+	a.openWindow(WindowSpec{ConnectionID: id})
 	return nil
 }
 
@@ -115,7 +117,7 @@ func (a *App) OpenNewWindow(ctx context.Context) error {
 
 // openNewWindowFrom opens a new window on window id's connection.
 func (a *App) openNewWindowFrom(id uint) {
-	a.windows.open(WindowSpec{ConnectionID: a.windowConnection(id)})
+	a.openWindow(WindowSpec{ConnectionID: a.windowConnection(id)})
 }
 
 // windowConnection is the connection window id is on: what it reported
@@ -130,6 +132,19 @@ func (a *App) windowConnection(id uint) string {
 		}
 	}
 	return a.ListConnections().ActiveID
+}
+
+// openInWindow reports whether any open window is on connection id.
+func (a *App) openInWindow(id string) bool {
+	if a.windows == nil {
+		return false
+	}
+	for _, window := range a.windows.list() {
+		if a.windowConnection(window.ID) == id {
+			return true
+		}
+	}
+	return false
 }
 
 // connectionSaved says whether id is Local or a saved connection.

@@ -62,9 +62,13 @@ func exchangePaths(staged, location string) error {
 
 // openBundle launches the bundle as a new instance (open -n), since the app
 // it replaces is still shutting down and would otherwise just be brought to
-// the front.
-func openBundle(location string) error {
-	if out, err := exec.Command("/usr/bin/open", "-n", location).CombinedOutput(); err != nil {
+// the front. args go to the app (open --args).
+func openBundle(location string, args ...string) error {
+	command := []string{"-n", location}
+	if len(args) > 0 {
+		command = append(append(command, "--args"), args...)
+	}
+	if out, err := exec.Command("/usr/bin/open", command...).CombinedOutput(); err != nil {
 		return fmt.Errorf("open %s: %w: %s", location, err, bytes.TrimSpace(out))
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"log/slog"
+	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -15,6 +16,10 @@ import (
 var assets embed.FS
 
 func main() {
+	// After an update, wait for the old copy to let go of the single
+	// instance lock (relaunch_wait.go).
+	waitForPreviousCopy(os.Args[1:], previousCopyTimeout)
+
 	// Create an instance of the app structure
 	app := NewApp()
 
@@ -31,9 +36,10 @@ func main() {
 		Services: []application.Service{
 			application.NewService(app),
 		},
-		ShouldQuit:   app.shouldQuit,
-		ErrorHandler: handleWailsError,
-		LogLevel:     slog.LevelError,
+		ShouldQuit:     app.shouldQuit,
+		SingleInstance: app.singleInstance(),
+		ErrorHandler:   handleWailsError,
+		LogLevel:       slog.LevelError,
 	}
 	modifyOptionsForIOS(&opts)
 	wails := application.New(opts)
@@ -43,7 +49,9 @@ func main() {
 		wails.Menu.SetApplicationMenu(menu)
 	}
 
-	app.windows.open(WindowSpec{})
+	// The windows open at the last quit or restart, else one on
+	// active_connection (window_restore.go).
+	app.openStartWindows()
 
 	if err := wails.Run(); err != nil {
 		println("Error:", err.Error())
