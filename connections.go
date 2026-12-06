@@ -381,6 +381,10 @@ func (a *App) ConnectionPassword(id string) (string, error) {
 // nor stop it.
 var errRemoveOwnedRun = errors.New("the app started its instance, which still runs: stop it first")
 
+// errRemoveOpenInWindow refuses removing a connection a window is on, which
+// would leave that window on a connection that no longer exists.
+var errRemoveOpenInWindow = errors.New("open in a window: close or switch that window first")
+
 // OwnsRun reports whether the app owns a run on connection id (a saved
 // owned run, which a stop or another client's restart clears), so Remove
 // is refused.
@@ -389,9 +393,10 @@ func (a *App) OwnsRun(id string) bool {
 }
 
 // RemoveConnection forgets an added connection, its recent projects and a
-// remote's password. Local, the active one and one whose run the app owns
-// (OwnsRun) stay.
+// remote's password. Local, the active one, one an open window is on and
+// one whose run the app owns (OwnsRun) stay.
 func (a *App) RemoveConnection(id string) error {
+	openInWindow := a.openInWindow(id)
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
 	if id == localConnectionID {
@@ -403,6 +408,9 @@ func (a *App) RemoveConnection(id string) error {
 	}
 	if a.Config.activeConnection == id {
 		return errors.New("switch to another connection first")
+	}
+	if openInWindow {
+		return errRemoveOpenInWindow
 	}
 	if a.Config.ownedRuns[id] != "" {
 		return errRemoveOwnedRun

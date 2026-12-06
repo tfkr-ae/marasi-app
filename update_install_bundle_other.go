@@ -26,6 +26,6 @@ func exchangePaths(staged, location string) error {
 }
 
 // openBundle is unsupported outside macOS.
-func openBundle(string) error {
+func openBundle(string, ...string) error {
 	return errors.New("app bundles only open on macOS")
 }

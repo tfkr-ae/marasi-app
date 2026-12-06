@@ -165,8 +165,8 @@ func (b bundleInstaller) swap(staged, location string) error {
 	return nil
 }
 
-func (b bundleInstaller) relaunch(location string) error {
-	return openBundle(location)
+func (b bundleInstaller) relaunch(location string, args ...string) error {
+	return openBundle(location, args...)
 }
 
 // unzipApp unpacks the zip at archive into dir and returns the one .app it
