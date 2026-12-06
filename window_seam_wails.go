@@ -48,12 +48,20 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		options.Width, options.Height = spec.Bounds.Width, spec.Bounds.Height
 	}
 	window := w.app.wails.Window.NewWithOptions(options)
-	if spec.Bounds != nil {
-		// A window saved on a screen that has since gone comes back
-		// centred. The screens are known once the window shows.
+	if bounds := spec.Bounds; bounds != nil {
+		// The options size the window's content, but list() reads its
+		// frame (title bar included), so the frame is set to the bounds
+		// once the page is up (Wails sends no WindowShow for a first show).
+		// Otherwise each relaunch or cascade would grow it by the title
+		// bar. A window saved on a screen that has since gone is then
+		// centred.
 		var once sync.Once
-		window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
-			once.Do(func() { w.bringOnScreen(window) })
+		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+			once.Do(func() {
+				window.SetSize(bounds.Width, bounds.Height)
+				window.SetPosition(bounds.X, bounds.Y)
+				w.bringOnScreen(window)
+			})
 		})
 	}
 	id := window.ID()
