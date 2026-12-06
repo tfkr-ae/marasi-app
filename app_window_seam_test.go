@@ -46,6 +46,8 @@ type fakeWindows struct {
 	windows []WindowState
 	focused []uint
 	sent    []sentEvent
+	// onSend, when set, sees each event sent, as that window's page would.
+	onSend func(sentEvent)
 }
 
 // sentEvent is an event the app sent to one window.
@@ -76,8 +78,10 @@ func (f *fakeWindows) open(spec WindowSpec) uint {
 
 func (f *fakeWindows) focus(id uint) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.focused = append(f.focused, id)
+	f.mu.Unlock()
+	// Wails tells the app a window came to the front.
+	f.app.windowFocused(id)
 }
 
 // close closes window id as the researcher closing it would: the app's
@@ -105,9 +109,27 @@ func (f *fakeWindows) list() []WindowState {
 }
 
 func (f *fakeWindows) send(id uint, name string, data ...any) {
+	event := sentEvent{window: id, name: name, data: data}
+	f.mu.Lock()
+	f.sent = append(f.sent, event)
+	onSend := f.onSend
+	f.mu.Unlock()
+	if onSend != nil {
+		onSend(event)
+	}
+}
+
+// sentNamed returns the events named name sent so far.
+func (f *fakeWindows) sentNamed(name string) []sentEvent {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.sent = append(f.sent, sentEvent{window: id, name: name, data: data})
+	var named []sentEvent
+	for _, e := range f.sent {
+		if e.name == name {
+			named = append(named, e)
+		}
+	}
+	return named
 }
 
 func TestAClosedWindowsWorkIsForgotten(t *testing.T) {
