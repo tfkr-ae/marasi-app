@@ -88,6 +88,7 @@
 	import { applyTextSize, systemTextScale, textSize } from "../stores/textSizeStore.js";
 	import { watchSystemTextScale } from "../lib/systemTextScale.js";
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
+	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme } from "../lib/lightMode.js";
 	import { androidBack } from "../lib/androidBack.js";
@@ -445,6 +446,20 @@
 	let slowLoad = false;
 	let slowLoadTimer = null;
 	let slowLoadSession = null;
+	// The window's title, project — connection — page (lib/windowTitle.js),
+	// follows each. The project shows once this session's has loaded, so a
+	// connecting window drops it; the title is set only when it changes.
+	$: title = windowTitle({
+		project:
+			$connectionStore.phase === "connected" && $connectionStore.loaded
+				? $loadedProject?.name
+				: null,
+		connection: $connectionStore.connection?.name,
+		page: pageName($page.url.pathname),
+	});
+	$: setWindowTitle(title)?.catch?.((err) =>
+		console.error("Setting the window title failed:", err),
+	);
 	$: watchSlowLoad($connectionStore.phase, $connectionStore.session);
 	function watchSlowLoad(phase, session) {
 		if (phase === "connected" && slowLoadSession === session) return;
@@ -612,8 +627,7 @@
 		StartupRoutine2.then((project) => {
 			stopWaitingForProject();
 			// The project that opened, which may not be the scratchpad, names
-			// the window and the app's project, as a switch does.
-			setWindowTitle(project.name);
+			// the app's project, as a switch does.
 			activeProject.set(project.name);
 			appState.update((s) => ({ ...s, started: true, isReady: true }));
 			removeMenuShortcuts = installMenuShortcuts(shortcutState);

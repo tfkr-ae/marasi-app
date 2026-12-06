@@ -16,6 +16,8 @@ export function createStartChrome({ client, connection, launch }) {
     const state = connection();
     return launch({
       profile,
+      connectionID: state.connection.id ?? "",
+      connectionName: state.connection.name ?? "",
       connectionKind: state.connection.kind,
       connectionURL: state.url ?? "",
       proxyListener: listener?.status === "active" ? (listener.proxy_listener ?? "") : "",
@@ -25,12 +27,13 @@ export function createStartChrome({ client, connection, launch }) {
 }
 
 /**
- * The toast text for a failed Chrome call: why Go refused it, why the
+ * The toast text for a failed Chrome call: why Go refused it (a profile
+ * running for another connection names it: chrome_profile_in_use), why the
  * launcher couldn't start Chrome (chrome_launch_failed), and otherwise
  * `fallback`.
  */
 export function chromeErrorText(error, fallback) {
   if (codeIDs(error, "listener_inactive")) return "Start the proxy listener first";
   if (codeIDs(error, "listener_loopback")) return "Can't reach the proxy: it listens on the service's loopback only";
-  return codeCause(error, "chrome_launch_failed") || fallback;
+  return codeCause(error, "chrome_profile_in_use") || codeCause(error, "chrome_launch_failed") || fallback;
 }

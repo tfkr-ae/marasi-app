@@ -30,13 +30,15 @@ test("Start Chrome hands Go the connection, its proxy listener and its certifica
   const launched = [];
   const startChrome = createStartChrome({
     client,
-    connection: () => ({ connection: { kind: "local" }, url: "http://127.0.0.1:51391" }),
+    connection: () => ({ connection: { id: "local", name: "Local", kind: "local" }, url: "http://127.0.0.1:51391" }),
     launch: async (start) => launched.push(start),
   });
   await startChrome("work");
   assert.deepEqual(launched, [
     {
       profile: "work",
+      connectionID: "local",
+      connectionName: "Local",
       connectionKind: "local",
       connectionURL: "http://127.0.0.1:51391",
       proxyListener: "127.0.0.1:51390",
@@ -91,6 +93,10 @@ test("a refusal's text says why Chrome didn't start", () => {
   assert.equal(
     chromeErrorText(new Error("starting Chrome: chrome_launch_failed (): finding Chrome executable: not found"), fallback),
     "finding Chrome executable: not found",
+  );
+  assert.equal(
+    chromeErrorText(new Error("starting Chrome: chrome_profile_in_use (): Default is open for Local"), fallback),
+    "Default is open for Local",
   );
   assert.equal(chromeErrorText("starting Chrome: invalid configuration: x", fallback), fallback);
   assert.equal(chromeErrorText(new Error("disk full"), fallback), fallback);
