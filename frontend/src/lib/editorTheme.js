@@ -4,7 +4,8 @@
 // that opens the find panel and touch sizes (editorFindButton.js). Pass it as
 // a CodeMirror editor's `theme`. Each theme is built on first use, when the
 // platform is known, and kept, so an editor gets the same value until the
-// mode changes.
+// mode changes. `findButton: false` leaves out the magnifier, for an editor
+// whose header has its own find icon.
 import { EditorView } from "@codemirror/view";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { githubLight } from "@uiw/codemirror-theme-github";
@@ -24,15 +25,15 @@ export const compactGutters = EditorView.theme({
 
 const themes = new Map();
 
-export function editorTheme(light) {
+export function editorTheme(light, { findButton = true } = {}) {
   const mobile = showsFindButton();
-  const key = `${light ? "light" : "dark"}:${mobile}`;
+  const key = `${light ? "light" : "dark"}:${mobile}:${findButton}`;
   if (!themes.has(key)) {
     themes.set(key, [
       light ? githubLight : oneDark,
       searchPanelTheme(light),
       compactGutters,
-      touchFind(light, mobile),
+      touchFind(light, mobile, findButton),
     ]);
   }
   return themes.get(key);

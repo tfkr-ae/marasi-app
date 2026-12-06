@@ -1,6 +1,8 @@
 <script>
 	// Shared editor/loading/waiting pane body for Request, Response, Note, and
 	// Metadata, used by both widescreen LedgerDrawer and narrow DrawerMobileStage.
+	// The drawer's headers carry each editor's find icon, so the editors leave
+	// out their own magnifier.
 	import { createEventDispatcher } from "svelte";
 	import { javascript } from "@codemirror/lang-javascript";
 	import DrawerEditor from "./DrawerEditor.svelte";
@@ -41,6 +43,7 @@
 		<p class={message}>Couldn't read this request.</p>
 	{:else}
 		<DrawerEditor
+			findButton={false}
 			value={bodies.request}
 			lang="http"
 			{syntaxMode}
@@ -64,6 +67,7 @@
 		/>
 	{:else if hasResponseBody}
 		<DrawerEditor
+			findButton={false}
 			value={bodies.response}
 			lang="http"
 			{syntaxMode}
@@ -79,6 +83,7 @@
 	{:else}
 		{#key `${noteFor}:${noteVersion}`}
 			<DrawerNote
+				findButton={false}
 				id={noteFor}
 				text={note}
 				save={saveNote}
@@ -92,7 +97,7 @@
 		{#if metadata === null}
 			<p class={message}>Loading…</p>
 		{:else}
-			<DrawerEditor value={metadata} lang={jsonLanguage} wrap />
+			<DrawerEditor findButton={false} value={metadata} lang={jsonLanguage} wrap />
 		{/if}
 	</div>
 {/if}

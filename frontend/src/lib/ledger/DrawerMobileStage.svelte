@@ -65,6 +65,8 @@
 	/** Mutually exclusive slide-over sidebar states, mirrored synchronously by LedgerDrawer. */
 	export let leftOpen = false;
 	export let rightOpen = false;
+	/** The open slide's pane ("request", "response", "note" or "metadata"), read by the drawer. */
+	export let slide = SWIPE_PANES[0];
 
 	const dispatch = createEventDispatcher();
 	const EASE = "250ms cubic-bezier(0.22, 1, 0.36, 1)";
@@ -320,6 +322,7 @@
 	}
 
 	$: noteInfo = noteIndicator(noteStatus, hasNote);
+	$: slide = SWIPE_PANES[activeIdx];
 
 	const slidePane = "relative flex h-full min-h-0 w-full flex-none flex-col overflow-hidden bg-white dark:bg-[#282c34]";
 </script>

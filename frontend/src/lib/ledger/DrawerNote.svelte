@@ -15,6 +15,8 @@
 	export let id;
 	/** The note's text, as loaded. */
 	export let text = "";
+	/** Passed to DrawerEditor: the magnifier in the editor's corner on a phone or tablet. */
+	export let findButton = true;
 
 	// How long after the last keystroke an edit saves.
 	const SAVE_DELAY_MS = 600;
@@ -65,5 +67,5 @@
 </script>
 
 <div class="ledger-drawer-note h-full min-h-0" data-status={status}>
-	<DrawerEditor {value} readonly={false} wrap placeholder="Write a note for this request…" on:change={onChange} />
+	<DrawerEditor {value} readonly={false} wrap {findButton} placeholder="Write a note for this request…" on:change={onChange} />
 </div>

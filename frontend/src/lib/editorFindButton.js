@@ -161,6 +161,10 @@ const touchPanel = Prec.highest(
 /**
  * Find for a phone or tablet in the app's mode (true in light mode): the
  * button, the panel at the top and its touch sizes. Nothing on the desktop.
+ * Without `button` the editor gets the panel only, for an editor whose
+ * header carries its own find icon (the Ledger drawer's, editorFind.js).
  */
-export const touchFind = (light, mobile = showsFindButton()) =>
-  mobile ? [plugin, light ? themes.light : themes.dark, search({ top: true }), touchPanel] : [];
+export const touchFind = (light, mobile = showsFindButton(), button = true) =>
+  mobile
+    ? [...(button ? [plugin, light ? themes.light : themes.dark] : []), search({ top: true }), touchPanel]
+    : [];

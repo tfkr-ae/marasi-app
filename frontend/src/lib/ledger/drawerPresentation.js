@@ -276,9 +276,30 @@ export function paneHeaderState({
         { id: "note", label: "Note", actionId: `${DRAWER_CONTEXT}.view-note`, dot: noteInfo.dot, title: noteInfo.title },
         { id: "metadata", label: "Metadata", actionId: `${DRAWER_CONTEXT}.view-metadata`, dot: "", title: "Metadata" },
       ],
+      findLabel: pane === "note" ? "note" : pane === "metadata" ? "metadata" : "response",
       metaText: pane === "note" ? noteInfo.statusText : pane === null ? byteSizeText(responseBody) : "",
       metaTone: pane === "note" ? noteInfo.statusTone : "opacity-45",
       copy,
     },
+  };
+}
+
+/**
+ * Which drawer panes show an editor that find can open in: the request once
+ * it is read, the response while Raw shows a body, the note and metadata
+ * once loaded.
+ */
+export function paneFindable({
+  details = undefined,
+  note = null,
+  metadata = null,
+  responseMode = "raw",
+  hasResponseBody = false,
+} = {}) {
+  return {
+    request: details != null,
+    response: details !== undefined && responseMode !== "render" && hasResponseBody,
+    note: note !== null,
+    metadata: metadata !== null,
   };
 }

@@ -9,7 +9,7 @@
 	// store; the page runs the actions the drawer dispatches.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { getToastStore } from "@skeletonlabs/skeleton";
-	import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-svelte";
+	import { Copy, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Search } from "lucide-svelte";
 	import DrawerCommandStrip from "./DrawerCommandStrip.svelte";
 	import DrawerEditorPane from "./DrawerEditorPane.svelte";
 	import DrawerLeftRail from "./DrawerLeftRail.svelte";
@@ -17,8 +17,10 @@
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
-	import { pairHasResponse } from "./drawerPresentation.js";
-	import { setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
+	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
+	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
+	import { toggleFindIn } from "../editorFind.js";
+	import { menuDispatcher } from "../keybindings/app.js";
 	import { sameID } from "./pairs.js";
 	import { browserViewRefusal } from "../browserView.js";
 	import { mobile, phoneWidth } from "../platform.js";
@@ -212,6 +214,41 @@
 	$: wrapPaused =
 		requestPaused || ((isNarrow || pane === null) && responseMode !== "render" && hasResponseBody && responsePaused);
 
+	// Find and Copy for each editor sit in its header: the pane bar's two
+	// halves, or on a phone the command strip beside the arrows, for the open
+	// slide. Find is off while a side shows no editor (loading, Render).
+	let requestBox;
+	let responseBox;
+	let drawerEl;
+	let slide = SWIPE_PANES[0];
+	$: findable = paneFindable({ details, note, metadata, responseMode, hasResponseBody });
+	$: requestFindable = findable.request;
+	$: rightFindable = findable[pane ?? "response"];
+	$: slideFindable = findable[slide];
+	$: slideHeader = paneHeaderState({
+		pane: slide === "note" || slide === "metadata" ? slide : null,
+		metadataBody: metadata,
+		hasResponse,
+		hasNote,
+		noteStatus,
+	});
+	$: slideCopy = slide === "request" ? slideHeader.left.copy : slideHeader.right.copy;
+	$: slideFindLabel = slide === "request" ? "request" : slideHeader.right.findLabel;
+	$: keymap = $menuDispatcher;
+
+	function findIn(side) {
+		toggleFindIn(side === "request" ? requestBox : responseBox);
+	}
+	function findInSlide() {
+		const index = SWIPE_PANES.indexOf(slide);
+		toggleFindIn(drawerEl?.querySelector(`.ledger-drawer-mobile-track > :nth-child(${index + 1})`));
+	}
+	function copySlide() {
+		if (!slideCopy || slideCopy.disabled) return;
+		if (slideCopy.kind === "metadata") copyMetadata();
+		else dispatch("action", slideCopy.actionId);
+	}
+
 	function copyMetadata() {
 		if (metadata == null) return;
 		navigator.clipboard
@@ -346,6 +383,7 @@
 
 	const paneBox = "relative min-h-0 min-w-0 flex-1 bg-white dark:bg-[#282c34]";
 	const cornerBtn = "flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-200-700-token";
+	const toolDisabled = "disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
 </script>
 
 <!-- On the window: a touch on a rail's edge can be handed to a neighbour outside the drawer. -->
@@ -356,7 +394,7 @@
 	on:touchcancel|passive={railCancel}
 />
 
-<div class="ledger-drawer flex h-full min-h-0 flex-col bg-surface-50 text-2xs dark:bg-surface-900">
+<div bind:this={drawerEl} class="ledger-drawer flex h-full min-h-0 flex-col bg-surface-50 text-2xs dark:bg-surface-900">
 	{#if highlight}
 		<div class="ledger-drawer-highlight h-[2px] w-full flex-none" style="background: {highlight}" title="Highlighted"></div>
 	{/if}
@@ -389,6 +427,34 @@
 		>
 			{#if leftCornerOpen}<PanelLeftClose size={14} />{:else}<PanelLeftOpen size={14} />{/if}
 		</button>
+		<svelte:fragment slot="tools">
+			<button
+				type="button"
+				class="{cornerBtn} {toolDisabled}"
+				disabled={!slideFindable}
+				title="Find in {slideFindLabel}"
+				aria-label="Find in {slideFindLabel}"
+				data-testid="drawer-find-slide"
+				on:click={findInSlide}
+			>
+				<Search size={14} />
+			</button>
+			{#if slideCopy}
+				<button
+					type="button"
+					class="{cornerBtn} {toolDisabled}"
+					disabled={slideCopy.disabled}
+					title={slideCopy.disabled && slideCopy.disabledHint
+						? slideCopy.disabledHint
+						: shortcutTooltip(slideCopy.label, slideCopy.actionId, keymap)}
+					aria-label={slideCopy.label}
+					data-testid="drawer-copy-slide"
+					on:click={copySlide}
+				>
+					<Copy size={13} />
+				</button>
+			{/if}
+		</svelte:fragment>
 		<button
 			slot="right-corner"
 			type="button"
@@ -436,6 +502,7 @@
 			{pane}
 			leftOpen={uiLeft}
 			rightOpen={uiRight}
+			bind:slide
 			bind:prettify={$prettify}
 			bind:wrap={$lineWrap}
 			on:sidebars={(e) => commitNarrowSidebars(e.detail)}
@@ -483,12 +550,15 @@
 					{hasNote}
 					{noteStatus}
 					{indexCut}
+					{requestFindable}
+					{rightFindable}
+					on:find={(e) => findIn(e.detail)}
 					on:pane={(e) => (pane = e.detail)}
 					on:action
 					on:copymetadata={copyMetadata}
 				/>
 				<div class="flex min-h-0 flex-1">
-					<div class="ledger-drawer-request {paneBox}">
+					<div bind:this={requestBox} class="ledger-drawer-request {paneBox}">
 						<DrawerEditorPane
 							kind="request"
 							{details}
@@ -498,7 +568,7 @@
 							on:suspend={(e) => (requestPaused = e.detail)}
 						/>
 					</div>
-					<div class="ledger-drawer-response {paneBox} flex flex-col border-l border-surface-300-600-token">
+					<div bind:this={responseBox} class="ledger-drawer-response {paneBox} flex flex-col border-l border-surface-300-600-token">
 						<DrawerEditorPane
 							kind={pane ?? "response"}
 							{details}

@@ -8,6 +8,7 @@ import {
   noteIndicator,
   pairHasResponse,
   pairSummary,
+  paneFindable,
   paneHeaderState,
   rightRailWorkflowActions,
   shortcutTooltip,
@@ -300,4 +301,24 @@ test("drawerCopyActions lists all four copy actions and disables Copy response o
 
   const responded = drawerCopyActions({ hasResponse: true });
   assert.equal(responded.find((a) => a.id === "copy-response").disabled, false);
+});
+
+test("paneFindable offers find only where a pane shows an editor", () => {
+  assert.deepEqual(paneFindable(), { request: false, response: false, note: false, metadata: false });
+  assert.deepEqual(paneFindable({ details: null }), { request: false, response: false, note: false, metadata: false });
+  const details = { Request: {} };
+  assert.deepEqual(paneFindable({ details, note: "", metadata: "{}", hasResponseBody: true }), {
+    request: true,
+    response: true,
+    note: true,
+    metadata: true,
+  });
+  assert.equal(paneFindable({ details, hasResponseBody: true, responseMode: "render" }).response, false);
+  assert.equal(paneFindable({ details, hasResponseBody: false }).response, false);
+});
+
+test("paneHeaderState names the right pane for its find icon", () => {
+  assert.equal(paneHeaderState().right.findLabel, "response");
+  assert.equal(paneHeaderState({ pane: "note" }).right.findLabel, "note");
+  assert.equal(paneHeaderState({ pane: "metadata" }).right.findLabel, "metadata");
 });

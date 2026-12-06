@@ -2,7 +2,8 @@
 	// Full-width top command strip for the Ledger drawer: optional far-left and
 	// far-right corner slots (for split rail toggles), inline highlight swatch
 	// picker, focused pair summary, URL quick-copy cluster, and drawer window
-	// controls. All pair actions route through the drawer's existing action
+	// controls. On narrow mobile the `tools` slot (the open pane's Find and
+	// Copy icons) sits before the previous and next arrows. All pair actions route through the drawer's existing action
 	// handlers and active keymap.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { ChevronDown, ChevronUp, Highlighter, Maximize2, Minimize2, X } from "lucide-svelte";
@@ -190,6 +191,9 @@
 			? 'gap-0'
 			: 'gap-0.5 border-l border-surface-300-600-token pl-1.5'}"
 	>
+		{#if compact && $$slots.tools}
+			<slot name="tools" />
+		{/if}
 		<button
 			type="button"
 			class={winBtn}
