@@ -80,23 +80,31 @@ body {
     var(--safe-bottom) var(--safe-left);
 }
 
-/* Thin, theme-coloured scrollbars everywhere. The standard properties
-   cover Chrome; the ::-webkit-scrollbar rules cover the desktop app's
-   WebKit when it shows scrollbars all the time. A component can still
-   hide its scrollbar (the nav rail does). */
-* {
+/* Thin, theme-coloured scrollbars everywhere on the desktop. The standard
+   properties cover Chrome; the ::-webkit-scrollbar rules cover the desktop
+   app's WebKit when it shows scrollbars all the time. A component can still
+   hide its scrollbar (the nav rail does). The phones keep their own
+   scrollbars, which show only while scrolling: styling the scrollbar, with
+   either, gives Android's web view a classic one, always in view. The
+   :where() keeps these as weak as a bare `*`, so a component's own rule
+   still wins. */
+:where(html:not(.mobile)) * {
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--color-surface-500) / 0.35) transparent;
 }
-::-webkit-scrollbar {
+:where(html:not(.mobile))::-webkit-scrollbar,
+:where(html:not(.mobile)) ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-::-webkit-scrollbar-thumb {
+:where(html:not(.mobile))::-webkit-scrollbar-thumb,
+:where(html:not(.mobile)) ::-webkit-scrollbar-thumb {
   background: rgb(var(--color-surface-500) / 0.35);
 }
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
+:where(html:not(.mobile))::-webkit-scrollbar-track,
+:where(html:not(.mobile)) ::-webkit-scrollbar-track,
+:where(html:not(.mobile))::-webkit-scrollbar-corner,
+:where(html:not(.mobile)) ::-webkit-scrollbar-corner {
   background: transparent;
 }
 
@@ -322,6 +330,20 @@ html.mobile .key-hints {
    Side-by-side layouts become one column (each component's own styles);
    here, what several share. */
 
+/* A settings row's parts wrap their buttons and fields onto more lines
+   rather than run past the screen's edge. Wider than 40rem the row keeps
+   its control beside its label, but the pane can still be narrow (the
+   Connections modal beside its list, on the iPhone Duo unfolded in
+   portrait), so a control that wraps stays at the row's right edge. */
+html.mobile .settings-row > * {
+	flex-wrap: wrap;
+}
+@media not all and (max-width: 40rem) {
+	html.mobile .settings-row > :last-child {
+		justify-content: flex-end;
+	}
+}
+
 @media (max-width: 40rem) {
 	/* The Ledger and Armory drawers' response tab takes no border beside
 	   the request (they are tabs here, PaneTabs.svelte). */
@@ -340,9 +362,6 @@ html.mobile .key-hints {
 	}
 	html.mobile .settings-control {
 		width: 100%;
-	}
-	html.mobile .settings-row > * {
-		flex-wrap: wrap;
 	}
 	/* A row whose control is a toggle keeps it beside the label,
 	   centred in the row. */
