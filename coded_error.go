@@ -23,6 +23,10 @@ const (
 	// codeChromeLaunchFailed: the Chrome launcher couldn't start Chrome,
 	// such as when no Chrome executable is found; the frontend shows why.
 	codeChromeLaunchFailed = "chrome_launch_failed"
+	// codeChromeProfileInUse: the Chrome profile is running for another
+	// connection (chrome.go); the cause names the profile and that
+	// connection, and the frontend shows it.
+	codeChromeProfileInUse = "chrome_profile_in_use"
 )
 
 // codedError wraps err with what, code and the ids the refusal names:

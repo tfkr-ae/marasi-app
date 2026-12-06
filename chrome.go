@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -32,10 +33,17 @@ var (
 // stopped) and the SPKI hash of GET /certificate.
 type ChromeStart struct {
 	Profile        string `json:"profile"`
+	ConnectionID   string `json:"connectionID"`
+	ConnectionName string `json:"connectionName"` // its display name, for a refusal
 	ConnectionKind string `json:"connectionKind"` // "local" or "remote"
 	ConnectionURL  string `json:"connectionURL"`
 	ProxyListener  string `json:"proxyListener"`
 	SPKIHash       string `json:"spkiHash"`
+}
+
+// chromeOwner is the connection a Chrome profile was last started for.
+type chromeOwner struct {
+	id, name string
 }
 
 // ChromeLaunch is one Chrome start, as the launcher takes it.
@@ -64,7 +72,9 @@ func launchWithMarasi(launch ChromeLaunch) error {
 // proxy listener and pinned to its certificate's SPKI hash. Chrome's paths
 // and profiles are this machine's, in Marasi's marasi_config.yaml
 // (chrome_config.go), whatever the connection. It never calls the service's
-// POST /chrome/start.
+// POST /chrome/start. A profile still running for another connection is
+// refused (codeChromeProfileInUse): Chrome would hand the start to the
+// running browser, and the traffic would go to that connection's proxy.
 func (a *App) StartBrowser(start ChromeStart) error {
 	address, port, err := chromeProxy(start)
 	if err != nil {
@@ -84,6 +94,13 @@ func (a *App) StartBrowser(start ChromeStart) error {
 	if profile != "default-profile" && !slices.Contains(settings.profiles, profile) {
 		return fmt.Errorf("starting Chrome: profile %s: %w", profile, errChromeNotFound)
 	}
+	a.chromeOwnersMu.Lock()
+	defer a.chromeOwnersMu.Unlock()
+	if owner, ok := a.chromeOwners[profile]; ok && owner.id != start.ConnectionID &&
+		chromeProfileRunning(filepath.Join(a.marasiConfigDir, "chrome_profiles", profile)) {
+		return codedError("starting Chrome", codeChromeProfileInUse, nil,
+			fmt.Errorf("%s is open for %s", chromeProfileName(profile), owner.name))
+	}
 	launch := ChromeLaunch{
 		Address:   address,
 		Port:      port,
@@ -95,7 +112,20 @@ func (a *App) StartBrowser(start ChromeStart) error {
 	if err := a.launchChrome(launch); err != nil {
 		return codedError("starting Chrome", codeChromeLaunchFailed, nil, err)
 	}
+	if a.chromeOwners == nil {
+		a.chromeOwners = map[string]chromeOwner{}
+	}
+	a.chromeOwners[profile] = chromeOwner{id: start.ConnectionID, name: start.ConnectionName}
 	return nil
+}
+
+// chromeProfileName is how a refusal names a profile: "Default" for the
+// profile Chrome starts without one.
+func chromeProfileName(profile string) string {
+	if profile == "default-profile" {
+		return "Default"
+	}
+	return profile
 }
 
 // chromeProxy is the address and port Chrome on this machine reaches the
