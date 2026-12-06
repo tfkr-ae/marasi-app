@@ -44,6 +44,7 @@ type Config struct {
 	WrapMode       string `mapstructure:"wrap_mode"`     // "auto", "enabled" or "disabled": whether editors wrap a line too long to wrap quickly
 	TextSize       string `mapstructure:"text_size"`     // "small", "default", "large" or "xlarge"; the frontend reads anything else as "default" (frontend/src/lib/textSize.js)
 	WhenQuitting   string `mapstructure:"when_quitting"` // "ask", "keep" or "stop": whether quitting stops owned runs (quit_question.go); anything else reads as "ask"
+	WindowTabs     string `mapstructure:"window_tabs"`   // "system", "always" or "never": whether macOS opens a new connection window as a tab (window_tabs.go); anything else reads as "system"
 
 	// TestCaseProfile holds the parsed test cases profile.
 	// Ignored by the main application viper instance.
@@ -117,6 +118,7 @@ var configDefaults = map[string]any{
 	"text_size":       "default",
 	"default_port":    "8080",
 	whenQuittingKey:   whenQuittingAsk,
+	windowTabsKey:     windowTabsSystem,
 }
 
 func (cfg *Config) path() string {

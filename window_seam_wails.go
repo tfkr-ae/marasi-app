@@ -38,9 +38,9 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		Width:            defaultWindowWidth,
 		Height:           defaultWindowHeight,
 		BackgroundColour: application.NewRGB(27, 38, 54),
-		// Windows follow the system's "Prefer tabs" setting and can be
-		// merged into native tabs from the Window menu.
-		Mac: application.MacWindow{TabbingMode: application.MacWindowTabbingModeAutomatic},
+		// The Window tabs setting (window_tabs.go) picks whether macOS opens
+		// the window as a tab; a window keeps the mode it opened with.
+		Mac: application.MacWindow{TabbingMode: w.app.windowTabbingMode()},
 	}
 	if spec.Bounds != nil {
 		options.InitialPosition = application.WindowXY
