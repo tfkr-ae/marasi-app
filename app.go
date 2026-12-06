@@ -71,20 +71,14 @@ type App struct {
 	locals   map[string]*localInstance
 	// cliRuntime holds the Marasi CLI's replaceable functions (cli.go).
 	cliRuntime cliRuntime
-	// unsavedDrafts is the number of launchpads with a dirty Launchpad
-	// draft, reported by the frontend, which holds drafts in memory only.
-	unsavedDrafts atomic.Int64
-	// unsavedLogbookEdits is whether a Logbook edit session or inline fix
-	// has unsaved input, reported by the frontend.
-	unsavedLogbookEdits atomic.Bool
-	// toolDocs counts the tool pages' in-memory documents
-	// (app_tool_documents.go).
-	toolDocs toolDocuments
-	// activeArmoryRuns is the number of Armory runs active on the service,
-	// reported by the frontend (armory_guard.go). armoryCancelReply waits
-	// for the frontend's answer to a cancel; armoryCancelTimeout bounds it
-	// (0 is the default).
-	activeArmoryRuns    atomic.Int64
+	// windows is the desktop's connection windows (window_seam.go): Wails'
+	// window manager in production, a fake in tests.
+	windows windowSeam
+	// work is each window's unsaved work, reported by its frontend, which
+	// holds it in memory only (window_seam.go).
+	work windowsWork
+	// armoryCancelReply waits for the frontend's answer to an Armory cancel
+	// (armory_guard.go); armoryCancelTimeout bounds it (0 is the default).
 	armoryCancelMu      sync.Mutex
 	armoryCancelReply   chan string
 	armoryCancelTimeout time.Duration
@@ -266,7 +260,7 @@ func (a *App) ProjectFileExists(path string) bool {
 // Launchpad drafts or cancels active Armory runs, and reports whether the
 // switch goes ahead. The frontend opens the project on the service once it
 // does.
-func (a *App) ConfirmProjectSwitch() (bool, error) {
+func (a *App) ConfirmProjectSwitch(ctx context.Context) (bool, error) {
 	return a.confirmLosingWork("Switch Project")
 }
 
@@ -305,10 +299,10 @@ func (a *App) shouldQuit() bool {
 	return false
 }
 
-// windowClosing runs when the researcher closes the window. Closing it quits
+// windowClosing runs when the researcher closes window id. Closing it quits
 // Marasi, so the close is cancelled and Marasi asks and quits instead: one
 // shutdown path on every OS. The quit's own closing of the window goes ahead.
-func (a *App) windowClosing(cancel func()) {
+func (a *App) windowClosing(id uint, cancel func()) {
 	if a.restarting.Load() || a.quitting.Load() {
 		return
 	}
@@ -350,18 +344,20 @@ func (a *App) beforeClose() bool {
 }
 
 // SetUnsavedDraftCount records how many launchpads have a dirty Launchpad
-// draft. The frontend calls it whenever that number changes, so quitting or
-// switching the project can warn before the drafts are lost.
-func (a *App) SetUnsavedDraftCount(count int) {
-	a.unsavedDrafts.Store(int64(count))
+// draft in the calling window. The frontend calls it whenever that number
+// changes, so quitting or switching the project can warn before the drafts
+// are lost.
+func (a *App) SetUnsavedDraftCount(ctx context.Context, count int) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.drafts = count })
 }
 
-// SetUnsavedLogbookEdits records whether the Logbook has unsaved edits (an
-// open finding or test case, or an inline fix with input). The frontend
-// calls it whenever that changes, so quitting, switching the project or
-// following another client's switch can warn first.
-func (a *App) SetUnsavedLogbookEdits(unsaved bool) {
-	a.unsavedLogbookEdits.Store(unsaved)
+// SetUnsavedLogbookEdits records whether the calling window's Logbook has
+// unsaved edits (an open finding or test case, or an inline fix with
+// input). The frontend calls it whenever that changes, so quitting,
+// switching the project or following another client's switch can warn
+// first.
+func (a *App) SetUnsavedLogbookEdits(ctx context.Context, unsaved bool) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.logbookEdits = unsaved })
 }
 
 // confirmLosingWork asks once before action discards unsaved Launchpad
@@ -378,7 +374,7 @@ func (a *App) confirmLosingWork(action string) (bool, error) {
 // (the Marasi CLI, another app) opened on the service, discards unsaved
 // Launchpad drafts or Logbook edits or cancels active Armory runs. Stay keeps the pages on the project they show. It returns true when
 // there is nothing to lose or the user chose to load it.
-func (a *App) ConfirmFollowProject(project string) (bool, error) {
+func (a *App) ConfirmFollowProject(ctx context.Context, project string) (bool, error) {
 	action := "Load " + project
 	return a.askLosingWork(lossPrompt{
 		lead:   "Another client opened " + project + ".",
@@ -400,16 +396,17 @@ func (a *App) askLosingWork(prompt lossPrompt) (bool, error) {
 		losses = append(losses, prompt.lead)
 	}
 	lead := len(losses)
-	if drafts := a.draftsMessage(); drafts != "" {
+	work := a.work.combined()
+	if drafts := draftsMessage(work.drafts); drafts != "" {
 		losses = append(losses, drafts+" "+prompt.action+" will discard them.")
 	}
-	if a.unsavedLogbookEdits.Load() {
+	if work.logbookEdits {
 		losses = append(losses, "The Logbook has unsaved edits. "+prompt.action+" will discard them.")
 	}
-	if docs := a.toolDocumentsMessage(prompt.action); docs != "" {
+	if docs := toolDocumentsMessage(work.toolDocs, prompt.action); docs != "" {
 		losses = append(losses, docs)
 	}
-	hasRuns := a.hasActiveArmoryRuns()
+	hasRuns := work.armoryRuns > 0
 	if hasRuns {
 		losses = append(losses, prompt.action+" will cancel all active Armory runs.")
 	}
@@ -429,12 +426,11 @@ func (a *App) askLosingWork(prompt lossPrompt) (bool, error) {
 // Launchpad drafts, Logbook edits or tool documents, or cancel active Armory
 // runs.
 func (a *App) hasWorkToLose() bool {
-	return a.unsavedDrafts.Load() > 0 || a.unsavedLogbookEdits.Load() || a.hasOpenToolDocuments() || a.hasActiveArmoryRuns()
+	return a.work.combined().losesAnything()
 }
 
-// draftsMessage describes the unsaved Launchpad drafts, or is empty.
-func (a *App) draftsMessage() string {
-	count := a.unsavedDrafts.Load()
+// draftsMessage describes count unsaved Launchpad drafts, or is empty.
+func draftsMessage(count int) string {
 	switch {
 	case count <= 0:
 		return ""

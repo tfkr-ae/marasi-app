@@ -26,9 +26,9 @@ func (f *fakeArmoryFrontend) emit(name string, _ ...any) {
 	}
 	go func() {
 		if f.problem == "" {
-			f.app.SetActiveArmoryRunCount(0)
+			f.app.SetActiveArmoryRunCount(from(1), 0)
 		}
-		f.app.ArmoryRunsCancelled(f.problem)
+		f.app.ArmoryRunsCancelled(from(1), f.problem)
 	}()
 }
 
@@ -36,8 +36,8 @@ func appWithDraftsAndArmoryRuns(drafts int) (*App, *fakeArmoryFrontend) {
 	app := &App{}
 	frontend := &fakeArmoryFrontend{app: app}
 	app.emitEvent = frontend.emit
-	app.SetUnsavedDraftCount(drafts)
-	app.SetActiveArmoryRunCount(1)
+	app.SetUnsavedDraftCount(from(1), drafts)
+	app.SetActiveArmoryRunCount(from(1), 1)
 	return app, frontend
 }
 
@@ -112,7 +112,7 @@ func TestSwitchProjectWithDraftsAndArmoryRunsAsksOnce(t *testing.T) {
 	app, frontend := appWithDraftsAndArmoryRuns(3)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || confirmed {
 		t.Fatalf("wanted the switch cancelled, got %v %v", confirmed, err)
 	}
@@ -128,7 +128,7 @@ func TestSwitchProjectConfirmedOverArmoryRunsCancelsThemFirst(t *testing.T) {
 	app, frontend := appWithDraftsAndArmoryRuns(0)
 	withDialog(app, "Switch Project")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if err != nil || !confirmed {
 		t.Fatalf("wanted the switch to go ahead, got %v %v", confirmed, err)
 	}
@@ -142,7 +142,7 @@ func TestSwitchProjectRefusedWhenTheRunsWontCancel(t *testing.T) {
 	frontend.problem = "POST /armory/run/r1/cancel: internal_server_error: HTTP 500"
 	withDialog(app, "Switch Project")
 
-	confirmed, err := app.ConfirmProjectSwitch()
+	confirmed, err := app.ConfirmProjectSwitch(from(1))
 	if confirmed || err == nil || !strings.Contains(err.Error(), "internal_server_error") {
 		t.Fatalf("wanted the switch refused with the frontend's problem, got %v %v", confirmed, err)
 	}
@@ -150,8 +150,8 @@ func TestSwitchProjectRefusedWhenTheRunsWontCancel(t *testing.T) {
 
 func TestALateCancelAnswerIsIgnored(t *testing.T) {
 	app := &App{}
-	app.ArmoryRunsCancelled("")
-	app.SetActiveArmoryRunCount(0)
+	app.ArmoryRunsCancelled(from(1), "")
+	app.SetActiveArmoryRunCount(from(1), 0)
 	if app.hasWorkToLose() {
 		t.Fatal("wanted nothing to lose")
 	}

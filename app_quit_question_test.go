@@ -59,7 +59,7 @@ func quitAnswering(t *testing.T, app *App, answer string, remember bool) bool {
 		t.Fatal("wanted the quit held for the question")
 	}
 	waitForQuestion(t, asked)
-	app.AnswerQuitQuestion(answer, remember)
+	app.AnswerQuitQuestion(from(1), answer, remember)
 	waitUntilAnswered(t, app)
 	select {
 	case <-quit:
@@ -197,7 +197,7 @@ func TestTheQuitQuestionComesAfterTheUnsavedWorkPrompt(t *testing.T) {
 	cli := &fakeCLI{}
 	app := ownerApp(t, cli)
 	setWhenQuitting(t, app, whenQuittingAsk)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	var order []string
 	asked := make(chan struct{}, 1)
 	app.messageDialog = func(messageDialogOptions) (string, error) {
@@ -214,7 +214,7 @@ func TestTheQuitQuestionComesAfterTheUnsavedWorkPrompt(t *testing.T) {
 
 	app.shouldQuit()
 	<-asked
-	app.AnswerQuitQuestion(quitAnswerKeep, false)
+	app.AnswerQuitQuestion(from(1), quitAnswerKeep, false)
 	waitForQuit(t, quit)
 
 	if !slices.Equal(order, []string{"unsaved work", "quit question"}) {
@@ -226,7 +226,7 @@ func TestCancellingTheUnsavedWorkPromptDoesNotAskAboutMarasi(t *testing.T) {
 	cli := &fakeCLI{}
 	app := ownerApp(t, cli)
 	setWhenQuitting(t, app, whenQuittingAsk)
-	app.SetUnsavedDraftCount(1)
+	app.SetUnsavedDraftCount(from(1), 1)
 	withDialog(app, "Cancel")
 	asked := quitQuestions(app)
 
@@ -246,10 +246,10 @@ func TestClosingTheWindowAsksAboutAnOwnedRun(t *testing.T) {
 	quit := recordQuits(app)
 	go func() {
 		waitForQuestion(t, asked)
-		app.AnswerQuitQuestion(quitAnswerStop, false)
+		app.AnswerQuitQuestion(from(1), quitAnswerStop, false)
 	}()
 
-	app.windowClosing(func() {})
+	app.windowClosing(1, func() {})
 	waitForQuit(t, quit)
 	app.ServiceShutdown()
 
@@ -308,7 +308,7 @@ func TestTheQuitQuestionNamesEveryOwnedLocalConnectionAndNoRemote(t *testing.T) 
 
 	app.shouldQuit()
 	question := waitForQuestion(t, asked)
-	app.AnswerQuitQuestion(quitAnswerStop, false)
+	app.AnswerQuitQuestion(from(1), quitAnswerStop, false)
 	waitUntilAnswered(t, app)
 	app.ServiceShutdown()
 
@@ -359,7 +359,7 @@ func TestTheQuitQuestionNamesAnOwnedNamedLocalConnection(t *testing.T) {
 
 	app.shouldQuit()
 	question := waitForQuestion(t, asked)
-	app.AnswerQuitQuestion(quitAnswerStop, false)
+	app.AnswerQuitQuestion(from(1), quitAnswerStop, false)
 	waitUntilAnswered(t, app)
 	app.ServiceShutdown()
 

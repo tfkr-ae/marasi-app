@@ -6,7 +6,6 @@ import (
 	"log/slog"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // The frontend build, its compressible files stored only as <name>.gz
@@ -44,15 +43,7 @@ func main() {
 		wails.Menu.SetApplicationMenu(menu)
 	}
 
-	window := wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Marasi",
-		Width:            1600,
-		Height:           900,
-		BackgroundColour: application.NewRGB(27, 38, 54),
-	})
-	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		app.windowClosing(event.Cancel)
-	})
+	app.windows.open(WindowSpec{})
 
 	if err := wails.Run(); err != nil {
 		println("Error:", err.Error())

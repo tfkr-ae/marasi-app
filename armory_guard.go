@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"time"
 )
@@ -20,16 +21,17 @@ const cancelArmoryRunsEvent = "armory-cancel-runs"
 // frontend gives the runs 5 seconds to stop, so this leaves it time to say so.
 const defaultArmoryCancelTimeout = 10 * time.Second
 
-// SetActiveArmoryRunCount records how many Armory runs are active on the
-// service. The frontend calls it whenever that number changes.
-func (a *App) SetActiveArmoryRunCount(count int) {
-	a.activeArmoryRuns.Store(int64(count))
+// SetActiveArmoryRunCount records how many Armory runs the calling window
+// shows as active on the service. The frontend calls it whenever that
+// number changes.
+func (a *App) SetActiveArmoryRunCount(ctx context.Context, count int) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.armoryRuns = count })
 }
 
 // ArmoryRunsCancelled is the frontend's answer to cancelArmoryRunsEvent:
 // problem is "" when no run is active any longer, else why not. An answer
 // nobody waits for is dropped.
-func (a *App) ArmoryRunsCancelled(problem string) {
+func (a *App) ArmoryRunsCancelled(ctx context.Context, problem string) {
 	a.armoryCancelMu.Lock()
 	reply := a.armoryCancelReply
 	a.armoryCancelReply = nil
@@ -37,10 +39,6 @@ func (a *App) ArmoryRunsCancelled(problem string) {
 	if reply != nil {
 		reply <- problem
 	}
-}
-
-func (a *App) hasActiveArmoryRuns() bool {
-	return a.activeArmoryRuns.Load() > 0
 }
 
 // cancelArmoryRuns asks the frontend to cancel every active Armory run and
