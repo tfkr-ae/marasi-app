@@ -262,6 +262,7 @@ func (a *App) RestartToUpdate() (bool, error) {
 	if err != nil || !confirmed {
 		return false, err
 	}
+	a.saveOpenWindows()
 	a.restarting.Store(true)
 	a.quitApp()
 	return true, nil

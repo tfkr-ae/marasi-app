@@ -300,6 +300,7 @@ func (a *App) shouldQuit() bool {
 		return true
 	}
 	if !a.hasWorkToLose() && !a.asksOnQuit() {
+		a.saveOpenWindows()
 		a.quitting.Store(true)
 		return true
 	}
@@ -369,6 +370,7 @@ func (a *App) beforeClose() bool {
 	if a.askAboutOwnedRuns() {
 		return true
 	}
+	a.saveOpenWindows()
 	a.quitting.Store(true)
 	return false
 }

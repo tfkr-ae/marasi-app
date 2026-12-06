@@ -136,11 +136,13 @@ func (work windowWork) losesAnything() bool {
 }
 
 // windowClosed forgets window id's unsaved work, and where it was, once it
-// has closed.
+// has closed, and saves the windows still open (unless the app is quitting,
+// window_restore.go).
 func (a *App) windowClosed(id uint) {
 	a.work.drop(id)
 	a.windowsAt.drop(id)
 	a.endClosing(id)
+	a.windowsChanged()
 }
 
 // window returns window id's work.

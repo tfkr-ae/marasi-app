@@ -101,6 +101,9 @@ type Config struct {
 	// ownedRuns is the run_id the app last started per local connection id
 	// (owned_runs.go).
 	ownedRuns map[string]string
+	// openWindows is the connection windows open when the app last saved
+	// them, which a launch reopens (window_restore.go).
+	openWindows []SavedWindow
 }
 
 const appConfigName = "marasi_appconfig"
@@ -256,6 +259,7 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	config.activeConnection = parseActiveConnection(documentValue(doc, activeConnectionKey))
 	config.recentProjects = parseRecentProjects(documentValue(doc, recentProjectsKey))
 	config.ownedRuns = parseOwnedRuns(documentValue(doc, ownedRunsKey))
+	config.openWindows = parseOpenWindows(documentValue(doc, openWindowsKey))
 
 	if err := loadTestCases(appConfigDir, config); err != nil {
 		return nil, fmt.Errorf("loading test cases: %w", err)

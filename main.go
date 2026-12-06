@@ -43,7 +43,9 @@ func main() {
 		wails.Menu.SetApplicationMenu(menu)
 	}
 
-	app.windows.open(WindowSpec{})
+	// The windows open at the last quit or restart, else one on
+	// active_connection (window_restore.go).
+	app.openStartWindows()
 
 	if err := wails.Run(); err != nil {
 		println("Error:", err.Error())
