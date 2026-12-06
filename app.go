@@ -34,6 +34,10 @@ type App struct {
 	launchChrome    func(ChromeLaunch) error
 	marasiConfigDir string
 	Config          *Config
+	// chromeOwners is the connection each Chrome profile was last started
+	// for, by profile (chrome.go).
+	chromeOwnersMu sync.Mutex
+	chromeOwners   map[string]chromeOwner
 	// messageDialog shows a native message dialog and returns the pressed
 	// button. Tests replace it.
 	messageDialog func(messageDialogOptions) (string, error)
