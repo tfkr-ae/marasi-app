@@ -9,7 +9,10 @@
 // just before it, marked data-sheet-backdrop) fades that backdrop as it
 // goes down. A sheet can set its own header height in px
 // (data-sheet-header): the Ledger drawer sets 0, so a swipe that starts in
-// its editors never closes it.
+// its editors never closes it. A sheet marked data-sheet-step takes the
+// swipe as a step back rather than a close: it springs back in place while
+// close() changes it (the maximised Ledger drawer goes back to its split
+// first, and the next swipe closes it).
 
 export const SHEETS =
   "dialog[open], .logbook-pair-expanded, .logbook-evidence-sheet, .ledger-drawer-sheet, .modal-backdrop, .drawer-backdrop";
@@ -46,6 +49,7 @@ function scrolledDown(target, sheet) {
 }
 
 const isDialog = (sheet) => sheet.tagName === "DIALOG";
+const isStep = (sheet) => sheet.dataset?.sheetStep != null;
 
 function backdropOf(sheet) {
   const before = sheet.previousElementSibling;
@@ -146,6 +150,10 @@ export function installSwipeToClose(
       time.later(settle, SPRING_MS + 20);
     };
     if (!closesAt(current.dy, current.v)) return springBack();
+    if (isStep(sheet)) {
+      close();
+      return springBack();
+    }
 
     // Slide all the way out first, at the finger's speed, then close: the
     // modal's own closing fade then runs off screen instead of fighting

@@ -144,9 +144,14 @@
 
 	// On mobile the open drawer is a page sheet: a swipe down outside its
 	// editors (swipeToClose.js) and Android's Back close it, through
-	// closeTopOverlay, after any modal above it.
+	// closeTopOverlay, after any modal above it. Maximised, they first take
+	// it back to its split; the next one closes it.
+	function stepBackDrawer() {
+		if ($drawerLayout.maximised) ledgerStore.toggleDrawerMaximised();
+		else closeDrawer();
+	}
 	let releaseDrawerSheet = null;
-	$: if ($mobile && drawerOpen && !releaseDrawerSheet) releaseDrawerSheet = openPageSheet(closeDrawer);
+	$: if ($mobile && drawerOpen && !releaseDrawerSheet) releaseDrawerSheet = openPageSheet(stepBackDrawer);
 	$: if (!($mobile && drawerOpen) && releaseDrawerSheet) {
 		releaseDrawerSheet();
 		releaseDrawerSheet = null;
@@ -368,10 +373,12 @@
 				<!-- On mobile, maximised fills the screen (app.css, .mobile-fullscreen).
 				     It is a sheet there: a swipe down outside the editors and fields
 				     closes it (swipeToClose.js; data-sheet-header 0, so the editors'
-				     top lines don't count as its header). -->
+				     top lines don't count as its header). Maximised, it is a step
+				     (data-sheet-step): the swipe takes it back to its split. -->
 				<div
 					class="relative isolate min-h-0 {$mobile ? 'ledger-drawer-sheet' : ''}"
 					data-sheet-header={$mobile ? 0 : undefined}
+					data-sheet-step={$mobile && $drawerLayout.maximised ? "" : undefined}
 					class:mobile-fullscreen={$mobile && $drawerLayout.maximised}
 					style="flex: {$drawerLayout.maximised ? 1 : $drawerLayout.split} 1 0"
 				>
