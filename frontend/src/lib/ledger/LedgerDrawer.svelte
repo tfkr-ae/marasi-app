@@ -19,7 +19,7 @@
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
 	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
-	import { toggleFindIn } from "../editorFind.js";
+	import { findOpenIn, toggleFindIn } from "../editorFind.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { sameID } from "./pairs.js";
 	import { browserViewRefusal } from "../browserView.js";
@@ -239,9 +239,45 @@
 	function findIn(side) {
 		toggleFindIn(side === "request" ? requestBox : responseBox);
 	}
+	// On a phone the drawer sits under the keyboard, which would cover the
+	// find field, so opening find maximises the drawer (the field then sits
+	// near the top) and closing every find panel in it (the icon, its ×,
+	// Escape) restores it. Restoring by hand first leaves it restored.
+	let findMaximised = false;
+	let findWatch = null;
+	const trackSlides = () => [...(drawerEl?.querySelectorAll(".ledger-drawer-mobile-track > *") ?? [])];
+	function stopFindWatch() {
+		findWatch?.disconnect();
+		findWatch = null;
+		findMaximised = false;
+	}
+	function watchFindClose() {
+		findWatch?.disconnect();
+		findWatch = new MutationObserver(() => {
+			if (trackSlides().some(findOpenIn)) return;
+			const restore = findMaximised && maximised;
+			stopFindWatch();
+			if (restore) dispatch("maximise");
+		});
+		findWatch.observe(drawerEl, { childList: true, subtree: true });
+	}
+	// Restored by hand (maximised went from true to false) while find is open.
+	let wasMaximised = maximised;
+	$: {
+		if (findMaximised && wasMaximised && !maximised) stopFindWatch();
+		wasMaximised = maximised;
+	}
+	$: if (!isNarrow && findWatch) stopFindWatch();
+	onDestroy(() => findWatch?.disconnect());
+
 	function findInSlide() {
 		const index = SWIPE_PANES.indexOf(slide);
-		toggleFindIn(drawerEl?.querySelector(`.ledger-drawer-mobile-track > :nth-child(${index + 1})`));
+		const opened = toggleFindIn(trackSlides()[index]) === "opened";
+		if (opened && !maximised) {
+			findMaximised = true;
+			dispatch("maximise");
+			watchFindClose();
+		}
 	}
 	function copySlide() {
 		if (!slideCopy || slideCopy.disabled) return;
