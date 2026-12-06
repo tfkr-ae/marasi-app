@@ -260,8 +260,12 @@ The separate `marasi` program that runs service instances. The app uses the one 
 _Avoid_: binary, backend, marasi executable
 
 **Connection**:
-A saved way to reach one service instance: a local connection, or a remote address with its password. The app is attached through one connection at a time.
-_Avoid_: server, backend, endpoint, session
+A saved way to reach one service instance: a local connection, or a remote address with its password. Each connection window is attached through one connection at a time.
+_Avoid_: instance (the service instance a connection reaches), server, backend, endpoint, session
+
+**Connection window**:
+A desktop window of the app attached through one connection. Each has its own pages, drafts and selection, and switching its connection changes only that window. Several windows can share a connection; they show the same project, because a service has one project open. iOS and Android have one window.
+_Avoid_: tab, instance, session
 
 **Local connection**:
 A connection to a named service instance on this machine, which the app can start and stop through the Marasi CLI. "Local" is the one for the `default` instance.

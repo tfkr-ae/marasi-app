@@ -1,0 +1,5 @@
+# Connections open in separate windows, not in-app tabs
+
+On the desktop, a researcher works with several connections at once by opening connection windows: real OS windows, each with its own webview and so its own copy of the frontend's stores and service client. Several windows can share a connection, for example the Ledger in one and the Logbook in the other. The Go shell is the one place shared by every window, so whatever it keeps for "the window" (unsaved work, the quit question, the restored session) it keeps per window. On macOS, windows merge into native tabs through the system's own window tabbing rather than a tab bar the app draws.
+
+We considered a tab bar inside one webview. Every store and the service client are module-level singletons that assume one connection, so tabs would have meant rewriting all of them to be keyed by connection. A background tab would still have to keep its `/events` stream and its data to stay current, so it would cost about the same as a window. iOS and Android stay single-window: Wails v3 gives them one native window and one WebView.
