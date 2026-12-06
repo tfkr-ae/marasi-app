@@ -223,7 +223,7 @@ test("paneHeaderState presents Request size/copy on the left and switches Respon
   assert.equal(pendingState.right.metaText, "");
   assert.equal(pendingState.right.copy.disabled, true);
 
-  // Note pane hides Copy and shows note save state + dot.
+  // Note pane copies the note and shows note save state + dot.
   const noteState = paneHeaderState({
     pane: "note",
     requestBody: "GET / HTTP/1.1",
@@ -236,7 +236,14 @@ test("paneHeaderState presents Request size/copy on the left and switches Respon
   assert.equal(noteState.right.metaText, "Saving…");
   assert.equal(noteState.right.metaTone, "text-warning-500");
   assert.equal(noteState.right.tabs[1].dot, "bg-warning-500");
-  assert.equal(noteState.right.copy, null);
+  assert.deepEqual(noteState.right.copy, {
+    kind: "note",
+    label: "Copy note",
+    actionId: null,
+    disabled: false,
+    disabledHint: "No note yet",
+  });
+  assert.equal(paneHeaderState({ pane: "note", hasNote: false }).right.copy.disabled, true);
 
   // Metadata pane shows Copy metadata, disabled while metadata is loading (null).
   const loadingMeta = paneHeaderState({ pane: "metadata", metadataBody: null });

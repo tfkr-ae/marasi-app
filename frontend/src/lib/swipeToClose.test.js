@@ -1,7 +1,7 @@
 // The mobile app's swipe down to close a sheet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLOSE_PX, closesAt, HEADER_PX, installSwipeToClose, SHEETS, slideOutMs } from "./swipeToClose.js";
+import { CLOSE_PX, closesAt, HEADER_PX, headerPx, installSwipeToClose, SHEETS, slideOutMs } from "./swipeToClose.js";
 
 // A root that keeps its listeners, and sends events to them.
 function fakeRoot() {
@@ -29,8 +29,9 @@ function fakeTime() {
 
 // A sheet, and a target inside it: `scrolled` scrolls the target, `field`
 // makes it a text field.
-function fakeSheet({ dialog = false, scrolled = 0, field = false } = {}) {
+function fakeSheet({ dialog = false, scrolled = 0, field = false, header } = {}) {
   const sheet = {
+    dataset: header == null ? {} : { sheetHeader: String(header) },
     tagName: dialog ? "DIALOG" : "DIV",
     open: true,
     isConnected: true,
@@ -232,4 +233,26 @@ test("stopping removes every listener", () => {
   assert.equal(root.listening(), 4);
   stop();
   assert.equal(root.listening(), 0);
+});
+
+test("a sheet can set its own header height", () => {
+  assert.equal(headerPx({ dataset: {} }), HEADER_PX);
+  assert.equal(headerPx({ dataset: { sheetHeader: "0" } }), 0);
+  assert.equal(headerPx({ dataset: { sheetHeader: "oops" } }), HEADER_PX);
+  assert.equal(headerPx(null), HEADER_PX);
+});
+
+test("with no header, a drag in an editor at the sheet's top is left to the editor", () => {
+  const editor = setup({ field: true, header: 0 });
+  drag(editor.root, editor.target, 10, 600);
+  editor.time.run();
+  assert.deepEqual(editor.calls, []);
+  const plain = setup({ header: 0 });
+  drag(plain.root, plain.target, 10, 600);
+  plain.time.run();
+  assert.deepEqual(plain.calls, ["close"]);
+});
+
+test("the Ledger drawer is a sheet", () => {
+  assert.ok(SHEETS.split(", ").includes(".ledger-drawer-sheet"));
 });

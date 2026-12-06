@@ -34,6 +34,7 @@
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { mobile } from "../../lib/platform.js";
+	import { openPageSheet } from "../../lib/overlayIsolation.js";
 	import {
 		ledgerStore,
 		tableRows,
@@ -140,6 +141,17 @@
 		ledgerStore.clearSelection();
 		table?.focus();
 	}
+
+	// On mobile the open drawer is a page sheet: a swipe down outside its
+	// editors (swipeToClose.js) and Android's Back close it, through
+	// closeTopOverlay, after any modal above it.
+	let releaseDrawerSheet = null;
+	$: if ($mobile && drawerOpen && !releaseDrawerSheet) releaseDrawerSheet = openPageSheet(closeDrawer);
+	$: if (!($mobile && drawerOpen) && releaseDrawerSheet) {
+		releaseDrawerSheet();
+		releaseDrawerSheet = null;
+	}
+	onDestroy(() => releaseDrawerSheet?.());
 
 	// Esc closes the drawer, unless a modal or a text field has the key.
 	function onWindowKeydown(event) {
@@ -353,9 +365,13 @@
 				     gutters are composited layers (z-index 200) that WebKit's elastic
 				     scrolling could paint over a border, and a border also made the
 				     page a pixel taller than its box. -->
-				<!-- On mobile, maximised fills the screen (app.css, .mobile-fullscreen). -->
+				<!-- On mobile, maximised fills the screen (app.css, .mobile-fullscreen).
+				     It is a sheet there: a swipe down outside the editors and fields
+				     closes it (swipeToClose.js; data-sheet-header 0, so the editors'
+				     top lines don't count as its header). -->
 				<div
-					class="relative isolate min-h-0"
+					class="relative isolate min-h-0 {$mobile ? 'ledger-drawer-sheet' : ''}"
+					data-sheet-header={$mobile ? 0 : undefined}
 					class:mobile-fullscreen={$mobile && $drawerLayout.maximised}
 					style="flex: {$drawerLayout.maximised ? 1 : $drawerLayout.split} 1 0"
 				>
