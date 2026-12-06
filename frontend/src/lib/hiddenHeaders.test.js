@@ -22,6 +22,7 @@ import {
   collapsedHeaderRuns,
   hiddenHeaderCount,
   hiddenHeaders,
+  hiddenHeadersStyles,
   rehideAllHeaders,
   revealAllHeaders,
   revealHeaderRun,
@@ -329,4 +330,18 @@ test("hidden-header placeholder theme avoids forcing horizontal scrolling", () =
   const src = readFileSync(fileURLToPath(new URL("./hiddenHeaders.js", import.meta.url)), "utf8");
   assert.match(src, /contain:\s*"inline-size"/, "placeholder uses inline-size containment so it never widens .cm-content");
   assert.match(src, /"\.cm-hidden-headers-names":\s*\{[\s\S]*?flex:\s*"0 1 auto"[\s\S]*?minWidth:\s*"0"/);
+});
+
+// CodeMirror sizes a block widget's gutter row from its border box, without
+// margins, so a vertical margin on the bar lifts every line number below it.
+test("the hidden-headers bar has no vertical margin", () => {
+  const vertical = /^margin(Top|Bottom|Block.*)?$/;
+  for (const [selector, style] of Object.entries(hiddenHeadersStyles)) {
+    for (const [property, value] of Object.entries(style)) {
+      if (!vertical.test(property)) continue;
+      const parts = String(value).trim().split(/\s+/);
+      const block = property === "margin" ? [parts[0], parts[2] ?? parts[0]] : [parts[0]];
+      for (const part of block) assert.match(part, /^0(px|rem)?$/, `${selector} ${property}: ${value}`);
+    }
+  }
 });

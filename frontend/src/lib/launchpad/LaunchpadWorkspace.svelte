@@ -337,8 +337,11 @@
 				</div>
 			</section>
 			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane>
-				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
-					<span class="flex items-center self-stretch font-bold">
+				<!-- The bar keeps one line: the status never wraps, and when the pane
+				     is narrow (half of the unfolded iPhone Duo) the Browser view label
+				     gives way first, down to its icon. -->
+				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between gap-3 border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
+					<span class="flex flex-none items-center self-stretch whitespace-nowrap font-bold">
 						<span class="lp-side-switch -ml-3 mr-2 flex self-stretch"
 							><ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} /></span
 						>
@@ -355,19 +358,19 @@
 							<span class="lp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>&nbsp;· Not wrapped</span>
 						{/if}
 					</span>
-					<span class="flex items-center gap-3">
+					<span class="flex min-w-0 items-center gap-3">
 					{#if responseView.kind === "response"}
 						<ResponseModeToggle bind:mode={responseMode} actionId="launchpad.toggle-render" />
 					{/if}
 					{#if details?.Response && responseMode !== "render"}<SendToChefButton />{/if}
 					{#if selectedId}
 						<button
-							class="lp-browser-view flex items-center gap-1 opacity-60 hover:opacity-100 disabled:opacity-30"
+							class="lp-browser-view flex min-w-0 items-center gap-1 opacity-60 hover:opacity-100 disabled:opacity-30"
 							title={browserViewOff ?? "Copy the URL that shows this response in a browser that uses Marasi's proxy"}
 							disabled={!!browserViewOff}
 							on:click={onBrowserView}
 						>
-							<Globe size={12} /> Browser view
+							<Globe size={12} class="flex-none" /> <span class="truncate">Browser view</span>
 						</button>
 					{/if}
 					</span>
@@ -495,12 +498,14 @@
 	/* The narrow mobile Launchpad header: the name on its own row, then one row
 	   of controls, every one the same height. Compare and Revert draft drop
 	   to their icons (each keeps its label for VoiceOver) and Launch takes
-	   the room left. Renaming stacks the name and description fields. */
+	   the room left, but never less than its label: where the row is too
+	   short (a large text size) it wraps to a second row beside Delete
+	   rather than spilling its label over the edge. The row keeps the
+	   header's right padding, so Delete stays clear of the screen's edge.
+	   Renaming stacks the name and description fields. */
 	@media (max-width: 40rem) {
-		/* No right padding, so the last button ends where the separator does. */
 		:global(html.mobile .lp-topbar) {
 			column-gap: 0.5rem;
-			padding-right: 0;
 		}
 		:global(html.mobile .lp-topbar > .btn),
 		:global(html.mobile .lp-topbar > .lp-https) {
@@ -524,6 +529,7 @@
 		:global(html.mobile .lp-topbar > .lp-launch),
 		:global(html.mobile .lp-topbar > .lp-cancel) {
 			flex: 1 1 0;
+			min-width: auto;
 		}
 		:global(html.mobile .lp-edit) {
 			flex-wrap: wrap;
