@@ -40,7 +40,7 @@ No test checks a handler's or a menu item's `actionId` against the catalog. A mi
 - `global.new-window` (New Window, ⌘⌥N / Ctrl+Alt+N) opens another connection window on this window's connection (`openNewWindow` in `lib/connection/windows.js`, Go's `OpenNewWindow`). `global.open-in-new-window` (Open in New Window…, ⌘⌥⇧N / Ctrl+Alt+Shift+N) opens Connections (`openInWindowModal` in `lib/connection/modal.js`), where a connection's detail button and its right-click menu in the list open it in a window (`openConnectionWindow`, Go's `OpenConnectionWindow`). Both are loose global actions. See `project-open.md`, "Connection windows".
 - They are not on ⌘⇧N, which the spec first named: the Ledger drawer's View Note, the Launchpad's View Notes, the Logbook's Toggle Note, CyberChef's New Recipe and Excalidraw's New Drawing already take it, and a page action wins over a global one (`catalog.test.js` refuses a Launchpad default that hides a global one). ⌘⌥N is free in every context (`menus.test.js`).
 - `WINDOW_ACTIONS` (`lib/platform.js`) leaves both out of ⌘K, and their handlers do nothing, unless `windowsShown` (Go's `OpensWindows`): iOS, Android and the `-tags server` build keep one window.
-- The macOS menu bar's File ▸ New Window (`applicationMenu` in `menu.go`) runs the same thing on the focused window's connection. It carries no key equivalent, so the profile's binding stays the only one and a researcher can move it.
+- The macOS menu bar's File ▸ New Window (`applicationMenu` in `menu.go`) opens a window on the connection of the window used last (`windowUsedLast`). It carries no key equivalent, so the profile's binding stays the only one and a researcher can move it.
 
 ## Profiles and Go
 

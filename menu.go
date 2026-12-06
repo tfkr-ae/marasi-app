@@ -26,12 +26,8 @@ func applicationMenu(newWindow func()) *application.Menu {
 	return menu
 }
 
-// newWindowFromMenu opens a new window on the focused window's connection,
-// for the menu bar's New Window, which no window calls.
+// newWindowFromMenu opens a new window on the connection of the window used
+// last, for the menu bar's New Window, which no window calls.
 func (a *App) newWindowFromMenu() {
-	id := noWindow
-	if window := a.wails.Window.Current(); window != nil {
-		id = window.ID()
-	}
-	a.openNewWindowFrom(id)
+	a.openNewWindowFrom(a.windowUsedLast())
 }

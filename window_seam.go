@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -139,4 +140,111 @@ func (work windowWork) losesAnything() bool {
 func (a *App) windowClosed(id uint) {
 	a.work.drop(id)
 	a.windowsAt.drop(id)
+	a.endClosing(id)
+}
+
+// window returns window id's work.
+func (w *windowsWork) window(id uint) windowWork {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	own := windowWork{toolDocs: map[string]int{}}
+	if work := w.byWindow[id]; work != nil {
+		own.drafts = max(work.drafts, 0)
+		own.logbookEdits = work.logbookEdits
+		for kind, count := range work.toolDocs {
+			own.toolDocs[kind] = count
+		}
+		own.armoryRuns = max(work.armoryRuns, 0)
+	}
+	return own
+}
+
+// withArmoryRuns returns the windows that show active Armory runs.
+func (w *windowsWork) withArmoryRuns() []uint {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var ids []uint
+	for id, work := range w.byWindow {
+		if work.armoryRuns > 0 {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// windowsUse is how the researcher uses the windows: the window used last,
+// and the windows whose close is under way (asking, or about to go).
+type windowsUse struct {
+	mu       sync.Mutex
+	lastUsed uint
+	closing  map[uint]bool
+}
+
+// windowFocused records window id as the window used last. Windows call it
+// when they come to the front.
+func (a *App) windowFocused(id uint) {
+	a.use.mu.Lock()
+	defer a.use.mu.Unlock()
+	a.use.lastUsed = id
+}
+
+// windowUsedLast is the open window the researcher used last: the one that
+// came to the front last, else the one opened last, else noWindow.
+func (a *App) windowUsedLast() uint {
+	a.use.mu.Lock()
+	lastUsed := a.use.lastUsed
+	a.use.mu.Unlock()
+	if a.windows == nil {
+		return lastUsed
+	}
+	open := a.windows.list()
+	if slices.ContainsFunc(open, func(w WindowState) bool { return w.ID == lastUsed }) {
+		return lastUsed
+	}
+	if len(open) == 0 {
+		return noWindow
+	}
+	return open[len(open)-1].ID
+}
+
+// sendTo sends the event name to window id only. Without a windows seam,
+// or without a window to name, it goes to every window.
+func (a *App) sendTo(id uint, name string, data ...any) {
+	if a.windows == nil || id == noWindow {
+		a.emitEvent(name, data...)
+		return
+	}
+	a.windows.send(id, name, data...)
+}
+
+// beginClosing marks window id as closing and reports whether another
+// window stays open, one that isn't closing too. It reports ok false when
+// id is already closing.
+func (a *App) beginClosing(id uint) (others, ok bool) {
+	a.use.mu.Lock()
+	defer a.use.mu.Unlock()
+	if a.use.closing[id] {
+		return false, false
+	}
+	if a.use.closing == nil {
+		a.use.closing = map[uint]bool{}
+	}
+	a.use.closing[id] = true
+	if a.windows == nil {
+		return false, true
+	}
+	for _, w := range a.windows.list() {
+		if w.ID != id && !a.use.closing[w.ID] {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// endClosing unmarks window id as closing.
+func (a *App) endClosing(id uint) {
+	a.use.mu.Lock()
+	defer a.use.mu.Unlock()
+	delete(a.use.closing, id)
 }

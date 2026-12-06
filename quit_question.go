@@ -144,7 +144,8 @@ func (a *App) askAboutOwnedRuns() bool {
 		timeout = defaultQuitQuestionTimeout
 	}
 
-	a.emitEvent(quitQuestionEvent, QuitQuestion{Connections: names})
+	// One window asks: the one the researcher used last.
+	a.sendTo(a.windowUsedLast(), quitQuestionEvent, QuitQuestion{Connections: names})
 	var answer quitAnswer
 	select {
 	case answer = <-reply:

@@ -130,3 +130,17 @@ func TestAWindowsURLCarriesItsStartSpec(t *testing.T) {
 		t.Fatalf("wanted the connection and page in the query, got %q", got)
 	}
 }
+
+func TestTheMenuBarsNewWindowOpensOnTheWindowUsedLast(t *testing.T) {
+	app, _ := connectionsApp(t, nil)
+	windows := withWindows(app)
+	lab := addLab(t, app)
+	onLab := windows.open(WindowSpec{ConnectionID: lab.ID})
+	windows.open(WindowSpec{})
+	app.windowFocused(onLab)
+
+	app.newWindowFromMenu()
+	if open := windows.list(); len(open) != 3 || open[2].ConnectionID != lab.ID {
+		t.Fatalf("wanted a third window on %s, got %+v", lab.ID, open)
+	}
+}

@@ -84,10 +84,13 @@ type App struct {
 	// windowsAt is each window's connection and page, as it reported them
 	// last (window_open.go).
 	windowsAt windowsAt
+	// use is the window used last and the windows being closed
+	// (window_seam.go).
+	use windowsUse
 	// armoryCancelReply waits for the frontend's answer to an Armory cancel
 	// (armory_guard.go); armoryCancelTimeout bounds it (0 is the default).
 	armoryCancelMu      sync.Mutex
-	armoryCancelReply   chan string
+	armoryCancelReply   map[uint]chan string
 	armoryCancelTimeout time.Duration
 
 	// Updates (update.go). build is the running build, from the build-time
@@ -268,7 +271,7 @@ func (a *App) ProjectFileExists(path string) bool {
 // switch goes ahead. The frontend opens the project on the service once it
 // does.
 func (a *App) ConfirmProjectSwitch(ctx context.Context) (bool, error) {
-	return a.confirmLosingWork("Switch Project")
+	return a.confirmLosingWindowWork(callingWindow(ctx), "Switch Project")
 }
 
 // ServiceShutdown is called when Wails shuts the app down, after the quit
@@ -306,16 +309,36 @@ func (a *App) shouldQuit() bool {
 	return false
 }
 
-// windowClosing runs when the researcher closes window id. Closing it quits
+// windowClosing runs when the researcher closes window id. When another
+// window stays open it asks only about this window's work, cancels only its
+// Armory runs, and lets only it close. Closing the last window quits
 // Marasi, so the close is cancelled and Marasi asks and quits instead: one
 // shutdown path on every OS. The quit's own closing of the window goes ahead.
 func (a *App) windowClosing(id uint, cancel func()) {
 	if a.restarting.Load() || a.quitting.Load() {
 		return
 	}
-	cancel()
-	if a.askingToQuit.CompareAndSwap(false, true) {
-		a.askThenQuit()
+	others, ok := a.beginClosing(id)
+	if !ok {
+		// Its close is already asking.
+		cancel()
+		return
+	}
+	if !others {
+		a.endClosing(id)
+		cancel()
+		if a.askingToQuit.CompareAndSwap(false, true) {
+			a.askThenQuit()
+		}
+		return
+	}
+	confirmed, err := a.confirmLosingWindowWork(id, "Close Window")
+	if err != nil {
+		log.Printf("cancelling the window's active Armory runs: %v", err)
+	}
+	if err != nil || !confirmed {
+		a.endClosing(id)
+		cancel()
 	}
 }
 
@@ -374,7 +397,24 @@ func (a *App) SetUnsavedLogbookEdits(ctx context.Context, unsaved bool) {
 // true when there is nothing to lose, or the user goes ahead and any active
 // Armory runs were cancelled.
 func (a *App) confirmLosingWork(action string) (bool, error) {
-	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"})
+	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"}, a.work.combined(), a.work.withArmoryRuns())
+}
+
+// confirmLosingWindowWork is confirmLosingWork for window id's work alone:
+// it names only that window's work and cancels only its Armory runs.
+func (a *App) confirmLosingWindowWork(id uint, action string) (bool, error) {
+	work, runsIn := a.windowWork(id)
+	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"}, work, runsIn)
+}
+
+// windowWork is window id's work and, when it has active Armory runs, the
+// window to cancel them in.
+func (a *App) windowWork(id uint) (windowWork, []uint) {
+	work := a.work.window(id)
+	if work.armoryRuns > 0 {
+		return work, []uint{id}
+	}
+	return work, nil
 }
 
 // ConfirmFollowProject asks before loading project, which another client
@@ -383,11 +423,12 @@ func (a *App) confirmLosingWork(action string) (bool, error) {
 // there is nothing to lose or the user chose to load it.
 func (a *App) ConfirmFollowProject(ctx context.Context, project string) (bool, error) {
 	action := "Load " + project
+	work, runsIn := a.windowWork(callingWindow(ctx))
 	return a.askLosingWork(lossPrompt{
 		lead:   "Another client opened " + project + ".",
 		action: action,
 		cancel: "Stay",
-	})
+	}, work, runsIn)
 }
 
 // lossPrompt is what askLosingWork asks: lead opens the message, action is
@@ -397,13 +438,15 @@ type lossPrompt struct {
 	lead, action, cancel, end string
 }
 
-func (a *App) askLosingWork(prompt lossPrompt) (bool, error) {
+// askLosingWork asks prompt about work, and once the researcher goes ahead
+// cancels the Armory runs in the windows runsIn names.
+
+func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (bool, error) {
 	var losses []string
 	if prompt.lead != "" {
 		losses = append(losses, prompt.lead)
 	}
 	lead := len(losses)
-	work := a.work.combined()
 	if drafts := draftsMessage(work.drafts); drafts != "" {
 		losses = append(losses, drafts+" "+prompt.action+" will discard them.")
 	}
@@ -426,7 +469,7 @@ func (a *App) askLosingWork(prompt lossPrompt) (bool, error) {
 	if !hasRuns {
 		return true, nil
 	}
-	return a.cancelArmoryRuns()
+	return a.cancelArmoryRuns(runsIn)
 }
 
 // hasWorkToLose reports whether closing Marasi now would discard unsaved
