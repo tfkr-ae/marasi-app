@@ -95,14 +95,14 @@ func (a *App) ReportWindowState(ctx context.Context, connectionID, page string) 
 }
 
 // OpenConnectionWindow opens a new window on connection id.
-func (a *App) OpenConnectionWindow(_ context.Context, id string) error {
+func (a *App) OpenConnectionWindow(ctx context.Context, id string) error {
 	if !windowsOffered {
 		return errNoWindows
 	}
 	if !a.connectionSaved(id) {
 		return fmt.Errorf("no connection %s", id)
 	}
-	a.openWindow(WindowSpec{ConnectionID: id})
+	a.openWindow(WindowSpec{ConnectionID: id, Bounds: a.cascadeFrom(callingWindow(ctx))})
 	return nil
 }
 
@@ -117,7 +117,25 @@ func (a *App) OpenNewWindow(ctx context.Context) error {
 
 // openNewWindowFrom opens a new window on window id's connection.
 func (a *App) openNewWindowFrom(id uint) {
-	a.openWindow(WindowSpec{ConnectionID: a.windowConnection(id)})
+	a.openWindow(WindowSpec{ConnectionID: a.windowConnection(id), Bounds: a.cascadeFrom(id)})
+}
+
+// cascadeOffset is how far down and right a new window opens from the
+// window it came from, so it doesn't hide it.
+const cascadeOffset = 28
+
+// cascadeFrom is where a window opened from window id goes: id's size,
+// offset by cascadeOffset. Without that window it is nil, the default.
+func (a *App) cascadeFrom(id uint) *WindowBounds {
+	for _, window := range a.windows.list() {
+		if window.ID == id && window.Bounds.Width > 0 && window.Bounds.Height > 0 {
+			b := window.Bounds
+			b.X += cascadeOffset
+			b.Y += cascadeOffset
+			return &b
+		}
+	}
+	return nil
 }
 
 // windowConnection is the connection window id is on: what it reported

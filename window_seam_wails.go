@@ -48,6 +48,14 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		options.Width, options.Height = spec.Bounds.Width, spec.Bounds.Height
 	}
 	window := w.app.wails.Window.NewWithOptions(options)
+	if spec.Bounds != nil {
+		// A window saved on a screen that has since gone comes back
+		// centred. The screens are known once the window shows.
+		var once sync.Once
+		window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+			once.Do(func() { w.bringOnScreen(window) })
+		})
+	}
 	id := window.ID()
 	w.mu.Lock()
 	w.opened = append(w.opened, openedWindow{window: window, spec: spec})
@@ -67,6 +75,23 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		w.app.windowClosed(id)
 	})
 	return id
+}
+
+// bringOnScreen centres window when too little of its title bar is on any
+// screen to drag it back (titleBarOnScreen).
+func (w *wailsWindows) bringOnScreen(window *application.WebviewWindow) {
+	var screens []WindowBounds
+	for _, s := range w.app.wails.Screen.GetAll() {
+		screens = append(screens, WindowBounds{X: s.WorkArea.X, Y: s.WorkArea.Y, Width: s.WorkArea.Width, Height: s.WorkArea.Height})
+	}
+	if len(screens) == 0 {
+		return
+	}
+	x, y := window.Position()
+	width, height := window.Size()
+	if !titleBarOnScreen(WindowBounds{X: x, Y: y, Width: width, Height: height}, screens) {
+		window.Center()
+	}
 }
 
 // find returns open window id, or nil.

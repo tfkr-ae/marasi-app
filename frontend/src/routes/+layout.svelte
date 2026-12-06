@@ -466,9 +466,19 @@
 		console.error("Setting the window title failed:", err),
 	);
 	// Go keeps where each window is, so New Window opens on this window's
-	// connection (window_open.go). Only a change is reported.
+	// connection (window_open.go), and a relaunch reopens it there
+	// (window_restore.go). Only a change is reported, and nothing before the
+	// store has picked the window's connection. A window opened on a page
+	// reports that page until it has gone there, so a relaunch that can't
+	// reach the connection doesn't forget it.
 	let reportedAt = "";
-	$: reportWindowState($connectionStore.connection.id, $page.url.pathname);
+	let startPagePending = Boolean(startSpec.page);
+	$: if (startPagePending && $page.url.pathname === startSpec.page) startPagePending = false;
+	$: if ($connectionStore.phase !== "idle")
+		reportWindowState(
+			$connectionStore.connection.id,
+			startPagePending ? startSpec.page : $page.url.pathname,
+		);
 	function reportWindowState(connectionId, path) {
 		const at = `${connectionId}\n${path}`;
 		if (at === reportedAt) return;

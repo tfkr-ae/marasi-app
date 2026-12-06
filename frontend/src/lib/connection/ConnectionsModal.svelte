@@ -8,10 +8,11 @@
 	// (pairing-view.js). On the desktop, a connection's right-click menu
 	// offers Open in New Window (windows.js).
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
-	import { AppWindow, Laptop, Plus, Server, X } from "lucide-svelte";
+	import { Laptop, Plus, Server, X } from "lucide-svelte";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { mobile, windowsShown } from "../platform.js";
 	import { openConnectionWindow } from "./windows.js";
+	import RowMenu from "../ledger/RowMenu.svelte";
 	import AddConnection from "./AddConnection.svelte";
 	import ConnectionDetail from "./ConnectionDetail.svelte";
 	import PairConnection from "./PairConnection.svelte";
@@ -20,17 +21,13 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
-	// The connection whose right-click menu is open, and where: {id, x, y}.
-	let menu = null;
+	// A connection's right-click menu, drawn by the Ledger's RowMenu.
+	const MENU_ITEMS = [{ id: "open-in-window", label: "Open in New Window", icon: "app-window", action: "open-in-window" }];
+	let menu = { open: false, x: 0, y: 0, id: null };
 	function openMenu(event, id) {
 		if (!$windowsShown) return;
 		event.preventDefault();
-		menu = { id, x: event.clientX, y: event.clientY };
-	}
-	function openInWindow() {
-		const { id } = menu;
-		menu = null;
-		openConnectionWindow(id, toastStore);
+		menu = { open: true, x: event.clientX, y: event.clientY, id };
 	}
 	// A connection's id, or "add" for the add form.
 	let picked = $connectionStore.connection.id;
@@ -45,16 +42,6 @@
 			on ? "border-primary-500 bg-surface-200 dark:bg-surface-700" : "border-transparent"
 		}`;
 </script>
-
-<svelte:window
-	on:pointerdown={(event) => menu && !event.target.closest?.(".connection-menu") && (menu = null)}
-	on:keydown|capture={(event) => {
-		if (menu && event.key === "Escape") {
-			event.stopPropagation();
-			menu = null;
-		}
-	}}
-/>
 
 {#if $modalStore[0]}
 	<div
@@ -110,23 +97,20 @@
 			</section>
 		</div>
 	</div>
-	{#if menu}
-		<div
-			class="connection-menu card fixed z-50 py-1 text-sm shadow-xl bg-surface-50-800-token"
-			style="left: {menu.x}px; top: {menu.y}px"
-			role="menu"
-			data-testid="connection-menu"
+	{#if menu.open}
+		<RowMenu
+			bind:open={menu.open}
+			x={menu.x}
+			y={menu.y}
+			items={MENU_ITEMS}
+			label="Actions for the connection"
+			extendHint={false}
+			on:action={() => openConnectionWindow(menu.id, toastStore)}
 		>
-			<button
-				type="button"
-				role="menuitem"
-				class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200 dark:hover:bg-surface-700"
-				data-testid="connection-menu-open-in-window"
-				on:click={openInWindow}
-			>
-				<AppWindow size={14} /> Open in New Window
-			</button>
-		</div>
+			<div slot="header" class="font-semibold" data-testid="connection-menu">
+				{$connectionStore.connections.find((c) => c.id === menu.id)?.name ?? ""}
+			</div>
+		</RowMenu>
 	{/if}
 {/if}
 

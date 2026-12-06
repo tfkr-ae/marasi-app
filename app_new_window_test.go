@@ -144,3 +144,33 @@ func TestTheMenuBarsNewWindowOpensOnTheWindowUsedLast(t *testing.T) {
 		t.Fatalf("wanted a third window on %s, got %+v", lab.ID, open)
 	}
 }
+
+func TestANewWindowOpensOffsetFromTheWindowItCameFrom(t *testing.T) {
+	app, _ := connectionsApp(t, nil)
+	windows := withWindows(app)
+	lab := addLab(t, app)
+	first := windows.open(WindowSpec{Bounds: &WindowBounds{X: 100, Y: 80, Width: 1200, Height: 800}})
+
+	if err := app.OpenNewWindow(from(first)); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.OpenConnectionWindow(from(first), lab.ID); err != nil {
+		t.Fatal(err)
+	}
+	want := WindowBounds{X: 100 + cascadeOffset, Y: 80 + cascadeOffset, Width: 1200, Height: 800}
+	for _, w := range windows.list()[1:] {
+		if w.Bounds != want {
+			t.Fatalf("wanted the new window at %+v, got %+v", want, w.Bounds)
+		}
+	}
+}
+
+func TestANewWindowFromNoKnownWindowOpensAtTheDefault(t *testing.T) {
+	app, _ := connectionsApp(t, nil)
+	windows := withWindows(app)
+
+	app.openNewWindowFrom(noWindow)
+	if open := windows.list(); len(open) != 1 || open[0].Bounds != (WindowBounds{}) {
+		t.Fatalf("wanted one window at the default size, got %+v", open)
+	}
+}

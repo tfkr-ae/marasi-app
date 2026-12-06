@@ -231,3 +231,26 @@ func TestCancellingTheQuitKeepsSavingTheWindows(t *testing.T) {
 		t.Fatalf("wanted the saved windows to follow on after the cancelled quit, got %v", got)
 	}
 }
+
+func TestARestoredWindowIsOnScreenOnlyWhenItsTitleBarCanBeReached(t *testing.T) {
+	screens := []WindowBounds{
+		{X: 0, Y: 0, Width: 1440, Height: 875},
+		{X: 1440, Y: -200, Width: 2560, Height: 1415},
+	}
+	for _, c := range []struct {
+		name   string
+		window WindowBounds
+		want   bool
+	}{
+		{"on the main screen", WindowBounds{X: 100, Y: 100, Width: 1200, Height: 800}, true},
+		{"on the second screen", WindowBounds{X: 2000, Y: 0, Width: 1200, Height: 800}, true},
+		{"mostly off the right edge", WindowBounds{X: 3900, Y: 100, Width: 1200, Height: 800}, true},
+		{"on an unplugged screen", WindowBounds{X: -1800, Y: 100, Width: 1200, Height: 800}, false},
+		{"title bar above every screen", WindowBounds{X: 100, Y: -900, Width: 1200, Height: 800}, false},
+		{"only a sliver showing", WindowBounds{X: 4000 - 20, Y: 100, Width: 1200, Height: 800}, false},
+	} {
+		if got := titleBarOnScreen(c.window, screens); got != c.want {
+			t.Errorf("%s: titleBarOnScreen = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

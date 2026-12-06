@@ -123,3 +123,25 @@ func (a *App) saveOpenWindows() {
 	}
 	a.Config.openWindows = saved
 }
+
+// A restored window counts as on a screen when at least
+// titleBarMinVisible px of its title bar (its top titleBarHeight px) lie in
+// one screen's work area, so the researcher can still drag it.
+const (
+	titleBarHeight     = 28
+	titleBarMinVisible = 80
+)
+
+// titleBarOnScreen reports whether enough of window's title bar is in one
+// of screens' work areas. A window saved on a screen that has since been
+// unplugged isn't.
+func titleBarOnScreen(window WindowBounds, screens []WindowBounds) bool {
+	for _, s := range screens {
+		left, right := max(window.X, s.X), min(window.X+window.Width, s.X+s.Width)
+		top, bottom := max(window.Y, s.Y), min(window.Y+titleBarHeight, s.Y+s.Height)
+		if right-left >= titleBarMinVisible && bottom > top {
+			return true
+		}
+	}
+	return false
+}
