@@ -178,7 +178,9 @@ func newApp(configDir string) *App {
 		if app.installer == nil {
 			return errors.New("Marasi cannot relaunch itself on this platform")
 		}
-		return app.installer.relaunch(location)
+		// The new build waits for this copy to exit before it takes the
+		// single instance lock (relaunch_wait.go).
+		return app.installer.relaunch(location, relaunchArgsFor(os.Getpid())...)
 	}
 	app.launchChrome = launchWithMarasi
 	// Marasi's config directory is the local instance's: the CLI's override,

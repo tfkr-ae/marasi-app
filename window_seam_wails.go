@@ -80,6 +80,9 @@ func (w *wailsWindows) find(id uint) *application.WebviewWindow {
 
 func (w *wailsWindows) focus(id uint) {
 	if window := w.find(id); window != nil {
+		if window.IsMinimised() {
+			window.UnMinimise()
+		}
 		window.Focus()
 	}
 }
