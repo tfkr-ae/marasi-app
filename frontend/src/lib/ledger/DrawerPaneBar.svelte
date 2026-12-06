@@ -2,7 +2,7 @@
 	// Thin 50/50 pane identifier bar directly above the side-by-side Ledger
 	// drawer editors: Request + byte length + Find and Copy icons on the left;
 	// Response | Note | Metadata switcher + response length / note save state
-	// + Find and Copy (Copy for Response and Metadata) on the right. Find
+	// + Find and Copy on the right. Find
 	// dispatches `find` with "request" or "right" for the drawer to open the
 	// editor's find panel.
 	import { createEventDispatcher } from "svelte";
@@ -48,6 +48,7 @@
 		const copy = header.right.copy;
 		if (!copy || copy.disabled) return;
 		if (copy.kind === "metadata") dispatch("copymetadata");
+		else if (copy.kind === "note") dispatch("copynote");
 		else if (copy.actionId) dispatch("action", copy.actionId);
 	}
 

@@ -7,10 +7,12 @@
 // or a text field (but for the sheet's header), so it never fights a
 // scroll or a selection. A sheet over a backdrop of its own (the element
 // just before it, marked data-sheet-backdrop) fades that backdrop as it
-// goes down.
+// goes down. A sheet can set its own header height in px
+// (data-sheet-header): the Ledger drawer sets 0, so a swipe that starts in
+// its editors never closes it.
 
 export const SHEETS =
-  "dialog[open], .logbook-pair-expanded, .logbook-evidence-sheet, .modal-backdrop, .drawer-backdrop";
+  "dialog[open], .logbook-pair-expanded, .logbook-evidence-sheet, .ledger-drawer-sheet, .modal-backdrop, .drawer-backdrop";
 const NO_SWIPE =
   "input, textarea, select, [contenteditable=''], [contenteditable='true'], .cm-editor, .monaco-editor, [data-no-swipe]";
 export const HEADER_PX = 72; // from the sheet's top, where a swipe always starts
@@ -19,6 +21,12 @@ export const FLICK = 0.5; // px/ms down that closes, past FLICK_MIN_PX
 export const FLICK_MIN_PX = 40;
 export const SPRING_MS = 240;
 const SPRING = `transform ${SPRING_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+
+/** How far from the sheet's top a swipe always starts. */
+export function headerPx(sheet) {
+  const own = sheet?.dataset?.sheetHeader;
+  return own != null && own !== "" && Number.isFinite(Number(own)) ? Number(own) : HEADER_PX;
+}
 
 /** Whether a drag let go at `dy` px, moving at `v` px/ms, closes the sheet. */
 export function closesAt(dy, v) {
@@ -71,7 +79,7 @@ export function installSwipeToClose(
     const sheet = target?.closest?.(SHEETS);
     if (!sheet) return;
     const touch = event.touches[0];
-    const inHeader = touch.clientY - sheet.getBoundingClientRect().top < HEADER_PX;
+    const inHeader = touch.clientY - sheet.getBoundingClientRect().top < headerPx(sheet);
     if (!inHeader && (target.closest(NO_SWIPE) || scrolledDown(target, sheet))) return;
     drag = { sheet, backdrop: backdropOf(sheet), x: touch.clientX, y: touch.clientY, t: event.timeStamp, dy: 0, v: 0, on: false };
   }

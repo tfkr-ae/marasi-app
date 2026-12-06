@@ -249,7 +249,7 @@ export function paneHeaderState({
   const noteInfo = noteIndicator(noteStatus, hasNote);
   const copy =
     pane === "note"
-      ? null
+      ? { kind: "note", label: "Copy note", actionId: null, disabled: !hasNote, disabledHint: "No note yet" }
       : pane === "metadata"
         ? { kind: "metadata", label: "Copy metadata", actionId: null, disabled: metadataBody == null }
         : {

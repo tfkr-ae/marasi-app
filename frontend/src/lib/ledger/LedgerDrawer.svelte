@@ -282,7 +282,17 @@
 	function copySlide() {
 		if (!slideCopy || slideCopy.disabled) return;
 		if (slideCopy.kind === "metadata") copyMetadata();
+		else if (slideCopy.kind === "note") copyNote();
 		else dispatch("action", slideCopy.actionId);
+	}
+
+	// The note as the editor holds it, unsaved edits included.
+	function copyNote() {
+		if (!note) return;
+		navigator.clipboard
+			.writeText(note)
+			.then(() => toastDone(toastStore, "Note copied to clipboard"))
+			.catch(() => toastError(toastStore, "Failed to copy note"));
 	}
 
 	function copyMetadata() {
@@ -592,6 +602,7 @@
 					on:pane={(e) => (pane = e.detail)}
 					on:action
 					on:copymetadata={copyMetadata}
+					on:copynote={copyNote}
 				/>
 				<div class="flex min-h-0 flex-1">
 					<div bind:this={requestBox} class="ledger-drawer-request {paneBox}">
