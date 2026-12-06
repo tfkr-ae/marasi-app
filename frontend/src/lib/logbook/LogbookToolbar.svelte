@@ -45,7 +45,7 @@
 	class="logbook-toolbar relative flex min-h-11 flex-none items-stretch border-b border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
 >
 	<div class="logbook-search flex w-64 flex-none items-center gap-2 pl-3 pr-2">
-		<Search size={15} class="shrink-0 opacity-70" />
+		<Search size={15} class="shrink-0 text-dim-70" />
 		<input
 			id="logbookSearch"
 			bind:this={searchInput}
@@ -59,7 +59,7 @@
 		{#if active}
 			<button
 				id="logbookClearFilters"
-				class="flex-none opacity-70 hover:opacity-100"
+				class="flex-none text-dim-70 hover:text-dim-100"
 				title="Clear search and filters"
 				aria-label="Clear search and filters"
 				on:click={() => store.clearFilters()}><X size={15} /></button
@@ -74,7 +74,7 @@
 			title={label}
 			aria-pressed={on}
 			on:click={() => store.setKind(on ? "all" : kind)}
-			><span class="toolbar-icon"><svelte:component this={icon} size={15} class="opacity-70" /></span><span
+			><span class="toolbar-icon"><svelte:component this={icon} size={15} class="text-dim-70" /></span><span
 				class="toolbar-label">{label}</span
 			></button
 		>
@@ -121,7 +121,7 @@
 		class="{item} {exportDisabled ? 'cursor-not-allowed opacity-40' : 'hover:bg-surface-200-700-token'}"
 		disabled={exportDisabled}
 		title="Export"
-		on:click={onExport}><SquareArrowRight size={15} class="opacity-70" /><span class="toolbar-label">Export</span></button
+		on:click={onExport}><SquareArrowRight size={15} class="text-dim-70" /><span class="toolbar-label">Export</span></button
 	>
 </div>
 

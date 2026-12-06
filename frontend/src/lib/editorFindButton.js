@@ -83,17 +83,25 @@ const plugin = ViewPlugin.fromClass(
 
 const surface = (shade, alpha = 1) => `rgb(var(--color-surface-${shade}) / ${alpha})`;
 
-const base = {
+// The button's size and its inset from the editor's corner.
+const BUTTON_SIZE = "2.25rem";
+const BUTTON_INSET = "0.25rem";
+
+export const findButtonStyles = {
+  // The text keeps clear of the button: the content stops short of it, so a
+  // long line wraps before it, the hidden-headers bar ends before it, and a
+  // line scrolled to its end shows its last characters beside it.
+  ".cm-content": { paddingRight: `calc(${BUTTON_SIZE} + 2 * ${BUTTON_INSET})` },
   ".cm-find-button": {
     position: "absolute",
-    top: "0.25rem",
-    right: "0.25rem",
+    top: BUTTON_INSET,
+    right: BUTTON_INSET,
     zIndex: "250",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    width: "2.25rem",
-    height: "2.25rem",
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     padding: "0",
     border: "none",
     borderRadius: "0",
@@ -107,9 +115,9 @@ const base = {
 
 const themes = {
   light: EditorView.theme({
-    ...base,
+    ...findButtonStyles,
     ".cm-find-button": {
-      ...base[".cm-find-button"],
+      ...findButtonStyles[".cm-find-button"],
       backgroundColor: surface(100, 0.9),
       color: surface(900),
       boxShadow: `0 0 0 1px ${surface(500, 0.3)}`,
@@ -117,9 +125,9 @@ const themes = {
   }),
   dark: EditorView.theme(
     {
-      ...base,
+      ...findButtonStyles,
       ".cm-find-button": {
-        ...base[".cm-find-button"],
+        ...findButtonStyles[".cm-find-button"],
         backgroundColor: surface(700, 0.9),
         color: surface(50),
         boxShadow: `0 0 0 1px ${surface(500, 0.4)}`,

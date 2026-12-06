@@ -48,8 +48,8 @@
 		{#if kind === "finding"}
 			{#if cvss}
 				<button type="button" class={primary} title="Edit CVSS score" data-item="CVSSVector" data-fix-open="CVSSVector" on:click={() => store.startFix("CVSSVector")}>
-					<span class="opacity-60">CVSS</span><b class="tabular-nums">{cvss.score}</b>
-					<code class="hidden max-w-[16rem] truncate bg-transparent p-0 font-mono text-3xs text-inherit opacity-60 sm:inline" title={record.CVSSVector}
+					<span class="text-dim-60">CVSS</span><b class="tabular-nums">{cvss.score}</b>
+					<code class="hidden max-w-[16rem] truncate bg-transparent p-0 font-mono text-3xs text-dim-60 sm:inline" title={record.CVSSVector}
 						>{cvss.vector}</code
 					>
 				</button>
@@ -79,7 +79,7 @@
 			{/if}
 		{:else if category}
 			<button type="button" class={primary} title="Change category" data-item="Category" data-fix-open="Category" on:click={() => store.startFix("Category")}
-				><span class="opacity-60">Category</span>{category}</button
+				><span class="text-dim-60">Category</span>{category}</button
 			>
 		{:else}
 			<button type="button" class={primary} data-item="Category" data-fix-open="Category" on:click={() => store.startFix("Category")}

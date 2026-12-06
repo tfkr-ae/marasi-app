@@ -18,3 +18,12 @@ test("the desktop gets no touch find; a phone gets the button, the top panel and
   assert.notEqual(touchFind(true, true)[1], touchFind(false, true)[1]);
   assert.equal(touchFind(true, true, false).length, 2);
 });
+
+test("the text stops short of the find button", async () => {
+  const { findButtonStyles } = await import("./editorFindButton.js");
+  const button = findButtonStyles[".cm-find-button"];
+  assert.equal(
+    findButtonStyles[".cm-content"].paddingRight,
+    `calc(${button.width} + 2 * ${button.right})`,
+  );
+});

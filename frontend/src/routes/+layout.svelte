@@ -1205,19 +1205,25 @@
 		min-height: 0;
 		overflow: hidden;
 	}
-	/* The inset is inside the first and last tiles, not around the rail, so
-	   a selected Home or Settings tile fills to the screen's edge, its icon
-	   clear of the curved corner. With the rail in view the frame drops its
-	   top inset and the page takes it instead (pulling the rail up into the
-	   frame's padding would be clipped by the body, as in portrait). */
+	/* With the rail in view the frame drops its top inset and the page takes
+	   it instead (pulling the rail up into the frame's padding would be
+	   clipped by the body, as in portrait). The rail takes it too, above its
+	   first tile, so the status bar never draws over a selected Home tile
+	   (an Android tablet in landscape). The bottom inset is inside the last
+	   tile, so a selected Settings tile fills to the screen's edge. Either
+	   end's icon stays clear of the curved corner: where the top inset is
+	   0 (an iPhone in landscape), the first tile pads itself. */
 	:global(html.mobile .app-frame:has(> .app-body > .nav-rail)) {
 		padding-top: 0;
 	}
 	:global(html.mobile .app-frame:has(> .app-body > .nav-rail) #content) {
 		margin-top: var(--safe-top);
 	}
+	:global(html.mobile .nav-rail) {
+		padding-top: var(--safe-top);
+	}
 	:global(html.mobile .nav-rail .app-bar-default > .app-rail-anchor:first-child > .app-rail-wrapper) {
-		padding-top: calc(0.625rem + max(var(--safe-top), 0.75rem));
+		padding-top: calc(0.625rem + max(0.75rem - var(--safe-top), 0px));
 	}
 	:global(html.mobile .nav-rail .app-bar-trail > .app-rail-anchor:last-child > .app-rail-wrapper) {
 		padding-bottom: calc(0.625rem + max(var(--safe-bottom), 1rem));

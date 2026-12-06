@@ -19,7 +19,7 @@
 {#if $chefShown}
 	<button
 		type="button"
-		class="send-to-chef flex items-center opacity-60"
+		class="send-to-chef flex items-center text-dim-60"
 		{title}
 		aria-label="Send to CyberChef"
 		on:mousedown|preventDefault
