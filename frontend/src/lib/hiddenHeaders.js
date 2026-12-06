@@ -329,7 +329,12 @@ const countReport = ViewPlugin.fromClass(
   },
 );
 
-const theme = EditorView.baseTheme({
+// The bar's styles. CodeMirror sizes a block widget's row in the line-number
+// gutter from the widget's border box (getBoundingClientRect), which leaves
+// out margins, so a vertical margin on the bar would lift every line number
+// below it by that much. The 1px gap above and below is a transparent border
+// that the background stops short of instead.
+export const hiddenHeadersStyles = {
   ".cm-hidden-headers": {
     display: "flex",
     alignItems: "center",
@@ -344,9 +349,11 @@ const theme = EditorView.baseTheme({
     boxSizing: "border-box",
     cursor: "pointer",
     padding: "1px 6px",
-    margin: "1px 0",
     borderRadius: "0",
     backgroundColor: "rgba(127, 127, 127, 0.14)",
+    backgroundClip: "padding-box",
+    borderTop: "1px solid transparent",
+    borderBottom: "1px solid transparent",
     borderLeft: "2px solid rgba(127, 127, 127, 0.45)",
     opacity: "0.82",
     userSelect: "none",
@@ -380,7 +387,9 @@ const theme = EditorView.baseTheme({
     textDecoration: "underline",
     opacity: "0.9",
   },
-});
+};
+
+const theme = EditorView.baseTheme(hiddenHeadersStyles);
 
 /** Returns the currently collapsed header runs in `state` (for tests and inspection). */
 export function collapsedHeaderRuns(state) {
