@@ -37,6 +37,7 @@
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
 	import { setLightMode } from "../../lib/lightMode.js";
 	import { TEXT_SIZES } from "../../lib/textSize.js";
+	import { WINDOW_TABS, windowTabsFrom, windowTabsShown } from "../../lib/windowTabs.js";
 	import { setTextSize, textSize } from "../../stores/textSizeStore.js";
 	import { goto } from "$app/navigation";
 	import {
@@ -56,7 +57,7 @@
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { connectionsModal } from "../../lib/connection/modal.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
-	import { MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth } from "../../lib/platform.js";
+	import { MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth, windowsShown } from "../../lib/platform.js";
 	import { swipePanes } from "../../lib/paneSwipe.js";
 	import { followChromeConfig } from "../../lib/chromeConfigEvents.js";
 	import { service } from "../../lib/service/index.js";
@@ -781,6 +782,27 @@
 						/>
 					</div>
 				</div>
+				{#if windowTabsShown($windowsShown, $marasiConfig.DesktopOS)}
+					<div class={row}>
+						<div>
+							<p>Open windows as tabs</p>
+							<p class="text-xs opacity-70">Applies to new windows.</p>
+						</div>
+						<div class="{control} text-sm" role="radiogroup" aria-label="Open windows as tabs" data-testid="window-tabs">
+							{#each WINDOW_TABS as [value, label]}
+								<button
+									type="button"
+									role="radio"
+									aria-checked={windowTabsFrom($marasiConfig.WindowTabs) === value}
+									class="flex-1 whitespace-nowrap px-3 py-1 {windowTabsFrom($marasiConfig.WindowTabs) === value
+										? primary
+										: 'bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600'}"
+									on:click={() => setFlag("window_tabs", value)}>{label}</button
+								>
+							{/each}
+						</div>
+					</div>
+				{/if}
 				<div class={row}>
 					<div>
 						<p>Workspace layout</p>
