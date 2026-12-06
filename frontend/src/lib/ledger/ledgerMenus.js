@@ -26,6 +26,8 @@ import {
 	PanelLeftIcon,
 	MenuIcon,
 	Columns3Icon,
+	Terminal,
+	Trash2,
 } from "lucide-svelte";
 import { lineWrap } from "../../stores";
 import { testCaseStore } from "../../stores/testCaseStore";
@@ -301,6 +303,11 @@ export function createLedgerMenus({
 			handler: shortcut("ledger.drawer-open.copy-url"),
 		},
 		{
+			actionId: "ledger.drawer-open.copy-curl",
+			icon: Terminal,
+			handler: shortcut("ledger.drawer-open.copy-curl"),
+		},
+		{
 			actionId: "ledger.drawer-open.copy-raw-request",
 			icon: CopyIcon,
 			handler: shortcut("ledger.drawer-open.copy-raw-request"),
@@ -319,6 +326,11 @@ export function createLedgerMenus({
 			actionId: "ledger.drawer-open.open-row-menu",
 			icon: MenuIcon,
 			handler: openRowMenuAtFocus,
+		},
+		{
+			actionId: "ledger.drawer-open.delete",
+			icon: Trash2,
+			handler: shortcut("ledger.drawer-open.delete"),
 		},
 		{
 			actionId: "ledger.drawer-open.toggle-fullscreen",

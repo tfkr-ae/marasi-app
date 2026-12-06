@@ -310,16 +310,12 @@ test("actions in a same-context duplicate are conflicts, counted per entry and f
   assert.equal(view({ profile: draft.profiles[0], platform: WINDOWS_LINUX }).conflictCount, 0);
 });
 
-test("the real catalog's factory draft lists every page and state with only positional overflow actions unbound and nothing conflicting", () => {
+test("the real catalog's factory draft lists every page and state with nothing unbound and nothing conflicting", () => {
   const real = buildCatalog({ extensions: [{ Name: "Repeater" }] });
   const result = browse({ catalog: real, profile: openDraft(null, real).profiles[0], platform: MACOS });
   const unboundRows = result.groups.flatMap((g) => g.all).filter((row) => row.status === "unbound");
-  assert.ok(
-    unboundRows.every((row) => row.action.positionalDefault === true),
-    `non-positional actions unbound by default: ${unboundRows.filter((r) => !r.action.positionalDefault).map((r) => r.action.id).join(", ")}`,
-  );
-  assert.deepEqual(unboundRows.map((row) => row.action.id), ["global.go-interact"]);
-  assert.equal(result.unboundCount, unboundRows.length);
+  assert.deepEqual(unboundRows.map((row) => row.action.id), []);
+  assert.equal(result.unboundCount, 0);
   assert.equal(result.conflictCount, 0);
   const entries = result.groups.map((g) => `${g.page} / ${g.state}`);
   for (const entry of [
@@ -338,7 +334,7 @@ test("the real catalog's factory draft lists every page and state with only posi
   assert.equal(result.groups.reduce((n, g) => n + g.all.length, 0), real.actions.length);
 });
 
-test("Interactsh is searchable, bindable, and resettable back to its unbound positional default in Keybindings settings", () => {
+test("Interactsh is searchable, customizable, and resettable back to its positional default in Keybindings settings", () => {
   const real = buildCatalog();
   const opened = openDraft(null, real);
   const target = { profileId: "default", platform: MACOS, actionId: "global.go-interact" };
@@ -347,16 +343,16 @@ test("Interactsh is searchable, bindable, and resettable back to its unbound pos
   const initial = found.groups.flatMap((g) => g.items).find((row) => row.action.id === "global.go-interact");
   assert.ok(initial, "global.go-interact matches search for interactsh");
   assert.equal(initial.action.label, "Interactsh");
-  assert.deepEqual(initial.bindings, []);
-  assert.equal(initial.status, "unbound");
+  assert.deepEqual(initial.bindings, ["meta+alt+shift+3"]);
+  assert.equal(initial.status, "");
   assert.equal(initial.resettable, false);
 
-  const bound = addBinding(real, opened, target, "meta+shift+h");
+  const bound = replaceBinding(real, opened, target, 0, "meta+shift+b");
   assert.deepEqual(saveProblems(real, bound, { profileId: "default", platform: MACOS }), []);
   const boundRow = browse({ catalog: real, profile: bound.profiles[0], platform: MACOS })
     .groups.flatMap((g) => g.all)
     .find((row) => row.action.id === "global.go-interact");
-  assert.deepEqual(boundRow.bindings, ["meta+shift+h"]);
+  assert.deepEqual(boundRow.bindings, ["meta+shift+b"]);
   assert.equal(boundRow.status, "");
   assert.equal(boundRow.resettable, true);
 
@@ -364,8 +360,8 @@ test("Interactsh is searchable, bindable, and resettable back to its unbound pos
   const resetRow = browse({ catalog: real, profile: reset.profiles[0], platform: MACOS })
     .groups.flatMap((g) => g.all)
     .find((row) => row.action.id === "global.go-interact");
-  assert.deepEqual(resetRow.bindings, []);
-  assert.equal(resetRow.status, "unbound");
+  assert.deepEqual(resetRow.bindings, ["meta+alt+shift+3"]);
+  assert.equal(resetRow.status, "");
   assert.equal(resetRow.resettable, false);
 });
 
@@ -378,9 +374,9 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
     "logbook",
     "checkpoint",
     "compass",
-    "ledger",     // slot 9 -> unbound
-    "excalidraw", // slot 10 -> fallback meta+shift+j / ctrl+shift+j
-    "workshop",   // slot 11 -> unbound
+    "ledger",     // slot 9 -> meta+alt+shift+1 / ctrl+alt+shift+1
+    "excalidraw", // slot 10 -> meta+alt+shift+2 / ctrl+alt+shift+2
+    "workshop",   // slot 11 -> meta+alt+shift+3 / ctrl+alt+shift+3
   ];
   const customCatalog = buildCatalog({ railOrder: customOrder });
   const opened = openDraft(null, customCatalog);
@@ -393,15 +389,16 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   assert.deepEqual(rowFor(opened, "global.go-interact").bindings, ["meta+2"]);
   assert.deepEqual(rowFor(opened, "global.go-interact", WINDOWS_LINUX).bindings, ["ctrl+2"]);
   assert.deepEqual(rowFor(opened, "global.go-cyberchef").bindings, ["meta+3"]);
-  assert.deepEqual(rowFor(opened, "global.go-ledger").bindings, []);
-  assert.equal(rowFor(opened, "global.go-ledger").status, "unbound");
-  assert.deepEqual(rowFor(opened, "global.go-excalidraw").bindings, ["meta+shift+j"]);
+  assert.deepEqual(rowFor(opened, "global.go-ledger").bindings, ["meta+alt+shift+1"]);
+  assert.equal(rowFor(opened, "global.go-ledger").status, "");
+  assert.deepEqual(rowFor(opened, "global.go-excalidraw").bindings, ["meta+alt+shift+2"]);
+  assert.deepEqual(rowFor(opened, "global.go-workshop").bindings, ["meta+alt+shift+3"]);
 
   // Customize Interactsh (slot 2), CyberChef (slot 3), and Ledger (overflow), then Reset each.
   const target = (actionId) => ({ profileId: "default", platform: MACOS, actionId });
-  let edited = replaceBinding(customCatalog, opened, target("global.go-interact"), 0, "meta+shift+h");
+  let edited = replaceBinding(customCatalog, opened, target("global.go-interact"), 0, "meta+shift+b");
   edited = replaceBinding(customCatalog, edited, target("global.go-cyberchef"), 0, "meta+shift+z");
-  edited = addBinding(customCatalog, edited, target("global.go-ledger"), "meta+shift+q");
+  edited = replaceBinding(customCatalog, edited, target("global.go-ledger"), 0, "meta+shift+q");
   assert.equal(rowFor(edited, "global.go-interact").resettable, true);
   assert.equal(rowFor(edited, "global.go-cyberchef").resettable, true);
   assert.equal(rowFor(edited, "global.go-ledger").resettable, true);
@@ -415,8 +412,8 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   assert.equal(rowFor(resetChef, "global.go-cyberchef").resettable, false);
 
   const resetLedger = resetAction(edited, target("global.go-ledger"));
-  assert.deepEqual(rowFor(resetLedger, "global.go-ledger").bindings, []);
-  assert.equal(rowFor(resetLedger, "global.go-ledger").status, "unbound");
+  assert.deepEqual(rowFor(resetLedger, "global.go-ledger").bindings, ["meta+alt+shift+1"]);
+  assert.equal(rowFor(resetLedger, "global.go-ledger").status, "");
   assert.equal(rowFor(resetLedger, "global.go-ledger").resettable, false);
 });
 
@@ -476,10 +473,10 @@ test("unavailable actions are not counted or filtered as unbound, even when thei
   const send = rowsById(all)[sendRequest];
   assert.equal(send.row.status, "unavailable");
   assert.deepEqual(send.row.bindings, []);
-  // Only the positional overflow action (global.go-interact) is unbound; the unavailable action is not.
-  assert.equal(all.unboundCount, 1);
+  // No built-in action is unbound by default, and the unavailable action is not counted.
+  assert.equal(all.unboundCount, 0);
   assert.equal(send.group.unboundCount, 0);
-  assert.deepEqual(browse({ catalog: missing, profile, platform: MACOS, filter: "unbound" }).groups.flatMap(ids), ["global.go-interact"]);
+  assert.deepEqual(browse({ catalog: missing, profile, platform: MACOS, filter: "unbound" }).groups.flatMap(ids), []);
   assert.deepEqual(browse({ catalog: missing, profile, platform: MACOS, query: "unavailable" }).groups.flatMap(ids), [sendRequest]);
 });
 

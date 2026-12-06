@@ -54,7 +54,7 @@ const websocketUpgrade = { metadata: { protocol: "websocket" } };
 
 const mac = () => createDispatcher({ catalog: buildCatalog(), platform: MACOS });
 
-test("⌘S searches, ⌘F filters and ⌘⇧O opens a request on the Ledger, drawer open or closed", () => {
+test("⌘S searches, ⌘F filters and ⌘O opens a request on the Ledger, drawer open or closed", () => {
   const dispatcher = mac();
   const closed = on("/ledger");
   const open = on("/ledger", requestDrawer());
@@ -62,27 +62,29 @@ test("⌘S searches, ⌘F filters and ⌘⇧O opens a request on the Ledger, dra
   assert.equal(dispatcher.resolve(cmd("s", "KeyS"), open), "ledger.drawer-open.focus-query");
   assert.equal(dispatcher.resolve(cmd("f", "KeyF"), closed), "ledger.drawer-closed.focus-exclusion");
   assert.equal(dispatcher.resolve(cmd("f", "KeyF"), open), "ledger.drawer-open.focus-exclusion");
-  assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), open), "ledger.drawer-open.open-request");
-  // ⌘⇧F still creates a finding with the drawer open; Settings moved to ⌘,.
+  assert.equal(dispatcher.resolve(cmd("o", "KeyO"), closed), "ledger.drawer-closed.open-request");
+  assert.equal(dispatcher.resolve(cmd("o", "KeyO"), open), "ledger.drawer-open.open-request");
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), open), "ledger.drawer-open.create-finding");
   assert.equal(dispatcher.resolve(cmd(",", "Comma"), closed), "global.go-settings");
-  assert.equal(dispatcher.resolve(cmd("s", "KeyS"), on("/launchpad")), null, "⌘S is the Ledger's alone now");
+  assert.equal(dispatcher.resolve(cmd("s", "KeyS"), on("/launchpad")), "launchpad.focus-search");
 });
 
 test("with a selection, the row menu's shortcuts reach its actions", () => {
   const dispatcher = mac();
   const open = on("/ledger", requestDrawer());
   assert.equal(dispatcher.resolve(cmdShift(">", "Period"), open), "ledger.drawer-open.open-row-menu");
-  assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), open), "ledger.drawer-open.send-to-launchpad");
+  assert.equal(dispatcher.resolve(cmd("l", "KeyL"), open), "ledger.drawer-open.send-to-launchpad");
   assert.equal(dispatcher.resolve(cmdShift("A", "KeyA"), open), "ledger.drawer-open.send-to-armory");
   assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), open), "ledger.drawer-open.create-test-case");
-  assert.equal(dispatcher.resolve(cmdShift("N", "KeyN"), open), "ledger.drawer-open.view-note");
+  assert.equal(dispatcher.resolve(cmd("n", "KeyN"), open), "ledger.drawer-open.view-note");
   assert.equal(dispatcher.resolve(cmdShift("C", "KeyC"), open), "ledger.drawer-open.copy-url");
+  assert.equal(dispatcher.resolve(cmdShift("Y", "KeyY"), open), "ledger.drawer-open.copy-curl");
+  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), open), "ledger.drawer-open.delete");
   assert.equal(dispatcher.resolve(cmdShift("M", "KeyM"), open), "ledger.drawer-open.view-metadata");
-  // The global actions keep their keys, with a selection or without.
+  // Global actions keep their keys, with a selection or without.
   for (const state of [open, on("/ledger")]) {
     assert.equal(dispatcher.resolve(cmd(".", "Period"), state), "global.jump-to-toast");
-    assert.equal(dispatcher.resolve(cmd("l", "KeyL"), state), "global.setup-listener");
+    assert.equal(dispatcher.resolve(keydown("∏", "KeyP", { metaKey: true, altKey: true, shiftKey: true }), state), "global.setup-listener");
   }
 });
 
@@ -93,11 +95,13 @@ test("⌘⇧\\ jumps to the sitemap's find box with the drawer open or closed", 
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "ledger.drawer-open.focus-sitemap");
 });
 
-test("with the drawer open, ⌘[ and ⌘] open the results' lowest and highest numbers", () => {
+test("with the drawer open, ⌘[ / ⌘] step requests and ⌘⇧[ / ⌘⇧] open the results' lowest and highest numbers", () => {
   const dispatcher = mac();
   const open = on("/ledger", requestDrawer());
-  assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), open), "ledger.drawer-open.first-result");
-  assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), open), "ledger.drawer-open.last-result");
+  assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), open), "ledger.drawer-open.previous-request");
+  assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), open), "ledger.drawer-open.next-request");
+  assert.equal(dispatcher.resolve(cmdShift("{", "BracketLeft"), open), "ledger.drawer-open.first-result");
+  assert.equal(dispatcher.resolve(cmdShift("}", "BracketRight"), open), "ledger.drawer-open.last-result");
   assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), on("/ledger")), "ledger.drawer-closed.next-page");
 });
 
@@ -108,9 +112,9 @@ test("⌘\\ toggles the Ledger's sitemap dock with the drawer open or closed", (
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "ledger.drawer-open.toggle-sidebar");
 });
 
-test("⌘J opens the Ledger's Columns menu with the drawer open or closed", () => {
+test("⌘⇧P opens the Ledger's Columns menu with the drawer open or closed", () => {
   const dispatcher = mac();
-  const press = () => cmd("j", "KeyJ");
+  const press = () => cmdShift("P", "KeyP");
   assert.equal(dispatcher.resolve(press(), on("/ledger")), "ledger.drawer-closed.columns");
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "ledger.drawer-open.columns");
 });
@@ -134,15 +138,15 @@ test("opening the Ledger drawer replaces the page's actions; closing it restores
   assert.deepEqual(calls, ["ledger.drawer-closed.toggle-settings"]);
 });
 
-test("⌘⇧G opens the WebSocket stream only from an upgrade request's drawer", () => {
+test("⌘⇧O opens the WebSocket stream only from an upgrade request's drawer", () => {
   const dispatcher = mac();
-  const press = () => cmdShift("G", "KeyG");
-  assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), on("/ledger")), "ledger.drawer-closed.open-request");
+  const press = () => cmdShift("O", "KeyO");
+  assert.equal(dispatcher.resolve(cmd("o", "KeyO"), on("/ledger")), "ledger.drawer-closed.open-request");
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), null);
   assert.equal(
-    dispatcher.resolve(cmdShift("O", "KeyO"), on("/ledger", requestDrawer(websocketUpgrade))),
+    dispatcher.resolve(cmd("o", "KeyO"), on("/ledger", requestDrawer(websocketUpgrade))),
     "ledger.drawer-open.open-request",
-    "⌘⇧O opens a request on an upgrade row too",
+    "⌘O opens a request on an upgrade row too",
   );
   assert.equal(
     dispatcher.resolve(press(), on("/ledger", requestDrawer(websocketUpgrade))),
@@ -154,9 +158,9 @@ test("⌘⇧G opens the WebSocket stream only from an upgrade request's drawer",
   );
 });
 
-test("⌘⇧G opens a streamed pair's messages from its drawer, a live one whose response hasn't started too", () => {
+test("⌘⇧O opens a streamed pair's messages from its drawer, a live one whose response hasn't started too", () => {
   const dispatcher = mac();
-  const press = () => cmdShift("G", "KeyG");
+  const press = () => cmdShift("O", "KeyO");
   const live = { streamed: { request: { framing: "grpc", ending: null }, response: null } };
   const ended = { streamed: { request: null, response: { framing: "sse", ending: "complete" } } };
   for (const meta of [live, ended]) {
@@ -165,24 +169,37 @@ test("⌘⇧G opens a streamed pair's messages from its drawer, a live one whose
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer({ streamed: null }))), null);
 });
 
-test("⌘⇧G does not open a stream for a failed or dropped upgrade", () => {
+test("⌘⇧O does not open a stream for a failed or dropped upgrade", () => {
   const dispatcher = mac();
-  const press = () => cmdShift("G", "KeyG");
+  const press = () => cmdShift("O", "KeyO");
   for (const state of ["failed", "dropped"]) {
     const meta = { metadata: { protocol: "websocket", "websocket.state": state } };
     assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer(meta))), null, state);
   }
 });
 
-test("⌘⇧] steps Armory runs on the page and the run's requests in its request drawer", () => {
+test("⌘] steps Armory templates on the page and the run's requests in its request drawer; ⌘⇧] steps runs", () => {
   const dispatcher = mac();
-  const press = () => cmdShift("]", "BracketRight");
-  assert.equal(dispatcher.resolve(press(), on("/armory")), "armory.page.next-run");
-  assert.equal(dispatcher.resolve(press(), armoryDrawerOpen()), "armory.drawer.next-request");
+  assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), on("/armory")), "armory.page.next-template");
+  assert.equal(dispatcher.resolve(cmdShift("]", "BracketRight"), on("/armory")), "armory.page.next-run");
+  assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), armoryDrawerOpen()), "armory.drawer.next-request");
+  assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), armoryDrawerOpen()), "armory.drawer.previous-request");
+  assert.equal(dispatcher.resolve(cmd("n", "KeyN"), armoryDrawerOpen()), "armory.drawer.toggle-note");
+  assert.equal(dispatcher.resolve(cmd("l", "KeyL"), armoryDrawerOpen()), "armory.drawer.send-to-launchpad");
+  assert.equal(dispatcher.resolve(cmdShift("E", "KeyE"), armoryDrawerOpen()), "armory.drawer.toggle-fullscreen");
+  assert.equal(dispatcher.resolve(cmdShift("C", "KeyC"), armoryDrawerOpen()), "armory.drawer.copy-url");
+  assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), armoryDrawerOpen()), "armory.drawer.copy-raw-request");
+  assert.equal(dispatcher.resolve(cmdShift("S", "KeyS"), armoryDrawerOpen()), "armory.drawer.copy-raw-response");
+  assert.equal(dispatcher.resolve(cmdShift(">", "Period"), armoryDrawerOpen()), "armory.drawer.open-row-menu");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), armoryDrawerOpen()), null);
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/armory")), "armory.page.toggle-sidebar");
+  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), on("/armory")), "armory.page.delete-template");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/armory")), "armory.page.launch-run");
+  assert.equal(dispatcher.resolve(cmdShift("P", "KeyP"), on("/armory")), "armory.page.pause-run");
+  assert.equal(dispatcher.resolve(cmdShift(">", "Period"), on("/armory")), "armory.page.cancel-run");
   // Only Armory's own drawer replaces the Armory menu, not Skeleton's.
   for (const drawer of [requestDrawer(), { open: true, id: "extension-logs" }]) {
-    assert.equal(dispatcher.resolve(press(), on("/armory", drawer)), "armory.page.next-run", drawer.id);
+    assert.equal(dispatcher.resolve(cmdShift("]", "BracketRight"), on("/armory", drawer)), "armory.page.next-run", drawer.id);
   }
 });
 
@@ -193,26 +210,35 @@ test("each page's shared shortcuts run that page's action", () => {
     ["/compass", "compass.toggle-settings", "compass.show-logs"],
     ["/workshop", "workshop.toggle-settings", "workshop.show-logs"],
   ];
-  for (const [route, settings, shiftL] of expected) {
+  for (const [route, settings, logs] of expected) {
     assert.equal(dispatcher.resolve(cmd("p", "KeyP"), on(route)), settings, route);
-    assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), on(route)), shiftL, route);
+    assert.equal(dispatcher.resolve(cmd("l", "KeyL"), on(route)), logs, route);
   }
 });
 
-test("the Logbook moves through records on ⌘] / ⌘[, linked requests on ⌘⇧] / ⌘⇧[, and has no settings to toggle", () => {
+test("the Logbook uses Tier 1 ⌘ keys for core actions and Tier 2 ⌘⇧ keys for secondary actions", () => {
   const dispatcher = mac();
   const page = on("/logbook");
   assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), page), "logbook.next-record");
-  assert.equal(dispatcher.resolve(cmdShift("S", "KeyS"), page), "logbook.focus-search");
-  assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), page), "logbook.create-finding");
-  assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), page), "logbook.create-test-case");
-  assert.equal(dispatcher.resolve(cmdShift("E", "KeyE"), page), "logbook.export-report");
   assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), page), "logbook.previous-record");
+  assert.equal(dispatcher.resolve(cmd("s", "KeyS"), page), "logbook.focus-search");
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), page), "logbook.toggle-sidebar");
+  assert.equal(dispatcher.resolve(cmd("f", "KeyF"), page), "logbook.create-finding");
+  assert.equal(dispatcher.resolve(cmd("t", "KeyT"), page), "logbook.create-test-case");
+  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), page), "logbook.edit-record");
+  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), page), "logbook.delete-record");
+  assert.equal(dispatcher.resolve(cmdShift("E", "KeyE"), page), "logbook.export-report");
   assert.equal(dispatcher.resolve(cmdShift("}", "BracketRight"), page), "logbook.next-request");
   assert.equal(dispatcher.resolve(cmdShift("{", "BracketLeft"), page), "logbook.previous-request");
-  assert.equal(dispatcher.resolve(cmdShift("N", "KeyN"), page), "logbook.toggle-note");
+  assert.equal(dispatcher.resolve(cmd("n", "KeyN"), page), "logbook.toggle-note");
+  assert.equal(dispatcher.resolve(cmd("r", "KeyR"), page), "logbook.toggle-render");
+  assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), page), "logbook.toggle-evidence-fullscreen");
+  assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), page), "logbook.link-requests");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), page), null);
-  // A bare N no longer runs anything.
+  // ⌘F yields to editors on Logbook so CodeMirror Find still works.
+  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
+  assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, editor), page), null);
+  // A bare N runs nothing.
   assert.equal(dispatcher.resolve(keydown("n", "KeyN"), page), null);
 });
 
@@ -223,46 +249,59 @@ test("Next Record is ⌘] (Ctrl+]) on both platforms, and Esc stays with the pag
   assert.equal(mac().resolve(keydown("Escape", "Escape"), on("/logbook")), null);
 });
 
-test("the Checkpoint page turns Stream intercept over on ⌘⇧T", () => {
+test("the Checkpoint page turns Stream intercept over on ⌘T", () => {
   const dispatcher = mac();
-  assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), on("/checkpoint")), "checkpoint.toggle-stream-intercept");
-  assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), on("/ledger")), null);
+  assert.equal(dispatcher.resolve(cmd("t", "KeyT"), on("/checkpoint")), "checkpoint.toggle-stream-intercept");
+  assert.equal(dispatcher.resolve(cmd("t", "KeyT"), on("/ledger")), null);
 });
 
-test("Checkpoint forwards picked items on ⌘⇧A, drops them on ⌘⇧X and intercepts the response on ⌘⇧S", () => {
+test("Checkpoint uses ⌘Enter/⌘D for single items, ⌘⇧Enter for response intercept, and ⌘⇧F/⌘⇧D for bulk", () => {
   const dispatcher = mac();
   const page = on("/checkpoint");
-  assert.equal(dispatcher.resolve(cmdShift("A", "KeyA"), page), "checkpoint.forward-picked");
-  assert.equal(dispatcher.resolve(cmdShift("X", "KeyX"), page), "checkpoint.drop-picked");
-  assert.equal(dispatcher.resolve(cmdShift("S", "KeyS"), page), "checkpoint.forward-intercept-response");
-  // The single-item keys stay where they were.
-  assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), page), "checkpoint.forward-intercepted");
-  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), page), "checkpoint.drop-intercepted");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), page), "checkpoint.forward-intercepted");
+  assert.equal(dispatcher.resolve(cmd("d", "KeyD"), page), "checkpoint.drop-intercepted");
+  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), page), "checkpoint.edit-intercepted");
+  assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), page), "checkpoint.previous-item");
+  assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), page), "checkpoint.next-item");
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), page), "checkpoint.toggle-sidebar");
+  assert.equal(dispatcher.resolve(cmdShift("Enter", "Enter"), page), "checkpoint.forward-intercept-response");
+  assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), page), "checkpoint.forward-picked");
+  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), page), "checkpoint.drop-picked");
+  assert.equal(dispatcher.resolve(cmdShift("U", "KeyU"), page), "checkpoint.revert-edit");
   // An editor keeps none of them: the item and rules editors are where you work.
   const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
-  assert.equal(dispatcher.resolve(keydown("A", "KeyA", { metaKey: true, shiftKey: true }, editor), page), "checkpoint.forward-picked");
+  assert.equal(dispatcher.resolve(keydown("F", "KeyF", { metaKey: true, shiftKey: true }, editor), page), "checkpoint.forward-picked");
+  assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true }, editor), page), "checkpoint.forward-intercepted");
 });
 
-test("the Launchpad renames on ⌘R and swaps compared entries on ⌘⇧X", () => {
+test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U and swaps compared entries on ⌘⇧X", () => {
   const dispatcher = mac();
-  assert.equal(dispatcher.resolve(cmd("r", "KeyR"), on("/launchpad")), "launchpad.toggle-settings");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/launchpad")), "launchpad.launch");
+  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), on("/launchpad")), "launchpad.edit-request");
+  assert.equal(dispatcher.resolve(cmd("n", "KeyN"), on("/launchpad")), "launchpad.create");
+  assert.equal(dispatcher.resolve(cmd("s", "KeyS"), on("/launchpad")), "launchpad.focus-search");
+  assert.equal(dispatcher.resolve(cmd("t", "KeyT"), on("/launchpad")), "launchpad.toggle-tls");
+  assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), on("/launchpad")), "launchpad.toggle-settings");
+  assert.equal(dispatcher.resolve(cmdShift("U", "KeyU"), on("/launchpad")), "launchpad.revert-draft");
+  assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), on("/launchpad")), "launchpad.open-messages");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), on("/launchpad")), null);
   assert.equal(dispatcher.resolve(cmdShift("X", "KeyX"), on("/launchpad")), "launchpad.swap-compare");
   assert.equal(dispatcher.resolve(cmdShift("W", "KeyW"), on("/launchpad")), null);
-  assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), on("/launchpad")), "launchpad.launch");
 });
 
-test("⌘⌥R (Ctrl+Alt+R) toggles Render across Ledger drawer, Launchpad, Armory drawer, and Checkpoint", () => {
+test("⌘R (Ctrl+R) toggles Render across Ledger drawer, Launchpad, Armory drawer, Checkpoint, Logbook, and Stream messages", () => {
   const macDisp = mac();
   const winDisp = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
-  const macPress = () => keydown("®", "KeyR", { metaKey: true, altKey: true });
-  const winPress = () => keydown("r", "KeyR", { ctrlKey: true, altKey: true });
+  const macPress = () => cmd("r", "KeyR");
+  const winPress = () => keydown("r", "KeyR", { ctrlKey: true });
 
   const cases = [
     [on("/ledger", requestDrawer()), "ledger.drawer-open.toggle-render"],
     [on("/launchpad"), "launchpad.toggle-render"],
     [armoryDrawerOpen(), "armory.drawer.toggle-render"],
     [on("/checkpoint"), "checkpoint.toggle-render"],
+    [on("/logbook"), "logbook.toggle-render"],
+    [streamModal("messages"), "stream.messages.toggle-raw"],
   ];
   for (const [state, actionId] of cases) {
     assert.equal(macDisp.resolve(macPress(), state), actionId, `mac ${actionId}`);
@@ -279,8 +318,8 @@ test("⌘⌥R (Ctrl+Alt+R) toggles Render across Ledger drawer, Launchpad, Armor
 test("a logs drawer keeps its page's menu", () => {
   const dispatcher = mac();
   const logs = { open: true, id: "extension-logs", meta: { extensionName: "checkpoint" } };
-  assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), on("/checkpoint", logs)), "checkpoint.show-logs");
-  assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), on("/compass", logs)), "compass.show-logs");
+  assert.equal(dispatcher.resolve(cmd("l", "KeyL"), on("/checkpoint", logs)), "checkpoint.show-logs");
+  assert.equal(dispatcher.resolve(cmd("l", "KeyL"), on("/compass", logs)), "compass.show-logs");
 });
 
 test("global actions stay available on pages and in drawers", () => {
@@ -394,14 +433,16 @@ const websocketModal = (websocketTab, drawer = requestDrawer(websocketUpgrade)) 
 test("the WebSocket modal's shared and per-tab shortcuts run the open tab's action", () => {
   const dispatcher = mac();
   const expected = [
-    ["stream", cmdShift("D", "KeyD"), null],
-    ["checkpoint", cmdShift("D", "KeyD"), "websocket.checkpoint.drop-frame"],
-    ["inject", cmdShift("D", "KeyD"), "websocket.inject.toggle-direction"],
-    ["stream", cmdShift("I", "KeyI"), "websocket.stream.copy-frame-to-inject"],
-    ["checkpoint", cmdShift("I", "KeyI"), "websocket.checkpoint.toggle-intercept"],
-    ["stream", cmdShift("Enter", "Enter"), null],
-    ["inject", cmdShift("Enter", "Enter"), "websocket.inject.inject-frame"],
-    ["inject", cmdShift("O", "KeyO"), "websocket.inject.cycle-opcode"],
+    ["stream", cmd("s", "KeyS"), "websocket.stream.focus-search"],
+    ["stream", cmd("d", "KeyD"), null],
+    ["checkpoint", cmd("d", "KeyD"), "websocket.checkpoint.drop-frame"],
+    ["inject", cmd("d", "KeyD"), "websocket.inject.toggle-direction"],
+    ["stream", cmd("i", "KeyI"), "websocket.stream.copy-frame-to-inject"],
+    ["checkpoint", cmd("i", "KeyI"), "websocket.checkpoint.toggle-intercept"],
+    ["checkpoint", cmd("Enter", "Enter"), "websocket.checkpoint.forward-frame"],
+    ["stream", cmd("Enter", "Enter"), null],
+    ["inject", cmd("Enter", "Enter"), "websocket.inject.inject-frame"],
+    ["inject", cmd("o", "KeyO"), "websocket.inject.cycle-opcode"],
     ["stream", cmdShift("{", "BracketLeft"), "websocket.stream.previous-frame"],
     ["stream", cmdShift("}", "BracketRight"), "websocket.stream.next-frame"],
     ["stream", cmdShift("M", "KeyM"), "websocket.stream.toggle-frame-metadata"],
@@ -426,11 +467,11 @@ test("the WebSocket modal keeps global actions but not the drawer or page beneat
     // Ledger drawer shortcuts with no WebSocket counterpart stay inert.
     assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), state), null);
     assert.equal(dispatcher.resolve(cmdShift("]", "BracketRight"), state), "websocket.stream.next-frame");
-    assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), state), null);
+    assert.equal(dispatcher.resolve(cmd("o", "KeyO"), state), null);
   }
   // Armory's request drawer opens the modal too.
   const armory = { ...websocketModal("checkpoint"), route: "/armory" };
-  assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), armory), "websocket.checkpoint.forward-frame");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), armory), "websocket.checkpoint.forward-frame");
   assert.equal(dispatcher.resolve(cmdShift("[", "BracketLeft"), armory), null);
 });
 
@@ -444,20 +485,21 @@ const streamModal = (streamTab) => ({
 test("the streamed pair modal's actions take their WebSocket counterparts' keys", () => {
   const dispatcher = mac();
   const expected = [
+    ["messages", cmd("s", "KeyS"), "stream.messages.focus-search"],
     ["messages", cmdShift("{", "BracketLeft"), "stream.messages.previous-message"],
     ["messages", cmdShift("}", "BracketRight"), "stream.messages.next-message"],
     ["messages", cmd("j", "KeyJ"), "stream.messages.jump-to-bottom"],
     ["messages", cmdShift("M", "KeyM"), "stream.messages.toggle-message-metadata"],
-    ["messages", cmdShift("R", "KeyR"), "stream.messages.toggle-raw"],
-    ["messages", cmdShift("I", "KeyI"), "stream.messages.copy-message-to-inject"],
-    ["messages", cmdShift("Enter", "Enter"), null],
-    ["checkpoint", cmdShift("I", "KeyI"), "stream.checkpoint.toggle-intercept"],
-    ["checkpoint", cmdShift("F", "KeyF"), "stream.checkpoint.forward-message"],
-    ["checkpoint", cmdShift("D", "KeyD"), "stream.checkpoint.drop-message"],
+    ["messages", cmd("r", "KeyR"), "stream.messages.toggle-raw"],
+    ["messages", cmd("i", "KeyI"), "stream.messages.copy-message-to-inject"],
+    ["messages", cmd("Enter", "Enter"), null],
+    ["checkpoint", cmd("i", "KeyI"), "stream.checkpoint.toggle-intercept"],
+    ["checkpoint", cmd("Enter", "Enter"), "stream.checkpoint.forward-message"],
+    ["checkpoint", cmd("d", "KeyD"), "stream.checkpoint.drop-message"],
     ["checkpoint", cmdShift("M", "KeyM"), null],
-    ["inject", cmdShift("D", "KeyD"), "stream.inject.toggle-direction"],
-    ["inject", cmdShift("Enter", "Enter"), "stream.inject.inject-message"],
-    ["inject", cmdShift("I", "KeyI"), null],
+    ["inject", cmd("d", "KeyD"), "stream.inject.toggle-direction"],
+    ["inject", cmd("Enter", "Enter"), "stream.inject.inject-message"],
+    ["inject", cmd("i", "KeyI"), null],
     ["pair", cmdShift("M", "KeyM"), null],
   ];
   for (const [tab, event, actionId] of expected) {
@@ -548,15 +590,15 @@ test("a modal closes on its opening action's binding for the current platform", 
   assert.equal(dispatcher.isModalToggle(cmdShift("F", "KeyF"), toggle, armory), false);
 });
 
-test("the WebSocket modal closes on ⌘⇧G from every tab; ⌘⇧O stays the Inject tab's", () => {
+test("the WebSocket modal closes on ⌘⇧O from every tab; ⌘O stays the Inject tab's", () => {
   const dispatcher = mac();
   dispatcher.register("websocket.inject.cycle-opcode", () => {});
   const toggle = "ledger.drawer-open.websocket.open-stream";
-  const press = () => cmdShift("G", "KeyG");
+  const press = () => cmdShift("O", "KeyO");
   for (const tab of ["stream", "checkpoint", "inject"]) {
     assert.equal(dispatcher.isModalToggle(press(), toggle, websocketModal(tab)), true, tab);
   }
-  assert.equal(dispatcher.isModalToggle(cmdShift("O", "KeyO"), toggle, websocketModal("inject")), false);
+  assert.equal(dispatcher.isModalToggle(cmd("o", "KeyO"), toggle, websocketModal("inject")), false);
 });
 
 test("an extension's menu actions run only on that extension's page", () => {
@@ -564,13 +606,13 @@ test("an extension's menu actions run only on that extension's page", () => {
     catalog: buildCatalog({
       extensions: [{ Name: "Port Scanner" }, { Name: "notes" }],
       extensionMenus: {
-        "Port Scanner": [{ name: "Scan", action: "scan", keys: ["⌘+⇧+H", "ctrl+⇧+H"] }],
-        notes: [{ name: "Jot", action: "jot", keys: ["⌘+⇧+H", "ctrl+⇧+H"] }],
+        "Port Scanner": [{ name: "Scan", action: "scan", keys: ["⌘+⇧+B", "ctrl+⇧+B"] }],
+        notes: [{ name: "Jot", action: "jot", keys: ["⌘+⇧+B", "ctrl+⇧+B"] }],
       },
     }),
     platform: MACOS,
   });
-  const press = () => cmdShift("H", "KeyH");
+  const press = () => cmdShift("B", "KeyB");
   assert.equal(dispatcher.resolve(press(), on("/extension/Port%20Scanner")), "extension.port-scanner.scan");
   assert.equal(dispatcher.resolve(press(), on("/extension/notes")), "extension.notes.jot");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), on("/extension/notes")), "extension-page.notes.toggle-settings");
@@ -581,7 +623,8 @@ test("an extension's menu actions run only on that extension's page", () => {
 test("WebSocket tab actions are inert while the modal is closed", () => {
   const dispatcher = mac();
   const state = { ...on("/ledger", requestDrawer(websocketUpgrade)), websocketTab: "inject" };
-  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), state), "ledger.drawer-open.unlink-test-case");
+  assert.equal(dispatcher.resolve(cmd("d", "KeyD"), state), null);
+  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), state), "ledger.drawer-open.delete");
 });
 
 test("the WebSocket Connection tab offers only the modal's shared actions", () => {
@@ -598,8 +641,8 @@ test("the WebSocket Connection tab offers only the modal's shared actions", () =
   assert.equal(dispatcher.resolve(cmd("[", "BracketLeft"), state), "websocket.previous-tab");
   assert.equal(dispatcher.resolve(cmd("]", "BracketRight"), state), "websocket.next-tab");
   assert.equal(dispatcher.resolve(cmdShift("X", "KeyX"), state), "websocket.close-connection");
-  for (const [key, code] of [["D", "KeyD"], ["I", "KeyI"], ["F", "KeyF"], ["Enter", "Enter"], ["}", "BracketRight"]]) {
-    assert.equal(dispatcher.resolve(cmdShift(key, code), state), null, key);
+  for (const [key, code] of [["d", "KeyD"], ["i", "KeyI"], ["o", "KeyO"], ["Enter", "Enter"], ["s", "KeyS"]]) {
+    assert.equal(dispatcher.resolve(cmd(key, code), state), null, key);
   }
 });
 
@@ -620,15 +663,18 @@ test("Launchpad page shortcuts run only on the Launchpad page", () => {
   const expected = [
     [cmd("\\", "Backslash"), "launchpad.toggle-sidebar"],
     [cmdShift("C", "KeyC"), "launchpad.toggle-compare"],
-    [cmdShift("S", "KeyS"), "launchpad.focus-search"],
+    [cmd("s", "KeyS"), "launchpad.focus-search"],
     [cmd("j", "KeyJ"), "launchpad.jump-to-latest"],
   ];
   for (const [event, actionId] of expected) {
     assert.equal(dispatcher.resolve(event, on("/launchpad")), actionId, event.key);
   }
-  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/checkpoint")), null);
-  // The Ledger binds the same key to its own dock.
+  // Every docked page binds ⌘\ to its own sidebar.
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/checkpoint")), "checkpoint.toggle-sidebar");
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/armory")), "armory.page.toggle-sidebar");
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/logbook")), "logbook.toggle-sidebar");
   assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/ledger")), "ledger.drawer-closed.toggle-sidebar");
+  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/compass")), null);
 });
 
 test("jump to last entry runs on ⌘J from the request editor and a text field too", () => {
@@ -655,15 +701,15 @@ test("⌘A selects every entry only while the Launchpad tree has focus, and not 
   assert.ok(contextsConflict(CONTEXTS, "launchpad.tree", "launchpad"));
 });
 
-test("⌘⇧ arrows move the entry selection a step and ⌘ arrows to the ends, only while the Launchpad tree has focus", () => {
+test("⌘ arrows move the entry selection a step and ⌘⇧ arrows to the ends, only while the Launchpad tree has focus", () => {
   const tree = { ...on("/launchpad"), launchpadTreeFocused: true };
   for (const [dispatcher, mod] of [[mac(), "metaKey"], [createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX }), "ctrlKey"]]) {
     const press = (key, shift, target) => keydown(key, key, { [mod]: true, shiftKey: shift }, target);
-    assert.equal(dispatcher.resolve(press("ArrowUp", true), tree), "launchpad.tree.move-entries-up");
-    assert.equal(dispatcher.resolve(press("ArrowDown", true), tree), "launchpad.tree.move-entries-down");
-    assert.equal(dispatcher.resolve(press("ArrowUp", false), tree), "launchpad.tree.move-entries-top");
-    assert.equal(dispatcher.resolve(press("ArrowDown", false), tree), "launchpad.tree.move-entries-bottom");
-    assert.equal(dispatcher.resolve(press("ArrowUp", true), on("/launchpad")), null);
+    assert.equal(dispatcher.resolve(press("ArrowUp", false), tree), "launchpad.tree.move-entries-up");
+    assert.equal(dispatcher.resolve(press("ArrowDown", false), tree), "launchpad.tree.move-entries-down");
+    assert.equal(dispatcher.resolve(press("ArrowUp", true), tree), "launchpad.tree.move-entries-top");
+    assert.equal(dispatcher.resolve(press("ArrowDown", true), tree), "launchpad.tree.move-entries-bottom");
+    assert.equal(dispatcher.resolve(press("ArrowUp", false), on("/launchpad")), null);
     // A field or editor keeps them (caret and selection moves); so does the
     // tree's search box.
     const search = press("ArrowUp", false, { tagName: "INPUT", closest: () => null });
@@ -671,26 +717,28 @@ test("⌘⇧ arrows move the entry selection a step and ⌘ arrows to the ends, 
   }
 });
 
-test("⌘⇧F and ⌘⇧B start a finding or test case only while the Launchpad tree has focus", () => {
+test("⌘⇧F and ⌘⇧T start a finding or test case only while the Launchpad tree has focus", () => {
   const tree = { ...on("/launchpad"), launchpadTreeFocused: true };
   const dispatcher = mac();
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), tree), "launchpad.tree.create-finding");
-  assert.equal(dispatcher.resolve(cmdShift("B", "KeyB"), tree), "launchpad.tree.create-test-case");
+  assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), tree), "launchpad.tree.create-test-case");
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), on("/launchpad")), null);
-  assert.equal(dispatcher.resolve(cmdShift("B", "KeyB"), on("/launchpad")), null);
-  // ⌘⇧T stays Toggle TLS from the tree.
-  assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), tree), "launchpad.toggle-tls");
+  assert.equal(dispatcher.resolve(cmdShift("T", "KeyT"), on("/launchpad")), null);
+  // ⌘T stays Toggle TLS from the tree.
+  assert.equal(dispatcher.resolve(cmd("t", "KeyT"), tree), "launchpad.toggle-tls");
 });
 
-test("no Launchpad default hides a global shortcut", () => {
+test("no page, drawer, or overlay default hides a global shortcut or uses Alt", () => {
   const catalog = buildCatalog();
   for (const platform of [MACOS, WINDOWS_LINUX]) {
     const global = new Map(
       catalog.inContext("global").flatMap((a) => a.defaults[platform].map((binding) => [binding, a.id])),
     );
-    for (const action of catalog.inContext("launchpad")) {
+    for (const action of catalog.actions) {
+      if (action.context === "global") continue;
       for (const binding of action.defaults[platform]) {
         assert.equal(global.get(binding), undefined, `${platform} ${binding}: ${action.id} hides ${global.get(binding)}`);
+        assert.equal(binding.includes("alt+"), false, `${platform} ${binding}: ${action.id} should not use alt`);
       }
     }
   }
@@ -776,29 +824,29 @@ test("⌘9 and Ctrl+9 open Connections… from every menu context", () => {
   }
 });
 
-test("⌘⌥N and Ctrl+Alt+N open a New Window from every menu context", () => {
+test("⌘⌥⇧N and Ctrl+Alt+Shift+N open a New Window from every menu context", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
   const keybindings = { config: factoryKeybindings(), problem: "" };
   const mac = createDispatcher({ catalog, platform: MACOS, keybindings });
   const other = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
   for (const state of everyContextState()) {
     const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
-    // ⌥N types "˜" on a Mac keyboard; the key's code is still KeyN.
-    assert.equal(mac.resolve(keydown("˜", "KeyN", { metaKey: true, altKey: true }), state), "global.new-window", label);
-    assert.equal(other.resolve(keydown("n", "KeyN", { ctrlKey: true, altKey: true }), state), "global.new-window", label);
+    // ⌥⇧N types "ˆ" on a Mac keyboard; the key's code is still KeyN.
+    assert.equal(mac.resolve(keydown("ˆ", "KeyN", { metaKey: true, altKey: true, shiftKey: true }), state), "global.new-window", label);
+    assert.equal(other.resolve(keydown("N", "KeyN", { ctrlKey: true, altKey: true, shiftKey: true }), state), "global.new-window", label);
   }
 });
 
-test("⌘⌥⇧N and Ctrl+Alt+Shift+N offer Open in New Window from every menu context", () => {
+test("⌘⌥⇧O and Ctrl+Alt+Shift+O offer Open in New Window from every menu context", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
   const keybindings = { config: factoryKeybindings(), problem: "" };
   const mac = createDispatcher({ catalog, platform: MACOS, keybindings });
   const other = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
   for (const state of everyContextState()) {
     const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
-    const macKey = keydown("˜", "KeyN", { metaKey: true, altKey: true, shiftKey: true });
+    const macKey = keydown("Ø", "KeyO", { metaKey: true, altKey: true, shiftKey: true });
     assert.equal(mac.resolve(macKey, state), "global.open-in-new-window", label);
-    const otherKey = keydown("N", "KeyN", { ctrlKey: true, altKey: true, shiftKey: true });
+    const otherKey = keydown("O", "KeyO", { ctrlKey: true, altKey: true, shiftKey: true });
     assert.equal(other.resolve(otherKey, state), "global.open-in-new-window", label);
   }
 });
@@ -836,26 +884,27 @@ test("Connections… bound in a custom profile opens from every menu context", (
   }
 });
 
-test("the CyberChef page has its own menu, and Go to CyberChef is ⌘⇧Y everywhere", () => {
+test("the CyberChef page has its own menu, and Go to CyberChef is ⌘⌥⇧1 everywhere", () => {
   const dispatcher = mac();
   const chef = on("/cyberchef");
-  assert.equal(dispatcher.resolve(cmdShift("Enter", "Enter"), chef), "cyberchef.bake");
-  assert.equal(dispatcher.resolve(cmdShift("N", "KeyN"), chef), "cyberchef.new-recipe");
-  assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), chef), "cyberchef.switch-recipe");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), chef), "cyberchef.bake");
+  assert.equal(dispatcher.resolve(cmd("n", "KeyN"), chef), "cyberchef.new-recipe");
+  assert.equal(dispatcher.resolve(cmd("o", "KeyO"), chef), "cyberchef.switch-recipe");
   assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), chef), "cyberchef.rename-recipe");
-  assert.equal(dispatcher.resolve(cmdShift("E", "KeyE"), chef), "cyberchef.duplicate-recipe");
-  assert.equal(dispatcher.resolve(cmdShift("I", "KeyI"), chef), "cyberchef.insert");
+  assert.equal(dispatcher.resolve(cmdShift("C", "KeyC"), chef), "cyberchef.duplicate-recipe");
+  assert.equal(dispatcher.resolve(cmd("i", "KeyI"), chef), "cyberchef.insert");
   assert.equal(dispatcher.resolve(cmdShift("A", "KeyA"), chef), "cyberchef.attach");
   assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), chef), "cyberchef.delete-recipe");
   // The recipe keys are CyberChef's alone.
-  assert.equal(dispatcher.resolve(cmdShift("Enter", "Enter"), on("/")), null);
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/")), null);
   for (const state of [on("/"), on("/ledger"), chef, on("/workshop")]) {
-    assert.equal(dispatcher.resolve(cmdShift("Y", "KeyY"), state), "global.go-cyberchef", state.route);
+    assert.equal(dispatcher.resolve(keydown("⁄", "Digit1", { metaKey: true, altKey: true, shiftKey: true }), state), "global.go-cyberchef", state.route);
   }
 });
 
-test("Send to CyberChef is ⌘E from any editor, the Ledger query editor included", () => {
-  const dispatcher = mac();
+test("Send to CyberChef is ⌘⌥C (Ctrl+Alt+C) from any editor, and disabled on /cyberchef", () => {
+  const macDisp = mac();
+  const winDisp = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
   const inEditor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   // The query editor gets the key too: the handler refuses it with a toast.
   const inQuery = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" || s === ".ledger-query" ? {} : null) };
@@ -868,10 +917,14 @@ test("Send to CyberChef is ⌘E from any editor, the Ledger query editor include
     on("/"),
   ];
   for (const state of states) {
-    assert.equal(dispatcher.resolve(keydown("e", "KeyE", { metaKey: true }, inEditor), state), "global.send-to-cyberchef", state.route);
-    assert.equal(dispatcher.resolve(cmd("e", "KeyE"), state), "global.send-to-cyberchef", state.route);
+    assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, inEditor), state), "global.send-to-cyberchef", state.route);
+    assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }), state), "global.send-to-cyberchef", state.route);
+    assert.equal(winDisp.resolve(keydown("c", "KeyC", { ctrlKey: true, altKey: true }, inEditor), state), "global.send-to-cyberchef", state.route);
   }
-  assert.equal(dispatcher.resolve(keydown("e", "KeyE", { metaKey: true }, inQuery), on("/ledger")), "global.send-to-cyberchef");
+  assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, inQuery), on("/ledger")), "global.send-to-cyberchef");
+  // Disabled on /cyberchef so Ctrl+Alt+C reaches CyberChef's own Clear recipe on Windows/Linux.
+  assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, inEditor), on("/cyberchef")), null);
+  assert.equal(winDisp.resolve(keydown("c", "KeyC", { ctrlKey: true, altKey: true }, inEditor), on("/cyberchef")), null);
 });
 
 test("⌘K and Bake reach the dispatcher from CyberChef's input editor and its search field", () => {
@@ -881,7 +934,7 @@ test("⌘K and Bake reach the dispatcher from CyberChef's input editor and its s
   const search = { tagName: "INPUT", id: "search", closest: () => null };
   for (const target of [editor, search]) {
     assert.equal(dispatcher.resolve(keydown("k", "KeyK", { metaKey: true }, target), chef), "global.open-menu", target.tagName);
-    assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true, shiftKey: true }, target), chef), "cyberchef.bake", target.tagName);
+    assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true }, target), chef), "cyberchef.bake", target.tagName);
   }
   // CyberChef's own Ctrl+Alt keys stay with it.
   const ctrlAltB = keydown("∫", "KeyB", { ctrlKey: true, altKey: true }, editor);
@@ -896,12 +949,12 @@ test("the Excalidraw page's actions run on their keys, on the canvas too", () =>
   const dispatcher = mac();
   const page = on("/excalidraw");
   const expected = [
-    [cmdShift("N", "KeyN"), "excalidraw.new-drawing"],
-    [cmdShift("O", "KeyO"), "excalidraw.switch-drawing"],
+    [cmd("n", "KeyN"), "excalidraw.new-drawing"],
+    [cmd("o", "KeyO"), "excalidraw.switch-drawing"],
     [cmdShift("R", "KeyR"), "excalidraw.rename-drawing"],
-    [cmdShift("E", "KeyE"), "excalidraw.duplicate-drawing"],
+    [cmdShift("C", "KeyC"), "excalidraw.duplicate-drawing"],
     [cmdShift("D", "KeyD"), "excalidraw.delete-drawing"],
-    [cmdShift("I", "KeyI"), "excalidraw.insert"],
+    [cmd("i", "KeyI"), "excalidraw.insert"],
     [cmdShift("A", "KeyA"), "excalidraw.attach"],
     [cmd("/", "Slash"), "excalidraw.shortcuts"],
   ];
@@ -912,10 +965,11 @@ test("the Excalidraw page's actions run on their keys, on the canvas too", () =>
   assert.equal(dispatcher.resolve(cmd("/", "Slash"), on("/ledger")), null, "⌘/ is Excalidraw's alone");
 });
 
-test("Go to Excalidraw is ⌘⇧J from every page", () => {
+test("Go to Excalidraw is ⌘⌥⇧2 from every page", () => {
   const dispatcher = mac();
+  const press = () => keydown("€", "Digit2", { metaKey: true, altKey: true, shiftKey: true });
   for (const state of [on("/"), on("/ledger"), on("/excalidraw")]) {
-    assert.equal(dispatcher.resolve(cmdShift("J", "KeyJ"), state), "global.go-excalidraw", state.route);
+    assert.equal(dispatcher.resolve(press(), state), "global.go-excalidraw", state.route);
   }
 });
 
@@ -932,8 +986,8 @@ test("Excalidraw keeps its editing keys while focus is on the canvas", () => {
   ];
   for (const event of kept) assert.equal(dispatcher.resolve(event, page), null, event.key);
   // Off the canvas, the same keys are Marasi's.
-  assert.equal(dispatcher.resolve(cmd("d", "KeyD"), page), "global.download-certificate");
   assert.equal(dispatcher.resolve(cmd("0", "Digit0"), page), "global.reset-text-size");
+  assert.equal(dispatcher.resolve(cmd("=", "Equal"), page), "global.increase-text-size");
   // ⌘K and the rest still reach Marasi from the canvas.
   assert.equal(dispatcher.resolve(onCanvasCmd("k", "KeyK"), page), "global.open-menu");
   assert.equal(dispatcher.resolve(onCanvasCmd("2", "Digit2"), page), "global.go-ledger");
@@ -941,37 +995,38 @@ test("Excalidraw keeps its editing keys while focus is on the canvas", () => {
 
 test("Excalidraw keeps Ctrl versions of its keys on Windows/Linux", () => {
   const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
-  const event = keydown("d", "KeyD", { ctrlKey: true }, onCanvas);
+  const event = keydown("0", "Digit0", { ctrlKey: true }, onCanvas);
   assert.equal(dispatcher.resolve(event, on("/excalidraw")), null);
-  assert.equal(dispatcher.resolve({ ...event, target: { tagName: "BODY" } }, on("/excalidraw")), "global.download-certificate");
+  assert.equal(dispatcher.resolve({ ...event, target: { tagName: "BODY" } }, on("/excalidraw")), "global.reset-text-size");
 });
 
-test("Add to Drawing is ⌘⇧; from the Ledger, drawer open or closed", () => {
+test("Add to Drawing is ⌘⌥G from the Ledger, drawer open or closed", () => {
   const dispatcher = mac();
-  assert.equal(dispatcher.resolve(cmdShift(":", "Semicolon"), on("/ledger", requestDrawer())), "global.add-to-drawing");
-  assert.equal(dispatcher.resolve(cmdShift(":", "Semicolon"), on("/ledger")), "global.add-to-drawing");
+  const press = () => keydown("©", "KeyG", { metaKey: true, altKey: true });
+  assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "global.add-to-drawing");
+  assert.equal(dispatcher.resolve(press(), on("/ledger")), "global.add-to-drawing");
 });
 
-test("⌘⇧P and Ctrl+Shift+P toggle the proxy listener from every menu context", () => {
+test("⌘⌥P and Ctrl+Alt+P toggle the proxy listener from every menu context", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
   const keybindings = { config: factoryKeybindings(), problem: "" };
   const macDispatcher = createDispatcher({ catalog, platform: MACOS, keybindings });
   const otherDispatcher = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
   for (const state of everyContextState()) {
     const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
-    assert.equal(macDispatcher.resolve(cmdShift("P", "KeyP"), state), "global.toggle-listener", label);
+    assert.equal(macDispatcher.resolve(keydown("π", "KeyP", { metaKey: true, altKey: true }), state), "global.toggle-listener", label);
     assert.equal(
-      otherDispatcher.resolve(keydown("P", "KeyP", { ctrlKey: true, shiftKey: true }), state),
+      otherDispatcher.resolve(keydown("p", "KeyP", { ctrlKey: true, altKey: true }), state),
       "global.toggle-listener",
       label,
     );
   }
 });
 
-test("Interactsh is in the Go to menu group, unbound by default, and runs from every context when bound", () => {
+test("Interactsh is in the Go to menu group on ⌘⌥⇧3 by default, and runs from every context when rebound", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
   const factory = createDispatcher({ catalog, platform: MACOS, keybindings: { config: factoryKeybindings(), problem: "" } });
-  assert.deepEqual(factory.bindingsFor("global.go-interact"), []);
+  assert.deepEqual(factory.bindingsFor("global.go-interact"), ["meta+alt+shift+3"]);
 
   const globalEntries = catalog
     .inContext("global")
@@ -987,14 +1042,14 @@ test("Interactsh is in the Go to menu group, unbound by default, and runs from e
   const interactRow = goTo.items.find((item) => item.actionId === "global.go-interact");
   assert.ok(interactRow, "Interactsh appears in Go to menu group");
   assert.equal(interactRow.name, "Interactsh");
-  assert.equal(interactRow.menuKey, null);
+  assert.equal(interactRow.menuKey, "meta+alt+shift+3");
 
   const profile = {
     id: "work",
     name: "Work",
     overrides: {
-      [MACOS]: [{ action: "global.go-interact", keys: ["meta+shift+h"] }],
-      [WINDOWS_LINUX]: [{ action: "global.go-interact", keys: ["ctrl+shift+h"] }],
+      [MACOS]: [{ action: "global.go-interact", keys: ["meta+shift+b"] }],
+      [WINDOWS_LINUX]: [{ action: "global.go-interact", keys: ["ctrl+shift+b"] }],
     },
     knownActions: catalog.actions.map((a) => a.id),
   };
@@ -1005,9 +1060,9 @@ test("Interactsh is in the Go to menu group, unbound by default, and runs from e
   const winDispatcher = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings: { config, problem: "" } });
   for (const state of everyContextState()) {
     const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
-    assert.equal(macDispatcher.resolve(cmdShift("H", "KeyH"), state), "global.go-interact", label);
+    assert.equal(macDispatcher.resolve(cmdShift("B", "KeyB"), state), "global.go-interact", label);
     assert.equal(
-      winDispatcher.resolve(keydown("H", "KeyH", { ctrlKey: true, shiftKey: true }), state),
+      winDispatcher.resolve(keydown("B", "KeyB", { ctrlKey: true, shiftKey: true }), state),
       "global.go-interact",
       label,
     );
@@ -1019,10 +1074,10 @@ test("Interactsh is in the Go to menu group, unbound by default, and runs from e
     platform: MACOS,
   });
   const boundRow = boundMenu.sections.flatMap((s) => s.groups).find((g) => g.id === "global.go").items.find((item) => item.actionId === "global.go-interact");
-  assert.equal(boundRow.menuKey, "meta+shift+h");
+  assert.equal(boundRow.menuKey, "meta+shift+b");
 });
 
-test("reconfiguring the dispatcher with a custom rail order immediately updates ⌘2-⌘8 / Ctrl+2-8 and ⌘K → Go to", () => {
+test("reconfiguring the dispatcher with a custom rail order immediately updates ⌘2-⌘8 / ⌘⌥⇧1-3 and ⌘K → Go to", () => {
   const customOrder = [
     "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2
     "interact",   // slot 3 -> ⌘3 / Ctrl+3
@@ -1031,9 +1086,9 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
     "logbook",    // slot 6 -> ⌘6 / Ctrl+6
     "armory",     // slot 7 -> ⌘7 / Ctrl+7
     "checkpoint", // slot 8 -> ⌘8 / Ctrl+8
-    "workshop",   // slot 9 -> unbound
-    "excalidraw", // slot 10 -> fallback ⌘⇧J / Ctrl+Shift+J
-    "compass",    // slot 11 -> unbound
+    "workshop",   // slot 9 -> ⌘⌥⇧1
+    "excalidraw", // slot 10 -> ⌘⌥⇧2
+    "compass",    // slot 11 -> ⌘⌥⇧3
   ];
   const macDispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
   const winDispatcher = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
@@ -1052,8 +1107,9 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
   assert.equal(macDispatcher.resolve(cmd("9", "Digit9"), on("/")), "global.connections");
   assert.equal(macDispatcher.resolve(cmd("0", "Digit0"), on("/")), "global.reset-text-size");
   assert.equal(macDispatcher.resolve(cmd(",", "Comma"), on("/")), "global.go-settings");
-  assert.equal(macDispatcher.resolve(cmdShift("Y", "KeyY"), on("/")), null, "CyberChef moved into slot 2 so fallback ⌘⇧Y no longer fires");
-  assert.equal(macDispatcher.resolve(cmdShift("J", "KeyJ"), on("/")), "global.go-excalidraw");
+  assert.equal(macDispatcher.resolve(keydown("⁄", "Digit1", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-workshop");
+  assert.equal(macDispatcher.resolve(keydown("€", "Digit2", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-excalidraw");
+  assert.equal(macDispatcher.resolve(keydown("‹", "Digit3", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-compass");
 
   const ctrl = (key, code) => keydown(key, code, { ctrlKey: true });
   assert.equal(winDispatcher.resolve(ctrl("2", "Digit2"), on("/")), "global.go-cyberchef");
@@ -1084,9 +1140,9 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
       ["global.go-logbook", "meta+6"],
       ["global.go-armory", "meta+7"],
       ["global.go-checkpoint", "meta+8"],
-      ["global.go-workshop", null],
-      ["global.go-excalidraw", "meta+shift+j"],
-      ["global.go-compass", null],
+      ["global.go-workshop", "meta+alt+shift+1"],
+      ["global.go-excalidraw", "meta+alt+shift+2"],
+      ["global.go-compass", "meta+alt+shift+3"],
       ["global.go-settings", "meta+,"],
       ["global.open-extension.repeater", "meta+alt+1"],
     ],
@@ -1155,11 +1211,11 @@ test("⌘F in an editor or field is the editor's find, not the Ledger's Filter",
   }
 });
 
-test("⌘⌥H and Ctrl+Alt+H toggle hidden headers across HTTP editor routes", () => {
+test("⌘⇧H and Ctrl+Shift+H toggle hidden headers across HTTP editor routes", () => {
   const macDisp = mac();
   const winDisp = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
-  const macPress = { key: "˙", code: "KeyH", metaKey: true, altKey: true };
-  const winPress = { key: "h", code: "KeyH", ctrlKey: true, altKey: true };
+  const macPress = { key: "H", code: "KeyH", metaKey: true, shiftKey: true };
+  const winPress = { key: "H", code: "KeyH", ctrlKey: true, shiftKey: true };
   for (const state of [on("/ledger", requestDrawer()), on("/launchpad"), on("/checkpoint"), on("/logbook"), on("/armory")]) {
     assert.equal(macDisp.resolve(macPress, state), "global.toggle-hidden-headers", state.route);
     assert.equal(winDisp.resolve(winPress, state), "global.toggle-hidden-headers", state.route);

@@ -36,6 +36,7 @@
 	let selected = null;
 	let view = "text"; // "text" | "raw" | "metadata"
 	let table;
+	let searchBox;
 
 	$: pair = $streamedPairStore.pairs[pairId];
 	$: head = pair?.messages ?? [];
@@ -102,6 +103,10 @@
 	export function toggleRaw() {
 		if (selected) view = view === "raw" ? "text" : "raw";
 	}
+
+	export function focusSearch() {
+		searchBox?.focus();
+	}
 </script>
 
 <MessagesTable
@@ -126,7 +131,7 @@
 	rowChips={messageChips}
 >
 	<svelte:fragment slot="listBar">
-		<MessageSearch search={finder} fields={SEARCH_FIELDS.stream} />
+		<MessageSearch bind:this={searchBox} search={finder} fields={SEARCH_FIELDS.stream} />
 		<!-- One unit, so a narrow bar wraps the whole filter below the search. -->
 		<div class="flex shrink-0 gap-1">
 			{#each FILTERS as option (option.id)}

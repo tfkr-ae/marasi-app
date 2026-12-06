@@ -74,7 +74,6 @@ export const BUILTIN_RAIL_PAGES = Object.freeze([
     actionId: "global.go-cyberchef",
     description: "Decode, encode and transform data",
     keywords: "cyberchef, chef, decode, encode, recipe",
-    fallbackShortcut: "shift+y",
   }),
   Object.freeze({
     id: "excalidraw",
@@ -83,7 +82,6 @@ export const BUILTIN_RAIL_PAGES = Object.freeze([
     actionId: "global.go-excalidraw",
     description: "Sketch with cards",
     keywords: "excalidraw, drawing, diagram, draw",
-    fallbackShortcut: "shift+j",
   }),
   Object.freeze({
     id: "interact",
@@ -197,13 +195,14 @@ export function targetIndexFromDropSlot(fromIndex, dropSlot) {
 
 /**
  * Returns the primary-modified key suffix for a reorderable built-in rail
- * page at `index` (0-based below Home), or `null` when unbound past slot 8:
+ * page at `index` (0-based below Home), or `null` when past slot 17:
  * - indices 0–6 (rail slots 2–8): `"2"`..`"8"`
- * - indices 7+ (rail slots 9–11): `page.fallbackShortcut` if defined, else `null`
+ * - indices 7–15 (rail slots 9–17): `"alt+shift+1"`..`"alt+shift+9"`
  */
 export function railSlotDefaultKey(page, index) {
   if (index >= 0 && index < 7) return String(index + 2);
-  return page?.fallbackShortcut ?? null;
+  if (index >= 7 && index < 16) return `alt+shift+${index - 6}`;
+  return null;
 }
 
 /**

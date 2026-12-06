@@ -15,6 +15,7 @@ import {
 	Info,
 	RadioIcon,
 	RotateCw,
+	Search,
 	SendIcon,
 	ToggleLeft,
 	Unplug,
@@ -40,6 +41,7 @@ const TABS = {
 		icon: RadioIcon,
 		component: WebSocketMessagesTable,
 		menu: [
+			{ actionId: "websocket.stream.focus-search", icon: Search, run: (tab) => tab.focusSearch() },
 			{ actionId: "websocket.stream.previous-frame", icon: ChevronLeft, run: (tab) => tab.selectPreviousFrame() },
 			{ actionId: "websocket.stream.next-frame", icon: ChevronRight, run: (tab) => tab.selectNextFrame() },
 			{ actionId: "websocket.stream.jump-to-bottom", icon: ArrowDown, run: (tab) => tab.jumpToBottom() },

@@ -12,7 +12,7 @@ test("menu opening is a global action bound to ⌘K on macOS and Ctrl+K on Windo
   assert.deepEqual(action.defaults, { [MACOS]: ["meta+k"], [WINDOWS_LINUX]: ["ctrl+k"] });
 });
 
-test("global navigation and Home actions keep today's labels and default keys", () => {
+test("global navigation and utility actions use the standardized defaults", () => {
   const catalog = buildCatalog();
   const expected = [
     ["global.go-home", "Marasi", "meta+1", "ctrl+1"],
@@ -23,18 +23,22 @@ test("global navigation and Home actions keep today's labels and default keys", 
     ["global.go-armory", "Armory", "meta+6", "ctrl+6"],
     ["global.go-logbook", "Logbook", "meta+7", "ctrl+7"],
     ["global.go-workshop", "Workshop", "meta+8", "ctrl+8"],
+    ["global.go-cyberchef", "CyberChef", "meta+alt+shift+1", "ctrl+alt+shift+1"],
+    ["global.go-excalidraw", "Excalidraw", "meta+alt+shift+2", "ctrl+alt+shift+2"],
+    ["global.go-interact", "Interactsh", "meta+alt+shift+3", "ctrl+alt+shift+3"],
     ["global.go-settings", "Settings", "meta+,", "ctrl+,"],
-    ["global.start-chrome", "Start Chrome", "meta+`", "ctrl+`"],
-    ["global.download-certificate", "Download Certificate", "meta+d", "ctrl+d"],
-    ["global.copy-certificate", "Copy Certificate", "meta+shift+,", "ctrl+shift+,"],
+    ["global.start-chrome", "Start Chrome", "meta+alt+b", "ctrl+alt+b"],
+    ["global.download-certificate", "Download Certificate", "meta+alt+k", "ctrl+alt+k"],
+    ["global.copy-certificate", "Copy Certificate", "meta+alt+shift+k", "ctrl+alt+shift+k"],
     ["global.jump-to-toast", "Jump to Toast", "meta+.", "ctrl+."],
-    ["global.open-project", "Open Project", "meta+o", "ctrl+o"],
-    ["global.new-project", "New Project", "meta+n", "ctrl+n"],
-    ["global.setup-listener", "Setup Listener", "meta+l", "ctrl+l"],
-    ["global.toggle-listener", "Toggle Listener", "meta+shift+p", "ctrl+shift+p"],
-    ["global.toggle-vim", "Toggle Vim Mode", "meta+t", "ctrl+t"],
-    ["global.toggle-light-mode", "Toggle Light Mode", "meta+u", "ctrl+u"],
-    ["global.toggle-intercept", "Toggle Intercept", "meta+i", "ctrl+i"],
+    ["global.open-project", "Open Project", "meta+alt+o", "ctrl+alt+o"],
+    ["global.new-project", "New Project", "meta+alt+n", "ctrl+alt+n"],
+    ["global.setup-listener", "Setup Listener", "meta+alt+shift+p", "ctrl+alt+shift+p"],
+    ["global.toggle-listener", "Toggle Listener", "meta+alt+p", "ctrl+alt+p"],
+    ["global.toggle-vim", "Toggle Vim Mode", "meta+alt+v", "ctrl+alt+v"],
+    ["global.toggle-light-mode", "Toggle Light Mode", "meta+alt+shift+t", "ctrl+alt+shift+t"],
+    ["global.toggle-hidden-headers", "Toggle Hidden Headers", "meta+shift+h", "ctrl+shift+h"],
+    ["global.toggle-intercept", "Toggle Intercept", "meta+shift+i", "ctrl+shift+i"],
   ];
   for (const [id, label, mac, win] of expected) {
     const action = catalog.get(id);
@@ -60,12 +64,12 @@ test("Open Service log is a global Project action bound to ⌘⌥L and Ctrl+Alt+
   assert.deepEqual(action.defaults, { [MACOS]: ["meta+alt+l"], [WINDOWS_LINUX]: ["ctrl+alt+l"] });
 });
 
-test("Check for updates… is a global Marasi menu action bound to ⌘⇧U and Ctrl+Shift+U", () => {
+test("Check for updates… is a global Marasi menu action bound to ⌘⌥U and Ctrl+Alt+U", () => {
   const action = buildCatalog().get("global.check-for-updates");
   assert.ok(action);
   assert.equal(action.label, "Check for updates…");
   assert.equal(action.context, "global");
-  assert.deepEqual(action.defaults, { [MACOS]: ["meta+shift+u"], [WINDOWS_LINUX]: ["ctrl+shift+u"] });
+  assert.deepEqual(action.defaults, { [MACOS]: ["meta+alt+u"], [WINDOWS_LINUX]: ["ctrl+alt+u"] });
 });
 
 test("Connections… is a global Marasi menu action bound to ⌘9 and Ctrl+9", () => {
@@ -251,15 +255,15 @@ test("only extensions that rendered a GUI get a page: Workshop's core page is no
 
 // Launchpad ids predate the redesign and stay put so saved profiles keep
 // their overrides (docs/adr/2026-10-10-keybinding-profiles-override-factory-defaults.md); only the menu text follows the new page.
-test("Launchpad actions keep their ids and keys but say Launchpad, not Tab or Settings", () => {
+test("Launchpad actions keep their ids and say Launchpad, not Tab or Settings", () => {
   const catalog = buildCatalog();
   const expected = [
-    ["launchpad.toggle-settings", "Rename Launchpad", "meta+r", "ctrl+r"],
+    ["launchpad.toggle-settings", "Rename Launchpad", "meta+shift+r", "ctrl+shift+r"],
     ["launchpad.next-tab", "Next Launchpad", "meta+]", "ctrl+]"],
     ["launchpad.previous-tab", "Previous Launchpad", "meta+[", "ctrl+["],
     ["launchpad.delete-tab", "Delete Launchpad", "meta+shift+d", "ctrl+shift+d"],
     ["launchpad.next-entry", "Next Entry", "meta+shift+]", "ctrl+shift+]"],
-    ["launchpad.launch", "Launch", "meta+shift+l", "ctrl+shift+l"],
+    ["launchpad.launch", "Launch", "meta+enter", "ctrl+enter"],
   ];
   for (const [id, label, mac, win] of expected) {
     const action = catalog.get(id);
@@ -272,13 +276,13 @@ test("Launchpad actions keep their ids and keys but say Launchpad, not Tab or Se
   }
 });
 
-test("the Launchpad tree moves the entry selection a step with ⌘⇧ arrows and to the ends with ⌘ arrows", () => {
+test("the Launchpad tree moves the entry selection a step with ⌘ arrows and to the ends with ⌘⇧ arrows", () => {
   const catalog = buildCatalog();
   const expected = [
-    ["launchpad.tree.move-entries-up", "Move Entries Up", "shift+arrowup"],
-    ["launchpad.tree.move-entries-down", "Move Entries Down", "shift+arrowdown"],
-    ["launchpad.tree.move-entries-top", "Move Entries to Top", "arrowup"],
-    ["launchpad.tree.move-entries-bottom", "Move Entries to Bottom", "arrowdown"],
+    ["launchpad.tree.move-entries-up", "Move Entries Up", "arrowup"],
+    ["launchpad.tree.move-entries-down", "Move Entries Down", "arrowdown"],
+    ["launchpad.tree.move-entries-top", "Move Entries to Top", "shift+arrowup"],
+    ["launchpad.tree.move-entries-bottom", "Move Entries to Bottom", "shift+arrowdown"],
   ];
   for (const [id, label, binding] of expected) {
     const action = catalog.get(id);
@@ -289,21 +293,20 @@ test("the Launchpad tree moves the entry selection a step with ⌘⇧ arrows and
   }
 });
 
-test("Interactsh is a positional Go to action with no factory shortcut by default", () => {
+test("Interactsh is a positional Go to action bound to ⌘⌥⇧3 / Ctrl+Alt+Shift+3 by default", () => {
   const action = buildCatalog().get("global.go-interact");
   assert.ok(action);
   assert.equal(action.label, "Interactsh");
   assert.equal(action.context, "global");
   assert.equal(action.group, "go");
   assert.equal(action.positionalDefault, true);
-  assert.deepEqual(action.defaults, { [MACOS]: [], [WINDOWS_LINUX]: [] });
+  assert.deepEqual(action.defaults, { [MACOS]: ["meta+alt+shift+3"], [WINDOWS_LINUX]: ["ctrl+alt+shift+3"] });
 });
 
 // Marasi's defaults always use ⌘ (Ctrl), so every one works in the open
 // Marasi menu, where a key without it types into the search, and the menu
-// shows it as the action's key. Extension navigation keeps ⌘⌥1–9. Non-positional
-// built-in actions always have a default; only positional overflow actions may
-// be unbound by default.
+// shows it as the action's key. Extension navigation keeps ⌘⌥1–9. Every
+// built-in action has a default binding.
 test("every factory default uses ⌘ on macOS and Ctrl on Windows and Linux", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }] });
   const unbound = [];
@@ -318,14 +321,14 @@ test("every factory default uses ⌘ on macOS and Ctrl on Windows and Linux", ()
     for (const binding of action.defaults[MACOS]) assert.match(binding, /^meta\+/, `${action.id}: ${binding}`);
     for (const binding of action.defaults[WINDOWS_LINUX]) assert.match(binding, /^ctrl\+/, `${action.id}: ${binding}`);
   }
-  assert.deepEqual(unbound, ["global.go-interact"]);
+  assert.deepEqual(unbound, []);
 });
 
 test("the Launchpad tree starts a finding or test case from the entry selection", () => {
   const catalog = buildCatalog();
   const expected = [
     ["launchpad.tree.create-finding", "New Finding from Entries", "meta+shift+f", "ctrl+shift+f"],
-    ["launchpad.tree.create-test-case", "New Test Case from Entries", "meta+shift+b", "ctrl+shift+b"],
+    ["launchpad.tree.create-test-case", "New Test Case from Entries", "meta+shift+t", "ctrl+shift+t"],
   ];
   for (const [id, label, mac, win] of expected) {
     const action = catalog.get(id);
@@ -336,18 +339,20 @@ test("the Launchpad tree starts a finding or test case from the entry selection"
   }
 });
 
-test("the Launchpad page offers search, create, sidebar, grouping, compare and jump actions", () => {
+test("the Launchpad page offers search, create, sidebar, grouping, compare, revert, messages and jump actions", () => {
   const catalog = buildCatalog();
   const expected = [
-    ["launchpad.focus-search", "Search Launchpads", "meta+shift+s", "ctrl+shift+s"],
-    ["launchpad.create", "New Launchpad", "meta+shift+a", "ctrl+shift+a"],
+    ["launchpad.focus-search", "Search Launchpads", "meta+s", "ctrl+s"],
+    ["launchpad.create", "New Launchpad", "meta+n", "ctrl+n"],
     ["launchpad.toggle-sidebar", "Toggle Launchpad Sidebar", "meta+\\", "ctrl+\\"],
     ["launchpad.toggle-group-by-status", "Group by Status", "meta+shift+g", "ctrl+shift+g"],
     ["launchpad.toggle-compare", "Compare Entries", "meta+shift+c", "ctrl+shift+c"],
-    ["launchpad.toggle-compare-view", "Switch Compare Request/Response", "meta+shift+r", "ctrl+shift+r"],
+    ["launchpad.toggle-compare-view", "Switch Compare Request/Response", "meta+shift+s", "ctrl+shift+s"],
     ["launchpad.swap-compare", "Swap Compared Entries", "meta+shift+x", "ctrl+shift+x"],
     ["launchpad.jump-to-latest", "Jump to Last Entry", "meta+j", "ctrl+j"],
     ["launchpad.cancel-launch", "Cancel Launch", "meta+shift+.", "ctrl+shift+."],
+    ["launchpad.revert-draft", "Revert Draft", "meta+shift+u", "ctrl+shift+u"],
+    ["launchpad.open-messages", "Open Messages", "meta+shift+o", "ctrl+shift+o"],
   ];
   for (const [id, label, mac, win] of expected) {
     const action = catalog.get(id);
@@ -361,16 +366,20 @@ test("the Launchpad page offers search, create, sidebar, grouping, compare and j
 // Checkpoint ids predate the redesigned page (a settings accordion) and stay
 // put so saved profiles keep their overrides; only the menu text follows the
 // Items | Rules page.
-test("Checkpoint actions keep their ids and keys but name the Items | Rules page", () => {
+test("Checkpoint actions keep their ids and name the Items | Rules page", () => {
   const catalog = buildCatalog();
   const expected = [
     ["checkpoint.toggle-settings", "Toggle Rules", "meta+p", "ctrl+p"],
+    ["checkpoint.toggle-sidebar", "Toggle Held Sidebar", "meta+\\", "ctrl+\\"],
     ["checkpoint.edit-rules", "Edit Rules", "meta+shift+e", "ctrl+shift+e"],
     ["checkpoint.update-rules", "Update Rules", "meta+shift+r", "ctrl+shift+r"],
-    ["checkpoint.edit-intercepted", "Edit Intercepted Item", "meta+shift+i", "ctrl+shift+i"],
-    ["checkpoint.forward-intercepted", "Forward Intercepted Item", "meta+shift+f", "ctrl+shift+f"],
-    ["checkpoint.drop-intercepted", "Drop Intercepted Item", "meta+shift+d", "ctrl+shift+d"],
-    ["checkpoint.show-logs", "Show Logs", "meta+shift+l", "ctrl+shift+l"],
+    ["checkpoint.previous-item", "Previous Held Item", "meta+[", "ctrl+["],
+    ["checkpoint.next-item", "Next Held Item", "meta+]", "ctrl+]"],
+    ["checkpoint.edit-intercepted", "Edit Intercepted Item", "meta+e", "ctrl+e"],
+    ["checkpoint.forward-intercepted", "Forward Intercepted Item", "meta+enter", "ctrl+enter"],
+    ["checkpoint.drop-intercepted", "Drop Intercepted Item", "meta+d", "ctrl+d"],
+    ["checkpoint.revert-edit", "Revert Edit", "meta+shift+u", "ctrl+shift+u"],
+    ["checkpoint.show-logs", "Show Logs", "meta+l", "ctrl+l"],
   ];
   for (const [id, label, mac, win] of expected) {
     const action = catalog.get(id);
@@ -445,17 +454,18 @@ test("the Ledger with its drawer open groups its actions as the spec lists them"
     ["focus", "Focus", "F", ["focus-exclusion", "focus-query", "focus-sitemap"]],
     ["send", "Send to", "S", ["send-to-armory", "send-to-launchpad"]],
     ["logbook", "Logbook", "L", ["create-finding", "create-test-case", "link-finding", "link-test-case", "unlink-finding", "unlink-test-case"]],
-    ["copy", "Copy", "C", ["copy-browser-view-url", "copy-raw-request", "copy-raw-response", "copy-url"]],
+    ["copy", "Copy", "C", ["copy-browser-view-url", "copy-curl", "copy-raw-request", "copy-raw-response", "copy-url"]],
     ["view", "View", "V", ["columns", "toggle-fullscreen", "toggle-render", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-note"]],
   ]);
+  assert.equal(catalog.get("ledger.drawer-open.delete").group, undefined);
   assert.equal(catalog.get("ledger.drawer-open.websocket.open-stream").group, undefined);
 });
 
-test("Open Messages keeps the WebSocket stream action's id and ⇧G", () => {
+test("Open Messages keeps the WebSocket stream action's id and uses ⌘⇧O", () => {
   const open = buildCatalog().get("ledger.drawer-open.websocket.open-stream");
   assert.equal(open.label, "Open Messages");
   assert.match(open.keywords, /messages/);
-  assert.deepEqual(open.defaults, { [MACOS]: ["meta+shift+g"], [WINDOWS_LINUX]: ["ctrl+shift+g"] });
+  assert.deepEqual(open.defaults, { [MACOS]: ["meta+shift+o"], [WINDOWS_LINUX]: ["ctrl+shift+o"] });
 });
 
 test("the Ledger with its drawer closed groups only Focus", () => {
@@ -468,10 +478,10 @@ test("the Ledger with its drawer closed groups only Focus", () => {
 test("the Launchpad groups its actions as Launch, Navigate, Compare, View and Entries", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "launchpad"), [
-    ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "launch", "toggle-tls"]],
+    ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "launch", "revert-draft", "toggle-tls"]],
     ["navigate", "Navigate", "N", ["focus-search", "jump-to-latest", "next-entry", "next-tab", "previous-entry", "previous-tab"]],
     ["compare", "Compare", "C", ["swap-compare", "toggle-compare", "toggle-compare-view"]],
-    ["view", "View", "V", ["copy-browser-view-url", "toggle-group-by-status", "toggle-render", "toggle-settings", "toggle-sidebar", "view-metadata", "view-notes"]],
+    ["view", "View", "V", ["copy-browser-view-url", "open-messages", "toggle-group-by-status", "toggle-render", "toggle-settings", "toggle-sidebar", "view-metadata", "view-notes"]],
   ]);
   assert.deepEqual(groupsOf(catalog, "launchpad.tree"), [
     ["entries", "Entries", "E", catalog.inContext("launchpad.tree").map((a) => a.id.slice("launchpad.tree.".length)).sort()],
@@ -483,10 +493,10 @@ test("the Launchpad groups its actions as Launch, Navigate, Compare, View and En
 test("the Armory page groups Templates and Runs, with the rest loose", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "armory.page"), [
-    ["templates", "Templates", "T", ["create-template", "edit-template", "next-template", "previous-template", "save-template"]],
+    ["templates", "Templates", "T", ["create-template", "delete-template", "edit-template", "next-template", "previous-template", "save-template"]],
     ["runs", "Runs", "R", ["cancel-run", "launch-run", "next-run", "pause-run", "previous-run", "refresh-runs"]],
   ]);
-  for (const slug of ["toggle-settings", "open-first-request", "select-all-traffic"]) {
+  for (const slug of ["toggle-settings", "toggle-sidebar", "open-first-request", "select-all-traffic"]) {
     assert.equal(catalog.get(`armory.page.${slug}`).group, undefined, slug);
   }
 });
@@ -494,10 +504,11 @@ test("the Armory page groups Templates and Runs, with the rest loose", () => {
 test("the Checkpoint groups Held items under I, since H is reserved, and Rules", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "checkpoint"), [
-    ["held", "Held items", "I", ["drop-intercepted", "drop-picked", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "forward-picked", "toggle-render", "toggle-stream-intercept"]],
+    ["held", "Held items", "I", ["drop-intercepted", "drop-picked", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "forward-picked", "next-item", "previous-item", "revert-edit", "toggle-render", "toggle-stream-intercept"]],
     ["rules", "Rules", "R", ["edit-rules", "update-rules"]],
   ]);
   assert.equal(catalog.get("checkpoint.toggle-settings").group, undefined);
+  assert.equal(catalog.get("checkpoint.toggle-sidebar").group, undefined);
   assert.equal(catalog.get("checkpoint.show-logs").group, undefined);
 });
 
@@ -580,18 +591,18 @@ test("buildCatalog marks the 10 reorderable built-in Go to actions as positional
   }
 });
 
-test("buildCatalog assigns positional 2-8 defaults, CyberChef/Excalidraw fallbacks, and unbound overflow from railOrder on both platforms", () => {
+test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railOrder on both platforms", () => {
   const customOrder = [
-    "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2 (promoted from fallback)
-    "interact",   // slot 3 -> ⌘3 / Ctrl+3 (promoted from unbound)
-    "excalidraw", // slot 4 -> ⌘4 / Ctrl+4 (promoted from fallback)
+    "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2
+    "interact",   // slot 3 -> ⌘3 / Ctrl+3
+    "excalidraw", // slot 4 -> ⌘4 / Ctrl+4
     "launchpad",  // slot 5 -> ⌘5 / Ctrl+5
     "logbook",    // slot 6 -> ⌘6 / Ctrl+6
     "ledger",     // slot 7 -> ⌘7 / Ctrl+7
     "armory",     // slot 8 -> ⌘8 / Ctrl+8
-    "checkpoint", // slot 9 -> unbound
-    "compass",    // slot 10 -> unbound
-    "workshop",   // slot 11 -> unbound
+    "checkpoint", // slot 9 -> ⌘⌥⇧1 / Ctrl+Alt+Shift+1
+    "compass",    // slot 10 -> ⌘⌥⇧2 / Ctrl+Alt+Shift+2
+    "workshop",   // slot 11 -> ⌘⌥⇧3 / Ctrl+Alt+Shift+3
   ];
   const catalog = buildCatalog({ railOrder: customOrder, extensions: [{ Name: "Repeater" }] });
 
@@ -604,9 +615,9 @@ test("buildCatalog assigns positional 2-8 defaults, CyberChef/Excalidraw fallbac
     ["global.go-logbook", ["meta+6"], ["ctrl+6"]],
     ["global.go-ledger", ["meta+7"], ["ctrl+7"]],
     ["global.go-armory", ["meta+8"], ["ctrl+8"]],
-    ["global.go-checkpoint", [], []],
-    ["global.go-compass", [], []],
-    ["global.go-workshop", [], []],
+    ["global.go-checkpoint", ["meta+alt+shift+1"], ["ctrl+alt+shift+1"]],
+    ["global.go-compass", ["meta+alt+shift+2"], ["ctrl+alt+shift+2"]],
+    ["global.go-workshop", ["meta+alt+shift+3"], ["ctrl+alt+shift+3"]],
     ["global.go-settings", ["meta+,"], ["ctrl+,"]],
     ["global.connections", ["meta+9"], ["ctrl+9"]],
     ["global.reset-text-size", ["meta+0"], ["ctrl+0"]],
@@ -637,7 +648,7 @@ test("buildCatalog assigns positional 2-8 defaults, CyberChef/Excalidraw fallbac
   ]);
 });
 
-test("CyberChef and Excalidraw fall back to ⌘⇧Y/Ctrl+Shift+Y and ⌘⇧J/Ctrl+Shift+J past slot 8 while Interactsh stays unbound", () => {
+test("overflow rail pages past slot 8 take positional ⌘⌥⇧1–3 / Ctrl+Alt+Shift+1–3", () => {
   const overflowTools = [
     "launchpad",
     "ledger",
@@ -646,29 +657,31 @@ test("CyberChef and Excalidraw fall back to ⌘⇧Y/Ctrl+Shift+Y and ⌘⇧J/Ctr
     "checkpoint",
     "compass",
     "workshop",
-    "interact",   // slot 9 -> unbound
-    "excalidraw", // slot 10 -> fallback shift+j
-    "cyberchef",  // slot 11 -> fallback shift+y
+    "interact",   // slot 9 -> alt+shift+1
+    "excalidraw", // slot 10 -> alt+shift+2
+    "cyberchef",  // slot 11 -> alt+shift+3
   ];
   const catalog = buildCatalog({ railOrder: overflowTools });
-  assert.deepEqual(catalog.get("global.go-interact").defaults, { [MACOS]: [], [WINDOWS_LINUX]: [] });
+  assert.deepEqual(catalog.get("global.go-interact").defaults, {
+    [MACOS]: ["meta+alt+shift+1"],
+    [WINDOWS_LINUX]: ["ctrl+alt+shift+1"],
+  });
   assert.deepEqual(catalog.get("global.go-excalidraw").defaults, {
-    [MACOS]: ["meta+shift+j"],
-    [WINDOWS_LINUX]: ["ctrl+shift+j"],
+    [MACOS]: ["meta+alt+shift+2"],
+    [WINDOWS_LINUX]: ["ctrl+alt+shift+2"],
   });
   assert.deepEqual(catalog.get("global.go-cyberchef").defaults, {
-    [MACOS]: ["meta+shift+y"],
-    [WINDOWS_LINUX]: ["ctrl+shift+y"],
+    [MACOS]: ["meta+alt+shift+3"],
+    [WINDOWS_LINUX]: ["ctrl+alt+shift+3"],
   });
 });
 
-test("railSlotDefaultBinding formats positional and fallback bindings per platform and returns null for unbound overflow", () => {
+test("railSlotDefaultBinding formats primary 2-8 and overflow alt+shift+1..9 bindings per platform", () => {
   assert.equal(railSlotDefaultBinding({ id: "ledger" }, 0, MACOS), "meta+2");
   assert.equal(railSlotDefaultBinding({ id: "ledger" }, 0, WINDOWS_LINUX), "ctrl+2");
   assert.equal(railSlotDefaultBinding({ id: "workshop" }, 6, MACOS), "meta+8");
-  assert.equal(railSlotDefaultBinding({ id: "workshop" }, 7, MACOS), null);
-  assert.equal(railSlotDefaultBinding({ id: "cyberchef", fallbackShortcut: "shift+y" }, 2, MACOS), "meta+4");
-  assert.equal(railSlotDefaultBinding({ id: "cyberchef", fallbackShortcut: "shift+y" }, 7, MACOS), "meta+shift+y");
-  assert.equal(railSlotDefaultBinding({ id: "excalidraw", fallbackShortcut: "shift+j" }, 8, WINDOWS_LINUX), "ctrl+shift+j");
-  assert.equal(railSlotDefaultBinding({ id: "interact" }, 9, WINDOWS_LINUX), null);
+  assert.equal(railSlotDefaultBinding({ id: "cyberchef" }, 7, MACOS), "meta+alt+shift+1");
+  assert.equal(railSlotDefaultBinding({ id: "excalidraw" }, 8, WINDOWS_LINUX), "ctrl+alt+shift+2");
+  assert.equal(railSlotDefaultBinding({ id: "interact" }, 9, MACOS), "meta+alt+shift+3");
+  assert.equal(railSlotDefaultBinding({ id: "extra" }, 16, MACOS), null);
 });

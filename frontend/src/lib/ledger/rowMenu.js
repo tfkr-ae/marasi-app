@@ -785,6 +785,7 @@ export function menuFor(
         {
           id: "c-curl",
           label: one ? "As a cURL command" : `${many} requests as cURL commands`,
+          actionId: "ledger.drawer-open.copy-curl",
           action: { type: "copy", what: "curl" },
         },
         {
@@ -881,6 +882,7 @@ export function menuFor(
       id: "delete",
       label: one ? "Delete from project…" : `Delete ${many} from project…`,
       icon: "trash",
+      actionId: "ledger.drawer-open.delete",
       danger: true,
       ...unlessLaunching(launching()),
       action: { type: "delete" },

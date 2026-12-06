@@ -27,6 +27,8 @@
         PenLineIcon,
         PlayIcon,
         PlusIcon,
+        RadioIcon,
+        RotateCcwIcon,
         SearchIcon,
         ShieldAlertIcon,
         TrashIcon,
@@ -42,7 +44,7 @@
     import LaunchpadWorkspace from "../../lib/launchpad/LaunchpadWorkspace.svelte";
     import { compareClick, compareEscape } from "../../lib/launchpad/compare.js";
     import { entryMenuFor } from "../../lib/launchpad/entryMenu.js";
-    import { fullReadStreamed, messagesModal } from "../../lib/messages/open.js";
+    import { canOpenRowMessages, fullReadStreamed, messagesModal } from "../../lib/messages/open.js";
     import { addPairToDrawing } from "../../lib/tools/addToDrawing.js";
     import { sendPairToChef } from "../../lib/tools/cyberchef/sendAction.js";
     import { chefShown } from "../../lib/platform.js";
@@ -335,15 +337,35 @@
     async function openEntryMessages(launchpadId, id) {
         if (get(modalStore)[0]) return;
         const entry = get(launchpadStore).entriesByLaunchpad[launchpadId]?.find((e) => e.ID === id);
-        if (entry?.Streamed) return modalStore.trigger(messagesModal(id, { streamed: true }));
+        if (entry?.Streamed) {
+            return modalStore.trigger({ ...messagesModal(id, { streamed: true }), toggleAction: "launchpad.open-messages" });
+        }
         try {
             const details = await launchpadStore.ensureDetails(id);
             if (!details) return toastError(toastStore, "Failed to read the request", new Error("not found"));
-            modalStore.trigger(messagesModal(id, { details }));
+            modalStore.trigger({ ...messagesModal(id, { details }), toggleAction: "launchpad.open-messages" });
         } catch (err) {
             console.error("Launchpad open messages error:", err);
             toastError(toastStore, "Failed to read the request", err);
         }
+    }
+
+    function openSelectedEntryMessages() {
+        const state = get(launchpadStore);
+        const launchpadId = state.selectedLaunchpadId;
+        const selected = selectedEntry();
+        if (!launchpadId || !selected) return;
+        const entry = selected.entry;
+        const streamedRead = fullReadStreamed(state.detailsById[entry.ID]) ? entry.ID : null;
+        if (!canOpenRowMessages(entry, { streamedRead })) return;
+        openEntryMessages(launchpadId, entry.ID);
+    }
+
+    function revertOpenDraft() {
+        const state = get(launchpadStore);
+        const id = state.selectedLaunchpadId;
+        if (!id || state.compare?.launchpadId === id || !isDraftDirty(state, id)) return;
+        launchpadStore.revertDraft(id);
     }
 
     function addEntryToDrawing(launchpadId, id, drawing) {
@@ -666,6 +688,7 @@
         },
         { actionId: "launchpad.launch", icon: PlayIcon, handler: launch },
         { actionId: "launchpad.cancel-launch", icon: CircleStopIcon, handler: cancelLaunch },
+        { actionId: "launchpad.revert-draft", icon: RotateCcwIcon, handler: revertOpenDraft },
         {
             actionId: "launchpad.view-notes",
             icon: PenIcon,
@@ -677,6 +700,7 @@
             handler: () => toggleEntryModal("Metadata", "launchpad.view-metadata", entryMetadata, "Metadata"),
         },
         { actionId: "launchpad.toggle-render", icon: EyeIcon, handler: () => workspace?.toggleRender() },
+        { actionId: "launchpad.open-messages", icon: RadioIcon, handler: openSelectedEntryMessages },
         { actionId: "launchpad.copy-browser-view-url", icon: GlobeIcon, handler: copyOpenBrowserView },
     ];
     useMenuActions(launchpadMenu);

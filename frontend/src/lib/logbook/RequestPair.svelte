@@ -81,6 +81,14 @@
 		else side = side === "note" ? "response" : "note";
 	}
 
+	/** Toggles the response pane between Raw HTTP and Rendered preview (logbook.toggle-render). */
+	export function toggleRender() {
+		if (!response && !bodies.response) return;
+		if (phone) phonePane = 1;
+		else side = "response";
+		responseMode = responseMode === "render" ? "raw" : "render";
+	}
+
 	const modalStore = getModalStore();
 	// Tells the expanding pane that Messages opened, so it closes its
 	// expanded view, which would cover the Messages modal.
@@ -248,7 +256,7 @@
 						<span class="logbook-wrap-suspended font-normal normal-case tracking-normal opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
 					{/if}
 					{#if i === 1 && response && side !== "note"}
-						<ResponseModeToggle bind:mode={responseMode} />
+						<ResponseModeToggle bind:mode={responseMode} actionId="logbook.toggle-render" />
 					{/if}
 					{#if details && !(i === 1 && (responseMode === "render" || side === "note"))}<SendToChefButton />{/if}
 					{#if i === 1}

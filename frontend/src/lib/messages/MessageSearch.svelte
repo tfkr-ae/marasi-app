@@ -17,7 +17,15 @@
 
 	$: status = searchStatus($search);
 
+	let input;
 	let focused = false;
+
+	/** Focuses the search input, or blurs it when it already has focus. */
+	export function focus() {
+		if (!input) return;
+		if (document.activeElement === input) input.blur();
+		else input.focus();
+	}
 	let releaseEscape = null;
 	$: wantsEscape = focused && Boolean($search.text);
 	$: if (wantsEscape && !releaseEscape) releaseEscape = interceptModalEscape(() => search.clear());
@@ -37,6 +45,7 @@
 <div class="message-search flex min-w-[12rem] flex-1 basis-[12rem] items-center gap-2 pl-1">
 	<Search size={14} class="shrink-0 opacity-70" />
 	<input
+		bind:this={input}
 		class="h-8 min-w-[5rem] flex-1 border-0 bg-transparent p-0 font-mono text-xs focus:outline-none focus:ring-0"
 		placeholder="Search messages"
 		aria-label="Search messages"

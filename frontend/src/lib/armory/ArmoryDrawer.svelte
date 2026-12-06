@@ -84,8 +84,9 @@
 		sources: [pair?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
 	});
 
-	async function copy(what) {
+	export async function copy(what) {
 		if (what === "url") return onCopy(pairURL(pair), what);
+		if (what === "response" && !hasResponse) return;
 		const row = details ?? (await reading);
 		onCopy((what === "request" ? row?.Request?.Raw : ($joined ?? row?.Response?.Raw)) ?? "", what);
 	}
@@ -99,6 +100,13 @@
 		if (!canRenderResponse) return;
 		showSide("response");
 		responseMode = responseMode === "render" ? "raw" : "render";
+	}
+
+	/** Shows the pair's note in the response's place, or the response again. */
+	export function toggleNote() {
+		const next = sidePane === "note" ? "response" : "note";
+		sidePane = next;
+		narrowPane = next;
 	}
 
 	const message = "p-3 text-2xs opacity-50";

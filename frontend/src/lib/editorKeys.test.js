@@ -20,10 +20,11 @@ function typed(extensions, text) {
   return state.update({ changes: { from: 0, insert: text }, userEvent: "input.type" }).state;
 }
 
-test("the editor's own Mod-u undoes typing, which is how ⌘U lost the Inject draft", () => {
-  assert.equal(press(typed([basicSetup], "draft"), "Mod-u").doc.toString(), "");
+test("the editor's own Mod-Enter inserts a blank line, which would mutate text before Launch or Forward", () => {
+  assert.equal(press(typed([basicSetup], "draft"), "Mod-Enter").doc.toString(), "draft\n");
 });
 
-test("⌘U, the app's Toggle Light Mode, leaves the typed text in the editor", () => {
-  assert.equal(press(typed([basicSetup, appKeys], "draft"), "Mod-u").doc.toString(), "draft");
+test("⌘↩ and ⌘⇧↩ leave the editor text untouched so the app's execute/forward actions run cleanly", () => {
+  assert.equal(press(typed([basicSetup, appKeys], "draft"), "Mod-Enter").doc.toString(), "draft");
+  assert.equal(press(typed([basicSetup, appKeys], "draft"), "Mod-Shift-Enter").doc.toString(), "draft");
 });

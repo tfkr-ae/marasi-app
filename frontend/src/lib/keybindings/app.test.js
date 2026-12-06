@@ -21,7 +21,7 @@ test("keys pressed in a frame run Marasi's actions, as the window's do", () => {
   const unregister = menuDispatcher.register("cyberchef.bake", () => ran.push("bake"));
   const stop = listenForMenuShortcuts(frame, chef);
   try {
-    const bake = keydown(frame, { key: "Enter", code: "Enter", meta: true, shift: true });
+    const bake = keydown(frame, { key: "Enter", code: "Enter", meta: true });
     assert.deepEqual(ran, ["bake"]);
     assert.equal(bake.defaultPrevented, true);
     // CyberChef's own Ctrl+Alt+B is left to it.
@@ -32,7 +32,7 @@ test("keys pressed in a frame run Marasi's actions, as the window's do", () => {
     stop();
     unregister();
   }
-  keydown(frame, { key: "Enter", code: "Enter", meta: true, shift: true });
+  keydown(frame, { key: "Enter", code: "Enter", meta: true });
   assert.deepEqual(ran, ["bake"], "removing the listener stops forwarding");
 });
 
@@ -41,7 +41,7 @@ test("a frame forwards nothing before the app installs its shortcuts", () => {
   const stop = forwardMenuShortcuts(frame);
   const ran = [];
   const unregister = menuDispatcher.register("cyberchef.bake", () => ran.push("bake"));
-  keydown(frame, { key: "Enter", code: "Enter", meta: true, shift: true });
+  keydown(frame, { key: "Enter", code: "Enter", meta: true });
   unregister();
   stop();
   assert.deepEqual(ran, []);

@@ -27,6 +27,10 @@
 
 	// Its width and collapsed state outlast a restart (lib/workspaceLayout.js).
 	const dockState = layoutAreas.checkpoint_dock;
+	let dock;
+	export function toggle() {
+		dock?.toggle();
+	}
 
 	$: state = $store;
 	$: primary = primaryVariant($modeCurrent);
@@ -56,7 +60,7 @@
 	}
 </script>
 
-<Dock state={dockState} limits={CHECKPOINT_DOCK} stripLabel="Intercepted" expandLabel="Show intercepted" searchLabel="Show intercepted">
+<Dock bind:this={dock} state={dockState} limits={CHECKPOINT_DOCK} stripLabel="Intercepted" expandLabel="Show intercepted" searchLabel="Show intercepted">
 	<svelte:fragment slot="strip">
 		{#if state.items.length}
 			<span class="badge variant-filled-warning px-1.5 py-0 text-3xs" title="{state.items.length} intercepted"

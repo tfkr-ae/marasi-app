@@ -506,19 +506,19 @@ test("explicit profile overrides stay pinned to their built-in page across rail 
     {
       ...settleProfile(defaultCatalog, factoryProfile("mine", "Mine")),
       overrides: {
-        [MACOS]: [{ action: "global.go-ledger", keys: ["meta+shift+h"] }],
-        [WINDOWS_LINUX]: [{ action: "global.go-ledger", keys: ["ctrl+shift+h"] }],
+        [MACOS]: [{ action: "global.go-ledger", keys: ["meta+shift+b"] }],
+        [WINDOWS_LINUX]: [{ action: "global.go-ledger", keys: ["ctrl+shift+b"] }],
       },
     },
   ]);
 
   const mac = createDispatcher({ catalog: afterReorder, platform: MACOS, keybindings: pinnedLedger });
-  assert.deepEqual(mac.bindingsFor("global.go-ledger"), ["meta+shift+h"]);
+  assert.deepEqual(mac.bindingsFor("global.go-ledger"), ["meta+shift+b"]);
   assert.deepEqual(mac.bindingsFor("global.go-launchpad"), ["meta+2"]);
   assert.deepEqual(mac.bindingsFor("global.go-cyberchef"), ["meta+3"]);
   assert.deepEqual(mac.bindingsFor("global.go-interact"), ["meta+4"]);
   assert.equal(mac.resolve(meta("2"), home), "global.go-launchpad");
-  assert.equal(mac.resolve(keydown("H", { metaKey: true, shiftKey: true }), home), "global.go-ledger");
+  assert.equal(mac.resolve(keydown("B", { metaKey: true, shiftKey: true }), home), "global.go-ledger");
   assert.deepEqual(validateKeybindings(afterReorder, pinnedLedger.config), []);
 });
 
