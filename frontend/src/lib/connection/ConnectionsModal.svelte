@@ -5,14 +5,11 @@
 	// (modal.js). The iOS app can't run the Marasi CLI: it lists only remotes,
 	// adding is pairing (a QR code, or by hand), a new remote is switched to
 	// at once, and with none saved the modal is only the pairing view
-	// (pairing-view.js). On the desktop, a connection's right-click menu
-	// offers Open in New Window (windows.js).
-	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
+	// (pairing-view.js).
+	import { getModalStore } from "@skeletonlabs/skeleton";
 	import { Laptop, Plus, Server, X } from "lucide-svelte";
 	import { connectionStore } from "../../stores/connectionStore.js";
-	import { mobile, windowsShown } from "../platform.js";
-	import { openConnectionWindow } from "./windows.js";
-	import RowMenu from "../ledger/RowMenu.svelte";
+	import { mobile } from "../platform.js";
 	import AddConnection from "./AddConnection.svelte";
 	import ConnectionDetail from "./ConnectionDetail.svelte";
 	import PairConnection from "./PairConnection.svelte";
@@ -20,15 +17,6 @@
 	import { phaseTone, whereText } from "./status.js";
 
 	const modalStore = getModalStore();
-	const toastStore = getToastStore();
-	// A connection's right-click menu, drawn by the Ledger's RowMenu.
-	const MENU_ITEMS = [{ id: "open-in-window", label: "Open in New Window", icon: "app-window", action: "open-in-window" }];
-	let menu = { open: false, x: 0, y: 0, id: null };
-	function openMenu(event, id) {
-		if (!$windowsShown) return;
-		event.preventDefault();
-		menu = { open: true, x: event.clientX, y: event.clientY, id };
-	}
 	// A connection's id, or "add" for the add form.
 	let picked = $connectionStore.connection.id;
 	$: view = connectionsView({ mobile: $mobile, connections: $connectionStore.connections, picked });
@@ -60,13 +48,7 @@
 					aria-label="Connections"
 				>
 					{#each view.listed as c (c.id)}
-						<button
-							type="button"
-							class={row(picked === c.id)}
-							data-testid="connection-item"
-							on:click={() => (picked = c.id)}
-							on:contextmenu={(event) => openMenu(event, c.id)}
-						>
+						<button type="button" class={row(picked === c.id)} data-testid="connection-item" on:click={() => (picked = c.id)}>
 							{#if c.kind === "local"}<Laptop size={14} class="shrink-0 opacity-70" />{:else}<Server size={14} class="shrink-0 opacity-70" />{/if}
 							<span class="flex min-w-0 flex-1 flex-col">
 								<span class="truncate">{c.name}</span>
@@ -97,21 +79,6 @@
 			</section>
 		</div>
 	</div>
-	{#if menu.open}
-		<RowMenu
-			bind:open={menu.open}
-			x={menu.x}
-			y={menu.y}
-			items={MENU_ITEMS}
-			label="Actions for the connection"
-			extendHint={false}
-			on:action={() => openConnectionWindow(menu.id, toastStore)}
-		>
-			<div slot="header" class="font-semibold" data-testid="connection-menu">
-				{$connectionStore.connections.find((c) => c.id === menu.id)?.name ?? ""}
-			</div>
-		</RowMenu>
-	{/if}
 {/if}
 
 <style>

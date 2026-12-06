@@ -12,7 +12,6 @@
 	// slot instead.
 	import { createEventDispatcher, onDestroy, tick } from "svelte";
 	import {
-		AppWindow,
 		ArrowDown,
 		ArrowDownToLine,
 		ArrowUp,
@@ -105,7 +104,6 @@
 		globe: Globe,
 		shapes: Shapes,
 		"cooking-pot": CookingPot,
-		"app-window": AppWindow,
 	};
 	const SEVERITY_CLASS = {
 		Critical: "bg-red-600 text-white",

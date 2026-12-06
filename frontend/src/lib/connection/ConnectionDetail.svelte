@@ -4,7 +4,7 @@
 	//    and Marasi <version> (<channel>) · API <level> when reached.
 	// 2. Top action bar directly below the header (Check update / Update to
 	//    <version> / Install <carriedVersion> / Restart to apply, Restart,
-	//    Stop / Switch / Start / Retry, and Open in New Window on the desktop).
+	//    Stop / Switch / Start / Retry, and Open in a new window on the desktop).
 	// 3. Single contextual slot directly beneath the action bar
 	//    (ConnectionContextSlot.svelte).
 	// 4. Operational rows: Project and Access (ConnectionAccess.svelte).
@@ -403,7 +403,7 @@
 					data-testid="connection-open-in-window"
 					on:click={() => openConnectionWindow(connection.id, toastStore)}
 				>
-					<AppWindow size={14} /><span>Open in New Window</span>
+					<AppWindow size={14} /><span>Open in a new window</span>
 				</button>
 			{/if}
 		</div>
