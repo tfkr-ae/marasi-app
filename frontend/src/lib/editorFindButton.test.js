@@ -16,4 +16,5 @@ test("the desktop gets no touch find; a phone gets the button, the top panel and
   assert.deepEqual(touchFind(true, false), []);
   assert.equal(touchFind(true, true).length, 4);
   assert.notEqual(touchFind(true, true)[1], touchFind(false, true)[1]);
+  assert.equal(touchFind(true, true, false).length, 2);
 });

@@ -24,6 +24,8 @@
 	export let wrap = false;
 	export let readonly = true;
 	export let placeholder = undefined;
+	/** The magnifier in the editor's corner on a phone or tablet; off where a header has a find icon. */
+	export let findButton = true;
 
 	const dispatch = createEventDispatcher();
 	const onSuspend = (suspended) => dispatch("suspend", suspended);
@@ -53,7 +55,7 @@
 	class="ledger-editor h-full min-h-0"
 	bind:value
 	lang={lang === "http" ? undefined : lang}
-	theme={editorTheme($modeCurrent)}
+	theme={editorTheme($modeCurrent, { findButton })}
 	extensions={[
 		...httpExtensions,
 		...hiddenHeaderExtensions,

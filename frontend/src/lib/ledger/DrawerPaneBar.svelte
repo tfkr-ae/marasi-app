@@ -1,10 +1,12 @@
 <script>
 	// Thin 50/50 pane identifier bar directly above the side-by-side Ledger
-	// drawer editors: Request + byte length + Copy on the left; Response | Note
-	// | Metadata switcher + response length / note save state + Copy (for
-	// Response and Metadata) on the right.
+	// drawer editors: Request + byte length + Find and Copy icons on the left;
+	// Response | Note | Metadata switcher + response length / note save state
+	// + Find and Copy (Copy for Response and Metadata) on the right. Find
+	// dispatches `find` with "request" or "right" for the drawer to open the
+	// editor's find panel.
 	import { createEventDispatcher } from "svelte";
-	import { Copy } from "lucide-svelte";
+	import { Copy, Search } from "lucide-svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import IndexCutMark from "./IndexCutMark.svelte";
@@ -22,6 +24,9 @@
 	export let noteStatus = "saved";
 	/** The pair's IndexCut: which bodies search reads only in part. */
 	export let indexCut = null;
+	/** Whether each side shows an editor that find can open in. */
+	export let requestFindable = false;
+	export let rightFindable = false;
 
 	const dispatch = createEventDispatcher();
 
@@ -46,8 +51,8 @@
 		else if (copy.actionId) dispatch("action", copy.actionId);
 	}
 
-	const copyBtn =
-		"inline-flex h-full flex-none items-center gap-1 px-2 text-3xs opacity-60 hover:bg-primary-500/10 hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
+	const iconBtn =
+		"inline-flex h-full w-7 flex-none items-center justify-center opacity-60 hover:bg-primary-500/10 hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
 </script>
 
 <!-- Fills are a primary tint, which the grey border lines stay visible against.
@@ -65,15 +70,28 @@
 			{/if}
 			<IndexCutMark label={requestCut} />
 		</div>
-		<button
-			type="button"
-			class={copyBtn}
-			title={shortcutTooltip(header.left.copy.label, header.left.copy.actionId, keymap)}
-			aria-label={header.left.copy.label}
-			on:click={() => dispatch("action", header.left.copy.actionId)}
-		>
-			<Copy size={10} /><span>Copy</span>
-		</button>
+		<div class="ledger-drawer-pane-tools flex flex-none items-stretch">
+			<button
+				type="button"
+				class={iconBtn}
+				disabled={!requestFindable}
+				title="Find in request"
+				aria-label="Find in request"
+				data-testid="drawer-find-request"
+				on:click={() => dispatch("find", "request")}
+			>
+				<Search size={12} />
+			</button>
+			<button
+				type="button"
+				class={iconBtn}
+				title={shortcutTooltip(header.left.copy.label, header.left.copy.actionId, keymap)}
+				aria-label={header.left.copy.label}
+				on:click={() => dispatch("action", header.left.copy.actionId)}
+			>
+				<Copy size={12} />
+			</button>
+		</div>
 	</div>
 
 	<div class="flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token">
@@ -99,7 +117,7 @@
 			{/each}
 		</div>
 
-		<div class="flex flex-none items-stretch gap-1.5">
+		<div class="ledger-drawer-pane-tools flex flex-none items-stretch gap-1.5">
 			{#if pane === null && responseCut}
 				<span class="flex items-center"><IndexCutMark label={responseCut} /></span>
 			{/if}
@@ -113,10 +131,21 @@
 					<span class="self-center font-mono text-3xs tabular-nums {header.right.metaTone}">{header.right.metaText}</span>
 				{/if}
 			{/if}
+			<button
+				type="button"
+				class={iconBtn}
+				disabled={!rightFindable}
+				title="Find in {header.right.findLabel}"
+				aria-label="Find in {header.right.findLabel}"
+				data-testid="drawer-find-right"
+				on:click={() => dispatch("find", "right")}
+			>
+				<Search size={12} />
+			</button>
 			{#if header.right.copy}
 				<button
 					type="button"
-					class={copyBtn}
+					class={iconBtn}
 					disabled={header.right.copy.disabled}
 					title={header.right.copy.disabled && header.right.copy.disabledHint
 						? header.right.copy.disabledHint
@@ -124,7 +153,7 @@
 					aria-label={header.right.copy.label}
 					on:click={copyRight}
 				>
-					<Copy size={10} /><span>Copy</span>
+					<Copy size={12} />
 				</button>
 			{/if}
 		</div>
