@@ -136,7 +136,7 @@
 	<header class="cp-itembar flex items-center gap-3 border-b border-surface-500/30 bg-surface-50 px-3 py-2 dark:bg-surface-900">
 		<div class="min-w-0 flex-1">
 			<h2 class="cp-title truncate font-mono text-sm font-bold">{itemTitle(summary, request?.Number)}</h2>
-			<p class="cp-meta truncate text-2xs opacity-60">
+			<p class="cp-meta truncate text-2xs text-dim-60">
 				{summary.host || "Unknown host"} · intercepted {interceptedFor(item.InterceptedAt, now) || "now"} ago · item {index + 1} of {total}
 				{#if entry.launch} · from Launchpad · {entry.launch}{/if}
 			</p>
@@ -178,41 +178,41 @@
 				{#if isStream}
 					<div class={head}><span class="font-bold">Pair</span></div>
 					<dl class="cp-pair grid grid-cols-[6rem_1fr] gap-y-1 p-3 font-mono text-2xs">
-						<dt class="opacity-60">Host</dt>
+						<dt class="text-dim-60">Host</dt>
 						<dd class="truncate">{request?.Host ?? "…"}</dd>
-						<dt class="opacity-60">Path</dt>
+						<dt class="text-dim-60">Path</dt>
 						<dd class="truncate">{request?.Path ?? "…"}</dd>
-						<dt class="opacity-60">Direction</dt>
+						<dt class="text-dim-60">Direction</dt>
 						<dd>{item.Direction === "request" ? "Client → server" : "Server → client"}</dd>
-						<dt class="opacity-60">Framing</dt>
+						<dt class="text-dim-60">Framing</dt>
 						<dd>{item.Framing ?? ""}</dd>
 						{#if item.Type === "stream"}
-							<dt class="opacity-60">Flags</dt>
+							<dt class="text-dim-60">Flags</dt>
 							<dd>{item.Flags ?? "none"}</dd>
-							<dt class="opacity-60">Compressed</dt>
+							<dt class="text-dim-60">Compressed</dt>
 							<dd>{item.Compressed ? item.Metadata?.encoding || "yes" : "no"}</dd>
 						{/if}
 					</dl>
 				{:else if item.Type === "websocket"}
 					<div class={head}><span class="font-bold">Connection</span></div>
 					<dl class="cp-connection grid grid-cols-[6rem_1fr] gap-y-1 p-3 font-mono text-2xs">
-						<dt class="opacity-60">Host</dt>
+						<dt class="text-dim-60">Host</dt>
 						<dd class="truncate">{connection?.Host ?? "…"}</dd>
-						<dt class="opacity-60">Path</dt>
+						<dt class="text-dim-60">Path</dt>
 						<dd class="truncate">{connection?.Path ?? "…"}</dd>
-						<dt class="opacity-60">Direction</dt>
+						<dt class="text-dim-60">Direction</dt>
 						<dd>{item.Direction === "client" ? "Client → server" : "Server → client"}</dd>
-						<dt class="opacity-60">Opcode</dt>
+						<dt class="text-dim-60">Opcode</dt>
 						<dd>{item.Opcode}{OPCODES[item.Opcode] ? ` · ${OPCODES[item.Opcode]}` : ""}</dd>
 					</dl>
 				{:else}
 					<div class="{head} {heldLeft ? heldHead : ''}">
 						<span class="font-bold">
 							Request
-							{#if heldLeft}<span class={chip}>Intercepted</span>{:else}<span class="font-normal opacity-60">· sent</span>{/if}
+							{#if heldLeft}<span class={chip}>Intercepted</span>{:else}<span class="font-normal text-dim-60">· sent</span>{/if}
 							{#if heldLeft && dirty}<span class="ml-1 text-warning-500" title="Edited">●</span>{/if}
 							{#if (heldLeft ? paused : contextPaused)}
-								<span class="cp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
+								<span class="cp-wrap-suspended font-normal text-dim-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
 							{/if}
 						</span>
 						<span class="flex items-center gap-3">
@@ -223,7 +223,7 @@
 						</span>
 					</div>
 					{#if heldLeft && framing}
-						<div class="cp-streamed-note border-b border-surface-500/30 px-3 py-1 text-2xs opacity-70">Body arrives as messages · {framing}</div>
+						<div class="cp-streamed-note border-b border-surface-500/30 px-3 py-1 text-2xs text-dim-70">Body arrives as messages · {framing}</div>
 					{/if}
 					<div class="cp-request min-h-0 flex-1 overflow-auto dark:bg-[#282c34]">
 						{#if heldLeft}
@@ -248,7 +248,7 @@
 								extensions={contextExtensions}
 							/>
 						{:else}
-							<p class="p-4 text-xs opacity-60">Loading…</p>
+							<p class="p-4 text-xs text-dim-60">Loading…</p>
 						{/if}
 					</div>
 					{#if heldLeft && problem}
@@ -261,7 +261,7 @@
 			<section class="flex min-h-0 min-w-0 flex-col" class:pane-off={narrowPane !== "right"} data-chef-pane>
 				{#if item.Type === "request"}
 					<div class={head}><span class="font-bold">Response</span></div>
-					<p class="p-4 text-xs opacity-60">Not sent yet</p>
+					<p class="p-4 text-xs text-dim-60">Not sent yet</p>
 				{:else}
 					<div class="{head} {heldHead}">
 						<span class="font-bold">
@@ -270,7 +270,7 @@
 							{#if summary.status}· <span class={statusClass(summary.status)}>{summary.status}</span>{/if}
 							{#if dirty}<span class="ml-1 text-warning-500" title="Edited">●</span>{/if}
 							{#if paused && !renderingResponse}
-								<span class="cp-wrap-suspended font-normal opacity-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
+								<span class="cp-wrap-suspended font-normal text-dim-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
 							{/if}
 						</span>
 						<span class="flex items-center gap-3">
@@ -284,9 +284,9 @@
 						</span>
 					</div>
 					{#if framing}
-						<div class="cp-streamed-note border-b border-surface-500/30 px-3 py-1 text-2xs opacity-70">Body arrives as messages · {framing}</div>
+						<div class="cp-streamed-note border-b border-surface-500/30 px-3 py-1 text-2xs text-dim-70">Body arrives as messages · {framing}</div>
 					{:else if item.Type === "stream" && !item.editable}
-						<div class="cp-hex-note border-b border-surface-500/30 px-3 py-1 text-2xs opacity-70">No text form; shown as hex, read-only</div>
+						<div class="cp-hex-note border-b border-surface-500/30 px-3 py-1 text-2xs text-dim-70">No text form; shown as hex, read-only</div>
 					{/if}
 					<div class="cp-response flex min-h-0 flex-1 flex-col {renderingResponse ? 'overflow-hidden' : 'overflow-auto'} dark:bg-[#282c34]">
 						{#if isStream}
