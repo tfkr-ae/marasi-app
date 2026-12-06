@@ -81,6 +81,9 @@ type App struct {
 	// work is each window's unsaved work, reported by its frontend, which
 	// holds it in memory only (window_seam.go).
 	work windowsWork
+	// windowsAt is each window's connection and page, as it reported them
+	// last (window_open.go).
+	windowsAt windowsAt
 	// armoryCancelReply waits for the frontend's answer to an Armory cancel
 	// (armory_guard.go); armoryCancelTimeout bounds it (0 is the default).
 	armoryCancelMu      sync.Mutex

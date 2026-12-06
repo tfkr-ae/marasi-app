@@ -39,7 +39,7 @@ func main() {
 	wails := application.New(opts)
 	app.wails = wails
 	quitOnSignal(app)
-	if menu := applicationMenu(); menu != nil {
+	if menu := applicationMenu(app.newWindowFromMenu); menu != nil {
 		wails.Menu.SetApplicationMenu(menu)
 	}
 

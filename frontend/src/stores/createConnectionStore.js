@@ -410,9 +410,13 @@ export function reduce(state, action) {
     case "CONNECTIONS_LOADED": {
       // The saved connections, on start and after one is added, edited or
       // removed. An edited address of the active remote reaches it again.
+      // Before it starts, a window takes its start connection (startId, from
+      // its start spec) when that is still saved, else the active one.
       const connections = action.connections?.length ? action.connections : [localConnection];
-      const wanted = state.phase === "idle" ? action.activeId : state.connection.id;
-      const connection = connections.find((c) => c.id === wanted) ?? connections[0];
+      const find = (id) => (id ? connections.find((c) => c.id === id) : undefined);
+      const connection =
+        (state.phase === "idle" ? (find(action.startId) ?? find(action.activeId)) : find(state.connection.id)) ??
+        connections[0];
       const next = { ...state, connections, connection };
       const moved = state.phase !== "idle" && connection.kind === "remote" && connection.url !== state.connection.url;
       if (!moved) return go(next, {});
@@ -1253,9 +1257,9 @@ export function createConnectionStore(api, timers = globalThis) {
   }
 
   /** Reads the saved connections (on start, and after a change). */
-  async function load() {
+  async function load(startId) {
     const saved = await api.listConnections();
-    dispatch({ type: "CONNECTIONS_LOADED", connections: saved.connections, activeId: saved.activeId });
+    dispatch({ type: "CONNECTIONS_LOADED", connections: saved.connections, activeId: saved.activeId, startId });
   }
 
   return {
@@ -1266,15 +1270,16 @@ export function createConnectionStore(api, timers = globalThis) {
     /** Saves the password a refusal asked for, then connects again. */
     enterPassword: (password) => dispatch({ type: "ENTER_PASSWORD", password }),
     /**
-     * Reads the saved connections, then starts reaching the active one,
-     * once, when the app opens. Without them it reaches the local one, or
-     * with `remoteOnly` (the mobile apps) the first remote, else waits
+     * Reads the saved connections, then starts reaching the window's start
+     * connection (`startId`, from its start spec) or else the active one,
+     * once, when the window opens. Without them it reaches the local one,
+     * or with `remoteOnly` (the mobile apps) the first remote, else waits
      * `unpaired`.
      */
-    async start({ remoteOnly = false } = {}) {
+    async start({ remoteOnly = false, startId = null } = {}) {
       if (api.appOrigin) dispatch({ type: "APP_ORIGIN", origin: api.appOrigin() });
       if (api.listConnections) {
-        await load().catch((err) => console.error("Reading the saved connections failed:", err));
+        await load(startId).catch((err) => console.error("Reading the saved connections failed:", err));
       }
       return dispatch({ type: "APP_STARTED", remoteOnly });
     },

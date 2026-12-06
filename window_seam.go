@@ -134,7 +134,9 @@ func (work windowWork) losesAnything() bool {
 	return work.drafts > 0 || work.logbookEdits || len(work.toolDocs) > 0 || work.armoryRuns > 0
 }
 
-// windowClosed forgets window id's unsaved work once it has closed.
+// windowClosed forgets window id's unsaved work, and where it was, once it
+// has closed.
 func (a *App) windowClosed(id uint) {
 	a.work.drop(id)
+	a.windowsAt.drop(id)
 }

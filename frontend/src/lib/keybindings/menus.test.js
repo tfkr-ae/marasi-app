@@ -776,6 +776,33 @@ test("⌘9 and Ctrl+9 open Connections… from every menu context", () => {
   }
 });
 
+test("⌘⌥N and Ctrl+Alt+N open a New Window from every menu context", () => {
+  const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+  const keybindings = { config: factoryKeybindings(), problem: "" };
+  const mac = createDispatcher({ catalog, platform: MACOS, keybindings });
+  const other = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
+  for (const state of everyContextState()) {
+    const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
+    // ⌥N types "˜" on a Mac keyboard; the key's code is still KeyN.
+    assert.equal(mac.resolve(keydown("˜", "KeyN", { metaKey: true, altKey: true }), state), "global.new-window", label);
+    assert.equal(other.resolve(keydown("n", "KeyN", { ctrlKey: true, altKey: true }), state), "global.new-window", label);
+  }
+});
+
+test("⌘⌥⇧N and Ctrl+Alt+Shift+N offer Open in New Window from every menu context", () => {
+  const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+  const keybindings = { config: factoryKeybindings(), problem: "" };
+  const mac = createDispatcher({ catalog, platform: MACOS, keybindings });
+  const other = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
+  for (const state of everyContextState()) {
+    const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
+    const macKey = keydown("˜", "KeyN", { metaKey: true, altKey: true, shiftKey: true });
+    assert.equal(mac.resolve(macKey, state), "global.open-in-new-window", label);
+    const otherKey = keydown("N", "KeyN", { ctrlKey: true, altKey: true, shiftKey: true });
+    assert.equal(other.resolve(otherKey, state), "global.open-in-new-window", label);
+  }
+});
+
 test("Connections… bound in a custom profile opens from every menu context", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
   const profile = {

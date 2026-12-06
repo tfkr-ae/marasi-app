@@ -100,6 +100,9 @@ const TAIL_FACTORY_ACTIONS = [
   action("global.decrease-text-size", "Decrease Text Size", "Make all text one size smaller", "text, font, size, smaller, zoom out", primary("-"), { group: "appearance" }),
   action("global.reset-text-size", "Reset Text Size", "Set text back to the default size", "text, font, size, reset, default, zoom", primary("0"), { group: "appearance" }),
   action("global.check-for-updates", "Check for updates…", "Check your channel for a newer build", "update, updates, version, release, nightly", primary("shift+u"), { group: "project" }),
+  action("global.new-window", "New Window", "Open another window on this connection", "window, new, open, connection", primary("alt+n")),
+  // Picks a connection in Connections, whose detail opens it in a window.
+  action("global.open-in-new-window", "Open in New Window…", "Open a connection in a new window", "window, new, open, connection, remote, local", primary("alt+shift+n")),
   action("global.connections", "Connections…", "Switch or manage connections", "connection, connections, remote, local, service, switch", primary("9"), { group: "project" }),
   action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, extension output", primary("alt+l"), { group: "project" }),
   action("global.send-to-cyberchef", "Send to CyberChef", "Send the selection, or the whole editor, to CyberChef as input", "cyberchef, chef, send, decode, input", primary("e")),

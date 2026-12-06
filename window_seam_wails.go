@@ -34,6 +34,7 @@ type openedWindow struct {
 func (w *wailsWindows) open(spec WindowSpec) uint {
 	options := application.WebviewWindowOptions{
 		Title:            windowTitle,
+		URL:              windowURL(spec),
 		Width:            defaultWindowWidth,
 		Height:           defaultWindowHeight,
 		BackgroundColour: application.NewRGB(27, 38, 54),

@@ -5,11 +5,13 @@
 	// (modal.js). The iOS app can't run the Marasi CLI: it lists only remotes,
 	// adding is pairing (a QR code, or by hand), a new remote is switched to
 	// at once, and with none saved the modal is only the pairing view
-	// (pairing-view.js).
-	import { getModalStore } from "@skeletonlabs/skeleton";
-	import { Laptop, Plus, Server, X } from "lucide-svelte";
+	// (pairing-view.js). On the desktop, a connection's right-click menu
+	// offers Open in New Window (windows.js).
+	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
+	import { AppWindow, Laptop, Plus, Server, X } from "lucide-svelte";
 	import { connectionStore } from "../../stores/connectionStore.js";
-	import { mobile } from "../platform.js";
+	import { mobile, windowsShown } from "../platform.js";
+	import { openConnectionWindow } from "./windows.js";
 	import AddConnection from "./AddConnection.svelte";
 	import ConnectionDetail from "./ConnectionDetail.svelte";
 	import PairConnection from "./PairConnection.svelte";
@@ -17,6 +19,19 @@
 	import { phaseTone, whereText } from "./status.js";
 
 	const modalStore = getModalStore();
+	const toastStore = getToastStore();
+	// The connection whose right-click menu is open, and where: {id, x, y}.
+	let menu = null;
+	function openMenu(event, id) {
+		if (!$windowsShown) return;
+		event.preventDefault();
+		menu = { id, x: event.clientX, y: event.clientY };
+	}
+	function openInWindow() {
+		const { id } = menu;
+		menu = null;
+		openConnectionWindow(id, toastStore);
+	}
 	// A connection's id, or "add" for the add form.
 	let picked = $connectionStore.connection.id;
 	$: view = connectionsView({ mobile: $mobile, connections: $connectionStore.connections, picked });
@@ -30,6 +45,16 @@
 			on ? "border-primary-500 bg-surface-200 dark:bg-surface-700" : "border-transparent"
 		}`;
 </script>
+
+<svelte:window
+	on:pointerdown={(event) => menu && !event.target.closest?.(".connection-menu") && (menu = null)}
+	on:keydown|capture={(event) => {
+		if (menu && event.key === "Escape") {
+			event.stopPropagation();
+			menu = null;
+		}
+	}}
+/>
 
 {#if $modalStore[0]}
 	<div
@@ -48,7 +73,13 @@
 					aria-label="Connections"
 				>
 					{#each view.listed as c (c.id)}
-						<button type="button" class={row(picked === c.id)} data-testid="connection-item" on:click={() => (picked = c.id)}>
+						<button
+							type="button"
+							class={row(picked === c.id)}
+							data-testid="connection-item"
+							on:click={() => (picked = c.id)}
+							on:contextmenu={(event) => openMenu(event, c.id)}
+						>
 							{#if c.kind === "local"}<Laptop size={14} class="shrink-0 opacity-70" />{:else}<Server size={14} class="shrink-0 opacity-70" />{/if}
 							<span class="flex min-w-0 flex-1 flex-col">
 								<span class="truncate">{c.name}</span>
@@ -79,6 +110,24 @@
 			</section>
 		</div>
 	</div>
+	{#if menu}
+		<div
+			class="connection-menu card fixed z-50 py-1 text-sm shadow-xl bg-surface-50-800-token"
+			style="left: {menu.x}px; top: {menu.y}px"
+			role="menu"
+			data-testid="connection-menu"
+		>
+			<button
+				type="button"
+				role="menuitem"
+				class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200 dark:hover:bg-surface-700"
+				data-testid="connection-menu-open-in-window"
+				on:click={openInWindow}
+			>
+				<AppWindow size={14} /> Open in New Window
+			</button>
+		</div>
+	{/if}
 {/if}
 
 <style>

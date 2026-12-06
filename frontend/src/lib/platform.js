@@ -13,6 +13,7 @@
 // Nothing changes on the desktop.
 import { derived, writable } from "svelte/store";
 import { platformOS } from "./runtime.js";
+import { OpensWindows } from "./bindings/github.com/tfkr-ae/marasi-app/app.js";
 
 const MOBILE_OS = new Set(["ios", "android"]);
 
@@ -82,7 +83,24 @@ export const chefShown = derived(phoneWidth, ($phoneWidth) => !$phoneWidth);
 /** ⌘K actions that need CyberChef, left out while chefShown is false. */
 export const CHEF_ACTIONS = new Set(["global.go-cyberchef", "global.send-to-cyberchef"]);
 
-/** Whether ⌘K leaves out `actionId` given `mobile` and `chefShown`. */
-export function hiddenInMenu(actionId, { mobile, chefShown }) {
-	return (mobile && MOBILE_HIDDEN_ACTIONS.has(actionId)) || (!chefShown && CHEF_ACTIONS.has(actionId));
+/** ⌘K actions that open another window, left out while windowsShown is false. */
+export const WINDOW_ACTIONS = new Set(["global.new-window", "global.open-in-new-window"]);
+
+const opensWindows = writable(false);
+// Asked of Go (OpensWindows): the desktop app opens more connection
+// windows; iOS, Android and the -tags server build keep one.
+OpensWindows()
+	.then((answer) => opensWindows.set(Boolean(answer)))
+	.catch(() => opensWindows.set(false));
+
+/** Whether the app offers New Window and Open in New Window. */
+export const windowsShown = { subscribe: opensWindows.subscribe };
+
+/** Whether ⌘K leaves out `actionId` given `mobile`, `chefShown` and `windows` (windowsShown). */
+export function hiddenInMenu(actionId, { mobile, chefShown, windows = true }) {
+	return (
+		(mobile && MOBILE_HIDDEN_ACTIONS.has(actionId)) ||
+		(!chefShown && CHEF_ACTIONS.has(actionId)) ||
+		(!windows && WINDOW_ACTIONS.has(actionId))
+	);
 }

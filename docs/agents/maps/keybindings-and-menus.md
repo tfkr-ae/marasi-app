@@ -35,6 +35,13 @@ How a keyboard shortcut or a ⌘K menu item reaches its handler, and where a new
 
 No test checks a handler's or a menu item's `actionId` against the catalog. A misspelt id fails silently: the menu shows no key, and the shortcut does nothing.
 
+## Window actions
+
+- `global.new-window` (New Window, ⌘⌥N / Ctrl+Alt+N) opens another connection window on this window's connection (`openNewWindow` in `lib/connection/windows.js`, Go's `OpenNewWindow`). `global.open-in-new-window` (Open in New Window…, ⌘⌥⇧N / Ctrl+Alt+Shift+N) opens Connections (`openInWindowModal` in `lib/connection/modal.js`), where a connection's detail button and its right-click menu in the list open it in a window (`openConnectionWindow`, Go's `OpenConnectionWindow`). Both are loose global actions. See `project-open.md`, "Connection windows".
+- They are not on ⌘⇧N, which the spec first named: the Ledger drawer's View Note, the Launchpad's View Notes, the Logbook's Toggle Note, CyberChef's New Recipe and Excalidraw's New Drawing already take it, and a page action wins over a global one (`catalog.test.js` refuses a Launchpad default that hides a global one). ⌘⌥N is free in every context (`menus.test.js`).
+- `WINDOW_ACTIONS` (`lib/platform.js`) leaves both out of ⌘K, and their handlers do nothing, unless `windowsShown` (Go's `OpensWindows`): iOS, Android and the `-tags server` build keep one window.
+- The macOS menu bar's File ▸ New Window (`applicationMenu` in `menu.go`) runs the same thing on the focused window's connection. It carries no key equivalent, so the profile's binding stays the only one and a researcher can move it.
+
 ## Profiles and Go
 
 - The settings UI is `frontend/src/lib/components/Keybindings/KeybindingsModal.svelte`, modelled by `settings.js`. It lists every catalog action and menu group, so a new one needs no change there. Each sidebar entry's `browse()` group carries `menuGroups` (its context's groups; the Global entry's are headed Marasi), drawn by `MenuGroupRows.svelte` above the actions, with letter conflicts worded per row and counted with the binding conflicts. `captureLetter` records one letter, not a chord. The toolbar's Reset is `resetProfile`: the platform's bindings and the profile's letters.

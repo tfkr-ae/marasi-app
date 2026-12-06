@@ -18,3 +18,11 @@ test("⌘K leaves out what the platform can't run: Chrome and updates on mobile,
   for (const id of CHEF_ACTIONS) assert.equal(hiddenInMenu(id, phone), true, id);
   assert.equal(hiddenInMenu("global.go-excalidraw", phone), false);
 });
+
+test("⌘K leaves out New Window where the app keeps one window: iOS, Android and the server build", () => {
+  const desktop = { mobile: false, chefShown: true, windows: true };
+  assert.equal(hiddenInMenu("global.new-window", desktop), false);
+  assert.equal(hiddenInMenu("global.new-window", { ...desktop, windows: false }), true);
+  assert.equal(hiddenInMenu("global.open-in-new-window", { ...desktop, windows: false }), true);
+  assert.equal(hiddenInMenu("global.go-home", { ...desktop, windows: false }), false);
+});
