@@ -10,7 +10,7 @@ func TestASecondLaunchFocusesTheWindowUsedLastAndOpensNothing(t *testing.T) {
 	windows := withWindows(app)
 	first := windows.open(WindowSpec{ConnectionID: "local"})
 	windows.open(WindowSpec{ConnectionID: "remote"})
-	app.windowUsed(first)
+	app.windowFocused(first)
 
 	app.secondLaunch()
 
@@ -40,8 +40,8 @@ func TestASecondLaunchAfterTheWindowUsedLastClosedFocusesAnOpenOne(t *testing.T)
 	windows := withWindows(app)
 	first := windows.open(WindowSpec{})
 	second := windows.open(WindowSpec{})
-	app.windowUsed(first)
-	app.windowUsed(second)
+	app.windowFocused(first)
+	app.windowFocused(second)
 	windows.closed(second)
 
 	app.secondLaunch()

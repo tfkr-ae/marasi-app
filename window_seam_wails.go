@@ -54,7 +54,7 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		w.app.windowClosing(id, event.Cancel)
 	})
 	window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
-		w.app.windowUsed(id)
+		w.app.windowFocused(id)
 	})
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		w.mu.Lock()
