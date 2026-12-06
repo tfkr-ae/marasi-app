@@ -95,8 +95,8 @@
 		</div>
 	</div>
 
-	<div class="flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token">
-		<div class="flex min-w-0 items-stretch" role="tablist" aria-label="Right pane">
+	<div class="ledger-drawer-pane-right flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token">
+		<div class="ledger-drawer-pane-tabs flex min-w-0 items-stretch" role="tablist" aria-label="Right pane">
 			{#each header.right.tabs as tab (tab.label)}
 				<button
 					type="button"
@@ -129,7 +129,9 @@
 				{#if pane === "note"}
 					<span class="self-center text-3xs {header.right.metaTone}" role="status">{header.right.metaText}</span>
 				{:else}
-					<span class="self-center font-mono text-3xs tabular-nums {header.right.metaTone}">{header.right.metaText}</span>
+					<span class="ledger-drawer-pane-size self-center font-mono text-3xs tabular-nums {header.right.metaTone}"
+						>{header.right.metaText}</span
+					>
 				{/if}
 			{/if}
 			<button
@@ -160,3 +162,27 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	/* A narrow right half (a phone's split drawer, an iPhone Duo unfolded)
+	   can't fit the three tabs beside Raw | Render, the size and the tools.
+	   The tools keep their width; the tabs scroll sideways under them rather
+	   than drawing over them, and the response's size goes first, under
+	   26rem, about what the tabs and tools take side by side. */
+	.ledger-drawer-pane-right {
+		container-type: inline-size;
+	}
+	.ledger-drawer-pane-tabs {
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+	.ledger-drawer-pane-tabs::-webkit-scrollbar {
+		display: none;
+	}
+	@container (max-width: 26rem) {
+		.ledger-drawer-pane-size {
+			display: none;
+		}
+	}
+</style>

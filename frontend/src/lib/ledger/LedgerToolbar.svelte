@@ -456,29 +456,57 @@
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
-	@media (max-width: 40rem) {
-		:global(html.mobile .ledger-toolbar) {
-			flex-wrap: wrap;
-		}
-		:global(html.mobile .ledger-search) {
+	/* A narrow toolbar puts the search area on a row of its own and shares
+	   the row below among the menu buttons, rather than squeezing the query
+	   box to a few letters beside them. It goes by the toolbar's width, not
+	   the screen's: an open sitemap narrows it as much as a phone does (the
+	   iPhone Duo unfolded in portrait). The six icon-only buttons and Live
+	   take about 17rem, and the query box with its controls needs about 15rem
+	   to show a useful line, so under 32rem they share no row. The toolbar
+	   always wraps on mobile; while everything fits, the search area's zero
+	   basis keeps it on one row. */
+	:global(html.mobile) .ledger-toolbar {
+		flex-wrap: wrap;
+	}
+	@container ledger-toolbar (max-width: 32rem) {
+		:global(html.mobile) .ledger-search {
 			flex: 1 0 100%;
 			min-height: 2.75rem;
 			border-bottom: 1px solid rgb(var(--color-surface-500) / 0.3);
 		}
-		:global(html.mobile .ledger-toolbar > .toolbar-menu),
-		:global(html.mobile .ledger-toolbar > .ledger-types) {
+		:global(html.mobile) .ledger-toolbar > :global(.toolbar-menu),
+		:global(html.mobile) .ledger-toolbar > :global(.ledger-types) {
 			flex: 1 1 3rem;
 			min-width: 0;
 			min-height: 2.75rem;
 		}
-		:global(html.mobile .ledger-search + .toolbar-menu) {
+		:global(html.mobile) .ledger-search + :global(.toolbar-menu) {
 			border-left-width: 0;
 		}
-		:global(html.mobile .ledger-toolbar > .toolbar-menu > button),
-		:global(html.mobile .ledger-toolbar > .ledger-types > button) {
+		:global(html.mobile) .ledger-toolbar > :global(.toolbar-menu > button),
+		:global(html.mobile) .ledger-toolbar > :global(.ledger-types > button) {
 			flex: 1 1 0;
 			justify-content: center;
 		}
+		/* The menus' panels span the toolbar, under the button row. */
+		:global(html.mobile) .ledger-toolbar :global(.toolbar-menu),
+		:global(html.mobile) .ledger-toolbar :global(.ledger-types) {
+			position: static;
+		}
+		:global(html.mobile) .ledger-toolbar :global(.toolbar-panel),
+		:global(html.mobile) .ledger-toolbar :global(.ledger-query-fields) {
+			left: 0 !important;
+			right: 0 !important;
+			width: auto !important;
+			max-width: none !important;
+			max-height: 70vh;
+			border-left-width: 0;
+			border-right-width: 0;
+		}
+	}
+	/* At phone width the other toolbars' menus (the Logbook's) open full
+	   width too. */
+	@media (max-width: 40rem) {
 		:global(html.mobile .toolbar-menu),
 		:global(html.mobile .ledger-types) {
 			position: static;
