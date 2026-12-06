@@ -132,6 +132,19 @@ func (a *App) windowConnection(id uint) string {
 	return a.ListConnections().ActiveID
 }
 
+// openInWindow reports whether any open window is on connection id.
+func (a *App) openInWindow(id string) bool {
+	if a.windows == nil {
+		return false
+	}
+	for _, window := range a.windows.list() {
+		if a.windowConnection(window.ID) == id {
+			return true
+		}
+	}
+	return false
+}
+
 // connectionSaved says whether id is Local or a saved connection.
 func (a *App) connectionSaved(id string) bool {
 	if id == localConnectionID {
