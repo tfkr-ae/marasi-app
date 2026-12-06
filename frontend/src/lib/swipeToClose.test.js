@@ -256,3 +256,22 @@ test("with no header, a drag in an editor at the sheet's top is left to the edit
 test("the Ledger drawer is a sheet", () => {
   assert.ok(SHEETS.split(", ").includes(".ledger-drawer-sheet"));
 });
+
+test("a step sheet (the maximised Ledger drawer) springs back in place as it steps back", () => {
+  const { root, time, sheet, target, calls } = setup();
+  sheet.dataset.sheetStep = "";
+  drag(root, target, 300, 600);
+  assert.deepEqual(calls, ["close"]);
+  assert.equal(sheet.style.transform, "");
+  time.run();
+  assert.deepEqual(calls, ["close"]);
+  assert.equal(sheet.style.transition, "");
+});
+
+test("a short drag on a step sheet does not step back", () => {
+  const { root, time, sheet, target, calls } = setup();
+  sheet.dataset.sheetStep = "";
+  drag(root, target, 300, 330, { ms: 60 });
+  time.run();
+  assert.deepEqual(calls, []);
+});
