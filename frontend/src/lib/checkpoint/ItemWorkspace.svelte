@@ -132,7 +132,7 @@
 	const edit = (event) => store.edit(item.ID, event.detail);
 </script>
 
-<div class="flex h-full min-h-0 flex-col">
+<div class="cp-item flex h-full min-h-0 flex-col">
 	<header class="cp-itembar flex items-center gap-3 border-b border-surface-500/30 bg-surface-50 px-3 py-2 dark:bg-surface-900">
 		<div class="min-w-0 flex-1">
 			<h2 class="cp-title truncate font-mono text-sm font-bold">{itemTitle(summary, request?.Number)}</h2>
@@ -329,23 +329,38 @@
 </div>
 
 <style>
+	/* A narrow item (a phone, or a wide screen with the item list open beside
+	   it) puts its title on its own row above the buttons, and Forward +
+	   intercept response becomes "+ Response", so the buttons never squeeze
+	   the title. It goes by the item's own width, not the screen's. */
+	.cp-item {
+		container: cp-item / inline-size;
+	}
+	:global(.cp-short-label) {
+		display: none;
+	}
+	@container cp-item (max-width: 40rem) {
+		.cp-itembar {
+			flex-wrap: wrap;
+			row-gap: 0.5rem;
+		}
+		.cp-itembar > :first-child {
+			flex-basis: 100%;
+		}
+		:global(.cp-long-label) {
+			display: none;
+		}
+		:global(.cp-short-label) {
+			display: inline;
+		}
+	}
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
 	/* Checkpoint on a narrow mobile screen: Items | Rules is a full-width switch
-	   big enough to tap, an item's title takes its own row above Forward and
-	   Drop (equal widths), and its request and response are tabs. */
-	:global(.cp-short-label) {
-		display: none;
-	}
+	   big enough to tap, Forward and Drop share the row in equal widths, and
+	   an item's request and response are tabs. */
 	@media (max-width: 40rem) {
-		:global(html.mobile .cp-itembar) {
-			flex-wrap: wrap;
-			row-gap: 0.5rem;
-		}
-		:global(html.mobile .cp-itembar > :first-child) {
-			flex-basis: 100%;
-		}
 		:global(html.mobile .cp-actions) {
 			flex: 1 1 100%;
 			flex-wrap: wrap;
@@ -354,12 +369,6 @@
 			flex: 1 1 0;
 			height: 2.25rem;
 			white-space: nowrap;
-		}
-		:global(html.mobile .cp-long-label) {
-			display: none;
-		}
-		:global(html.mobile .cp-short-label) {
-			display: inline;
 		}
 		:global(html.mobile .cp-panes) {
 			grid-template-columns: minmax(0, 1fr);

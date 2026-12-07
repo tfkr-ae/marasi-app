@@ -317,8 +317,15 @@
 	:global(.logbook-phone-pager[data-swiping] > .logbook-phone-track) {
 		transition: none;
 	}
+	/* Each tab paints the page's background: Android's web view leaves stale
+	   pixels under a transparent pane on a track that moves by `left` (the
+	   neighbouring tab's edge, an old tab row). */
 	:global(.logbook-phone-pane) {
 		--swipe-dx: 0px;
+		background-color: rgb(var(--color-surface-50));
+	}
+	:global(html.dark .logbook-phone-pane) {
+		background-color: rgb(var(--color-surface-900));
 	}
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
