@@ -2,7 +2,7 @@
 
 ## Entry selection, moves and the entry menu
 
-Seed two or more launchpads with a few launched entries each (`Alpha` with `/a1`…`/a5`, `Beta` with `/b1`…`/b3`), and a launchpad that shares pairs with them (Ledger ⌘A, then `⌘⇧L`) for the `already in` refusal. The recipes here and in `menus.md` ran in that order on one project. Expand the launchpads you drag between first (`Collapse all`, then `{"text":"Expand Alpha"}`); an open launchpad with the same paths makes `hasText` ambiguous.
+Seed two or more launchpads with a few launched entries each (`Alpha` with `/a1`…`/a5`, `Beta` with `/b1`…`/b3`), and a launchpad that shares pairs with them (Ledger ⌘A, then `⌘L`) for the `already in` refusal. The recipes here and in `menus.md` ran in that order on one project. Expand the launchpads you drag between first (`Collapse all`, then `{"text":"Expand Alpha"}`); an open launchpad with the same paths makes `hasText` ambiguous.
 
 **Entry selection.** A plain click selects one entry, opens its launchpad and seeds the draft (a dirty draft asks first). `⌘`-click toggles and `⇧`-click selects the range from the anchor; neither reseeds, so `entry X of N` stays. Selected rows carry `data-selected="true"` and a 3 px primary bar (`span.w-\[3px\]`) on the left; the draft's entry keeps `aria-current="true"`. The selection never spans two launchpads: a `⌘`-click in another launchpad starts a new selection there. `⌘A` selects the focused launchpad's entries, hidden ones included, and Esc collapses two or more to the anchor (the last `⌘`-clicked entry, or where a range started).
 

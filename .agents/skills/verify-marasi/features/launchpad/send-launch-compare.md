@@ -7,14 +7,14 @@ Run `scripts/drive.sh launchpad` for route proof. It requires the tree (`[data-l
 ```json
 {"name":"send-to-launchpad","steps":[
  {"click":".ledger-row","hasText":"/compass-allowed"},{"waitSelector":".ledger-drawer"},
- {"key":"cmd+shift+l"},{"waitText":"to a new launchpad"},
+ {"key":"cmd+l"},{"waitText":"to a new launchpad"},
  {"text":"Jump to Launchpad"},{"waitPath":"/launchpad"},{"waitNoSelector":".ledger-drawer"},
  {"waitSelector":"[data-launchpad-tree]"}]}
 ```
 
 The Ledger keeps its selection, so its drawer is open again on the next Ledger visit; close it there before the next Ledger recipe.
 
-Both Ledger paths, `⌘⇧L` with one row selected and the row menu's `Send to Launchpad › New launchpad`, create a launchpad named `Request N`, and their toast's `Jump to Launchpad` opens `/launchpad?id=<id>`. The page opens that launchpad, selects its newest entry, opens its row even after `Collapse all`, and scrolls it into view. The previously open launchpad is not reselected. This also works when the toast is clicked while `/launchpad` is already open. If the id no longer exists, the page shows `That launchpad no longer exists` and keeps the current launchpad. Other launchpads can already show `entry 1 of 1`, so wait on the sent path instead:
+Both Ledger paths, `⌘L` with one row selected and the row menu's `Send to Launchpad › New launchpad`, create a launchpad named `Request N`, and their toast's `Jump to Launchpad` opens `/launchpad?id=<id>`. The page opens that launchpad, selects its newest entry, opens its row even after `Collapse all`, and scrolls it into view. The previously open launchpad is not reselected. This also works when the toast is clicked while `/launchpad` is already open. If the id no longer exists, the page shows `That launchpad no longer exists` and keeps the current launchpad. Other launchpads can already show `entry 1 of 1`, so wait on the sent path instead:
 
 ```json
 {"name":"right-click-jump","steps":[
@@ -100,7 +100,7 @@ Tree, prompts and dock:
  {"text":"Collapse sidebar"},{"waitSelector":".lp-strip"},{"text":"Show launchpads"},{"waitSelector":".lp-dock"}]}
 ```
 
-`End of <launchpad>` appears at the bottom of the tree while the list holding the row at the top of the tree (under the sticky launchpad row) has its last entry cut off, so it needs one list longer than the tree (about 24 rows at 1600x900). The tree measures this after each render and on `scroll`, but the hidden headless page never fires `scroll` events (they run on animation frames), so after scrolling with `wheel`, cause a render, for example by clicking a visible entry. Proven with a 26-entry launchpad `22 requests` (Ledger ⌘A, `⌘⇧L`, then four launches), every other launchpad collapsed:
+`End of <launchpad>` appears at the bottom of the tree while the list holding the row at the top of the tree (under the sticky launchpad row) has its last entry cut off, so it needs one list longer than the tree (about 24 rows at 1600x900). The tree measures this after each render and on `scroll`, but the hidden headless page never fires `scroll` events (they run on animation frames), so after scrolling with `wheel`, cause a render, for example by clicking a visible entry. Proven with a 26-entry launchpad `22 requests` (Ledger ⌘A, `⌘L`, then four launches), every other launchpad collapsed:
 
 ```json
 {"name":"end-of","steps":[

@@ -13,10 +13,10 @@ The pin's contract (offline mount and fonts, theme, ⌘K and ⌘/ on the canvas,
 ## How to get to it (user POV)
 
 - **Rail**: the item titled `Excalidraw`. `drive.sh excalidraw` proves the route (`/excalidraw`, text `Drawing 1`).
-- **Go to**: `⌘⇧J`, or `⌘K`, `⌥G`, `Excalidraw`. `drive.sh dashboard compare "Excalidraw" "cmd+shift+j"` proves both.
+- **Go to**: `⌘⌥⇧2`, or `⌘K`, `⌥G`, `Excalidraw`. `drive.sh dashboard compare "Excalidraw" "cmd+alt+shift+2"` proves both.
 - **Bottom bar More**: phone layouts only; Excalidraw shows on every layout. Check it on an iOS simulator or Android emulator (README, out of scope here).
-- **⌘K actions**: context `excalidraw` in `frontend/src/lib/keybindings/catalog.js` (New `⌘⇧N`, Switch `⌘⇧O`, Rename `⌘⇧R`, Duplicate `⌘⇧E`, Delete `⌘⇧D`, Insert… `⌘⇧I`, Attach… `⌘⇧A`, Excalidraw Shortcuts `⌘/`).
-- **Add to Drawing**: `⌘⇧;` (`global.add-to-drawing`) with a Ledger pair open, the Ledger drawer rail's `Add to Drawing` button, or the row menu's and Launchpad entry menu's `Add to Drawing` submenu (`New drawing`, then every drawing, the open one marked `open`). The shortcut and rail add the pair to the last-opened drawing, the submenu to the one picked; each toasts `Added #N to <drawing>` with `Open`, which opens that drawing.
+- **⌘K actions**: context `excalidraw` in `frontend/src/lib/keybindings/catalog.js` (New `⌘N`, Switch `⌘O`, Rename `⌘⇧R`, Duplicate `⌘⇧C`, Delete `⌘⇧D`, Insert… `⌘I`, Attach… `⌘⇧A`, Excalidraw Shortcuts `⌘/`).
+- **Add to Drawing**: `⌘⌥G` (`global.add-to-drawing`) with a Ledger pair open, the Ledger drawer rail's `Add to Drawing` button, or the row menu's and Launchpad entry menu's `Add to Drawing` submenu (`New drawing`, then every drawing, the open one marked `open`). The shortcut and rail add the pair to the last-opened drawing, the submenu to the one picked; each toasts `Added #N to <drawing>` with `Open`, which opens that drawing.
 
 The page is the tab strip, `Insert` (`[data-testid=excalidraw-insert]`, `aria-pressed`), `Attach…` (`[data-testid=excalidraw-attach]`), and the canvas `.excalidraw canvas.interactive`. Cards are `[data-testid=card]` with `data-kind` (`pair`, `finding`, `testCase`), `data-suggested` while an arrow would bind, and `data-deleted` once the source is gone.
 
@@ -40,7 +40,7 @@ Add to Drawing, from `/ledger` with one proxied pair (capture one as in ledger.m
 
 ```json
 {"name":"add-to-drawing","steps":[{"waitText":"/probe.txt"},{"click":".ledger-row","hasText":"<port>"},{"waitSelector":".ledger-drawer"},
- {"key":"cmd+shift+;"},{"waitText":"to Drawing 1"},{"text":"Open"},{"waitPath":"/excalidraw"},
+ {"key":"cmd+alt+g"},{"waitText":"to Drawing 1"},{"text":"Open"},{"waitPath":"/excalidraw"},
  {"waitSelector":"[data-testid=card][data-kind=pair]"},{"waitText":"/probe.txt","within":"[data-testid=card]"}]}
 ```
 
