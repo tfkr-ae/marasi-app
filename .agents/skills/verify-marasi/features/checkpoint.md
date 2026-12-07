@@ -27,16 +27,16 @@ Palette commands and shortcuts:
 | `Toggle Rules` | `⌘P` |
 | `Edit Rules` | `⌘⇧E` |
 | `Update Rules` | `⌘⇧R` |
-| `Edit Intercepted Item` | `⌘⇧I` |
-| `Forward Intercepted Item` | `⌘⇧F` |
-| `Drop Intercepted Item` | `⌘⇧D` |
-| `Forward + Intercept Response` | `⌘⇧S` |
-| `Toggle Stream Intercept` | `⌘⇧T` |
-| `Forward Picked Items` | `⌘⇧A` |
-| `Drop Picked Items` | `⌘⇧X` |
-| `Show Logs` | `⌘⇧L` |
+| `Edit Intercepted Item` | `⌘E` |
+| `Forward Intercepted Item` | `⌘↵` |
+| `Drop Intercepted Item` | `⌘D` |
+| `Forward + Intercept Response` | `⌘⇧↵` |
+| `Toggle Stream Intercept` | `⌘T` |
+| `Forward Picked Items` | `⌘⇧F` |
+| `Drop Picked Items` | `⌘⇧D` |
+| `Show Logs` | `⌘L` |
 
-Global `⌘I` toggles Intercept all. ↑/↓ outside an editor move the selection in the tree's order.
+Global `⌘⇧I` toggles Intercept all. ↑/↓ outside an editor move the selection in the tree's order.
 
 Shortcuts: every menu shortcut for this feature is a catalog action in context `checkpoint` (and the WebSocket modal's `websocket.checkpoint` tab) in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys.
 
@@ -63,18 +63,18 @@ With `/cp-a`, `/cp-b` and `/cp-c` held, the shortcuts:
 ```json
 {"name":"shortcuts-forward","steps":[
  {"waitText":"item 1 of 3"},{"waitText":"/cp-a"},
- {"key":"cmd+shift+s"},{"waitText":"404"},{"waitText":"item 1 of 3"},
+ {"key":"cmd+shift+enter"},{"waitText":"404"},{"waitText":"item 1 of 3"},
  {"click":".cp-entry","hasText":"404"},{"waitText":"item 3 of 3"},
- {"key":"cmd+shift+f"},{"waitNoText":"404"},{"waitText":"item 2 of 2"},
+ {"key":"cmd+enter"},{"waitNoText":"404"},{"waitText":"item 2 of 2"},
  {"click":".cp-entry","hasText":"/cp-b"},{"waitText":"item 1 of 2"},
  {"click":".cp-entry","hasText":"/cp-c","modifiers":["cmd"]},
  {"waitText":"2 picked"},{"waitText":"Forward 2"},
- {"key":"cmd+shift+a"},{"waitText":"Forwarded 2"},{"waitText":"Nothing intercepted"}]}
+ {"key":"cmd+shift+f"},{"waitText":"Forwarded 2"},{"waitText":"Nothing intercepted"}]}
 ```
 
-`⌘⇧S` forwards `/cp-a` and holds its response, which joins the tree last as a `RES 404` entry. After a forward or drop the selection moves to the next item in hold order, or to the previous one when the last item left.
+`⌘⇧↵` forwards `/cp-a` and holds its response, which joins the tree last as a `RES 404` entry. After a forward or drop the selection moves to the next item in hold order, or to the previous one when the last item left.
 
-Hold `/cp-a` and `/cp-b` again. `Drop n` asks; `Drop` on one item doesn't. The recipe runs `Drop Picked Items` from the Marasi menu, because on Linux an extension can own `Ctrl+Shift+X` (see SKILL.md):
+Hold `/cp-a` and `/cp-b` again. `Drop n` asks; `Drop` on one item doesn't. The recipe runs `Drop Picked Items` from the Marasi menu; `⌘⇧D` (`cmd+shift+d`) also reaches the page on Linux and opens the same confirmation:
 
 ```json
 {"name":"drop-n","steps":[
@@ -101,7 +101,7 @@ The upstream logs `/cp-edited`, never `/cp-a` or `/cp-lost`.
 
 The `dropped · client left` toast shows on any page, once. To prove it, turn `Intercept all` on, go to the Ledger, hold a request with `curl -m 6 …`, and wait for `GET /cp-leave dropped · client left` (`timeoutMs` 20000) while the badge goes.
 
-A Forward shortcut sent straight after an edit waits for the edit's parse check: insert `BROKEN` into `.cp-request .cm-content`, press `cmd+shift+f` at once, and wait for `Edit doesn't parse` with the item still held. Forward is greyed out while a check is on its way. A Forward or Drop of an item that already left removes it with the toast `Already gone`.
+A Forward shortcut sent straight after an edit waits for the edit's parse check: insert `BROKEN` into `.cp-request .cm-content`, press `cmd+enter` at once, and wait for `Edit doesn't parse` with the item still held. Forward is greyed out while a check is on its way. A Forward or Drop of an item that already left removes it with the toast `Already gone`.
 
 The Items | Rules switch and focus, with one item held:
 
@@ -110,11 +110,13 @@ The Items | Rules switch and focus, with one item held:
  {"waitText":"item 1 of 1"},
  {"key":"cmd+p"},{"waitSelector":"div[data-language=lua]"},{"waitText":"Update rules"},
  {"key":"cmd+p"},{"waitText":"item 1 of 1"},{"waitNoSelector":"div[data-language=lua]"},
+ {"key":"cmd+alt+v"},
  {"key":"cmd+shift+e"},{"waitSelector":".cm-content[data-language=lua]:focus"},
- {"key":"cmd+shift+i"},{"waitSelector":".cp-request .cm-content:focus"},
+ {"key":"cmd+e"},{"waitSelector":".cp-request .cm-content:focus"},
+ {"key":"cmd+alt+v"},
  {"click":".cp-meta"},{"waitNoSelector":".cm-content:focus"},
- {"key":"cmd+shift+i"},{"waitSelector":".cp-request .cm-content:focus"},
- {"key":"cmd+shift+f"},{"waitText":"Nothing intercepted"}]}
+ {"key":"cmd+e"},{"waitSelector":".cp-request .cm-content:focus"},
+ {"key":"cmd+enter"},{"waitText":"Nothing intercepted"}]}
 ```
 
 CodeMirror puts `data-language` on `.cm-content`, so `div[data-language=lua] .cm-content` matches nothing.
@@ -127,7 +129,7 @@ Narrow `interceptResponse` to the upgrade path (`return response:request():path(
 
 A held WebSocket message shows in the dock as a `WS` entry under its connection's host. Its workspace shows the connection (host, path, direction, opcode) on the left and the editable message on the right.
 
-The WebSocket modal's Checkpoint tab keeps its own per-connection queue. Open the upgrade's WebSocket modal from the Ledger and select `Checkpoint`. The toolbar shows `Queue empty`, `1 message queued`, or `N messages queued`, and the buttons `Forward` (`⌘⇧F`, `Forward WebSocket Message`), `Intercept On`/`Intercept Off` (`⌘⇧I`, `Toggle WebSocket Intercept`), and `Drop` (`⌘⇧D`, `Drop WebSocket Message`). An empty queue reads `No WebSocket messages in the interception queue`. A held message shows its direction (`Client to server`/`Server to client`), opcode, time, the same properties grid as Stream, and an editable payload.
+The WebSocket modal's Checkpoint tab keeps its own per-connection queue. Open the upgrade's WebSocket modal from the Ledger and select `Checkpoint`. The toolbar shows `Queue empty`, `1 message queued`, or `N messages queued`, and the buttons `Forward` (`⌘↵`, `Forward WebSocket Message`), `Intercept On`/`Intercept Off` (`⌘I`, `Toggle WebSocket Intercept`), and `Drop` (`⌘D`, `Drop WebSocket Message`). An empty queue reads `No WebSocket messages in the interception queue`. A held message shows its direction (`Client to server`/`Server to client`), opcode, time, the same properties grid as Stream, and an editable payload.
 
 Prove each path on one connection: turn `Intercept On`, send a message, then forward one unchanged, edit and forward another (the peer receives the edit), and drop a third. In Stream, forwarded rows read `Forwarded intercepted message` on hover and the dropped row is struck through with the `Dropped` flag. Turn `Intercept Off` afterwards.
 
@@ -159,11 +161,11 @@ Then on the Checkpoint page, send another and forward it with `{"waitSelector":"
 
 ### Stream messages and trailer blocks
 
-Get a gRPC call with the harness in [ledger/streamed-pairs.md](ledger/streamed-pairs.md). Turn on `Stream intercept` in the dock (or `⌘⇧T`, or `Toggle Stream Intercept` in `⌘K`); it holds every stream message and trailer block, of every streamed pair, in turn. A held message is a `STREAM` entry (`C→S` or `S→C`) whose workspace shows the pair (host, path, direction, framing, flags, compressed) on the left and the message's protobuf text form on the right; a trailer block is a `TRAILER` entry edited as `name: value` lines. A refused text form keeps the item held, toasts `Refused by Marasi` and marks the line and column. Dropping a trailer block ends that direction with no trailers. Turning Stream intercept off does not release what is held.
+Get a gRPC call with the harness in [ledger/streamed-pairs.md](ledger/streamed-pairs.md). Turn on `Stream intercept` in the dock (or `⌘T`, which Chrome keeps on Linux, or `Toggle Stream Intercept` in `⌘K`); it holds every stream message and trailer block, of every streamed pair, in turn. A held message is a `STREAM` entry (`C→S` or `S→C`) whose workspace shows the pair (host, path, direction, framing, flags, compressed) on the left and the message's protobuf text form on the right; a trailer block is a `TRAILER` entry edited as `name: value` lines. A refused text form keeps the item held, toasts `Refused by Marasi` and marks the line and column. Dropping a trailer block ends that direction with no trailers. Turning Stream intercept off does not release what is held.
 
 The same items show in the Messages modal's Checkpoint tab for their pair, from the same store: an edit made in one view shows in the other, and either can forward it. Proven: rewrite a held trailer block to `grpc-status: 5` in the modal, open the `TRAILER` entry here (it shows the edit and ● `Edited`), click `.cp-forward`, and the client ends `grpc-status 5`.
 
-With `Intercept all` on, a gRPC call's request head is held as an ordinary `REQ` item with the note `Body arrives as messages · grpc`, and no `Forward + intercept response` (`⌘⇧S` does nothing on it).
+With `Intercept all` on, a gRPC call's request head is held as an ordinary `REQ` item with the note `Body arrives as messages · grpc`, and no `Forward + intercept response` (`⌘⇧↵` does nothing on it).
 
 ## Gotchas
 
@@ -172,6 +174,7 @@ With `Intercept all` on, a gRPC call's request head is held as an ordinary `REQ`
 - An edit that doesn't parse shows under the intercepted pane and as `!` in the tree; Forward is disabled until it parses. `Forward n` skips such items (`Forwarded 1 · 1 skipped`). An item whose forward or drop the service refuses stays held and counts as `· 1 failed` in a warning toast.
 - Wait for an item's own text (`item 1 of 2`, its path) before acting: items arrive through the service's `checkpoint.held` event, after the sender starts.
 - A request left intercepted keeps its client waiting during cleanup.
+- With Vim mode on (the verification config), `⌘E` (`Edit Intercepted Item`) pressed while a CodeMirror editor has focus is consumed by Vim (Ctrl-E scrolls) and `⌘P` pressed in an editor does nothing either, so a recipe that jumps from the Rules editor to the item runs `⌘⌥V` (`Toggle Vim Mode`) around it, and a drive that ends with focus in an editor must click out (`.cp-meta`) before the next `⌘P`. Product gap: the same `⌘E` is `Edit Rules`/`Edit Code`/`Edit Request` on Compass, Workshop and Launchpad.
 - WebSocket interception has its own `Intercept On`/`Intercept Off` toggle, independent of `Intercept all`; both need the checkpoint extension enabled. The toggle is process-global and holds every message on every connection; the modal's queues are per connection. With it off, `interceptWebSocketMessage` in the Lua rules decides.
 - It holds both directions. Behind an upstream that echoes, forwarding a client message queues the echo (`Server to client`) at once, so the modal reads `1 message queued` again, not `Queue empty`. Use a logging-only upstream for the recipe above, or drop the echo next.
 - The modal's Inject and `Close Connection` go through the service by the connection's id. An injected message shows in Stream in the accent colour, an echo of it arrives live, and Close sends `1000` to both peers; the Inject tab then reads `Connection Closed`.

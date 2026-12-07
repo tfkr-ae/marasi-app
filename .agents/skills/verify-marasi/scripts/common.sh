@@ -54,7 +54,7 @@ require_tools() {
 		command -v "$TOOL" >/dev/null 2>&1 || {
 			printf 'Required tool %s is not on PATH.' "$TOOL" >&2
 			case $TOOL in
-				wails3) printf ' It is usually in %s/bin; scripts/bootstrap.sh installs it.' "$(go env GOPATH 2>/dev/null)" >&2 ;;
+				wails3) printf ' It is usually in %s/bin; scripts/bootstrap.sh in the repository root installs it.' "$(go env GOPATH 2>/dev/null)" >&2 ;;
 			esac
 			printf '\n' >&2
 			exit 1

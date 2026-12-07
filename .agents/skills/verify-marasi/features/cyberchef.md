@@ -14,10 +14,10 @@ The pin's contract (offline load, every adapter call, ⌘K in the frame, Ctrl+Al
 
 - **Rail**: the item titled `CyberChef`. `drive.sh cyberchef` proves the route (`/cyberchef`, text `Recipe 1`, a fresh project's first recipe).
 - **Old links**: `/sveltechef` redirects to `/cyberchef` (`frontend/src/routes/sveltechef/+page.js`).
-- **Go to**: `⌘⇧Y`, or `⌘K`, `⌥G`, `CyberChef`. `drive.sh dashboard compare "CyberChef" "cmd+shift+y"` proves both land on the same page.
+- **Go to**: `⌘⌥⇧1`, or `⌘K`, `⌥G`, `CyberChef`. `drive.sh dashboard compare "CyberChef" "cmd+alt+shift+1"` proves both land on the same page.
 - **Bottom bar More**: phone layouts only, where CyberChef is hidden (it shows from tablet width up, `PHONE_HIDDEN_ACTIONS` in `frontend/src/lib/platform.js`). The server build always reports a desktop OS, so check an iPad simulator for the More entry and an iPhone for its absence (README, out of scope here).
-- **⌘K actions**: context `cyberchef` in `frontend/src/lib/keybindings/catalog.js` (Bake `⌘⇧↩`, New `⌘⇧N`, Switch `⌘⇧O`, Rename `⌘⇧R`, Duplicate `⌘⇧E`, Insert Input… `⌘⇧I`, Attach… `⌘⇧A`, Delete `⌘⇧D`).
-- **Send to CyberChef**: `⌘E` (`global.send-to-cyberchef`) from a focused editor, the `Send to CyberChef` button beside the Checkpoint, Launchpad and Logbook editors (`SendToChefButton.svelte`), a Ledger row's or Launchpad entry's menu (`[data-menu-item=chef]`, a submenu of `New recipe` and every recipe, the request into the one picked, with the From bar as Insert gives it; `[data-menu-item=drawing]` beside it is Add to Drawing), or a right-click on an editor's selection (`[data-testid=editor-menu-header]`, Copy and the same Send to CyberChef submenu; works in modals and the drawer, and Escape closes only the menu). On a phone or tablet a selection in an editor shows `[data-testid=selection-send-to-chef]` at the bottom of the screen (iPad simulator only: the server build is desktop). It goes to `/cyberchef` and fills the open input tab when it is empty, else adds a tab.
+- **⌘K actions**: context `cyberchef` in `frontend/src/lib/keybindings/catalog.js` (Bake `⌘↵`, New `⌘N`, Switch `⌘O`, Rename `⌘⇧R`, Duplicate `⌘⇧C`, Insert Input… `⌘I`, Attach… `⌘⇧A`, Delete `⌘⇧D`).
+- **Send to CyberChef**: `⌘⌥C` (`global.send-to-cyberchef`) from a focused editor, the `Send to CyberChef` button beside the Checkpoint, Launchpad and Logbook editors (`SendToChefButton.svelte`), a Ledger row's or Launchpad entry's menu (`[data-menu-item=chef]`, a submenu of `New recipe` and every recipe, the request into the one picked, with the From bar as Insert gives it; `[data-menu-item=drawing]` beside it is Add to Drawing), or a right-click on an editor's selection (`[data-testid=editor-menu-header]`, Copy and the same Send to CyberChef submenu; works in modals and the drawer, and Escape closes only the menu). On a phone or tablet a selection in an editor shows `[data-testid=selection-send-to-chef]` at the bottom of the screen (iPad simulator only: the server build is desktop). It goes to `/cyberchef` and fills the open input tab when it is empty, else adds a tab.
 
 The page is the tab strip (`[data-testid=document-tabs]`, tabs `[data-testid=document-tab]`, `+` is `[data-testid=document-new]`), `Duplicate`, `Insert`, `Attach…`, and the frame `iframe[title=CyberChef]`. `Loading CyberChef…` covers it until the adapter is ready; CyberChef's own spinner can stay about a second longer inside the frame.
 
@@ -40,17 +40,17 @@ Proven sequences:
  {"click":"dialog[open] button","hasText":"New Recipe"},{"waitText":"Recipe 2"}]}
 ```
 
-`{"key":"cmd+shift+n"},{"waitText":"Recipe 3"}` proves the shortcut path. Send to CyberChef, from `/workshop` (the Workshop's Lua editor is an editor like any other):
+`{"key":"cmd+n"},{"waitText":"Recipe 3"}` proves the shortcut path. Send to CyberChef, from `/workshop` (the Workshop's Lua editor is an editor like any other):
 
 ```json
 {"name":"send-to-chef","steps":[{"waitText":"Welcome to the Marasi Workshop"},{"click":"div[data-language=lua]"},
- {"key":"cmd+e"},{"waitPath":"/cyberchef"},{"waitNoText":"Loading CyberChef","timeoutMs":30000}]}
+ {"key":"cmd+alt+c"},{"waitPath":"/cyberchef"},{"waitNoText":"Loading CyberChef","timeoutMs":30000}]}
 ```
 
 then `drive.sh cyberchef steps '{"name":"after-send","steps":[{"waitText":"Recipe 1"}]}'` and check its screenshot: the Workshop's text is the input. Insert, with one proxied pair (see ledger.md for capturing one):
 
 ```json
-{"name":"chef-insert","steps":[{"waitText":"Recipe 1"},{"key":"cmd+shift+i"},{"waitSelector":"[data-testid=insert-panel]"},
+{"name":"chef-insert","steps":[{"waitText":"Recipe 1"},{"key":"cmd+i"},{"waitSelector":"[data-testid=insert-panel]"},
  {"click":"[data-testid=insert-row]","hasText":"<path>"},{"waitSelector":"[data-testid=cyberchef-source-bar]"},
  {"click":"[data-testid=cyberchef-source-res]"},{"waitSelector":"[data-testid=cyberchef-source-res][aria-pressed=true]"},
  {"click":"[data-testid=cyberchef-source-body]"},{"waitSelector":"[data-testid=cyberchef-source-body][aria-pressed=true]"}]}

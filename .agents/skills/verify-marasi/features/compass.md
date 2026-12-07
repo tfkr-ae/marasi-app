@@ -9,7 +9,7 @@
 
 ## How to get to it (user POV)
 
-Select the rail item titled `Compass` or press `Command+3`. Expand `Compass Settings` for the scope tester: `#urlInput` and a `Test Rules` button. The Lua editor exposes `data-language="lua"`. `Update Compass Code` (`⌘⇧R`) and `Show Logs` (`⌘⇧L`) are `⌘K` palette commands and shortcuts, not page buttons. Vim behavior follows the global configuration.
+Select the rail item titled `Compass` or press `Command+3`. Expand `Compass Settings` for the scope tester: `#urlInput` and a `Test Rules` button. The Lua editor exposes `data-language="lua"`. `Update Compass Code` (`⌘↵`) and `Show Logs` (`⌘L`) are `⌘K` palette commands and shortcuts, not page buttons. Vim behavior follows the global configuration.
 
 Shortcuts: every menu shortcut for this feature is a catalog action in context `compass` in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys.
 
@@ -22,7 +22,7 @@ Run `scripts/drive.sh compass` for route proof. Proven rule-change sequence:
  {"waitText":"scope:clear_rules()"},
  {"click":"div[data-language=lua]"},{"key":"cmd+a"},
  {"insert":"local scope = marasi:scope()\nscope:clear_rules()\nscope:add_rule(\"-.*compass-blocked.*\", \"url\")\nfunction processRequest(request)\nif not scope:matches(request) then request:skip() end\nend\nfunction processResponse(response)\nif not scope:matches(response) then response:skip() end\nend"},
- {"key":"cmd+shift+r"},{"waitText":"Updated Compass"},
+ {"key":"cmd+enter"},{"waitText":"Updated Compass"},
  {"text":"Compass Settings"},{"waitSelector":"#urlInput"},{"click":"#urlInput"},{"key":"cmd+a"},
  {"insert":"http://127.0.0.1:18099/compass-blocked"},
  {"text":"Test Rules"},{"waitText":"127.0.0.1:18099/compass-blocked"},{"waitText":"In Scope: No"}]}
