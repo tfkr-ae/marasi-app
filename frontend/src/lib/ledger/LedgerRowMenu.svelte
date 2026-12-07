@@ -3,7 +3,7 @@
 	import { get } from "svelte/store";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import RowMenu from "./RowMenu.svelte";
-	import { menuAction, menuFor } from "./rowMenu.js";
+	import { menuAction, menuFor, pairURL } from "./rowMenu.js";
 	import { select } from "../storeSelect.js";
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { highlightPalette } from "../../stores/highlightsStore";
@@ -83,6 +83,21 @@
 		query: $ledgerStore.queryText,
 		clicked: rowMenu.clicked,
 	};
+
+	// The row menu for the drawer's editors (pairEditorMenu.js): the focused
+	// pair alone, the one they show, whatever else is selected.
+	export function editorMenu() {
+		const pair = focusedPair(get(ledgerStore));
+		if (!drawerOpen || !pair) return null;
+		const target = { pairs: [pair], selection: { ids: [String(pair.ID)] }, all: false, count: 1 };
+		const number = ledgerStore.pairNumber(pair.ID);
+		return {
+			items: menuFor(target.pairs, { ...rowMenuContext, all: false, count: null, column: null, clicked: pair }),
+			run: (action) => runMenuAction(action, target),
+			title: number ? `Request ${number}` : "Request",
+			detail: `${pair.Method ?? ""} ${pairURL(pair)}`.trim(),
+		};
+	}
 
 	// A shortcut runs its row menu item on the selection, exactly as choosing
 	// it would; when the menu disables it (say, Copy under ⌘A over pairs the

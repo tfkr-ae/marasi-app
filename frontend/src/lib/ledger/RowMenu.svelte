@@ -42,6 +42,9 @@
 		Unlink,
 		X,
 		CookingPot,
+		Forward,
+		CornerDownRight,
+		RotateCcw,
 	} from "lucide-svelte";
 	import { placeMenu, placeSubmenu } from "./menuPlacement.js";
 	import { AIM_DELAY, headsInto } from "./submenuAim.js";
@@ -104,6 +107,10 @@
 		globe: Globe,
 		shapes: Shapes,
 		"cooking-pot": CookingPot,
+		forward: Forward,
+		"corner-down-right": CornerDownRight,
+		undo: RotateCcw,
+		x: X,
 	};
 	const SEVERITY_CLASS = {
 		Critical: "bg-red-600 text-white",
