@@ -184,7 +184,7 @@
 	onDestroy(unregisterInteract);
 
 	const openInteract = () =>
-		interactActivator.activate(() => goto("/interact"));
+		interactActivator.activate(() => goToRoute("/interact"));
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
 	// Go waits for the answer to quit, so the question goes in front of any
@@ -218,9 +218,19 @@
 		checkpoint: heldBadge.label,
 		armory: runningBadge.label,
 	};
+	// Clears focus from any persistent shell control (such as a mobile BottomBar
+	// button) before navigating, then skips SvelteKit's post-mount reset_focus
+	// (`body.focus()`), which otherwise forces an extra synchronous style+layout
+	// pass on every page switch.
+	function goToRoute(path) {
+		if (typeof document !== "undefined" && document.activeElement && document.activeElement !== document.body) {
+			document.activeElement.blur?.();
+		}
+		return goto(path, { keepFocus: true });
+	}
 	function openRailPage(item) {
 		if (item.id === "interact") return openInteract();
-		return goto(item.route);
+		return goToRoute(item.route);
 	}
 	function toBottomBarItem(item, badges) {
 		return {
@@ -385,7 +395,7 @@
 				label: extension.Name,
 				icon: PuzzleIcon,
 				path: "/extension/" + extension.Name,
-				go: () => goto("/extension/" + extension.Name),
+				go: () => goToRoute("/extension/" + extension.Name),
 			})),
 		{
 			id: "settings",
@@ -393,7 +403,7 @@
 			icon: SettingsIcon,
 			path: "/settings",
 			dot: settingsIndicator ? (settingsIndicator.kind === "dot" ? dotTones[settingsIndicator.tone].dot : "bg-primary-500") : "",
-			go: () => goto(settingsPath($updateState)),
+			go: () => goToRoute(settingsPath($updateState)),
 		},
 	];
 	// Each held item's context, for the Checkpoint page and the abandon
@@ -625,7 +635,7 @@
 					historyIndex: history.state?.["sveltekit:history"] ?? 0,
 					path: get(page).url.pathname,
 					back: () => history.back(),
-					home: () => goto("/"),
+					home: () => goToRoute("/"),
 				});
 		});
 		return () => delete window.marasiBack;
@@ -744,7 +754,7 @@
 					regionLabel="!text-2xs !font-semibold leading-tight"
 					selected={$page.url.pathname === "/"}
 					on:click={() => {
-						goto("/");
+						goToRoute("/");
 					}}
 					bind:group={currentTile}
 					name="Home"
@@ -838,7 +848,7 @@
 								"/extension/" +
 									extension.Name}
 							on:click={() => {
-								goto(
+								goToRoute(
 									"/extension/" +
 										extension.Name,
 								);
@@ -867,7 +877,7 @@
 							regionLabel="!text-2xs !font-semibold leading-tight"
 							selected={$page.url.pathname ===
 								"/extension/" + extension.Name}
-							on:click={() => goto("/extension/" + extension.Name)}
+							on:click={() => goToRoute("/extension/" + extension.Name)}
 							bind:group={currentTile}
 							name={extension.Name}
 							value={appRailIndex++}
@@ -917,7 +927,7 @@
 						selected={$page.url.pathname ===
 							"/settings"}
 						on:click={() => {
-							goto(settingsPath($updateState));
+							goToRoute(settingsPath($updateState));
 						}}
 						bind:group={currentTile}
 						name="Settings"

@@ -285,9 +285,15 @@
 		if (press) endHeader();
 	}
 
+	// Two-phase overscan: paint all visible rows + a 2-row buffer on the opening
+	// frame to cut initial DOM creation roughly in half, then expand to full
+	// OVERSCAN on the next animation frame for smooth scrolling.
+	const INITIAL_OVERSCAN = 2;
 	let viewport;
 	let scrollTop = 0;
 	let height = 600;
+	let overscan = INITIAL_OVERSCAN;
+	let overscanFrame = 0;
 	// The table's size, read on mount so the opening frame fits the real width
 	// and rows, then followed. Not `bind:clientWidth`/`bind:clientHeight`:
 	// Svelte 4 adds an iframe for them and forces two extra layouts a visit.
@@ -299,7 +305,14 @@
 		read();
 		const observer = new ResizeObserver(read);
 		observer.observe(viewport);
-		return () => observer.disconnect();
+		overscanFrame = requestAnimationFrame(() => {
+			overscanFrame = 0;
+			overscan = OVERSCAN;
+		});
+		return () => {
+			if (overscanFrame) cancelAnimationFrame(overscanFrame);
+			observer.disconnect();
+		};
 	});
 
 	// Rows grow with the Text size; every scroll and row-position helper takes this height.
@@ -311,7 +324,7 @@
 		height: rowsHeight,
 		count: rows.length,
 		rowHeight,
-		overscan: OVERSCAN,
+		overscan,
 	});
 	$: shown = rows.slice(range.start, range.end);
 	$: ghostRows = ghost ? rowsPerView(rowsHeight, rowHeight) : 0;
@@ -392,6 +405,7 @@
 	function flushScroll() {
 		scrollFrame = 0;
 		if (!viewport) return;
+		if (overscan !== OVERSCAN) overscan = OVERSCAN;
 		scrollTop = viewport.scrollTop;
 		noteScroll();
 	}
