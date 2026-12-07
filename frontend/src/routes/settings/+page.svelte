@@ -778,7 +778,7 @@
 		>
 			<!-- The title rides with the list at phone width, so it slides
 			     away with it rather than popping out above the section. -->
-			<header class="settings-nav-header mb-2 items-baseline gap-3 px-3">
+			<header class="settings-nav-header mb-2 items-baseline gap-3 border-b border-surface-300 px-3 pb-3 dark:border-surface-600">
 				<h2 class="text-base font-bold">Marasi Settings</h2>
 				{#if buildInfo}
 					<span
