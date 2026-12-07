@@ -32,6 +32,7 @@
 	} from "@skeletonlabs/skeleton";
 	import { onDestroy, onMount, tick } from "svelte";
 	import { settingsSection } from "../../lib/settingsSection.js";
+	import { recallSettings, rememberSettings, settingsView } from "../../lib/settingsMemory.js";
 	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
@@ -105,7 +106,7 @@
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
 
-	$: sections = [
+	const allSections = [
 		{ id: "appearance", name: "Appearance", hint: "Text size, theme and app rail", icon: Palette },
 		{ id: "editing", name: "Keyboard & Editor", hint: "Shortcuts, Vim, syntax", icon: Keyboard },
 		{ id: "listener", name: "Listener", hint: "Default interface and port", icon: Globe },
@@ -118,7 +119,9 @@
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
-	].filter((entry) => !($mobile && MOBILE_HIDDEN_SECTIONS.has(entry.id)));
+	];
+	const listed = (onMobile) => allSections.filter((entry) => !(onMobile && MOBILE_HIDDEN_SECTIONS.has(entry.id)));
+	$: sections = listed($mobile);
 	const syntaxModes = [
 		["disabled", "Disabled"],
 		["auto", "Auto"],
@@ -128,34 +131,61 @@
 		["release", "Release"],
 		["nightly", "Nightly"],
 	];
-	let section = "appearance";
-	// Narrow iOS screens (the iPhone Duo folded) show the sections list or
-	// one section, not both, as iOS Settings does: choosing a section opens
-	// it, and Back returns to the list (app.css, .settings-listing).
-	let listing = true;
+	// Settings opens where the researcher left it (lib/settingsMemory.js).
+	const recalled = settingsView(
+		recallSettings(),
+		listed(get(mobile)).map((entry) => entry.id),
+	);
+	let section = recalled.section;
+	// Narrow screens (a phone, the iPhone Duo folded) show the sections list
+	// or one section, as iOS Settings does: choosing a section slides it in,
+	// and Back or a right swipe slides back to the list (the .settings-body
+	// track below).
+	let listing = recalled.listing;
+	// Whether a section has been opened, so a left swipe on the list can
+	// return to it.
+	let opened = recalled.opened;
 	// The protobuf schema whose detail Settings → Protobuf Schemas shows, or
 	// null for its list.
-	let protoSchemaOpen = null;
+	let protoSchemaOpen = recalled.schema;
 	// Whether Settings → Protobuf Schemas shows its add pane.
-	let protoSchemaAdding = false;
+	let protoSchemaAdding = recalled.adding;
 	// The open section's component when it has its own levels (bind:this),
 	// with back() stepping up one of them and `sectionBackTo` naming where
 	// that goes (ProtoSchemasSection's add pane and detail).
 	let sectionNav = null;
 	let sectionBackTo = null;
+	// The scrolling sections list and section, whose scroll is remembered.
+	let navEl;
+	let sectionEl;
+	$: rememberSettings({
+		section,
+		opened,
+		listing,
+		schema: protoSchemaOpen,
+		adding: protoSchemaAdding,
+	});
+	onMount(async () => {
+		await tick();
+		if (navEl) navEl.scrollTop = recalled.listScroll;
+		if (sectionEl) sectionEl.scrollTop = recalled.sectionScroll;
+	});
 	// Back, at phone width: one level up inside the section, else to the list.
 	function back() {
 		if (!sectionNav?.back()) listing = true;
 	}
-	// A right swipe on an open section goes back as Back does, as iOS's edge
-	// swipe does. It is a two-pane pager (list, section) on the section's
-	// side; a swipe that starts in a field keeps moving the caret.
-	$: backSwipe = {
-		index: 1,
-		count: 2,
-		enabled: () => $phoneWidth && !listing,
-		takes: (dx, target) => dx > 0 && !target?.closest?.("input, textarea, select, [contenteditable]"),
-		onChange: back,
+	// At phone width the list and the open section sit side by side on a
+	// track that follows the finger: a right swipe on the section slides
+	// back to the list, as iOS's edge swipe does, and a left swipe on the
+	// list slides into the section last opened. A swipe that starts in a
+	// field keeps moving the caret.
+	$: pager = {
+		index: listing ? 0 : 1,
+		count: opened ? 2 : 1,
+		enabled: () => $phoneWidth,
+		takes: (dx, target) =>
+			!target?.closest?.("input, textarea, select, [contenteditable]") && (dx > 0 ? !listing : listing && opened),
+		onChange: (next) => (next === 0 ? back() : (listing = false)),
 	};
 	// ?section=<id> opens a section, as the update panel's link to the
 	// Channel setting does. Choosing a section puts it in the URL, so that
@@ -177,19 +207,31 @@
 			goto("/settings", { replaceState: true, noScroll: true, keepFocus: true });
 			return;
 		}
+		if (id !== section) {
+			protoSchemaOpen = null;
+			protoSchemaAdding = false;
+			if (sectionEl) sectionEl.scrollTop = 0;
+		}
 		section = id;
 		sectionBackTo = null;
 		listing = false;
+		opened = true;
 		if (!part) return;
 		await tick();
 		document.getElementById(part)?.scrollIntoView({ block: "start" });
 	}
 	function selectSection(id) {
-		protoSchemaOpen = null;
-		protoSchemaAdding = false;
-		sectionBackTo = null;
+		// Reopening the section last opened from the phone's list keeps it as
+		// it was; anything else starts the section afresh.
+		if (id !== section || !($phoneWidth && listing)) {
+			protoSchemaOpen = null;
+			protoSchemaAdding = false;
+			sectionBackTo = null;
+			if (sectionEl) sectionEl.scrollTop = 0;
+		}
 		section = id;
 		listing = false;
+		opened = true;
 		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
 	}
 
@@ -708,7 +750,7 @@
 	class="settings-page no-select flex h-full min-h-0 flex-col p-4 text-sm text-surface-900-50-token"
 	class:settings-listing={listing}
 >
-	<header class="mb-4 flex items-baseline gap-3">
+	<header class="settings-header mb-4 flex items-baseline gap-3">
 		<h2 class="text-base font-bold">Marasi Settings</h2>
 		{#if buildInfo}
 			<span
@@ -722,11 +764,33 @@
 		{/if}
 	</header>
 
-	<div class="settings-body flex min-h-0 flex-1 border-t border-surface-300 dark:border-surface-600">
+	<div
+		class="settings-body flex min-h-0 flex-1 border-t border-surface-300 dark:border-surface-600"
+		style="--pane-index: {listing ? 0 : 1}"
+		use:swipePanes={pager}
+	>
 		<nav
+			bind:this={navEl}
 			class="settings-nav w-64 shrink-0 overflow-y-auto border-r border-surface-300 py-2 dark:border-surface-600"
 			aria-label="Settings sections"
+			inert={($phoneWidth && !listing) || undefined}
+			on:scroll={() => rememberSettings({ listScroll: navEl.scrollTop })}
 		>
+			<!-- The title rides with the list at phone width, so it slides
+			     away with it rather than popping out above the section. -->
+			<header class="settings-nav-header mb-2 items-baseline gap-3 px-3">
+				<h2 class="text-base font-bold">Marasi Settings</h2>
+				{#if buildInfo}
+					<span
+						class="font-mono text-sm"
+						class:text-primary-500={buildInfo.Channel === "nightly"}
+						class:text-success-500={buildInfo.Channel === "release"}
+						class:opacity-60={buildInfo.Channel === "dev"}
+					>
+						{buildInfo.Version}
+					</span>
+				{/if}
+			</header>
 			{#each sections as entry}
 				<button
 					type="button"
@@ -747,7 +811,12 @@
 			{/each}
 		</nav>
 
-		<section class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4" use:swipePanes={backSwipe}>
+		<section
+			bind:this={sectionEl}
+			class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4"
+			inert={($phoneWidth && listing) || undefined}
+			on:scroll={() => rememberSettings({ sectionScroll: sectionEl.scrollTop })}
+		>
 			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={back}>
 				<ChevronLeft size={16} />{sectionBackTo ?? "Settings"}
 			</button>
@@ -1773,7 +1842,8 @@
 <style>
 	/* Hidden but on a narrow mobile screen (below). */
 	:global(.settings-chevron),
-	:global(.settings-back) {
+	:global(.settings-back),
+	:global(.settings-nav-header) {
 		display: none;
 	}
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
@@ -1785,15 +1855,37 @@
 		:global(html.mobile .settings-page) {
 			padding: 0.75rem;
 		}
-		:global(html.mobile .settings-listing .settings-section),
-		:global(html.mobile .settings-page:not(.settings-listing) .settings-nav),
-		:global(html.mobile .settings-page:not(.settings-listing) > header) {
+		/* The list and the section sit side by side on a track, edge to
+		   edge, which slides between them (--pane-index) and follows the
+		   finger while it drags (--swipe-dx, swipePanes), as iOS Settings
+		   does. The title rides with the list. */
+		:global(html.mobile .settings-page > .settings-header) {
 			display: none;
 		}
+		:global(html.mobile .settings-nav-header) {
+			display: flex;
+		}
+		:global(html.mobile .settings-body) {
+			margin: 0 -0.75rem -0.75rem;
+			overflow: hidden;
+			border-top-width: 0;
+			touch-action: pan-y;
+		}
+		:global(html.mobile .settings-nav),
+		:global(html.mobile .settings-section) {
+			flex: 0 0 100%;
+			transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
+			transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+			will-change: transform;
+			overscroll-behavior: contain;
+		}
+		:global(html.mobile .settings-body[data-swiping] > *) {
+			transition: none;
+		}
 		:global(html.mobile .settings-nav) {
-			flex: 1 1 0;
 			width: auto;
 			border-right-width: 0;
+			padding: 0 0.75rem 0.75rem;
 		}
 		:global(html.mobile .settings-nav > button) {
 			border-left-width: 0;
@@ -1823,11 +1915,7 @@
 			background: rgb(var(--color-surface-900));
 		}
 		:global(html.mobile .settings-section) {
-			padding: 0.75rem 0;
-		}
-		/* The section follows a back swipe (backSwipe, swipePanes). */
-		:global(html.mobile .settings-section[data-swiping]) {
-			transform: translateX(var(--swipe-dx, 0px));
+			padding: 0.75rem;
 		}
 		/* A sticky head sits below the Back link: the desktop's pull up
 		   into the section's 1rem top padding would cover it. */
