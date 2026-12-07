@@ -5,6 +5,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
+	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -35,6 +36,7 @@
 			armoryMarkerWrap,
 			autocompletion({ override: [armoryCompletionSource] }),
 			longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
+			...findMemory("armory:template"),
 		]}
 	/>
 </div>

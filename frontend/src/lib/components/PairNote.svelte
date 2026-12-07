@@ -15,6 +15,8 @@
 	export let hasNote = false;
 	/** Shown when no pair is picked. */
 	export let empty = "No request selected.";
+	/** The key the note's find panel remembers its query under (editorFindMemory.js). */
+	export let findKey = undefined;
 
 	// The note as read: undefined while it loads, null when the read failed.
 	let text;
@@ -49,6 +51,7 @@
 		{#key id}
 			<DrawerNote
 				id={String(id)}
+				{findKey}
 				{text}
 				save={ledgerStore.saveNote}
 				on:edit={(event) => (hasNote = event.detail.text.length > 0)}

@@ -11,6 +11,7 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
+	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
@@ -235,7 +236,7 @@
 								class="text-xs"
 								styles={{ "&": { fontSize: "0.6875rem" } }}
 								{theme}
-								extensions={editExtensions}
+								extensions={[...editExtensions, ...findMemory("checkpoint:request")]}
 							/>
 						{:else if request}
 							<CodeMirror
@@ -245,7 +246,7 @@
 								class="text-xs opacity-80"
 								styles={{ "&": { fontSize: "0.6875rem" } }}
 								{theme}
-								extensions={contextExtensions}
+								extensions={[...contextExtensions, ...findMemory("checkpoint:request")]}
 							/>
 						{:else}
 							<p class="p-4 text-xs text-dim-60">Loading…</p>
@@ -292,6 +293,7 @@
 						{#if isStream}
 							<MessageEditor
 								bind:this={messageEditor}
+								findKey="checkpoint:response"
 								bind:wrapSuspended={paused}
 								value={text}
 								language={item.language ?? null}
@@ -315,7 +317,7 @@
 								class="text-xs"
 								styles={{ "&": { fontSize: "0.6875rem" } }}
 								{theme}
-								extensions={editExtensions}
+								extensions={[...editExtensions, ...findMemory("checkpoint:response")]}
 							/>
 						{/if}
 					</div>

@@ -48,6 +48,8 @@
 	export let rowChips = () => [];
 	/** The selected message's editor extensions, such as a highlighter. */
 	export let detailExtensions = () => [];
+	/** The key the message editor's find panel remembers its query under (editorFindMemory.js). */
+	export let findKey = undefined;
 	/** Whether messages are left unloaded: the `gap` slot shows before the
 	 * message `gapBefore` names (the first one past them), or after the
 	 * list when it names none. */
@@ -296,6 +298,7 @@
 								...($marasiConfig.VimEnabled ? editorVim() : []),
 								longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
 								...detailExtensions(selected, view),
+								...findMemory(findKey),
 							]}
 							readonly={true}
 						/>

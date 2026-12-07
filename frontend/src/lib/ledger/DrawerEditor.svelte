@@ -14,6 +14,7 @@
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { clearSelectionOnBlur } from "./leaveEditor.js";
 	import { longStrings } from "../longStrings.js";
+	import { findMemory } from "../editorFindMemory.js";
 
 	export let value = "";
 	/** A CodeMirror language, or "http" for a request or response. */
@@ -26,6 +27,8 @@
 	export let placeholder = undefined;
 	/** The magnifier in the editor's corner on a phone or tablet; off where a header has a find icon. */
 	export let findButton = true;
+	/** The key its find panel remembers its query under, per page and pane (editorFindMemory.js). */
+	export let findKey = undefined;
 
 	const dispatch = createEventDispatcher();
 	const onSuspend = (suspended) => dispatch("suspend", suspended);
@@ -61,6 +64,7 @@
 		...hiddenHeaderExtensions,
 		...($marasiConfig.VimEnabled ? editorVim() : []),
 		clearSelectionOnBlur,
+		...findMemory(findKey),
 		longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend }),
 	]}
 	{readonly}

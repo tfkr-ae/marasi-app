@@ -44,6 +44,7 @@
 	{:else}
 		<DrawerEditor
 			findButton={false}
+			findKey="ledger:request"
 			value={bodies.request}
 			lang="http"
 			{syntaxMode}
@@ -68,6 +69,7 @@
 	{:else if hasResponseBody}
 		<DrawerEditor
 			findButton={false}
+			findKey="ledger:response"
 			value={bodies.response}
 			lang="http"
 			{syntaxMode}
@@ -84,6 +86,7 @@
 		{#key `${noteFor}:${noteVersion}`}
 			<DrawerNote
 				findButton={false}
+				findKey="ledger:note"
 				id={noteFor}
 				text={note}
 				save={saveNote}
@@ -97,7 +100,7 @@
 		{#if metadata === null}
 			<p class={message}>Loading…</p>
 		{:else}
-			<DrawerEditor findButton={false} value={metadata} lang={jsonLanguage} wrap />
+			<DrawerEditor findButton={false} findKey="ledger:metadata" value={metadata} lang={jsonLanguage} wrap />
 		{/if}
 	</div>
 {/if}

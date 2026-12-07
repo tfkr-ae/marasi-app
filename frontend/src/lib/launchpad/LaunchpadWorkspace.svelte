@@ -7,6 +7,7 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
+	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, GitCompare, Globe, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
@@ -97,6 +98,7 @@
 		}),
 		...vimExtensions,
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onDraftSuspend }),
+		...findMemory("launchpad:request"),
 	];
 	$: responseExtensions = [
 		...httpExtensions,
@@ -107,6 +109,7 @@
 		}),
 		...vimExtensions,
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onResponseSuspend }),
+		...findMemory("launchpad:response"),
 	];
 	$: compare = compareView(state);
 	$: comparing = !!compare?.comparing;
@@ -437,7 +440,7 @@
 					{/if}
 				</div>
 				<div class="lp-note lp-scroll min-h-0 flex-1 overflow-hidden bg-white pt-1 dark:bg-[#282c34]">
-					<PairNote id={selectedId ?? null} empty="Select an entry to see its note." bind:status={noteStatus} bind:hasNote />
+					<PairNote id={selectedId ?? null} findKey="launchpad:note" empty="Select an entry to see its note." bind:status={noteStatus} bind:hasNote />
 				</div>
 			</section>
 		</div>

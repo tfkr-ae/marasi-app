@@ -121,6 +121,7 @@
 	{detailText}
 	{detailExtensions}
 	sourceKey={pairId}
+	findKey="stream:message"
 	directionOf={(m) => m.Direction}
 	isOutgoing={(m) => m.Direction === "request"}
 	isInjected={(m) => Boolean(m.Metadata?.injected)}
