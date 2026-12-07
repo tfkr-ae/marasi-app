@@ -1,5 +1,5 @@
 <script>
-	// One of the record's texts in its tab, read as prose at reading size.
+	// One of the record's texts in its tab, read as prose at body size.
 	// Past `maxRem` it is cut with a fade and Show all (Show less folds it
 	// back). A click on the text starts its inline fix in place, unless the
 	// click ends a selection or lands on a button; missing text is a dashed
@@ -72,7 +72,7 @@
 	>
 		<div
 			use:cap={maxRem}
-			class="whitespace-pre-wrap break-words text-sm leading-relaxed {open || !maxRem ? '' : 'overflow-hidden'}"
+			class="whitespace-pre-wrap break-words text-xs leading-relaxed {open || !maxRem ? '' : 'overflow-hidden'}"
 			style={open || !maxRem ? "" : `max-height: ${maxRem}rem`}
 		>{text}</div>
 		{#if over && !open}

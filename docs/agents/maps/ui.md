@@ -87,8 +87,7 @@ The type scale is Tailwind's rem sizes plus two dense sizes, `text-2xs` (0.6875r
 |---|---|
 | Page and modal titles | `text-base font-bold` |
 | Section headings | `text-sm font-bold` |
-| Reading text (record writeups) | `text-sm`: the Logbook record's texts (`RecordText`) and their inline fix's field (`InlineFix`) |
-| Body text, menus, toolbars, buttons | `text-xs`, with `btn btn-sm` for buttons |
+| Body text, menus, toolbars, buttons, the Logbook record's texts (`RecordText`, `InlineFix`) | `text-xs`, with `btn btn-sm` for buttons |
 | Dense table rows, labels, metadata, rail labels | `text-2xs` (the Ledger table sets `font-size: 0.6875rem` in its own style) |
 | Paths, ids, log lines | `font-mono text-2xs` |
 | Counts, badges, group labels | `text-3xs` |
