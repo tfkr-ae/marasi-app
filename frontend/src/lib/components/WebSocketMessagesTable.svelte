@@ -177,6 +177,7 @@
 	{loading}
 	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : "No messages yet"}
 	sourceKey={requestId}
+	findKey="websocket:message"
 	isOutgoing={(msg) => msg.Direction === "client"}
 	rowTitle={(msg) => messageRow(msg).tooltip}
 	isInjected={(msg) => Boolean(msg.Metadata?.injected)}

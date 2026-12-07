@@ -4,6 +4,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { editorVim } from "../editorVimApp.js";
 	import { editorTheme } from "../editorTheme.js";
+	import { findMemory } from "../editorFindMemory.js";
 	import { Send } from "lucide-svelte";
 	import { isSuperseded } from "../service/errors.js";
 	import { marasiConfig, lineWrap } from "../../stores";
@@ -164,7 +165,7 @@
 			class="h-full w-full text-xs"
 			bind:value={payloadText}
 			theme={editorTheme($modeCurrent)}
-			extensions={[appKeys, ...($marasiConfig.VimEnabled ? editorVim() : []), longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode })]}
+			extensions={[appKeys, ...($marasiConfig.VimEnabled ? editorVim() : []), longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }), ...findMemory("websocket:inject")]}
 		/>
 	</div>
 </div>

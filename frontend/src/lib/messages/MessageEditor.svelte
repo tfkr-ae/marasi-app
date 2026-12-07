@@ -28,6 +28,8 @@
 	export let errorAt = null;
 	/** Set while long lines aren't wrapped (see longStrings.js). */
 	export let wrapSuspended = false;
+	/** The key its find panel remembers its query under (editorFindMemory.js). */
+	export let findKey = undefined;
 
 	const dispatch = createEventDispatcher();
 	let view;
@@ -68,6 +70,7 @@
 		...languageExtensions(language),
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (wrapSuspended = on) }),
 		...errorMark(errorAt),
+		...findMemory(findKey),
 	];
 </script>
 

@@ -109,7 +109,7 @@
 				<iframe title={artifact.Filename} src={url} class="h-full w-full border-0 bg-white"></iframe>
 			{:else if kind === "text"}
 				<div class="h-full bg-white pt-[3px] dark:bg-[#282c34]">
-					{#key artifact.ID}<DrawerEditor value={text} wrap={$lineWrap} on:suspend={(e) => (paused = e.detail)} />{/key}
+					{#key artifact.ID}<DrawerEditor findKey="logbook:artifact" value={text} wrap={$lineWrap} on:suspend={(e) => (paused = e.detail)} />{/key}
 				</div>
 			{:else}
 				<div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-2xs">

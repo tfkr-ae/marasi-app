@@ -130,6 +130,7 @@
 					</div>
 					<div class="min-h-0 flex-1 overflow-auto dark:bg-[#282c34]">
 						<MessageEditor
+							findKey="stream:checkpoint"
 							value={textOf(state, selected.ID)}
 							{language}
 							readonly={!selected.editable}

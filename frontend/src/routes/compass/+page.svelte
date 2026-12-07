@@ -2,6 +2,7 @@
     import { StreamLanguage } from "@codemirror/language";
     import { lua } from "@codemirror/legacy-modes/mode/lua";
     import { editorTheme } from "../../lib/editorTheme.js";
+    import { findMemory } from "../../lib/editorFindMemory.js";
     import { editorVim } from "../../lib/editorVimApp.js";
     import {
         Accordion,
@@ -102,19 +103,13 @@
         class="text-xs"
         styles={{ "&": { fontSize: "0.6875rem" } }}
         theme={editorTheme($modeCurrent)}
-        extensions={$marasiConfig.VimEnabled
-            ? [
-                  ...editorVim(),
-                  StreamLanguage.define(lua),
-                  autocompletion({
-                      override: [marasiCompletionSource],
-                  }),
-              ]
-            : [
-                  StreamLanguage.define(lua),
-                  autocompletion({
-                      override: [marasiCompletionSource],
-                  }),
-              ]}
+        extensions={[
+            ...($marasiConfig.VimEnabled ? editorVim() : []),
+            StreamLanguage.define(lua),
+            autocompletion({
+                override: [marasiCompletionSource],
+            }),
+            ...findMemory("compass"),
+        ]}
     />
 </div>

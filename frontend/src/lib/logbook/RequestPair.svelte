@@ -254,6 +254,7 @@
 						/>
 					{:else}
 						{#key id}<DrawerEditor
+								findKey={i ? "logbook:response" : "logbook:request"}
 								value={i ? bodies.response : bodies.request}
 								lang="http"
 								syntaxMode={$marasiConfig.SyntaxMode}
@@ -264,7 +265,7 @@
 				</section>
 			{/each}
 			<section class="logbook-pair-note relative flex min-h-0 flex-col bg-white pt-[3px] dark:bg-[#282c34]">
-				<PairNote {id} bind:status={noteStatus} bind:hasNote />
+				<PairNote {id} findKey="logbook:note" bind:status={noteStatus} bind:hasNote />
 			</section>
 		</div>
 	</div>
@@ -314,7 +315,7 @@
 				{#if i === 1}
 					<div class="logbook-pair-note relative min-h-0 flex-1 bg-white pt-[3px] dark:bg-[#282c34]" class:hidden={side !== "note"}>
 						<!-- Read again when the expanded view, which edits it too, closes. -->
-						{#key big}<PairNote {id} bind:status={noteStatus} bind:hasNote />{/key}
+						{#key big}<PairNote {id} findKey="logbook:note" bind:status={noteStatus} bind:hasNote />{/key}
 					</div>
 				{/if}
 				<div
@@ -336,6 +337,7 @@
 						/>
 					{:else}
 						{#key id}<DrawerEditor
+								findKey={i ? "logbook:response" : "logbook:request"}
 								value={text}
 								lang="http"
 								syntaxMode={$marasiConfig.SyntaxMode}

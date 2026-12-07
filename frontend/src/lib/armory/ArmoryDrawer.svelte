@@ -177,6 +177,7 @@
 					<p class={message}>Couldn't read this request.</p>
 				{:else}
 					<DrawerEditor
+						findKey="armory:request"
 						value={bodies.request}
 						lang="http"
 						{syntaxMode}
@@ -204,7 +205,7 @@
 				{/if}
 			</div>
 			<div class="armory-drawer-note relative min-h-0 flex-1 pt-[3px]" class:hidden={sidePane !== "note"}>
-				<PairNote id={pair?.ID ?? null} bind:status={noteStatus} bind:hasNote />
+				<PairNote id={pair?.ID ?? null} findKey="armory:note" bind:status={noteStatus} bind:hasNote />
 			</div>
 			<div class="relative flex min-h-0 flex-1 flex-col {responseMode === 'render' ? '' : 'pt-[3px]'}" class:hidden={sidePane === "note"}>
 				{#if details === undefined}
@@ -220,6 +221,7 @@
 					/>
 				{:else if bodies.response}
 					<DrawerEditor
+						findKey="armory:response"
 						value={bodies.response}
 						lang="http"
 						{syntaxMode}

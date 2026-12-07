@@ -3,6 +3,7 @@
     import CodeMirror from "svelte-codemirror-editor";
     import { javascript } from "@codemirror/lang-javascript";
     import { editorTheme } from "../editorTheme.js";
+    import { findMemory } from "../editorFindMemory.js";
     import { editorVim } from "../editorVimApp.js";
     import { marasiConfig } from "../../stores";
     import { X } from "lucide-svelte";
@@ -50,7 +51,7 @@
             lang={javascript()}
             lineWrapping={true}
             theme={editorTheme($modeCurrent)}
-            extensions={$marasiConfig.VimEnabled ? editorVim() : []}
+            extensions={[...($marasiConfig.VimEnabled ? editorVim() : []), ...findMemory("metadata")]}
             readonly={true}
         />
     </div>

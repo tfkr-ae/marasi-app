@@ -5,6 +5,7 @@
 	import { StreamLanguage } from "@codemirror/language";
 	import { lua } from "@codemirror/legacy-modes/mode/lua";
 	import { editorTheme } from "../editorTheme.js";
+	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -19,7 +20,7 @@
 	$: changed = $checkpointCode !== $checkpointCodeApplied;
 	const luaLang = StreamLanguage.define(lua);
 	const completion = autocompletion({ override: [marasiCompletionSource] });
-	$: extensions = [...($marasiConfig.VimEnabled ? editorVim() : []), luaLang, completion];
+	$: extensions = [...($marasiConfig.VimEnabled ? editorVim() : []), luaLang, completion, ...findMemory("checkpoint:rules")];
 
 	let editor;
 	/** Focuses the rules editor. */

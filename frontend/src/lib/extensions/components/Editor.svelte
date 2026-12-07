@@ -2,6 +2,7 @@
     import { tick } from "svelte";
     import CodeMirror from "svelte-codemirror-editor";
     import { editorTheme } from "../../editorTheme.js";
+    import { findMemory } from "../../editorFindMemory.js";
     import { modeCurrent } from "@skeletonlabs/skeleton";
     import { editorVim } from "../../editorVimApp.js";
     import { extensions_ui, marasiConfig } from "../../../stores";
@@ -55,7 +56,7 @@
     value={localValue}
     class={"text-xs " + classes}
     theme={editorTheme($modeCurrent)}
-    extensions={[...httpExtensions, ...($marasiConfig?.VimEnabled ? editorVim() : [])]}
+    extensions={[...httpExtensions, ...($marasiConfig?.VimEnabled ? editorVim() : []), ...findMemory(`extension:${extensionData?.Name ?? ""}:${value?.bind ?? ""}`)]}
     lang={language}
     {readonly}
     {placeholder}
