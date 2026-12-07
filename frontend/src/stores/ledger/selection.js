@@ -1,6 +1,6 @@
 // The selection: clicks, ⇧ and ⌘ ranges, sweeps, ⌘A over the whole query, and focusing a pair in the drawer.
 import { sameID } from "../../lib/ledger/pairs.js";
-import { emptySelection, rowRange, tableRows } from "./state.js";
+import { emptySelection, rowRange, tableRowIndexMap, tableRows } from "./state.js";
 import { isSelected } from "./selectors.js";
 
 /** The selection; ⌘A counts its pairs through `api`. */
@@ -46,7 +46,7 @@ export function createSelection(core, api, { knownCount = () => null } = {}) {
     if (id == null) return;
     const { ids, anchor } = core.current.selection;
     if (range && anchor != null) {
-      const span = rowRange(tableRows(core.current), anchor, id);
+      const span = rowRange(tableRows(core.current), anchor, id, tableRowIndexMap(core.current));
       selectIDs(toggle ? [...ids, ...span] : span, anchor, id);
     } else if (toggle) {
       const key = String(id);
@@ -151,7 +151,7 @@ export function createSelection(core, api, { knownCount = () => null } = {}) {
   /** Dragging over a row selects the range from where the sweep started. */
   function sweepTo(id) {
     if (sweepFrom == null) return;
-    selectIDs(rowRange(tableRows(core.current), sweepFrom, id), sweepFrom, id);
+    selectIDs(rowRange(tableRows(core.current), sweepFrom, id, tableRowIndexMap(core.current)), sweepFrom, id);
   }
 
   function endSweep() {

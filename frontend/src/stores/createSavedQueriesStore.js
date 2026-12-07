@@ -132,7 +132,7 @@ function defaultName(query) {
 
 export function createSavedQueriesStore(
   api,
-  { newId = () => crypto.randomUUID(), timers = globalThis, countDelay = COUNT_DELAY_MS } = {},
+  { newId = () => crypto.randomUUID(), timers = globalThis, countDelay = COUNT_DELAY_MS, gate = null } = {},
 ) {
   const { subscribe, update } = writable(initialState());
   let current = initialState();
@@ -322,18 +322,24 @@ export function createSavedQueriesStore(
     }
   }
 
-  // Match counts, mirrored into state.counts: four at a time, the last
-  // run's kept (stale) until each new one arrives; see createMatchCounts.
+  // Match counts, mirrored into state.counts: four at a time when open (or
+  // gated when preloading in the background), the last run's kept (stale)
+  // until each new one arrives; see createMatchCounts. Only visible queries
+  // are counted so hidden built-ins (such as full-text searches) don't scan
+  // massive projects unnecessarily.
   const counts = createMatchCounts({
-    queries: () => savedQueryGroups(current, { showHidden: true }).flatMap((g) => g.items.map((q) => q.query)),
-    count: async (query) => {
-      const result = await api.countMatches(query);
+    queries: () => savedQueryGroups(current, { showHidden: false }).flatMap((g) => g.items.map((q) => q.query)),
+    count: async (query, options) => {
+      const result = await api.countMatches(query, options);
       return result.QueryError ? { error: result.QueryError.Message } : { count: result.Count, capped: result.Capped };
     },
     timers,
     delay: countDelay,
+    gate,
   });
-  counts.subscribe((value) => update((state) => ({ ...state, counts: value })));
+  counts.subscribe((value) => {
+    if (value !== current.counts) update((state) => ({ ...state, counts: value }));
+  });
   const loadCounts = counts.load;
   // Counts after a project load or a resync, once for a burst.
   const scheduleCounts = counts.schedule;

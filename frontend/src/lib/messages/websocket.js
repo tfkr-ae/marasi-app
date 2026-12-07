@@ -83,6 +83,7 @@ export const websocketKind = {
 	session({ meta, toastStore, openTab }) {
 		const request = meta?.upgradeRequest;
 		const requestId = request?.Request?.ID || request?.ID || meta?.requestId;
+		if (requestId) webSocketStore.open(requestId);
 		const view = derived(webSocketStore, ($ws) => {
 			const connection = $ws.connectionsByRequestId[requestId];
 			const upgrade = upgradePresentation(upgradeFromRequest(request, connection?.State));
@@ -138,6 +139,9 @@ export const websocketKind = {
 				},
 			})),
 			missing: "No request ID",
+			destroy() {
+				if (requestId) webSocketStore.close(requestId);
+			},
 		};
 	},
 };

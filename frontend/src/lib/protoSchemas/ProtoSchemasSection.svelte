@@ -7,7 +7,7 @@
 	// swipe call back(), which closes them before Settings leaves the section;
 	// `backTo` names where that Back link goes meanwhile. At phone width
 	// Settings' Back link is the only one: the section's own hide.
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ArrowRight, ChevronLeft, Plus, Trash2 } from "lucide-svelte";
 	import { addedText, callType, protoSchemaStore, SOURCE_LABELS } from "../../stores/protoSchemaStore.js";
@@ -41,6 +41,9 @@
 
 	onMount(() => {
 		protoSchemaStore.load();
+	});
+	onDestroy(() => {
+		protoSchemaStore.leave();
 	});
 
 	$: state = $protoSchemaStore;

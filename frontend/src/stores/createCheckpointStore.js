@@ -7,6 +7,7 @@ import { get, writable } from "svelte/store";
 import { heldProtocol } from "../lib/checkpoint/httpParse.js";
 import { isCheckpointGone } from "../lib/checkpointHeld.js";
 import { editableText } from "../lib/messages/streamMessage.js";
+import { decodeBase64Bytes, decodeUtf8 } from "../lib/service/bytes.js";
 
 function initialState() {
   // items: Checkpoint items as the api's getItems returns them, each with
@@ -104,7 +105,7 @@ function decodeBytes(bytes) {
   if (!bytes) return null;
   if (typeof bytes !== "string") return Uint8Array.from(bytes);
   try {
-    return Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0));
+    return decodeBase64Bytes(bytes);
   } catch {
     return null;
   }
@@ -113,7 +114,7 @@ function decodeBytes(bytes) {
 function decode(bytes) {
   if (!bytes) return "";
   const decoded = decodeBytes(bytes);
-  if (decoded) return new TextDecoder().decode(decoded);
+  if (decoded) return decodeUtf8(decoded);
   return typeof bytes === "string" ? bytes : "";
 }
 
@@ -121,17 +122,23 @@ function decode(bytes) {
 export const isHttpItem = (item) => item?.Type === "request" || item?.Type === "response";
 
 function withText(item) {
-  if (item.Type === "websocket") return { ...item, text: decode(item.Payload) };
+  if (item.Type === "websocket") {
+    const text = decode(item.Payload);
+    return { ...item, text, _normText: normalise(text) };
+  }
   // A stream message edits as its text form, its UTF-8 payload, or not at
   // all (hex); a trailer block as its "name: value" lines.
   if (item.Type === "stream") {
     const { text, textForm, editable, language } = editableText(item);
-    return { ...item, text, textForm, editable, language };
+    return { ...item, text, _normText: normalise(text), textForm, editable, language };
   }
-  if (item.Type === "trailer") return { ...item, text: decode(item.Raw), editable: true };
+  if (item.Type === "trailer") {
+    const text = decode(item.Raw);
+    return { ...item, text, _normText: normalise(text), editable: true };
+  }
   const rawBytes = decodeBytes(item.Raw);
-  const text = rawBytes ? new TextDecoder().decode(rawBytes) : typeof item.Raw === "string" ? item.Raw : "";
-  return { ...item, text, rawBytes, protocol: heldProtocol(text, item.Type) };
+  const text = rawBytes ? decodeUtf8(rawBytes) : typeof item.Raw === "string" ? item.Raw : "";
+  return { ...item, text, _normText: normalise(text), rawBytes, protocol: heldProtocol(text, item.Type) };
 }
 
 // CodeMirror rewrites \r\n to \n, so texts compare without them.
@@ -155,17 +162,20 @@ export function textOf(state, id) {
 export function isDirty(state, id) {
   const edit = state.editsById[id];
   const item = itemOf(state, id);
-  return edit !== undefined && item !== undefined && normalise(edit) !== normalise(item.text);
+  return edit !== undefined && item !== undefined && normalise(edit) !== (item._normText ?? normalise(item.text));
 }
 
 // Keeps only the entries of `byId` whose item is still held as the same
 // kind: a response held under its forwarded request's id starts clean.
 function keptFor(byId, before, items) {
+  const keys = Object.keys(byId);
+  if (keys.length === 0) return {};
+  const beforeMap = new Map(before.map((item) => [item.ID, item.Type]));
+  const nowMap = new Map(items.map((item) => [item.ID, item.Type]));
   const kept = {};
-  for (const [id, value] of Object.entries(byId)) {
-    const was = before.find((item) => item.ID === id);
-    const now = items.find((item) => item.ID === id);
-    if (was && now && was.Type === now.Type) kept[id] = value;
+  for (const id of keys) {
+    const wasType = beforeMap.get(id);
+    if (wasType !== undefined && wasType === nowMap.get(id)) kept[id] = byId[id];
   }
   return kept;
 }
@@ -223,13 +233,38 @@ function bulkText(kind, { done, skipped, gone, failed }) {
 export function createCheckpointStore(api, { interceptFlag = writable(false) } = {}) {
   const store = writable(initialState());
   // Each read of the queue gets a number; an older reply is ignored.
+  // Coalesce burst refreshes (e.g., 100 concurrent checkpoint.held /
+  // checkpoint.forwarded events) into single-flight + at most one trailing
+  // refresh so GET /checkpoint never fires O(H^2) overlapping payload transfers.
   let readSeq = 0;
+  let refreshInFlight = null;
+  let refreshQueued = false;
 
-  async function refresh() {
+  async function runRefresh() {
     const seq = ++readSeq;
     const items = ((await api.getItems()) ?? []).map(withText);
     if (seq !== readSeq) return;
     store.update((state) => withItems(state, items));
+  }
+
+  function refresh() {
+    if (refreshInFlight) {
+      refreshQueued = true;
+      return refreshInFlight;
+    }
+    const work = (async () => {
+      try {
+        await runRefresh();
+        while (refreshQueued) {
+          refreshQueued = false;
+          await runRefresh();
+        }
+      } finally {
+        if (refreshInFlight === work) refreshInFlight = null;
+      }
+    })();
+    refreshInFlight = work;
+    return work;
   }
 
   // Removes the items that left, at once, then reads the queue again: a
@@ -465,6 +500,8 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
   // their way, before another project opens.
   function clear() {
     readSeq++;
+    refreshQueued = false;
+    refreshInFlight = null;
     for (const id of Object.keys(parseSeq)) parseSeq[id]++;
     for (const id of Object.keys(parseChecks)) delete parseChecks[id];
     store.set(initialState());

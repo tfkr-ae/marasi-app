@@ -1428,3 +1428,16 @@ test("a query's count asks Marasi for each lane's count over the whole results",
   assert.deepEqual(count.matchedIn, lanes);
   assert.equal(count.indexComplete, false);
 });
+
+test("when a count hits the cap with an active exclusion, the redundant unfiltered scan is skipped", async () => {
+  const api = fakeApi({
+    traffic: [pair(1), pair(2, { ContentType: "image/png" })],
+    exclusion: ["image/png"],
+    counts: { "": { Count: 100000, Capped: true, IndexComplete: true } },
+  });
+  const store = createLedgerStore(api);
+  await store.populate();
+  const ignoreExclusionCalls = countCalls(api).filter((c) => c.IgnoreExclusion);
+  assert.equal(ignoreExclusionCalls.length, 0, "capped live count skips the second IgnoreExclusion scan");
+  assert.equal(hiddenByTypeCount(get(store)), null);
+});

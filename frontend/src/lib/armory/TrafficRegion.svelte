@@ -9,8 +9,9 @@
 	// open; the header toggles it. A gRPC run adds a grpc-status column and
 	// filter, and a run with failed attempts a toggle that lists them in the
 	// table's place.
-	import { afterUpdate, onMount, tick } from "svelte";
+	import { afterUpdate, onDestroy, onMount, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { textScale } from "../../stores/textSizeStore.js";
 	import {
 		ArrowDown,
 		ArrowUp,
@@ -21,7 +22,7 @@
 		ChevronUp,
 	} from "lucide-svelte";
 	import { METHOD_CLASS, primaryVariant, shortTime, statusClass } from "../launchpad/format.js";
-	import { formatSize, statusText } from "../ledger/table.js";
+	import { formatSize, statusText, visibleRange } from "../ledger/table.js";
 	import { sameID } from "../ledger/pairs.js";
 	import {
 		GRPC_STATUS_NAMES,
@@ -137,6 +138,26 @@
 		return { destroy: () => observer.disconnect() };
 	}
 
+	// Virtualization for large ungrouped runs (10k–100k+ rows): fixed-height
+	// windowing so DOM stays bounded at ~40 rows regardless of run size.
+	const OVERSCAN = 20;
+	let viewScrollTop = scrollTop;
+	let viewHeight = 400;
+	let scrollFrame = 0;
+	$: rowPx = Math.max(18, Math.round(1.375 * 16 * $textScale));
+	$: headerPx = Math.max(20, Math.round(1.5 * 16 * $textScale));
+	$: virtualized = !groups && !showFailed && items.length > 0;
+	$: range = virtualized
+		? visibleRange({
+				scrollTop: viewScrollTop,
+				height: Math.max(0, viewHeight - headerPx),
+				count: items.length,
+				rowHeight: rowPx,
+				overscan: OVERSCAN,
+			})
+		: { start: 0, end: items.length };
+	$: visibleItems = virtualized ? items.slice(range.start, range.end) : items;
+
 	// Asks for the next page when the end is near, or when the rows don't
 	// fill the list yet.
 	function nearEnd() {
@@ -144,15 +165,41 @@
 		if (list.scrollHeight - list.scrollTop - list.clientHeight < LOAD_AHEAD) onLoadMore();
 	}
 
-	function scrolled() {
-		onScroll(list.scrollTop);
+	function flushScroll() {
+		scrollFrame = 0;
+		if (!list) return;
+		viewScrollTop = list.scrollTop;
+		onScroll(viewScrollTop);
 		nearEnd();
 	}
 
+	function scrolled() {
+		if (scrollFrame) return;
+		scrollFrame = requestAnimationFrame(flushScroll);
+	}
+
 	onMount(() => {
-		if (list) list.scrollTop = scrollTop;
+		if (!list) return;
+		list.scrollTop = scrollTop;
+		viewScrollTop = list.scrollTop;
+		const readHeight = () => {
+			if (list) viewHeight = list.clientHeight || 400;
+		};
+		readHeight();
+		const observer = new ResizeObserver(readHeight);
+		observer.observe(list);
+		return () => observer.disconnect();
 	});
-	afterUpdate(nearEnd);
+	onDestroy(() => {
+		if (scrollFrame) cancelAnimationFrame(scrollFrame);
+	});
+	let lastItemsRef = null;
+	afterUpdate(() => {
+		if (items !== lastItemsRef) {
+			lastItemsRef = items;
+			nearEnd();
+		}
+	});
 
 	// A new sort or grouping reads from the top, so the list goes back to
 	// it. `sort` is a new object on every store update, so it compares by
@@ -160,7 +207,10 @@
 	$: sortKey = `${sort.column} ${sort.desc} ${groupBy}`;
 	$: scrollToTop(sortKey);
 	function scrollToTop() {
-		if (list) list.scrollTop = 0;
+		if (list) {
+			list.scrollTop = 0;
+			viewScrollTop = 0;
+		}
 	}
 
 	// Stepping through the drawer keeps the open row in view.
@@ -168,6 +218,21 @@
 	async function revealOpenRow(id) {
 		if (id == null) return;
 		await tick();
+		if (virtualized && list) {
+			const idx = items.findIndex((item) => item.kind === "row" && sameID(item.row.ID, id));
+			if (idx >= 0) {
+				const top = idx * rowPx;
+				const visibleH = Math.max(0, (list.clientHeight || viewHeight) - headerPx);
+				if (top < list.scrollTop) {
+					list.scrollTop = top;
+					viewScrollTop = top;
+				} else if (top + rowPx > list.scrollTop + visibleH) {
+					list.scrollTop = top + rowPx - visibleH;
+					viewScrollTop = list.scrollTop;
+				}
+				return;
+			}
+		}
 		list?.querySelector(`[data-pair-id="${CSS.escape(String(id))}"]`)?.scrollIntoView({ block: "nearest" });
 	}
 
@@ -356,98 +421,146 @@
 						{/if}
 					{/each}
 				</div>
-				{#each items as item, index (item.key)}
-					{#if item.kind === "group"}
-						{@const group = item.group}
-						{@const selection = groupSelected(group)}
-						<button
-							type="button"
-							class="tr-group relative flex h-6 w-full items-center gap-2 border-b border-surface-500/30 bg-surface-100/70 px-2 text-left font-sans text-2xs hover:bg-surface-200 dark:bg-surface-800/60 dark:hover:bg-surface-700 {selection ===
-							'all'
-								? 'shadow-[inset_2px_0_0] shadow-primary-500'
-								: ''}"
-							aria-expanded={!group.folded}
-							title="Click to {group.folded ? 'expand' : 'fold'}, ⌘-click to select the group, right-click to act on it"
-							on:click={(event) => onGroupClick(group, { toggle: event.metaKey || event.ctrlKey })}
-							on:contextmenu|preventDefault={(event) => onGroupMenu(group, event)}
-						>
-							<!-- The tint fills to the group's share of the run, with a sliver for the smallest. -->
-							<span
-								class="pointer-events-none absolute inset-y-0 left-0 bg-primary-500/15 dark:bg-primary-400/25"
-								style="width: {Math.max(group.share, 0.6)}%"
-								aria-hidden="true"
-							></span>
-							<span class="relative flex-none opacity-60"
-								>{#if group.folded}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}</span
-							>
-							<span class="trim relative flex-none font-mono font-semibold">{groupLabel(groupBy, group.value)}</span>
-							<!-- The count; amber for a lone pair, the outlier. -->
-							<span
-								class="relative flex-none px-1.5 py-[3px] text-3xs tabular-nums {group.count === 1
-									? 'variant-soft-warning'
-									: 'bg-surface-200 dark:bg-surface-700'}"
-								title={group.count === 1 ? "Outlier: the only pair with this value" : undefined}
-								><span class="trim block">{group.count.toLocaleString()}</span></span
-							>
-							<span class="flex-1"></span>
-							{#if selection}
-								<span class="trim relative flex-none whitespace-nowrap text-primary-500"
-									>{selection} selected</span
+				{#if virtualized}
+					<div style="height: {items.length * rowPx}px; position: relative">
+						<div style="position: absolute; left: 0; right: 0; top: {range.start * rowPx}px">
+							{#each visibleItems as item, localIndex (item.key)}
+								{@const index = range.start + localIndex}
+								{@const row = item.row}
+								{@const focused = sameID(row.ID, openId)}
+								{@const selected = isSelected(row)}
+								<button
+									type="button"
+									class="tr-row relative w-full border-b border-surface-300/50 text-left dark:border-surface-700/60 {selected
+										? 'bg-primary-500/25'
+										: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
+									style="height: {rowPx}px; grid-template-columns: {template}"
+									role="row"
+									aria-selected={selected}
+									aria-current={focused || undefined}
+									data-pair-id={String(row.ID)}
+									on:mousedown={(event) => event.shiftKey && event.preventDefault()}
+									on:click={(event) =>
+										onClick(row, { toggle: event.metaKey || event.ctrlKey, range: event.shiftKey })}
+									on:contextmenu|preventDefault={(event) => onMenu(row, index, event)}
 								>
-							{/if}
-							<span class="trim relative w-12 flex-none whitespace-nowrap text-right tabular-nums opacity-60"
-								>{shareText(group.share)}</span
+									{#if focused}
+										<span
+											class="tr-focus pointer-events-none absolute inset-x-0 -bottom-px top-0 border border-primary-500"
+											aria-hidden="true"
+										></span>
+									{/if}
+									<span class="text-right tabular-nums {dim}">{row.Number || ""}</span>
+									<span class={dim}>{shortTime(row.RequestedAt)}</span>
+									<span class={METHOD_CLASS[row.Method] ?? ""}>{row.Method ?? ""}</span>
+									<span class="tr-url" title="{row.Host ?? ''}{row.Path ?? ''}"
+										><span class="tr-host {dim}">{row.Host ?? ""}</span><span class="tr-path">{row.Path ?? ""}</span></span
+									>
+									<span class="text-right {statusClass(row.StatusCode)}">{statusText(row.StatusCode)}</span>
+									{#if grpc}
+										<span class={grpcClass(row.GrpcStatus)} title={row.GrpcStatus == null ? undefined : `grpc-status ${row.GrpcStatus}`}
+											>{grpcStatusText(row.GrpcStatus)}</span
+										>
+									{/if}
+									<span class="text-right {dim}">{formatSize(row.Length)}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{:else}
+					{#each items as item, index (item.key)}
+						{#if item.kind === "group"}
+							{@const group = item.group}
+							{@const selection = groupSelected(group)}
+							<button
+								type="button"
+								class="tr-group relative flex h-6 w-full items-center gap-2 border-b border-surface-500/30 bg-surface-100/70 px-2 text-left font-sans text-2xs hover:bg-surface-200 dark:bg-surface-800/60 dark:hover:bg-surface-700 {selection ===
+								'all'
+									? 'shadow-[inset_2px_0_0] shadow-primary-500'
+									: ''}"
+								aria-expanded={!group.folded}
+								title="Click to {group.folded ? 'expand' : 'fold'}, ⌘-click to select the group, right-click to act on it"
+								on:click={(event) => onGroupClick(group, { toggle: event.metaKey || event.ctrlKey })}
+								on:contextmenu|preventDefault={(event) => onGroupMenu(group, event)}
 							>
-						</button>
-					{:else if item.kind === "more"}
-						<button
-							type="button"
-							class="block h-[1.375rem] w-full border-b border-surface-300/50 text-center font-sans text-2xs opacity-60 hover:opacity-100 dark:border-surface-700/60"
-							use:nearView={item.group.value}
-							on:click={() => onLoadMore(item.group.value)}><span class="trim">Load more</span></button
-						>
-					{:else}
-						{@const row = item.row}
-						{@const focused = sameID(row.ID, openId)}
-						{@const selected = isSelected(row)}
-						<button
-							type="button"
-							class="tr-row relative h-[1.375rem] w-full border-b border-surface-300/50 text-left dark:border-surface-700/60 {selected
-								? 'bg-primary-500/25'
-								: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
-							style="grid-template-columns: {template}"
-							role="row"
-							aria-selected={selected}
-							aria-current={focused || undefined}
-							data-pair-id={String(row.ID)}
-							on:mousedown={(event) => event.shiftKey && event.preventDefault()}
-							on:click={(event) =>
-								onClick(row, { toggle: event.metaKey || event.ctrlKey, range: event.shiftKey })}
-							on:contextmenu|preventDefault={(event) => onMenu(row, index, event)}
-						>
-							{#if focused}
-								<!-- The focus frame, as in the Ledger: over the row's bottom border. -->
+								<!-- The tint fills to the group's share of the run, with a sliver for the smallest. -->
 								<span
-									class="tr-focus pointer-events-none absolute inset-x-0 -bottom-px top-0 border border-primary-500"
+									class="pointer-events-none absolute inset-y-0 left-0 bg-primary-500/15 dark:bg-primary-400/25"
+									style="width: {Math.max(group.share, 0.6)}%"
 									aria-hidden="true"
 								></span>
-							{/if}
-							<span class="text-right tabular-nums {dim}">{row.Number || ""}</span>
-							<span class={dim}>{shortTime(row.RequestedAt)}</span>
-							<span class={METHOD_CLASS[row.Method] ?? ""}>{row.Method ?? ""}</span>
-							<span class="tr-url" title="{row.Host ?? ''}{row.Path ?? ''}"
-								><span class="tr-host {dim}">{row.Host ?? ""}</span><span class="tr-path">{row.Path ?? ""}</span></span
-							>
-							<span class="text-right {statusClass(row.StatusCode)}">{statusText(row.StatusCode)}</span>
-							{#if grpc}
-								<span class={grpcClass(row.GrpcStatus)} title={row.GrpcStatus == null ? undefined : `grpc-status ${row.GrpcStatus}`}
-									>{grpcStatusText(row.GrpcStatus)}</span
+								<span class="relative flex-none opacity-60"
+									>{#if group.folded}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}</span
 								>
-							{/if}
-							<span class="text-right {dim}">{formatSize(row.Length)}</span>
-						</button>
-					{/if}
-				{/each}
+								<span class="trim relative flex-none font-mono font-semibold">{groupLabel(groupBy, group.value)}</span>
+								<!-- The count; amber for a lone pair, the outlier. -->
+								<span
+									class="relative flex-none px-1.5 py-[3px] text-3xs tabular-nums {group.count === 1
+										? 'variant-soft-warning'
+										: 'bg-surface-200 dark:bg-surface-700'}"
+									title={group.count === 1 ? "Outlier: the only pair with this value" : undefined}
+									><span class="trim block">{group.count.toLocaleString()}</span></span
+								>
+								<span class="flex-1"></span>
+								{#if selection}
+									<span class="trim relative flex-none whitespace-nowrap text-primary-500"
+										>{selection} selected</span
+									>
+								{/if}
+								<span class="trim relative w-12 flex-none whitespace-nowrap text-right tabular-nums opacity-60"
+									>{shareText(group.share)}</span
+								>
+							</button>
+						{:else if item.kind === "more"}
+							<button
+								type="button"
+								class="block h-[1.375rem] w-full border-b border-surface-300/50 text-center font-sans text-2xs opacity-60 hover:opacity-100 dark:border-surface-700/60"
+								use:nearView={item.group.value}
+								on:click={() => onLoadMore(item.group.value)}><span class="trim">Load more</span></button
+							>
+						{:else}
+							{@const row = item.row}
+							{@const focused = sameID(row.ID, openId)}
+							{@const selected = isSelected(row)}
+							<button
+								type="button"
+								class="tr-row relative h-[1.375rem] w-full border-b border-surface-300/50 text-left dark:border-surface-700/60 {selected
+									? 'bg-primary-500/25'
+									: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
+								style="grid-template-columns: {template}"
+								role="row"
+								aria-selected={selected}
+								aria-current={focused || undefined}
+								data-pair-id={String(row.ID)}
+								on:mousedown={(event) => event.shiftKey && event.preventDefault()}
+								on:click={(event) =>
+									onClick(row, { toggle: event.metaKey || event.ctrlKey, range: event.shiftKey })}
+								on:contextmenu|preventDefault={(event) => onMenu(row, index, event)}
+							>
+								{#if focused}
+									<!-- The focus frame, as in the Ledger: over the row's bottom border. -->
+									<span
+										class="tr-focus pointer-events-none absolute inset-x-0 -bottom-px top-0 border border-primary-500"
+										aria-hidden="true"
+									></span>
+								{/if}
+								<span class="text-right tabular-nums {dim}">{row.Number || ""}</span>
+								<span class={dim}>{shortTime(row.RequestedAt)}</span>
+								<span class={METHOD_CLASS[row.Method] ?? ""}>{row.Method ?? ""}</span>
+								<span class="tr-url" title="{row.Host ?? ''}{row.Path ?? ''}"
+									><span class="tr-host {dim}">{row.Host ?? ""}</span><span class="tr-path">{row.Path ?? ""}</span></span
+								>
+								<span class="text-right {statusClass(row.StatusCode)}">{statusText(row.StatusCode)}</span>
+								{#if grpc}
+									<span class={grpcClass(row.GrpcStatus)} title={row.GrpcStatus == null ? undefined : `grpc-status ${row.GrpcStatus}`}
+										>{grpcStatusText(row.GrpcStatus)}</span
+									>
+								{/if}
+								<span class="text-right {dim}">{formatSize(row.Length)}</span>
+							</button>
+						{/if}
+					{/each}
+				{/if}
 			{/if}
 		</div>
 	{/if}

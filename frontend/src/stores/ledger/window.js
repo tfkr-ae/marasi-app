@@ -1,7 +1,7 @@
 // The results window: reading pages of the live view or a query by cursor, trimming the window, counting the results and new matches.
-import { pairIDSet } from "../../lib/ledger/pairs.js";
+import { isAborted } from "../../lib/service/errors.js";
 import { LANE_GROUPS } from "../../lib/ledger/matchedIn.js";
-import { emptyResults, locate, tableRows } from "./state.js";
+import { emptyResults, locate, tableRowIndexMap, tableRows } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
 
 // New matches are counted on a debounce: each traffic event restarts a
@@ -56,6 +56,37 @@ export function createWindow(core, api, { exclusionLoaded }) {
   let reading = false;
   // The generation of the latest first-page read.
   let firstPageGen = 0;
+
+  // AbortControllers for in-flight reads so superseded queries, sorts, counts
+  // and jumps cancel on Marasi's SQLite reader pool immediately.
+  let readAbort = null;
+  let countAbort = null;
+  let newMatchesAbort = null;
+
+  function startReadAbort() {
+    readAbort?.abort();
+    readAbort = new AbortController();
+    return readAbort.signal;
+  }
+
+  function startCountAbort() {
+    countAbort?.abort();
+    countAbort = new AbortController();
+    return countAbort.signal;
+  }
+
+  function startNewMatchesAbort() {
+    newMatchesAbort?.abort();
+    newMatchesAbort = new AbortController();
+    return newMatchesAbort.signal;
+  }
+
+  function abortAll() {
+    readAbort?.abort();
+    countAbort?.abort();
+    newMatchesAbort?.abort();
+    readAbort = countAbort = newMatchesAbort = null;
+  }
 
   // The new-match count's debounce, and its max wait.
   let newMatchesTimer = null;
@@ -119,7 +150,11 @@ export function createWindow(core, api, { exclusionLoaded }) {
     const asOf = results.shownAsOf ?? "";
     const key = countKey(query.ranQuery, asOf, exclusion);
     const show = (counted, all) => {
-      const hidden = !all ? 0 : all.Capped || counted.Capped || all.QueryError ? null : all.Count - counted.Count;
+      const hidden = !exclusion.length
+        ? 0
+        : !all || all.Capped || counted.Capped || all.QueryError
+          ? null
+          : all.Count - counted.Count;
       updateResults((r) => ({
         ...r,
         // matchedIn: each lane's count over the whole results (LANES order),
@@ -138,17 +173,27 @@ export function createWindow(core, api, { exclusionLoaded }) {
       show(lastCount.counted, lastCount.all);
       return;
     }
+    const signal = startCountAbort();
     try {
-      const [counted, all] = await Promise.all([
-        api.countTraffic(query.ranQuery, "", { AsOf: asOf, MatchedIn: query.ranQuery ? LANE_GROUPS : [] }),
-        exclusion.length
-          ? api.countTraffic(query.ranQuery, "", { AsOf: asOf, IgnoreExclusion: true })
-          : null,
-      ]);
+      const counted = await api.countTraffic(
+        query.ranQuery,
+        "",
+        { AsOf: asOf, MatchedIn: query.ranQuery ? LANE_GROUPS : [] },
+        { signal },
+      );
       if (gen !== generation || counted.QueryError) return;
+      // When the excluded count is already capped (100,000+), `hidden` is
+      // reported as null anyway, so skip the second 100k-row IgnoreExclusion
+      // scan on large projects (100k–1M pairs).
+      let all = null;
+      if (exclusion.length && !counted.Capped) {
+        all = await api.countTraffic(query.ranQuery, "", { AsOf: asOf, IgnoreExclusion: true }, { signal });
+        if (gen !== generation) return;
+      }
       lastCount = { key, counted, all };
       show(counted, all);
     } catch (err) {
+      if (isAborted(err) || gen !== generation) return;
       console.error("Counting traffic failed:", err);
     }
   }
@@ -163,6 +208,8 @@ export function createWindow(core, api, { exclusionLoaded }) {
     firstPageGen = gen;
     loadingForward = loadingBackward = false;
     reading = true;
+    const signal = startReadAbort();
+    countAbort?.abort();
     if (!core.current.querying) update((state) => ({ ...state, querying: true }));
     // Another kind of read (a jump, rows read again in place) can take
     // over; `querying` still clears once no first-page read is left.
@@ -171,17 +218,19 @@ export function createWindow(core, api, { exclusionLoaded }) {
     };
     let page;
     try {
-      page = await api.queryTraffic(pageRequest(text, core.current.sort));
+      page = await api.queryTraffic(pageRequest(text, core.current.sort), { signal });
     } catch (err) {
+      if (isAborted(err) || gen !== generation) {
+        settleStale();
+        return null;
+      }
       console.error("Reading traffic failed:", err);
-      if (gen === generation) {
-        reading = false;
-        update((state) => ({
-          ...state,
-          querying: false,
-          results: { ...state.results, loading: false, failed: true },
-        }));
-      } else settleStale();
+      reading = false;
+      update((state) => ({
+        ...state,
+        querying: false,
+        results: { ...state.results, loading: false, failed: true },
+      }));
       return { message: String(err), position: null };
     }
     if (gen !== generation) {
@@ -265,7 +314,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     if (gen !== generation) return;
     loadingForward = false;
     updateResults((r) => {
-      const loaded = pairIDSet(tableRows(core.current));
+      const loaded = tableRowIndexMap(core.current);
       const items = (page.Items ?? []).filter((item) => !loaded.has(String(item.ID)));
       return trim({
         ...r,
@@ -306,7 +355,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     }
     if (gen !== generation) return;
     loadingBackward = false;
-    const loaded = pairIDSet(tableRows(core.current));
+    const loaded = tableRowIndexMap(core.current);
     const items = (page.Items ?? []).filter((item) => !loaded.has(String(item.ID)));
     const hasBefore = page.PrevCursor != null;
     viewport = { ...viewport, first: viewport.first + items.length, last: viewport.last + items.length };
@@ -352,10 +401,12 @@ export function createWindow(core, api, { exclusionLoaded }) {
     const gen = generation;
     const r = core.current.results;
     if (r.loading || reading) return;
+    const signal = startNewMatchesAbort();
     let counted;
     try {
-      counted = await api.countTraffic(core.current.query.ranQuery, r.shownAsOf ?? "");
+      counted = await api.countTraffic(core.current.query.ranQuery, r.shownAsOf ?? "", undefined, { signal });
     } catch (err) {
+      if (isAborted(err) || gen !== generation) return;
       console.error("Counting new matches failed:", err);
       return;
     }
@@ -420,15 +471,19 @@ export function createWindow(core, api, { exclusionLoaded }) {
     const gen = ++generation;
     loadingForward = loadingBackward = false;
     reading = true;
+    const signal = startReadAbort();
+    countAbort?.abort();
     let page;
     try {
       page = await api.queryTraffic(
         pageRequest(core.current.query.ranQuery, core.current.sort, { Cursor: cursor, Limit: limit, AsOf: asOf }),
+        { signal },
       );
       if (page.QueryError) throw new Error(page.QueryError.Message);
     } catch (err) {
+      if (isAborted(err) || gen !== generation) return true;
       console.error("Reading the rows again failed:", err);
-      if (gen === generation) reading = false;
+      reading = false;
       return false;
     }
     if (gen !== generation) return true;
@@ -476,6 +531,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
       const gen = ++generation;
       loadingForward = loadingBackward = false;
       reading = true;
+      abortAll();
       return gen;
     },
     isLatest: (gen) => gen === generation,
@@ -496,6 +552,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     // A project switch: reads under way are dropped and paging starts again.
     reset: () => {
       generation++;
+      abortAll();
       lastCount = null;
       reading = false;
       cancelNewMatches();

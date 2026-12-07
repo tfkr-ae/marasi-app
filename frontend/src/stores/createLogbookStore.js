@@ -116,14 +116,14 @@ function initialState() {
 
 const contains = (q, values) => values.some((value) => (value ?? "").toLowerCase().includes(q));
 
-const findingMatches = (filters, q) => (f) =>
+const findingMatches = (filters, q, severitySet) => (f) =>
   (!q || contains(q, [f.Title, f.Severity, f.WriteUp, f.TreatmentPlan])) &&
-  (!filters.severities.length || filters.severities.includes(f.Severity));
+  (!severitySet || severitySet.has(f.Severity));
 
-const testCaseMatches = (filters, q) => (t) =>
+const testCaseMatches = (filters, q, categorySet, tagSet) => (t) =>
   (!q || contains(q, [t.Title, t.Description, t.Category, t.Note, ...tagsOf(t)])) &&
-  (!filters.categories.length || filters.categories.includes(categoryOf(t))) &&
-  (!filters.tags.length || tagsOf(t).some((tag) => filters.tags.includes(tag)));
+  (!categorySet || categorySet.has(categoryOf(t))) &&
+  (!tagSet || tagsOf(t).some((tag) => tagSet.has(tag)));
 
 const byStatus = (kind, status) => (record) =>
   status === "all" || completenessOf(kind, record).status === status;
@@ -134,28 +134,80 @@ const testCaseOrder = (a, b) => (a.Title ?? "").localeCompare(b.Title ?? "");
 
 function listed(state, filters) {
   const q = filters.q.trim().toLowerCase();
+  const severitySet = filters.severities.length ? new Set(filters.severities) : null;
+  const categorySet = filters.categories.length ? new Set(filters.categories) : null;
+  const tagSet = filters.tags.length ? new Set(filters.tags) : null;
   const findings =
     filters.kind === "testCases"
       ? []
       : state.findings
-          .filter(findingMatches(filters, q))
+          .filter(findingMatches(filters, q, severitySet))
           .filter(byStatus("finding", filters.status))
           .sort(findingOrder);
   const testCases =
     filters.kind === "findings"
       ? []
       : state.testCases
-          .filter(testCaseMatches(filters, q))
+          .filter(testCaseMatches(filters, q, categorySet, tagSet))
           .filter(byStatus("testCase", filters.status))
           .sort(testCaseOrder);
   return { findings, testCases };
 }
 
+// Per-filters memoization cache so editing a draft/fix or opening/closing a
+// record does not re-filter, re-sort and re-group every finding & test case
+// on every keystroke across all Logbook views.
+const derivedCache = new WeakMap();
+
+function cacheFor(state) {
+  const filters = state.filters;
+  let entry = derivedCache.get(filters);
+  if (
+    !entry ||
+    entry.findings !== state.findings ||
+    entry.testCases !== state.testCases ||
+    entry.q !== filters.q ||
+    entry.kind !== filters.kind ||
+    entry.status !== filters.status ||
+    entry.severities !== filters.severities ||
+    entry.categories !== filters.categories ||
+    entry.tags !== filters.tags
+  ) {
+    entry = {
+      findings: state.findings,
+      testCases: state.testCases,
+      q: filters.q,
+      kind: filters.kind,
+      status: filters.status,
+      severities: filters.severities,
+      categories: filters.categories,
+      tags: filters.tags,
+      filtered: null,
+      anyStatus: null,
+      severityCounts: null,
+      testCaseCounts: null,
+      groupsFindingsBy: null,
+      groupsTestCasesBy: null,
+      groups: null,
+    };
+    derivedCache.set(filters, entry);
+  }
+  return entry;
+}
+
 /** The records the Logbook lists, in order: { findings, testCases }. */
-export const filteredOf = (state) => listed(state, state.filters);
+export function filteredOf(state) {
+  const cache = cacheFor(state);
+  if (!cache.filtered) cache.filtered = listed(state, state.filters);
+  return cache.filtered;
+}
 
 /** The same list with any status, for the status toggle's counts. */
-export const anyStatusOf = (state) => listed(state, { ...state.filters, status: "all" });
+export function anyStatusOf(state) {
+  const cache = cacheFor(state);
+  if (!cache.anyStatus) cache.anyStatus = listed(state, { ...state.filters, status: "all" });
+  return cache.anyStatus;
+}
 
 /**
  * Findings per severity, { Critical: n, … }, of those the search and status
@@ -163,60 +215,122 @@ export const anyStatusOf = (state) => listed(state, { ...state.filters, status: 
  * shows what picking it would add.
  */
 export function severityCountsOf(state) {
+  const cache = cacheFor(state);
+  if (cache.severityCounts) return cache.severityCounts;
   const { findings } = listed(state, { ...state.filters, kind: "all", severities: [] });
-  return Object.fromEntries(
-    SEVERITIES.map((severity) => [severity, findings.filter((f) => f.Severity === severity).length]),
-  );
+  const counts = Object.fromEntries(SEVERITIES.map((severity) => [severity, 0]));
+  for (let i = 0; i < findings.length; i++) {
+    const sev = findings[i].Severity;
+    if (sev in counts) counts[sev]++;
+  }
+  cache.severityCounts = counts;
+  return counts;
 }
 
-const sortedSet =(values) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
+const sortedSet = (values) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
 /**
  * The category and tag menus' options: every category and tag in the
  * Logbook, as { value, count }, counting the test cases the search, status
  * and the other menu leave.
  */
 export function testCaseCountsOf(state) {
-  const counted = (patch, valuesOf) => {
+  const cache = cacheFor(state);
+  if (cache.testCaseCounts) return cache.testCaseCounts;
+  const countSingle = (patch, valueOf) => {
     const { testCases } = listed(state, { ...state.filters, kind: "all", ...patch });
-    return sortedSet(state.testCases.flatMap(valuesOf)).map((value) => ({
-      value,
-      count: testCases.filter((t) => valuesOf(t).includes(value)).length,
-    }));
+    const universe = new Set();
+    for (let i = 0; i < state.testCases.length; i++) universe.add(valueOf(state.testCases[i]));
+    const hits = new Map();
+    for (let i = 0; i < testCases.length; i++) {
+      const v = valueOf(testCases[i]);
+      hits.set(v, (hits.get(v) ?? 0) + 1);
+    }
+    return [...universe]
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => ({ value, count: hits.get(value) ?? 0 }));
   };
-  return {
-    categories: counted({ categories: [] }, (t) => [categoryOf(t)]),
-    tags: counted({ tags: [] }, tagsOf),
+  const countMulti = (patch, valuesOf) => {
+    const { testCases } = listed(state, { ...state.filters, kind: "all", ...patch });
+    const universe = new Set();
+    for (let i = 0; i < state.testCases.length; i++) {
+      for (const v of valuesOf(state.testCases[i])) universe.add(v);
+    }
+    const hits = new Map();
+    for (let i = 0; i < testCases.length; i++) {
+      const seen = new Set(valuesOf(testCases[i]));
+      for (const v of seen) hits.set(v, (hits.get(v) ?? 0) + 1);
+    }
+    return [...universe]
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => ({ value, count: hits.get(value) ?? 0 }));
   };
+  cache.testCaseCounts = {
+    categories: countSingle({ categories: [] }, categoryOf),
+    tags: countMulti({ tags: [] }, tagsOf),
+  };
+  return cache.testCaseCounts;
 }
 
-const nonEmpty =(groups) => groups.filter((group) => group.items.length);
+const nonEmpty = (groups) => groups.filter((group) => group.items.length);
 
 // Groups `items`, already in list order, `by` "severity", "category", "tag"
-// or "none".
+// or "none", in a single O(N) pass.
 function grouping(items, by) {
-  if (by === "severity")
-    return nonEmpty(
-      SEVERITIES.map((severity) => ({
-        key: severity,
-        title: severity,
-        items: items.filter((f) => f.Severity === severity),
-      })),
-    );
-  if (by === "category")
-    return sortedSet(items.map(categoryOf)).map((category) => ({
-      key: category,
-      title: category,
-      items: items.filter((t) => categoryOf(t) === category),
-    }));
-  if (by === "tag")
-    return nonEmpty([
-      ...sortedSet(items.flatMap(tagsOf)).map((tag) => ({
-        key: `#${tag}`,
-        title: tag,
-        items: items.filter((t) => tagsOf(t).includes(tag)),
-      })),
-      { key: "#none", title: "No tags", items: items.filter((t) => !tagsOf(t).length) },
-    ]);
+  if (by === "severity") {
+    const buckets = new Map();
+    for (const severity of SEVERITIES) buckets.set(severity, []);
+    for (let i = 0; i < items.length; i++) {
+      const bucket = buckets.get(items[i].Severity);
+      if (bucket) bucket.push(items[i]);
+    }
+    const out = [];
+    for (const severity of SEVERITIES) {
+      const groupItems = buckets.get(severity);
+      if (groupItems.length) out.push({ key: severity, title: severity, items: groupItems });
+    }
+    return out;
+  }
+  if (by === "category") {
+    const buckets = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const cat = categoryOf(items[i]);
+      let bucket = buckets.get(cat);
+      if (!bucket) {
+        bucket = [];
+        buckets.set(cat, bucket);
+      }
+      bucket.push(items[i]);
+    }
+    return [...buckets.keys()]
+      .sort((a, b) => a.localeCompare(b))
+      .map((category) => ({ key: category, title: category, items: buckets.get(category) }));
+  }
+  if (by === "tag") {
+    const buckets = new Map();
+    const untagged = [];
+    for (let i = 0; i < items.length; i++) {
+      const t = items[i];
+      const tags = tagsOf(t);
+      if (!tags.length) {
+        untagged.push(t);
+        continue;
+      }
+      const seen = tags.length > 1 ? new Set(tags) : tags;
+      for (const tag of seen) {
+        let bucket = buckets.get(tag);
+        if (!bucket) {
+          bucket = [];
+          buckets.set(tag, bucket);
+        }
+        bucket.push(t);
+      }
+    }
+    const out = [...buckets.keys()]
+      .sort((a, b) => a.localeCompare(b))
+      .map((tag) => ({ key: `#${tag}`, title: tag, items: buckets.get(tag) }));
+    if (untagged.length) out.push({ key: "#none", title: "No tags", items: untagged });
+    return out;
+  }
   return nonEmpty([{ key: "all", title: null, items }]);
 }
 
@@ -226,11 +340,22 @@ function grouping(items, by) {
  * null. Grouped by tag, a test case sits under each of its tags.
  */
 export function groupsOf(state) {
+  const cache = cacheFor(state);
+  if (
+    cache.groups &&
+    cache.groupsFindingsBy === state.grouping.findings &&
+    cache.groupsTestCasesBy === state.grouping.testCases
+  ) {
+    return cache.groups;
+  }
   const { findings, testCases } = filteredOf(state);
-  return {
+  cache.groupsFindingsBy = state.grouping.findings;
+  cache.groupsTestCasesBy = state.grouping.testCases;
+  cache.groups = {
     findings: grouping(findings, state.grouping.findings),
     testCases: grouping(testCases, state.grouping.testCases),
   };
+  return cache.groups;
 }
 
 const recordsOf = (state, kind) => (kind === "finding" ? state.findings : state.testCases);
@@ -385,8 +510,17 @@ const FIELDS = {
   ],
 };
 
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-const missingFrom = (list, other) => list.filter((x) => !other.includes(x));
+const same = (a, b) => {
+  if (a === b) return true;
+  if (a == null && b == null) return true;
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+};
+const missingFrom = (list, other) => {
+  if (list.length + other.length <= 16) return list.filter((x) => !other.includes(x));
+  const otherSet = new Set(other);
+  return list.filter((x) => !otherSet.has(x));
+};
 const artifactIds = (record) => (record.Artifacts ?? []).map((a) => a.ID);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -1057,14 +1191,27 @@ export function createLogbookStore(api, timers = globalThis) {
     staleTimer = timers.setTimeout(readStale, TRAFFIC_SETTLE_MS);
   }
 
+  const STALE_CONCURRENCY = 4;
+
   function readStale() {
     staleTimer = null;
     const records = [...stale.values()];
     stale.clear();
-    for (const [kind, id] of records)
-      reread(kind, id, (record) => patchRecord(kind, id, () => record, { create: true, read: true })).catch((err) =>
-        console.error(`Rereading ${kind} ${id} failed:`, err),
-      );
+    if (!records.length) return;
+    let next = 0;
+    const workers = Math.min(STALE_CONCURRENCY, records.length);
+    for (let w = 0; w < workers; w++) {
+      (async () => {
+        while (next < records.length) {
+          const [kind, id] = records[next++];
+          try {
+            await reread(kind, id, (record) => patchRecord(kind, id, () => record, { create: true, read: true }));
+          } catch (err) {
+            console.error(`Rereading ${kind} ${id} failed:`, err);
+          }
+        }
+      })();
+    }
   }
 
   /**
@@ -1081,16 +1228,54 @@ export function createLogbookStore(api, timers = globalThis) {
       return;
     }
     if (change !== "delete") return;
-    const ids = Array.isArray(selection?.ids) ? selection.ids.map(String) : null;
-    for (const kind of ["finding", "testCase"])
-      for (const r of recordsOf(get(store), kind)) {
-        const requests = r.Requests ?? [];
-        if (!ids) {
-          if (requests.length) markStale(kind, r.ID);
-        } else if (requests.some((x) => ids.includes(String(x)))) {
-          patchRecord(kind, r.ID, (rec) => ({ ...rec, Requests: requests.filter((x) => !ids.includes(String(x))) }));
+    const idSet = Array.isArray(selection?.ids) ? new Set(selection.ids.map(String)) : null;
+    if (!idSet) {
+      const current = get(store);
+      for (const kind of ["finding", "testCase"])
+        for (const r of recordsOf(current, kind)) {
+          if ((r.Requests ?? []).length) markStale(kind, r.ID);
+        }
+      return;
+    }
+    if (idSet.size === 0) return;
+    // Batch all affected records into a single store update with O(1) Set lookups.
+    store.update((state) => {
+      let nextState = state;
+      let changedAny = false;
+      for (const kind of ["finding", "testCase"]) {
+        const listKey = listOf(kind);
+        const list = nextState[listKey];
+        let nextList = null;
+        const updates = [];
+        for (let i = 0; i < list.length; i++) {
+          const r = list[i];
+          const requests = r.Requests;
+          if (!requests?.length) continue;
+          let removedAny = false;
+          for (let j = 0; j < requests.length; j++) {
+            if (idSet.has(String(requests[j]))) {
+              removedAny = true;
+              break;
+            }
+          }
+          if (!removedAny) continue;
+          if (!nextList) nextList = list.slice();
+          touch(kind, r.ID);
+          const after = { ...r, Requests: requests.filter((x) => !idSet.has(String(x))) };
+          nextList[i] = after;
+          updates.push([r, after]);
+        }
+        if (nextList) {
+          changedAny = true;
+          nextState = { ...nextState, [listKey]: nextList };
+          for (let i = 0; i < updates.length; i++) {
+            const [before, after] = updates[i];
+            nextState = followed(nextState, kind, before.ID, before, after);
+          }
         }
       }
+      return changedAny ? refreshFix(nextState) : state;
+    });
   }
 
   /** An artifact uploaded elsewhere joins its finding or test case. */

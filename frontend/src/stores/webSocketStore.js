@@ -6,6 +6,7 @@ import { writable } from "svelte/store";
 import { service } from "../lib/service/index.js";
 import { toSettled } from "./checkpointApi.js";
 import { createWebSocketStore } from "./createWebSocketStore.js";
+import { eventBatch } from "./eventBatch.js";
 import { ledgerStore } from "./ledgerStore";
 import { projectData } from "./projectData.js";
 import { loadSignals } from "../lib/openProgress.js";
@@ -27,17 +28,27 @@ projectData.register("websocket", {
 
 const logged = (what) => (err) => console.error(`${what} failed:`, err);
 
-service.on("websocket.message", (msg) => webSocketStore.upsertMessage(toMessage(msg)));
-service.on("websocket.progress", (progress) => webSocketStore.upsertProgress(toProgress(progress)));
+const queueLive = eventBatch((events) => webSocketStore.onLiveEvents(events));
+
+service.on("websocket.message", (msg) => {
+  if (!webSocketStore.isOpen(msg?.request_id)) return;
+  queueLive({ message: toMessage(msg) });
+});
+service.on("websocket.progress", (progress) => {
+  if (!webSocketStore.isOpen(progress?.request_id)) return;
+  queueLive({ progress: toProgress(progress) });
+});
 service.on("websocket.opened", (event) => {
   const conn = toConnection(event);
-  webSocketStore.upsertConnection(conn);
+  if (webSocketStore.isOpen(conn.RequestID)) webSocketStore.upsertConnection(conn);
   ledgerStore.patchWebSocketMetadata(conn);
 });
 service.on("websocket.closed", (event) => {
   const conn = toConnection(event);
-  webSocketStore.upsertConnection(conn);
-  webSocketStore.clearInterceptions(conn.RequestID);
+  if (webSocketStore.isOpen(conn.RequestID)) {
+    webSocketStore.upsertConnection(conn);
+    webSocketStore.clearInterceptions(conn.RequestID);
+  }
   ledgerStore.patchWebSocketMetadata(conn);
 });
 // An upgrade whose handshake failed or was dropped opens no connection, so

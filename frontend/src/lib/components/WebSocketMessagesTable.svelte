@@ -6,6 +6,7 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import { Braces, Send } from "lucide-svelte";
 	import { onDestroy } from "svelte";
+	import { decodeBase64Bytes, decodeBase64Prefix, decodeUtf8 } from "../service/bytes.js";
 	import {
 		webSocketApi,
 		webSocketStore,
@@ -58,13 +59,30 @@
 		return JSON.stringify(msg?.Metadata || {}, null, 2);
 	}
 
+	const timeFormat = new Intl.DateTimeFormat(undefined, {
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+		hour12: false,
+	});
+	const timeCache = new Map();
+
 	function formatPayload(msg, preview = false) {
 		if (!msg?.Payload) return "";
 		let bytes = msg.Payload;
+		let truncatedByPrefix = false;
 		if (typeof bytes === "string") {
 			try {
-				const bin = atob(bytes);
-				bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+				if (preview) {
+					// Decode only the prefix needed for the table preview instead of
+					// decoding multi-megabyte base64 frames on every render.
+					const maxBytes = msg.Opcode === 2 || msg.IsBinary ? 33 : 320;
+					const charsNeeded = Math.ceil(maxBytes / 3) * 4;
+					truncatedByPrefix = bytes.length > charsNeeded;
+					bytes = decodeBase64Prefix(bytes, maxBytes);
+				} else {
+					bytes = decodeBase64Bytes(bytes);
+				}
 			} catch {
 				return bytes;
 			}
@@ -76,29 +94,31 @@
 		if (msg.Opcode === 8) {
 			if (bytes.length < 2) return "close";
 			const code = (bytes[0] << 8) | bytes[1];
-			const reason = new TextDecoder().decode(bytes.slice(2));
+			const reason = decodeUtf8(bytes.subarray(2));
 			return reason ? `close ${code}: ${reason}` : `close ${code}`;
 		}
 		if (msg.Opcode === 2 || msg.IsBinary) {
-			const slice = preview ? bytes.slice(0, 32) : bytes;
-			const hex = Array.from(slice)
-				.map((b) => b.toString(16).padStart(2, "0"))
-				.join(" ");
-			return preview && bytes.length > 32 ? `${hex} …` : hex;
+			const hasMore = truncatedByPrefix || bytes.length > 32;
+			const slice = preview && bytes.length > 32 ? bytes.subarray(0, 32) : bytes;
+			const parts = new Array(slice.length);
+			for (let i = 0; i < slice.length; i++) parts[i] = slice[i].toString(16).padStart(2, "0");
+			const hex = parts.join(" ");
+			return preview && hasMore ? `${hex} …` : hex;
 		}
-		const text = new TextDecoder().decode(bytes);
-		if (preview && text.length > 80) return text.slice(0, 80) + "…";
+		const text = decodeUtf8(bytes);
+		if (preview && (truncatedByPrefix || text.length > 80)) return text.slice(0, 80) + "…";
 		return text;
 	}
 
 	function formatTime(value) {
 		if (!value) return "";
-		return new Date(value).toLocaleTimeString(undefined, {
-			hour: "2-digit",
-			minute: "2-digit",
-			second: "2-digit",
-			hour12: false,
-		});
+		const key = String(value);
+		const cached = timeCache.get(key);
+		if (cached !== undefined) return cached;
+		const formatted = timeFormat.format(new Date(value));
+		if (timeCache.size > 1024) timeCache.clear();
+		timeCache.set(key, formatted);
+		return formatted;
 	}
 
 	function rowClass(msg) {

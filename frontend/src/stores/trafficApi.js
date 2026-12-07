@@ -4,7 +4,7 @@
 // reads every traffic view shares: a page of traffic and a count, each
 // minus the project's content-type exclusion.
 
-import { decodeBase64Bytes, decodeBase64Text } from "../lib/service/bytes.js";
+import { decodeBase64Bytes, decodeBase64Text, decodeUtf8 } from "../lib/service/bytes.js";
 
 /** The service's largest GET /traffic page. */
 export const SERVICE_PAGE_ROWS = 500;
@@ -151,7 +151,7 @@ export function toDetails(pair) {
       StatusCode: response.status_code,
       ContentType: response.content_type,
       Length: response.length,
-      Raw: responseRawBytes ? new TextDecoder().decode(responseRawBytes) : "",
+      Raw: decodeUtf8(responseRawBytes),
       RawBytes: responseRawBytes,
       RespondedAt: response.responded_at ?? null,
       Route: route,
@@ -200,12 +200,13 @@ function emptyPage(queryError = null) {
  * A limit past the service's page is read in several pages, each after the
  * last under the first one's as_of.
  */
-export async function readTraffic(client, request, exclusion) {
+export async function readTraffic(client, request, exclusion, { signal } = {}) {
   const backward = request.Direction === "backward";
   let left = request.Limit > 0 ? request.Limit : SERVICE_PAGE_ROWS;
   let cursor = request.Cursor || "";
   let asOf = request.AsOf || "";
   const pages = [];
+  const callOptions = signal ? { signal } : undefined;
   try {
     for (;;) {
       const limit = Math.min(left, SERVICE_PAGE_ROWS);
@@ -214,7 +215,7 @@ export async function readTraffic(client, request, exclusion) {
       if (cursor) params.cursor = cursor;
       params.direction = backward ? "backward" : "forward";
       params.limit = limit;
-      const page = await client.get("/traffic", params);
+      const page = callOptions ? await client.get("/traffic", params, callOptions) : await client.get("/traffic", params);
       // The service lists a page in reverse display order.
       const items = [...(page.items ?? [])].reverse().map(toRow);
       pages.push({ items, next: page.next_cursor ?? null, prev: page.prev_cursor ?? null, asOf: page.as_of ?? "", index: page.index?.complete ?? true });
@@ -251,12 +252,12 @@ export async function readTraffic(client, request, exclusion) {
  * null when none were asked for, when the query has no positive text term,
  * and from an older Marasi, which ignores the parameter.
  */
-export async function countTraffic(client, { query, after, asOf, matchedIn = [] }, exclusion) {
+export async function countTraffic(client, { query, after, asOf, matchedIn = [] }, exclusion, { signal } = {}) {
   const params = trafficQuery({ query, exclusion, asOf });
   if (after) params.after = after;
   if (matchedIn.length) params.matched_in = matchedIn.map((group) => group.join(","));
   try {
-    const counted = await client.get("/traffic/count", params);
+    const counted = signal ? await client.get("/traffic/count", params, { signal }) : await client.get("/traffic/count", params);
     return {
       Count: counted.count,
       Capped: counted.capped,

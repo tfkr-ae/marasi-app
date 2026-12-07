@@ -375,6 +375,13 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
       return shown ? reload() : Promise.resolve();
     },
 
+    /** Stops background gRPC coverage recounts when Settings → Protobuf Schemas closes. */
+    leave() {
+      shown = false;
+      clearTimeout(recountTimer);
+      recountTimer = null;
+    },
+
     /** proto.schema.changed `{ name, change }`: reads the list again once it has been shown. */
     onSchemaChanged({ name } = {}) {
       if (!shown) return Promise.resolve();

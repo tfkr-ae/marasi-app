@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServiceClient } from "./client.js";
-import { isSuperseded } from "./errors.js";
+import { isAborted, isSuperseded } from "./errors.js";
 import { codeIDs } from "../errorCodes.js";
 import { pendingLaunchIDs } from "../launchPending.js";
 import { isCheckpointGone } from "../checkpointHeld.js";
@@ -512,4 +512,47 @@ test("an unbound request follows the client to the next connection", async () =>
   await client.get("/dashboard");
 
   assert.equal(http.requests[0].url, "http://b:9000/dashboard");
+});
+
+test("a request aborted via caller signal rejects with an aborted error and cancels fetch", async () => {
+  let fetchSignal = null;
+  const client = createServiceClient({
+    fetch: (_url, init) =>
+      new Promise((_, reject) => {
+        fetchSignal = init.signal;
+        fetchSignal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      }),
+    EventSource: fakeEventSource().EventSource,
+  });
+  client.use({ url: "http://127.0.0.1:9000", password: "pw" });
+  const ac = new AbortController();
+  const pending = client.get("/traffic/count", undefined, { signal: ac.signal });
+  assert.equal(fetchSignal?.aborted, false);
+  ac.abort();
+  assert.equal(fetchSignal?.aborted, true);
+  await assert.rejects(pending, (err) => {
+    assert.equal(isAborted(err), true);
+    return true;
+  });
+});
+
+test("switching connections with use() aborts in-flight fetch requests from the previous generation", async () => {
+  let fetchSignal = null;
+  const client = createServiceClient({
+    fetch: (_url, init) =>
+      new Promise((_, reject) => {
+        fetchSignal = init.signal;
+        fetchSignal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      }),
+    EventSource: fakeEventSource().EventSource,
+  });
+  client.use({ url: "http://a:9000", password: "pa" });
+  const pending = client.bind().get("/traffic");
+  assert.equal(fetchSignal?.aborted, false);
+  client.use({ url: "http://b:9000", password: "pb" });
+  assert.equal(fetchSignal?.aborted, true);
+  await assert.rejects(pending, (err) => {
+    assert.equal(isSuperseded(err), true);
+    return true;
+  });
 });

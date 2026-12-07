@@ -43,16 +43,21 @@
 			.catch(chromeError(toastStore, "Error reading Chrome profiles"));
 
 	onMount(() => {
-		// Home reads the counts and scope again each time it shows, keeping
-		// the last figures meanwhile.
-		homeStore.refreshDashboard();
+		// Home activates live dashboard polling while visible, and reads the
+		// counts and scope again unless startup populate() just loaded them.
+		homeStore.setActive(true);
+		homeStore.refreshDashboard({ ifStale: true });
 		// The iOS app has no Chrome to start.
 		mobileCheck.then((onMobile) => onMobile || readChromeProfiles());
-		return followChromeConfig(service.on, {
+		const stopChrome = followChromeConfig(service.on, {
 			connectionKind: () => get(connectionStore).connection.kind,
 			onPaths: () => {},
 			onProfiles: readChromeProfiles,
 		});
+		return () => {
+			homeStore.setActive(false);
+			stopChrome();
+		};
 	});
 	// The window decides whether the Service log docks; a phone never docks it.
 	const dockedQuery = typeof window !== "undefined" ? window.matchMedia(DOCKED_QUERY) : null;

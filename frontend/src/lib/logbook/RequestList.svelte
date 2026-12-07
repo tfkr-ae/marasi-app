@@ -27,12 +27,23 @@
 	}
 
 	// Each row's pair once read: undefined while it loads, null if it is gone.
+	// Coalesce concurrent resolutions in a microtask so loading N linked
+	// requests does not trigger N full object spreads and re-renders.
 	let rows = {};
+	let pendingRows = null;
 	$: for (const id of ids) if (!(id in rows)) load(id);
 	async function load(id) {
 		rows[id] = undefined;
 		const row = await read(id).catch(() => null);
-		rows = { ...rows, [id]: row };
+		if (!pendingRows) {
+			pendingRows = {};
+			queueMicrotask(() => {
+				const patch = pendingRows;
+				pendingRows = null;
+				if (patch) rows = { ...rows, ...patch };
+			});
+		}
+		pendingRows[id] = row;
 	}
 
 	// A request picked by key (Next or Previous Linked Request) scrolls into view.

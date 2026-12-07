@@ -72,15 +72,13 @@ class LongStringWidget extends WidgetType {
 
 const fold = (run) => Decoration.replace({ widget: new LongStringWidget(run.to - run.from) }).range(run.from, run.to);
 
-// Whether a line is longer than WRAP_LINE_LIMIT once its folds are hidden.
-function hasLongShowingLine(doc, folds) {
-  let pos = 0;
-  for (const line of doc.iterLines()) {
-    const from = pos;
-    pos += line.length + 1;
-    if (line.length <= WRAP_LINE_LIMIT) continue;
-    let showing = line.length;
-    folds.between(from, from + line.length, (foldFrom, foldTo) => {
+// Whether any tracked long raw line is still over WRAP_LINE_LIMIT once its folds are hidden.
+function hasLongShowingLine(folds, longRawLines) {
+  for (let i = 0; i < longRawLines.length; i++) {
+    const { from, to } = longRawLines[i];
+    let showing = to - from;
+    if (showing <= WRAP_LINE_LIMIT) continue;
+    folds.between(from, to, (foldFrom, foldTo) => {
       showing -= foldTo - foldFrom;
     });
     if (showing > WRAP_LINE_LIMIT) return true;
@@ -88,20 +86,37 @@ function hasLongShowingLine(doc, folds) {
   return false;
 }
 
-function folded(doc, folds, open) {
-  return { folds, open, longLine: hasLongShowingLine(doc, folds) };
+function folded(folds, open, longRawLines) {
+  return { folds, open, longRawLines, longLine: hasLongShowingLine(folds, longRawLines) };
 }
 
 const overlaps = (ranges, from, to) => ranges.some((range) => range.from < to && range.to > from);
 
-// { folds, open, longLine }: the folded strings, the shown ones (kept shown
-// through edits), and whether a showing line is over WRAP_LINE_LIMIT.
+// { folds, open, longRawLines, longLine }: the folded strings, the shown ones
+// (kept shown through edits), raw lines longer than WRAP_LINE_LIMIT (maintained
+// incrementally on edits so keystrokes never rescan the whole document), and
+// whether a showing line is over WRAP_LINE_LIMIT.
 const longStringField = StateField.define({
   create(state) {
-    return folded(state.doc, Decoration.set(longRuns(state.doc.toString()).map(fold)), []);
+    // Scan line by line instead of flattening multi-MB ropes with doc.toString().
+    const runs = [];
+    const longRawLines = [];
+    let pos = 0;
+    for (const line of state.doc.iterLines()) {
+      const from = pos;
+      const len = line.length;
+      pos += len + 1;
+      if (len >= LONG_STRING_LIMIT) {
+        for (const run of longRuns(line, from)) runs.push(fold(run));
+      }
+      if (len > WRAP_LINE_LIMIT) {
+        longRawLines.push({ from, to: from + len });
+      }
+    }
+    return folded(Decoration.set(runs), [], longRawLines);
   },
   update(value, tr) {
-    let { folds, open } = value;
+    let { folds, open, longRawLines } = value;
     let changed = false;
     if (tr.docChanged) {
       changed = true;
@@ -114,20 +129,59 @@ const longStringField = StateField.define({
       open = open
         .map((range) => ({ from: tr.changes.mapPos(range.from, 1), to: tr.changes.mapPos(range.to, -1) }))
         .filter((range) => range.to > range.from);
-      // Look for new long strings on the lines the edit touched.
+      // Collect touched line spans once and update both folds and longRawLines
+      // incrementally on only the edited lines.
+      const touchedSpans = [];
       const added = [];
+      const doc = tr.state.doc;
       tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
-        const from = tr.state.doc.lineAt(fromB).from;
-        const to = tr.state.doc.lineAt(toB).to;
-        for (const run of longRuns(tr.state.doc.sliceString(from, to), from)) {
-          let taken = overlaps(open, run.from, run.to) || overlaps(added, run.from, run.to);
-          folds.between(run.from, run.to, () => {
-            taken = true;
-          });
-          if (!taken) added.push(run);
+        const startLine = doc.lineAt(fromB);
+        const endLine = toB <= startLine.to ? startLine : doc.lineAt(toB);
+        const spanFrom = startLine.from;
+        const spanTo = endLine.to;
+        const prev = touchedSpans[touchedSpans.length - 1];
+        if (prev && spanFrom <= prev.to + 1) {
+          prev.to = Math.max(prev.to, spanTo);
+          prev.endNum = Math.max(prev.endNum, endLine.number);
+        } else {
+          touchedSpans.push({ from: spanFrom, to: spanTo, startNum: startLine.number, endNum: endLine.number });
         }
       });
+      const addedLongLines = [];
+      for (let s = 0; s < touchedSpans.length; s++) {
+        const span = touchedSpans[s];
+        for (let n = span.startNum; n <= span.endNum; n++) {
+          const line = doc.line(n);
+          const len = line.length;
+          if (len > WRAP_LINE_LIMIT) addedLongLines.push({ from: line.from, to: line.to });
+          if (len < LONG_STRING_LIMIT) continue;
+          for (const run of longRuns(line.text, line.from)) {
+            let taken = overlaps(open, run.from, run.to) || overlaps(added, run.from, run.to);
+            folds.between(run.from, run.to, () => {
+              taken = true;
+            });
+            if (!taken) added.push(run);
+          }
+        }
+      }
       if (added.length) folds = folds.update({ add: added.map(fold), sort: true });
+      if (longRawLines.length || addedLongLines.length) {
+        const kept = [];
+        for (let i = 0; i < longRawLines.length; i++) {
+          const mFrom = tr.changes.mapPos(longRawLines[i].from, 1);
+          const mTo = tr.changes.mapPos(longRawLines[i].to, -1);
+          if (mTo - mFrom <= WRAP_LINE_LIMIT) continue;
+          let inTouched = false;
+          for (let s = 0; s < touchedSpans.length; s++) {
+            if (mFrom <= touchedSpans[s].to && mTo >= touchedSpans[s].from) {
+              inTouched = true;
+              break;
+            }
+          }
+          if (!inTouched) kept.push({ from: mFrom, to: mTo });
+        }
+        longRawLines = addedLongLines.length ? kept.concat(addedLongLines) : kept;
+      }
     }
     for (const effect of tr.effects) {
       if (!effect.is(unfoldLongString)) continue;
@@ -137,11 +191,11 @@ const longStringField = StateField.define({
       folds = folds.update({ filter: (from, to) => !(from <= effect.value && effect.value <= to) });
       changed = true;
     }
-    let next = changed ? folded(tr.state.doc, folds, open) : value;
+    let next = changed ? folded(folds, open, longRawLines) : value;
     for (const effect of tr.effects) {
       if (!effect.is(prepareUnfold) || next.longLine) continue;
       const rest = folds.update({ filter: (from, to) => !(from <= effect.value && effect.value <= to) });
-      if (hasLongShowingLine(tr.state.doc, rest)) next = { ...next, longLine: true };
+      if (hasLongShowingLine(rest, longRawLines)) next = { ...next, longLine: true };
     }
     return next;
   },

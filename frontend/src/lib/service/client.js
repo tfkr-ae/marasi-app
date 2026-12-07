@@ -40,12 +40,15 @@
 // addEventListener(name, listener) whose event has `data` as text and
 // `lastEventId`, a `lastEventId` of its own, and close(). The app passes the fetch-based reader in sse.js, since a native
 // EventSource can't send the password.
-import { ServiceError, serviceError, superseded, unreachable } from "./errors.js";
+import { aborted, ServiceError, serviceError, superseded, unreachable } from "./errors.js";
 
 export function createServiceClient({ fetch, EventSource }) {
   let connection = null;
   // Bumped by every use(): which connection a bound call belongs to.
   let generation = 0;
+  // Aborted whenever use() moves on so in-flight bound calls cancel on the
+  // service instead of tying up Marasi's reader pool.
+  let generationAbort = new AbortController();
   // event name -> Set of handlers
   const handlers = new Map();
   let stream = null;
@@ -73,13 +76,16 @@ export function createServiceClient({ fetch, EventSource }) {
    * which repeat the parameter. For the routes that aren't JSON, `raw`
    * (bytes, such as an artifact) is sent as the body with `contentType`,
    * and `as: "bytes"` resolves to the answer's bytes (a Uint8Array).
-   * `timeout` (ms) gives up on a service that doesn't answer. Either way a
-   * call that gets no answer rejects with a ServiceError coded
-   * `unreachable` or `timeout` whose text names the address.
+   * `timeout` (ms) gives up on a service that doesn't answer. `signal`
+   * cancels an in-flight call on the service (rejecting with an `aborted`
+   * ServiceError). Either way a call that gets no answer rejects with a
+   * ServiceError coded `unreachable` or `timeout` whose text names the
+   * address.
    */
-  async function request(method, path, { query, body, raw, contentType, as, timeout, bound } = {}) {
+  async function request(method, path, { query, body, raw, contentType, as, timeout, bound, boundSignal, signal } = {}) {
     const stale = () => bound !== undefined && bound !== generation;
     if (stale()) throw superseded(`${method} ${path}`);
+    if (signal?.aborted) throw aborted(`${method} ${path}`);
     if (writesHeld && method !== "GET" && !path.startsWith("/service/")) {
       throw new ServiceError(`${method} ${path}: project_changed: load the service's project first`, {
         code: "project_changed",
@@ -97,28 +103,55 @@ export function createServiceClient({ fetch, EventSource }) {
     }
     const url = urlFor(path, query);
     // `timeout` (ms) bounds the wait for the answer's headers: a host that
-    // drops packets would otherwise keep the call open for minutes.
-    const abort = timeout ? new AbortController() : null;
+    // drops packets would otherwise keep the call open for minutes. Combine
+    // with any caller `signal` and bound-generation cancellation cleanly.
+    const needsController = Boolean(timeout || (signal && boundSignal));
+    const controller = needsController ? new AbortController() : null;
     let timedOut = false;
-    const timer = abort
-      ? setTimeout(() => {
-          timedOut = true;
-          abort.abort();
-        }, timeout)
-      : null;
-    if (abort) init.signal = abort.signal;
+    const cleanups = [];
+    if (controller) {
+      const forward = (src) => {
+        if (!src) return;
+        if (src.aborted) {
+          controller.abort();
+          return;
+        }
+        const onAbort = () => controller.abort();
+        src.addEventListener("abort", onAbort, { once: true });
+        cleanups.push(() => src.removeEventListener("abort", onAbort));
+      };
+      forward(signal);
+      forward(boundSignal);
+      init.signal = controller.signal;
+    } else if (signal) {
+      init.signal = signal;
+    } else if (boundSignal) {
+      init.signal = boundSignal;
+    }
+    const timer =
+      timeout && controller
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeout)
+        : null;
     let response;
     try {
       response = await fetch(url, init);
     } catch (err) {
       if (stale()) throw superseded(`${method} ${path}`);
+      if (signal?.aborted && !timedOut) throw aborted(`${method} ${path}`);
       throw unreachable(url, err, { timedOut });
     } finally {
       if (timer !== null) clearTimeout(timer);
+      for (const cleanup of cleanups) cleanup();
     }
     if (stale()) throw superseded(`${method} ${path}`);
+    if (signal?.aborted) throw aborted(`${method} ${path}`);
     if (as === "bytes" && response.ok) return new Uint8Array(await response.arrayBuffer());
     const text = await response.text();
+    if (stale()) throw superseded(`${method} ${path}`);
+    if (signal?.aborted) throw aborted(`${method} ${path}`);
     const isJSON = (response.headers.get("content-type") ?? "").includes("application/json");
     let parsed = null;
     if (text && isJSON) {
@@ -167,6 +200,8 @@ export function createServiceClient({ fetch, EventSource }) {
     use(next) {
       connection = next ? { url: next.url, password: next.password ?? "" } : null;
       generation++;
+      generationAbort.abort();
+      generationAbort = new AbortController();
     },
     /**
      * The client's calls bound to the connection it points at now:
@@ -175,14 +210,15 @@ export function createServiceClient({ fetch, EventSource }) {
      */
     bind() {
       const bound = generation;
-      const call = (method, path, options = {}) => request(method, path, { ...options, bound });
+      const boundSignal = generationAbort.signal;
+      const call = (method, path, options = {}) => request(method, path, { ...options, bound, boundSignal });
       return {
         live: () => bound === generation,
         request: call,
-        get: (path, query) => call("GET", path, { query }),
-        post: (path, body, query) => call("POST", path, { body, query }),
-        put: (path, body, query) => call("PUT", path, { body, query }),
-        del: (path, body, query) => call("DELETE", path, { body, query }),
+        get: (path, query, options) => call("GET", path, { ...options, query }),
+        post: (path, body, query, options) => call("POST", path, { ...options, body, query }),
+        put: (path, body, query, options) => call("PUT", path, { ...options, body, query }),
+        del: (path, body, query, options) => call("DELETE", path, { ...options, body, query }),
       };
     },
     /** Refuses project writes (true) or lets them through again (false). */
@@ -192,10 +228,10 @@ export function createServiceClient({ fetch, EventSource }) {
     /** The active connection's `{url, password}`, or null. */
     connection: () => connection,
     request,
-    get: (path, query) => request("GET", path, { query }),
-    post: (path, body, query) => request("POST", path, { body, query }),
-    put: (path, body, query) => request("PUT", path, { body, query }),
-    del: (path, body, query) => request("DELETE", path, { body, query }),
+    get: (path, query, options) => request("GET", path, { ...options, query }),
+    post: (path, body, query, options) => request("POST", path, { ...options, body, query }),
+    put: (path, body, query, options) => request("PUT", path, { ...options, body, query }),
+    del: (path, body, query, options) => request("DELETE", path, { ...options, body, query }),
 
     /**
      * Routes the stream's `name` events to `handler`, which gets the event's

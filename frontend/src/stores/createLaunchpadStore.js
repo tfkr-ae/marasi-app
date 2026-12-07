@@ -124,13 +124,19 @@ export function selectedEntryIds(state) {
 export function launchOf(state, entryId, entry = undefined) {
   const live = state.launchesById[entryId];
   if (live) return { Status: live.Status, Reason: live.Reason || "" };
-  const found =
-    entry ??
-    Object.values(state.entriesByLaunchpad)
-      .flat()
-      .find((item) => item.ID === entryId);
-  const stored =
-    found?.Metadata?.launch ?? state.detailsById[entryId]?.Metadata?.launch;
+  const detailLaunch = state.detailsById[entryId]?.Metadata?.launch;
+  if (detailLaunch?.status) return { Status: detailLaunch.status, Reason: detailLaunch.reason || "" };
+  let found = entry;
+  if (!found) {
+    for (const list of Object.values(state.entriesByLaunchpad)) {
+      const hit = list.find((item) => item.ID === entryId);
+      if (hit) {
+        found = hit;
+        break;
+      }
+    }
+  }
+  const stored = found?.Metadata?.launch;
   if (!stored?.status) return null;
   return { Status: stored.status, Reason: stored.reason || "" };
 }
@@ -352,20 +358,22 @@ function arriveResponse(state, response) {
 }
 
 // Patches a streamed pair's Streamed state on loaded entries and details.
+// Fast-paths when the pair isn't in any loaded launchpad or details cache,
+// avoiding object/array allocations on unrelated streamed_pair.* events.
 function patchStreamedPair(state, { ID, Streamed } = {}) {
   if (ID == null) return state;
   const id = String(ID);
+  let entriesByLaunchpad = state.entriesByLaunchpad;
   let changed = false;
-  const entriesByLaunchpad = {};
-  for (const [launchpadId, entries] of Object.entries(state.entriesByLaunchpad)) {
-    let listChanged = false;
-    const nextEntries = entries.map((entry) => {
-      if (String(entry.ID) !== id) return entry;
-      listChanged = true;
-      return { ...entry, Streamed };
-    });
-    entriesByLaunchpad[launchpadId] = listChanged ? nextEntries : entries;
-    if (listChanged) changed = true;
+  for (const launchpadId in state.entriesByLaunchpad) {
+    const entries = state.entriesByLaunchpad[launchpadId];
+    const idx = entries.findIndex((entry) => String(entry.ID) === id);
+    if (idx === -1) continue;
+    if (entriesByLaunchpad === state.entriesByLaunchpad) entriesByLaunchpad = { ...state.entriesByLaunchpad };
+    const nextEntries = entries.slice();
+    nextEntries[idx] = { ...entries[idx], Streamed };
+    entriesByLaunchpad[launchpadId] = nextEntries;
+    changed = true;
   }
   const existing = state.detailsById[id];
   const detailsById = existing ? { ...state.detailsById, [id]: { ...existing, Streamed } } : state.detailsById;
@@ -382,7 +390,11 @@ export function createLaunchpadStore(api) {
   let current = initialState();
   const { subscribe, set: setStore } = writable(current);
 
+  // Guard against no-op updates: Svelte 4's safe_not_equal treats identical
+  // object references as unequal, so skipping unchanged state stops
+  // broadcasting on every non-Launchpad traffic event app-wide.
   function set(next) {
+    if (next === current) return;
     current = next;
     setStore(next);
   }

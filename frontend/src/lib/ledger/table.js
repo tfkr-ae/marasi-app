@@ -54,9 +54,9 @@ export function sortTitle(sort, column) {
  * `anchorID` where it was (`offset` px scrolled into it) after the rows
  * changed around it, or null when it is gone.
  */
-export function keepRowInPlace({ anchorID, offset, rows, rowHeight }) {
+export function keepRowInPlace({ anchorID, offset, rows, rowHeight, indexMap = null }) {
   if (anchorID == null) return null;
-  const index = rows.findIndex((row) => sameID(row.ID, anchorID));
+  const index = indexMap ? (indexMap.get(String(anchorID)) ?? -1) : rows.findIndex((row) => sameID(row.ID, anchorID));
   return index < 0 ? null : index * rowHeight + offset;
 }
 
@@ -151,11 +151,20 @@ const SHORT_TYPES = {
   "application/x-www-form-urlencoded": "form",
 };
 
+const shortTypeCache = new Map();
+const SHORT_TYPE_CACHE_MAX = 512;
+
 /** A short name for a content type: "json" for "application/json; charset=utf-8". */
 export function shortType(contentType) {
-  const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
-  if (!type) return "";
-  return SHORT_TYPES[type] ?? type.split("/")[1] ?? type;
+  if (!contentType) return "";
+  const cached = shortTypeCache.get(contentType);
+  if (cached !== undefined) return cached;
+  const semi = contentType.indexOf(";");
+  const type = (semi >= 0 ? contentType.slice(0, semi) : contentType).trim().toLowerCase();
+  const result = !type ? "" : (SHORT_TYPES[type] ?? type.split("/")[1] ?? type);
+  if (shortTypeCache.size >= SHORT_TYPE_CACHE_MAX) shortTypeCache.clear();
+  shortTypeCache.set(contentType, result);
+  return result;
 }
 
 /**

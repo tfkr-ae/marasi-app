@@ -26,6 +26,43 @@ export function createWebSocketStore(api) {
 	});
 	const { subscribe, set, update } = store;
 
+	// How many open WebSocket modals show each connection: live frame and
+	// progress bursts are retained only while a modal watches the connection.
+	const openCounts = new Map();
+	// O(1) message ID -> array index per connection, keyed by the list reference
+	// so repeated live frame upserts don't linearly scan thousands of frames.
+	const listIndexes = new WeakMap();
+
+	function indexOfList(list) {
+		let map = listIndexes.get(list);
+		if (!map) {
+			map = new Map();
+			for (let i = 0; i < list.length; i++) map.set(list[i].ID, i);
+			listIndexes.set(list, map);
+		}
+		return map;
+	}
+
+	function mergeMessagesInto(existing, incoming) {
+		if (!incoming.length) return existing;
+		const next = existing.slice();
+		const map = new Map(indexOfList(existing));
+		for (let i = 0; i < incoming.length; i++) {
+			const msg = incoming[i];
+			const at = map.get(msg.ID);
+			if (at !== undefined) {
+				next[at] = msg;
+			} else {
+				map.set(msg.ID, next.length);
+				next.push(msg);
+			}
+		}
+		listIndexes.set(next, map);
+		return next;
+	}
+
+	const isOpen = (requestId) => (openCounts.get(requestId) ?? 0) > 0;
+
 	function setInterceptionState(requestId, values) {
 		update((state) => ({
 			...state,
@@ -171,12 +208,16 @@ export function createWebSocketStore(api) {
 			const byId = new Map();
 			for (const m of history || []) byId.set(m.ID, m);
 			for (const m of existing) byId.set(m.ID, m);
+			const merged = Array.from(byId.values());
+			const map = new Map();
+			for (let i = 0; i < merged.length; i++) map.set(merged[i].ID, i);
+			listIndexes.set(merged, map);
 
 			return {
 				...state,
 				messagesByRequestId: {
 					...state.messagesByRequestId,
-					[requestId]: Array.from(byId.values()),
+					[requestId]: merged,
 				},
 				connectionsByRequestId: connection
 					? {
@@ -285,11 +326,7 @@ export function createWebSocketStore(api) {
 			if (!msg?.RequestID) return;
 			update((state) => {
 				const list = state.messagesByRequestId[msg.RequestID] || [];
-				const i = list.findIndex((m) => m.ID === msg.ID);
-				const next =
-					i >= 0
-						? list.map((m, idx) => (idx === i ? msg : m))
-						: [...list, msg];
+				const next = mergeMessagesInto(list, [msg]);
 				return {
 					...state,
 					messagesByRequestId: {
@@ -300,6 +337,110 @@ export function createWebSocketStore(api) {
 						state.progressByRequestId,
 						msg,
 					),
+				};
+			});
+		},
+
+		/** Marks a connection's modal as open so live frames are retained. */
+		open: (requestId) => {
+			if (!requestId) return;
+			openCounts.set(requestId, (openCounts.get(requestId) ?? 0) + 1);
+		},
+
+		/** Marks a connection's modal as closed and releases its messages once none show it. */
+		close: (requestId) => {
+			if (!requestId) return;
+			const count = (openCounts.get(requestId) ?? 0) - 1;
+			if (count > 0) {
+				openCounts.set(requestId, count);
+				return;
+			}
+			openCounts.delete(requestId);
+			update((state) => {
+				if (
+					!(requestId in state.messagesByRequestId) &&
+					!(requestId in state.progressByRequestId) &&
+					!(requestId in state.connectionsByRequestId)
+				) {
+					return state;
+				}
+				const { [requestId]: _m, ...messagesByRequestId } = state.messagesByRequestId;
+				const { [requestId]: _p, ...progressByRequestId } = state.progressByRequestId;
+				const { [requestId]: _c, ...connectionsByRequestId } = state.connectionsByRequestId;
+				return {
+					...state,
+					messagesByRequestId,
+					progressByRequestId,
+					connectionsByRequestId,
+				};
+			});
+		},
+
+		isOpen,
+
+		/**
+		 * Applies a batched burst of live { message } and { progress } events
+		 * in one store update, dropping events for connections without an open
+		 * modal so idle WebSocket traffic never leaks memory or stalls the UI.
+		 */
+		onLiveEvents: (events) => {
+			if (!events?.length) return;
+			const current = get(store);
+			let anyRelevant = false;
+			for (let i = 0; i < events.length; i++) {
+				const ev = events[i];
+				const reqId = ev.message?.RequestID ?? ev.progress?.RequestID;
+				if (reqId && (isOpen(reqId) || reqId in current.messagesByRequestId)) {
+					anyRelevant = true;
+					break;
+				}
+			}
+			if (!anyRelevant) return;
+			update((state) => {
+				let messagesByRequestId = state.messagesByRequestId;
+				let progressByRequestId = state.progressByRequestId;
+				const byReq = new Map();
+				const orderedEvents = [];
+				for (let i = 0; i < events.length; i++) {
+					const ev = events[i];
+					const reqId = ev.message?.RequestID ?? ev.progress?.RequestID;
+					if (!reqId || (!isOpen(reqId) && !(reqId in state.messagesByRequestId))) continue;
+					if (ev.message) {
+						let bucket = byReq.get(reqId);
+						if (!bucket) {
+							bucket = [];
+							byReq.set(reqId, bucket);
+						}
+						bucket.push(ev.message);
+					}
+					orderedEvents.push(ev);
+				}
+				if (byReq.size > 0) {
+					messagesByRequestId = { ...messagesByRequestId };
+					for (const [reqId, batch] of byReq) {
+						messagesByRequestId[reqId] = mergeMessagesInto(
+							messagesByRequestId[reqId] || [],
+							batch,
+						);
+					}
+				}
+				for (let i = 0; i < orderedEvents.length; i++) {
+					const ev = orderedEvents[i];
+					if (ev.message) {
+						progressByRequestId = finishMessage(progressByRequestId, ev.message);
+					} else if (ev.progress) {
+						const record = ev.progress;
+						progressByRequestId = applyProgress(progressByRequestId, record, {
+							messages: messagesByRequestId[record.RequestID],
+							held: state.interceptionsByRequestId[record.RequestID],
+							connection: state.connectionsByRequestId[record.RequestID],
+						});
+					}
+				}
+				return {
+					...state,
+					messagesByRequestId,
+					progressByRequestId,
 				};
 			});
 		},

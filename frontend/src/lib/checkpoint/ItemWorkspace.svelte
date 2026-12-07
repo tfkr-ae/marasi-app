@@ -107,7 +107,9 @@
 	const encoder = new TextEncoder();
 	$: isHeldResponse = item.Type === "response";
 	$: renderingResponse = isHeldResponse && responseMode === "render";
-	$: renderBytes = !isHeldResponse
+	// Only UTF-8 encode edited response text when Render mode is active; avoids
+	// re-encoding multi-MB buffers on every keystroke in Raw mode.
+	$: renderBytes = !renderingResponse
 		? null
 		: dirty
 			? encoder.encode(text)

@@ -20,7 +20,7 @@
 	// click still sorts). A right-click on the header asks for the Columns
 	// menu at the pointer (`columns`, with its { x, y }). On a phone the borders are finger-wide (24px), the
 	// header at least 34px tall, and a double tap fits.
-	import { afterUpdate, createEventDispatcher, onMount } from "svelte";
+	import { afterUpdate, createEventDispatcher, onDestroy, onMount } from "svelte";
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import RowBadges from "./RowBadges.svelte";
 	import MatchedLanes from "./MatchedLanes.svelte";
@@ -62,6 +62,10 @@
 	/** True when the drawer's border runs right under the table. */
 	export let drawerBelow = false;
 	export let rows = [];
+	/** Optional O(1) Map<string, number> of row ID -> index (from tableRowIndexMap). */
+	export let rowIndexMap = null;
+	/** Optional cached `{ maxNumber, hasMatches }` over `rows` (from tableRowsMeta). */
+	export let rowsMeta = null;
 	/** The matched_in lanes picked above the table (MatchedFacets): their rows are marked, the rest dimmed. */
 	export let pickedLanes = new Set();
 	/** The focused pair's ID, or null. */
@@ -96,7 +100,7 @@
 	// (stores/columnLayoutStore.js).
 	$: columnLayout = columnLayoutFor($mobile);
 	// While the results carry matched_in, the badges column also holds the lanes.
-	$: lanes = rows.some(hasMatches);
+	$: lanes = rowsMeta ? rowsMeta.hasMatches : rows.some(hasMatches);
 	$: baseColumns = withLanes(columnLayout.columns, lanes, remPx);
 
 	let header;
@@ -105,26 +109,36 @@
 	// # fits the highest pair number in the results, in full: the highest
 	// seen, as the window drops pages while it scrolls. Only its digits matter.
 	let numbers = null;
-	$: numbers = highestNumber(numbers, resultsKey, rows);
+	$: numbers = rowsMeta
+		? { key: resultsKey, largest: numbers?.key === resultsKey ? Math.max(numbers.largest, rowsMeta.maxNumber) : rowsMeta.maxNumber }
+		: highestNumber(numbers, resultsKey, rows);
 	// A body text search can miss text past a cut body's first 256 KB, so
 	// the badges then mark such pairs.
 	$: bodySearch = searchesBodyText(resultsKey);
 	$: digits = String(Math.max(1, numbers.largest)).length;
 	$: largest = 10 ** digits - 1;
-	// Each capped column's widest value, measured in the page's fonts.
+	// Each capped column's widest value, measured in the page's fonts. Reuse one
+	// canvas context and cache the computed font families so we don't trigger a
+	// synchronous style recalc whenever `largest` or `lanes` updates.
 	let caps = {};
+	let measureCtx = null;
+	let cachedFontKey = null;
+	let cachedFonts = null;
 	function measureCaps(columns, remPx, largest, lanes) {
-		const ctx = document.createElement("canvas").getContext("2d");
+		if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
 		const size = 0.6875 * remPx;
-		const fonts = {
-			cell: `400 ${size}px ${getComputedStyle(viewport).fontFamily}`,
-			header: `600 ${size}px ${getComputedStyle(header).fontFamily}`,
-		};
+		if (cachedFontKey !== remPx || !cachedFonts) {
+			cachedFontKey = remPx;
+			cachedFonts = {
+				cell: `400 ${size}px ${getComputedStyle(viewport).fontFamily}`,
+				header: `600 ${size}px ${getComputedStyle(header).fontFamily}`,
+			};
+		}
 		caps = capsFor(columns, {
 			largest,
 			lanes,
 			remPx,
-			textWidth: (text, kind) => ((ctx.font = fonts[kind]), ctx.measureText(text).width),
+			textWidth: (text, kind) => ((measureCtx.font = cachedFonts[kind]), measureCtx.measureText(text).width),
 		});
 	}
 	$: if (header && viewport) measureCaps(baseColumns, remPx, largest, lanes);
@@ -271,9 +285,15 @@
 		if (press) endHeader();
 	}
 
+	// Two-phase overscan: paint all visible rows + a 2-row buffer on the opening
+	// frame to cut initial DOM creation roughly in half, then expand to full
+	// OVERSCAN on the next animation frame for smooth scrolling.
+	const INITIAL_OVERSCAN = 2;
 	let viewport;
 	let scrollTop = 0;
 	let height = 600;
+	let overscan = INITIAL_OVERSCAN;
+	let overscanFrame = 0;
 	// The table's size, read on mount so the opening frame fits the real width
 	// and rows, then followed. Not `bind:clientWidth`/`bind:clientHeight`:
 	// Svelte 4 adds an iframe for them and forces two extra layouts a visit.
@@ -285,7 +305,14 @@
 		read();
 		const observer = new ResizeObserver(read);
 		observer.observe(viewport);
-		return () => observer.disconnect();
+		overscanFrame = requestAnimationFrame(() => {
+			overscanFrame = 0;
+			overscan = OVERSCAN;
+		});
+		return () => {
+			if (overscanFrame) cancelAnimationFrame(overscanFrame);
+			observer.disconnect();
+		};
 	});
 
 	// Rows grow with the Text size; every scroll and row-position helper takes this height.
@@ -297,7 +324,7 @@
 		height: rowsHeight,
 		count: rows.length,
 		rowHeight,
-		overscan: OVERSCAN,
+		overscan,
 	});
 	$: shown = rows.slice(range.start, range.end);
 	$: ghostRows = ghost ? rowsPerView(rowsHeight, rowHeight) : 0;
@@ -316,7 +343,12 @@
 	let laidOut = rows;
 	let laidOutReset = resetKey;
 	let laidOutRowHeight = ledgerRowHeight($textSize, $systemTextScale);
+	let laidOutHeight = height;
 	let reported = "";
+	let scrollFrame = 0;
+	onDestroy(() => {
+		if (scrollFrame) cancelAnimationFrame(scrollFrame);
+	});
 
 	// Records the top row in view and reports the rows in view when they
 	// changed.
@@ -341,31 +373,46 @@
 
 	afterUpdate(() => {
 		if (!viewport) return;
-		if (resetKey !== laidOutReset) {
+		const resetChanged = resetKey !== laidOutReset;
+		const rowsChanged = rows !== laidOut;
+		const rowHeightChanged = rowHeight !== laidOutRowHeight;
+		const heightChanged = height !== laidOutHeight;
+		// Skip layout reads when only selection, focus, sort indicator or palette changed.
+		if (!resetChanged && !rowsChanged && !rowHeightChanged && !heightChanged) return;
+		if (resetChanged) {
 			// Fresh results: back to the top.
 			laidOutReset = resetKey;
 			laidOut = rows;
 			viewport.scrollTop = 0;
-		} else if (rows !== laidOut) {
+		} else if (rowsChanged) {
 			// The same results with rows added or dropped around the view.
 			laidOut = rows;
 			if (!(pinTop && viewport.scrollTop <= 0)) {
-				const next = keepRowInPlace({ anchorID: anchor.id, offset: anchor.offset, rows, rowHeight });
+				const next = keepRowInPlace({ anchorID: anchor.id, offset: anchor.offset, rows, rowHeight, indexMap: rowIndexMap });
 				if (next != null && next !== viewport.scrollTop) viewport.scrollTop = next;
 			}
-		} else if (rowHeight !== laidOutRowHeight) {
+		} else if (rowHeightChanged) {
 			// The Text size changed: the top row in view stays on top.
-			const next = keepRowInPlace({ anchorID: anchor.id, offset: 0, rows, rowHeight });
+			const next = keepRowInPlace({ anchorID: anchor.id, offset: 0, rows, rowHeight, indexMap: rowIndexMap });
 			if (next != null && viewport.scrollTop > 0) viewport.scrollTop = next;
 		}
 		laidOutRowHeight = rowHeight;
+		laidOutHeight = height;
 		scrollTop = viewport.scrollTop;
 		noteScroll();
 	});
 
-	function onScroll() {
+	function flushScroll() {
+		scrollFrame = 0;
+		if (!viewport) return;
+		if (overscan !== OVERSCAN) overscan = OVERSCAN;
 		scrollTop = viewport.scrollTop;
 		noteScroll();
+	}
+
+	function onScroll() {
+		if (scrollFrame) return;
+		scrollFrame = requestAnimationFrame(flushScroll);
 	}
 
 	/** Scrolls just enough to show the row with this ID. */
@@ -374,7 +421,7 @@
 	 * (a jump) into the middle when it is out of view.
 	 */
 	export function reveal(id, { center = false } = {}) {
-		const index = rows.findIndex((row) => sameID(row.ID, id));
+		const index = rowIndexMap ? (rowIndexMap.get(String(id)) ?? -1) : rows.findIndex((row) => sameID(row.ID, id));
 		if (!viewport || index < 0) return;
 		// Measure now: `height` follows a resize only once the observer reports.
 		const visible = Math.max(0, viewport.clientHeight - headerPx);
@@ -391,8 +438,12 @@
 	/** Scrolls to the first row. */
 	export function scrollToTop() {
 		if (!viewport) return;
+		if (scrollFrame) {
+			cancelAnimationFrame(scrollFrame);
+			scrollFrame = 0;
+		}
 		viewport.scrollTop = 0;
-		onScroll();
+		flushScroll();
 	}
 
 	// ↑/↓ move the selection (⇧ extends it), ⌘A selects every row, and the
@@ -685,12 +736,18 @@
 {/if}
 
 <style>
+	.ledger-table {
+		overflow-anchor: none;
+	}
 	.lg-row {
 		display: grid;
 		grid-template-columns: var(--cols);
 		align-items: center;
 		font-size: 0.6875rem;
 		white-space: nowrap;
+	}
+	.ledger-row {
+		contain: style;
 	}
 	/* Width changes from the layout ease rather than jump. */
 	.lg-settle .lg-row {

@@ -63,6 +63,7 @@ projectData.register("checkpoint", {
   signal: loadSignals.checkpoint,
   clear: () => {
     checkpointStore.clear();
+    checkpointItemContext.clear();
     checkpointCode.set("");
     checkpointCodeApplied.set("");
     interceptFlag.set(false);

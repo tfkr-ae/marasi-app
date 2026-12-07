@@ -1,8 +1,8 @@
 // Live traffic and other clients' changes: buffered request and response events, flushes, and in-place row patches from the stream.
 import { webSocketMetadataPatch } from "../../lib/websocket/metadataPatch.js";
 import { hiddenBy } from "../../lib/ledger/contentTypes.js";
-import { pairIDSet, sameID } from "../../lib/ledger/pairs.js";
-import { mapChunks, tableRows, withoutBodies } from "./state.js";
+import { sameID } from "../../lib/ledger/pairs.js";
+import { mapChunks, tableRowIndexMap, tableRows, withoutBodies } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
 import { MAX_WINDOW_ROWS } from "./window.js";
 
@@ -68,12 +68,15 @@ export function createLive(core, api, win, { setSelection }) {
       }
       if (!showAtTop || requests.length === 0) return { ...r, chunks };
       // A pair joins once, however many times its request event came.
-      const loaded = pairIDSet(tableRows({ results: { chunks } }));
-      const fresh = requests.filter((req) => {
-        if (loaded.has(String(req.ID))) return false;
-        loaded.add(String(req.ID));
-        return true;
-      });
+      const loaded = tableRowIndexMap({ results: { chunks } });
+      const seen = new Set();
+      const fresh = [];
+      for (const req of requests) {
+        const key = String(req.ID);
+        if (loaded.has(key) || seen.has(key)) continue;
+        seen.add(key);
+        fresh.push(req);
+      }
       const arrived = fresh
         .map((req) => withoutBodies(responses.has(req.ID) ? { ...req, ...responses.get(req.ID) } : req))
         .filter((pair) => !hiddenBy(pair.ContentType, exclusion))
@@ -142,8 +145,22 @@ export function createLive(core, api, win, { setSelection }) {
   // metadata, link, unlink or delete) names its selection but not the new
   // values, so the rows are read again in place once the burst settles,
   // keeping the scroll, selection and drawer.
+  // Our own bulk actions already refresh or patch in place, so we suppress
+  // their immediate SSE echo rather than running a duplicate full refresh
+  // and count right behind our own write.
   let changedTimer = null;
+  let suppressOwnUntil = 0;
+  let suppressOwnCount = 0;
+  function noteOwnBulkChange() {
+    suppressOwnCount += 1;
+    suppressOwnUntil = Date.now() + 2000;
+  }
   function onTrafficChanged() {
+    if (suppressOwnCount > 0 && Date.now() <= suppressOwnUntil) {
+      suppressOwnCount -= 1;
+      return;
+    }
+    suppressOwnCount = 0;
     clearTimeout(changedTimer);
     changedTimer = setTimeout(() => {
       changedTimer = null;
@@ -175,6 +192,7 @@ export function createLive(core, api, win, { setSelection }) {
     flush,
     patchMetadata,
     patchPairs,
+    noteOwnBulkChange,
     onTrafficChanged,
     onMetadataUpdated,
     onNoteUpdated,
@@ -216,6 +234,8 @@ export function createLive(core, api, win, { setSelection }) {
     reset: () => {
       clearTimeout(changedTimer);
       changedTimer = null;
+      suppressOwnCount = 0;
+      suppressOwnUntil = 0;
       requestBuffer = [];
       responseBuffer = new Map();
     },

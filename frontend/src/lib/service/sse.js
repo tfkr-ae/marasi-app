@@ -85,27 +85,45 @@ export function createFetchEventSource(fetch) {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          let newline;
-          while ((newline = buffer.search(/\r\n|\r|\n/)) >= 0) {
+          const len = buffer.length;
+          let pos = 0;
+          let nextCR = buffer.indexOf("\r", 0);
+          while (pos < len) {
+            const nextLF = buffer.indexOf("\n", pos);
+            if (nextCR >= 0 && nextCR < pos) nextCR = buffer.indexOf("\r", pos);
+            let end;
+            let isCR = false;
+            if (nextLF >= 0 && (nextCR < 0 || nextLF < nextCR)) {
+              end = nextLF;
+            } else if (nextCR >= 0) {
+              end = nextCR;
+              isCR = true;
+            } else {
+              break;
+            }
             // A trailing \r may be the first half of a \r\n split across chunks.
-            if (newline === buffer.length - 1 && buffer.endsWith("\r")) break;
-            const line = buffer.slice(0, newline);
-            buffer = buffer.slice(newline + (buffer.startsWith("\r\n", newline) ? 2 : 1));
+            if (isCR && end === len - 1) break;
+            const line = buffer.slice(pos, end);
+            pos = end + (isCR && end + 1 === nextLF ? 2 : 1);
             if (line === "") {
-              if (data.length) this.dispatch(type, data.join("\n"), id);
+              if (data.length) this.dispatch(type, data.length === 1 ? data[0] : data.join("\n"), id);
               type = "message";
               data = [];
               continue;
             }
-            if (line.startsWith(":")) continue;
+            if (line.charCodeAt(0) === 58 /* ':' */) continue;
             const colon = line.indexOf(":");
             const field = colon < 0 ? line : line.slice(0, colon);
-            const raw = colon < 0 ? "" : line.slice(colon + 1);
-            const fieldValue = raw.startsWith(" ") ? raw.slice(1) : raw;
+            let fieldValue = "";
+            if (colon >= 0) {
+              const start = line.charCodeAt(colon + 1) === 32 /* ' ' */ ? colon + 2 : colon + 1;
+              fieldValue = line.slice(start);
+            }
             if (field === "event") type = fieldValue;
             else if (field === "data") data.push(fieldValue);
             else if (field === "id" && !fieldValue.includes("\0")) id = fieldValue;
           }
+          buffer = pos === len ? "" : buffer.slice(pos);
         }
       } catch {
         // A network failure or close(): fail() reports only the former.

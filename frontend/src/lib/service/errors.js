@@ -55,6 +55,17 @@ export function superseded(what) {
 export const isSuperseded = (err) => err?.code === "superseded";
 
 /**
+ * `what` was cancelled by its caller's AbortSignal (a newer query, sort,
+ * selection or project switch replaced it). Callers drop it quietly.
+ */
+export function aborted(what) {
+  return new ServiceError(`${what}: aborted: the request was cancelled`, { code: "aborted", ids: [] });
+}
+
+/** Whether `err` is a request cancelled by an AbortSignal. */
+export const isAborted = (err) => err?.code === "aborted" || err?.name === "AbortError";
+
+/**
  * The request to `url` never got an answer: fetch rejected (a refused or
  * blocked connection, such as macOS ATS, reads only "Load failed") or the
  * wait ran out. Its text names the address alone, since it shows as is in

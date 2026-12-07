@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeBase64Bytes, decodeBase64Text, encodeBase64Text } from "./bytes.js";
+import { decodeBase64Bytes, decodeBase64Prefix, decodeBase64Text, encodeBase64Text } from "./bytes.js";
 
 test("decodeBase64Bytes preserves arbitrary binary bytes losslessly", () => {
   // PNG magic header + NUL + invalid UTF-8 bytes + gzip magic
@@ -23,4 +23,15 @@ test("decodeBase64Text and encodeBase64Text round-trip UTF-8 text", () => {
   assert.equal(decodeBase64Text(encoded), sample);
   assert.equal(decodeBase64Text(""), "");
   assert.equal(decodeBase64Text(null), "");
+});
+
+test("decodeBase64Prefix decodes only the requested leading bytes of large base64 payloads", () => {
+  const full = new Uint8Array(4096);
+  for (let i = 0; i < full.length; i++) full[i] = i & 0xff;
+  const b64 = Buffer.from(full).toString("base64");
+  const prefix = decodeBase64Prefix(b64, 32);
+  assert.equal(prefix.length, 32);
+  assert.deepEqual([...prefix], [...full.subarray(0, 32)]);
+  assert.equal(decodeBase64Prefix("", 32), null);
+  assert.equal(decodeBase64Prefix(b64, 0).length, 0);
 });

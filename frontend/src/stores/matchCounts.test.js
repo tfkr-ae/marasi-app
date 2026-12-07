@@ -183,6 +183,16 @@ test("a change while the menu is closed marks the counts stale and counts nothin
   assert.deepEqual(get(counts), { a: { count: 1, capped: false, stale: true } }, "the last count shows, dimmed");
   assert.equal(timers.pending().length, 0, "nothing is scheduled for a closed menu");
   assert.deepEqual(calls, []);
+
+  // Subsequent changes while already stale should not churn subscribers.
+  let notifications = 0;
+  const unsub = counts.subscribe(() => {
+    notifications += 1;
+  });
+  notifications = 0;
+  for (let i = 0; i < 50; i++) counts.changed();
+  unsub();
+  assert.equal(notifications, 0, "already-stale closed counts emit no extra notifications");
 });
 
 test("a change while the menu is open recounts once for a burst", async () => {

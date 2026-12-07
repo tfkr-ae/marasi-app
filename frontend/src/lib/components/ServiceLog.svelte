@@ -28,8 +28,22 @@
 		WARN: "text-warning-700 dark:text-warning-400",
 		WARNING: "text-warning-700 dark:text-warning-400",
 	};
-	const time = (at) =>
-		new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+	const logTimeFormat = new Intl.DateTimeFormat("en-GB", {
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+		hour12: false,
+	});
+	const logTimeCache = new Map();
+	const time = (at) => {
+		if (!at) return "";
+		const cached = logTimeCache.get(at);
+		if (cached !== undefined) return cached;
+		const formatted = logTimeFormat.format(new Date(at));
+		if (logTimeCache.size > 4096) logTimeCache.clear();
+		logTimeCache.set(at, formatted);
+		return formatted;
+	};
 	const source = (line) => (line.ExtensionID ? (extensionNames[line.ExtensionID] ?? "") : "");
 
 	async function open(line) {

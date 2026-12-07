@@ -24,6 +24,7 @@
 </script>
 
 <tr
+	data-msg-selected={selected ? "true" : undefined}
 	class="cursor-pointer {selected
 		? 'bg-surface-500/20 outline outline-1 outline-offset-[-1px] outline-primary-500'
 		: ''} {rowClass(message)}"

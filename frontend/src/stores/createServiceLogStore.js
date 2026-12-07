@@ -11,17 +11,34 @@
 import { writable } from "svelte/store";
 import { toLog } from "./serviceLogApi.js";
 
+const MAX_LOGS = 2000;
 const empty = () => ({ logs: [], extensionNames: {} });
 
 export function createServiceLogStore(api) {
-  const store = writable(empty());
+  let current = empty();
+  const store = writable(current);
+  const seenIDs = new Set();
   // Each populate counts; an older one's answers, or a cleared one's, are dropped.
   let generation = 0;
+
+  function set(next) {
+    if (next === current) return;
+    current = next;
+    store.set(next);
+  }
 
   async function read(part, run, load) {
     try {
       const value = await load();
-      if (run === generation) store.update((s) => ({ ...s, [part]: value }));
+      if (run !== generation) return;
+      if (part === "logs") {
+        const list = value.length > MAX_LOGS ? value.slice(-MAX_LOGS) : value;
+        seenIDs.clear();
+        for (const l of list) seenIDs.add(l.ID);
+        set({ ...current, logs: list });
+      } else {
+        set({ ...current, [part]: value });
+      }
     } catch (err) {
       console.error(`Reading the Service log's ${part} failed:`, err);
     }
@@ -39,12 +56,21 @@ export function createServiceLogStore(api) {
     resync: populate,
     clear() {
       generation++;
-      store.set(empty());
+      seenIDs.clear();
+      set(empty());
     },
     /** A log.added event. */
     onLog(event) {
       const log = toLog(event);
-      store.update((s) => (s.logs.some((l) => l.ID === log.ID) ? s : { ...s, logs: [...s.logs, log] }));
+      if (seenIDs.has(log.ID)) return;
+      seenIDs.add(log.ID);
+      let logs = [...current.logs, log];
+      if (logs.length > MAX_LOGS) {
+        const dropped = logs.length - MAX_LOGS;
+        for (let i = 0; i < dropped; i++) seenIDs.delete(logs[i].ID);
+        logs = logs.slice(dropped);
+      }
+      set({ ...current, logs });
     },
     /** The number of the pair `id`, or null when the project no longer holds it. */
     pairNumber: (id) => api.pairNumber(id).catch(() => null),
