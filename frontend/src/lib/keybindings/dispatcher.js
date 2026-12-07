@@ -115,6 +115,14 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
     return run(actionId);
   }
 
+  // Whether a keydown would run an action: it resolves to one with a live
+  // handler. An editor that takes keys for itself (Vim) asks this first, so
+  // it leaves the app's shortcuts to the app (editorVim.js).
+  function claims(event, state) {
+    const actionId = resolve(event, state);
+    return Boolean(actionId && handlerFor(actionId));
+  }
+
   // Whether a keydown closes the open modal that `actionId` opened: the
   // event is one of that action's current bindings (looked up by id, so it
   // works wherever the modal was opened from), and no eligible menu action
@@ -153,6 +161,7 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
   return {
     configure,
     resolve,
+    claims,
     dispatch,
     isModalToggle,
     run,

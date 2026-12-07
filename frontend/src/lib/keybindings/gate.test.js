@@ -168,3 +168,16 @@ test("on the Launchpad, a field keeps Escape and Enter", () => {
     assert.equal(dispatcher.resolve(keydown(key, code, { target: field }), launchpad), null, key);
   }
 });
+
+test("claims: a key in an editor that runs a live action is the app's, so Vim leaves it (editorVim.js)", () => {
+  const dispatcher = createDispatcher({ catalog: vimLike, platform: MACOS });
+  const target = editableTargets["CodeMirror (vim mode, focus on the editor wrapper)"];
+  const save = keydown("s", "KeyS", { target, metaKey: true });
+  assert.equal(dispatcher.claims(save, home), false, "no live handler: Vim keeps ⌘S");
+  const unregister = dispatcher.register("global.save", () => {});
+  assert.equal(dispatcher.claims(save, home), true);
+  assert.equal(dispatcher.claims(keydown("j", "KeyJ", { target }), home), false, "typing stays with the editor");
+  assert.equal(dispatcher.claims(keydown("e", "KeyE", { target, metaKey: true }), home), false, "an unbound key stays with Vim");
+  unregister();
+  assert.equal(dispatcher.claims(save, home), false);
+});

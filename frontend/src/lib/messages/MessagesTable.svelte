@@ -11,7 +11,7 @@
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import CodeMirror from "svelte-codemirror-editor";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { ArrowDown } from "lucide-svelte";
 	import { marasiConfig, lineWrap } from "../../stores";
@@ -293,7 +293,7 @@
 							bind:value={payloadText}
 							theme={editorTheme($modeCurrent)}
 							extensions={[
-								...($marasiConfig.VimEnabled ? [vim()] : []),
+								...($marasiConfig.VimEnabled ? editorVim() : []),
 								longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
 								...detailExtensions(selected, view),
 							]}

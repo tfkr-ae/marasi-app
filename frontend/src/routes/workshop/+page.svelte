@@ -2,7 +2,7 @@
     import { StreamLanguage } from "@codemirror/language";
     import { lua } from "@codemirror/legacy-modes/mode/lua";
     import { editorTheme } from "../../lib/editorTheme.js";
-    import { vim } from "@replit/codemirror-vim";
+    import { editorVim } from "../../lib/editorVimApp.js";
     import {
         Accordion,
         AccordionItem,
@@ -117,7 +117,7 @@
         theme={editorTheme($modeCurrent)}
         extensions={$marasiConfig.VimEnabled
             ? [
-                  vim(),
+                  ...editorVim(),
                   StreamLanguage.define(lua),
                   autocompletion({
                       override: [marasiCompletionSource],

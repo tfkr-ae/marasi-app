@@ -111,7 +111,7 @@ const appConfigName = "marasi_appconfig"
 
 var configDefaults = map[string]any{
 	"first_run":       true,
-	"vim_enabled":     true,
+	"vim_enabled":     false,
 	"default_address": "127.0.0.1",
 	"syntax_mode":     "auto",
 	"wrap_mode":       "auto",

@@ -90,7 +90,7 @@ func TestAppKeybindings(t *testing.T) {
 		if got.Problem != "" || !reflect.DeepEqual(got.Config, want) {
 			t.Fatalf("wanted after restart: %+v\ngot: %+v (problem %q)", want, got.Config, got.Problem)
 		}
-		if cfg := restarted.GetMarasiConfig(); cfg.VimEnabled || cfg.DefaultPort != "9999" {
+		if cfg := restarted.GetMarasiConfig(); !cfg.VimEnabled || cfg.DefaultPort != "9999" {
 			t.Fatalf("wanted: flag writes kept\ngot: %+v", cfg)
 		}
 	})
@@ -483,7 +483,7 @@ func TestAppKeybindings(t *testing.T) {
 		if _, err := app.ToggleFlag("vim_enabled"); err == nil {
 			t.Fatalf("wanted: flag write error\ngot: nil")
 		}
-		if !app.GetMarasiConfig().VimEnabled {
+		if app.GetMarasiConfig().VimEnabled {
 			t.Fatalf("wanted: vim flag unchanged after failed write\ngot: toggled")
 		}
 	})

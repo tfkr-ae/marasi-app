@@ -7,7 +7,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { Decoration, EditorView } from "@codemirror/view";
 	import { editorTheme } from "../editorTheme.js";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { createEventDispatcher } from "svelte";
 	import { lineWrap, marasiConfig } from "../../stores";
@@ -64,7 +64,7 @@
 	$: theme = editorTheme($modeCurrent);
 	$: extensions = [
 		appKeys,
-		...($marasiConfig.VimEnabled && !readonly ? [vim()] : []),
+		...($marasiConfig.VimEnabled && !readonly ? editorVim() : []),
 		...languageExtensions(language),
 		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (wrapSuspended = on) }),
 		...errorMark(errorAt),

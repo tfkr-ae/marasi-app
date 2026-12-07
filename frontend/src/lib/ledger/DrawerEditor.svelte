@@ -6,7 +6,7 @@
 	import { createEventDispatcher } from "svelte";
 	import CodeMirror from "svelte-codemirror-editor";
 	import { editorTheme } from "../editorTheme.js";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { marasiConfig } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
@@ -59,7 +59,7 @@
 	extensions={[
 		...httpExtensions,
 		...hiddenHeaderExtensions,
-		...($marasiConfig.VimEnabled ? [vim()] : []),
+		...($marasiConfig.VimEnabled ? editorVim() : []),
 		clearSelectionOnBlur,
 		longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend }),
 	]}
