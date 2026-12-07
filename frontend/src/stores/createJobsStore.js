@@ -27,6 +27,7 @@ export const JOB_GROUPS = {
 const JOB_NAMES = {
   traffic_index: "Search index: traffic",
   annotation_index: "Search index: notes and metadata",
+  message_index: "Search index: messages",
   sitemap: "Sitemap",
   prettified_move: "Formatted bodies",
   intercepted_count: "Intercepted count",

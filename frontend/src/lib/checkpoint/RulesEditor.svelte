@@ -5,7 +5,7 @@
 	import { StreamLanguage } from "@codemirror/language";
 	import { lua } from "@codemirror/legacy-modes/mode/lua";
 	import { editorTheme } from "../editorTheme.js";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { SquarePlay } from "lucide-svelte";
@@ -19,7 +19,7 @@
 	$: changed = $checkpointCode !== $checkpointCodeApplied;
 	const luaLang = StreamLanguage.define(lua);
 	const completion = autocompletion({ override: [marasiCompletionSource] });
-	$: extensions = [...($marasiConfig.VimEnabled ? [vim()] : []), luaLang, completion];
+	$: extensions = [...($marasiConfig.VimEnabled ? editorVim() : []), luaLang, completion];
 
 	let editor;
 	/** Focuses the rules editor. */

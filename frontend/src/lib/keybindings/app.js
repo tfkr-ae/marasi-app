@@ -74,6 +74,13 @@ export function listenForMenuShortcuts(target, getState) {
 	};
 }
 
+// Whether a keydown would run an app action in the current state, for an
+// editor that would otherwise take the key itself (editorVim.js).
+export function appClaimsKey(event) {
+	const state = installedState?.();
+	return Boolean(state && menuDispatcher.claims(event, state));
+}
+
 // Sends a same-origin frame's keydowns (CyberChef's window) through the
 // dispatcher as the app window's own, so ⌘K and the page's actions work with
 // focus inside it. Keys no action takes, such as CyberChef's Ctrl+Alt ones,

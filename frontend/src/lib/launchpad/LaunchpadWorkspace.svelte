@@ -7,7 +7,7 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, GitCompare, Globe, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
 	import { lineWrap, marasiConfig } from "../../stores";
@@ -81,7 +81,7 @@
 	$: neutral = neutralVariant($modeCurrent);
 	$: theme = editorTheme($modeCurrent);
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
-	$: vimExtensions = $marasiConfig.VimEnabled ? [vim()] : [];
+	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
 	// Long strings fold in both editors; the panes' titles say when a shown
 	// one stopped the lines wrapping.
 	let draftPaused = false;

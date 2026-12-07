@@ -5,7 +5,7 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { armoryCompletionSource } from "../autocomplete/armory";
@@ -31,7 +31,7 @@
 		theme={editorTheme($modeCurrent)}
 		extensions={[
 			...httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing }),
-			...($marasiConfig.VimEnabled ? [vim()] : []),
+			...($marasiConfig.VimEnabled ? editorVim() : []),
 			armoryMarkerWrap,
 			autocompletion({ override: [armoryCompletionSource] }),
 			longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),

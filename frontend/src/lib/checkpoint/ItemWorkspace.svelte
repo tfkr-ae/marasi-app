@@ -11,7 +11,7 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
-	import { vim } from "@replit/codemirror-vim";
+	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
 	import { lineWrap, marasiConfig } from "../../stores";
@@ -57,7 +57,7 @@
 	$: primary = primaryVariant($modeCurrent);
 	$: theme = editorTheme($modeCurrent);
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
-	$: vimExtensions = $marasiConfig.VimEnabled ? [vim()] : [];
+	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
 	let paused = false;
 	let contextPaused = false;
 	$: editExtensions = [

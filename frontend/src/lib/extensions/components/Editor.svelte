@@ -3,7 +3,7 @@
     import CodeMirror from "svelte-codemirror-editor";
     import { editorTheme } from "../../editorTheme.js";
     import { modeCurrent } from "@skeletonlabs/skeleton";
-    import { vim } from "@replit/codemirror-vim";
+    import { editorVim } from "../../editorVimApp.js";
     import { extensions_ui, marasiConfig } from "../../../stores";
     import { resolveBind, updateBind } from "./utils";
     import { StreamLanguage } from "@codemirror/language";
@@ -55,7 +55,7 @@
     value={localValue}
     class={"text-xs " + classes}
     theme={editorTheme($modeCurrent)}
-    extensions={[...httpExtensions, ...($marasiConfig?.VimEnabled ? [vim()] : [])]}
+    extensions={[...httpExtensions, ...($marasiConfig?.VimEnabled ? editorVim() : [])]}
     lang={language}
     {readonly}
     {placeholder}

@@ -3,7 +3,8 @@
     import CodeMirror from "svelte-codemirror-editor";
     import { javascript } from "@codemirror/lang-javascript";
     import { editorTheme } from "../editorTheme.js";
-    import { vim } from "@replit/codemirror-vim";
+    import { editorVim } from "../editorVimApp.js";
+    import { marasiConfig } from "../../stores";
     import { X } from "lucide-svelte";
 
     export let parent;
@@ -49,7 +50,7 @@
             lang={javascript()}
             lineWrapping={true}
             theme={editorTheme($modeCurrent)}
-            extensions={vim()}
+            extensions={$marasiConfig.VimEnabled ? editorVim() : []}
             readonly={true}
         />
     </div>
