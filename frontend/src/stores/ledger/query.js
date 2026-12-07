@@ -142,11 +142,12 @@ export function createQuery(core, api, win) {
      * { count, capped }, or null when it failed. Counts stop at marasi's
      * cap, 100,000; `capped` means more matched.
      */
-    countQuery: async (query) => {
+    countQuery: async (query, callOptions) => {
       try {
-        const result = await api.countTraffic(query, "");
+        const result = await api.countTraffic(query, "", undefined, callOptions);
         return result.QueryError ? null : { count: result.Count, capped: result.Capped };
       } catch (err) {
+        if (err?.code === "aborted" || err?.name === "AbortError") return null;
         console.error(`Counting matches for ${query} failed:`, err);
         return null;
       }

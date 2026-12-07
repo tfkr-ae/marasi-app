@@ -38,15 +38,31 @@ service.on("sitemap.changed", sitemapStore.onChanged);
 
 // The running query, its results' as_of and the exclusion, which each read
 // passes along. The sitemap waits for the ledger's first rows, so it never
-// delays them, and for the project's exclusion.
-ledgerStore.subscribe((state) =>
-  sitemapStore.setContext({
-    query: state.query.ranQuery,
-    asOf: state.results.asOf,
-    exclusion: state.exclusion,
-    ready: !state.results.loading && state.exclusionLoaded,
-  }),
-);
+// delays them, and for the project's exclusion. Guarded so unrelated ledger
+// updates (selection, layout, counts, scroll) never invoke setContext.
+let lastCtxQuery = null;
+let lastCtxAsOf = null;
+let lastCtxExclusion = null;
+let lastCtxReady = null;
+ledgerStore.subscribe((state) => {
+  const query = state.query.ranQuery;
+  const asOf = state.results.asOf;
+  const exclusion = state.exclusion;
+  const ready = !state.results.loading && state.exclusionLoaded;
+  if (
+    query === lastCtxQuery &&
+    (!query || asOf === lastCtxAsOf) &&
+    exclusion === lastCtxExclusion &&
+    ready === lastCtxReady
+  ) {
+    return;
+  }
+  lastCtxQuery = query;
+  lastCtxAsOf = asOf;
+  lastCtxExclusion = exclusion;
+  lastCtxReady = ready;
+  sitemapStore.setContext({ query, asOf, exclusion, ready });
+});
 
 if (typeof window !== "undefined") {
   setInterval(sitemapStore.flush, FLUSH_INTERVAL_MS);

@@ -88,42 +88,86 @@ export function createHomeStore(api) {
     ]);
   }
 
+  // Whether Home is currently mounted and visible. When false (the user is on
+  // Ledger, Armory, etc.), live traffic marks counts dirty instead of running
+  // background GET /traffic/count/by-field scans every 500 ms.
+  let active = true;
+  let dirtyWhileInactive = false;
+  let populating = null;
+  let populatedAt = 0;
+
   /** Reads every part from the service. Also the store's resync. */
   async function populate() {
     const run = ++generation;
+    dirtyWhileInactive = false;
     store.update((s) => ({ ...s, loading: true }));
-    await Promise.all([
+    const work = Promise.all([
       readCounts(run),
       read("scope", run, api.scope),
       readListener(run),
     ]);
-    if (run === generation) store.update((s) => ({ ...s, loading: false }));
+    populating = work;
+    await work;
+    if (populating === work) populating = null;
+    if (run === generation) {
+      populatedAt = Date.now();
+      store.update((s) => ({ ...s, loading: false }));
+    }
   }
 
   let countsTimer = null;
   let counting = Promise.resolve();
+  let countingInFlight = false;
+  let waitingForInFlight = false;
   // The counts the pending window reads.
   let due = new Set();
 
   // Reads the counts `parts` names once the settle window that the first
   // change since the last read started has passed. Later changes join that
-  // window. A response only changes the status classes, unless it was
-  // intercepted.
+  // window. Never overlaps an in-flight aggregation read (important on
+  // 100k–1M pair projects where by-field can take >500ms).
+  function flushCounts() {
+    countsTimer = null;
+    if (!active || due.size === 0) return;
+    if (countingInFlight) {
+      waitingForInFlight = true;
+      return;
+    }
+    const read = [...due];
+    due = new Set();
+    countingInFlight = true;
+    counting = readCounts(generation, read).finally(() => {
+      countingInFlight = false;
+      if (waitingForInFlight) {
+        waitingForInFlight = false;
+        if (active && due.size > 0 && countsTimer === null) flushCounts();
+      }
+    });
+  }
+
   function countsChanged(parts = COUNTS) {
+    if (!active) {
+      dirtyWhileInactive = true;
+      return;
+    }
     for (const part of parts) due.add(part);
     if (countsTimer !== null) return;
-    countsTimer = setTimeout(() => {
-      countsTimer = null;
-      const read = [...due];
-      due = new Set();
-      counting = readCounts(generation, read);
-    }, DASHBOARD_SETTLE_MS);
+    countsTimer = setTimeout(flushCounts, DASHBOARD_SETTLE_MS);
   }
 
   return {
     subscribe: store.subscribe,
     populate,
     resync: populate,
+    /** Marks whether Home is mounted; pauses background polling while hidden. */
+    setActive(value) {
+      active = Boolean(value);
+      if (!active) {
+        clearTimeout(countsTimer);
+        countsTimer = null;
+        due = new Set();
+      }
+    },
     /** A scope.updated event: the scope list, as GET /scope answers it. */
     onScope(scope) {
       store.update((s) => ({ ...s, scope: toScope(scope) }));
@@ -142,8 +186,22 @@ export function createHomeStore(api) {
     },
     /** Waits for a dashboard read onCountsChanged started. */
     settled: () => counting,
-    /** Reads the counts and scope again, as Home does each time it shows. */
-    async refreshDashboard() {
+    /**
+     * Reads the counts and scope again, as Home does each time it shows.
+     * With `{ ifStale: true }` (used on initial mount), skips a duplicate
+     * immediate read when `populate()` is already in flight or just finished
+     * cleanly with no intervening traffic.
+     */
+    async refreshDashboard({ ifStale = false } = {}) {
+      if (ifStale) {
+        if (populating) {
+          await populating;
+          if (!dirtyWhileInactive) return;
+        } else if (!dirtyWhileInactive && populatedAt > 0 && Date.now() - populatedAt < 1000) {
+          return;
+        }
+      }
+      dirtyWhileInactive = false;
       const run = generation;
       await Promise.all([readCounts(run), read("scope", run, api.scope)]);
     },
@@ -151,6 +209,8 @@ export function createHomeStore(api) {
       clearTimeout(countsTimer);
       countsTimer = null;
       due = new Set();
+      dirtyWhileInactive = false;
+      populatedAt = 0;
       generation++;
       store.set(empty());
     },

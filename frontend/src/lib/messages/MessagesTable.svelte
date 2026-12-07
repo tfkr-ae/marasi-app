@@ -7,7 +7,7 @@
 	// The kind supplies its columns and formatting through props and slots.
 	// Rows are keyed MessageRow components, so a live message adds a row
 	// rather than redrawing the list.
-	import { tick } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import CodeMirror from "svelte-codemirror-editor";
@@ -58,6 +58,9 @@
 	export let emptyText = "No messages yet";
 	export let gapBefore = null;
 
+	const VIRTUAL_THRESHOLD = 120;
+	const OVERSCAN = 20;
+
 	let narrowPane = "list";
 	let sorting = { id: "ID", desc: false };
 	let payloadText = "";
@@ -65,6 +68,35 @@
 	let autoScroll = true;
 	let scrollSource;
 	let previousMessageCount = 0;
+	let scrollTop = 0;
+	let viewportHeight = 480;
+	let rowHeight = 29;
+	let scrollRaf = 0;
+	let resizeObserver = null;
+
+	function syncViewport() {
+		if (!tableScroller) return;
+		const h = tableScroller.clientHeight;
+		if (h > 0) viewportHeight = h;
+		const firstRow = tableScroller.querySelector("tbody tr:not([data-gap]):not([data-spacer])");
+		const measured = firstRow?.getBoundingClientRect().height ?? 0;
+		if (measured >= 20 && measured <= 80 && Math.abs(measured - rowHeight) >= 1) {
+			rowHeight = measured;
+		}
+	}
+
+	onMount(() => {
+		if (typeof ResizeObserver !== "undefined" && tableScroller) {
+			resizeObserver = new ResizeObserver(() => syncViewport());
+			resizeObserver.observe(tableScroller);
+		}
+		syncViewport();
+	});
+
+	onDestroy(() => {
+		if (scrollRaf) cancelAnimationFrame(scrollRaf);
+		resizeObserver?.disconnect();
+	});
 
 	function select(message) {
 		selected = message || null;
@@ -74,15 +106,20 @@
 		await tick();
 		if (!tableScroller) return;
 		tableScroller.scrollTop = tableScroller.scrollHeight;
+		scrollTop = tableScroller.scrollTop;
 	}
 
 	function handleTableScroll() {
-		if (!tableScroller) return;
-		const distanceFromBottom =
-			tableScroller.scrollHeight -
-			tableScroller.scrollTop -
-			tableScroller.clientHeight;
-		autoScroll = distanceFromBottom <= 8;
+		if (!tableScroller || scrollRaf) return;
+		scrollRaf = requestAnimationFrame(() => {
+			scrollRaf = 0;
+			if (!tableScroller) return;
+			scrollTop = tableScroller.scrollTop;
+			const h = tableScroller.clientHeight;
+			if (h > 0) viewportHeight = h;
+			const distanceFromBottom = tableScroller.scrollHeight - scrollTop - h;
+			autoScroll = distanceFromBottom <= 8;
+		});
 	}
 
 	export function jumpToBottom() {
@@ -90,19 +127,24 @@
 		scrollToBottom();
 	}
 
-	async function selectAtIndex(rows, index) {
-		if (index < 0 || index >= rows.length) return;
-		select(rows[index]);
-		if (index === rows.length - 1) {
+	async function selectAtIndex(list, index) {
+		if (index < 0 || index >= list.length) return;
+		select(list[index]);
+		if (index === list.length - 1) {
 			jumpToBottom();
 			return;
 		}
 
 		autoScroll = false;
+		if (virtualized && tableScroller && (index < visibleStart || index >= visibleEnd)) {
+			const targetTop = Math.max(0, index * rowHeight - Math.floor(viewportHeight / 2));
+			tableScroller.scrollTop = targetTop;
+			scrollTop = targetTop;
+		}
 		await tick();
 		tableScroller
-			?.querySelectorAll("tbody tr:not([data-gap])")
-			[index]?.scrollIntoView({ block: "nearest" });
+			?.querySelector('[data-msg-selected="true"]')
+			?.scrollIntoView({ block: "nearest" });
 	}
 
 	$: {
@@ -121,12 +163,12 @@
 	}
 
 	export function selectPrevious() {
-		const index = rows.findIndex((row) => row.ID === selected?.ID);
+		const index = selected ? (rowIndexById.get(selected.ID) ?? -1) : -1;
 		selectAtIndex(rows, index - 1);
 	}
 
 	export function selectNext() {
-		const index = rows.findIndex((row) => row.ID === selected?.ID);
+		const index = selected ? (rowIndexById.get(selected.ID) ?? -1) : -1;
 		if (index >= 0) selectAtIndex(rows, index + 1);
 	}
 
@@ -145,6 +187,19 @@
 	];
 
 	$: rows = sortMessages(messages, sorting, directionOf);
+	$: rowIndexById = (() => {
+		const map = new Map();
+		for (let i = 0; i < rows.length; i++) map.set(rows[i].ID, i);
+		return map;
+	})();
+	$: virtualized = rows.length > VIRTUAL_THRESHOLD;
+	$: visibleStart = virtualized ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN) : 0;
+	$: visibleEnd = virtualized
+		? Math.min(rows.length, Math.ceil((scrollTop + Math.max(viewportHeight, 480)) / rowHeight) + OVERSCAN)
+		: rows.length;
+	$: visibleRows = virtualized ? rows.slice(visibleStart, visibleEnd) : rows;
+	$: topPad = virtualized ? visibleStart * rowHeight : 0;
+	$: bottomPad = virtualized ? Math.max(0, (rows.length - visibleEnd) * rowHeight) : 0;
 
 	const onSelect = (message) => {
 		narrowPane = "detail";
@@ -154,7 +209,7 @@
 	$: {
 		if (rows.length === 0) {
 			select(null);
-		} else if (!selected || !rows.some((r) => r.ID === selected.ID)) {
+		} else if (!selected || !rowIndexById.has(selected.ID)) {
 			select(rows[0]);
 		}
 	}
@@ -221,7 +276,13 @@
 							</tr>
 						</thead>
 						<tbody>
-							{#each rows as message, i (message.ID)}
+							{#if topPad > 0}
+								<tr data-spacer aria-hidden="true">
+									<td colspan={headers.length} class="!border-0 !p-0" style="height: {topPad}px;"></td>
+								</tr>
+							{/if}
+							{#each visibleRows as message, offset (message.ID)}
+								{@const i = visibleStart + offset}
 								{#if gap && message.ID === gapBefore}
 									<tr data-gap>
 										<td colspan={headers.length} class="p-0 font-sans"><slot name="gap" /></td>
@@ -246,6 +307,11 @@
 									</td>
 								</tr>
 							{/each}
+							{#if bottomPad > 0}
+								<tr data-spacer aria-hidden="true">
+									<td colspan={headers.length} class="!border-0 !p-0" style="height: {bottomPad}px;"></td>
+								</tr>
+							{/if}
 						</tbody>
 					</table>
 					{#if gap && gapBefore == null}

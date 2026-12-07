@@ -52,13 +52,21 @@ export function launchEndText(launch) {
 
 // What `toLocaleTimeString([], { hour12: false })` formats with, built once:
 // that call builds a new formatter every time, which cost the Ledger about
-// 3 ms a visit for its Time column.
+// 3 ms a visit for its Time column. Cache formatted timestamps so scrolling
+// and re-renders never re-parse ISO strings or re-run Intl formatting.
 const timeFormat = new Intl.DateTimeFormat([], { hour12: false, hour: "numeric", minute: "numeric", second: "numeric" });
+const shortTimeCache = new Map();
+const SHORT_TIME_CACHE_MAX = 4096;
 
 export function shortTime(iso) {
   if (!iso) return "";
+  const cached = shortTimeCache.get(iso);
+  if (cached !== undefined) return cached;
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "Invalid Date" : timeFormat.format(date);
+  const formatted = Number.isNaN(date.getTime()) ? "Invalid Date" : timeFormat.format(date);
+  if (shortTimeCache.size >= SHORT_TIME_CACHE_MAX) shortTimeCache.clear();
+  shortTimeCache.set(iso, formatted);
+  return formatted;
 }
 
 /**

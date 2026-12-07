@@ -27,6 +27,7 @@
 	import { beginPager, movePager } from "../paneSwipe.js";
 	import { overlayStyles, pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
 	import { toastError, toastDone } from "../toasts.js";
+	import { isAborted } from "../service/errors.js";
 	import { lineWrap, marasiConfig, prettify } from "../../stores";
 	import { groupBuilding, jobsStore } from "../../stores/jobsStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
@@ -99,25 +100,104 @@
 	$: prettifiedMoving = groupBuilding($jobsStore, "prettified");
 
 	// The pair (GetRawDetails): undefined while it loads, null when the read
-	// failed. A newer pair's read wins. With Prettify off only the raw text
-	// is read; turning Prettify on reads the pair again in full, since a
-	// part without a prettified copy (a request with no body) shows raw.
+	// failed. A newer pair's read wins, aborting the previous fetch so fast
+	// arrow-key stepping never piles up body reads on Marasi's reader pool.
+	// A small bounded LRU cache makes stepping back and forth between recent
+	// pairs instant; entries invalidate when the row object changes (e.g. live
+	// response or metadata/note update).
+	const DETAILS_CACHE_MAX = 24;
+	const DETAILS_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+	const detailsCache = new Map(); // id -> { row, full, details, size }
+	let detailsCacheBytes = 0;
+
+	function detailsByteSize(row) {
+		if (!row) return 0;
+		return (
+			(row.Request?.Raw?.length ?? 0) +
+			(row.Response?.Raw?.length ?? 0) +
+			(row.Response?.RawBytes?.byteLength ?? 0) +
+			(row.Prettified?.Request?.length ?? 0) +
+			(row.Prettified?.Response?.length ?? 0)
+		);
+	}
+
+	function cacheDetails(id, pairRow, full, value) {
+		const key = String(id);
+		const prev = detailsCache.get(key);
+		if (prev) {
+			detailsCacheBytes -= prev.size;
+			detailsCache.delete(key);
+		}
+		const size = detailsByteSize(value);
+		if (size > DETAILS_CACHE_MAX_BYTES / 2) return;
+		detailsCache.set(key, { pairRow, full, details: value, size });
+		detailsCacheBytes += size;
+		while (detailsCache.size > DETAILS_CACHE_MAX || detailsCacheBytes > DETAILS_CACHE_MAX_BYTES) {
+			const oldestKey = detailsCache.keys().next().value;
+			const oldest = detailsCache.get(oldestKey);
+			detailsCacheBytes -= oldest.size;
+			detailsCache.delete(oldestKey);
+		}
+	}
+
+	function cachedDetails(id, pairRow, full) {
+		const key = String(id);
+		const entry = detailsCache.get(key);
+		if (!entry) return null;
+		if (entry.pairRow !== pairRow) {
+			detailsCacheBytes -= entry.size;
+			detailsCache.delete(key);
+			return null;
+		}
+		if (full && !entry.full) return null;
+		// Refresh LRU position.
+		detailsCache.delete(key);
+		detailsCache.set(key, entry);
+		return entry.details;
+	}
+
 	let details;
 	let detailsFor = null;
 	let detailsFull = false;
-	$: loadDetails(pair.ID, $prettify);
-	async function loadDetails(id, full) {
+	let detailsAbort = null;
+	onDestroy(() => detailsAbort?.abort());
+	$: loadDetails(pair, $prettify);
+	async function loadDetails(pairRow, full) {
+		const id = pairRow.ID;
 		const moved = !sameID(detailsFor, id);
 		if (!moved && (detailsFull || !full)) return;
 		detailsFor = id;
 		detailsFull = full;
+		detailsAbort?.abort();
+		detailsAbort = null;
+		const hit = cachedDetails(id, pairRow, full);
+		if (hit) {
+			store.noteFullRead?.(id, hit);
+			details = hit;
+			if (sameID(noteFor, id) && note === null && hit.Note !== undefined) note = hit.Note ?? "";
+			return;
+		}
 		if (moved) details = undefined;
-		const row = await store.getDetails(id, full ? undefined : RAW_ONLY).catch((error) => {
-			console.error("Reading the request failed:", error);
-			return null;
-		});
-		if (row) store.noteFullRead?.(id, row);
-		if (sameID(detailsFor, id) && detailsFull === full) details = row ?? null;
+		const controller = new AbortController();
+		detailsAbort = controller;
+		const row = await store
+			.getDetails(id, full ? undefined : RAW_ONLY, { signal: controller.signal })
+			.catch((error) => {
+				if (isAborted(error)) return undefined;
+				console.error("Reading the request failed:", error);
+				return null;
+			});
+		if (row === undefined) return;
+		if (row) {
+			cacheDetails(id, pairRow, full, row);
+			store.noteFullRead?.(id, row);
+		}
+		if (sameID(detailsFor, id) && detailsFull === full) {
+			details = row ?? null;
+			// GET /traffic/{id} already includes the pair's note, so a pair
+			// without has_note avoids a redundant GET /notes/{id} round trip.
+			if (sameID(noteFor, id) && note === null) note = row?.Note ?? "";
+		}
 	}
 
 	// The pair's note, null while it loads. It is read again whenever the
@@ -134,13 +214,21 @@
 	$: reloadNote(pair);
 	async function reloadNote(row) {
 		const id = row.ID;
+		const samePair = sameID(noteFor, id);
 		const editing = () => (isNarrow || pane === "note") && sameID(noteFor, id) && note !== null;
 		if (editing() && noteStatus !== "saved") return;
-		if (!sameID(noteFor, id)) {
+		if (!samePair) {
 			note = null;
 			noteStatus = "saved";
 		}
 		noteFor = id;
+		// On initial selection of a pair without a note, loadDetails already
+		// fetches the note in the single GET /traffic/{id} call — skip the
+		// extra GET /notes/{id} round trip.
+		if (!samePair && row.Metadata?.has_note != 1) {
+			if (sameID(details?.Request?.ID, id)) note = details.Note ?? "";
+			return;
+		}
 		const text = (await store.getNote(id).catch((error) => {
 			console.error("Reading the note failed:", error);
 			return "";

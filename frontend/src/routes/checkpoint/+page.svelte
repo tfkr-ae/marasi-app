@@ -34,7 +34,14 @@
 	let rulesEditor;
 
 	let now = Date.now();
-	const clock = setInterval(() => (now = Date.now()), 1000);
+	let clock = null;
+	$: if ($store.items.length > 0 && !clock) {
+		now = Date.now();
+		clock = setInterval(() => (now = Date.now()), 1000);
+	} else if ($store.items.length === 0 && clock) {
+		clearInterval(clock);
+		clock = null;
+	}
 	onDestroy(() => clearInterval(clock));
 
 	// The layout loads $itemContext for every held item.

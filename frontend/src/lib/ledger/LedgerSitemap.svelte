@@ -60,6 +60,17 @@
 
 	const pad = (depth) => 8 + depth * 14;
 	const count = (n) => Number(n).toLocaleString();
+	const rowKey = (row, i) =>
+		row.kind === "node"
+			? `n:${row.node.Name}`
+			: row.kind === "more"
+				? `m:${row.parent}`
+				: row.kind === "failed"
+					? `f:${row.parent}`
+					: `l:${row.depth}:${i}`;
+	// Fast check: 99% of queries have no `sitemap !=` exclusion term, avoiding
+	// full query parsing on every visible sitemap row.
+	$: hasSitemapExclude = /\bsitemap\s*!=/i.test(queryText);
 
 	function onFindKeydown(event) {
 		event.stopPropagation();
@@ -132,7 +143,7 @@
 	</header>
 
 	<div class="lp-scroll no-select min-h-0 flex-1 overflow-y-auto pb-10 font-mono text-2xs">
-		{#each rows as row}
+		{#each rows as row, i (rowKey(row, i))}
 			{#if row.kind === "more"}
 				<div
 					class="ledger-sitemap-more flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 font-sans"
@@ -159,7 +170,7 @@
 				{@const n = row.node}
 				{@const origin = row.depth === 0}
 				{@const active = n.Name === activeNode}
-				{@const hidden = isSitemapExcluded(queryText, n.Name)}
+				{@const hidden = hasSitemapExclude && isSitemapExcluded(queryText, n.Name)}
 				<div
 					data-sitemap-node={n.Name}
 					class="ledger-sitemap-node group flex items-center gap-1 border-l-4 pr-2 {origin

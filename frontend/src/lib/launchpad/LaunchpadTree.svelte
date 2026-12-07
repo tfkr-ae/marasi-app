@@ -286,11 +286,11 @@
 		document.body.dataset.launchpadDrag = drag?.active ? (drag.refused ? "refused" : "move") : "";
 	}
 
-	// Floating "End of …": measured after every render and on scroll.
-	// Synchronous on purpose: scroll events already arrive once per frame,
-	// and requestAnimationFrame never fires while the window is hidden.
+	// Floating "End of …": measured when the tree's layout changes and on
+	// scroll — never on unrelated store updates like typing in the draft editor.
 	let scroller;
 	let jump = null;
+	let lastJumpDeps = null;
 	function updateJump() {
 		if (!scroller) return;
 		const box = scroller.getBoundingClientRect();
@@ -310,7 +310,12 @@
 		// Only assign on change; afterUpdate would otherwise loop.
 		if (next?.list !== jump?.list || next?.label !== jump?.label) jump = next;
 	}
-	afterUpdate(updateJump);
+	afterUpdate(() => {
+		const deps = [state.launchpads, state.entriesByLaunchpad, state.entrySearch, expanded, openGroups, shownByList, groupByStatus, searching];
+		if (lastJumpDeps && deps.every((v, i) => v === lastJumpDeps[i])) return;
+		lastJumpDeps = deps;
+		updateJump();
+	});
 	// Opens the rows holding an entry and scrolls it into view (⌘J).
 	export async function showEntry(launchpadId, entryId) {
 		setAll(revealEntry({ expanded, openGroups, entriesByLaunchpad: state.entriesByLaunchpad, groupByStatus, launchFor }, launchpadId, entryId));

@@ -39,6 +39,8 @@
 	import {
 		ledgerStore,
 		tableRows,
+		tableRowsMeta,
+		tableRowIndexMap,
 		hiddenByTypeCount,
 		focusedPair,
 		drawerKeybindingState,
@@ -52,6 +54,8 @@
 	// The parts of the Ledger store the page follows. Each notifies only when
 	// its own value changes.
 	const rows = select(ledgerStore, tableRows);
+	const rowsMeta = select(ledgerStore, tableRowsMeta);
+	const rowIndexMap = select(ledgerStore, tableRowIndexMap);
 	const hiddenCount = select(ledgerStore, hiddenByTypeCount);
 	const queryText = select(ledgerStore, (state) => state.queryText);
 	const ranQuery = select(ledgerStore, (state) => state.query.ranQuery);
@@ -269,7 +273,7 @@
 	// The matched_in lanes picked in the facets above the table; a new query starts with none.
 	let pickedLanes = new Set();
 	$: $ranQuery, (pickedLanes = new Set());
-	$: matchedResults = $rows.some(hasMatches);
+	$: matchedResults = $rowsMeta.hasMatches;
 </script>
 
 <svelte:window on:keydown={onWindowKeydown} />
@@ -321,6 +325,8 @@
 						bind:this={table}
 						drawerBelow={drawerOpen}
 						rows={$rows}
+						rowIndexMap={$rowIndexMap}
+						rowsMeta={$rowsMeta}
 						{pickedLanes}
 						focusId={focusID}
 						selectedIds={$selection.ids}

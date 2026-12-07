@@ -135,25 +135,95 @@ export function initialState(runID = 0, layout = initialLayout(), sort = DEFAULT
 }
 
 // tableRows' last result, so the same chunks give the same array and a
-// subscriber can tell an unchanged table by identity.
-let tableRowsCache = { chunks: null, rows: [] };
+// subscriber can tell an unchanged table by identity. Also caches O(1)
+// lookup maps (by ID and by Number) and chunk metadata (maxNumber,
+// hasMatches) so navigation, selection, live flushes and table layout avoid
+// repeated O(N) scans across the window.
+let tableRowsCache = {
+  chunks: null,
+  rows: [],
+  byID: new Map(),
+  indexByID: new Map(),
+  byNumber: new Map(),
+  maxNumber: 0,
+  hasMatches: false,
+};
+
+function ensureTableRowsCache(chunks) {
+  if (tableRowsCache.chunks === chunks) return tableRowsCache;
+  let total = 0;
+  for (let c = 0; c < chunks.length; c++) total += chunks[c].items.length;
+  const rows = new Array(total);
+  const byID = new Map();
+  const indexByID = new Map();
+  const byNumber = new Map();
+  let maxNumber = 0;
+  let hasMatches = false;
+  let pos = 0;
+  for (let c = 0; c < chunks.length; c++) {
+    const items = chunks[c].items;
+    for (let i = 0; i < items.length; i++) {
+      const row = items[i];
+      rows[pos] = row;
+      const id = String(row.ID);
+      byID.set(id, row);
+      indexByID.set(id, pos);
+      if (row.Number) {
+        byNumber.set(row.Number, row);
+        if (row.Number > maxNumber) maxNumber = row.Number;
+      }
+      if (!hasMatches && row.MatchedIn?.length > 0) hasMatches = true;
+      pos++;
+    }
+  }
+  tableRowsCache = { chunks, rows, byID, indexByID, byNumber, maxNumber, hasMatches };
+  return tableRowsCache;
+}
 
 /** The rows the Ledger table holds, top to bottom: the loaded window. */
 export function tableRows(state) {
-  const chunks = state.results.chunks;
-  if (tableRowsCache.chunks !== chunks) {
-    tableRowsCache = { chunks, rows: chunks.flatMap((chunk) => chunk.items) };
-  }
-  return tableRowsCache.rows;
+  return ensureTableRowsCache(state.results.chunks).rows;
+}
+
+/** O(1) lookup of a loaded row by ID. */
+export function findRowByID(state, id) {
+  if (id == null) return undefined;
+  return ensureTableRowsCache(state.results.chunks).byID.get(String(id));
+}
+
+/** O(1) lookup of a loaded row's window index by ID, or -1. */
+export function rowIndexByID(state, id) {
+  if (id == null) return -1;
+  return ensureTableRowsCache(state.results.chunks).indexByID.get(String(id)) ?? -1;
+}
+
+/** O(1) Map of string ID -> window index for the current window. */
+export function tableRowIndexMap(state) {
+  return ensureTableRowsCache(state.results.chunks).indexByID;
+}
+
+/** O(1) lookup of a loaded row by its pair number. */
+export function findRowByNumber(state, number) {
+  return ensureTableRowsCache(state.results.chunks).byNumber.get(number);
+}
+
+/** Cached aggregate metadata over the loaded window: `{ maxNumber, hasMatches }`. */
+export function tableRowsMeta(state) {
+  const cached = ensureTableRowsCache(state.results.chunks);
+  return { maxNumber: cached.maxNumber, hasMatches: cached.hasMatches };
 }
 
 // The IDs of the rows from `a` to `b` in table order, both included; just
 // [b] when either has left the table.
-export function rowRange(rows, a, b) {
-  const i = rows.findIndex((row) => sameID(row.ID, a));
-  const j = rows.findIndex((row) => sameID(row.ID, b));
+export function rowRange(rows, a, b, indexMap = null) {
+  const i = indexMap ? (indexMap.get(String(a)) ?? -1) : rows.findIndex((row) => sameID(row.ID, a));
+  const j = indexMap ? (indexMap.get(String(b)) ?? -1) : rows.findIndex((row) => sameID(row.ID, b));
   if (i < 0 || j < 0) return [String(b)];
-  return rows.slice(Math.min(i, j), Math.max(i, j) + 1).map((row) => String(row.ID));
+  const lo = Math.min(i, j);
+  const hi = Math.max(i, j);
+  const out = new Array(hi - lo + 1);
+  for (let k = lo; k <= hi; k++) out[k - lo] = String(rows[k].ID);
+  return out;
 }
 
 /** `split` within the drawer's limits. */
@@ -215,11 +285,22 @@ export function prunedSelection(state) {
     return same ? selection : emptySelection();
   }
   if (selection.ids.size === 0) return selection;
-  const shown = pairIDSet(tableRows(state));
-  if (![...selection.ids].some((id) => !shown.has(id))) return selection;
-  const ids = new Set([...selection.ids].filter((id) => shown.has(id)));
+  const shown = tableRowIndexMap(state);
+  let dropped = false;
+  for (const id of selection.ids) {
+    if (!shown.has(id)) {
+      dropped = true;
+      break;
+    }
+  }
+  if (!dropped) return selection;
+  const ids = new Set();
+  for (const id of selection.ids) if (shown.has(id)) ids.add(id);
   if (ids.size === 0) return emptySelection();
-  const focus = ids.has(selection.focus) ? selection.focus : [...ids].at(-1);
+  let focus = selection.focus;
+  if (!ids.has(focus)) {
+    for (const id of ids) focus = id;
+  }
   return {
     ids,
     anchor: ids.has(selection.anchor) ? selection.anchor : focus,

@@ -2,7 +2,7 @@
 // the app config (Go bindings), the project's own are client settings on
 // the service. The logic lives in createSavedQueriesStore.js, which tests
 // load with a fake API.
-import { derived } from "svelte/store";
+import { backgroundCountGate } from "./createMatchCounts.js";
 import {
   GetAppSavedQueries,
   SaveAppSavedQueries,
@@ -33,6 +33,7 @@ export const savedQueriesStore = createSavedQueriesStore(
     },
     exclusion: contentTypeExclusion,
   }),
+  { gate: backgroundCountGate },
 );
 
 // The project's saved queries belong to the project open; a resync reads
@@ -56,6 +57,16 @@ projectData.register("savedQueries", {
 followCountChanges(service, savedQueriesStore.countsChanged);
 
 /** The visible saved queries as the query box's ready-made suggestions ({ label, query }). */
-export const readyMadeQueries = derived(savedQueriesStore, (state) =>
-  visibleSavedQueries(state).map((q) => ({ label: q.name, query: q.query })),
-);
+// Only recomputes when queries or hiddenBuiltins change, not on every count update.
+export const readyMadeQueries = {
+  subscribe(run) {
+    let lastQueries = null;
+    let lastHidden = null;
+    return savedQueriesStore.subscribe((state) => {
+      if (state.queries === lastQueries && state.hiddenBuiltins === lastHidden) return;
+      lastQueries = state.queries;
+      lastHidden = state.hiddenBuiltins;
+      run(visibleSavedQueries(state).map((q) => ({ label: q.name, query: q.query })));
+    });
+  },
+};

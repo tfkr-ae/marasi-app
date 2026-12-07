@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 )
@@ -217,5 +219,32 @@ func TestAssetsVaryOnAcceptEncodingWithPassthrough(t *testing.T) {
 
 	if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
 		t.Fatalf("Vary %q on the decompressed answer, want Accept-Encoding", got)
+	}
+}
+
+type countingFS struct {
+	base    fs.FS
+	gzOpens atomic.Int64
+}
+
+func (c *countingFS) Open(name string) (fs.File, error) {
+	if name == "tools/cyberchef/main.js.gz" {
+		c.gzOpens.Add(1)
+	}
+	return c.base.Open(name)
+}
+
+func TestAssetsCacheDecompressedGzipFiles(t *testing.T) {
+	base := &countingFS{base: testAssets(t)}
+	h := newAssetHandler(base, false)
+
+	for i := 0; i < 4; i++ {
+		rec := serveAsset(h, http.MethodGet, "/tools/cyberchef/main.js", nil)
+		if rec.Code != http.StatusOK || rec.Body.String() != "window.chef = 1;" {
+			t.Fatalf("call %d: status %d body %q", i, rec.Code, rec.Body.String())
+		}
+	}
+	if got := base.gzOpens.Load(); got != 1 {
+		t.Fatalf("gzip asset opened %d times across 4 requests, want 1 (cached after first decompression)", got)
 	}
 }

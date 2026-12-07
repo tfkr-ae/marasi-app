@@ -11,7 +11,7 @@ import { coveredRows, tableRows } from "./state.js";
  * Bulk changes through `api`. The rows are read again in place afterwards
  * (`refresh`), or patched in place (`patchPairs`) for highlights and notes.
  */
-export function createBulk(core, api, { refresh, patchPairs, patchMetadata, selectIDs, clearSelection, pairNumber }) {
+export function createBulk(core, api, { refresh, patchPairs, patchMetadata, noteOwnBulkChange, selectIDs, clearSelection, pairNumber }) {
   /**
    * Saves `text` as the pair's note, and marks whether the pair has one.
    * Rejects, leaving the mark as it was, when Marasi fails to save it.
@@ -36,6 +36,9 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, sele
       number == null
         ? await api.clearHighlight(selection)
         : await api.setHighlight(selection, number);
+    // Only suppress the traffic.changed echo when the active query doesn't
+    // filter on highlight (so rows don't need to enter/leave the results).
+    if (!/\bhighlight\b/i.test(core.current.query.ranQuery)) noteOwnBulkChange?.();
     patchPairs(loadedIn(selection), (item) =>
       (item.Highlight ?? null) !== number ? { ...item, Highlight: number } : item,
     );
@@ -74,6 +77,7 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, sele
   // so they show the change.
   async function changed(operation) {
     const count = await operation;
+    noteOwnBulkChange?.();
     await refresh();
     return count;
   }
@@ -110,6 +114,7 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, sele
    */
   async function deleteFromProject(selection) {
     const count = await showLaunching(api.deleteTraffic(selection));
+    noteOwnBulkChange?.();
     clearSelection();
     await refresh();
     return count;
@@ -180,6 +185,7 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, sele
       await action.step(() => api.linkTraffic({ ids: [String(id)] }, { Kind: "launchpad", ID: launchpadId }));
       return launchpadId;
     });
+    if (results.length > 0) noteOwnBulkChange?.();
     await refresh();
     return { launchpadIds: results, done: results.length, failed };
   }

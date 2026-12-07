@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,7 +29,7 @@ import (
 // WebView2 and WebKitGTK are untested, so every other response is
 // decompressed here.
 func newAssetHandler(build fs.FS, gzipPassthrough bool) http.Handler {
-	decoded := application.AssetFileServerFS(gunzipFS{build})
+	decoded := application.AssetFileServerFS(&gunzipFS{base: build})
 	if !gzipPassthrough {
 		return decoded
 	}
@@ -114,10 +115,23 @@ func (w *encodingWriter) Write(b []byte) (int, error) {
 
 func (w *encodingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// gunzipFS presents <name>.gz as <name>, decompressed.
-type gunzipFS struct{ base fs.FS }
+type cachedAsset struct {
+	data []byte
+	info memInfo
+}
 
-func (g gunzipFS) Open(name string) (fs.File, error) {
+// gunzipFS presents <name>.gz as <name>, decompressed and cached in memory
+// so immutable embedded frontend assets are gunzipped at most once per run.
+type gunzipFS struct {
+	base  fs.FS
+	cache sync.Map // map[string]cachedAsset
+}
+
+func (g *gunzipFS) Open(name string) (fs.File, error) {
+	if cached, ok := g.cache.Load(name); ok {
+		entry := cached.(cachedAsset)
+		return &memFile{Reader: bytes.NewReader(entry.data), info: entry.info}, nil
+	}
 	f, err := g.base.Open(name)
 	if err == nil {
 		return f, nil
@@ -135,11 +149,22 @@ func (g gunzipFS) Open(name string) (fs.File, error) {
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
+	defer r.Close()
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	return &memFile{Reader: bytes.NewReader(data), info: memInfo{name: info.Name()[:len(info.Name())-len(".gz")], size: int64(len(data)), mode: info.Mode(), modTime: info.ModTime()}}, nil
+	entry := cachedAsset{
+		data: data,
+		info: memInfo{
+			name:    info.Name()[:len(info.Name())-len(".gz")],
+			size:    int64(len(data)),
+			mode:    info.Mode(),
+			modTime: info.ModTime(),
+		},
+	}
+	g.cache.Store(name, entry)
+	return &memFile{Reader: bytes.NewReader(entry.data), info: entry.info}, nil
 }
 
 // memFile is a decompressed asset: a seekable reader, as http.ServeContent

@@ -34,7 +34,7 @@ function toChild(item, matching) {
 export function createSitemapApi(client, { exclusion }) {
   // { Nodes, Cursors, Limit, Query, AsOf, Matching, Exclusion } →
   // { Levels: [{ Node, Children, NextCursor, Missing }], Complete, QueryError }.
-  async function listSitemapLevels(req) {
+  async function listSitemapLevels(req, callOptions) {
     const list = req.Exclusion == null ? await exclusion.effective() : normalizeExclusion(req.Exclusion);
     const body = { nodes: req.Nodes, scope: req.Matching ? "matching" : "all", exclusion: list };
     if (req.Query) {
@@ -47,7 +47,9 @@ export function createSitemapApi(client, { exclusion }) {
     body.limit = req.Limit > 0 ? req.Limit : MAX_SITEMAP_PAGE;
     let answer;
     try {
-      answer = await client.post("/traffic/sitemap/levels", body);
+      answer = callOptions?.signal
+        ? await client.post("/traffic/sitemap/levels", body, undefined, { signal: callOptions.signal })
+        : await client.post("/traffic/sitemap/levels", body);
     } catch (err) {
       const queryError = queryErrorOf(err);
       if (queryError) return { Levels: [], Complete: true, QueryError: queryError };
@@ -70,16 +72,19 @@ export function createSitemapApi(client, { exclusion }) {
     // { Node, Cursor, Limit, Query, AsOf, Matching, Exclusion } →
     // { Children, NextCursor, Complete, Missing, QueryError }: a levels
     // read of one node.
-    async listSitemapChildren(req) {
-      const result = await listSitemapLevels({
-        Nodes: [req.Node],
-        Cursors: req.Cursor ? { [req.Node]: req.Cursor } : {},
-        Limit: req.Limit,
-        Query: req.Query,
-        AsOf: req.AsOf,
-        Matching: req.Matching,
-        Exclusion: req.Exclusion,
-      });
+    async listSitemapChildren(req, callOptions) {
+      const result = await listSitemapLevels(
+        {
+          Nodes: [req.Node],
+          Cursors: req.Cursor ? { [req.Node]: req.Cursor } : {},
+          Limit: req.Limit,
+          Query: req.Query,
+          AsOf: req.AsOf,
+          Matching: req.Matching,
+          Exclusion: req.Exclusion,
+        },
+        callOptions,
+      );
       if (result.QueryError) return { Children: [], NextCursor: null, Complete: true, Missing: false, QueryError: result.QueryError };
       const level = result.Levels[0];
       if (!level || level.Missing) return { Children: [], NextCursor: null, Complete: true, Missing: true, QueryError: null };

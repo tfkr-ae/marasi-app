@@ -24,19 +24,13 @@
 //                Checkpoint holds it
 //   draft        the Inject tab's { direction, text, neverCompress }
 import { get, writable } from "svelte/store";
+import { encodeBase64Text } from "../lib/service/bytes.js";
 import { boundAction } from "../lib/service/boundAction.js";
 import { isSuperseded } from "../lib/service/errors.js";
 import { TEXT_FORM_FRAMINGS } from "../lib/messages/streamMessage.js";
 import { MESSAGE_CAP } from "./streamedPairApi.js";
 
 const DIRECTIONS = ["request", "response"];
-
-
-function utf8Base64(text) {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
 
 const live = (direction) => Boolean(direction) && !direction.Ending;
 
@@ -107,11 +101,23 @@ const byArrival = (a, b) => (a.ID < b.ID ? -1 : a.ID > b.ID ? 1 : 0);
 
 // `list` with `items` added or replacing those with their id, in arrival order.
 function merge(list, items) {
-  // A live message usually comes after all the others: append it.
-  if (items.length === 1 && !(list.length && items[0].ID <= list[list.length - 1].ID)) return [...list, items[0]];
-  const byId = new Map(list.map((m) => [m.ID, m]));
-  for (const item of items) byId.set(item.ID, item);
-  return [...byId.values()].sort(byArrival);
+  if (items.length === 0) return list;
+  // Fast path: live messages usually arrive strictly in ascending UUIDv7 order
+  // after the last existing message. Append in O(list + items) without Map/sort.
+  let appendable = list.length === 0 || items[0].ID > list[list.length - 1].ID;
+  if (appendable && items.length > 1) {
+    for (let i = 1; i < items.length; i++) {
+      if (!(items[i].ID > items[i - 1].ID)) {
+        appendable = false;
+        break;
+      }
+    }
+  }
+  if (appendable) return list.length === 0 ? items.slice() : list.concat(items);
+  const byId = new Map();
+  for (let i = 0; i < list.length; i++) byId.set(list[i].ID, list[i]);
+  for (let i = 0; i < items.length; i++) byId.set(items[i].ID, items[i]);
+  return Array.from(byId.values()).sort(byArrival);
 }
 
 // The tail kept to its newest MESSAGE_CAP: the older ones go to the gap.
@@ -150,6 +156,45 @@ function withMessage(view, message) {
   }
   const next = { ...view, progress, ...capTail(merge(view.tail, [message])) };
   // Outside a read, the dropped messages open a gap after the loaded ones.
+  if (next.trimmed && !reading && !next.hasMore) {
+    next.hasMore = true;
+    next.cursor = view.messages[view.messages.length - 1]?.ID ?? null;
+  }
+  return next;
+}
+
+function clearProgressFor(progress, batch) {
+  let next = progress;
+  for (let i = 0; i < batch.length; i++) {
+    const dir = batch[i].Direction;
+    if (dir in next) {
+      if (next === progress) next = { ...progress };
+      delete next[dir];
+    }
+  }
+  return next;
+}
+
+// Applies a batch of live messages in one pass: O(M + B) instead of O(M * B).
+function withMessages(view, batch) {
+  if (batch.length === 1) return withMessage(view, batch[0]);
+  const reading = view.loading || view.loadingMore;
+  if (!view.hasMore && !reading && view.tail.length === 0 && view.messages.length < MESSAGE_CAP) {
+    if (view.messages.length + batch.length <= MESSAGE_CAP) {
+      return {
+        ...view,
+        progress: clearProgressFor(view.progress, batch),
+        messages: merge(view.messages, batch),
+      };
+    }
+    // Straddling MESSAGE_CAP happens at most once per pair; fall back to
+    // per-message placement so the exact split between messages and tail matches.
+    let next = view;
+    for (let i = 0; i < batch.length; i++) next = withMessage(next, batch[i]);
+    return next;
+  }
+  const progress = clearProgressFor(view.progress, batch);
+  const next = { ...view, progress, ...capTail(merge(view.tail, batch)) };
   if (next.trimmed && !reading && !next.hasMore) {
     next.hasMore = true;
     next.cursor = view.messages[view.messages.length - 1]?.ID ?? null;
@@ -335,13 +380,35 @@ export function createStreamedPairStore(api) {
     if (!events.some((e) => state.pairs[(e.message ?? e.progress ?? e.streamedPair)?.PairID])) return;
     update((current) => {
       const pairs = { ...current.pairs };
-      for (const { message, progress, streamedPair } of events) {
+      let i = 0;
+      while (i < events.length) {
+        const { message, progress, streamedPair } = events[i];
         const pairId = (message ?? progress ?? streamedPair)?.PairID;
         const view = pairs[pairId];
-        if (!view) continue;
-        if (message) pairs[pairId] = withMessage(view, message);
-        else if (progress) pairs[pairId] = withProgress(view, progress);
-        else pairs[pairId] = withStreamedPair(view, streamedPair);
+        if (!view) {
+          i++;
+          continue;
+        }
+        if (message) {
+          // Coalesce contiguous message events for the same pair into one
+          // merge + capTail pass instead of cloning the full array per message.
+          let j = i + 1;
+          while (j < events.length && events[j].message && events[j].message.PairID === pairId) j++;
+          if (j === i + 1) {
+            pairs[pairId] = withMessage(view, message);
+          } else {
+            const batch = new Array(j - i);
+            for (let k = i; k < j; k++) batch[k - i] = events[k].message;
+            pairs[pairId] = withMessages(view, batch);
+          }
+          i = j;
+        } else if (progress) {
+          pairs[pairId] = withProgress(view, progress);
+          i++;
+        } else {
+          pairs[pairId] = withStreamedPair(view, streamedPair);
+          i++;
+        }
       }
       return { ...current, pairs };
     });
@@ -368,7 +435,7 @@ export function createStreamedPairStore(api) {
     const view = viewOf(pairId);
     const known = view?.details[id];
     if (!view || (known && !known.Error)) return;
-    const message = [...view.messages, ...view.tail].find((m) => m.ID === id);
+    const message = view.messages.find((m) => m.ID === id) ?? view.tail.find((m) => m.ID === id);
     setDetail(pairId, id, { Loading: true });
     try {
       const action = actionFor();
@@ -405,7 +472,7 @@ export function createStreamedPairStore(api) {
     const framing = view.directions[direction]?.Framing ?? "";
     const body = {
       direction,
-      ...(TEXT_FORM_FRAMINGS.has(framing) ? { text } : { payload: utf8Base64(text) }),
+      ...(TEXT_FORM_FRAMINGS.has(framing) ? { text } : { payload: encodeBase64Text(text) }),
       compress: neverCompress ? "never" : "auto",
     };
     const action = actionOf(pairId);

@@ -58,7 +58,13 @@ export function createItemContext(api) {
     }
   }
 
-  return { subscribe: store.subscribe, load };
+  /** Forgets cached contexts, e.g. on a project switch. */
+  function clear() {
+    asked.clear();
+    store.set({});
+  }
+
+  return { subscribe: store.subscribe, load, clear };
 }
 
 /**

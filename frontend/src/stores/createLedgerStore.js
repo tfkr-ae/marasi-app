@@ -42,9 +42,11 @@ import { fullReadStreamed } from "../lib/messages/open.js";
 import {
   clampDrawerSplit,
   emptySelection,
+  findRowByID,
   initialState,
   prunedSelection,
   tableRows,
+  tableRowsMeta,
   withQueryRows,
 } from "./ledger/state.js";
 import { isDrawerOpen } from "./ledger/selectors.js";
@@ -56,7 +58,7 @@ import { createSelection } from "./ledger/selection.js";
 import { createNavigation } from "./ledger/navigation.js";
 import { createBulk } from "./ledger/bulk.js";
 
-export { DRAWER_SPLIT, DEFAULT_SORT, clampDrawerSplit, tableRows } from "./ledger/state.js";
+export { DRAWER_SPLIT, DEFAULT_SORT, clampDrawerSplit, tableRows, tableRowsMeta, tableRowIndexMap } from "./ledger/state.js";
 export {
   allSelectedLabel,
   countLabel,
@@ -94,13 +96,14 @@ export function createLedgerStore(api) {
   const { subscribe, set: setStore } = writable(current);
 
   function set(next) {
+    if (next === current) return;
     // A fresh read of the results drops the selected pairs it doesn't list.
     // Pages leaving the window as the researcher scrolls drop nothing.
     if (next.results.reset !== current.results.reset) {
       next = { ...next, selection: prunedSelection(next) };
     }
     // A ⌘A selection covers every loaded row up to its as_of.
-    if (next.selection.query) {
+    if (next.selection.query && (next.results.chunks !== current.results.chunks || next.selection !== current.selection)) {
       const selection = withQueryRows(next);
       if (selection !== next.selection) next = { ...next, selection };
     }
@@ -109,11 +112,13 @@ export function createLedgerStore(api) {
     // table doesn't hold clears the selection.
     const focus = next.selection.focus;
     if (focus != null) {
-      const row = tableRows(next).find((item) => sameID(item.ID, focus));
-      if (row) {
-        if (next.focusRow !== row) next = { ...next, focusRow: row };
-      } else if (!sameID(next.focusRow?.ID, focus)) {
-        next = { ...next, selection: emptySelection(), focusRow: null };
+      if (next.results.chunks !== current.results.chunks || focus !== current.selection.focus || !next.focusRow) {
+        const row = findRowByID(next, focus);
+        if (row) {
+          if (next.focusRow !== row) next = { ...next, focusRow: row };
+        } else if (!sameID(next.focusRow?.ID, focus)) {
+          next = { ...next, selection: emptySelection(), focusRow: null };
+        }
       }
     } else if (next.focusRow) {
       next = { ...next, focusRow: null };
@@ -162,6 +167,7 @@ export function createLedgerStore(api) {
     refresh: win.refresh,
     patchPairs: live.patchPairs,
     patchMetadata: live.patchMetadata,
+    noteOwnBulkChange: live.noteOwnBulkChange,
     selectIDs: sel.selectIDs,
     clearSelection: sel.clearSelection,
     pairNumber: nav.pairNumber,
@@ -315,7 +321,7 @@ export function createLedgerStore(api) {
 
     /** The request pickers' options: the newest pairs matching `text`. */
     searchRequests: (text) => searchRequests(api.queryTraffic, text),
-    getDetails: (id, parts) => api.getRawDetails(id, parts),
+    getDetails: (id, parts, options) => api.getRawDetails(id, parts, options),
     /**
      * The drawer read pair `id` in full (`details`, toDetails): streamed
      * metadata there lets it open its messages from a service without

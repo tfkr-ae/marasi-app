@@ -103,11 +103,7 @@ export async function readKeybindings() {
   }
 }
 
-export let listener = writable({
-  status: false,
-  address: "127.0.0.1",
-  port: "8080",
-});
+export { listener } from "./stores/homeStore.js";
 export let activeProject = writable("Marasi");
 /**
  * Resets what the app holds for the project, before the project at `name`

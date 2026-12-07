@@ -10,6 +10,7 @@
 // this with a fake API.
 import { writable } from "svelte/store";
 import { hiddenBy } from "../lib/ledger/contentTypes.js";
+import { isAborted } from "../lib/service/errors.js";
 
 /** Children read per ListSitemapChildren call: Marasi's page cap. */
 export const FETCH_SIZE = 500;
@@ -167,6 +168,7 @@ export function createSitemapStore(api) {
   let current = initialState();
   const { subscribe, set: setStore } = writable(current);
   function set(next) {
+    if (next === current) return;
     current = next;
     setStore(next);
   }
@@ -178,8 +180,15 @@ export function createSitemapStore(api) {
   }
 
   // Bumped on every reload and project switch: reads for an older one are
-  // dropped.
+  // dropped and aborted on the service.
   let generation = 0;
+  let genAbort = new AbortController();
+  function nextGeneration() {
+    generation++;
+    genAbort.abort();
+    genAbort = new AbortController();
+    return { gen: generation, signal: genAbort.signal };
+  }
   const inflight = new Set();
   function track(promise) {
     inflight.add(promise);
@@ -213,6 +222,7 @@ export function createSitemapStore(api) {
   // later one (by cursor) appends to it.
   function fetchLevel(node, cursor = null) {
     const gen = generation;
+    const signal = genAbort.signal;
     const req = request(node, cursor);
     updateLevel(node, (level) => ({
       children: [],
@@ -224,7 +234,7 @@ export function createSitemapStore(api) {
     }));
     return track(
       api
-        .listSitemapChildren(req)
+        .listSitemapChildren(req, { signal })
         .then((page) => {
           if (gen !== generation) return;
           const children = page?.Children ?? [];
@@ -248,7 +258,7 @@ export function createSitemapStore(api) {
           });
         })
         .catch((err) => {
-          if (gen !== generation) return;
+          if (isAborted(err) || gen !== generation) return;
           console.error(`Reading the sitemap under ${node || "the origins"} failed:`, err);
           updateLevel(node, (level) => ({ ...level, loading: false, failed: true, stale: false }));
         }),
@@ -263,7 +273,7 @@ export function createSitemapStore(api) {
    * Closed levels are dropped and read when they next open.
    */
   function reload() {
-    const gen = ++generation;
+    const { gen, signal } = nextGeneration();
     const { ready, query, asOf } = current.context;
     const names = ["", ...Object.keys(current.levels).filter((name) => name !== "" && current.open[name])];
     const levels = {};
@@ -275,18 +285,22 @@ export function createSitemapStore(api) {
     if (!ready || (query && !asOf)) return Promise.resolve();
     const groups = [];
     for (let i = 0; i < names.length; i += MAX_LEVELS) groups.push(names.slice(i, i + MAX_LEVELS));
-    return Promise.all(groups.map((group) => fetchLevels(group, gen)));
+    return Promise.all(groups.map((group) => fetchLevels(group, gen, signal)));
   }
 
   // Reads the first page of each of `names` in one call.
-  function fetchLevels(names, gen) {
+  function fetchLevels(names, gen, signal) {
     const { Node, Cursor, ...shared } = request("", null);
-    for (const name of names) {
-      updateLevel(name, (level) => ({ children: [], cursor: null, more: 0, ...level, loading: true, failed: false }));
-    }
+    update((state) => {
+      const next = { ...state.levels };
+      for (const name of names) {
+        next[name] = { children: [], cursor: null, more: 0, ...next[name], loading: true, failed: false };
+      }
+      return { ...state, levels: next };
+    });
     return track(
       api
-        .listSitemapLevels({ ...shared, Nodes: names, Cursors: {} })
+        .listSitemapLevels({ ...shared, Nodes: names, Cursors: {} }, { signal })
         .then((result) => {
           if (gen !== generation) return;
           if (result?.QueryError) throw new Error(result.QueryError.Message);
@@ -308,7 +322,7 @@ export function createSitemapStore(api) {
           });
         })
         .catch((err) => {
-          if (gen !== generation) return;
+          if (isAborted(err) || gen !== generation) return;
           console.error("Reading the sitemap levels failed:", err);
           update((state) => {
             const next = { ...state.levels };
@@ -341,7 +355,9 @@ export function createSitemapStore(api) {
     // don't hold the sitemap back.
     next.ready = current.context.ready || !!next.ready;
     if (sameContext(current.context, next)) {
-      if (current.context.asOf !== next.asOf) update((state) => ({ ...state, context: next }));
+      // Live view as_of moves on every flush; avoid notifying subscribers when
+      // no query depends on it.
+      if (current.context.asOf !== next.asOf) current = { ...current, context: next };
       return;
     }
     update((state) => ({ ...state, context: next }));
@@ -395,50 +411,20 @@ export function createSitemapStore(api) {
   function clear() {
     clearTimeout(changedTimer);
     changedTimer = null;
-    generation++;
+    nextGeneration();
     requestBuffer = [];
     responseBuffer = [];
     pending = new Map();
     set({ ...initialState(current.scope), window: current.window });
   }
 
-  // Adds `delta` pairs and `errors` 5xx to `leaf` and its loaded ancestors.
-  // A node missing from a fully loaded level joins it; a level with more
-  // pages may hold it unseen, so it is left alone.
-  function bump(levels, leaf, delta, errors) {
-    const names = ancestry(leaf);
-    let parent = "";
-    for (const [i, name] of names.entries()) {
-      const level = levels[parent];
-      if (!level) break;
-      const hasChildren = i < names.length - 1;
-      const at = level.children.findIndex((child) => child.Name === name);
-      let children;
-      if (at !== -1) {
-        const node = level.children[at];
-        children = level.children.slice();
-        children[at] = {
-          ...node,
-          Pairs: node.Pairs + delta,
-          Errors: node.Errors + errors,
-          HasChildren: node.HasChildren || hasChildren,
-        };
-      } else if (!level.cursor && delta > 0) {
-        children = [
-          ...level.children,
-          { Name: name, Segment: segmentOf(name, parent), Pairs: delta, Errors: errors, HasChildren: hasChildren },
-        ];
-      } else {
-        break;
-      }
-      levels[parent] = { ...level, children };
-      parent = name;
-    }
-  }
-
   /**
    * Moves buffered traffic into the counts, in All traffic only: Matching
    * the query follows its results' snapshot.
+   *
+   * Aggregates all per-leaf deltas first and updates each touched level's
+   * children array at most once via an O(1) Map lookup, avoiding O(B × D × C)
+   * array scans and clones during live traffic bursts.
    */
   function flush() {
     if (requestBuffer.length === 0 && responseBuffer.length === 0) return;
@@ -447,25 +433,104 @@ export function createSitemapStore(api) {
     requestBuffer = [];
     responseBuffer = [];
     const live = sitemapScope(current) === "all" && current.context.ready;
-    const levels = { ...current.levels };
+    // leaf -> { pairs, errors }
+    const leafDeltas = live ? new Map() : null;
+    const addLeaf = (leaf, pairs, errors) => {
+      let entry = leafDeltas.get(leaf);
+      if (!entry) {
+        entry = { pairs: 0, errors: 0 };
+        leafDeltas.set(leaf, entry);
+      }
+      entry.pairs += pairs;
+      entry.errors += errors;
+    };
     for (const req of requests) {
       if (!req?.SitemapNode) continue;
       pending.set(String(req.ID), req.SitemapNode);
       if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
-      if (live) bump(levels, req.SitemapNode, 1, 0);
+      if (live) addLeaf(req.SitemapNode, 1, 0);
     }
+    const exclusion = current.context.exclusion;
     for (const res of responses) {
       const leaf = pending.get(String(res.ID));
       if (!leaf) continue;
       pending.delete(String(res.ID));
       if (!live) continue;
-      if (hiddenBy(res.ContentType, current.context.exclusion)) {
-        bump(levels, leaf, -1, 0);
+      if (hiddenBy(res.ContentType, exclusion)) {
+        addLeaf(leaf, -1, 0);
       } else if (res.StatusCode >= 500) {
-        bump(levels, leaf, 0, 1);
+        addLeaf(leaf, 0, 1);
       }
     }
-    if (live) update((state) => ({ ...state, levels }));
+    if (!live || leafDeltas.size === 0) return;
+
+    // Group ancestor updates by parent level: parent -> Map<childName, { pairs, errors, hasChildren }>.
+    const byParent = new Map();
+    const curLevels = current.levels;
+    for (const [leaf, delta] of leafDeltas) {
+      if (delta.pairs === 0 && delta.errors === 0) continue;
+      const names = ancestry(leaf);
+      let parent = "";
+      for (let i = 0; i < names.length; i++) {
+        if (!curLevels[parent]) break;
+        const name = names[i];
+        const hasChildren = i < names.length - 1;
+        let map = byParent.get(parent);
+        if (!map) {
+          map = new Map();
+          byParent.set(parent, map);
+        }
+        let d = map.get(name);
+        if (!d) {
+          d = { pairs: 0, errors: 0, hasChildren: false };
+          map.set(name, d);
+        }
+        d.pairs += delta.pairs;
+        d.errors += delta.errors;
+        if (hasChildren) d.hasChildren = true;
+        parent = name;
+      }
+    }
+    if (byParent.size === 0) return;
+
+    const levels = { ...curLevels };
+    let anyChanged = false;
+    for (const [parent, childDeltas] of byParent) {
+      const level = levels[parent];
+      if (!level) continue;
+      const indexByName = new Map();
+      for (let i = 0; i < level.children.length; i++) indexByName.set(level.children[i].Name, i);
+      let children = null;
+      for (const [name, d] of childDeltas) {
+        if (d.pairs === 0 && d.errors === 0 && !d.hasChildren) continue;
+        const at = indexByName.get(name);
+        if (at !== undefined) {
+          if (!children) children = level.children.slice();
+          const node = children[at];
+          children[at] = {
+            ...node,
+            Pairs: node.Pairs + d.pairs,
+            Errors: node.Errors + d.errors,
+            HasChildren: node.HasChildren || d.hasChildren,
+          };
+        } else if (!level.cursor && d.pairs > 0) {
+          if (!children) children = level.children.slice();
+          indexByName.set(name, children.length);
+          children.push({
+            Name: name,
+            Segment: segmentOf(name, parent),
+            Pairs: d.pairs,
+            Errors: d.errors,
+            HasChildren: d.hasChildren,
+          });
+        }
+      }
+      if (children) {
+        levels[parent] = { ...level, children };
+        anyChanged = true;
+      }
+    }
+    if (anyChanged) update((state) => ({ ...state, levels }));
   }
 
   return {

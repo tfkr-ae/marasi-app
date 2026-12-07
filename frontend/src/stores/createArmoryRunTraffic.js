@@ -185,7 +185,8 @@ export function runTrafficGroups(state) {
   if (!groupBy || !grouping.counts) return null;
   const counts = new Map(grouping.counts.map((c) => [c.value, c.count]));
   const total = runTrafficTotal(state);
-  const later = grouping.counts.filter((c) => !grouping.order.includes(c.value));
+  const orderedSet = new Set(grouping.order);
+  const later = grouping.counts.filter((c) => !orderedSet.has(c.value));
   const values = [...grouping.order, ...groupOrder(later, groupBy, state.sort)];
   return values
     .map((value) => {
@@ -575,17 +576,30 @@ export function createRunTrafficView(api) {
       };
     });
     const open = counts.filter((c) => !current.grouping.folded.has(c.value));
-    await Promise.all(
-      open.map((c) =>
-        // Under the counts' as_of, so a group's rows add up to its count.
-        readFirst(c.value, {
-          gen,
-          keepRows,
-          asOf: asOf ?? "",
-          limit: Math.max(shown.get(c.value)?.rows.length ?? 0, RUN_TRAFFIC_PAGE_SIZE),
-        }),
-      ),
+    await runConcurrent(open, 4, (c) =>
+      // Under the counts' as_of, so a group's rows add up to its count.
+      readFirst(c.value, {
+        gen,
+        keepRows,
+        asOf: asOf ?? "",
+        limit: Math.max(shown.get(c.value)?.rows.length ?? 0, RUN_TRAFFIC_PAGE_SIZE),
+      }),
     );
+  }
+
+  // Runs `fn` over `items` with at most `limit` in flight at once, so
+  // grouping by high-cardinality fields (like length) never floods Marasi's
+  // 4-connection reader pool with hundreds of simultaneous queries.
+  async function runConcurrent(items, limit, fn) {
+    if (items.length === 0) return;
+    let next = 0;
+    async function worker() {
+      while (next < items.length) {
+        const item = items[next++];
+        await fn(item);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   }
 
   // Counts a live run's groups again; the rows stay as they are.
@@ -610,16 +624,50 @@ export function createRunTrafficView(api) {
     return counting;
   }
 
+  // Cached ID Sets per rows array so live flushes never rebuild a 10,000-entry
+  // Set on every 200 ms tick (O(N^2) -> O(B)).
+  const rowIdSets = new WeakMap();
+  function idSetOf(rows) {
+    let set = rowIdSets.get(rows);
+    if (!set) {
+      set = new Set();
+      for (let i = 0; i < rows.length; i++) set.add(String(rows[i].ID));
+      rowIdSets.set(rows, set);
+    }
+    return set;
+  }
+
   // `rows` followed by the pairs of `more` it lacks.
   function appendNew(rows, more) {
-    const loaded = new Set(rows.map((row) => String(row.ID)));
+    if (more.length === 0) return rows;
+    const loaded = idSetOf(rows);
     const fresh = [];
-    for (const row of more) {
-      if (loaded.has(String(row.ID))) continue;
-      loaded.add(String(row.ID));
+    const added = new Set();
+    for (let i = 0; i < more.length; i++) {
+      const row = more[i];
+      const key = String(row.ID);
+      if (loaded.has(key) || added.has(key)) continue;
+      added.add(key);
       fresh.push(row);
     }
-    return fresh.length ? [...rows, ...fresh] : rows;
+    if (fresh.length === 0) return rows;
+    const next = [...rows, ...fresh];
+    const nextSet = new Set(loaded);
+    for (const key of added) nextSet.add(key);
+    rowIdSets.set(next, nextSet);
+    return next;
+  }
+
+  // Whether `rows` contains any pair ID present in `responses`.
+  function hasMatchingResponse(rows, responses) {
+    if (responses.size === 0 || rows.length === 0) return false;
+    const ids = idSetOf(rows);
+    if (responses.size <= ids.size) {
+      for (const key of responses.keys()) if (ids.has(key)) return true;
+      return false;
+    }
+    for (let i = 0; i < rows.length; i++) if (responses.has(String(rows[i].ID))) return true;
+    return false;
   }
 
   // Whether a read is under way that buffered events should wait for.
@@ -651,19 +699,56 @@ export function createRunTrafficView(api) {
       const res = responses.get(String(pair.ID));
       return res ? withoutBodies({ ...pair, ...res }) : pair;
     };
-    const sent = requests
-      .filter((req) => String(req?.Metadata?.armory_run_id) === String(runId))
-      .map((req) => answered(withoutBodies(req)));
+    const runKey = String(runId);
+    const sent = [];
+    for (let i = 0; i < requests.length; i++) {
+      const req = requests[i];
+      if (String(req?.Metadata?.armory_run_id) === runKey) sent.push(answered(withoutBodies(req)));
+    }
     const fill = (l) => {
-      const rows = l.rows.map((row) => (responses.has(String(row.ID)) ? answered(row) : row));
-      return { ...l, rows, tail: l.tail.map(answered) };
+      let rows = l.rows;
+      let tail = l.tail;
+      let changed = false;
+      if (hasMatchingResponse(rows, responses)) {
+        rows = rows.map((row) => (responses.has(String(row.ID)) ? answered(row) : row));
+        rowIdSets.set(rows, idSetOf(l.rows));
+        changed = true;
+      }
+      if (hasMatchingResponse(tail, responses)) {
+        tail = tail.map(answered);
+        rowIdSets.set(tail, idSetOf(l.tail));
+        changed = true;
+      }
+      return changed ? { ...l, rows, tail } : l;
     };
 
     if (groupBy) {
       // A response moves its pair out of the pending group, so the run's
       // own responses count again too.
-      const runIds = new Set([...readRows(current).map((row) => String(row.ID)), ...current.grouping.newIds]);
-      const answeredHere = [...responses.keys()].some((key) => runIds.has(key));
+      let answeredHere = false;
+      if (responses.size > 0) {
+        for (const l of current.grouping.lists.values()) {
+          if (hasMatchingResponse(l.rows, responses) || hasMatchingResponse(l.tail, responses)) {
+            answeredHere = true;
+            break;
+          }
+        }
+        if (!answeredHere && current.grouping.newIds.length > 0) {
+          for (const id of current.grouping.newIds) {
+            if (responses.has(id)) {
+              answeredHere = true;
+              break;
+            }
+          }
+        }
+      }
+      if (sent.length === 0 && !answeredHere) {
+        const open = current.openRow;
+        if (open && responses.has(String(open.ID))) {
+          update((state) => ({ ...state, openRow: answered(state.openRow) }));
+        }
+        return;
+      }
       // With no rows shown yet, nothing can move under the cursor, so the
       // groups are read in their place. The events go back in the buffer:
       // the next flush counts any pair the read missed.
@@ -675,42 +760,53 @@ export function createRunTrafficView(api) {
       }
       update((state) => {
         const lists = new Map([...state.grouping.lists].map(([key, l]) => [key, fill(l)]));
-        const waiting = new Set(state.grouping.newIds);
-        for (const pair of sent) waiting.add(String(pair.ID));
-        for (const row of readRows(state)) waiting.delete(String(row.ID));
+        let newIds = state.grouping.newIds;
+        if (sent.length > 0) {
+          const waiting = new Set(newIds);
+          for (const pair of sent) waiting.add(String(pair.ID));
+          for (const row of readRows(state)) waiting.delete(String(row.ID));
+          newIds = [...waiting];
+        }
         return {
           ...state,
-          grouping: { ...state.grouping, lists, newIds: [...waiting] },
+          grouping: { ...state.grouping, lists, newIds },
         };
       });
       if (sent.length || answeredHere) reading = recount();
     } else {
-      // Sorted with no rows yet, nothing can move under the cursor, so the
-      // pairs are read in their place instead of waiting. The events go back
-      // in the buffer: the next flush counts any pair the read missed.
-      if (sent.length && !joinsAtEnd(sort, grpcStatus) && list.rows.length === 0 && !list.hasMore) {
-        requestBuffer = [...requests, ...requestBuffer];
-        responseBuffer = new Map([...responses, ...responseBuffer]);
-        reading = readFirst().catch((err) => console.error("Reading run traffic failed:", err));
-        return;
-      }
-      updateList(null, (l) => {
-        let { rows, tail } = fill(l);
-        let newIds = l.newIds;
-        if (sent.length) {
-          if (!joinsAtEnd(sort, grpcStatus)) {
-            const waiting = new Set(newIds);
-            for (const pair of sent) waiting.add(String(pair.ID));
-            for (const row of rows) waiting.delete(String(row.ID));
-            newIds = [...waiting];
-          } else if (l.hasMore) {
-            tail = appendNew(tail, sent);
-          } else {
-            rows = appendNew(rows, sent);
-          }
+      const touchesList =
+        sent.length > 0 || hasMatchingResponse(list.rows, responses) || hasMatchingResponse(list.tail, responses);
+      if (touchesList) {
+        // Sorted with no rows yet, nothing can move under the cursor, so the
+        // pairs are read in their place instead of waiting. The events go back
+        // in the buffer: the next flush counts any pair the read missed.
+        if (sent.length && !joinsAtEnd(sort, grpcStatus) && list.rows.length === 0 && !list.hasMore) {
+          requestBuffer = [...requests, ...requestBuffer];
+          responseBuffer = new Map([...responses, ...responseBuffer]);
+          reading = readFirst().catch((err) => console.error("Reading run traffic failed:", err));
+          return;
         }
-        return { ...l, rows, tail, newIds };
-      });
+        updateList(null, (l) => {
+          const filled = fill(l);
+          let { rows, tail } = filled;
+          let newIds = filled.newIds;
+          if (sent.length) {
+            if (!joinsAtEnd(sort, grpcStatus)) {
+              const waiting = new Set(newIds);
+              for (const pair of sent) waiting.add(String(pair.ID));
+              const loaded = idSetOf(rows);
+              for (const id of waiting) if (loaded.has(id)) waiting.delete(id);
+              newIds = [...waiting];
+            } else if (l.hasMore) {
+              tail = appendNew(tail, sent);
+            } else {
+              rows = appendNew(rows, sent);
+            }
+          }
+          if (rows === l.rows && tail === l.tail && newIds === l.newIds) return l;
+          return { ...filled, rows, tail, newIds };
+        });
+      }
     }
     const open = current.openRow;
     if (open && responses.has(String(open.ID))) {
@@ -789,7 +885,7 @@ export function createRunTrafficView(api) {
       return !list || (!list.loaded && !list.loading);
     });
     const asOf = current.grouping.asOf ?? "";
-    return Promise.all(unread.map((value) => readFirst(value, { gen: generation, asOf }))).then(() => {});
+    return runConcurrent(unread, 4, (value) => readFirst(value, { gen: generation, asOf }));
   }
 
   return {
@@ -1038,8 +1134,10 @@ export function createRunTrafficView(api) {
       return row;
     },
 
+    // Keep scrollTop on the current state without broadcasting a store update
+    // on every scroll pixel (TrafficRegion restores it on mount).
     setScrollTop(scrollTop) {
-      update((state) => ({ ...state, scrollTop }));
+      current.scrollTop = scrollTop;
     },
 
     /** Forgets everything, for a project switch. */

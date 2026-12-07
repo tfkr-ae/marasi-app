@@ -25,10 +25,23 @@
 	$: testCaseGroups = groupsOf(state).testCases;
 	$: counts = severityCountsOf(state);
 	$: testCaseById = new Map(state.testCases.map((t) => [t.ID, t]));
-	$: findingsByTestCase = state.findings.reduce((byId, f) => {
-		if (f.TestCaseID) byId.set(f.TestCaseID, [...(byId.get(f.TestCaseID) ?? []), f]);
+	$: findingsByTestCase = (() => {
+		const byId = new Map();
+		for (let i = 0; i < state.findings.length; i++) {
+			const f = state.findings[i];
+			if (!f.TestCaseID) continue;
+			let list = byId.get(f.TestCaseID);
+			if (!list) {
+				list = [];
+				byId.set(f.TestCaseID, list);
+			}
+			list.push(f);
+		}
+		for (const list of byId.values()) {
+			if (list.length > 1) list.sort((a, b) => rank(a) - rank(b));
+		}
 		return byId;
-	}, new Map());
+	})();
 
 	const missingOf = (kind, record) =>
 		completenessOf(kind, record)
@@ -134,7 +147,7 @@
 									>{(testCase.Tags ?? []).join(" · ")}</span
 								>
 								<span class="flex w-14 flex-none justify-end gap-0.5"
-									>{#each [...(findingsByTestCase.get(testCase.ID) ?? [])].sort((a, b) => rank(a) - rank(b)) as f (f.ID)}<span
+									>{#each findingsByTestCase.get(testCase.ID) ?? [] as f (f.ID)}<span
 											class="h-2.5 w-2.5 {SEVERITY_MARK[f.Severity] ?? 'bg-surface-400'}"
 											title="{f.Severity}: {f.Title}"
 										></span>{/each}</span

@@ -46,14 +46,16 @@ export function createLedgerApi(client, { exclusion }) {
     bind: () => client.bind?.(),
     // A page of the live view or of a query's results:
     // { Query, OrderBy, Cursor, Direction, AsOf, Limit, IgnoreExclusion }.
-    queryTraffic: async (request) => readTraffic(client, request, await excluded(request.IgnoreExclusion)),
+    queryTraffic: async (request, options) => readTraffic(client, request, await excluded(request.IgnoreExclusion), options),
     // after: "" counts every match, else only pairs captured after that id.
     // options: { AsOf, IgnoreExclusion }; AsOf counts only pairs up to it.
-    countTraffic: async (query, after, options = {}) =>
+    // callOptions: optional `{ signal }` for HTTP cancellation.
+    countTraffic: async (query, after, options = {}, callOptions) =>
       countTraffic(
         client,
         { query, after, asOf: options.AsOf, matchedIn: options.MatchedIn ?? [] },
         await excluded(options.IgnoreExclusion),
+        callOptions?.signal ? { signal: callOptions.signal } : options.signal ? { signal: options.signal } : undefined,
       ),
     /** Reads the project's exclusion afresh on the next read. */
     forgetExclusion: () => exclusion.forget(),
@@ -75,8 +77,12 @@ export function createLedgerApi(client, { exclusion }) {
     },
     // The full pair, or null when it's gone. `parts` (pairQuery) leaves out
     // the raw text or the prettified copies.
-    getRawDetails: async (id, parts) => {
-      const pair = await orNull(client.get(`/traffic/${id}`, pairQuery(parts)));
+    getRawDetails: async (id, parts, options) => {
+      const pair = await orNull(
+        options?.signal
+          ? client.get(`/traffic/${id}`, pairQuery(parts), { signal: options.signal })
+          : client.get(`/traffic/${id}`, pairQuery(parts)),
+      );
       return pair && toDetails(pair);
     },
     getMetadata: (id) => client.get(`/traffic/${id}/metadata`),

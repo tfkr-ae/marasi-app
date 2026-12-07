@@ -142,58 +142,77 @@ function findBodyStart(doc) {
   return -1;
 }
 
-function buildArmoryDecorations(doc, bodyLimit) {
-  let scanEnd = doc.length;
+function computeScanEnd(doc, bodyLimit) {
   if (Number.isFinite(bodyLimit) && doc.length >= bodyLimit) {
     const bodyStart = findBodyStart(doc);
     if (bodyStart >= 0 && doc.length - bodyStart >= bodyLimit) {
-      scanEnd = bodyStart;
+      return { scanEnd: bodyStart, skippedBody: true };
     }
   }
+  return { scanEnd: doc.length, skippedBody: false };
+}
+
+function buildArmoryDecorations(doc, bodyLimit) {
+  const { scanEnd, skippedBody } = computeScanEnd(doc, bodyLimit);
   const text = scanEnd === doc.length ? doc.toString() : doc.sliceString(0, scanEnd);
   const len = text.length;
   const ranges = [];
   let noMoreMarkers = false;
   let noMoreActions = false;
 
-  for (let i = 0; i < len; ) {
-    const ch = text.charCodeAt(i);
-    if (ch === 92 /* \ */ && i + 1 < len) {
-      const next = text.charCodeAt(i + 1);
-      if (next === 92 /* \ */ || next === 64 /* @ */) {
-        i += 2;
+  // Jump directly between `@@` and `{{` using native indexOf instead of
+  // stepping char-by-char across multi-megabyte bodies with no markers.
+  let i = 0;
+  let nextMarker = text.indexOf("@@", 0);
+  let nextAction = text.indexOf("{{", 0);
+  if (nextMarker < 0) noMoreMarkers = true;
+  if (nextAction < 0) noMoreActions = true;
+
+  while (i < len && (!noMoreMarkers || !noMoreActions)) {
+    if (!noMoreMarkers && nextMarker < i) {
+      nextMarker = text.indexOf("@@", i);
+      if (nextMarker < 0) noMoreMarkers = true;
+    }
+    if (!noMoreActions && nextAction < i) {
+      nextAction = text.indexOf("{{", i);
+      if (nextAction < 0) noMoreActions = true;
+    }
+    if (noMoreMarkers && noMoreActions) break;
+
+    const takeMarker = !noMoreMarkers && (noMoreActions || nextMarker <= nextAction);
+    if (takeMarker) {
+      const pos = nextMarker;
+      // Count consecutive backslashes immediately before pos (since `\` only
+      // escapes `\` and `@`, an odd run means the first `@` was escaped).
+      let bs = 0;
+      while (pos - 1 - bs >= i && text.charCodeAt(pos - 1 - bs) === 92 /* \ */) bs++;
+      if ((bs & 1) === 1) {
+        i = pos + 1;
         continue;
       }
-    }
-
-    if (!noMoreMarkers && ch === 64 /* @ */ && i + 1 < len && text.charCodeAt(i + 1) === 64) {
-      const closeEnd = findClosingMarker(text, i + 2);
+      const closeEnd = findClosingMarker(text, pos + 2);
       if (closeEnd > 0) {
-        ranges.push(markerMark.range(i, closeEnd));
+        ranges.push(markerMark.range(pos, closeEnd));
         i = scanFunctionChain(text, closeEnd, ranges);
         continue;
       }
       noMoreMarkers = true;
-      i += 2;
+      i = pos + 2;
       continue;
     }
 
-    if (!noMoreActions && ch === 123 /* { */ && i + 1 < len && text.charCodeAt(i + 1) === 123) {
-      const closeEnd = findClosingTemplateAction(text, i + 2);
-      if (closeEnd > 0) {
-        ranges.push(templateMark.range(i, closeEnd));
-        i = closeEnd;
-        continue;
-      }
-      if (text.indexOf("}}", i + 2) < 0) noMoreActions = true;
-      i += 2;
+    const pos = nextAction;
+    const closeEnd = findClosingTemplateAction(text, pos + 2);
+    if (closeEnd > 0) {
+      ranges.push(templateMark.range(pos, closeEnd));
+      i = closeEnd;
       continue;
     }
-
-    i++;
+    if (text.indexOf("}}", pos + 2) < 0) noMoreActions = true;
+    i = pos + 2;
   }
 
-  return Decoration.set(ranges);
+  return { decorations: Decoration.set(ranges), scanEnd, skippedBody };
 }
 
 function createArmoryDecorationsField(bodyLimit) {
@@ -202,9 +221,22 @@ function createArmoryDecorationsField(bodyLimit) {
       return buildArmoryDecorations(state.doc, bodyLimit);
     },
     update(value, tr) {
-      return tr.docChanged ? buildArmoryDecorations(tr.state.doc, bodyLimit) : value;
+      if (!tr.docChanged) return value;
+      // Fast path: when body scanning was already skipped and every edit is
+      // strictly inside the skipped body (which remains >= bodyLimit), the
+      // head decorations are unchanged.
+      if (value.skippedBody && Number.isFinite(bodyLimit)) {
+        let minChanged = Infinity;
+        tr.changes.iterChanges((fromA) => {
+          if (fromA < minChanged) minChanged = fromA;
+        });
+        if (minChanged >= value.scanEnd && tr.state.doc.length - value.scanEnd >= bodyLimit) {
+          return value;
+        }
+      }
+      return buildArmoryDecorations(tr.state.doc, bodyLimit);
     },
-    provide: (field) => EditorView.decorations.from(field),
+    provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
   });
 }
 

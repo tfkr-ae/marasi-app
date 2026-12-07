@@ -1,6 +1,6 @@
 // Moving through the results: arrow-key steps, ⌘] and ⌘[ jumps by pair number, the results' edges, and Go to request N.
 import { sameID } from "../../lib/ledger/pairs.js";
-import { rowRange, tableRows } from "./state.js";
+import { findRowByID, findRowByNumber, rowIndexByID, rowRange, tableRowIndexMap, tableRows } from "./state.js";
 
 /**
  * Navigation over the window `win` and the selection `sel`. A jump the
@@ -18,12 +18,13 @@ export function createNavigation(core, api, win, sel) {
    * selects the top row and a step up the bottom one.
    */
   function stepSelection(step, { extend = false } = {}) {
-    const rows = tableRows(core.current);
-    const { focus, anchor } = core.current.selection;
-    const at = focus == null ? -1 : rows.findIndex((row) => sameID(row.ID, focus));
+    const state = core.current;
+    const rows = tableRows(state);
+    const { focus, anchor } = state.selection;
+    const at = focus == null ? -1 : rowIndexByID(state, focus);
     // From a pair a jump opened outside the loaded rows, steps go by #: next
     // is the next pair down, previous the next one up, until one is loaded.
-    if (at === -1 && focus != null && sameID(core.current.focusRow?.ID, focus)) return stepOutside(step);
+    if (at === -1 && focus != null && sameID(state.focusRow?.ID, focus)) return stepOutside(step);
     if (rows.length === 0) return;
     const target =
       at === -1
@@ -32,7 +33,7 @@ export function createNavigation(core, api, win, sel) {
           : rows.length - 1
         : Math.min(rows.length - 1, Math.max(0, at + step));
     const id = rows[target].ID;
-    if (extend && anchor != null) selectIDs(rowRange(rows, anchor, id), anchor, id);
+    if (extend && anchor != null) selectIDs(rowRange(rows, anchor, id, tableRowIndexMap(state)), anchor, id);
     else selectPair(id);
   }
 
@@ -174,7 +175,7 @@ export function createNavigation(core, api, win, sel) {
 
   /** The loaded pair with this ID, or undefined. */
   function findShownPair(id) {
-    return tableRows(core.current).find((item) => sameID(item.ID, id));
+    return findRowByID(core.current, id);
   }
 
   /**
@@ -188,7 +189,7 @@ export function createNavigation(core, api, win, sel) {
 
   /** The loaded pair whose pair number is `number`, or undefined. */
   function shownPairAtNumber(number) {
-    return tableRows(core.current).find((item) => item.Number === number);
+    return findRowByNumber(core.current, number);
   }
 
   // The current query with `condition` too.

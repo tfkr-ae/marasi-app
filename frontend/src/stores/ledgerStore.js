@@ -38,6 +38,8 @@ export {
   rowMenuTarget,
   selectionTarget,
   tableRows,
+  tableRowsMeta,
+  tableRowIndexMap,
 } from "./createLedgerStore.js";
 
 /**
