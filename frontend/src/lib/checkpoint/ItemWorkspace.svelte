@@ -6,7 +6,9 @@
 	// connection, or a stream message's or trailer block's pair. A stream
 	// message or trailer block edits in MessageEditor; a head whose body
 	// Marasi carries as stream messages says so. Confirmations and toasts
-	// belong to the page.
+	// belong to the page. A right-click in either side's editor offers the
+	// item's Forward, Drop and Revert edit after the selection's actions
+	// (pairEditorMenu.js), as every pair editor does.
 	import CodeMirror from "svelte-codemirror-editor";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
@@ -26,6 +28,8 @@
 	import MessageEditor from "../messages/MessageEditor.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
+	import { pairMenu } from "../pairEditorMenu.js";
+	import { checkpointMenuFor } from "./itemMenu.js";
 
 	export let store;
 	/** { item, summary, launch, context } for the selected item. */
@@ -130,6 +134,20 @@
 		if (dirty) store.edit(item.ID, item.text);
 	}
 	const edit = (event) => store.edit(item.ID, event.detail);
+
+	// The item's menu for the editors (pairEditorMenu.js and itemMenu.js).
+	function editorMenu() {
+		return {
+			items: checkpointMenuFor(item, { blocked: Boolean(error) || checking, dirty }),
+			run: (action) => {
+				if (action.type === "forward") onForward(item.ID, action.interceptResponse ? { interceptResponse: true } : undefined);
+				else if (action.type === "drop") onDrop(item.ID);
+				else if (action.type === "revert") revert();
+			},
+			title: itemTitle(summary, request?.Number),
+			detail: summary.host || null,
+		};
+	}
 </script>
 
 <div class="cp-item flex h-full min-h-0 flex-col">
@@ -172,7 +190,7 @@
 		bind:active={narrowPane}
 	/>
 	{#key item.Type + item.ID}
-		<div class="cp-panes grid min-h-0 flex-1 grid-cols-2">
+		<div class="cp-panes grid min-h-0 flex-1 grid-cols-2" use:pairMenu={editorMenu}>
 			<!-- Left: the request, or a WebSocket message's connection. -->
 			<section class="flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" class:pane-off={narrowPane !== "left"} data-chef-pane>
 				{#if isStream}

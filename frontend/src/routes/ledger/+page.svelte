@@ -34,6 +34,7 @@
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { mobile } from "../../lib/platform.js";
+	import { pairMenu } from "../../lib/pairEditorMenu.js";
 	import { openPageSheet } from "../../lib/overlayIsolation.js";
 	import {
 		ledgerStore,
@@ -381,6 +382,7 @@
 					data-sheet-step={$mobile && $drawerLayout.maximised ? "" : undefined}
 					class:mobile-fullscreen={$mobile && $drawerLayout.maximised}
 					style="flex: {$drawerLayout.maximised ? 1 : $drawerLayout.split} 1 0"
+					use:pairMenu={() => rowMenu?.editorMenu()}
 				>
 					{#if !$drawerLayout.maximised && !focusHighlight}
 						<div

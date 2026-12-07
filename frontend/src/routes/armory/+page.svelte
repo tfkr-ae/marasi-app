@@ -88,6 +88,8 @@
 	import { isGrpcRun } from "../../lib/armory/traffic.js";
 	import { isSuperseded } from "../../lib/service/errors.js";
 	import { mobile } from "../../lib/platform.js";
+	import { pairMenu } from "../../lib/pairEditorMenu.js";
+	import { pairURL } from "../../lib/ledger/rowMenu.js";
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
@@ -611,6 +613,22 @@
 		};
 	}
 
+	// The row menu for the drawer's editors (pairEditorMenu.js): the open pair.
+	function drawerEditorMenu() {
+		if (!openRow) return null;
+		const target = pairTarget(openRow);
+		return {
+			items: armoryMenuFor(target, {
+				launchpads: $launchpadStore.launchpads,
+				findings: $findingStore,
+				testCases: $testCaseStore,
+			}),
+			run: (action) => runRowAction(action, target),
+			title: openRow.Number ? `Request ${openRow.Number}` : "Request",
+			detail: `${openRow.Method ?? ""} ${pairURL(openRow)}`.trim(),
+		};
+	}
+
 	$: rowMenuItems =
 		rowMenu.open && rowMenu.target
 			? armoryMenuFor(rowMenu.target, {
@@ -984,6 +1002,7 @@
 					class="armory-drawer-box absolute inset-x-0 bottom-0 isolate z-40 {drawerMaximised ? 'top-0' : ''}"
 					class:mobile-fullscreen={$mobile && drawerMaximised}
 					style={drawerMaximised ? "" : `height: ${drawerShare * 100}%`}
+					use:pairMenu={drawerEditorMenu}
 				>
 					{#if !drawerMaximised}
 						<div

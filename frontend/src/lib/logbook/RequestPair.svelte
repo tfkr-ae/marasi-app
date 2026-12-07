@@ -11,7 +11,8 @@
 	// On a phone, Request | Response | Note are tabs over a track that a
 	// horizontal swipe pages (paneSwipe.js, as the Launchpad's panes), and
 	// tapping the open Response tab flips Raw and Render, as the Ledger
-	// drawer's does.
+	// drawer's does. A right-click in either editor offers the pair's
+	// actions (pairMenu.js) after the selection's, as every pair editor does.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { Code2, Eye, Maximize2, Radio, X } from "lucide-svelte";
 	import { getModalStore } from "@skeletonlabs/skeleton";
@@ -32,6 +33,16 @@
 	import { noteIndicator } from "../ledger/drawerPresentation.js";
 	import { phoneWidth } from "../platform.js";
 	import { panesTakeSwipe, swipePanes } from "../paneSwipe.js";
+	import { getToastStore } from "@skeletonlabs/skeleton";
+	import { pairMenu } from "../pairEditorMenu.js";
+	import { pairMenuFor, pairOfDetails } from "./pairMenu.js";
+	import { runPairAction } from "./pairActions.js";
+	import { pairURL } from "../ledger/rowMenu.js";
+	import { chefShown } from "../platform.js";
+	import { drawings, recipes } from "../tools/documents.js";
+	import { launchpadStore } from "../../stores/launchpadStore";
+	import { findingStore } from "../../stores/findingStore";
+	import { testCaseStore } from "../../stores/testCaseStore";
 
 	/** The pair's ID. */
 	export let id;
@@ -43,7 +54,11 @@
 	export let expanded = false;
 	/** Offers its own Expand; off in the record view, whose evidence section expands whole. */
 	export let expandable = true;
-	/** Offers Messages; off inside a modal, which the Messages modal would queue behind. */
+	/**
+	 * Offers Messages; off inside a modal, which the Messages modal would
+	 * queue behind. The editor menu leaves out New finding and New test case
+	 * there too, for the same reason.
+	 */
 	export let messages = true;
 	/** "raw" | "render" for the response pane; preserved when expanding. */
 	export let responseMode = "raw";
@@ -90,6 +105,28 @@
 	}
 
 	const modalStore = getModalStore();
+	const toastStore = getToastStore();
+
+	// The pair menu for the editors (pairEditorMenu.js): this pair once read.
+	function editorMenu() {
+		const pair = pairOfDetails(id, details);
+		if (!pair) return null;
+		return {
+			items: pairMenuFor(pair, {
+				launchpads: $launchpadStore.launchpads,
+				findings: $findingStore,
+				testCases: $testCaseStore,
+				drawings: $drawings,
+				recipes: $recipes,
+				chef: $chefShown,
+				messages: canOpenMessages,
+				records: messages,
+			}),
+			run: (action) => runPairAction(action, { pair, details, toastStore, modalStore, openMessages }),
+			title: pair.Number ? `Request ${pair.Number}` : "Request",
+			detail: `${pair.Method ?? ""} ${pairURL(pair)}`.trim(),
+		};
+	}
 	// Tells the expanding pane that Messages opened, so it closes its
 	// expanded view, which would cover the Messages modal.
 	const dispatch = createEventDispatcher();
@@ -154,7 +191,7 @@
 <svelte:window on:keydown|capture={onKeydown} />
 
 {#if phone}
-	<div class="logbook-pair-phone flex h-full min-h-0 flex-col">
+	<div class="logbook-pair-phone flex h-full min-h-0 flex-col" use:pairMenu={editorMenu}>
 		<div class="flex h-8 flex-none items-stretch border-b border-surface-500/30 bg-surface-50 dark:bg-surface-900" role="tablist" aria-label="Pair panes">
 			{#each PHONE_PANES as [pane, label], index (pane)}
 				<button
@@ -232,7 +269,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}">
+	<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}" use:pairMenu={editorMenu}>
 		{#each [["Request", bodies.request], ["Response", bodies.response]] as [label, text], i (label)}
 			<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane>
 				<div

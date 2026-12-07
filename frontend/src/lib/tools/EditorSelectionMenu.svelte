@@ -1,8 +1,10 @@
 <script>
-	// The Marasi menu for a code editor's selected text: a right-click on
-	// a selection in any CodeMirror editor (not the Ledger query editor)
-	// opens it in place of the system's menu, with Copy and Send to
-	// CyberChef's recipes (editorMenu.js), drawn by the Ledger's RowMenu.
+	// The Marasi menu for a code editor: a right-click in any CodeMirror
+	// editor (not the Ledger query editor) opens it in place of the system's
+	// menu. It offers the selection's Copy and Send to CyberChef, the
+	// clicked header's Hide (editorMenu.js), and, in an editor that shows a
+	// pair, that pair's own actions from the page around it
+	// (pairEditorMenu.js), all drawn by the Ledger's RowMenu.
 	// The root layout mounts it on desktop; a phone or tablet has
 	// SelectionChefButton instead. An editor inside a modal or drawer gets
 	// the menu inside that overlay, since the overlay makes the rest of the
@@ -14,6 +16,7 @@
 	import { EditorView } from "@codemirror/view";
 	import RowMenu from "../ledger/RowMenu.svelte";
 	import { editorMenuFor, headerAtContext, selectionAt, selectionHeader } from "./editorMenu.js";
+	import { pairMenuAt, withPairItems } from "../pairEditorMenu.js";
 	import { recipes } from "./documents.js";
 	import { sendTextToChef } from "./cyberchef/sendAction.js";
 	import { chefShown } from "../platform.js";
@@ -28,15 +31,22 @@
 	let selection = null;
 	// The HTTP header under the pointer: { editor, view, header } or null.
 	let clickedHeader = null;
+	// The pair the editor shows: { items, run, title, detail } or null.
+	let pair = null;
+	// The editor right-clicked: { editor, view }.
+	let clicked = null;
 	let host = null;
 
 	$: items = menu.open
-		? editorMenuFor({
-				recipes: $recipes,
-				chef: $chefShown,
-				header: clickedHeader?.header ?? null,
-				hasSelection: Boolean(selection?.text),
-			})
+		? withPairItems(
+				editorMenuFor({
+					recipes: $recipes,
+					chef: $chefShown,
+					header: clickedHeader?.header ?? null,
+					hasSelection: Boolean(selection?.text),
+				}),
+				pair?.items,
+			)
 		: [];
 	$: header = selection ? selectionHeader(selection.text) : null;
 
@@ -45,11 +55,15 @@
 		const findView = (el) => EditorView.findFromDOM(el);
 		const found = selectionAt(event.target, findView, document.getSelection());
 		const hdr = headerAtContext(event.target, findView, { x: event.clientX, y: event.clientY });
-		if (!found && !hdr) return;
+		const editor = event.target?.closest?.(".cm-editor");
+		const pairMenu = editor && !editor.closest(".ledger-query") ? pairMenuAt(editor) : null;
+		if (!found && !hdr && !pairMenu) return;
 		event.preventDefault();
 		selection = found;
 		clickedHeader = hdr;
-		host = (found ?? hdr).editor.closest(OVERLAY);
+		pair = pairMenu;
+		clicked = found ?? hdr ?? { editor, view: findView(editor) };
+		host = clicked.editor.closest(OVERLAY);
 		menu = { open: true, x: event.clientX, y: event.clientY };
 	}
 
@@ -86,6 +100,10 @@
 	}
 
 	function run(action) {
+		if (action.type === "pair") {
+			pair?.run(action.action);
+			return;
+		}
 		if (action.type === "hide-header") {
 			hideClickedHeader(action.name, action.displayName);
 			return;
@@ -114,7 +132,7 @@
 	}
 
 	function onClose(event) {
-		const view = (selection ?? clickedHeader)?.view;
+		const view = clicked?.view;
 		if (event.detail.refocus && view?.dom.isConnected) view.focus();
 	}
 
@@ -126,13 +144,13 @@
 
 <div class="editor-selection-menu" use:portal={host}>
 	{#if menu.open}
-		<dialog use:asDialog class="editor-selection-dialog" aria-label="Selection actions">
+		<dialog use:asDialog class="editor-selection-dialog" aria-label="Editor actions">
 			<RowMenu
 				bind:open={menu.open}
 				x={menu.x}
 				y={menu.y}
 				{items}
-				label="Actions for the selection"
+				label={selection ? "Actions for the selection" : pair ? `Actions for ${pair.title}` : "Actions for the header"}
 				extendHint={false}
 				on:action={(event) => run(event.detail)}
 				on:close={onClose}
@@ -148,6 +166,11 @@
 						<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title={clickedHeader.header.name}>
 							{clickedHeader.header.name}
 						</div>
+					{:else if pair}
+						<div class="font-semibold">{pair.title}</div>
+						{#if pair.detail}
+							<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title={pair.detail}>{pair.detail}</div>
+						{/if}
 					{/if}
 				</div>
 			</RowMenu>

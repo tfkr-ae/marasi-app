@@ -44,6 +44,8 @@
     import LaunchpadWorkspace from "../../lib/launchpad/LaunchpadWorkspace.svelte";
     import { compareClick, compareEscape } from "../../lib/launchpad/compare.js";
     import { entryMenuFor } from "../../lib/launchpad/entryMenu.js";
+    import { pairMenu } from "../../lib/pairEditorMenu.js";
+    import { pairURL } from "../../lib/ledger/rowMenu.js";
     import { canOpenRowMessages, fullReadStreamed, messagesModal } from "../../lib/messages/open.js";
     import { addPairToDrawing } from "../../lib/tools/addToDrawing.js";
     import { sendPairToChef } from "../../lib/tools/cyberchef/sendAction.js";
@@ -227,6 +229,30 @@
         };
     }
 
+    // The entry menu for the workspace's editors (pairEditorMenu.js): the
+    // open entry alone, the one they show. None while comparing, whose
+    // editor shows two entries.
+    function workspaceEditorMenu() {
+        const state = get(launchpadStore);
+        const launchpadId = state.selectedLaunchpadId;
+        const selected = selectedEntry();
+        if (!launchpadId || !selected || state.compare?.launchpadId === launchpadId) return null;
+        const ids = [selected.entry.ID];
+        return {
+            items: entryMenuFor({
+                ...entryMenuInput(state),
+                launchpadId,
+                entries: state.entriesByLaunchpad[launchpadId] || [],
+                ids,
+                pendingIds: pendingEntryIds(state, launchpadId, ids),
+                streamedIds: ids.filter((id) => fullReadStreamed(state.detailsById[id])),
+            }),
+            run: (action) => runEntryAction(action, { sourceId: launchpadId, ids }),
+            title: `Entry ${selected.number}`,
+            detail: `${selected.entry.Method ?? ""} ${pairURL(selected.entry)}`.trim(),
+        };
+    }
+
     $: entryMenuData = entryMenu.open ? entryMenuInput($launchpadStore) : null;
     $: entryMenuEntries = entryMenuData ? entryMenuData.entries.filter((e) => entryMenuData.ids.includes(e.ID)) : [];
     $: entryMenuName = $launchpadStore.launchpads.find((l) => l.ID === entryMenuData?.launchpadId)?.Name;
@@ -311,14 +337,15 @@
         });
     }
 
-    // Runs a menu item's action on the Entry selection. Any type other than
+    // Runs a menu item's action on the Entry selection, or on `on`'s
+    // entries ({ sourceId, ids }) when given. Any type other than
     // remove, messages, browser-view and the Finding and Test case ones is taken as a
     // move or reorder (entryMenuFor), so a new type needs its own branch
     // above that.
-    async function runEntryAction(action) {
+    async function runEntryAction(action, on = null) {
         const state = get(launchpadStore);
-        const sourceId = state.entrySelection.launchpadId;
-        const ids = selectedEntryIds(state);
+        const sourceId = on?.sourceId ?? state.entrySelection.launchpadId;
+        const ids = on?.ids ?? selectedEntryIds(state);
         if (!sourceId || !ids.length) return;
         if (action.type === "remove") return removeEntries(sourceId, ids);
         if (action.type === "browser-view") return copyBrowserView(action.id);
@@ -724,7 +751,7 @@
             bind:searchInput
         />
     </LaunchpadDock>
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0 flex-1" use:pairMenu={workspaceEditorMenu}>
         <LaunchpadWorkspace
             bind:this={workspace}
             store={launchpadStore}
