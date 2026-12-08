@@ -688,6 +688,7 @@
 			notifyJump("Sent to a new launchpad", `/launchpad?id=${launchpadId}`)],
 		"add-to-launchpad": ["Failed to add to the launchpad", ({ count, launchpadId, name }) =>
 			count && notifyJump(`Added to "${name || UNTITLED_LAUNCHPAD}"`, `/launchpad?id=${launchpadId}`)],
+		"copy-url": ["Failed to copy URLs", ({ count }) => notify(count === 1 ? "Copied URL" : `Copied ${count} URLs`)],
 		"link-finding": ["Failed to link the finding", ({ count, title }) => count && notify(`Linked to finding "${title}"`)],
 		"unlink-finding": ["Failed to unlink the finding", ({ count, title }) =>
 			count && notify(`Unlinked from finding "${title}"`)],
@@ -705,6 +706,7 @@
 			const outcome = await runArmoryAction(action, target, {
 				ledger: ledgerStore,
 				newRecord: (kind, options) => newRecord(modalStore, kind, options),
+				copy: (text) => navigator.clipboard.writeText(text),
 			});
 			if (action.type === "new-launchpad" || action.type === "add-to-launchpad") refreshLaunchpads();
 			done?.(outcome);

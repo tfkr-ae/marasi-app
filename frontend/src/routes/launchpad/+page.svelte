@@ -339,7 +339,7 @@
 
     // Runs a menu item's action on the Entry selection, or on `on`'s
     // entries ({ sourceId, ids }) when given. Any type other than
-    // remove, messages, browser-view and the Finding and Test case ones is taken as a
+    // remove, messages, copy-url, browser-view and the Finding and Test case ones is taken as a
     // move or reorder (entryMenuFor), so a new type needs its own branch
     // above that.
     async function runEntryAction(action, on = null) {
@@ -349,6 +349,7 @@
         if (!sourceId || !ids.length) return;
         if (action.type === "remove") return removeEntries(sourceId, ids);
         if (action.type === "browser-view") return copyBrowserView(action.id);
+        if (action.type === "copy-url") return copyEntryURLs(sourceId, ids);
         if (action.type === "messages") return openEntryMessages(sourceId, action.id);
         if (action.type === "add-to-drawing") return addEntryToDrawing(sourceId, action.id, action.target);
         if (action.type === "send-to-chef") return sendEntryToChef(action.id, action.target);
@@ -602,6 +603,16 @@
         const entries = state.entriesByLaunchpad[id] || [];
         const index = entries.findIndex((e) => e.ID === state.selectedEntryByLaunchpad[id]);
         return index < 0 ? null : { entry: entries[index], number: index + 1 };
+    }
+
+    // The entries' URLs, one per line, in entry order.
+    function copyEntryURLs(launchpadId, ids) {
+        const entries = (get(launchpadStore).entriesByLaunchpad[launchpadId] || []).filter((e) => ids.includes(e.ID));
+        if (!entries.length) return;
+        navigator.clipboard
+            .writeText(entries.map(pairURL).join("\n"))
+            .then(() => toastDone(toastStore, entries.length === 1 ? "Copied URL" : `Copied ${entries.length} URLs`))
+            .catch((err) => toastError(toastStore, "Failed to copy URLs", err));
     }
 
     function copyBrowserView(entryId) {

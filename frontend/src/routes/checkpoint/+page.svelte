@@ -77,6 +77,13 @@
 	const toast = (message, kind) => showToast(toastStore, kind, message);
 	const failed = (what, err) => reportFailure(what, err, toast);
 
+	function copyURL(url) {
+		navigator.clipboard
+			.writeText(url)
+			.then(() => toast("Copied URL", "neutral"))
+			.catch((err) => failed("Copying the URL", err));
+	}
+
 	async function forward(id, options = {}) {
 		if (id) await settleItem("Forward", () => store.forward(id, options), toast);
 	}
@@ -289,6 +296,7 @@
 					{now}
 					onForward={forward}
 					onDrop={drop}
+					onCopyURL={copyURL}
 				/>
 			{:else}
 				<div class="cp-empty flex h-full flex-col items-center justify-center gap-2">

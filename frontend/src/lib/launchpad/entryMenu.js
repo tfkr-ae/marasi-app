@@ -2,7 +2,7 @@
 // shape of the Ledger's row menu (ledger/rowMenu.js), so RowMenu.svelte
 // renders it and menuAction runs its shortcuts. Every item is a Move, to the
 // end of another launchpad or to a new place in this one, a removal,
-// copying one entry's browser view URL, Add to Drawing or Send to
+// copying the entries' URLs or one entry's browser view URL, Add to Drawing or Send to
 // CyberChef with one entry, or a Finding or Test case item. A streamed or
 // WebSocket entry also opens its messages.
 // The launchpad menu (launchpadMenu.js) shares recordItems. Plain
@@ -13,6 +13,7 @@
 //   { type: "reorder", before }        within the launchpad; before null is the end
 //   { type: "remove" }                 unlink from the launchpad
 //   { type: "messages", id }           the entry's Messages modal
+//   { type: "copy-url" }               copy the entries' URLs
 //   { type: "browser-view", id }       copy the entry's browser view URL
 //   { type: "add-to-drawing", id, target }  the entry's pair as a card on
 //                                      drawing `target` (an id, or "new")
@@ -183,6 +184,12 @@ export function entryMenuFor({
       action: { type: "reorder", before: before[key] ?? null },
     })),
     "sep",
+    {
+      id: "copy-url",
+      label: n === 1 ? "Copy URL" : `Copy${entriesLabel(n)} URLs`,
+      icon: "copy",
+      action: { type: "copy-url" },
+    },
     {
       id: "browser-view",
       label: "Copy browser view URL",

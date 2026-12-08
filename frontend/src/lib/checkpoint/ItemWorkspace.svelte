@@ -31,7 +31,7 @@
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
 	import { primaryVariant, statusClass } from "../launchpad/format.js";
-	import { interceptedFor, itemTitle, offersInterceptResponse, streamedHead } from "./items.js";
+	import { interceptedFor, itemTitle, itemURL, offersInterceptResponse, streamedHead } from "./items.js";
 	import PaneTabs from "../components/PaneTabs.svelte";
 	import MessageEditor from "../messages/MessageEditor.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
@@ -47,6 +47,8 @@
 	export let now = Date.now();
 	export let onForward = (id, options) => {};
 	export let onDrop = (id) => {};
+	/** Puts `url`, the item's, on the clipboard. */
+	export let onCopyURL = (url) => {};
 	/** "raw" | "render" for held HTTP responses; sticky across held responses. */
 	export let responseMode = "raw";
 
@@ -154,10 +156,11 @@
 	// The item's menu for the editors (pairEditorMenu.js and itemMenu.js).
 	function editorMenu() {
 		return {
-			items: checkpointMenuFor(item, { blocked: Boolean(error) || checking, dirty }),
+			items: checkpointMenuFor(item, { blocked: Boolean(error) || checking, dirty, url: itemURL(item, text, entry.context ?? {}) }),
 			run: (action) => {
 				if (action.type === "forward") onForward(item.ID, action.interceptResponse ? { interceptResponse: true } : undefined);
 				else if (action.type === "drop") onDrop(item.ID);
+				else if (action.type === "copy-url") onCopyURL(itemURL(item, text, entry.context ?? {}));
 				else if (action.type === "revert") revert();
 			},
 			title: itemTitle(summary, request?.Number),
