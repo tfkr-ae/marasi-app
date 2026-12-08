@@ -1,3 +1,7 @@
+<script context="module">
+	let nextTableId = 0;
+</script>
+
 <script>
 	// The Ledger table: one windowed list with fixed-height rows, so only the
 	// rows in view render however many the table holds. A highlighted row
@@ -57,10 +61,13 @@
 	import { sameID } from "./pairs.js";
 	import { METHOD_CLASS, shortTime, statusClass } from "../launchpad/format.js";
 	import { searchesBodyText } from "../ledgerQueryFields.js";
+	import { mountDragShield } from "../resizeDrag.js";
 
 	/** The rows, top to bottom. */
 	/** True when the drawer's border runs right under the table. */
 	export let drawerBelow = false;
+	/** True while the drawer above/below is actively being drag-resized. */
+	export let resizing = false;
 	export let rows = [];
 	/** Optional O(1) Map<string, number> of row ID -> index (from tableRowIndexMap). */
 	export let rowIndexMap = null;
@@ -177,7 +184,8 @@
 	// ---- Resize: drag the border after shown column `i`. Move and release
 	// are followed on the window: the border can vanish mid-drag when its
 	// column collapses. ----
-	let resizing = null;
+	let colResizing = null;
+	let removeColShield = null;
 	let frame = 0;
 	let lastX = 0;
 	let lastPress = null;
@@ -196,26 +204,30 @@
 		}
 		lastPress = { border: i, at: now };
 		lastX = event.clientX;
-		resizing = { i, x: event.clientX, start: { ...fitted.widths }, shown: fitted.shown, before: $columnLayout };
+		colResizing = { i, x: event.clientX, start: { ...fitted.widths }, shown: fitted.shown, before: $columnLayout };
+		removeColShield?.();
+		removeColShield = mountDragShield("col");
 	}
-	const dragAt = (x) => dragView(resizing.start, resizing.shown, resizing.i, (x - resizing.x) / remPx, cols);
+	const dragAt = (x) => dragView(colResizing.start, colResizing.shown, colResizing.i, (x - colResizing.x) / remPx, cols);
 	function moveResize(event) {
 		lastX = event.clientX;
 		if (frame) return;
 		frame = requestAnimationFrame(() => {
 			frame = 0;
-			if (resizing) live = dragAt(lastX);
+			if (colResizing) live = dragAt(lastX);
 		});
 	}
 	function endResize() {
 		cancelAnimationFrame(frame);
 		frame = 0;
-		const { x, shown, before } = resizing;
+		removeColShield?.();
+		removeColShield = null;
+		const { x, shown, before } = colResizing;
 		if (lastX !== x) {
 			const done = dragAt(lastX);
 			commit(settle(before, done.widths, shown, done.taker, cols), before);
 		}
-		resizing = null;
+		colResizing = null;
 		live = null;
 	}
 	// Fits shown column `i` to its content: a capped column to its cap, Host,
@@ -239,24 +251,29 @@
 
 	// ---- Reorder: drag a header sideways; a click without one sorts. ----
 	let press = null;
+	let dragGeom = null;
 	let dragging = null;
 	let dragged = false;
 	function onHeaderDown(event, key) {
 		dragged = false;
 		if (event.button !== 0) return;
 		press = { key, x: event.clientX, slack: event.pointerType === "touch" ? 10 : 5 };
+		dragGeom = null;
 	}
 	function moveHeader(event) {
 		if (!dragging && Math.abs(event.clientX - press.x) < press.slack) return;
-		const box = header.getBoundingClientRect();
-		const cells = [...header.querySelectorAll(":scope > [data-col]")]
-			.filter((el) => el.dataset.col !== press.key)
-			.map((el) => {
-				const r = el.getBoundingClientRect();
-				return { key: el.dataset.col, left: r.left - box.left, right: r.right - box.left };
-			});
-		const x = event.clientX - box.left;
-		dragging = { key: press.key, x, ...dropSpot(cells, x) };
+		if (!dragGeom) {
+			const box = header.getBoundingClientRect();
+			const cells = [...header.querySelectorAll(":scope > [data-col]")]
+				.filter((el) => el.dataset.col !== press.key)
+				.map((el) => {
+					const r = el.getBoundingClientRect();
+					return { key: el.dataset.col, left: r.left - box.left, right: r.right - box.left };
+				});
+			dragGeom = { left: box.left, cells };
+		}
+		const x = event.clientX - dragGeom.left;
+		dragging = { key: press.key, x, ...dropSpot(dragGeom.cells, x) };
 	}
 	function endHeader() {
 		if (dragging) {
@@ -265,6 +282,7 @@
 			if (order.join() !== $columnLayout.order.join()) columnLayout.set({ ...$columnLayout, order });
 		}
 		press = null;
+		dragGeom = null;
 		dragging = null;
 	}
 	function onHeaderClick(column) {
@@ -275,19 +293,28 @@
 	}
 
 	function onWindowPointerMove(event) {
-		if (resizing) moveResize(event);
+		if (colResizing) moveResize(event);
 		else if (press) moveHeader(event);
 	}
 	function onWindowPointerUp(event) {
 		// The drag ends where the pointer lifts, not at its last move.
-		if (resizing && event?.type === "pointerup") lastX = event.clientX;
-		if (resizing) endResize();
+		if (colResizing && event?.type === "pointerup") lastX = event.clientX;
+		if (colResizing) endResize();
 		if (press) endHeader();
 	}
 
 	// Two-phase overscan: paint all visible rows + a 2-row buffer on the opening
 	// frame to cut initial DOM creation roughly in half, then expand to full
 	// OVERSCAN on the next animation frame for smooth scrolling.
+	const tableClass = `lg-table-${++nextTableId}`;
+	let gridStyleEl = null;
+	let gridRule = null;
+	let appliedTemplate = "";
+	$: if (gridRule && view.template !== appliedTemplate) {
+		appliedTemplate = view.template;
+		gridRule.style.gridTemplateColumns = appliedTemplate;
+	}
+
 	const INITIAL_OVERSCAN = 2;
 	let viewport;
 	let scrollTop = 0;
@@ -295,15 +322,45 @@
 	let overscan = INITIAL_OVERSCAN;
 	let overscanFrame = 0;
 	// The table's size, read on mount so the opening frame fits the real width
-	// and rows, then followed. Not `bind:clientWidth`/`bind:clientHeight`:
-	// Svelte 4 adds an iframe for them and forces two extra layouts a visit.
+	// and rows, then followed from ResizeObserver entries (no forced layout
+	// reads and no Svelte 4 dimension-binding iframes). Applying `grid-template-columns`
+	// through a direct CSS rule on `.lg-row` avoids mutating an inherited CSS
+	// custom property on `.ledger-table` (which otherwise invalidates styles on
+	// all ~560 descendant cell elements on every dock/column resize frame).
 	onMount(() => {
-		const read = () => {
-			tableWidth = viewport.clientWidth;
-			height = viewport.clientHeight;
+		gridStyleEl = document.createElement("style");
+		gridStyleEl.textContent = `.${tableClass} .lg-row { grid-template-columns: ${view.template}; }`;
+		document.head.appendChild(gridStyleEl);
+		gridRule = gridStyleEl.sheet?.cssRules?.[0] ?? null;
+		appliedTemplate = view.template;
+
+		tableWidth = viewport.clientWidth;
+		height = viewport.clientHeight;
+		let pendingSize = null;
+		let resizeFrame = 0;
+		const applySize = () => {
+			resizeFrame = 0;
+			if (!pendingSize) return;
+			const { w, h } = pendingSize;
+			pendingSize = null;
+			if (w !== tableWidth) tableWidth = w;
+			// During vertical drawer drag, avoid shrinking-only DOM row unmounts
+			// on every pixel; grow immediately if needed and settle on drag end.
+			if (resizing) {
+				if (h > height) height = h;
+			} else if (h !== height) {
+				height = h;
+			}
 		};
-		read();
-		const observer = new ResizeObserver(read);
+		const observer = new ResizeObserver((entries) => {
+			const entry = entries[entries.length - 1];
+			if (!entry) return;
+			const w = Math.round(entry.contentRect.width);
+			const h = Math.round(entry.contentRect.height);
+			if (w === tableWidth && h === height && !pendingSize) return;
+			pendingSize = { w, h };
+			if (!resizeFrame) resizeFrame = requestAnimationFrame(applySize);
+		});
 		observer.observe(viewport);
 		overscanFrame = requestAnimationFrame(() => {
 			overscanFrame = 0;
@@ -311,9 +368,29 @@
 		});
 		return () => {
 			if (overscanFrame) cancelAnimationFrame(overscanFrame);
+			if (resizeFrame) cancelAnimationFrame(resizeFrame);
+			removeColShield?.();
+			removeColShield = null;
 			observer.disconnect();
+			gridStyleEl?.remove();
+			gridStyleEl = null;
+			gridRule = null;
 		};
 	});
+
+	// Once a vertical drawer resize settles, sync the exact viewport height and
+	// report the settled viewport range once.
+	let wasResizing = false;
+	$: if (resizing !== wasResizing) {
+		wasResizing = resizing;
+		if (!resizing && viewport) {
+			const h = viewport.clientHeight;
+			const w = viewport.clientWidth;
+			if (w !== tableWidth) tableWidth = w;
+			if (h !== height) height = h;
+			noteScroll();
+		}
+	}
 
 	// Rows grow with the Text size; every scroll and row-position helper takes this height.
 	$: rowHeight = ledgerRowHeight($textSize, $systemTextScale);
@@ -353,6 +430,7 @@
 	// Records the top row in view and reports the rows in view when they
 	// changed.
 	function noteScroll() {
+		if (resizing) return;
 		const { index: top, offset } = topRow(scrollTop, rowHeight);
 		anchor = { id: rows[top]?.ID ?? null, offset };
 		// From `height`, not `rowsHeight`: on mount this runs in the same flush
@@ -551,10 +629,9 @@
 	}}
 	on:keydown={onKeydown}
 	tabindex="0"
-	class="ledger-table no-select relative h-full overflow-y-auto overflow-x-hidden font-mono focus:outline-none"
+	class="ledger-table {tableClass} no-select relative h-full overflow-y-auto overflow-x-hidden font-mono focus:outline-none"
 	class:lg-settle={easing && !live}
-	class:cursor-col-resize={resizing}
-	style="--cols: {view.template}"
+	class:cursor-col-resize={colResizing}
 	role="grid"
 	aria-busy={ghost}
 	aria-rowcount={rows.length}
@@ -593,7 +670,7 @@
 						>{column.label}</span
 					>{#if mark}<span class="shrink-0">{mark}</span>{/if}{#if edge}<ColumnBorder
 							touch={$mobile}
-							fixed={!resizing && fixedBorders.has(key)}
+							fixed={!colResizing && fixedBorders.has(key)}
 							on:pointerdown={(event) => startResize(event, i)}
 						/>{/if}</button
 				>
@@ -604,7 +681,7 @@
 					data-col={key}
 					title={$mobile ? undefined : "Drag to move"}
 					on:pointerdown={(event) => onHeaderDown(event, key)}
-					>{column.label}{#if edge}<ColumnBorder touch={$mobile} fixed={!resizing && fixedBorders.has(key)} on:pointerdown={(event) => startResize(event, i)} />{/if}</span
+					>{column.label}{#if edge}<ColumnBorder touch={$mobile} fixed={!colResizing && fixedBorders.has(key)} on:pointerdown={(event) => startResize(event, i)} />{/if}</span
 				>
 			{/if}
 		{/each}
@@ -738,16 +815,16 @@
 <style>
 	.ledger-table {
 		overflow-anchor: none;
+		contain: strict;
 	}
 	.lg-row {
 		display: grid;
-		grid-template-columns: var(--cols);
 		align-items: center;
 		font-size: 0.6875rem;
 		white-space: nowrap;
 	}
 	.ledger-row {
-		contain: style;
+		contain: layout style;
 	}
 	/* Width changes from the layout ease rather than jump. */
 	.lg-settle .lg-row {

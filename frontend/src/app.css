@@ -255,6 +255,21 @@ html.mobile .cm-editor * {
 	transition-delay: 0s;
 }
 
+/* Isolate style/layout/paint work inside fixed-box resizable panes so drags
+   and scroll updates stay local instead of invalidating the full document. */
+.lp-dock:not(.absolute) {
+	contain: layout style paint;
+}
+.ledger-drawer,
+.armory-drawer {
+	contain: layout style paint;
+}
+.ledger-editor,
+.armory-editor,
+.lp-scroll {
+	contain: layout style paint;
+}
+
 /* Touch drags the resize handles (the docks, the Ledger and Armory
    drawers): without touch-action the page takes the drag as a scroll and
    cancels it. The handles also grow to a finger's width. */

@@ -2,7 +2,7 @@
 // Send to Launchpad and the Finding and Test case links through the Ledger
 // store's bulk methods, as Armory's row menu does (armory/rowMenu.js), and
 // the copies and tools from the pair's full read. Toasts say what happened.
-import { goto } from "$app/navigation";
+import { goToRoute } from "../navigation.js";
 import { runArmoryAction, pairTarget } from "../armory/rowMenu.js";
 import { ledgerStore } from "../../stores/ledgerStore";
 import { launchpadStore } from "../../stores/launchpadStore";
@@ -19,7 +19,7 @@ const COPIED = { url: "Copied URL", curl: "Copied as cURL", request: "Copied req
 // [the failure toast, the success toast] of each store action.
 function storeToasts(toastStore) {
   const jump = (message, launchpadId) =>
-    toastJump(toastStore, message, "Jump to Launchpad", () => goto(`/launchpad?id=${launchpadId}`));
+    toastJump(toastStore, message, "Jump to Launchpad", () => goToRoute(`/launchpad?id=${launchpadId}`));
   const done = (message) => toastDone(toastStore, message);
   return {
     "new-launchpad": ["Failed to create a launchpad", ({ launchpadId }) => jump("Sent to a new launchpad", launchpadId)],

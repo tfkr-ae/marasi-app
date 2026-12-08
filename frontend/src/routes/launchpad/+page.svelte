@@ -93,7 +93,7 @@
     onMount(async () => {
         const id = $page.url.searchParams.get("id");
         if (id) await openJump(id);
-        else await launchpadStore.populate();
+        else await launchpadStore.populate(null, { ifNeeded: true });
         mounted = true;
     });
     // The Ledger's toast can also jump while this page is already open.

@@ -15,6 +15,7 @@
 	import { connectionTileIndicator } from "../connection/indicators.js";
 	import { phaseLabel, phaseTone } from "../connection/status.js";
 	import { openPageSheet } from "../overlayIsolation.js";
+	import { observeSize } from "../observeSize.js";
 
 	/** The bar's pages: { id, label, icon, path, go, badge? }. */
 	export let primary = [];
@@ -94,7 +95,7 @@
 	class:bottom-bar-hidden={keyboard}
 	class:bottom-bar-open={open}
 	aria-label="Pages"
-	bind:offsetHeight={height}
+	use:observeSize={{ box: "border-box", onHeight: (h) => (height = h) }}
 >
 	{#if open}
 		<div

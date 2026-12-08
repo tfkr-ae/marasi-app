@@ -20,6 +20,7 @@
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import PairNote from "../components/PairNote.svelte";
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
+	import { observeSize } from "../observeSize.js";
 
 	/** The open pair's traffic row, and its request number. */
 	export let pair;
@@ -161,7 +162,7 @@
 	<div
 		class="armory-drawer-panes flex min-h-0 min-w-0 flex-1 {stacked ? 'flex-col' : ''}"
 		data-stacked={stacked}
-		bind:clientWidth={panesWidth}
+		use:observeSize={{ onWidth: (w) => (panesWidth = w) }}
 	>
 		<div class="armory-drawer-request {paneBox}" class:pane-off={narrowPane !== "request"}>
 			<div class={paneBar}>

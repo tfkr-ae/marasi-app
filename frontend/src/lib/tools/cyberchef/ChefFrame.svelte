@@ -18,6 +18,8 @@
 
 	/** The open recipe ({ id, operations, inputs, sources? }). */
 	export let recipe;
+	/** Whether the CyberChef page is currently visible; pauses background polling when hidden. */
+	export let active = true;
 
 	const dispatch = createEventDispatcher();
 	// Skeleton's modal store, which the tool harness doesn't set up.
@@ -192,9 +194,28 @@
 		resizes.observe(frame);
 		loading = show(recipe);
 		await loading;
-		clearInterval(poll);
-		poll = setInterval(snapshot, SNAPSHOT_MS);
+		syncPoll(active);
 		dispatch("ready", { adapter });
+	}
+
+	function syncPoll(isActive) {
+		clearInterval(poll);
+		poll = null;
+		if (isActive && adapter) {
+			poll = setInterval(snapshot, SNAPSHOT_MS);
+		}
+	}
+
+	let wasActive = active;
+	$: if (active !== wasActive) {
+		wasActive = active;
+		if (active) {
+			syncPoll(true);
+			requestAnimationFrame(() => fitColumns());
+		} else {
+			snapshot();
+			syncPoll(false);
+		}
 	}
 
 	$: applyTheme(!$modeCurrent, $textScale);

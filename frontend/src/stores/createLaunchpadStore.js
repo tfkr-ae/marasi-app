@@ -384,6 +384,7 @@ function patchStreamedPair(state, { ID, Streamed } = {}) {
 
 export function createLaunchpadStore(api) {
   let projectStateVersion = 0;
+  let populatedVersion = -1;
   // Launches from this store whose entry has not arrived yet, by launch id:
   // { launchpadId, raw }. Their entry is selected when it arrives.
   const awaitingEntry = new Map();
@@ -676,7 +677,8 @@ export function createLaunchpadStore(api) {
   // that still exist are kept, so the page can call this on every visit.
   // `prefer` opens that launchpad instead of the current one, if it exists.
   // The pending launches are read alongside: they don't need the list.
-  async function populate(prefer = null) {
+  async function populate(prefer = null, { ifNeeded = false } = {}) {
+    if (ifNeeded && !prefer && populatedVersion === projectStateVersion) return;
     await Promise.all([populateList(prefer), loadPendingLaunches()]);
   }
 
@@ -685,6 +687,7 @@ export function createLaunchpadStore(api) {
     const version = projectStateVersion;
     const launchpads = (await api.getLaunchpads()) || [];
     if (version !== projectStateVersion) return;
+    populatedVersion = version;
     update((state) => {
       const ids = new Set(launchpads.map((launchpad) => launchpad.ID));
       const keep = (map) =>

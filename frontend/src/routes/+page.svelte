@@ -1,3 +1,7 @@
+<script context="module">
+	let cachedChromeProfiles = null;
+</script>
+
 <script>
 	// Home: the project name with the capture controls, then the Overview
 	// (lib/home/overview.js): Pending, then the figures with their breakdowns
@@ -33,11 +37,12 @@
 	const drawerStore = getDrawerStore();
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
-	let chromeProfiles = [];
+	let chromeProfiles = cachedChromeProfiles ?? [];
 
 	const readChromeProfiles = () =>
 		GetChromeProfiles()
 			.then((profiles) => {
+				cachedChromeProfiles = profiles;
 				chromeProfiles = profiles;
 			})
 			.catch(chromeError(toastStore, "Error reading Chrome profiles"));

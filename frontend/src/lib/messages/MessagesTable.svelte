@@ -13,6 +13,8 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { editorVim } from "../editorVimApp.js";
 	import { editorTheme } from "../editorTheme.js";
+	import { COMPACT_EDITOR_THEME } from "../editorLua.js";
+	import { findMemory } from "../editorFindMemory.js";
 	import { ArrowDown } from "lucide-svelte";
 	import { marasiConfig, lineWrap } from "../../stores";
 	import { longStrings } from "../longStrings.js";
@@ -61,6 +63,14 @@
 	const VIRTUAL_THRESHOLD = 120;
 	const OVERSCAN = 20;
 
+	$: detailTheme = editorTheme($modeCurrent);
+	$: detailCmExtensions = [
+		COMPACT_EDITOR_THEME,
+		...($marasiConfig.VimEnabled ? editorVim() : []),
+		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
+		...(selected ? detailExtensions(selected, view) : []),
+		...findMemory(findKey),
+	];
 	let narrowPane = "list";
 	let sorting = { id: "ID", desc: false };
 	let payloadText = "";
@@ -357,15 +367,9 @@
 					{#if selected}
 						<CodeMirror
 							class="text-xs h-full w-full"
-							styles={{ "&": { fontSize: "0.6875rem" } }}
 							bind:value={payloadText}
-							theme={editorTheme($modeCurrent)}
-							extensions={[
-								...($marasiConfig.VimEnabled ? editorVim() : []),
-								longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
-								...detailExtensions(selected, view),
-								...findMemory(findKey),
-							]}
+							theme={detailTheme}
+							extensions={detailCmExtensions}
 							readonly={true}
 						/>
 					{/if}

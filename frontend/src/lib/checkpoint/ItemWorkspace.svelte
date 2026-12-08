@@ -1,3 +1,11 @@
+<script context="module">
+	import { findMemory } from "../editorFindMemory.js";
+	import { COMPACT_EDITOR_THEME } from "../editorLua.js";
+
+	const requestFind = findMemory("checkpoint:request");
+	const responseFind = findMemory("checkpoint:response");
+</script>
+
 <script>
 	// The selected intercepted item: a top bar with its title and actions,
 	// then the request | response split. The intercepted side is editable and
@@ -13,7 +21,6 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
-	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
@@ -65,8 +72,11 @@
 	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
 	let paused = false;
 	let contextPaused = false;
+	const onEditSuspend = (on) => (paused = on);
+	const onContextSuspend = (on) => (contextPaused = on);
+	$: isWebsocket = item.Type === "websocket";
 	$: editExtensions = [
-		...(item.Type === "websocket"
+		...(isWebsocket
 			? []
 			: [
 					...httpExtensions,
@@ -77,7 +87,7 @@
 					}),
 				]),
 		...vimExtensions,
-		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (paused = on) }),
+		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onEditSuspend }),
 	];
 	$: contextExtensions = [
 		...httpExtensions,
@@ -86,8 +96,11 @@
 			matcher: $hiddenHeadersState.matcher,
 			editable: false,
 		}),
-		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (contextPaused = on) }),
+		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onContextSuspend }),
 	];
+	$: reqEditExtensions = [COMPACT_EDITOR_THEME, ...editExtensions, ...requestFind];
+	$: reqContextExtensions = [COMPACT_EDITOR_THEME, ...contextExtensions, ...requestFind];
+	$: resEditExtensions = [COMPACT_EDITOR_THEME, ...editExtensions, ...responseFind];
 
 	const OPCODES = { 0: "continuation", 1: "text", 2: "binary", 8: "close", 9: "ping", 10: "pong" };
 	$: heldLeft = item.Type === "request";
@@ -254,9 +267,8 @@
 								on:change={edit}
 								on:ready={(event) => (editor = event.detail)}
 								class="text-xs"
-								styles={{ "&": { fontSize: "0.6875rem" } }}
 								{theme}
-								extensions={[...editExtensions, ...findMemory("checkpoint:request")]}
+								extensions={reqEditExtensions}
 							/>
 						{:else if request}
 							<CodeMirror
@@ -264,9 +276,8 @@
 								readonly
 								editable={false}
 								class="text-xs opacity-80"
-								styles={{ "&": { fontSize: "0.6875rem" } }}
 								{theme}
-								extensions={[...contextExtensions, ...findMemory("checkpoint:request")]}
+								extensions={reqContextExtensions}
 							/>
 						{:else}
 							<p class="p-4 text-xs text-dim-60">Loading…</p>
@@ -335,9 +346,8 @@
 								on:change={edit}
 								on:ready={(event) => (editor = event.detail)}
 								class="text-xs"
-								styles={{ "&": { fontSize: "0.6875rem" } }}
 								{theme}
-								extensions={[...editExtensions, ...findMemory("checkpoint:response")]}
+								extensions={resEditExtensions}
 							/>
 						{/if}
 					</div>

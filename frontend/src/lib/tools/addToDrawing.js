@@ -4,7 +4,7 @@
 // opens the drawing. The global action (its shortcut, ⌘K and the Ledger
 // drawer's rail, which runs it through the dispatcher) is addOpenPairToDrawing;
 // the Ledger row menu passes the row it was opened on.
-import { goto } from "$app/navigation";
+import { goToRoute } from "../navigation.js";
 import { get } from "svelte/store";
 import { toastDone, toastJump } from "../toasts.js";
 import { focusedPair, ledgerStore } from "../../stores/ledgerStore";
@@ -27,6 +27,6 @@ export function addPairToDrawing(toastStore, pair, target = null) {
   const { drawing } = drawingCards.add({ kind: "pair", id: pair.ID }, { last: pair, target });
   toastJump(toastStore, `Added #${pair.Number} to ${drawing.name}`, "Open", () => {
     drawings.open(drawing.id);
-    goto("/excalidraw");
+    goToRoute("/excalidraw");
   });
 }

@@ -6,7 +6,7 @@
 	// (dismissible for this session/install), plus the drop/reconnect/update
 	// toasts (lib/connectionToasts.js). Pages stay mounted underneath.
 	import { onDestroy, onMount } from "svelte";
-	import { goto } from "$app/navigation";
+	import { goToRoute } from "../navigation.js";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { createRestartHeldHandler } from "../checkpointHeld.js";
@@ -49,7 +49,7 @@
 		connectionStore.subscribe(
 			createRestartHeldHandler(modalStore, () => {
 				modalStore.clear();
-				goto("/checkpoint");
+				goToRoute("/checkpoint");
 			}),
 		),
 	);

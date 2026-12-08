@@ -1,8 +1,12 @@
-<script>
-    import { StreamLanguage } from "@codemirror/language";
-    import { lua } from "@codemirror/legacy-modes/mode/lua";
-    import { editorTheme } from "../../lib/editorTheme.js";
+<script context="module">
     import { findMemory } from "../../lib/editorFindMemory.js";
+    import { COMPACT_EDITOR_THEME, luaCompletion, luaLanguage } from "../../lib/editorLua.js";
+
+    const workshopFind = findMemory("workshop");
+</script>
+
+<script>
+    import { editorTheme } from "../../lib/editorTheme.js";
     import { editorVim } from "../../lib/editorVimApp.js";
     import {
         Accordion,
@@ -24,8 +28,6 @@
         ToggleLeftIcon,
     } from "lucide-svelte";
     import { workshopCode, marasiConfig } from "../../stores";
-    import { autocompletion } from "@codemirror/autocomplete";
-    import { marasiCompletionSource } from "../../lib/autocomplete/autocomplete";
     import { isSuperseded } from "../../lib/service/errors.js";
 
     import { toastDone, toastError } from "../../lib/toasts.js";
@@ -92,6 +94,14 @@
         },
     ];
     useMenuActions(workshopMenu);
+    $: theme = editorTheme($modeCurrent);
+    $: extensions = [
+        COMPACT_EDITOR_THEME,
+        ...($marasiConfig.VimEnabled ? editorVim() : []),
+        luaLanguage,
+        luaCompletion,
+        ...workshopFind,
+    ];
 </script>
 
 <MarasiMenu paletteTier="page" pageName="Workshop" pageEntries={workshopMenu} />
@@ -114,15 +124,7 @@
     <CodeMirror
         bind:value={$workshopCode}
         class="text-xs"
-        styles={{ "&": { fontSize: "0.6875rem" } }}
-        theme={editorTheme($modeCurrent)}
-        extensions={[
-            ...($marasiConfig.VimEnabled ? editorVim() : []),
-            StreamLanguage.define(lua),
-            autocompletion({
-                override: [marasiCompletionSource],
-            }),
-            ...findMemory("workshop"),
-        ]}
+        {theme}
+        {extensions}
     />
 </div>

@@ -36,6 +36,8 @@
 	import { mobile } from "../../lib/platform.js";
 	import { pairMenu } from "../../lib/pairEditorMenu.js";
 	import { openPageSheet } from "../../lib/overlayIsolation.js";
+	import { startResizeDrag } from "../../lib/resizeDrag.js";
+	import { clampDrawerSplit, DRAWER_SPLIT } from "../../stores/ledger/state.js";
 	import {
 		ledgerStore,
 		tableRows,
@@ -100,6 +102,8 @@
 	let sitemapFind;
 	let table;
 	let tableArea;
+	let tableBoxEl;
+	let drawerBoxEl;
 	let toolbar;
 	// The table's columns hidden for room, for the toolbar's Columns button.
 	let columnsSqueezed = [];
@@ -117,6 +121,8 @@
 	$: focusID = $selection.focus;
 	$: focusNumber = $focused ? ledgerStore.pairNumber($focused.ID) : "";
 	$: focusHighlight = $focused ? rowHighlight($focused, $highlightPalette) : null;
+	$: focusedFindings = $focused ? linkedTo($focused.ID, $findingStore) : [];
+	$: focusedTestCases = $focused ? linkedTo($focused.ID, $testCaseStore) : [];
 	$: selectedCount = $selection.ids.size;
 	// "All N matching selected" after ⌘A, else "".
 	const allLabel = select(ledgerStore, allSelectedLabel);
@@ -173,20 +179,70 @@
 	}
 
 	// Drag the drawer's top edge to resize it. `drawerResizing` keeps the
-	// handle's line shown while the pointer drifts off it mid-drag.
+	// handle's line shown while the pointer drifts off it mid-drag. During the
+	// drag, fix the drawer at max split height and slide it with GPU-composited
+	// `translate3d` so pointer moves trigger zero layouts, zero style recalcs,
+	// and zero CodeMirror/LedgerTable reflows at 60-120fps; commit once on release.
 	let drawerResizing = false;
+	let stopDrawerDrag = null;
+	onDestroy(() => stopDrawerDrag?.());
 	function startDrawerResize(event) {
 		event.preventDefault();
-		drawerResizing = true;
 		const rect = tableArea.getBoundingClientRect();
-		const move = (e) => ledgerStore.setDrawerSplit((rect.bottom - e.clientY) / rect.height);
-		const up = () => {
-			drawerResizing = false;
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
+		const areaHeight = rect.height;
+		if (!areaHeight || !drawerBoxEl) return;
+
+		drawerResizing = true;
+		let liveSplit = $drawerLayout.split;
+		const maxH = Math.round(areaHeight * DRAWER_SPLIT.max);
+		const startH = Math.round(areaHeight * liveSplit);
+
+		// Pin the table to full height behind the drawer (keeping exact scrollTop
+		// and revealing rows immediately when dragging downward) and slide the
+		// drawer via compositor transform.
+		if (tableBoxEl) tableBoxEl.style.flex = "1 1 0";
+		drawerBoxEl.style.position = "absolute";
+		drawerBoxEl.style.left = "0";
+		drawerBoxEl.style.right = "0";
+		drawerBoxEl.style.bottom = "0";
+		drawerBoxEl.style.height = `${maxH}px`;
+		drawerBoxEl.style.zIndex = "30";
+		drawerBoxEl.style.willChange = "transform";
+		drawerBoxEl.style.transform = `translate3d(0, ${maxH - startH}px, 0)`;
+
+		const applySplit = (clientY) => {
+			const next = clampDrawerSplit((rect.bottom - clientY) / areaHeight);
+			if (next === liveSplit) return;
+			liveSplit = next;
+			const nextH = Math.round(areaHeight * next);
+			drawerBoxEl.style.transform = `translate3d(0, ${maxH - nextH}px, 0)`;
 		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
+
+		stopDrawerDrag?.();
+		stopDrawerDrag = startResizeDrag({
+			axis: "row",
+			startX: event.clientX,
+			startY: event.clientY,
+			onFrame: (_x, y) => applySplit(y),
+			onEnd: (_x, y) => {
+				stopDrawerDrag = null;
+				liveSplit = clampDrawerSplit((rect.bottom - y) / areaHeight);
+				if (drawerBoxEl) {
+					drawerBoxEl.style.position = "";
+					drawerBoxEl.style.left = "";
+					drawerBoxEl.style.right = "";
+					drawerBoxEl.style.bottom = "";
+					drawerBoxEl.style.height = "";
+					drawerBoxEl.style.zIndex = "";
+					drawerBoxEl.style.willChange = "";
+					drawerBoxEl.style.transform = "";
+					drawerBoxEl.style.flex = `${liveSplit} 1 0`;
+				}
+				if (tableBoxEl) tableBoxEl.style.flex = `${1 - liveSplit} 1 0`;
+				drawerResizing = false;
+				ledgerStore.setDrawerSplit(liveSplit);
+			},
+		});
 	}
 
 	// Shows the pair's note or metadata in the drawer, in place of the
@@ -315,15 +371,17 @@
 			/>
 		{/if}
 		<!-- The table, and the drawer below it while a pair is selected. -->
-		<div class="relative flex min-h-0 flex-1 flex-col" bind:this={tableArea}>
+		<div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" bind:this={tableArea}>
 			{#if !(drawerOpen && $drawerLayout.maximised)}
 				<div
+					bind:this={tableBoxEl}
 					class="relative min-h-0"
 					style="flex: {drawerOpen ? 1 - $drawerLayout.split : 1} 1 0"
 				>
 					<LedgerTable
 						bind:this={table}
 						drawerBelow={drawerOpen}
+						resizing={drawerResizing}
 						rows={$rows}
 						rowIndexMap={$rowIndexMap}
 						rowsMeta={$rowsMeta}
@@ -359,19 +417,6 @@
 				</div>
 			{/if}
 			{#if drawerOpen}
-				{#if !$drawerLayout.maximised}
-					<!-- The handle takes no room: it draws over the border, so the
-					     drawer's content sits flush against it. -->
-					<div class="relative h-0 flex-none">
-						<!-- svelte-ignore a11y-no-static-element-interactions -->
-						<div
-							class="ledger-drawer-resize resize-handle resize-handle-row absolute inset-x-0 -top-1 z-30 h-2 cursor-row-resize"
-							class:resizing={drawerResizing}
-							title="Drag to resize the drawer"
-							on:pointerdown={startDrawerResize}
-						></div>
-					</div>
-				{/if}
 				<!-- The red top line is drawn over the drawer, in the drawer's own
 				     stacking context, rather than as a border: CodeMirror's sticky
 				     gutters are composited layers (z-index 200) that WebKit's elastic
@@ -383,6 +428,7 @@
 				     top lines don't count as its header). Maximised, it is a step
 				     (data-sheet-step): the swipe takes it back to its split. -->
 				<div
+					bind:this={drawerBoxEl}
 					class="relative isolate min-h-0 {$mobile ? 'ledger-drawer-sheet' : ''}"
 					data-sheet-header={$mobile ? 0 : undefined}
 					data-sheet-step={$mobile && $drawerLayout.maximised ? "" : undefined}
@@ -390,6 +436,17 @@
 					style="flex: {$drawerLayout.maximised ? 1 : $drawerLayout.split} 1 0"
 					use:pairMenu={() => rowMenu?.editorMenu()}
 				>
+					{#if !$drawerLayout.maximised}
+						<!-- The handle takes no room: it straddles the drawer's top edge
+						     and rides along with drawerBoxEl during GPU-composited drag. -->
+						<!-- svelte-ignore a11y-no-static-element-interactions -->
+						<div
+							class="ledger-drawer-resize resize-handle resize-handle-row absolute inset-x-0 -top-1 z-[301] h-2 cursor-row-resize"
+							class:resizing={drawerResizing}
+							title="Drag to resize the drawer"
+							on:pointerdown={startDrawerResize}
+						></div>
+					{/if}
 					{#if !$drawerLayout.maximised && !focusHighlight}
 						<div
 							class="ledger-drawer-edge pointer-events-none absolute inset-x-0 top-0 z-[300] h-px bg-primary-500"
@@ -408,8 +465,8 @@
 						bind:responseMode={drawerResponseMode}
 						highlight={focusHighlight}
 						palette={$highlightPalette}
-						findings={linkedTo($focused.ID, $findingStore)}
-						testCases={linkedTo($focused.ID, $testCaseStore)}
+						findings={focusedFindings}
+						testCases={focusedTestCases}
 						canOpenStream={canOpenDrawerMessages($drawerKeys.meta)}
 						on:step={(e) => ledgerStore.stepSelection(e.detail)}
 						on:maximise={() => ledgerStore.toggleDrawerMaximised()}

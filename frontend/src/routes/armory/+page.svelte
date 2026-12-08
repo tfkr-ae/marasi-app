@@ -46,7 +46,7 @@
 		ToggleLeft,
 		Trash2,
 	} from "lucide-svelte";
-	import { goto } from "$app/navigation";
+	import { goToRoute } from "../../lib/navigation.js";
 	import { page } from "$app/stores";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { armoryDrawer, useMenuActions } from "../../lib/keybindings/app.js";
@@ -90,6 +90,9 @@
 	import { mobile } from "../../lib/platform.js";
 	import { pairMenu } from "../../lib/pairEditorMenu.js";
 	import { pairURL } from "../../lib/ledger/rowMenu.js";
+	import { observeSize } from "../../lib/observeSize.js";
+	import { startResizeDrag } from "../../lib/resizeDrag.js";
+	import { clampDrawerSplit, DRAWER_SPLIT } from "../../stores/ledger/state.js";
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
@@ -140,6 +143,7 @@
 	let drawerResponseMode = "raw";
 	let armoryDock;
 	let armoryDrawerPane;
+	let drawerBoxEl;
 	let workspace;
 	// Measured for the drawer's height until it is dragged (drawerShareOf):
 	// the traffic section's with its top border, so the edges meet.
@@ -558,20 +562,52 @@
 		closeRequestDrawer();
 	}
 
-	// Drag the drawer's top edge to resize it, as in the Ledger.
+	// Drag the drawer's top edge to resize it, as in the Ledger. Fixes the
+	// drawer at max split height on pointerdown and slides it with GPU
+	// translate3d inside rAF so dragging causes zero layout or CodeMirror
+	// reflows; commits once on release.
 	let drawerResizing = false;
+	let stopDrawerDrag = null;
 	function startDrawerResize(event) {
 		event.preventDefault();
-		drawerResizing = true;
 		const rect = workspace.getBoundingClientRect();
-		const move = (e) => armoryDrawerLayout.set({ split: (rect.bottom - e.clientY) / rect.height });
-		const up = () => {
-			drawerResizing = false;
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
+		const areaHeight = rect.height;
+		if (!areaHeight || !drawerBoxEl) return;
+
+		drawerResizing = true;
+		let liveSplit = drawerShare;
+		const maxH = Math.round(areaHeight * DRAWER_SPLIT.max);
+		const startH = Math.round(areaHeight * liveSplit);
+
+		drawerBoxEl.style.height = `${maxH}px`;
+		drawerBoxEl.style.willChange = "transform";
+		drawerBoxEl.style.transform = `translate3d(0, ${maxH - startH}px, 0)`;
+
+		const applySplit = (clientY) => {
+			const next = clampDrawerSplit((rect.bottom - clientY) / areaHeight);
+			if (next === liveSplit) return;
+			liveSplit = next;
+			const nextH = Math.round(areaHeight * next);
+			drawerBoxEl.style.transform = `translate3d(0, ${maxH - nextH}px, 0)`;
 		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
+		stopDrawerDrag?.();
+		stopDrawerDrag = startResizeDrag({
+			axis: "row",
+			startX: event.clientX,
+			startY: event.clientY,
+			onFrame: (_x, y) => applySplit(y),
+			onEnd: (_x, y) => {
+				stopDrawerDrag = null;
+				liveSplit = clampDrawerSplit((rect.bottom - y) / areaHeight);
+				if (drawerBoxEl) {
+					drawerBoxEl.style.willChange = "";
+					drawerBoxEl.style.transform = "";
+					drawerBoxEl.style.height = `${liveSplit * 100}%`;
+				}
+				drawerResizing = false;
+				armoryDrawerLayout.set({ split: liveSplit });
+			},
+		});
 	}
 
 	const COPIED = { request: "Request copied", response: "Response copied", url: "URL copied" };
@@ -640,7 +676,7 @@
 
 	// A jump toast, as the Ledger shows.
 	function notifyJump(message, path) {
-		toastJump(toastStore, message, "Jump to Launchpad", () => goto(path));
+		toastJump(toastStore, message, "Jump to Launchpad", () => goToRoute(path));
 	}
 
 	const refreshLaunchpads = () =>
@@ -858,6 +894,7 @@
 	onMount(() => {
 		validationReady = true;
 		return () => {
+			stopDrawerDrag?.();
 			armoryDrawer.set({ open: false });
 			modalStore.close();
 			clearTimeout(validationTimer);
@@ -891,7 +928,11 @@
 		onDeleteRun={deleteRun}
 	/>
 
-	<div bind:this={workspace} bind:clientHeight={workspaceHeight} class="armory-workspace relative flex min-w-0 flex-1 flex-col overflow-hidden">
+	<div
+		bind:this={workspace}
+		use:observeSize={{ onHeight: (h) => (workspaceHeight = h) }}
+		class="armory-workspace relative flex min-w-0 flex-1 flex-col overflow-hidden"
+	>
 		{#if selectedTemplate}
 			<TemplateHeader
 				bind:name
@@ -945,7 +986,7 @@
 			</div>
 			<div
 				class="armory-traffic flex-none border-t border-surface-500/30 {trafficOpen ? 'h-[38%] min-h-36' : ''}"
-				bind:offsetHeight={trafficHeight}
+				use:observeSize={{ box: "border-box", onHeight: (h) => (trafficHeight = h) }}
 			>
 				<TrafficRegion
 					bind:open={trafficOpen}
@@ -999,6 +1040,7 @@
 				     Ledger, so CodeMirror's sticky gutters can't paint over it. -->
 				<!-- On mobile, maximised fills the screen (app.css, .mobile-fullscreen). -->
 				<div
+					bind:this={drawerBoxEl}
 					class="armory-drawer-box absolute inset-x-0 bottom-0 isolate z-40 {drawerMaximised ? 'top-0' : ''}"
 					class:mobile-fullscreen={$mobile && drawerMaximised}
 					style={drawerMaximised ? "" : `height: ${drawerShare * 100}%`}

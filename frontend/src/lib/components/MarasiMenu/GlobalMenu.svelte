@@ -5,7 +5,7 @@
 	// catalog (extensions) and platform current, publishes the global entries
 	// that every Marasi menu lists (globalMenuEntries), and renders the global
 	// Marasi menu used where a page has no menu of its own.
-	import { goto } from "$app/navigation";
+	import { goToRoute } from "../../navigation.js";
 	import { onMount } from "svelte";
 	import { get } from "svelte/store";
 	import {
@@ -108,7 +108,7 @@
 		drawerStore.close();
 		modalStore.close();
 		document.querySelector("dialog[open]")?.close();
-		goto(url);
+		goToRoute(url);
 	}
 
 	// Changes the Text size, or does nothing when it is already that size,

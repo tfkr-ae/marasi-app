@@ -60,6 +60,28 @@
 		api?.updateScene({ appState: { openDialog: { name: "help" } } });
 	}
 
+	/** Refreshes Excalidraw's cached canvas geometry after unhiding from display:none. */
+	export function refresh() {
+		api?.refresh?.();
+	}
+
+	/**
+	 * Merges any elements added to the stored drawing while the canvas was hidden
+	 * (for example, Add to Drawing from the Ledger or Launchpad) without remounting.
+	 */
+	export function syncExternalElements(storedElements) {
+		if (!api || !lib || !Array.isArray(storedElements) || !storedElements.length) return;
+		const existing = api.getSceneElementsIncludingDeleted();
+		const known = new Set(existing.map((el) => el.id));
+		const added = storedElements.filter((el) => el && !known.has(el.id));
+		if (!added.length) return;
+		const restored = lib.restoreElements(added, null);
+		api.updateScene({
+			elements: [...existing, ...restored],
+			captureUpdate: lib.CaptureUpdateAction.NEVER,
+		});
+	}
+
 	// The main menu without its network and file items (open, save, export,
 	// collaboration, socials, Excalidraw+). The theme follows the app.
 	function mainMenu() {
@@ -122,7 +144,7 @@
 		);
 	}
 
-	function flush() {
+	export function flush() {
 		clearTimeout(saveTimer);
 		if (!pending) return;
 		const { elements, appState, files } = pending;
