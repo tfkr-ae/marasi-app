@@ -1,10 +1,10 @@
 // Armory's traffic row menu as data: a pared-down Ledger row menu with only
-// Send to Launchpad, Finding and Test case, built from the Ledger's own item
+// Send to Launchpad, Copy URL, Finding and Test case, built from the Ledger's own item
 // builders (lib/ledger/rowMenu.js), so RowMenu.svelte draws them, and the
 // action types are the Ledger's, run by the Armory page against the pairs'
 // IDs. Plain functions, so they load under node.
 
-import { addToLaunchpadItem, linkMenu, newLaunchpadItem } from "../ledger/rowMenu.js";
+import { addToLaunchpadItem, linkMenu, newLaunchpadItem, pairURL } from "../ledger/rowMenu.js";
 
 /**
  * The menu for `target`, what it acts on (see pairTarget). `context` holds
@@ -26,6 +26,13 @@ export function armoryMenuFor({ pairs, selection, count }, { launchpads = [], fi
       icon: "send",
       action: { type: "new-launchpad" },
       sub: [newLaunchpadItem(one, n), addToLaunchpadItem(launchpads)],
+    },
+    {
+      id: "copy-url",
+      label: one ? "Copy URL" : `Copy ${n} URLs`,
+      icon: "copy",
+      ...(partial ? { disabled: true, hint: "Not every pair is loaded" } : {}),
+      action: { type: "copy-url" },
     },
     "sep",
     {
@@ -82,12 +89,16 @@ const numberIn = (target, ledger) => (id) =>
 
 /**
  * Runs a row menu action on `target` through the Ledger store's bulk
- * methods (`ledger`), or opens a new record with its pairs (`newRecord`, as
- * lib/logbook/recordEditor.js's). Resolves to what happened, for the page to report;
+ * methods (`ledger`), opens a new record with its pairs (`newRecord`, as
+ * lib/logbook/recordEditor.js's), or puts their URLs on the clipboard
+ * (`copy`, which takes the text). Resolves to what happened, for the page to report;
  * a refusal rejects.
  */
-export async function runArmoryAction(action, target, { ledger, newRecord }) {
+export async function runArmoryAction(action, target, { ledger, newRecord, copy }) {
   switch (action.type) {
+    case "copy-url":
+      await copy(target.pairs.map(pairURL).join("\n"));
+      return { type: action.type, count: target.pairs.length };
     case "new-launchpad": {
       const { launchpadId } = await ledger.sendToNewLaunchpad(target.selection, target.count, {
         numberOf: numberIn(target, ledger),

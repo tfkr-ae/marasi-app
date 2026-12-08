@@ -1,5 +1,5 @@
 // Display helpers for the Checkpoint page: what an intercepted item is
-// called, how the dock groups items by host, and what Forward n and Drop n
+// called, its URL, how the dock groups items by host, and what Forward n and Drop n
 // act on. Pure, so they load under node --test.
 
 /** An item's kind tag by Type, as the dock and KindTag show it. */
@@ -76,6 +76,23 @@ export function summarize(item, text, context = {}) {
   // An HTTP/2 request names its host in :authority; a Host field may stand in.
   const host = headerOf(text, ":authority") || headerOf(text, "host") || line.host;
   return { kind, method: line.method, path: line.path, host, status: 0 };
+}
+
+/**
+ * The URL of the request an item belongs to, or "" before it is known. A
+ * held request's comes from `text`, its edit: an absolute-form target as
+ * written, else :scheme (https without one), the host and the path. The
+ * rest take the request or connection in `context`, as summarize does.
+ */
+export function itemURL(item, text, context = {}) {
+  if (item?.Type === "request") {
+    const target = firstLine(text).split(" ")[1] ?? "";
+    if (/^https?:\/\//i.test(target)) return target;
+    const { host, path } = summarize(item, text);
+    return host ? `${headerOf(text, ":scheme") || "https"}://${host}${path}` : "";
+  }
+  const pair = item?.Type === "websocket" ? context.connection : context.request;
+  return pair?.Host ? `${pair.Scheme || "https"}://${pair.Host}${pair.Path ?? ""}` : "";
 }
 
 // The media type is `base` or `base+codec`.

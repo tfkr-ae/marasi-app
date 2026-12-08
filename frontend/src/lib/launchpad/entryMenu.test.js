@@ -140,6 +140,13 @@ test("Move to launchpad is greyed when there is no other launchpad", () => {
   assert.equal(move.hint, "No other launchpads");
 });
 
+test("Copy URL is for any number of entries", () => {
+  assert.equal(item(menu(["b"]), "copy-url").label, "Copy URL");
+  assert.equal(item(menu(["b", "c"]), "copy-url").label, "Copy 2 URLs");
+  assert.deepEqual(item(menu(["b", "c"]), "copy-url").action, { type: "copy-url" });
+  assert.equal(item(menu(["b"]), "copy-url").disabled, undefined);
+});
+
 test("Copy browser view URL is for one entry with a response that is not a WebSocket upgrade", () => {
   assert.deepEqual(item(menu(["b"]), "browser-view").action, { type: "browser-view", id: "b" });
   assert.equal(item(menu(["b"]), "browser-view").disabled, undefined);
@@ -165,7 +172,7 @@ const shape = (items) => items.map((it) => (it === "sep" ? "sep" : it.heading ? 
 test("Finding and Test case sit between Copy browser view URL and Remove", () => {
   assert.deepEqual(shape(menu(["b"], { findings, testCases })), [
     "move", "#Order", "top", "up", "down", "bottom", "sep",
-    "browser-view", "drawing", "chef", "sep", "finding", "testcase", "sep", "remove",
+    "copy-url", "browser-view", "drawing", "chef", "sep", "finding", "testcase", "sep", "remove",
   ]);
   assert.equal(item(menu(["b"]), "finding").label, "Finding");
   assert.equal(item(menu(["b"]), "testcase").label, "Test case");

@@ -1,21 +1,23 @@
 // The held item's menu for Checkpoint's editors (ItemWorkspace), as data in
 // the shape of the Ledger's row menu (ledger/rowMenu.js), so the pair editor
 // menu (pairEditorMenu.js) shows it after the selection's items. Its items
-// are the item bar's buttons and Revert edit, with their shortcuts. Plain
-// functions, so they load under node.
+// are the item bar's buttons, Copy URL and Revert edit, with their
+// shortcuts. Plain functions, so they load under node.
 //
 // Actions:
 //   { type: "forward", interceptResponse? }
 //   { type: "drop" }
+//   { type: "copy-url" }
 //   { type: "revert" }
 import { offersInterceptResponse } from "./items.js";
 
 /**
  * The menu for held `item`. `blocked` is whether Forward waits on (or was
  * refused by) the edit's parse check, as the bar's buttons are; `dirty`
- * whether the item has edits to revert.
+ * whether the item has edits to revert; `url` its URL (itemURL), "" while
+ * unknown.
  */
-export function checkpointMenuFor(item, { blocked = false, dirty = false } = {}) {
+export function checkpointMenuFor(item, { blocked = false, dirty = false, url = "" } = {}) {
   if (!item) return [];
   const off = blocked ? { disabled: true, hint: "Fix the edit first" } : {};
   return [
@@ -34,6 +36,13 @@ export function checkpointMenuFor(item, { blocked = false, dirty = false } = {})
       : []),
     { id: "drop", label: "Drop", icon: "x", actionId: "checkpoint.drop-intercepted", action: { type: "drop" } },
     "sep",
+    {
+      id: "copy-url",
+      label: "Copy URL",
+      icon: "copy",
+      ...(url ? {} : { disabled: true, hint: "No URL yet" }),
+      action: { type: "copy-url" },
+    },
     {
       id: "revert",
       label: "Revert edit",

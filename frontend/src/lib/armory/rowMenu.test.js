@@ -29,10 +29,22 @@ const item = (items, id) => {
 };
 const ids = (items) => items.filter((it) => it?.id).map((it) => it.id);
 
-test("the menu offers only Send to Launchpad, Finding and Test case", () => {
+test("the menu offers only Send to Launchpad, Copy URL, Finding and Test case", () => {
   const menu = armoryMenuFor(targetOf(pair("a")), context());
-  assert.deepEqual(ids(menu), ["launchpad", "finding", "testcase"]);
-  assert.deepEqual(menu, [item(menu, "launchpad"), "sep", item(menu, "finding"), item(menu, "testcase")]);
+  assert.deepEqual(ids(menu), ["launchpad", "copy-url", "finding", "testcase"]);
+  assert.deepEqual(menu, [item(menu, "launchpad"), item(menu, "copy-url"), "sep", item(menu, "finding"), item(menu, "testcase")]);
+  assert.equal(item(menu, "copy-url").label, "Copy URL");
+});
+
+test("Copy URL copies each pair's URL, and waits for a query selection's pairs", async () => {
+  const two = targetOf({ ...pair("a"), Scheme: "http" }, pair("b"));
+  assert.equal(item(armoryMenuFor(two, context()), "copy-url").label, "Copy 2 URLs");
+  const copied = [];
+  const outcome = await runArmoryAction({ type: "copy-url" }, two, { copy: async (text) => copied.push(text) });
+  assert.deepEqual(copied, ["http://api.acme.test/v1/users/a\nhttps://api.acme.test/v1/users/b"]);
+  assert.deepEqual(outcome, { type: "copy-url", count: 2 });
+  const partial = { pairs: [pair("a")], selection: { query: "x" }, count: 5 };
+  assert.equal(item(armoryMenuFor(partial, context()), "copy-url").disabled, true);
 });
 
 test("no pairs, no menu", () => {
