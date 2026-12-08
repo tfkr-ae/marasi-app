@@ -281,3 +281,72 @@ export function matchedInLabel(sources) {
   const names = MATCH_SOURCES.filter(([key]) => have.has(key)).map(([, name]) => name);
   return names.length ? `Matched in ${names.join(", ")}` : "";
 }
+
+// A query value as its text: a quoted one unquoted, as Marasi reads it.
+const unquote = (value) => {
+  if (!value.startsWith('"')) return value;
+  try {
+    return JSON.parse(value.endsWith('"') && value.length > 1 ? value : `${value}"`);
+  } catch {
+    return value.replace(/^"|"$/g, "");
+  }
+};
+
+// A regex() pattern as a JavaScript RegExp's source and flags, or null when
+// JavaScript can't read it. RE2's leading (?i) becomes the i flag.
+const regexTerm = (quoted) => {
+  let source = unquote(quoted);
+  let flags = "";
+  if (source.startsWith("(?i)")) {
+    source = source.slice(4);
+    flags = "i";
+  }
+  try {
+    new RegExp(source, flags);
+  } catch {
+    return null;
+  }
+  return source ? { regex: source, flags } : null;
+};
+
+/**
+ * The text terms of a query that can match text Marasi searches as one of
+ * `fields` (matched_in sources such as "request_head" or "finding"), as
+ * the drawer marks them: positive bare text of 3 or more characters,
+ * `<field>:"text"` and `regex(<field>, "…")`. Each is { text } (contains,
+ * ignoring case) or { regex, flags }. Negated terms, comparisons and
+ * presence (`:*`) are left out; a pattern JavaScript can't read is too.
+ */
+export function matchTerms(text, fields) {
+  const wanted = new Set(fields);
+  const words = queryWords(String(text ?? ""));
+  const terms = new Map();
+  const add = (term) => {
+    if (term) terms.set(term.text != null ? `t:${term.text.toLowerCase()}` : `r:${term.flags}:${term.regex}`, term);
+  };
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i].text;
+    if (word === "(" || word === ")" || BOOLEAN_WORDS.has(word)) continue;
+    const negated = word.startsWith("-") || words[i - 1]?.text === "NOT";
+    if (word === "regex" && words[i + 1]?.text === "(") {
+      const depth = words[i + 1].depth;
+      const end = words.findIndex((w, k) => k > i + 1 && w.text === ")" && w.depth === depth);
+      const args = words.slice(i + 2, end === -1 ? words.length : end).map((w) => w.text).join(" ");
+      const call = /^([\w.]+)\s*,\s*("(?:[^"\\]|\\.)*")$/.exec(args);
+      if (!negated && wanted.has(call?.[1])) add(regexTerm(call[2]));
+      i = end === -1 ? words.length : end;
+      continue;
+    }
+    if (negated) continue;
+    if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
+    const named = /^([A-Za-z_][\w.]*)(:|!=|<=|>=|=|<|>)(.*)$/.exec(word);
+    if (named) {
+      const value = unquote(named[3]);
+      if (named[2] === ":" && wanted.has(named[1]) && value && named[3] !== "*") add({ text: value });
+      continue;
+    }
+    const value = unquote(word);
+    if (value.length >= 3) add({ text: value });
+  }
+  return [...terms.values()];
+}

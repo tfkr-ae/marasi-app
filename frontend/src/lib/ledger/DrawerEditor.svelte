@@ -16,6 +16,7 @@
 	import { clearSelectionOnBlur } from "./leaveEditor.js";
 	import { longStrings } from "../longStrings.js";
 	import { findMemory } from "../editorFindMemory.js";
+	import { matchedHighlight } from "./matchedHighlight.js";
 
 	export let value = "";
 	/** A CodeMirror language, or "http" for a request or response. */
@@ -30,9 +31,13 @@
 	export let findButton = true;
 	/** The key its find panel remembers its query under, per page and pane (editorFindMemory.js). */
 	export let findKey = undefined;
+	/** The Ledger query's terms to mark (laneTerms in matchedIn.js), and the lane's colour. */
+	export let matchTerms = null;
+	export let matchColor = undefined;
 
 	const dispatch = createEventDispatcher();
 	const onSuspend = (suspended) => dispatch("suspend", suspended);
+	const onMatches = (count) => dispatch("matches", count);
 	$: httpExtensions = lang === "http" ? httpHighlighting({ mode: syntaxMode }) : [];
 	$: hiddenHeaderExtensions =
 		lang === "http"
@@ -44,6 +49,7 @@
 			: [];
 	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
 	$: findExtensions = findMemory(findKey);
+	$: matchExtensions = matchedHighlight({ terms: matchTerms, color: matchColor, onCount: onMatches });
 	$: wrapExtension = longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend });
 	// Memoize the extensions array so changing `value` alone never passes a new
 	// array identity to svelte-codemirror-editor (which otherwise triggers an
@@ -55,6 +61,7 @@
 		...vimExtensions,
 		clearSelectionOnBlur,
 		...findExtensions,
+		...matchExtensions,
 		wrapExtension,
 	];
 	$: theme = editorTheme($modeCurrent, { findButton });

@@ -44,6 +44,8 @@
 	export let palette = [];
 	export let findings = [];
 	export let testCases = [];
+	/** The Ledger query's marks (DrawerEditorPane's `match`). */
+	export let match = null;
 	export let timing = "";
 	export let hasResponse = false;
 	export let hasResponseBody = false;
@@ -382,6 +384,9 @@
 				{bodies}
 				{syntaxMode}
 				{wrap}
+				{match}
+				{prettify}
+				on:prettify={() => (prettify = false)}
 				on:suspend={(e) => dispatch("requestsuspend", e.detail)}
 			/>
 		</div>
@@ -394,6 +399,9 @@
 					{bodies}
 					{syntaxMode}
 					{wrap}
+					{match}
+					{prettify}
+					on:prettify={() => (prettify = false)}
 					{hasResponse}
 					{hasResponseBody}
 					{responseMode}
@@ -422,7 +430,7 @@
 		</div>
 
 		<div class="ledger-drawer-metadata-slide {slidePane}">
-			<DrawerEditorPane kind="metadata" {metadata} />
+			<DrawerEditorPane kind="metadata" {metadata} {match} />
 		</div>
 	</div>
 
@@ -456,6 +464,7 @@
 			noteActive={activeIdx === 2}
 			{findings}
 			{testCases}
+			{match}
 			{indexing}
 			{wrapPaused}
 			touch

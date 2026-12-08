@@ -1,0 +1,76 @@
+// Marks a Ledger query's terms in a drawer editor (terms from laneTerms in
+// matchedIn.js), in the lane's colour, so the text a pair matched on shows
+// without a find. Each new text (another pair, Prettify turned over)
+// scrolls the first match into view, showing the hidden header run or the
+// folded long string it sits in. `onCount` hears how many matches the text
+// has, so the pane can say when none shows.
+import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
+import { hiddenHeadersField, revealHeaderRun } from "../hiddenHeaders.js";
+import { foldedLongStrings, prepareUnfold, unfoldLongString } from "../longStrings.js";
+import { findMatches } from "./matchedIn.js";
+
+/** At most this many matches are marked. */
+export const MATCH_LIMIT = 1000;
+
+const mark = Decoration.mark({ class: "cm-matched-term" });
+const firstMark = Decoration.mark({ class: "cm-matched-term cm-matched-term-first" });
+
+// The folded long string around `pos`, or undefined.
+const foldAround = (state, pos) => {
+  try {
+    return foldedLongStrings(state).find((run) => pos >= run.from && pos < run.to);
+  } catch {
+    return undefined;
+  }
+};
+
+// Shows the first match: its hidden header run and folded long string open,
+// then scrolled to the middle of the pane.
+function reveal(view, pos) {
+  if (!view.dom.isConnected || pos > view.state.doc.length) return;
+  const effects = [EditorView.scrollIntoView(pos, { y: "center" })];
+  if (view.state.field(hiddenHeadersField, false)?.runs?.length) effects.unshift(revealHeaderRun.of(pos));
+  const fold = foldAround(view.state, pos);
+  if (fold) effects.unshift(prepareUnfold.of(fold.from));
+  view.dispatch({ effects });
+  if (!fold) return;
+  requestAnimationFrame(() => {
+    if (!view.dom.isConnected) return;
+    view.dispatch({ effects: [unfoldLongString.of(fold.from), EditorView.scrollIntoView(pos, { y: "center" })] });
+  });
+}
+
+/**
+ * The extension that marks `terms` ([{ text } | { regex, flags }]) in the
+ * lane's `color`; none for no terms. `onCount(n)` hears each text's count.
+ */
+export function matchedHighlight({ terms, color = "#d9a441", onCount = null } = {}) {
+  if (!terms?.length) return [];
+  const plugin = ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.scan(view);
+      }
+      update(update) {
+        if (update.docChanged) this.scan(update.view);
+      }
+      scan(view) {
+        const ranges = findMatches(view.state.doc.toString(), terms, MATCH_LIMIT);
+        this.decorations = Decoration.set(ranges.map((r, i) => (i === 0 ? firstMark : mark).range(r.from, r.to)));
+        onCount?.(ranges.length);
+        const scan = (this.scanned = (this.scanned ?? 0) + 1);
+        if (ranges.length) {
+          const pos = ranges[0].from;
+          // Not inside an update: the view takes no transaction until it ends.
+          requestAnimationFrame(() => scan === this.scanned && reveal(view, pos));
+        }
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
+  const theme = EditorView.theme({
+    ".cm-matched-term": { backgroundColor: `color-mix(in srgb, ${color} 38%, transparent)`, borderRadius: "1px" },
+    ".cm-matched-term-first": { outline: `1px solid ${color}` },
+  });
+  return [plugin, theme];
+}

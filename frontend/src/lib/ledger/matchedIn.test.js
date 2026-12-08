@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LANES, LANE_GROUPS, facetCounts, hasMatches, laneCounts, lanesOf, pickedLane, togglePicked } from "./matchedIn.js";
+import { LANES, LANE_GROUPS, facetCounts, findMatches, hasMatches, laneCounts, laneTerms, lanesOf, linkedMatch, matchedLane, pickedLane, snippetOf, togglePicked } from "./matchedIn.js";
 import { COLUMNS, LANES_PX, capsFor, withLanes } from "./columnLayout.js";
 
 const row = (...sources) => ({ MatchedIn: sources });
@@ -66,4 +66,45 @@ test("the facets show Marasi's whole-result counts when it sent them, else the l
   assert.deepEqual(exact.counts, [0, 100, 200, 300, 400, 500, 600]);
   assert.equal(exact.capped[6], true);
   assert.equal(facetCounts(rows, whole.slice(1)).exact, false, "a reply that doesn't match the lanes isn't used");
+});
+
+test("laneTerms gives each lane the query's bare text and its own fields' terms", () => {
+  const terms = laneTerms('admin response_body:"jwt" finding:"IDOR" test_case.tags:"owasp"');
+  assert.deepEqual(terms.request, [{ text: "admin" }]);
+  assert.deepEqual(terms.response, [{ text: "admin" }, { text: "jwt" }]);
+  assert.deepEqual(terms.finding, [{ text: "admin" }, { text: "IDOR" }]);
+  assert.deepEqual(terms.test_case, [{ text: "admin" }, { text: "owasp" }], "a tag term marks test cases");
+  assert.deepEqual(laneTerms("").request, []);
+});
+
+test("matchedLane follows the row's matched_in", () => {
+  assert.equal(matchedLane(row("request_body"), "request"), true);
+  assert.equal(matchedLane(row("request_body"), "response"), false);
+  assert.equal(matchedLane({}, "finding"), false);
+});
+
+test("findMatches finds text terms in any case and regex terms as written, merged and in order", () => {
+  const text = "GET /api?Token=abc HTTP/1.1\nX: token123";
+  assert.deepEqual(findMatches(text, [{ text: "token" }]), [{ from: 9, to: 14 }, { from: 31, to: 36 }]);
+  assert.deepEqual(findMatches(text, [{ regex: "token\\d+", flags: "" }]), [{ from: 31, to: 39 }]);
+  assert.deepEqual(findMatches(text, [{ text: "token1" }, { text: "en12" }]), [{ from: 31, to: 38 }], "overlaps merge");
+  assert.deepEqual(findMatches("a.b axb", [{ text: "a.b" }]), [{ from: 0, to: 3 }], "text is literal");
+  assert.deepEqual(findMatches("aaa", [{ regex: "x*", flags: "" }]), [], "empty matches are skipped");
+  assert.equal(findMatches("ab ".repeat(50), [{ text: "ab" }], 10).length, 10);
+});
+
+test("snippetOf shows the first match on one line with some text either side", () => {
+  assert.deepEqual(snippetOf("Found an\nIDOR here", [{ text: "idor" }]), { before: "Found an ", match: "IDOR", after: " here" });
+  const long = `${"x".repeat(40)} IDOR ${"y".repeat(80)}`;
+  const s = snippetOf(long, [{ text: "IDOR" }]);
+  assert.ok(s.before.startsWith("…") && s.after.endsWith("…"));
+  assert.equal(snippetOf("nothing", [{ text: "IDOR" }]), null);
+});
+
+test("linkedMatch names the first part of a finding or test case the terms match", () => {
+  const finding = { Title: "Broken access", WriteUp: "The IDOR in /api/users", TreatmentPlan: "", CVSSVector: "" };
+  assert.deepEqual(linkedMatch("finding", finding, [{ text: "idor" }]), { label: "Writeup", before: "The ", match: "IDOR", after: " in /api/users" });
+  assert.equal(linkedMatch("finding", finding, [{ text: "xss" }]), null);
+  assert.equal(linkedMatch("finding", finding, []), null);
+  assert.equal(linkedMatch("test_case", { Title: "Login", Tags: ["owasp", "auth"] }, [{ text: "owasp" }]).label, "Tags");
 });

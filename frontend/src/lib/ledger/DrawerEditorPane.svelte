@@ -8,6 +8,7 @@
 	import DrawerEditor from "./DrawerEditor.svelte";
 	import DrawerNote from "./DrawerNote.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
+	import { laneOf } from "./matchedIn.js";
 
 	/** "request" | "response" | "note" | "metadata" */
 	export let kind;
@@ -30,12 +31,35 @@
 	export let noteVersion = 0;
 	export let saveNote = null;
 	export let metadata = null;
+	/**
+	 * The Ledger query's marks: { terms, lanes }, the terms by lane key
+	 * (laneTerms in matchedIn.js) and whether the pair matched in each lane.
+	 */
+	export let match = null;
+	/** Whether the bodies show prettified, for the note that a match doesn't show. */
+	export let prettify = false;
 
 	const dispatch = createEventDispatcher();
 	const jsonLanguage = javascript();
 	const message = "p-3 text-2xs opacity-50";
+
+	// The pane's marks, and how many its editor's text has.
+	$: terms = match?.terms?.[kind] ?? null;
+	$: color = laneOf(kind)?.color;
+	let count = null;
+	$: terms, kind, (count = null);
+	const onMatches = (e) => (count = e.detail);
+	// Marasi matched the body, but Prettify reshaped it so the terms don't.
+	$: hidden = prettify && count === 0 && Boolean(terms?.length) && Boolean(match?.lanes?.[kind]);
 </script>
 
+{#if hidden && (kind === "request" || (kind === "response" && responseMode !== "render"))}
+	<div class="ledger-drawer-match-note flex flex-none items-center gap-2 border-b border-surface-300-600-token px-3 py-1 text-2xs" role="status">
+		<span class="h-1.5 w-1.5 flex-none rounded-full" style="background: {color}"></span>
+		<span class="min-w-0 flex-1 truncate opacity-70">Prettify hides the match</span>
+		<button type="button" class="flex-none text-primary-500 hover:underline" on:click={() => dispatch("prettify", false)}>Turn off Prettify</button>
+	</div>
+{/if}
 {#if kind === "request"}
 	{#if details === undefined}
 		<p class={message}>Loading…</p>
@@ -49,6 +73,9 @@
 			lang="http"
 			{syntaxMode}
 			{wrap}
+			matchTerms={terms}
+			matchColor={color}
+			on:matches={onMatches}
 			on:suspend
 		/>
 	{/if}
@@ -74,6 +101,9 @@
 			lang="http"
 			{syntaxMode}
 			{wrap}
+			matchTerms={terms}
+			matchColor={color}
+			on:matches={onMatches}
 			on:suspend
 		/>
 	{:else if details !== null}
@@ -100,7 +130,16 @@
 		{#if metadata === null}
 			<p class={message}>Loading…</p>
 		{:else}
-			<DrawerEditor findButton={false} findKey="ledger:metadata" value={metadata} lang={jsonLanguage} wrap />
+			<DrawerEditor
+				findButton={false}
+				findKey="ledger:metadata"
+				value={metadata}
+				lang={jsonLanguage}
+				wrap
+				matchTerms={terms}
+				matchColor={color}
+				on:matches={onMatches}
+			/>
 		{/if}
 	</div>
 {/if}

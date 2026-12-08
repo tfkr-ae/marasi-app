@@ -12,6 +12,7 @@
 	import { Copy, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Search } from "lucide-svelte";
 	import DrawerCommandStrip from "./DrawerCommandStrip.svelte";
 	import DrawerEditorPane from "./DrawerEditorPane.svelte";
+	import { LANES, laneTerms, matchedLane } from "./matchedIn.js";
 	import DrawerLeftRail from "./DrawerLeftRail.svelte";
 	import DrawerMobileStage from "./DrawerMobileStage.svelte";
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
@@ -58,6 +59,8 @@
 	export let testCases = [];
 	/** Whether the pair is a WebSocket upgrade whose stream can open. */
 	export let canOpenStream = false;
+	/** The query the results came from: the drawer marks its terms where the pair matched. */
+	export let query = "";
 
 	const dispatch = createEventDispatcher();
 	const toastStore = getToastStore();
@@ -276,6 +279,11 @@
 		sources: [pair?.Streamed, pairIncoming?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
 	});
 
+	// The query's terms by lane, read again only when the query changes, so a
+	// pair switch hands the editors the same terms; and where this pair matched.
+	$: terms = laneTerms(query);
+	$: match = { terms, lanes: Object.fromEntries(LANES.map((lane) => [lane.key, matchedLane(pair, lane.key)])) };
+	const prettifyOff = () => prettify.set(false);
 	$: bodies = drawerBodies(details, { prettify: $prettify, incomingResponse, joinedResponse: $joined });
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
@@ -618,6 +626,7 @@
 			{palette}
 			{findings}
 			{testCases}
+			{match}
 			{timing}
 			{hasResponse}
 			{hasResponseBody}
@@ -666,6 +675,7 @@
 				{wrapPaused}
 				{findings}
 				{testCases}
+				{match}
 				{pane}
 				{timing}
 				bind:prettify={$prettify}
@@ -693,13 +703,16 @@
 					on:copynote={copyNote}
 				/>
 				<div class="flex min-h-0 flex-1">
-					<div bind:this={requestBox} class="ledger-drawer-request {paneBox}">
+					<div bind:this={requestBox} class="ledger-drawer-request {paneBox} flex flex-col">
 						<DrawerEditorPane
 							kind="request"
 							{details}
 							{bodies}
 							{syntaxMode}
 							wrap={$lineWrap}
+							{match}
+							prettify={$prettify}
+							on:prettify={prettifyOff}
 							on:suspend={(e) => (requestPaused = e.detail)}
 						/>
 					</div>
@@ -710,6 +723,9 @@
 							{bodies}
 							{syntaxMode}
 							wrap={$lineWrap}
+							{match}
+							prettify={$prettify}
+							on:prettify={prettifyOff}
 							{hasResponse}
 							{hasResponseBody}
 							{responseMode}

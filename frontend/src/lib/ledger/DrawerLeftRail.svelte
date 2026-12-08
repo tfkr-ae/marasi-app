@@ -32,6 +32,8 @@
 	/** The findings and test cases that list the pair. */
 	export let findings = [];
 	export let testCases = [];
+	/** The Ledger query's marks (DrawerEditorPane's `match`), for the linked records. */
+	export let match = null;
 	/** "note" or "metadata" while one shows in place of the response. */
 	export let pane = null;
 	export let timing = "";
@@ -141,6 +143,7 @@
 			noteActive={pane === "note"}
 			{findings}
 			{testCases}
+			{match}
 			{indexing}
 			{wrapPaused}
 			bind:prettify

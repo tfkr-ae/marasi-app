@@ -22,6 +22,8 @@
 	export let noteActive = false;
 	export let findings = [];
 	export let testCases = [];
+	/** The Ledger query's marks (DrawerEditorPane's `match`), for the linked records. */
+	export let match = null;
 	export let prettify = true;
 	export let wrap = false;
 	export let indexing = false;
@@ -90,7 +92,7 @@
 	<p class="mx-3 flex-none text-2xs opacity-40">{note === null ? "…" : "No note"}</p>
 {/if}
 
-<DrawerLinked {findings} {testCases} />
+<DrawerLinked {findings} {testCases} {match} />
 
 <div class={heading}>View</div>
 <label class={rowClass} title={indexing ? INDEXING : null}>
