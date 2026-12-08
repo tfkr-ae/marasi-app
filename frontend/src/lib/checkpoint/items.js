@@ -81,15 +81,19 @@ export function summarize(item, text, context = {}) {
 /**
  * The URL of the request an item belongs to, or "" before it is known. A
  * held request's comes from `text`, its edit: an absolute-form target as
- * written, else :scheme (https without one), the host and the path. The
- * rest take the request or connection in `context`, as summarize does.
+ * written, else :scheme, the host and the path. Marasi holds a request
+ * without its scheme, so with no :scheme it is http for a host on port 80
+ * and https otherwise. The rest take the request or connection in
+ * `context`, as summarize does.
  */
 export function itemURL(item, text, context = {}) {
   if (item?.Type === "request") {
     const target = firstLine(text).split(" ")[1] ?? "";
     if (/^https?:\/\//i.test(target)) return target;
     const { host, path } = summarize(item, text);
-    return host ? `${headerOf(text, ":scheme") || "https"}://${host}${path}` : "";
+    if (!host) return "";
+    const scheme = headerOf(text, ":scheme") || (/:80$/.test(host) ? "http" : "https");
+    return `${scheme}://${host}${path}`;
   }
   const pair = item?.Type === "websocket" ? context.connection : context.request;
   return pair?.Host ? `${pair.Scheme || "https"}://${pair.Host}${pair.Path ?? ""}` : "";

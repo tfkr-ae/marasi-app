@@ -179,6 +179,7 @@ test("an item's URL: a held request's from its edit, the rest from their pair or
   assert.equal(text("GET http://plain.test/a HTTP/1.1\r\nHost: plain.test\r\n\r\n"), "http://plain.test/a");
   assert.equal(text("GET /h2 HTTP/2\r\n:authority: two.test\r\n:scheme: http\r\n\r\n"), "http://two.test/h2");
   assert.equal(text("GET /x HTTP/1.1\r\n\r\n"), "");
+  assert.equal(text("GET /p HTTP/1.1\r\nHost: plain.test:80\r\n\r\n"), "http://plain.test:80/p");
   const request_ = { Scheme: "http", Host: "api.test", Path: "/v1" };
   assert.equal(itemURL({ Type: "response" }, "HTTP/1.1 200 OK", { request: request_ }), "http://api.test/v1");
   assert.equal(itemURL({ Type: "stream" }, "", { request: { Host: "api.test", Path: "/s" } }), "https://api.test/s");
