@@ -389,6 +389,7 @@
 				{match}
 				{prettify}
 				on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "request", color: e.detail })}
+				on:prettify={() => (prettify = false)}
 				on:suspend={(e) => dispatch("requestsuspend", e.detail)}
 			/>
 		</div>
@@ -404,6 +405,7 @@
 					{match}
 					{prettify}
 					on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "response", color: e.detail })}
+					on:prettify={() => (prettify = false)}
 					{hasResponse}
 					{hasResponseBody}
 					{responseMode}

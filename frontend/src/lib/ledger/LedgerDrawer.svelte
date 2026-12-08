@@ -290,6 +290,7 @@
 		if ((prettifyHidesIn[pane] ?? null) !== color) prettifyHidesIn = { ...prettifyHidesIn, [pane]: color };
 	};
 	$: prettifyHides = prettifyHidesIn.request || prettifyHidesIn.response || null;
+	const prettifyOff = () => prettify.set(false);
 	$: bodies = drawerBodies(details, { prettify: $prettify, incomingResponse, joinedResponse: $joined });
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
@@ -725,6 +726,7 @@
 							{match}
 							prettify={$prettify}
 							on:prettifyhides={(e) => onPrettifyHides("request", e.detail)}
+							on:prettify={prettifyOff}
 							on:suspend={(e) => (requestPaused = e.detail)}
 						/>
 					</div>
@@ -738,6 +740,7 @@
 							{match}
 							prettify={$prettify}
 							on:prettifyhides={(e) => onPrettifyHides("response", e.detail)}
+							on:prettify={prettifyOff}
 							{hasResponse}
 							{hasResponseBody}
 							{responseMode}
