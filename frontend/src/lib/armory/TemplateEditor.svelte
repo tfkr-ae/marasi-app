@@ -1,3 +1,13 @@
+<script context="module">
+	import { autocompletion } from "@codemirror/autocomplete";
+	import { armoryCompletionSource } from "../autocomplete/armory";
+	import { findMemory } from "../editorFindMemory.js";
+	import { COMPACT_EDITOR_THEME } from "../editorLua.js";
+
+	const armoryCompletion = autocompletion({ override: [armoryCompletionSource] });
+	const armoryFind = findMemory("armory:template");
+</script>
+
 <script>
 	// The raw request template, with Armory's placeholder completion. Fills
 	// its container; the parent sets the height. `focus()` puts the cursor
@@ -5,11 +15,8 @@
 	import CodeMirror from "svelte-codemirror-editor";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
-	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
-	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { armoryCompletionSource } from "../autocomplete/armory";
 	import { armoryMarkerWrap } from "./templateEditor.js";
 	import { longStrings } from "../longStrings.js";
 	import { lineWrap, marasiConfig } from "../../stores";
@@ -18,6 +25,17 @@
 	export let framing = "";
 
 	let container;
+
+	$: theme = editorTheme($modeCurrent);
+	$: extensions = [
+		COMPACT_EDITOR_THEME,
+		...httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing }),
+		...($marasiConfig.VimEnabled ? editorVim() : []),
+		armoryMarkerWrap,
+		armoryCompletion,
+		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
+		...armoryFind,
+	];
 
 	export function focus() {
 		container?.querySelector(".cm-content")?.focus();
@@ -28,16 +46,8 @@
 	<CodeMirror
 		bind:value
 		class="text-xs"
-		styles={{ "&": { fontSize: "0.6875rem" } }}
-		theme={editorTheme($modeCurrent)}
-		extensions={[
-			...httpHighlighting({ mode: $marasiConfig.SyntaxMode, armory: true, framing }),
-			...($marasiConfig.VimEnabled ? editorVim() : []),
-			armoryMarkerWrap,
-			autocompletion({ override: [armoryCompletionSource] }),
-			longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
-			...findMemory("armory:template"),
-		]}
+		{theme}
+		{extensions}
 	/>
 </div>
 

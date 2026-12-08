@@ -1,3 +1,8 @@
+<script context="module">
+	// Process-lifetime build metadata; read once instead of re-invoking Go on every visit.
+	let cachedBuildInfo = null;
+</script>
+
 <script>
 	// Settings, one section at a time. The sections list is styled like
 	// Marasi menu entries; each setting is a row with its name and help on
@@ -243,7 +248,7 @@
 	let selectedProfile = "";
 	let chromePaths = [];
 	let chromeProfiles = [];
-	let buildInfo = null;
+	let buildInfo = cachedBuildInfo;
 	// The update settings (Go UpdateSettings), null until read.
 	let updateSettings = null;
 	let automaticChecks = false;
@@ -438,14 +443,16 @@
 		if (!started) return;
 		const activePointerId = event.pointerId;
 		railDrag = state;
+		let cachedMidpoints = null;
 
 		const onMove = (moveEvent) => {
 			if (moveEvent.pointerId !== activePointerId) return;
+			if (!cachedMidpoints) cachedMidpoints = readRailRowMidpoints();
 			const { changed, state: nextState } = railDragController.pointerMove({
 				pointerId: moveEvent.pointerId,
 				clientX: moveEvent.clientX,
 				clientY: moveEvent.clientY,
-				midpoints: readRailRowMidpoints(),
+				midpoints: cachedMidpoints,
 			});
 			if (changed) railDrag = nextState;
 		};
@@ -706,9 +713,12 @@
 		ledgerStore.loadDefaultExclusion().catch((error) => {
 			console.error("Reading the default content types failed:", error);
 		});
-		GetBuildInfo().then((info) => {
-			buildInfo = info;
-		});
+		if (!cachedBuildInfo) {
+			GetBuildInfo().then((info) => {
+				cachedBuildInfo = info;
+				buildInfo = info;
+			});
+		}
 		GetUpdateSettings()
 			.then((settings) => {
 				updateSettings = settings;

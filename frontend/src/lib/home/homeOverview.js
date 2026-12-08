@@ -1,6 +1,6 @@
 // Binds overviewOf to the app's stores, and opens a figure's destination.
 import { derived, get } from "svelte/store";
-import { goto } from "$app/navigation";
+import { goToRoute } from "../navigation.js";
 import { interceptFlag } from "../../stores/interceptFlag.js";
 import { homeStore } from "../../stores/homeStore.js";
 import { checkpointStore } from "../../stores/checkpointStore.js";
@@ -41,7 +41,7 @@ export async function openDestination(destination, { toastStore } = {}) {
     return;
   }
   if (destination.page === "ledger") {
-    await goto("/ledger");
+    await goToRoute("/ledger");
     ledgerStore.setQueryText(destination.query);
     ledgerStore.runQuery(destination.query);
     return;
@@ -51,8 +51,8 @@ export async function openDestination(destination, { toastStore } = {}) {
     logbookStore.setKind(destination.kind);
     if (destination.severities?.length) logbookStore.setSeverities(destination.severities);
     if (destination.status) logbookStore.setStatus(destination.status);
-    await goto("/logbook");
+    await goToRoute("/logbook");
     return;
   }
-  await goto(`/${destination.page}`);
+  await goToRoute(`/${destination.page}`);
 }

@@ -1,3 +1,38 @@
+<script context="module">
+	import { HighlightStyle, StreamLanguage } from "@codemirror/language";
+	import { tags } from "@lezer/highlight";
+	import { fieldNamed } from "../ledgerQueryEditor";
+
+	const queryLanguage = StreamLanguage.define({
+		token(stream) {
+			if (stream.eatSpace()) return null;
+			if (stream.match(/"(?:[^"\\]|\\.)*"?/)) return "string";
+			if (stream.match(/!=|>=|<=|=|>|<|:/)) return "operator";
+			if (stream.match(/[()]/)) return "paren";
+			if (stream.match(/,/)) return "operator";
+			if (stream.match(/-(?=[^\s-])/)) return "operator";
+			if (stream.match(/\d+(?=[\s),]|$)/)) return "number";
+			if (stream.match(/regex(?=\()/)) return "keyword";
+			const word = stream.match(/[^\s()",=!<>:]+/);
+			if (!word) {
+				stream.next();
+				return null;
+			}
+			if (/^(AND|OR|NOT)$/.test(word[0])) return "keyword";
+			if (fieldNamed(word[0])) return "propertyName";
+			return word[0] === "*" ? "operator" : null;
+		},
+	});
+
+	const highlight = HighlightStyle.define([
+		{ tag: tags.propertyName, color: "var(--ledger-query-field)", fontWeight: "600" },
+		{ tag: [tags.operator, tags.paren], color: "var(--ledger-query-operator)" },
+		{ tag: tags.keyword, fontWeight: "700" },
+		{ tag: tags.string, color: "var(--ledger-query-string)" },
+		{ tag: tags.number, color: "var(--ledger-query-number)" },
+	]);
+</script>
+
 <script>
 	// The Ledger's query box: a one-line CodeMirror editor. Suggestions come
 	// from ledgerQueryEditor.js, fields, operators, keywords and quoted values
@@ -11,9 +46,8 @@
 	import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
 	import { ChevronsDownUp, ChevronsUpDown } from "lucide-svelte";
 	import { autocompletion, closeCompletion, startCompletion } from "@codemirror/autocomplete";
-	import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
-	import { tags } from "@lezer/highlight";
-	import { choosesFirstSuggestion, explicitCompletion, fieldNamed, placeQueryInfo, queryErrorRange, querySuggestions } from "../ledgerQueryEditor";
+	import { syntaxHighlighting } from "@codemirror/language";
+	import { choosesFirstSuggestion, explicitCompletion, placeQueryInfo, queryErrorRange, querySuggestions } from "../ledgerQueryEditor";
 	import { clearSelectionOnBlur } from "./leaveEditor.js";
 
 	export let value = "";
@@ -44,23 +78,31 @@
 	const suggesting = new Compartment();
 
 	function measureOverflow() {
-		view?.requestMeasure({
+		if (!view) return;
+		// When the query is empty and unfocused, the box cannot overflow and no
+		// completion menu is open — skip layout reads (coordsAtPos / getBoundingClientRect)
+		// during dock resizes and initial mount.
+		if (!view.hasFocus && view.state.doc.length === 0) {
+			if (overflowing) overflowing = false;
+			return;
+		}
+		view.requestMeasure({
 			read: (v) => {
-				const caret = v.coordsAtPos(v.state.selection.main.head);
-				const bar = parent.closest(".ledger-toolbar")?.getBoundingClientRect();
-				const area = parent.closest(".ledger-search")?.getBoundingClientRect();
+				const caret = v.hasFocus ? v.coordsAtPos(v.state.selection.main.head) : null;
+				const bar = caret ? parent.closest(".ledger-toolbar")?.getBoundingClientRect() : null;
+				const area = caret ? parent.closest(".ledger-search")?.getBoundingClientRect() : null;
 				return {
 					wide: v.scrollDOM.scrollWidth > v.scrollDOM.clientWidth + 1,
-					drop: caret && bar ? bar.bottom - caret.bottom : 0,
-					inset: caret && area ? area.left - caret.left : 0,
-					span: area?.width ?? 0,
+					drop: caret && bar ? bar.bottom - caret.bottom : drop,
+					inset: caret && area ? area.left - caret.left : inset,
+					span: area?.width ?? span,
 				};
 			},
 			write: (m) => {
-				overflowing = m.wide;
-				drop = m.drop;
-				inset = m.inset;
-				span = m.span;
+				if (overflowing !== m.wide) overflowing = m.wide;
+				if (drop !== m.drop) drop = m.drop;
+				if (inset !== m.inset) inset = m.inset;
+				if (span !== m.span) span = m.span;
 			},
 		});
 	}
@@ -77,35 +119,6 @@
 	function onWindowPointerDown(event) {
 		if (view && document.activeElement === view.contentDOM && parent && !parent.contains(event.target)) view.contentDOM.blur();
 	}
-
-	const queryLanguage = StreamLanguage.define({
-		token(stream) {
-			if (stream.eatSpace()) return null;
-			if (stream.match(/"(?:[^"\\]|\\.)*"?/)) return "string";
-			if (stream.match(/!=|>=|<=|=|>|<|:/)) return "operator";
-			if (stream.match(/[()]/)) return "paren";
-			if (stream.match(/,/)) return "operator";
-			if (stream.match(/-(?=[^\s-])/)) return "operator";
-			if (stream.match(/\d+(?=[\s),]|$)/)) return "number";
-			if (stream.match(/regex(?=\()/)) return "keyword";
-			const word = stream.match(/[^\s()",=!<>:]+/);
-			if (!word) {
-				stream.next();
-				return null;
-			}
-			if (/^(AND|OR|NOT)$/.test(word[0])) return "keyword";
-			if (fieldNamed(word[0])) return "propertyName";
-			return word[0] === "*" ? "operator" : null;
-		},
-	});
-
-	const highlight = HighlightStyle.define([
-		{ tag: tags.propertyName, color: "var(--ledger-query-field)", fontWeight: "600" },
-		{ tag: [tags.operator, tags.paren], color: "var(--ledger-query-operator)" },
-		{ tag: tags.keyword, fontWeight: "700" },
-		{ tag: tags.string, color: "var(--ledger-query-string)" },
-		{ tag: tags.number, color: "var(--ledger-query-number)" },
-	]);
 
 	// Inserts the chosen text, leaving the cursor at the option's caret (in
 	// a regex's empty pattern) or after it, and, for a field or operator,
@@ -243,6 +256,7 @@
 					clearSelectionOnBlur,
 					EditorView.domEventHandlers({
 						focus: (_event, v) => {
+							measureOverflow();
 							if (!v.state.doc.length) setTimeout(() => requestCompletion(v));
 						},
 					}),
@@ -264,11 +278,15 @@
 		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, selection: { anchor: value.length } });
 		syncing = false;
 	}
-	$: if (view) {
+	let appliedError = null;
+	$: if (view && error !== appliedError) {
+		appliedError = error;
 		view.dispatch({ effects: setError.of(errorDecorations(view.state.doc.toString(), error)) });
 		measureOverflow();
 	}
-	$: if (view) {
+	let appliedExpanded = false;
+	$: if (view && expanded !== appliedExpanded) {
+		appliedExpanded = expanded;
 		view.dispatch({ effects: wrapping.reconfigure(expanded ? EditorView.lineWrapping : []) });
 		measureOverflow();
 	}

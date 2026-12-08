@@ -22,6 +22,7 @@
 	import { beginPager, movePager } from "../paneSwipe.js";
 	import { pullCommits, pullMode, pullTransform, pushReveal, pushStyles } from "./dockSwipe.js";
 	import { DOCK_STRIP } from "./dock.js";
+	import { startResizeDrag } from "../resizeDrag.js";
 
 	export let state;
 	export let limits = DOCK;
@@ -36,12 +37,14 @@
 
 	let peeking = false;
 	let dragging = false;
-	let liveWidth = $state.width;
+	let snapCollapse = false;
+	let dragStartWidth = $state.width;
+	let stopResizeDrag = null;
 	let peekTimer;
 
 	$: collapsed = $state.collapsed;
 	$: width = $state.width;
-	$: panelWidth = dragging ? liveWidth : width;
+	$: panelWidth = dragging ? dragStartWidth : width;
 	$: overlay = collapsed && (peeking || (!!pulling && !widePull)) && !dragging;
 	$: if (!peekOnHover) peeking = false;
 	// At phone width the open dock covers the page, and the strip stays
@@ -180,6 +183,7 @@
 	});
 	onDestroy(() => {
 		clearTimeout(settleTimer);
+		stopResizeDrag?.();
 		host?.removeEventListener("touchstart", onTouchStart, passive);
 		host?.removeEventListener("touchmove", onTouchMove, active);
 		host?.removeEventListener("touchend", onTouchEnd, passive);
@@ -209,18 +213,32 @@
 		event.preventDefault();
 		const startX = event.clientX;
 		const startWidth = collapsed ? 0 : width;
+		let currentWidth = startWidth;
+		dragStartWidth = startWidth;
 		dragging = true;
-		liveWidth = startWidth;
+		snapCollapse = currentWidth < limits.snap;
 		setDock({ collapsed: false });
-		const move = (e) => (liveWidth = dragWidth(startWidth, e.clientX - startX, limits));
-		const up = () => {
-			dragging = false;
-			setDock(settleDrag(liveWidth, width, limits));
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
+		stopResizeDrag?.();
+		stopResizeDrag = startResizeDrag({
+			axis: "col",
+			startX,
+			startY: event.clientY,
+			onFrame: (clientX) => {
+				const next = dragWidth(startWidth, clientX - startX, limits);
+				if (next === currentWidth) return;
+				currentWidth = next;
+				if (panelEl) panelEl.style.width = `${next}px`;
+				const shouldSnap = next < limits.snap;
+				if (shouldSnap !== snapCollapse) snapCollapse = shouldSnap;
+			},
+			onEnd: (clientX) => {
+				stopResizeDrag = null;
+				currentWidth = dragWidth(startWidth, clientX - startX, limits);
+				dragging = false;
+				snapCollapse = false;
+				setDock(settleDrag(currentWidth, width, limits));
+			},
+		});
 	}
 </script>
 
@@ -313,7 +331,7 @@
 				<PanelLeftClose size={13} />
 			</button>
 		{/if}
-		{#if dragging && liveWidth < limits.snap}
+		{#if dragging && snapCollapse}
 			<div class="absolute inset-0 flex items-center justify-center bg-surface-900/70 text-xs text-white">
 				Release to collapse
 			</div>

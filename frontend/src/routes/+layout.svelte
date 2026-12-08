@@ -42,7 +42,7 @@
 
 	import { AppRail, AppRailAnchor } from "@skeletonlabs/skeleton";
 	import { SettingsIcon } from "svelte-feather-icons";
-	import { goto, preloadCode } from "$app/navigation";
+	import { goToRoute, preloadRoute, scheduleRoutePreloads } from "../lib/navigation.js";
 	import "../app.css";
 	let currentTile = 0;
 	import { page } from "$app/stores";
@@ -161,10 +161,16 @@
 	let appRailIndex = 0;
 	let showInteract = false;
 
-	// Lazy-loaded components
+	// Lazy-loaded persistent tool components (stay mounted inside {#key $pagesKey}
+	// once first visited so warm transitions back to them are instantaneous).
 	let Interact;
+	let CyberChefView;
+	let ExcalidrawView;
+	let cyberchefVisitedKey = null;
+	let excalidrawVisitedKey = null;
+	let loadingCyberChef = null;
+	let loadingExcalidraw = null;
 
-	// Dynamic imports for heavy components
 	const loadInteract = async () => {
 		if (!Interact) {
 			const module = await import(
@@ -173,6 +179,53 @@
 			Interact = module.default;
 		}
 	};
+
+	const loadCyberChef = () => {
+		if (CyberChefView) return Promise.resolve();
+		if (!loadingCyberChef) {
+			loadingCyberChef = import("../lib/tools/cyberchef/CyberChefView.svelte")
+				.then((module) => {
+					CyberChefView = module.default;
+				})
+				.catch((err) => {
+					loadingCyberChef = null;
+					console.error("Loading CyberChef failed:", err);
+				});
+		}
+		return loadingCyberChef;
+	};
+
+	const loadExcalidraw = () => {
+		if (ExcalidrawView) return Promise.resolve();
+		if (!loadingExcalidraw) {
+			loadingExcalidraw = import("../lib/tools/ExcalidrawView.svelte")
+				.then((module) => {
+					ExcalidrawView = module.default;
+				})
+				.catch((err) => {
+					loadingExcalidraw = null;
+					console.error("Loading Excalidraw failed:", err);
+				});
+		}
+		return loadingExcalidraw;
+	};
+
+	$: cyberchefActive = $page.url.pathname === "/cyberchef";
+	$: excalidrawActive = $page.url.pathname === "/excalidraw";
+	$: if (cyberchefActive && $appState.started) {
+		cyberchefVisitedKey = $pagesKey;
+		loadCyberChef();
+	}
+	$: if (excalidrawActive && $appState.started) {
+		excalidrawVisitedKey = $pagesKey;
+		loadExcalidraw();
+	}
+
+	function warmRoute(route) {
+		if (route === "/cyberchef") loadCyberChef();
+		else if (route === "/excalidraw") loadExcalidraw();
+		preloadRoute(route);
+	}
 
 	const unregisterInteract = interactActivator.register({
 		load: loadInteract,
@@ -218,16 +271,6 @@
 		checkpoint: heldBadge.label,
 		armory: runningBadge.label,
 	};
-	// Clears focus from any persistent shell control (such as a mobile BottomBar
-	// button) before navigating, then skips SvelteKit's post-mount reset_focus
-	// (`body.focus()`), which otherwise forces an extra synchronous style+layout
-	// pass on every page switch.
-	function goToRoute(path) {
-		if (typeof document !== "undefined" && document.activeElement && document.activeElement !== document.body) {
-			document.activeElement.blur?.();
-		}
-		return goto(path, { keepFocus: true });
-	}
 	function openRailPage(item) {
 		if (item.id === "interact") return openInteract();
 		return goToRoute(item.route);
@@ -300,14 +343,16 @@
 		if (!started) return;
 		const activePointerId = event.pointerId;
 		railDrag = state;
+		let cachedMidpoints = null;
 
 		const onMove = (moveEvent) => {
 			if (moveEvent.pointerId !== activePointerId) return;
+			if (!cachedMidpoints) cachedMidpoints = readRailTileMidpoints();
 			const { changed, state: nextState } = railDragController.pointerMove({
 				pointerId: moveEvent.pointerId,
 				clientX: moveEvent.clientX,
 				clientY: moveEvent.clientY,
-				midpoints: readRailTileMidpoints(),
+				midpoints: cachedMidpoints,
 			});
 			if (changed) railDrag = nextState;
 		};
@@ -665,6 +710,7 @@
 		on("update-failed", onUpdateFailed);
 		refreshUpdateState();
 		applyColourScheme();
+		let stopPreloads = () => {};
 		StartupRoutine2.then((project) => {
 			stopWaitingForProject();
 			// The project that opened, which may not be the scratchpad, names
@@ -672,14 +718,14 @@
 			activeProject.set(project.name);
 			appState.update((s) => ({ ...s, started: true, isReady: true }));
 			removeMenuShortcuts = installMenuShortcuts(shortcutState);
-			// The rail navigates by click, so nothing preloads the Ledger's
-			// code on hover; load it now, so the first visit renders at once.
-			preloadCode("/ledger").catch((err) =>
-				console.error("Preloading the Ledger failed:", err),
-			);
+			// Warm /ledger immediately and remaining built-in route chunks in idle
+			// slices so cold first visits render without waiting on chunk loads.
+			// Keep heavy CyberChef/Excalidraw tool bundles deferred until rail hover
+			// or focus so startup stays completely uncontended.
+			stopPreloads = scheduleRoutePreloads({ preload: preloadRoute });
 			// A window opened on a page goes there once its project loads.
 			if (startSpec.page)
-				goto(startSpec.page).catch((err) =>
+				goToRoute(startSpec.page).catch((err) =>
 					console.error("Opening the window's page failed:", err),
 				);
 
@@ -715,6 +761,7 @@
 			};
 		});
 		return () => {
+			stopPreloads();
 			stopTouch();
 			stopFollowing();
 			stopFollowingChanges();
@@ -785,6 +832,8 @@
 						class="relative {railDrag?.active && railDrag.fromIndex === index ? 'opacity-50' : ''} {railDrag?.active ? 'cursor-grabbing' : ''}"
 						data-rail-page={item.id}
 						data-rail-dragging={railDrag?.active && railDrag.fromIndex === index ? "true" : undefined}
+						on:pointerenter={() => warmRoute(item.route)}
+						on:focusin={() => warmRoute(item.route)}
 						on:pointerdown={(event) => startRailTileDrag(event, item, index)}
 						on:dragstart|preventDefault
 					>
@@ -926,6 +975,8 @@
 						regionLabel="!text-2xs !font-semibold leading-tight"
 						selected={$page.url.pathname ===
 							"/settings"}
+						on:pointerenter={() => preloadRoute("/settings")}
+						on:focusin={() => preloadRoute("/settings")}
 						on:click={() => {
 							goToRoute(settingsPath($updateState));
 						}}
@@ -1014,6 +1065,16 @@
 				>
 					{#key $pagesKey}
 						<slot />
+						{#if CyberChefView && cyberchefVisitedKey === $pagesKey}
+							<div class="h-full min-h-0" class:hidden={!cyberchefActive}>
+								<svelte:component this={CyberChefView} active={cyberchefActive} />
+							</div>
+						{/if}
+						{#if ExcalidrawView && excalidrawVisitedKey === $pagesKey}
+							<div class="h-full min-h-0" class:hidden={!excalidrawActive}>
+								<svelte:component this={ExcalidrawView} active={excalidrawActive} />
+							</div>
+						{/if}
 					{/key}
 				</div>
 				{#if Interact && showInteract}

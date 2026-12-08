@@ -1,26 +1,27 @@
+<script context="module">
+	import { findMemory } from "../editorFindMemory.js";
+	import { COMPACT_EDITOR_THEME, luaCompletion, luaLanguage } from "../editorLua.js";
+
+	const rulesFind = findMemory("checkpoint:rules");
+</script>
+
 <script>
 	// Checkpoint's Lua rules at full width, with Update rules. ● marks rules
 	// that differ from the ones Checkpoint runs.
 	import CodeMirror from "svelte-codemirror-editor";
-	import { StreamLanguage } from "@codemirror/language";
-	import { lua } from "@codemirror/legacy-modes/mode/lua";
 	import { editorTheme } from "../editorTheme.js";
-	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
-	import { autocompletion } from "@codemirror/autocomplete";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { SquarePlay } from "lucide-svelte";
 	import { checkpointCode, checkpointCodeApplied, interceptFlag, marasiConfig } from "../../stores";
-	import { marasiCompletionSource } from "../autocomplete/autocomplete";
 	import { primaryVariant } from "../launchpad/format.js";
 
 	export let onUpdate = () => {};
 
 	$: primary = primaryVariant($modeCurrent);
 	$: changed = $checkpointCode !== $checkpointCodeApplied;
-	const luaLang = StreamLanguage.define(lua);
-	const completion = autocompletion({ override: [marasiCompletionSource] });
-	$: extensions = [...($marasiConfig.VimEnabled ? editorVim() : []), luaLang, completion, ...findMemory("checkpoint:rules")];
+	$: theme = editorTheme($modeCurrent);
+	$: extensions = [COMPACT_EDITOR_THEME, ...($marasiConfig.VimEnabled ? editorVim() : []), luaLanguage, luaCompletion, ...rulesFind];
 
 	let editor;
 	/** Focuses the rules editor. */
@@ -35,8 +36,7 @@
 			bind:value={$checkpointCode}
 			on:ready={(event) => (editor = event.detail)}
 			class="text-xs"
-			styles={{ "&": { fontSize: "0.6875rem" } }}
-			theme={editorTheme($modeCurrent)}
+			{theme}
 			{extensions}
 		/>
 	</div>

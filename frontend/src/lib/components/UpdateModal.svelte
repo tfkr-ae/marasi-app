@@ -12,7 +12,7 @@
 	// away (a check that finds none, a Channel switch, Dismiss).
 	import { getModalStore, getToastStore, modeCurrent, ProgressBar } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Check, Download, ExternalLink, RotateCw, X } from "lucide-svelte";
-	import { goto } from "$app/navigation";
+	import { goToRoute } from "../navigation.js";
 	import { openURL } from "../runtime.js";
 	import {
 		cancelUpdateDownload,
@@ -48,7 +48,7 @@
 	// The Channel setting lives in Settings → Updates.
 	function openChannelSetting() {
 		parent.onClose();
-		goto(channelSettingPath);
+		goToRoute(channelSettingPath);
 	}
 
 	// Dismissing leaves no update, which closes the panel.

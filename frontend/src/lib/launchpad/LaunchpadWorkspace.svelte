@@ -7,6 +7,7 @@
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
+	import { COMPACT_EDITOR_THEME } from "../editorLua.js";
 	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
@@ -90,6 +91,7 @@
 	const onDraftSuspend = (suspended) => (draftPaused = suspended);
 	const onResponseSuspend = (suspended) => (responsePaused = suspended);
 	$: draftExtensions = [
+		COMPACT_EDITOR_THEME,
 		...httpExtensions,
 		...hiddenHeaders({
 			enabled: $hiddenHeadersState.enabled,
@@ -101,6 +103,7 @@
 		...findMemory("launchpad:request"),
 	];
 	$: responseExtensions = [
+		COMPACT_EDITOR_THEME,
 		...httpExtensions,
 		...hiddenHeaders({
 			enabled: $hiddenHeadersState.enabled,
@@ -332,7 +335,6 @@
 							nodebounce
 							on:change={(e) => store.updateDraft(launchpadId, e.detail)}
 							class="text-xs"
-							styles={{ "&": { fontSize: "0.6875rem" } }}
 							{theme}
 							extensions={draftExtensions}
 						/>
@@ -412,7 +414,6 @@
 									value={responseView.text}
 									readonly
 									class="text-xs"
-									styles={{ "&": { fontSize: "0.6875rem" } }}
 									{theme}
 									extensions={responseExtensions}
 								/>

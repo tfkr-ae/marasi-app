@@ -6,6 +6,7 @@
 	import { createEventDispatcher } from "svelte";
 	import CodeMirror from "svelte-codemirror-editor";
 	import { editorTheme } from "../editorTheme.js";
+	import { DRAWER_EDITOR_THEME } from "../editorLua.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { marasiConfig } from "../../stores";
@@ -41,15 +42,22 @@
 					editable: !readonly,
 				})
 			: [];
-	const styles = {
-		"&": { height: "100%", fontSize: "0.6875rem" },
-		// Scrolling stops at the editor's edges: no bounce past them and no
-		// scroll passed on to the page.
-		".cm-scroller": { overflow: "auto", overscrollBehavior: "contain" },
-		// The pane around the editor keeps the first line off the drawer's
-		// top line.
-		".cm-content": { paddingTop: "0" },
-	};
+	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
+	$: findExtensions = findMemory(findKey);
+	$: wrapExtension = longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend });
+	// Memoize the extensions array so changing `value` alone never passes a new
+	// array identity to svelte-codemirror-editor (which otherwise triggers an
+	// extra StateEffect.reconfigure + full re-parse on every pair switch).
+	$: extensions = [
+		DRAWER_EDITOR_THEME,
+		...httpExtensions,
+		...hiddenHeaderExtensions,
+		...vimExtensions,
+		clearSelectionOnBlur,
+		...findExtensions,
+		wrapExtension,
+	];
+	$: theme = editorTheme($modeCurrent, { findButton });
 </script>
 
 <!-- An editable one reports every change at once (nodebounce), so a change
@@ -58,18 +66,10 @@
 	class="ledger-editor h-full min-h-0"
 	bind:value
 	lang={lang === "http" ? undefined : lang}
-	theme={editorTheme($modeCurrent, { findButton })}
-	extensions={[
-		...httpExtensions,
-		...hiddenHeaderExtensions,
-		...($marasiConfig.VimEnabled ? editorVim() : []),
-		clearSelectionOnBlur,
-		...findMemory(findKey),
-		longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend }),
-	]}
+	{theme}
+	{extensions}
 	{readonly}
 	{placeholder}
-	{styles}
 	nodebounce={!readonly}
 	on:change
 />

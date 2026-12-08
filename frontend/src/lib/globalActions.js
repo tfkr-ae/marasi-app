@@ -1,6 +1,6 @@
 // Operations shared by the global menu actions and the dashboard buttons.
 import { chromeErrorText } from "./startChrome.js";
-import { goto } from "$app/navigation";
+import { goToRoute } from "./navigation.js";
 import { get } from "svelte/store";
 import { SaveFileAs, CopyCertToClipboard } from "./bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { createCertificateActions } from "./certificate.js";
@@ -94,7 +94,7 @@ async function settle(opening, toastStore, modalStore, verb = "Opened") {
 		if (result?.status === "held") modalStore?.trigger(heldModal());
 		if (result?.status !== "opened") return null;
 		setWindowTitle(result.project.name);
-		goto("/");
+		goToRoute("/");
 		if (toastStore) toastDone(toastStore, verb + " " + result.project.name + " project");
 		return result.project;
 	} catch (err) {
@@ -110,7 +110,7 @@ async function settle(opening, toastStore, modalStore, verb = "Opened") {
 
 // The refusal over held Checkpoint items, which ⌘O closes again.
 const heldModal = () => ({
-	...checkpointHeldModal(() => goto("/checkpoint")),
+	...checkpointHeldModal(() => goToRoute("/checkpoint")),
 	toggleAction: "global.open-project",
 });
 

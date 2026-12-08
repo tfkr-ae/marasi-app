@@ -1,5 +1,5 @@
 // The Ledger's row-menu actions on a selection: bulk changes, copies, narrowing and hiding, and the toasts and confirmations that report them.
-import { goto } from "$app/navigation";
+import { goToRoute } from "../navigation.js";
 import { tick } from "svelte";
 import { get } from "svelte/store";
 import { canOpenDrawerMessages } from "../messages/open.js";
@@ -72,7 +72,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 
 	// A toast with a button that leaves for another page.
 	function toastJump(message, label, path) {
-		showJump(toastStore, message, label, () => goto(path));
+		showJump(toastStore, message, label, () => goToRoute(path));
 	}
 
 	// "Request 4", or "3 requests".

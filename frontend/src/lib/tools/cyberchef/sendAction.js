@@ -1,7 +1,7 @@
 // Send to CyberChef's app side: the editor tracker on the document, and
 // sending, which queues the text for the CyberChef page and goes there.
 // The pure parts are in send.js.
-import { goto } from "$app/navigation";
+import { goToRoute } from "../../navigation.js";
 import { EditorView } from "@codemirror/view";
 import { chefInbox, editorTracker, pairInput, textOfEditor } from "./send.js";
 import { recipes } from "../documents.js";
@@ -33,7 +33,7 @@ function send(result, toastStore, target = null) {
   }
   openRecipe(target);
   chefInbox.update((list) => [...list, result.entry ?? result.text]);
-  goto("/cyberchef");
+  goToRoute("/cyberchef");
   return true;
 }
 
