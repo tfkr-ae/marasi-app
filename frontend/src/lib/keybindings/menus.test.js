@@ -257,7 +257,7 @@ test("the Checkpoint page turns Stream intercept over on ⌘T", () => {
 
 test("Checkpoint uses ⌘Enter/⌘D for single items, ⌘⇧Enter for response intercept, and ⌘⇧F/⌘⇧D for bulk", () => {
   const dispatcher = mac();
-  const page = on("/checkpoint");
+  const page = { ...on("/checkpoint"), checkpointView: "item" };
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), page), "checkpoint.forward-intercepted");
   assert.equal(dispatcher.resolve(cmd("d", "KeyD"), page), "checkpoint.drop-intercepted");
   assert.equal(dispatcher.resolve(cmd("e", "KeyE"), page), "checkpoint.edit-intercepted");
@@ -272,6 +272,37 @@ test("Checkpoint uses ⌘Enter/⌘D for single items, ⌘⇧Enter for response i
   const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   assert.equal(dispatcher.resolve(keydown("F", "KeyF", { metaKey: true, shiftKey: true }, editor), page), "checkpoint.forward-picked");
   assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true }, editor), page), "checkpoint.forward-intercepted");
+  // The Items view is the page's first view, before it reports one.
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/checkpoint")), "checkpoint.forward-intercepted");
+});
+
+// As on Compass and Workshop, ⌘↩ runs and ⌘E edits what the view shows:
+// the Rules view applies and edits the rules. The dock's actions work in
+// either view; the selected item's don't run in the Rules view, which
+// doesn't show it.
+test("Checkpoint's Rules view applies the rules on ⌘Enter and edits them on ⌘E, as Compass does", () => {
+  const dispatcher = mac();
+  const rules = { ...on("/checkpoint"), checkpointView: "rules" };
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), rules), "checkpoint.update-rules");
+  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), rules), "checkpoint.edit-rules");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/compass")), "compass.update-rules");
+  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), on("/compass")), "compass.edit-rules");
+  for (const [key, code, shift] of [["d", "KeyD"], ["Enter", "Enter", true], ["U", "KeyU", true], ["r", "KeyR"]]) {
+    assert.equal(dispatcher.resolve((shift ? cmdShift : cmd)(key, code), rules), null, key);
+  }
+  for (const [key, code, id] of [["[", "BracketLeft", "previous-item"], ["]", "BracketRight", "next-item"], ["\\", "Backslash", "toggle-sidebar"], ["p", "KeyP", "toggle-settings"], ["t", "KeyT", "toggle-stream-intercept"], ["l", "KeyL", "show-logs"]]) {
+    assert.equal(dispatcher.resolve(cmd(key, code), rules), `checkpoint.${id}`, key);
+  }
+  assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), rules), "checkpoint.forward-picked");
+  assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), rules), "checkpoint.drop-picked");
+  // In the rules editor too: ⌘↩ applies the rules from where you write them.
+  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
+  assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true }, editor), rules), "checkpoint.update-rules");
+  // Nothing in the Items view applies the rules.
+  const item = { ...on("/checkpoint"), checkpointView: "item" };
+  for (const binding of [cmd("Enter", "Enter"), cmd("e", "KeyE"), cmdShift("E", "KeyE"), cmdShift("R", "KeyR")]) {
+    assert.ok(!["checkpoint.update-rules", "checkpoint.edit-rules"].includes(dispatcher.resolve(binding, item)));
+  }
 });
 
 test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U and swaps compared entries on ⌘⇧X", () => {
@@ -807,6 +838,7 @@ function everyContextState() {
     on("/armory"),
     armoryDrawerOpen(),
     ...["launchpad", "checkpoint", "logbook", "compass", "workshop", "cyberchef", "excalidraw"].map((page) => on(`/${page}`)),
+    { ...on("/checkpoint"), checkpointView: "rules" },
     { ...on("/launchpad"), launchpadTreeFocused: true },
     on("/extension/Repeater"),
   ];

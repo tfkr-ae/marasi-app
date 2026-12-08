@@ -8,7 +8,8 @@
 	import { getDrawerStore, getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ArrowLeft, ArrowRight, CornerDownRight, CornerLeftDown, EditIcon, Eye, FileCode, FilePenLine, Forward, ListChecks, ListX, PanelLeft, RotateCcw, SquarePlay, ToggleLeft, Waves } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
-	import { useMenuActions } from "../../lib/keybindings/app.js";
+	import { checkpointView, useMenuActions } from "../../lib/keybindings/app.js";
+	import { FACTORY_ACTIONS } from "../../lib/keybindings/catalog.js";
 	import { checkpointItemContext as itemContext, checkpointRules, checkpointStore } from "../../stores/checkpointStore";
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { checkpointCode, checkpointCodeApplied, interceptFlag } from "../../stores";
@@ -28,6 +29,9 @@
 
 	/** "item" or "rules": the workspace's Items | Rules switch. */
 	let view = "item";
+	// The checkpoint.item and checkpoint.rules contexts follow the open view.
+	$: checkpointView.set(view);
+	onDestroy(() => checkpointView.set("item"));
 	let collapsed = new Set();
 	let checkpointDock;
 	let workspace;
@@ -263,13 +267,18 @@
 	];
 	useMenuActions(checkpointMenu);
 
+	// ⌘K lists the page's actions and the open view's, so the one ⌘↩ or ⌘E
+	// runs is the one it shows.
+	const contextOf = new Map(FACTORY_ACTIONS.map((action) => [action.id, action.context]));
+	$: menuEntries = checkpointMenu.filter((entry) => [`checkpoint`, `checkpoint.${view}`].includes(contextOf.get(entry.actionId)));
+
 	// As the Launchpad's Request | Response switch.
 	// Reactive, so the tabs take the new variant when the theme changes.
 	$: tab = (on) => `btn btn-sm gap-1 px-3 py-0.5 text-xs ${on ? primary : "variant-soft"}`;
 </script>
 
 <svelte:window on:keydown={onKeydown} />
-<MarasiMenu paletteTier="page" pageName="Checkpoint" pageEntries={checkpointMenu} />
+<MarasiMenu paletteTier="page" pageName="Checkpoint" pageEntries={menuEntries} />
 
 <div class="cp-page relative flex h-full min-h-0">
 	<CheckpointDock bind:this={checkpointDock} {store} {groups} {now} bind:collapsed onBulk={bulk} onToggleIntercept={toggleIntercept} onToggleStreamIntercept={toggleStreamIntercept} />

@@ -4,7 +4,7 @@ Which files work together on the Checkpoint page, how a held item reaches the pa
 
 ## Files
 
-- `frontend/src/routes/checkpoint/+page.svelte` wires everything together: the dock, the workspace's Items | Rules switch, the toasts, Drop n's confirmation, ↑/↓, and `checkpointMenu` for `useMenuActions` and ⌘K.
+- `frontend/src/routes/checkpoint/+page.svelte` wires everything together: the dock, the workspace's Items | Rules switch, the toasts, Drop n's confirmation, ↑/↓, and `checkpointMenu` for `useMenuActions` and ⌘K. It publishes the open view as `checkpointView` (`lib/keybindings/app.js`), and ⌘K lists only the page's actions and the open view's (`menuEntries`).
 - `frontend/src/stores/createCheckpointStore.js` holds the state, the selectors and the event reducers: the held items in hold order, the selection and picks, per-item edits and parse errors, and the bulk actions. It takes its API as an argument. `frontend/src/stores/checkpointApi.js` is that API over the service's `/checkpoint` routes, with the mappers for stream events. `frontend/src/stores/checkpointStore.js` binds it to the app's client, registers `checkpoint` with `projectData` (load, clear, resync), and routes the `checkpoint.*` events. Tests: `checkpointStore.test.js` (fake API) and `checkpointService.test.js` (fake client).
 - `frontend/src/lib/checkpoint/`:
   - `CheckpointDock.svelte` is the dock (`lib/dock/Dock.svelte` with `CHECKPOINT_DOCK` limits): Intercept all, Stream intercept, `Forward n` / `Drop n`, and the host tree;
@@ -41,7 +41,7 @@ end
 
 ## Adding a page action
 
-1. Add a catalog row in the `checkpoint` block of `catalog.js`, and test its key in `menus.test.js` (see `keybindings-and-menus.md`). The `toggle-settings`, `edit-rules` and `update-rules` ids predate the redesign and stay put.
+1. Add a catalog row in the right block of `catalog.js`, and test its key in `menus.test.js` (see `keybindings-and-menus.md`): `checkpoint` for the dock's actions, which work in either view; `checkpoint.item` for the selected item's (Items view); `checkpoint.rules` for the rules' (Rules view). The view contexts overlap `checkpoint`, so a key is taken once across the page and a view, but the two views may share one: ⌘↩ forwards in Items and applies the rules in Rules, ⌘E edits either, as on Compass. Their rows pass `idContext: "checkpoint"`, so every Checkpoint id stays `checkpoint.<slug>`; the `toggle-settings`, `edit-rules` and `update-rules` ids predate the redesign and stay put.
 2. Add `{actionId, icon, handler}` to `checkpointMenu`. Use the page's `forward`, `drop` and `bulk`, which toast and confirm; calling the service directly leaves the store and the rail badge stale.
 3. If the action needs new state, add a store method, map its route in `checkpointApi.js`, and add it to the fake API in `checkpointStore.test.js`.
 

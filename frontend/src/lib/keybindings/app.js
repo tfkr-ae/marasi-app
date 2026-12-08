@@ -32,6 +32,11 @@ export const streamTab = writable(null);
 // the armory contexts read it as `state.armoryDrawer` ({ open }).
 export const armoryDrawer = writable({ open: false });
 
+// The Checkpoint workspace's open view, "item" or "rules". The page
+// publishes it; the checkpoint.item and checkpoint.rules contexts read it as
+// `state.checkpointView`.
+export const checkpointView = writable("item");
+
 // True while the keybinding settings modal records a shortcut. The
 // dispatcher state carries it as `state.capturing`, and the gate then lets
 // no menu action run.

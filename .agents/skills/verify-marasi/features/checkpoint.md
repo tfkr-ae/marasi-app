@@ -22,23 +22,25 @@ The page is a dock and a workspace:
 
 Palette commands and shortcuts:
 
-| Command | Shortcut |
-| --- | --- |
-| `Toggle Rules` | `⌘P` |
-| `Edit Rules` | `⌘⇧E` |
-| `Update Rules` | `⌘⇧R` |
-| `Edit Intercepted Item` | `⌘E` |
-| `Forward Intercepted Item` | `⌘↵` |
-| `Drop Intercepted Item` | `⌘D` |
-| `Forward + Intercept Response` | `⌘⇧↵` |
-| `Toggle Stream Intercept` | `⌘T` |
-| `Forward Picked Items` | `⌘⇧F` |
-| `Drop Picked Items` | `⌘⇧D` |
-| `Show Logs` | `⌘L` |
+| Command | Shortcut | View |
+| --- | --- | --- |
+| `Toggle Rules` | `⌘P` | either |
+| `Edit Rules` | `⌘E` | Rules |
+| `Update Rules` | `⌘↵` | Rules |
+| `Edit Intercepted Item` | `⌘E` | Items |
+| `Forward Intercepted Item` | `⌘↵` | Items |
+| `Drop Intercepted Item` | `⌘D` | Items |
+| `Forward + Intercept Response` | `⌘⇧↵` | Items |
+| `Toggle Stream Intercept` | `⌘T` | either |
+| `Forward Picked Items` | `⌘⇧F` | either |
+| `Drop Picked Items` | `⌘⇧D` | either |
+| `Show Logs` | `⌘L` | either |
+
+`⌘↵` and `⌘E` act on what the open view shows, as on Compass: in Rules they apply and edit the rules, in Items they forward and edit the selected item. The `⌘K` menu lists only the open view's actions beside the page's.
 
 Global `⌘⇧I` toggles Intercept all. ↑/↓ outside an editor move the selection in the tree's order.
 
-Shortcuts: every menu shortcut for this feature is a catalog action in context `checkpoint` (and the WebSocket modal's `websocket.checkpoint` tab) in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys.
+Shortcuts: every menu shortcut for this feature is a catalog action in context `checkpoint`, `checkpoint.item` (Items view) or `checkpoint.rules` (Rules view) (and the WebSocket modal's `websocket.checkpoint` tab) in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys.
 
 ## Driving it with Chrome CDP
 
@@ -111,7 +113,9 @@ The Items | Rules switch and focus, with one item held:
  {"key":"cmd+p"},{"waitSelector":"div[data-language=lua]"},{"waitText":"Update rules"},
  {"key":"cmd+p"},{"waitText":"item 1 of 1"},{"waitNoSelector":"div[data-language=lua]"},
  {"key":"cmd+alt+v"},
- {"key":"cmd+shift+e"},{"waitSelector":".cm-content[data-language=lua]:focus"},
+ {"key":"cmd+p"},{"waitSelector":"div[data-language=lua]"},
+ {"key":"cmd+e"},{"waitSelector":".cm-content[data-language=lua]:focus"},
+ {"key":"cmd+p"},{"waitText":"item 1 of 1"},
  {"key":"cmd+e"},{"waitSelector":".cp-request .cm-content:focus"},
  {"key":"cmd+alt+v"},
  {"click":".cp-meta"},{"waitNoSelector":".cm-content:focus"},

@@ -363,28 +363,28 @@ test("the Launchpad page offers search, create, sidebar, grouping, compare, reve
   }
 });
 
-// Checkpoint ids predate the redesigned page (a settings accordion) and stay
-// put so saved profiles keep their overrides; only the menu text follows the
-// Items | Rules page.
+// Checkpoint ids predate the redesigned page (a settings accordion) and
+// the Items | Rules contexts, and stay put so saved profiles keep their
+// overrides; only the menu text and the context follow the page.
 test("Checkpoint actions keep their ids and name the Items | Rules page", () => {
   const catalog = buildCatalog();
   const expected = [
-    ["checkpoint.toggle-settings", "Toggle Rules", "meta+p", "ctrl+p"],
-    ["checkpoint.toggle-sidebar", "Toggle Held Sidebar", "meta+\\", "ctrl+\\"],
-    ["checkpoint.edit-rules", "Edit Rules", "meta+shift+e", "ctrl+shift+e"],
-    ["checkpoint.update-rules", "Update Rules", "meta+shift+r", "ctrl+shift+r"],
-    ["checkpoint.previous-item", "Previous Held Item", "meta+[", "ctrl+["],
-    ["checkpoint.next-item", "Next Held Item", "meta+]", "ctrl+]"],
-    ["checkpoint.edit-intercepted", "Edit Intercepted Item", "meta+e", "ctrl+e"],
-    ["checkpoint.forward-intercepted", "Forward Intercepted Item", "meta+enter", "ctrl+enter"],
-    ["checkpoint.drop-intercepted", "Drop Intercepted Item", "meta+d", "ctrl+d"],
-    ["checkpoint.revert-edit", "Revert Edit", "meta+shift+u", "ctrl+shift+u"],
-    ["checkpoint.show-logs", "Show Logs", "meta+l", "ctrl+l"],
+    ["checkpoint.toggle-settings", "checkpoint", "Toggle Rules", "meta+p", "ctrl+p"],
+    ["checkpoint.toggle-sidebar", "checkpoint", "Toggle Held Sidebar", "meta+\\", "ctrl+\\"],
+    ["checkpoint.edit-rules", "checkpoint.rules", "Edit Rules", "meta+e", "ctrl+e"],
+    ["checkpoint.update-rules", "checkpoint.rules", "Update Rules", "meta+enter", "ctrl+enter"],
+    ["checkpoint.previous-item", "checkpoint", "Previous Held Item", "meta+[", "ctrl+["],
+    ["checkpoint.next-item", "checkpoint", "Next Held Item", "meta+]", "ctrl+]"],
+    ["checkpoint.edit-intercepted", "checkpoint.item", "Edit Intercepted Item", "meta+e", "ctrl+e"],
+    ["checkpoint.forward-intercepted", "checkpoint.item", "Forward Intercepted Item", "meta+enter", "ctrl+enter"],
+    ["checkpoint.drop-intercepted", "checkpoint.item", "Drop Intercepted Item", "meta+d", "ctrl+d"],
+    ["checkpoint.revert-edit", "checkpoint.item", "Revert Edit", "meta+shift+u", "ctrl+shift+u"],
+    ["checkpoint.show-logs", "checkpoint", "Show Logs", "meta+l", "ctrl+l"],
   ];
-  for (const [id, label, mac, win] of expected) {
+  for (const [id, context, label, mac, win] of expected) {
     const action = catalog.get(id);
     assert.ok(action, id);
-    assert.equal(action.context, "checkpoint", id);
+    assert.equal(action.context, context, id);
     assert.equal(action.label, label, id);
     assert.deepEqual(action.defaults, { [MACOS]: [mac], [WINDOWS_LINUX]: [win] }, id);
   }
@@ -442,7 +442,7 @@ function groupsOf(catalog, context) {
     catalog
       .inContext(context)
       .filter((a) => a.group === g.id)
-      .map((a) => a.id.slice(context.length + 1))
+      .map((a) => a.id.slice(a.id.lastIndexOf(".") + 1))
       .sort(),
   ]);
 }
@@ -501,12 +501,16 @@ test("the Armory page groups Templates and Runs, with the rest loose", () => {
   }
 });
 
-test("the Checkpoint groups Held items under I, since H is reserved, and Rules", () => {
+test("the Checkpoint groups Held items under I, since H is reserved, and the Items view's Selected item under S", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "checkpoint"), [
-    ["held", "Held items", "I", ["drop-intercepted", "drop-picked", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "forward-picked", "next-item", "previous-item", "revert-edit", "toggle-render", "toggle-stream-intercept"]],
-    ["rules", "Rules", "R", ["edit-rules", "update-rules"]],
+    ["held", "Held items", "I", ["drop-picked", "forward-picked", "next-item", "previous-item", "toggle-stream-intercept"]],
   ]);
+  assert.deepEqual(groupsOf(catalog, "checkpoint.item"), [
+    ["selected", "Selected item", "S", ["drop-intercepted", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "revert-edit", "toggle-render"]],
+  ]);
+  // The Rules view's two actions stay loose, as on Compass.
+  assert.deepEqual(groupsOf(catalog, "checkpoint.rules"), []);
   assert.equal(catalog.get("checkpoint.toggle-settings").group, undefined);
   assert.equal(catalog.get("checkpoint.toggle-sidebar").group, undefined);
   assert.equal(catalog.get("checkpoint.show-logs").group, undefined);
