@@ -56,7 +56,7 @@
 					<p class="drawer-linked-why line-clamp-2 break-words pl-5 text-3xs leading-snug" title="Matched in {hit.label.toLowerCase()}">
 						<span class="opacity-50">{hit.label}:</span>
 						<span class="opacity-70">{hit.before}</span><mark
-							class="rounded-[1px] px-px text-inherit"
+							class="px-px text-inherit"
 							style="background: color-mix(in srgb, {laneOf(lane).color} 38%, transparent)">{hit.match}</mark
 						><span class="opacity-70">{hit.after}</span>
 					</p>

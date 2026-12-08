@@ -69,7 +69,7 @@ export function matchedHighlight({ terms, color = "#d9a441", onCount = null } = 
     { decorations: (v) => v.decorations },
   );
   const theme = EditorView.theme({
-    ".cm-matched-term": { backgroundColor: `color-mix(in srgb, ${color} 38%, transparent)`, borderRadius: "1px" },
+    ".cm-matched-term": { backgroundColor: `color-mix(in srgb, ${color} 38%, transparent)` },
     ".cm-matched-term-first": { outline: `1px solid ${color}` },
   });
   return [plugin, theme];
