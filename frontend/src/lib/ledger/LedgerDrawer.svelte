@@ -18,7 +18,7 @@
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
-	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
+	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip, PRETTIFY_HIDES } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
 	import { findOpenIn, toggleFindIn } from "../editorFind.js";
 	import { menuDispatcher } from "../keybindings/app.js";
@@ -283,7 +283,13 @@
 	// pair switch hands the editors the same terms; and where this pair matched.
 	$: terms = laneTerms(query);
 	$: match = { terms, lanes: Object.fromEntries(LANES.map((lane) => [lane.key, matchedLane(pair, lane.key)])) };
-	const prettifyOff = () => prettify.set(false);
+	// Where Prettify reshaped a body Marasi matched, so its marks don't show:
+	// the lane's colour by pane, which marks the Prettify controls.
+	let prettifyHidesIn = {};
+	const onPrettifyHides = (pane, color) => {
+		if ((prettifyHidesIn[pane] ?? null) !== color) prettifyHidesIn = { ...prettifyHidesIn, [pane]: color };
+	};
+	$: prettifyHides = prettifyHidesIn.request || prettifyHidesIn.response || null;
 	$: bodies = drawerBodies(details, { prettify: $prettify, incomingResponse, joinedResponse: $joined });
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
@@ -559,15 +565,18 @@
 		<button
 			slot="left-corner"
 			type="button"
-			class="ledger-drawer-expand ledger-drawer-expand-left {cornerBtn} {leftCornerOpen
+			class="ledger-drawer-expand ledger-drawer-expand-left relative {cornerBtn} {leftCornerOpen
 				? 'bg-surface-200-700-token text-primary-500'
 				: ''}"
-			title={leftCornerOpen ? "Collapse the details" : "Show the details"}
+			title={leftCornerOpen ? "Collapse the details" : isNarrow && prettifyHides ? `Show the details. ${PRETTIFY_HIDES}` : "Show the details"}
 			aria-label={leftCornerOpen ? "Collapse the details" : "Show the details"}
 			aria-expanded={leftCornerOpen}
 			on:click={toggleLeftCorner}
 		>
 			{#if leftCornerOpen}<PanelLeftClose size={14} />{:else}<PanelLeftOpen size={14} />{/if}
+			{#if isNarrow && prettifyHides && !leftCornerOpen}
+				<span class="ledger-drawer-prettify-hides absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
+			{/if}
 		</button>
 		<svelte:fragment slot="tools">
 			<button
@@ -627,6 +636,7 @@
 			{findings}
 			{testCases}
 			{match}
+			{prettifyHides}
 			{timing}
 			{hasResponse}
 			{hasResponseBody}
@@ -654,6 +664,7 @@
 			on:highlight
 			on:noteedit={onNoteEdit}
 			on:notestatus={(e) => (noteStatus = e.detail)}
+			on:prettifyhides={(e) => onPrettifyHides(e.detail.pane, e.detail.color)}
 			on:requestsuspend={(e) => (requestPaused = e.detail)}
 			on:responsesuspend={(e) => (responsePaused = e.detail)}
 		/>
@@ -676,6 +687,7 @@
 				{findings}
 				{testCases}
 				{match}
+				{prettifyHides}
 				{pane}
 				{timing}
 				bind:prettify={$prettify}
@@ -712,7 +724,7 @@
 							wrap={$lineWrap}
 							{match}
 							prettify={$prettify}
-							on:prettify={prettifyOff}
+							on:prettifyhides={(e) => onPrettifyHides("request", e.detail)}
 							on:suspend={(e) => (requestPaused = e.detail)}
 						/>
 					</div>
@@ -725,7 +737,7 @@
 							wrap={$lineWrap}
 							{match}
 							prettify={$prettify}
-							on:prettify={prettifyOff}
+							on:prettifyhides={(e) => onPrettifyHides("response", e.detail)}
 							{hasResponse}
 							{hasResponseBody}
 							{responseMode}

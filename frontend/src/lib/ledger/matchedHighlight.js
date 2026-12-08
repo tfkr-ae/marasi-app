@@ -2,8 +2,11 @@
 // matchedIn.js), in the lane's colour, so the text a pair matched on shows
 // without a find. Each new text (another pair, Prettify turned over)
 // scrolls the first match into view, showing the hidden header run or the
-// folded long string it sits in. `onCount` hears how many matches the text
-// has, so the pane can say when none shows.
+// folded long string it sits in. Until the reader scrolls, taps or types in
+// the editor, a change in its size (a phone's pane laid out off screen, then
+// shown; the drawer maximised; lines wrapping) scrolls the match back into
+// view. `onCount` hears how many matches the text has, so the pane can say
+// when none shows.
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
 import { hiddenHeadersField, revealHeaderRun } from "../hiddenHeaders.js";
 import { foldedLongStrings, prepareUnfold, unfoldLongString } from "../longStrings.js";
@@ -52,13 +55,29 @@ export function matchedHighlight({ terms, color = "#d9a441", onCount = null } = 
         this.scan(view);
       }
       update(update) {
-        if (update.docChanged) this.scan(update.view);
+        if (update.docChanged) return this.scan(update.view);
+        if (!update.geometryChanged || this.handled || this.first == null) return;
+        const { clientWidth, clientHeight } = update.view.scrollDOM;
+        if (clientWidth === this.width && clientHeight === this.height) return;
+        this.width = clientWidth;
+        this.height = clientHeight;
+        if (!clientWidth || !clientHeight) return;
+        const view = update.view;
+        const pos = this.first;
+        requestAnimationFrame(() => {
+          if (!view.dom.isConnected || this.handled || pos !== this.first || pos > view.state.doc.length) return;
+          view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+        });
       }
       scan(view) {
+        this.handled = false;
+        this.width = view.scrollDOM.clientWidth;
+        this.height = view.scrollDOM.clientHeight;
         const ranges = findMatches(view.state.doc.toString(), terms, MATCH_LIMIT);
         this.decorations = Decoration.set(ranges.map((r, i) => (i === 0 ? firstMark : mark).range(r.from, r.to)));
         onCount?.(ranges.length);
         const scan = (this.scanned = (this.scanned ?? 0) + 1);
+        this.first = ranges.length ? ranges[0].from : null;
         if (ranges.length) {
           const pos = ranges[0].from;
           // Not inside an update: the view takes no transaction until it ends.
@@ -66,7 +85,24 @@ export function matchedHighlight({ terms, color = "#d9a441", onCount = null } = 
         }
       }
     },
-    { decorations: (v) => v.decorations },
+    {
+      decorations: (v) => v.decorations,
+      // The reader took over: their scroll stays where they put it.
+      eventHandlers: {
+        wheel() {
+          this.handled = true;
+        },
+        touchstart() {
+          this.handled = true;
+        },
+        mousedown() {
+          this.handled = true;
+        },
+        keydown() {
+          this.handled = true;
+        },
+      },
+    },
   );
   const theme = EditorView.theme({
     ".cm-matched-term": { backgroundColor: `color-mix(in srgb, ${color} 38%, transparent)` },

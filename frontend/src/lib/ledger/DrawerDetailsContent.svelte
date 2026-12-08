@@ -11,7 +11,7 @@
 	import DrawerFacts from "./DrawerFacts.svelte";
 	import DrawerHighlightSwatches from "./DrawerHighlightSwatches.svelte";
 	import DrawerLinked from "./DrawerLinked.svelte";
-	import { DRAWER_CONTEXT, noteIndicator } from "./drawerPresentation.js";
+	import { DRAWER_CONTEXT, noteIndicator, PRETTIFY_HIDES } from "./drawerPresentation.js";
 
 	export let pair;
 	export let timing = "";
@@ -24,6 +24,8 @@
 	export let testCases = [];
 	/** The Ledger query's marks (DrawerEditorPane's `match`), for the linked records. */
 	export let match = null;
+	/** The lane's colour when Prettify hides the query's match, else null. */
+	export let prettifyHides = null;
 	export let prettify = true;
 	export let wrap = false;
 	export let indexing = false;
@@ -95,10 +97,16 @@
 <DrawerLinked {findings} {testCases} {match} />
 
 <div class={heading}>View</div>
-<label class={rowClass} title={indexing ? INDEXING : null}>
+<label
+	class={rowClass}
+	style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
+	title={prettifyHides ? PRETTIFY_HIDES : indexing ? INDEXING : null}
+>
 	<span class="relative flex-none">
 		<Sparkles size={iconSize} class={touch && prettify ? "text-primary-500" : "opacity-70"} />
-		{#if indexing}
+		{#if prettifyHides}
+			<span class="ledger-drawer-prettify-hides absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
+		{:else if indexing}
 			<span class="ledger-drawer-indexing absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-warning-500"></span>
 		{/if}
 	</span>

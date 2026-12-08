@@ -46,6 +46,8 @@
 	export let testCases = [];
 	/** The Ledger query's marks (DrawerEditorPane's `match`). */
 	export let match = null;
+	/** The lane's colour when Prettify hides the query's match, else null (DrawerDetailsContent). */
+	export let prettifyHides = null;
 	export let timing = "";
 	export let hasResponse = false;
 	export let hasResponseBody = false;
@@ -386,7 +388,7 @@
 				{wrap}
 				{match}
 				{prettify}
-				on:prettify={() => (prettify = false)}
+				on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "request", color: e.detail })}
 				on:suspend={(e) => dispatch("requestsuspend", e.detail)}
 			/>
 		</div>
@@ -401,7 +403,7 @@
 					{wrap}
 					{match}
 					{prettify}
-					on:prettify={() => (prettify = false)}
+					on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "response", color: e.detail })}
 					{hasResponse}
 					{hasResponseBody}
 					{responseMode}
@@ -465,6 +467,7 @@
 			{findings}
 			{testCases}
 			{match}
+			{prettifyHides}
 			{indexing}
 			{wrapPaused}
 			touch

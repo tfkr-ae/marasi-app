@@ -36,7 +36,7 @@
 	 * (laneTerms in matchedIn.js) and whether the pair matched in each lane.
 	 */
 	export let match = null;
-	/** Whether the bodies show prettified, for the note that a match doesn't show. */
+	/** Whether the bodies show prettified, to tell when Prettify hides the match. */
 	export let prettify = false;
 
 	const dispatch = createEventDispatcher();
@@ -50,16 +50,17 @@
 	$: terms, kind, (count = null);
 	const onMatches = (e) => (count = e.detail);
 	// Marasi matched the body, but Prettify reshaped it so the terms don't.
-	$: hidden = prettify && count === 0 && Boolean(terms?.length) && Boolean(match?.lanes?.[kind]);
+	// The pane reports it (`prettifyhides`, the lane's colour or null), and the
+	// drawer marks its Prettify controls.
+	$: hidden =
+		prettify &&
+		count === 0 &&
+		Boolean(terms?.length) &&
+		Boolean(match?.lanes?.[kind]) &&
+		(kind === "request" || (kind === "response" && responseMode !== "render"));
+	$: dispatch("prettifyhides", hidden ? color : null);
 </script>
 
-{#if hidden && (kind === "request" || (kind === "response" && responseMode !== "render"))}
-	<div class="ledger-drawer-match-note flex flex-none items-center gap-2 border-b border-surface-300-600-token px-3 py-1 text-2xs" role="status">
-		<span class="h-1.5 w-1.5 flex-none rounded-full" style="background: {color}"></span>
-		<span class="min-w-0 flex-1 truncate opacity-70">Prettify hides the match</span>
-		<button type="button" class="flex-none text-primary-500 hover:underline" on:click={() => dispatch("prettify", false)}>Turn off Prettify</button>
-	</div>
-{/if}
 {#if kind === "request"}
 	{#if details === undefined}
 		<p class={message}>Loading…</p>
