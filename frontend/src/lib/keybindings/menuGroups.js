@@ -51,7 +51,9 @@ export const FACTORY_MENU_GROUPS = Object.freeze([
   // The Armory page. Its drawer's actions stay loose.
   group("armory.page", "templates", "Templates", "T", "FileCode", "indigo", "Create, edit and switch templates"),
   group("armory.page", "runs", "Runs", "R", "Play", "emerald", "Launch, cancel and switch runs"),
-  // The Checkpoint. Held items is I, because H is reserved.
-  group("checkpoint", "held", "Held items", "I", "Hand", "rose", "Forward, drop or edit held items"),
-  group("checkpoint", "rules", "Rules", "R", "ListFilter", "amber", "Edit and apply rules"),
+  // The Checkpoint. Held items (the dock) is I, because H is reserved; the
+  // Items view adds Selected item. The Rules view's two actions stay loose,
+  // as on Compass.
+  group("checkpoint", "held", "Held items", "I", "Hand", "rose", "Step through, forward or drop held items"),
+  group("checkpoint.item", "selected", "Selected item", "S", "Send", "violet", "Forward, drop or edit the selected item"),
 ]);

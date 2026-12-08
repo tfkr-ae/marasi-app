@@ -117,6 +117,22 @@ export const CONTEXTS = [
     state: "Page",
     isEligible: onRoute(`/${id}`),
   })),
+  // The Checkpoint workspace's Items | Rules switch; the page reports the
+  // open view as `state.checkpointView`. Each view takes the keys that run
+  // and edit what it shows (⌘↩, ⌘E), as Compass does, and the page context
+  // keeps the dock's actions beside either.
+  ...[
+    ["item", "Items", "Items view"],
+    ["rules", "Rules", "Rules view"],
+  ].map(([view, label, state]) => ({
+    id: `checkpoint.${view}`,
+    tier: "page",
+    label: `Checkpoint ${label.toLowerCase()}`,
+    page: "Checkpoint",
+    state,
+    overlaps: ["checkpoint"],
+    isEligible: (s) => onRoute("/checkpoint")(s) && (s.checkpointView ?? "item") === view,
+  })),
   // The Launchpad tree while it has focus; the layout reports that as
   // `state.launchpadTreeFocused`. The page stays eligible beside it.
   {

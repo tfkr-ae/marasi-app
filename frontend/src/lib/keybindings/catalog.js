@@ -39,9 +39,13 @@ function action(id, label, description, keywords, defaults, { context = "global"
 // `yieldsToEditors`: the action never runs while focus is in an editor or
 // text field, which keeps its keys there (⌘↑ moves to the start in
 // CodeMirror).
-function pageActions(context, rows) {
+//
+// `idContext` keeps the ids of actions that moved to a narrower context
+// (`checkpoint.item` and `checkpoint.rules` keep `checkpoint.<slug>`), so
+// saved profiles keep their overrides.
+function pageActions(context, rows, { idContext = context } = {}) {
   return rows.map(([slug, label, description, keywords, defaults, flags = {}]) =>
-    action(`${context}.${slug}`, label, description, keywords, defaults, { ...flags, context }),
+    action(`${idContext}.${slug}`, label, description, keywords, defaults, { ...flags, context }),
   );
 }
 
@@ -231,27 +235,34 @@ const TAIL_FACTORY_ACTIONS = [
   ]),
   // Ids predate the redesigned page (a settings accordion) and stay put so
   // saved profiles keep their overrides; toggle-settings now switches the
-  // workspace between Item and Rules.
+  // workspace between Items and Rules. The page context holds the dock's
+  // actions, which work in either view; the views' own actions sit in
+  // checkpoint.item and checkpoint.rules, so ⌘↩ and ⌘E run and edit what the
+  // view shows, as on Compass.
   ...pageActions("checkpoint", [
     ["toggle-settings", "Toggle Rules", "Switch the workspace between the items and the rules", "rules, item, switch, lua, toggle", primary("p")],
     ["toggle-sidebar", "Toggle Held Sidebar", "Collapse or expand the intercepted items sidebar", "sidebar, dock, intercepted, held, collapse, expand", primary("\\")],
-    ["edit-rules", "Edit Rules", "Open the rules and focus their editor", "rules, lua, code, edit", primary("shift+e"), { group: "rules" }],
-    ["update-rules", "Update Rules", "Apply the rules", "rules, lua, code, apply, run", primary("shift+r"), { group: "rules" }],
     ["previous-item", "Previous Held Item", "Select the previous intercepted item", "previous, item, held, intercept", primary("["), { group: "held" }],
     ["next-item", "Next Held Item", "Select the next intercepted item", "next, item, held, intercept", primary("]"), { group: "held" }],
-    ["edit-intercepted", "Edit Intercepted Item", "Focus the selected item's intercepted side", "intercept, edit, focus", primary("e"), { group: "held" }],
-    ["forward-intercepted", "Forward Intercepted Item", "Forward the selected item", "forward, intercept", primary("enter"), { group: "held" }],
-    ["drop-intercepted", "Drop Intercepted Item", "Drop the selected item", "drop, intercept", primary("d"), { group: "held" }],
-    ["revert-edit", "Revert Edit", "Revert edits on the selected intercepted item", "revert, reset, undo, edit, intercept", primary("shift+u"), { group: "held" }],
     // The dock's Forward n and Drop n: the picked items, or every item when
     // none are picked.
     ["forward-picked", "Forward Picked Items", "Forward the picked items, or every item when none are picked", "forward, bulk, picked, all, intercept", primary("shift+f"), { group: "held" }],
     ["drop-picked", "Drop Picked Items", "Drop the picked items, or every item when none are picked", "drop, bulk, picked, all, intercept", primary("shift+d"), { group: "held" }],
-    ["forward-intercept-response", "Forward + Intercept Response", "Forward the selected request and intercept its response", "forward, intercept, response", primary("shift+enter"), { group: "held" }],
     ["toggle-stream-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream, intercept, toggle, grpc, messages", primary("t"), { group: "held" }],
-    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "held" }],
     ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
+  ...pageActions("checkpoint.item", [
+    ["edit-intercepted", "Edit Intercepted Item", "Focus the selected item's intercepted side", "intercept, edit, focus", primary("e"), { group: "selected" }],
+    ["forward-intercepted", "Forward Intercepted Item", "Forward the selected item", "forward, intercept", primary("enter"), { group: "selected" }],
+    ["forward-intercept-response", "Forward + Intercept Response", "Forward the selected request and intercept its response", "forward, intercept, response", primary("shift+enter"), { group: "selected" }],
+    ["drop-intercepted", "Drop Intercepted Item", "Drop the selected item", "drop, intercept", primary("d"), { group: "selected" }],
+    ["revert-edit", "Revert Edit", "Revert edits on the selected intercepted item", "revert, reset, undo, edit, intercept", primary("shift+u"), { group: "selected" }],
+    ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "selected" }],
+  ], { idContext: "checkpoint" }),
+  ...pageActions("checkpoint.rules", [
+    ["edit-rules", "Edit Rules", "Focus the rules editor", "rules, lua, code, edit", primary("e")],
+    ["update-rules", "Update Rules", "Apply the rules", "rules, lua, code, apply, run", primary("enter")],
+  ], { idContext: "checkpoint" }),
   // Esc, which goes back to the list, is reserved for the page (gate.js),
   // so the page handles it itself. It has no action: one without a default
   // key would show as unbound in the factory profile. Next and Previous
