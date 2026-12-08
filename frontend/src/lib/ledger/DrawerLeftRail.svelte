@@ -8,7 +8,7 @@
 	import { hiddenHeadersEnabled, toggleHiddenHeaders } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import DrawerDetailsContent from "./DrawerDetailsContent.svelte";
-	import { DRAWER_CONTEXT, noteIndicator, shortcutTooltip } from "./drawerPresentation.js";
+	import { DRAWER_CONTEXT, noteIndicator, PRETTIFY_HIDES, shortcutTooltip } from "./drawerPresentation.js";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
 
 	/** The focused pair's table row. */
@@ -32,6 +32,10 @@
 	/** The findings and test cases that list the pair. */
 	export let findings = [];
 	export let testCases = [];
+	/** The Ledger query's marks (DrawerEditorPane's `match`), for the linked records. */
+	export let match = null;
+	/** The lane's colour when Prettify hides the query's match, else null. */
+	export let prettifyHides = null;
 	/** "note" or "metadata" while one shows in place of the response. */
 	export let pane = null;
 	export let timing = "";
@@ -91,13 +95,16 @@
 		<button
 			type="button"
 			class="relative {railButton} {prettify ? 'text-primary-500' : ''}"
-			title={indexing ? `Prettify. ${INDEXING}` : "Prettify"}
+			style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
+			title={prettifyHides ? `Prettify. ${PRETTIFY_HIDES}` : indexing ? `Prettify. ${INDEXING}` : "Prettify"}
 			aria-label="Prettify"
 			aria-pressed={prettify}
 			on:click={() => (prettify = !prettify)}
 		>
 			<Sparkles size={14} />
-			{#if indexing}<span class="ledger-drawer-indexing {indexingDot}"></span>{/if}
+			{#if prettifyHides}
+				<span class="ledger-drawer-prettify-hides {indexingDot}" style="background: {prettifyHides}"></span>
+			{:else if indexing}<span class="ledger-drawer-indexing {indexingDot}"></span>{/if}
 		</button>
 		<button
 			type="button"
@@ -141,6 +148,8 @@
 			noteActive={pane === "note"}
 			{findings}
 			{testCases}
+			{match}
+			{prettifyHides}
 			{indexing}
 			{wrapPaused}
 			bind:prettify

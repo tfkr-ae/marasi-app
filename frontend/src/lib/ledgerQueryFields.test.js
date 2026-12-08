@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendToQuery, hasQueryTerm, hasTopLevelOr, matchedInLabel, messageSearchFrom, QUERY_FIELDS, QUERY_REGEX, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
+import { appendToQuery, hasQueryTerm, hasTopLevelOr, matchedInLabel, matchTerms, messageSearchFrom, QUERY_FIELDS, QUERY_REGEX, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
 
 test("toggling a term into an empty query makes it the whole query", () => {
   assert.equal(toggleQueryTerm("", "note:*"), "note:*");
@@ -147,4 +147,21 @@ test("matched_in reads as the sources' names, in a fixed order", () => {
   assert.equal(matchedInLabel(["stream_message", "finding", "request_head"]), "Matched in request head, linked finding, stream messages");
   assert.equal(matchedInLabel([]), "");
   assert.equal(matchedInLabel(undefined), "");
+});
+
+test("matchTerms reads the terms that can match a field: positive bare text, its field's text and regex", () => {
+  const request = ["request_head", "request_body"];
+  assert.deepEqual(matchTerms("eyJhbGci", request), [{ text: "eyJhbGci" }]);
+  assert.deepEqual(matchTerms('"Bearer abc" request_body:"pw" response_body:"x"', request), [{ text: "Bearer abc" }, { text: "pw" }]);
+  assert.deepEqual(matchTerms('regex(request_head, "(?i)^get /v\\\\d+") regex(note, "abc")', request), [{ regex: "^get /v\\d+", flags: "i" }]);
+  assert.deepEqual(matchTerms("ab", request), [], "bare text needs 3 characters");
+  assert.deepEqual(matchTerms('finding:"IDOR"', ["finding"]), [{ text: "IDOR" }], "a field's text needs none");
+});
+
+test("matchTerms leaves out negated terms, comparisons, presence and patterns JavaScript can't read", () => {
+  const fields = ["request_head", "request_body", "note"];
+  assert.deepEqual(matchTerms("token -secret NOT other", fields), [{ text: "token" }]);
+  assert.deepEqual(matchTerms('status_code >= 500 host = "a.test" note:* method="GET"', fields), []);
+  assert.deepEqual(matchTerms('regex(request_body, "(?<=x)y") regex(request_body, "a(?P<n>b)c")', fields), [{ regex: "(?<=x)y", flags: "" }]);
+  assert.deepEqual(matchTerms("Token token (TOKEN OR abc)", fields), [{ text: "TOKEN" }, { text: "abc" }], "one term per text, any case");
 });

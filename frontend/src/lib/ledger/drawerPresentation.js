@@ -303,3 +303,6 @@ export function paneFindable({
     metadata: metadata !== null,
   };
 }
+
+/** The tip on the Prettify controls when Prettify reshaped the text the query matched. */
+export const PRETTIFY_HIDES = "Prettify hides the match. Turn it off to see it.";

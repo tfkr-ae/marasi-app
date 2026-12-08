@@ -468,6 +468,7 @@
 						findings={focusedFindings}
 						testCases={focusedTestCases}
 						canOpenStream={canOpenDrawerMessages($drawerKeys.meta)}
+						query={$ranQuery}
 						on:step={(e) => ledgerStore.stepSelection(e.detail)}
 						on:maximise={() => ledgerStore.toggleDrawerMaximised()}
 						on:close={closeDrawer}

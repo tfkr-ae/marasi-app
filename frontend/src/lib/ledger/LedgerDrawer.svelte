@@ -12,12 +12,13 @@
 	import { Copy, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Search } from "lucide-svelte";
 	import DrawerCommandStrip from "./DrawerCommandStrip.svelte";
 	import DrawerEditorPane from "./DrawerEditorPane.svelte";
+	import { LANES, laneTerms, matchedLane } from "./matchedIn.js";
 	import DrawerLeftRail from "./DrawerLeftRail.svelte";
 	import DrawerMobileStage from "./DrawerMobileStage.svelte";
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
-	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
+	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip, PRETTIFY_HIDES } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
 	import { findOpenIn, toggleFindIn } from "../editorFind.js";
 	import { menuDispatcher } from "../keybindings/app.js";
@@ -58,6 +59,8 @@
 	export let testCases = [];
 	/** Whether the pair is a WebSocket upgrade whose stream can open. */
 	export let canOpenStream = false;
+	/** The query the results came from: the drawer marks its terms where the pair matched. */
+	export let query = "";
 
 	const dispatch = createEventDispatcher();
 	const toastStore = getToastStore();
@@ -276,6 +279,18 @@
 		sources: [pair?.Streamed, pairIncoming?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
 	});
 
+	// The query's terms by lane, read again only when the query changes, so a
+	// pair switch hands the editors the same terms; and where this pair matched.
+	$: terms = laneTerms(query);
+	$: match = { terms, lanes: Object.fromEntries(LANES.map((lane) => [lane.key, matchedLane(pair, lane.key)])) };
+	// Where Prettify reshaped a body Marasi matched, so its marks don't show:
+	// the lane's colour by pane, which marks the Prettify controls.
+	let prettifyHidesIn = {};
+	const onPrettifyHides = (pane, color) => {
+		if ((prettifyHidesIn[pane] ?? null) !== color) prettifyHidesIn = { ...prettifyHidesIn, [pane]: color };
+	};
+	$: prettifyHides = prettifyHidesIn.request || prettifyHidesIn.response || null;
+	const prettifyOff = () => prettify.set(false);
 	$: bodies = drawerBodies(details, { prettify: $prettify, incomingResponse, joinedResponse: $joined });
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
@@ -551,15 +566,18 @@
 		<button
 			slot="left-corner"
 			type="button"
-			class="ledger-drawer-expand ledger-drawer-expand-left {cornerBtn} {leftCornerOpen
+			class="ledger-drawer-expand ledger-drawer-expand-left relative {cornerBtn} {leftCornerOpen
 				? 'bg-surface-200-700-token text-primary-500'
 				: ''}"
-			title={leftCornerOpen ? "Collapse the details" : "Show the details"}
+			title={leftCornerOpen ? "Collapse the details" : isNarrow && prettifyHides ? `Show the details. ${PRETTIFY_HIDES}` : "Show the details"}
 			aria-label={leftCornerOpen ? "Collapse the details" : "Show the details"}
 			aria-expanded={leftCornerOpen}
 			on:click={toggleLeftCorner}
 		>
 			{#if leftCornerOpen}<PanelLeftClose size={14} />{:else}<PanelLeftOpen size={14} />{/if}
+			{#if isNarrow && prettifyHides && !leftCornerOpen}
+				<span class="ledger-drawer-prettify-hides absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
+			{/if}
 		</button>
 		<svelte:fragment slot="tools">
 			<button
@@ -618,6 +636,8 @@
 			{palette}
 			{findings}
 			{testCases}
+			{match}
+			{prettifyHides}
 			{timing}
 			{hasResponse}
 			{hasResponseBody}
@@ -645,6 +665,7 @@
 			on:highlight
 			on:noteedit={onNoteEdit}
 			on:notestatus={(e) => (noteStatus = e.detail)}
+			on:prettifyhides={(e) => onPrettifyHides(e.detail.pane, e.detail.color)}
 			on:requestsuspend={(e) => (requestPaused = e.detail)}
 			on:responsesuspend={(e) => (responsePaused = e.detail)}
 		/>
@@ -666,6 +687,8 @@
 				{wrapPaused}
 				{findings}
 				{testCases}
+				{match}
+				{prettifyHides}
 				{pane}
 				{timing}
 				bind:prettify={$prettify}
@@ -693,13 +716,17 @@
 					on:copynote={copyNote}
 				/>
 				<div class="flex min-h-0 flex-1">
-					<div bind:this={requestBox} class="ledger-drawer-request {paneBox}">
+					<div bind:this={requestBox} class="ledger-drawer-request {paneBox} flex flex-col">
 						<DrawerEditorPane
 							kind="request"
 							{details}
 							{bodies}
 							{syntaxMode}
 							wrap={$lineWrap}
+							{match}
+							prettify={$prettify}
+							on:prettifyhides={(e) => onPrettifyHides("request", e.detail)}
+							on:prettify={prettifyOff}
 							on:suspend={(e) => (requestPaused = e.detail)}
 						/>
 					</div>
@@ -710,6 +737,10 @@
 							{bodies}
 							{syntaxMode}
 							wrap={$lineWrap}
+							{match}
+							prettify={$prettify}
+							on:prettifyhides={(e) => onPrettifyHides("response", e.detail)}
+							on:prettify={prettifyOff}
 							{hasResponse}
 							{hasResponseBody}
 							{responseMode}

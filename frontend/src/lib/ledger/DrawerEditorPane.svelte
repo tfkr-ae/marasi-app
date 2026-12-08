@@ -8,6 +8,8 @@
 	import DrawerEditor from "./DrawerEditor.svelte";
 	import DrawerNote from "./DrawerNote.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
+	import { X } from "lucide-svelte";
+	import { laneOf } from "./matchedIn.js";
 
 	/** "request" | "response" | "note" | "metadata" */
 	export let kind;
@@ -30,11 +32,67 @@
 	export let noteVersion = 0;
 	export let saveNote = null;
 	export let metadata = null;
+	/**
+	 * The Ledger query's marks: { terms, lanes }, the terms by lane key
+	 * (laneTerms in matchedIn.js) and whether the pair matched in each lane.
+	 */
+	export let match = null;
+	/** Whether the bodies show prettified, to tell when Prettify hides the match. */
+	export let prettify = false;
 
 	const dispatch = createEventDispatcher();
 	const jsonLanguage = javascript();
 	const message = "p-3 text-2xs opacity-50";
+
+	// The pane's marks, and how many its editor's text has.
+	$: terms = match?.terms?.[kind] ?? null;
+	$: color = laneOf(kind)?.color;
+	// Forgotten only when the terms or the pane change: `match` is a new object
+	// on every pair, and the editor may report before the pane's updates run.
+	let count = null;
+	let countFor = null;
+	$: if (countFor?.terms !== terms || countFor?.kind !== kind) {
+		countFor = { terms, kind };
+		count = null;
+	}
+	// Each new text, or the pair read again (the drawer reopened on it),
+	// brings the notice back after it was dismissed.
+	let dismissed = false;
+	$: details, (dismissed = false);
+	const onMatches = (e) => {
+		count = e.detail;
+		dismissed = false;
+	};
+	// Marasi matched the body, but Prettify reshaped it so the terms don't.
+	// The pane floats a notice over its foot, which moves nothing, and reports
+	// it (`prettifyhides`, the lane's colour or null) so the drawer also marks
+	// its Prettify controls.
+	$: hidden =
+		prettify &&
+		count === 0 &&
+		Boolean(terms?.length) &&
+		Boolean(match?.lanes?.[kind]) &&
+		(kind === "request" || (kind === "response" && responseMode !== "render"));
+	$: dispatch("prettifyhides", hidden ? color : null);
 </script>
+
+{#if hidden && !dismissed}
+	<div
+		class="ledger-drawer-match-note absolute bottom-3 left-3 right-5 z-10 flex items-center gap-2 border-l-2 bg-surface-100 py-1 pl-2.5 pr-1 text-2xs shadow-lg dark:bg-surface-800 sm:left-auto sm:max-w-[22rem]"
+		style="border-left-color: {color}"
+		role="status"
+	>
+		<span class="min-w-0 flex-1 truncate">Prettify hides the match</span>
+		<button type="button" class="flex-none px-1 text-primary-500 hover:underline" on:click={() => dispatch("prettify", false)}>Turn off Prettify</button>
+		<button
+			type="button"
+			class="flex h-5 w-5 flex-none items-center justify-center opacity-60 hover:bg-surface-200-700-token hover:opacity-100"
+			title="Dismiss"
+			aria-label="Dismiss"
+			on:click={() => (dismissed = true)}><X size={12} /></button
+		>
+	</div>
+{/if}
 
 {#if kind === "request"}
 	{#if details === undefined}
@@ -49,6 +107,9 @@
 			lang="http"
 			{syntaxMode}
 			{wrap}
+			matchTerms={terms}
+			matchColor={color}
+			on:matches={onMatches}
 			on:suspend
 		/>
 	{/if}
@@ -74,6 +135,9 @@
 			lang="http"
 			{syntaxMode}
 			{wrap}
+			matchTerms={terms}
+			matchColor={color}
+			on:matches={onMatches}
 			on:suspend
 		/>
 	{:else if details !== null}
@@ -100,7 +164,16 @@
 		{#if metadata === null}
 			<p class={message}>Loading…</p>
 		{:else}
-			<DrawerEditor findButton={false} findKey="ledger:metadata" value={metadata} lang={jsonLanguage} wrap />
+			<DrawerEditor
+				findButton={false}
+				findKey="ledger:metadata"
+				value={metadata}
+				lang={jsonLanguage}
+				wrap
+				matchTerms={terms}
+				matchColor={color}
+				on:matches={onMatches}
+			/>
 		{/if}
 	</div>
 {/if}
