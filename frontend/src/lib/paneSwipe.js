@@ -6,6 +6,7 @@
 // action that drives it from touch events.
 
 import { AXIS_LOCK, DISTANCE, FLICK_MIN, FLICK_V } from "./ledger/drawerSwipe.js";
+import { editorSelectionHeld } from "./editorSelection.js";
 
 /** How much a drag past the first or last pane still moves it (rubber band). */
 export const EDGE_RESISTANCE = 0.25;
@@ -96,6 +97,8 @@ export function panesTakeSwipe({ dx, paneIndex = 0, paneCount = 1, inTabs = fals
  * whose axis locks sideways is left alone unless it returns true for the
  * drag's direction and the element the touch started on (the Logbook
  * record's tabs, `tabsTakeSwipe`), so a pager inside keeps its own swipe.
+ * While text is selected in an editor inside `node`, no swipe starts, so
+ * the touch can change the selection (editorSelection.js).
  */
 export function swipePanes(node, params) {
   let options = params;
@@ -123,7 +126,7 @@ export function swipePanes(node, params) {
   };
 
   function onStart(event) {
-    if (event.touches.length !== 1 || !(options.enabled?.() ?? true)) return reset();
+    if (event.touches.length !== 1 || !(options.enabled?.() ?? true) || editorSelectionHeld(node)) return reset();
     const touch = event.touches[0];
     gesture = beginPager({ x: touch.clientX, y: touch.clientY, time: performance.now() });
     startTarget = event.target;
@@ -134,7 +137,8 @@ export function swipePanes(node, params) {
     const step = movePager(gesture, { x: touch.clientX, y: touch.clientY, time: performance.now() });
     gesture = step.gesture;
     if (!step.preventDefault) return;
-    if (taken === null) taken = options.takes ? !!options.takes(gesture.dx, startTarget) : true;
+    // A long press that selected text mid-touch keeps extending it.
+    if (taken === null) taken = !editorSelectionHeld(node) && (options.takes ? !!options.takes(gesture.dx, startTarget) : true);
     if (!taken) return reset();
     if (event.cancelable) event.preventDefault();
     if (handoff === null) {
