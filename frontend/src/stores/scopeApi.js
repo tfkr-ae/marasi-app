@@ -39,5 +39,20 @@ export function createScopeApi(client) {
     async scope() {
       return toScope(await client.get("/scope"));
     },
+
+    /**
+     * POST /scope/check: the rules' answer for a URL as typed (the service
+     * reads no scheme as https), even with scope switched off. `rule` is the
+     * rule that decided, or null when the default policy did.
+     */
+    async check(url) {
+      const answer = await client.post("/scope/check", { url });
+      return {
+        inScope: answer.in_scope === true,
+        testedUrl: answer.tested_url ?? "",
+        scopeEnabled: answer.scope_enabled !== false,
+        rule: answer.rule ? toScopeRule(answer.rule) : null,
+      };
+    },
   };
 }

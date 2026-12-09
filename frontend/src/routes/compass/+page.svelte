@@ -1,10 +1,12 @@
 <script>
 	// Compass: the open project's scope rules, live from the scope store.
 	// The toolbar's Filter rules… field narrows the table by pattern, note
-	// or owner.
+	// or owner. The Test strip under it tests a URL against the rules and
+	// marks the rule that decided in the table.
 	import { Search, X } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
+	import TestStrip from "../../lib/compass/TestStrip.svelte";
 	import { scopeStore } from "../../stores/scopeStore.js";
 
 	$: scope = $scopeStore;
@@ -28,7 +30,9 @@
 		</div>
 	</div>
 
+	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} />
+
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-		<ScopeRulesTable sections={scope.sections} />
+		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} />
 	</div>
 </div>
