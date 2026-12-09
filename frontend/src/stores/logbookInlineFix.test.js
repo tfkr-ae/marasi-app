@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createLogbookStore, isDirty } from "./createLogbookStore.js";
+import { createLogbookStore, hasUnsavedEdits, isDirty } from "./createLogbookStore.js";
 
 const finding = (id, fields = {}) => ({
   ID: id,
@@ -70,6 +70,7 @@ async function loaded(records = {}) {
 }
 
 const fix = (store) => get(store).fix;
+const requestsFix = (store) => get(store).requestsFix;
 
 test("opening a record opens its first missing required item, without focus", async () => {
   const { api, store } = await loaded({ findings: [finding("f1", { WriteUp: "Seen" })] });
@@ -118,18 +119,21 @@ test("a requests fix links and unlinks only what it changed", async () => {
   const { api, store } = await loaded({ testCases: [testCase("t1", { Note: "Tried", Requests: ["r1"] })] });
   store.open("testCase", "t1");
   assert.equal(fix(store), null, "a Done record opens on nothing");
+  assert.equal(requestsFix(store), null);
   store.startFix("Requests");
-  assert.equal(fix(store).focus, true);
+  assert.equal(requestsFix(store).focus, true);
+  assert.equal(fix(store), null);
   store.linkFixRequest("r2");
   store.unlinkFixRequest("r1");
   // Linked elsewhere meanwhile.
   store.setRecords("testCase", [testCase("t1", { Note: "Tried", Requests: ["r1", "r9"] })]);
-  await store.saveFix();
+  await store.saveRequestsFix();
   assert.deepEqual(api.calls, [
     ["linkRequestToTestCase", "t1", "r2"],
     ["unlinkRequestFromTestCase", "t1", "r1"],
   ]);
   assert.deepEqual(get(store).testCases[0].Requests, ["r9", "r2"]);
+  assert.equal(requestsFix(store), null);
 });
 
 test("saving the last missing item says the record is Done and leaves it open with no fix", async () => {
@@ -239,5 +243,113 @@ test("a fix with no input follows the record when it is saved elsewhere", async 
 test("a record can open on a given item", async () => {
   const { store } = await loaded({ findings: [finding("f1")] });
   store.open("finding", "f1", "Requests");
-  assert.equal(fix(store).item, "Requests");
+  assert.equal(fix(store), null);
+  assert.equal(requestsFix(store).item, "Requests");
+});
+
+test("opening Link requests leaves an open field or chip fix untouched, clean or dirty", async () => {
+  const { api, store } = await loaded({ findings: [finding("f1")] });
+  store.open("finding", "f1");
+  assert.equal(fix(store).item, "WriteUp");
+  store.updateFix({ WriteUp: "Half-written notes" });
+
+  // Starting Requests opens its own slot without asking or closing WriteUp.
+  assert.equal(store.startFix("Requests"), true);
+  assert.equal(fix(store).item, "WriteUp");
+  assert.equal(fix(store).leaving, false);
+  assert.equal(fix(store).draft.WriteUp, "Half-written notes");
+  assert.equal(requestsFix(store).item, "Requests");
+
+  // Linking and saving requests leaves WriteUp intact.
+  store.linkFixRequest("r1");
+  const result = await store.saveRequestsFix();
+  assert.equal(result.ok, true);
+  assert.equal(requestsFix(store), null);
+  assert.equal(fix(store).item, "WriteUp");
+  assert.equal(fix(store).draft.WriteUp, "Half-written notes");
+  assert.deepEqual(api.calls, [["linkRequestToFinding", "f1", "r1"]]);
+});
+
+test("saving requests when no other fix is open closes the popover without popping another fix open", async () => {
+  const { store } = await loaded({
+    findings: [finding("f1", { WriteUp: "Seen", TreatmentPlan: "Patch" })],
+  });
+  store.open("finding", "f1");
+  assert.equal(fix(store).item, "CVSSVector");
+  store.cancelFix();
+  assert.equal(fix(store), null);
+
+  store.startFix("Requests");
+  store.linkFixRequest("r1");
+  const result = await store.saveRequestsFix();
+  assert.equal(result.ok, true);
+  assert.equal(result.done, false);
+  assert.equal(requestsFix(store), null);
+  assert.equal(fix(store), null, "CVSS stays closed instead of shifting the page");
+});
+
+test("saving TreatmentPlan advances to requestsFix when Requests is the last missing item", async () => {
+  const { store } = await loaded({
+    findings: [
+      finding("f1", {
+        WriteUp: "w",
+        CVSSVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+        CVSSScore: 5.3,
+      }),
+    ],
+  });
+  store.open("finding", "f1");
+  assert.equal(fix(store).item, "TreatmentPlan");
+  store.updateFix({ TreatmentPlan: "Patch" });
+  await store.saveFix();
+  assert.equal(fix(store), null);
+  assert.equal(requestsFix(store).item, "Requests");
+  assert.equal(requestsFix(store).focus, true);
+
+  store.linkFixRequest("r1");
+  const result = await store.saveRequestsFix();
+  assert.equal(result.ok, true);
+  assert.equal(result.done, true);
+  assert.equal(requestsFix(store), null);
+});
+
+test("closeRequestsFix closes when clean, asks when dirty, and Discard drops only the requests popover", async () => {
+  const { store } = await loaded({ findings: [finding("f1")] });
+  store.open("finding", "f1");
+  store.updateFix({ WriteUp: "Keep me" });
+
+  store.startFix("Requests");
+  assert.equal(store.closeRequestsFix(), true);
+  assert.equal(requestsFix(store), null);
+  assert.equal(fix(store).draft.WriteUp, "Keep me");
+
+  store.startFix("Requests");
+  store.linkFixRequest("r1");
+  assert.equal(hasUnsavedEdits(get(store)), true);
+  assert.equal(store.closeRequestsFix(), false);
+  assert.equal(requestsFix(store).leaving, true);
+  assert.equal(fix(store).leaving, false);
+
+  store.keepFix();
+  assert.equal(requestsFix(store).leaving, false);
+  assert.deepEqual(requestsFix(store).draft.Requests, ["r1"]);
+
+  store.closeRequestsFix();
+  store.discardFix();
+  assert.equal(requestsFix(store), null);
+  assert.equal(fix(store).draft.WriteUp, "Keep me", "WriteUp stays untouched");
+});
+
+test("navigation guards protect unsaved staged requests", async () => {
+  const { store } = await loaded({ testCases: [testCase("t1", { Note: "n" })] });
+  store.open("testCase", "t1");
+  store.startFix("Requests");
+  store.linkFixRequest("r1");
+  assert.equal(hasUnsavedEdits(get(store)), true);
+  store.back();
+  assert.equal(get(store).open.id, "t1");
+  assert.equal(requestsFix(store).leaving, true);
+  store.discardFix();
+  assert.equal(get(store).open, null);
+  assert.equal(requestsFix(store), null);
 });

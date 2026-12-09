@@ -51,14 +51,22 @@
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: fix = $store.fix;
-	$: leaving = !!fix?.leaving;
+	$: requestsFix = $store.requestsFix;
+	$: leavingFix = fix?.leaving ? fix : requestsFix?.leaving ? requestsFix : null;
+	$: leavingBoth = Boolean(fix?.leaving && requestsFix?.leaving);
+	$: leaving = !!leavingFix;
 	$: if (leaving) tick().then(() => keepButton?.focus());
 
-	async function saveFix() {
-		const result = await store.saveFix();
+	function handleSaveResult(result) {
 		if (result.ok) {
 			if (result.done) toastDone(toastStore, `${result.kind === "finding" ? "Finding" : "Test case"} done`);
 		} else if (result.error) toastError(toastStore, "Not saved", result.error);
+	}
+	async function saveFix() {
+		handleSaveResult(await store.saveFix());
+	}
+	async function saveRequestsFix() {
+		handleSaveResult(await store.saveRequestsFix());
 	}
 	$: links = linkedOf($store, kind, record);
 	// A record opens at the item it opened on (`focus`, else the first
@@ -69,7 +77,7 @@
 	let shown = null;
 	$: if (($phoneWidth ? panes.text : body) && `${kind}:${record.ID}:${focus}` !== shown) {
 		shown = `${kind}:${record.ID}:${focus}`;
-		const at = focus ?? fixOn(fix, kind, record)?.item ?? null;
+		const at = focus ?? fixOn(fix, kind, record)?.item ?? fixOn(requestsFix, kind, record)?.item ?? null;
 		// After the tab has followed the fix (follow, below).
 		tick().then(() => {
 			for (const container of $phoneWidth ? Object.values(panes) : [body]) container?.scrollTo?.({ top: 0 });
@@ -92,6 +100,7 @@
 	$: phoneTabs = phoneTabsOf(kind, record);
 	$: texts = textTabsOf(kind, record).filter((t) => t.key !== "Findings");
 	$: mine = fixOn(fix, kind, record);
+	$: reqMine = fixOn(requestsFix, kind, record);
 	// Each record opens on its first tab, or the one holding the item it
 	// opened at; a fix shows the tab that holds it.
 	let tabFor = null;
@@ -99,22 +108,31 @@
 		tabFor = `${kind}:${record.ID}:${focus}`;
 		tab = phoneTabOf(focus) ?? "text";
 	}
-	// Only on a new fix (its `seq`), so a swipe away from an open one stays.
-	let followed = null;
-	$: follow(mine);
-	function follow(next) {
+	// Only on a new fix (its `seq`), tracked per slot so closing the Link
+	// requests popover never bounces the phone back to an already-open fix's tab.
+	let followedFix = null;
+	let followedReq = null;
+	$: followFix(mine);
+	$: followReq(reqMine);
+	function followFix(next) {
 		const key = next ? `${tabFor}:${next.item}:${next.seq}` : null;
-		if (key === followed) return;
-		followed = key;
+		if (key === followedFix) return;
+		followedFix = key;
 		const to = phoneTabOf(next?.item);
 		if (to != null) tab = to;
+	}
+	function followReq(next) {
+		const key = next ? `${tabFor}:Requests:${next.seq}` : null;
+		if (key === followedReq) return;
+		followedReq = key;
+		if (next) tab = "evidence";
 	}
 	function takes(dx, target) {
 		const at = target?.closest ? target : target?.parentElement;
 		if (!at) return true;
 		if (at.closest(".logbook-evidence-expanded")) return tabsTakeSwipe({ on: "sheet", dx });
 		if (at.closest(".logbook-stepper, .logbook-stepper-list")) return tabsTakeSwipe({ on: "stepper", dx });
-		if (at.closest("textarea, input, select")) return tabsTakeSwipe({ on: "field", dx });
+		if (at.closest(".logbook-evidence-fix, textarea, input, select")) return tabsTakeSwipe({ on: "field", dx });
 		const stage = at.closest(".logbook-pair-stage");
 		if (!stage) return tabsTakeSwipe({ on: "other", dx });
 		return tabsTakeSwipe({
@@ -243,11 +261,10 @@
 						{kind}
 						{record}
 						{fix}
-						testCases={$store.testCases}
+						{requestsFix}
 						{width}
 						boxStyle="min-height: 0; --tw-ring-shadow: 0 0 #0000"
-						onSave={saveFix}
-						onLeave={onBack}
+						onSaveRequests={saveRequestsFix}
 					/>
 				</div>
 				<div bind:this={panes.details} class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="details" aria-hidden={tab !== "details"}>
@@ -286,10 +303,9 @@
 			{kind}
 			{record}
 			{fix}
-			testCases={$store.testCases}
+			{requestsFix}
 			{width}
-			onSave={saveFix}
-			onLeave={onBack}
+			onSaveRequests={saveRequestsFix}
 		/>
 	</div>
 	{/if}
@@ -298,7 +314,13 @@
 		<div class="absolute inset-0 z-40 flex items-center justify-center bg-black/30" on:mousedown|self={() => store.keepFix()}>
 			<div class="card w-[22.5rem] space-y-3 p-4 text-xs shadow-2xl bg-surface-50-800-token" role="alertdialog" aria-label="Unsaved changes" data-leave-prompt>
 				<h3 class="text-base font-bold">Unsaved changes</h3>
-				<p>Your changes to the {(ITEM_LABEL[fix.item] ?? "item").toLowerCase()} aren't saved.</p>
+				<p>
+					{#if leavingBoth}
+						Your changes aren't saved.
+					{:else}
+						Your changes to the {(ITEM_LABEL[leavingFix.item] ?? "item").toLowerCase()} aren't saved.
+					{/if}
+				</p>
 				<div class="flex justify-end gap-2 pt-1">
 					<button bind:this={keepButton} type="button" class="btn btn-sm {neutral}" on:click={() => store.keepFix()}>Keep editing</button>
 					<button type="button" class="btn btn-sm {primary}" on:click={() => store.discardFix()}>Discard</button>

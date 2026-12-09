@@ -116,55 +116,58 @@
 		{/each}
 		<slot name="tabs" />
 	</div>
-	{#if $phoneWidth && tab === "requests" && requests.length}
-		<RequestStepper ids={requests} read={readRow} bind:selected={request} bind:open={listOpen} />
-		<div class="relative min-h-0 flex-1">
-			{#if request != null}<RequestPair bind:this={pair} id={request} {read} expandable={expandPair} on:messages />{/if}
-			{#if listOpen}
-				<div class="logbook-stepper-list absolute inset-0 z-10 flex flex-col bg-surface-50 dark:bg-surface-900">
-					<RequestList ids={requests} read={readRow} bind:selected={request} roomy on:pick={() => (listOpen = false)} />
-				</div>
-			{/if}
-		</div>
-	{:else}
-		<div class="flex min-h-0 flex-1 {layout === 'stack' ? 'flex-col' : ''}">
-			<div
-				class="logbook-evidence-list flex min-h-0 flex-none flex-col {narrow ? 'px-0.5 py-1' : 'p-1.5'} {layout === 'stack'
-					? 'max-h-[40%] border-b'
-					: 'border-r'} border-surface-500/30"
-				class:folded={narrow}
-				style={layout === "stack" ? "" : `width: ${narrow ? 52 : listWidth}px`}
-			>
-				{#if layout !== "stack"}
-					<button
-						type="button"
-						class="logbook-evidence-fold btn btn-sm mb-1 h-6 flex-none gap-1 px-1.5 py-0 text-3xs {primary} {narrow
-							? 'justify-center'
-							: 'self-start'}"
-						title={narrow ? "Widen the list" : "Fold the list"}
-						aria-label={narrow ? "Widen the list" : "Fold the list"}
-						aria-expanded={!narrow}
-						on:click={() => (folded = !folded)}
-						>{#if narrow}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} /><span class="uppercase tracking-wider">Fold</span>{/if}</button
-					>
-				{/if}
-				{#if tab === "requests"}
-					<RequestList ids={requests} read={readRow} bind:selected={request} compact={narrow} />
-				{:else}
-					<ArtifactList {artifacts} bind:selected={artifactID} compact={narrow} />
+	<div class="relative flex min-h-0 flex-1 flex-col">
+		<slot name="overlay" {readRow} />
+		{#if $phoneWidth && tab === "requests" && requests.length}
+			<RequestStepper ids={requests} read={readRow} bind:selected={request} bind:open={listOpen} />
+			<div class="relative min-h-0 flex-1">
+				{#if request != null}<RequestPair bind:this={pair} id={request} {read} expandable={expandPair} on:messages />{/if}
+				{#if listOpen}
+					<div class="logbook-stepper-list absolute inset-0 z-10 flex flex-col bg-surface-50 dark:bg-surface-900">
+						<RequestList ids={requests} read={readRow} bind:selected={request} roomy on:pick={() => (listOpen = false)} />
+					</div>
 				{/if}
 			</div>
-			<div class="min-h-0 min-w-0 flex-1">
-				{#if tab === "requests"}
-					{#if request != null}
-						<RequestPair bind:this={pair} id={request} {read} stack={stackPair} expandable={expandPair} on:messages />
-					{:else}
-						<p class="p-8 text-center text-2xs opacity-60">No requests</p>
+		{:else}
+			<div class="flex min-h-0 flex-1 {layout === 'stack' ? 'flex-col' : ''}">
+				<div
+					class="logbook-evidence-list flex min-h-0 flex-none flex-col {narrow ? 'px-0.5 py-1' : 'p-1.5'} {layout === 'stack'
+						? 'max-h-[40%] border-b'
+						: 'border-r'} border-surface-500/30"
+					class:folded={narrow}
+					style={layout === "stack" ? "" : `width: ${narrow ? 52 : listWidth}px`}
+				>
+					{#if layout !== "stack"}
+						<button
+							type="button"
+							class="logbook-evidence-fold btn btn-sm mb-1 h-6 flex-none gap-1 px-1.5 py-0 text-3xs {primary} {narrow
+								? 'justify-center'
+								: 'self-start'}"
+							title={narrow ? "Widen the list" : "Fold the list"}
+							aria-label={narrow ? "Widen the list" : "Fold the list"}
+							aria-expanded={!narrow}
+							on:click={() => (folded = !folded)}
+							>{#if narrow}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} /><span class="uppercase tracking-wider">Fold</span>{/if}</button
+						>
 					{/if}
-				{:else}
-					<ArtifactPreview {artifact} {store} />
-				{/if}
+					{#if tab === "requests"}
+						<RequestList ids={requests} read={readRow} bind:selected={request} compact={narrow} />
+					{:else}
+						<ArtifactList {artifacts} bind:selected={artifactID} compact={narrow} />
+					{/if}
+				</div>
+				<div class="min-h-0 min-w-0 flex-1">
+					{#if tab === "requests"}
+						{#if request != null}
+							<RequestPair bind:this={pair} id={request} {read} stack={stackPair} expandable={expandPair} on:messages />
+						{:else}
+							<p class="p-8 text-center text-2xs opacity-60">No requests</p>
+						{/if}
+					{:else}
+						<ArtifactPreview {artifact} {store} />
+					{/if}
+				</div>
 			</div>
-		</div>
-	{/if}
+		{/if}
+	</div>
 </div>

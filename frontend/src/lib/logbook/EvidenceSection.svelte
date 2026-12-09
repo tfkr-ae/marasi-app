@@ -1,46 +1,50 @@
 <script>
 	// The record view's Evidence section: the evidence viewer, with the
 	// Linked requests item in its tab row (Requests missing for a finding
-	// with none, and Link, which opens that inline fix above the evidence)
-	// and Expand, which puts the whole section (tabs, list and pair) full
-	// screen over a backdrop. Collapse, Esc or a click outside ends it; Esc
-	// collapses before the page takes it as Back. The pair has no Expand of
-	// its own here. At phone width, full screen is a sheet below the safe
-	// area with a grab handle, which a swipe down closes as the app's other
-	// sheets close (swipeToClose.js, through closeTopOverlay).
+	// with none, and Link, which opens a floating popover below the tab row
+	// without shifting the evidence or collapsing full screen) and Expand,
+	// which puts the whole section (tabs, list and pair) full screen over a
+	// backdrop. Collapse, Esc or a click outside ends it; Esc closes the
+	// Link popover before collapsing full screen, and collapses full screen
+	// before the page takes it as Back. The pair has no Expand of its own
+	// here. At phone width, full screen is a sheet below the safe area with
+	// a grab handle, which a swipe down closes as the app's other sheets
+	// close (swipeToClose.js, through closeTopOverlay).
 	import { onDestroy } from "svelte";
 	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Link2, Maximize2, Minimize2 } from "lucide-svelte";
+	import { isDirty } from "../../stores/logbookStore.js";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { openPageSheet } from "../overlayIsolation.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import EvidenceViewer from "./EvidenceViewer.svelte";
-	import InlineFix from "./InlineFix.svelte";
+	import LinkRequestsPopover from "./LinkRequestsPopover.svelte";
 	import { evidenceLayoutOf, fixOn, requestsMissing } from "./recordPlaces.js";
 
 	export let store;
 	/** "finding" or "testCase". */
 	export let kind;
 	export let record;
-	/** The open inline fix, or null. */
+	/** The open field/chip inline fix, or null. */
 	export let fix = null;
-	export let testCases = [];
+	/** The open Link requests popover fix, or null. */
+	export let requestsFix = null;
 	/** The record view's width, for the list's. */
 	export let width = 1200;
 	/** The evidence box's style in place (a phone's height). */
 	export let boxStyle = "";
-	export let onSave = () => {};
-	export let onLeave = () => {};
+	export let onSaveRequests = () => {};
 
 	const modalStore = getModalStore();
 	$: primary = primaryVariant($modeCurrent);
 	$: requests = record.Requests ?? [];
 	$: missing = requestsMissing(kind, record);
-	$: linking = fixOn(fix, kind, record)?.item === "Requests";
+	$: activeRequestsFix = fixOn(requestsFix, kind, record);
+	$: linking = !!activeRequestsFix;
 
 	let full = false;
 	// The leave prompt sits in the record view, under the full screen.
-	$: if (fix?.leaving) full = false;
+	$: if (fix?.leaving || requestsFix?.leaving) full = false;
 	$: sheet = full && $phoneWidth;
 	$: shape = evidenceLayoutOf({ full, mobile: $mobile, width });
 
@@ -55,7 +59,17 @@
 	onDestroy(() => releaseSheet?.());
 
 	function onKeydown(event) {
-		if (!full || event.key !== "Escape" || $modalStore[0]) return;
+		if (event.key !== "Escape" || $modalStore[0]) return;
+		if (linking) {
+			if (fix?.leaving || requestsFix?.leaving) return;
+			const at = event.target?.closest ? event.target : null;
+			if (at?.closest("input, textarea, select") && !at.closest(".logbook-evidence-fix")) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			store.closeRequestsFix();
+			return;
+		}
+		if (!full) return;
 		// A field keeps its Esc; the request, response and note editors
 		// (CodeMirror) don't, so Esc collapses from inside them too. The
 		// capture listener stops it before the page's Esc goes Back.
@@ -68,7 +82,10 @@
 	}
 
 	function link() {
-		full = false;
+		if (linking && !isDirty(activeRequestsFix)) {
+			store.cancelRequestsFix();
+			return;
+		}
 		store.startFix("Requests");
 	}
 
@@ -83,20 +100,15 @@
 	export function toggleFullscreen() {
 		full = !full;
 	}
-	/** Starts the linked-requests inline fix. */
+	/** Opens or focuses the Link requests popover. */
 	export function linkRequests() {
-		link();
+		store.startFix("Requests");
 	}
 </script>
 
 <svelte:window on:keydown|capture={onKeydown} />
 
 <div class="flex min-h-0 flex-1 flex-col" data-item="Requests">
-	{#if linking}
-		<div class="logbook-evidence-fix mb-2">
-			<InlineFix {store} {fix} {testCases} on:save={onSave} on:leave={onLeave} />
-		</div>
-	{/if}
 	<!-- Full screen, this is a backdrop over the page with the box inside
 	     it; a press on the backdrop collapses. On a phone the box is the
 	     sheet, with its handle, and the backdrop fades as it is swiped. -->
@@ -143,16 +155,16 @@
 								><AlertTriangle size={11} class="flex-none" />Requests missing</span
 							>
 						{/if}
-						{#if !linking}
-							<button
-								type="button"
-								class="logbook-evidence-link btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}"
-								title="Link requests"
-								aria-label="Link requests"
-								data-fix-open="Requests"
-								on:click={link}><Link2 size={12} />{#if !$phoneWidth}Link{/if}</button
-							>
-						{/if}
+						<button
+							type="button"
+							class="logbook-evidence-link btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}"
+							title="Link requests"
+							aria-label="Link requests"
+							aria-haspopup="dialog"
+							aria-expanded={linking}
+							data-fix-open="Requests"
+							on:click={link}><Link2 size={12} />{#if !$phoneWidth}Link{/if}</button
+						>
 						<button
 							type="button"
 							class="logbook-evidence-expand btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}"
@@ -162,6 +174,11 @@
 							on:click={() => (full = !full)}
 							>{#if full}<Minimize2 size={12} />{:else}<Maximize2 size={12} />{/if}{#if !$phoneWidth}{full ? "Collapse" : "Expand"}{/if}</button
 						>
+					</svelte:fragment>
+					<svelte:fragment slot="overlay" let:readRow>
+						{#if activeRequestsFix}
+							<LinkRequestsPopover {store} fix={activeRequestsFix} {readRow} on:save={onSaveRequests} />
+						{/if}
 					</svelte:fragment>
 				</EvidenceViewer>
 			{/key}
