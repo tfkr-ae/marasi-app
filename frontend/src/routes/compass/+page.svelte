@@ -3,11 +3,14 @@
 	// The toolbar's Filter rules… field narrows the table by pattern, note
 	// or owner; its Scope switch and Default policy menu set the default
 	// behaviour, and each row's On box turns its rule on or off. A refused
-	// write shows a toast and the page stays on the service's state.
+	// write shows a toast and the page stays on the service's state. The Test
+	// strip under the toolbar tests a URL against the rules and marks the rule
+	// that decided in the table.
 	import { getToastStore, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, CircleDashed, Search, X } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
+	import TestStrip from "../../lib/compass/TestStrip.svelte";
 	import ToolbarMenu from "../../lib/ledger/ToolbarMenu.svelte";
 	import { toastError } from "../../lib/toasts.js";
 	import { scopeStore } from "../../stores/scopeStore.js";
@@ -97,7 +100,9 @@
 		</ToolbarMenu>
 	</div>
 
+	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} />
+
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-		<ScopeRulesTable sections={scope.sections} onToggle={toggleRule} />
+		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} />
 	</div>
 </div>

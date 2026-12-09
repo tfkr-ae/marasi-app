@@ -238,3 +238,142 @@ test("a toggle answered after a scope.updated removed the rule doesn't bring it 
   await toggling;
   assert.equal(rule(store, 1), undefined);
 });
+
+// The Test strip. The check waits `testDelay` ms after the last change
+// (0 here), so `settle` lets it and its answer land.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+const checkAnswer = (fields) => ({ in_scope: true, tested_url: "https://acme.test/", rule: null, scope_enabled: true, ...fields });
+
+function setupTest(check, scope = scopeBody()) {
+  const routes = { "GET /scope": scope, "POST /scope/check": check };
+  const client = fakeServiceClient(routes);
+  const store = createScopeStore(createScopeApi(client), { testDelay: 0 });
+  return { client, store, routes };
+}
+
+const checks = (client) => client.calls.filter((c) => c.path === "/scope/check").map((c) => c.body);
+
+test("testing a URL shows the service's verdict and marks the rule that decided", async () => {
+  const logout = ruleBody({ id: 2, action: "exclude", host: "(.*\\.)?acme\\.test", path: "/logout" });
+  const { client, store } = setupTest(checkAnswer({ in_scope: false, tested_url: "https://acme.test/logout", rule: logout }));
+  await store.load();
+  store.setTestUrl("https://acme.test/logout");
+  assert.equal(get(store).testUrl, "https://acme.test/logout");
+  await settle();
+  assert.deepEqual(checks(client), [{ url: "https://acme.test/logout" }]);
+  const state = get(store);
+  assert.deepEqual(state.test, { inScope: false, testedUrl: "https://acme.test/logout", scopeEnabled: true });
+  assert.equal(state.decidingId, 2);
+});
+
+test("a URL without a scheme goes as typed and shows as the https URL the service tested; the default policy marks no rule", async () => {
+  const { client, store } = setupTest(checkAnswer({ in_scope: false, tested_url: "https://elsewhere.test/a", rule: null }));
+  await store.load();
+  store.setTestUrl("elsewhere.test/a");
+  await settle();
+  assert.deepEqual(checks(client), [{ url: "elsewhere.test/a" }]);
+  const state = get(store);
+  assert.deepEqual(state.test, { inScope: false, testedUrl: "https://elsewhere.test/a", scopeEnabled: true });
+  assert.equal(state.decidingId, null);
+});
+
+test("with scope switched off, the test gives the rules' answer and says scope is off", async () => {
+  const target = ruleBody({ id: 1, action: "include", host: "(.*\\.)?acme\\.test" });
+  const { store } = setupTest(checkAnswer({ in_scope: true, tested_url: "https://acme.test/", rule: target, scope_enabled: false }));
+  await store.load();
+  store.setTestUrl("https://acme.test/");
+  await settle();
+  const state = get(store);
+  assert.deepEqual(state.test, { inScope: true, testedUrl: "https://acme.test/", scopeEnabled: false });
+  assert.equal(state.decidingId, 1);
+});
+
+test("a URL the service can't parse shows no verdict and marks no rule", async () => {
+  const routes = { "GET /scope": scopeBody(), "POST /scope/check": checkAnswer({ rule: ruleBody({ id: 1, action: "include" }) }) };
+  const client = fakeServiceClient(routes);
+  const store = createScopeStore(createScopeApi(client), { testDelay: 0 });
+  await store.load();
+  store.setTestUrl("https://acme.test/");
+  await settle();
+  assert.equal(get(store).decidingId, 1);
+  routes["POST /scope/check"] = { status: 400, body: { error: "bad_request" } };
+  store.setTestUrl("https://[::1");
+  await settle();
+  const state = get(store);
+  assert.equal(state.testUrl, "https://[::1");
+  assert.equal(state.test, null);
+  assert.equal(state.decidingId, null);
+});
+
+test("clearing the URL clears the verdict without asking the service", async () => {
+  const { client, store } = setupTest(checkAnswer({ rule: ruleBody({ id: 1, action: "include" }) }));
+  await store.load();
+  store.setTestUrl("https://acme.test/");
+  await settle();
+  store.setTestUrl("  ");
+  assert.equal(get(store).test, null);
+  assert.equal(get(store).decidingId, null);
+  await settle();
+  assert.equal(checks(client).length, 1);
+});
+
+test("typing sends one check once typing stops, and an older answer never replaces a newer one", async () => {
+  const answers = [];
+  const client = fakeServiceClient({
+    "GET /scope": scopeBody(),
+    "POST /scope/check": (_query, body) => new Promise((resolve) => answers.push({ url: body.url, resolve })),
+  });
+  const store = createScopeStore(createScopeApi(client), { testDelay: 20 });
+  await store.load();
+  store.setTestUrl("a");
+  store.setTestUrl("ac");
+  store.setTestUrl("acme.test");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(checks(client), [{ url: "acme.test" }]);
+  store.setTestUrl("acme.test/logout");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  answers[1].resolve(checkAnswer({ in_scope: false, tested_url: "https://acme.test/logout" }));
+  answers[0].resolve(checkAnswer({ in_scope: true, tested_url: "https://acme.test" }));
+  await settle();
+  assert.equal(get(store).test.testedUrl, "https://acme.test/logout");
+});
+
+test("scope.updated tests the URL again, so the verdict follows a rule that changed", async () => {
+  const routes = { "GET /scope": scopeBody(), "POST /scope/check": checkAnswer({ in_scope: true, tested_url: "https://acme.test/", rule: ruleBody({ id: 1, action: "include" }) }) };
+  const client = fakeServiceClient(routes);
+  const store = createScopeStore(createScopeApi(client), { testDelay: 0 });
+  await store.load();
+  store.setTestUrl("acme.test");
+  await settle();
+  routes["POST /scope/check"] = checkAnswer({ in_scope: false, tested_url: "https://acme.test/", rule: ruleBody({ id: 9, action: "exclude" }) });
+  store.onUpdated({ enabled: true, default: "out", rules: [ruleBody({ id: 9, action: "exclude", host: "acme\\.test" })] });
+  await settle();
+  assert.equal(checks(client).length, 2);
+  assert.equal(get(store).test.inScope, false);
+  assert.equal(get(store).decidingId, 9);
+});
+
+test("scope.updated with no URL in the strip sends no check", async () => {
+  const { client, store } = setupTest(checkAnswer({}));
+  await store.load();
+  store.onUpdated(scopeBody());
+  await settle();
+  assert.equal(checks(client).length, 0);
+});
+
+test("resync keeps the test URL and tests it again; clear forgets it", async () => {
+  const { client, store } = setupTest(checkAnswer({ rule: ruleBody({ id: 1, action: "include" }) }));
+  await store.load();
+  store.setTestUrl("acme.test");
+  await settle();
+  await store.resync();
+  await settle();
+  assert.equal(get(store).testUrl, "acme.test");
+  assert.equal(checks(client).length, 2);
+  store.clear();
+  const state = get(store);
+  assert.equal(state.testUrl, "");
+  assert.equal(state.test, null);
+  assert.equal(state.decidingId, null);
+});
