@@ -10,7 +10,10 @@
 	export let sections = [];
 	/** The id of the rule that decided the last test, if any. */
 	export let decidingId = null;
-	/** (rule, enabled) => void; until given, the On checkboxes only show. */
+	/**
+	 * (rule, enabled) => Promise; until given, the On checkboxes only show.
+	 * When it rejects, the box goes back to the rule's state.
+	 */
 	export let onToggle = null;
 	/** Sections folded at first. */
 	export let folded = ["global"];
@@ -20,6 +23,15 @@
 		const next = new Set(closed);
 		next.has(key) ? next.delete(key) : next.add(key);
 		closed = next;
+	}
+
+	// A refused toggle leaves the rule as it was, so nothing redraws the box.
+	async function toggle(rule, box) {
+		try {
+			await onToggle(rule, box.checked);
+		} catch {
+			box.checked = rule.enabled;
+		}
 	}
 
 	const head = "px-2 text-left font-semibold";
@@ -62,7 +74,7 @@
 								disabled={!onToggle}
 								title={rule.enabled ? "On" : "Off"}
 								aria-label={rule.enabled ? "On" : "Off"}
-								on:change={(e) => onToggle?.(rule, e.currentTarget.checked)}
+								on:change={(e) => toggle(rule, e.currentTarget)}
 							/>
 						</td>
 						<td class="truncate px-2 text-xs">

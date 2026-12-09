@@ -164,3 +164,77 @@ test("clear forgets the last project's scope and the filter, and drops a read it
   assert.equal(state.filter, "");
   assert.deepEqual(shownIds(store), []);
 });
+
+const rule = (store, id) => get(store).sections.flatMap((s) => s.rules).find((r) => r.id === id);
+
+test("the Scope switch asks the service and shows the scope it answers", async () => {
+  const routes = { "GET /scope": scopeBody(), "POST /scope/enabled": (_, body) => ({ ...scopeBody(), enabled: body.enabled }) };
+  const { store, client } = setup(routes);
+  await store.load();
+  await store.setEnabled(false);
+  assert.deepEqual(client.calls.at(-1), { method: "POST", path: "/scope/enabled", query: undefined, body: { enabled: false } });
+  assert.equal(get(store).enabled, false);
+});
+
+test("the Default policy asks the service for in or out and shows the policy it answers", async () => {
+  const routes = { "GET /scope": scopeBody(), "POST /scope/default": (_, body) => ({ ...scopeBody(), default: body.default }) };
+  const { store, client } = setup(routes);
+  await store.load();
+  await store.setDefaultPolicy("in");
+  assert.deepEqual(client.calls.at(-1), { method: "POST", path: "/scope/default", query: undefined, body: { default: "in" } });
+  assert.equal(get(store).defaultPolicy, "in");
+});
+
+for (const [owner, id] of [["project", 1], ["global copy", 5], ["orphaned copy", 6], ["extension", 7]]) {
+  test(`turning a ${owner} rule off sends only enabled to its rule route and shows the rule it answers`, async () => {
+    const routes = {
+      "GET /scope": scopeBody(),
+      [`POST /scope/rules/${id}`]: (_, body) => ({ ...scopeBody().rules.find((r) => r.id === id), enabled: body.enabled }),
+    };
+    const { store, client } = setup(routes);
+    await store.load();
+    await store.setRuleEnabled(id, false);
+    assert.deepEqual(client.calls.at(-1), { method: "POST", path: `/scope/rules/${id}`, query: undefined, body: { enabled: false } });
+    assert.equal(rule(store, id).enabled, false);
+    assert.equal(rule(store, 3).enabled, false);
+    assert.equal(rule(store, 2).enabled, true);
+  });
+}
+
+test("the switch, the default policy and each owner's toggle made elsewhere show from scope.updated", async () => {
+  const { store } = setup();
+  await store.load();
+  const body = scopeBody();
+  body.enabled = false;
+  body.default = "in";
+  for (const r of body.rules) if ([1, 5, 6, 7].includes(r.id)) r.enabled = false;
+  store.onUpdated(body);
+  const state = get(store);
+  assert.equal(state.enabled, false);
+  assert.equal(state.defaultPolicy, "in");
+  assert.deepEqual([1, 2, 5, 6, 7].map((id) => rule(store, id).enabled), [false, true, false, false, false]);
+});
+
+test("a refused write throws and leaves the scope as the service last gave it", async () => {
+  const refused = { status: 403, body: { error: "scope_rule_owner_forbids", message: "the project may only change enabled" } };
+  const { store } = setup({ "GET /scope": scopeBody(), "POST /scope/enabled": refused, "POST /scope/default": refused, "POST /scope/rules/7": refused });
+  await store.load();
+  await assert.rejects(store.setEnabled(false), { code: "scope_rule_owner_forbids" });
+  await assert.rejects(store.setDefaultPolicy("in"), { code: "scope_rule_owner_forbids" });
+  await assert.rejects(store.setRuleEnabled(7, false), { code: "scope_rule_owner_forbids" });
+  const state = get(store);
+  assert.equal(state.enabled, true);
+  assert.equal(state.defaultPolicy, "out");
+  assert.equal(rule(store, 7).enabled, true);
+});
+
+test("a toggle answered after a scope.updated removed the rule doesn't bring it back", async () => {
+  let answer;
+  const { store } = setup({ "GET /scope": scopeBody(), "POST /scope/rules/1": () => new Promise((resolve) => (answer = resolve)) });
+  await store.load();
+  const toggling = store.setRuleEnabled(1, false);
+  store.onUpdated({ ...scopeBody(), rules: scopeBody().rules.filter((r) => r.id !== 1) });
+  answer({ ...scopeBody().rules[0], enabled: false });
+  await toggling;
+  assert.equal(rule(store, 1), undefined);
+});

@@ -52,6 +52,14 @@ export function createScopeStore(api, { extensions = readable([]) } = {}) {
     if (thisRun === generation) apply(scope);
   }
 
+  // A write that answers the whole scope shows that answer, unless a project
+  // switch came between. A refusal throws and leaves the state as it was.
+  async function write(call) {
+    const thisRun = generation;
+    const scope = await call();
+    if (thisRun === generation) apply(scope);
+  }
+
   const view = derived([store, extensions], ([state, list]) => {
     const names = new Map((list ?? []).map((ext) => [ext.ID, ext.Name]));
     const rows = state.rules.map((rule) => ({ ...rule, pattern: readableRule(rule), ownerLabel: ownerLabel(rule, names) }));
@@ -83,6 +91,23 @@ export function createScopeStore(api, { extensions = readable([]) } = {}) {
     /** A scope.updated event: the whole scope, as GET /scope answers it. */
     onUpdated(scope) {
       apply(toScope(scope));
+    },
+
+    /** The toolbar's Scope switch. */
+    setEnabled: (enabled) => write(() => api.setEnabled(enabled)),
+
+    /** The toolbar's Default policy: "in" (Include) or "out" (Exclude). */
+    setDefaultPolicy: (policy) => write(() => api.setDefaultPolicy(policy)),
+
+    /**
+     * Turns a rule on or off, whoever owns it, and shows the rule the
+     * service answers. A rule a scope.updated removed meanwhile stays gone.
+     */
+    async setRuleEnabled(id, enabled) {
+      const thisRun = generation;
+      const answered = await api.setRuleEnabled(id, enabled);
+      if (thisRun !== generation) return;
+      store.update((state) => ({ ...state, rules: state.rules.map((r) => (r.id === answered.id ? answered : r)) }));
     },
 
     /** The toolbar's Filter rules… text. */

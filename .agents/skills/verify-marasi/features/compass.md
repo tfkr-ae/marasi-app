@@ -5,12 +5,15 @@
 - The rules table: every scope rule of the open project under Exclude, Include and Global, each as one readable pattern with its owner and note
 - Live updates from `scope.updated` (another client, an extension, the CLI)
 - Filter rules… in the toolbar
+- The toolbar's Scope switch and Default policy menu, and each rule's On box
 
 Compass is not a Lua extension and has no editor (GLOSSARY **Compass**).
 
 ## How to get to it (user POV)
 
 Select the rail item titled `Compass` or press `Command+3`. The page root is `[data-testid=compass]`; the table is `[data-testid=scope-rules]`, with one `tbody[data-section=exclude|include|global]` per section and `tr[data-rule-id=<id>]` per rule. Each section's header is a `button[aria-expanded]` that folds it; Global starts folded. The filter is `input[aria-label="Filter rules"]`. A rule's raw patterns are the `title` of its pattern.
+
+The Scope switch is `[data-testid=compass-scope-switch] [role=switch]` (read `aria-checked`). Default policy is `#compassPolicyButton` (its badge reads Include or Exclude; `disabled` while scope is off), opening `#compassPolicyPanel` with Include and Exclude buttons. Each rule's On box is `tr[data-rule-id=<id>] input[type=checkbox]`; a rule that is off has `text-dim-40` on its row. Each writes to the service (`POST /scope/enabled`, `/scope/default`, `/scope/rules/{id}` with only `enabled`); prove it with `GET /scope` after the click.
 
 Shortcuts: the menu context `compass` in `frontend/src/lib/keybindings/catalog.js` holds the page's actions; the Marasi menu (`⌘K`) on the page lists them with their current keys.
 

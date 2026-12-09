@@ -39,5 +39,23 @@ export function createScopeApi(client) {
     async scope() {
       return toScope(await client.get("/scope"));
     },
+
+    /** POST /scope/enabled: switches scope on or off; answers the scope. */
+    async setEnabled(enabled) {
+      return toScope(await client.post("/scope/enabled", { enabled }));
+    },
+
+    /** POST /scope/default: the default policy, "in" or "out"; answers the scope. */
+    async setDefaultPolicy(policy) {
+      return toScope(await client.post("/scope/default", { default: policy }));
+    },
+
+    /**
+     * POST /scope/rules/{id} with only `enabled`, which the project may
+     * change on any rule, whoever owns it; answers the rule.
+     */
+    async setRuleEnabled(id, enabled) {
+      return toScopeRule(await client.post(`/scope/rules/${id}`, { enabled }));
+    },
   };
 }

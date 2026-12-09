@@ -1,13 +1,56 @@
 <script>
 	// Compass: the open project's scope rules, live from the scope store.
 	// The toolbar's Filter rules… field narrows the table by pattern, note
-	// or owner.
-	import { Search, X } from "lucide-svelte";
+	// or owner; its Scope switch and Default policy menu set the default
+	// behaviour, and each row's On box turns its rule on or off. A refused
+	// write shows a toast and the page stays on the service's state.
+	import { getToastStore, SlideToggle } from "@skeletonlabs/skeleton";
+	import { Check, CircleDashed, Search, X } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
+	import ToolbarMenu from "../../lib/ledger/ToolbarMenu.svelte";
+	import { toastError } from "../../lib/toasts.js";
 	import { scopeStore } from "../../stores/scopeStore.js";
 
+	const toastStore = getToastStore();
+	const POLICIES = [
+		["in", "Include"],
+		["out", "Exclude"],
+	];
+
 	$: scope = $scopeStore;
+
+	// The switch keeps its own state, so a refused write redraws it from the
+	// service's.
+	let switchDraws = 0;
+	let policyOpen = false;
+
+	async function switchScope() {
+		try {
+			await scopeStore.setEnabled(!scope.enabled);
+		} catch (err) {
+			switchDraws++;
+			toastError(toastStore, "Failed to switch scope", err);
+		}
+	}
+
+	async function setPolicy(policy) {
+		policyOpen = false;
+		try {
+			await scopeStore.setDefaultPolicy(policy);
+		} catch (err) {
+			toastError(toastStore, "Failed to set the default policy", err);
+		}
+	}
+
+	async function toggleRule(rule, enabled) {
+		try {
+			await scopeStore.setRuleEnabled(rule.id, enabled);
+		} catch (err) {
+			toastError(toastStore, `Failed to turn the rule ${enabled ? "on" : "off"}`, err);
+			throw err;
+		}
+	}
 </script>
 
 <MarasiMenu paletteTier="page" pageName="Compass" />
@@ -26,9 +69,35 @@
 				<button type="button" class="flex-none text-dim-70 hover:text-dim-100" title="Clear" on:click={() => scopeStore.setFilter("")}><X size={14} /></button>
 			{/if}
 		</div>
+		<div class="flex flex-none items-center whitespace-nowrap border-l border-surface-300-600-token px-3 text-sm" title="Off: everything is captured. The rules are kept." data-testid="compass-scope-switch">
+			{#key switchDraws}
+				<SlideToggle name="compassScope" size="sm" active="bg-success-500" checked={scope.enabled} disabled={!scope.loaded} on:change={switchScope}
+					><span class="text-sm">Scope</span></SlideToggle
+				>
+			{/key}
+		</div>
+		<ToolbarMenu
+			id="compassPolicy"
+			label="Default policy"
+			icon={CircleDashed}
+			badge={scope.defaultPolicy === "in" ? "Include" : "Exclude"}
+			title={scope.enabled ? "What happens to a request no rule matches" : "Scope is off"}
+			bind:open={policyOpen}
+			disabled={!scope.loaded || !scope.enabled}
+			widthClass="w-56 flex-none"
+			panelClass="w-56"
+		>
+			<div class="flex flex-col py-1 text-xs" role="menu">
+				{#each POLICIES as [policy, label]}
+					<button type="button" role="menuitemradio" aria-checked={scope.defaultPolicy === policy} class="flex items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200-700-token" on:click={() => setPolicy(policy)}>
+						<span class="w-3 flex-none">{#if scope.defaultPolicy === policy}<Check size={12} />{/if}</span>{label}
+					</button>
+				{/each}
+			</div>
+		</ToolbarMenu>
 	</div>
 
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-		<ScopeRulesTable sections={scope.sections} />
+		<ScopeRulesTable sections={scope.sections} onToggle={toggleRule} />
 	</div>
 </div>
