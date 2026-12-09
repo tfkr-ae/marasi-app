@@ -17,12 +17,20 @@
 	export let onAddRule = null;
 
 	const rule = "h-4 w-px flex-none bg-surface-300-600-token";
+
+	let field;
+	/** Focuses the URL field and selects its text (Test URL, ⌘T). */
+	export function focus() {
+		field?.focus();
+		field?.select();
+	}
 </script>
 
 <div class="flex h-9 flex-none items-center gap-2 border-b border-surface-300-600-token bg-surface-100 px-3 dark:bg-surface-800" data-testid="scope-test">
 	<span class="flex flex-none items-center gap-1 text-3xs font-semibold uppercase tracking-wider opacity-80"><FlaskConical size={12} />Test</span>
 	<div class={rule}></div>
 	<input
+		bind:this={field}
 		class="h-7 w-[28rem] min-w-0 flex-shrink border-0 bg-transparent p-0 font-mono text-xs focus:ring-0"
 		placeholder="Paste a URL to test it against the rules"
 		aria-label="URL to test"

@@ -21,9 +21,10 @@ export const NON_BLOCKING_MODALS = new Set(["WebsocketStream"]);
 
 // Routes where modified shortcuts also fire from inside form fields, such as
 // the Marasi menu from the Launchpad search, rename and create fields, or
-// ⌘U from a Settings field, or ⌘K from CyberChef's operation search.
+// ⌘U from a Settings field, ⌘K from CyberChef's operation search, or ⌘T
+// from Compass's Filter rules… field.
 // Actions that yield to editors still leave their keys to the field.
-const FORM_FIELD_ROUTES = new Set(["/ledger", "/logbook", "/launchpad", "/settings", "/cyberchef"]);
+const FORM_FIELD_ROUTES = new Set(["/ledger", "/logbook", "/launchpad", "/settings", "/cyberchef", "/compass"]);
 const FORM_FIELD_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
 // The Marasi menu's own search field.
 const MENU_SEARCH_ID = "commandmenu";

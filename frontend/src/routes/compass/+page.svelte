@@ -6,12 +6,14 @@
 	// write shows a toast and the page stays on the service's state. The Test
 	// strip under the toolbar tests a URL against the rules and marks the rule
 	// that decided in the table. New rule, a row's click and the strip's Add
-	// rule… open the rule modal (lib/compass/RuleModal.svelte). The Global
-	// section's Reset built-ins restores the shipped noise rules.
+	// rule… open the rule modal (lib/compass/RuleModal.svelte). New Rule,
+	// Filter Rules and Test URL are also the page's ⌘K actions (⌘N, ⌘F, ⌘T).
+	// The Global section's Reset built-ins restores the shipped noise rules.
 	import { getModalStore, getToastStore, modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
-	import { Check, CircleDashed, Plus, Search, X } from "lucide-svelte";
+	import { Check, CircleDashed, FlaskConical, Plus, Search, X } from "lucide-svelte";
 	import { primaryVariant } from "../../lib/launchpad/format.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
+	import { useMenuActions } from "../../lib/keybindings/app.js";
 	import ResetBuiltins from "../../lib/compass/ResetBuiltins.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
 	import TestStrip from "../../lib/compass/TestStrip.svelte";
@@ -53,10 +55,30 @@
 
 	// New rule, a row's click and the Test strip's Add rule… all open the
 	// rule modal; `url` fills its From URL. Add rule… passes the URL as typed,
-	// not as the service tested it, which escapes a non-ASCII host.
-	function openRule(rule, url) {
-		modalStore.trigger({ type: "component", component: "CompassRule", meta: { rule, url } });
+	// not as the service tested it, which escapes a non-ASCII host. New
+	// rule's modal closes on its own key (⌘N).
+	function openRule(rule, url, toggleAction = undefined) {
+		modalStore.trigger({ type: "component", component: "CompassRule", meta: { rule, url }, toggleAction });
 	}
+
+	let filterField;
+	let testStrip;
+
+	function newRule() {
+		if (scope.loaded) openRule(null, "", "compass.new-rule");
+	}
+
+	function focusFilter() {
+		filterField?.focus();
+		filterField?.select();
+	}
+
+	const compassMenu = [
+		{ actionId: "compass.new-rule", icon: Plus, handler: newRule },
+		{ actionId: "compass.focus-filter", icon: Search, handler: focusFilter },
+		{ actionId: "compass.focus-test", icon: FlaskConical, handler: () => testStrip?.focus() },
+	];
+	useMenuActions(compassMenu);
 
 	async function toggleRule(rule, enabled) {
 		try {
@@ -68,13 +90,14 @@
 	}
 </script>
 
-<MarasiMenu paletteTier="page" pageName="Compass" />
+<MarasiMenu paletteTier="page" pageName="Compass" pageEntries={compassMenu} />
 <!-- overflow-hidden: the Default policy panel sits a pixel past its menu's right edge. -->
 <div class="flex h-full min-h-0 flex-col overflow-hidden bg-surface-50 text-xs dark:bg-surface-900" data-testid="compass">
 	<div class="relative flex min-h-11 flex-none items-stretch border-b border-surface-300-600-token">
 		<div class="flex min-w-0 flex-1 items-center gap-2 pl-3 pr-2">
 			<Search size={15} class="shrink-0 text-dim-70" />
 			<input
+				bind:this={filterField}
 				class="h-8 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm focus:ring-0"
 				placeholder="Filter rules…"
 				aria-label="Filter rules"
@@ -116,11 +139,11 @@
 			class="flex flex-none items-center gap-1.5 whitespace-nowrap border-l border-surface-300-600-token px-4 text-sm {primaryVariant($modeCurrent)}"
 			disabled={!scope.loaded}
 			data-testid="compass-new-rule"
-			on:click={() => openRule(null, "")}><Plus size={15} />New rule</button
+			on:click={newRule}><Plus size={15} />New rule</button
 		>
 	</div>
 
-	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={() => openRule(null, scope.testUrl.trim())} />
+	<TestStrip bind:this={testStrip} url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={() => openRule(null, scope.testUrl.trim())} />
 
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
 		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} onOpen={(rule) => openRule(rule, scope.testUrl)}>
