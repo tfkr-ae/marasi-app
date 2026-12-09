@@ -29,6 +29,16 @@ export const SHORT_TOAST_MS = 3000;
 export const LONG_TOAST_MS = 6000;
 
 /**
+ * `value` as toast text. Skeleton draws a toast's message and action label
+ * as HTML ({@html}), and they carry names and errors a researcher or an
+ * extension chose, or text from captured traffic: escaped, they show as
+ * written and never run as markup.
+ */
+export function toastText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
  * The Skeleton toast settings for a `kind` toast (an unknown kind is
  * neutral). Options: `action` ({label, response}) adds a button, `sticky`
  * keeps the toast until it is dismissed or closed, for a state that lasts
@@ -37,11 +47,11 @@ export const LONG_TOAST_MS = 6000;
  */
 export function toastSettings(kind, message, { action, sticky = false, callback } = {}) {
   const known = TOAST_KINDS.includes(kind) ? kind : "neutral";
-  const settings = { message, background: BACKGROUNDS[known] };
+  const settings = { message: toastText(message), background: BACKGROUNDS[known] };
   // A sticky toast is read at leisure, so it shows its whole message.
   if (sticky) Object.assign(settings, { autohide: false, classes: "toast-full" });
   else settings.timeout = action || known === "warning" || known === "error" ? LONG_TOAST_MS : SHORT_TOAST_MS;
-  if (action) settings.action = action;
+  if (action) settings.action = { ...action, label: toastText(action.label) };
   if (callback) settings.callback = callback;
   return settings;
 }
