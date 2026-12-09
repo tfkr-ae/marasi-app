@@ -120,6 +120,12 @@ _Avoid_: send, release, continue, accept
 Ending a held item so it never reaches its destination. Marasi drops an item itself when its client leaves.
 _Avoid_: discard, cancel, block, reject
 
+### Compass
+
+**Compass**:
+The app's view of the open project's scope, and of this machine's global scope rules. It is not an extension and has no Lua. Scope, scope rule, global scope rule, default policy, out of scope and scope check keep Marasi's meaning here.
+_Avoid_: compass extension, scope tester, Compass as a synonym for scope
+
 ### Streams
 
 **Streamed pair**:

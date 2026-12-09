@@ -125,7 +125,7 @@ if [ "$SERVICE_MODE" = attach ]; then
 	fi
 	PASSWORD=$(node -e 'console.log(require("node:crypto").randomBytes(18).toString("base64url"))')
 	(umask 077 && printf '%s\n' "$PASSWORD" > "$SERVICE_PASSWORD_FILE")
-	MARASI_PASSWORD=$PASSWORD "$CLI_BIN" --config-dir "$SERVICE_DIR" --instance default service start --json --port "$PORT" --control-address 127.0.0.1:0 > "$EVIDENCE_DIR/service-start.json" 2>&1 || {
+	MARASI_PASSWORD=$PASSWORD "$CLI_BIN" --config-dir "$SERVICE_DIR" --instance default service start --json --port "$PORT" --control-address "${MARASI_VERIFY_CONTROL_HOST:-127.0.0.1}:0" > "$EVIDENCE_DIR/service-start.json" 2>&1 || {
 		printf 'Starting the Marasi service failed: %s\n' "$(cat "$EVIDENCE_DIR/service-start.json")" >&2
 		exit 1
 	}
