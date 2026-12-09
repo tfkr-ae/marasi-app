@@ -41,6 +41,10 @@ curl -H "Authorization: Bearer $(cat "$MARASI_VERIFY_STATE_DIR/service-password"
 
 `POST /scope/rules/{id}` with `{"enabled":false}` dims a rule; `GET /scope` lists the ids.
 
+## Phone width
+
+The server build always reports a desktop OS, so `phoneWidth` never turns on in the drives above. To check the phone layout (Compass and Settings › Scope), build with a temporary, uncommitted copy of the prototype's `?phone=1` override (`git show 967dc35e:frontend/src/lib/platform.js`, plus `+layout.svelte`'s `readConfig().then(() => nativeMobileCheck)`, so connections still start as the desktop's), then open a second Chrome tab on `<app url>/?phone=1` with `Emulation.setDeviceMetricsOverride` 390×844 `mobile: true` and touch emulation, and drive it with touch events over CDP. The same selectors hold on the phone (`data-rule-id` is on each two-line row, `[data-section=…] button[aria-expanded]` on each header). Keep that tab apart from the launch page, which doctor still checks at 1600×900, and revert the override before committing.
+
 ## Gotchas
 
 - A fresh project already holds the built-in global copies (Chrome noise), so Global counts 9 before any rule is added.
