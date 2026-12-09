@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readablePattern, readableRule } from "./scopeRules.js";
+import { errorRange, readablePattern, readableRule, urlPresets } from "./scopeRules.js";
 
 const rule = (parts) => ({ scheme: "", host: "", port: "", path: "", ...parts });
 
@@ -68,4 +68,65 @@ test("the raw rule names each part it sets, as the service matches it", () => {
   );
   assert.equal(readableRule(rule({ port: "8443" })).raw, "Port 8443");
   assert.equal(readableRule(rule({})).raw, "Any URL");
+});
+
+test("a pattern error underlines the fragment Go names, its byte offset read as characters", () => {
+  assert.deepEqual(errorRange("api(\\.test", { position: 3, message: "error parsing regexp: missing closing ): `(\\.test`" }), { from: 3, to: 10 });
+  // "é" is two bytes in UTF-8, so the byte offset 5 is the character 4.
+  assert.deepEqual(errorRange("café[x", { position: 5, message: "error parsing regexp: missing closing ]: `[x`" }), { from: 4, to: 6 });
+});
+
+test("a fragment the message doesn't quote runs to the end; no position underlines nothing", () => {
+  assert.deepEqual(errorRange("a**b", { position: 1, message: "invalid nested repetition operator" }), { from: 1, to: 4 });
+  assert.equal(errorRange("a(", { position: -1, message: "something" }), null);
+  assert.equal(errorRange("", { position: 0, message: "x" }), null);
+});
+
+const presets = (url) => Object.fromEntries(urlPresets(url).map((p) => [p.key, p.rule]));
+
+test("a URL gives the four presets, each with its literals escaped the way the service writes rules", () => {
+  assert.deepEqual(
+    urlPresets("https://api.acme.test/v1/orders?id=7").map((p) => [p.key, p.label]),
+    [
+      ["host", "This host"],
+      ["domain", "This domain and its subdomains"],
+      ["path", "This path and below"],
+      ["exact", "Only this exact URL"],
+    ],
+  );
+  assert.deepEqual(presets("https://api.acme.test/v1/orders?id=7"), {
+    host: { host: "api\\.acme\\.test" },
+    domain: { host: "(.*\\.)?acme\\.test" },
+    path: { host: "api\\.acme\\.test", path: "/v1(/.*)?" },
+    exact: { scheme: "https", host: "api\\.acme\\.test", path: "/v1/orders" },
+  });
+});
+
+test("every regex metacharacter Go's QuoteMeta escapes is escaped in a preset", () => {
+  assert.deepEqual(presets("http://a.test/x+y(1)/$[z]{2}^|*.php").exact, {
+    scheme: "http",
+    host: "a\\.test",
+    path: "/x\\+y\\(1\\)/\\$\\[z\\]\\{2\\}\\^\\|\\*\\.php",
+  });
+});
+
+test("a two-label host is its own parent domain", () => {
+  assert.equal(presets("acme.test").domain.host, "(.*\\.)?acme\\.test");
+});
+
+test("a URL at the root, or one level down, gives no path preset", () => {
+  assert.deepEqual(Object.keys(presets("https://acme.test/")), ["host", "domain", "exact"]);
+  assert.deepEqual(Object.keys(presets("https://acme.test/login")), ["host", "domain", "exact"]);
+  assert.equal(presets("https://acme.test/static/").path.path, "/static(/.*)?");
+});
+
+test("an IP address gives no domain preset", () => {
+  assert.deepEqual(Object.keys(presets("http://10.0.0.5:8080/a/b")), ["host", "path", "exact"]);
+  assert.equal(presets("http://[::1]/").host.host, "::1");
+});
+
+test("a URL without a scheme is read as https; one that names a scheme but doesn't parse gives no presets", () => {
+  assert.equal(presets("acme.test/a").exact.scheme, "https");
+  assert.deepEqual(urlPresets("https://[::1"), []);
+  assert.deepEqual(urlPresets("   "), []);
 });

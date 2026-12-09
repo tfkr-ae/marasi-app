@@ -15,6 +15,8 @@
 	 * When it rejects, the box goes back to the rule's state.
 	 */
 	export let onToggle = null;
+	/** (rule) => void, a row's click; until given, rows only show. */
+	export let onOpen = null;
 	/** Sections folded at first. */
 	export let folded = ["global"];
 
@@ -64,8 +66,9 @@
 			{#if open}
 				{#each section.rules as rule (rule.id)}
 					{@const decides = decidingId === rule.id}
-					<tr class="h-[22px] cursor-default border-b border-surface-300/50 dark:border-surface-700/60 {rule.enabled ? '' : 'text-dim-40'} {decides ? 'bg-primary-500/20' : 'hover:bg-surface-100 dark:hover:bg-surface-800'}" data-rule-id={rule.id}>
-						<td class="relative px-2">
+					<tr class="h-[22px] {onOpen ? 'cursor-pointer' : 'cursor-default'} border-b border-surface-300/50 dark:border-surface-700/60 {rule.enabled ? '' : 'text-dim-40'} {decides ? 'bg-primary-500/20' : 'hover:bg-surface-100 dark:hover:bg-surface-800'}" data-rule-id={rule.id} on:click={() => onOpen?.(rule)}>
+						<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+						<td class="relative px-2" on:click|stopPropagation>
 							{#if decides}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 							<input
 								type="checkbox"

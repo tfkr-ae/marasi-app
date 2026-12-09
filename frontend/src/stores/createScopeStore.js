@@ -13,7 +13,7 @@
 // extension that owns a rule.
 import { derived, get, readable, writable } from "svelte/store";
 import { readableRule } from "../lib/compass/scopeRules.js";
-import { toScope } from "./scopeApi.js";
+import { patternErrors, toScope } from "./scopeApi.js";
 
 const SECTIONS = [
   { key: "exclude", title: "Exclude", holds: (r) => r.owner !== "global" && r.action === "exclude" },
@@ -29,7 +29,27 @@ function ownerLabel(rule, extensionNames) {
   return rule.builtin ? "Built-in" : "Global";
 }
 
-const byPattern = (a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pattern.text > b.pattern.text ? 1 : a.id - b.id);
+/**
+ * What a rule's owner lets the rule modal do, decided here and nowhere else:
+ * `edit`, `remove`, `locked` (why it can't be edited, or "") and `note`
+ * (shown under the fields). Every owner lets the project toggle a rule.
+ *
+ *   project       → edit, delete
+ *   global (copy) → edit, which changes this machine's global; deleting a
+ *                   global is Settings › Scope's, never Compass's
+ *   orphaned copy → delete; not editable
+ *   extension     → neither
+ */
+function ruleAccess(rule, ownerLabel) {
+  if (rule.owner === "project") return { edit: true, remove: true, locked: "", note: "" };
+  if (rule.owner === "extension") {
+    return { edit: false, remove: false, locked: `Added by the ${ownerLabel} extension. Turn it off here; removing the extension removes it.`, note: "" };
+  }
+  if (rule.orphaned) return { edit: false, remove: true, locked: "A copy of a global rule this machine no longer has. Turn it off or delete it.", note: "" };
+  return { edit: true, remove: false, locked: "", note: "A global rule: the edit changes this machine's global rule. Other projects take it when they next open." };
+}
+
+const byPattern =(a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pattern.text > b.pattern.text ? 1 : a.id - b.id);
 
 // A rule the filter keeps: its pattern (readable or raw), note or owner
 // holds the text, in any case.
@@ -37,6 +57,16 @@ function kept(filter) {
   const text = filter.trim().toLowerCase();
   if (!text) return () => true;
   return (r) => [r.pattern.text, r.scheme, r.host, r.port, r.path, r.note, r.ownerLabel].some((field) => field.toLowerCase().includes(text));
+}
+
+const RELOAD_ON = new Set(["scope_rule_not_found", "global_scope_rule_not_found", "scope_rule_owner_forbids"]);
+
+/**
+ * The pattern errors of a save the service refused as `invalid_scope_rule`,
+ * by field (`{host: {message, position}, …}`), or null for any other error.
+ */
+export function fieldErrors(err) {
+  return err?.code === "invalid_scope_rule" ? patternErrors(err.body?.patterns) : null;
 }
 
 export function createScopeStore(api, { extensions = readable([]), testDelay = 300 } = {}) {
@@ -91,9 +121,28 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
     if (thisRun === generation) apply(scope);
   }
 
+  // Shows the rule the service answered in place of the one it replaces. A
+  // rule a scope.updated removed meanwhile stays gone.
+  const replaceRule = (answered) => store.update((state) => ({ ...state, rules: state.rules.map((r) => (r.id === answered.id ? answered : r)) }));
+
+  // A rule write the service refuses because the rule is gone or its owner
+  // forbids the change reads the scope again before it throws, so the page
+  // shows what is there.
+  async function settle(call) {
+    try {
+      return await call();
+    } catch (err) {
+      if (RELOAD_ON.has(err?.code)) await read().catch(() => {});
+      throw err;
+    }
+  }
+
   const view = derived([store, extensions], ([state, list]) => {
     const names = new Map((list ?? []).map((ext) => [ext.ID, ext.Name]));
-    const rows = state.rules.map((rule) => ({ ...rule, pattern: readableRule(rule), ownerLabel: ownerLabel(rule, names) }));
+    const rows = state.rules.map((rule) => {
+      const label = ownerLabel(rule, names);
+      return { ...rule, pattern: readableRule(rule), ownerLabel: label, access: ruleAccess(rule, label) };
+    });
     const shown = rows.filter(kept(state.filter));
     return {
       loaded: state.loaded,
@@ -142,9 +191,48 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
     async setRuleEnabled(id, enabled) {
       const thisRun = generation;
       const answered = await api.setRuleEnabled(id, enabled);
-      if (thisRun !== generation) return;
-      store.update((state) => ({ ...state, rules: state.rules.map((r) => (r.id === answered.id ? answered : r)) }));
+      if (thisRun === generation) replaceRule(answered);
     },
+
+    /**
+     * The rule modal's save: `draft` is `{action, scheme, host, port, path,
+     * note}`. With no `rule` it adds a project rule; a project rule is
+     * updated; a global copy's edit goes to this machine's global rule (its
+     * copy follows from scope.updated). The draft's on/off is never sent.
+     * A rule its owner doesn't let the project edit is refused here.
+     */
+    saveRule: (rule, draft) =>
+      settle(async () => {
+        const { action, scheme, host, port, path, note } = draft;
+        const fields = { action, scheme, host, port, path, note };
+        if (rule && !rule.access?.edit) throw new Error("This rule can't be edited here");
+        const thisRun = generation;
+        if (!rule) {
+          const added = await api.createRule(fields);
+          if (thisRun === generation) store.update((state) => ({ ...state, rules: state.rules.some((r) => r.id === added.id) ? state.rules : [...state.rules, added] }));
+        } else if (rule.owner === "global") {
+          await api.updateGlobal(rule.ownerId, fields);
+        } else {
+          const answered = await api.updateRule(rule.id, fields);
+          if (thisRun === generation) replaceRule(answered);
+        }
+      }),
+
+    /** The rule modal's Delete: a project rule or an orphaned copy. */
+    deleteRule: (rule) =>
+      settle(async () => {
+        if (!rule?.access?.remove) throw new Error("This rule can't be deleted here");
+        const thisRun = generation;
+        await api.deleteRule(rule.id);
+        if (thisRun === generation) store.update((state) => ({ ...state, rules: state.rules.filter((r) => r.id !== rule.id) }));
+      }),
+
+    /**
+     * The rule modal's dry-run check of a draft against the From URL as
+     * typed: `{valid, errors (by part), testedUrl, matches (null when the
+     * URL doesn't parse)}`. The draft's note and on/off are never sent.
+     */
+    checkRule: (draft, url) => api.checkRule(draft, url),
 
     /** The toolbar's Filter rules… text. */
     setFilter(filter) {

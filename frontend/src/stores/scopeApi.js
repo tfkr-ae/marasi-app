@@ -34,6 +34,15 @@ export function toScope(s) {
   };
 }
 
+/**
+ * Pattern errors (`[{part, message, position}]`, from the dry-run check or an
+ * `invalid_scope_rule` refusal) by part: `{host: {message, position}, …}`.
+ * `position` is the service's byte offset, or -1.
+ */
+export function patternErrors(patterns) {
+  return Object.fromEntries((patterns ?? []).map(({ part, message, position }) => [part, { message: message ?? "", position: position ?? -1 }]));
+}
+
 export function createScopeApi(client) {
   return {
     async scope() {
@@ -56,6 +65,46 @@ export function createScopeApi(client) {
      */
     async setRuleEnabled(id, enabled) {
       return toScopeRule(await client.post(`/scope/rules/${id}`, { enabled }));
+    },
+
+    /** POST /scope/rules: adds a project rule from `fields`; answers the rule. */
+    async createRule(fields) {
+      return toScopeRule(await client.post("/scope/rules", fields));
+    },
+
+    /** POST /scope/rules/{id} with the fields to change; answers the rule. */
+    async updateRule(id, fields) {
+      return toScopeRule(await client.post(`/scope/rules/${id}`, fields));
+    },
+
+    /** DELETE /scope/rules/{id}: a project rule or an orphaned copy; answers the rule. */
+    async deleteRule(id) {
+      return toScopeRule(await client.del(`/scope/rules/${id}`));
+    },
+
+    /**
+     * POST /scope/globals/{id}: changes this machine's global rule, and with
+     * it the open project's copy (scope.updated follows).
+     */
+    async updateGlobal(id, fields) {
+      await client.post(`/scope/globals/${id}`, fields);
+    },
+
+    /**
+     * POST /scope/rules/check: the dry-run check of a draft's patterns
+     * (action and patterns only) and, when `url` parses, whether the draft
+     * matches it. `errors` holds each refused pattern by part, as
+     * `{message, position}`; `matches` is null when the URL doesn't parse.
+     */
+    async checkRule(draft, url) {
+      const { action, scheme, host, port, path } = draft;
+      const answer = await client.post("/scope/rules/check", { action, scheme, host, port, path, url });
+      return {
+        valid: answer.valid === true,
+        errors: patternErrors(answer.patterns),
+        testedUrl: answer.tested_url ?? "",
+        matches: typeof answer.matches === "boolean" ? answer.matches : null,
+      };
     },
 
     /**

@@ -5,9 +5,11 @@
 	// behaviour, and each row's On box turns its rule on or off. A refused
 	// write shows a toast and the page stays on the service's state. The Test
 	// strip under the toolbar tests a URL against the rules and marks the rule
-	// that decided in the table.
-	import { getToastStore, SlideToggle } from "@skeletonlabs/skeleton";
-	import { Check, CircleDashed, Search, X } from "lucide-svelte";
+	// that decided in the table. New rule, a row's click and the strip's Add
+	// rule… open the rule modal (lib/compass/RuleModal.svelte).
+	import { getModalStore, getToastStore, modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
+	import { Check, CircleDashed, Plus, Search, X } from "lucide-svelte";
+	import { primaryVariant } from "../../lib/launchpad/format.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
 	import TestStrip from "../../lib/compass/TestStrip.svelte";
@@ -16,6 +18,7 @@
 	import { scopeStore } from "../../stores/scopeStore.js";
 
 	const toastStore = getToastStore();
+	const modalStore = getModalStore();
 	const POLICIES = [
 		["in", "Include"],
 		["out", "Exclude"],
@@ -46,6 +49,12 @@
 		}
 	}
 
+	// New rule, a row's click and the Test strip's Add rule… all open the
+	// rule modal; `url` fills its From URL.
+	function openRule(rule, url) {
+		modalStore.trigger({ type: "component", component: "CompassRule", meta: { rule, url } });
+	}
+
 	async function toggleRule(rule, enabled) {
 		try {
 			await scopeStore.setRuleEnabled(rule.id, enabled);
@@ -57,7 +66,8 @@
 </script>
 
 <MarasiMenu paletteTier="page" pageName="Compass" />
-<div class="flex h-full min-h-0 flex-col bg-surface-50 text-xs dark:bg-surface-900" data-testid="compass">
+<!-- overflow-hidden: the Default policy panel sits a pixel past its menu's right edge. -->
+<div class="flex h-full min-h-0 flex-col overflow-hidden bg-surface-50 text-xs dark:bg-surface-900" data-testid="compass">
 	<div class="relative flex min-h-11 flex-none items-stretch border-b border-surface-300-600-token">
 		<div class="flex min-w-0 flex-1 items-center gap-2 pl-3 pr-2">
 			<Search size={15} class="shrink-0 text-dim-70" />
@@ -98,11 +108,18 @@
 				{/each}
 			</div>
 		</ToolbarMenu>
+		<button
+			type="button"
+			class="flex flex-none items-center gap-1.5 whitespace-nowrap border-l border-surface-300-600-token px-4 text-sm {primaryVariant($modeCurrent)}"
+			disabled={!scope.loaded}
+			data-testid="compass-new-rule"
+			on:click={() => openRule(null, "")}><Plus size={15} />New rule</button
+		>
 	</div>
 
-	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} />
+	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={(url) => openRule(null, url)} />
 
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} />
+		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} onOpen={(rule) => openRule(rule, scope.testUrl)} />
 	</div>
 </div>

@@ -134,6 +134,7 @@
 	import UpdateModal from "../lib/components/UpdateModal.svelte";
 	import UpstreamProxyModal from "../lib/components/UpstreamProxyModal.svelte";
 	import UpstreamProxyCAModal from "../lib/components/UpstreamProxyCAModal.svelte";
+	import CompassRuleModal from "../lib/compass/RuleModal.svelte";
 	import ExportReview from "../lib/logbook/ExportReview.svelte";
 	import {
 		updateState,
@@ -491,6 +492,7 @@
 		Update: { ref: UpdateModal },
 		UpstreamProxy: { ref: UpstreamProxyModal },
 		UpstreamProxyCA: { ref: UpstreamProxyCAModal },
+		CompassRule: { ref: CompassRuleModal },
 		ExportReport: { ref: ExportReview },
 		Connections: { ref: ConnectionsModal },
 		Licences: { ref: LicencesModal },

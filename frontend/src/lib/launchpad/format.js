@@ -15,6 +15,14 @@ export const tertiaryVariant = (lightMode) =>
 export const neutralVariant = (lightMode) =>
   lightMode ? "variant-ghost border-0 ring-0" : "variant-filled";
 
+/**
+ * Success (green) and error (red) in the theme's variant, ghost in light
+ * mode and filled in dark, as primaryVariant. Only the scope rule modal's
+ * Include and Exclude take them (buttonVariants.test.js).
+ */
+export const successVariant = (lightMode) => (lightMode ? "variant-ghost-success ring-0 shadow-none" : "variant-filled-success");
+export const errorVariant = (lightMode) => (lightMode ? "variant-ghost-error ring-0 shadow-none" : "variant-filled-error");
+
 /** A small square primary button, as the connection screens use. */
 export const primaryButton = (lightMode) => `btn btn-sm rounded-none ${primaryVariant(lightMode)}`;
 

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { createScopeApi } from "./scopeApi.js";
-import { createScopeStore } from "./createScopeStore.js";
+import { createScopeStore, fieldErrors } from "./createScopeStore.js";
 
 const PROBE = "0190-probe";
 
@@ -376,4 +376,138 @@ test("resync keeps the test URL and tests it again; clear forgets it", async () 
   assert.equal(state.testUrl, "");
   assert.equal(state.test, null);
   assert.equal(state.decidingId, null);
+});
+
+// The rule modal: what each owner allows, saving, deleting and the dry-run check.
+
+test("each owner allows its own edits: a project rule all, a global copy an edit, an orphaned copy a delete, an extension's rule neither", async () => {
+  const { store } = setup();
+  await store.load();
+  const allows = (id) => {
+    const { edit, remove, locked } = rule(store, id).access;
+    return [edit, remove, locked];
+  };
+  assert.deepEqual(allows(1), [true, true, ""]);
+  assert.deepEqual(allows(5), [true, false, ""]);
+  assert.deepEqual(allows(4), [true, false, ""]);
+  assert.match(rule(store, 5).access.note, /other projects .* when they next open/i);
+  assert.equal(allows(6)[0], false);
+  assert.equal(allows(6)[1], true);
+  assert.match(allows(6)[2], /this machine/);
+  assert.deepEqual(allows(7).slice(0, 2), [false, false]);
+  assert.equal(allows(7)[2], "Added by the probe extension. Turn it off here; removing the extension removes it.");
+});
+
+const draft = (fields) => ({ action: "include", scheme: "", host: "", port: "", path: "", note: "", ...fields });
+const writes = (client) => client.calls.filter((c) => c.method !== "GET").map((c) => [c.method, c.path, c.body]);
+
+test("a new rule is added to the project with its action, patterns and note, and shows at once", async () => {
+  const added = ruleBody({ id: 20, action: "exclude", host: "cdn\\.acme\\.test", note: "noise" });
+  const { client, store } = setup({ "GET /scope": scopeBody(), "POST /scope/rules": added });
+  await store.load();
+  await store.saveRule(null, draft({ action: "exclude", host: "cdn\\.acme\\.test", note: "noise" }));
+  assert.deepEqual(writes(client), [["POST", "/scope/rules", { action: "exclude", scheme: "", host: "cdn\\.acme\\.test", port: "", path: "", note: "noise" }]]);
+  assert.equal(rule(store, 20).ownerLabel, "Project");
+  assert.deepEqual(ids(store, "exclude"), [2, 20, 7]);
+});
+
+test("editing a project rule sends its patterns, note and action to the rule, never its on/off", async () => {
+  const { client, store } = setup({ "GET /scope": scopeBody(), "POST /scope/rules/1": ruleBody({ id: 1, action: "exclude", host: "acme\\.test" }) });
+  await store.load();
+  await store.saveRule(rule(store, 1), draft({ action: "exclude", host: "acme\\.test", note: "" }));
+  assert.deepEqual(writes(client), [["POST", "/scope/rules/1", { action: "exclude", scheme: "", host: "acme\\.test", port: "", path: "", note: "" }]]);
+  assert.equal(rule(store, 1).action, "exclude");
+});
+
+test("editing a global copy changes this machine's global rule, not the copy", async () => {
+  const global = { id: "77aa-mine", action: "exclude", scheme: "", host: "partner\\.test", port: "", path: "", enabled: true, note: "", builtin: false };
+  const { client, store } = setup({ "GET /scope": scopeBody(), "POST /scope/globals/77aa-mine": global });
+  await store.load();
+  await store.saveRule(rule(store, 5), draft({ action: "exclude", host: "partner\\.test" }));
+  assert.deepEqual(writes(client), [["POST", "/scope/globals/77aa-mine", { action: "exclude", scheme: "", host: "partner\\.test", port: "", path: "", note: "" }]]);
+});
+
+test("an orphaned copy or an extension's rule is never saved", async () => {
+  const { client, store } = setup();
+  await store.load();
+  await assert.rejects(store.saveRule(rule(store, 6), draft({ host: "x" })));
+  await assert.rejects(store.saveRule(rule(store, 7), draft({ host: "x" })));
+  assert.deepEqual(writes(client), []);
+});
+
+test("deleting a project rule or an orphaned copy removes it from the project at once", async () => {
+  const { client, store } = setup({
+    "GET /scope": scopeBody(),
+    "DELETE /scope/rules/2": scopeBody().rules[1],
+    "DELETE /scope/rules/6": scopeBody().rules[5],
+  });
+  await store.load();
+  await store.deleteRule(rule(store, 2));
+  await store.deleteRule(rule(store, 6));
+  assert.deepEqual(writes(client), [["DELETE", "/scope/rules/2", undefined], ["DELETE", "/scope/rules/6", undefined]]);
+  assert.equal(rule(store, 2), undefined);
+  assert.equal(rule(store, 6), undefined);
+});
+
+test("a global copy or an extension's rule is never deleted from Compass", async () => {
+  const { client, store } = setup();
+  await store.load();
+  await assert.rejects(store.deleteRule(rule(store, 5)));
+  await assert.rejects(store.deleteRule(rule(store, 7)));
+  assert.deepEqual(writes(client), []);
+});
+
+test("the dry-run check sends the draft's action and patterns with the From URL as typed, and answers the match", async () => {
+  const { client, store } = setup({
+    "GET /scope": scopeBody(),
+    "POST /scope/rules/check": { valid: true, patterns: [], tested_url: "https://api.acme.test/v1", matches: true },
+  });
+  const answer = await store.checkRule({ ...draft({ host: "api\\.acme\\.test", note: "kept out" }), enabled: true }, "api.acme.test/v1");
+  assert.deepEqual(writes(client), [["POST", "/scope/rules/check", { action: "include", scheme: "", host: "api\\.acme\\.test", port: "", path: "", url: "api.acme.test/v1" }]]);
+  assert.deepEqual(answer, { valid: true, errors: {}, testedUrl: "https://api.acme.test/v1", matches: true });
+});
+
+test("the dry-run check names each refused pattern's part, message and byte position; a URL that doesn't parse gives no match", async () => {
+  const { store } = setup({
+    "POST /scope/rules/check": {
+      valid: false,
+      patterns: [
+        { part: "host", message: "error parsing regexp: missing closing ): `(acme`", position: 0 },
+        { part: "path", message: "error parsing regexp: missing argument to repetition operator: `*`", position: 0 },
+      ],
+    },
+  });
+  const answer = await store.checkRule(draft({ host: "(acme", path: "*" }), "https://[::1");
+  assert.equal(answer.valid, false);
+  assert.equal(answer.matches, null);
+  assert.deepEqual(answer.errors, {
+    host: { message: "error parsing regexp: missing closing ): `(acme`", position: 0 },
+    path: { message: "error parsing regexp: missing argument to repetition operator: `*`", position: 0 },
+  });
+});
+
+test("a save the service refuses as an invalid rule names the patterns' errors by field", async () => {
+  const refused = { status: 400, body: { error: "invalid_scope_rule", message: "invalid scope rule: port pattern: …", patterns: [{ part: "port", message: "missing closing ]: `[0-9`", position: 0 }] } };
+  const { store } = setup({ "GET /scope": scopeBody(), "POST /scope/rules": refused });
+  await store.load();
+  await assert.rejects(store.saveRule(null, draft({ port: "[0-9" })), (err) => {
+    assert.deepEqual(fieldErrors(err), { port: { message: "missing closing ]: `[0-9`", position: 0 } });
+    return true;
+  });
+});
+
+test("a save or delete refused because the rule is gone or its owner forbids it reads the scope again", async () => {
+  let reads = 0;
+  const { store } = setup({
+    "GET /scope": () => (reads++, scopeBody()),
+    "POST /scope/rules/1": { status: 404, body: { error: "scope_rule_not_found" } },
+    "POST /scope/globals/77aa-mine": { status: 404, body: { error: "global_scope_rule_not_found" } },
+    "DELETE /scope/rules/2": { status: 403, body: { error: "scope_rule_owner_forbids", message: "no" } },
+  });
+  await store.load();
+  await assert.rejects(store.saveRule(rule(store, 1), draft({ host: "a" })), { code: "scope_rule_not_found" });
+  await assert.rejects(store.saveRule(rule(store, 5), draft({ host: "a" })), { code: "global_scope_rule_not_found" });
+  await assert.rejects(store.deleteRule(rule(store, 2)), { code: "scope_rule_owner_forbids" });
+  assert.equal(reads, 4);
+  assert.equal(fieldErrors(new Error("x")), null);
 });
