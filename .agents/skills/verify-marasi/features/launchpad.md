@@ -4,7 +4,7 @@
 
 - Launchpad dock: drag to any width up to its maximum, collapse to a strip when a drag ends under 64 px, a click anywhere on the strip expands it, auto-hide while editing
 - Launchpad file tree: Launchpad entries in entry order, numbered by position and windowed to the last 10, Group by status, Expand all / Collapse all, the floating `End of …` button
-- Entry selection (click, ⌘-click, ⇧-click, ⌘A, Esc), drag to reorder or move entries to another launchpad, the entry context menu (Open messages for one streamed or WebSocket entry, Move to launchpad, Order, Copy browser view URL, Finding, Test case, Remove from launchpad) and ⌘↑/⌘↓/⌘⇧↑/⌘⇧↓ moves
+- Entry selection (click, ⌘-click, ⇧-click, ⌘A, Esc), drag to reorder or move entries to another launchpad, the entry context menu (Open messages for one streamed or WebSocket entry, Move to launchpad, Order, Copy URL, Copy browser view URL, Add to Drawing, Send to CyberChef, Finding, Test case, Remove from launchpad) and ⌘↑/⌘↓/⌘⇧↑/⌘⇧↓ moves
 - Findings and test cases from entries: the entry menu's and the launchpad menu's `Finding ›`/`Test case ›` (new, link, unlink) and the tree's `⌘⇧F`/`⌘⇧T`, which open the Logbook record modal with the entries' requests
 - Moves and deletes refused while a launch is pending, a pair is already in the target, or the tree is grouped or searching; the Launchpad draft follows its entry when it moves
 - Search (names locally; entry heads and bodies through Marasi), create empty launchpad, rename and description

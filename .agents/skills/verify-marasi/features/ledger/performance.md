@@ -2,7 +2,7 @@
 
 ## Performance budget
 
-The app loads the Ledger's code once the project is open (`preloadCode("/ledger")` in `+layout.svelte`), so the first visit doesn't wait for it, and the project's first Ledger read is sent before extensions load. Hold every Ledger change to this budget, measured on an 85,000-request (about 1 GB) project:
+The app loads the Ledger's code once the project is open (`scheduleRoutePreloads` in `frontend/src/lib/navigationCore.js`, called from `+layout.svelte`, preloads `/ledger` first and then warms the other built-in routes one per idle slice), so the first visit doesn't wait for it, and the project's first Ledger read is sent before extensions load. Hold every Ledger change to this budget, measured on an 85,000-request (about 1 GB) project:
 
 | Figure | Budget (ms) | Measured 2026-10-17 | What it times |
 | --- | --- | --- | --- |
