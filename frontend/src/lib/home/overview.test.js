@@ -5,7 +5,7 @@ import { overviewOf } from "./overview.js";
 // A read project: 12 pairs, 3 intercepted, 2 with a note, 4 launchpads.
 const project = {
   dashboard: { requests: 12, intercepted: 3, interceptedComplete: true, notes: 2, launchpads: 4 },
-  scope: { defaultAllow: true, includeCount: 0, excludeCount: 0 },
+  scope: { defaultPolicy: "in", includeCount: 0, excludeCount: 0 },
   held: 0,
   interceptAll: false,
   activeRuns: 0,
@@ -106,14 +106,14 @@ test("Test cases done reads None, not 0 / 0, when the project has no test cases"
   assert.equal(figure(project, "test-cases").value, "None");
 });
 
-test("Scope shows the default with the include and exclude counts, and opens Compass", () => {
-  const deny = { ...project, scope: { defaultAllow: false, includeCount: 3, excludeCount: 1 } };
-  const scope = figure(deny, "scope");
+test("Scope shows the default policy with the include and exclude counts, and opens Compass", () => {
+  const out = { ...project, scope: { defaultPolicy: "out", includeCount: 3, excludeCount: 1 } };
+  const scope = figure(out, "scope");
   assert.equal(scope.label, "Scope");
-  assert.equal(scope.value, "Deny");
+  assert.equal(scope.value, "Exclude");
   assert.equal(scope.sub, "3 include · 1 exclude");
   assert.deepEqual(scope.destination, { page: "compass" });
-  assert.equal(figure(project, "scope").value, "Allow");
+  assert.equal(figure(project, "scope").value, "Include");
 });
 
 test("the eight tiles come in order", () => {

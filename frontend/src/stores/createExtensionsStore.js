@@ -8,8 +8,8 @@
 // `{ID, Name, Enabled, …, UICode, Version}` (the web component, "" when
 // none; extension.updated rereads it), and `ui[name]` is
 // `{<target>: schema, state: {key: value}}`. `toast(schema)` shows a toast
-// an extension rendered. `editors` maps an extension's name to the writable
-// its code editor reads (Compass's rules); `workshop` is Workshop's.
+// an extension rendered. `workshop` is the writable Workshop's
+// code editor reads.
 import { get, writable } from "svelte/store";
 import { toExtension, toExtensionLog } from "./extensionsApi.js";
 import { boundAction } from "../lib/service/boundAction.js";
@@ -22,9 +22,9 @@ const withWebComponent = (ext, { UICode, Version, Settings = {} }) => ({ ...ext,
 
 export function createExtensionsStore(
   api,
-  { list = writable([]), ui = writable({}), workshop = writable(""), editors = {}, toast = () => {} } = {},
+  { list = writable([]), ui = writable({}), workshop = writable(""), toast = () => {} } = {},
 ) {
-  const codeEditors = { ...editors, [WORKSHOP]: workshop };
+  const codeEditors = { [WORKSHOP]: workshop };
   // The keys of each extension's state the researcher changed and the
   // extension hasn't been sent yet: name -> Set of keys. A resync keeps them.
   const edited = new Map();
@@ -213,8 +213,7 @@ export function createExtensionsStore(
   }
 
   /**
-   * Runs `code` as the extension's Lua (Workshop's Run and Update,
-   * Compass's Update); the
+   * Runs `code` as the extension's Lua (Workshop's Run and Update); the
    * service stores it only when the run succeeds. Rejects with its
    * lua_error.
    */

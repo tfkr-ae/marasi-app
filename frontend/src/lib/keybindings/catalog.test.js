@@ -95,9 +95,8 @@ test("extension navigation actions are identified by extension name, not positio
 test("extension navigation defaults follow today's ⌘⌥1–9 order of the extension list", () => {
   const extensions = Array.from({ length: 10 }, (_, i) => ({ Name: `ext${i}` }));
   const catalog = buildCatalog({
-    extensions: [{ Name: "compass" }, { Name: "checkpoint" }, ...extensions],
+    extensions: [{ Name: "checkpoint" }, ...extensions],
   });
-  assert.equal(catalog.get("global.open-extension.compass"), undefined);
   assert.equal(catalog.get("global.open-extension.checkpoint"), undefined);
   assert.deepEqual(catalog.get("global.open-extension.ext0").defaults, {
     [MACOS]: ["meta+alt+1"],
@@ -234,7 +233,7 @@ test("an override replaces an action's defaults and an empty override unbinds it
 });
 
 test("only extensions that rendered a GUI get a page: Workshop's core page is not duplicated", () => {
-  const extensions = [{ Name: "compass" }, { Name: "checkpoint" }, { Name: "workshop" }, { Name: "probe" }, { Name: "quiet" }];
+  const extensions = [{ Name: "checkpoint" }, { Name: "workshop" }, { Name: "probe" }, { Name: "quiet" }];
   const ui = {
     workshop: { state: { count: 1 } }, // state only: no GUI
     probe: { state: {}, icon: { type: "icon", name: "Bug" } },
@@ -509,7 +508,7 @@ test("the Checkpoint groups Held items under I, since H is reserved, and the Ite
   assert.deepEqual(groupsOf(catalog, "checkpoint.item"), [
     ["selected", "Selected item", "S", ["drop-intercepted", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "revert-edit", "toggle-render"]],
   ]);
-  // The Rules view's two actions stay loose, as on Compass.
+  // The Rules view's two actions stay loose.
   assert.deepEqual(groupsOf(catalog, "checkpoint.rules"), []);
   assert.equal(catalog.get("checkpoint.toggle-settings").group, undefined);
   assert.equal(catalog.get("checkpoint.toggle-sidebar").group, undefined);

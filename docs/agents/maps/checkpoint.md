@@ -41,7 +41,7 @@ end
 
 ## Adding a page action
 
-1. Add a catalog row in the right block of `catalog.js`, and test its key in `menus.test.js` (see `keybindings-and-menus.md`): `checkpoint` for the dock's actions, which work in either view; `checkpoint.item` for the selected item's (Items view); `checkpoint.rules` for the rules' (Rules view). The view contexts overlap `checkpoint`, so a key is taken once across the page and a view, but the two views may share one: ⌘↩ forwards in Items and applies the rules in Rules, ⌘E edits either, as on Compass. Their rows pass `idContext: "checkpoint"`, so every Checkpoint id stays `checkpoint.<slug>`; the `toggle-settings`, `edit-rules` and `update-rules` ids predate the redesign and stay put.
+1. Add a catalog row in the right block of `catalog.js`, and test its key in `menus.test.js` (see `keybindings-and-menus.md`): `checkpoint` for the dock's actions, which work in either view; `checkpoint.item` for the selected item's (Items view); `checkpoint.rules` for the rules' (Rules view). The view contexts overlap `checkpoint`, so a key is taken once across the page and a view, but the two views may share one: ⌘↩ forwards in Items and applies the rules in Rules, ⌘E edits either. Their rows pass `idContext: "checkpoint"`, so every Checkpoint id stays `checkpoint.<slug>`; the `toggle-settings`, `edit-rules` and `update-rules` ids predate the redesign and stay put.
 2. Add `{actionId, icon, handler}` to `checkpointMenu`. Use the page's `forward`, `drop` and `bulk`, which toast and confirm; calling the service directly leaves the store and the rail badge stale.
 3. If the action needs new state, add a store method, map its route in `checkpointApi.js`, and add it to the fake API in `checkpointStore.test.js`.
 

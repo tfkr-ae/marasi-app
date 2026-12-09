@@ -47,6 +47,7 @@ export const SERVICE_EVENTS = [
   "checkpoint.updated",
   // Scope, extensions and their UI
   "scope.updated",
+  "scope.globals.updated",
   "extension.enabled",
   "extension.updated",
   "extension.settings.updated",

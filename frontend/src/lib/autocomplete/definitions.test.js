@@ -17,7 +17,7 @@ const TYPE_NAMES = {
   header: "http.Header",
   url: "url.URL",
   regexp: "regexp.Regexp",
-  scope: "compass.Scope",
+  scope: "scope.Scope",
   wsmsg: "websocket.Message",
   streammsg: "stream.Message",
   RequestBuilder: "RequestBuilder",

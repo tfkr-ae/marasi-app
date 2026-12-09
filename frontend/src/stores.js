@@ -12,6 +12,7 @@ import "./stores/armoryStore";
 // Registers the Launchpad with projectData before the first load.
 import "./stores/launchpadStore";
 import "./stores/checkpointStore";
+import "./stores/scopeStore.js";
 import { readHighlights } from "./stores/highlightsStore";
 import { readHiddenHeaders } from "./stores/hiddenHeadersStore";
 import { readRailOrder } from "./stores/railOrderStore";
@@ -61,11 +62,6 @@ export const reportMetadata = writable({
   truncate_length: 1000,
   custom_properties: { include_test_cases: true },
 });
-
-// ---------------------------
-// Compass
-export const compassCode = writable("");
-export const testerInput = writable("");
 
 // Waypoint
 export { waypoints } from "./stores/waypointStore.js";
@@ -128,6 +124,4 @@ export async function resetProject(name, live = () => true) {
     truncate_length: 1000,
     custom_properties: { include_test_cases: true },
   });
-  compassCode.set("");
-  testerInput.set("");
 }

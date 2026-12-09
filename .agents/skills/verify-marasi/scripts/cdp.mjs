@@ -18,7 +18,7 @@ if (!mode || !Number.isInteger(port) || !appURL || !evidenceDir || !Number.isInt
 const routes = {
 	dashboard: { selector: '[title="Home"]', path: "/", page: "[data-testid=home-overview]" },
 	ledger: { selector: '[title="Ledger"]', path: "/ledger", expected: "Saved queries" },
-	compass: { selector: '[title="Compass"]', path: "/compass", expected: "Compass Settings" },
+	compass: { selector: '[title="Compass"]', path: "/compass", page: "[data-testid=compass]" },
 	// The rail icon's title gains " · N intercepted" while items are held.
 	// "Intercepted" is the dock's header, or its strip label when collapsed.
 	checkpoint: { selector: '[title="Checkpoint"], [title^="Checkpoint · "]', path: "/checkpoint", expected: "Intercepted" },

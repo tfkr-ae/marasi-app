@@ -30,6 +30,8 @@ import { projectData } from "./projectData.js";
 import { homeStore } from "./homeStore.js";
 import { projectName } from "../lib/openProgress.js";
 import { serviceCLIMismatch } from "../lib/connection/carried.js";
+import { globalScopeStore } from "./scopeStore.js";
+import { followConnection as followGlobalScope } from "./createGlobalScopeStore.js";
 
 export const connectionStore = createConnectionStore({
   ...connectionServiceApi(service, projectStore),
@@ -78,6 +80,9 @@ loadedProject.subscribe(
 );
 // The project store reads the active connection's recents.
 connectionStore.subscribe((state) => activeConnectionId.set(state.connection.id));
+// This machine's globals are the connected service's: a switch clears them,
+// and an open Settings › Scope reads the new service's.
+followGlobalScope(connectionStore, globalScopeStore);
 // A change made elsewhere (the CLI, another client) keeps the details current.
 for (const name of ["control_listener.updated", "control_listener.stopped", "control_listener.started"]) {
   service.on(name, (control) => connectionStore.dispatch({ type: "CONTROL_LOADED", control }));

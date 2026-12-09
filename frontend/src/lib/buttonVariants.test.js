@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { neutralVariant, primaryVariant, tertiaryVariant } from "./launchpad/format.js";
+import { errorVariant, neutralVariant, primaryVariant, successVariant, tertiaryVariant } from "./launchpad/format.js";
 
 // Buttons follow the theme variant for light and dark mode, have no borders,
 // and hover the same way (app.css). An action button (one with Skeleton's btn
@@ -159,6 +159,24 @@ test("every grandfathered button entry still has exactly its count", () => {
     (e) => `${e.file} ${e.token}: listed ${e.count}, found ${found.get(`${e.file}\0${e.token}`)?.length ?? 0}`,
   );
   assert.deepEqual(wrong, [], "Lower or remove these GRANDFATHERED entries in buttonVariants.test.js");
+});
+
+// The one exception to "action buttons take the primary variant": the scope
+// rule modal's Exclude and Include, red and green in the theme's variant.
+const ACTION_VARIANT_FILES = ["lib/compass/RuleModal.svelte"];
+
+test("the success and error variants are the ghost/filled pairs, used only by the rule modal's Include and Exclude", () => {
+  assert.deepEqual(
+    [true, false].map((light) => [successVariant(light), errorVariant(light)]),
+    [
+      ["variant-ghost-success ring-0 shadow-none", "variant-ghost-error ring-0 shadow-none"],
+      ["variant-filled-success", "variant-filled-error"],
+    ],
+  );
+  const users = sourceFiles(SRC)
+    .map((path) => relative(SRC, path))
+    .filter((file) => file !== "lib/launchpad/format.js" && /\b(successVariant|errorVariant)\b/.test(readFileSync(join(SRC, file), "utf8")));
+  assert.deepEqual(users, ACTION_VARIANT_FILES);
 });
 
 test("the theme variants are the ghost/filled pairs", () => {
