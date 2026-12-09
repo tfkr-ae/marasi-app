@@ -132,8 +132,17 @@ export function readableRule(rule) {
   };
 }
 
-/** The default policy as the toolbar and Home read it: "in" Include, "out" Exclude. */
-export const policyLabel = (policy) => (policy === "in" ? "Include" : "Exclude");
+/** The default policy as the toolbar's Unmatched menu and Home read it: "in" In scope, "out" Out of scope. */
+export const policyLabel = (policy) => (policy === "in" ? "In scope" : "Out of scope");
+
+/**
+ * Whether the Include rules decide nothing: the switch is on, unmatched
+ * requests are already in scope, and an Include rule is on. Marasi checks
+ * the excludes first, then the includes, then the default policy, so an
+ * include only matters when the default policy is out.
+ */
+export const includesIdle = ({ enabled, defaultPolicy, rules = [] }) =>
+  Boolean(enabled) && defaultPolicy === "in" && rules.some((r) => r.action === "include" && r.enabled);
 
 /** Rows by readable pattern, then by id (a number, or a global's UUID). */
 export const byPattern = (a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pattern.text > b.pattern.text ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

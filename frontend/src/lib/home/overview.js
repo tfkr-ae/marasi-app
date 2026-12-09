@@ -166,7 +166,8 @@ export function overviewOf(state) {
         id: "scope",
         label: "Scope",
         value: scope ? policyLabel(scope.defaultPolicy) : null,
-        sub: `${count(scope?.includeCount)} include · ${count(scope?.excludeCount)} exclude`,
+        // The value is what happens to requests no rule matches, as Compass's Unmatched menu reads it.
+        sub: `Unmatched · ${count(scope?.includeCount)} include · ${count(scope?.excludeCount)} exclude`,
         colour: "success",
         destination: { page: "compass" },
       },

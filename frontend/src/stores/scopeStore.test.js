@@ -48,6 +48,19 @@ test("load shows the default policy, the switch and every rule under Exclude, In
   assert.deepEqual(ids(store, "global"), [4, 6, 5]);
 });
 
+test("includesIdle marks the Include rules while unmatched requests are in scope, whatever the filter shows", async () => {
+  const { store } = setup();
+  await store.load();
+  assert.equal(get(store).includesIdle, false);
+  store.onUpdated({ ...scopeBody(), default: "in" });
+  assert.equal(get(store).includesIdle, true);
+  store.setFilter("logout");
+  assert.equal(get(store).includesIdle, true);
+  // A global include alone isn't in the Include section.
+  store.onUpdated({ ...scopeBody(), default: "in", rules: scopeBody().rules.filter((r) => r.owner === "global") });
+  assert.equal(get(store).includesIdle, false);
+});
+
 test("a rule reads as its pattern, with its raw regex, note, action and whether it is on", async () => {
   const { store } = setup();
   await store.load();
