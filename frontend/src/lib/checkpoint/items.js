@@ -144,6 +144,23 @@ export function groupByHost(items, hostOf) {
 }
 
 /**
+ * The tree narrowed by the dock's search: a host that matches keeps all its
+ * items, otherwise only the items whose path matches. Case-insensitive; an
+ * empty search keeps everything.
+ */
+export function filterGroups(groups, text) {
+  const needle = text.trim().toLowerCase();
+  if (!needle) return groups;
+  return groups
+    .map((group) =>
+      group.host.toLowerCase().includes(needle)
+        ? group
+        : { ...group, items: group.items.filter((entry) => (entry.summary?.path ?? "").toLowerCase().includes(needle)) },
+    )
+    .filter((group) => group.items.length);
+}
+
+/**
  * The top bar's title: "#412 · GET /login", without the number while
  * Marasi hasn't stored the pair (a held request), or a WebSocket message's
  * connection or a stream message's or trailer block's pair:

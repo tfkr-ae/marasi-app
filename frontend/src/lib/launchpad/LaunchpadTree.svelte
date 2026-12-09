@@ -9,7 +9,7 @@
 	// Row building lives in treeRows.js; this component only renders.
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { afterUpdate, onDestroy, tick } from "svelte";
-	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus, Search } from "lucide-svelte";
+	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
@@ -18,6 +18,7 @@
 	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
 	import { entryLengthText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
+	import DockHeader from "../dock/DockHeader.svelte";
 
 	export let store;
 	export let pickLaunchpad;
@@ -333,81 +334,55 @@
 <svelte:window on:pointermove={onPointerMove} on:pointerup={onPointerUp} on:pointercancel={endDrag} on:keydown|capture={onDragKeydown} />
 
 <div class="flex h-full min-h-0 flex-col">
-	<header class="space-y-2 border-b border-surface-500/30 p-3">
-		<div class="flex items-center justify-between gap-2 pr-5">
-			<h2 class="min-w-0 truncate text-sm font-bold">
-				Launchpads <span class="text-2xs font-normal opacity-50">{state.launchpads.length}</span>
-			</h2>
-			<div class="flex items-center gap-2">
-				<button
-					class="opacity-50 hover:opacity-100 {autoHide ? 'text-primary-500 !opacity-100' : ''}"
-					aria-label="Auto-hide while editing"
-					title="Auto-hide while editing: {autoHide ? 'on' : 'off'}"
-					aria-pressed={autoHide}
-					on:click={() => dockState.set({ autoHide: !autoHide })}
-				>
-					{#if autoHide}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
-				</button>
-				<button class="lp-expand-all opacity-50 hover:opacity-100" aria-label="Expand all" title="Expand all" on:click={openAll}>
-					<ChevronsUpDown size={14} />
-				</button>
-				<button class="lp-collapse-all opacity-50 hover:opacity-100" aria-label="Collapse all" title="Collapse all" on:click={closeAll}>
-					<ChevronsDownUp size={14} />
-				</button>
-				<button class="opacity-50 hover:opacity-100" aria-label="New launchpad" title="New launchpad" on:click={startCreate}>
-					<Plus size={14} />
-				</button>
-			</div>
-		</div>
-		<div class="flex gap-1">
-			<div class="input-group input-group-divider h-8 flex-1 grid-cols-[auto_1fr]">
-				<div class="input-group-shim px-2"><Search size={13} /></div>
+	<DockHeader
+		title="Launchpads"
+		count={state.launchpads.length}
+		searchValue={state.search}
+		searchPlaceholder="Search launchpads"
+		onSearch={(value) => store.setSearch(value)}
+		onSearchKeydown={(e) => e.key === "Escape" && store.setSearch("")}
+		bind:searchInput
+		actions={[{ label: "New launchpad", icon: Plus, compact: true, onClick: startCreate }]}
+		tools={[
+			{ label: "Group by status", icon: Layers, pressed: groupByStatus, onClick: () => (groupByStatus = !groupByStatus) },
+			{
+				label: "Auto-hide while editing",
+				title: `Auto-hide while editing: ${autoHide ? "on" : "off"}`,
+				icon: autoHide ? EyeOff : Eye,
+				pressed: autoHide,
+				onClick: () => dockState.set({ autoHide: !autoHide }),
+			},
+			{ label: "Expand all", icon: ChevronsUpDown, class: "lp-expand-all", onClick: openAll },
+			{ label: "Collapse all", icon: ChevronsDownUp, class: "lp-collapse-all", onClick: closeAll },
+		]}
+	>
+		<svelte:fragment slot="controls">
+			{#if searching && entrySearch.status === "error"}
+				<p class="lp-search-error text-xs text-error-500" role="alert">{entrySearch.error}</p>
+			{:else if searching && entrySearch.status === "loading"}
+				<p class="lp-search-status text-xs opacity-60">Searching entries…</p>
+			{:else if searching && entrySearch.status === "idle"}
+				<p class="lp-search-status text-xs opacity-60">Type 3 or more characters to search entries.</p>
+			{/if}
+			{#if creating}
 				<input
-					bind:this={searchInput}
-					type="search"
-					class="text-xs"
-					placeholder="Search launchpads"
-					aria-label="Search launchpads"
-					value={state.search}
-					on:input={(e) => store.setSearch(e.currentTarget.value)}
-					on:keydown={(e) => e.key === "Escape" && store.setSearch("")}
+					bind:this={newNameInput}
+					class="input h-8 text-sm"
+					placeholder="New launchpad name, Enter to create"
+					aria-label="New launchpad name"
+					bind:value={newName}
+					on:keydown={(e) => {
+						if (e.key === "Enter") finishCreate();
+						if (e.key === "Escape") creating = false;
+					}}
+					on:blur={(e) => {
+						// The Marasi menu (⌘K) borrows focus and hands it back on close.
+						if (!e.relatedTarget?.closest?.("dialog")) finishCreate();
+					}}
 				/>
-			</div>
-			<button
-				class="btn btn-sm h-8 px-2 {groupByStatus ? primary : 'opacity-60 hover:opacity-100'}"
-				aria-label="Group by status"
-				title="Group by status"
-				aria-pressed={groupByStatus}
-				on:click={() => (groupByStatus = !groupByStatus)}
-			>
-				<Layers size={13} />
-			</button>
-		</div>
-		{#if searching && entrySearch.status === "error"}
-			<p class="lp-search-error text-xs text-error-500" role="alert">{entrySearch.error}</p>
-		{:else if searching && entrySearch.status === "loading"}
-			<p class="lp-search-status text-xs opacity-60">Searching entries…</p>
-		{:else if searching && entrySearch.status === "idle"}
-			<p class="lp-search-status text-xs opacity-60">Type 3 or more characters to search entries.</p>
-		{/if}
-		{#if creating}
-			<input
-				bind:this={newNameInput}
-				class="input h-8 text-sm"
-				placeholder="New launchpad name, Enter to create"
-				aria-label="New launchpad name"
-				bind:value={newName}
-				on:keydown={(e) => {
-					if (e.key === "Enter") finishCreate();
-					if (e.key === "Escape") creating = false;
-				}}
-				on:blur={(e) => {
-					// The Marasi menu (⌘K) borrows focus and hands it back on close.
-					if (!e.relatedTarget?.closest?.("dialog")) finishCreate();
-				}}
-			/>
-		{/if}
-	</header>
+			{/if}
+		</svelte:fragment>
+	</DockHeader>
 
 	<div class="relative min-h-0 flex-1">
 		<!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-static-element-interactions -->

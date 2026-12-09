@@ -34,6 +34,8 @@
 
 	let dock;
 	let searchInput;
+	// The outline's search, which the dock strip's search button focuses.
+	let outlineSearch;
 	let recordView;
 
 	$: primary = primaryVariant($modeCurrent);
@@ -193,7 +195,7 @@
 		expandLabel="Show the outline"
 		searchLabel="Search the Logbook"
 		collapseLabel="Collapse the outline"
-		{searchInput}
+		searchInput={outlineSearch}
 	>
 		<svelte:fragment slot="strip">
 			<button
@@ -209,7 +211,7 @@
 				on:click={newTestCase}><BookCheck size={16} /></button
 			>
 		</svelte:fragment>
-		<LogbookOutline store={logbookStore} onOpen={openRecord} onNewFinding={newFinding} onNewTestCase={newTestCase} />
+		<LogbookOutline store={logbookStore} bind:searchInput={outlineSearch} onOpen={openRecord} onNewFinding={newFinding} onNewTestCase={newTestCase} />
 	</Dock>
 	<section class="flex min-w-0 flex-1 flex-col">
 		<LogbookToolbar

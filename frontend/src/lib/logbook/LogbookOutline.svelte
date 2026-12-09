@@ -3,7 +3,6 @@
 	// + Test case, the status toggle, then an outline of the records the
 	// filters list. Each section has its own grouping and expand or collapse
 	// all; a group only folds, and a record opens.
-	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import {
 		BookCheck,
 		ChevronDown,
@@ -13,8 +12,8 @@
 		Plus,
 		ShieldAlert,
 	} from "lucide-svelte";
-	import { primaryVariant, tertiaryVariant } from "../launchpad/format.js";
 	import GroupPicker from "./GroupPicker.svelte";
+	import DockHeader from "../dock/DockHeader.svelte";
 	import { SEVERITY_MARK } from "./severityColors.js";
 	import { anyStatusOf, completenessOf, groupsOf } from "../../stores/logbookStore";
 
@@ -22,6 +21,8 @@
 	export let onOpen = (kind, id) => {};
 	export let onNewFinding = () => {};
 	export let onNewTestCase = () => {};
+	/** The outline's search, the same filter as the toolbar's search. */
+	export let searchInput = null;
 
 	const FINDING_GROUPS = [
 		["severity", "Severity"],
@@ -37,8 +38,6 @@
 	let closed = new Set();
 
 	$: state = $store;
-	$: primary = primaryVariant($modeCurrent);
-	$: tertiary = tertiaryVariant($modeCurrent);
 	$: groups = groupsOf(state);
 	$: any = anyStatusOf(state);
 	$: anyList = [
@@ -86,6 +85,8 @@
 		closed = next;
 	}
 
+	const groupKeys = () => sections.flatMap((section) => section.groups.map((group) => groupKey(section, group)));
+
 	function toggleGroup(key) {
 		const next = new Set(closed);
 		next.has(key) ? next.delete(key) : next.add(key);
@@ -98,29 +99,34 @@
 </script>
 
 <div class="logbook-outline flex h-full min-h-0 flex-col text-xs">
-	<header class="flex-none space-y-2 border-b border-surface-500/30 p-3">
-		<div class="flex items-baseline gap-2 pr-5">
-			<h2 class="text-sm font-bold">Logbook</h2>
-			<span id="logbookShown" class="text-2xs opacity-50">{shown} of {total} shown</span>
-		</div>
-		<div class="flex gap-2">
-			<button id="logbookNewFinding" class="btn btn-sm flex-1 {primary}" on:click={onNewFinding}
-				><Plus size={14} class="mr-1" />Finding</button
-			>
-			<button id="logbookNewTestCase" class="btn btn-sm flex-1 {tertiary}" on:click={onNewTestCase}
-				><Plus size={14} class="mr-1" />Test case</button
-			>
-		</div>
-		<div class="logbook-status flex text-2xs" role="group" aria-label="Status">
-			{#each [["all", "All"], ["progress", "In progress"], ["done", "Done"]] as [status, label]}
-				<button
-					class="flex-1 whitespace-nowrap px-2 py-1 {state.filters.status === status ? primary : 'hover:bg-surface-500/10'}"
-					aria-pressed={state.filters.status === status}
-					on:click={() => store.setStatus(status)}>{label} <span class="opacity-70">{statusCounts[status]}</span></button
-				>
-			{/each}
-		</div>
-	</header>
+	<DockHeader
+		title="Logbook"
+		count={shown === total ? total : `${shown} of ${total}`}
+		searchValue={state.filters.q}
+		searchPlaceholder="Search the Logbook"
+		searchLabel="Search the outline"
+		onSearch={(value) => store.setQuery(value)}
+		bind:searchInput
+		actions={[
+			{ label: "Finding", id: "logbookNewFinding", title: "New finding", icon: Plus, onClick: onNewFinding },
+			{ label: "Test case", id: "logbookNewTestCase", title: "New test case", icon: Plus, tone: "tertiary", onClick: onNewTestCase },
+		]}
+		tools={[
+			{ label: "Expand all", icon: ChevronsUpDown, disabled: !sections.length, onClick: () => (closed = new Set()) },
+			{ label: "Collapse all", icon: ChevronsDownUp, disabled: !sections.length, onClick: () => (closed = new Set(groupKeys())) },
+		]}
+		segments={{
+			label: "Status",
+			class: "logbook-status",
+			value: state.filters.status,
+			onChange: (status) => store.setStatus(status),
+			options: [
+				{ key: "all", label: "All", count: statusCounts.all },
+				{ key: "progress", label: "In progress", count: statusCounts.progress },
+				{ key: "done", label: "Done", count: statusCounts.done },
+			],
+		}}
+	/>
 	<div class="lp-scroll min-h-0 flex-1 overflow-auto pb-16" role="tree">
 		{#each sections as section (section.key)}
 			{@const open = sectionOpen(section, closed)}

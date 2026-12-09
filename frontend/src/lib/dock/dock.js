@@ -1,6 +1,7 @@
 // Sizing rules for a side dock (the Launchpad's launchpads, the Ledger's
 // sitemap): drag to any width, collapse to the strip only when a drag ends
-// about as narrow as the strip. Each dock has its own default and maximum.
+// about as narrow as the strip. Every dock opens at the same width; each has
+// its own maximum.
 
 /** The collapsed strip's width, in px (Tailwind's w-11). */
 export const DOCK_STRIP = 44;
@@ -8,17 +9,23 @@ export const DOCK_STRIP = 44;
 /** Every dock collapses when a drag ends narrower than this, in px. */
 export const DOCK_SNAP = 64;
 
+/**
+ * The width every dock opens at, in px. It stays in px, as the widths the
+ * researcher drags do, so Text size changes how much fits, not the width.
+ */
+export const DOCK_DEFAULT = 320;
+
 /** The Launchpad dock's limits, in px. */
-export const DOCK = { default: 320, max: 640, snap: DOCK_SNAP };
+export const DOCK = { default: DOCK_DEFAULT, max: 640, snap: DOCK_SNAP };
 
 /** The Ledger dock's limits, in px. */
-export const LEDGER_DOCK = { default: 320, max: 560, snap: DOCK_SNAP };
+export const LEDGER_DOCK = { default: DOCK_DEFAULT, max: 560, snap: DOCK_SNAP };
 
 /** The Checkpoint dock's limits, in px. */
-export const CHECKPOINT_DOCK = { default: 360, max: 560, snap: DOCK_SNAP };
+export const CHECKPOINT_DOCK = { default: DOCK_DEFAULT, max: 560, snap: DOCK_SNAP };
 
 /** The Armory dock's limits, in px. */
-export const ARMORY_DOCK = { default: 300, max: 520, snap: DOCK_SNAP };
+export const ARMORY_DOCK = { default: DOCK_DEFAULT, max: 520, snap: DOCK_SNAP };
 
 /** The live width while dragging `delta` px from `startWidth`. */
 export function dragWidth(startWidth, delta, limits = DOCK) {
