@@ -28,6 +28,7 @@
 		selectPane,
 		setSidebars,
 	} from "./drawerSwipe.js";
+	import { editorSelectionHeld } from "../editorSelection.js";
 
 	export let store;
 	export let pair;
@@ -260,7 +261,8 @@
 
 	function onStageTouchStart(event) {
 		if (!stageEl) return;
-		if (event.touches.length !== 1) {
+		// Text selected in an editor keeps the touch, so its handles can move.
+		if (event.touches.length !== 1 || editorSelectionHeld(stageEl)) {
 			if (live.state.gesture) {
 				cancelActiveRaf();
 				live.state = cancelGesture(live.state);
@@ -283,6 +285,11 @@
 
 	function onStageTouchMove(event) {
 		if (event.touches.length !== 1) return;
+		// A long press that selected text mid-touch keeps extending it.
+		if (live.state.gesture && !live.state.gesture.axis && editorSelectionHeld(stageEl)) {
+			onStageTouchCancel();
+			return;
+		}
 		const touch = event.touches[0];
 		const step = moveGesture(live.state, {
 			x: touch.clientX,
