@@ -112,7 +112,7 @@
       "uuid"
     ]
   },
-  "marasi": "v0.0.0-20261205095108-978b8f1d59c3",
+  "marasi": "v0.0.0-20261209031323-c154e57224d0",
   "types": {
     "RequestBuilder": [
       "add_header",
@@ -224,11 +224,14 @@
     ],
     "scope": [
       "add_rule",
-      "clear_rules",
+      "check",
+      "default_policy",
+      "enabled",
       "matches",
-      "matches_string",
       "remove_rule",
-      "set_default_allow"
+      "rules",
+      "set_default",
+      "update_rule"
     ],
     "streammsg": [
       "compressed",

@@ -21,8 +21,8 @@ export const MARASI_API = {
                 type: "method",
                 args: "()",
                 argLabel: "()",
-                returnType: "compass.Scope",
-                details: "Returns the proxy's current scope object."
+                returnType: "scope.Scope",
+                details: "The open project's scope."
             },
             builder: {
                 type: "method",
@@ -707,14 +707,17 @@ export const TYPE_DEFINITIONS = {
         }
     },
 
-    "compass.Scope": {
+    "scope.Scope": {
         methods: {
-            add_rule: { args: '("${1:rule}", "${2:type}")', argLabel: "(str, str)", returnType: "void", details: "Adds a rule to the scope." },
-            remove_rule: { args: '("${1:rule}", "${2:type}")', argLabel: "(str, str)", returnType: "void", details: "Removes a rule from the scope." },
-            matches: { args: "(${1:req_or_res})", argLabel: "(Request)", returnType: "boolean", details: "Checks if the scope matches the given request or response object." },
-            set_default_allow: { args: "(${1:bool})", argLabel: "(bool)", returnType: "void", details: "Sets the default behavior (allow/deny) when no rules match." },
-            matches_string: { args: '("${1:input}", "${2:type}")', argLabel: "(str, str)", returnType: "boolean", details: "Checks if a string matches the scope rules for a specific type." },
-            clear_rules: { args: "()", argLabel: "()", returnType: "void", details: "Clears all rules from the scope." }
+            rules: { args: "()", argLabel: "()", returnType: "table", details: "The rules by id, each a table with id, action, scheme, host, port, path, enabled, note, owner, owner_id and orphaned." },
+            default_policy: { args: "()", argLabel: "()", returnType: "string", details: "The default policy: \"in\" or \"out\"." },
+            enabled: { args: "()", argLabel: "()", returnType: "boolean", details: "The scope switch. While it is off, every request is in scope." },
+            matches: { args: "(${1:req_or_res})", argLabel: "(Request | Response)", returnType: "boolean, integer?", details: "Whether a request is in scope as the proxy decides it, and the id of the deciding rule." },
+            check: { args: '("${1:url}")', argLabel: "(str)", returnType: "boolean, integer?", details: "Whether a URL is in scope, and the id of the deciding rule. No scheme means https." },
+            add_rule: { args: '({ action = "${1:include}", host = "${2:host}" })', argLabel: "(table)", returnType: "integer", details: "Stores an enabled rule owned by this extension and returns its id. Fields: action, scheme, host, port, path, note." },
+            update_rule: { args: "(${1:id}, { ${2} })", argLabel: "(integer, table)", returnType: "void", details: "Changes the given fields of a rule this extension owns." },
+            remove_rule: { args: "(${1:id})", argLabel: "(integer)", returnType: "void", details: "Deletes a rule this extension owns." },
+            set_default: { args: '("${1:in}")', argLabel: "(str)", returnType: "void", details: "Sets the default policy to \"in\" or \"out\"." }
         }
     },
 

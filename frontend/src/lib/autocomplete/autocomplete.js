@@ -107,7 +107,7 @@ function resolveType(expression) {
     if (lower === "headers" || lower.endsWith("header") || lower.endsWith("headers")) return "http.Header";
     if (lower === "cookie" || lower.endsWith("cookie")) return "http.Cookie";
     if (lower === "builder" || lower.endsWith("builder") || lower.endsWith("requestbuilder")) return "RequestBuilder";
-    if (lower === "scope" || lower.endsWith("scope") || lower.endsWith("compass")) return "compass.Scope";
+    if (lower === "scope" || lower.endsWith("scope")) return "scope.Scope";
     if (lower === "regexp" || lower.endsWith("regexp")) return "regexp.Regexp";
 
     if (lower.endsWith("summary")) return "repo.Summary";
