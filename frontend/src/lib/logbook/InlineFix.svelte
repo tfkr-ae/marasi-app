@@ -1,16 +1,14 @@
 <script>
-	// One item filled in place, over the Logbook store's inline
-	// fix: text with ⌘↵ to save, the CVSS picker, a traffic search to link
-	// requests, a test case pick or a category. Nothing is written until
-	// Save; Cancel drops it. Esc in a field goes Back, which asks first when
-	// there is input.
-	import { createEventDispatcher, onDestroy, tick } from "svelte";
+	// One field or chip item filled in place, over the Logbook store's
+	// inline fix: text with ⌘↵ to save, the CVSS picker, a test case pick
+	// or a category. Nothing is written until Save; Cancel drops it. Esc in
+	// a field goes Back, which asks first when there is input. Linked
+	// requests have their own popover (LinkRequestsPopover.svelte).
+	import { createEventDispatcher, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { Save, Search, X } from "lucide-svelte";
+	import { Save } from "lucide-svelte";
 	import { isDirty } from "../../stores/logbookStore.js";
-	import { ledgerStore } from "../../stores/ledgerStore.js";
-	import { createRequestPicker } from "../requestPicker.js";
-	import { METHOD_CLASS, neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import CVSSCalculator from "../components/CVSSCalculator.svelte";
 	import TestCasePicker from "./TestCasePicker.svelte";
 
@@ -62,38 +60,6 @@
 			dispatch("leave");
 		}
 	}
-
-	// Requests: a traffic search; labels for the rows come from the search
-	// or a read of the pair.
-	const picker = createRequestPicker(ledgerStore.searchRequests);
-	let q = "";
-	let searching = false;
-	let labels = {};
-	$: picker.search(fix.item === "Requests" ? q : "");
-	$: hits = $picker.filter((option) => !draft.Requests.includes(option.value)).slice(0, 10);
-	$: if (fix.item === "Requests") draft.Requests.forEach(readLabel);
-	onDestroy(() => picker.cancel());
-
-	const labelOf = (r) => ({ number: r?.Number ?? null, method: r?.Method ?? "", url: `${r?.Host ?? ""}${r?.Path ?? ""}` });
-	async function readLabel(id) {
-		if (labels[id]) return;
-		labels[id] = { number: null, method: "", url: "…" };
-		const pair = await store.readPair(id).catch(() => null);
-		labels[id] = pair ? labelOf(pair.Request) : { number: null, method: "", url: "Couldn't read this request" };
-	}
-
-	function link(option) {
-		labels[option.value] = labelOf(option);
-		store.linkFixRequest(option.value);
-		q = "";
-	}
-
-	function onSearchKey(event) {
-		if (event.key === "Enter" && !(event.metaKey || event.ctrlKey) && hits[0]) {
-			event.preventDefault();
-			link(hits[0]);
-		}
-	}
 </script>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -125,46 +91,6 @@
 		/>
 	{:else if fix.item === "TestCaseID"}
 		<TestCasePicker flat value={draft.TestCaseID} {testCases} on:change={(e) => store.updateFix({ TestCaseID: e.detail })} />
-	{:else if fix.item === "Requests"}
-		<div class="relative">
-			<!-- Flat in the page: no focus ring around the search. -->
-			<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2">
-				<Search size={12} class="flex-none opacity-60" />
-				<input
-					class="h-6 min-w-0 flex-1 border-0 bg-transparent p-0 text-xs placeholder:opacity-60 focus:ring-0"
-					placeholder="Search traffic to link (#12, host or path)"
-					data-fix-search
-					bind:value={q}
-					on:focus={() => (searching = true)}
-					on:blur={() => (searching = false)}
-					on:keydown={onSearchKey}
-				/>
-			</div>
-			{#if searching && q.trim()}
-				<div class="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-auto bg-surface-50 py-1 shadow-xl ring-1 ring-surface-500/30 dark:bg-surface-800">
-					{#each hits as option (option.value)}
-						{@const row = labelOf(option)}
-						<button type="button" class="flex w-full items-center gap-2 px-2 py-1 text-left font-mono text-2xs hover:bg-primary-500/15" on:mousedown|preventDefault={() => link(option)}>
-							<span class="w-10 flex-none opacity-60">#{row.number}</span>
-							<span class="w-12 flex-none {METHOD_CLASS[row.method] ?? ''}">{row.method}</span>
-							<span class="min-w-0 flex-1 truncate">{row.url}</span>
-						</button>
-					{:else}
-						<p class="px-2 py-1 text-2xs opacity-60">No matching traffic</p>
-					{/each}
-				</div>
-			{/if}
-		</div>
-		{#each draft.Requests as id (id)}
-			{@const row = labels[id] ?? {}}
-			<div class="flex items-center gap-2 font-mono text-2xs" data-fix-request={id}>
-				<span class="w-10 flex-none opacity-60">{row.number != null ? `#${row.number}` : ""}</span>
-				<span class="w-12 flex-none {METHOD_CLASS[row.method] ?? ''}">{row.method}</span>
-				<span class="min-w-0 flex-1 truncate">{row.url}</span>
-				{#if !fix.original.Requests.includes(id)}<span class="badge flex-none bg-primary-500/20 px-1 py-0 font-sans text-3xs">new</span>{/if}
-				<button type="button" class="flex-none p-0.5 opacity-70 hover:opacity-100" title="Unlink" aria-label="Unlink" on:click={() => store.unlinkFixRequest(id)}><X size={12} /></button>
-			</div>
-		{/each}
 	{/if}
 	<div class="flex items-center gap-2">
 		<span class="min-w-0 flex-1 truncate text-2xs">

@@ -87,6 +87,8 @@
 		});
 	}
 
+	$: leaving = Boolean($logbookStore.fix?.leaving || $logbookStore.requestsFix?.leaving);
+
 	// Esc is Back (through the store's trail, then to the list), unless a
 	// modal, a field or an editor has the key. Esc is reserved for the page (gate.js), so it is handled here, not
 	// in the menu. Whether a modal was open is noted before the key reaches
@@ -97,7 +99,7 @@
 		if (!opened || modalHadKey || $modalStore[0] || event.metaKey || event.ctrlKey || event.altKey) return;
 		if (event.key !== "Escape") return;
 		// The leave prompt: Esc keeps editing.
-		if ($logbookStore.fix?.leaving) {
+		if (leaving) {
 			event.preventDefault();
 			logbookStore.keepFix();
 			return;
@@ -109,35 +111,35 @@
 
 	// ⌘] by default (logbook.next-record); it waits while the leave prompt is up.
 	function nextRecord() {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		logbookStore.openNext();
 	}
 
 	// ⌘[ by default (logbook.previous-record), as Next.
 	function previousRecord() {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		logbookStore.openPrevious();
 	}
 
 	// ⌘⇧] / ⌘⇧[ and ⌘⇧N by default: the open record's linked requests.
 	function stepRequest(delta) {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		recordView?.stepRequest(delta);
 	}
 	function toggleNote() {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		recordView?.toggleNote();
 	}
 	function toggleRender() {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		recordView?.toggleRender();
 	}
 	function toggleEvidenceFullscreen() {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		recordView?.toggleEvidenceFullscreen();
 	}
 	function linkRequests() {
-		if (!opened || $modalStore[0] || $logbookStore.fix?.leaving) return;
+		if (!opened || $modalStore[0] || leaving) return;
 		recordView?.linkRequests();
 	}
 

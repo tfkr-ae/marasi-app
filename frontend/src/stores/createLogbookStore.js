@@ -105,12 +105,16 @@ function initialState() {
     // The modal's edit session, or null while it is closed:
     // { kind, isNew, original, draft, confirming, saving, error }.
     session: null,
-    // The inline fix on the open record's checklist, or null: an edit
+    // The inline fix on the open record's fields or chips, or null: an edit
     // session on one item, { kind, id, item, original, draft, focus, auto,
     // seq, leaving, saving, error }. auto: it opened by itself, on arrival
     // or after a save; leaving: a move away is waiting on Keep editing or
     // Discard.
     fix: null,
+    // The Link requests popover's edit session on the open record, or null.
+    // Separate from `fix` so opening Link never collapses an open chip or
+    // text fix above Evidence (nor prompts to discard unsaved text).
+    requestsFix: null,
   };
 }
 
@@ -547,7 +551,8 @@ export function changesOf(session) {
 export const isDirty = (session) => changesOf(session).length > 0;
 
 /** Whether the record modal or an inline fix holds changes not yet saved. */
-export const hasUnsavedEdits = (state) => Boolean((state.fix && isDirty(state.fix)) || (state.session && isDirty(state.session)));
+export const hasUnsavedEdits = (state) =>
+  Boolean((state.fix && isDirty(state.fix)) || (state.requestsFix && isDirty(state.requestsFix)) || (state.session && isDirty(state.session)));
 
 // The fields an inline fix on each item may change. A CVSS fix carries the
 // score and the severity the score sets; a requests fix only the links.
@@ -626,6 +631,7 @@ function removed(state, kind, id) {
   const list = listOf(kind);
   const wasOpen = state.open?.kind === kind && state.open?.id === id;
   const fixed = state.fix?.kind === kind && state.fix?.id === id;
+  const reqFixed = state.requestsFix?.kind === kind && state.requestsFix?.id === id;
   return {
     ...state,
     [list]: state[list].filter((r) => r.ID !== id),
@@ -635,6 +641,7 @@ function removed(state, kind, id) {
     open: wasOpen ? null : state.open,
     trail: wasOpen ? [] : state.trail,
     fix: fixed ? null : state.fix,
+    requestsFix: reqFixed ? null : state.requestsFix,
   };
 }
 
@@ -791,19 +798,29 @@ export function createLogbookStore(api, timers = globalThis) {
   // The move away an unsaved inline fix is holding until Discard.
   let pending = null;
 
-  // Runs `move` at once unless an inline fix has unsaved input; then the fix
-  // asks first (leaving) and Discard runs it. Returns whether it ran.
-  function guarded(move) {
-    const fix = get(store).fix;
-    if (fix && isDirty(fix)) {
-      pending = move;
-      store.update((state) => ({ ...state, fix: { ...state.fix, leaving: true } }));
+  // Runs `move` at once unless an inline fix (field/chip or requests) has
+  // unsaved input; then the fix asks first (leaving) and Discard runs it.
+  // `slots` defaults to both fixes; a single-slot guard (such as starting
+  // another field fix, or closing the requests popover with Esc) checks
+  // only that slot. Returns whether it ran.
+  function guardedSlots(slots, move) {
+    const state = get(store);
+    const dirty = slots.filter((slot) => state[slot] && isDirty(state[slot]));
+    if (dirty.length) {
+      pending = { move, slots: dirty };
+      store.update((s) => {
+        const next = { ...s };
+        for (const slot of dirty) next[slot] = { ...s[slot], leaving: true };
+        return next;
+      });
       return false;
     }
     pending = null;
     move();
     return true;
   }
+
+  const guarded = (move) => guardedSlots(["fix", "requestsFix"], move);
 
   let fixSeq = 0;
   const fixOf = (kind, record, item, { focus = false, auto = false, seq = ++fixSeq } = {}) => {
@@ -826,23 +843,55 @@ export function createLogbookStore(api, timers = globalThis) {
 
   // The fix a record opens on: `item` when asked for, else its first
   // missing required item, or none when it is Done.
-  function arrivalFix(state, kind, id, item) {
+  function arrivalFixes(state, kind, id, item) {
     const record = recordsOf(state, kind).find((r) => r.ID === id);
     const at = record && (item ?? firstMissingOf(kind, record));
-    return at ? fixOf(kind, record, at, { auto: true }) : null;
+    if (!at) return { fix: null, requestsFix: null };
+    const opened = fixOf(kind, record, at, { auto: true });
+    return at === "Requests" ? { fix: null, requestsFix: opened } : { fix: opened, requestsFix: null };
   }
 
   // After the lists change, a fix with no input follows its record: an
   // automatic one moves on from an item that is now filled.
   function refreshFix(state) {
-    const fix = state.fix;
-    if (!fix || fix.saving || isDirty(fix)) return state;
-    const record = recordsOf(state, fix.kind).find((r) => r.ID === fix.id);
-    if (!record || !state.open) return { ...state, fix: null };
-    const filledNow = ITEMS[fix.kind].find((i) => i.key === fix.item)?.done(record);
-    const item = fix.auto && filledNow ? firstMissingOf(fix.kind, record) : fix.item;
-    if (!item) return { ...state, fix: null };
-    return { ...state, fix: fixOf(fix.kind, record, item, { focus: false, auto: fix.auto, seq: item === fix.item ? fix.seq : ++fixSeq }) };
+    let { fix, requestsFix } = state;
+    if (fix && !fix.saving && !isDirty(fix)) {
+      const record = recordsOf(state, fix.kind).find((r) => r.ID === fix.id);
+      if (!record || !state.open) {
+        fix = null;
+      } else {
+        const filledNow = ITEMS[fix.kind].find((i) => i.key === fix.item)?.done(record);
+        const item = fix.auto && filledNow ? firstMissingOf(fix.kind, record) : fix.item;
+        if (!item) {
+          fix = null;
+        } else if (item === "Requests") {
+          fix = null;
+          if (!requestsFix) requestsFix = fixOf(fix.kind, record, "Requests", { focus: false, auto: true });
+        } else {
+          fix = fixOf(fix.kind, record, item, { focus: false, auto: fix.auto, seq: item === fix.item ? fix.seq : ++fixSeq });
+        }
+      }
+    }
+    if (requestsFix && !requestsFix.saving && !isDirty(requestsFix)) {
+      const record = recordsOf(state, requestsFix.kind).find((r) => r.ID === requestsFix.id);
+      if (!record || !state.open) {
+        requestsFix = null;
+      } else {
+        const filledNow = ITEMS[requestsFix.kind].find((i) => i.key === "Requests")?.done(record);
+        if (requestsFix.auto && filledNow) {
+          const reqKind = requestsFix.kind;
+          requestsFix = null;
+          if (!fix) {
+            const next = firstMissingOf(reqKind, record);
+            if (next && next !== "Requests") fix = fixOf(reqKind, record, next, { focus: false, auto: true });
+          }
+        } else {
+          requestsFix = fixOf(requestsFix.kind, record, "Requests", { focus: false, auto: requestsFix.auto, seq: requestsFix.seq });
+        }
+      }
+    }
+    if (fix === state.fix && requestsFix === state.requestsFix) return state;
+    return { ...state, fix, requestsFix };
   }
 
   // Any change to the filters closes the open record, back to the list.
@@ -850,7 +899,7 @@ export function createLogbookStore(api, timers = globalThis) {
     const before = get(store).filters;
     const filters = change(before);
     if (JSON.stringify(filters) === JSON.stringify(before)) return;
-    guarded(() => store.update((state) => ({ ...state, filters, open: null, fix: null, trail: [] })));
+    guarded(() => store.update((state) => ({ ...state, filters, open: null, fix: null, requestsFix: null, trail: [] })));
   }
 
   /**
@@ -865,7 +914,7 @@ export function createLogbookStore(api, timers = globalThis) {
   const opening = (state, kind, id, focus = null) => ({
     ...state,
     open: { kind, id, focus },
-    fix: arrivalFix(state, kind, id, focus),
+    ...arrivalFixes(state, kind, id, focus),
   });
 
   /**
@@ -894,12 +943,12 @@ export function createLogbookStore(api, timers = globalThis) {
           const { kind, id } = trail.pop();
           if (recordsOf(state, kind).some((r) => r.ID === id)) return opening({ ...state, trail }, kind, id);
         }
-        return { ...state, open: null, fix: null, trail: [] };
+        return { ...state, open: null, fix: null, requestsFix: null, trail: [] };
       }),
     );
 
   /** Closes the open record, back to the list. Asks first like open. */
-  const close = () => guarded(() => store.update((state) => ({ ...state, open: null, fix: null, trail: [] })));
+  const close = () => guarded(() => store.update((state) => ({ ...state, open: null, fix: null, requestsFix: null, trail: [] })));
 
   /**
    * Opens the record Next goes to and returns it, or null when there is
@@ -1124,21 +1173,28 @@ export function createLogbookStore(api, timers = globalThis) {
   // change. `remote` says what happened: "changed" when the change touched
   // input, "deleted" when the record went (Save then creates it again).
   function followed(state, kind, id, before, after) {
-    let { session, fix } = state;
+    let { session, fix, requestsFix } = state;
     const mine = (slot) => slot && slot.kind === kind && sameID(slot.original?.ID ?? slot.id, id);
     if (mine(session) && !session.isNew && !session.saving && !deleting.has(id))
       session = after ? rebased(session, after) : recreated(kind, session.draft);
-    if (mine(fix) && isDirty(fix) && !fix.saving && !deleting.has(id)) {
-      if (after) {
+    const dirtyFix = mine(fix) && isDirty(fix) && !fix.saving && !deleting.has(id);
+    const dirtyReq = mine(requestsFix) && isDirty(requestsFix) && !requestsFix.saving && !deleting.has(id);
+    if (after) {
+      if (dirtyFix) {
         const touched = FIX_FIELDS[fix.item].some((key) => !same(after[key], fix.original[key]) && !same(after[key], fix.draft[key]));
         if (touched) fix = { ...fix, remote: "changed" };
-      } else if (!session) {
-        // The record view closes with it, so its input moves to the modal.
-        const picked = Object.fromEntries(FIX_FIELDS[fix.item].map((key) => [key, fix.draft[key]]));
-        session = recreated(kind, { ...copyOf(kind, before), ...picked, Requests: [...fix.draft.Requests] });
       }
+      if (dirtyReq) {
+        const touched = !same(after.Requests ?? [], requestsFix.original.Requests ?? []) && !same(after.Requests ?? [], requestsFix.draft.Requests ?? []);
+        if (touched) requestsFix = { ...requestsFix, remote: "changed" };
+      }
+    } else if ((dirtyFix || dirtyReq) && !session) {
+      // The record view closes with it, so its input moves to the modal.
+      const picked = dirtyFix ? Object.fromEntries(FIX_FIELDS[fix.item].map((key) => [key, fix.draft[key]])) : {};
+      const requests = dirtyReq ? [...requestsFix.draft.Requests] : [...(before.Requests ?? [])];
+      session = recreated(kind, { ...copyOf(kind, before), ...picked, Requests: requests });
     }
-    return { ...state, session, fix };
+    return { ...state, session, fix, requestsFix };
   }
 
   /**
@@ -1153,7 +1209,11 @@ export function createLogbookStore(api, timers = globalThis) {
   function applyDeleted(kind, id) {
     const state = get(store);
     const before = recordsOf(state, kind).find((r) => sameID(r.ID, id));
-    if (state.fix?.kind === kind && state.fix?.id === id) pending = null;
+    if (
+      (state.fix?.kind === kind && state.fix?.id === id) ||
+      (state.requestsFix?.kind === kind && state.requestsFix?.id === id)
+    )
+      pending = null;
     tombstone(kind, id);
     store.update((s) => removed(before ? followed(s, kind, id, before, null) : s, kind, id));
   }
@@ -1330,7 +1390,12 @@ export function createLogbookStore(api, timers = globalThis) {
     } finally {
       deleting.delete(id);
     }
-    if (get(store).fix?.kind === kind && get(store).fix?.id === id) pending = null;
+    const cur = get(store);
+    if (
+      (cur.fix?.kind === kind && cur.fix?.id === id) ||
+      (cur.requestsFix?.kind === kind && cur.requestsFix?.id === id)
+    )
+      pending = null;
     tombstone(kind, id);
     store.update((state) => removed(state, kind, id));
     return { ok: true };
@@ -1416,18 +1481,28 @@ export function createLogbookStore(api, timers = globalThis) {
 
   /**
    * Opens a fix on the open record's `item` and focuses it, as Add or
-   * edit do. Asks first while a fix on another item has unsaved input.
+   * edit do. "Requests" opens in its own `requestsFix` slot so it never
+   * closes an open field or chip fix above Evidence. Asks first while a
+   * fix on another field or chip item has unsaved input.
    */
   function startFix(item) {
     const state = get(store);
     if (!state.open) return false;
+    const record = recordsOf(state, state.open.kind).find((r) => r.ID === state.open.id);
+    if (!record) return false;
+    if (item === "Requests") {
+      if (state.requestsFix) {
+        patchIn("requestsFix", { focus: true, auto: false, seq: ++fixSeq });
+        return true;
+      }
+      store.update((s) => ({ ...s, requestsFix: fixOf(state.open.kind, record, "Requests", { focus: true }) }));
+      return true;
+    }
     if (state.fix?.item === item) {
       patchIn("fix", { focus: true, auto: false, seq: ++fixSeq });
       return true;
     }
-    const record = recordsOf(state, state.open.kind).find((r) => r.ID === state.open.id);
-    if (!record) return false;
-    return guarded(() =>
+    return guardedSlots(["fix"], () =>
       store.update((s) => ({ ...s, fix: fixOf(state.open.kind, record, item, { focus: true }) })),
     );
   }
@@ -1435,65 +1510,99 @@ export function createLogbookStore(api, timers = globalThis) {
   /** Changes the fix's fields; a CVSS score sets the severity as in the modal. */
   const updateFix = (patch) => patchDraft("fix", patch);
 
-  /** Stages a link to the request with `id` on the fix. */
-  const linkFixRequest = (id) => linkIn("fix", id);
+  /** Stages a link to the request with `id` on the requests fix. */
+  const linkFixRequest = (id) => linkIn("requestsFix", id);
 
-  /** Stages unlinking the request with `id` on the fix. */
-  const unlinkFixRequest = (id) => unlinkIn("fix", id);
+  /** Stages unlinking the request with `id` on the requests fix. */
+  const unlinkFixRequest = (id) => unlinkIn("requestsFix", id);
 
-  /** Cancel: drops the fix with no calls. */
+  /** Cancel: drops the field/chip fix (or requests fix if none) with no calls. */
   function cancelFix() {
     pending = null;
-    store.update((state) => ({ ...state, fix: null }));
+    store.update((state) => (state.fix ? { ...state, fix: null } : { ...state, requestsFix: null }));
   }
 
-  /** Keep editing: the move away waiting on the fix is dropped. */
+  /** Drops only the Link requests popover fix with no calls. */
+  function cancelRequestsFix() {
+    if (pending?.slots?.every((s) => s === "requestsFix")) pending = null;
+    store.update((state) => ({ ...state, requestsFix: null }));
+  }
+
+  /** Closes the Link requests popover immediately if clean, or asks if dirty. */
+  const closeRequestsFix = () => guardedSlots(["requestsFix"], () => cancelRequestsFix());
+
+  /** Keep editing: the move away waiting on a fix is dropped. */
   function keepFix() {
     pending = null;
     // A fresh filters object puts the search box back to the search in use.
-    store.update((state) => ({ ...state, filters: { ...state.filters }, fix: state.fix && { ...state.fix, leaving: false } }));
+    store.update((state) => ({
+      ...state,
+      filters: { ...state.filters },
+      fix: state.fix && { ...state.fix, leaving: false },
+      requestsFix: state.requestsFix && { ...state.requestsFix, leaving: false },
+    }));
   }
 
-  /** Discard: drops the fix, then makes the move away it was holding. */
+  /** Discard: drops the fix(es) waiting on the leave prompt, then runs the move. */
   function discardFix() {
-    const move = pending;
-    cancelFix();
-    move?.();
+    const held = pending;
+    pending = null;
+    const slots = held?.slots ?? ["fix", "requestsFix"];
+    store.update((state) => {
+      const next = { ...state };
+      for (const slot of slots) next[slot] = null;
+      return next;
+    });
+    held?.move?.();
   }
 
-  /**
-   * Saves the fix through Save, with only its item's changes laid over the
-   * record as it is now, so a change saved elsewhere meanwhile stays. Then
-   * the record's next missing required item opens. Resolves to Save's
-   * result plus `done`, true when the record just became Done; a failure
-   * keeps the fix and its input.
-   */
-  async function saveFix() {
+  async function saveFixSlot(slot) {
     const state = get(store);
-    const fix = state.fix;
+    const fix = state[slot];
     if (!fix || fix.saving) return { ok: false, reason: "busy" };
     const record = recordsOf(state, fix.kind).find((r) => r.ID === fix.id);
     if (!record) {
-      cancelFix();
+      if (slot === "requestsFix") cancelRequestsFix();
+      else cancelFix();
       return { ok: false, reason: "gone" };
     }
     const wasDone = completenessOf(fix.kind, record).status === "done";
     const original = copyOf(fix.kind, record);
     const draft = { ...structuredClone(original), ...Object.fromEntries(FIX_FIELDS[fix.item].map((key) => [key, fix.draft[key]])) };
     const added = missingFrom(fix.draft.Requests, fix.original.Requests);
-    const removed = missingFrom(fix.original.Requests, fix.draft.Requests);
-    draft.Requests = [...original.Requests.filter((r) => !removed.includes(r)), ...missingFrom(added, original.Requests)];
-    patchIn("fix", { original, draft, leaving: false });
-    pending = null;
-    const result = await saveIn("fix");
+    const removedReqs = missingFrom(fix.original.Requests, fix.draft.Requests);
+    draft.Requests = [...original.Requests.filter((r) => !removedReqs.includes(r)), ...missingFrom(added, original.Requests)];
+    patchIn(slot, { original, draft, leaving: false });
+    if (pending?.slots?.includes(slot)) pending = null;
+    const result = await saveIn(slot);
     if (!result.ok) return result;
-    const saved = recordsOf(get(store), fix.kind).find((r) => r.ID === fix.id);
+    const afterState = get(store);
+    const saved = recordsOf(afterState, fix.kind).find((r) => r.ID === fix.id);
     const done = !!saved && completenessOf(fix.kind, saved).status === "done";
-    const next = saved && firstMissingOf(fix.kind, saved);
-    const stillOpen = get(store).open?.kind === fix.kind && get(store).open?.id === fix.id;
-    if (next && stillOpen) store.update((s) => ({ ...s, fix: fixOf(fix.kind, saved, next, { focus: true, auto: true }) }));
+    const stillOpen = afterState.open?.kind === fix.kind && afterState.open?.id === fix.id;
+    // Saving a field/chip fix advances to the next missing required item.
+    // Saving the requests popover closes it cleanly without disturbing any
+    // open fix above Evidence or unexpectedly popping a chip/text fix open.
+    if (slot === "fix" && saved && stillOpen) {
+      const next = firstMissingOf(fix.kind, saved);
+      if (next === "Requests") {
+        if (!afterState.requestsFix)
+          store.update((s) => ({ ...s, requestsFix: fixOf(fix.kind, saved, "Requests", { focus: true, auto: true }) }));
+      } else if (next) {
+        store.update((s) => ({ ...s, fix: fixOf(fix.kind, saved, next, { focus: true, auto: true }) }));
+      }
+    }
     return { ...result, done: done && !wasDone };
   }
+
+  /**
+   * Saves the field/chip fix (or requests fix when only it is open), with
+   * only its item's changes laid over the record as it is now.
+   */
+  const saveFix = () => saveFixSlot(get(store).fix ? "fix" : "requestsFix");
+
+  /** Saves the Link requests popover fix without disturbing `fix`. */
+  const saveRequestsFix = () => saveFixSlot("requestsFix");
 
   return {
     subscribe: store.subscribe,
@@ -1514,7 +1623,10 @@ export function createLogbookStore(api, timers = globalThis) {
     linkFixRequest,
     unlinkFixRequest,
     saveFix,
+    saveRequestsFix,
     cancelFix,
+    cancelRequestsFix,
+    closeRequestsFix,
     keepFix,
     discardFix,
     // Runs a move away from the open record, such as Edit, unless an
