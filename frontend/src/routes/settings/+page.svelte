@@ -9,7 +9,7 @@
 	// the left and its control in one fixed-width column on the right, so
 	// inputs, buttons and switches line up. Lists are tables with the add
 	// row underneath.
-	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
+	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, Compass, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
 	import {
 		SetFlag,
 		ToggleFlag,
@@ -38,6 +38,7 @@
 	import { onDestroy, onMount, tick } from "svelte";
 	import { settingsSection } from "../../lib/settingsSection.js";
 	import { recallSettings, rememberSettings, settingsView } from "../../lib/settingsMemory.js";
+	import GlobalScopeSection from "../../lib/compass/GlobalScopeSection.svelte";
 	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
@@ -116,6 +117,7 @@
 		{ id: "editing", name: "Keyboard & Editor", hint: "Shortcuts, Vim, syntax", icon: Keyboard },
 		{ id: "listener", name: "Listener", hint: "Default interface and port", icon: Globe },
 		{ id: "waypoints", name: "Waypoints", hint: "Host overrides", icon: Replace },
+		{ id: "scope", name: "Scope", hint: "Global rules for every project", icon: Compass },
 		{ id: "browser", name: "Browser", hint: "Chrome paths and profiles", icon: Chrome },
 		{ id: "upstream", name: "Upstream Proxy", hint: "Route traffic through a proxy", icon: Network },
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
@@ -1318,6 +1320,8 @@
 						</tfoot>
 					</table>
 				</div>
+			{:else if section === "scope"}
+				<GlobalScopeSection />
 			{:else if section === "content-types"}
 				<div class="settings-sticky sticky -top-4 z-10 -mt-4 bg-surface-50-900-token pb-3 pt-4">
 					<h3 class="text-sm font-bold">Content Types</h3>

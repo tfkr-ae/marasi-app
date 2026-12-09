@@ -5,7 +5,9 @@
 	// From URL, whose buttons fill the patterns. The patterns go to the
 	// service's dry-run check 300 ms after typing stops. The footer's Exclude
 	// and Include save the rule as that action; Enter saves with the rule's
-	// own action, or include for a new rule.
+	// own action, or include for a new rule. With `global: true` (Settings ›
+	// Scope) the rule is one of this machine's globals: saving and deleting
+	// go to the globals store.
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { Check, Lock, Trash2, X } from "lucide-svelte";
 	import { onDestroy } from "svelte";
@@ -13,7 +15,7 @@
 	import { phoneWidth } from "../platform.js";
 	import { toastError } from "../toasts.js";
 	import { fieldErrors } from "../../stores/createScopeStore.js";
-	import { scopeStore } from "../../stores/scopeStore.js";
+	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
 	import PatternField from "./PatternField.svelte";
 	import { readableRule, urlPresets } from "./scopeRules.js";
 
@@ -28,6 +30,7 @@
 
 	const meta = $modalStore[0]?.meta ?? {};
 	const rule = meta.rule ?? null;
+	const rules = meta.global ? globalScopeStore : scopeStore;
 	const access = rule?.access ?? { edit: true, remove: false, locked: "", note: "" };
 	const locked = !access.edit;
 	// Enter saves with the rule's own action, or include for a new one.
@@ -93,7 +96,7 @@
 		saving = true;
 		failure = "";
 		try {
-			await scopeStore.saveRule(rule, { ...draft, action });
+			await rules.saveRule(rule, { ...draft, action });
 			modalStore.close();
 		} catch (err) {
 			refused(err, "Failed to save the rule");
@@ -105,7 +108,7 @@
 	async function remove() {
 		saving = true;
 		try {
-			await scopeStore.deleteRule(rule);
+			await rules.deleteRule(rule);
 			modalStore.close();
 		} catch (err) {
 			refused(err, "Failed to delete the rule");
@@ -152,7 +155,7 @@
 		}}
 	>
 		<header class="flex items-center justify-between">
-			<h2 class="text-base font-bold">{rule ? "Edit rule" : "New rule"}</h2>
+			<h2 class="text-base font-bold">{rule ? "Edit" : "New"}{meta.global ? " global" : ""} rule</h2>
 			<button type="button" aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
 		</header>
 		{#if access.locked}<p class="flex items-center gap-1.5 text-xs opacity-70" data-testid="rule-locked"><Lock size={12} class="flex-none" />{access.locked}</p>{/if}

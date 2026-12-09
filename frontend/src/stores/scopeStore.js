@@ -7,6 +7,7 @@ import { loadSignals } from "../lib/openProgress.js";
 import { extensions } from "../stores.js";
 import { createScopeApi } from "./scopeApi.js";
 import { createScopeStore } from "./createScopeStore.js";
+import { createGlobalScopeStore } from "./createGlobalScopeStore.js";
 import { projectData } from "./projectData.js";
 
 // stores.js imports this module before it defines `extensions`, so the list
@@ -23,3 +24,11 @@ projectData.register("scope", {
 });
 
 service.on("scope.updated", scopeStore.onUpdated);
+
+// This machine's global scope rules, for Settings › Scope and Compass's
+// Reset built-ins. They aren't project data: Settings reads them when its
+// Scope section opens, and scope.globals.updated keeps them live. A global
+// write reaches the open project's copies through scope.updated.
+export const globalScopeStore = createGlobalScopeStore(createScopeApi(service));
+
+service.on("scope.globals.updated", globalScopeStore.onUpdated);

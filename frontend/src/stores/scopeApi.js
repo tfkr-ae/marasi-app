@@ -25,6 +25,29 @@ export function toScopeRule(r) {
   };
 }
 
+/**
+ * One of this machine's global scope rules (a GET /scope/globals item):
+ * `id` is its UUID; `enabled` is the starting state of a project's new copy.
+ */
+export function toGlobalRule(g) {
+  return {
+    id: g.id,
+    action: g.action,
+    scheme: g.scheme ?? "",
+    host: g.host ?? "",
+    port: g.port ?? "",
+    path: g.path ?? "",
+    enabled: g.enabled !== false,
+    note: g.note ?? "",
+    builtin: g.builtin === true,
+  };
+}
+
+/** GET /scope/globals, or a scope.globals.updated event: the globals. */
+export function toGlobalRules(body) {
+  return (body?.items ?? []).map(toGlobalRule);
+}
+
 /** GET /scope, or a scope.updated event: `{enabled, defaultPolicy: "in" | "out", rules}`. */
 export function toScope(s) {
   return {
@@ -82,12 +105,32 @@ export function createScopeApi(client) {
       return toScopeRule(await client.del(`/scope/rules/${id}`));
     },
 
+    /** GET /scope/globals: this machine's global rules. */
+    async globals() {
+      return toGlobalRules(await client.get("/scope/globals"));
+    },
+
+    /** POST /scope/globals: adds a global rule (on unless `enabled` is false); answers it. */
+    async createGlobal(fields) {
+      return toGlobalRule(await client.post("/scope/globals", fields));
+    },
+
     /**
      * POST /scope/globals/{id}: changes this machine's global rule, and with
-     * it the open project's copy (scope.updated follows).
+     * it the open project's copy (scope.updated follows); answers the rule.
      */
     async updateGlobal(id, fields) {
-      await client.post(`/scope/globals/${id}`, fields);
+      return toGlobalRule(await client.post(`/scope/globals/${id}`, fields));
+    },
+
+    /** DELETE /scope/globals/{id}: removes a global rule and the open project's copy; answers the rule. */
+    async deleteGlobal(id) {
+      return toGlobalRule(await client.del(`/scope/globals/${id}`));
+    },
+
+    /** POST /scope/globals/reset: restores the shipped built-ins; answers every global. */
+    async resetBuiltins() {
+      return toGlobalRules(await client.post("/scope/globals/reset"));
     },
 
     /**

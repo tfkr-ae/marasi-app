@@ -17,6 +17,8 @@
 	export let onToggle = null;
 	/** (rule) => void, a row's click; until given, rows only show. */
 	export let onOpen = null;
+	/** (rule) => the On box's tooltip and label. */
+	export let toggleTitle = (rule) => (rule.enabled ? "On" : "Off");
 	/** Sections folded at first. */
 	export let folded = ["global"];
 
@@ -75,8 +77,8 @@
 								class="checkbox h-3.5 w-3.5 rounded-none"
 								checked={rule.enabled}
 								disabled={!onToggle}
-								title={rule.enabled ? "On" : "Off"}
-								aria-label={rule.enabled ? "On" : "Off"}
+								title={toggleTitle(rule)}
+								aria-label={toggleTitle(rule)}
 								on:change={(e) => toggle(rule, e.currentTarget)}
 							/>
 						</td>

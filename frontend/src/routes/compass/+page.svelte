@@ -6,11 +6,13 @@
 	// write shows a toast and the page stays on the service's state. The Test
 	// strip under the toolbar tests a URL against the rules and marks the rule
 	// that decided in the table. New rule, a row's click and the strip's Add
-	// rule… open the rule modal (lib/compass/RuleModal.svelte).
+	// rule… open the rule modal (lib/compass/RuleModal.svelte). The Global
+	// section's Reset built-ins restores the shipped noise rules.
 	import { getModalStore, getToastStore, modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, CircleDashed, Plus, Search, X } from "lucide-svelte";
 	import { primaryVariant } from "../../lib/launchpad/format.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
+	import ResetBuiltins from "../../lib/compass/ResetBuiltins.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
 	import TestStrip from "../../lib/compass/TestStrip.svelte";
 	import ToolbarMenu from "../../lib/ledger/ToolbarMenu.svelte";
@@ -121,6 +123,10 @@
 	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={() => openRule(null, scope.testUrl.trim())} />
 
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} onOpen={(rule) => openRule(rule, scope.testUrl)} />
+		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} onOpen={(rule) => openRule(rule, scope.testUrl)}>
+			<svelte:fragment slot="section-actions" let:section>
+				{#if section.key === "global"}<ResetBuiltins disabled={!scope.loaded} />{/if}
+			</svelte:fragment>
+		</ScopeRulesTable>
 	</div>
 </div>
