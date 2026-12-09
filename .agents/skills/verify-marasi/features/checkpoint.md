@@ -171,6 +171,10 @@ The same items show in the Messages modal's Checkpoint tab for their pair, from 
 
 With `Intercept all` on, a gRPC call's request head is held as an ordinary `REQ` item with the note `Body arrives as messages · grpc`, and no `Forward + intercept response` (`⌘⇧↵` does nothing on it).
 
+### The item editor menu
+
+A right-click in a held item's request or response editor opens the editor menu (`dialog.editor-selection-dialog`, see [ledger/drawer.md](ledger/drawer.md)): the selection's `Copy` and `Send to CyberChef`, the clicked header's `Hide <header>`, then the held item's own menu (`frontend/src/lib/checkpoint/itemMenu.js`): `Forward` (`⌘↵`), `Forward + intercept response` (`⌘⇧↵`, requests only), `Drop` (`⌘D`), `Copy URL` (greyed `No URL yet`) and `Revert edit` (greyed `No edits`). Marasi holds a request without its scheme, so a held request's `Copy URL` is `http://` for a host on port 80 and `https://` otherwise unless the request carries `:scheme` (`frontend/src/lib/checkpoint/items.js`; from source, not driven). Proven 2026-12-09 on a held `/cp-b` request, right-click on its `Accept` header line: `Header` / `Accept`, `Hide Accept`, `Forward`, `Forward + intercept response`, `Drop`, `Copy URL`, `Revert edit`.
+
 ## Gotchas
 
 - Broad rules can hold unrelated traffic. Use a unique verification host or path.
