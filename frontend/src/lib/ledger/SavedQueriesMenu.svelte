@@ -12,6 +12,7 @@
 	import ToolbarMenu from "./ToolbarMenu.svelte";
 	import { matchCountText } from "./counts.js";
 	import { toastError } from "../toasts.js";
+	import { confirmModal } from "../modals.js";
 	import {
 		activeSavedQuery,
 		canSaveQuery,
@@ -92,15 +93,16 @@
 	}
 
 	function remove(q) {
-		modalStore.trigger({
-			type: "confirm",
-			title: "Delete saved query",
-			body:
-				q.source === "project"
-					? `Delete "${q.name}" from this project?`
-					: `Delete "${q.name}"? Every project loses it.`,
-			response: (ok) => ok && savedQueriesStore.remove(q).catch((error) => failed("delete the query", error)),
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: "Delete saved query",
+				body:
+					q.source === "project"
+						? `Delete "${q.name}" from this project?`
+						: `Delete "${q.name}"? Every project loses it.`,
+				response: (ok) => ok && savedQueriesStore.remove(q).catch((error) => failed("delete the query", error)),
+			}),
+		);
 	}
 
 	function move(q) {

@@ -7,6 +7,7 @@ import { messageSearchFrom } from "../ledgerQueryFields.js";
 import { curlCommand, markdownTable, narrowQuery, pairURL, similarIDs } from "./rowMenu.js";
 import { linkedText, plural, requestCount, unchangedText } from "./counts.js";
 import { LAUNCHPADS_EACH_MAX, sameID } from "./pairs.js";
+import { confirmModal, promptModal } from "../modals.js";
 import {
 	toastDone,
 	toastError as showError,
@@ -103,13 +104,14 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 
 	// The row menu's confirmation modal; `onConfirm` runs only once confirmed.
 	function confirm(title, body, buttonTextConfirm, onConfirm) {
-		modalStore.trigger({
-			type: "confirm",
-			title,
-			body,
-			buttonTextConfirm,
-			response: (ok) => ok && onConfirm(),
-		});
+		modalStore.trigger(
+			confirmModal({
+				title,
+				body,
+				buttonTextConfirm,
+				response: (ok) => ok && onConfirm(),
+			}),
+		);
 	}
 
 	// The focused pair's raw request and response.
@@ -253,27 +255,28 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	// Appends a note to every selected pair's note, after a blank line where
 	// one exists.
 	function appendNote(target) {
-		modalStore.trigger({
-			type: "prompt",
-			title: "Append a note",
-			body: `Adds a paragraph to the notes of ${describeTarget(target)}.`,
-			value: "",
-			valueAttr: { type: "text", required: true },
-			buttonTextSubmit: "Append",
-			response: async (text) => {
-				if (typeof text !== "string" || !text.trim()) return;
-				const append = async () => {
-					try {
-						const count = await ledgerStore.appendNote(target.selection, text);
-						if (!count) return unchanged(target, { type: "append-note" });
-						toastDone(toastStore, `Appended a note to ${requestCount(count)}`);
-					} catch (error) {
-						bulkFailed("Failed to append the note", error, append);
-					}
-				};
-				await append();
-			},
-		});
+		modalStore.trigger(
+			promptModal({
+				title: "Append a note",
+				body: `Adds a paragraph to the notes of ${describeTarget(target)}.`,
+				value: "",
+				valueAttr: { type: "text", required: true },
+				buttonTextSubmit: "Append",
+				response: async (text) => {
+					if (typeof text !== "string" || !text.trim()) return;
+					const append = async () => {
+						try {
+							const count = await ledgerStore.appendNote(target.selection, text);
+							if (!count) return unchanged(target, { type: "append-note" });
+							toastDone(toastStore, `Appended a note to ${requestCount(count)}`);
+						} catch (error) {
+							bulkFailed("Failed to append the note", error, append);
+						}
+					};
+					await append();
+				},
+			}),
+		);
 	}
 
 	function clearNotes(target) {

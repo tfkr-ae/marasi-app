@@ -61,6 +61,7 @@
 	} from "../../stores/updateStore";
 	import { chromeError } from "../../lib/globalActions.js";
 	import { toastError } from "../../lib/toasts.js";
+	import { confirmModal } from "../../lib/modals.js";
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { connectionsModal } from "../../lib/connection/modal.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
@@ -376,15 +377,16 @@
 		saveHighlights(next).catch((error) => toastError(toastStore, "Error saving highlights", error));
 	}
 	function confirmResetHighlights() {
-		modalStore.trigger({
-			type: "confirm",
-			title: "Reset highlights?",
-			body: "Restores the default colours and clears every app-wide label. Project labels are kept.",
-			response: (ok) => {
-				if (!ok) return;
-				resetHighlights().catch((error) => toastError(toastStore, "Error resetting highlights", error));
-			},
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: "Reset highlights?",
+				body: "Restores the default colours and clears every app-wide label. Project labels are kept.",
+				response: (ok) => {
+					if (!ok) return;
+					resetHighlights().catch((error) => toastError(toastStore, "Error resetting highlights", error));
+				},
+			}),
+		);
 	}
 
 	// Settings → Appearance: App rail order (Up/Down buttons, pointer drag, and Reset).
@@ -613,13 +615,14 @@
 			remove();
 			return;
 		}
-		modalStore.trigger({
-			type: "confirm",
-			title: `Remove ${name}?`,
-			body: "This project uses it. Its requests fail until you choose another.",
-			buttonTextConfirm: "Remove",
-			response: (ok) => ok && remove(),
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: `Remove ${name}?`,
+				body: "This project uses it. Its requests fail until you choose another.",
+				buttonTextConfirm: "Remove",
+				response: (ok) => ok && remove(),
+			}),
+		);
 	}
 
 	// Rebuilding resets the job and redoes it over every pair; the notices
@@ -635,15 +638,16 @@
 		},
 	};
 	function confirmRebuild(group) {
-		modalStore.trigger({
-			type: "confirm",
-			...rebuilds[group],
-			buttonTextConfirm: "Rebuild",
-			response: (ok) => {
-				if (!ok) return;
-				jobsStore.rebuild(group).catch((error) => toastError(toastStore, "Error starting the rebuild", error));
-			},
-		});
+		modalStore.trigger(
+			confirmModal({
+				...rebuilds[group],
+				buttonTextConfirm: "Rebuild",
+				response: (ok) => {
+					if (!ok) return;
+					jobsStore.rebuild(group).catch((error) => toastError(toastStore, "Error starting the rebuild", error));
+				},
+			}),
+		);
 	}
 	$: if (section === "maintenance") jobsStore.refresh();
 

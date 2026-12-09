@@ -22,6 +22,7 @@
 	import { logbookStore, nextOf, openRecordOf } from "../../stores/logbookStore";
 	import { editRecord, newRecord, showMovedSession } from "../../lib/logbook/recordEditor.js";
 	import { toastError } from "../../lib/toasts.js";
+	import { confirmModal } from "../../lib/modals.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { menuDispatcher, useMenuActions } from "../../lib/keybindings/app.js";
 	import { shortcutLabel } from "../../lib/keybindings/keys.js";
@@ -73,18 +74,19 @@
 		if (!opened || $modalStore[0]) return;
 		const { kind, record } = opened;
 		const finding = kind === "finding";
-		modalStore.trigger({
-			type: "confirm",
-			title: finding ? "Delete finding" : "Delete test case",
-			body: `Delete "${record.Title}"?`,
-			buttonTextConfirm: "Delete",
-			// The record closes only once it is gone; a failure keeps it open.
-			response: async (yes) => {
-				if (!yes) return;
-				const result = await logbookStore.deleteRecord(kind, record.ID);
-				if (!result.ok) toastError(toastStore, "Not deleted", result.error);
-			},
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: finding ? "Delete finding" : "Delete test case",
+				body: `Delete "${record.Title}"?`,
+				buttonTextConfirm: "Delete",
+				// The record closes only once it is gone; a failure keeps it open.
+				response: async (yes) => {
+					if (!yes) return;
+					const result = await logbookStore.deleteRecord(kind, record.ID);
+					if (!result.ok) toastError(toastStore, "Not deleted", result.error);
+				},
+			}),
+		);
 	}
 
 	// Esc is Back (through the store's trail, then to the list), unless a

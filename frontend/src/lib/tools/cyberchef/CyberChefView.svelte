@@ -21,6 +21,7 @@
 	import { ledgerStore } from "../../../stores/ledgerStore.js";
 	import { RAW_ONLY } from "../../../stores/trafficApi.js";
 	import { toastDone, toastError } from "../../toasts.js";
+	import { confirmModal } from "../../modals.js";
 	import { neutralVariant, primaryVariant } from "../../launchpad/format.js";
 	import { chefShown } from "../../platform.js";
 
@@ -79,13 +80,14 @@
 	let swapping = false;
 	const confirmReplace = () =>
 		new Promise((resolve) =>
-			modalStore.trigger({
-				type: "confirm",
-				title: "Replace your edits?",
-				body: "This input changed since it was inserted.",
-				buttonTextConfirm: "Replace",
-				response: (yes) => resolve(Boolean(yes)),
-			}),
+			modalStore.trigger(
+				confirmModal({
+					title: "Replace your edits?",
+					body: "This input changed since it was inserted.",
+					buttonTextConfirm: "Replace",
+					response: (yes) => resolve(Boolean(yes)),
+				}),
+			),
 		);
 	async function swapSource(want) {
 		const { num, source } = openInput;

@@ -9,6 +9,7 @@ import { highlightPalette } from "../../stores/highlightsStore.js";
 import { cardContent, lineRuns } from "./cardContent.js";
 import { pairRows } from "../../stores/pairRowsStore.js";
 import { pairRaw } from "../../stores/pairRawStore.js";
+import { escapeHtml } from "../escapeHtml.js";
 import { cardView } from "./cards.js";
 
 const SANS = "system-ui, -apple-system, 'Segoe UI', sans-serif";
@@ -74,14 +75,12 @@ const textWidth = (text, font) => {
   measure.font = font;
   return measure.measureText(text).width;
 };
-const escapeXml = (text) =>
-  String(text).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 // Leading spaces as no-break spaces: an SVG drawn as an image collapses
 // them, even with xml:space="preserve".
-const escape = (text) => escapeXml(String(text).replace(/^ +/, (spaces) => " ".repeat(spaces.length)));
+const escape = (text) => escapeHtml(String(text).replace(/^ +/, (spaces) => " ".repeat(spaces.length)));
 // A message line keeps every space (a body's indentation, aligned values),
 // and its coloured runs sit in separate tspans, so all are no-break.
-const escapeKept = (text) => escapeXml(String(text).replace(/ /g, " "));
+const escapeKept = (text) => escapeHtml(String(text).replace(/ /g, " "));
 
 // One wrapped row of a line (`row`, starting at offset `from` in it) as
 // tspans coloured by the line's `segments`; a segment with no classes takes
