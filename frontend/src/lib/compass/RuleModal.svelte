@@ -204,7 +204,11 @@
 				{#if rule && access.remove}
 					<button type="button" class="btn btn-sm mr-auto {parent.buttonNeutral}" disabled={saving} on:click={remove}><Trash2 size={13} class="mr-1" />Delete</button>
 				{/if}
-				<button type="button" class="btn btn-sm {parent.buttonNeutral} {$phoneWidth ? 'h-10 flex-1' : ''}" on:click={modalStore.close}>{locked ? "Close" : "Cancel"}</button>
+				<!-- Wrapped like Exclude and Include, so on a phone the three share
+				     the row equally (a button's padding would count in its flex base). -->
+				<span class="flex {$phoneWidth ? 'flex-1' : ''}">
+					<button type="button" class="btn btn-sm {parent.buttonNeutral} {$phoneWidth ? 'h-10 flex-1' : ''}" on:click={modalStore.close}>{locked ? "Close" : "Cancel"}</button>
+				</span>
 				{#if !locked}
 					{#each ACTIONS as [action, label] (action)}
 						<span class="flex {$phoneWidth ? 'flex-1' : ''}" title={why || (rule ? `Save as an ${action} rule` : `Add as an ${action} rule`)}>
