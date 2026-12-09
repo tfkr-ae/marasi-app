@@ -114,6 +114,11 @@
 		padding: 0;
 		caret-color: currentColor;
 	}
+	/* Skeleton outlines anything focused in a modal, and an editable element
+	   is always :focus-visible. */
+	.pf-editor :global(.cm-content:focus-visible) {
+		outline: none !important;
+	}
 	.pf-editor :global(.cm-placeholder) {
 		color: inherit;
 		opacity: 0.4;
@@ -127,7 +132,7 @@
 		font-weight: 700;
 	}
 	.pf-editor :global(.rx-class) {
-		color: rgb(var(--color-secondary-600));
+		color: rgb(var(--color-success-700));
 	}
 	.pf-editor :global(.rx-quant),
 	.pf-editor :global(.rx-dot) {
@@ -141,7 +146,7 @@
 		color: rgb(var(--color-primary-400));
 	}
 	:global(.dark) .pf-editor :global(.rx-class) {
-		color: rgb(var(--color-secondary-400));
+		color: rgb(var(--color-success-400));
 	}
 	:global(.dark) .pf-editor :global(.rx-quant),
 	:global(.dark) .pf-editor :global(.rx-dot) {

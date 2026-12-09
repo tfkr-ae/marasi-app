@@ -56,7 +56,9 @@
 	$: field = `input ${$phoneWidth ? "h-10" : "h-8"} py-1 text-sm ${fill} border-0 ring-0 focus:border-0 focus:ring-0`;
 	$: box = `${$phoneWidth ? "h-10" : "h-8"} ${fill}`;
 	$: presets = locked ? [] : urlPresets(url);
-	$: if (!locked) schedule(draft.scheme, draft.host, draft.port, draft.path, url);
+	// Only the patterns and the URL are checked: typing a note sends nothing.
+	$: checked = JSON.stringify([draft.scheme, draft.host, draft.port, draft.path, url]);
+	$: if (!locked) schedule(checked);
 	$: invalid = !result.valid;
 	$: empty = !draft.scheme && !draft.host && !draft.port && !draft.path;
 	$: blocked = locked || invalid || checking || empty || saving;
@@ -189,7 +191,7 @@
 			{#if !locked && url && !empty && !checking && result.valid && result.matches !== null}
 				<p class="flex items-center gap-1.5 text-xs opacity-80" data-testid="rule-match">
 					{#if result.matches}<Check size={13} class="flex-none text-success-500" />Matches{:else}<X size={13} class="flex-none opacity-60" />Doesn't match{/if}
-					<span class="truncate font-mono text-2xs">{result.testedUrl || url}</span>
+					<span class="truncate font-mono text-2xs" title={result.testedUrl}>{url}</span>
 				</p>
 			{/if}
 			{#if access.note}<p class="text-xs opacity-60">{access.note}</p>{/if}

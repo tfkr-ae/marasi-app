@@ -50,7 +50,8 @@
 	}
 
 	// New rule, a row's click and the Test strip's Add rule… all open the
-	// rule modal; `url` fills its From URL.
+	// rule modal; `url` fills its From URL. Add rule… passes the URL as typed,
+	// not as the service tested it, which escapes a non-ASCII host.
 	function openRule(rule, url) {
 		modalStore.trigger({ type: "component", component: "CompassRule", meta: { rule, url } });
 	}
@@ -117,7 +118,7 @@
 		>
 	</div>
 
-	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={(url) => openRule(null, url)} />
+	<TestStrip url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={() => openRule(null, scope.testUrl.trim())} />
 
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
 		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} onOpen={(rule) => openRule(rule, scope.testUrl)} />

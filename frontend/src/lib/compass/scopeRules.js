@@ -60,7 +60,11 @@ function presetParts(text) {
   } catch {
     // Keep the path as written.
   }
-  return { scheme: parsed.protocol.slice(0, -1), host: parsed.hostname.replace(/^\[|\]$/g, ""), path };
+  // The host as typed (the URL API would give a non-ASCII name in punycode,
+  // which the service doesn't match), less any user info and port.
+  const authority = url.replace(/^[^:]+:\/\//, "").split(/[/?#]/)[0].replace(/^.*@/, "");
+  const host = (authority.match(/^\[([^\]]*)\]/)?.[1] ?? authority.replace(/:\d*$/, "")).toLowerCase();
+  return { scheme: parsed.protocol.slice(0, -1), host, path };
 }
 
 /**

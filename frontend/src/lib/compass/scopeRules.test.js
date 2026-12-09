@@ -120,6 +120,11 @@ test("a URL at the root, or one level down, gives no path preset", () => {
   assert.equal(presets("https://acme.test/static/").path.path, "/static(/.*)?");
 });
 
+test("a host reads as the service reads it: lowercased, a non-ASCII name as typed, not in punycode", () => {
+  assert.equal(presets("https://user:pw@WWW.Acmé.test:8443/a").host.host, "www\\.acmé\\.test");
+  assert.equal(presets("https://www.acmé.test/app/v2/main.js").path.path, "/app/v2(/.*)?");
+});
+
 test("an IP address gives no domain preset", () => {
   assert.deepEqual(Object.keys(presets("http://10.0.0.5:8080/a/b")), ["host", "path", "exact"]);
   assert.equal(presets("http://[::1]/").host.host, "::1");
