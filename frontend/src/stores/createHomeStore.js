@@ -3,7 +3,7 @@
 // `api` (homeApi.js over the service client; tests pass a fake client):
 //
 //   dashboard() -> {requests, notes, launchpads, intercepted, interceptedComplete, projectBytes}
-//   scope() -> {defaultAllow, includeCount, excludeCount}
+//   scope() -> {defaultPolicy, includeCount, excludeCount}
 //   statusClasses() -> {"2xx", "3xx", "4xx", "5xx"}: pairs per status class
 //   listener() -> {status, address, port}
 //   setListener(address, port, active) -> {status, address, port}

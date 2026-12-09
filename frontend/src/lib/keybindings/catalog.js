@@ -238,7 +238,7 @@ const TAIL_FACTORY_ACTIONS = [
   // workspace between Items and Rules. The page context holds the dock's
   // actions, which work in either view; the views' own actions sit in
   // checkpoint.item and checkpoint.rules, so ⌘↩ and ⌘E run and edit what the
-  // view shows, as on Compass.
+  // view shows.
   ...pageActions("checkpoint", [
     ["toggle-settings", "Toggle Rules", "Switch the workspace between the items and the rules", "rules, item, switch, lua, toggle", primary("p")],
     ["toggle-sidebar", "Toggle Held Sidebar", "Collapse or expand the intercepted items sidebar", "sidebar, dock, intercepted, held, collapse, expand", primary("\\")],
@@ -286,12 +286,6 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-render", "Toggle Render", "Switch the linked response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r")],
     ["toggle-evidence-fullscreen", "Expand Evidence", "Expand or collapse the open record's evidence section", "expand, collapse, fullscreen, evidence", primary("shift+f")],
     ["link-requests", "Link Requests", "Link requests to the open finding or test case", "link, requests, evidence, attach", primary("shift+l")],
-  ]),
-  ...pageActions("compass", [
-    ["toggle-settings", "Toggle Compass Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],
-    ["update-rules", "Update Compass Code", "Execute compass code", "compass, toggle", primary("enter")],
-    ["edit-rules", "Edit Compass", "Jump to Code Editor", "code, editor", primary("e")],
-    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
   ...pageActions("workshop", [
     ["toggle-settings", "Toggle Workshop Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],
@@ -383,8 +377,8 @@ export function slugify(name) {
     .replace(/^-+|-+$/g, "");
 }
 
-// Compass and Checkpoint are extensions with their own navigation actions.
-const BUILT_IN_EXTENSIONS = new Set(["compass", "checkpoint"]);
+// Checkpoint is an extension with its own navigation action.
+const BUILT_IN_EXTENSIONS = new Set(["checkpoint"]);
 
 // Extension action ids. Each prefix belongs to one kind of action, so an
 // extension can never declare an id Marasi uses for it:

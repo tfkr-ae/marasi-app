@@ -38,7 +38,7 @@ const readCount = (read, n) => (read ? count(n) : null);
 /**
  * The Overview of `state`:
  * - dashboard: { requests, intercepted, interceptedComplete, notes, launchpads, projectBytes }, null until read
- * - scope: { defaultAllow, includeCount, excludeCount }, null until read
+ * - scope: { defaultPolicy: "in" | "out", includeCount, excludeCount }, null until read
  * - held: requests intercepted in Checkpoint; interceptAll: the Intercept all flag
  * - activeRuns: active Armory runs, in progress or paused; pausedRuns: those paused
  * - testCases: [{ done }]; findings: [{ severity, done }]
@@ -164,7 +164,7 @@ export function overviewOf(state) {
       {
         id: "scope",
         label: "Scope",
-        value: scope ? (scope.defaultAllow ? "Allow" : "Deny") : null,
+        value: scope ? (scope.defaultPolicy === "in" ? "Include" : "Exclude") : null,
         sub: `${count(scope?.includeCount)} include · ${count(scope?.excludeCount)} exclude`,
         colour: "success",
         destination: { page: "compass" },

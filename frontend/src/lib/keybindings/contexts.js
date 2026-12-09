@@ -37,8 +37,8 @@ export function stepWebSocketTab(tab, step) {
 // A drawer that replaces its page's menu is expressed by eligibility: the
 // page context is ineligible while the drawer is open, so its actions never
 // run there, whatever the tier order. Drawers that only add a panel
-// (Checkpoint and Compass logs) leave their page
-// context eligible.
+// (Checkpoint's logs) leave their page context
+// eligible.
 export const CONTEXTS = [
   {
     id: "global",
@@ -119,7 +119,7 @@ export const CONTEXTS = [
   })),
   // The Checkpoint workspace's Items | Rules switch; the page reports the
   // open view as `state.checkpointView`. Each view takes the keys that run
-  // and edit what it shows (⌘↩, ⌘E), as Compass does, and the page context
+  // and edit what it shows (⌘↩, ⌘E), and the page context
   // keeps the dock's actions beside either.
   ...[
     ["item", "Items", "Items view"],

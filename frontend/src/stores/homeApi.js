@@ -17,9 +17,13 @@ export function toListener(proxyListener) {
   };
 }
 
-/** GET /scope, or a scope.updated event, as Home's rule counts. */
+/**
+ * GET /scope, or a scope.updated event, as Home's figure: the default policy
+ * ("in" | "out") and the include and exclude rules that are on.
+ */
 export function toScope(s) {
-  return { defaultAllow: s.default_allow, includeCount: s.include?.length ?? 0, excludeCount: s.exclude?.length ?? 0 };
+  const on = (action) => (s.rules ?? []).filter((r) => r.action === action && r.enabled !== false).length;
+  return { defaultPolicy: s.default, includeCount: on("include"), excludeCount: on("exclude") };
 }
 
 /** The status classes Home breaks responses down by, in order. */

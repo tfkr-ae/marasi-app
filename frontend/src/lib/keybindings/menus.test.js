@@ -207,7 +207,6 @@ test("each page's shared shortcuts run that page's action", () => {
   const dispatcher = mac();
   const expected = [
     ["/checkpoint", "checkpoint.toggle-settings", "checkpoint.show-logs"],
-    ["/compass", "compass.toggle-settings", "compass.show-logs"],
     ["/workshop", "workshop.toggle-settings", "workshop.show-logs"],
   ];
   for (const [route, settings, logs] of expected) {
@@ -276,17 +275,15 @@ test("Checkpoint uses ⌘Enter/⌘D for single items, ⌘⇧Enter for response i
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/checkpoint")), "checkpoint.forward-intercepted");
 });
 
-// As on Compass and Workshop, ⌘↩ runs and ⌘E edits what the view shows:
+// As on Workshop, ⌘↩ runs and ⌘E edits what the view shows:
 // the Rules view applies and edits the rules. The dock's actions work in
 // either view; the selected item's don't run in the Rules view, which
 // doesn't show it.
-test("Checkpoint's Rules view applies the rules on ⌘Enter and edits them on ⌘E, as Compass does", () => {
+test("Checkpoint's Rules view applies the rules on ⌘Enter and edits them on ⌘E", () => {
   const dispatcher = mac();
   const rules = { ...on("/checkpoint"), checkpointView: "rules" };
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), rules), "checkpoint.update-rules");
   assert.equal(dispatcher.resolve(cmd("e", "KeyE"), rules), "checkpoint.edit-rules");
-  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/compass")), "compass.update-rules");
-  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), on("/compass")), "compass.edit-rules");
   for (const [key, code, shift] of [["d", "KeyD"], ["Enter", "Enter", true], ["U", "KeyU", true], ["r", "KeyR"]]) {
     assert.equal(dispatcher.resolve((shift ? cmdShift : cmd)(key, code), rules), null, key);
   }
@@ -350,7 +347,6 @@ test("a logs drawer keeps its page's menu", () => {
   const dispatcher = mac();
   const logs = { open: true, id: "extension-logs", meta: { extensionName: "checkpoint" } };
   assert.equal(dispatcher.resolve(cmd("l", "KeyL"), on("/checkpoint", logs)), "checkpoint.show-logs");
-  assert.equal(dispatcher.resolve(cmd("l", "KeyL"), on("/compass", logs)), "compass.show-logs");
 });
 
 test("global actions stay available on pages and in drawers", () => {

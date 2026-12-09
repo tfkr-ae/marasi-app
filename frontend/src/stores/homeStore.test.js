@@ -38,11 +38,13 @@ const serviceRoutes = () => ({
     project_bytes: 1468006,
   },
   "/scope": {
-    default_allow: false,
-    include: [{ pattern: "example\\.com", match_type: "host" }],
-    exclude: [
-      { pattern: ".*\\.gstatic\\.com", match_type: "host" },
-      { pattern: "/logout", match_type: "url" },
+    enabled: true,
+    default: "out",
+    rules: [
+      { id: 1, action: "include", host: "example\\.com", enabled: true, owner: "project" },
+      { id: 2, action: "exclude", host: ".*\\.gstatic\\.com", enabled: true, owner: "global", builtin: true },
+      { id: 3, action: "exclude", path: "/logout", enabled: true, owner: "project" },
+      { id: 4, action: "include", host: "off\\.test", enabled: false, owner: "project" },
     ],
   },
   "/listener/status": { status: "active", proxy_listener: "127.0.0.1:52062" },
@@ -93,10 +95,10 @@ test("the project's size is null when the service sends null or, being older, no
   }
 });
 
-test("populate counts the scope's rules", async () => {
+test("populate reads the default policy and counts the scope's rules that are on", async () => {
   const { store } = setup();
   await store.populate();
-  assert.deepEqual(get(store).scope, { defaultAllow: false, includeCount: 1, excludeCount: 2 });
+  assert.deepEqual(get(store).scope, { defaultPolicy: "out", includeCount: 1, excludeCount: 2 });
 });
 
 test("populate reads the proxy listener's address and status", async () => {
@@ -341,8 +343,8 @@ test("scope.updated counts the new rules from the event, without reading the sco
   const { store, client } = setup();
   await store.populate();
   const reads = client.calls.length;
-  store.onScope({ default_allow: true, include: [], exclude: [{ pattern: "/admin", match_type: "url" }] });
-  assert.deepEqual(get(store).scope, { defaultAllow: true, includeCount: 0, excludeCount: 1 });
+  store.onScope({ enabled: true, default: "in", rules: [{ id: 5, action: "exclude", path: "/admin", enabled: true, owner: "project" }] });
+  assert.deepEqual(get(store).scope, { defaultPolicy: "in", includeCount: 0, excludeCount: 1 });
   assert.equal(client.calls.length, reads);
 });
 

@@ -1,117 +1,34 @@
-<script context="module">
-    import { findMemory } from "../../lib/editorFindMemory.js";
-    import { COMPACT_EDITOR_THEME, luaCompletion, luaLanguage } from "../../lib/editorLua.js";
-
-    const compassFind = findMemory("compass");
-</script>
-
 <script>
-    import { editorTheme } from "../../lib/editorTheme.js";
-    import { editorVim } from "../../lib/editorVimApp.js";
-    import {
-        Accordion,
-        AccordionItem,
-        getDrawerStore,
-        getToastStore,
-        modeCurrent,
-    } from "@skeletonlabs/skeleton";
-    import CodeMirror from "svelte-codemirror-editor";
-    import { extensionsStore } from "../../stores/extensionsStore.js";
-    import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
-    import { useMenuActions } from "../../lib/keybindings/app.js";
-    import {
-        EditIcon,
-        FileCode,
-        SettingsIcon,
-        SquarePlay,
-        ToggleLeftIcon,
-    } from "lucide-svelte";
-    import { compassCode, marasiConfig } from "../../stores";
-    import ScopeTester from "../../lib/components/ScopeTester.svelte";
-    import { isSuperseded } from "../../lib/service/errors.js";
+	// Compass: the open project's scope rules, live from the scope store.
+	// The toolbar's Filter rules… field narrows the table by pattern, note
+	// or owner.
+	import { Search, X } from "lucide-svelte";
+	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
+	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
+	import { scopeStore } from "../../stores/scopeStore.js";
 
-    import { toastDone, toastError } from "../../lib/toasts.js";
-    const toastStore = getToastStore();
-    const drawerStore = getDrawerStore();
-    let compassMenu = [
-        {
-            actionId: "compass.toggle-settings",
-            icon: ToggleLeftIcon,
-            handler: () => {
-                accOpened = !accOpened;
-            },
-        },
-        {
-            actionId: "compass.update-rules",
-            icon: SquarePlay,
-            handler: () => {
-                extensionsStore.run("compass", $compassCode)
-                    .then(() => toastDone(toastStore, "Updated Compass"))
-                    .catch((error) => {
-                        // A connection switch stopped it: nothing to report.
-                        if (isSuperseded(error)) return;
-                        toastError(toastStore, "Failed to update the rules", error);
-                    });
-            },
-        },
-        {
-            actionId: "compass.edit-rules",
-            icon: EditIcon,
-            handler: () => {
-                const cmContent = document.querySelector(
-                    'div[data-language="lua"]',
-                );
-                cmContent.focus();
-            },
-        },
-        {
-            actionId: "compass.show-logs",
-            icon: FileCode,
-            handler: () => {
-                if ($drawerStore.open) {
-                    drawerStore.close();
-                } else {
-                    const drawerSettings = {
-                        id: "extension-logs",
-                        meta: {
-                            extensionName: "compass",
-                        },
-                        height: "h-full",
-                        width: "w-3/5",
-                        position: "right",
-                    };
-                    drawerStore.open(drawerSettings);
-                }
-            },
-        },
-    ];
-    useMenuActions(compassMenu);
-    let accOpened = false;
-    $: theme = editorTheme($modeCurrent);
-    $: extensions = [
-        COMPACT_EDITOR_THEME,
-        ...($marasiConfig.VimEnabled ? editorVim() : []),
-        luaLanguage,
-        luaCompletion,
-        ...compassFind,
-    ];
+	$: scope = $scopeStore;
 </script>
 
-<MarasiMenu paletteTier="page" pageName="Compass" pageEntries={compassMenu} />
-<Accordion rounded="false" padding="py-3 px-3" regionControl="text-sm font-bold" class="bg-surface-50 dark:bg-surface-900 text-surface-900-50-token">
-    <AccordionItem bind:open={accOpened}>
-        <svelte:fragment slot="lead"><SettingsIcon size="16" /></svelte:fragment>
-        <svelte:fragment slot="summary">Compass Settings</svelte:fragment>
-        <svelte:fragment slot="content">
-            <ScopeTester />
-        </svelte:fragment>
-    </AccordionItem>
-</Accordion>
-<div>
-    <CodeMirror
-        bind:value={$compassCode}
-        class="text-xs"
-        {theme}
-        {extensions}
-    />
+<MarasiMenu paletteTier="page" pageName="Compass" />
+<div class="flex h-full min-h-0 flex-col bg-surface-50 text-xs dark:bg-surface-900" data-testid="compass">
+	<div class="relative flex min-h-11 flex-none items-stretch border-b border-surface-300-600-token">
+		<div class="flex min-w-0 flex-1 items-center gap-2 pl-3 pr-2">
+			<Search size={15} class="shrink-0 text-dim-70" />
+			<input
+				class="h-8 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm focus:ring-0"
+				placeholder="Filter rules…"
+				aria-label="Filter rules"
+				value={scope.filter}
+				on:input={(e) => scopeStore.setFilter(e.currentTarget.value)}
+			/>
+			{#if scope.filter}
+				<button type="button" class="flex-none text-dim-70 hover:text-dim-100" title="Clear" on:click={() => scopeStore.setFilter("")}><X size={14} /></button>
+			{/if}
+		</div>
+	</div>
+
+	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+		<ScopeRulesTable sections={scope.sections} />
+	</div>
 </div>

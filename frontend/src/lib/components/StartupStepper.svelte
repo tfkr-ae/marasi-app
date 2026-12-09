@@ -65,7 +65,7 @@
                     <p>You will be able to highlight, take notes and interact with each request and response</p>
                     <img src="/ledger.gif"/>
                     <h4 class="text-sm font-bold">Compass</h4>
-                    <p>The <code class="code">Compass</code> is where you will define your scope. You will be able to filter requests and responses out using Lua</p>
+                    <p>The <code class="code">Compass</code> holds your scope rules: which hosts and paths are in scope, and what happens to the rest</p>
                     <h4 class="text-sm font-bold">Checkpoint</h4>
                     <p>With <code class="code">Checkpoint</code> you will be able to define interception rules to hold requests and responses in <code class="code">Marasi</code></p>
                     <h4 class="text-sm font-bold">Launchpad</h4>
