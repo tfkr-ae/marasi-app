@@ -3,9 +3,11 @@
 	// UpstreamProxyModal. meta: { rule, url }: `rule` is a row of the scope
 	// store (with its owner's `access`), or null for a new rule; `url` fills
 	// From URL, whose buttons fill the patterns. The patterns go to the
-	// service's dry-run check 300 ms after typing stops. The footer's Exclude
-	// and Include save the rule as that action; Enter in a pattern box saves
-	// with the rule's own action, or include for a new rule. With `global: true` (Settings ›
+	// service's dry-run check 300 ms after typing stops. A new rule's footer
+	// has Exclude and Include, which add it as that action, and Enter in a
+	// pattern box adds an include. An edited rule already has its action: it
+	// shows as an Exclude/Include choice above the fields, and the footer's
+	// Save (or Enter in a pattern box) saves it with the chosen one. With `global: true` (Settings ›
 	// Scope) the rule is one of this machine's globals: saving and deleting
 	// go to the globals store.
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
@@ -34,8 +36,9 @@
 	const rules = meta.global ? globalScopeStore : scopeStore;
 	const access = rule?.access ?? { edit: true, remove: false, locked: "", note: "" };
 	const locked = !access.edit;
-	// Enter in a pattern box saves with the rule's own action, or include for a new one.
+	// A new rule's Enter adds an include; an edited rule saves with the chosen action.
 	const lead = rule?.action ?? "include";
+	const editing = Boolean(rule) && !locked;
 
 	let url = meta.url ?? "";
 	let draft = { scheme: "", host: "", port: "", path: "", note: "", action: lead };
@@ -160,6 +163,19 @@
 		<!-- Only a pattern box's Enter saves (PatternField's onEnter); Enter in
 		     From URL or Note submits nothing. -->
 		<form class="space-y-3" on:submit|preventDefault>
+			{#if editing}
+				<div class="flex text-xs" role="radiogroup" aria-label="Action" data-testid="rule-action">
+					{#each ACTIONS as [action, label] (action)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={draft.action === action}
+							class="px-3 {$phoneWidth ? 'h-10 flex-1' : 'py-1'} {draft.action === action ? actionClass(action) : 'bg-surface-200 dark:bg-surface-700'}"
+							on:click={() => (draft = { ...draft, action })}>{label}</button
+						>
+					{/each}
+				</div>
+			{/if}
 			{#if !locked}
 				<label class="block space-y-1">
 					<span class="text-xs">From URL</span>
@@ -183,7 +199,7 @@
 				{#each parts as [key, label, hint] (key)}
 					<div class="min-w-0 space-y-1">
 						<span class="text-xs">{label}</span>
-						<PatternField bind:value={draft[key]} error={result.errors[key] ?? null} {label} {hint} readonly={locked} boxClass={box} onEnter={() => save(lead)} />
+						<PatternField bind:value={draft[key]} error={result.errors[key] ?? null} {label} {hint} readonly={locked} boxClass={box} onEnter={() => save(editing ? draft.action : lead)} />
 					</div>
 				{/each}
 			</div>
@@ -208,9 +224,13 @@
 				<span class="flex {$phoneWidth ? 'flex-1' : ''}">
 					<button type="button" class="btn btn-sm {parent.buttonNeutral} {$phoneWidth ? 'h-10 flex-1' : ''}" on:click={modalStore.close}>{locked ? "Close" : "Cancel"}</button>
 				</span>
-				{#if !locked}
+				{#if editing}
+					<span class="flex {$phoneWidth ? 'flex-1' : ''}" title={why}>
+						<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)} {$phoneWidth ? 'h-10 flex-1' : ''}" disabled={blocked} data-testid="rule-save" on:click={() => save(draft.action)}>Save</button>
+					</span>
+				{:else if !locked}
 					{#each ACTIONS as [action, label] (action)}
-						<span class="flex {$phoneWidth ? 'flex-1' : ''}" title={why || (rule ? `Save as an ${action} rule` : `Add as an ${action} rule`)}>
+						<span class="flex {$phoneWidth ? 'flex-1' : ''}" title={why || `Add as an ${action} rule`}>
 							<button type="button" class="btn btn-sm {actionClass(action)} {$phoneWidth ? 'h-10 flex-1' : ''}" disabled={blocked} on:click={() => save(action)}>{label}</button>
 						</span>
 					{/each}

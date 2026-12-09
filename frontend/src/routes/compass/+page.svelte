@@ -1,8 +1,12 @@
 <script>
 	// Compass: the open project's scope rules, live from the scope store.
 	// The toolbar's Filter rules… field narrows the table by pattern, note
-	// or owner; its Scope switch and Default policy menu set the default
-	// behaviour, and each row's On box turns its rule on or off. A refused
+	// or owner; its Scope on/off switch and Unmatched menu (the default
+	// policy: what happens to a request no rule matches) lead it, and each
+	// row's On box turns its rule on or off. While scope is off a line says
+	// so and the rules dim; while unmatched requests are in scope, the
+	// Include header says its rules have no effect and offers Make out of
+	// scope. A refused
 	// write shows a toast and the page stays on the service's state. The Test
 	// strip under the toolbar tests a URL against the rules and marks the rule
 	// that decided in the table. New rule, a row's click and the strip's Add
@@ -10,9 +14,9 @@
 	// Filter Rules and Test URL are also the page's ⌘K actions (⌘N, ⌘F, ⌘T).
 	// The Global section's Reset built-ins restores the shipped noise rules.
 	// At phone width (phoneWidth) the toolbar takes two rows: Filter rules and
-	// + Rule, then Scope and Default as two equal cells.
+	// + Rule, then Scope and Unmatched as two equal cells.
 	import { getModalStore, getToastStore, modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
-	import { Check, CircleDashed, FlaskConical, Plus, Search, X } from "lucide-svelte";
+	import { Check, FlaskConical, Plus, Search, X } from "lucide-svelte";
 	import { primaryVariant } from "../../lib/launchpad/format.js";
 	import { phoneWidth } from "../../lib/platform.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
@@ -28,6 +32,9 @@
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
 	const POLICIES = ["in", "out"].map((policy) => [policy, policyLabel(policy)]);
+	// The Unmatched badge is neutral, with the Test strip's verdict dot.
+	const policyBadge = "badge flex items-center gap-1 bg-surface-200-700-token px-1.5 py-0 text-3xs text-surface-900-50-token";
+	const policyDot = (policy) => (policy === "in" ? "bg-success-500" : "bg-surface-400");
 
 	$: scope = $scopeStore;
 
@@ -92,11 +99,11 @@
 </script>
 
 <MarasiMenu paletteTier="page" pageName="Compass" pageEntries={compassMenu} />
-<!-- overflow-hidden: the Default policy panel sits a pixel past its menu's right edge. -->
+<!-- overflow-hidden: a toolbar panel sits a pixel past its menu's right edge. -->
 <div class="flex h-full min-h-0 flex-col overflow-hidden bg-surface-50 text-xs dark:bg-surface-900" data-testid="compass">
 	{#if $phoneWidth}
 		<!-- Relative and above the page, so the app's phone rule for toolbar
-		     panels opens the Default menu full width under these rows. -->
+		     panels opens the Unmatched menu full width under these rows. -->
 		<div class="relative z-20 flex-none border-b border-surface-300-600-token">
 			<div class="flex min-h-11 items-stretch border-b border-surface-300-600-token">
 				<div class="flex min-w-0 flex-1 items-center gap-2 pl-3 pr-2">
@@ -127,21 +134,20 @@
 				<div class="flex min-w-0 items-center px-3" title="Off: everything is captured. The rules are kept." data-testid="compass-scope-switch">
 					{#key switchDraws}
 						<SlideToggle name="compassScope" size="sm" active="bg-success-500" checked={scope.enabled} disabled={!scope.loaded} on:change={switchScope}
-							><span class="text-sm">Scope</span></SlideToggle
+							><span class="text-sm">Scope {scope.enabled ? "on" : "off"}</span></SlideToggle
 						>
 					{/key}
 				</div>
 				<ToolbarMenu
 					id="compassPolicy"
-					label="Default"
-					icon={CircleDashed}
-					badge={policyLabel(scope.defaultPolicy)}
+					label="Unmatched"
 					title={scope.enabled ? "What happens to a request no rule matches" : "Scope is off"}
 					bind:open={policyOpen}
 					disabled={!scope.loaded || !scope.enabled}
 					widthClass="min-w-0"
 					panelClass="w-56"
 				>
+					<span slot="badge" class={policyBadge}><span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scope.defaultPolicy)}"></span>{policyLabel(scope.defaultPolicy)}</span>
 					<div class="flex flex-col py-1 text-xs" role="menu">
 						{#each POLICIES as [policy, label]}
 							<button type="button" role="menuitemradio" aria-checked={scope.defaultPolicy === policy} class="flex min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-surface-200-700-token" on:click={() => setPolicy(policy)}>
@@ -154,7 +160,33 @@
 		</div>
 	{:else}
 		<div class="relative flex min-h-11 flex-none items-stretch border-b border-surface-300-600-token">
-			<div class="flex min-w-0 flex-1 items-center gap-2 pl-3 pr-2">
+			<!-- Fixed width, so Scope on and Scope off never move the Unmatched menu. -->
+			<div class="flex w-36 flex-none items-center whitespace-nowrap px-3 text-sm" title="Off: everything is captured. The rules are kept." data-testid="compass-scope-switch">
+				{#key switchDraws}
+					<SlideToggle name="compassScope" size="sm" active="bg-success-500" checked={scope.enabled} disabled={!scope.loaded} on:change={switchScope}
+						><span class="text-sm">Scope {scope.enabled ? "on" : "off"}</span></SlideToggle
+					>
+				{/key}
+			</div>
+			<ToolbarMenu
+				id="compassPolicy"
+				label="Unmatched"
+				title={scope.enabled ? "What happens to a request no rule matches" : "Scope is off"}
+				bind:open={policyOpen}
+				disabled={!scope.loaded || !scope.enabled}
+				widthClass="w-52 flex-none"
+				panelClass="w-52"
+			>
+				<span slot="badge" class={policyBadge}><span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scope.defaultPolicy)}"></span>{policyLabel(scope.defaultPolicy)}</span>
+				<div class="flex flex-col py-1 text-xs" role="menu">
+					{#each POLICIES as [policy, label]}
+						<button type="button" role="menuitemradio" aria-checked={scope.defaultPolicy === policy} class="flex items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200-700-token" on:click={() => setPolicy(policy)}>
+							<span class="w-3 flex-none">{#if scope.defaultPolicy === policy}<Check size={12} />{/if}</span>{label}
+						</button>
+					{/each}
+				</div>
+			</ToolbarMenu>
+			<div class="flex min-w-0 flex-1 items-center gap-2 border-l border-surface-300-600-token pl-3 pr-2">
 				<Search size={15} class="shrink-0 text-dim-70" />
 				<input
 					bind:this={filterField}
@@ -168,32 +200,6 @@
 					<button type="button" class="flex-none text-dim-70" title="Clear" on:click={() => scopeStore.setFilter("")}><X size={14} /></button>
 				{/if}
 			</div>
-			<div class="flex flex-none items-center whitespace-nowrap border-l border-surface-300-600-token px-3 text-sm" title="Off: everything is captured. The rules are kept." data-testid="compass-scope-switch">
-				{#key switchDraws}
-					<SlideToggle name="compassScope" size="sm" active="bg-success-500" checked={scope.enabled} disabled={!scope.loaded} on:change={switchScope}
-						><span class="text-sm">Scope</span></SlideToggle
-					>
-				{/key}
-			</div>
-			<ToolbarMenu
-				id="compassPolicy"
-				label="Default policy"
-				icon={CircleDashed}
-				badge={policyLabel(scope.defaultPolicy)}
-				title={scope.enabled ? "What happens to a request no rule matches" : "Scope is off"}
-				bind:open={policyOpen}
-				disabled={!scope.loaded || !scope.enabled}
-				widthClass="w-56 flex-none"
-				panelClass="w-56"
-			>
-				<div class="flex flex-col py-1 text-xs" role="menu">
-					{#each POLICIES as [policy, label]}
-						<button type="button" role="menuitemradio" aria-checked={scope.defaultPolicy === policy} class="flex items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200-700-token" on:click={() => setPolicy(policy)}>
-							<span class="w-3 flex-none">{#if scope.defaultPolicy === policy}<Check size={12} />{/if}</span>{label}
-						</button>
-					{/each}
-				</div>
-			</ToolbarMenu>
 			<div class="flex flex-none border-l border-surface-300-600-token">
 				<button
 					type="button"
@@ -206,12 +212,22 @@
 		</div>
 	{/if}
 
+	{#if scope.loaded && !scope.enabled}
+		<p class="flex-none border-b border-surface-300-600-token px-3 py-1.5 text-dim-60" data-testid="compass-scope-off">Scope is off · everything is captured</p>
+	{/if}
+
 	<TestStrip bind:this={testStrip} url={scope.testUrl} test={scope.test} onInput={scopeStore.setTestUrl} onAddRule={() => openRule(null, scope.testUrl.trim())} />
 
-	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden {scope.loaded && !scope.enabled ? 'opacity-50' : ''}">
 		<ScopeRulesTable sections={scope.sections} decidingId={scope.decidingId} onToggle={toggleRule} onOpen={(rule) => openRule(rule, scope.testUrl)}>
 			<svelte:fragment slot="section-actions" let:section>
 				{#if section.key === "global"}<ResetBuiltins disabled={!scope.loaded} />{/if}
+				{#if section.key === "include" && scope.includesIdle}
+					<span class="flex min-w-0 items-center gap-1.5 font-normal" data-testid="compass-includes-idle">
+						<span class="truncate text-warning-700 dark:text-warning-400" title="Unmatched requests are already in scope">{$phoneWidth ? "No effect" : "No effect: unmatched requests are in scope"}</span>
+						<button type="button" class="flex-none whitespace-nowrap underline underline-offset-2 {$phoneWidth ? 'h-full px-1 text-2xs' : ''}" on:click|stopPropagation={() => setPolicy("out")}>Make out of scope</button>
+					</span>
+				{/if}
 			</svelte:fragment>
 		</ScopeRulesTable>
 	</div>

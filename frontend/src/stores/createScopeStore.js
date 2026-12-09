@@ -12,7 +12,7 @@
 // `extensions` is the extensions list (`[{ID, Name}]`), for the name of the
 // extension that owns a rule.
 import { derived, get, readable, writable } from "svelte/store";
-import { byPattern, readableRule, ruleFields, withScheme } from "../lib/compass/scopeRules.js";
+import { byPattern, includesIdle, readableRule, ruleFields, withScheme } from "../lib/compass/scopeRules.js";
 import { serviceErrorMessage } from "../lib/service/errors.js";
 import { patternErrors, toScope } from "./scopeApi.js";
 
@@ -169,6 +169,8 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
       testUrl: state.testUrl,
       test: state.test,
       decidingId: state.decidingId,
+      // The Include section's rules decide nothing, whatever the filter shows.
+      includesIdle: includesIdle({ ...state, rules: state.rules.filter((r) => r.owner !== "global") }),
       sections: SECTIONS.map(({ key, title, holds }) => ({ key, title, rules: shown.filter(holds).sort(byPattern) })),
     };
   });

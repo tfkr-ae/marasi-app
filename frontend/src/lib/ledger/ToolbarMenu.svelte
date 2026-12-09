@@ -1,7 +1,8 @@
 <script>
-	// A Ledger toolbar menu: a button with an icon, a label and an optional
-	// badge, opening a panel under it. A click outside the menu or Esc closes
-	// it. The panel's content is the default slot, which gets `close`. It
+	// A Ledger toolbar menu: a button with an optional icon, a label and an
+	// optional badge (or the `badge` slot's own), opening a panel under it.
+	// A click outside the menu or Esc closes it. The panel's content is the
+	// default slot, which gets `close`. It
 	// dispatches `open` and `close`.
 	import { createEventDispatcher } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -85,9 +86,12 @@
 	>
 		{#if icon}<svelte:component this={icon} size={15} class="text-dim-70" />{/if}
 		<span class="toolbar-label">{label}</span>
-		{#if badge !== ""}
-			<span class="badge {primary} max-w-[9rem] truncate px-1.5 py-0 text-3xs">{badge}</span>
-		{/if}
+		<!-- The badge slot replaces the primary badge, as Compass's Unmatched menu does. -->
+		<slot name="badge">
+			{#if badge !== ""}
+				<span class="badge {primary} max-w-[9rem] truncate px-1.5 py-0 text-3xs">{badge}</span>
+			{/if}
+		</slot>
 	</button>
 	{#if open}
 		<div
