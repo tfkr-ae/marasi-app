@@ -4,8 +4,8 @@
 	// store (with its owner's `access`), or null for a new rule; `url` fills
 	// From URL, whose buttons fill the patterns. The patterns go to the
 	// service's dry-run check 300 ms after typing stops. The footer's Exclude
-	// and Include save the rule as that action; Enter saves with the rule's
-	// own action, or include for a new rule. With `global: true` (Settings ›
+	// and Include save the rule as that action; Enter in a pattern box saves
+	// with the rule's own action, or include for a new rule. With `global: true` (Settings ›
 	// Scope) the rule is one of this machine's globals: saving and deleting
 	// go to the globals store.
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
@@ -14,7 +14,7 @@
 	import { errorVariant, primaryVariant, successVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { toastError } from "../toasts.js";
-	import { fieldErrors } from "../../stores/createScopeStore.js";
+	import { fieldErrors, reloadsOn } from "../../stores/createScopeStore.js";
 	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
 	import PatternField from "./PatternField.svelte";
 	import { readableRule, urlPresets } from "./scopeRules.js";
@@ -33,7 +33,7 @@
 	const rules = meta.global ? globalScopeStore : scopeStore;
 	const access = rule?.access ?? { edit: true, remove: false, locked: "", note: "" };
 	const locked = !access.edit;
-	// Enter saves with the rule's own action, or include for a new one.
+	// Enter in a pattern box saves with the rule's own action, or include for a new one.
 	const lead = rule?.action ?? "include";
 
 	let url = meta.url ?? "";
@@ -49,7 +49,6 @@
 	let result = { valid: true, errors: {}, matches: null };
 	let checking = false;
 	let saving = false;
-	let failure = "";
 	let timer;
 	let run = 0;
 
@@ -94,7 +93,6 @@
 	async function save(action) {
 		if (blocked) return;
 		saving = true;
-		failure = "";
 		try {
 			await rules.saveRule(rule, { ...draft, action });
 			modalStore.close();
@@ -117,21 +115,18 @@
 		}
 	}
 
-	// A refused pattern shows under its field. A rule that is gone, or whose
-	// owner forbids the change, gets a toast; the store has read the scope
-	// again, so the modal closes onto it. Anything else shows in the modal.
+	// A refused pattern shows under its field. Anything else is an error
+	// toast, through toastError, which shows nothing for a call a connection
+	// switch superseded. A rule that is gone, or whose owner forbids the
+	// change, closes the modal too: the store has read the scope again.
 	function refused(err, what) {
 		const errors = fieldErrors(err);
 		if (errors) {
 			result = { valid: false, errors, matches: null };
 			return;
 		}
-		if (/not_found|owner_forbids/.test(err?.code ?? "")) {
-			toastError(toastStore, what, err);
-			modalStore.close();
-			return;
-		}
-		failure = err?.body?.message || err?.message || String(err);
+		toastError(toastStore, what, err);
+		if (reloadsOn(err)) modalStore.close();
 	}
 
 	const parts = [
@@ -159,7 +154,9 @@
 			<button type="button" aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
 		</header>
 		{#if access.locked}<p class="flex items-center gap-1.5 text-xs opacity-70" data-testid="rule-locked"><Lock size={12} class="flex-none" />{access.locked}</p>{/if}
-		<form class="space-y-3" on:submit|preventDefault={() => save(lead)}>
+		<!-- Only a pattern box's Enter saves (PatternField's onEnter); Enter in
+		     From URL or Note submits nothing. -->
+		<form class="space-y-3" on:submit|preventDefault>
 			{#if !locked}
 				<label class="block space-y-1">
 					<span class="text-xs">From URL</span>
@@ -170,7 +167,7 @@
 						{#each presets as p (p.key)}
 							<button
 								type="button"
-								class="px-2 py-1 {preset === p.key ? primaryVariant($modeCurrent) : 'bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600'}"
+								class="px-2 py-1 {preset === p.key ? primaryVariant($modeCurrent) : 'bg-surface-200 dark:bg-surface-700'}"
 								aria-pressed={preset === p.key}
 								title={readableRule({ scheme: "", host: "", port: "", path: "", ...p.rule }).text}
 								on:click={() => choose(p)}>{p.label}</button
@@ -198,7 +195,6 @@
 				</p>
 			{/if}
 			{#if access.note}<p class="text-xs opacity-60">{access.note}</p>{/if}
-			{#if failure}<p class="text-xs text-error-500" role="alert">{failure}</p>{/if}
 
 			<footer class="modal-footer {parent.regionFooter}">
 				{#if rule && access.remove}

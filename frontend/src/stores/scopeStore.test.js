@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { createScopeApi } from "./scopeApi.js";
-import { createScopeStore, fieldErrors } from "./createScopeStore.js";
+import { createScopeStore, fieldErrors, reloadsOn } from "./createScopeStore.js";
 
 const PROBE = "0190-probe";
 
@@ -267,15 +267,24 @@ test("testing a URL shows the service's verdict and marks the rule that decided"
   assert.equal(state.decidingId, 2);
 });
 
-test("a URL without a scheme goes as typed and shows as the https URL the service tested; the default policy marks no rule", async () => {
+test("a URL without a scheme goes as https, keeps showing as typed, and the default policy marks no rule", async () => {
   const { client, store } = setupTest(checkAnswer({ in_scope: false, tested_url: "https://elsewhere.test/a", rule: null }));
   await store.load();
   store.setTestUrl("elsewhere.test/a");
   await settle();
-  assert.deepEqual(checks(client), [{ url: "elsewhere.test/a" }]);
+  assert.deepEqual(checks(client), [{ url: "https://elsewhere.test/a" }]);
+  assert.equal(get(store).testUrl, "elsewhere.test/a");
   const state = get(store);
   assert.deepEqual(state.test, { inScope: false, testedUrl: "https://elsewhere.test/a", scopeEnabled: true });
   assert.equal(state.decidingId, null);
+});
+
+test("a host and port without a scheme goes as https, not as a scheme named after the host", async () => {
+  const { client, store } = setupTest(checkAnswer({ in_scope: true, tested_url: "https://localhost:3000/api", rule: null }));
+  await store.load();
+  store.setTestUrl("localhost:3000/api");
+  await settle();
+  assert.deepEqual(checks(client), [{ url: "https://localhost:3000/api" }]);
 });
 
 test("with scope switched off, the test gives the rules' answer and says scope is off", async () => {
@@ -330,7 +339,7 @@ test("typing sends one check once typing stops, and an older answer never replac
   store.setTestUrl("ac");
   store.setTestUrl("acme.test");
   await new Promise((resolve) => setTimeout(resolve, 40));
-  assert.deepEqual(checks(client), [{ url: "acme.test" }]);
+  assert.deepEqual(checks(client), [{ url: "https://acme.test" }]);
   store.setTestUrl("acme.test/logout");
   await new Promise((resolve) => setTimeout(resolve, 40));
   answers[1].resolve(checkAnswer({ in_scope: false, tested_url: "https://acme.test/logout" }));
@@ -390,12 +399,12 @@ test("each owner allows its own edits: a project rule all, a global copy an edit
   assert.deepEqual(allows(1), [true, true, ""]);
   assert.deepEqual(allows(5), [true, false, ""]);
   assert.deepEqual(allows(4), [true, false, ""]);
-  assert.match(rule(store, 5).access.note, /other projects .* when they next open/i);
+  assert.match(rule(store, 5).access.note, /other projects .* next open/i);
   assert.equal(allows(6)[0], false);
   assert.equal(allows(6)[1], true);
   assert.match(allows(6)[2], /this machine/);
   assert.deepEqual(allows(7).slice(0, 2), [false, false]);
-  assert.equal(allows(7)[2], "Added by the probe extension. Turn it off here; removing the extension removes it.");
+  assert.equal(allows(7)[2], "From the probe extension: on/off only.");
 });
 
 const draft = (fields) => ({ action: "include", scheme: "", host: "", port: "", path: "", note: "", ...fields });
@@ -457,13 +466,13 @@ test("a global copy or an extension's rule is never deleted from Compass", async
   assert.deepEqual(writes(client), []);
 });
 
-test("the dry-run check sends the draft's action and patterns with the From URL as typed, and answers the match", async () => {
+test("the dry-run check sends the draft's action and patterns with the From URL, https when it names no scheme, and answers the match", async () => {
   const { client, store } = setup({
     "GET /scope": scopeBody(),
     "POST /scope/rules/check": { valid: true, patterns: [], tested_url: "https://api.acme.test/v1", matches: true },
   });
   const answer = await store.checkRule({ ...draft({ host: "api\\.acme\\.test", note: "kept out" }), enabled: true }, "api.acme.test/v1");
-  assert.deepEqual(writes(client), [["POST", "/scope/rules/check", { action: "include", scheme: "", host: "api\\.acme\\.test", port: "", path: "", url: "api.acme.test/v1" }]]);
+  assert.deepEqual(writes(client), [["POST", "/scope/rules/check", { action: "include", scheme: "", host: "api\\.acme\\.test", port: "", path: "", url: "https://api.acme.test/v1" }]]);
   assert.deepEqual(answer, { valid: true, errors: {}, testedUrl: "https://api.acme.test/v1", matches: true });
 });
 
@@ -510,4 +519,28 @@ test("a save or delete refused because the rule is gone or its owner forbids it 
   await assert.rejects(store.deleteRule(rule(store, 2)), { code: "scope_rule_owner_forbids" });
   assert.equal(reads, 4);
   assert.equal(fieldErrors(new Error("x")), null);
+});
+
+test("the dry-run check sends a blank From URL as blank", async () => {
+  const { client, store } = setup({ "POST /scope/rules/check": { valid: true, patterns: [] } });
+  await store.checkRule(draft({ host: "a" }), "");
+  assert.equal(client.calls[0].body.url, "");
+});
+
+test("a toggle refused because the rule is gone reads the scope again", async () => {
+  let reads = 0;
+  const { store } = setup({
+    "GET /scope": () => (reads++, scopeBody()),
+    "POST /scope/rules/3": { status: 404, body: { error: "scope_rule_not_found" } },
+    "POST /scope/rules/5": { status: 404, body: { error: "global_scope_rule_not_found" } },
+  });
+  await store.load();
+  await assert.rejects(store.setRuleEnabled(3, true), { code: "scope_rule_not_found" });
+  await assert.rejects(store.setRuleEnabled(5, false), { code: "global_scope_rule_not_found" });
+  assert.equal(reads, 3);
+});
+
+test("reloadsOn names the refusals that read the scope again: a rule gone or an owner that forbids", () => {
+  for (const code of ["scope_rule_not_found", "global_scope_rule_not_found", "scope_rule_owner_forbids"]) assert.equal(reloadsOn({ code }), true, code);
+  for (const err of [{ code: "invalid_scope_rule" }, { code: "superseded" }, new Error("x"), null]) assert.equal(reloadsOn(err), false);
 });

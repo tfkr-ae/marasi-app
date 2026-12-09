@@ -19,6 +19,7 @@
 	import { useMenuActions } from "../../lib/keybindings/app.js";
 	import ResetBuiltins from "../../lib/compass/ResetBuiltins.svelte";
 	import ScopeRulesTable from "../../lib/compass/ScopeRulesTable.svelte";
+	import { policyLabel } from "../../lib/compass/scopeRules.js";
 	import TestStrip from "../../lib/compass/TestStrip.svelte";
 	import ToolbarMenu from "../../lib/ledger/ToolbarMenu.svelte";
 	import { toastError } from "../../lib/toasts.js";
@@ -26,10 +27,7 @@
 
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
-	const POLICIES = [
-		["in", "Include"],
-		["out", "Exclude"],
-	];
+	const POLICIES = ["in", "out"].map((policy) => [policy, policyLabel(policy)]);
 
 	$: scope = $scopeStore;
 
@@ -115,13 +113,15 @@
 						<button type="button" class="flex-none p-1 text-dim-70" title="Clear" on:click={() => scopeStore.setFilter("")}><X size={16} /></button>
 					{/if}
 				</div>
-				<button
-					type="button"
-					class="flex flex-none items-center gap-1.5 border-l border-surface-300-600-token px-4 text-sm {primaryVariant($modeCurrent)}"
-					disabled={!scope.loaded}
-					data-testid="compass-new-rule"
-					on:click={newRule}><Plus size={16} />Rule</button
-				>
+				<div class="flex flex-none border-l border-surface-300-600-token">
+					<button
+						type="button"
+						class="flex items-center gap-1.5 px-4 text-sm {primaryVariant($modeCurrent)}"
+						disabled={!scope.loaded}
+						data-testid="compass-new-rule"
+						on:click={newRule}><Plus size={16} />Rule</button
+					>
+				</div>
 			</div>
 			<div class="grid min-h-11 grid-cols-2">
 				<div class="flex min-w-0 items-center px-3" title="Off: everything is captured. The rules are kept." data-testid="compass-scope-switch">
@@ -135,7 +135,7 @@
 					id="compassPolicy"
 					label="Default"
 					icon={CircleDashed}
-					badge={scope.defaultPolicy === "in" ? "Include" : "Exclude"}
+					badge={policyLabel(scope.defaultPolicy)}
 					title={scope.enabled ? "What happens to a request no rule matches" : "Scope is off"}
 					bind:open={policyOpen}
 					disabled={!scope.loaded || !scope.enabled}
@@ -165,7 +165,7 @@
 					on:input={(e) => scopeStore.setFilter(e.currentTarget.value)}
 				/>
 				{#if scope.filter}
-					<button type="button" class="flex-none text-dim-70 hover:text-dim-100" title="Clear" on:click={() => scopeStore.setFilter("")}><X size={14} /></button>
+					<button type="button" class="flex-none text-dim-70" title="Clear" on:click={() => scopeStore.setFilter("")}><X size={14} /></button>
 				{/if}
 			</div>
 			<div class="flex flex-none items-center whitespace-nowrap border-l border-surface-300-600-token px-3 text-sm" title="Off: everything is captured. The rules are kept." data-testid="compass-scope-switch">
@@ -179,7 +179,7 @@
 				id="compassPolicy"
 				label="Default policy"
 				icon={CircleDashed}
-				badge={scope.defaultPolicy === "in" ? "Include" : "Exclude"}
+				badge={policyLabel(scope.defaultPolicy)}
 				title={scope.enabled ? "What happens to a request no rule matches" : "Scope is off"}
 				bind:open={policyOpen}
 				disabled={!scope.loaded || !scope.enabled}
@@ -194,13 +194,15 @@
 					{/each}
 				</div>
 			</ToolbarMenu>
-			<button
-				type="button"
-				class="flex flex-none items-center gap-1.5 whitespace-nowrap border-l border-surface-300-600-token px-4 text-sm {primaryVariant($modeCurrent)}"
-				disabled={!scope.loaded}
-				data-testid="compass-new-rule"
-				on:click={newRule}><Plus size={15} />New rule</button
-			>
+			<div class="flex flex-none border-l border-surface-300-600-token">
+				<button
+					type="button"
+					class="flex items-center gap-1.5 whitespace-nowrap px-4 text-sm {primaryVariant($modeCurrent)}"
+					disabled={!scope.loaded}
+					data-testid="compass-new-rule"
+					on:click={newRule}><Plus size={15} />New rule</button
+				>
+			</div>
 		</div>
 	{/if}
 

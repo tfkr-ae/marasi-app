@@ -43,6 +43,7 @@
 
 	const head = "px-2 text-left font-semibold";
 	const square = (action) => (action === "include" ? "bg-success-500" : "bg-error-500");
+	const actionLabel = (action) => (action === "include" ? "Include" : "Exclude");
 </script>
 
 {#if $phoneWidth}
@@ -84,7 +85,7 @@
 							</label>
 							<div class="min-w-0 flex-1 py-2 {rule.enabled ? '' : 'text-dim-40'}">
 								<p class="truncate">
-									{#if section.key === "global"}<span class="mr-1.5 inline-block h-1.5 w-1.5 align-middle {square(rule.action)}" title={rule.action === "include" ? "Include" : "Exclude"}></span>{/if}<RulePattern pattern={rule.pattern} />
+									{#if section.key === "global"}<span class="mr-1.5 inline-block h-1.5 w-1.5 align-middle {square(rule.action)}" title={actionLabel(rule.action)}></span>{/if}<RulePattern pattern={rule.pattern} />
 								</p>
 								<p class="truncate text-2xs {rule.enabled ? 'text-dim-60' : ''}">
 									<span class={rule.orphaned ? "text-warning-700 dark:text-warning-400" : ""}>{rule.ownerLabel}</span>{#if rule.note}&nbsp;·&nbsp;{rule.note}{/if}
@@ -141,7 +142,7 @@
 								/>
 							</td>
 							<td class="truncate px-2 text-xs">
-								{#if section.key === "global"}<span class="mr-1.5 inline-block h-1.5 w-1.5 align-middle {square(rule.action)}" title={rule.action === "include" ? "Include" : "Exclude"}></span>{/if}<RulePattern pattern={rule.pattern} />
+								{#if section.key === "global"}<span class="mr-1.5 inline-block h-1.5 w-1.5 align-middle {square(rule.action)}" title={actionLabel(rule.action)}></span>{/if}<RulePattern pattern={rule.pattern} />
 							</td>
 							<td class="truncate px-2 {rule.orphaned ? 'text-warning-700 dark:text-warning-400' : 'text-dim-60'}">{rule.ownerLabel}</td>
 							<td class="truncate px-2 text-dim-60" title={rule.note}>{rule.note}</td>

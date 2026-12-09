@@ -39,14 +39,24 @@ const literal = (text) => text.replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|.*:.*)$/;
 
 /**
+ * A URL as typed, trimmed, with `https://` in front when it has no `://`.
+ * The service reads `localhost:3000/api` as scheme `localhost`, so the app
+ * names the scheme before it sends a URL or reads presets from it. Blank
+ * stays blank.
+ */
+export function withScheme(text) {
+  const url = (text ?? "").trim();
+  return !url || url.includes("://") ? url : `https://${url}`;
+}
+
+/**
  * A URL's parts as the presets read them: no scheme means https, and a URL
  * that names a scheme but doesn't parse gives null, as the service treats
  * it. The path is decoded and the query dropped, as the service matches.
  */
 function presetParts(text) {
-  let url = (text ?? "").trim();
+  const url = withScheme(text);
   if (!url) return null;
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `https://${url}`;
   let parsed;
   try {
     parsed = new URL(url);
@@ -64,14 +74,15 @@ function presetParts(text) {
   // which the service doesn't match), less any user info and port.
   const authority = url.replace(/^[^:]+:\/\//, "").split(/[/?#]/)[0].replace(/^.*@/, "");
   const host = (authority.match(/^\[([^\]]*)\]/)?.[1] ?? authority.replace(/:\d*$/, "")).toLowerCase();
-  return { scheme: parsed.protocol.slice(0, -1), host, path };
+  return { scheme: parsed.protocol.slice(0, -1), host, port: authority.match(/:(\d+)$/)?.[1] ?? "", path };
 }
 
 /**
  * Rules ready-made from a URL, for the rule modal's From URL buttons: this
  * host; this domain and its subdomains (the host's parent domain, not for
  * an IP address); this path and below (the URL's directory, below the
- * root); and only this exact URL (scheme, host and path). Each is
+ * root); and only this exact URL (scheme, host, the port the URL names,
+ * and path). Each is
  * `{key, label, rule}`, `rule` holding only the patterns it sets.
  */
 export function urlPresets(text) {
@@ -86,7 +97,8 @@ export function urlPresets(text) {
   }
   const directory = parts.path.replace(/\/[^/]*$/, "");
   if (directory) presets.push({ key: "path", label: "This path and below", rule: { host, path: `${literal(directory)}(/.*)?` } });
-  presets.push({ key: "exact", label: "Only this exact URL", rule: { scheme: parts.scheme, host, path: literal(parts.path) } });
+  const port = parts.port ? { port: parts.port } : {};
+  presets.push({ key: "exact", label: "Only this exact URL", rule: { scheme: parts.scheme, host, ...port, path: literal(parts.path) } });
   return presets;
 }
 
@@ -119,3 +131,12 @@ export function readableRule(rule) {
     raw: raw.length ? raw.join("\n") : "Any URL",
   };
 }
+
+/** The default policy as the toolbar and Home read it: "in" Include, "out" Exclude. */
+export const policyLabel = (policy) => (policy === "in" ? "Include" : "Exclude");
+
+/** Rows by readable pattern, then by id (a number, or a global's UUID). */
+export const byPattern = (a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pattern.text > b.pattern.text ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** What the rule modal saves of a draft: its action, patterns and note, never its on/off. */
+export const ruleFields = ({ action, scheme, host, port, path, note }) => ({ action, scheme, host, port, path, note });

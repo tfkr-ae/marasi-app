@@ -17,15 +17,10 @@
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 
-	let failed = false;
+	// Open, the section reads the globals again after a connection switch.
 	onMount(() => {
-		globalScopeStore.load().then(
-			() => (failed = false),
-			(err) => {
-				failed = true;
-				toastError(toastStore, "Failed to read the global scope rules", err);
-			},
-		);
+		globalScopeStore.open().catch((err) => toastError(toastStore, "Failed to read the global scope rules", err));
+		return globalScopeStore.close;
 	});
 
 	$: sections = [{ key: "global", title: "Global", rules: $globalScopeStore.rules }];
@@ -50,7 +45,7 @@
 	<div class="flex items-start gap-3">
 		<div class="min-w-0 flex-1">
 			<h3 class="text-sm font-bold">Scope</h3>
-			<p class="text-xs opacity-70">Every project on this machine carries these rules. On or off is how a project's copy starts; after that, the project decides.</p>
+			<p class="text-xs opacity-70">Every project carries these. On or off sets a new copy's start.</p>
 		</div>
 		<button
 			type="button"
@@ -68,7 +63,7 @@
 				</svelte:fragment>
 			</ScopeRulesTable>
 		</div>
-	{:else if failed}
+	{:else if $globalScopeStore.failed}
 		<p class="text-xs opacity-60">Couldn't read the global scope rules.</p>
 	{/if}
 </div>

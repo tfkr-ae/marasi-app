@@ -77,7 +77,7 @@
 			on:input={(e) => onInput(e.currentTarget.value)}
 		/>
 		{#if url}
-			<button type="button" class="flex-none text-dim-60 hover:text-dim-100" title="Clear" on:click={() => onInput("")}><X size={12} /></button>
+			<button type="button" class="flex-none text-dim-60" title="Clear" on:click={() => onInput("")}><X size={12} /></button>
 		{/if}
 		{#if test}
 			<div class={rule}></div>
@@ -88,7 +88,7 @@
 			</span>
 			{#if onAddRule}
 				<span class="flex-1"></span>
-				<button type="button" class="flex flex-none items-center gap-1 text-xs text-primary-500 hover:underline" on:click={() => onAddRule(test.testedUrl)}><Plus size={12} />Add rule…</button>
+				<button type="button" class="flex flex-none items-center gap-1 text-xs text-primary-500" on:click={() => onAddRule(test.testedUrl)}><Plus size={12} />Add rule…</button>
 			{/if}
 		{/if}
 	</div>

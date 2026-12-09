@@ -3,10 +3,10 @@
 // kept by createGlobalScopeStore.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { createScopeApi } from "./scopeApi.js";
-import { createGlobalScopeStore } from "./createGlobalScopeStore.js";
+import { createGlobalScopeStore, followConnection } from "./createGlobalScopeStore.js";
 
 const BUILT = "6f1c0000-0000-4000-8000-000000000001";
 const MINE = "77aa0000-0000-4000-8000-000000000002";
@@ -124,4 +124,60 @@ test("scope.globals.updated before the section opens still shows its list", () =
   store.onUpdated(listBody());
   assert.equal(get(store).loaded, true);
   assert.deepEqual(rows(store).map((r) => r.id), [BUILT, MINE]);
+});
+
+test("clear forgets the last service's globals and drops a read it superseded", async () => {
+  let answer;
+  const { store } = setup({ "GET /scope/globals": () => new Promise((resolve) => (answer = resolve)) });
+  const reading = store.load();
+  store.clear();
+  answer(listBody());
+  await reading;
+  assert.deepEqual(get(store), { loaded: false, failed: false, rules: [] });
+});
+
+test("a read that fails marks the list failed until one succeeds", async () => {
+  let ok = false;
+  const { store } = setup({ "GET /scope/globals": () => (ok ? listBody() : { status: 500, body: { error: "boom" } }) });
+  await assert.rejects(store.open());
+  assert.equal(get(store).failed, true);
+  ok = true;
+  await store.open();
+  assert.equal(get(store).failed, false);
+  assert.equal(get(store).loaded, true);
+});
+
+// A connection store as followConnection reads it: the connection, its
+// session and its phase.
+const connection = (id, session, phase) => ({ connection: { id }, session, phase });
+
+test("a connection switch clears the globals, and a connected session reads them again while Settings › Scope is open", async () => {
+  let reads = 0;
+  const { store } = setup({ "GET /scope/globals": () => (reads++, listBody()) });
+  const conn = writable(connection("local", 1, "connected"));
+  const stop = followConnection(conn, store);
+  await store.open();
+  assert.equal(reads, 1);
+  conn.set(connection("remote", 2, "connecting"));
+  assert.deepEqual(get(store), { loaded: false, failed: false, rules: [] });
+  conn.set(connection("remote", 2, "connected"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(reads, 2);
+  assert.equal(get(store).loaded, true);
+  stop();
+});
+
+test("with Settings › Scope closed, a switch clears the globals and reads nothing", async () => {
+  let reads = 0;
+  const { store } = setup({ "GET /scope/globals": () => (reads++, listBody()) });
+  const conn = writable(connection("local", 1, "connected"));
+  const stop = followConnection(conn, store);
+  await store.open();
+  store.close();
+  conn.set(connection("remote", 2, "connecting"));
+  conn.set(connection("remote", 2, "connected"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(reads, 1);
+  assert.equal(get(store).loaded, false);
+  stop();
 });

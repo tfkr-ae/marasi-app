@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorRange, readablePattern, readableRule, urlPresets } from "./scopeRules.js";
+import { errorRange, policyLabel, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
 
 const rule = (parts) => ({ scheme: "", host: "", port: "", path: "", ...parts });
 
@@ -134,4 +134,25 @@ test("a URL without a scheme is read as https; one that names a scheme but doesn
   assert.equal(presets("acme.test/a").exact.scheme, "https");
   assert.deepEqual(urlPresets("https://[::1"), []);
   assert.deepEqual(urlPresets("   "), []);
+});
+
+test("a host and port without a scheme is read as https, not as a scheme named after the host", () => {
+  assert.equal(withScheme("localhost:3000/api"), "https://localhost:3000/api");
+  assert.equal(withScheme("  acme.test:8443/login "), "https://acme.test:8443/login");
+  assert.equal(withScheme("http://acme.test/"), "http://acme.test/");
+  assert.equal(withScheme("https://[::1"), "https://[::1");
+  assert.equal(withScheme("   "), "");
+  const local = presets("localhost:3000/api");
+  assert.equal(local.host.host, "localhost");
+  assert.deepEqual(local.exact, { scheme: "https", host: "localhost", port: "3000", path: "/api" });
+});
+
+test("only this exact URL keeps a port the URL names, and sets none when it names none", () => {
+  assert.equal(presets("https://acme.test:8443/login").exact.port, "8443");
+  assert.equal(presets("https://acme.test/login").exact.port, undefined);
+});
+
+test("the default policy reads Include for in and Exclude for out", () => {
+  assert.equal(policyLabel("in"), "Include");
+  assert.equal(policyLabel("out"), "Exclude");
 });

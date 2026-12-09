@@ -10,6 +10,7 @@
 
 import { STATUS_CLASSES } from "../../stores/homeApi.js";
 import { SEVERITIES } from "../../stores/createLogbookStore.js";
+import { policyLabel } from "../compass/scopeRules.js";
 
 // Each status class's bar colour; its Ledger query is its range of codes,
 // as homeApi's toStatusClasses counts it ("4xx" is 400 to 499).
@@ -164,7 +165,7 @@ export function overviewOf(state) {
       {
         id: "scope",
         label: "Scope",
-        value: scope ? (scope.defaultPolicy === "in" ? "Include" : "Exclude") : null,
+        value: scope ? policyLabel(scope.defaultPolicy) : null,
         sub: `${count(scope?.includeCount)} include · ${count(scope?.excludeCount)} exclude`,
         colour: "success",
         destination: { page: "compass" },

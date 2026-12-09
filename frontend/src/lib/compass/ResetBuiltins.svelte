@@ -29,7 +29,7 @@
 
 <button
 	type="button"
-	class="flex items-center gap-1 font-normal text-dim-60 hover:text-dim-100 disabled:opacity-50 {$phoneWidth ? 'h-full px-1 text-2xs' : ''}"
+	class="flex items-center gap-1 font-normal text-dim-60 disabled:opacity-50 {$phoneWidth ? 'h-full px-1 text-2xs' : ''}"
 	title="Restore the shipped noise rules"
 	disabled={disabled || busy}
 	data-testid="scope-reset-builtins"

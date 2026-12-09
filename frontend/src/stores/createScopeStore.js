@@ -12,7 +12,7 @@
 // `extensions` is the extensions list (`[{ID, Name}]`), for the name of the
 // extension that owns a rule.
 import { derived, get, readable, writable } from "svelte/store";
-import { readableRule } from "../lib/compass/scopeRules.js";
+import { byPattern, readableRule, ruleFields, withScheme } from "../lib/compass/scopeRules.js";
 import { patternErrors, toScope } from "./scopeApi.js";
 
 const SECTIONS = [
@@ -43,13 +43,11 @@ function ownerLabel(rule, extensionNames) {
 function ruleAccess(rule, ownerLabel) {
   if (rule.owner === "project") return { edit: true, remove: true, locked: "", note: "" };
   if (rule.owner === "extension") {
-    return { edit: false, remove: false, locked: `Added by the ${ownerLabel} extension. Turn it off here; removing the extension removes it.`, note: "" };
+    return { edit: false, remove: false, locked: `From the ${ownerLabel} extension: on/off only.`, note: "" };
   }
   if (rule.orphaned) return { edit: false, remove: true, locked: "A copy of a global rule this machine no longer has. Turn it off or delete it.", note: "" };
-  return { edit: true, remove: false, locked: "", note: "A global rule: the edit changes this machine's global rule. Other projects take it when they next open." };
+  return { edit: true, remove: false, locked: "", note: "Global: edits reach other projects as they next open." };
 }
-
-const byPattern =(a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pattern.text > b.pattern.text ? 1 : a.id - b.id);
 
 // A rule the filter keeps: its pattern (readable or raw), note or owner
 // holds the text, in any case.
@@ -60,6 +58,12 @@ function kept(filter) {
 }
 
 const RELOAD_ON = new Set(["scope_rule_not_found", "global_scope_rule_not_found", "scope_rule_owner_forbids"]);
+
+/**
+ * Whether a refused rule write read the scope again: the rule is gone or
+ * its owner forbids the change. The rule modal toasts these and closes.
+ */
+export const reloadsOn = (err) => RELOAD_ON.has(err?.code);
 
 /**
  * The pattern errors of a save the service refused as `invalid_scope_rule`,
@@ -92,7 +96,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
   async function runTest() {
     const thisRun = ++testRun;
     try {
-      const { rule, ...answer } = await api.check(get(store).testUrl);
+      const { rule, ...answer } = await api.check(withScheme(get(store).testUrl));
       if (thisRun === testRun) showTest(answer, rule?.id ?? null);
     } catch {
       if (thisRun === testRun) showTest(null, null);
@@ -132,7 +136,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
     try {
       return await call();
     } catch (err) {
-      if (RELOAD_ON.has(err?.code)) await read().catch(() => {});
+      if (reloadsOn(err)) await read().catch(() => {});
       throw err;
     }
   }
@@ -188,11 +192,12 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
      * Turns a rule on or off, whoever owns it, and shows the rule the
      * service answers. A rule a scope.updated removed meanwhile stays gone.
      */
-    async setRuleEnabled(id, enabled) {
-      const thisRun = generation;
-      const answered = await api.setRuleEnabled(id, enabled);
-      if (thisRun === generation) replaceRule(answered);
-    },
+    setRuleEnabled: (id, enabled) =>
+      settle(async () => {
+        const thisRun = generation;
+        const answered = await api.setRuleEnabled(id, enabled);
+        if (thisRun === generation) replaceRule(answered);
+      }),
 
     /**
      * The rule modal's save: `draft` is `{action, scheme, host, port, path,
@@ -203,8 +208,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
      */
     saveRule: (rule, draft) =>
       settle(async () => {
-        const { action, scheme, host, port, path, note } = draft;
-        const fields = { action, scheme, host, port, path, note };
+        const fields = ruleFields(draft);
         if (rule && !rule.access?.edit) throw new Error("This rule can't be edited here");
         const thisRun = generation;
         if (!rule) {
@@ -228,11 +232,11 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
       }),
 
     /**
-     * The rule modal's dry-run check of a draft against the From URL as
-     * typed: `{valid, errors (by part), testedUrl, matches (null when the
+     * The rule modal's dry-run check of a draft against the From URL
+     * (https when it names no scheme): `{valid, errors (by part), testedUrl, matches (null when the
      * URL doesn't parse)}`. The draft's note and on/off are never sent.
      */
-    checkRule: (draft, url) => api.checkRule(draft, url),
+    checkRule: (draft, url) => api.checkRule(draft, withScheme(url)),
 
     /** The toolbar's Filter rules… text. */
     setFilter(filter) {

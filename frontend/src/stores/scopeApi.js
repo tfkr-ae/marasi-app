@@ -3,45 +3,33 @@
 // createScopeStore keeps. toScope is exported for the scope.updated event,
 // which carries the same body as GET /scope.
 
+// The fields a project rule and a global share.
+const toRule = (r) => ({
+  id: r.id,
+  action: r.action,
+  scheme: r.scheme ?? "",
+  host: r.host ?? "",
+  port: r.port ?? "",
+  path: r.path ?? "",
+  enabled: r.enabled !== false,
+  note: r.note ?? "",
+  builtin: r.builtin === true,
+});
+
 /**
  * A rule body as the store keeps it. `ownerId` is the global's UUID or the
  * extension's id; `orphaned` and `builtin` are only ever true on a global
  * copy.
  */
 export function toScopeRule(r) {
-  return {
-    id: r.id,
-    action: r.action,
-    scheme: r.scheme ?? "",
-    host: r.host ?? "",
-    port: r.port ?? "",
-    path: r.path ?? "",
-    enabled: r.enabled !== false,
-    note: r.note ?? "",
-    owner: r.owner,
-    ownerId: r.owner_id ?? "",
-    orphaned: r.orphaned === true,
-    builtin: r.builtin === true,
-  };
+  return { ...toRule(r), owner: r.owner, ownerId: r.owner_id ?? "", orphaned: r.orphaned === true };
 }
 
 /**
  * One of this machine's global scope rules (a GET /scope/globals item):
  * `id` is its UUID; `enabled` is the starting state of a project's new copy.
  */
-export function toGlobalRule(g) {
-  return {
-    id: g.id,
-    action: g.action,
-    scheme: g.scheme ?? "",
-    host: g.host ?? "",
-    port: g.port ?? "",
-    path: g.path ?? "",
-    enabled: g.enabled !== false,
-    note: g.note ?? "",
-    builtin: g.builtin === true,
-  };
-}
+export const toGlobalRule = toRule;
 
 /** GET /scope/globals, or a scope.globals.updated event: the globals. */
 export function toGlobalRules(body) {
@@ -151,8 +139,8 @@ export function createScopeApi(client) {
     },
 
     /**
-     * POST /scope/check: the rules' answer for a URL as typed (the service
-     * reads no scheme as https), even with scope switched off. `rule` is the
+     * POST /scope/check: the rules' answer for a URL, even with scope
+     * switched off. `rule` is the
      * rule that decided, or null when the default policy did.
      */
     async check(url) {
