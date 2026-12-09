@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorRange, policyLabel, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
+import { errorRange, includesIdle, policyLabel, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
 
 const rule = (parts) => ({ scheme: "", host: "", port: "", path: "", ...parts });
 
@@ -152,7 +152,17 @@ test("only this exact URL keeps a port the URL names, and sets none when it name
   assert.equal(presets("https://acme.test/login").exact.port, undefined);
 });
 
-test("the default policy reads Include for in and Exclude for out", () => {
-  assert.equal(policyLabel("in"), "Include");
-  assert.equal(policyLabel("out"), "Exclude");
+test("the default policy reads In scope for in and Out of scope for out", () => {
+  assert.equal(policyLabel("in"), "In scope");
+  assert.equal(policyLabel("out"), "Out of scope");
+});
+
+test("the Include rules are idle only while the switch is on, unmatched requests are in scope and an include is on", () => {
+  const include = { action: "include", enabled: true };
+  assert.equal(includesIdle({ enabled: true, defaultPolicy: "in", rules: [include] }), true);
+  assert.equal(includesIdle({ enabled: true, defaultPolicy: "out", rules: [include] }), false);
+  assert.equal(includesIdle({ enabled: false, defaultPolicy: "in", rules: [include] }), false);
+  assert.equal(includesIdle({ enabled: true, defaultPolicy: "in", rules: [{ ...include, enabled: false }] }), false);
+  assert.equal(includesIdle({ enabled: true, defaultPolicy: "in", rules: [{ action: "exclude", enabled: true }] }), false);
+  assert.equal(includesIdle({ enabled: true, defaultPolicy: "in" }), false);
 });

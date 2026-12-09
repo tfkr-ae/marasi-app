@@ -67,7 +67,7 @@ jobs:
           path: |
             .cache/cyberchef-*
             frontend/static/tools/cyberchef
-          key: cyberchef-${{ runner.os }}-${{ hashFiles('frontend/cyberchef/build.js') }}
+          key: cyberchef-${{ runner.os }}-${{ hashFiles('frontend/cyberchef/build.js', 'frontend/cyberchef/memoryStorage.js') }}
       - name: Chrome
         run: echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
       - run: sh scripts/check-tools.sh

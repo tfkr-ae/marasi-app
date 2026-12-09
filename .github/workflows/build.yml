@@ -108,7 +108,7 @@ jobs:
           path: |
             .cache/cyberchef-*
             frontend/static/tools/cyberchef
-          key: cyberchef-${{ runner.os }}-${{ hashFiles('frontend/cyberchef/build.js') }}
+          key: cyberchef-${{ runner.os }}-${{ hashFiles('frontend/cyberchef/build.js', 'frontend/cyberchef/memoryStorage.js') }}
       - run: node frontend/cyberchef/build.js
       - uses: actions/upload-artifact@v4
         with:

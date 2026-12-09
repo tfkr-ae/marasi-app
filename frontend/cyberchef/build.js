@@ -8,15 +8,31 @@
 // - ships GCHQ's LICENSE beside the files, whose headers it keeps;
 // - puts an in-memory localStorage first in index.html's <head>
 //   (memoryStorage.js), so nothing CyberChef stores reaches the app's origin,
-//   and says so in MARASI-NOTICE.txt.
-// It does nothing when the output already matches this pin.
+//   and says so in MARASI-NOTICE.txt;
+// - runs webpack at low CPU priority (nice -n 15; not on Windows).
 //
 //   node frontend/cyberchef/build.js
 //
+// The output's stamp (.marasi-build.json) records every input: the tag, the
+// source checksum, the ua-parser-js pin, memoryStorage.js and BUILD_REVISION.
+// build.js does nothing when this checkout's output already matches it.
+//
+// Every git worktree of the repo shares one build per stamp: it lives in the
+// main checkout's .cache/cyberchef/<stamp hash>/ (found through
+// git rev-parse --git-common-dir; .cache is gitignored). A worktree whose
+// output doesn't match copies that build in; only when it's missing does
+// build.js build, then saves its output there. Entries are written to a
+// temporary directory and renamed in, and one lock in the work directory
+// keeps two worktrees from building in it at once. Changing any input
+// changes the stamp, and with it the key, so an old build is never reused.
+// Without git (say, a tarball checkout) there is no shared cache and
+// everything stays in this checkout, as before.
+//
 // CYBERCHEF_WORK_DIR moves the download and its node_modules (default
-// .cache/cyberchef-<tag> in the repo, gitignored), so a rebuild reuses them.
-// prepareSource() is the download and install alone: the licence check
-// (frontend/tool-checks/licences.js) reads the installed tree from it.
+// .cache/cyberchef-<tag> in the main checkout, or in this one without git),
+// so a rebuild reuses them. prepareSource() is the download and install
+// alone: the licence check (frontend/tool-checks/licences.js) reads the
+// installed tree from it.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -56,19 +72,145 @@ export function tarExtractArgs() {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../..");
 const outDir = path.join(repoRoot, "frontend/static/tools/cyberchef");
-const stampFile = path.join(outDir, ".marasi-build.json");
-const stamp = { tag: CYBERCHEF_TAG, sha256: SOURCE_SHA256, uaParser: UA_PARSER_VERSION, revision: BUILD_REVISION };
+const STAMP_FILE = ".marasi-build.json";
+const stamp = {
+  tag: CYBERCHEF_TAG,
+  sha256: SOURCE_SHA256,
+  uaParser: UA_PARSER_VERSION,
+  memoryStorage: createHash("sha256").update(fs.readFileSync(path.join(here, "memoryStorage.js"))).digest("hex"),
+  revision: BUILD_REVISION,
+};
 
 function log(message) {
   console.log(`cyberchef: ${message}`);
 }
 
-function upToDate() {
+/** Whether `dir` holds a build stamped exactly `expected`. */
+export function matchesStamp(dir, expected) {
   try {
-    return JSON.stringify(JSON.parse(fs.readFileSync(stampFile, "utf8"))) === JSON.stringify(stamp);
+    return JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, STAMP_FILE), "utf8"))) === JSON.stringify(expected);
   } catch {
     return false;
   }
+}
+
+/** The shared cache's key for a stamp: any change to it gives a new key. */
+export function cacheKey(expected) {
+  return createHash("sha256").update(JSON.stringify(expected)).digest("hex").slice(0, 16);
+}
+
+/**
+ * The main checkout of the git repository holding `dir`, which every worktree
+ * shares: the parent of `git rev-parse --git-common-dir`. Null without git,
+ * or when the common directory isn't a checkout's .git (a bare repository or
+ * a submodule), so nothing is ever put outside the repo.
+ */
+export function mainCheckout(dir) {
+  const result = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd: dir, encoding: "utf8" });
+  if (result.status !== 0 || !result.stdout.trim()) return null;
+  const common = path.resolve(dir, result.stdout.trim());
+  return path.basename(common) === ".git" ? path.dirname(common) : null;
+}
+
+// Copies `from` to `to` through a sibling temporary directory and a rename,
+// so `to` is never seen half-written. Resolves to false when another process
+// put `to` in place first (its copy is as good).
+function copyAtomically(from, to, filter) {
+  const staging = `${to}.tmp-${process.pid}-${Date.now()}`;
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  try {
+    fs.cpSync(from, staging, { recursive: true, filter });
+    try {
+      fs.renameSync(staging, to);
+      return true;
+    } catch (err) {
+      if (["EEXIST", "ENOTEMPTY", "EPERM"].includes(err.code) && fs.existsSync(to)) return false;
+      throw err;
+    }
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Makes `outDir` hold the build stamped `expected`, the cheapest way it can:
+ * it's already there ("current"), the shared cache at `cacheDir` has it
+ * ("cached"), or `build()` makes it ("built"), which is then saved to the
+ * cache. A null `cacheDir` means no shared cache. `lock` wraps the build;
+ * the cache is checked again inside it, since whoever held it may just have
+ * saved this build.
+ */
+export async function ensureBuilt({ outDir, expected, cacheDir, build, lock = (fn) => fn(), say = log }) {
+  if (matchesStamp(outDir, expected)) return "current";
+  const entry = cacheDir && path.join(cacheDir, cacheKey(expected));
+  const restore = () => {
+    if (!entry || !matchesStamp(entry, expected)) return false;
+    fs.rmSync(outDir, { recursive: true, force: true });
+    copyAtomically(entry, outDir);
+    say(`copied ${expected.tag} from the shared build in ${entry}`);
+    return true;
+  };
+  if (restore()) return "cached";
+  return lock(async () => {
+    if (restore()) return "cached";
+    await build();
+    if (entry && copyAtomically(outDir, entry)) say(`saved the build to ${entry}`);
+    return "built";
+  });
+}
+
+// Holds `dir`/.lock while fn runs, waiting while another live process holds
+// it. A lock whose process is gone (killed mid-build) is taken over.
+async function withLock(dir, fn) {
+  fs.mkdirSync(dir, { recursive: true });
+  const lock = path.join(dir, ".lock");
+  for (let waiting = false; ; ) {
+    try {
+      fs.mkdirSync(lock);
+      break;
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+    }
+    if (!lockHeld(lock)) {
+      fs.rmSync(lock, { recursive: true, force: true });
+      continue;
+    }
+    if (!waiting) log(`waiting for another build in ${dir}`);
+    waiting = true;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  fs.writeFileSync(path.join(lock, "pid"), String(process.pid));
+  try {
+    return await fn();
+  } finally {
+    fs.rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+function lockHeld(lock) {
+  let pid;
+  try {
+    pid = Number(fs.readFileSync(path.join(lock, "pid"), "utf8"));
+  } catch {
+    // Just made, its pid not written yet; or left behind long ago.
+    try {
+      return Date.now() - fs.statSync(lock).mtimeMs < 30_000;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+/** The command that runs `command args` at low CPU priority: nice -n 15, except on Windows. */
+export function lowPriority(command, args, platform = process.platform) {
+  return platform === "win32" ? [command, args] : ["nice", ["-n", "15", command, ...args]];
 }
 
 function run(command, args, cwd) {
@@ -136,9 +278,9 @@ function install(srcDir) {
 }
 
 function build(srcDir) {
-  log("building (webpack, a few minutes)");
+  log("building (webpack at low priority, a few minutes)");
   // The prod task without its lint, download zip and hash steps.
-  run("npx", ["grunt", "clean:prod", "clean:config", "exec:generateConfig", "findModules", "webpack:web"], srcDir);
+  run(...lowPriority("npx", ["grunt", "clean:prod", "clean:config", "exec:generateConfig", "findModules", "webpack:web"]), srcDir);
 }
 
 function publish(srcDir) {
@@ -162,29 +304,45 @@ function publish(srcDir) {
       `  in-memory localStorage, so CyberChef's options stay out of the app's storage.\n` +
       `GCHQ does not endorse Marasi.\n`,
   );
-  fs.writeFileSync(path.join(staging, ".marasi-build.json"), `${JSON.stringify(stamp)}\n`);
+  fs.writeFileSync(path.join(staging, STAMP_FILE), `${JSON.stringify(stamp)}\n`);
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.renameSync(staging, outDir);
 }
 
-/** Downloads and installs CyberChef's pinned source (no build); resolves to its directory. */
-export async function prepareSource() {
-  const workDir = path.resolve(process.env.CYBERCHEF_WORK_DIR || path.join(repoRoot, ".cache", `cyberchef-${CYBERCHEF_TAG}`));
-  fs.mkdirSync(workDir, { recursive: true });
-  const srcDir = await fetchSource(workDir);
+function workDir(shared) {
+  return path.resolve(process.env.CYBERCHEF_WORK_DIR || path.join(shared ?? repoRoot, ".cache", `cyberchef-${CYBERCHEF_TAG}`));
+}
+
+async function prepare(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const srcDir = await fetchSource(dir);
   install(srcDir);
   return srcDir;
 }
 
+/** Downloads and installs CyberChef's pinned source (no build); resolves to its directory. */
+export async function prepareSource() {
+  const dir = workDir(mainCheckout(repoRoot));
+  return withLock(dir, () => prepare(dir));
+}
+
 async function main() {
-  if (upToDate()) {
-    log(`${CYBERCHEF_TAG} is up to date`);
-    return;
-  }
-  const srcDir = await prepareSource();
-  build(srcDir);
-  publish(srcDir);
-  log(`built ${CYBERCHEF_TAG} into ${path.relative(repoRoot, outDir)}`);
+  // The main checkout, shared by every worktree, or null without git.
+  const shared = mainCheckout(repoRoot);
+  const dir = workDir(shared);
+  const outcome = await ensureBuilt({
+    outDir,
+    expected: stamp,
+    cacheDir: shared && path.join(shared, ".cache", "cyberchef"),
+    lock: (fn) => withLock(dir, fn),
+    build: async () => {
+      const srcDir = await prepare(dir);
+      build(srcDir);
+      publish(srcDir);
+      log(`built ${CYBERCHEF_TAG} into ${path.relative(repoRoot, outDir)}`);
+    },
+  });
+  if (outcome === "current") log(`${CYBERCHEF_TAG} is up to date`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

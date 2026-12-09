@@ -110,10 +110,10 @@ test("Scope shows the default policy with the include and exclude counts, and op
   const out = { ...project, scope: { defaultPolicy: "out", includeCount: 3, excludeCount: 1 } };
   const scope = figure(out, "scope");
   assert.equal(scope.label, "Scope");
-  assert.equal(scope.value, "Exclude");
-  assert.equal(scope.sub, "3 include · 1 exclude");
+  assert.equal(scope.value, "Out of scope");
+  assert.equal(scope.sub, "Unmatched · 3 include · 1 exclude");
   assert.deepEqual(scope.destination, { page: "compass" });
-  assert.equal(figure(project, "scope").value, "Include");
+  assert.equal(figure(project, "scope").value, "In scope");
 });
 
 test("the eight tiles come in order", () => {
