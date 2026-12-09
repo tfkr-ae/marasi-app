@@ -12,6 +12,8 @@
 	import {
 		ChevronDown,
 		ChevronRight,
+		ChevronsDownUp,
+		ChevronsUpDown,
 		CircleStop,
 		FileText,
 		Pause,
@@ -19,10 +21,10 @@
 		Plus,
 		RefreshCw,
 		Rocket,
-		Search,
 		Trash2,
 	} from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
+	import DockHeader from "../dock/DockHeader.svelte";
 	import { ARMORY_DOCK } from "../dock/dock.js";
 	import RunStatus from "./RunStatus.svelte";
 	import { activeRunsText } from "./armoryBadge.js";
@@ -80,6 +82,11 @@
 
 	$: query = search.trim();
 
+	function expandAll() {
+		for (const template of templates) if (!runsByTemplate[template.ID]) onExpand(template);
+		expanded = new Set(templates.map((template) => template.ID));
+	}
+
 	function toggle(template) {
 		const next = new Set(expanded);
 		if (next.has(template.ID)) next.delete(template.ID);
@@ -107,37 +114,22 @@
 	searchLabel="Search templates"
 	{searchInput}
 >
-	<svelte:fragment slot="header">
-		<span class="mr-auto min-w-0 truncate px-1 text-xs font-bold"
-			>Templates <span class="text-3xs font-normal opacity-70">{templates.length}</span></span
-		>
-		<button
-			class="opacity-70 hover:opacity-100 disabled:opacity-30"
-			title="Refresh runs"
-			aria-label="Refresh runs"
-			disabled={!selectedTemplateId}
-			on:click={onRefresh}
-		>
-			<RefreshCw size={12} />
-		</button>
-		<button class="opacity-70 hover:opacity-100" title="New template" aria-label="Create template" on:click={onCreate}>
-			<Plus size={13} />
-		</button>
-	</svelte:fragment>
 
 	<div class="flex h-full min-h-0 flex-col">
-		<div class="border-b border-surface-500/30 p-2">
-			<div class="input-group input-group-divider grid h-8 grid-cols-[auto_1fr]">
-				<div class="input-group-shim"><Search size={13} /></div>
-				<input
-					bind:this={searchInput}
-					type="search"
-					class="text-xs"
-					placeholder="Search templates…"
-					bind:value={search}
-				/>
-			</div>
-		</div>
+		<DockHeader
+			title="Templates"
+			count={templates.length}
+			searchValue={search}
+			searchPlaceholder="Search templates"
+			onSearch={(value) => (search = value)}
+			bind:searchInput
+			actions={[{ label: "New template", ariaLabel: "Create template", icon: Plus, compact: true, onClick: onCreate }]}
+			tools={[
+				{ label: "Refresh runs", icon: RefreshCw, disabled: !selectedTemplateId, onClick: onRefresh },
+				{ label: "Expand all", icon: ChevronsUpDown, disabled: !templates.length, onClick: expandAll },
+				{ label: "Collapse all", icon: ChevronsDownUp, disabled: !templates.length, onClick: () => (expanded = new Set()) },
+			]}
+		/>
 		<div class="min-h-0 flex-1 overflow-auto" role="tree" aria-label="Templates">
 			{#if templates.length === 0}
 				<p class="p-4 text-center text-xs opacity-60">

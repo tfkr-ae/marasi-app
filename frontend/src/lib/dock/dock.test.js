@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ARMORY_DOCK, DOCK, DOCK_SNAP, DOCK_STRIP, LEDGER_DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
+import { ARMORY_DOCK, CHECKPOINT_DOCK, DOCK, DOCK_DEFAULT, DOCK_SNAP, DOCK_STRIP, LEDGER_DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
 
-test("the Launchpad dock starts 320px wide", () => {
-  assert.equal(DOCK.default, 320);
+test("every dock opens 320px wide", () => {
+  assert.equal(DOCK_DEFAULT, 320);
+  for (const limits of [DOCK, LEDGER_DOCK, CHECKPOINT_DOCK, ARMORY_DOCK]) assert.equal(limits.default, DOCK_DEFAULT);
 });
 
 test("dragging follows the pointer but never past 640px", () => {
@@ -33,8 +34,7 @@ test("the Ledger dock starts 320px wide and sizes up to 560px", () => {
   assert.deepEqual(settleDrag(63, 320, LEDGER_DOCK), { collapsed: true, width: 320 });
 });
 
-test("the Armory dock starts 300px wide and sizes up to 520px", () => {
-  assert.equal(ARMORY_DOCK.default, 300);
+test("the Armory dock sizes up to 520px", () => {
   assert.equal(dragWidth(300, 900, ARMORY_DOCK), 520);
   assert.deepEqual(settleDrag(150, 300, ARMORY_DOCK), { collapsed: false, width: 150 });
   assert.deepEqual(settleDrag(40, 300, ARMORY_DOCK), { collapsed: true, width: 300 });

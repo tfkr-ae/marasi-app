@@ -5,6 +5,7 @@ import {
   abandonText,
   bulkTargets,
   dropTitle,
+  filterGroups,
   groupByHost,
   interceptedFor,
   itemTitle,
@@ -185,4 +186,25 @@ test("an item's URL: a held request's from its edit, the rest from their pair or
   assert.equal(itemURL({ Type: "stream" }, "", { request: { Host: "api.test", Path: "/s" } }), "https://api.test/s");
   assert.equal(itemURL({ Type: "websocket" }, "", { connection: { Host: "ws.test", Path: "/socket" } }), "https://ws.test/socket");
   assert.equal(itemURL({ Type: "response" }, "HTTP/1.1 200 OK"), "");
+});
+
+test("the dock's search keeps a matching host whole and narrows the others to matching paths", () => {
+  const entry = (ID, path) => ({ ID, summary: { path } });
+  const groups = [
+    { host: "api.example.com", items: [entry(1, "/users"), entry(2, "/login")] },
+    { host: "cdn.test", items: [entry(3, "/app.js"), entry(4, "/login.css")] },
+  ];
+  assert.equal(filterGroups(groups, "  "), groups);
+  assert.deepEqual(
+    filterGroups(groups, "API").map((g) => g.items.map((e) => e.ID)),
+    [[1, 2]],
+  );
+  assert.deepEqual(
+    filterGroups(groups, "login").map((g) => [g.host, g.items.map((e) => e.ID)]),
+    [
+      ["api.example.com", [2]],
+      ["cdn.test", [4]],
+    ],
+  );
+  assert.deepEqual(filterGroups(groups, "nothing"), []);
 });

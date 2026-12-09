@@ -18,7 +18,7 @@
 	import ItemWorkspace from "../../lib/checkpoint/ItemWorkspace.svelte";
 	import RulesEditor from "../../lib/checkpoint/RulesEditor.svelte";
 	import { keyOf } from "../../lib/checkpoint/itemContext.js";
-	import { bulkTargets, dropTitle, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
+	import { bulkTargets, dropTitle, filterGroups, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
 	import { showToast } from "../../lib/toasts.js";
@@ -74,7 +74,12 @@
 
 	// Labels come from the text as held, so an edit doesn't move an item.
 	$: entries = state.items.map((item) => entryOf(item, $itemContext, $launchpadStore));
-	$: groups = groupByHost(entries, (entry) => entry.summary.host);
+	// The tree as the dock's search narrows it; ↑/↓ walk only what it shows.
+	let find = "";
+	$: groups = filterGroups(
+		groupByHost(entries, (entry) => entry.summary.host),
+		find,
+	);
 	$: selected = entries.find((entry) => entry.ID === state.selectedId) ?? null;
 	$: index = selected ? entries.indexOf(selected) : -1;
 
@@ -281,7 +286,7 @@
 <MarasiMenu paletteTier="page" pageName="Checkpoint" pageEntries={menuEntries} />
 
 <div class="cp-page relative flex h-full min-h-0">
-	<CheckpointDock bind:this={checkpointDock} {store} {groups} {now} bind:collapsed onBulk={bulk} onToggleIntercept={toggleIntercept} onToggleStreamIntercept={toggleStreamIntercept} />
+	<CheckpointDock bind:this={checkpointDock} {store} {groups} {now} bind:collapsed bind:find onBulk={bulk} onToggleIntercept={toggleIntercept} onToggleStreamIntercept={toggleStreamIntercept} />
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<!-- py-0.5 keeps this row as tall as the dock's header, so their borders line up. -->

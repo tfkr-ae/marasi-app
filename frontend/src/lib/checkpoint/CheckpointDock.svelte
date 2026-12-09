@@ -1,11 +1,13 @@
 <script>
-	// The Checkpoint dock: Intercept all, Stream intercept, Forward n / Drop n, and the
-	// intercepted items in a tree grouped by host, in hold order within each
-	// host. A click selects; ⌘-click and shift-click pick.
+	// The Checkpoint dock: a search over hosts and paths, Forward n / Drop n,
+	// Intercept all, Stream intercept, and the intercepted items in a tree
+	// grouped by host, in hold order within each host. A click selects;
+	// ⌘-click and shift-click pick.
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
-	import { ChevronDown, ChevronRight, Forward, Globe, Rocket, X } from "lucide-svelte";
+	import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Forward, Globe, Rocket, X } from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
+	import DockHeader from "../dock/DockHeader.svelte";
 	import { CHECKPOINT_DOCK } from "../dock/dock.js";
 	import { METHOD_CLASS, primaryVariant, statusClass } from "../launchpad/format.js";
 	import { isDirty, parseErrorOf } from "../../stores/checkpointStore";
@@ -15,8 +17,10 @@
 	import StreamInterceptToggle from "./StreamInterceptToggle.svelte";
 
 	export let store;
-	/** [{ host, items: [{ ID, item, summary, launch }] }] in tree order. */
+	/** [{ host, items: [{ ID, item, summary, launch }] }] in tree order, as the search narrows it. */
 	export let groups = [];
+	/** The search over hosts and paths; the page narrows `groups` by it. */
+	export let find = "";
 	/** Date.now(), ticking, for how long each item has been intercepted. */
 	export let now = Date.now();
 	export let onBulk = (kind, ids) => {};
@@ -28,6 +32,7 @@
 	// Its width and collapsed state outlast a restart (lib/workspaceLayout.js).
 	const dockState = layoutAreas.checkpoint_dock;
 	let dock;
+	let findInput;
 	export function toggle() {
 		dock?.toggle();
 	}
@@ -60,7 +65,15 @@
 	}
 </script>
 
-<Dock bind:this={dock} state={dockState} limits={CHECKPOINT_DOCK} stripLabel="Intercepted" expandLabel="Show intercepted" searchLabel="Show intercepted">
+<Dock
+	bind:this={dock}
+	state={dockState}
+	limits={CHECKPOINT_DOCK}
+	stripLabel="Intercepted"
+	expandLabel="Show intercepted"
+	searchLabel="Search intercepted"
+	searchInput={findInput}
+>
 	<svelte:fragment slot="strip">
 		{#if state.items.length}
 			<span class="badge variant-filled-warning px-1.5 py-0 text-3xs" title="{state.items.length} intercepted"
@@ -68,38 +81,57 @@
 			>
 		{/if}
 	</svelte:fragment>
-	<svelte:fragment slot="header">
-		<span class="cp-count mr-auto min-w-0 truncate px-1 text-xs font-bold"
-			>Intercepted <span class="text-3xs font-normal opacity-70">{state.items.length}</span></span
-		>
-	</svelte:fragment>
 
 	<div class="flex h-full min-h-0 flex-col">
-		<div class="cp-bulk flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-surface-500/30 px-2 py-1.5 text-xs">
-			<div class="cp-intercept-all" title="Intercept every request and response, whatever the rules say">
-				<SlideToggle name="Intercept all" size="sm" active="bg-success-500" checked={$interceptFlag} on:change={onToggleIntercept}
-					><span class="whitespace-nowrap text-xs">Intercept all</span></SlideToggle
-				>
+		<DockHeader
+			title="Intercepted"
+			count={state.items.length}
+			searchValue={find}
+			searchPlaceholder="Filter host or path"
+			searchLabel="Filter intercepted items by host or path"
+			onSearch={(value) => (find = value)}
+			onSearchKeydown={(e) => {
+				e.stopPropagation();
+				if (e.key === "Escape") findInput?.blur();
+			}}
+			bind:searchInput={findInput}
+			actions={[
+				{
+					label: `Forward ${targets.length}`,
+					icon: Forward,
+					class: "cp-forward-n",
+					disabled: !targets.length,
+					title: state.picked.length ? "Forward the picked items" : "Forward every item",
+					onClick: () => onBulk("forward", targets),
+				},
+				{
+					label: `Drop ${targets.length}`,
+					icon: X,
+					class: "cp-drop-n",
+					disabled: !targets.length,
+					title: state.picked.length ? "Drop the picked items" : "Drop every item",
+					onClick: () => onBulk("drop", targets),
+				},
+			]}
+			tools={[
+				{ label: "Expand all", icon: ChevronsUpDown, disabled: !groups.length, onClick: () => (collapsed = new Set()) },
+				{
+					label: "Collapse all",
+					icon: ChevronsDownUp,
+					disabled: !groups.length,
+					onClick: () => (collapsed = new Set(groups.map((group) => group.host))),
+				},
+			]}
+		>
+			<div slot="controls" class="cp-switches flex flex-col gap-1.5">
+				<div class="cp-intercept-all" title="Intercept every request and response, whatever the rules say">
+					<SlideToggle name="Intercept all" size="sm" active="bg-success-500" checked={$interceptFlag} on:change={onToggleIntercept}
+						><span class="whitespace-nowrap text-xs">Intercept all</span></SlideToggle
+					>
+				</div>
+				<StreamInterceptToggle class="cp-stream-intercept" checked={state.streamIntercept} onToggle={onToggleStreamIntercept} />
 			</div>
-			<StreamInterceptToggle class="cp-stream-intercept" checked={state.streamIntercept} onToggle={onToggleStreamIntercept} />
-			<span class="flex-1"></span>
-			<button
-				class="cp-forward-n btn btn-sm {primary}"
-				disabled={!targets.length}
-				title={state.picked.length ? "Forward the picked items" : "Forward every item"}
-				on:click={() => onBulk("forward", targets)}
-			>
-				<Forward size={12} class="mr-1" />Forward {targets.length}
-			</button>
-			<button
-				class="cp-drop-n btn btn-sm {primary}"
-				disabled={!targets.length}
-				title={state.picked.length ? "Drop the picked items" : "Drop every item"}
-				on:click={() => onBulk("drop", targets)}
-			>
-				<X size={12} class="mr-1" />Drop {targets.length}
-			</button>
-		</div>
+		</DockHeader>
 		{#if state.picked.length}
 			<div class="flex items-center justify-between border-b border-surface-500/30 bg-primary-500/10 px-2 py-0.5 text-3xs">
 				<span>{state.picked.length} picked</span>
@@ -108,7 +140,7 @@
 		{/if}
 		<div class="cp-tree min-h-0 flex-1 overflow-auto" role="tree" aria-label="Intercepted items">
 			{#if !groups.length}
-				<p class="p-4 text-center text-xs opacity-60">Nothing intercepted</p>
+				<p class="p-4 text-center text-xs opacity-60">{state.items.length ? "Nothing matches" : "Nothing intercepted"}</p>
 			{/if}
 			{#each groups as group (group.host)}
 				{@const open = !collapsed.has(group.host)}
@@ -172,22 +204,3 @@
 		</div>
 	</div>
 </Dock>
-
-<style>
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
-	/* The mobile Checkpoint dock: Intercept all on its own row, then Forward n
-	   and Drop n side by side, equal widths, rather than wrapping unevenly. */
-	:global(html.mobile .cp-bulk > .cp-intercept-all),
-	:global(html.mobile .cp-bulk > .cp-stream-intercept) {
-		flex-basis: 100%;
-	}
-	:global(html.mobile .cp-bulk > .flex-1) {
-		display: none;
-	}
-	:global(html.mobile .cp-bulk > .btn) {
-		flex: 1 1 0;
-		height: 2rem;
-	}
-</style>

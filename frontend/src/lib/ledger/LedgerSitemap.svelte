@@ -4,7 +4,6 @@
 	// busiest children with "Show more". Choosing a node narrows the query;
 	// the eye-off button leaves it out. Rows come from the sitemap store
 	// (sitemapRows); this component only renders.
-	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { createEventDispatcher } from "svelte";
 	import {
 		ChevronDown,
@@ -17,13 +16,10 @@
 		Folder,
 		FolderOpen,
 		Globe,
-		LoaderCircle,
-		Search,
-		X,
 	} from "lucide-svelte";
 	import { isPlaceholder, isSitemapExcluded, sitemapExcludeTerm, sitemapTerm } from "./sitemap.js";
-	import { primaryVariant } from "../launchpad/format.js";
 	import { hostCountLabel, sitemapRows, sitemapScope, STEP } from "../../stores/sitemapStore";
+	import DockHeader from "../dock/DockHeader.svelte";
 
 	export let store;
 	/** The node the query narrows to, or null. */
@@ -36,7 +32,6 @@
 	const dispatch = createEventDispatcher();
 	let find = "";
 
-	$: primary = primaryVariant($modeCurrent);
 	$: state = $store;
 	$: scope = sitemapScope(state);
 	$: querying = !!state.context.query;
@@ -80,67 +75,35 @@
 </script>
 
 <div class="ledger-sitemap flex h-full min-h-0 flex-col text-sm">
-	<header class="space-y-2 border-b border-surface-500/30 p-3">
-		<div class="flex items-center justify-between gap-2 pr-5">
-			<h2 class="min-w-0 truncate font-bold">
-				Sitemap {#if hosts}<span class="ledger-sitemap-hosts text-xs font-normal opacity-50">{hosts}</span>{/if}
-			</h2>
-			{#if !state.complete}
-				<span
-					class="ledger-sitemap-building flex items-center gap-1 text-2xs text-warning-800 dark:text-warning-400"
-					title="Marasi is still adding older pairs to the sitemap, so some counts are low"
-				>
-					<LoaderCircle size={11} class="animate-spin" /> Sitemap still building
-				</span>
-			{/if}
-		</div>
-		<div class="flex gap-1">
-			<div class="input-group input-group-divider h-8 flex-1 grid-cols-[auto_1fr_auto]">
-				<div class="input-group-shim px-2"><Search size={13} /></div>
-				<input
-					bind:this={findInput}
-					class="ledger-sitemap-find text-xs"
-					placeholder="Find host or path"
-					aria-label="Find a host or path in the sitemap"
-					bind:value={find}
-					on:keydown={onFindKeydown}
-				/>
-				{#if find}
-					<button class="px-2 opacity-60 hover:opacity-100" aria-label="Clear the find box" on:click={() => (find = "")}
-						><X size={12} /></button
-					>
-				{:else}<span></span>{/if}
-			</div>
-			<button
-				class="ledger-sitemap-collapse-all btn btn-sm variant-soft px-2"
-				title="Collapse all"
-				aria-label="Collapse all"
-				on:click={() => store.collapseAll()}
-			>
-				<ChevronsDownUp size={14} />
-			</button>
-		</div>
-		<div
-			class="ledger-sitemap-scope flex text-2xs"
-			role="group"
-			aria-label="Sitemap counts"
-			title={querying ? "" : "Run a query to count only matching traffic"}
-		>
-			{#each [["all", "All", "Count all traffic"], ["matching", "Matching", "Count only traffic matching the query"]] as [key, label, hint]}
-				<button
-					class="flex-1 px-2 py-1 {scope === key
-						? primary
-						: 'bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600'} {key === 'matching' && !querying
-						? 'cursor-not-allowed opacity-40'
-						: ''}"
-					title={querying || key === "all" ? hint : ""}
-					aria-pressed={scope === key}
-					disabled={key === "matching" && !querying}
-					on:click={() => store.setScope(key)}>{label}</button
-				>
-			{/each}
-		</div>
-	</header>
+	<DockHeader
+		title="Sitemap"
+		count={hosts || null}
+		status={state.complete ? null : "Sitemap still building"}
+		statusTitle="Marasi is still adding older pairs to the sitemap, so some counts are low"
+		searchValue={find}
+		searchPlaceholder="Find host or path"
+		searchLabel="Find a host or path in the sitemap"
+		searchClass="ledger-sitemap-find"
+		onSearch={(value) => (find = value)}
+		onSearchKeydown={onFindKeydown}
+		bind:searchInput={findInput}
+		tools={[{ label: "Collapse all", icon: ChevronsDownUp, class: "ledger-sitemap-collapse-all", onClick: () => store.collapseAll() }]}
+		segments={{
+			label: "Sitemap counts",
+			class: "ledger-sitemap-scope",
+			value: scope,
+			onChange: (key) => store.setScope(key),
+			options: [
+				{ key: "all", label: "All", title: "Count all traffic" },
+				{
+					key: "matching",
+					label: "Matching",
+					disabled: !querying,
+					title: querying ? "Count only traffic matching the query" : "Run a query to count only matching traffic",
+				},
+			],
+		}}
+	/>
 
 	<div class="lp-scroll no-select min-h-0 flex-1 overflow-y-auto pb-10 font-mono text-2xs">
 		{#each rows as row, i (rowKey(row, i))}

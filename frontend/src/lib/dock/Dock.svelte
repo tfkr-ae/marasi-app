@@ -12,11 +12,10 @@
 	// hovering the strip shows the panel over the page.
 	//
 	// `state` is a store of { width, collapsed } with `set`; the owner decides
-	// how long it lasts. A `header` slot puts a header row with a collapse
-	// button above the content; without one, the collapse button floats in
-	// the panel's top-right corner.
-	import { onDestroy, onMount, tick } from "svelte";
-	import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-svelte";
+	// how long it lasts. The content starts with a DockHeader, which draws
+	// the collapse button this dock hands it (the "dock" context).
+	import { onDestroy, onMount, setContext, tick } from "svelte";
+	import { PanelLeftOpen, Search } from "lucide-svelte";
 	import { DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
 	import { COMPACT_QUERY, mobileCheck, phoneWidth } from "../platform.js";
 	import { beginPager, movePager } from "../paneSwipe.js";
@@ -71,6 +70,13 @@
 		if (!isMobile || collapsedOnMobile.has(state)) return;
 		collapsedOnMobile.add(state);
 		setDock({ collapsed: true });
+	});
+
+	setContext("dock", {
+		collapse: () => collapse(),
+		get collapseLabel() {
+			return collapseLabel;
+		},
 	});
 
 	export async function expand(focusSearch = false) {
@@ -298,39 +304,10 @@
 		on:click={closeOnPick}
 	>
 		<div class="dock-content flex h-full min-h-0 w-full flex-col">
-			{#if $$slots.header}
-				<div
-					class="flex items-center justify-end gap-2 border-b border-surface-500/30 bg-surface-50 px-2 py-1 text-3xs dark:bg-surface-900"
-				>
-					<slot name="header" />
-					<!-- A swipe opening the dock shows the button it settles with,
-					     so the header keeps its height and the rows keep their place. -->
-					{#if !collapsed || pulling}
-						<button
-							class="dock-collapse opacity-70 hover:opacity-100"
-							title="Collapse"
-							aria-label={collapseLabel}
-							on:click={collapse}
-						>
-							<PanelLeftClose size={12} />
-						</button>
-					{/if}
-				</div>
-			{/if}
 			<div class="min-h-0 flex-1">
 				<slot />
 			</div>
 		</div>
-		{#if !$$slots.header && (!collapsed || pulling)}
-			<button
-				class="dock-collapse absolute right-1.5 top-1.5 z-20 opacity-50 hover:opacity-100"
-				title="Collapse"
-				aria-label={collapseLabel}
-				on:click={collapse}
-			>
-				<PanelLeftClose size={13} />
-			</button>
-		{/if}
 		{#if dragging && snapCollapse}
 			<div class="absolute inset-0 flex items-center justify-center bg-surface-900/70 text-xs text-white">
 				Release to collapse
@@ -382,10 +359,8 @@
 	/* The mobile dock's collapse button sits above the widened resize handle,
 	   which otherwise covers it at the dock's edge and takes the tap. */
 	:global(html.mobile .dock-collapse) {
-		z-index: 40;
-	}
-	:global(html.mobile .dock-collapse:not(.absolute)) {
 		position: relative;
+		z-index: 40;
 	}
 	/* Narrow mobile screens: an open sidebar (Dock) covers the page beside it
 	   instead of squeezing it to a sliver, and a modal's fixed-width parts
@@ -413,7 +388,7 @@
 			width: 100% !important;
 		}
 	}
-	/* The dock's expand, search and collapse buttons are big enough to tap,
+	/* The dock strip's expand and search buttons are big enough to tap,
 	   on every page and width on mobile. */
 	:global(html.mobile .lp-strip > .btn) {
 		width: 2.25rem;
@@ -421,19 +396,6 @@
 		padding: 0;
 		justify-content: center;
 	}
-	:global(html.mobile .dock-collapse) {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 2.25rem;
-		min-height: 2.25rem;
-		opacity: 0.8;
-	}
-	:global(html.mobile .dock-collapse.absolute) {
-		top: 0;
-		right: 0;
-	}
-	:global(html.mobile .dock-collapse > svg),
 	:global(html.mobile .lp-strip > .btn > svg) {
 		width: 18px;
 		height: 18px;
