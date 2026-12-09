@@ -32,7 +32,7 @@ test("a check that finds nothing says the researcher is on the latest build of t
   assert.deepEqual(checkResultNotice({ Outcome: "none", Channel: "release", Running: running }), toastSettings("neutral", "You're on the latest release build"));
   assert.equal(
     checkResultNotice({ Outcome: "none", Channel: "nightly", Running: running }).message,
-    "You're on the latest nightly build",
+    toastSettings("neutral", "You're on the latest nightly build").message,
   );
 });
 
@@ -153,7 +153,7 @@ test("switching to nightly shows what the immediate check found, or opens the pa
     { Settings: { Channel: "nightly" }, Check: { Outcome: "none", Channel: "nightly" } },
     running,
   );
-  assert.equal(none.message, "You're on the latest nightly build");
+  assert.equal(none.message, toastSettings("neutral", "You're on the latest nightly build").message);
   assert.equal(
     channelSwitchNotice(
       { Settings: { Channel: "nightly" }, Check: { Outcome: "available", Channel: "nightly" } },

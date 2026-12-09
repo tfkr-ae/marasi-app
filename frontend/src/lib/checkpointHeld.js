@@ -4,6 +4,7 @@
 // The app's Go side reports it as "checkpoint_held (<id>, <id>)" inside the
 // error's text (errorCodes.js). The ids are the held items.
 import { codeIDs } from "./errorCodes.js";
+import { confirmModal } from "./modals.js";
 
 /** The held items a refusal names, or null for any other error. */
 export const heldCheckpointIDs = (error) => codeIDs(error, "checkpoint_held");
@@ -19,8 +20,7 @@ export const isCheckpointGone = (error) => codeIDs(error, "checkpoint_gone") !==
  * buttons take the layout's Modal variants; Open Checkpoint calls `open`.
  */
 export function checkpointHeldModal(open, { action = "switch projects" } = {}) {
-  return {
-    type: "confirm",
+  return confirmModal({
     title: "Checkpoint has intercepted items",
     body: `Forward or drop them to ${action}.`,
     buttonTextConfirm: "Open Checkpoint",
@@ -28,7 +28,7 @@ export function checkpointHeldModal(open, { action = "switch projects" } = {}) {
     response: (ok) => {
       if (ok) open();
     },
-  };
+  });
 }
 
 /**

@@ -22,6 +22,7 @@
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
 	import { showToast } from "../../lib/toasts.js";
+	import { confirmModal } from "../../lib/modals.js";
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
 	const drawerStore = getDrawerStore();
@@ -115,13 +116,14 @@
 		const snapshot = [...ids];
 		if (!snapshot.length) return;
 		if (kind === "forward") return runBulk(kind, snapshot);
-		modalStore.trigger({
-			type: "confirm",
-			title: dropTitle(snapshot.length),
-			body: "",
-			buttonTextConfirm: "Drop",
-			response: (ok) => ok && runBulk(kind, snapshot),
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: dropTitle(snapshot.length),
+				body: "",
+				buttonTextConfirm: "Drop",
+				response: (ok) => ok && runBulk(kind, snapshot),
+			}),
+		);
 	}
 
 	async function toggleIntercept() {

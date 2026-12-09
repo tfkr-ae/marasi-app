@@ -14,3 +14,8 @@ test("any other variant shows as neutral", () => {
     assert.deepEqual(extensionToast({ message: "x", variant }), toastSettings("neutral", "x"));
   }
 });
+
+test("should show an extension toast's message as text, so traffic it echoes can't inject markup", () => {
+  const settings = extensionToast({ message: "Header: <script>alert(1)</script>" });
+  assert.equal(settings.message, "Header: &lt;script&gt;alert(1)&lt;/script&gt;");
+});

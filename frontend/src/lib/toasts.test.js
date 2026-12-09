@@ -89,3 +89,11 @@ test("an action a connection switch stopped shows no toast", () => {
   toastError(store, "Failed to create launchpads", superseded("POST /launchpad"));
   assert.deepEqual(toasts, []);
 });
+
+test("shows a toast's message and action label as text, never as markup", () => {
+  const settings = toastSettings("neutral", `Added <img src=x onerror="alert('1')"> & co`, {
+    action: { label: "<b>Undo</b>", response: () => {} },
+  });
+  assert.equal(settings.message, "Added &lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt; &amp; co");
+  assert.equal(settings.action.label, "&lt;b&gt;Undo&lt;/b&gt;");
+});

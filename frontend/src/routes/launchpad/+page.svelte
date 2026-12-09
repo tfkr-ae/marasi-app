@@ -78,6 +78,7 @@
     import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
     import { toastError, toastDone, toastWarning } from "../../lib/toasts.js";
+    import { confirmModal, promptModal } from "../../lib/modals.js";
     import { BROWSER_VIEW_COPIED, browserViewRefusal, browserViewURL } from "../../lib/browserView.js";
 
     const modalStore = getModalStore();
@@ -148,12 +149,13 @@
     }
 
     function confirm(title, body, onConfirm) {
-        modalStore.trigger({
-            type: "confirm",
-            title,
-            body,
-            response: (ok) => ok && onConfirm(),
-        });
+        modalStore.trigger(
+            confirmModal({
+                title,
+                body,
+                response: (ok) => ok && onConfirm(),
+            }),
+        );
     }
 
     async function pickEntry(launchpadId, entryId) {
@@ -193,13 +195,14 @@
     // entries; a cancelled move resolves as nothing moved.
     function confirmMove(move) {
         return new Promise((resolve) => {
-            modalStore.trigger({
-                type: "confirm",
-                title: "Discard the draft?",
-                body: "The target launchpad's draft has unsaved edits. The draft moving with its entry replaces them.",
-                response: (ok) =>
-                    resolve(ok ? moveEntries(move, { force: true }) : { moved: null, refused: null }),
-            });
+            modalStore.trigger(
+                confirmModal({
+                    title: "Discard the draft?",
+                    body: "The target launchpad's draft has unsaved edits. The draft moving with its entry replaces them.",
+                    response: (ok) =>
+                        resolve(ok ? moveEntries(move, { force: true }) : { moved: null, refused: null }),
+                }),
+            );
         });
     }
 
@@ -319,22 +322,23 @@
     function renameLaunchpad(launchpadId) {
         const launchpad = get(launchpadStore).launchpads.find((l) => l.ID === launchpadId);
         if (!launchpad) return;
-        modalStore.trigger({
-            type: "prompt",
-            title: "Rename launchpad",
-            value: launchpad.Name,
-            valueAttr: { type: "text", required: true },
-            buttonTextSubmit: "Rename",
-            response: async (name) => {
-                if (typeof name !== "string") return;
-                try {
-                    await launchpadStore.renameLaunchpad(launchpadId, name);
-                } catch (err) {
-                    console.error("Launchpad rename error:", err);
-                    toastError(toastStore, "Failed to rename the launchpad", err);
-                }
-            },
-        });
+        modalStore.trigger(
+            promptModal({
+                title: "Rename launchpad",
+                value: launchpad.Name,
+                valueAttr: { type: "text", required: true },
+                buttonTextSubmit: "Rename",
+                response: async (name) => {
+                    if (typeof name !== "string") return;
+                    try {
+                        await launchpadStore.renameLaunchpad(launchpadId, name);
+                    } catch (err) {
+                        console.error("Launchpad rename error:", err);
+                        toastError(toastStore, "Failed to rename the launchpad", err);
+                    }
+                },
+            }),
+        );
     }
 
     // Runs a menu item's action on the Entry selection, or on `on`'s

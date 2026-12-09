@@ -1,3 +1,4 @@
+import { escapeHtml } from "./escapeHtml.js";
 import { isSuperseded } from "./service/errors.js";
 
 // Every toast in the app is one of four kinds, and its kind alone sets its
@@ -30,18 +31,20 @@ export const LONG_TOAST_MS = 6000;
 
 /**
  * The Skeleton toast settings for a `kind` toast (an unknown kind is
- * neutral). Options: `action` ({label, response}) adds a button, `sticky`
- * keeps the toast until it is dismissed or closed, for a state that lasts
+ * neutral). Skeleton draws a toast's message and action label as HTML
+ * ({@html}), so both are escaped to show as written and never run as markup.
+ * Options: `action` ({label, response}) adds a button, `sticky` keeps the
+ * toast until it is dismissed or closed, for a state that lasts
  * ("Lost connection…") or an error worth reading in full, and `callback`
  * hears it open and close (Skeleton's `{id, status}`).
  */
 export function toastSettings(kind, message, { action, sticky = false, callback } = {}) {
   const known = TOAST_KINDS.includes(kind) ? kind : "neutral";
-  const settings = { message, background: BACKGROUNDS[known] };
+  const settings = { message: escapeHtml(message), background: BACKGROUNDS[known] };
   // A sticky toast is read at leisure, so it shows its whole message.
   if (sticky) Object.assign(settings, { autohide: false, classes: "toast-full" });
   else settings.timeout = action || known === "warning" || known === "error" ? LONG_TOAST_MS : SHORT_TOAST_MS;
-  if (action) settings.action = action;
+  if (action) settings.action = { ...action, label: escapeHtml(action.label) };
   if (callback) settings.callback = callback;
   return settings;
 }

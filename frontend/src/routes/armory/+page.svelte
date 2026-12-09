@@ -75,6 +75,7 @@
 	import { linkedTo } from "../../lib/ledger/drawer.js";
 	import { newRecord } from "../../lib/logbook/recordEditor.js";
 	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
+	import { confirmModal } from "../../lib/modals.js";
 	import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
 	import { armoryMenuFor, pairTarget, runArmoryAction } from "../../lib/armory/rowMenu.js";
 	import RowMenu from "../../lib/ledger/RowMenu.svelte";
@@ -362,26 +363,27 @@
 
 	function deleteTemplate() {
 		if (!selectedTemplate) return;
-		modalStore.trigger({
-			type: "confirm",
-			title: "Delete Template",
-			body: `Delete ${selectedTemplate.Name}?`,
-			response: async (confirmed) => {
-				if (!confirmed) return;
-				try {
-					await armoryStore.deleteTemplate(
-						selectedTemplate.ID,
-					);
-					selectedTemplateId = null;
-					selectedRunId = null;
-					name = "";
-					description = "";
-					rawTemplate = "";
-				} catch (error) {
-					reportError(error);
-				}
-			},
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: "Delete Template",
+				body: `Delete ${selectedTemplate.Name}?`,
+				response: async (confirmed) => {
+					if (!confirmed) return;
+					try {
+						await armoryStore.deleteTemplate(
+							selectedTemplate.ID,
+						);
+						selectedTemplateId = null;
+						selectedRunId = null;
+						name = "";
+						description = "";
+						rawTemplate = "";
+					} catch (error) {
+						reportError(error);
+					}
+				},
+			}),
+		);
 	}
 
 	async function createRun(start) {
@@ -480,30 +482,31 @@
 	}
 
 	function deleteRun(run) {
-		modalStore.trigger({
-			type: "confirm",
-			title: "Delete Run",
-			body: "Delete this run and its Armory history?",
-			response: async (confirmed) => {
-				if (!confirmed) return;
-				try {
-					await armoryStore.deleteRun(run.ID);
-					if (selectedRunId === run.ID) {
-						const remaining =
-							$armoryStore.runsByTemplate[
-								selectedTemplateId
-							] || [];
-						selectedRunId = remaining[0]?.ID ?? null;
-						armoryStore.selectRun(
-							selectedTemplateId,
-							selectedRunId,
-						);
+		modalStore.trigger(
+			confirmModal({
+				title: "Delete Run",
+				body: "Delete this run and its Armory history?",
+				response: async (confirmed) => {
+					if (!confirmed) return;
+					try {
+						await armoryStore.deleteRun(run.ID);
+						if (selectedRunId === run.ID) {
+							const remaining =
+								$armoryStore.runsByTemplate[
+									selectedTemplateId
+								] || [];
+							selectedRunId = remaining[0]?.ID ?? null;
+							armoryStore.selectRun(
+								selectedTemplateId,
+								selectedRunId,
+							);
+						}
+					} catch (error) {
+						reportRunError(error);
 					}
-				} catch (error) {
-					reportRunError(error);
-				}
-			},
-		});
+				},
+			}),
+		);
 	}
 
 	function adjacent(

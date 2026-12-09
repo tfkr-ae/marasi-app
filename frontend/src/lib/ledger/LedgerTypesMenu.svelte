@@ -12,6 +12,7 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { select } from "../storeSelect.js";
+	import { confirmModal } from "../modals.js";
 	import {
 		CONTENT_TYPE_GROUPS,
 		groupState,
@@ -75,17 +76,18 @@
 	}
 
 	function confirmReset() {
-		modalStore.trigger({
-			type: "confirm",
-			title: "Reset to the app default?",
-			body: "This project drops its own list of hidden content types and follows the app default from Settings.",
-			response: (ok) => {
-				if (!ok) return;
-				ledgerStore
-					.resetExclusion()
-					.catch((err) => console.error("Resetting the content-type exclusion failed:", err));
-			},
-		});
+		modalStore.trigger(
+			confirmModal({
+				title: "Reset to the app default?",
+				body: "This project drops its own list of hidden content types and follows the app default from Settings.",
+				response: (ok) => {
+					if (!ok) return;
+					ledgerStore
+						.resetExclusion()
+						.catch((err) => console.error("Resetting the content-type exclusion failed:", err));
+				},
+			}),
+		);
 	}
 
 	function onWindowPointerDown(e) {
