@@ -287,6 +287,14 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-evidence-fullscreen", "Expand Evidence", "Expand or collapse the open record's evidence section", "expand, collapse, fullscreen, evidence", primary("shift+f")],
     ["link-requests", "Link Requests", "Link requests to the open finding or test case", "link, requests, evidence, attach", primary("shift+l")],
   ]),
+  // Compass's toolbar and Test strip. ⌘N and ⌘F are the new and filter keys
+  // of the other pages (New Launchpad, the Ledger's Filter); ⌘T is the Test
+  // strip. They work from Compass's fields too (gate.js).
+  ...pageActions("compass", [
+    ["new-rule", "New Rule", "Add a scope rule to the open project", "new, create, add, rule, scope, include, exclude", primary("n")],
+    ["focus-filter", "Filter Rules", "Jump to the Filter rules field", "filter, find, search, rules, scope", primary("f")],
+    ["focus-test", "Test URL", "Jump to the Test strip's URL field", "test, check, url, scope, in scope, out of scope", primary("t")],
+  ]),
   ...pageActions("workshop", [
     ["toggle-settings", "Toggle Workshop Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],
     ["edit-code", "Edit Workshop", "Jump to code editor", "edit, code", primary("e")],

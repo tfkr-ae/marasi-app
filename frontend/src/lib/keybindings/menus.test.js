@@ -241,6 +241,50 @@ test("the Logbook uses Tier 1 ⌘ keys for core actions and Tier 2 ⌘⇧ keys f
   assert.equal(dispatcher.resolve(keydown("n", "KeyN"), page), null);
 });
 
+test("Compass takes ⌘N for New Rule, ⌘F for Filter Rules and ⌘T for Test URL, from its fields too", () => {
+  const dispatcher = mac();
+  const page = on("/compass");
+  const field = { tagName: "INPUT", closest: () => null };
+  for (const target of [{ tagName: "BODY" }, field]) {
+    assert.equal(dispatcher.resolve(keydown("n", "KeyN", { metaKey: true }, target), page), "compass.new-rule", target.tagName);
+    assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, target), page), "compass.focus-filter", target.tagName);
+    assert.equal(dispatcher.resolve(keydown("t", "KeyT", { metaKey: true }, target), page), "compass.focus-test", target.tagName);
+  }
+  const catalog = buildCatalog();
+  assert.deepEqual(catalog.get("compass.new-rule").defaults, { [MACOS]: ["meta+n"], [WINDOWS_LINUX]: ["ctrl+n"] });
+  assert.deepEqual(catalog.get("compass.focus-filter").defaults, { [MACOS]: ["meta+f"], [WINDOWS_LINUX]: ["ctrl+f"] });
+  assert.deepEqual(catalog.get("compass.focus-test").defaults, { [MACOS]: ["meta+t"], [WINDOWS_LINUX]: ["ctrl+t"] });
+  assert.deepEqual(catalog.inContext("compass").map((a) => a.id), ["compass.new-rule", "compass.focus-filter", "compass.focus-test"]);
+  // A bare N types into the filter.
+  assert.equal(dispatcher.resolve(keydown("n", "KeyN"), page), null);
+});
+
+test("Compass's Marasi menu lists New Rule, Filter Rules and Test URL loose, on their own keys", () => {
+  const catalog = buildCatalog();
+  for (const [platform, keys] of [
+    [MACOS, ["meta+n", "meta+f", "meta+t"]],
+    [WINDOWS_LINUX, ["ctrl+n", "ctrl+f", "ctrl+t"]],
+  ]) {
+    const dispatcher = createDispatcher({ catalog, platform });
+    const menu = buildMenu({
+      catalog,
+      pageEntries: ["compass.new-rule", "compass.focus-filter", "compass.focus-test"].map((actionId) => ({ actionId })),
+      bindingsFor: dispatcher.bindingsFor,
+      platform,
+    });
+    const page = menu.sections.find((s) => s.scope === "page");
+    assert.deepEqual(page.groups, []);
+    assert.deepEqual(
+      page.rows.map((row) => [row.actionId, row.menuKey]),
+      [
+        ["compass.new-rule", keys[0]],
+        ["compass.focus-filter", keys[1]],
+        ["compass.focus-test", keys[2]],
+      ],
+    );
+  }
+});
+
 test("Next Record is ⌘] (Ctrl+]) on both platforms, and Esc stays with the page", () => {
   const catalog = buildCatalog();
   assert.deepEqual(catalog.get("logbook.next-record").defaults, { [MACOS]: ["meta+]"], [WINDOWS_LINUX]: ["ctrl+]"] });
