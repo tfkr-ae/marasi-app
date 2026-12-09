@@ -34,6 +34,8 @@
 
 	$: primary = primaryVariant($modeCurrent);
 	$: lists = typeLists($typeCounts.counts, $exclusion, find);
+	// Types with traffic, so a chip also covers those it claims by suffix.
+	$: seenTypes = ($typeCounts.counts ?? []).map((c) => c.ContentType);
 	// The badge counts hidden types with traffic: the default exclusion holds
 	// many types that never appear.
 	$: hiddenWithTraffic = $typeCounts.loaded ? typeLists($typeCounts.counts, $exclusion).hidden.length : 0;
@@ -159,7 +161,7 @@
 				</div>
 				<div class="flex flex-wrap gap-1">
 					{#each CONTENT_TYPE_GROUPS as group (group.label)}
-						{@const state = groupState(group, $exclusion)}
+						{@const state = groupState(group, $exclusion, seenTypes)}
 						<button
 							type="button"
 							class="ledger-types-group btn btn-sm rounded-none px-2 py-1 text-xs shadow-none {state === 'shown'
@@ -168,7 +170,7 @@
 							data-state={state}
 							aria-pressed={state === "shown"}
 							title={chipTitle(group, state)}
-							on:click={() => change(toggleGroup(group, $exclusion))}>{group.label}</button
+							on:click={() => change(toggleGroup(group, $exclusion, seenTypes))}>{group.label}</button
 						>
 					{/each}
 				</div>

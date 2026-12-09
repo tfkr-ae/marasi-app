@@ -246,6 +246,11 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	if err != nil {
 		config.contentTypeExclusion = slices.Clone(seededContentTypeExclusion)
 		log.Printf("[!] %s in %s left untouched, using the seeded default: %v", contentTypeExclusionConfigKey, config.path(), err)
+	} else if isEarlierSeededExclusion(config.contentTypeExclusion) {
+		config.contentTypeExclusion = slices.Clone(seededContentTypeExclusion)
+		if err := writeConfigKeys(config.path(), map[string]any{contentTypeExclusionConfigKey: config.contentTypeExclusion}); err != nil {
+			log.Printf("[!] updating the seeded %s in %s: %v", contentTypeExclusionConfigKey, config.path(), err)
+		}
 	}
 	config.hiddenHeaders = parseHiddenHeaders(documentValue(doc, hiddenHeadersConfigKey))
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))

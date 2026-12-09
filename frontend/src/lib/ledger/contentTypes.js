@@ -31,15 +31,36 @@ export function hiddenBy(contentType, exclusion) {
  * The Types menu's group chips, in menu order. A group that is a whole
  * major type stores `major/*`; the others store their own exact types. A
  * type belongs to at most one group. "" (no response yet) is in none.
+ * `suffix` also claims unlisted types with that structured-syntax suffix,
+ * such as application/vnd.api+json.
  */
 export const CONTENT_TYPE_GROUPS = [
-  { label: "HTML", types: ["text/html"] },
+  { label: "HTML", types: ["text/html", "application/xhtml+xml"] },
   {
     label: "JSON / XML",
-    types: ["application/json", "application/problem+json", "application/ld+json", "application/xml", "text/xml"],
+    types: [
+      "application/json", "application/problem+json", "application/ld+json", "application/vnd.api+json",
+      "application/hal+json", "application/manifest+json", "application/xml", "text/xml",
+      "application/rss+xml", "application/atom+xml", "application/vnd.apple.installer+xml",
+      "application/vnd.mozilla.xul+xml",
+    ],
+    suffixes: ["+json", "+xml"],
   },
   { label: "Text", types: ["text/plain", "text/event-stream", "text/csv", "text/markdown"] },
-  { label: "Scripts", types: ["application/javascript", "text/javascript", "application/x-javascript"] },
+  { label: "Forms", types: ["application/x-www-form-urlencoded", "multipart/*"] },
+  {
+    label: "Protobuf / gRPC",
+    types: [
+      "application/x-protobuf", "application/protobuf", "application/vnd.google.protobuf",
+      "application/grpc", "application/grpc+proto", "application/grpc-web", "application/grpc-web+proto",
+      "application/grpc-web-text", "application/grpc-web-text+proto",
+    ],
+    suffixes: ["+proto"],
+  },
+  {
+    label: "Scripts",
+    types: ["application/javascript", "text/javascript", "application/x-javascript", "application/ecmascript", "text/ecmascript"],
+  },
   { label: "Styles", types: ["text/css"] },
   { label: "Images", types: ["image/*"] },
   {
@@ -61,13 +82,13 @@ export const CONTENT_TYPE_GROUPS = [
       "application/vnd.visio", "text/calendar", "text/vcard",
     ],
   },
+  { label: "Binary", types: ["application/octet-stream", "binary/octet-stream", "application/wasm"] },
   {
-    label: "Archives & binary",
+    label: "Archives",
     types: [
-      "application/octet-stream", "binary/octet-stream", "application/zip", "application/gzip",
-      "application/x-tar", "application/x-7z-compressed", "application/x-rar-compressed",
-      "application/x-bzip", "application/x-bzip2", "application/x-shockwave-flash", "application/x-cdf",
-      "application/x-csh", "application/vnd.apple.installer+xml", "application/vnd.mozilla.xul+xml",
+      "application/zip", "application/gzip", "application/x-tar", "application/x-7z-compressed",
+      "application/x-rar-compressed", "application/x-bzip", "application/x-bzip2",
+      "application/x-shockwave-flash", "application/x-cdf", "application/x-csh",
     ],
   },
 ];
@@ -79,11 +100,28 @@ function covers(value, contentType) {
   return isWildcard(value) ? majorOf(contentType) === majorOf(value) : value === contentType;
 }
 
-/** The group a content type belongs to, or undefined. */
+/**
+ * The group a content type belongs to, or undefined: the group listing it
+ * or its major type, else the group claiming its suffix.
+ */
 export function groupOf(contentType) {
   const type = normalizeContentType(contentType);
   if (type === "") return undefined;
-  return CONTENT_TYPE_GROUPS.find((g) => g.types.some((value) => covers(value, type)));
+  return (
+    CONTENT_TYPE_GROUPS.find((g) => g.types.some((value) => covers(value, type))) ??
+    (isWildcard(type) ? undefined : CONTENT_TYPE_GROUPS.find((g) => g.suffixes?.some((sfx) => type.endsWith(sfx))))
+  );
+}
+
+/**
+ * The group's values: its own, plus the `seen` types it claims only by
+ * suffix, since the exclusion can't name a suffix.
+ */
+function membersOf(group, seen) {
+  const extra = seen.map(normalizeContentType).filter(
+    (type) => type !== "" && !group.types.some((g) => covers(g, type)) && groupOf(type) === group,
+  );
+  return [...group.types, ...new Set(extra)];
 }
 
 /** True when the exclusion hides the group value: itself, or its major/*. */
@@ -94,11 +132,13 @@ function valueHidden(value, exclusion) {
 /**
  * "shown", "hidden" or "partial": how much of the group the exclusion
  * hides. A major-type group with only some of its subtypes hidden is
- * partial.
+ * partial. `seen` is the project's content types, so the group also counts
+ * the ones it claims by suffix.
  */
-export function groupState(group, exclusion) {
-  const hidden = group.types.filter((value) => valueHidden(value, exclusion)).length;
-  if (hidden === group.types.length) return "hidden";
+export function groupState(group, exclusion, seen = []) {
+  const members = membersOf(group, seen);
+  const hidden = members.filter((value) => valueHidden(value, exclusion)).length;
+  if (hidden === members.length) return "hidden";
   const someSubtypes = exclusion.some(
     (value) => !isWildcard(value) && group.types.some((g) => isWildcard(g) && covers(g, value)),
   );
@@ -107,14 +147,16 @@ export function groupState(group, exclusion) {
 
 /**
  * Returns the exclusion with the group toggled: a fully shown group is
- * hidden, and a partly or fully hidden group is shown, dropping its values
- * and the subtypes its major/* values cover.
+ * hidden, and a partly or fully hidden group is shown, dropping its values,
+ * the subtypes its major/* values cover and the `seen` types it claims by
+ * suffix.
  */
-export function toggleGroup(group, exclusion) {
-  if (groupState(group, exclusion) === "shown") {
-    return [...exclusion, ...group.types.filter((value) => !exclusion.includes(value))];
+export function toggleGroup(group, exclusion, seen = []) {
+  const members = membersOf(group, seen);
+  if (groupState(group, exclusion, seen) === "shown") {
+    return [...exclusion, ...members.filter((value) => !exclusion.includes(value))];
   }
-  return exclusion.filter((value) => !group.types.some((g) => covers(g, value)));
+  return exclusion.filter((value) => !members.some((g) => covers(g, value)) && groupOf(value) !== group);
 }
 
 /**

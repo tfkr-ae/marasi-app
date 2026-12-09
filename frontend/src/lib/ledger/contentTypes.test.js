@@ -62,6 +62,46 @@ test("a type belongs to the group listing it or its major type", () => {
   assert.equal(groupOf("application/x-unknown"), undefined);
 });
 
+test("XHTML is HTML; installer and XUL manifests are XML", () => {
+  assert.equal(groupOf("application/xhtml+xml")?.label, "HTML");
+  assert.equal(groupOf("application/vnd.apple.installer+xml")?.label, "JSON / XML");
+  assert.equal(groupOf("application/vnd.mozilla.xul+xml")?.label, "JSON / XML");
+});
+
+test("unlisted +json and +xml types are JSON / XML, +proto is Protobuf / gRPC", () => {
+  assert.equal(groupOf("application/vnd.github.v3+json")?.label, "JSON / XML");
+  assert.equal(groupOf("application/soap+xml; charset=utf-8")?.label, "JSON / XML");
+  assert.equal(groupOf("application/vnd.acme+proto")?.label, "Protobuf / gRPC");
+});
+
+test("a listed or major-type group wins over a suffix: SVG stays an image", () => {
+  assert.equal(groupOf("image/svg+xml")?.label, "Images");
+  assert.equal(groupOf("application/epub+zip")?.label, "Documents");
+});
+
+test("ECMAScript is a script; forms, gRPC, octet streams and archives have their own groups", () => {
+  assert.equal(groupOf("text/ecmascript")?.label, "Scripts");
+  assert.equal(groupOf("application/ecmascript")?.label, "Scripts");
+  assert.equal(groupOf("application/x-www-form-urlencoded")?.label, "Forms");
+  assert.equal(groupOf("multipart/form-data")?.label, "Forms");
+  assert.equal(groupOf("application/grpc-web+proto")?.label, "Protobuf / gRPC");
+  assert.equal(groupOf("application/x-protobuf")?.label, "Protobuf / gRPC");
+  assert.equal(groupOf("application/octet-stream")?.label, "Binary");
+  assert.equal(groupOf("application/wasm")?.label, "Binary");
+  assert.equal(groupOf("application/zip")?.label, "Archives");
+});
+
+test("a group counts and toggles the seen types it claims by suffix", () => {
+  const json = group("JSON / XML");
+  const seen = ["application/vnd.api2+json", "text/html"];
+  const hidden = toggleGroup(json, [], seen);
+  assert.ok(hidden.includes("application/vnd.api2+json"));
+  assert.ok(!hidden.includes("text/html"));
+  assert.equal(groupState(json, hidden, seen), "hidden");
+  assert.equal(groupState(json, json.types, seen), "partial");
+  assert.deepEqual(toggleGroup(json, hidden, seen), []);
+});
+
 test("a major-type group is hidden by its major/*, partial with only some subtypes hidden", () => {
   assert.equal(groupState(group("Images"), []), "shown");
   assert.equal(groupState(group("Images"), ["image/*"]), "hidden");
@@ -175,12 +215,12 @@ test("an exclusion value is a type/subtype or type/*, in any case", () => {
 const labels = (r) => r.groups.map((g) => [g.label, g.types]);
 
 test("Settings lists the exclusion by group, in menu order, Other last, types sorted", () => {
-  const r = exclusionGroups(["video/mp4", "application/x-protobuf", "image/png", "audio/*", "image/gif"], "");
+  const r = exclusionGroups(["video/mp4", "application/x-msgpack", "image/png", "audio/*", "image/gif"], "");
   assert.deepEqual(labels(r), [
     ["Images", ["image/gif", "image/png"]],
     ["Audio", ["audio/*"]],
     ["Video", ["video/mp4"]],
-    ["Other", ["application/x-protobuf"]],
+    ["Other", ["application/x-msgpack"]],
   ]);
   assert.equal(r.shown, 5);
 });
