@@ -13,6 +13,7 @@
 // extension that owns a rule.
 import { derived, get, readable, writable } from "svelte/store";
 import { byPattern, readableRule, ruleFields, withScheme } from "../lib/compass/scopeRules.js";
+import { serviceErrorMessage } from "../lib/service/errors.js";
 import { patternErrors, toScope } from "./scopeApi.js";
 
 const SECTIONS = [
@@ -64,6 +65,18 @@ const RELOAD_ON = new Set(["scope_rule_not_found", "global_scope_rule_not_found"
  * its owner forbids the change. The rule modal toasts these and closes.
  */
 export const reloadsOn = (err) => RELOAD_ON.has(err?.code);
+
+/**
+ * A refused rule write as the rule modal's toast reads it after "Failed to
+ * …: ": never the route or code. The service's message, the app's own
+ * refusal, or "" when there is nothing to add.
+ */
+export function ruleErrorText(err) {
+  if (err?.code === "scope_rule_owner_forbids") return "its owner doesn't allow it";
+  if (err?.code === "scope_rule_not_found" || err?.code === "global_scope_rule_not_found") return "the rule is gone";
+  if (err?.name !== "ServiceError") return err?.message ?? "";
+  return serviceErrorMessage(err, "");
+}
 
 /**
  * The pattern errors of a save the service refused as `invalid_scope_rule`,

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { createScopeApi } from "./scopeApi.js";
-import { createScopeStore, fieldErrors, reloadsOn } from "./createScopeStore.js";
+import { createScopeStore, fieldErrors, reloadsOn, ruleErrorText } from "./createScopeStore.js";
 
 const PROBE = "0190-probe";
 
@@ -538,6 +538,22 @@ test("a toggle refused because the rule is gone reads the scope again", async ()
   await assert.rejects(store.setRuleEnabled(3, true), { code: "scope_rule_not_found" });
   await assert.rejects(store.setRuleEnabled(5, false), { code: "global_scope_rule_not_found" });
   assert.equal(reads, 3);
+});
+
+test("a refused rule write reads as the refusal, without the route or code", async () => {
+  const { store } = setup({
+    "GET /scope": scopeBody(),
+    "POST /scope/rules/1": { status: 404, body: { error: "scope_rule_not_found" } },
+    "DELETE /scope/rules/2": { status: 403, body: { error: "scope_rule_owner_forbids", message: "no" } },
+    "POST /scope/rules": { status: 409, body: { error: "conflict", message: "rule already exists" } },
+  });
+  await store.load();
+  const text = (call) => call.then(() => "", ruleErrorText);
+  assert.equal(await text(store.saveRule(rule(store, 1), draft({ host: "a" }))), "the rule is gone");
+  assert.equal(await text(store.deleteRule(rule(store, 2))), "its owner doesn't allow it");
+  assert.equal(await text(store.saveRule(null, draft({ host: "a" }))), "rule already exists");
+  assert.equal(await text(store.saveRule(rule(store, 7), draft({ host: "a" }))), "This rule can't be edited here");
+  assert.equal(ruleErrorText({ code: "http_error", status: 500, name: "ServiceError" }), "");
 });
 
 test("reloadsOn names the refusals that read the scope again: a rule gone or an owner that forbids", () => {

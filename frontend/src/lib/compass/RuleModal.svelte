@@ -14,7 +14,8 @@
 	import { errorVariant, primaryVariant, successVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { toastError } from "../toasts.js";
-	import { fieldErrors, reloadsOn } from "../../stores/createScopeStore.js";
+	import { isSuperseded } from "../service/errors.js";
+	import { fieldErrors, reloadsOn, ruleErrorText } from "../../stores/createScopeStore.js";
 	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
 	import PatternField from "./PatternField.svelte";
 	import { readableRule, urlPresets } from "./scopeRules.js";
@@ -116,16 +117,18 @@
 	}
 
 	// A refused pattern shows under its field. Anything else is an error
-	// toast, through toastError, which shows nothing for a call a connection
+	// toast worded by ruleErrorText, and nothing for a call a connection
 	// switch superseded. A rule that is gone, or whose owner forbids the
 	// change, closes the modal too: the store has read the scope again.
 	function refused(err, what) {
+		if (isSuperseded(err)) return;
 		const errors = fieldErrors(err);
 		if (errors) {
 			result = { valid: false, errors, matches: null };
 			return;
 		}
-		toastError(toastStore, what, err);
+		const text = ruleErrorText(err);
+		toastError(toastStore, text ? `${what}: ${text}` : what);
 		if (reloadsOn(err)) modalStore.close();
 	}
 
