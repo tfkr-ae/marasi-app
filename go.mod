@@ -33,7 +33,7 @@ require (
 require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
-	github.com/tfkr-ae/marasi v0.0.0-20261209035912-52e3ab664919
+	github.com/tfkr-ae/marasi v0.0.0-20261209053355-f74971f42f34
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/sys v0.48.0
 	golang.org/x/text v0.42.0 // indirect
