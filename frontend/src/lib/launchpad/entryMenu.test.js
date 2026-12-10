@@ -252,6 +252,7 @@ test("Add to Drawing and Send to CyberChef take one entry, into a new or any dra
   const items = menu(["b"], { drawings, recipes });
   assert.deepEqual(item(items, "drawing-new").action, { type: "add-to-drawing", id: "b", target: "new" });
   assert.deepEqual(item(items, "drawing-drawing-1").action, { type: "add-to-drawing", id: "b", target: "drawing-1" });
+  assert.deepEqual(item(items, "chef").action, { type: "send-to-chef", id: "b", target: "new" });
   assert.deepEqual(item(items, "chef-new").action, { type: "send-to-chef", id: "b", target: "new" });
   assert.deepEqual(item(items, "chef-recipe-2").action, { type: "send-to-chef", id: "b", target: "recipe-2" });
   assert.equal(item(items, "drawing").disabled, undefined);

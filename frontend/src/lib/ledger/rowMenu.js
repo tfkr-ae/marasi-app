@@ -702,6 +702,7 @@ export function menuFor(
             documents: recipes,
             off: one ? null : "One request at a time",
             action: { type: "send-to-chef", id: pairs[0].ID },
+            defaultTarget: "new",
           }),
         ]
       : []),

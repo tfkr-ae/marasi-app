@@ -59,3 +59,25 @@ test("the pair's items follow the editor's own after a divider", () => {
   assert.deepEqual(withPairItems([], pair).map((item) => item.id), ["pair-launch"]);
   assert.equal(withPairItems(own, null), own);
 });
+
+test("when the selection offers Send to CyberChef, the pair's duplicate Send to CyberChef is dropped", () => {
+  const selectionItems = [
+    { id: "copy", action: { type: "copy" } },
+    { id: "chef", label: "Send to CyberChef", action: { type: "send-to-chef", target: "new" }, sub: [] },
+  ];
+  const pairItems = [
+    { id: "launchpad", action: { type: "new-launchpad" } },
+    { id: "drawing", sub: [] },
+    { id: "chef", label: "Send to CyberChef", action: { type: "send-to-chef", target: "new" }, sub: [] },
+    { id: "copy", sub: [] },
+  ];
+  assert.deepEqual(
+    withPairItems(selectionItems, pairItems).map((item) => (item === "sep" ? item : item.id)),
+    ["copy", "chef", "sep", "pair-launchpad", "pair-drawing", "pair-copy"],
+  );
+  // Without a selection (no editor chef item), the pair's Send to CyberChef stays.
+  assert.deepEqual(
+    withPairItems([], pairItems).map((item) => item.id),
+    ["pair-launchpad", "pair-drawing", "pair-chef", "pair-copy"],
+  );
+});

@@ -1080,9 +1080,10 @@ test("Add to Drawing takes one pair and lists New drawing and every drawing, the
   assert.equal(two.hint, "One request at a time");
 });
 
-test("Send to CyberChef takes one pair into a new recipe or any recipe, and only where the app has CyberChef", () => {
+test("Send to CyberChef takes one pair into a new recipe on click or any recipe from its submenu, and only where the app has CyberChef", () => {
   const recipes = { items: [{ id: "recipe-1", name: "Recipe 1" }], openId: "recipe-1" };
   const item = menuFor([pair(1)], context({ recipes, chef: true })).find((i) => i?.id === "chef");
+  assert.deepEqual(item.action, { type: "send-to-chef", id: 1, target: "new" });
   assert.deepEqual(item.sub[0].action, { type: "send-to-chef", id: 1, target: "new" });
   assert.equal(item.sub[0].label, "New recipe");
   assert.deepEqual(item.sub[2].action, { type: "send-to-chef", id: 1, target: "recipe-1" });

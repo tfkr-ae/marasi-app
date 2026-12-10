@@ -21,6 +21,7 @@ test("the menu offers Launchpad, Copy, browser view, Drawing, CyberChef and the 
   const items = pairMenuFor(pair, { findings: [{ ID: 3, Title: "XSS", Requests: [42] }] });
   assert.deepEqual(ids(items), ["launchpad", "sep", "copy", "browser-view", "drawing", "chef", "sep", "finding", "testcase"]);
   assert.equal(items.find((item) => item.id === "finding").badge, 1);
+  assert.deepEqual(items.find((item) => item.id === "chef").action, { type: "send-to-chef", target: "new" });
 });
 
 test("Messages leads when it applies; in a modal the records and without CyberChef its item are left out", () => {

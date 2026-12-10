@@ -216,6 +216,7 @@ export function entryMenuFor({
             documents: recipes,
             off: one ? null : "One entry at a time",
             action: { type: "send-to-chef", id: picked[0] },
+            defaultTarget: "new",
           }),
         ]
       : []),

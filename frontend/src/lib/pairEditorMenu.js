@@ -67,10 +67,17 @@ export function wrapPairActions(items) {
 
 /**
  * The whole menu: the editor's own items (editorMenuFor), then a divider and
- * the pair's, wrapped.
+ * the pair's, wrapped. When the editor already offers Send to CyberChef for
+ * selected text, the pair's Send to CyberChef is dropped so the menu never
+ * lists two identical Send to CyberChef items (one for the selection and one
+ * for the whole request).
  */
 export function withPairItems(editorItems, pairItems) {
-  const pair = wrapPairActions(pairItems);
+  const hasEditorChef = (editorItems ?? []).some((item) => item?.id === "chef");
+  const filtered = hasEditorChef
+    ? (pairItems ?? []).filter((item) => item?.id !== "chef")
+    : pairItems;
+  const pair = wrapPairActions(filtered);
   if (!pair.length) return editorItems;
   return [...editorItems, ...(editorItems.length ? ["sep"] : []), ...pair];
 }
