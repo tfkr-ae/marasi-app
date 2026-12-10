@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { allowedUaParser, cacheKey, ensureBuilt, lowPriority, mainCheckout, matchesStamp, shipsFile, tarExtractArgs } from "./build.js";
+import { allowedUaParser, cacheKey, ensureBuilt, hashTextFile, lowPriority, mainCheckout, matchesStamp, shipsFile, tarExtractArgs } from "./build.js";
 
 test("the app ships CyberChef's files and licences, but not its precompressed copies or the bundle report", () => {
   for (const file of ["index.html", "assets/main.js", "modules/UserAgent.js", "ChefWorker.js.LICENSE.txt", "LICENSE", "assets/fonts/Roboto.woff2"]) {
@@ -170,4 +170,16 @@ test("webpack runs at low CPU priority, except on Windows", () => {
   assert.deepEqual(lowPriority("npx", ["grunt"], "darwin"), ["nice", ["-n", "15", "npx", "grunt"]]);
   assert.deepEqual(lowPriority("npx", ["grunt"], "linux"), ["nice", ["-n", "15", "npx", "grunt"]]);
   assert.deepEqual(lowPriority("npx", ["grunt"], "win32"), ["npx", ["grunt"]]);
+});
+
+test("hashing a text file ignores CRLF vs LF line endings, so Windows matches a Linux stamp", (t) => {
+  const dir = scratch(t);
+  const lf = path.join(dir, "lf.js");
+  const crlf = path.join(dir, "crlf.js");
+  const changed = path.join(dir, "changed.js");
+  fs.writeFileSync(lf, "line 1\nline 2\n");
+  fs.writeFileSync(crlf, "line 1\r\nline 2\r\n");
+  fs.writeFileSync(changed, "line 1\nline 3\n");
+  assert.equal(hashTextFile(crlf), hashTextFile(lf));
+  assert.notEqual(hashTextFile(changed), hashTextFile(lf));
 });

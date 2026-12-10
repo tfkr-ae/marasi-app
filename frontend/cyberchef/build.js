@@ -69,6 +69,11 @@ export function tarExtractArgs() {
   return ["-xzf", "source.tar.gz", "-C", "extract"];
 }
 
+/** SHA-256 of a text file with LF line endings, so Windows CRLF checkouts match Linux stamps. */
+export function hashTextFile(filePath) {
+  return createHash("sha256").update(fs.readFileSync(filePath, "utf8").replaceAll("\r\n", "\n")).digest("hex");
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../..");
 const outDir = path.join(repoRoot, "frontend/static/tools/cyberchef");
@@ -77,7 +82,7 @@ const stamp = {
   tag: CYBERCHEF_TAG,
   sha256: SOURCE_SHA256,
   uaParser: UA_PARSER_VERSION,
-  memoryStorage: createHash("sha256").update(fs.readFileSync(path.join(here, "memoryStorage.js"))).digest("hex"),
+  memoryStorage: hashTextFile(path.join(here, "memoryStorage.js")),
   revision: BUILD_REVISION,
 };
 
