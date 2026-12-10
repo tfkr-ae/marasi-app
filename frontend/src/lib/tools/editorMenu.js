@@ -33,6 +33,7 @@ export function editorMenuFor({ recipes = null, chef = true, header = null, hasS
           documents: recipes,
           actionId: "global.send-to-cyberchef",
           action: { type: "send-to-chef" },
+          defaultTarget: "new",
         }),
       );
     }
@@ -61,6 +62,35 @@ export function selectionHeader(text) {
   };
 }
 
+const elementOf = (target) => (target?.nodeType === 3 ? target.parentElement : target);
+
+/**
+ * True for a mousedown that opens a context menu: secondary button on any
+ * platform, or Ctrl+primary button on macOS.
+ */
+export function isContextPress(event, { mac = false } = {}) {
+  if (!event) return false;
+  return event.button === 2 || Boolean(mac && event.button === 0 && event.ctrlKey);
+}
+
+/**
+ * The selection to act on when `contextmenu` fires in `editor`: prefers a
+ * fresh selection snapshotted on the preceding context-menu mousedown in that
+ * same editor, so a right-click or Ctrl+click that collapses or shrinks the
+ * selection before `contextmenu` never loses it.
+ */
+export function resolveContextSelection(liveSelection, pendingSelection, { editor, now = Date.now(), maxAgeMs = 2000 } = {}) {
+  if (
+    pendingSelection?.selection &&
+    editor &&
+    pendingSelection.editor === editor &&
+    now - pendingSelection.at <= maxAgeMs
+  ) {
+    return pendingSelection.selection;
+  }
+  return liveSelection ?? null;
+}
+
 /**
  * The text a right-click on `target` acts on: the selection of the editor
  * (`.cm-editor`) it is in, or null when it is outside one, in the Ledger
@@ -70,7 +100,7 @@ export function selectionHeader(text) {
  * Returns { editor, view, text }.
  */
 export function selectionAt(target, findView, domSelection = null) {
-  const editor = target?.closest?.(".cm-editor");
+  const editor = elementOf(target)?.closest?.(".cm-editor");
   if (!editor || editor.closest(".ledger-query")) return null;
   const view = findView(editor);
   const main = view?.state.selection.main;
@@ -87,7 +117,7 @@ export function selectionAt(target, findView, domSelection = null) {
  * the body. Returns `{ editor, view, header }`.
  */
 export function headerAtContext(target, findView, coords) {
-  const editor = target?.closest?.(".cm-editor");
+  const editor = elementOf(target)?.closest?.(".cm-editor");
   if (!editor || editor.closest(".ledger-query")) return null;
   const view = findView(editor);
   if (!view?.state?.field?.(hiddenHeadersField, false)) return null;

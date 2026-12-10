@@ -133,6 +133,7 @@ export function pairMenuFor(
             noun: "recipe",
             documents: recipes,
             action: { type: "send-to-chef" },
+            defaultTarget: "new",
           }),
         ]
       : []),

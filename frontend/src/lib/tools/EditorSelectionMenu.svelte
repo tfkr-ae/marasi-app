@@ -15,7 +15,14 @@
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { EditorView } from "@codemirror/view";
 	import RowMenu from "../ledger/RowMenu.svelte";
-	import { editorMenuFor, headerAtContext, selectionAt, selectionHeader } from "./editorMenu.js";
+	import {
+		editorMenuFor,
+		headerAtContext,
+		isContextPress,
+		resolveContextSelection,
+		selectionAt,
+		selectionHeader,
+	} from "./editorMenu.js";
 	import { pairMenuAt, withPairItems } from "../pairEditorMenu.js";
 	import { recipes } from "./documents.js";
 	import { sendTextToChef } from "./cyberchef/sendAction.js";
@@ -50,12 +57,40 @@
 		: [];
 	$: header = selection ? selectionHeader(selection.text) : null;
 
-	function onContextMenu(event) {
-		if (event.defaultPrevented) return;
-		const findView = (el) => EditorView.findFromDOM(el);
+	const findView = (el) => EditorView.findFromDOM(el);
+	const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+
+	// Selection captured on a context-menu mousedown before the browser or
+	// CodeMirror can collapse or shrink it prior to `contextmenu`.
+	let pendingSelection = null;
+
+	function onMouseDown(event) {
+		pendingSelection = null;
+		const mac = isMac();
+		if (!isContextPress(event, { mac })) return;
 		const found = selectionAt(event.target, findView, document.getSelection());
+		if (!found) return;
+		pendingSelection = { editor: found.editor, selection: found, at: Date.now() };
+		// Stop the browser's right-click selection adjustment from collapsing
+		// the highlight before `contextmenu` fires. On macOS, Ctrl+Click also
+		// triggers CodeMirror's left-button mouse selection, so stop it there.
+		event.preventDefault();
+		if (mac && event.button === 0 && event.ctrlKey) event.stopPropagation();
+	}
+
+	function clearPending() {
+		pendingSelection = null;
+	}
+
+	function onContextMenu(event) {
+		const pending = pendingSelection;
+		pendingSelection = null;
+		if (event.defaultPrevented) return;
+		const targetEl = event.target?.nodeType === 3 ? event.target.parentElement : event.target;
+		const editor = targetEl?.closest?.(".cm-editor");
+		const live = selectionAt(event.target, findView, document.getSelection());
+		const found = resolveContextSelection(live, pending, { editor });
 		const hdr = headerAtContext(event.target, findView, { x: event.clientX, y: event.clientY });
-		const editor = event.target?.closest?.(".cm-editor");
 		const pairMenu = editor && !editor.closest(".ledger-query") ? pairMenuAt(editor) : null;
 		if (!found && !hdr && !pairMenu) return;
 		event.preventDefault();
@@ -137,8 +172,14 @@
 	}
 
 	onMount(() => {
+		window.addEventListener("mousedown", onMouseDown, true);
+		window.addEventListener("keydown", clearPending, true);
 		window.addEventListener("contextmenu", onContextMenu);
-		return () => window.removeEventListener("contextmenu", onContextMenu);
+		return () => {
+			window.removeEventListener("mousedown", onMouseDown, true);
+			window.removeEventListener("keydown", clearPending, true);
+			window.removeEventListener("contextmenu", onContextMenu);
+		};
 	});
 </script>
 

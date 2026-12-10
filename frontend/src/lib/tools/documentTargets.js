@@ -10,9 +10,11 @@
  * A submenu item `{ id, label, icon, sub }` over `documents`, a toolDocuments
  * collection's state ({ items, openId }). `noun` words New ("drawing");
  * `actionId` goes on the open document's item, which the action's shortcut
- * reaches; `off` is a hint that disables the whole submenu.
+ * reaches; `off` is a hint that disables the whole submenu; `defaultTarget`
+ * sets the parent item's own click action (`{ ...action, target: defaultTarget }`),
+ * as Send to Launchpad runs New launchpad when clicked directly.
  */
-export function documentTargetItem({ id, label, icon, noun, documents, action, actionId, off = null }) {
+export function documentTargetItem({ id, label, icon, noun, documents, action, actionId, off = null, defaultTarget = null }) {
   const items = documents?.items ?? [];
   const openId = documents?.openId ?? items[0]?.id;
   return {
@@ -20,6 +22,7 @@ export function documentTargetItem({ id, label, icon, noun, documents, action, a
     label,
     icon,
     ...(off ? { disabled: true, hint: off } : {}),
+    ...(defaultTarget != null ? { action: { ...action, target: defaultTarget } } : {}),
     sub: [
       { id: `${id}-new`, label: `New ${noun}`, icon: "plus", action: { ...action, target: "new" } },
       ...(items.length ? ["sep"] : []),
