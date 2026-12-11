@@ -36,7 +36,7 @@ Palette commands and shortcuts:
 | `Drop Picked Items` | `⌘⇧D` | either |
 | `Show Logs` | `⌘L` | either |
 
-`⌘↵` and `⌘E` act on what the open view shows, as on Compass: in Rules they apply and edit the rules, in Items they forward and edit the selected item. The `⌘K` menu lists only the open view's actions beside the page's.
+`⌘↵` and `⌘E` act on what the open view shows: in Rules they apply and edit the rules, in Items they forward and edit the selected item. The `⌘K` menu lists only the open view's actions beside the page's.
 
 Global `⌘⇧I` toggles Intercept all. ↑/↓ outside an editor move the selection in the tree's order.
 
