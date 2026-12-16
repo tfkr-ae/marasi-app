@@ -18,4 +18,4 @@
 - Editing source during a run changes nothing in the running build. Run `build.sh`, then `restart.sh` or clean up and relaunch. A full page reload shows the listener offline, and doctor refuses it.
 - Sticky launchpad rows cover the entries scrolled under them, so a click there fails with `covered by header…`/`covered by h2…`. Scroll with `wheel` over `[data-launchpad-tree]` (unique; the editors also carry `.lp-scroll`), or collapse launchpads above it. Chrome's scroll anchoring keeps the bottom in place when rows are added above it.
 - `waitText` reads visible text, not `aria-label`: wait for a launchpad's chevron with `waitSelector` (`[aria-label="Expand Delta"]`). Holding a drag over a collapsed launchpad's row for 0.6 s expands it, so its label changes.
-- Theme captures right after `cmd+u` can catch the transition half done. Add another wait step after `{"waitSelector":"html.dark"}` and use that step's capture.
+- Theme captures right after `cmd+alt+shift+t` can catch the transition half done. Add another wait step after `{"waitSelector":"html.dark"}` and use that step's capture.

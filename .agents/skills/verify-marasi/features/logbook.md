@@ -171,7 +171,7 @@ Request and response sit side by side (`.logbook-pair` is `grid-cols-2`) at ever
  {"click":"[role=menu] [role=menuitemradio]","hasText":"No grouping"},{"waitNoSelector":"[role=menu]"},
  {"click":".logbook-summary-findings button","hasText":"<marker>"},{"waitSelector":".logbook-record"},
  {"click":".logbook-evidence-link"},{"click":"[data-fix-search]"},{"insert":"long"},
- {"click":"[data-fix=Requests] button","hasText":"/long"},{"click":"[data-fix-save]"},
+ {"click":"[data-fix=Requests] button","hasText":"/long"},{"click":"[data-fix-save]","within":".logbook-evidence-fix"},
  {"click":".logbook-requests button[title*='/long']"},{"waitText":"Not wrapped","within":".logbook-pair"}]}
 ```
 
