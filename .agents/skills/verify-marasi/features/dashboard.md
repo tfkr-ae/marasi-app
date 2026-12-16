@@ -75,7 +75,7 @@ Stopping and starting the proxy listener without stopping the service works from
 
 `lsof -nP -t -iTCP:<NP> -sTCP:LISTEN` must print the service PID (`service.pid`), not the app's. Prove Open Project with `scripts/drive.sh dashboard compare "Open Project" "cmd+alt+o"`; that clicks the dashboard button and then sends `⌘⌥+O` (the catalog's `global.open-project` action), and both must paint the same `Projects` overlay. Compare waits for the overlay text to settle before capturing, because the modal's list stays empty until the service's project list arrives. `Browse…`, Download Certificate and Copy Certificate need a native dialog or the clipboard; see [native.md](native.md) for what the server build shows and how to check them.
 
-Run `scripts/drive.sh dashboard theme` to leave Home for Settings, toggle light/dark mode with `Command+U`, and toggle it back. This proves the global shortcut reads the live theme after navigating away from the dashboard.
+Run `scripts/drive.sh dashboard theme` to leave Home for Settings, toggle light/dark mode with `Command+Option+Shift+T` (`global.toggle-light-mode`; `Command+U` is not bound to it), and toggle it back. This proves the global shortcut reads the live theme after navigating away from the dashboard.
 
 The chosen scheme lives in the page's `localStorage` (`modeUserPrefers`, `false` for dark), not in `marasi_appconfig.yaml`; with no choice yet the app follows the system. Prove it with `{"key":"cmd+alt+shift+t"},{"waitSelector":"html.dark"}`, then `scripts/restart.sh` (which keeps Chrome's profile) and `{"waitSelector":"html.dark"}` on the relaunched page.
 
