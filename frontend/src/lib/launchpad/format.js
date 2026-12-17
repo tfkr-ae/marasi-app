@@ -85,3 +85,52 @@ export function shortTime(iso) {
 export function entryLengthText(entry) {
   return entry?.StatusCode > 0 ? String(entry.Length ?? "") : "";
 }
+
+// An RFC 3339 time split into its whole seconds and the fraction after
+// them. Marasi writes Go's nanoseconds, and Date keeps only milliseconds,
+// so the fraction is read here and only the whole seconds go to Date.
+const RFC3339 = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/i;
+
+function rfc3339(iso) {
+  const match = typeof iso === "string" ? RFC3339.exec(iso) : null;
+  if (!match) return null;
+  const whole = Date.parse(match[1] + match[3].toUpperCase());
+  if (Number.isNaN(whole)) return null;
+  return { whole, fraction: match[2] ? Number(`0.${match[2]}`) * 1000 : 0 };
+}
+
+/**
+ * The response time in milliseconds: from Marasi's proxy taking the request
+ * (requested_at) to the whole response having arrived (responded_at). null
+ * without both times, or when they run backwards.
+ */
+export function responseMillis(requestedAt, respondedAt) {
+  const start = rfc3339(requestedAt);
+  const end = rfc3339(respondedAt);
+  if (!start || !end) return null;
+  const ms = end.whole - start.whole + (end.fraction - start.fraction);
+  return ms >= 0 ? ms : null;
+}
+
+const tenthsFormat = new Intl.NumberFormat([], { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const millisFormat = new Intl.NumberFormat([], { maximumFractionDigits: 0 });
+
+/**
+ * A response time as the Launchpad shows it, always in milliseconds so two
+ * read alike: "0.4 ms" and "9.8 ms" under ten, then "184 ms" and "5,023 ms".
+ * Blank for none.
+ */
+export function durationText(ms) {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return "";
+  if (ms < 0.05) return "< 0.1 ms";
+  const tenths = Math.round(ms * 10) / 10;
+  return tenths < 10 ? `${tenthsFormat.format(tenths)} ms` : `${millisFormat.format(ms)} ms`;
+}
+
+/** The entry's response time ("184 ms") once it has a response, else blank. */
+export function entryTimeText(entry) {
+  return entry?.StatusCode > 0 ? durationText(responseMillis(entry.RequestedAt, entry.RespondedAt)) : "";
+}
+
+/** What the response time measures, for its tooltip. */
+export const RESPONSE_TIME_HINT = "Response time: request taken to whole response received";

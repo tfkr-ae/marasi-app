@@ -17,7 +17,7 @@
 	import { jumpTarget } from "./jumpTarget.js";
 	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
-	import { entryLengthText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
+	import { entryLengthText, entryTimeText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
 
 	export let store;
@@ -559,9 +559,11 @@
 									data-drop="entry"
 									data-drop-launchpad={launchpad.ID}
 									data-compare={side ? COMPARE_SIDES[side].label : undefined}
-									title="#{row.index + 1} · pair #{entry.Number} · {entry.Method} {entry.Host}{entry.Path} · {shortTime(entry.RequestedAt)}{endText
-										? ` · ${endText}`
-										: ''}"
+									title="#{row.index + 1} · pair #{entry.Number} · {entry.Method} {entry.Host}{entry.Path} · {shortTime(entry.RequestedAt)}{entryTimeText(
+										entry,
+									)
+										? ` · ${entryTimeText(entry)}`
+										: ''}{endText ? ` · ${endText}` : ''}"
 									data-launch={launch?.Status}
 									aria-current={active ? "true" : undefined}
 									data-entry={entry.ID}

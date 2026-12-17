@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entryLengthText, shortTime, statusClass } from "./format.js";
+import { durationText, entryLengthText, entryTimeText, responseMillis, shortTime, statusClass } from "./format.js";
 
 test("status colours: pending dimmed, then success, warning, error", () => {
   assert.equal(statusClass(0), "opacity-50");
@@ -36,4 +36,46 @@ test("short time is blank without a time and says so for a bad one", () => {
   assert.equal(shortTime(""), "");
   assert.equal(shortTime(null), "");
   assert.equal(shortTime("not a time"), "Invalid Date");
+});
+
+test("response time runs from requested_at to responded_at, past the millisecond", () => {
+  // Marasi writes Go's nanoseconds; Date alone would drop all but three digits.
+  assert.equal(responseMillis("2026-12-17T10:00:00.000000000Z", "2026-12-17T10:00:00.184000000Z"), 184);
+  const sub = responseMillis("2026-12-17T10:00:00.000100000Z", "2026-12-17T10:00:00.000550000Z");
+  assert.ok(Math.abs(sub - 0.45) < 1e-6, String(sub));
+  // Across a second, a minute and an offset written either way.
+  assert.equal(responseMillis("2026-12-17T10:00:59.900Z", "2026-12-17T10:01:00.150Z"), 250);
+  assert.equal(responseMillis("2026-12-17T14:00:00+04:00", "2026-12-17T10:00:05Z"), 5000);
+  assert.equal(responseMillis("2026-12-17T10:00:00Z", "2026-12-17T10:00:00.5z"), 500);
+});
+
+test("response time is null without both times or when they run backwards", () => {
+  assert.equal(responseMillis("2026-12-17T10:00:00Z", null), null);
+  assert.equal(responseMillis(undefined, "2026-12-17T10:00:00Z"), null);
+  assert.equal(responseMillis("not a time", "2026-12-17T10:00:00Z"), null);
+  assert.equal(responseMillis("2026-12-17T10:00:01Z", "2026-12-17T10:00:00Z"), null);
+});
+
+test("a response time reads in milliseconds, with a tenth under ten", () => {
+  const tenths = (n) => new Intl.NumberFormat([], { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n);
+  const whole = (n) => new Intl.NumberFormat([], { maximumFractionDigits: 0 }).format(n);
+  assert.equal(durationText(0), "< 0.1 ms");
+  assert.equal(durationText(0.42), `${tenths(0.4)} ms`);
+  assert.equal(durationText(9.84), `${tenths(9.8)} ms`);
+  // Rounding up to ten drops the tenth rather than showing "10.0".
+  assert.equal(durationText(9.96), "10 ms");
+  assert.equal(durationText(184.4), "184 ms");
+  assert.equal(durationText(5023.4), `${whole(5023)} ms`);
+  assert.equal(durationText(null), "");
+  assert.equal(durationText(-1), "");
+  assert.equal(durationText(NaN), "");
+});
+
+test("an entry's response time shows only once it has a response", () => {
+  const times = { RequestedAt: "2026-12-17T10:00:00Z", RespondedAt: "2026-12-17T10:00:00.184Z" };
+  assert.equal(entryTimeText({ ...times, StatusCode: 200 }), "184 ms");
+  assert.equal(entryTimeText({ ...times, StatusCode: 0 }), "");
+  assert.equal(entryTimeText({ ...times, StatusCode: -1 }), "");
+  assert.equal(entryTimeText({ StatusCode: 200, RequestedAt: times.RequestedAt, RespondedAt: null }), "");
+  assert.equal(entryTimeText(null), "");
 });
