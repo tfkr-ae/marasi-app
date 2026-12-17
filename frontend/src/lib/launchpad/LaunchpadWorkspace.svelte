@@ -22,7 +22,7 @@
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
 	import { compareView } from "./compare.js";
-	import { launchEndText, neutralVariant, primaryVariant, statusClass } from "./format.js";
+	import { durationText, launchEndText, neutralVariant, primaryVariant, RESPONSE_TIME_HINT, responseMillis, statusClass } from "./format.js";
 	import { launchpadResponseView } from "./responseView.js";
 	import LaunchpadCompare from "./LaunchpadCompare.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
@@ -79,6 +79,15 @@
 	let noteStatus = "saved";
 	let hasNote = false;
 	$: endText = selectedId ? launchEndText(launchOf(state, selectedId)) : null;
+	// The response's time, from the pair's details, or its row's while they load.
+	$: responseTime = details?.Response
+		? durationText(
+				responseMillis(
+					details.Request?.RequestedAt ?? selectedEntry?.RequestedAt,
+					details.Response.RespondedAt ?? selectedEntry?.RespondedAt,
+				),
+			)
+		: "";
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: theme = editorTheme($modeCurrent);
@@ -356,7 +365,9 @@
 							<span class="lp-response-status"
 								><span class="lp-side-label">&nbsp;·&nbsp;</span><span class={statusClass(details.Response.StatusCode)}
 									>{details.Response.StatusCode}</span
-								>&nbsp;· {details.Response.Length} B</span
+								>&nbsp;· {details.Response.Length} B{#if responseTime}<span class="lp-response-time tabular-nums" title={RESPONSE_TIME_HINT}
+										>&nbsp;· {responseTime}</span
+									>{/if}</span
 							>
 						{/if}
 						{#if responseView.kind === "response" && responseMode !== "render" && responsePaused}
