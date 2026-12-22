@@ -94,20 +94,30 @@ export function hostCountLabel(state) {
  * `stale` marks a node whose counts are from before a reload that hasn't
  * read its level yet.
  */
-export function sitemapRows(state, find = "") {
+export function sitemapRows(state, find = "", { isPartial } = {}) {
   const needle = find.trim().toLowerCase();
   const rows = [];
   const effectiveScope = sitemapScope(state);
   const inScopeOnly = effectiveScope === "in_scope";
   const withMatching = effectiveScope !== "matching" && !!state.context.query;
   const nodeInScope = (node) => node.InScope !== false;
+  const partialMemo = new Map();
   const inScopeMemo = new Map();
-  // Whether a node or a loaded descendant is in scope.
+  // Whether an out-of-scope node has an in-scope loaded descendant (or matches
+  // the caller's optional `isPartial` predicate for collapsed branches).
+  const isNodePartial = (node) => {
+    if (nodeInScope(node)) return false;
+    if (partialMemo.has(node.Name)) return partialMemo.get(node.Name);
+    const hit =
+      (state.levels[node.Name]?.children ?? []).some((child) => branchInScope(child)) ||
+      Boolean(isPartial?.(node));
+    partialMemo.set(node.Name, hit);
+    return hit;
+  };
+  // Whether a node or a loaded (or rule-predicted) descendant is in scope.
   const branchInScope = (node) => {
     if (inScopeMemo.has(node.Name)) return inScopeMemo.get(node.Name);
-    const hit =
-      nodeInScope(node) ||
-      (state.levels[node.Name]?.children ?? []).some((child) => branchInScope(child));
+    const hit = nodeInScope(node) || isNodePartial(node);
     inScopeMemo.set(node.Name, hit);
     return hit;
   };
@@ -148,6 +158,7 @@ export function sitemapRows(state, find = "") {
         matching,
         dimmed: matching === 0,
         stale: !!level.stale,
+        partialInScope: isNodePartial(node),
       });
       if (!open || !node.HasChildren) continue;
       if (!childLevel || (childLevel.loading && childLevel.children.length === 0)) {

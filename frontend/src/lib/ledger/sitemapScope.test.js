@@ -13,6 +13,7 @@ import {
   applySitemapScopeAction,
   formatGlobalExcludeToast,
   formatScopeMutationToast,
+  hasInScopeDescendantRule,
   scopeWriteErrorText,
   sitemapCustomRuleMeta,
   sitemapDomainRuleDraft,
@@ -189,7 +190,7 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     }),
     {
       kind: "warning",
-      message: "Still out of scope — blocked by Built-in: *.analytics.google.com",
+      message: "Blocked by Built-in: *.analytics.google.com",
       action: { label: "Open in Compass", type: "open-compass" },
     },
   );
@@ -205,7 +206,7 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     }),
     {
       kind: "neutral",
-      message: "Excluded api.acme.test — Scope is off",
+      message: "Excluded api.acme.test · scope is off",
       action: { label: "Turn scope on", type: "enable-scope" },
     },
   );
@@ -221,8 +222,8 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     }),
     {
       kind: "neutral",
-      message: "Included api.acme.test — Unmatched requests are already in scope",
-      action: { label: "Make unmatched out of scope", type: "set-policy-out" },
+      message: "Included api.acme.test · unmatched in scope",
+      action: { label: "Make out of scope", type: "set-policy-out" },
     },
   );
 
@@ -235,7 +236,7 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
       scopeEnabled: true,
       defaultPolicy: "out",
     }),
-    { kind: "neutral", message: "Rule already exists for api.acme.test", action: null },
+    { kind: "neutral", message: "Already in scope: api.acme.test", action: null },
   );
 
   // No-op when scope is off offers Turn scope on
@@ -249,12 +250,12 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     }),
     {
       kind: "neutral",
-      message: "Rule already exists for api.acme.test — Scope is off",
+      message: "Already in scope: api.acme.test · scope is off",
       action: { label: "Turn scope on", type: "enable-scope" },
     },
   );
 
-  // No-op when status "in" and defaultPolicy "in" offers Make unmatched out of scope
+  // No-op when status "in" and defaultPolicy "in" offers Make out of scope
   assert.deepEqual(
     formatScopeMutationToast({
       targetLabel: "api.acme.test",
@@ -265,9 +266,44 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     }),
     {
       kind: "neutral",
-      message: "Rule already exists for api.acme.test — Unmatched requests are already in scope",
-      action: { label: "Make unmatched out of scope", type: "set-policy-out" },
+      message: "Already in scope: api.acme.test · unmatched in scope",
+      action: { label: "Make out of scope", type: "set-policy-out" },
     },
+  );
+});
+
+test("hasInScopeDescendantRule detects partial scope for origins and parent paths, respecting port, disabled rules, and broad excludes", () => {
+  const pathInclude = ruleBody({
+    id: 1,
+    action: "include",
+    host: "127\\.0\\.0\\.1",
+    port: "19082",
+    path: "/nitro/v1(/.*)?",
+  });
+  const scopeOn = { enabled: true, defaultPolicy: "out", rules: [pathInclude] };
+
+  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082", HasChildren: true }, scopeOn), true);
+  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082/nitro", HasChildren: true }, scopeOn), true);
+  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082/other", HasChildren: true }, scopeOn), false);
+  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:22222", HasChildren: true }, scopeOn), false);
+  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082", HasChildren: false }, scopeOn), false);
+  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082", HasChildren: true }, { ...scopeOn, enabled: false }), false);
+  assert.equal(
+    hasInScopeDescendantRule(
+      { Name: "http://127.0.0.1:19082", HasChildren: true },
+      { ...scopeOn, rules: [{ ...pathInclude, enabled: false }] },
+    ),
+    false,
+  );
+
+  // Broad host-wide exclude overrides the path include, so nothing under the host is in scope.
+  const hostExclude = ruleBody({ id: 2, action: "exclude", host: "127\\.0\\.0\\.1", port: "19082", path: "" });
+  assert.equal(
+    hasInScopeDescendantRule(
+      { Name: "http://127.0.0.1:19082", HasChildren: true },
+      { ...scopeOn, rules: [pathInclude, hostExclude] },
+    ),
+    false,
   );
 });
 
@@ -801,7 +837,7 @@ test("formatGlobalExcludeToast offers Undo when Scope is on and Turn scope on wh
     formatGlobalExcludeToast({ targetLabel: "tracker.test/v1", scopeEnabled: false }),
     {
       kind: "neutral",
-      message: "Excluded tracker.test/v1 in all projects — Scope is off",
+      message: "Excluded tracker.test/v1 globally · scope is off",
       action: { label: "Turn scope on", type: "enable-scope" },
     },
   );

@@ -26,6 +26,7 @@
 	import { toastError } from "../toasts.js";
 	import { scopeStore } from "../../stores/scopeStore.js";
 	import { isPlaceholder, isSitemapExcluded, sitemapExcludeTerm, sitemapTerm } from "./sitemap.js";
+	import { hasInScopeDescendantRule } from "./sitemapScope.js";
 	import { hostCountLabel, sitemapRows, sitemapScope, STEP } from "../../stores/sitemapStore";
 	import DockHeader from "../dock/DockHeader.svelte";
 
@@ -55,7 +56,9 @@
 	$: scope = sitemapScope(state);
 	$: querying = !!state.context.query;
 	$: inScopeFilter = hasQueryTerm(queryText, "in_scope = true");
-	$: rows = sitemapRows(state, find);
+	$: rows = sitemapRows(state, find, {
+		isPartial: (node) => scopeState.enabled && hasInScopeDescendantRule(node, scopeState),
+	});
 
 	// Counts from before the query or scope changed, until their level is
 	// read again: faded and pulsing, so they don't pass for the new answer.
@@ -183,8 +186,8 @@
 			],
 		}}
 	>
-		<div slot="controls" class="sitemap-scope-controls flex items-center justify-between gap-2 pt-0.5 text-xs">
-			<div title="Off: everything is captured. The rules are kept." data-testid="sitemap-scope-switch">
+		<div slot="controls" class="sitemap-scope-controls flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs">
+			<div class="sitemap-scope-switch flex min-w-0 items-center" title="Off: everything is captured. The rules are kept." data-testid="sitemap-scope-switch">
 				{#key switchDraws}
 					<SlideToggle
 						name="sitemapScope"
@@ -199,11 +202,11 @@
 				{/key}
 			</div>
 
-			<div class="relative flex-none" bind:this={policyMenuEl}>
+			<div class="relative ml-auto flex-none" bind:this={policyMenuEl}>
 				<button
 					type="button"
 					data-testid="sitemap-policy-button"
-					class="sitemap-policy-button flex h-6 items-center gap-1.5 bg-surface-500/10 px-2 text-2xs hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+					class="sitemap-policy-button flex h-7 items-center gap-1.5 whitespace-nowrap bg-surface-500/10 px-2 text-2xs hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:opacity-40"
 					disabled={!scopeState.loaded || !scopeState.enabled}
 					aria-haspopup="menu"
 					aria-expanded={policyOpen}
@@ -213,9 +216,9 @@
 					<span class="text-dim-70">Unmatched</span>
 					<span class="flex items-center gap-1 font-medium">
 						<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scopeState.defaultPolicy)}"></span>
-						{scopeState.defaultPolicy === "in" ? "In" : "Out"}
+						<span>{scopeState.defaultPolicy === "in" ? "In" : "Out"}</span>
 					</span>
-					<ChevronDown size={11} class="text-dim-60" />
+					<ChevronDown size={11} class="flex-none text-dim-60" />
 				</button>
 
 				{#if policyOpen}
@@ -275,15 +278,18 @@
 				{@const hidden = hasSitemapExclude && isSitemapExcluded(queryText, n.Name)}
 				{@const inScope = n.InScope !== false}
 				{@const scopeOn = scopeState.enabled}
-				{@const outOfScope = scopeOn && !inScope}
+				{@const partial = scopeOn && !inScope && Boolean(row.partialInScope)}
+				{@const outOfScope = scopeOn && !inScope && !partial}
 				{@const excludedByRule = outOfScope && scopeState.defaultPolicy === "in"}
 				{@const scopeStatusTitle = !scopeOn
 					? "Scope is off · everything is captured"
 					: inScope
 						? "In scope"
-						: excludedByRule
-							? "Excluded from scope"
-							: "Out of scope"}
+						: partial
+							? "Partially in scope"
+							: excludedByRule
+								? "Excluded from scope"
+								: "Out of scope"}
 				<!-- svelte-ignore a11y-no-static-element-interactions -->
 				<div
 					data-sitemap-node={n.Name}
@@ -312,6 +318,11 @@
 							<span class="h-1.5 w-1.5 rounded-full bg-surface-400/50" data-scope-status="off"></span>
 						{:else if inScope}
 							<span class="h-2 w-2 rounded-full bg-success-500" data-scope-status="in"></span>
+						{:else if partial}
+							<span
+								class="sitemap-scope-partial h-2 w-2 rounded-full border border-success-500"
+								data-scope-status="partial"
+							></span>
 						{:else if excludedByRule}
 							<span class="h-2 w-2 rounded-full bg-error-500" data-scope-status="excluded"></span>
 						{:else}
@@ -415,6 +426,24 @@
 </div>
 
 <style>
+	/* Half-filled circle for out-of-scope parent nodes that contain in-scope paths. */
+	.sitemap-scope-partial {
+		background: linear-gradient(90deg, rgb(var(--color-success-500)) 50%, transparent 50%);
+	}
+	/* Align Skeleton's SlideToggle vertically with the adjacent Unmatched button
+	   and tighten its label gap so both controls fit cleanly inside narrow docks. */
+	.sitemap-scope-switch :global(.slide-toggle) {
+		display: flex;
+		align-items: center;
+	}
+	.sitemap-scope-switch :global(.slide-toggle-label) {
+		display: inline-flex;
+		align-items: center;
+	}
+	.sitemap-scope-switch :global(.slide-toggle-text) {
+		margin-left: 0.5rem;
+		line-height: 1;
+	}
 	/* Mobile tap targets (html.mobile, lib/platform.js), matching DockHeader's
 	   mobile sizing and keeping square edges. */
 	:global(html.mobile) .sitemap-policy-button {
