@@ -4,9 +4,12 @@
 //
 // Plain module: no Svelte component dependencies.
 import { get } from "svelte/store";
-import { readableRule, ruleFields } from "../compass/scopeRules.js";
+import { quoteMeta, readableRule, ruleFields } from "../compass/scopeRules.js";
+import { boundAction } from "../service/boundAction.js";
 import { ruleErrorText } from "../../stores/createScopeStore.js";
 import { parseSitemapNode } from "./sitemapMenu.js";
+
+export { quoteMeta };
 
 const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
 
@@ -15,11 +18,6 @@ const PLACEHOLDER_PATTERNS = {
   uuid: "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
   hash: "([0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})",
 };
-
-/** Escapes literal text for Go RE2, matching regexp.QuoteMeta. */
-export function quoteMeta(text) {
-  return String(text ?? "").replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
-}
 
 /**
  * Translates a Sitemap path (including collapsed `{int}`, `{uuid}`, and
@@ -120,6 +118,7 @@ function sameRulePattern(a, b) {
 }
 
 async function applyProjectRuleDraft({ scopeStore, sampleUrl, status, wanted }) {
+  const action = boundAction(scopeStore.bind?.());
   const opposite = status === "in" ? "exclude" : "include";
   const reverse = { ...wanted, action: opposite };
 
@@ -133,9 +132,9 @@ async function applyProjectRuleDraft({ scopeStore, sampleUrl, status, wanted }) 
 
   const rev = projectRules.find((r) => sameRulePattern(r, reverse));
   if (rev) {
-    await scopeStore.deleteRule(rev);
+    await action.step(() => scopeStore.deleteRule(rev));
     deleted = rev;
-    const afterDelete = await scopeStore.check(sampleUrl);
+    const afterDelete = await action.step(() => scopeStore.check(sampleUrl));
     if (afterDelete.inScope === (status === "in")) {
       return {
         testedUrl: afterDelete.testedUrl || sampleUrl,
@@ -151,13 +150,13 @@ async function applyProjectRuleDraft({ scopeStore, sampleUrl, status, wanted }) 
 
   const existing = projectRules.find((r) => sameRulePattern(r, wanted));
   if (!existing) {
-    added = await scopeStore.saveRule(null, wanted);
+    added = await action.step(() => scopeStore.saveRule(null, wanted));
   } else if (!existing.enabled) {
-    await scopeStore.setRuleEnabled(existing.id, true);
+    await action.step(() => scopeStore.setRuleEnabled(existing.id, true));
     enabled = { ...existing, enabled: true };
   }
 
-  const check = await scopeStore.check(sampleUrl);
+  const check = await action.step(() => scopeStore.check(sampleUrl));
   const blockedBy = check.inScope !== (status === "in") ? check.rule : null;
   return {
     testedUrl: check.testedUrl || sampleUrl,
@@ -236,18 +235,39 @@ export async function undoSitemapGlobalExclude({ globalScopeStore, rule }) {
  */
 export async function undoSitemapScopeResult({ scopeStore, result }) {
   if (!result) return;
+  const action = boundAction(scopeStore.bind?.());
   if (result.added) {
-    await scopeStore.deleteRule(result.added);
+    await action.step(() => scopeStore.deleteRule(result.added));
   }
   if (result.enabled) {
-    await scopeStore.setRuleEnabled(result.enabled.id, false);
+    await action.step(() => scopeStore.setRuleEnabled(result.enabled.id, false));
   }
   if (result.deleted) {
-    const recreated = await scopeStore.saveRule(null, ruleFields(result.deleted));
+    const recreated = await action.step(() => scopeStore.saveRule(null, ruleFields(result.deleted)));
     if (result.deleted.enabled === false && recreated?.id != null) {
-      await scopeStore.setRuleEnabled(recreated.id, false);
+      await action.step(() => scopeStore.setRuleEnabled(recreated.id, false));
     }
   }
+}
+
+/**
+ * Formats the toast descriptor `{ kind, message, action: { label, type } | null }`
+ * for a Sitemap `Exclude in all projects` global rule creation.
+ */
+export function formatGlobalExcludeToast({ targetLabel, scopeEnabled }) {
+  const outcome = `Excluded ${targetLabel} in all projects`;
+  if (!scopeEnabled) {
+    return {
+      kind: "neutral",
+      message: `${outcome} — Scope is off`,
+      action: { label: "Turn scope on", type: "enable-scope" },
+    };
+  }
+  return {
+    kind: "neutral",
+    message: outcome,
+    action: { label: "Undo", type: "undo" },
+  };
 }
 
 /**

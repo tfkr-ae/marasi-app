@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorRange, includesIdle, initialRuleDraft, policyLabel, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
+import { errorRange, includesIdle, initialRuleDraft, isIPHost, parentDomainOf, policyLabel, quoteMeta, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
 
 const rule = (parts) => ({ scheme: "", host: "", port: "", path: "", ...parts });
 
@@ -242,4 +242,22 @@ test("initialRuleDraft preserves an explicit draft alongside From URL without au
     draft: { action: "include", scheme: "", host: "", port: "", path: "", note: "" },
     preset: null,
   });
+});
+
+test("quoteMeta, isIPHost, and parentDomainOf handle literals, IPv4/IPv6, domains, and single-label hosts", () => {
+  assert.equal(quoteMeta("api.acme.test/a+b(1)"), "api\\.acme\\.test/a\\+b\\(1\\)");
+  assert.equal(quoteMeta(null), "");
+
+  assert.equal(isIPHost("127.0.0.1"), true);
+  assert.equal(isIPHost("::1"), true);
+  assert.equal(isIPHost("api.acme.test"), false);
+  assert.equal(isIPHost("localhost"), false);
+
+  assert.equal(parentDomainOf("api.acme.test"), "acme.test");
+  assert.equal(parentDomainOf("a.b.acme.test"), "b.acme.test");
+  assert.equal(parentDomainOf("acme.test"), "acme.test");
+  assert.equal(parentDomainOf("localhost"), null);
+  assert.equal(parentDomainOf("127.0.0.1"), null);
+  assert.equal(parentDomainOf("::1"), null);
+  assert.equal(parentDomainOf(""), null);
 });

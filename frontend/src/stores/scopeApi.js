@@ -56,6 +56,9 @@ export function patternErrors(patterns) {
 
 export function createScopeApi(client) {
   return {
+    /** The client bound to its connection now, for a multi-step action (boundAction.js). */
+    bind: () => client.bind?.(),
+
     async scope() {
       return toScope(await client.get("/scope"));
     },

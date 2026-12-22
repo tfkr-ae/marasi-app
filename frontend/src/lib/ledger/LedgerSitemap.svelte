@@ -155,10 +155,10 @@
 		bind:searchInput={findInput}
 		tools={[
 			{
-				label: inScopeFilter ? "Clear in-scope filter" : "Filter Ledger to in-scope traffic",
+				label: inScopeFilter ? "Remove in_scope = true from the query" : "Narrow the query to in-scope traffic",
 				title: inScopeFilter
-					? "Remove in_scope = true from the Ledger query"
-					: "Filter the Ledger to in-scope traffic (in_scope = true)",
+					? "Remove in_scope = true from the query"
+					: "Narrow the query to in-scope traffic (in_scope = true)",
 				icon: Compass,
 				class: "ledger-sitemap-in-scope",
 				pressed: inScopeFilter,
@@ -366,7 +366,7 @@
 					{/if}
 					<button
 						type="button"
-						class="ledger-sitemap-menu-trigger hidden flex-none opacity-50 hover:opacity-100 group-hover:block"
+						class="ledger-sitemap-menu-trigger hidden flex-none text-dim-50 hover:text-dim-100 group-hover:block"
 						title="Actions (right-click)"
 						aria-label="Actions for {n.Name}"
 						on:click|stopPropagation={(event) => openRowMenu(event, row)}

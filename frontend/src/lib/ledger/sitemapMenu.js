@@ -3,10 +3,9 @@
 // scope verdict formatting for the menu header.
 //
 // Plain module: no Svelte component dependencies.
-import { readableRule } from "../compass/scopeRules.js";
+import { isIPHost, parentDomainOf, readableRule } from "../compass/scopeRules.js";
 import { activeSitemapNode, isSitemapExcluded, sitemapTerm } from "./sitemap.js";
 
-const IP_RE = /^(\d{1,3}(\.\d{1,3}){3}|.*:.*)$/;
 const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
 
 const PLACEHOLDER_SAMPLES = {
@@ -43,7 +42,7 @@ export function parseSitemapNode(nodeName) {
       port: "",
       path: "",
       isOrigin: true,
-      isIP: IP_RE.test(host),
+      isIP: isIPHost(host),
       parentDomain: null,
       hasPlaceholders: false,
       sampleUrl,
@@ -68,12 +67,8 @@ export function parseSitemapNode(nodeName) {
     host = portMatch ? authority.slice(0, -portMatch[0].length) : authority;
   }
 
-  const isIP = IP_RE.test(host);
-  let parentDomain = null;
-  if (!isIP && host.includes(".")) {
-    const labels = host.split(".");
-    parentDomain = labels.length > 2 ? labels.slice(1).join(".") : host;
-  }
+  const isIP = isIPHost(host);
+  const parentDomain = parentDomainOf(host);
 
   return {
     name,
@@ -203,12 +198,12 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
         ];
 
   const copySub = [
-    { id: "copy-url", label: "URL", icon: "copy", action: { type: "copy", what: "url", label: "URL", text: name } },
+    { id: "copy-url", label: "URL", icon: "copy", action: { type: "copy", label: "URL", text: name } },
     {
       id: "copy-host",
       label: `Host (${parsed.authority})`,
       icon: "copy",
-      action: { type: "copy", what: "host", label: "host", text: parsed.authority },
+      action: { type: "copy", label: "host", text: parsed.authority },
     },
     ...(!parsed.isOrigin
       ? [
@@ -216,7 +211,7 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
             id: "copy-path",
             label: `Path (${parsed.path})`,
             icon: "copy",
-            action: { type: "copy", what: "path", label: "path", text: parsed.path },
+            action: { type: "copy", label: "path", text: parsed.path },
           },
         ]
       : []),
@@ -224,7 +219,7 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
       id: "copy-query-term",
       label: "Query term",
       icon: "filter",
-      action: { type: "copy", what: "query-term", label: "query term", text: sitemapTerm(name) },
+      action: { type: "copy", label: "query term", text: sitemapTerm(name) },
     },
   ];
 

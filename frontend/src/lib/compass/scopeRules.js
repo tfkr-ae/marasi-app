@@ -34,9 +34,23 @@ export function errorRange(pattern, { position, message } = {}) {
 }
 
 /** A literal as a pattern, escaped as Go's regexp.QuoteMeta escapes it. */
-const literal = (text) => text.replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
+export const quoteMeta = (text) => String(text ?? "").replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
 
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|.*:.*)$/;
+
+/** Whether `host` is an IPv4 or IPv6 address literal. */
+export const isIPHost = (host) => IP.test(String(host ?? ""));
+
+/**
+ * The parent domain for a multi-label domain host (`api.acme.test` → `acme.test`,
+ * `acme.test` → `acme.test`), or `null` for IP addresses and single-label hosts.
+ */
+export function parentDomainOf(host) {
+  const value = String(host ?? "");
+  if (!value || isIPHost(value) || !value.includes(".")) return null;
+  const labels = value.split(".");
+  return labels.length > 2 ? labels.slice(1).join(".") : value;
+}
 
 /**
  * A URL as typed, trimmed, with `https://` in front when it has no `://`.
@@ -88,17 +102,16 @@ function presetParts(text) {
 export function urlPresets(text) {
   const parts = presetParts(text);
   if (!parts) return [];
-  const host = literal(parts.host);
+  const host = quoteMeta(parts.host);
   const presets = [{ key: "host", label: "This host", rule: { host } }];
-  if (!IP.test(parts.host)) {
-    const labels = parts.host.split(".");
-    const parent = labels.length > 2 ? labels.slice(1).join(".") : parts.host;
-    presets.push({ key: "domain", label: "This domain and its subdomains", rule: { host: `(.*\\.)?${literal(parent)}` } });
+  if (!isIPHost(parts.host)) {
+    const parent = parentDomainOf(parts.host) ?? parts.host;
+    presets.push({ key: "domain", label: "This domain and its subdomains", rule: { host: `(.*\\.)?${quoteMeta(parent)}` } });
   }
   const directory = parts.path.replace(/\/[^/]*$/, "");
-  if (directory) presets.push({ key: "path", label: "This path and below", rule: { host, path: `${literal(directory)}(/.*)?` } });
+  if (directory) presets.push({ key: "path", label: "This path and below", rule: { host, path: `${quoteMeta(directory)}(/.*)?` } });
   const port = parts.port ? { port: parts.port } : {};
-  presets.push({ key: "exact", label: "Only this exact URL", rule: { scheme: parts.scheme, host, ...port, path: literal(parts.path) } });
+  presets.push({ key: "exact", label: "Only this exact URL", rule: { scheme: parts.scheme, host, ...port, path: quoteMeta(parts.path) } });
   return presets;
 }
 

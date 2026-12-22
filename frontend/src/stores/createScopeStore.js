@@ -184,6 +184,9 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
   return {
     subscribe: view.subscribe,
 
+    /** The client bound to its connection now, for a multi-step action (boundAction.js). */
+    bind: () => api.bind?.(),
+
     /** Reads the open project's scope afresh. */
     load: read,
 

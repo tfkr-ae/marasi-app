@@ -14,6 +14,7 @@
 		applySitemapDomainScopeAction,
 		applySitemapGlobalExclude,
 		applySitemapScopeAction,
+		formatGlobalExcludeToast,
 		formatScopeMutationToast,
 		scopeWriteErrorText,
 		sitemapCustomRuleMeta,
@@ -103,9 +104,13 @@
 			.catch(() => toastError(toastStore, `Failed to copy ${label}`));
 	}
 
-	function showScopeToast(toast, { result, sampleUrl }) {
+	function showScopeToast(toast, { result = null, sampleUrl = "", onUndo = null } = {}) {
 		const runToastAction = (type) => {
 			if (type === "undo") {
+				if (onUndo) {
+					onUndo();
+					return;
+				}
 				undoSitemapScopeResult({ scopeStore, result })
 					.then(() => toastDone(toastStore, "Undone"))
 					.catch((err) => {
@@ -145,39 +150,11 @@
 		}
 	}
 
-	async function runScopePut(nodeName, status) {
-		const targetLabel = sitemapTargetLabel(nodeName);
-		const { sampleUrl } = parseSitemapNode(nodeName);
+	async function runScopeMutation({ targetLabel, sampleUrl, status, mutate }) {
 		const verb = status === "in" ? "include" : "exclude";
 		let result;
 		try {
-			result = await applySitemapScopeAction({ scopeStore, node: nodeName, status });
-		} catch (err) {
-			if (isSuperseded(err)) return;
-			const detail = scopeWriteErrorText(err);
-			toastError(toastStore, `Failed to ${verb} ${targetLabel}`, detail || err);
-			return;
-		}
-
-		const currentScope = get(scopeStore);
-		const toast = formatScopeMutationToast({
-			targetLabel,
-			status,
-			result,
-			scopeEnabled: currentScope.enabled,
-			defaultPolicy: currentScope.defaultPolicy,
-		});
-		showScopeToast(toast, { result, sampleUrl });
-	}
-
-	async function runScopeDomain(nodeName, status) {
-		const { parentDomain, sampleUrl } = parseSitemapNode(nodeName);
-		if (!parentDomain) return;
-		const targetLabel = `*.${parentDomain}`;
-		const verb = status === "in" ? "include" : "exclude";
-		let result;
-		try {
-			result = await applySitemapDomainScopeAction({ scopeStore, node: nodeName, status });
+			result = await mutate();
 		} catch (err) {
 			if (isSuperseded(err)) return;
 			const detail = scopeWriteErrorText(err);
@@ -208,29 +185,58 @@
 			return;
 		}
 
-		toastUndo(toastStore, `Excluded ${created.targetLabel} in all projects`, () => {
-			undoSitemapGlobalExclude({ globalScopeStore, rule: created.rule })
-				.then(() => toastDone(toastStore, "Undone"))
-				.catch((err) => {
-					if (isSuperseded(err)) return;
-					const detail = ruleErrorText(err);
-					toastError(toastStore, "Failed to undo global scope change", detail || err);
-				});
+		const currentScope = get(scopeStore);
+		const toast = formatGlobalExcludeToast({
+			targetLabel: created.targetLabel,
+			scopeEnabled: currentScope.enabled,
+		});
+		showScopeToast(toast, {
+			onUndo: () => {
+				undoSitemapGlobalExclude({ globalScopeStore, rule: created.rule })
+					.then(() => toastDone(toastStore, "Undone"))
+					.catch((err) => {
+						if (isSuperseded(err)) return;
+						const detail = ruleErrorText(err);
+						toastError(toastStore, "Failed to undo global scope change", detail || err);
+					});
+			},
 		});
 	}
 
 	function runAction(action) {
 		if (!action) return;
 		switch (action.type) {
-			case "scope-put":
-				runScopePut(action.node, action.status);
+			case "scope-put": {
+				const node = parseSitemapNode(action.node);
+				runScopeMutation({
+					targetLabel: sitemapTargetLabel(node),
+					sampleUrl: node.sampleUrl,
+					status: action.status,
+					mutate: () => applySitemapScopeAction({ scopeStore, node, status: action.status }),
+				});
 				break;
-			case "scope-domain":
-				runScopeDomain(action.node, action.status);
+			}
+			case "scope-domain": {
+				const node = parseSitemapNode(action.node);
+				if (!node.parentDomain) break;
+				runScopeMutation({
+					targetLabel: `*.${node.parentDomain}`,
+					sampleUrl: node.sampleUrl,
+					status: action.status,
+					mutate: () => applySitemapDomainScopeAction({ scopeStore, node, status: action.status }),
+				});
 				break;
-			case "scope-host":
-				runScopePut(sitemapParentOrigin(action.node), action.status);
+			}
+			case "scope-host": {
+				const node = parseSitemapNode(sitemapParentOrigin(action.node));
+				runScopeMutation({
+					targetLabel: sitemapTargetLabel(node),
+					sampleUrl: node.sampleUrl,
+					status: action.status,
+					mutate: () => applySitemapScopeAction({ scopeStore, node, status: action.status }),
+				});
 				break;
+			}
 			case "scope-global-exclude":
 				runScopeGlobalExclude(action.node);
 				break;
@@ -283,14 +289,14 @@
 				<span class="truncate font-mono font-semibold" title={menu.row.node.Name}>
 					{parsed.isOrigin ? parsed.authority : parsed.path}
 				</span>
-				<span class="flex-none font-mono text-3xs tabular-nums opacity-60">
+				<span class="flex-none font-mono text-3xs tabular-nums text-dim-60">
 					{plural(menu.row.node.Pairs, "pair")}
 				</span>
 			</div>
 			{#if verdict}
 				<div class="mt-1 flex items-center gap-1.5 text-3xs" data-testid="sitemap-menu-verdict">
 					<span class="h-1.5 w-1.5 flex-none rounded-full {verdictDot(verdict.status)}" data-scope-verdict={verdict.status}></span>
-					<span class="truncate opacity-80" title={verdict.text}>{verdict.text}</span>
+					<span class="truncate text-dim-80" title={verdict.text}>{verdict.text}</span>
 				</div>
 			{/if}
 		{/if}

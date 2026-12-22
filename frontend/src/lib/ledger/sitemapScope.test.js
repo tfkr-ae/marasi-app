@@ -11,6 +11,7 @@ import {
   applySitemapDomainScopeAction,
   applySitemapGlobalExclude,
   applySitemapScopeAction,
+  formatGlobalExcludeToast,
   formatScopeMutationToast,
   scopeWriteErrorText,
   sitemapCustomRuleMeta,
@@ -784,4 +785,160 @@ test("applySitemapGlobalExclude creates global rules via POST /scope/globals for
   });
   assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0002"), false);
   assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0001"), true);
+});
+
+test("formatGlobalExcludeToast offers Undo when Scope is on and Turn scope on when Scope is off", () => {
+  assert.deepEqual(
+    formatGlobalExcludeToast({ targetLabel: "tracker.test", scopeEnabled: true }),
+    {
+      kind: "neutral",
+      message: "Excluded tracker.test in all projects",
+      action: { label: "Undo", type: "undo" },
+    },
+  );
+
+  assert.deepEqual(
+    formatGlobalExcludeToast({ targetLabel: "tracker.test/v1", scopeEnabled: false }),
+    {
+      kind: "neutral",
+      message: "Excluded tracker.test/v1 in all projects — Scope is off",
+      action: { label: "Turn scope on", type: "enable-scope" },
+    },
+  );
+});
+
+test("applyProjectRuleDraft aborts subsequent steps as superseded when the connection switches mid-action", async () => {
+  const existingOpposite = ruleBody({
+    id: 12,
+    action: "exclude",
+    host: "api\\.acme\\.test",
+    path: "/v2/users/[0-9]+(/.*)?",
+  });
+  const { client, scopeStore } = createFakeScopeHarness({
+    rules: [existingOpposite],
+    defaultPolicy: "out",
+  });
+
+  let live = true;
+  client.bind = () => ({ live: () => live });
+  await scopeStore.load();
+  client.calls.length = 0;
+
+  // Switch connection while the first step (DELETE opposite rule) completes
+  const origDel = client.del;
+  client.del = async (...args) => {
+    const res = await origDel(...args);
+    live = false;
+    return res;
+  };
+
+  await assert.rejects(
+    applySitemapScopeAction({
+      scopeStore,
+      node: "https://api.acme.test/v2/users/{int}",
+      status: "in",
+    }),
+    { code: "superseded" },
+  );
+  assert.deepEqual(
+    client.calls.map((c) => `${c.method} ${c.path}`),
+    ["DELETE /scope/rules/12"],
+    "no follow-up check or saveRule went to the new connection",
+  );
+
+  // Switch connection during saveRule on a domain wildcard action: follow-up check must not run
+  live = true;
+  client.calls.length = 0;
+  const origPost = client.post;
+  client.post = async (path, ...rest) => {
+    const res = await origPost(path, ...rest);
+    if (path === "/scope/rules") live = false;
+    return res;
+  };
+
+  await assert.rejects(
+    applySitemapDomainScopeAction({
+      scopeStore,
+      node: "https://api.acme.test",
+      status: "in",
+    }),
+    { code: "superseded" },
+  );
+  assert.deepEqual(
+    client.calls.map((c) => `${c.method} ${c.path}`),
+    ["POST /scope/rules"],
+    "no follow-up check went to the new connection",
+  );
+});
+
+test("undoSitemapScopeResult aborts subsequent steps as superseded when the connection switches mid-action", async () => {
+  const { client, scopeStore } = createFakeScopeHarness({
+    rules: [
+      ruleBody({ id: 50, action: "include", host: "api\\.acme\\.test", enabled: true }),
+      ruleBody({ id: 51, action: "include", host: "other\\.acme\\.test", enabled: true }),
+    ],
+    defaultPolicy: "out",
+  });
+
+  let live = true;
+  client.bind = () => ({ live: () => live });
+  await scopeStore.load();
+  const added = get(scopeStore).rules.find((r) => r.id === 50);
+  const enabled = get(scopeStore).rules.find((r) => r.id === 51);
+  const deletedDisabled = {
+    id: 49,
+    action: "exclude",
+    scheme: "",
+    host: "api\\.acme\\.test",
+    port: "",
+    path: "",
+    note: "old exclude",
+    enabled: false,
+    owner: "project",
+  };
+
+  // 1. Switch connection during DELETE of added rule: setRuleEnabled and saveRule must not run
+  client.calls.length = 0;
+  const origDel = client.del;
+  client.del = async (...args) => {
+    const res = await origDel(...args);
+    live = false;
+    return res;
+  };
+
+  await assert.rejects(
+    undoSitemapScopeResult({
+      scopeStore,
+      result: { added, enabled, deleted: deletedDisabled },
+    }),
+    { code: "superseded" },
+  );
+  assert.deepEqual(
+    client.calls.map((c) => `${c.method} ${c.path}`),
+    ["DELETE /scope/rules/50"],
+    "neither disable nor recreate went to the new connection",
+  );
+
+  // 2. Switch connection during recreate of a disabled deleted rule: follow-up disable must not run
+  live = true;
+  client.calls.length = 0;
+  const origPost = client.post;
+  client.post = async (path, ...rest) => {
+    const res = await origPost(path, ...rest);
+    if (path === "/scope/rules") live = false;
+    return res;
+  };
+
+  await assert.rejects(
+    undoSitemapScopeResult({
+      scopeStore,
+      result: { added: null, enabled: null, deleted: deletedDisabled },
+    }),
+    { code: "superseded" },
+  );
+  assert.deepEqual(
+    client.calls.map((c) => `${c.method} ${c.path}`),
+    ["POST /scope/rules"],
+    "no follow-up setRuleEnabled(false) went to the new connection",
+  );
 });
