@@ -4,7 +4,6 @@ import { PACKAGES } from "../prettify-bench/bodies.js";
 
 const npm = (name, version, integrity) => ({ tarball: `https://registry.npmjs.org/${name}/-/${name.split("/").pop()}-${version}.tgz`, integrity });
 const vue = npm("vue", "3.5.13", "sha512-wmeiSMxkZCSc+PM2w2VRsOYAZC8GdipNFRTsLSfodVqI9mbejKeXEGr8SckuLnrQPGe3oJN5c3K0vpoU9q/wCQ==");
-const bootstrap = npm("bootstrap", "5.3.3", "sha512-8HLCdWgyoMguSO9o+aH+iuZ+aht+mzW0u3HIMzVu7Srrpv7EBBxTnrFlSCskwdY1+EOFQSm7uMJhNQHkdPcmjg==");
 
 // `cuts`: how many places each is cut at. A large file takes long for each.
 export const JS_BUNDLES = [
@@ -37,8 +36,8 @@ export const JS_BUNDLES = [
 ];
 
 export const CSS_BUNDLES = [
-	{ label: "Bootstrap 5.3.3", ...bootstrap, file: "package/dist/css/bootstrap.min.css", cuts: 500 },
-	{ label: "Bootstrap 5.3.3, not minified", ...bootstrap, file: "package/dist/css/bootstrap.css", cuts: 200 },
+	{ ...PACKAGES.bootstrap, cuts: 500 },
+	{ ...PACKAGES.bootstrap, label: "Bootstrap 5.3.3, not minified", file: "package/dist/css/bootstrap.css", cuts: 200 },
 	{
 		label: "Animate.css 4.1.1",
 		...npm("animate.css", "4.1.1", "sha512-+mRmCTv6SbCmtYJCN4faJMNFVNN5EuCTTprDTAo7YzIGji2KADmakjVA3+8mVDkZ2Bf09vayB35lSQIex2+QaQ=="),

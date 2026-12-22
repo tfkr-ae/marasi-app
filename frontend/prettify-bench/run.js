@@ -41,7 +41,7 @@ const COVERED_WAIT_MS = 30_000;
 
 async function fetchBodies() {
 	fs.mkdirSync(bodiesDir, { recursive: true });
-	for (const [id, pin] of Object.entries(PACKAGES)) fs.writeFileSync(path.join(bodiesDir, `${id}.js`), await packageFile(pin, bodiesDir));
+	for (const [id, pin] of Object.entries(PACKAGES)) fs.writeFileSync(path.join(bodiesDir, `${id}.${pin.format}`), await packageFile(pin, bodiesDir));
 }
 
 let onResult = () => {};

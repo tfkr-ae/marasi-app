@@ -74,28 +74,40 @@ const solid = (text) => text.replace(/[\t-\r ]+/g, "");
 const trimmed = (text) => text.replace(/^[\t-\r ]+|[\t-\r ]+$/g, "");
 
 /**
- * `code` laid out by `format` at `level`. Only the formatter knows which of
- * its line breaks are inside a string or comment, so it isn't indented
- * afterwards: it is laid out inside that many brackets, which are then taken
- * off. Code cut short (`isCut`) gets no closing ones, which could end up in a
- * string.
+ * `code` laid out by `format` at `level`. Only the formatter knows which line
+ * breaks are inside a string or comment and can't be indented. So it lays the
+ * code out twice, once inside that many brackets, and each line gets the
+ * indentation it has there. The rest comes from the code by itself, since
+ * some reads differently inside brackets. Code cut short (`isCut`) gets no
+ * closing ones, which could end up in a string.
  */
 function nested(code, [format, open, close], level, isCut) {
-  let pretty = format(`${open.repeat(level)}${code}${isCut ? "" : `\n${close.repeat(level)}`}`);
+  const plain = format(code);
+  const lines = plain.split("\n");
+  if (lines.length === 1) return plain;
+  let inside = format(`${open.repeat(level)}${code}${isCut ? "" : `\n${close.repeat(level)}`}`);
   let start = 0;
-  let end = pretty.length;
+  let end = inside.length;
   const skip = () => {
-    while (/[\t-\r ]/.test(pretty[start] ?? "")) start++;
+    while (/[\t-\r ]/.test(inside[start] ?? "")) start++;
   };
   for (let n = 0; n < level; n++, start++) skip();
   skip();
   if (!isCut) {
-    for (let n = 0; n < level; n++) end = pretty.lastIndexOf(close, end - 1);
-    while (end > start && /[\t-\r ]/.test(pretty[end - 1])) end--;
+    for (let n = 0; n < level; n++) end = inside.lastIndexOf(close, end - 1);
+    while (end > start && /[\t-\r ]/.test(inside[end - 1])) end--;
   }
-  pretty = pretty.slice(start, end);
-  // Brackets that don't match can lead to the wrong ones being taken off.
-  return solid(pretty) === solid(code) ? pretty : format(code);
+  inside = inside.slice(start, end).split("\n");
+  if (inside.length !== lines.length) return plain;
+  const indentation = lineBreak(level).slice(1);
+  const leading = (line) => /^[\t-\r ]*/.exec(line)[0];
+  for (let n = 1; n < lines.length; n++) {
+    const own = leading(lines[n]);
+    const there = leading(inside[n]);
+    if (solid(lines[n]) !== solid(inside[n]) || (there !== own && there !== indentation + own)) return plain;
+    lines[n] = there + lines[n].slice(own.length);
+  }
+  return lines.join("\n");
 }
 
 export function html(text) {

@@ -86,6 +86,12 @@ test("a script's strings and templates aren't indented, and other kinds of scrip
   stays("<script><!--\nif(a){b()}<script></script>\n--></script>");
 });
 
+test("a style sheet reads as it would by itself, not as the inside of a rule", () => {
+  const pretty = FORMATTERS.html("<div><style>a{b:c}d::before,e;f{g:h}</style></div>");
+  assert.ok(pretty.includes("d::before,e;"), pretty);
+  assert.ok(pretty.includes("\n    f"), pretty);
+});
+
 test("a script whose brackets don't match keeps every character", () => {
   const source = "<div><script>a}}}}b()</script><p>c</p></div>";
   assert.equal(FORMATTERS.html(source).replace(/\s/g, ""), source.replace(/\s/g, ""));

@@ -3,7 +3,7 @@
 
 /** The spec's targets, in ms. `showing` is by body: selection to prettified text. */
 export const TARGETS = {
-  showing: { "json-100kb": 50, jquery: 50, "json-1mb": 150, echarts: 150, "json-10mb": 1000 },
+  showing: { "json-100kb": 50, jquery: 50, "json-1mb": 150, "xml-1mb": 150, "html-1mb": 150, echarts: 150, "json-10mb": 1000, "xml-10mb": 1000, "html-10mb": 1000 },
   freeze: 50,
 };
 

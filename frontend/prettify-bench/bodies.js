@@ -1,5 +1,6 @@
-// The bodies the benchmark loads: generated JSON, XML and HTML, and minified JavaScript
-// from pinned npm releases (run.js downloads and checks them).
+// The bodies the benchmark loads: generated JSON, XML and HTML, and
+// minified JavaScript and CSS from pinned npm releases (run.js downloads and
+// checks them).
 
 /** One-line JSON of at least `size` characters: an array of small records, as an API lists them. */
 export function jsonBody(size) {
@@ -60,28 +61,37 @@ export function httpResponse(body, contentType) {
   return `${head.join("\r\n")}\r\n\r\n${body}`;
 }
 
-const JS = "text/javascript";
 const JSON_TYPE = "application/json";
 
 /** Minified files from npm, pinned by version and the registry's sha512. */
 export const PACKAGES = {
   jquery: {
     label: "jQuery 3.7.1",
+    format: "js",
     tarball: "https://registry.npmjs.org/jquery/-/jquery-3.7.1.tgz",
     integrity: "sha512-m4avr8yL8kmFN8psrbFFFmB/If14iN5o9nw/NgnnM+kybDJpRsAynV2BsfpTYrTRysYUdADVD7CkUUizgkpLfg==",
     file: "package/dist/jquery.min.js",
   },
   echarts: {
     label: "ECharts 5.6.0",
+    format: "js",
     tarball: "https://registry.npmjs.org/echarts/-/echarts-5.6.0.tgz",
     integrity: "sha512-oTbVTsXfKuEhxftHqL5xprgLoc0k7uScAwtryCgWF6hPYFLRwOUHiFmHGCBKP5NPFNkDVopOieyUqYGH8Fa3kA==",
     file: "package/dist/echarts.min.js",
   },
   mermaid: {
     label: "Mermaid 11.4.1",
+    format: "js",
     tarball: "https://registry.npmjs.org/mermaid/-/mermaid-11.4.1.tgz",
     integrity: "sha512-Mb01JT/x6CKDWaxigwfZYuYmDZ6xtrNwNlidKZwkSrDaY9n90tdrJTV5Umk+wP1fZscGptmKFXHsXMDEVZ+Q6A==",
     file: "package/dist/mermaid.min.js",
+  },
+  bootstrap: {
+    label: "Bootstrap 5.3.3",
+    format: "css",
+    tarball: "https://registry.npmjs.org/bootstrap/-/bootstrap-5.3.3.tgz",
+    integrity: "sha512-8HLCdWgyoMguSO9o+aH+iuZ+aht+mzW0u3HIMzVu7Srrpv7EBBxTnrFlSCskwdY1+EOFQSm7uMJhNQHkdPcmjg==",
+    file: "package/dist/css/bootstrap.min.css",
   },
 };
 
@@ -93,5 +103,5 @@ export const BODIES = [
   { id: "xml-10mb", label: "XML 10 MB", format: "xml", contentType: "application/xml", size: 10_000_000 },
   { id: "html-1mb", label: "HTML 1 MB", format: "html", contentType: "text/html", size: 1_000_000 },
   { id: "html-10mb", label: "HTML 10 MB", format: "html", contentType: "text/html", size: 10_000_000 },
-  ...Object.entries(PACKAGES).map(([id, { label }]) => ({ id, label, format: "js", contentType: JS, file: `${id}.js` })),
+  ...Object.entries(PACKAGES).map(([id, { label, format }]) => ({ id, label, format, contentType: `text/${format === "js" ? "javascript" : format}`, file: `${id}.${format}` })),
 ];

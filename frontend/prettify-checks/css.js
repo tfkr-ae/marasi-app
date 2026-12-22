@@ -11,10 +11,25 @@ const OPEN = new Set(["(-token", "[-token", "function-token", "{-token"]);
 const CLOSER = { "(-token": ")-token", "function-token": ")-token", "[-token": "]-token", "{-token": "}-token" };
 const EDGES = new Set(["{-token", "}-token", "semicolon-token", undefined]);
 
+// Functions whose arguments are handed on as they are written.
+const OPAQUE = new Set(["var", "env", "attr", "if", "inherit", "expression"]);
+const isOpaque = (name) => OPAQUE.has(name.toLowerCase()) || name.startsWith("--");
+
+const isDelim = (token, characters) => token?.type === "delim-token" && characters.includes(token.source);
+
+/** The colon of the declaration these tokens are, or undefined. `*a:b`, an old hack, counts as one. */
+function declarationColon(statement) {
+	const [name, colon] = isDelim(statement[0], "*") ? statement.slice(1, 3) : statement;
+	return name?.type === "ident-token" && !name.name.startsWith("--") && colon?.type === "colon-token" ? colon : undefined;
+}
+
 /**
  * The tokens of `text` that aren't whitespace, comments included, each with
  * the whitespace ahead of it (`gap`) and what may happen to that: nothing
- * (`fixed`), only another kind of whitespace, or anything (`free`).
+ * (`fixed`), only another kind of whitespace, or anything (`free`). Where
+ * there is none, some may be added ahead of the `spaceable`: after a
+ * declaration's colon and commas and ahead of its `!`, and around a
+ * selector's combinators.
  */
 export function cssTokens(text) {
 	const tokens = [];
@@ -23,6 +38,9 @@ export function cssTokens(text) {
 	let before; // the last token that isn't a comment
 	let statement = []; // its tokens so far, without comments
 	let afterCommas = []; // the tokens after its commas, comments included
+	let inValueOf = []; // the tokens that are spaceable if the statement is a declaration
+	let aroundCombinators = []; // and if it is a selector
+	const names = []; // of the functions that are open, "" for other brackets
 	let inValue = false; // of a custom property
 	let sinceBefore = []; // the comments after `before`, whose gaps depend on what follows
 	const settle = (type) => {
@@ -42,6 +60,9 @@ export function cssTokens(text) {
 		tokens.push(token);
 		sinceBefore.push(token);
 		if (!nested && before?.type === "comma-token") afterCommas.push(token);
+		const readable = names.some((name, i) => open[i] !== "}-token" ? isOpaque(name) : names.slice(0, i).some((_, j) => open[j] !== "}-token"));
+		if (!readable && (before?.type === "comma-token" || (!nested && (isDelim(token, "!") || (before && before === declarationColon(statement)))))) inValueOf.push(token);
+		if (!nested && (isDelim(token, ">+~") || isDelim(before, ">+~"))) aroundCombinators.push(token);
 		if (type === "comment") continue;
 		settle(token.type);
 		before = token;
@@ -50,8 +71,12 @@ export function cssTokens(text) {
 		if (!nested && (type === "semicolon-token" || type === "{-token" || (type === "}-token" && open.length))) {
 			// After the commas of a selector list, whitespace is free.
 			if (type === "{-token" && statement[0]?.type !== "at-keyword-token") for (const part of afterCommas) part.free = true;
+			if (type === "{-token" && statement[0]?.type !== "at-keyword-token") for (const part of aroundCombinators) part.spaceable = true;
+			if (type !== "{-token" && open.length && declarationColon(statement)) for (const part of inValueOf) part.spaceable = true;
 			statement = [];
 			afterCommas = [];
+			inValueOf = [];
+			aroundCombinators = [];
 			inValue = false;
 		} else {
 			statement.push(token);
@@ -62,9 +87,16 @@ export function cssTokens(text) {
 			inValue = false;
 			statement = [];
 			afterCommas = [];
+			inValueOf = [];
+			aroundCombinators = [];
 		}
-		if (type === open.at(-1)) open.pop();
-		else if (OPEN.has(type)) open.push(CLOSER[type]);
+		if (type === open.at(-1)) {
+			open.pop();
+			names.pop();
+		} else if (OPEN.has(type)) {
+			open.push(CLOSER[type]);
+			names.push(type === "function-token" ? token.name : "");
+		}
 	}
 	return tokens;
 }
@@ -76,7 +108,7 @@ export function cssDifference(text, pretty) {
 	for (let i = 0; i < before.length; i++) {
 		const [was, now] = [before[i], after[i]];
 		if (was.type !== now?.type || was.source !== now.source) return `token ${i} was ${JSON.stringify(was.source)}, now ${JSON.stringify(now?.source)}`;
-		if (was.free || was.gap === now.gap) continue;
+		if (was.free || was.gap === now.gap || (was.spaceable && !was.gap)) continue;
 		if (was.fixed || !was.gap || !now.gap) return `the whitespace ahead of token ${i} (${was.source}) was ${JSON.stringify(was.gap)}, now ${JSON.stringify(now.gap)}`;
 	}
 	return after.length > before.length ? "there are more tokens" : null;
