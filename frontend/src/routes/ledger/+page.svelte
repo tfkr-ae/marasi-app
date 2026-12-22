@@ -19,6 +19,8 @@
 	import MatchedFacets from "../../lib/ledger/MatchedFacets.svelte";
 	import { hasMatches, togglePicked } from "../../lib/ledger/matchedIn.js";
 	import LedgerSitemap from "../../lib/ledger/LedgerSitemap.svelte";
+	import LedgerSitemapMenu from "../../lib/ledger/LedgerSitemapMenu.svelte";
+	import { toggleQueryTerm } from "../../lib/ledgerQueryFields.js";
 	import { activeSitemapNode, chooseSitemapNode, excludeSitemapNode, stripLabel } from "../../lib/ledger/sitemap.js";
 	import { sitemapStore } from "../../stores/sitemapStore";
 	import LedgerDrawer from "../../lib/ledger/LedgerDrawer.svelte";
@@ -109,6 +111,8 @@
 	let columnsSqueezed = [];
 	// The row menu (LedgerRowMenu.svelte): it opens on the selection or a row.
 	let rowMenu;
+	// The sitemap context menu (LedgerSitemapMenu.svelte).
+	let sitemapMenu;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: sitemapNode = activeSitemapNode($queryText);
@@ -353,6 +357,8 @@
 			bind:findInput={sitemapFind}
 			on:choose={(e) => applyQuery(chooseSitemapNode($queryText, e.detail))}
 			on:exclude={(e) => applyQuery(excludeSitemapNode($queryText, e.detail))}
+			on:toggleInScope={() => applyQuery(toggleQueryTerm($queryText, "in_scope = true"))}
+			on:menu={(e) => sitemapMenu?.openMenu(e.detail)}
 		/>
 	</Dock>
 
@@ -558,6 +564,15 @@
 	{drawerOpen}
 	{focusID}
 	{runMenuAction}
+/>
+
+<LedgerSitemapMenu
+	bind:this={sitemapMenu}
+	store={sitemapStore}
+	activeNode={sitemapNode}
+	queryText={$queryText}
+	on:choose={(e) => applyQuery(chooseSitemapNode($queryText, e.detail))}
+	on:exclude={(e) => applyQuery(excludeSitemapNode($queryText, e.detail))}
 />
 
 <style>

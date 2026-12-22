@@ -58,7 +58,12 @@ test("a new global is added with its action, patterns and note, and shows at onc
   const added = globalBody({ id: NEW, action: "exclude", host: "cdn\\.acme\\.test", note: "noise" });
   const { client, store } = setup({ "GET /scope/globals": listBody(), "POST /scope/globals": added });
   await store.load();
-  await store.saveRule(null, draft({ action: "exclude", host: "cdn\\.acme\\.test", note: "noise" }));
+  const created = await store.saveRule(null, draft({ action: "exclude", host: "cdn\\.acme\\.test", note: "noise" }));
+  assert.equal(created.id, NEW);
+  assert.equal(created.action, "exclude");
+  assert.equal(created.host, "cdn\\.acme\\.test");
+  assert.equal(created.ownerLabel, "Global");
+  assert.equal(created.pattern.text, "cdn.acme.test");
   assert.deepEqual(writes(client), [["POST", "/scope/globals", { action: "exclude", scheme: "", host: "cdn\\.acme\\.test", port: "", path: "", note: "noise" }]]);
   assert.deepEqual([row(store, NEW).pattern.text, row(store, NEW).ownerLabel, row(store, NEW).enabled], ["cdn.acme.test", "Global", true]);
   // The service's scope.globals.updated arrives before its answer.
@@ -71,7 +76,10 @@ test("editing a global sends its patterns, note and action to it, never its on/o
   const edited = globalBody({ id: MINE, action: "exclude", host: "partner\\.test", path: "/admin", enabled: false });
   const { client, store } = setup({ "GET /scope/globals": listBody(), [`POST /scope/globals/${MINE}`]: edited });
   await store.load();
-  await store.saveRule(row(store, MINE), draft({ action: "exclude", host: "partner\\.test", path: "/admin" }));
+  const updated = await store.saveRule(row(store, MINE), draft({ action: "exclude", host: "partner\\.test", path: "/admin" }));
+  assert.equal(updated.id, MINE);
+  assert.equal(updated.action, "exclude");
+  assert.equal(updated.pattern.text, "partner.test/admin");
   assert.deepEqual(writes(client), [["POST", `/scope/globals/${MINE}`, { action: "exclude", scheme: "", host: "partner\\.test", port: "", path: "/admin", note: "" }]]);
   assert.deepEqual([row(store, MINE).action, row(store, MINE).pattern.text, row(store, MINE).enabled], ["exclude", "partner.test/admin", false]);
 });

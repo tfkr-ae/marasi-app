@@ -16,6 +16,17 @@ import { toGlobalRules } from "./scopeApi.js";
 // takes a change at once, other projects when they next open.
 const ACCESS = { edit: true, remove: true, locked: "", note: "In every project; others take a change as they next open." };
 
+function enrichGlobal(rule) {
+  return {
+    ...rule,
+    owner: "global",
+    orphaned: false,
+    pattern: readableRule(rule),
+    ownerLabel: rule.builtin ? "Built-in" : "Global",
+    access: ACCESS,
+  };
+}
+
 export function createGlobalScopeStore(api) {
   const initial = () => ({ loaded: false, failed: false, rules: [] });
   const store = writable(initial());
@@ -39,9 +50,7 @@ export function createGlobalScopeStore(api) {
   const view = derived(store, (state) => ({
     loaded: state.loaded,
     failed: state.failed,
-    rules: state.rules
-      .map((rule) => ({ ...rule, owner: "global", orphaned: false, pattern: readableRule(rule), ownerLabel: rule.builtin ? "Built-in" : "Global", access: ACCESS }))
-      .sort(byPattern),
+    rules: state.rules.map(enrichGlobal).sort(byPattern),
   }));
 
   async function load() {
@@ -106,7 +115,9 @@ export function createGlobalScopeStore(api) {
       settle(async () => {
         const fields = ruleFields(draft);
         const thisRun = generation;
-        put(rule ? await api.updateGlobal(rule.id, fields) : await api.createGlobal(fields), thisRun);
+        const answered = rule ? await api.updateGlobal(rule.id, fields) : await api.createGlobal(fields);
+        put(answered, thisRun);
+        return enrichGlobal(answered);
       }),
 
     /**

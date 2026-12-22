@@ -50,6 +50,12 @@ function ruleAccess(rule, ownerLabel) {
   return { edit: true, remove: false, locked: "", note: "Global: edits reach other projects as they next open." };
 }
 
+function enrichRule(rule, extensionNames) {
+  if (!rule) return null;
+  const label = ownerLabel(rule, extensionNames);
+  return { ...rule, pattern: readableRule(rule), ownerLabel: label, access: ruleAccess(rule, label) };
+}
+
 // A rule the filter keeps: its pattern (readable or raw), note or owner
 // holds the text, in any case.
 function kept(filter) {
@@ -154,17 +160,17 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
     }
   }
 
+  const extensionNameMap = () => new Map((get(extensions) ?? []).map((ext) => [ext.ID, ext.Name]));
+
   const view = derived([store, extensions], ([state, list]) => {
     const names = new Map((list ?? []).map((ext) => [ext.ID, ext.Name]));
-    const rows = state.rules.map((rule) => {
-      const label = ownerLabel(rule, names);
-      return { ...rule, pattern: readableRule(rule), ownerLabel: label, access: ruleAccess(rule, label) };
-    });
+    const rows = state.rules.map((rule) => enrichRule(rule, names));
     const shown = rows.filter(kept(state.filter));
     return {
       loaded: state.loaded,
       enabled: state.enabled,
       defaultPolicy: state.defaultPolicy,
+      rules: rows,
       filter: state.filter,
       testUrl: state.testUrl,
       test: state.test,
@@ -177,6 +183,9 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
 
   return {
     subscribe: view.subscribe,
+
+    /** The client bound to its connection now, for a multi-step action (boundAction.js). */
+    bind: () => api.bind?.(),
 
     /** Reads the open project's scope afresh. */
     load: read,
@@ -229,13 +238,43 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
         if (!rule) {
           const added = await api.createRule(fields);
           if (thisRun === generation) store.update((state) => ({ ...state, rules: state.rules.some((r) => r.id === added.id) ? state.rules : [...state.rules, added] }));
+          return enrichRule(added, extensionNameMap());
         } else if (rule.owner === "global") {
-          await api.updateGlobal(rule.ownerId, fields);
+          return await api.updateGlobal(rule.ownerId, fields);
         } else {
           const answered = await api.updateRule(rule.id, fields);
           if (thisRun === generation) replaceRule(answered);
+          return enrichRule(answered, extensionNameMap());
         }
       }),
+
+    /**
+     * Puts a URL in or out of scope via POST /scope/url, updating the store's
+     * rules immediately unless a project switch superseded the call. Enriches
+     * returned rules (`deleted`, `added`, `enabled`, `blockedBy`) with
+     * `ownerLabel`, readable `pattern`, and `access`.
+     */
+    async putURL(url, status) {
+      const thisRun = generation;
+      const result = await api.putURL(withScheme(url), status);
+      if (thisRun === generation) {
+        store.update((state) => {
+          let rules = state.rules;
+          if (result.deleted) rules = rules.filter((r) => r.id !== result.deleted.id);
+          if (result.enabled) rules = rules.map((r) => (r.id === result.enabled.id ? result.enabled : r));
+          if (result.added && !rules.some((r) => r.id === result.added.id)) rules = [...rules, result.added];
+          return { ...state, rules };
+        });
+      }
+      const names = extensionNameMap();
+      return {
+        ...result,
+        deleted: enrichRule(result.deleted, names),
+        added: enrichRule(result.added, names),
+        enabled: enrichRule(result.enabled, names),
+        blockedBy: enrichRule(result.blockedBy, names),
+      };
+    },
 
     /** The rule modal's Delete: a project rule or an orphaned copy. */
     deleteRule: (rule) =>
@@ -245,6 +284,20 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
         await api.deleteRule(rule.id);
         if (thisRun === generation) store.update((state) => ({ ...state, rules: state.rules.filter((r) => r.id !== rule.id) }));
       }),
+
+    /**
+     * Checks a URL against the live scope without modifying Compass's Test
+     * strip state. Enriches the deciding `rule` (if any) with `ownerLabel`
+     * and readable `pattern`.
+     */
+    async check(url) {
+      const answer = await api.check(withScheme(url));
+      if (!answer.rule) return answer;
+      return {
+        ...answer,
+        rule: enrichRule(answer.rule, extensionNameMap()),
+      };
+    },
 
     /**
      * The rule modal's dry-run check of a draft against the From URL
