@@ -51,3 +51,15 @@ export function judge(rows, targets = TARGETS) {
   }
   return verdicts;
 }
+
+/** `targets`, each `times` as long: limits for a slow, shared machine, which only a large regression passes. */
+export const loosened = (times, { showing, freeze } = TARGETS) => ({
+  showing: Object.fromEntries(Object.entries(showing).map(([body, ms]) => [body, ms * times])),
+  freeze: freeze * times,
+});
+
+/** The verdicts whose median misses, each as a line of text. */
+export const misses = (verdicts) =>
+  verdicts
+    .filter(({ medianHolds }) => !medianHolds)
+    .map(({ body, mode, measure, target, median }) => `${body}, highlighting ${mode}: ${measure} ${Math.round(median)} ms, limit ${target}`);

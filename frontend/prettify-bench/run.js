@@ -1,11 +1,13 @@
 // Runs the Prettify benchmark (scripts/bench-prettify.sh) in headless Chrome
 // and, on macOS, in WKWebView, and writes the figures to results/.
 //
-//   node frontend/prettify-bench/run.js [--pages 3] [--rounds 5] [--only json] [--engine chrome|webview] [--match text] [--regex source] [--dry]
+//   node frontend/prettify-bench/run.js [--pages 3] [--rounds 5] [--only json] [--engine chrome|webview] [--match text] [--regex source] [--limits 5] [--throttle 4] [--dry]
 //
 // Each engine opens the page `pages` times, so the first use of a cold page
 // and worker is in the figures too. --dry prints without writing results/.
 // --match and --regex time the pane with a Ledger query's marks, always dry.
+// --limits 5 is for CI (prettify.yml): dry too, it fails when a median is over
+// that many times its target. --throttle slows Chrome's page as a slow machine would.
 // Each engine's figures are written once it is done, and an engine that isn't
 // run keeps the ones it has.
 import { execFileSync, spawn } from "node:child_process";
@@ -18,7 +20,7 @@ import { parseArgs } from "node:util";
 import { launchChrome } from "../tool-checks/chrome.js";
 import { packageFile } from "../prettify-checks/suites.js";
 import { PACKAGES } from "./bodies.js";
-import { judge, summarize } from "./report.js";
+import { judge, loosened, misses, summarize } from "./report.js";
 import { markdown } from "./markdown.js";
 
 const { values: options } = parseArgs({
@@ -29,11 +31,13 @@ const { values: options } = parseArgs({
 		engine: { type: "string" },
 		match: { type: "string", default: "" },
 		regex: { type: "string", default: "" },
+		limits: { type: "string" },
+		throttle: { type: "string", default: "1" },
 		dry: { type: "boolean", default: false },
 	},
 });
 
-if (options.match || options.regex) options.dry = true;
+if (options.match || options.regex || options.limits || options.throttle !== "1") options.dry = true;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const work = path.join(here, "..", ".prettify-bench");
@@ -103,7 +107,7 @@ const ENGINES = {
 	chrome: {
 		label: "Chrome (headless)",
 		async open(url) {
-			const chrome = await launchChrome({ width: 800, height: 600, cpuThrottle: 1, cores: 0 });
+			const chrome = await launchChrome({ width: 800, height: 600, cpuThrottle: Number(options.throttle), cores: 0 });
 			await chrome.page.goto(url);
 			return () => chrome.close();
 		},
@@ -181,3 +185,10 @@ try {
 }
 
 console.log(`\n${markdown(report)}`);
+
+if (options.limits) {
+	const limits = loosened(Number(options.limits));
+	const missed = Object.values(report.engines).flatMap(({ rows }) => misses(judge(rows, limits)));
+	console.log(missed.length ? `Over ${options.limits} times the target:\n  ${missed.join("\n  ")}` : `Every median is within ${options.limits} times its target.`);
+	process.exitCode = missed.length ? 1 : 0;
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { median, summarize, judge } from "./report.js";
+import { median, summarize, judge, loosened, misses } from "./report.js";
 import { jsonBody, httpResponse } from "./bodies.js";
 
 test("median takes the middle of an odd count and the mean of the middle two of an even one", () => {
@@ -51,4 +51,12 @@ test("httpResponse puts the body after a head naming its type", () => {
   assert.match(text, /^HTTP\/1\.1 200 OK\r\n/);
   assert.match(text, /\r\nContent-Type: application\/json\r\n/);
   assert.ok(text.endsWith("\r\n\r\n[1]"));
+});
+
+test("loosened limits are missed only by a median past that many times the target", () => {
+  const limits = loosened(5, { showing: { "json-1mb": 150 }, freeze: 50 });
+  assert.deepEqual(limits, { showing: { "json-1mb": 750 }, freeze: 250 });
+  const slow = [sample({ showing: 700, freeze: 240 }), sample({ showing: 740, freeze: 900 }), sample({ showing: 2000, freeze: 250 })];
+  assert.deepEqual(misses(judge(summarize(slow), limits)), []);
+  assert.deepEqual(misses(judge(summarize([sample({ showing: 751, freeze: 20 })]), limits)), ["json-1mb, highlighting auto: showing 751 ms, limit 750"]);
 });

@@ -2,7 +2,8 @@ name: Prettify
 
 # The conformance checks for the app's formatters
 # (scripts/check-prettify.sh): each format's standard test suite, prettified
-# and compared by a reference parser. On pull requests that touch a formatter
+# and compared by a reference parser. And the Prettify benchmark, in the
+# runner's Chrome, which fails only on a large regression. On pull requests that touch a formatter
 # or the checks, and from the nightly (nightly.yml).
 on:
   pull_request:
@@ -11,7 +12,13 @@ on:
       - frontend/package-lock.json
       - frontend/src/lib/prettify/**
       - frontend/prettify-checks/**
-      - frontend/prettify-bench/bodies.js
+      - frontend/prettify-bench/**
+      - frontend/src/lib/editorText.js
+      - frontend/src/lib/shortParses.js
+      - frontend/src/lib/longStrings.js
+      - frontend/src/lib/ledger/DrawerEditor.svelte
+      - frontend/src/lib/ledger/DrawerEditorPane.svelte
+      - scripts/bench-prettify.sh
       - scripts/check-prettify.sh
       - .github/workflows/prettify.yml
   workflow_call:
@@ -49,3 +56,24 @@ jobs:
           path: .cache/prettify-suites
           key: prettify-suites-${{ hashFiles('frontend/prettify-checks/suites.js', 'frontend/prettify-checks/bundles.js', 'frontend/prettify-bench/bodies.js') }}
       - run: sh scripts/check-prettify.sh
+
+  # Every body raw and prettified, three times, a few minutes. The limits on a median
+  # are five times the targets in frontend/prettify-bench/report.js: 250 ms to
+  # show 100 KB, 750 ms for 1 MB and 5 s for 10 MB, and 250 ms for a freeze. A
+  # shared runner is slower than the Mac the targets are for, and varies, so
+  # only something like a scan that grows with the square of its length fails.
+  bench-prettify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: sh scripts/bench-prettify.sh --engine chrome --pages 1 --rounds 3 --limits 5
