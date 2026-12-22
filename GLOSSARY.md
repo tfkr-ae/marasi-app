@@ -43,7 +43,7 @@ The name that gives a highlight colour its meaning to the researcher, such as "I
 _Avoid_: preset, tag name
 
 **Sitemap**:
-The project's traffic as a tree, first by origin and then by path segment, with a count of pairs and of server errors at each node, as Marasi defines it. The ledger shows it beside the table; choosing a node narrows the query to that node and everything under it.
+The project's traffic as a tree, first by origin and then by path segment, with a count of pairs, a count of server errors, and each node's scope status, as Marasi defines it. The ledger shows it beside the table; choosing a node narrows the query to that node and everything under it, and its context menu acts on the node's scope, query, and URL.
 _Avoid_: site tree, target tree
 
 **Selection**:
@@ -125,6 +125,10 @@ _Avoid_: discard, cancel, block, reject
 **Compass**:
 The app's view of the open project's scope, and of this machine's global scope rules. It is not an extension and has no Lua. Scope, scope rule, global scope rule, default policy, out of scope and scope check keep Marasi's meaning here.
 _Avoid_: compass extension, scope tester, Compass as a synonym for scope
+
+**Scope status**:
+Whether a stored request/response pair or sitemap node is in scope under the live scope, as Marasi defines it. It is worked out on demand rather than stamped at capture, so changing a rule updates the status of existing pairs and sitemap nodes.
+_Avoid_: capture-time scope, in-scope flag
 
 ### Streams
 
