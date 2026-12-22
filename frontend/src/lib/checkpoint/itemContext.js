@@ -14,8 +14,9 @@ const isStreamItem = (item) => item.Type === "stream" || item.Type === "trailer"
 const RETRY_MS = 500;
 
 /**
- * `api` is { getRow(id), getConnection(requestId), getConnectionByID(id) }:
- * a connection by its upgrade request's id, or by its own. The store maps
+ * `api` is { getRow(id, { raw }), getConnection(requestId), getConnectionByID(id) }:
+ * a pair's request, with its raw text only when `raw`, and a connection by
+ * its upgrade request's id, or by its own. The store maps
  * "<Type>:<ID>" to { request } or { connection }; keyOf gives the key.
  */
 export function createItemContext(api) {
@@ -26,7 +27,7 @@ export function createItemContext(api) {
     let context = null;
     try {
       if (item.Type === "response" || isStreamItem(item)) {
-        const row = await api.getRow(isStreamItem(item) ? item.PairID : item.ID);
+        const row = isStreamItem(item) ? await api.getRow(item.PairID) : await api.getRow(item.ID, { raw: true });
         if (row?.Request) context = { request: row.Request };
       } else {
         // The stored connection is found by its upgrade request's id, a

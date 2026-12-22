@@ -4,6 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
+import { prettify } from "../lib/prettify/formatters.js";
+import { messageBody } from "../lib/httpHighlight.js";
+import { createShownText } from "../lib/prettify/shownText.js";
+import { createItemContext, keyOf } from "../lib/checkpoint/itemContext.js";
 import { serviceError, superseded } from "../lib/service/errors.js";
 import { createCheckpointApi, toCheckpointFlags, toCheckpointItem, toSettled } from "./checkpointApi.js";
 import { createCheckpointStore, heldOfPair, isDirty, parseErrorOf, refusalOf, textOf } from "./createCheckpointStore.js";
@@ -498,4 +502,42 @@ test("bulk Forward and Drop cover stream messages and trailer blocks with every 
   marasi.calls.length = 0;
   assert.equal((await store.bulk("drop", ["a", "w", "s", "t", "u"])).text, "Dropped 5");
   assert.deepEqual(posts(marasi), [["/checkpoint/drop", { ids: ["a", "w", "s", "t", "u"] }]]);
+});
+
+// Marasi forwards the bytes it held when the body names none.
+test("viewing an intercepted response's request with Prettify on changes nothing that is sent", async () => {
+  const request = 'POST /login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n\r\n{"user":"ada","ok":true}';
+  const response = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"id":7,"tags":["a","b"]}';
+  const { marasi, store } = await loaded([httpItem("a", "response", response), httpItem("b", "response", response)]);
+  const asked = [];
+  const context = createItemContext({
+    getRow: async (id, options) => {
+      asked.push([id, options]);
+      return { Request: { Raw: request } };
+    },
+  });
+  context.load(get(store).items);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(asked, [["a", { raw: true }], ["b", { raw: true }]]);
+
+  const shown = createShownText({
+    prettify: async (text) => {
+      const { from, format } = messageBody(text);
+      return text.slice(0, from) + prettify(text.slice(from), format);
+    },
+  });
+  const [item] = get(store).items;
+  const held = structuredClone(get(store).items);
+  shown.sync({ id: item.ID, text: get(context)[keyOf(item)].request.Raw, on: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.match(get(shown).text, /\{\n  "user": "ada",\n/);
+
+  assert.deepEqual(get(store).items, held);
+  assert.equal(isDirty(get(store), "a"), false);
+  assert.equal(await store.forward("a"), "forwarded");
+  await store.bulk("forward", ["b"]);
+  assert.deepEqual(posts(marasi), [
+    ["/checkpoint/a/forward", {}],
+    ["/checkpoint/forward", { ids: ["b"] }],
+  ]);
 });

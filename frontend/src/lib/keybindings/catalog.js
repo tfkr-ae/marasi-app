@@ -212,6 +212,8 @@ const TAIL_FACTORY_ACTIONS = [
     ["view-notes", "View Notes", "View or edit request notes", "notes", primary("shift+n"), { group: "view" }],
     ["view-metadata", "View Metadata", "View request Metadata", "metadata", primary("shift+m"), { group: "view" }],
     ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "view" }],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the response, or both sides of Compare", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j"), { group: "view" }],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the focused pane's lines, or both", "toggle, linewrap", primary("shift+w"), { group: "view" }],
     ["open-messages", "Open Messages", "Open the messages of a WebSocket or streamed entry", "open, messages, websocket, stream, streamed, grpc, sse", primary("shift+o"), { group: "view" }],
     ["copy-browser-view-url", "Copy Browser View URL", "Copy the URL that shows the open entry's stored response in a proxied browser", "browser, view, response, render, url", primary("shift+v"), { yieldsToEditors: true, group: "view" }],
     ["focus-search", "Search Launchpads", "Jump to the sidebar search", "search, find, filter", primary("s"), { group: "navigate" }],
@@ -261,6 +263,8 @@ const TAIL_FACTORY_ACTIONS = [
     ["drop-intercepted", "Drop Intercepted Item", "Drop the selected item", "drop, intercept", primary("d"), { group: "selected" }],
     ["revert-edit", "Revert Edit", "Revert edits on the selected intercepted item", "revert, reset, undo, edit, intercept", primary("shift+u"), { group: "selected" }],
     ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "selected" }],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the request an intercepted response answers", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j"), { group: "selected" }],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the focused pane's lines, or both", "toggle, linewrap", primary("shift+w"), { group: "selected" }],
   ], { idContext: "checkpoint" }),
   ...pageActions("checkpoint.rules", [
     ["edit-rules", "Edit Rules", "Focus the rules editor", "rules, lua, code, edit", primary("e")],
@@ -337,6 +341,8 @@ const TAIL_FACTORY_ACTIONS = [
     ["next-frame", "Next WebSocket Message", "Select the next message in the stream", "websocket next message", primary("shift+]")],
     ["jump-to-bottom", "Jump to Bottom", "Jump to the newest message and resume auto-scroll", "websocket stream bottom newest follow auto-scroll", primary("j")],
     ["toggle-frame-metadata", "Toggle Message Metadata", "Switch between the message payload and metadata", "websocket message metadata payload", primary("shift+m")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the selected message", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the selected message's lines", "toggle, linewrap", primary("shift+w")],
     ["copy-frame-to-inject", "Copy Message to Inject", "Copy the selected message into the Inject tab", "websocket message copy inject", primary("i")],
   ]),
   ...pageActions("websocket.checkpoint", [
@@ -358,6 +364,8 @@ const TAIL_FACTORY_ACTIONS = [
     ["jump-to-bottom", "Jump to Bottom", "Jump to the newest message and resume auto-scroll", "stream messages bottom newest follow auto-scroll", primary("j")],
     ["toggle-message-metadata", "Toggle Message Metadata", "Switch between the message and its metadata", "stream message metadata", primary("shift+m")],
     ["toggle-raw", "Toggle Raw Message", "Switch between the message's text form and its raw payload", "stream message raw payload text form protobuf", primary("r")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the selected message", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the selected message's lines", "toggle, linewrap", primary("shift+w")],
     ["copy-message-to-inject", "Copy Message to Inject", "Copy the selected message into the Inject tab", "stream message copy inject resend", primary("i")],
   ]),
   ...pageActions("stream.checkpoint", [

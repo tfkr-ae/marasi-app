@@ -19,8 +19,10 @@ import {
 	OctagonX,
 	Search,
 	SendIcon,
+	Sparkles,
 	ToggleLeft,
 	Waves,
+	WrapText,
 } from "lucide-svelte";
 import { streamTab } from "../keybindings/app.js";
 import { canCancel, streamedPairStore } from "../../stores/streamedPairStore.js";
@@ -48,6 +50,8 @@ const TABS = {
 			{ actionId: "stream.messages.jump-to-bottom", icon: ArrowDown, run: (tab) => tab.jumpToBottom() },
 			{ actionId: "stream.messages.toggle-message-metadata", icon: Braces, run: (tab) => tab.toggleMetadata() },
 			{ actionId: "stream.messages.toggle-raw", icon: Binary, run: (tab) => tab.toggleRaw() },
+			{ actionId: "stream.messages.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify() },
+			{ actionId: "stream.messages.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 			{ actionId: "stream.messages.copy-message-to-inject", icon: SendIcon, run: (tab) => tab.copyToInject() },
 		],
 	},

@@ -103,6 +103,8 @@ The upstream logs `/cp-edited`, never `/cp-a` or `/cp-lost`.
 
 The `dropped · client left` toast shows on any page, once. To prove it, turn `Intercept all` on, go to the Ledger, hold a request with `curl -m 6 …`, and wait for `GET /cp-leave dropped · client left` (`timeoutMs` 20000) while the badge goes.
 
+A held response shows the request it answers on the left, read-only and prettified by the shared toggle (`.cp-request`, `[data-testid=pane-prettify-request]`, `⌘⇧J`). The held side has only Wrap lines. To prove that viewing changes nothing sent, forward it unedited and compare the client's bytes with the origin's.
+
 A Forward shortcut sent straight after an edit waits for the edit's parse check: insert `BROKEN` into `.cp-request .cm-content`, press `cmd+enter` at once, and wait for `Edit doesn't parse` with the item still held. Forward is greyed out while a check is on its way. A Forward or Drop of an item that already left removes it with the toast `Already gone`.
 
 The Items | Rules switch and focus, with one item held:

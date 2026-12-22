@@ -51,6 +51,7 @@
     import { sendPairToChef } from "../../lib/tools/cyberchef/sendAction.js";
     import { chefShown } from "../../lib/platform.js";
     import { drawings, recipes } from "../../lib/tools/documents.js";
+    import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
     import { launchpadMenuFor } from "../../lib/launchpad/launchpadMenu.js";
     import { lastEntry } from "../../lib/launchpad/jumpTarget.js";
     import RowMenu from "../../lib/ledger/RowMenu.svelte";
@@ -405,7 +406,8 @@
         addPairToDrawing(toastStore, entry, drawing);
     }
 
-    // The entry's request as Insert puts a pair's into CyberChef, with its source.
+    // The entry's request as Insert puts a pair's into CyberChef, with its
+    // source: always the captured one, as the request pane holds the draft.
     async function sendEntryToChef(id, recipe) {
         try {
             const details = await launchpadStore.ensureDetails(id);
@@ -742,6 +744,10 @@
             handler: () => toggleEntryModal("Metadata", "launchpad.view-metadata", entryMetadata, "Metadata"),
         },
         { actionId: "launchpad.toggle-render", icon: EyeIcon, handler: () => workspace?.toggleRender() },
+        ...paneToggleMenu("launchpad", {
+            onPrettify: () => workspace?.togglePrettify(),
+            onWrap: () => workspace?.toggleWrap(),
+        }),
         { actionId: "launchpad.open-messages", icon: RadioIcon, handler: openSelectedEntryMessages },
         { actionId: "launchpad.copy-browser-view-url", icon: GlobeIcon, handler: copyOpenBrowserView },
     ];

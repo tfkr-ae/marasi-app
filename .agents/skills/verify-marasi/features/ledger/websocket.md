@@ -22,7 +22,7 @@ A failed or dropped upgrade reaches the Ledger live through `ws-state`, with no 
 
 **Progress chip.** While a message is still arriving, the header shows `↓ receiving <size> · <n> frames` (`↑` for client to server), titled `A message is still arriving; it appears in Stream once its last frame is in`. Produce it with a fragmented message whose frames arrive more than 100 ms apart (Marasi emits progress at most every 100 ms): send a text frame with FIN clear, then continuations a second apart, then the final frame. The chip clears when the message lands in Stream, or when Checkpoint holds it.
 
-**Stream.** Selecting a row shows the properties grid above the payload: `Type`, `Direction` (`client → server`/`server → client`, plus `(sent by Marasi)` on Marasi's own closes), `Size`, `Frames`, `Compressed` (`yes`/`no`), `Flags`, and a `Note` when the payload shown is not the message. Buttons: `Metadata`/`View Message` (`⌘⇧M`) and `Copy to Inject` (`⌘I`, toast `Copied to Inject`). Flags, their row edge, and how to produce them:
+**Stream.** Selecting a row shows the properties grid above the payload: `Type`, `Direction` (`client → server`/`server → client`, plus `(sent by Marasi)` on Marasi's own closes), `Size`, `Frames`, `Compressed` (`yes`/`no`), `Flags`, and a `Note` when the payload shown is not the message. Buttons: `Metadata`/`View Message` (`⌘⇧M`) and `Copy to Inject` (`⌘I`, toast `Copied to Inject`). A text message Prettify knows also has Prettify (`⌘⇧J`), and every message Wrap lines (`⌘⇧W`), as in [streamed-pairs.md](streamed-pairs.md). Flags, their row edge, and how to produce them:
 
 | Flag | Edge | Produce it |
 | --- | --- | --- |

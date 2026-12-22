@@ -3,7 +3,7 @@
 // domain.WebSocketMessage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { messageFlags, messageProperties, messageRow, payloadNote } from "./presentation.js";
+import { messageFlags, messageProperties, messageRow, payloadFormat, payloadNote } from "./presentation.js";
 
 const toBase64 = (text) => Buffer.from(text).toString("base64");
 
@@ -178,4 +178,13 @@ test("a corrupt message's size is marked as the compressed size", () => {
     message({ Opcode: 2, Payload: toBase64("abcdefghij"), Compressed: true, Metadata: { inflate_error: "flate: corrupt input" } }),
   );
   assert.equal(props.size, "10 B compressed");
+});
+
+test("a text message has the format its text is in; hex and a close have none", () => {
+  const json = '{"op":"ping"}';
+  assert.equal(payloadFormat({ Opcode: 1 }, json), "json");
+  assert.equal(payloadFormat({ Opcode: 1 }, "hello"), null);
+  assert.equal(payloadFormat({ Opcode: 2 }, "7b 7d"), null);
+  assert.equal(payloadFormat({ Opcode: 1, IsBinary: true }, json), null);
+  assert.equal(payloadFormat({ Opcode: 8 }, "close 1000: <html></html>"), null);
 });

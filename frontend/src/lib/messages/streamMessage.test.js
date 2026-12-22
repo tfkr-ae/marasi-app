@@ -41,6 +41,7 @@ test("a protobuf message shows its text form, highlighted as protobuf, or as JSO
     text: '1:VARINT 1\n2:LEN {"server"}',
     language: "protobuf",
     note: "",
+    format: null,
   });
   assert.equal(detailOf(m, { Text: '{"seq":1}', Payload: m.Payload }, "text").language, "json");
   assert.equal(messagePreview(m), "server · echo: hi");
@@ -73,6 +74,7 @@ test("a message with no text form shows as UTF-8 text, or read-only hex when it 
     text: "data: hello\n\n",
     language: null,
     note: "",
+    format: null,
   });
   const binary = msg({ Payload: b64([0xff, 0x00, 0x10]) });
   assert.deepEqual(detailOf(binary, { Text: null, Payload: binary.Payload }, "text"), {
@@ -134,4 +136,16 @@ test("Copy to Inject takes the message's direction and its text form, or its UTF
   assert.deepEqual(injectDraftOf(sse, { Text: null, Payload: sse.Payload }), { direction: "response", text: "data: hi\n\n" });
   // Not read yet: the payload the row has.
   assert.deepEqual(injectDraftOf(sse, undefined), { direction: "response", text: "data: hi\n\n" });
+});
+
+test("only a message shown as text has a format to prettify it as", () => {
+  const json = '{"seq":1}';
+  const format = (overrides, detail, view = "text", codec = null) => detailOf(msg(overrides), detail, view, codec).format ?? null;
+  assert.equal(format({ Framing: "ndjson", Payload: b64(json) }), "json");
+  assert.equal(format({ Framing: "sse", Payload: b64(`data: ${json}`) }), null);
+  assert.equal(format({ Payload: b64([0, 1, 2]) }), null, "hex");
+  assert.equal(format({ Payload: b64([0, 1, 2]) }, undefined, "raw"), null, "raw hex");
+  assert.equal(format({}, { Text: "1:VARINT 1", Payload: b64([8, 1]) }), null, "protobuf");
+  assert.equal(format({}, { Text: json, Payload: b64(json) }, "text", "json"), "json");
+  assert.equal(format({ Payload: b64(json) }, undefined, "metadata"), null, "metadata");
 });

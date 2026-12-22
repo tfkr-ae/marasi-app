@@ -18,6 +18,7 @@
 	import ItemWorkspace from "../../lib/checkpoint/ItemWorkspace.svelte";
 	import RulesEditor from "../../lib/checkpoint/RulesEditor.svelte";
 	import { keyOf } from "../../lib/checkpoint/itemContext.js";
+	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
 	import { bulkTargets, dropTitle, filterGroups, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
@@ -247,6 +248,7 @@
 			icon: Eye,
 			handler: () => view === "item" && workspace?.toggleRender(),
 		},
+		...paneToggleMenu("checkpoint", { onPrettify: () => workspace?.togglePrettify() }),
 		{
 			actionId: "checkpoint.forward-picked",
 			icon: ListChecks,

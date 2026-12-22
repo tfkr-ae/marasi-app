@@ -13,7 +13,8 @@ export const PRETTIFY_LIMIT = 10 * 1024 * 1024;
 /** Milliseconds without a text before the skeleton shows. */
 export const SKELETON_MS = 100;
 
-const realTimer = { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle) };
+/** The clock the panes wait on; tests give their own. */
+export const realTimer = { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle) };
 
 const NOTHING = Object.freeze({ text: null, doc: null, prettified: false, bodyLength: 0 });
 

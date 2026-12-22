@@ -37,5 +37,8 @@ const LANGUAGES = {
   json: StreamLanguage.define(json),
 };
 
-/** The editor extensions for a detail's language ("protobuf", "json" or null). */
+/** The CodeMirror language for a detail's language ("protobuf", "json" or null), or null. */
+export const languageOf = (language) => LANGUAGES[language] ?? null;
+
+/** The same as a list of editor extensions. */
 export const languageExtensions = (language) => (LANGUAGES[language] ? [LANGUAGES[language]] : []);

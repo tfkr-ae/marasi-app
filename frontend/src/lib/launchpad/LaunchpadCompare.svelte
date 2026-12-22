@@ -1,23 +1,32 @@
 <script>
 	// Compare mode for the open launchpad: the picking banner, the A/B chip
 	// strip with swap and length summary, and a read-only CodeMirror
-	// MergeView of A against B. Rules live in compare.js; this only renders.
+	// MergeView of A against B, both prettified or neither (shownPair.js).
+	// The diff is made in a worker (lineDiff.js). Rules live in compare.js;
+	// this only renders.
+	import { onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { MergeView } from "@codemirror/merge";
+	import { Change, MergeView } from "@codemirror/merge";
 	import { foldGutter, foldKeymap } from "@codemirror/language";
-	import { httpHighlighting } from "../httpHighlight.js";
+	import { httpHighlighting, isShortBody } from "../httpHighlight.js";
 	import { EditorState } from "@codemirror/state";
 	import { EditorView, keymap } from "@codemirror/view";
 	import { oneDark } from "@codemirror/theme-one-dark";
 	import { githubLight } from "@uiw/codemirror-theme-github";
 	import { ArrowLeftRight, GitCompare } from "lucide-svelte";
-	import { lineWrap, marasiConfig } from "../../stores";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
+	import PaneToggles from "../components/PaneToggles.svelte";
+	import PrettifySkeleton from "../prettify/PrettifySkeleton.svelte";
+	import PrettifyTooLarge from "../prettify/PrettifyTooLarge.svelte";
+	import { createShownPair } from "../prettify/shownPair.js";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { compactGutters } from "../editorTheme.js";
 	import { wrapsLines } from "../lineWrap.js";
 	import { changedLineCount, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
+	import { diffInWorker } from "./diffInWorker.js";
 	import { primaryVariant, statusClass } from "./format.js";
+	import { shortParses } from "../shortParses.js";
 
 	export let store;
 
@@ -26,6 +35,10 @@
 	export function toggleTab() {
 		tab = tab === "response" ? "request" : "response";
 	}
+	/** Turns Prettify over for the side on show. */
+	export const togglePrettify = () => prettify.toggle(tab);
+	/** Turns Wrap lines over for the side on show. */
+	export const toggleWrap = () => paneWrap.toggle(tab);
 
 	$: state = $store;
 	$: view = compareView(state);
@@ -36,22 +49,34 @@
 	$: rightDetails = view?.right && state.detailsById[view.right.entry.ID];
 	$: part = tab === "response" ? "Response" : "Request";
 	$: lengths = lengthSummary(leftDetails, rightDetails, tab);
-	$: note =
-		!leftDetails || !rightDetails
-			? "Loading…"
-			: tab === "response" && (!leftDetails.Response || !rightDetails.Response)
-				? "One side has no response yet."
-				: "";
-	$: leftText = leftDetails?.[part]?.Raw ?? "";
-	$: rightText = rightDetails?.[part]?.Raw ?? "";
-	$: merge = {
-		leftId: view?.left?.entry.ID,
-		rightId: view?.right?.entry.ID,
-		part,
-		a: leftText,
-		b: rightText,
+	$: loading = !leftDetails || !rightDetails;
+	$: note = loading
+		? "Loading…"
+		: tab === "response" && (!leftDetails.Response || !rightDetails.Response)
+			? "One side has no response yet."
+			: "";
+
+	const shown = createShownPair({ compare: diffInWorker });
+	onDestroy(shown.destroy);
+	$: if (view?.comparing && !loading) {
+		shown.sync({
+			id: `${view.left.entry.ID} ${view.right.entry.ID} ${part}`,
+			a: leftDetails[part]?.Raw,
+			b: rightDetails[part]?.Raw,
+			on: $prettify[tab],
+		});
+	}
+	$: shows = !loading && $shown.a !== null;
+	$: wraps =
+		shows &&
+		wrapsLines($shown.a.text, $paneWrap[tab], $marasiConfig.WrapMode) &&
+		wrapsLines($shown.b.text, $paneWrap[tab], $marasiConfig.WrapMode);
+	$: merge = shows && {
+		a: $shown.a,
+		b: $shown.b,
+		diff: $shown.diff,
 		light: $modeCurrent,
-		wrap: wrapsLines(leftText, $lineWrap, $marasiConfig.WrapMode) && wrapsLines(rightText, $lineWrap, $marasiConfig.WrapMode),
+		wrap: wraps,
 		syntaxMode: $marasiConfig.SyntaxMode,
 		hiddenHeaders: $hiddenHeadersState,
 	};
@@ -59,43 +84,52 @@
 	let changes = 0;
 	let approximate = false;
 
-	// Builds the MergeView into `node`, and rebuilds it whenever A, B, the
-	// view, their texts, the theme, wrapping, syntax mode or hidden headers
-	// change; destroyed with the node.
-	const MERGE_KEYS = ["leftId", "rightId", "part", "a", "b", "light", "wrap", "syntaxMode", "hiddenHeaders"];
+	// Past this many changes the unchanged lines between them stay: folding
+	// thousands of short runs holds the UI thread, and hides little.
+	const FOLD_LIMIT = 2000;
+
+	// Builds the MergeView into `node`, and rebuilds it whenever the texts on
+	// show, the theme, wrapping, syntax mode or hidden headers change;
+	// destroyed with the node.
+	const MERGE_KEYS = ["a", "b", "light", "wrap", "syntaxMode", "hiddenHeaders"];
 	function mergeView(node, config) {
 		let current;
 		let editor;
 		const build = (next) => {
 			editor?.destroy();
 			current = next;
-			const highlighting = httpHighlighting({ mode: next.syntaxMode });
 			const hiding = hiddenHeaders({
 				enabled: next.hiddenHeaders.enabled,
 				matcher: next.hiddenHeaders.matcher,
 				editable: false,
 			});
-			const side = (doc) => ({
-				doc,
-				extensions: [
-					EditorState.readOnly.of(true),
-					EditorView.editable.of(false),
-					next.light ? githubLight : oneDark,
-					compactGutters,
-					...highlighting,
-					...hiding,
-					...(highlighting.length ? [foldGutter(), keymap.of(foldKeymap)] : []),
-					next.wrap ? EditorView.lineWrapping : [],
-				],
-			});
+			const side = ({ doc, bodyLength }) => {
+				const highlighting = httpHighlighting({ mode: next.syntaxMode, shortBody: isShortBody(bodyLength) });
+				return {
+					doc,
+					extensions: [
+						EditorState.readOnly.of(true),
+						EditorView.editable.of(false),
+						next.light ? githubLight : oneDark,
+						compactGutters,
+						...highlighting,
+						shortParses,
+						...hiding,
+						...(highlighting.length ? [foldGutter(), keymap.of(foldKeymap)] : []),
+						next.wrap ? EditorView.lineWrapping : [],
+					],
+				};
+			};
 			editor = new MergeView({
 				parent: node,
 				a: side(next.a),
 				b: side(next.b),
-				collapseUnchanged: { margin: 3, minSize: 4 },
+				...(!(next.diff?.changes.length > FOLD_LIMIT) && { collapseUnchanged: { margin: 3, minSize: 4 } }),
+				// Left out, MergeView makes its own diff.
+				...(next.diff && { diffConfig: { override: () => next.diff.changes.map((c) => new Change(c.fromA, c.toA, c.fromB, c.toB)) } }),
 			});
-			changes = changedLineCount(editor.chunks, next.a, next.b);
-			approximate = editor.chunks.some((chunk) => !chunk.precise);
+			changes = changedLineCount(editor.chunks, editor.a.state.doc.toString(), editor.b.state.doc.toString());
+			approximate = next.diff ? !next.diff.precise : editor.chunks.some((chunk) => !chunk.precise);
 		};
 		build(config);
 		return {
@@ -172,8 +206,13 @@
 					</span>
 				{/if}
 			</span>
-			<span class="whitespace-nowrap opacity-60">· {changes} changed {changes === 1 ? "line" : "lines"}</span>
-			<div class="ml-auto flex">
+			{#if shows}
+				<span class="whitespace-nowrap opacity-60">· {changes} changed {changes === 1 ? "line" : "lines"}</span>
+			{/if}
+			<div class="ml-auto flex" data-pane-side={tab}>
+				<PaneToggles side={tab} context="launchpad" wrapPaused={shows && $paneWrap[tab] && !wraps} />
+			</div>
+			<div class="flex">
 				{#each ["request", "response"] as name}
 					<button
 						class="btn btn-sm capitalize {tab === name ? primary : 'variant-soft'}"
@@ -183,14 +222,19 @@
 				{/each}
 			</div>
 		</div>
-		{#if approximate}
+		{#if shows && approximate}
 			<p class="border-b border-surface-500/30 bg-warning-500/10 px-3 py-1 text-xs">
 				These bodies differ too much to align line by line; the differing middle is shown as one block.
 			</p>
 		{/if}
-		<div class="lp-diff lp-scroll min-h-0 flex-1 overflow-auto text-xs dark:bg-[#282c34]">
+		{#if $shown.tooLarge && !loading}<PrettifyTooLarge size={$shown.tooLarge} onAnyway={shown.prettifyAnyway} />{/if}
+		<div class="lp-diff lp-scroll min-h-0 flex-1 overflow-auto text-xs dark:bg-[#282c34]" data-pane-side={tab}>
 			{#if note}<p class="p-4 font-sans text-sm opacity-60">{note}</p>{/if}
-			<div use:mergeView={merge} />
+			{#if merge}
+				<div use:mergeView={merge} />
+			{:else if !loading && $shown.skeleton}
+				<div class="grid h-full grid-cols-2"><PrettifySkeleton /><PrettifySkeleton /></div>
+			{/if}
 		</div>
 	{/if}
 {/if}

@@ -18,6 +18,8 @@
 	export let prettified = null;
 	/** The lane's colour when Prettify hides the Ledger query's match here, else null. */
 	export let prettifyHides = null;
+	/** Whether Prettify can change this pane's text; without it only Wrap lines shows. */
+	export let prettifiable = true;
 	/** Whether wrapping is on but a line here is too long to wrap. */
 	export let wrapPaused = false;
 	/** For a pane that shows no text, as in Render. */
@@ -42,7 +44,7 @@
 </script>
 
 <div class="pane-toggles flex flex-none items-stretch self-stretch">
-	<button
+	{#if prettifiable}<button
 		type="button"
 		class="{button} {tone(prettifyOn)}"
 		style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
@@ -55,7 +57,7 @@
 	>
 		<Sparkles size={12} />
 		{#if prettifyHides}<span class="ledger-drawer-prettify-hides {dot}" style="background: {prettifyHides}"></span>{/if}
-	</button>
+	</button>{/if}
 	<button
 		type="button"
 		class="{button} {tone(wrapOn)}"

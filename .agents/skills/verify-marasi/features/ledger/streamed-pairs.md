@@ -38,7 +38,7 @@ An ended SSE pair's response shows its whole body joined (`id:`, `event:`, `data
 
 ## Messages
 
-One list of both directions in arrival order (`#`, direction arrow, time, size, preview), filtered by `All`, `↑ Request`, `↓ Response`. Rows carry `Edited`, `Intercepted`, `Injected`, `Dropped` (struck through) and the other flag chips. Selecting a row shows the protobuf text form for gRPC, gRPC-Web and Connect (UTF-8 text for SSE and NDJSON, read-only hex otherwise), with `Raw` (`⌘R`), `Copy to Inject` (`⌘I`) and `Metadata` (`⌘⇧M`); `⌘⇧[`/`⌘⇧]` step, `⌘J` jumps to the bottom. A long list scrolls rows out of the viewport: pick a row by text unique to it (`{"click":"tr","hasText":"Edited client","within":".card"}`), since two off-screen matches fail.
+One list of both directions in arrival order (`#`, direction arrow, time, size, preview), filtered by `All`, `↑ Request`, `↓ Response`. Rows carry `Edited`, `Intercepted`, `Injected`, `Dropped` (struck through) and the other flag chips. Selecting a row shows the protobuf text form for gRPC, gRPC-Web and Connect (UTF-8 text for SSE and NDJSON, read-only hex otherwise), with `Raw` (`⌘R`), `Copy to Inject` (`⌘I`) and `Metadata` (`⌘⇧M`). A message shown as JSON (or other text Prettify knows) also has Prettify (`⌘⇧J`), and every message Wrap lines (`⌘⇧W`): the shared toggles of the side it went (`[data-testid=pane-prettify-request]` or `-response`). Protobuf, hex, SSE and metadata have only Wrap lines. `⌘⇧[/`⌘⇧]` step, `⌘J` jumps to the bottom. A long list scrolls rows out of the viewport: pick a row by text unique to it (`{"click":"tr","hasText":"Edited client","within":".card"}`), since two off-screen matches fail.
 
 ## Checkpoint
 

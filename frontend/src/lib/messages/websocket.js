@@ -17,8 +17,10 @@ import {
 	RotateCw,
 	Search,
 	SendIcon,
+	Sparkles,
 	ToggleLeft,
 	Unplug,
+	WrapText,
 } from "lucide-svelte";
 import { isSuperseded } from "../service/errors.js";
 import { websocketTab } from "../keybindings/app.js";
@@ -46,6 +48,8 @@ const TABS = {
 			{ actionId: "websocket.stream.next-frame", icon: ChevronRight, run: (tab) => tab.selectNextFrame() },
 			{ actionId: "websocket.stream.jump-to-bottom", icon: ArrowDown, run: (tab) => tab.jumpToBottom() },
 			{ actionId: "websocket.stream.toggle-frame-metadata", icon: Braces, run: (tab) => tab.toggleView() },
+			{ actionId: "websocket.stream.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify() },
+			{ actionId: "websocket.stream.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 			{ actionId: "websocket.stream.copy-frame-to-inject", icon: SendIcon, run: (tab) => tab.copyToInject() },
 		],
 	},
