@@ -1,4 +1,4 @@
-// The bodies the benchmark loads: generated JSON, and minified JavaScript
+// The bodies the benchmark loads: generated JSON, XML and HTML, and minified JavaScript
 // from pinned npm releases (run.js downloads and checks them).
 
 /** One-line JSON of at least `size` characters: an array of small records, as an API lists them. */
@@ -18,6 +18,34 @@ export function jsonBody(size) {
   }
   return `[${records.join(",")}]`;
 }
+
+/** One-line XML of at least `size` characters: a list of small records with text, attributes and CDATA. */
+export function xmlBody(size) {
+  const records = [];
+  for (let i = 0, length = 0; length < size; i++) {
+    const record = `<item id="${i}" state="open"><name>User ${i}</name><email>u${i}@example.com</email><tags><tag>a</tag><tag>b</tag></tags><note><![CDATA[1 < ${i}]]></note><none/></item>`;
+    records.push(record);
+    length += record.length;
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?><items xmlns="urn:example">${records.join("")}</items>`;
+}
+
+/** A page on one line of at least `size` characters: cards with running text, inline icons and a script in every tenth. */
+export function htmlBody(size) {
+  const cards = [];
+  for (let i = 0, length = 0; length < size; i++) {
+    const card = `<div class="card" id="c${i}"><h2>Item ${i}</h2><p>Some <b>bold</b> and <a href="/items/${i}">linked</a> text.</p><ul><li>One<li>Two</ul><button type="button"><svg viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg> Buy</button></div>`;
+    const script = i % 10 ? "" : `<script>window.items=window.items||[];items.push({id:${i},name:"Item ${i}"});if(items.length>9){draw(items)}</script>`;
+    cards.push(card + script);
+    length += card.length + script.length;
+  }
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Items</title><style>.card{margin:1px}.card p{color:red}</style></head><body>${cards.join("")}</body></html>`;
+}
+
+const GENERATORS = { json: jsonBody, xml: xmlBody, html: htmlBody };
+
+/** The generated body that an entry of `BODIES` with a `size` stands for. */
+export const generatedBody = ({ format, size }) => GENERATORS[format](size);
 
 /** `body` as the raw HTTP response the drawer shows. */
 export function httpResponse(body, contentType) {
@@ -61,5 +89,9 @@ export const BODIES = [
   { id: "json-100kb", label: "JSON 100 KB", format: "json", contentType: JSON_TYPE, size: 100_000 },
   { id: "json-1mb", label: "JSON 1 MB", format: "json", contentType: JSON_TYPE, size: 1_000_000 },
   { id: "json-10mb", label: "JSON 10 MB", format: "json", contentType: JSON_TYPE, size: 10_000_000 },
+  { id: "xml-1mb", label: "XML 1 MB", format: "xml", contentType: "application/xml", size: 1_000_000 },
+  { id: "xml-10mb", label: "XML 10 MB", format: "xml", contentType: "application/xml", size: 10_000_000 },
+  { id: "html-1mb", label: "HTML 1 MB", format: "html", contentType: "text/html", size: 1_000_000 },
+  { id: "html-10mb", label: "HTML 10 MB", format: "html", contentType: "text/html", size: 10_000_000 },
   ...Object.entries(PACKAGES).map(([id, { label }]) => ({ id, label, format: "js", contentType: JS, file: `${id}.js` })),
 ];

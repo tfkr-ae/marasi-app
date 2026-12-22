@@ -52,3 +52,6 @@ export const CSS_BUNDLES = [
 		cuts: 500,
 	},
 ];
+
+const fontAwesome = CSS_BUNDLES.at(-1);
+export const XML_FILES = ["solid", "brands"].map((name) => ({ ...fontAwesome, label: `Font Awesome 6.7.2, ${name}.svg`, file: `package/sprites/${name}.svg`, cuts: 100 }));

@@ -13,7 +13,7 @@ import DrawerEditorPane from "../src/lib/ledger/DrawerEditorPane.svelte";
 import { marasiConfig } from "../src/stores.js";
 import { textInSlices } from "../src/lib/editorText.js";
 import { prettify } from "../src/lib/prettify/client.js";
-import { BODIES, httpResponse, jsonBody } from "./bodies.js";
+import { BODIES, generatedBody, httpResponse } from "./bodies.js";
 
 const params = new URLSearchParams(location.search);
 const ROUNDS = Number(params.get("rounds")) || 5;
@@ -154,7 +154,7 @@ async function main() {
 	const bodies = [];
 	for (const body of BODIES) {
 		if (!body.id.includes(ONLY)) continue;
-		const text = body.size ? jsonBody(body.size) : await (await fetch(`bodies/${body.file}`)).text();
+		const text = body.size ? generatedBody(body) : await (await fetch(`bodies/${body.file}`)).text();
 		bodies.push({ ...body, raw: httpResponse(text, body.contentType) });
 	}
 	// The probe's own noise: the longest gap in a second with nothing to do.

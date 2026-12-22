@@ -3,8 +3,10 @@
 // through client.js.
 import { css } from "./css.js";
 import { form } from "./form.js";
+import { html } from "./html.js";
 import { js } from "./js.js";
 import { json, ndjson } from "./json.js";
+import { xml } from "./xml.js";
 
 /**
  * The formatters by the body format they handle, as `resolveBodyFormat` names
@@ -12,7 +14,7 @@ import { json, ndjson } from "./json.js";
  * it with only ASCII whitespace between tokens added or removed. Text that is
  * cut short or invalid is laid out as far as it can be read.
  */
-export const FORMATTERS = { json, ndjson, form, js, css };
+export const FORMATTERS = { json, ndjson, form, js, css, xml, html };
 
 /** Whether a body of this format can be prettified. */
 export const canPrettify = (format) => Object.hasOwn(FORMATTERS, format ?? "");
