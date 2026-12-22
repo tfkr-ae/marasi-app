@@ -62,7 +62,7 @@ A new built-in page needs a route, an entry in `BUILTIN_RAIL_PAGES` (`lib/railOr
 Every code editor is `svelte-codemirror-editor`'s `CodeMirror`:
 
 - `lib/logbook/RequestPair.svelte` shows a finding's or test case's linked request and response with the Ledger's `DrawerEditor`, in the Logbook's record view and in `RecordModal.svelte`, the finding and test case modal (registered as `LogbookRecord`; see `logbook.md`).
-- `lib/ledger/DrawerEditor.svelte` is the Ledger drawer's editor.
+- `lib/ledger/DrawerEditor.svelte` is the Ledger drawer's editor. `lib/shortParses.js` parses its shown text in short slices once it is drawn, ahead of CodeMirror's own background parse, whose 100 ms slices freeze the page. For a text of several megabytes, build the document with `textInSlices` (`lib/editorText.js`) and pass it as `value`, read-only. `scripts/bench-prettify.sh` measures the drawer's response pane in Chrome and WKWebView, raw and prettified (`frontend/prettify-bench/`, figures in its `results/`); run it after changing the editor's extensions or the formatter, which `prettify-bench/formatter.js` stands in for.
 - `LedgerQueryBox.svelte` is the Ledger's query editor.
 - `LaunchpadWorkspace.svelte` holds the Launchpad draft.
 - `WebSocketInject.svelte`, `WebSocketCheckpoint.svelte` and `WebSocketMessagesTable.svelte` are the WebSocket editors.

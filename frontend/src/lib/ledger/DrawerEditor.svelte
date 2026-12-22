@@ -15,6 +15,7 @@
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { clearSelectionOnBlur } from "./leaveEditor.js";
 	import { longStrings } from "../longStrings.js";
+	import { shortParses } from "../shortParses.js";
 	import { findMemory } from "../editorFindMemory.js";
 	import { matchedHighlight } from "./matchedHighlight.js";
 
@@ -57,6 +58,7 @@
 	$: extensions = [
 		DRAWER_EDITOR_THEME,
 		...httpExtensions,
+		shortParses,
 		...hiddenHeaderExtensions,
 		...vimExtensions,
 		clearSelectionOnBlur,

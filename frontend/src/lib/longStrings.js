@@ -18,14 +18,37 @@ import { formatSize } from "./ledger/table.js";
 /** Runs at least this long are folded. */
 export const LONG_STRING_LIMIT = 10_000;
 
-const LONG_RUN = new RegExp(`[^\\s"'<>=&,]{${LONG_STRING_LIMIT},}`, "g");
+// Whitespace (as the pattern \s reads it), a quote, an angle bracket, "=",
+// "&" or ",".
+function endsRun(code) {
+  if (code < 128) return code === 32 || (code >= 9 && code <= 13) || code === 34 || code === 39 || code === 60 || code === 62 || code === 61 || code === 38 || code === 44;
+  return code >= 160 && /\s/.test(String.fromCharCode(code));
+}
 
-/** The long runs in `text`, as { from, to } positions offset by `offset`. */
+/**
+ * The long runs in `text`, as { from, to } positions offset by `offset`.
+ *
+ * It looks back from where a long run would have to reach, so it skips most
+ * of a line of short strings and never reads a character more than twice. As
+ * a pattern ([^…]{10000,}) it froze the page: each run just short of the
+ * limit was read again from every one of its characters.
+ */
 export function longRuns(text, offset = 0) {
-  return Array.from(text.matchAll(LONG_RUN), (match) => ({
-    from: offset + match.index,
-    to: offset + match.index + match[0].length,
-  }));
+  const runs = [];
+  let from = 0;
+  while (from + LONG_STRING_LIMIT <= text.length) {
+    let last = from + LONG_STRING_LIMIT - 1;
+    while (last >= from && !endsRun(text.charCodeAt(last))) last--;
+    if (last >= from) {
+      from = last + 1;
+      continue;
+    }
+    let to = from + LONG_STRING_LIMIT;
+    while (to < text.length && !endsRun(text.charCodeAt(to))) to++;
+    runs.push({ from: offset + from, to: offset + to });
+    from = to + 1;
+  }
+  return runs;
 }
 
 /** Shows the folded string that starts at the given position. */
