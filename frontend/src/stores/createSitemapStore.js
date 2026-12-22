@@ -28,7 +28,7 @@ const MAX_LEVELS = 64;
 /** Pairs whose response is still awaited, kept to count their 5xx. */
 const MAX_PENDING = 5000;
 
-const SCOPES = ["all", "matching"];
+const SCOPES = ["all", "in_scope", "matching"];
 
 /**
  * Children each level shows at first: 50 on the desktop, 25 on a mobile app
@@ -45,8 +45,8 @@ function emptyContext() {
 
 function initialState(scope = "all") {
   return {
-    // The researcher's choice: "all" (All traffic) or "matching" (Matching
-    // the query). Matching only takes effect while a query runs.
+    // The researcher's choice: "all" (All traffic), "in_scope" (In scope) or
+    // "matching" (Matching the query). Matching only takes effect while a query runs.
     scope,
     context: emptyContext(),
     // Children each level shows before "Show more", from the layout.
@@ -67,7 +67,8 @@ function initialState(scope = "all") {
 
 /** The scope in effect: Matching the query needs a running query. */
 export function sitemapScope(state) {
-  return state.scope === "matching" && state.context.query ? "matching" : "all";
+  if (state.scope === "matching") return state.context.query ? "matching" : "all";
+  return state.scope === "in_scope" ? "in_scope" : "all";
 }
 
 /**
@@ -96,25 +97,44 @@ export function hostCountLabel(state) {
 export function sitemapRows(state, find = "") {
   const needle = find.trim().toLowerCase();
   const rows = [];
-  const withMatching = sitemapScope(state) === "all" && !!state.context.query;
+  const effectiveScope = sitemapScope(state);
+  const inScopeOnly = effectiveScope === "in_scope";
+  const withMatching = effectiveScope !== "matching" && !!state.context.query;
+  const nodeInScope = (node) => node.InScope !== false;
+  const inScopeMemo = new Map();
+  // Whether a node or a loaded descendant is in scope.
+  const branchInScope = (node) => {
+    if (inScopeMemo.has(node.Name)) return inScopeMemo.get(node.Name);
+    const hit =
+      nodeInScope(node) ||
+      (state.levels[node.Name]?.children ?? []).some((child) => branchInScope(child));
+    inScopeMemo.set(node.Name, hit);
+    return hit;
+  };
   const leadsTo = new Map();
   // Whether a node's name or a loaded descendant's contains the needle.
-  const matches = (name) => {
-    if (leadsTo.has(name)) return leadsTo.get(name);
+  const matches = (node) => {
+    if (leadsTo.has(node.Name)) return leadsTo.get(node.Name);
+    if (inScopeOnly && !branchInScope(node)) {
+      leadsTo.set(node.Name, false);
+      return false;
+    }
+    const selfHit = (!inScopeOnly || nodeInScope(node)) && node.Name.toLowerCase().includes(needle);
     const hit =
-      name.toLowerCase().includes(needle) ||
-      (state.levels[name]?.children ?? []).some((child) => matches(child.Name));
-    leadsTo.set(name, hit);
+      selfHit ||
+      (state.levels[node.Name]?.children ?? []).some((child) => matches(child));
+    leadsTo.set(node.Name, hit);
     return hit;
   };
 
   const walk = (parent, depth, filtering) => {
     const level = state.levels[parent];
     if (!level) return;
-    const children = filtering ? level.children.filter((child) => matches(child.Name)) : level.children;
+    let children = inScopeOnly ? level.children.filter((child) => branchInScope(child)) : level.children;
+    if (filtering) children = children.filter((child) => matches(child));
     const shown = children.slice(0, state.window + level.more);
     for (const node of shown) {
-      const named = filtering && node.Name.toLowerCase().includes(needle);
+      const named = filtering && (!inScopeOnly || nodeInScope(node)) && node.Name.toLowerCase().includes(needle);
       // A node shown only because a descendant matches opens to it.
       const open = !!state.open[node.Name] || (filtering && !named);
       const matching = withMatching ? (node.Matching ?? null) : null;
@@ -368,7 +388,7 @@ export function createSitemapStore(api) {
     if (!SCOPES.includes(scope)) return;
     const before = sitemapScope(current);
     update((state) => ({ ...state, scope }));
-    if (sitemapScope(current) !== before) reload();
+    if ((sitemapScope(current) === "matching") !== (before === "matching")) reload();
   }
 
   /** Opens or closes a node; its children load the first time it opens. */
@@ -419,8 +439,8 @@ export function createSitemapStore(api) {
   }
 
   /**
-   * Moves buffered traffic into the counts, in All traffic only: Matching
-   * the query follows its results' snapshot.
+   * Moves buffered traffic into the counts, in All and In scope modes only:
+   * Matching the query follows its results' snapshot.
    *
    * Aggregates all per-leaf deltas first and updates each touched level's
    * children array at most once via an O(1) Map lookup, avoiding O(B × D × C)
@@ -432,7 +452,7 @@ export function createSitemapStore(api) {
     const responses = responseBuffer;
     requestBuffer = [];
     responseBuffer = [];
-    const live = sitemapScope(current) === "all" && current.context.ready;
+    const live = sitemapScope(current) !== "matching" && current.context.ready;
     // leaf -> { pairs, errors }
     const leafDeltas = live ? new Map() : null;
     const addLeaf = (leaf, pairs, errors) => {
@@ -522,6 +542,7 @@ export function createSitemapStore(api) {
             Pairs: d.pairs,
             Errors: d.errors,
             HasChildren: d.hasChildren,
+            InScope: true,
           });
         }
       }

@@ -44,6 +44,13 @@ export const QUERY_FIELDS = [
   { name: "metadata.<key>", ops: ["=", "!=", ":"], example: 'metadata.extension = "workshop"', values: { ":": ["*"] }, help: "The value at that key, a dotted path: a string, number, true, false or null. metadata.<key>:* for pairs that have the key." },
   { name: "highlight", ops: ["=", "!=", ":"], example: "highlight = 1", values: { ":": ["*"] }, help: "Highlight colour, 1 to 8. highlight:* for any highlighted pair." },
   { name: "sitemap", ops: ["=", "!="], example: 'sitemap = "https://api.acme.test/v2"', help: 'A sitemap node and everything under it, quoted; != for pairs outside it.' },
+  {
+    name: "in_scope",
+    ops: ["=", "!="],
+    example: "in_scope = true",
+    values: { "=": ["true", "false"], "!=": ["true", "false"] },
+    help: "Whether the pair is in scope under the live scope: in_scope or in_scope = true for in-scope pairs, NOT in_scope or in_scope = false for out-of-scope pairs.",
+  },
   { name: "launchpad", ops: ["=", "!=", ":"], example: "launchpad:*", values: { "=": [], "!=": [] }, help: 'Launchpad membership: launchpad = "<uuid>" for one launchpad, launchpad != "<uuid>" for pairs outside it, launchpad:* for pairs in any launchpad.' },
   { name: "finding", ops: ["=", "!=", ":"], example: 'finding:"IDOR"', values: { ":": ['"IDOR"', "*"], "=": [], "!=": [] }, help: 'Linked findings. finding:"text" searches their title, writeup, treatment plan and CVSS vector, ignoring case, with no 3-character minimum. finding:* for pairs linked to any finding, finding = "<uuid>" for one finding.' },
   { name: "finding.severity", ops: ["=", "!="], example: 'finding.severity = "high"', values: { "=": SEVERITY_VALUES, "!=": SEVERITY_VALUES }, help: "A linked finding's severity, any case. * at the start or end is a wildcard." },
@@ -186,6 +193,7 @@ export function toggleQueryTerm(text, term) {
 const COMPARISONS = new Set(["=", "!=", "<", "<=", ">", ">="]);
 const BODY_FIELDS = new Set(["request_body", "response_body"]);
 const BOOLEAN_WORDS = new Set(["AND", "OR", "NOT"]);
+const BARE_FIELDS = new Set(["in_scope"]);
 
 /**
  * True when the query reads body text: bare text, request_body: or
@@ -197,7 +205,7 @@ export function searchesBodyText(text) {
   const words = queryWords(String(text ?? ""));
   for (let i = 0; i < words.length; i++) {
     const word = words[i].text.replace(/^-/, "");
-    if (!word || word === "(" || word === ")" || BOOLEAN_WORDS.has(word)) continue;
+    if (!word || word === "(" || word === ")" || BOOLEAN_WORDS.has(word) || BARE_FIELDS.has(word)) continue;
     if (word === "regex" && words[i + 1]?.text === "(") {
       if (BODY_FIELDS.has((words[i + 2]?.text ?? "").split(",")[0])) return true;
       // Skip the call's arguments, up to its closing parenthesis.
@@ -247,6 +255,7 @@ export function messageSearchFrom(text, kind) {
       continue;
     }
     if (negated) continue;
+    if (BARE_FIELDS.has(word)) continue;
     if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
     const named = /^([A-Za-z_][\w.]*)(?::|!=|<=|>=|=|<|>)(.*)$/.exec(word);
     if (named) {
@@ -338,6 +347,7 @@ export function matchTerms(text, fields) {
       continue;
     }
     if (negated) continue;
+    if (BARE_FIELDS.has(word)) continue;
     if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
     const named = /^([A-Za-z_][\w.]*)(:|!=|<=|>=|=|<|>)(.*)$/.exec(word);
     if (named) {

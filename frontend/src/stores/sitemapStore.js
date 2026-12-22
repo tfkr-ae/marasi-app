@@ -33,8 +33,9 @@ derived([mobile, phoneWidth], ([$mobile, $phoneWidth]) => sitemapWindow({ mobile
 
 service.on("traffic.request", (data) => sitemapStore.onRequest(toRequestEvent(data)));
 service.on("traffic.response", (data) => sitemapStore.onResponse(toResponseEvent(data)));
-// A rebuild, or a delete another client made: the open levels read again.
+// A rebuild, another client's delete, or a scope change: the open levels read again.
 service.on("sitemap.changed", sitemapStore.onChanged);
+service.on("scope.updated", sitemapStore.onChanged);
 
 // The running query, its results' as_of and the exclusion, which each read
 // passes along. The sitemap waits for the ledger's first rows, so it never

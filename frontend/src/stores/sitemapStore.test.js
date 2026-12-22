@@ -16,9 +16,11 @@ import {
 const API = "https://api.acme.test";
 const V2 = `${API}/v2`;
 
-function child(name, pairs, { errors = 0, hasChildren = false, matching } = {}) {
+function child(name, pairs, { errors = 0, hasChildren = false, matching, inScope } = {}) {
   const segment = name.includes("/", name.indexOf("://") + 3) ? name.slice(name.lastIndexOf("/") + 1) : name;
-  return { Name: name, Segment: segment, Pairs: pairs, Errors: errors, HasChildren: hasChildren, Matching: matching };
+  const node = { Name: name, Segment: segment, Pairs: pairs, Errors: errors, HasChildren: hasChildren, Matching: matching };
+  if (inScope !== undefined) node.InScope = inScope;
+  return node;
 }
 
 // A Marasi sitemap held in memory: children by node name ("" for the
@@ -539,4 +541,136 @@ test("sitemap.changed rereads the open levels once a burst settles, keeping what
 
   assert.equal(api.levelCalls.length, reads + 1, "one read for the burst");
   assert.deepEqual(nodeRows(get(store)), [API, "  v2", "    users"]);
+});
+
+test("In scope filters out-of-scope nodes while keeping ancestors of loaded in-scope descendants", async () => {
+  const OTHER = "https://other.test";
+  const NOISE = "https://noise.test";
+  const api = fakeApi({
+    tree: {
+      "": [
+        child(API, 5, { hasChildren: true, inScope: false }),
+        child(OTHER, 3, { hasChildren: true, inScope: true }),
+        child(NOISE, 2, { hasChildren: false, inScope: false }),
+        child("https://legacy.test", 1), // InScope omitted -> defaults to in scope
+      ],
+      [API]: [
+        child(V2, 5, { hasChildren: true, inScope: false }),
+        child(`${API}/private`, 1, { inScope: false }),
+      ],
+      [V2]: [
+        child(`${V2}/public`, 3, { inScope: true }),
+        child(`${V2}/internal`, 2, { inScope: false }),
+      ],
+      [OTHER]: [
+        child(`${OTHER}/admin`, 2, { inScope: false }),
+        child(`${OTHER}/home`, 1, { inScope: true }),
+      ],
+    },
+  });
+  const store = await loadedStore(api);
+  store.toggle(API);
+  await store.settled();
+  store.toggle(V2);
+  await store.settled();
+  store.toggle(OTHER);
+  await store.settled();
+
+  const readsBefore = api.levelCalls.length;
+  store.setScope("in_scope");
+  assert.equal(sitemapScope(get(store)), "in_scope");
+  assert.equal(api.levelCalls.length, readsBefore, "switching between all and in_scope needs no reload");
+
+  assert.deepEqual(nodeRows(get(store)), [
+    API,
+    "  v2",
+    "    public",
+    OTHER,
+    "  home",
+    "https://legacy.test",
+  ]);
+
+  // Combining find with In scope excludes out-of-scope matches and keeps in-scope paths.
+  assert.deepEqual(nodeRows(get(store), "admin"), []);
+  assert.deepEqual(nodeRows(get(store), "public"), [API, "  v2", "    public"]);
+  assert.deepEqual(nodeRows(get(store), "other"), [OTHER, "  home"]);
+});
+
+test("In scope keeps matching counts while a query runs, and switching from Matching reloads", async () => {
+  const api = fakeApi({
+    tree: {
+      "": [
+        child(API, 5, { matching: 2, inScope: true }),
+        child("https://noise.test", 4, { matching: 0, inScope: false }),
+        child("https://idle.test", 3, { matching: 0, inScope: true }),
+      ],
+    },
+    matching: { "": [child(API, 2, { inScope: true })] },
+  });
+  const store = await loadedStore(api, { ...LIVE, query: "note:*", asOf: "pair-3" });
+
+  store.setScope("in_scope");
+  const rows = sitemapRows(get(store)).filter((r) => r.kind === "node");
+  assert.deepEqual(
+    rows.map((r) => [r.node.Segment, r.matching, r.dimmed]),
+    [[API, 2, false], ["https://idle.test", 0, true]],
+  );
+
+  // Switching to Matching reloads, and switching back to In scope reloads again.
+  const readsBefore = api.levelCalls.length;
+  store.setScope("matching");
+  await store.settled();
+  assert.equal(api.levelCalls.length, readsBefore + 1);
+  assert.equal(api.levelCalls.at(-1).Matching, true);
+
+  store.setScope("in_scope");
+  await store.settled();
+  assert.equal(api.levelCalls.length, readsBefore + 2);
+  assert.equal(api.levelCalls.at(-1).Matching, false);
+});
+
+test("live pairs apply in In scope mode and newly arrived nodes default to InScope true", async () => {
+  const api = fakeApi({
+    tree: {
+      "": [child(API, 5, { inScope: true }), child("https://noise.test", 2, { inScope: false })],
+    },
+  });
+  const store = await loadedStore(api);
+  store.setScope("in_scope");
+
+  store.onRequest({ ID: "a", SitemapNode: `${API}/users` });
+  store.onRequest({ ID: "b", SitemapNode: "https://fresh.acme.test/x" });
+  store.flush();
+
+  const rows = sitemapRows(get(store)).filter((r) => r.kind === "node");
+  assert.deepEqual(
+    rows.map((r) => [r.node.Segment, r.node.Pairs, r.node.InScope]),
+    [[API, 6, true], ["https://fresh.acme.test", 1, true]],
+  );
+});
+
+test("scope changes settled through onChanged refresh each open level's InScope status", async (t) => {
+  const api = fakeApi({
+    tree: {
+      "": [child(API, 3, { hasChildren: true, inScope: true })],
+      [API]: [child(V2, 3, { inScope: true })],
+    },
+  });
+  const store = await loadedStore(api);
+  store.toggle(API);
+  await store.settled();
+
+  // Scope changed: /v2 is now out of scope.
+  api.tree[API] = [child(V2, 3, { inScope: false })];
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  store.onChanged();
+  t.mock.timers.tick(SITEMAP_SETTLE_MS);
+  t.mock.timers.reset();
+  await store.settled();
+
+  const rows = sitemapRows(get(store)).filter((r) => r.kind === "node");
+  assert.deepEqual(
+    rows.map((r) => [r.node.Segment, r.node.InScope]),
+    [[API, true], ["v2", false]],
+  );
 });

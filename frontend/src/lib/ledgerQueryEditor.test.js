@@ -160,6 +160,17 @@ test("sitemap takes a quoted node name", () => {
   assert.deepEqual(labels(querySuggestions('sitemap = "', 11)), ['"https://api.acme.test/v2"']);
 });
 
+test("in_scope is suggested by prefix and offers = and != with true and false", () => {
+  assert.deepEqual(labels(querySuggestions("in", 2)), ["in_scope"]);
+  assert.deepEqual(labels(querySuggestions("in_scope ", 9)), ["=", "!="]);
+  assert.deepEqual(labels(querySuggestions("in_scope = ", 11)), ["true", "false"]);
+  assert.deepEqual(labels(querySuggestions("in_scope != ", 12)), ["true", "false"]);
+  assert.deepEqual(labels(querySuggestions("in_scope = t", 12)), ["true"]);
+  assert.deepEqual(labels(querySuggestions("NOT in_", 7)), ["in_scope"]);
+  assert.equal(querySuggestions("in_scope = true", 15), null);
+  assert.equal(querySuggestions("in_scope", 8), null);
+});
+
 test("note offers text to search for, or * for any note", () => {
   assert.deepEqual(labels(querySuggestions("note:", 5)), ['"idor"', "*"]);
   assert.equal(querySuggestions("note:*", 6), null);

@@ -76,6 +76,18 @@ test("the field list documents status_code presence with :*", () => {
   }
 });
 
+test("the field list documents in_scope with =, !=, true/false and bare forms", () => {
+  const field = QUERY_FIELDS.find((f) => f.name === "in_scope");
+  assert.ok(field, "in_scope field listed");
+  assert.deepEqual(field.ops, ["=", "!="]);
+  assert.equal(field.example, "in_scope = true");
+  assert.deepEqual(field.values, { "=": ["true", "false"], "!=": ["true", "false"] });
+  for (const form of ["in_scope", "in_scope = true", "NOT in_scope", "in_scope = false"]) {
+    assert.ok(field.help.includes(form), `help mentions ${form}`);
+  }
+  assert.ok(!QUERY_REGEX.fields.includes("in_scope"), "in_scope is boolean, not a regex field");
+});
+
 test("every field regex takes is a query field", () => {
   const names = QUERY_FIELDS.map((f) => f.name);
   for (const name of QUERY_REGEX.fields) assert.ok(names.includes(name), name);
@@ -128,9 +140,15 @@ test("searchesBodyText: fields, heads, notes and regex on other fields don't", (
     'regex(path, "^/v\\\\d+/")',
     'regex(note, "TODO OR FIXME") AND highlight = 1',
     '(host = "a" OR host = "b")',
+    "in_scope",
+    "NOT in_scope",
+    "-in_scope",
+    "in_scope = true",
+    "in_scope != false",
   ]) {
     assert.ok(!searchesBodyText(query), query);
   }
+  assert.ok(searchesBodyText('"in_scope"'), "quoted in_scope is still bare text");
 });
 
 test("the Messages modal's search keeps the Ledger's message terms, joined by OR", () => {
@@ -140,6 +158,9 @@ test("the Messages modal's search keeps the Ledger's message terms, joined by OR
   assert.equal(messageSearchFrom('websocket_message:"tok"', "stream"), "");
   assert.equal(messageSearchFrom('regex(stream_message, "user_\\\\d+") NOT secret -other', "stream"), 'regex(payload, "user_\\\\d+")');
   assert.equal(messageSearchFrom('status_code >= 500 note:"idor" finding:"IDOR" websocket_message:*', "websocket"), "");
+  assert.equal(messageSearchFrom("in_scope AND NOT in_scope", "websocket"), "");
+  assert.equal(messageSearchFrom("in_scope token", "stream"), '"token"');
+  assert.equal(messageSearchFrom('"in_scope"', "websocket"), '"in_scope"');
   assert.equal(messageSearchFrom("abc abc", "websocket"), '"abc"');
 });
 
@@ -164,4 +185,6 @@ test("matchTerms leaves out negated terms, comparisons, presence and patterns Ja
   assert.deepEqual(matchTerms('status_code >= 500 host = "a.test" note:* method="GET"', fields), []);
   assert.deepEqual(matchTerms('regex(request_body, "(?<=x)y") regex(request_body, "a(?P<n>b)c")', fields), [{ regex: "(?<=x)y", flags: "" }]);
   assert.deepEqual(matchTerms("Token token (TOKEN OR abc)", fields), [{ text: "TOKEN" }, { text: "abc" }], "one term per text, any case");
+  assert.deepEqual(matchTerms("in_scope NOT in_scope -in_scope in_scope = true", fields), []);
+  assert.deepEqual(matchTerms('in_scope "in_scope"', fields), [{ text: "in_scope" }]);
 });

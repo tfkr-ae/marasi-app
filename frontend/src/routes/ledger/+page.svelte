@@ -19,6 +19,7 @@
 	import MatchedFacets from "../../lib/ledger/MatchedFacets.svelte";
 	import { hasMatches, togglePicked } from "../../lib/ledger/matchedIn.js";
 	import LedgerSitemap from "../../lib/ledger/LedgerSitemap.svelte";
+	import { toggleQueryTerm } from "../../lib/ledgerQueryFields.js";
 	import { activeSitemapNode, chooseSitemapNode, excludeSitemapNode, stripLabel } from "../../lib/ledger/sitemap.js";
 	import { sitemapStore } from "../../stores/sitemapStore";
 	import LedgerDrawer from "../../lib/ledger/LedgerDrawer.svelte";
@@ -353,6 +354,7 @@
 			bind:findInput={sitemapFind}
 			on:choose={(e) => applyQuery(chooseSitemapNode($queryText, e.detail))}
 			on:exclude={(e) => applyQuery(excludeSitemapNode($queryText, e.detail))}
+			on:toggleInScope={() => applyQuery(toggleQueryTerm($queryText, "in_scope = true"))}
 		/>
 	</Dock>
 
