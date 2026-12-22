@@ -41,3 +41,11 @@ test("the copies come from the read", () => {
   assert.equal(copyText("request", pair, details), details.Request.Raw);
   assert.match(copyText("curl", pair, details), /^curl -X POST 'https:\/\/example.com\/login'/);
 });
+
+test("the request and response copies take the text on show; the cURL command and a missing text take the read", () => {
+  const shown = { request: "shown request", response: "" };
+  const textFor = (side, raw) => shown[side] || raw;
+  assert.equal(copyText("request", pair, details, textFor), "shown request");
+  assert.equal(copyText("response", pair, details, textFor), details.Response.Raw);
+  assert.equal(copyText("curl", pair, details, textFor), copyText("curl", pair, details));
+});

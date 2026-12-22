@@ -6,11 +6,20 @@ export function parseMediaType(contentType) {
   return raw;
 }
 
+const NDJSON_TYPES = new Set([
+  "application/x-ndjson",
+  "application/ndjson",
+  "application/jsonl",
+  "application/x-jsonlines",
+  "application/jsonlines",
+]);
+
 /** Maps a Content-Type header value to a supported body format key, or null. */
 export function formatFromContentType(contentType) {
   const mediaType = parseMediaType(contentType);
   if (!mediaType) return null;
   if (mediaType === "application/json" || mediaType === "text/json") return "json";
+  if (NDJSON_TYPES.has(mediaType)) return "ndjson";
   const slash = mediaType.indexOf("/");
   if (slash > 0 && mediaType.endsWith("+json") && mediaType.length > slash + "+json".length + 1) {
     return "json";
@@ -334,7 +343,7 @@ export function resolveBodyFormat({ contentType, bodyPreview = "" } = {}) {
 
   if (declared) {
     if (!trimmed) return declared;
-    if (declared === "json") {
+    if (declared === "json" || declared === "ndjson") {
       if (trimmed[0] === "<") {
         return sniffMarkup(trimmed) ?? declared;
       }

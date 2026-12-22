@@ -14,7 +14,7 @@
 	} from "../../stores/webSocketStore";
 	import { createMessageSearch, SEARCH_FIELDS } from "../messages/messageSearch.js";
 	import MessageSearch from "../messages/MessageSearch.svelte";
-	import { messageRow } from "../websocket/presentation.js";
+	import { messageRow, payloadFormat } from "../websocket/presentation.js";
 	import MessagesTable from "../messages/MessagesTable.svelte";
 	import WebSocketMessageProperties from "./WebSocketMessageProperties.svelte";
 
@@ -129,6 +129,13 @@
 		return `${closeMessage} ${dropped} ${messageRow(msg).edgeClass}`;
 	}
 
+	// JSON, as metadata is, is laid out already.
+	function detail(msg, shown) {
+		if (shown === "metadata") return { text: formatMetadata(msg) };
+		const text = formatPayload(msg);
+		return { text, format: payloadFormat(msg, text) };
+	}
+
 	const columns = [
 		{
 			id: "payload",
@@ -147,6 +154,16 @@
 
 	export function jumpToBottom() {
 		table?.jumpToBottom();
+	}
+
+	export function togglePrettify() {
+		table?.togglePrettify();
+	}
+	/** Whether the selected message has a Prettify button. */
+	export const prettifyOffered = () => Boolean(table?.prettifyOffered());
+
+	export function toggleWrap() {
+		table?.toggleWrap();
 	}
 
 	export function focusSearch() {
@@ -201,7 +218,8 @@
 	isOutgoing={(msg) => msg.Direction === "client"}
 	rowTitle={(msg) => messageRow(msg).tooltip}
 	isInjected={(msg) => Boolean(msg.Metadata?.injected)}
-	detailText={(msg, shown) => (shown === "metadata" ? formatMetadata(msg) : formatPayload(msg))}
+	{detail}
+	context="websocket.stream"
 >
 	<svelte:fragment slot="listBar">
 		<MessageSearch bind:this={searchBox} search={finder} fields={SEARCH_FIELDS.websocket} />

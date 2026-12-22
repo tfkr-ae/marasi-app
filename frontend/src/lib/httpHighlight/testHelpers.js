@@ -11,7 +11,8 @@ export function createHttpState(doc, opts = {}) {
   const mode = "mode" in opts ? opts.mode : "auto";
   const armory = opts.armory ?? false;
   const framing = opts.framing ?? "";
-  return EditorState.create({ doc, extensions: httpHighlighting({ mode, armory, framing }) });
+  const { shortBody } = opts;
+  return EditorState.create({ doc, extensions: httpHighlighting({ mode, armory, framing, shortBody }) });
 }
 
 export function highlightSpans(doc, opts = {}) {

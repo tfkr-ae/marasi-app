@@ -18,6 +18,7 @@
 	import ItemWorkspace from "../../lib/checkpoint/ItemWorkspace.svelte";
 	import RulesEditor from "../../lib/checkpoint/RulesEditor.svelte";
 	import { keyOf } from "../../lib/checkpoint/itemContext.js";
+	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
 	import { bulkTargets, dropTitle, filterGroups, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
@@ -95,6 +96,7 @@
 	}
 
 	async function forward(id, options = {}) {
+		workspace?.cancelPrettify();
 		if (id) await settleItem("Forward", () => store.forward(id, options), toast);
 	}
 
@@ -103,6 +105,7 @@
 	}
 
 	async function runBulk(kind, ids) {
+		workspace?.cancelPrettify();
 		try {
 			const result = await store.bulk(kind, ids);
 			toast(result.text, result.failed ? "warning" : "neutral");
@@ -247,6 +250,7 @@
 			icon: Eye,
 			handler: () => view === "item" && workspace?.toggleRender(),
 		},
+		...paneToggleMenu("checkpoint", { onPrettify: () => workspace?.togglePrettify(), onWrap: () => workspace?.toggleWrap(), prettifyOffered: () => Boolean(workspace?.prettifyOffered()) }),
 		{
 			actionId: "checkpoint.forward-picked",
 			icon: ListChecks,

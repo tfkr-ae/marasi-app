@@ -8,7 +8,7 @@
 // exported for launchpadStore.js.
 import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
-import { pairQuery, RAW_ONLY, toDetails } from "./trafficApi.js";
+import { pairQuery, toDetails } from "./trafficApi.js";
 
 /** A launchpad from GET /launchpad, in the store's fields. */
 export function toLaunchpad(launchpad) {
@@ -93,6 +93,8 @@ const recordTarget = ({ Kind, ID }) => (Kind === "test_case" ? { test_case_id: I
 
 export function createLaunchpadApi(client) {
   return {
+    // The client's calls bound to the connection it points at now.
+    bind: () => client.bind?.(),
     async getLaunchpads() {
       const list = await client.get("/launchpad");
       return (list.items ?? []).map(toLaunchpad);
@@ -106,11 +108,13 @@ export function createLaunchpadApi(client) {
     // one Marasi joins from its messages, ready to launch. While the
     // request is still streaming Marasi refuses to join it
     // (stream_request_open): the stored request stays, marked
-    // RequestStreaming, and the store refuses to launch it.
-    async getRawDetails(id) {
+    // RequestStreaming, and the store refuses to launch it. Through `link`,
+    // a bind(), when given.
+    async getRawDetails(id, { link } = {}) {
+      const from = link ?? client;
       let pair;
       try {
-        pair = await client.get(`/traffic/${id}`, pairQuery(RAW_ONLY));
+        pair = await from.get(`/traffic/${id}`, pairQuery());
       } catch (err) {
         if (isNotFound(err)) return null;
         throw err;
@@ -118,7 +122,7 @@ export function createLaunchpadApi(client) {
       const details = { ...toLaunchpadDetails(pair), RequestStreaming: false };
       if (!pair.streamed?.request) return details;
       try {
-        const joined = await client.get(`/traffic/${id}/request/joined`);
+        const joined = await from.get(`/traffic/${id}/request/joined`);
         // RawBase64 keeps the bytes, which a protobuf body's text can't.
         const Request = { ...details.Request, Raw: decodeBase64Text(joined.raw), RawBase64: joined.raw };
         return { ...details, Request };

@@ -254,6 +254,112 @@ test("a launched entry arriving over the stream reads its raw request and respon
   assert.equal(state.entriesByLaunchpad.lp1.at(-1).StatusCode, 201);
 });
 
+// ---- A response that is announced around the pair's reads ----
+
+const answered = { status: "200 OK", status_code: 200, content_type: "text/plain", length: "2", raw: b64("HTTP/1.1 200 OK\r\n\r\nhi"), responded_at: "t2" };
+const waiting = (id, number) => pair(id, number, RAW_A, { status: "", status_code: -1, raw: "", responded_at: null });
+const responseOf = (id) => toResponseEvent({ id, status: "200 OK", status_code: 200, content_type: "text/plain", length: "2", metadata: {}, responded_at: "t2" });
+
+test("a response announced before Marasi has stored it is read again", async () => {
+  const routes = loginRoutes({ "POST /launchpad/lp1/launch": { launch_id: "c", status: "pending" }, "GET /traffic/c": waiting("c", 3) });
+  const { store } = setup(routes);
+  await store.populate();
+  await store.launch("lp1");
+  await store.onRequest(toRequestEvent({ id: "c", number: 3, scheme: "https", method: "GET", host: "a.test", path: "/a", metadata: {}, requested_at: "t" }));
+  let reads = 0;
+  routes["GET /traffic/c"] = () => (++reads < 3 ? waiting("c", 3) : pair("c", 3, RAW_A, answered));
+  await store.onResponse(responseOf("c"));
+  assert.equal(get(store).detailsById.c.Response?.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
+  assert.equal(reads, 3);
+});
+
+test("a response that arrives while its entry is first read isn't missed", async () => {
+  const routes = loginRoutes();
+  const { store } = setup(routes);
+  await store.populate();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let reads = 0;
+  routes["GET /traffic/a"] = async () => {
+    if (++reads > 1) return pair("a", 1, RAW_A, answered);
+    await held;
+    return waiting("a", 1);
+  };
+  const opening = store.ensureDetails("a");
+  const arriving = store.onResponse(responseOf("a"));
+  await arriving;
+  release();
+  await opening;
+  assert.equal(get(store).detailsById.a.Response?.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
+});
+
+test("selecting a launch that was answered at once doesn't lose its response", async () => {
+  const request = toRequestEvent({ id: "c", number: 3, scheme: "https", method: "GET", host: "a.test", path: "/a", metadata: {}, requested_at: "t" });
+  const routes = loginRoutes({ "POST /launchpad/lp1/launch": { launch_id: "c", status: "pending" } });
+  const { store } = setup(routes);
+  await store.populate();
+  await store.launch("lp1");
+  // The request's read is overtaken by the response's, so selecting the entry
+  // reads once more, and Marasi has still not stored the response.
+  let reads = 0;
+  routes["GET /traffic/c"] = () => (++reads < 5 ? waiting("c", 3) : pair("c", 3, RAW_A, answered));
+  await Promise.all([store.onRequest(request), store.onResponse(responseOf("c"))]);
+  const state = get(store);
+  assert.equal(state.selectedEntryByLaunchpad.lp1, "c");
+  assert.equal(state.detailsById.c.Response?.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
+});
+
+test("an entry opened as it arrives gets its request as the draft, not an empty one", async () => {
+  const arriving = (id, number) => toRequestEvent({ id, number, scheme: "https", method: "GET", host: "a.test", path: `/${id}`, metadata: {}, requested_at: "t" });
+  const routes = loginRoutes();
+  const { store } = setup(routes);
+  await store.populate();
+  for (const id of ["c", "d"]) store.onLaunchStarted({ ID: id, LaunchpadID: "lp1", Status: "pending", Reason: "" });
+  // Another client launched it, and its request is still being read.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  routes["GET /traffic/c"] = async () => (await held, waiting("c", 3));
+  const arrived = store.onRequest(arriving("c", 3));
+  const opened = store.selectEntry("lp1", "c");
+  release();
+  await Promise.all([arrived, opened]);
+  let state = get(store);
+  assert.equal(state.draftsByLaunchpad.lp1.raw, RAW_A);
+  assert.equal(isDraftDirty(state, "lp1"), false);
+
+  // Another entry clicked meanwhile keeps the selection.
+  let releaseD;
+  const heldD = new Promise((resolve) => (releaseD = resolve));
+  routes["GET /traffic/d"] = async () => (await heldD, waiting("d", 4));
+  const arrivedD = store.onRequest(arriving("d", 4));
+  const openedD = store.selectEntry("lp1", "d");
+  await store.selectEntry("lp1", "a");
+  releaseD();
+  await Promise.all([arrivedD, openedD]);
+  state = get(store);
+  assert.equal(state.selectedEntryByLaunchpad.lp1, "a");
+  assert.equal(state.draftsByLaunchpad.lp1.seededFrom, "a");
+});
+
+test("a linked pair that wasn't launched here shows its response when it arrives", async () => {
+  const routes = loginRoutes({ "GET /traffic/a": waiting("a", 1) });
+  const { store } = setup(routes);
+  await store.populate();
+  await store.ensureDetails("a");
+  assert.equal(get(store).detailsById.a.Response, null);
+  routes["GET /traffic/a"] = pair("a", 1, RAW_A, answered);
+  await store.onResponse(responseOf("a"));
+  assert.equal(get(store).detailsById.a.Response?.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
+});
+
+test("a response of a pair no entry shows reads nothing", async () => {
+  const { client, store } = setup(loginRoutes());
+  await store.populate();
+  const before = client.calls.length;
+  await store.onResponse(responseOf("elsewhere"));
+  assert.equal(client.calls.length, before);
+});
+
 // ---- Resync after a reconnect to the same project ----
 
 test("resync replaces server data in place and keeps the draft, selection and search", async () => {

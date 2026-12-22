@@ -152,7 +152,7 @@ test("an empty launchpad starts from a blank request", async () => {
   await store.populate();
   const state = get(store);
   assert.deepEqual(state.draftsByLaunchpad.lp1, {
-    raw: "GET / HTTP/1.1\nHost: \n\n",
+    raw: "GET / HTTP/1.1\r\nHost: \r\n\r\n",
     seededFrom: null,
     useHttps: true,
   });
@@ -307,6 +307,19 @@ test("an edited draft of a streamed entry launches its text", async () => {
   store.updateDraft("lp1", "POST /svc/Other HTTP/2\r\n\r\n");
   await store.launch("lp1");
   assert.deepEqual(api.calls.find((call) => call[0] === "launch"), ["launch", "POST /svc/Other HTTP/2\r\n\r\n", "lp1", true, undefined]);
+});
+
+test("an edited draft of a streamed entry launches its text as it was at the press, whatever changes while the entry is read", async () => {
+  const { api } = streamedLaunchpad();
+  api.ended();
+  api.nextLaunchIds.push("d");
+  const store = createLaunchpadStore(api);
+  await store.populate();
+  store.updateDraft("lp1", "POST /raw HTTP/2\r\n\r\n");
+  const launching = store.launch("lp1");
+  store.updateDraft("lp1", "POST /late HTTP/2\r\n\r\n");
+  await launching;
+  assert.equal(api.calls.find((call) => call[0] === "launch")[1], "POST /raw HTTP/2\r\n\r\n");
 });
 
 test("an entry that arrives before the launch binding returns is still selected", async () => {

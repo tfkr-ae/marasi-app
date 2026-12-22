@@ -1,24 +1,18 @@
 // What the Ledger drawer shows of the focused pair: its request and response
 // text, its timing, and what it is linked to.
-import { prettifiedBody } from "../prettified.js";
 
 /**
- * The request and response text from the full pair read (GetRawDetails):
- * Marasi's prettified copies when `prettify` is on and it has them, else
- * the raw text. `incomingResponse`, a response that arrived after the pair
- * was selected, replaces the one read with it. `joinedResponse`, when given
- * (an ended SSE pair's joined response), is shown in both Prettify modes.
+ * The raw request and response text from the full pair read (GetRawDetails),
+ * which each pane shows through its `createShownText` (lib/prettify).
+ * `incomingResponse`, a response that arrived after the pair was selected,
+ * replaces the one read with it, and `joinedResponse` (an ended SSE pair's
+ * joined response) replaces both.
  */
-export function drawerBodies(details, { prettify, incomingResponse = null, joinedResponse = null }) {
-  const pretty = (part) => (prettify ? prettifiedBody(details, part) : null);
-  const request = pretty("request") ?? details?.Request?.Raw ?? "";
-  const response =
-    joinedResponse != null
-      ? joinedResponse
-      : incomingResponse
-        ? (prettify && incomingResponse.Prettified) || incomingResponse.Raw || ""
-        : (pretty("response") ?? details?.Response?.Raw ?? "");
-  return { request, response };
+export function drawerBodies(details, { incomingResponse = null, joinedResponse = null } = {}) {
+  return {
+    request: details?.Request?.Raw ?? "",
+    response: joinedResponse ?? (incomingResponse ?? details?.Response)?.Raw ?? "",
+  };
 }
 
 /**

@@ -3,6 +3,8 @@
 // `node --test` and shared by the Ledger, the keybinding contexts, the
 // request/response view and the WebSocket modal.
 
+import { resolveBodyFormat } from "../httpHighlight/resolveBody.js";
+
 // --- Upgrade state ---------------------------------------------------------
 //
 // Call sites hold the upgrade request in different shapes. Each adapter
@@ -222,6 +224,13 @@ export function payloadBytes(message) {
   } catch {
     return new TextEncoder().encode(String(payload));
   }
+}
+
+// The body format to prettify a message as, given the `text` its payload shows
+// as: null for a binary message, shown as hex, and a close.
+export function payloadFormat(message, text) {
+  if (message?.Opcode === 2 || message?.IsBinary || message?.Opcode === 8) return null;
+  return resolveBodyFormat({ bodyPreview: text });
 }
 
 // A note when the payload shown is not the message: not kept, partly kept,

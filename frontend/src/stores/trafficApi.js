@@ -107,27 +107,21 @@ export function toStreamedEvent(data) {
 }
 
 /**
- * The query for GET /traffic/{id} that leaves out what a reader doesn't
- * need: `raw: false` drops the raw request and response (base64),
- * `prettified: false` the prettified copies. Both default to true, as
- * Marasi's do. A dropped part reads as "" in toDetails.
+ * The query for GET /traffic/{id}. It always leaves out Marasi's prettified
+ * copies, which the app makes itself (lib/prettify); a Marasi that has none
+ * ignores that. `raw: false` leaves out the raw request and response too
+ * (base64), which then read as "" in toDetails.
  */
-export function pairQuery({ raw = true, prettified = true } = {}) {
-  const query = {};
-  if (!raw) query.raw = false;
-  if (!prettified) query.prettified = false;
-  return query;
+export function pairQuery({ raw = true } = {}) {
+  return raw ? { prettified: false } : { raw: false, prettified: false };
 }
 
-/** What a reader that shows only the raw text asks for. */
-export const RAW_ONLY = Object.freeze({ prettified: false });
 /** What a reader that shows only number, method, host, path and status asks for. */
-export const NO_BODIES = Object.freeze({ raw: false, prettified: false });
+export const NO_BODIES = Object.freeze({ raw: false });
 
 /**
  * GET /traffic/{id} as the full pair the drawer reads (the binding's
- * RequestResponseRow): raw bodies as text, prettified copies as "" when
- * the pair has none.
+ * RequestResponseRow), its raw bodies as text.
  */
 export function toDetails(pair) {
   const route = toRoute(pair.upstream_proxy);
@@ -159,7 +153,6 @@ export function toDetails(pair) {
     Metadata: pair.metadata ?? {},
     Note: pair.note ?? "",
     Highlight: pair.highlight ?? null,
-    Prettified: { Request: pair.prettified?.request ?? "", Response: pair.prettified?.response ?? "" },
     Route: route,
     ClientProtocol: pair.client_protocol ?? "",
     OriginProtocol: pair.origin_protocol ?? "",

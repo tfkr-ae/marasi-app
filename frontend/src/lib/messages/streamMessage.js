@@ -8,6 +8,7 @@
 // (flags 2) are stored as ordinary messages whose text form is a
 // meaningless hex literal, so they are labelled and show their payload as
 // text instead.
+import { resolveBodyFormat } from "../httpHighlight/resolveBody.js";
 import { formatSize } from "../websocket/presentation.js";
 
 /**
@@ -141,16 +142,17 @@ export function textLanguage(text, codec) {
 function payloadView(bytes) {
   const text = textOf(bytes);
   return text !== null
-    ? { text, language: null, note: "" }
+    ? { text, language: null, note: "", format: resolveBodyFormat({ bodyPreview: text }) }
     : { text: hexOf(bytes), language: null, note: "No text form; shown as hex" };
 }
 
 /**
- * The detail pane's { text, language, note } for `view`: "text" (the text
+ * The detail pane's { text, language, note, format } for `view`: "text" (the text
  * form, else the payload), "raw" (the payload) or "metadata". `detail` is
  * the message's single read (the store's details entry), if any; `codec`
  * its direction's codec (codecOf), null when unknown. language is
- * "protobuf", "json" or null.
+ * "protobuf", "json" or null. format is the body format to prettify the text
+ * as; protobuf, hex and metadata have none.
  */
 export function detailOf(message, detail, view, codec = null) {
   if (view === "metadata") {
@@ -170,7 +172,8 @@ export function detailOf(message, detail, view, codec = null) {
   const shown = (() => {
     if (endingKind(message)) return { text: new TextDecoder().decode(bytes), language: null, note: "" };
     if (view === "text" && detail?.Text != null) {
-      return { text: detail.Text, language: textLanguage(detail.Text, codec), note: "" };
+      const language = textLanguage(detail.Text, codec);
+      return { text: detail.Text, language, note: "", format: language === "json" ? "json" : null };
     }
     const payload = payloadView(bytes);
     // Raw asks for the bytes, so hex there needs no note.
@@ -212,6 +215,13 @@ export function editableText(message, codec = null) {
   if (text !== null) return { text, textForm: false, editable: true, language: null };
   return { text: hexOf(bytes), textForm: false, editable: false, language: null };
 }
+
+/**
+ * The body format to prettify a stream message that will be sent as: JSON for
+ * a text form that is JSON (`language`), null otherwise. A line break in an
+ * SSE or NDJSON message would end it.
+ */
+export const sentFormat = (framing, language) => (TEXT_FORM_FRAMINGS.has(framing) && language === "json" ? "json" : null);
 
 // "name: value" lines, as a trailer message carries them.
 function trailerLines(text) {

@@ -3,7 +3,6 @@
 	// selected entry's response side by side at full width. It reads the
 	// store and calls its methods; confirmations belong to the page.
 	import { onDestroy } from "svelte";
-	import CodeMirror from "svelte-codemirror-editor";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
@@ -12,9 +11,14 @@
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Check, GitCompare, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
-	import { lineWrap, marasiConfig } from "../../stores";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
-	import { WRAP_SUSPENDED } from "../lineWrap.js";
+	import { focusedSide } from "../focusedSide.js";
+	import { prettifyStep } from "../paneToggles.js";
+	import PaneToggles from "../components/PaneToggles.svelte";
+	import EditableText from "../prettify/EditableText.svelte";
+	import ShownText from "../prettify/ShownText.svelte";
+	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
 	import { isDraftDirty, launchOf, pendingLaunchOf } from "../../stores/launchpadStore";
@@ -93,12 +97,11 @@
 	$: theme = editorTheme($modeCurrent);
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
 	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
-	// Long strings fold in both editors; the panes' titles say when a shown
+	// Long strings fold in both editors; a dot on Wrap lines says when a shown
 	// one stopped the lines wrapping.
 	let draftPaused = false;
 	let responsePaused = false;
 	const onDraftSuspend = (suspended) => (draftPaused = suspended);
-	const onResponseSuspend = (suspended) => (responsePaused = suspended);
 	$: draftExtensions = [
 		COMPACT_EDITOR_THEME,
 		...httpExtensions,
@@ -108,20 +111,8 @@
 			editable: true,
 		}),
 		...vimExtensions,
-		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onDraftSuspend }),
+		longStrings({ wrap: $paneWrap.request, mode: $marasiConfig.WrapMode, onSuspend: onDraftSuspend }),
 		...findMemory("launchpad:request"),
-	];
-	$: responseExtensions = [
-		COMPACT_EDITOR_THEME,
-		...httpExtensions,
-		...hiddenHeaders({
-			enabled: $hiddenHeadersState.enabled,
-			matcher: $hiddenHeadersState.matcher,
-			editable: false,
-		}),
-		...vimExtensions,
-		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode, onSuspend: onResponseSuspend }),
-		...findMemory("launchpad:response"),
 	];
 	$: compare = compareView(state);
 	$: comparing = !!compare?.comparing;
@@ -135,6 +126,15 @@
 		sources: [selectedEntry?.Streamed, details?.Streamed, details?.Metadata?.streamed],
 	});
 	$: responseView = launchpadResponseView({ selectedId, details, endText, joinedResponse: $joined });
+	const responseShown = createShownText();
+	onDestroy(responseShown.destroy);
+	$: if (responseView.kind === "response") responseShown.sync({ id: selectedId, text: responseView.text, on: $prettify.response });
+
+	// The draft's own Prettify: an edit, so never the request's shared toggle.
+	let draftEditor;
+	let draftPrettify = { offered: false, prettified: false, pending: false };
+	/** Ends the draft's scan: what is launched is the text on show, and it stays. */
+	export const cancelPrettify = () => draftEditor?.cancelPrettify();
 
 	let comparePane;
 	/**
@@ -149,6 +149,30 @@
 	/** Flips the diff between Request and Response while comparing. */
 	export function toggleCompareView() {
 		comparePane?.toggleTab();
+	}
+	const nextPrettify = () =>
+		prettifyStep({
+			focused: focusedSide(),
+			editable: "request",
+			offered: draftPrettify.offered,
+			shows: responseView.kind === "response",
+			own: draftPrettify.prettified,
+			shared: $prettify.response,
+		});
+	/** Whether `togglePrettify` would do anything. */
+	export const prettifyOffered = () => comparing || Object.keys(nextPrettify()).length > 0;
+	/** Turns Prettify over for the focused pane or both, or for the side Compare shows. */
+	export function togglePrettify() {
+		if (comparing) return comparePane.togglePrettify();
+		const { own, shared } = nextPrettify();
+		if (shared !== undefined) prettify.set("response", shared);
+		// Alone, it also ends a running scan, as the button does.
+		if (own !== undefined) shared === undefined ? draftEditor.togglePrettify() : draftEditor.setPrettify(own);
+	}
+	/** Turns Wrap lines over for the focused pane or both, or for the side Compare shows. */
+	export function toggleWrap() {
+		if (comparing) return comparePane.toggleWrap();
+		paneWrap.toggle(focusedSide());
 	}
 	/** Toggles the response pane between Raw HTTP and Rendered preview. */
 	export function toggleRender() {
@@ -323,25 +347,33 @@
 				pullLeft: pullDock,
 			}}
 		>
-			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane>
+			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">
 				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
 					<span class="lp-request-title font-bold">
 						{dirty ? "Request draft" : "Request"}
 						{#if dirty}<span class="ml-1 text-warning-500" title="Unsaved draft">●</span>{/if}
 					</span>
-					<span class="flex items-center gap-3">
-						{#if draftPaused}
-							<span class="lp-wrap-suspended opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
-						{/if}
+					<span class="flex items-center gap-3 self-stretch">
+						{#if draft}<PaneToggles
+								side="request"
+								context="launchpad"
+								prettifiable={draftPrettify.offered}
+								prettified={draftPrettify.prettified}
+								busy={draftPrettify.pending}
+								on:prettify={() => draftEditor.togglePrettify()}
+								wrapPaused={draftPaused}
+							/>{/if}
 						{#if draft}<SendToChefButton />{/if}
 					</span>
 				</div>
 				<!-- svelte-ignore a11y-no-static-element-interactions -->
 				<div class="lp-editor lp-scroll min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" on:focusin={onEditorFocus}>
 					{#key launchpadId}
-						<CodeMirror
+						<EditableText
+							bind:this={draftEditor}
+							bind:status={draftPrettify}
+							id="launchpad:{launchpadId}"
 							value={draft?.raw ?? ""}
-							nodebounce
 							on:change={(e) => store.updateDraft(launchpadId, e.detail)}
 							class="text-xs"
 							{theme}
@@ -350,13 +382,14 @@
 					{/key}
 				</div>
 			</section>
-			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane>
+			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane data-pane-side="response">
 				<ResponseBar
 					response={details?.Response ?? null}
 					time={responseTime}
 					bind:mode={responseMode}
 					hasMode={responseView.kind === "response"}
-					notWrapped={responseView.kind === "response" && responseMode !== "render" && responsePaused}
+					prettifiable={!$responseShown.chunked}
+					wrapPaused={responsePaused && responseMode !== "render"}
 					hasEntry={!!selectedId}
 					{browserViewOff}
 					{onBrowserView}
@@ -392,13 +425,14 @@
 								onShowRaw={() => (responseMode = "raw")}
 							/>
 						{:else}
-							<div class="lp-scroll min-h-0 flex-1 overflow-auto">
-								<CodeMirror
-									value={responseView.text}
-									readonly
-									class="text-xs"
-									{theme}
-									extensions={responseExtensions}
+							<div class="flex min-h-0 flex-1 flex-col pt-[3px]">
+								<ShownText
+									findKey="launchpad:response"
+									shown={$responseShown}
+									onAnyway={responseShown.prettifyAnyway}
+									syntaxMode={$marasiConfig.SyntaxMode}
+									wrap={$paneWrap.response}
+									on:suspend={(event) => (responsePaused = event.detail)}
 								/>
 							</div>
 						{/if}
@@ -471,7 +505,7 @@
 		:global(html.mobile .lp-request-title) {
 			display: none;
 		}
-		:global(html.mobile .lp-pane-bar:not(:has(button:not(.lp-side-switch button), .lp-wrap-suspended, .lp-response-status, .lp-note-status))) {
+		:global(html.mobile .lp-pane-bar:not(:has(button:not(.lp-side-switch button), .lp-response-status, .lp-note-status))) {
 			display: none;
 		}
 		:global(html.mobile .lp-topbar) {

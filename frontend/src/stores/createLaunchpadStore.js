@@ -2,6 +2,9 @@
 // launchpad. Every backend call goes through the injected `api` (see
 // launchpadStore.js for the Wails one), so this module loads under node --test.
 import { writable } from "svelte/store";
+import { isSuperseded } from "../lib/service/errors.js";
+import { readAnswered } from "./answeredRead.js";
+import { sameLines } from "../lib/sameLines.js";
 import { COMPARE_SIDES } from "../lib/launchpad/compare.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
@@ -23,8 +26,9 @@ export const ENTRY_SEARCH_DELAY = 250;
  */
 export const LAUNCHPAD_SETTLE_MS = 300;
 
-// The draft an empty launchpad starts from.
-export const BLANK_REQUEST = "GET / HTTP/1.1\nHost: \n\n";
+// The draft an empty launchpad starts from. Its line endings are the ones a
+// request typed from it is sent with (lib/prettify/lineEndings.js).
+export const BLANK_REQUEST = "GET / HTTP/1.1\r\nHost: \r\n\r\n";
 
 // The state maps keyed by launchpad id. A deleted launchpad leaves all of them.
 const PER_LAUNCHPAD_KEYS = [
@@ -69,9 +73,6 @@ function makeDraft(raw, seededFrom, previous) {
   return { raw, seededFrom, useHttps: previous?.useHttps ?? true };
 }
 
-// CodeMirror rewrites \r\n to \n, so drafts compare without them.
-const normalise = (raw) => (raw ?? "").replace(/\r\n/g, "\n");
-
 /** The raw request a launchpad's draft was seeded from. */
 export function seededRaw(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
@@ -84,7 +85,7 @@ export function isDraftDirty(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
   if (!draft) return false;
   if (draft.seededFrom && !state.detailsById[draft.seededFrom]) return false;
-  return normalise(draft.raw) !== normalise(seededRaw(state, launchpadId));
+  return !sameLines(draft.raw, seededRaw(state, launchpadId));
 }
 
 /**
@@ -312,12 +313,13 @@ function arriveRequest(state, request) {
   };
 }
 
-// A response from the layout's "response" event, matched to an arrived request.
+// A response from the layout's "response" event, for a pair whose details are
+// loaded: a launched one, or one linked while it still waited.
 function arriveResponse(state, response) {
   const details = state.detailsById[response?.ID];
-  const launchpadId = details && launchpadOfLaunch(state, response.ID);
-  if (!launchpadId) return state;
-  const entries = state.entriesByLaunchpad[launchpadId];
+  if (!details) return state;
+  const launchpadId = launchpadOfLaunch(state, response.ID);
+  if (!launchpadId && details.Response) return state;
   const newest = state.launchpads.find((item) => item.ID === launchpadId)?.NewestEntryID;
   const streamed = response.Streamed ?? details.Streamed ?? null;
   return {
@@ -336,24 +338,32 @@ function arriveResponse(state, response) {
         ...(streamed ? { Streamed: streamed } : {}),
       },
     },
-    entriesByLaunchpad: entries
-      ? {
-          ...state.entriesByLaunchpad,
-          [launchpadId]: entries.map((entry) =>
-            entry.ID === response.ID
-              ? {
-                  ...entry,
-                  Status: response.Status,
-                  StatusCode: response.StatusCode,
-                  ContentType: response.ContentType,
-                  Length: response.Length,
-                  RespondedAt: response.RespondedAt,
-                  ...(streamed ? { Streamed: streamed } : {}),
-                }
-              : entry,
-          ),
-        }
-      : state.entriesByLaunchpad,
+    entriesByLaunchpad: answerEntries(state.entriesByLaunchpad, response, streamed),
+  };
+}
+
+// Puts the response's status, type and size on its entry in every loaded list
+// that has it.
+function answerEntries(entriesByLaunchpad, response, streamed = response.Streamed) {
+  const id = response.ID;
+  const lists = Object.entries(entriesByLaunchpad).filter(([, entries]) => entries.some((entry) => entry.ID === id));
+  if (!lists.length) return entriesByLaunchpad;
+  const patch = {
+    Status: response.Status,
+    StatusCode: response.StatusCode,
+    ContentType: response.ContentType,
+    Length: response.Length,
+    RespondedAt: response.RespondedAt,
+    ...(streamed ? { Streamed: streamed } : {}),
+  };
+  return {
+    ...entriesByLaunchpad,
+    ...Object.fromEntries(
+      lists.map(([launchpadId, entries]) => [
+        launchpadId,
+        entries.map((entry) => (entry.ID === id ? { ...entry, ...patch } : entry)),
+      ]),
+    ),
   };
 }
 
@@ -482,6 +492,7 @@ export function createLaunchpadStore(api) {
     }
     const sent = sentRaw(launchId, details);
     if (!awaitingEntry.delete(launchId)) return;
+    latestSeed.delete(launchpadId);
     update((state) => selectLaunched(state, launchpadId, launchId, sent, raw));
   }
 
@@ -516,11 +527,22 @@ export function createLaunchpadStore(api) {
     );
   }
 
+  // Pairs being read for the first time: how many reads of each are running.
+  const firstReads = new Map();
   async function ensureDetails(id) {
     if (!id || current.detailsById[id]) return current.detailsById[id];
     const version = projectStateVersion;
-    const row = await api.getRawDetails(id);
+    firstReads.set(id, (firstReads.get(id) ?? 0) + 1);
+    let row;
+    try {
+      row = await api.getRawDetails(id);
+    } finally {
+      const left = firstReads.get(id) - 1;
+      left ? firstReads.set(id, left) : firstReads.delete(id);
+    }
     if (version !== projectStateVersion || !row) return row;
+    // Its response arrived meanwhile, and the read that started is newer.
+    if (current.detailsById[id]) return current.detailsById[id];
     update((state) => ({
       ...state,
       detailsById: { ...state.detailsById, [id]: row },
@@ -530,18 +552,42 @@ export function createLaunchpadStore(api) {
 
   // Rereads a loaded pair's details. Only the latest read for an id is kept,
   // so a request's read finishing after its response's can't undo it.
+  // A pair whose response was announced is read until it has it: one with an
+  // announced response in its details, or `answered`.
   const detailReads = new Map();
-  async function refreshDetails(id) {
+  function refreshDetails(id, { answered = false } = {}) {
     const version = projectStateVersion;
-    const read = (detailReads.get(id) ?? 0) + 1;
+    const read = {};
     detailReads.set(id, read);
-    const row = await api.getRawDetails(id);
-    if (version !== projectStateVersion || detailReads.get(id) !== read || !row) return;
-    detailReads.delete(id);
-    update((state) => ({
-      ...state,
-      detailsById: { ...state.detailsById, [id]: row },
-    }));
+    const isLatest = () => version === projectStateVersion && detailReads.get(id) === read;
+    const link = api.bind?.();
+    const get = () => api.getRawDetails(id, { link });
+    const run = async () => {
+      try {
+        const row = await (answered || current.detailsById[id]?.Response ? readAnswered(get, isLatest) : get());
+        if (!isLatest() || !row) return;
+        update((state) => ({
+          ...state,
+          detailsById: { ...state.detailsById, [id]: row },
+        }));
+      } catch (err) {
+        if (!isSuperseded(err)) throw err;
+      } finally {
+        if (detailReads.get(id) === read) detailReads.delete(id);
+      }
+    };
+    return (read.done = run());
+  }
+
+  // A pair's details with its request's text. The stream announces a request
+  // without it, so one that has just arrived is still being read.
+  async function detailsWithRequest(id) {
+    const version = projectStateVersion;
+    const row = await ensureDetails(id);
+    if (!row || row.Request?.Raw !== undefined || awaitingEntry.has(id)) return row;
+    if (!detailReads.has(id)) await refreshDetails(id);
+    while (version === projectStateVersion && detailReads.has(id)) await detailReads.get(id).done;
+    return current.detailsById[id];
   }
 
   async function loadEntries(launchpadId) {
@@ -556,13 +602,20 @@ export function createLaunchpadStore(api) {
     return entries;
   }
 
+  // Each launchpad's newest seedDraft: an older one that finishes later is dropped.
+  const latestSeed = new Map();
+
   // Selects the entry and replaces the launchpad's draft with its request.
   // The new draft keeps `previous`'s HTTPS choice, the launchpad's own
   // draft's by default.
   async function seedDraft(launchpadId, entryId, previous = current.draftsByLaunchpad[launchpadId]) {
     const version = projectStateVersion;
-    const row = await ensureDetails(entryId);
-    if (version !== projectStateVersion) return;
+    const seed = {};
+    latestSeed.set(launchpadId, seed);
+    const row = await detailsWithRequest(entryId);
+    // Another entry was chosen while this one's request was read.
+    if (version !== projectStateVersion || latestSeed.get(launchpadId) !== seed) return;
+    latestSeed.delete(launchpadId);
     update((state) => ({
       ...state,
       selectedEntryByLaunchpad: {
@@ -1027,19 +1080,22 @@ export function createLaunchpadStore(api) {
       if (!draft) return null;
       const version = projectStateVersion;
       const source = draft.seededFrom;
+      const edited = isDraftDirty(current, launchpadId);
       if (source && current.detailsById[source]?.RequestStreaming) {
-        const edited = isDraftDirty(current, launchpadId);
         await refreshDetails(source);
         if (version !== projectStateVersion) return null;
         const details = current.detailsById[source];
         if (details?.RequestStreaming) throw streamRequestOpenError(source);
-        if (!edited) updateDraftFields(launchpadId, { raw: details?.Request?.Raw ?? draft.raw });
-        draft = current.draftsByLaunchpad[launchpadId];
-        if (!draft) return null;
+        // An edited draft launches as it was when Launch was pressed.
+        if (!edited) {
+          updateDraftFields(launchpadId, { raw: details?.Request?.Raw ?? draft.raw });
+          draft = current.draftsByLaunchpad[launchpadId];
+        }
+        if (!current.draftsByLaunchpad[launchpadId]) return null;
       }
       // An unedited draft whose request came as bytes (a joined streamed
       // request) launches those bytes, which its text may not carry whole.
-      const bytes = isDraftDirty(current, launchpadId)
+      const bytes = edited
         ? undefined
         : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
       const id = await api.launch(draft.raw, launchpadId, draft.useHttps, bytes);
@@ -1156,6 +1212,11 @@ export function createLaunchpadStore(api) {
       await selectArrivedLaunch(request?.ID);
     },
     onResponse: async (response) => {
+      if (firstReads.has(response?.ID)) {
+        // Its first read may be too early to have the response.
+        update((state) => ({ ...state, entriesByLaunchpad: answerEntries(state.entriesByLaunchpad, response) }));
+        return refreshDetails(response.ID, { answered: true });
+      }
       const before = current;
       update((state) => arriveResponse(state, response));
       if (current !== before && response.Raw === undefined) await refreshDetails(response.ID);

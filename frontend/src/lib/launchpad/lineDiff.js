@@ -1,0 +1,225 @@
+// The Launchpad's Compare diff: matches whole lines first, then finds what
+// changed inside the lines that differ. CodeMirror's own diff goes by
+// characters and gives up on long texts: two prettified 1 MB bodies with a few
+// edits came back as one changed block. It runs in a worker (diffWorker.js).
+import { diff } from "@codemirror/merge";
+
+/** Changed lines looked for between two unique ones before giving up. */
+const MAX_EDITS = 1000;
+/** As MergeView's own: how far the search inside changed lines goes. */
+const SCAN_LIMIT = 500;
+/**
+ * Past this many changes the ones within a stretch of changed lines become
+ * one: MergeView looks each up on the UI thread.
+ */
+export const COARSE_LIMIT = 2000;
+/** Lines between the breaks of a long stretch that couldn't be matched, and how far around each to look. */
+const BREAK_EVERY = 500;
+const BREAK_NEAR = 50;
+
+/**
+ * What differs between `a` and `b`, whose lines end in "\n":
+ *
+ * - `changes`: { fromA, toA, fromB, toB } in order, for MergeView's
+ *   `diffConfig.override`.
+ * - `precise`: false when a stretch had too little in common to match its lines.
+ * - `coarse`: whether there were more than COARSE_LIMIT changes.
+ * - `changedLines`: each stretch counts its longer side, so an edited line
+ *   counts once.
+ */
+export function lineDiff(a, b) {
+  const ids = new Map();
+  const [linesA, startsA] = readLines(a, ids);
+  const [linesB, startsB] = readLines(b, ids);
+  const { hunks, precise } = matchLines(linesA, linesB, ids.size, (i) => startsA[i + 1] - startsA[i] - 1);
+
+  const stretches = [];
+  let count = 0;
+  let changedLines = 0;
+  for (const [a0, a1, b0, b1, whole] of hunks) {
+    let [fromA, toA, fromB, toB] = [startsA[a0], startsA[a1], startsB[b0], startsB[b1]];
+    changedLines += Math.max(a1 - a0, b1 - b0);
+    // readLines counts a "\n" after the last line, which isn't there. Lines
+    // added or removed at the end take the one before them instead.
+    if (a1 === linesA.length && b1 === linesB.length) {
+      toA--;
+      toB--;
+      if (fromA > toA || fromB > toB) {
+        fromA--;
+        fromB--;
+      }
+    }
+    const found = whole
+      ? [{ fromA, toA, fromB, toB }]
+      : diff(a.slice(fromA, toA), b.slice(fromB, toB), { scanLimit: SCAN_LIMIT }).map((change) => ({
+          fromA: fromA + change.fromA,
+          toA: fromA + change.toA,
+          fromB: fromB + change.fromB,
+          toB: fromB + change.toB,
+        }));
+    stretches.push(found);
+    count += found.length;
+  }
+  const joined = (found) => (found.length > 1 ? [{ ...found[0], toA: found.at(-1).toA, toB: found.at(-1).toB }] : found);
+  const coarse = count > COARSE_LIMIT;
+  return { changes: (coarse ? stretches.map(joined) : stretches).flat(), precise, coarse, changedLines };
+}
+
+/** Each line as a number, the same for equal lines, and where each starts, with the end after the last. */
+function readLines(text, ids) {
+  const lines = text.split("\n");
+  const numbers = new Int32Array(lines.length);
+  const starts = new Int32Array(lines.length + 1);
+  for (let i = 0; i < lines.length; i++) {
+    let id = ids.get(lines[i]);
+    if (id === undefined) ids.set(lines[i], (id = ids.size));
+    numbers[i] = id;
+    starts[i + 1] = starts[i] + lines[i].length + 1;
+  }
+  return [numbers, starts];
+}
+
+/**
+ * The ranges of lines that differ, as [fromA, toA, fromB, toB] in order, with
+ * true after them for one to show as wholly changed. `lengthOf(i)` is the
+ * length of A's line `i`.
+ */
+function matchLines(a, b, size, lengthOf) {
+  const hunks = [];
+  let precise = true;
+  const countA = new Int32Array(size);
+  const countB = new Int32Array(size);
+  const placeB = new Int32Array(size);
+
+  // The lines that occur once on each side of the range, as far as they come
+  // in the same order (patience diff): pairs of places, or [] for none.
+  function anchors(a0, a1, b0, b1) {
+    for (let i = a0; i < a1; i++) countA[a[i]]++;
+    for (let j = b0; j < b1; j++) {
+      countB[b[j]]++;
+      placeB[b[j]] = j;
+    }
+    const pairs = [];
+    for (let i = a0; i < a1; i++) if (countA[a[i]] === 1 && countB[a[i]] === 1) pairs.push([i, placeB[a[i]]]);
+    for (let i = a0; i < a1; i++) countA[a[i]] = 0;
+    for (let j = b0; j < b1; j++) countB[b[j]] = 0;
+    return longestRising(pairs);
+  }
+
+  function match(a0, a1, b0, b1) {
+    while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) a0++, b0++;
+    while (a0 < a1 && b0 < b1 && a[a1 - 1] === b[b1 - 1]) a1--, b1--;
+    if (a0 === a1 && b0 === b1) return;
+    if (a0 === a1 || b0 === b1) return void hunks.push([a0, a1, b0, b1]);
+
+    const matched = anchors(a0, a1, b0, b1);
+    if (matched.length) {
+      for (const [i, j] of matched) {
+        match(a0, i, b0, j);
+        a0 = i + 1;
+        b0 = j + 1;
+      }
+      return match(a0, a1, b0, b1);
+    }
+    const found = shortestEdits(a, a0, a1, b, b0, b1);
+    if (!found) precise = false;
+    hunks.push(...(found ?? breakUp(a, a0, a1, b, b0, b1, lengthOf)));
+  }
+
+  match(0, a.length, 0, b.length);
+  return { hunks, precise };
+}
+
+/**
+ * A stretch that couldn't be matched, broken every BREAK_EVERY lines or so at
+ * a line both sides have about there. MergeView decorates all of a changed
+ * stretch as soon as any of it shows. The pieces show as wholly changed.
+ */
+function breakUp(a, a0, a1, b, b0, b1, lengthOf) {
+  const hunks = [];
+  const parts = Math.floor(Math.max(a1 - a0, b1 - b0) / BREAK_EVERY);
+  let fromA = a0;
+  let fromB = b0;
+  for (let part = 1; part < parts; part++) {
+    const nearA = a0 + Math.floor(((a1 - a0) * part) / parts);
+    const nearB = b0 + Math.floor(((b1 - b0) * part) / parts);
+    const places = new Map();
+    for (let j = Math.max(fromB, nearB - BREAK_NEAR); j < Math.min(b1, nearB + BREAK_NEAR); j++) places.set(b[j], j);
+    for (let i = Math.max(fromA, nearA - BREAK_NEAR); i < Math.min(a1, nearA + BREAK_NEAR); i++) {
+      // MergeView joins changes with fewer than three characters between them.
+      if (!places.has(a[i]) || lengthOf(i) < 3) continue;
+      const j = places.get(a[i]);
+      if (i > fromA || j > fromB) hunks.push([fromA, i, fromB, j, true]);
+      fromA = i + 1;
+      fromB = j + 1;
+      break;
+    }
+  }
+  if (fromA < a1 || fromB < b1) hunks.push([fromA, a1, fromB, b1, parts > 1]);
+  return hunks;
+}
+
+/** The longest run of `pairs` whose second numbers rise; the first already do. */
+function longestRising(pairs) {
+  const tails = [];
+  const before = new Array(pairs.length);
+  for (let i = 0; i < pairs.length; i++) {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (pairs[tails[middle]][1] < pairs[i][1]) low = middle + 1;
+      else high = middle;
+    }
+    before[i] = low ? tails[low - 1] : -1;
+    tails[low] = i;
+  }
+  const run = [];
+  for (let i = tails.at(-1) ?? -1; i >= 0; i = before[i]) run.push(pairs[i]);
+  return run.reverse();
+}
+
+/** Myers' shortest edit script between two ranges as ranges that differ, or null past MAX_EDITS. */
+function shortestEdits(a, a0, a1, b, b0, b1) {
+  const lenA = a1 - a0;
+  const lenB = b1 - b0;
+  const most = Math.min(lenA + lenB, MAX_EDITS);
+  const reach = new Int32Array(2 * most + 3);
+  const middle = most + 1;
+  const steps = [];
+  for (let edits = 0; edits <= most; edits++) {
+    steps.push(reach.slice(middle - edits - 1, middle + edits + 2));
+    for (let k = -edits; k <= edits; k += 2) {
+      let x = k === -edits || (k !== edits && reach[middle + k - 1] < reach[middle + k + 1]) ? reach[middle + k + 1] : reach[middle + k - 1] + 1;
+      while (x < lenA && x - k < lenB && a[a0 + x] === b[b0 + x - k]) x++;
+      reach[middle + k] = x;
+      if (x >= lenA && x - k >= lenB) return editsBack(steps, lenA, lenB, a0, b0);
+    }
+  }
+  return null;
+}
+
+/** Walks the search back from its end, joining edits that touch. */
+function editsBack(steps, lenA, lenB, a0, b0) {
+  const hunks = [];
+  let x = lenA;
+  let y = lenB;
+  for (let edits = steps.length - 1; edits > 0; edits--) {
+    // `reach` as it was before this edit, whose diagonal k is at k + edits + 1.
+    const reach = steps[edits];
+    const at = (k) => reach[k + edits + 1];
+    const k = x - y;
+    const down = k === -edits || (k !== edits && at(k - 1) < at(k + 1));
+    const fromX = down ? at(k + 1) : at(k - 1);
+    const fromY = fromX - (down ? k + 1 : k - 1);
+    const [toX, toY] = down ? [fromX, fromY + 1] : [fromX + 1, fromY];
+    const next = hunks.at(-1);
+    if (next && next[0] === a0 + toX && next[2] === b0 + toY) {
+      next[0] = a0 + fromX;
+      next[2] = b0 + fromY;
+    } else hunks.push([a0 + fromX, a0 + toX, b0 + fromY, b0 + toY]);
+    x = fromX;
+    y = fromY;
+  }
+  return hunks.reverse();
+}

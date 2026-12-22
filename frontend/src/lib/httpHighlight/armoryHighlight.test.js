@@ -286,7 +286,7 @@ test("Go template actions handle trim markers, string escapes, backtick raw stri
   const doc = [
     "POST /test HTTP/1.1",
     "",
-    '{{- .Payload 0 "a\\"b}}c\\\\" -}}',
+    '{{- .Payload 0 "a\\"b}}c\\\\\\\\" -}}',
     "{{`{{`}}",
     "{{`raw }} backtick`}}",
     "{{/* comment with }} inside */}}",
@@ -296,7 +296,7 @@ test("Go template actions handle trim markers, string escapes, backtick raw stri
   assert.deepEqual(
     overlaysFor(doc).map((m) => [m.text, m.className]),
     [
-      ['{{- .Payload 0 "a\\"b}}c\\\\" -}}', "cm-armory-template"],
+      ['{{- .Payload 0 "a\\"b}}c\\\\\\\\" -}}', "cm-armory-template"],
       ["{{`{{`}}", "cm-armory-template"],
       ["{{`raw }} backtick`}}", "cm-armory-template"],
       ["{{/* comment with }} inside */}}", "cm-armory-template"],
@@ -314,6 +314,15 @@ test("Go template actions handle trim markers, string escapes, backtick raw stri
   // Non-Armory HTML with Vue/Handlebars {{...}} is never treated as Armory template syntax
   const vueHtml = "HTTP/1.1 200 OK\nContent-Type: text/html\n\n<div>{{ user.name }}</div>";
   assert.deepEqual(overlaysFor(vueHtml, { mode: "enabled", armory: false }), []);
+});
+
+test("actions end where Marasi ends them: it reads escapes and markers inside them first", () => {
+  const colours = (body) => overlaysFor(`POST / HTTP/1.1\n\n${body}`).map((m) => m.text);
+  // `\\\\"` is an escaped quote once Marasi has read `\\\\` as one backslash.
+  assert.deepEqual(colours('{{"a\\\\"b}}c"}} }}'), ['{{"a\\\\"b}}c"}}']);
+  assert.deepEqual(colours('{{"\\@@"}} @@x@@'), ['{{"\\@@"}}', "@@x@@"]);
+  assert.deepEqual(colours("{{`a@@`}}@@c`}} @@x@@"), ["{{`a@@`}}@@c`}}", "@@x@@"]);
+  assert.deepEqual(colours("{{/* @@*/}}@@ */}}@@x@@"), ["{{/* @@*/}}@@ */}}", "@@x@@"]);
 });
 
 test("framed grpc, grpc-web, and connect templates highlight separators and Protobuf text form bodies", () => {

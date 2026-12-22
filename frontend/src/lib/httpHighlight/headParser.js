@@ -1,7 +1,7 @@
 import { NodeProp, NodeSet, NodeType, Parser, Tree, parseMixed } from "@lezer/common";
 import { foldNodeProp, languageDataProp } from "@codemirror/language";
 import { styleTags, tags as t } from "@lezer/highlight";
-import { findClosingMarker, findClosingTemplateAction } from "./armoryOverlay.js";
+import { findClosingMarker, findClosingTemplateAction } from "./armoryMarkers.js";
 
 export const bodyMetaProp = new NodeProp({ perNode: true });
 

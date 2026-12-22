@@ -8,12 +8,14 @@
 	import { CornerLeftDown, Forward } from "lucide-svelte";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { directionArrow } from "./kinds.js";
-	import { messageTime, textLanguage } from "./streamMessage.js";
+	import { messageTime, sentFormat, textLanguage } from "./streamMessage.js";
 	import { streamedPairStore } from "../../stores/streamedPairStore.js";
 	import { checkpointStore, heldOfPair, isDirty, refusalOf, textOf } from "../../stores/checkpointStore";
 	import KindTag from "../checkpoint/KindTag.svelte";
 	import { reportFailure, settleItem } from "../checkpoint/settle.js";
 	import StreamInterceptToggle from "../checkpoint/StreamInterceptToggle.svelte";
+	import PaneToggles from "../components/PaneToggles.svelte";
+	import { paneWrap } from "../../stores";
 	import MessageEditor from "./MessageEditor.svelte";
 
 	import { showToast } from "../toasts.js";
@@ -36,12 +38,24 @@
 	$: language = selected?.textForm && codec ? textLanguage(selected.text, codec) : (selected?.language ?? null);
 	$: primary = primaryVariant($modeCurrent);
 
+	$: side = selected?.Direction === "request" ? "request" : "response";
+	let editor;
+	let prettify = { offered: false, prettified: false, pending: false };
+	let wrapPaused = false;
+	/** Turns Prettify over for the selected message, an edit of its text. */
+	export const togglePrettify = () => editor?.togglePrettify();
+	/** Whether its Prettify button shows. */
+	export const prettifyOffered = () => prettify.offered;
+	/** Turns Wrap lines over for the selected message's side. */
+	export const toggleWrap = () => selected && paneWrap.toggle(side);
+
 	const toast = (message, kind) => showToast(toastStore, kind, message);
 
 	// As the Checkpoint page reports a single Forward or Drop.
 	async function settle(what, run) {
 		if (!selected || busy) return;
 		busy = true;
+		editor?.cancelPrettify();
 		const id = selected.ID;
 		try {
 			await settleItem(what, () => run(id), toast);
@@ -127,9 +141,25 @@
 						{#if selected.Type === "stream" && !selected.editable}
 							<span class="opacity-60">No text form; shown as hex, read-only</span>
 						{/if}
+						<span class="flex-1"></span>
+						<PaneToggles
+							{side}
+							context="stream.checkpoint"
+							prettifiable={prettify.offered}
+							prettified={prettify.prettified}
+							busy={prettify.pending}
+							on:prettify={togglePrettify}
+							{wrapPaused}
+						/>
 					</div>
 					<div class="min-h-0 flex-1 overflow-auto dark:bg-[#282c34]">
 						<MessageEditor
+							bind:this={editor}
+							bind:status={prettify}
+							id="held:{selected.Type}:{selected.ID}"
+							format={sentFormat(selected.Framing, language)}
+							wrap={$paneWrap[side]}
+							bind:wrapSuspended={wrapPaused}
 							findKey="stream:checkpoint"
 							value={textOf(state, selected.ID)}
 							{language}

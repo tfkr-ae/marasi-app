@@ -17,6 +17,7 @@
 	import DrawerMobileStage from "./DrawerMobileStage.svelte";
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
+	import { createDetailsCache } from "./detailsCache.js";
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
 	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip, PRETTIFY_HIDES } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
@@ -29,10 +30,9 @@
 	import { overlayStyles, pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
 	import { toastError, toastDone } from "../toasts.js";
 	import { isAborted } from "../service/errors.js";
-	import { lineWrap, marasiConfig, prettify } from "../../stores";
-	import { groupBuilding, jobsStore } from "../../stores/jobsStore";
+	import { createShownText } from "../prettify/shownText.js";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
-	import { RAW_ONLY } from "../../stores/trafficApi.js";
 
 	/** The Ledger store: getDetails, noteFullRead, getNote, getMetadata and saveNote. */
 	export let store;
@@ -98,104 +98,43 @@
 		else dispatch("expandRight", !rightExpanded);
 	}
 
-	// Marasi is still moving older pairs' prettified copies out of metadata;
-	// the rail's Prettify button shows it as an amber dot.
-	$: prettifiedMoving = groupBuilding($jobsStore, "prettified");
-
 	// The pair (GetRawDetails): undefined while it loads, null when the read
 	// failed. A newer pair's read wins, aborting the previous fetch so fast
 	// arrow-key stepping never piles up body reads on Marasi's reader pool.
-	// A small bounded LRU cache makes stepping back and forth between recent
-	// pairs instant; entries invalidate when the row object changes (e.g. live
-	// response or metadata/note update).
-	const DETAILS_CACHE_MAX = 24;
-	const DETAILS_CACHE_MAX_BYTES = 8 * 1024 * 1024;
-	const detailsCache = new Map(); // id -> { row, full, details, size }
-	let detailsCacheBytes = 0;
-
-	function detailsByteSize(row) {
-		if (!row) return 0;
-		return (
-			(row.Request?.Raw?.length ?? 0) +
-			(row.Response?.Raw?.length ?? 0) +
-			(row.Response?.RawBytes?.byteLength ?? 0) +
-			(row.Prettified?.Request?.length ?? 0) +
-			(row.Prettified?.Response?.length ?? 0)
-		);
-	}
-
-	function cacheDetails(id, pairRow, full, value) {
-		const key = String(id);
-		const prev = detailsCache.get(key);
-		if (prev) {
-			detailsCacheBytes -= prev.size;
-			detailsCache.delete(key);
-		}
-		const size = detailsByteSize(value);
-		if (size > DETAILS_CACHE_MAX_BYTES / 2) return;
-		detailsCache.set(key, { pairRow, full, details: value, size });
-		detailsCacheBytes += size;
-		while (detailsCache.size > DETAILS_CACHE_MAX || detailsCacheBytes > DETAILS_CACHE_MAX_BYTES) {
-			const oldestKey = detailsCache.keys().next().value;
-			const oldest = detailsCache.get(oldestKey);
-			detailsCacheBytes -= oldest.size;
-			detailsCache.delete(oldestKey);
-		}
-	}
-
-	function cachedDetails(id, pairRow, full) {
-		const key = String(id);
-		const entry = detailsCache.get(key);
-		if (!entry) return null;
-		if (entry.pairRow !== pairRow) {
-			detailsCacheBytes -= entry.size;
-			detailsCache.delete(key);
-			return null;
-		}
-		if (full && !entry.full) return null;
-		// Refresh LRU position.
-		detailsCache.delete(key);
-		detailsCache.set(key, entry);
-		return entry.details;
-	}
-
+	// detailsCache.js makes stepping back and forth between recent pairs instant.
+	const detailsCache = createDetailsCache();
 	let details;
 	let detailsFor = null;
-	let detailsFull = false;
 	let detailsAbort = null;
 	onDestroy(() => detailsAbort?.abort());
-	$: loadDetails(pair, $prettify);
-	async function loadDetails(pairRow, full) {
+	$: loadDetails(pair);
+	async function loadDetails(pairRow) {
 		const id = pairRow.ID;
-		const moved = !sameID(detailsFor, id);
-		if (!moved && (detailsFull || !full)) return;
+		if (sameID(detailsFor, id)) return;
 		detailsFor = id;
-		detailsFull = full;
 		detailsAbort?.abort();
 		detailsAbort = null;
-		const hit = cachedDetails(id, pairRow, full);
+		const hit = detailsCache.get(id, pairRow);
 		if (hit) {
 			store.noteFullRead?.(id, hit);
 			details = hit;
 			if (sameID(noteFor, id) && note === null && hit.Note !== undefined) note = hit.Note ?? "";
 			return;
 		}
-		if (moved) details = undefined;
+		details = undefined;
 		const controller = new AbortController();
 		detailsAbort = controller;
-		const row = await store
-			.getDetails(id, full ? undefined : RAW_ONLY, { signal: controller.signal })
-			.catch((error) => {
-				if (isAborted(error)) return undefined;
-				console.error("Reading the request failed:", error);
-				return null;
-			});
+		const row = await store.getDetails(id, { signal: controller.signal }).catch((error) => {
+			if (isAborted(error)) return undefined;
+			console.error("Reading the request failed:", error);
+			return null;
+		});
 		if (row === undefined) return;
 		if (row) {
-			cacheDetails(id, pairRow, full, row);
+			detailsCache.set(id, pairRow, row);
 			store.noteFullRead?.(id, row);
 		}
-		if (sameID(detailsFor, id) && detailsFull === full) {
+		if (sameID(detailsFor, id)) {
 			details = row ?? null;
 			// GET /traffic/{id} already includes the pair's note, so a pair
 			// without has_note avoids a redundant GET /notes/{id} round trip.
@@ -284,14 +223,25 @@
 	$: terms = laneTerms(query);
 	$: match = { terms, lanes: Object.fromEntries(LANES.map((lane) => [lane.key, matchedLane(pair, lane.key)])) };
 	// Where Prettify reshaped a body Marasi matched, so its marks don't show:
-	// the lane's colour by pane, which marks the Prettify controls.
+	// the lane's colour by pane, which marks that pane's Prettify control.
 	let prettifyHidesIn = {};
 	const onPrettifyHides = (pane, color) => {
 		if ((prettifyHidesIn[pane] ?? null) !== color) prettifyHidesIn = { ...prettifyHidesIn, [pane]: color };
 	};
-	$: prettifyHides = prettifyHidesIn.request || prettifyHidesIn.response || null;
-	const prettifyOff = () => prettify.set(false);
-	$: bodies = drawerBodies(details, { prettify: $prettify, incomingResponse, joinedResponse: $joined });
+	// The raw text of each side, and what its pane shows of it.
+	$: bodies = drawerBodies(pairDetails, { incomingResponse: pairIncoming, joinedResponse: $joined });
+	const requestShown = createShownText();
+	const responseShown = createShownText();
+	onDestroy(() => {
+		requestShown.destroy();
+		responseShown.destroy();
+	});
+	$: requestShown.sync({ id: pair.ID, text: bodies.request, on: $prettify.request, kept: detailsCache.kept(pair.ID, "request") });
+	$: responseShown.sync({ id: pair.ID, text: bodies.response, on: $prettify.response, kept: detailsCache.kept(pair.ID, "response") });
+	/** The text a copy of pair `id`'s "request" or "response" takes from its pane; "" when the pane has none of it. */
+	export function textFor(id, side) {
+		return (side === "request" ? requestShown : responseShown).textFor(id);
+	}
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
 	$: hasResponse = pairHasResponse(pair, { incomingResponse: pairIncoming, responseBody: bodies.response });
@@ -310,12 +260,14 @@
 		!browserViewRefusal(pairIncoming ? { ...pair, StatusCode: pairIncoming.StatusCode } : pair);
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
 	$: timing = pairTiming(pairIncoming ? { ...pair, RespondedAt: pairIncoming.RespondedAt } : pair);
-	// Wrap lines is on but a shown long string stopped an editor wrapping;
-	// the rail's Wrap lines button shows it as an amber dot.
+	// Wrapping is on but a shown long string stopped an editor wrapping;
+	// that pane's Wrap lines button shows it as an amber dot.
 	let requestPaused = false;
 	let responsePaused = false;
-	$: wrapPaused =
-		requestPaused || ((isNarrow || pane === null) && responseMode !== "render" && hasResponseBody && responsePaused);
+	$: wrapPausedIn = {
+		request: requestPaused,
+		response: responseMode !== "render" && hasResponseBody && responsePaused,
+	};
 
 	// Find and Copy for each editor sit in its header: the pane bar's two
 	// halves, or on a phone the command strip beside the arrows, for the open
@@ -324,7 +276,15 @@
 	let responseBox;
 	let drawerEl;
 	let slide = SWIPE_PANES[0];
-	$: findable = paneFindable({ details, note, metadata, responseMode, hasResponseBody });
+	$: findable = paneFindable({
+		details,
+		note,
+		metadata,
+		responseMode,
+		hasResponseBody,
+		requestShows: $requestShown.doc !== null,
+		responseShows: $responseShown.doc !== null,
+	});
 	$: requestFindable = findable.request;
 	$: rightFindable = findable[pane ?? "response"];
 	$: slideFindable = findable[slide];
@@ -569,14 +529,14 @@
 			class="ledger-drawer-expand ledger-drawer-expand-left relative {cornerBtn} {leftCornerOpen
 				? 'bg-surface-200-700-token text-primary-500'
 				: ''}"
-			title={leftCornerOpen ? "Collapse the details" : isNarrow && prettifyHides ? `Show the details. ${PRETTIFY_HIDES}` : "Show the details"}
+			title={leftCornerOpen ? "Collapse the details" : isNarrow && prettifyHidesIn[slide] ? `Show the details. ${PRETTIFY_HIDES}` : "Show the details"}
 			aria-label={leftCornerOpen ? "Collapse the details" : "Show the details"}
 			aria-expanded={leftCornerOpen}
 			on:click={toggleLeftCorner}
 		>
 			{#if leftCornerOpen}<PanelLeftClose size={14} />{:else}<PanelLeftOpen size={14} />{/if}
-			{#if isNarrow && prettifyHides && !leftCornerOpen}
-				<span class="ledger-drawer-prettify-hides absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
+			{#if isNarrow && prettifyHidesIn[slide] && !leftCornerOpen}
+				<span class="ledger-drawer-prettify-hides absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full" style="background: {prettifyHidesIn[slide]}"></span>
 			{/if}
 		</button>
 		<svelte:fragment slot="tools">
@@ -626,7 +586,11 @@
 			{store}
 			{pair}
 			{details}
-			{bodies}
+			requestShown={$requestShown}
+			responseShown={$responseShown}
+			onRequestAnyway={requestShown.prettifyAnyway}
+			onResponseAnyway={responseShown.prettifyAnyway}
+			responseText={bodies.response}
 			{note}
 			{noteFor}
 			{noteVersion}
@@ -637,7 +601,7 @@
 			{findings}
 			{testCases}
 			{match}
-			{prettifyHides}
+			{prettifyHidesIn}
 			{timing}
 			{hasResponse}
 			{hasResponseBody}
@@ -651,14 +615,11 @@
 			{hasNote}
 			{canOpenStream}
 			{indexCut}
-			indexing={prettifiedMoving}
-			{wrapPaused}
+			{wrapPausedIn}
 			{pane}
 			leftOpen={uiLeft}
 			rightOpen={uiRight}
 			bind:slide
-			bind:prettify={$prettify}
-			bind:wrap={$lineWrap}
 			on:sidebars={(e) => commitNarrowSidebars(e.detail)}
 			on:pane={(e) => (pane = e.detail)}
 			on:action
@@ -683,16 +644,11 @@
 				{palette}
 				{note}
 				{noteStatus}
-				indexing={prettifiedMoving}
-				{wrapPaused}
 				{findings}
 				{testCases}
 				{match}
-				{prettifyHides}
 				{pane}
 				{timing}
-				bind:prettify={$prettify}
-				bind:wrap={$lineWrap}
 				on:highlight
 				on:pane={(e) => (pane = e.detail)}
 			/>
@@ -707,6 +663,9 @@
 					{hasNote}
 					{noteStatus}
 					{indexCut}
+					{prettifyHidesIn}
+					chunkedIn={{ request: $requestShown.chunked, response: $responseShown.chunked }}
+					{wrapPausedIn}
 					{requestFindable}
 					{rightFindable}
 					on:find={(e) => findIn(e.detail)}
@@ -716,31 +675,36 @@
 					on:copynote={copyNote}
 				/>
 				<div class="flex min-h-0 flex-1">
-					<div bind:this={requestBox} class="ledger-drawer-request {paneBox} flex flex-col">
+					<div bind:this={requestBox} class="ledger-drawer-request {paneBox} flex flex-col" data-pane-side="request">
 						<DrawerEditorPane
 							kind="request"
 							{details}
-							{bodies}
+							shown={$requestShown}
+							onAnyway={requestShown.prettifyAnyway}
 							{syntaxMode}
-							wrap={$lineWrap}
+							wrap={$paneWrap.request}
 							{match}
-							prettify={$prettify}
 							on:prettifyhides={(e) => onPrettifyHides("request", e.detail)}
-							on:prettify={prettifyOff}
+							on:prettify={() => prettify.set("request", false)}
 							on:suspend={(e) => (requestPaused = e.detail)}
 						/>
 					</div>
-					<div bind:this={responseBox} class="ledger-drawer-response {paneBox} flex flex-col border-l border-surface-300-600-token">
+					<div
+						bind:this={responseBox}
+						class="ledger-drawer-response {paneBox} flex flex-col border-l border-surface-300-600-token"
+						data-pane-side={pane === null ? "response" : null}
+					>
 						<DrawerEditorPane
 							kind={pane ?? "response"}
 							{details}
-							{bodies}
+							shown={$responseShown}
+							onAnyway={responseShown.prettifyAnyway}
+							responseText={bodies.response}
 							{syntaxMode}
-							wrap={$lineWrap}
+							wrap={$paneWrap.response}
 							{match}
-							prettify={$prettify}
 							on:prettifyhides={(e) => onPrettifyHides("response", e.detail)}
-							on:prettify={prettifyOff}
+							on:prettify={() => prettify.set("response", false)}
 							{hasResponse}
 							{hasResponseBody}
 							{responseMode}

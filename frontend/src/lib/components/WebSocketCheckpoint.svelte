@@ -2,7 +2,9 @@
 	import { onMount } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
-	import CodeMirror from "svelte-codemirror-editor";
+	import EditableText from "../prettify/EditableText.svelte";
+	import PaneToggles from "./PaneToggles.svelte";
+	import { payloadFormat } from "../websocket/presentation.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { findMemory } from "../editorFindMemory.js";
@@ -14,7 +16,7 @@
 		ToggleLeft,
 		ToggleRight,
 	} from "lucide-svelte";
-	import { marasiConfig, lineWrap } from "../../stores";
+	import { marasiConfig, paneWrap } from "../../stores";
 	import { appKeys } from "../editorKeys.js";
 	import { longStrings } from "../longStrings.js";
 	import { webSocketStore } from "../../stores/webSocketStore";
@@ -23,6 +25,7 @@
 	export let requestId;
 
 	let payloadText = "";
+	let heldText = "";
 	let editorMessageId = null;
 
 	$: queue = $webSocketStore.interceptionsByRequestId[requestId] || [];
@@ -74,13 +77,35 @@
 		});
 	}
 
+	let editor;
+	let prettify = { offered: false, prettified: false, pending: false };
+	let wrapPaused = false;
+	const onSuspend = (on) => (wrapPaused = on);
+	const findExtensions = findMemory("websocket:checkpoint");
+	$: side = intercepted?.Direction === "client" ? "request" : "response";
+	$: theme = editorTheme($modeCurrent);
+	$: extensions = [
+		appKeys,
+		...($marasiConfig.VimEnabled ? editorVim() : []),
+		longStrings({ wrap: $paneWrap[side], mode: $marasiConfig.WrapMode, onSuspend }),
+		...findExtensions,
+	];
+	/** Turns Prettify over for the message, an edit of its text. */
+	export const togglePrettify = () => editor?.togglePrettify();
+	/** Whether its Prettify button shows. */
+	export const prettifyOffered = () => prettify.offered;
+	/** Turns Wrap lines over for the message's side. */
+	export const toggleWrap = () => intercepted && paneWrap.toggle(side);
+
 	export function toggleIntercept() {
 		if (!processing) webSocketStore.toggleIntercept();
 	}
 
 	export function forward() {
 		if (intercepted && !processing) {
-			webSocketStore.forwardInterception(requestId, payloadText);
+			editor?.cancelPrettify();
+			// An unedited message goes on as its own bytes, which its text may not carry whole.
+			webSocketStore.forwardInterception(requestId, payloadText === heldText ? null : payloadText);
 		}
 	}
 
@@ -96,7 +121,7 @@
 
 	$: if ((intercepted?.ID ?? null) !== editorMessageId) {
 		editorMessageId = intercepted?.ID ?? null;
-		payloadText = intercepted ? decodePayload(intercepted.Payload) : "";
+		payloadText = heldText = intercepted ? decodePayload(intercepted.Payload) : "";
 	}
 </script>
 
@@ -168,17 +193,31 @@
 			<span class="chip variant-soft-surface text-xs">
 				{opcodeLabel[intercepted.Opcode] ?? intercepted.Opcode}
 			</span>
-			<span class="opacity-60">{formatTime(intercepted.CreatedAt)}</span>
+			<span class="flex-1 opacity-60">{formatTime(intercepted.CreatedAt)}</span>
+			<PaneToggles
+				{side}
+				context="websocket.checkpoint"
+				prettifiable={prettify.offered}
+				prettified={prettify.prettified}
+				busy={prettify.pending}
+				on:prettify={togglePrettify}
+				{wrapPaused}
+			/>
 		</div>
 
 		<WebSocketMessageProperties message={intercepted} />
 
 		<div class="min-h-0 flex-1 overflow-auto">
-			<CodeMirror
+			<EditableText
+				bind:this={editor}
+				bind:status={prettify}
+				id="modal:{intercepted.ID}"
+				value={payloadText}
+				format={payloadFormat(intercepted, payloadText)}
+				on:change={(event) => (payloadText = event.detail)}
 				class="h-full w-full text-xs"
-				bind:value={payloadText}
-				theme={editorTheme($modeCurrent)}
-				extensions={[appKeys, ...($marasiConfig.VimEnabled ? editorVim() : []), longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }), ...findMemory("websocket:checkpoint")]}
+				{theme}
+				{extensions}
 			/>
 		</div>
 	{:else if loading}

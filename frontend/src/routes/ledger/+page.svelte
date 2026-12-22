@@ -282,11 +282,13 @@
 		highlightPairs({ pairs: [$focused], selection: { ids: [id] }, all: false, count: 1 }, number);
 	}
 
+	let drawer;
 	const { runMenuAction, highlightPairs, openWebSocketStream } = createLedgerActions({
 		toastStore,
 		modalStore,
 		isDrawerOpen: () => drawerOpen,
 		showInDrawer,
+		openText: (id, side) => drawer?.textFor(id, side) ?? "",
 	});
 
 	const { ledgerMenu, drawerMenu, websocketDrawerMenuItem, drawerHandlers } = createLedgerMenus({
@@ -460,6 +462,7 @@
 						></div>
 					{/if}
 					<LedgerDrawer
+						bind:this={drawer}
 						store={ledgerStore}
 						pair={$focused}
 						number={focusNumber}

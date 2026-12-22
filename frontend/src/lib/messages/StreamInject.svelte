@@ -12,7 +12,9 @@
 	import { showToast, toastError } from "../toasts.js";
 	import { openDirections, streamedPairStore } from "../../stores/streamedPairStore.js";
 	import MessageEditor from "./MessageEditor.svelte";
-	import { TEXT_FORM_FRAMINGS } from "./streamMessage.js";
+	import PaneToggles from "../components/PaneToggles.svelte";
+	import { paneWrap } from "../../stores";
+	import { sentFormat, TEXT_FORM_FRAMINGS } from "./streamMessage.js";
 
 	export let pairId;
 
@@ -35,6 +37,17 @@
 	$: pending = pair?.inject.pending ?? false;
 	$: held = pair?.inject.held ?? false;
 
+	$: side = direction ?? "request";
+	let editor;
+	let prettify = { offered: false, prettified: false, pending: false };
+	let wrapPaused = false;
+	/** Turns Prettify over for the message, an edit of its text. */
+	export const togglePrettify = () => editor?.togglePrettify();
+	/** Whether its Prettify button shows. */
+	export const prettifyOffered = () => prettify.offered;
+	/** Turns Wrap lines over for the chosen direction's side. */
+	export const toggleWrap = () => paneWrap.toggle(side);
+
 	// An edit, or Copy to Inject filling the draft, clears the last error.
 	function changeText(text) {
 		if (text === draft.text) return;
@@ -56,6 +69,7 @@
 	export async function inject() {
 		if (!direction || pending) return;
 		refusal = null;
+		editor?.cancelPrettify();
 		const text = draft.text;
 		const outcome = await streamedPairStore.inject(pairId, {
 			direction,
@@ -116,6 +130,15 @@
 			{:else if !open.length && pair && !pair.loading}
 				<span class="chip variant-soft-error text-xs">Stream closed</span>
 			{/if}
+			<PaneToggles
+				{side}
+				context="stream.inject"
+				prettifiable={prettify.offered}
+				prettified={prettify.prettified}
+				busy={prettify.pending}
+				on:prettify={togglePrettify}
+				{wrapPaused}
+			/>
 			<button
 				class="btn btn-sm {primaryVariant($modeCurrent)}"
 				disabled={!direction || pending}
@@ -135,6 +158,12 @@
 
 	<div class="min-h-0 flex-1 overflow-auto">
 		<MessageEditor
+			bind:this={editor}
+			bind:status={prettify}
+			id="inject:{pairId}"
+			format={sentFormat(framing, language)}
+			wrap={$paneWrap[side]}
+			bind:wrapSuspended={wrapPaused}
 			findKey="stream:inject"
 			value={draft.text}
 			{language}

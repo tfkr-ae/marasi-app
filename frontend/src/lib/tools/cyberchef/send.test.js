@@ -104,7 +104,7 @@ test("a recipe's sources follow its input tabs, and a removed tab's source goes"
   assert.equal(sourcesByTab([1, 2], undefined).size, 0);
 });
 
-// A pair's raw messages as Insert reads them (RAW_ONLY), in CRLF.
+// A pair's raw messages as Insert reads them, in CRLF.
 const details = {
   Request: { Raw: 'POST /login HTTP/1.1\r\nHost: a\r\n\r\n{"user":"alice"}' },
   Response: { Raw: "HTTP/1.1 200 OK\r\nSet-Cookie: s=1\r\n\r\nwelcome\r\nback" },

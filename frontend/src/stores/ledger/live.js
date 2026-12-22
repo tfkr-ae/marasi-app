@@ -1,7 +1,9 @@
 // Live traffic and other clients' changes: buffered request and response events, flushes, and in-place row patches from the stream.
 import { webSocketMetadataPatch } from "../../lib/websocket/metadataPatch.js";
 import { hiddenBy } from "../../lib/ledger/contentTypes.js";
+import { isSuperseded } from "../../lib/service/errors.js";
 import { sameID } from "../../lib/ledger/pairs.js";
+import { readAnswered } from "../answeredRead.js";
 import { mapChunks, tableRowIndexMap, tableRows, withoutBodies } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
 import { MAX_WINDOW_ROWS } from "./window.js";
@@ -96,17 +98,22 @@ export function createLive(core, api, win, { setSelection }) {
   }
 
   // A live response carries no body; the drawer's copy of the focused
-  // pair's response gains its raw text and prettified copy from the full
-  // pair. Dropped when the drawer has moved on meanwhile.
+  // pair's response gains its raw text from the full pair, read on the
+  // connection that announced it. Dropped when the drawer or the connection
+  // has moved on meanwhile.
   async function readIncomingBody(res) {
     if (!api.getRawDetails) return;
+    const link = api.bind?.();
+    const isLive = () => link?.live() ?? true;
+    const waitsOnIt = () => isLive() && core.current.selection.incomingResponse?.ID === res.ID;
     let details;
     try {
-      details = await api.getRawDetails(res.ID);
+      details = await readAnswered(() => api.getRawDetails(res.ID, { link }), waitsOnIt);
     } catch (err) {
-      console.error("Reading the response failed:", err);
+      if (!isSuperseded(err)) console.error("Reading the response failed:", err);
       return;
     }
+    if (!isLive()) return;
     const incoming = core.current.selection.incomingResponse;
     if (!details || incoming?.ID !== res.ID) return;
     setSelection({
@@ -115,7 +122,6 @@ export function createLive(core, api, win, { setSelection }) {
         ...incoming,
         Raw: details.Response?.Raw ?? "",
         RawBytes: details.Response?.RawBytes ?? null,
-        Prettified: details.Prettified?.Response ?? "",
       },
     });
   }
@@ -168,8 +174,8 @@ export function createLive(core, api, win, { setSelection }) {
     }, EVENT_SETTLE_MS);
   }
 
-  // metadata.updated carries the pair's whole stored metadata. The table
-  // never holds prettified copies, which the drawer reads itself.
+  // metadata.updated carries the pair's whole stored metadata, in which an
+  // older Marasi keeps its prettified copies. No page shows those.
   function onMetadataUpdated({ id, metadata }) {
     const { prettified, ...shown } = metadata ?? {};
     patchPairs([String(id)], (item) => ({ ...item, Metadata: shown }));

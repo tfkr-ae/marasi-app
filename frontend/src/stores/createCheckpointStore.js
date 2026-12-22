@@ -7,6 +7,7 @@ import { get, writable } from "svelte/store";
 import { heldProtocol } from "../lib/checkpoint/httpParse.js";
 import { isCheckpointGone } from "../lib/checkpointHeld.js";
 import { editableText } from "../lib/messages/streamMessage.js";
+import { sameLines } from "../lib/sameLines.js";
 import { decodeBase64Bytes, decodeUtf8 } from "../lib/service/bytes.js";
 
 function initialState() {
@@ -124,25 +125,22 @@ export const isHttpItem = (item) => item?.Type === "request" || item?.Type === "
 function withText(item) {
   if (item.Type === "websocket") {
     const text = decode(item.Payload);
-    return { ...item, text, _normText: normalise(text) };
+    return { ...item, text };
   }
   // A stream message edits as its text form, its UTF-8 payload, or not at
   // all (hex); a trailer block as its "name: value" lines.
   if (item.Type === "stream") {
     const { text, textForm, editable, language } = editableText(item);
-    return { ...item, text, _normText: normalise(text), textForm, editable, language };
+    return { ...item, text, textForm, editable, language };
   }
   if (item.Type === "trailer") {
     const text = decode(item.Raw);
-    return { ...item, text, _normText: normalise(text), editable: true };
+    return { ...item, text, editable: true };
   }
   const rawBytes = decodeBytes(item.Raw);
   const text = rawBytes ? decodeUtf8(rawBytes) : typeof item.Raw === "string" ? item.Raw : "";
-  return { ...item, text, _normText: normalise(text), rawBytes, protocol: heldProtocol(text, item.Type) };
+  return { ...item, text, rawBytes, protocol: heldProtocol(text, item.Type) };
 }
-
-// CodeMirror rewrites \r\n to \n, so texts compare without them.
-const normalise = (text) => (text ?? "").replace(/\r\n/g, "\n");
 
 const itemOf = (state, id) => state.items.find((item) => item.ID === id);
 
@@ -162,7 +160,7 @@ export function textOf(state, id) {
 export function isDirty(state, id) {
   const edit = state.editsById[id];
   const item = itemOf(state, id);
-  return edit !== undefined && item !== undefined && normalise(edit) !== (item._normText ?? normalise(item.text));
+  return edit !== undefined && item !== undefined && !sameLines(edit, item.text);
 }
 
 // Keeps only the entries of `byId` whose item is still held as the same

@@ -109,3 +109,27 @@ test("the Wrap lines toggle and the setting change through a reconfigure, keepin
   state = state.update({ effects: StateEffect.reconfigure.of(longStrings({ wrap: false, mode: "enabled" })) }).state;
   assert.equal(wraps(state), false);
 });
+
+test("longRuns finds what the run pattern describes, in any mix of runs and separators", () => {
+  // The definition, spelled as a pattern: slow on long lines, so only the oracle here.
+  const pattern = new RegExp(`[^\\s"'<>=&,]{${LONG_STRING_LIMIT},}`, "g");
+  const separators = [" ", "\t", "\u00a0", "\u2028", "\ufeff", '"', "'", "<", ">", "=", "&", ",", ",,"];
+  const lengths = [0, 1, LONG_STRING_LIMIT - 1, LONG_STRING_LIMIT, LONG_STRING_LIMIT + 1, 2 * LONG_STRING_LIMIT - 1, 3 * LONG_STRING_LIMIT];
+  let seed = 7;
+  const pick = (list) => list[(seed = (seed * 48271) % 2147483647) % list.length];
+  for (let i = 0; i < 12; i++) {
+    let text = "";
+    for (let part = 0; part < 6; part++) text += pick(["a", "é", "/"]).repeat(pick(lengths)) + pick(separators);
+    if (i % 2) text = text.slice(0, -1);
+    const expected = [...text.matchAll(pattern)].map((m) => ({ from: 5 + m.index, to: 5 + m.index + m[0].length }));
+    assert.deepEqual(longRuns(text, 5), expected);
+  }
+});
+
+test("longRuns reads a long line of almost-long runs once, not once per character", () => {
+  // A minified bundle's line: as a pattern this took tens of seconds.
+  const line = `${"a".repeat(LONG_STRING_LIMIT - 1)},`.repeat(300);
+  const start = performance.now();
+  assert.deepEqual(longRuns(line), []);
+  assert.ok(performance.now() - start < 500, `${Math.round(performance.now() - start)} ms`);
+});

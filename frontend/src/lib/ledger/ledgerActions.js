@@ -7,6 +7,7 @@ import { messageSearchFrom } from "../ledgerQueryFields.js";
 import { curlCommand, markdownTable, narrowQuery, pairURL, similarIDs } from "./rowMenu.js";
 import { linkedText, plural, requestCount, unchangedText } from "./counts.js";
 import { LAUNCHPADS_EACH_MAX, sameID } from "./pairs.js";
+import { pairsText } from "./copiedText.js";
 import { confirmModal, promptModal } from "../modals.js";
 import {
 	toastDone,
@@ -23,7 +24,6 @@ import { launchpadStore } from "../../stores/launchpadStore";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { highlightPalette } from "../../stores/highlightsStore";
 import { findingStore } from "../../stores/findingStore";
-import { RAW_ONLY } from "../../stores/trafficApi.js";
 import { newRecord } from "../logbook/recordEditor.js";
 import { addPairToDrawing } from "../tools/addToDrawing.js";
 import { sendPairToChef } from "../tools/cyberchef/sendAction.js";
@@ -38,9 +38,10 @@ import {
 /**
  * The actions over the page's toast and modal stores. `isDrawerOpen()` is
  * the page's drawer state; `showInDrawer(id, pane)` shows a pair's note or
- * metadata in the drawer.
+ * metadata in the drawer. `openText(id, side)` is the text the drawer shows
+ * of pair `id`'s "request" or "response", "" when it has none of it.
  */
-export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, showInDrawer }) {
+export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, showInDrawer, openText }) {
 	function copyText(text, done, failed) {
 		navigator.clipboard
 			.writeText(text ?? "")
@@ -117,7 +118,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	// The focused pair's raw request and response.
 	function focusedDetails() {
 		const focused = focusedPair(get(ledgerStore));
-		return focused ? ledgerStore.getDetails(focused.ID, RAW_ONLY) : Promise.reject(new Error("no pair"));
+		return focused ? ledgerStore.getDetails(focused.ID) : Promise.reject(new Error("no pair"));
 	}
 
 	// Opens the focused pair's messages: a streamed pair's stream messages,
@@ -346,8 +347,18 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		}
 	}
 
-	// The context menu's Copy submenu. Raw requests and responses are read
-	// when copied, never when the menu opens.
+	// A pair's raw request or response, read in full. A response that arrived
+	// after the pair was selected wins over the one read.
+	const readRaw = (side) => async (pair) => {
+		const details = await ledgerStore.getDetails(pair.ID);
+		if (side === "request") return details?.Request?.Raw;
+		const incoming = get(ledgerStore).selection.incomingResponse;
+		return (sameID(incoming?.ID, pair.ID) && incoming.Raw) || details?.Response?.Raw;
+	};
+	const textOf = (pairs, side) => pairsText(pairs, side, { openText, readRaw: readRaw(side) });
+
+	// The context menu's Copy submenu. Requests and responses that aren't on
+	// show are read when copied, never when the menu opens.
 	async function copyPairs(pairs, what) {
 		const label = describe(pairs);
 		if (what === "urls") {
@@ -363,29 +374,24 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 				"Failed to copy",
 			);
 		}
-		let details;
+		let text;
 		try {
-			details = await Promise.all(pairs.map((pair) => ledgerStore.getDetails(pair.ID, RAW_ONLY)));
+			if (what === "curl") {
+				const raws = await Promise.all(pairs.map(readRaw("request")));
+				text = pairs.map((pair, i) => curlCommand(pair, raws[i])).join("\n\n");
+			} else {
+				text = await textOf(pairs, what === "requests" ? "request" : "response");
+			}
 		} catch (error) {
 			return toastError(`Failed to read ${label}`, error);
 		}
-		if (what === "curl") {
-			const text = pairs.map((pair, i) => curlCommand(pair, details[i]?.Request?.Raw)).join("\n\n");
-			return copyText(text, "Copied as cURL", "Failed to copy");
-		}
+		if (what === "curl") return copyText(text, "Copied as cURL", "Failed to copy");
 		if (what === "requests") {
-			const text = details.map((d) => d?.Request?.Raw ?? "").join("\n\n");
+			if (!text) return toastError("Failed to copy request");
 			return copyText(text, pairs.length === 1 ? "Request copied to clipboard" : `Copied ${label}`, "Failed to copy request");
 		}
 		if (what === "responses") {
-			const incoming = get(ledgerStore).selection.incomingResponse;
-			const text = details
-				.map((d, i) => {
-					const live = incoming && sameID(incoming.ID, pairs[i].ID) ? incoming : null;
-					return (live || d?.Response)?.Raw ?? "";
-				})
-				.filter(Boolean)
-				.join("\n\n");
+			if (!text) return toastError("Failed to copy response");
 			return copyText(text, pairs.length === 1 ? "Response copied to clipboard" : `Copied the responses of ${label}`, "Failed to copy response");
 		}
 	}
@@ -417,8 +423,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	// with the pair as its input's source.
 	async function sendToChef(id, recipe) {
 		try {
-			const details = await ledgerStore.getDetails(id, RAW_ONLY);
-			sendPairToChef(id, details?.Request?.Raw, toastStore, recipe);
+			sendPairToChef(id, await textOf([{ ID: id }], "request"), toastStore, recipe);
 		} catch (err) {
 			toastError("Failed to read the request", err);
 		}

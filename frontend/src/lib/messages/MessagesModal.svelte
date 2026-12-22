@@ -74,10 +74,11 @@
 	const tabMenus = Object.fromEntries(
 		kind.tabs.map((tab) => [
 			tab.id,
-			tab.menu.map(({ actionId, icon, run }) => ({
+			tab.menu.map(({ actionId, icon, run, offered }) => ({
 				actionId,
 				icon,
 				handler: () => instances[tab.id] && run(instances[tab.id]),
+				offered: offered && (() => Boolean(instances[tab.id] && offered(instances[tab.id]))),
 			})),
 		]),
 	);

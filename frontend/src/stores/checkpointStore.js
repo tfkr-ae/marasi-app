@@ -4,6 +4,7 @@
 // and joins the project load and resync.
 import { writable } from "svelte/store";
 import { service } from "../lib/service/index.js";
+import { decodeBase64Text } from "../lib/service/bytes.js";
 import { createItemContext } from "../lib/checkpoint/itemContext.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { createCheckpointApi, toCheckpointFlags, toSettled } from "./checkpointApi.js";
@@ -11,7 +12,7 @@ import { createCheckpointStore } from "./createCheckpointStore.js";
 import { createCheckpointRules, RULES_EXTENSION } from "./checkpointRules.js";
 import { interceptFlag } from "./interceptFlag.js";
 import { projectData } from "./projectData.js";
-import { NO_BODIES, pairQuery } from "./trafficApi.js";
+import { pairQuery } from "./trafficApi.js";
 import { createWebSocketApi } from "./webSocketApi.js";
 
 export {
@@ -46,10 +47,10 @@ const webSocketApi = createWebSocketApi(service);
 // connection), read once per item. The layout loads it for every held item,
 // so the page and the abandon toast share it.
 export const checkpointItemContext = createItemContext({
-  getRow: async (id) => {
-    const pair = await service.get(`/traffic/${id}`, pairQuery(NO_BODIES));
+  getRow: async (id, { raw = false } = {}) => {
+    const pair = await service.get(`/traffic/${id}`, pairQuery({ raw }));
     const request = pair?.request ?? {};
-    return { Request: { Number: pair.number, Method: request.method, Host: request.host, Path: request.path } };
+    return { Request: { Number: pair.number, Method: request.method, Host: request.host, Path: request.path, Raw: decodeBase64Text(request.raw) } };
   },
   getConnection: (requestId) => webSocketApi.GetWebSocketConnection(requestId),
   getConnectionByID: (connectionId) => webSocketApi.GetWebSocketConnectionByID(connectionId),

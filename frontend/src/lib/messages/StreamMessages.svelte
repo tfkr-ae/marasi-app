@@ -18,7 +18,6 @@
 	import MessageSearch from "./MessageSearch.svelte";
 	import { createMessageSearch, SEARCH_FIELDS } from "./messageSearch.js";
 	import { detailOf, injectDraftOf, messageChips, messagePreview, messageSize, messageTime } from "./streamMessage.js";
-	import { languageExtensions } from "./protobufText.js";
 
 	export let pairId;
 	// Opens the Inject tab (Copy to Inject).
@@ -66,9 +65,6 @@
 	$: codecs = pair?.codecs ?? {};
 	$: detailFor = (message, v) => detailOf(message, details[message.ID], v, codecs[message.Direction] ?? null);
 	$: shown = selected ? detailFor(selected, view) : null;
-	// New functions when the detail changes, so the table redraws it.
-	$: detailText = (message, v) => detailFor(message, v).text;
-	$: detailExtensions = (message, v) => languageExtensions(detailFor(message, v).language);
 
 	const columns = [
 		{ id: "time", header: "Time", width: "w-28", cell: (m) => messageTime(m.CreatedAt) },
@@ -100,6 +96,16 @@
 		onOpenInject();
 	}
 
+	export function togglePrettify() {
+		table?.togglePrettify();
+	}
+	/** Whether the selected message has a Prettify button. */
+	export const prettifyOffered = () => Boolean(table?.prettifyOffered());
+
+	export function toggleWrap() {
+		table?.toggleWrap();
+	}
+
 	export function toggleRaw() {
 		if (selected) view = view === "raw" ? "text" : "raw";
 	}
@@ -118,8 +124,8 @@
 	error={pair?.error ?? ""}
 	{columns}
 	{rowClass}
-	{detailText}
-	{detailExtensions}
+	detail={detailFor}
+	context="stream.messages"
 	sourceKey={pairId}
 	findKey="stream:message"
 	directionOf={(m) => m.Direction}

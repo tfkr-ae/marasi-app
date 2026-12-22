@@ -454,7 +454,7 @@ test("the Ledger with its drawer open groups its actions as the spec lists them"
     ["send", "Send to", "S", ["send-to-armory", "send-to-launchpad"]],
     ["logbook", "Logbook", "L", ["create-finding", "create-test-case", "link-finding", "link-test-case", "unlink-finding", "unlink-test-case"]],
     ["copy", "Copy", "C", ["copy-browser-view-url", "copy-curl", "copy-raw-request", "copy-raw-response", "copy-url"]],
-    ["view", "View", "V", ["columns", "toggle-fullscreen", "toggle-render", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-note"]],
+    ["view", "View", "V", ["columns", "toggle-fullscreen", "toggle-prettify", "toggle-render", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-note"]],
   ]);
   assert.equal(catalog.get("ledger.drawer-open.delete").group, undefined);
   assert.equal(catalog.get("ledger.drawer-open.websocket.open-stream").group, undefined);
@@ -480,7 +480,7 @@ test("the Launchpad groups its actions as Launch, Navigate, Compare, View and En
     ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "launch", "revert-draft", "toggle-tls"]],
     ["navigate", "Navigate", "N", ["focus-search", "jump-to-latest", "next-entry", "next-tab", "previous-entry", "previous-tab"]],
     ["compare", "Compare", "C", ["swap-compare", "toggle-compare", "toggle-compare-view"]],
-    ["view", "View", "V", ["copy-browser-view-url", "open-messages", "toggle-group-by-status", "toggle-render", "toggle-settings", "toggle-sidebar", "view-metadata", "view-notes"]],
+    ["view", "View", "V", ["copy-browser-view-url", "open-messages", "toggle-group-by-status", "toggle-prettify", "toggle-render", "toggle-settings", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-notes"]],
   ]);
   assert.deepEqual(groupsOf(catalog, "launchpad.tree"), [
     ["entries", "Entries", "E", catalog.inContext("launchpad.tree").map((a) => a.id.slice("launchpad.tree.".length)).sort()],
@@ -492,7 +492,7 @@ test("the Launchpad groups its actions as Launch, Navigate, Compare, View and En
 test("the Armory page groups Templates and Runs, with the rest loose", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "armory.page"), [
-    ["templates", "Templates", "T", ["create-template", "delete-template", "edit-template", "next-template", "previous-template", "save-template"]],
+    ["templates", "Templates", "T", ["create-template", "delete-template", "edit-template", "next-template", "previous-template", "save-template", "toggle-prettify", "toggle-word-wrap"]],
     ["runs", "Runs", "R", ["cancel-run", "launch-run", "next-run", "pause-run", "previous-run", "refresh-runs"]],
   ]);
   for (const slug of ["toggle-settings", "toggle-sidebar", "open-first-request", "select-all-traffic"]) {
@@ -506,7 +506,7 @@ test("the Checkpoint groups Held items under I, since H is reserved, and the Ite
     ["held", "Held items", "I", ["drop-picked", "forward-picked", "next-item", "previous-item", "toggle-stream-intercept"]],
   ]);
   assert.deepEqual(groupsOf(catalog, "checkpoint.item"), [
-    ["selected", "Selected item", "S", ["drop-intercepted", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "revert-edit", "toggle-render"]],
+    ["selected", "Selected item", "S", ["drop-intercepted", "edit-intercepted", "forward-intercept-response", "forward-intercepted", "revert-edit", "toggle-prettify", "toggle-render", "toggle-word-wrap"]],
   ]);
   // The Rules view's two actions stay loose.
   assert.deepEqual(groupsOf(catalog, "checkpoint.rules"), []);

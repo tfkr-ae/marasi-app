@@ -143,7 +143,7 @@ export function createWebSocketStore(api) {
 		await populateInterception(requestId);
 	}
 
-	async function resolveInterception(requestId, action, payload = "") {
+	async function resolveInterception(requestId, action, payload = null) {
 		const intercepted =
 			get(store).interceptionsByRequestId[requestId]?.[0];
 		if (!intercepted) return;
@@ -316,7 +316,8 @@ export function createWebSocketStore(api) {
 			}
 		},
 
-		forwardInterception: (requestId, payload) =>
+		// Forwards the oldest held message: `payload`, or as held when null.
+		forwardInterception: (requestId, payload = null) =>
 			resolveInterception(requestId, "forward", payload),
 
 		dropInterception: (requestId) =>
@@ -479,8 +480,8 @@ export function createWebSocketStore(api) {
 				neverCompress,
 			),
 
-		/** Closes the upgrade's connection and keeps it as it closed. */
-		close: async (requestId, code, reason) => {
+		/** Closes the upgrade's connection and keeps it as it closed. Closing its modal is `close`. */
+		closeConnection: async (requestId, code, reason) => {
 			const conn = await api.CloseWebSocket(requestId, code, reason);
 			if (conn) upsertConnection(conn);
 		},

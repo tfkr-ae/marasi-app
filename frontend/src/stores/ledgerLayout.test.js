@@ -274,7 +274,7 @@ test("the selected pair's live response gains its body from the full pair, for t
     getRawDetails: async (id) => {
       reads.push(id);
       await read;
-      return { Response: { ID: id, StatusCode: 200, Raw: "HTTP/1.1 200 OK\r\n\r\nhi" }, Prettified: { Request: "", Response: "pretty hi" } };
+      return { Response: { ID: id, StatusCode: 200, Raw: "HTTP/1.1 200 OK\r\n\r\nhi" } };
     },
   });
   await store.populate();
@@ -287,12 +287,56 @@ test("the selected pair's live response gains its body from the full pair, for t
   await store.settled();
   const incoming = get(store).selection.incomingResponse;
   assert.equal(incoming.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
-  assert.equal(incoming.Prettified, "pretty hi");
   assert.equal(incoming.RespondedAt, "t2");
 
   // Another pair's response reads nothing.
   store.onResponse({ ID: "b", StatusCode: 500 });
   assert.deepEqual(reads, ["a"]);
+});
+
+test("a response announced before Marasi has stored it is read again", async () => {
+  let reads = 0;
+  const store = createLedgerStore({
+    ...fakeApi({ liveView: [pair("a")] }),
+    getRawDetails: async (id) => {
+      reads += 1;
+      return { Response: { ID: id, StatusCode: reads < 3 ? -1 : 200, Raw: reads < 3 ? "" : "HTTP/1.1 200 OK\r\n\r\nhi" } };
+    },
+  });
+  await store.populate();
+  store.selectPair("a");
+  store.onResponse({ ID: "a", StatusCode: 200 });
+  await store.settled();
+  assert.equal(get(store).selection.incomingResponse.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
+  assert.equal(reads, 3);
+});
+
+test("a response's body is read again only on the connection that announced it", async () => {
+  let bound = 0;
+  const links = [];
+  const reads = [];
+  const store = createLedgerStore({
+    ...fakeApi({ liveView: [pair("a")] }),
+    bind: () => {
+      const mine = bound;
+      const link = { live: () => mine === bound };
+      links.push(link);
+      return link;
+    },
+    getRawDetails: async (id, { link } = {}) => {
+      reads.push(link);
+      // Another connection, whose pair has the same id, before the retry.
+      if (reads.length === 1) bound++;
+      return { Response: { ID: id, Raw: reads.length === 1 ? "" : "HTTP/1.1 200 OK\r\n\r\nanother's" } };
+    },
+  });
+  await store.populate();
+  store.selectPair("a");
+  const before = links.length;
+  store.onResponse({ ID: "a", StatusCode: 200 });
+  await store.settled();
+  assert.deepEqual(reads, [links[before]]);
+  assert.equal(get(store).selection.incomingResponse.Raw, undefined);
 });
 
 test("a body read for a pair the drawer has left is dropped", async () => {
@@ -302,7 +346,7 @@ test("a body read for a pair the drawer has left is dropped", async () => {
     ...fakeApi({ liveView: [pair("a"), pair("b")] }),
     getRawDetails: async () => {
       await read;
-      return { Response: { Raw: "late" }, Prettified: { Response: "" } };
+      return { Response: { Raw: "late" } };
     },
   });
   await store.populate();

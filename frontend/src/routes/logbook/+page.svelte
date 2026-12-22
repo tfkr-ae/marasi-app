@@ -25,6 +25,7 @@
 	import { confirmModal } from "../../lib/modals.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { menuDispatcher, useMenuActions } from "../../lib/keybindings/app.js";
+	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
 	import { shortcutLabel } from "../../lib/keybindings/keys.js";
 
 	const modalStore = getModalStore();
@@ -178,6 +179,10 @@
 		{ actionId: "logbook.previous-request", icon: ChevronUp, handler: () => stepRequest(-1) },
 		{ actionId: "logbook.toggle-note", icon: StickyNote, handler: toggleNote },
 		{ actionId: "logbook.toggle-render", icon: Eye, handler: toggleRender },
+		...paneToggleMenu("logbook").map((entry) => ({
+			...entry,
+			handler: () => opened && !$modalStore[0] && !leaving && entry.handler(),
+		})),
 		{ actionId: "logbook.toggle-evidence-fullscreen", icon: Maximize2, handler: toggleEvidenceFullscreen },
 		{ actionId: "logbook.link-requests", icon: Link2, handler: linkRequests },
 	];

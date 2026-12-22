@@ -22,7 +22,7 @@ A failed or dropped upgrade reaches the Ledger live through `ws-state`, with no 
 
 **Progress chip.** While a message is still arriving, the header shows `↓ receiving <size> · <n> frames` (`↑` for client to server), titled `A message is still arriving; it appears in Stream once its last frame is in`. Produce it with a fragmented message whose frames arrive more than 100 ms apart (Marasi emits progress at most every 100 ms): send a text frame with FIN clear, then continuations a second apart, then the final frame. The chip clears when the message lands in Stream, or when Checkpoint holds it.
 
-**Stream.** Selecting a row shows the properties grid above the payload: `Type`, `Direction` (`client → server`/`server → client`, plus `(sent by Marasi)` on Marasi's own closes), `Size`, `Frames`, `Compressed` (`yes`/`no`), `Flags`, and a `Note` when the payload shown is not the message. Buttons: `Metadata`/`View Message` (`⌘⇧M`) and `Copy to Inject` (`⌘I`, toast `Copied to Inject`). Flags, their row edge, and how to produce them:
+**Stream.** Selecting a row shows the properties grid above the payload: `Type`, `Direction` (`client → server`/`server → client`, plus `(sent by Marasi)` on Marasi's own closes), `Size`, `Frames`, `Compressed` (`yes`/`no`), `Flags`, and a `Note` when the payload shown is not the message. Buttons: `Metadata`/`View Message` (`⌘⇧M`) and `Copy to Inject` (`⌘I`, toast `Copied to Inject`). A text message Prettify knows also has Prettify (`⌘⇧J`), and every message Wrap lines (`⌘⇧W`), as in [streamed-pairs.md](streamed-pairs.md). Flags, their row edge, and how to produce them:
 
 | Flag | Edge | Produce it |
 | --- | --- | --- |
@@ -35,6 +35,8 @@ A failed or dropped upgrade reaches the Ledger live through `ws-state`, with no 
 | `Injected` | tertiary text | Inject it from the Inject tab |
 
 Hover a row to read `<label>: <flag tooltip>` lines; a forwarded interception reads `Forwarded intercepted message`.
+
+**Prettify where a message is sent.** The Checkpoint and Inject tabs have Prettify (`⌘⇧J`, only while the text is JSON and not binary) and Wrap lines (`⌘⇧W`). Prettify is an edit there, off until pressed. An unedited message in the Checkpoint tab goes on as its own bytes, binary included. The drawer under the modal has buttons with the same test ids, so scope to `.card`.
 
 **Inject.** `Direction` (`Client to server`/`Server to client`, `⌘D`), `Opcode` (`Text`, `Binary`, `Close`, `Ping`, `Pong`, `⌘O`), and `Inject` (`⌘Enter`, toast `WebSocket message injected`) beside a `Connection Open`/`Connection Closed` chip. On a deflate connection with `Text` or `Binary`, a `Send uncompressed` checkbox appears under the toolbar. Prove both choices: inject once with it clear and once checked, then check the injected rows' `Compressed` reads `yes` and `no`.
 

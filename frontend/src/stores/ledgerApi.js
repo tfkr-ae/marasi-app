@@ -75,14 +75,10 @@ export function createLedgerApi(client, { exclusion }) {
         Complete: { sitemap: counted.sitemap?.complete ?? true },
       };
     },
-    // The full pair, or null when it's gone. `parts` (pairQuery) leaves out
-    // the raw text or the prettified copies.
-    getRawDetails: async (id, parts, options) => {
-      const pair = await orNull(
-        options?.signal
-          ? client.get(`/traffic/${id}`, pairQuery(parts), { signal: options.signal })
-          : client.get(`/traffic/${id}`, pairQuery(parts)),
-      );
+    // The full pair, or null when it's gone. Through `link`, a bind(), when given.
+    getRawDetails: async (id, { signal, link } = {}) => {
+      const from = link ?? client;
+      const pair = await orNull(from.get(`/traffic/${id}`, pairQuery(), ...(signal ? [{ signal }] : [])));
       return pair && toDetails(pair);
     },
     getMetadata: (id) => client.get(`/traffic/${id}/metadata`),

@@ -203,6 +203,41 @@ test("⌘] steps Armory templates on the page and the run's requests in its requ
   }
 });
 
+test("⌘⇧J toggles Prettify and ⌘⇧W wrapping wherever a pair's panes show", () => {
+  const dispatcher = mac();
+  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
+  for (const [state, context] of [
+    [on("/ledger", requestDrawer()), "ledger.drawer-open"],
+    [on("/armory"), "armory.page"],
+    [armoryDrawerOpen(), "armory.drawer"],
+    [on("/logbook"), "logbook"],
+    [on("/launchpad"), "launchpad"],
+    [{ ...on("/checkpoint"), checkpointView: "item" }, "checkpoint"],
+    [streamModal("messages"), "stream.messages"],
+    [websocketModal("stream"), "websocket.stream"],
+    ...["checkpoint", "inject"].flatMap((tab) => [
+      [streamModal(tab), `stream.${tab}`],
+      [websocketModal(tab), `websocket.${tab}`],
+    ]),
+  ]) {
+    for (const target of [{ tagName: "BODY" }, editor]) {
+      const press = (key, code) => keydown(key, code, { metaKey: true, shiftKey: true }, target);
+      assert.equal(dispatcher.resolve(press("J", "KeyJ"), state), `${context}.toggle-prettify`);
+      assert.equal(dispatcher.resolve(press("W", "KeyW"), state), `${context}.toggle-word-wrap`);
+    }
+  }
+  assert.equal(dispatcher.resolve(cmdShift("J", "KeyJ"), on("/ledger")), null);
+  assert.equal(dispatcher.resolve(cmdShift("J", "KeyJ"), { ...on("/checkpoint"), checkpointView: "rules" }), null);
+});
+
+test("Prettify's key is free for it in every menu context", () => {
+  for (const action of buildCatalog().actions) {
+    if (action.id.endsWith(".toggle-prettify")) continue;
+    assert.ok(!action.defaults[MACOS].includes("meta+shift+j"), action.id);
+    assert.ok(!action.defaults[WINDOWS_LINUX].includes("ctrl+shift+j"), action.id);
+  }
+});
+
 test("each page's shared shortcuts run that page's action", () => {
   const dispatcher = mac();
   const expected = [
@@ -358,7 +393,6 @@ test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U
   assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), on("/launchpad")), "launchpad.open-messages");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), on("/launchpad")), null);
   assert.equal(dispatcher.resolve(cmdShift("X", "KeyX"), on("/launchpad")), "launchpad.swap-compare");
-  assert.equal(dispatcher.resolve(cmdShift("W", "KeyW"), on("/launchpad")), null);
 });
 
 test("⌘R (Ctrl+R) toggles Render across Ledger drawer, Launchpad, Armory drawer, Checkpoint, Logbook, and Stream messages", () => {
@@ -633,7 +667,8 @@ test("a saved profile that rebinds a relabelled WebSocket action still runs it",
       [MACOS]: [{ action: "websocket.stream.next-frame", keys: ["meta+shift+j"] }],
       [WINDOWS_LINUX]: [],
     },
-    knownActions: buildCatalog().actions.map((a) => a.id),
+    // Saved before Prettify, whose own default is this key, came to the tab.
+    knownActions: buildCatalog().actions.map((a) => a.id).filter((id) => id !== "websocket.stream.toggle-prettify"),
   };
   const dispatcher = createDispatcher({
     catalog: buildCatalog(),

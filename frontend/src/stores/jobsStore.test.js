@@ -207,11 +207,10 @@ test("jobStatus describes each job's state", () => {
   assert.equal(jobStatus(job("sitemap", false, 0, 0)), "Building");
 });
 
-test("prettified copies are moving while the prettified_move job runs", () => {
-  assert.equal(groupBuilding({ jobs: [job("prettified_move", false)] }, "prettified"), true);
-  assert.equal(groupBuilding({ jobs: [job("prettified_move", true)] }, "prettified"), false);
+test("a job of Marasi's own prettified copies has its label, while a service still runs it", () => {
+  assert.equal(jobLabel("prettified_move"), "Formatted bodies");
   // Before the first read nothing is known, so nothing is shown.
-  assert.equal(groupBuilding({ jobs: [] }, "prettified"), false);
+  assert.equal(groupBuilding({ jobs: [] }, "index"), false);
 });
 
 test("the dashboard's intercepted count is counting while the intercepted_count job runs", () => {

@@ -50,6 +50,9 @@
 	import { page } from "$app/stores";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { armoryDrawer, useMenuActions } from "../../lib/keybindings/app.js";
+	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
+	import { focusedSide } from "../../lib/focusedSide.js";
+	import { paneWrap, prettify } from "../../stores";
 	import { activeCountsOf, armoryStore, drawerShareOf } from "../../stores/armoryStore";
 	import { isActiveRun } from "../../stores/armoryApi.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
@@ -344,6 +347,7 @@
 
 	async function saveTemplate() {
 		if (!selectedTemplate) return false;
+		templateEditor?.cancelPrettify();
 		saving = true;
 		try {
 			await armoryStore.updateTemplate(selectedTemplate.ID, {
@@ -388,6 +392,7 @@
 
 	async function createRun(start) {
 		if (!selectedTemplate || validating || validationError) return;
+		templateEditor?.cancelPrettify();
 		launching = true;
 		const templateId = selectedTemplate.ID;
 		try {
@@ -614,7 +619,8 @@
 	}
 
 	const COPIED = { request: "Request copied", response: "Response copied", url: "URL copied" };
-	function copyFromDrawer(text, what) {
+	function copyFromDrawer(text, what, error) {
+		if (!text) return toastError(toastStore, "Failed to copy", error);
 		navigator.clipboard
 			.writeText(text)
 			.then(() => notify(COPIED[what]))
@@ -731,6 +737,12 @@
 		}
 	}
 
+	// The template's Prettify is an edit of its own; it wraps with the requests.
+	const toggleTemplate = {
+		onPrettify: () => templateEditor?.togglePrettify(),
+		onWrap: () => paneWrap.toggle("request"),
+		prettifyOffered: () => Boolean(templateEditor?.prettifyOffered()),
+	};
 	const armoryMenu = [
 		{
 			// The id predates the redesign; it now shows or hides Run settings.
@@ -782,6 +794,7 @@
 			icon: Edit,
 			handler: () => templateEditor?.focus(),
 		},
+		...paneToggleMenu("armory.page", toggleTemplate),
 		{
 			actionId: "armory.page.create-template",
 			icon: FilePlus2,
@@ -860,6 +873,11 @@
 			icon: Pen,
 			handler: () => armoryDrawerPane?.toggleNote(),
 		},
+		...paneToggleMenu("armory.drawer", {
+			onPrettify: () => (focusedSide() === "template" ? toggleTemplate.onPrettify() : prettify.toggle(focusedSide())),
+			onWrap: () => (focusedSide() === "template" ? toggleTemplate.onWrap() : paneWrap.toggle(focusedSide())),
+			prettifyOffered: () => focusedSide() !== "template" || toggleTemplate.prettifyOffered(),
+		}),
 		{
 			actionId: "armory.drawer.send-to-launchpad",
 			icon: Send,
@@ -951,8 +969,10 @@
 				<section class="min-h-24 min-w-0 flex-1">
 					<TemplateEditor
 						bind:this={templateEditor}
+						id={selectedTemplateId}
 						bind:value={rawTemplate}
 						framing={selectedTemplate.Framing ?? ""}
+						context={drawerOpen ? "armory.drawer" : "armory.page"}
 					/>
 				</section>
 				<section
@@ -1140,7 +1160,7 @@
 		}
 		:global(html.mobile .armory-editor-area > section:first-child) {
 			flex: none;
-			height: 11rem;
+			height: 12.75rem;
 		}
 		:global(html.mobile .armory-run-settings) {
 			flex: none;

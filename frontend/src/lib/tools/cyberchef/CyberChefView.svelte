@@ -19,7 +19,6 @@
 	import { chefInbox, drainInbox, pairInput, swapInput } from "./send.js";
 	import { recipeFile } from "./recipeFile.js";
 	import { ledgerStore } from "../../../stores/ledgerStore.js";
-	import { RAW_ONLY } from "../../../stores/trafficApi.js";
 	import { toastDone, toastError } from "../../toasts.js";
 	import { confirmModal } from "../../modals.js";
 	import { neutralVariant, primaryVariant } from "../../launchpad/format.js";
@@ -67,7 +66,7 @@
 	let showInsert = false;
 	async function insertPair(pair) {
 		try {
-			const details = await ledgerStore.getDetails(pair.id, RAW_ONLY);
+			const details = await ledgerStore.getDetails(pair.id);
 			const raw = details?.Request?.Raw;
 			if (raw == null) return;
 			chefInbox.update((list) => [...list, pairInput(pair.id, raw)]);
@@ -94,7 +93,7 @@
 		if (!adapter || !source || swapping) return;
 		swapping = true;
 		try {
-			const details = await ledgerStore.getDetails(source.pairId, RAW_ONLY);
+			const details = await ledgerStore.getDetails(source.pairId);
 			const currentTab = (await adapter.getInputTabs()).find((tab) => tab.num === num)?.text ?? "";
 			const result = swapInput(source, currentTab, details, want);
 			if (result.refused) {

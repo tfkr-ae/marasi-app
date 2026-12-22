@@ -7,12 +7,14 @@
 	// expanded column.
 	import { onDestroy } from "svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
-	import DrawerEditor from "../ledger/DrawerEditor.svelte";
+	import { readSide } from "../ledger/copiedText.js";
+	import PaneToggles from "../components/PaneToggles.svelte";
+	import ShownText from "../prettify/ShownText.svelte";
+	import { createShownText } from "../prettify/shownText.js";
 	import { drawerBodies, pairTiming } from "../ledger/drawer.js";
-	import { RAW_ONLY } from "../../stores/trafficApi.js";
 	import { sameID } from "../ledger/pairs.js";
 	import { pairURL } from "../ledger/rowMenu.js";
-	import { lineWrap, marasiConfig, prettify } from "../../stores";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import ArmoryDrawerRail from "./ArmoryDrawerRail.svelte";
@@ -36,7 +38,7 @@
 	export let canNext = true;
 	export let onStep = (delta) => {};
 	export let onMaximise = () => {};
-	/** Writes `text` to the clipboard; `what` says which copy it is. */
+	/** Writes `text` to the clipboard ("" when it couldn't be read); `what` says which copy it is. */
 	export let onCopy = (text, what) => {};
 	/** The Actions click; its currentTarget anchors the row menu. */
 	export let onActions = (event) => {};
@@ -46,32 +48,26 @@
 	// The full pair (ledgerStore.getDetails): undefined while it loads, null
 	// when the read failed. It is read again when the response arrives; a
 	// newer pair's read wins.
-	// With Prettify off only the raw text is read; turning it on reads the
-	// pair again in full.
 	let details;
 	let detailsFor = null;
 	let detailsAnswered = false;
-	let detailsFull = false;
 	let read = 0;
-	let reading = Promise.resolve(null);
-	$: loadDetails(pair.ID, hasResponse, $prettify);
-	function loadDetails(id, answered, full) {
+	$: loadDetails(pair.ID, hasResponse);
+	function loadDetails(id, answered) {
 		const moved = !sameID(detailsFor, id);
-		if (!moved && detailsAnswered === answered && (detailsFull || !full)) return;
+		if (!moved && detailsAnswered === answered) return;
 		detailsFor = id;
 		detailsAnswered = answered;
-		detailsFull = full;
 		if (moved) details = undefined;
 		const current = ++read;
-		reading = ledgerStore
-			.getDetails(id, full ? undefined : RAW_ONLY)
+		ledgerStore
+			.getDetails(id)
 			.catch((error) => {
 				console.error("Reading the request failed:", error);
 				return null;
 			})
 			.then((row) => {
 				if (current === read) details = row ?? null;
-				return row ?? null;
 			});
 	}
 
@@ -85,14 +81,30 @@
 		sources: [pair?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
 	});
 
+	/** Copies the pair's URL, or what its request or response pane shows. */
 	export async function copy(what) {
 		if (what === "url") return onCopy(pairURL(pair), what);
 		if (what === "response" && !hasResponse) return;
-		const row = details ?? (await reading);
-		onCopy((what === "request" ? row?.Request?.Raw : ($joined ?? row?.Response?.Raw)) ?? "", what);
+		const text = (what === "request" ? requestShown : responseShown).textFor(pair.ID);
+		if (text) return onCopy(text, what);
+		// Copied before the panes have the pair: its raw text, read now.
+		const read = await readSide(pair.ID, what, ledgerStore.getDetails);
+		if (read) onCopy(read.text ?? "", what, read.error);
 	}
 
-	$: bodies = drawerBodies(details, { prettify: $prettify, joinedResponse: $joined });
+	// The raw text of each side, and what its pane shows of it.
+	$: bodies = drawerBodies(pairDetails, { joinedResponse: $joined });
+	const requestShown = createShownText();
+	const responseShown = createShownText();
+	onDestroy(() => {
+		requestShown.destroy();
+		responseShown.destroy();
+	});
+	$: requestShown.sync({ id: pair.ID, text: bodies.request, on: $prettify.request });
+	$: responseShown.sync({ id: pair.ID, text: bodies.response, on: $prettify.response });
+	// Per side, whether a shown long string stopped the lines wrapping.
+	let requestPaused = false;
+	let responsePaused = false;
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: canRenderResponse = hasResponse || Boolean(bodies.response);
 
@@ -113,7 +125,7 @@
 	const message = "p-3 text-2xs opacity-50";
 	const paneBox = "relative min-h-0 min-w-0 flex-1 flex flex-col bg-white dark:bg-[#282c34]";
 	const paneBar =
-		"flex h-6 flex-none items-center justify-between gap-2 border-b border-surface-300-600-token bg-surface-50 px-2.5 dark:bg-surface-900";
+		"flex h-6 flex-none items-center justify-between gap-2 border-b border-surface-300-600-token bg-surface-50 pl-2.5 dark:bg-surface-900";
 
 	// Below this width the panes stack, so each editor keeps the full width.
 	const STACK_BELOW = 480;
@@ -164,12 +176,13 @@
 		data-stacked={stacked}
 		use:observeSize={{ onWidth: (w) => (panesWidth = w) }}
 	>
-		<div class="armory-drawer-request {paneBox}" class:pane-off={narrowPane !== "request"}>
+		<div class="armory-drawer-request {paneBox}" class:pane-off={narrowPane !== "request"} data-pane-side="request">
 			<div class={paneBar}>
 				<div class="flex min-w-0 items-center gap-1.5">
 					<span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500" aria-hidden="true"></span>
 					<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">Request</span>
 				</div>
+				<PaneToggles side="request" context="armory.drawer" prettifiable={!$requestShown.chunked} wrapPaused={requestPaused} />
 			</div>
 			<div class="relative min-h-0 flex-1 pt-[3px]">
 				{#if details === undefined}
@@ -177,12 +190,13 @@
 				{:else if details === null}
 					<p class={message}>Couldn't read this request.</p>
 				{:else}
-					<DrawerEditor
+					<ShownText
 						findKey="armory:request"
-						value={bodies.request}
-						lang="http"
+						shown={$requestShown}
+						onAnyway={requestShown.prettifyAnyway}
 						{syntaxMode}
-						wrap={$lineWrap}
+						wrap={$paneWrap.request}
+						on:suspend={(e) => (requestPaused = e.detail)}
 					/>
 				{/if}
 			</div>
@@ -192,17 +206,29 @@
 				? 'border-t'
 				: 'border-l'}"
 			class:pane-off={narrowPane === "request"}
+			data-pane-side={sidePane === "note" ? null : "response"}
 		>
-			<div class="{paneBar} pl-0">
+			<div class="{paneBar} !pl-0">
 				<ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} />
 				{#if sidePane === "note"}
 					{#if noteStatus !== "saved"}
-						<span class="text-3xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
+						<span class="pr-2.5 text-3xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
 							>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
 						>
 					{/if}
-				{:else if canRenderResponse}
-					<ResponseModeToggle bind:mode={responseMode} actionId="armory.drawer.toggle-render" />
+				{:else}
+					<div class="flex flex-none items-center gap-1.5 self-stretch">
+						{#if canRenderResponse}
+							<ResponseModeToggle bind:mode={responseMode} actionId="armory.drawer.toggle-render" />
+						{/if}
+						<PaneToggles
+							side="response"
+							context="armory.drawer"
+							prettifiable={!$responseShown.chunked}
+							wrapPaused={responsePaused && responseMode !== "render"}
+							disabled={responseMode === "render"}
+						/>
+					</div>
 				{/if}
 			</div>
 			<div class="armory-drawer-note relative min-h-0 flex-1 pt-[3px]" class:hidden={sidePane !== "note"}>
@@ -221,12 +247,13 @@
 						onShowRaw={() => (responseMode = "raw")}
 					/>
 				{:else if bodies.response}
-					<DrawerEditor
+					<ShownText
 						findKey="armory:response"
-						value={bodies.response}
-						lang="http"
+						shown={$responseShown}
+						onAnyway={responseShown.prettifyAnyway}
 						{syntaxMode}
-						wrap={$lineWrap}
+						wrap={$paneWrap.response}
+						on:suspend={(e) => (responsePaused = e.detail)}
 					/>
 				{:else if details !== null}
 					<p class={message}>Waiting for the response…</p>

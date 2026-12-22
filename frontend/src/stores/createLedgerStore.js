@@ -321,7 +321,7 @@ export function createLedgerStore(api) {
 
     /** The request pickers' options: the newest pairs matching `text`. */
     searchRequests: (text) => searchRequests(api.queryTraffic, text),
-    getDetails: (id, parts, options) => api.getRawDetails(id, parts, options),
+    getDetails: (id, options) => api.getRawDetails(id, options),
     /**
      * The drawer read pair `id` in full (`details`, toDetails): streamed
      * metadata there lets it open its messages from a service without

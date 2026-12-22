@@ -10,6 +10,7 @@
 		"check": "svelte-kit sync && svelte-check --threshold error --output human"
 	},
 	"devDependencies": {
+		"@csstools/css-tokenizer": "4.0.3",
 		"@lezer/generator": "^1.8.0",
 		"@pandatix/js-cvss": "^0.4.4",
 		"@skeletonlabs/skeleton": "^2.10.2",
@@ -20,8 +21,11 @@
 		"@tailwindcss/forms": "^0.5.7",
 		"@tailwindcss/typography": "^0.5.13",
 		"@types/node": "^20.12.12",
+		"acorn": "8.19.2",
 		"autoprefixer": "^10.4.20",
 		"esm-env": "^1.2.2",
+		"libxml2-wasm": "0.7.2",
+		"parse5": "8.1.1",
 		"postcss": "^8.4.49",
 		"prettier": "3.4.2",
 		"svelte": "^4.2.7",

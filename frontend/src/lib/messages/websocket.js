@@ -17,8 +17,10 @@ import {
 	RotateCw,
 	Search,
 	SendIcon,
+	Sparkles,
 	ToggleLeft,
 	Unplug,
+	WrapText,
 } from "lucide-svelte";
 import { isSuperseded } from "../service/errors.js";
 import { websocketTab } from "../keybindings/app.js";
@@ -46,6 +48,8 @@ const TABS = {
 			{ actionId: "websocket.stream.next-frame", icon: ChevronRight, run: (tab) => tab.selectNextFrame() },
 			{ actionId: "websocket.stream.jump-to-bottom", icon: ArrowDown, run: (tab) => tab.jumpToBottom() },
 			{ actionId: "websocket.stream.toggle-frame-metadata", icon: Braces, run: (tab) => tab.toggleView() },
+			{ actionId: "websocket.stream.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify(), offered: (tab) => tab.prettifyOffered() },
+			{ actionId: "websocket.stream.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 			{ actionId: "websocket.stream.copy-frame-to-inject", icon: SendIcon, run: (tab) => tab.copyToInject() },
 		],
 	},
@@ -56,6 +60,8 @@ const TABS = {
 			{ actionId: "websocket.checkpoint.toggle-intercept", icon: ToggleLeft, run: (tab) => tab.toggleIntercept() },
 			{ actionId: "websocket.checkpoint.forward-frame", icon: Forward, run: (tab) => tab.forward() },
 			{ actionId: "websocket.checkpoint.drop-frame", icon: CornerLeftDown, run: (tab) => tab.drop() },
+			{ actionId: "websocket.checkpoint.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify(), offered: (tab) => tab.prettifyOffered() },
+			{ actionId: "websocket.checkpoint.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 		],
 	},
 	inject: {
@@ -65,6 +71,8 @@ const TABS = {
 			{ actionId: "websocket.inject.toggle-direction", icon: ArrowLeftRight, run: (tab) => tab.toggleDirection() },
 			{ actionId: "websocket.inject.cycle-opcode", icon: RotateCw, run: (tab) => tab.cycleOpcode() },
 			{ actionId: "websocket.inject.inject-frame", icon: SendIcon, run: (tab) => tab.inject() },
+			{ actionId: "websocket.inject.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify(), offered: (tab) => tab.prettifyOffered() },
+			{ actionId: "websocket.inject.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 		],
 	},
 	// Read-only: only the shared modal actions.
@@ -116,7 +124,7 @@ export const websocketKind = {
 				enabled: derived(view, (v) => Boolean(requestId) && v.upgrade.state === "open"),
 				async run() {
 					try {
-						await webSocketStore.close(requestId, 1000, "");
+						await webSocketStore.closeConnection(requestId, 1000, "");
 						toastDone(toastStore, "WebSocket connection closed");
 					} catch (error) {
 						// A connection switch stopped it: nothing to report.

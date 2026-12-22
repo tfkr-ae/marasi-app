@@ -2,7 +2,8 @@
 	// The Messages modal's shared message table and detail pane: the list
 	// (#, direction arrow, then the kind's columns), keyboard selection,
 	// follow-the-bottom scrolling, and the selected message in a read-only
-	// editor under the kind's detail bar. On a narrow phone screen the list
+	// editor under the kind's detail bar, prettified and wrapped by the
+	// toggles of the side it went (paneToggles.js). On a narrow phone screen the list
 	// and the detail are pane tabs (PaneTabs); tapping a message opens it.
 	// The kind supplies its columns and formatting through props and slots.
 	// Rows are keyed MessageRow components, so a live message adds a row
@@ -10,14 +11,12 @@
 	import { onDestroy, onMount, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
-	import CodeMirror from "svelte-codemirror-editor";
-	import { editorVim } from "../editorVimApp.js";
-	import { editorTheme } from "../editorTheme.js";
-	import { COMPACT_EDITOR_THEME } from "../editorLua.js";
-	import { findMemory } from "../editorFindMemory.js";
 	import { ArrowDown } from "lucide-svelte";
-	import { marasiConfig, lineWrap } from "../../stores";
-	import { longStrings } from "../longStrings.js";
+	import { paneWrap, prettify } from "../../stores";
+	import PaneToggles from "../components/PaneToggles.svelte";
+	import ShownText from "../prettify/ShownText.svelte";
+	import { createShownText } from "../prettify/shownText.js";
+	import { languageOf } from "./protobufText.js";
 	import { sortMessages, toggleSort } from "./messageSort.js";
 	import MessageRow from "./MessageRow.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
@@ -38,18 +37,19 @@
 	export let rowClass = () => "";
 	export let rowTitle = () => "";
 	export let isInjected = () => false;
-	/** The selected message's editor text for the current view. */
-	export let detailText = () => "";
+	/** What the editor shows of a message in the current view: { text, language?
+	 * (languageOf), format? (a body format Prettify handles, null for none) }. */
+	export let detail = () => ({ text: "" });
+	/** The tab's menu context, for the toggles' tooltips. */
+	export let context;
 	/** The selected message (bindable). */
 	export let selected = null;
-	/** The kind's detail view name (bindable); detailText reads it. */
+	/** The kind's detail view name (bindable); detail reads it. */
 	export let view = "";
 	/** A row's number in the # column; by default its place in the list. */
 	export let numberOf = (_message, index) => index + 1;
 	/** Chips shown before the last column's text: [{ label, class, title? }]. */
 	export let rowChips = () => [];
-	/** The selected message's editor extensions, such as a highlighter. */
-	export let detailExtensions = () => [];
 	/** The key the message editor's find panel remembers its query under (editorFindMemory.js). */
 	export let findKey = undefined;
 	/** Whether messages are left unloaded: the `gap` slot shows before the
@@ -63,17 +63,9 @@
 	const VIRTUAL_THRESHOLD = 120;
 	const OVERSCAN = 20;
 
-	$: detailTheme = editorTheme($modeCurrent);
-	$: detailCmExtensions = [
-		COMPACT_EDITOR_THEME,
-		...($marasiConfig.VimEnabled ? editorVim() : []),
-		longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }),
-		...(selected ? detailExtensions(selected, view) : []),
-		...findMemory(findKey),
-	];
 	let narrowPane = "list";
 	let sorting = { id: "ID", desc: false };
-	let payloadText = "";
+	let wrapPaused = false;
 	let tableScroller;
 	let autoScroll = true;
 	let scrollSource;
@@ -106,6 +98,7 @@
 	onDestroy(() => {
 		if (scrollRaf) cancelAnimationFrame(scrollRaf);
 		resizeObserver?.disconnect();
+		shown.destroy();
 	});
 
 	function select(message) {
@@ -224,7 +217,24 @@
 		}
 	}
 
-	$: payloadText = selected ? detailText(selected, view) : "";
+	const shown = createShownText();
+	$: side = selected && isOutgoing(selected) ? "request" : "response";
+	$: detailShown = selected ? detail(selected, view) : null;
+	// Strings, so a live message doesn't load the editor's language again.
+	$: language = detailShown?.language ?? null;
+	$: format = detailShown?.format ?? null;
+	$: if (detailShown) shown.sync({ id: selected.ID, text: detailShown.text, on: $prettify[side], format });
+
+	/** Whether the selected message has a Prettify button. */
+	export const prettifyOffered = () => Boolean(selected && format);
+	/** Turns Prettify over for the selected message's side, when its text can be prettified. */
+	export function togglePrettify() {
+		if (format) prettify.toggle(side);
+	}
+	/** Turns Wrap lines over for the selected message's side. */
+	export function toggleWrap() {
+		if (selected) paneWrap.toggle(side);
+	}
 </script>
 
 <div class="flex h-full min-h-0 w-full min-w-0 flex-col">
@@ -354,7 +364,8 @@
 						{/if}
 						<slot name="status" />
 					</div>
-					<div class="flex shrink-0 items-center gap-1">
+					<div class="flex shrink-0 items-center gap-1 self-stretch">
+						{#if selected}<PaneToggles {side} {context} prettifiable={format !== null} {wrapPaused} />{/if}
 						<slot name="actions" {selected} />
 					</div>
 				</div>
@@ -363,14 +374,15 @@
 					<slot name="properties" {selected} />
 				{/if}
 
-				<div class="min-h-0 flex-1 overflow-auto">
+				<div class="flex min-h-0 flex-1 flex-col pt-[3px]">
 					{#if selected}
-						<CodeMirror
-							class="text-xs h-full w-full"
-							bind:value={payloadText}
-							theme={detailTheme}
-							extensions={detailCmExtensions}
-							readonly={true}
+						<ShownText
+							{findKey}
+							lang={languageOf(language)}
+							shown={$shown}
+							onAnyway={shown.prettifyAnyway}
+							wrap={$paneWrap[side]}
+							on:suspend={(event) => (wrapPaused = event.detail)}
 						/>
 					{/if}
 				</div>

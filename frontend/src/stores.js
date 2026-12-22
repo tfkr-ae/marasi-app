@@ -28,6 +28,7 @@ import "./stores/joinedResponseStore";
 import "./stores/pairRowsStore";
 import "./stores/trafficListStore";
 import { wrapStartsOn } from "./lib/lineWrap.js";
+import { createPaneToggle } from "./lib/paneToggles.js";
 import { textSizeFrom } from "./lib/textSize.js";
 import { textSize } from "./stores/textSizeStore.js";
 
@@ -74,15 +75,19 @@ export { interceptFlag } from "./stores/interceptFlag.js";
 // Workshop (stores/extensionsStore.js loads it)
 export const workshopCode = writable("");
 
-export const prettify = writable(true);
-export const lineWrap = writable(true);
+// Prettify and Wrap lines for the request and the response, each side with its
+// own (lib/paneToggles.js). Editors that show neither side follow lineWrap.
+export const prettify = createPaneToggle(true);
+export const paneWrap = createPaneToggle(true);
+export const lineWrap = paneWrap.shared;
 
 export let drawerHeight = writable("h-[60%]");
 export let marasiConfig = writable({});
 export async function readConfig() {
   const config = await GetMarasiConfig();
   marasiConfig.set(config);
-  lineWrap.set(wrapStartsOn(config.WrapMode));
+  prettify.setDefault(config.Prettify);
+  paneWrap.setDefault(wrapStartsOn(config.WrapMode));
   // Set before anything is drawn, so the app never shows at Default first.
   textSize.set(textSizeFrom(config.TextSize));
   await Promise.all([readKeybindings(), readHighlights(), readHiddenHeaders(), readRailOrder(), readWorkspaceLayout(), readColumnLayouts()]);

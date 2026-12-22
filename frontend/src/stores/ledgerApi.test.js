@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeServiceClient as fakeClient } from "./fakeServiceClient.js";
 import { createLedgerApi, toUpgradeEvent } from "./ledgerApi.js";
-import { NO_BODIES, RAW_ONLY, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
+import { toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { createExclusion } from "./contentTypeExclusion.js";
 
 const notFound = { status: 404, body: { error: "not_found" } };
@@ -353,7 +353,7 @@ test("getRawDetails reads the full pair with its bodies as text", async () => {
   assert.equal(details.Response.Raw, "HTTP/1.1 200 OK\r\n\r\nok");
   assert.equal(details.Response.StatusCode, 200);
   assert.equal(details.Response.RespondedAt, "t2");
-  assert.deepEqual(details.Prettified, { Request: "", Response: "pretty" });
+  assert.equal("Prettified" in details, false, "a copy the service sends anyway is dropped");
   assert.equal(details.Note, "check this");
   assert.equal(details.Highlight, 2);
   assert.equal(details.Route, null);
@@ -495,18 +495,11 @@ test("stream events map to the live request, response and upgrade shapes the Led
   assert.deepEqual(toUpgradeEvent({ request_id: "a", state: "failed" }), { RequestID: "a", State: "failed" });
 });
 
-test("getRawDetails asks Marasi to leave out the parts a reader doesn't need", async () => {
-  const pair = { id: "0190a", number: 4, request: { method: "GET", raw: null }, response: { status_code: 200, raw: null }, prettified: { request: null, response: null } };
-  const { api, client } = setup({ "GET /traffic/0190a": pair });
+test("getRawDetails never asks Marasi for its prettified copies, and reads through a bound client when given one", async () => {
+  const { api, client } = setup({ "GET /traffic/0190a": { id: "0190a", number: 4, request: { method: "GET", raw: null }, response: { status_code: 200, raw: null } } });
   await api.getRawDetails("0190a");
-  await api.getRawDetails("0190a", RAW_ONLY);
-  await api.getRawDetails("0190a", NO_BODIES);
-  const details = await api.getRawDetails("0190a", NO_BODIES);
-  assert.deepEqual(
-    client.calls.filter((c) => c.path === "/traffic/0190a").map((c) => c.query),
-    [{}, { prettified: false }, { raw: false, prettified: false }, { raw: false, prettified: false }],
-    "the default read sends no parameters, as before",
-  );
-  assert.equal(details.Request.Raw, "", "a left-out part reads as empty");
-  assert.deepEqual(details.Prettified, { Request: "", Response: "" });
+  assert.deepEqual(client.calls.filter((c) => c.path === "/traffic/0190a").map((c) => c.query), [{ prettified: false }]);
+  const link = { get: async (path, query) => ({ id: "0190a", number: 5, request: { method: path }, response: null, query }) };
+  assert.equal((await api.getRawDetails("0190a", { link })).Request.Method, "/traffic/0190a");
+  assert.equal(client.calls.length, 1);
 });

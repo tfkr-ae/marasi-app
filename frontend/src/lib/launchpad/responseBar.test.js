@@ -17,6 +17,12 @@ test("parts give way in order, counting the ⋯ button they make room for", () =
 	assert.deepEqual(fit(100), ["browser", "chef", "time", "mode", "length"]);
 });
 
+test("Prettify and Wrap lines give way last", () => {
+	const all = { ...widths, toggles: 56 };
+	assert.deepEqual(fit(176, { widths: all }), ["browser", "chef", "time", "mode", "length"]);
+	assert.deepEqual(fit(100, { widths: all }), ["browser", "chef", "time", "mode", "length", "toggles"]);
+});
+
 test("a part the bar doesn't have is never listed", () => {
 	assert.deepEqual(fit(100, { widths: { time: 80 } }), ["time"]);
 });

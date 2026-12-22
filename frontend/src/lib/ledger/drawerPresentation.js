@@ -286,8 +286,8 @@ export function paneHeaderState({
 
 /**
  * Which drawer panes show an editor that find can open in: the request once
- * it is read, the response while Raw shows a body, the note and metadata
- * once loaded.
+ * it is read, the response while Raw shows a body (each once its text
+ * shows), the note and metadata once loaded.
  */
 export function paneFindable({
   details = undefined,
@@ -295,10 +295,12 @@ export function paneFindable({
   metadata = null,
   responseMode = "raw",
   hasResponseBody = false,
+  requestShows = true,
+  responseShows = true,
 } = {}) {
   return {
-    request: details != null,
-    response: details !== undefined && responseMode !== "render" && hasResponseBody,
+    request: details != null && requestShows,
+    response: details !== undefined && responseMode !== "render" && hasResponseBody && responseShows,
     note: note !== null,
     metadata: metadata !== null,
   };
