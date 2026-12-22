@@ -61,5 +61,5 @@ export const BODIES = [
   { id: "json-100kb", label: "JSON 100 KB", format: "json", contentType: JSON_TYPE, size: 100_000 },
   { id: "json-1mb", label: "JSON 1 MB", format: "json", contentType: JSON_TYPE, size: 1_000_000 },
   { id: "json-10mb", label: "JSON 10 MB", format: "json", contentType: JSON_TYPE, size: 10_000_000 },
-  ...Object.entries(PACKAGES).map(([id, { label }]) => ({ id, label, format: "javascript", contentType: JS, file: `${id}.js` })),
+  ...Object.entries(PACKAGES).map(([id, { label }]) => ({ id, label, format: "js", contentType: JS, file: `${id}.js` })),
 ];

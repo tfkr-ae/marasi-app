@@ -12,7 +12,9 @@ import { modeCurrent } from "@skeletonlabs/skeleton";
 import DrawerEditorPane from "../src/lib/ledger/DrawerEditorPane.svelte";
 import { marasiConfig } from "../src/stores.js";
 import { textInSlices } from "../src/lib/editorText.js";
+import { createPrettifier, prettify } from "../src/lib/prettify/client.js";
 import { BODIES, httpResponse, jsonBody } from "./bodies.js";
+import { addStandIn, standsIn } from "./standIn.js";
 
 const params = new URLSearchParams(location.search);
 const ROUNDS = Number(params.get("rounds")) || 5;
@@ -90,13 +92,11 @@ const pane = new DrawerEditorPane({
 });
 modeCurrent.set(true);
 
-const worker = new Worker(new URL("./formatter.worker.js", import.meta.url), { type: "module" });
-const askWorker = (text, format) =>
-	new Promise((resolve, reject) => {
-		worker.onerror = (event) => reject(new Error(event.message));
-		worker.onmessage = (event) => resolve(event.data);
-		worker.postMessage({ text, format });
-	});
+// The app's own client and worker, except for a format the app can't
+// prettify yet.
+const standIn = createPrettifier(() => new Worker(new URL("./standIn.worker.js", import.meta.url), { type: "module" }));
+const prettifiers = Object.fromEntries(BODIES.map(({ format }) => [format, standsIn(format) ? standIn : prettify]));
+addStandIn();
 
 const editor = () => EditorView.findFromDOM(target);
 
@@ -121,12 +121,9 @@ async function run(body, mode, kind) {
 	const start = performance.now();
 	let text = body.raw;
 	let roundTrip = null;
-	let format = null;
 	if (kind !== "raw") {
-		const answer = await askWorker(body.raw, body.format);
-		text = answer.text;
+		text = await prettifiers[body.format](body.raw);
 		roundTrip = performance.now() - start;
-		format = answer.formatMs;
 	}
 	const { load, shown } = await show(text, { sliced: kind === "sliced" });
 	const settled = await settle();
@@ -145,7 +142,6 @@ async function run(body, mode, kind) {
 		body: body.id,
 		mode,
 		kind,
-		format,
 		roundTrip,
 		load,
 		showing: shown - start,

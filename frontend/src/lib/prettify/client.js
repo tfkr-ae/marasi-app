@@ -1,0 +1,62 @@
+// Asks a web worker to prettify a text, so the UI thread stays free.
+import { messageBody } from "../httpHighlight.js";
+import { canPrettify } from "./formatters.js";
+
+// Workers kept for the next text: a pair's request and response at once.
+const KEPT = 2;
+
+const spawnWorker = () => new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+
+/** Makes a `prettify` with its own workers; `spawn` starts one. The app shares the one below. */
+export function createPrettifier(spawn = spawnWorker) {
+  const idle = [];
+  const keep = (worker) => {
+    if (idle.length >= KEPT) return worker.terminate();
+    idle.push(worker);
+    worker.onerror = () => idle.splice(idle.indexOf(worker), 1);
+  };
+
+  return async function prettify(text, { format, signal } = {}) {
+    signal?.throwIfAborted();
+    const body = format === undefined ? messageBody(text) : { from: 0, format };
+    if (!canPrettify(body.format)) return text;
+
+    const worker = idle.pop() ?? spawn();
+    return new Promise((resolve, reject) => {
+      const done = () => {
+        signal?.removeEventListener("abort", cancel);
+        worker.onmessage = worker.onerror = null;
+      };
+      // A running scan can't be interrupted, so its worker ends with it, and
+      // another starts for the text that comes next.
+      const cancel = () => {
+        done();
+        worker.terminate();
+        if (!idle.length) keep(spawn());
+        reject(signal.reason);
+      };
+      signal?.addEventListener("abort", cancel);
+      worker.onmessage = ({ data }) => {
+        done();
+        keep(worker);
+        resolve(data ?? text);
+      };
+      worker.onerror = (event) => {
+        done();
+        worker.terminate();
+        console.error("Prettify's worker failed", event.message);
+        resolve(text);
+      };
+      worker.postMessage({ text, ...body });
+    });
+  };
+}
+
+/**
+ * `text` with its body prettified, or `text` itself when there is nothing to
+ * prettify or it can't be done without changing more than whitespace. `text`
+ * is an HTTP message, whose head stays as it is, unless `format` names the
+ * format of a bare body (as `resolveBodyFormat` does, null included).
+ * Aborting `signal` ends the scan and rejects with the signal's reason.
+ */
+export const prettify = createPrettifier();

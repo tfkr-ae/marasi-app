@@ -47,6 +47,22 @@ function createHttpLanguage(bodyLimit, { armory = false, framed = false } = {}) 
   return new Language(httpData, new HttpParser(headNodeSet, nest, { armory }), [], "http");
 }
 
+const headParser = new HttpParser(headNodeSet);
+
+/**
+ * Where an HTTP message's body starts in `text`, and its format as
+ * highlighting picks it (`resolveBodyFormat`): { from, format }. A message
+ * without a body has `from` at its end and format null. Only the head and the
+ * body's first characters are read.
+ */
+export function messageBody(text) {
+  const body = headParser.parse(text).topNode.getChild("Body");
+  if (!body) return { from: text.length, format: null };
+  const { contentType } = body.tree.prop(bodyMetaProp);
+  const bodyPreview = text.slice(body.from, body.from + BODY_PREVIEW_BYTES);
+  return { from: body.from, format: resolveBodyFormat({ contentType, bodyPreview }) };
+}
+
 const autoLanguage = createHttpLanguage(SYNTAX_AUTO_LIMIT);
 const enabledLanguage = createHttpLanguage(Infinity);
 const autoArmoryLanguage = createHttpLanguage(SYNTAX_AUTO_LIMIT, { armory: true });

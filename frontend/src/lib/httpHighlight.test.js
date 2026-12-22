@@ -4,7 +4,7 @@ import { EditorState, StateEffect } from "@codemirror/state";
 import { ensureSyntaxTree, foldable } from "@codemirror/language";
 import { classHighlighter, highlightTree, tags as t } from "@lezer/highlight";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
-import { SYNTAX_AUTO_LIMIT, httpHighlighting } from "./httpHighlight.js";
+import { SYNTAX_AUTO_LIMIT, httpHighlighting, messageBody } from "./httpHighlight.js";
 import { LONG_STRING_LIMIT, foldedLongStrings, longStrings } from "./longStrings.js";
 import { classFor, githubLightHighlightStyle, highlightSpans } from "./httpHighlight/testHelpers.js";
 
@@ -1066,4 +1066,27 @@ test("JS bodies starting with a >256-char array literal keep JavaScript highligh
   // Short closed JSON array under application/javascript still overrides cleanly to JSON
   const jsonArrAsJs = 'HTTP/1.1 200 OK\nContent-Type: application/javascript\n\n[{"id": 1}, {"id": 2}]';
   assert.equal(classFor(jsonArrAsJs, '"id"'), "tok-propertyName");
+});
+
+test("NDJSON bodies highlight as JSON and are told apart from JSON by their Content-Type", () => {
+  for (const type of ["application/x-ndjson", "application/ndjson", "application/jsonl", "application/x-jsonlines; charset=utf-8"]) {
+    const message = `HTTP/1.1 200 OK\r\nContent-Type: ${type}\r\n\r\n{"a": 1}\n{"b": 2}`;
+    assert.equal(classFor(message, '"b"'), "tok-propertyName", type);
+    assert.equal(messageBody(message).format, "ndjson", type);
+  }
+});
+
+test("messageBody finds where a message's body starts and its format, as highlighting reads them", () => {
+  const json = "HTTP/2 200\r\n:status: 200\r\nCONTENT-TYPE: application/json\r\n\r\n[1]";
+  assert.deepEqual(messageBody(json), { from: json.indexOf("[1]"), format: "json" });
+
+  const lineFeeds = "POST / HTTP/1.1\nContent-Type: application/x-www-form-urlencoded\n\na=1\r\n\r\n";
+  assert.deepEqual(messageBody(lineFeeds), { from: lineFeeds.indexOf("a=1"), format: "form" });
+
+  const sniffed = "HTTP/1.1 200 OK\r\n\r\n<html><p>a</p></html>";
+  assert.deepEqual(messageBody(sniffed), { from: sniffed.indexOf("<html>"), format: "html" });
+
+  const headOnly = "HTTP/1.1 204 No Content\r\nContent-Type: application/json";
+  assert.deepEqual(messageBody(headOnly), { from: headOnly.length, format: null });
+  assert.deepEqual(messageBody(""), { from: 0, format: null });
 });

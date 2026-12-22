@@ -106,8 +106,11 @@ const strippedHtml = stripBodyParser(
   }).language.parser,
 );
 
+const strippedJson = stripBodyParser(jsonLanguage.parser);
+
 const BODY_PARSERS = {
-  json: stripBodyParser(jsonLanguage.parser),
+  json: strippedJson,
+  ndjson: strippedJson,
   html: strippedHtml,
   xml: stripBodyParser(xmlLanguage.parser),
   js: strippedJs,
