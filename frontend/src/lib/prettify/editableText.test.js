@@ -5,7 +5,9 @@ import { EditorView } from "@codemirror/view";
 import { history, redo, undo } from "@codemirror/commands";
 import { get } from "svelte/store";
 import { createEditableText, createPrettifiedMemory, followText } from "./editableText.js";
+import { createPrettifier } from "./client.js";
 import * as formatters from "./formatters.js";
+import { threadWorker } from "./testWorker.js";
 
 const http = (type, body) => `POST /orders HTTP/1.1\r\nHost: shop.example\r\nContent-Type: ${type}\r\n\r\n${body}`;
 const json = (body) => http("application/json", body);
@@ -107,7 +109,7 @@ test("off after an edit puts JSON that was on one line back on one, edits kept",
   pane.type("shop.example", "test.example");
   assert.equal(pane.state().prettified, true);
   await pane.edit.toggle();
-  assert.equal(shows(pane.sent), shows(json(ONE_LINE)).replace("1.0", "1.50").replace("shop.example", "test.example"));
+  assert.equal(pane.sent, json(ONE_LINE).replace("1.0", "1.50").replace("shop.example", "test.example"));
   assert.equal(pane.shown(), shows(pane.sent));
   assert.equal(pane.state().prettified, false);
 });
@@ -161,10 +163,10 @@ test("Prettify is an undo step of its own between the edits before and after it"
   await pane.edit.toggle();
   pane.type("12", "123");
   pane.undo();
-  assert.equal(pane.sent, shows(json('{\n  "a": 12\n}')));
+  assert.equal(pane.sent, json('{\n  "a": 12\n}'));
   assert.equal(pane.state().prettified, true);
   pane.undo();
-  assert.equal(shows(pane.sent), shows(json('{"a":12}')));
+  assert.equal(pane.sent, json('{"a":12}'));
   assert.equal(pane.state().prettified, false);
   pane.undo();
   assert.equal(pane.sent, json('{"a":1}'));
@@ -189,7 +191,7 @@ test("typing during a scan drops its result, and nothing typed is lost", async (
   assert.equal(pane.scans[0].signal.aborted, true);
   pane.scans[0].finish();
   await settled();
-  assert.equal(shows(pane.sent), shows(json('{"a":15}')));
+  assert.equal(pane.sent, json('{"a":15}'));
   assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
 });
 
@@ -203,7 +205,7 @@ test("typing while an edited text is being compacted drops that too", async () =
   pane.type(": 2\n", ": 3\n");
   pane.scans[1].finish();
   await settled();
-  assert.equal(shows(pane.sent), shows(json('{\n  "a": 3\n}')));
+  assert.equal(pane.sent, json('{\n  "a": 3\n}'));
   assert.equal(pane.state().prettified, true);
 });
 
@@ -369,4 +371,64 @@ test("a formatter that fails leaves the text, and the next press tries again", a
   } finally {
     console.error = error;
   }
+});
+
+// A pane whose scans run in the real worker.
+function realPane(t, text) {
+  const workers = [];
+  const run = createPrettifier(() => {
+    workers.push(threadWorker());
+    return workers.at(-1);
+  });
+  t.after(() => workers.forEach((worker) => worker.terminate()));
+  const as = (job) => (given, options) => run(given, { ...options, job });
+  return setup(text, { prettify: as("prettifyToSend"), compact: as("compact") });
+}
+const sized = (body, ...more) => ["POST /orders HTTP/2", "host: shop.example", "content-type: application/json", ...more, "", body].join("\r\n");
+
+test("a right Content-Length follows Prettify in the same undo step, and the cursor stays with its line", async (t) => {
+  const text = sized('{"n":"é"}', "content-length: 10", "a: b");
+  const pane = realPane(t, text);
+  pane.view.dispatch({ selection: { anchor: pane.shown().indexOf("a: b") } });
+  await pane.edit.toggle();
+  const pretty = sized('{\n  "n": "é"\n}', "content-length: 15", "a: b");
+  assert.equal(pane.sent, pretty);
+  assert.equal(pane.shown(), shows(pretty));
+  assert.equal(pane.view.state.selection.main.head, pane.shown().indexOf("a: b"));
+  pane.undo();
+  assert.equal(pane.sent, text);
+  pane.redo();
+  assert.equal(pane.sent, pretty);
+  await pane.edit.toggle();
+  assert.equal(pane.sent, text);
+});
+
+test("typing leaves Content-Length alone, and one it made wrong stays when Prettify goes off", async (t) => {
+  const pane = realPane(t, sized('{"n":1}', "content-length: 7"));
+  await pane.edit.toggle();
+  pane.type("1\n}", "12\n}");
+  await pane.edit.toggle();
+  assert.equal(pane.sent, sized('{"n":12}', "content-length: 12"));
+});
+
+test("a Content-Length that is still right when Prettify goes off after an edit follows the compacted body", async (t) => {
+  const pane = realPane(t, sized('{"n":1}', "content-length: 7"));
+  await pane.edit.toggle();
+  pane.type("1\n}", "2\n}");
+  await pane.edit.toggle();
+  assert.equal(pane.sent, sized('{"n":2}', "content-length: 7"));
+});
+
+test("typing, Prettify and typing again keep a head's mixed endings", async (t) => {
+  const pane = realPane(t, 'POST / HTTP/1.1\r\nHost: x\nA: 1\rB: 2\r\nContent-Type: application/json\r\n\n{"n":1}');
+  pane.type("Host: x", "Host: xy");
+  await pane.edit.toggle();
+  pane.type("A: 1", "A: 11");
+  assert.equal(pane.sent, 'POST / HTTP/1.1\r\nHost: xy\nA: 11\rB: 2\r\nContent-Type: application/json\r\n\n{\n  "n": 1\n}');
+});
+
+test("a body whose breaks are all CRLF is laid out with CRLF", async (t) => {
+  const pane = realPane(t, sized('{\r\n"n":[1]}\r\n', "content-length: 13"));
+  await pane.edit.toggle();
+  assert.equal(pane.sent, sized('{\r\n  "n": [\r\n    1\r\n  ]\r\n}', "content-length: 26"));
 });

@@ -18,3 +18,15 @@ test("large texts compare the same way, however many come between", () => {
     }
   }
 });
+
+test("a difference is found wherever it is, and only a line ending counts as none", () => {
+  const large = "a\r\nb\n".repeat(40_000);
+  assert.equal(sameLines(large, large.replaceAll("\r", "")), true);
+  for (const at of [0, 3, 150_000]) {
+    const other = `${large.slice(0, at)}x${large.slice(at)}`;
+    assert.equal(sameLines(large, other), false);
+    assert.equal(sameLines(other, large), false);
+  }
+  assert.equal(sameLines("a", "a\r\n"), false);
+  assert.equal(sameLines("a\r", "a\n"), false);
+});

@@ -57,12 +57,17 @@ export function prettify(text, format) {
   return canPrettify(format) ? changedSpace(text, format, FORMATTERS[format]) : text;
 }
 
+/** `changed`, made from the body `text`, with the line breaks of `text` when they are all "\r\n". */
+export const keepBreaks = (text, changed) =>
+  text.includes("\r\n") && !/\r(?!\n)|(?<!\r)\n/.test(text) ? changed.replace(/\r?\n/g, "\r\n") : changed;
+
 /** `prettify` for a text that will be sent: JSON whose line breaks could mean something stays as it is. */
-export const prettifyToSend = (text, format) => (format === "json" && linesMatter(text) ? text : prettify(text, format));
+export const prettifyToSend = (text, format) =>
+  format === "json" && linesMatter(text) ? text : keepBreaks(text, prettify(text, format));
 
 /** JSON put on one line again, by the same rules; any other format, and JSON whose line breaks could mean something, stays as it is. */
 export const compact = (text, format) =>
-  format === "json" && !linesMatter(text) ? changedSpace(text, format, compactJson) : text;
+  format === "json" && !linesMatter(text) ? keepBreaks(text, changedSpace(text, format, compactJson)) : text;
 
 /** What the worker can do to a body, by name. */
 export const JOBS = { prettify, prettifyToSend, compact };

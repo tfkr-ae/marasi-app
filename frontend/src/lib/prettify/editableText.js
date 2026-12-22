@@ -2,7 +2,8 @@
 // Checkpoint item, an injected message. Prettifying is an ordinary edit
 // (docs/adr/2026-12-22-editable-panes-send-the-text-they-show.md): it
 // replaces the editor's text in one undo step and reports it through
-// `onChange`, as typing does, so what is sent is always what shows. Nothing
+// `onChange`, as typing does, so what is sent is always what shows, with the
+// line endings the editor itself doesn't keep (lineEndings.js). Nothing
 // here changes a text but `toggle`, `set` and `prettifyAnyway`.
 // EditableText.svelte is the editor that goes with it.
 import { EditorSelection, StateEffect, StateField } from "@codemirror/state";
@@ -13,6 +14,7 @@ import { messageBody } from "../httpHighlight.js";
 import { textInSlices } from "../editorText.js";
 import { compact as compactInWorker, prettifyToSend } from "./client.js";
 import { canPrettify } from "./formatters.js";
+import { endingsIn, endingsOf, lineEndings, sameEndings, textIn, withEndings } from "./lineEndings.js";
 import { PRETTIFY_LIMIT } from "./shownText.js";
 
 // A line break means something in these, so they aren't offered.
@@ -35,8 +37,9 @@ function sameDoc(a, b) {
 }
 
 // What an editor's prettified text was made from, null while it isn't
-// prettified: { raw, pretty, oneLineJson }, the first two { text, doc }, a text
-// as the store has it and as the editor does, which reads "\r\n" as "\n". It is
+// prettified: { raw, pretty, oneLineJson }, the first two { text, doc, endings },
+// a text as the store has it, as the editor does, which reads "\r\n" as "\n",
+// and its line endings (lineEndings.js). It is
 // part of the editor's state, so undo and redo bring it back with the text.
 const setOrigin = StateEffect.define();
 const originField = StateField.define({
@@ -80,20 +83,28 @@ const appMemory = createPrettifiedMemory();
 const isSpace = (c) => c === 32 || (c >= 9 && c <= 13);
 
 /**
- * Where the text at `pos` of `before` is in `after`, which differs from it
- * only in whitespace past `from`.
+ * Where the text at `pos` of `before` is in `after`. Their bodies start at
+ * `from` and `fromAfter` and differ only in whitespace, their heads only in
+ * the digits of Content-Length.
  */
-export function followText(before, after, from, pos) {
-  if (pos <= from) return pos;
+export function followText(before, after, from, pos, fromAfter = from) {
+  if (pos <= from) {
+    if (from === fromAfter) return pos;
+    const a = before.sliceString(0, from);
+    const b = after.sliceString(0, fromAfter);
+    let same = 0;
+    while (a[same] === b[same]) same++;
+    return pos <= same ? pos : Math.max(same, pos + fromAfter - from);
+  }
   // Beside a character, the position stays beside it: the next one, else the last.
   const next = pos < before.length && !isSpace(before.sliceString(pos, pos + 1).charCodeAt(0));
   let left = next ? 1 : 0;
   for (const part of before.iterRange(from, pos)) {
     for (let i = 0; i < part.length; i++) if (!isSpace(part.charCodeAt(i))) left++;
   }
-  if (!left) return from;
-  let at = from;
-  for (const part of after.iterRange(from)) {
+  if (!left) return fromAfter;
+  let at = fromAfter;
+  for (const part of after.iterRange(fromAfter)) {
     for (let i = 0; i < part.length; i++) {
       if (!isSpace(part.charCodeAt(i)) && --left === 0) return at + i + (next ? 0 : 1);
     }
@@ -130,7 +141,7 @@ export function createEditableText({
   let id = null;
   let text = "";
   let readonly = false;
-  let loaded = null; // The text as it was given: { text, doc }.
+  let loaded = null; // The text as it was given: { text, doc, endings }.
   let compacted = null;
   let replacing = null; // What `replace` is putting in, while it does.
   let opening = null; // The origin the editor's next state starts with.
@@ -162,10 +173,14 @@ export function createEditableText({
     if (docChanged) {
       // A result of the text before must not replace this one.
       stop();
-      // A text that is back to one the editor was given or made is that very
-      // text, line endings included.
+      // A text that is back to one the editor was given or made needs no
+      // putting together again.
       const known = [replacing, compacted, loaded, before?.raw, before?.pretty, origin?.raw, origin?.pretty];
-      text = known.find((one) => one && (one === replacing || sameDoc(one.doc, state.doc)))?.text ?? state.doc.toString();
+      const endings = endingsIn(state);
+      const back = known.find((one) => one && (one === replacing || (sameEndings(one.endings, endings) && sameDoc(one.doc, state.doc))));
+      // The next look at it, such as Prettify going off, is then a quick one.
+      if (back) back.doc = state.doc;
+      text = back?.text ?? textIn(state);
     }
     memory.set(id, text, origin);
     publish();
@@ -177,8 +192,10 @@ export function createEditableText({
   function replace(made, origin) {
     const { state } = view;
     const { doc } = made;
-    const from = text.slice(0, bodyOf(text).from).replace(/\r\n?/g, "\n").length;
-    const follow = (pos) => followText(state.doc, doc, from, pos);
+    const bodyIn = (whole) => whole.slice(0, bodyOf(whole).from).replace(/\r\n?/g, "\n").length;
+    const from = bodyIn(text);
+    const fromAfter = bodyIn(made.text);
+    const follow = (pos) => followText(state.doc, doc, from, pos, fromAfter);
     const top = topOf(view);
     replacing = made;
     view.dispatch({
@@ -187,12 +204,10 @@ export function createEditableText({
         state.selection.ranges.map(({ anchor, head }) => EditorSelection.range(follow(anchor), follow(head))),
         state.selection.mainIndex,
       ),
-      effects: [setOrigin.of(origin), ...(top === null ? [] : [EditorView.scrollIntoView(follow(top), { y: "start" })])],
+      effects: [setOrigin.of(origin), withEndings(state, made.endings), ...(top === null ? [] : [EditorView.scrollIntoView(follow(top), { y: "start" })])],
       annotations: isolateHistory.of("full"),
     });
     replacing = null;
-    // The editor makes a document of its own, which is quicker to recognize.
-    made.doc = view.state.doc;
   }
 
   // Runs `change` on the text in a worker and hands on what it made of it,
@@ -205,7 +220,10 @@ export function createEditableText({
     let made = null;
     try {
       const out = await change(text, { ...bodyOf(text), signal });
-      if (out !== text) made = { text: out, doc: await textInSlices(out, { signal }) };
+      if (out !== text) {
+        const doc = await textInSlices(out, { signal });
+        made = { text: out, doc, endings: endingsOf(out, doc.lines) };
+      }
     } catch (error) {
       if (!signal.aborted) console.error("Prettify failed:", error);
     }
@@ -223,7 +241,7 @@ export function createEditableText({
       tooLarge = length;
       return publish();
     }
-    const raw = { text, doc: view.state.doc };
+    const raw = { text, doc: view.state.doc, endings: endingsIn(view.state) };
     const oneLineJson = format === "json" && !/[\r\n]/.test(text.slice(from).trim());
     return run(prettify, (pretty) => pretty && replace(pretty, { raw, pretty, oneLineJson }));
   }
@@ -274,7 +292,12 @@ export function createEditableText({
     refresh: publish,
 
     /** The editor's extension. */
-    extension: [originField.init(() => opening), undoOrigin, EditorView.updateListener.of(onUpdate)],
+    extension: [
+      lineEndings(() => ({ text, message: bodyOf(text).from > 0 })),
+      originField.init(() => opening),
+      undoOrigin,
+      EditorView.updateListener.of(onUpdate),
+    ],
 
     /**
      * Takes the text of draft or item `id`, before the editor gets a state
@@ -290,7 +313,7 @@ export function createEditableText({
     /** Says that `editor` now shows the loaded text. */
     opened(editor) {
       view = editor;
-      loaded = { text, doc: view.state.doc };
+      loaded = { text, doc: view.state.doc, endings: endingsIn(view.state) };
       publish();
     },
 

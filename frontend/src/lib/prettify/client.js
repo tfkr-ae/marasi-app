@@ -62,7 +62,10 @@ export function createPrettifier(spawn = spawnWorker) {
  */
 export const prettify = createPrettifier();
 
-/** `prettify` for a text that will be sent (`prettifyToSend` in formatters.js). */
+/**
+ * `prettify` for a text that will be sent (`prettifyToSend` in formatters.js).
+ * It also keeps a right Content-Length right (contentLength.js), as `compact` does.
+ */
 export const prettifyToSend = (text, options) => prettify(text, { ...options, job: "prettifyToSend" });
 
 /** Puts a JSON body on one line again (`compact` in formatters.js), given as to `prettify`. */
