@@ -779,3 +779,47 @@ test("expandSubtree aborts further waves when reload or clear supersedes it", as
   assert.deepEqual(get(store).levels, {});
   assert.equal(api.levelCalls.some((c) => c.Nodes.includes(V2)), false, "wave 2 was never started");
 });
+
+test("sitemapRows marks out-of-scope nodes with in-scope descendants or rule-matched children as partialInScope", async () => {
+  const OTHER = "https://other.test";
+  const api = fakeApi({
+    tree: {
+      "": [
+        child(API, 5, { hasChildren: true, inScope: false }),
+        child(OTHER, 3, { hasChildren: true, inScope: false }),
+        child("https://full.test", 2, { inScope: true }),
+      ],
+      [API]: [
+        child(V2, 5, { hasChildren: true, inScope: true }),
+        child(`${API}/health`, 1, { inScope: false }),
+      ],
+    },
+  });
+  const store = await loadedStore(api);
+  store.toggle(API);
+  await store.settled();
+
+  const rows = sitemapRows(get(store), "", {
+    isPartial: (node) => node.Name === OTHER,
+  }).filter((r) => r.kind === "node");
+
+  assert.deepEqual(
+    rows.map((r) => [r.node.Name, r.node.InScope, r.partialInScope]),
+    [
+      [API, false, true],
+      [V2, true, false],
+      [`${API}/health`, false, false],
+      [OTHER, false, true],
+      ["https://full.test", true, false],
+    ],
+  );
+
+  // Collapsed partial origins also stay visible in In scope mode.
+  store.setScope("in_scope");
+  const inScopeNames = sitemapRows(get(store), "", {
+    isPartial: (node) => node.Name === OTHER,
+  })
+    .filter((r) => r.kind === "node")
+    .map((r) => r.node.Name);
+  assert.deepEqual(inScopeNames, [API, V2, OTHER, "https://full.test"]);
+});

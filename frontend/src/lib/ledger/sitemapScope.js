@@ -4,7 +4,7 @@
 //
 // Plain module: no Svelte component dependencies.
 import { get } from "svelte/store";
-import { quoteMeta, readableRule, ruleFields } from "../compass/scopeRules.js";
+import { quoteMeta, readablePattern, readableRule, ruleFields } from "../compass/scopeRules.js";
 import { boundAction } from "../service/boundAction.js";
 import { ruleErrorText } from "../../stores/createScopeStore.js";
 import { parseSitemapNode } from "./sitemapMenu.js";
@@ -105,6 +105,79 @@ export function sitemapCustomRuleMeta(node) {
 export function sitemapTargetLabel(node) {
   const parsed = toParsed(node);
   return parsed.isOrigin ? parsed.authority : `${parsed.authority}${parsed.path}`;
+}
+
+function matchScopePart(pattern, value) {
+  if (!pattern) return true;
+  let source = pattern;
+  let flags = "";
+  if (source.startsWith("(?i)")) {
+    source = source.slice(4);
+    flags = "i";
+  }
+  try {
+    return new RegExp(`^(?:${source})$`, flags).test(value ?? "");
+  } catch {
+    return false;
+  }
+}
+
+function defaultPortForScheme(scheme) {
+  if (scheme === "https") return "443";
+  if (scheme === "http") return "80";
+  return "";
+}
+
+function ruleMatchesOrigin(rule, parsed) {
+  if (!matchScopePart(rule.scheme, parsed.scheme)) return false;
+  if (!matchScopePart(rule.host, parsed.host)) return false;
+  if (rule.port) {
+    const port = parsed.port || defaultPortForScheme(parsed.scheme);
+    if (!matchScopePart(rule.port, port)) return false;
+  }
+  return true;
+}
+
+function ruleTargetsDescendantPath(rulePath, nodePath) {
+  if (!rulePath) return false;
+  if (!nodePath) return true;
+  const readable = readablePattern(rulePath).replace(/\/\*\*$/, "");
+  return readable.startsWith(`${nodePath}/`);
+}
+
+/**
+ * True when an out-of-scope branch node has at least one enabled `include`
+ * rule targeting a subpath beneath it (and is not blocked by an enabled
+ * host-wide or ancestor `exclude` rule). Lets collapsed Sitemap nodes show
+ * partial scope status before their children are expanded.
+ */
+export function hasInScopeDescendantRule(node, scopeState) {
+  if (!scopeState?.enabled) return false;
+  if (node && typeof node === "object" && node.HasChildren === false) return false;
+  const rules = scopeState.rules ?? (scopeState.sections ?? []).flatMap((s) => s.rules);
+  if (!rules.length) return false;
+  const parsed = toParsed(node);
+  const nodePath = parsed.isOrigin ? "" : parsed.path.replace(/\/+$/, "");
+
+  const hasMatchingInclude = rules.some(
+    (r) =>
+      r.enabled &&
+      r.action === "include" &&
+      Boolean(r.path) &&
+      ruleMatchesOrigin(r, parsed) &&
+      ruleTargetsDescendantPath(r.path, nodePath),
+  );
+  if (!hasMatchingInclude) return false;
+
+  // Excludes take precedence over includes: a host-wide exclude (empty path)
+  // or an exclude covering this path subtree prevents any descendant from being in scope.
+  const blockedByBroadExclude = rules.some((r) => {
+    if (!r.enabled || r.action !== "exclude" || !ruleMatchesOrigin(r, parsed)) return false;
+    if (!r.path) return true;
+    if (!nodePath) return false;
+    return matchScopePart(r.path, `${nodePath}/_`) && matchScopePart(r.path, nodePath);
+  });
+  return !blockedByBroadExclude;
 }
 
 function sameRulePattern(a, b) {
@@ -255,17 +328,16 @@ export async function undoSitemapScopeResult({ scopeStore, result }) {
  * for a Sitemap `Exclude in all projects` global rule creation.
  */
 export function formatGlobalExcludeToast({ targetLabel, scopeEnabled }) {
-  const outcome = `Excluded ${targetLabel} in all projects`;
   if (!scopeEnabled) {
     return {
       kind: "neutral",
-      message: `${outcome} — Scope is off`,
+      message: `Excluded ${targetLabel} globally · scope is off`,
       action: { label: "Turn scope on", type: "enable-scope" },
     };
   }
   return {
     kind: "neutral",
-    message: outcome,
+    message: `Excluded ${targetLabel} in all projects`,
     action: { label: "Undo", type: "undo" },
   };
 }
@@ -278,29 +350,28 @@ export function formatScopeMutationToast({ targetLabel, status, result, scopeEna
   if (result?.blockedBy) {
     const owner = result.blockedBy.ownerLabel || "Project";
     const pattern = result.blockedBy.pattern?.text ?? readableRule(result.blockedBy).text;
-    const prefix = status === "in" ? "Still out of scope" : "Still in scope";
     return {
       kind: "warning",
-      message: `${prefix} — blocked by ${owner}: ${pattern}`,
+      message: `Blocked by ${owner}: ${pattern}`,
       action: { label: "Open in Compass", type: "open-compass" },
     };
   }
 
   const mutated = Boolean(result?.added || result?.enabled || result?.deleted);
   if (!mutated) {
-    const base = `Rule already exists for ${targetLabel}`;
+    const base = status === "in" ? `Already in scope: ${targetLabel}` : `Already excluded: ${targetLabel}`;
     if (!scopeEnabled) {
       return {
         kind: "neutral",
-        message: `${base} — Scope is off`,
+        message: `${base} · scope is off`,
         action: { label: "Turn scope on", type: "enable-scope" },
       };
     }
     if (status === "in" && defaultPolicy === "in") {
       return {
         kind: "neutral",
-        message: `${base} — Unmatched requests are already in scope`,
-        action: { label: "Make unmatched out of scope", type: "set-policy-out" },
+        message: `${base} · unmatched in scope`,
+        action: { label: "Make out of scope", type: "set-policy-out" },
       };
     }
     return { kind: "neutral", message: base, action: null };
@@ -320,15 +391,15 @@ export function formatScopeMutationToast({ targetLabel, status, result, scopeEna
   if (!scopeEnabled) {
     return {
       kind: "neutral",
-      message: `${outcome} — Scope is off`,
+      message: `${outcome} · scope is off`,
       action: { label: "Turn scope on", type: "enable-scope" },
     };
   }
   if (status === "in" && defaultPolicy === "in" && (result.added || result.enabled)) {
     return {
       kind: "neutral",
-      message: `${outcome} — Unmatched requests are already in scope`,
-      action: { label: "Make unmatched out of scope", type: "set-policy-out" },
+      message: `${outcome} · unmatched in scope`,
+      action: { label: "Make out of scope", type: "set-policy-out" },
     };
   }
   return {
