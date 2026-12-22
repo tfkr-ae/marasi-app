@@ -8,22 +8,37 @@ import { diff } from "@codemirror/merge";
 const MAX_EDITS = 1000;
 /** As MergeView's own: how far the search inside changed lines goes. */
 const SCAN_LIMIT = 500;
+/**
+ * Past this many changes the ones within a stretch of changed lines become
+ * one: MergeView looks each up on the UI thread.
+ */
+export const COARSE_LIMIT = 2000;
+/** Lines between the breaks of a long stretch that couldn't be matched, and how far around each to look. */
+const BREAK_EVERY = 500;
+const BREAK_NEAR = 50;
 
 /**
- * What differs between `a` and `b`, whose lines end in "\n": { changes,
- * precise }. `changes` are { fromA, toA, fromB, toB } in order, for
- * MergeView's `diffConfig.override`; `precise` is false when a stretch had
- * too little in common to match its lines.
+ * What differs between `a` and `b`, whose lines end in "\n":
+ *
+ * - `changes`: { fromA, toA, fromB, toB } in order, for MergeView's
+ *   `diffConfig.override`.
+ * - `precise`: false when a stretch had too little in common to match its lines.
+ * - `coarse`: whether there were more than COARSE_LIMIT changes.
+ * - `changedLines`: each stretch counts its longer side, so an edited line
+ *   counts once.
  */
 export function lineDiff(a, b) {
   const ids = new Map();
   const [linesA, startsA] = readLines(a, ids);
   const [linesB, startsB] = readLines(b, ids);
-  const { hunks, precise } = matchLines(linesA, linesB, ids.size);
+  const { hunks, precise } = matchLines(linesA, linesB, ids.size, (i) => startsA[i + 1] - startsA[i] - 1);
 
-  const changes = [];
-  for (const [a0, a1, b0, b1] of hunks) {
+  const stretches = [];
+  let count = 0;
+  let changedLines = 0;
+  for (const [a0, a1, b0, b1, whole] of hunks) {
     let [fromA, toA, fromB, toB] = [startsA[a0], startsA[a1], startsB[b0], startsB[b1]];
+    changedLines += Math.max(a1 - a0, b1 - b0);
     // readLines counts a "\n" after the last line, which isn't there. Lines
     // added or removed at the end take the one before them instead.
     if (a1 === linesA.length && b1 === linesB.length) {
@@ -34,11 +49,20 @@ export function lineDiff(a, b) {
         fromB--;
       }
     }
-    for (const change of diff(a.slice(fromA, toA), b.slice(fromB, toB), { scanLimit: SCAN_LIMIT })) {
-      changes.push({ fromA: fromA + change.fromA, toA: fromA + change.toA, fromB: fromB + change.fromB, toB: fromB + change.toB });
-    }
+    const found = whole
+      ? [{ fromA, toA, fromB, toB }]
+      : diff(a.slice(fromA, toA), b.slice(fromB, toB), { scanLimit: SCAN_LIMIT }).map((change) => ({
+          fromA: fromA + change.fromA,
+          toA: fromA + change.toA,
+          fromB: fromB + change.fromB,
+          toB: fromB + change.toB,
+        }));
+    stretches.push(found);
+    count += found.length;
   }
-  return { changes, precise };
+  const joined = (found) => (found.length > 1 ? [{ ...found[0], toA: found.at(-1).toA, toB: found.at(-1).toB }] : found);
+  const coarse = count > COARSE_LIMIT;
+  return { changes: (coarse ? stretches.map(joined) : stretches).flat(), precise, coarse, changedLines };
 }
 
 /** Each line as a number, the same for equal lines, and where each starts, with the end after the last. */
@@ -55,8 +79,12 @@ function readLines(text, ids) {
   return [numbers, starts];
 }
 
-/** The ranges of lines that differ, as [fromA, toA, fromB, toB] in order. */
-function matchLines(a, b, size) {
+/**
+ * The ranges of lines that differ, as [fromA, toA, fromB, toB] in order, with
+ * true after them for one to show as wholly changed. `lengthOf(i)` is the
+ * length of A's line `i`.
+ */
+function matchLines(a, b, size, lengthOf) {
   const hunks = [];
   let precise = true;
   const countA = new Int32Array(size);
@@ -95,11 +123,40 @@ function matchLines(a, b, size) {
     }
     const found = shortestEdits(a, a0, a1, b, b0, b1);
     if (!found) precise = false;
-    hunks.push(...(found ?? [[a0, a1, b0, b1]]));
+    hunks.push(...(found ?? breakUp(a, a0, a1, b, b0, b1, lengthOf)));
   }
 
   match(0, a.length, 0, b.length);
   return { hunks, precise };
+}
+
+/**
+ * A stretch that couldn't be matched, broken every BREAK_EVERY lines or so at
+ * a line both sides have about there. MergeView decorates all of a changed
+ * stretch as soon as any of it shows. The pieces show as wholly changed.
+ */
+function breakUp(a, a0, a1, b, b0, b1, lengthOf) {
+  const hunks = [];
+  const parts = Math.floor(Math.max(a1 - a0, b1 - b0) / BREAK_EVERY);
+  let fromA = a0;
+  let fromB = b0;
+  for (let part = 1; part < parts; part++) {
+    const nearA = a0 + Math.floor(((a1 - a0) * part) / parts);
+    const nearB = b0 + Math.floor(((b1 - b0) * part) / parts);
+    const places = new Map();
+    for (let j = Math.max(fromB, nearB - BREAK_NEAR); j < Math.min(b1, nearB + BREAK_NEAR); j++) places.set(b[j], j);
+    for (let i = Math.max(fromA, nearA - BREAK_NEAR); i < Math.min(a1, nearA + BREAK_NEAR); i++) {
+      // MergeView joins changes with fewer than three characters between them.
+      if (!places.has(a[i]) || lengthOf(i) < 3) continue;
+      const j = places.get(a[i]);
+      if (i > fromA || j > fromB) hunks.push([fromA, i, fromB, j, true]);
+      fromA = i + 1;
+      fromB = j + 1;
+      break;
+    }
+  }
+  if (fromA < a1 || fromB < b1) hunks.push([fromA, a1, fromB, b1, parts > 1]);
+  return hunks;
 }
 
 /** The longest run of `pairs` whose second numbers rise; the first already do. */
