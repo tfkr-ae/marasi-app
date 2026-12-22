@@ -27,6 +27,7 @@
 	import { isSuperseded } from "../service/errors.js";
 	import { toastDone, toastError, toastUndo, toastWarning } from "../toasts.js";
 	import { ruleErrorText } from "../../stores/createScopeStore.js";
+	import { oneLine } from "../oneLine.js";
 	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
 
 	export let store;
@@ -287,7 +288,7 @@
 		{#if menu.row && parsed}
 			<div class="flex items-center justify-between gap-2">
 				<span class="truncate font-mono font-semibold" title={menu.row.node.Name}>
-					{parsed.isOrigin ? parsed.authority : parsed.path}
+					{oneLine(parsed.isOrigin ? parsed.authority : parsed.path)}
 				</span>
 				<span class="flex-none font-mono text-3xs tabular-nums text-dim-60">
 					{plural(menu.row.node.Pairs, "pair")}

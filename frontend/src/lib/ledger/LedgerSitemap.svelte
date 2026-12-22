@@ -27,6 +27,7 @@
 	import { scopeStore } from "../../stores/scopeStore.js";
 	import { isPlaceholder, isSitemapExcluded, sitemapExcludeTerm, sitemapTerm } from "./sitemap.js";
 	import { hasInScopeDescendantRule } from "./sitemapScope.js";
+	import { oneLine } from "../oneLine.js";
 	import { hostCountLabel, sitemapRows, sitemapScope, STEP } from "../../stores/sitemapStore";
 	import DockHeader from "../dock/DockHeader.svelte";
 
@@ -354,7 +355,7 @@
 						data-dock-pick
 						on:click={() => dispatch("choose", n.Name)}
 					>
-						{origin ? n.Segment : "/" + n.Segment}
+						{oneLine(origin ? n.Segment : "/" + n.Segment)}
 					</button>
 					<!-- The eye toggles the node's sitemap != term; hidden while this
 					     node is the active sitemap = filter, staying consistent with the

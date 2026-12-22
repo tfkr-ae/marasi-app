@@ -10,6 +10,7 @@
 	import { menuDispatcher } from "../keybindings/app.js";
 	import DrawerHighlightSwatches from "./DrawerHighlightSwatches.svelte";
 	import { DRAWER_ICONS } from "./drawerIcons.js";
+	import { oneLine } from "../oneLine.js";
 	import {
 		DRAWER_CONTEXT,
 		commandStripCopyActions,
@@ -150,10 +151,10 @@
 			>{compact && summary.statusCode <= 0 ? "…" : summary.status}</span
 		>
 		{#if compact}
-			<span class="min-w-0 flex-1 truncate opacity-75" title={summary.fullUrl}>{summary.path}</span>
+			<span class="min-w-0 flex-1 truncate opacity-75" title={summary.fullUrl}>{oneLine(summary.path)}</span>
 		{:else}
 			<span class="min-w-0 truncate" title={summary.fullUrl}>
-				<span class="opacity-60">{summary.host}</span><span>{summary.path}</span>
+				<span class="opacity-60">{oneLine(summary.host)}</span><span>{oneLine(summary.path)}</span>
 			</span>
 			{#if summary.timing}
 				<span class="flex-none opacity-55">· {summary.timing}</span>

@@ -24,6 +24,7 @@
 	import { METHOD_CLASS, primaryVariant, shortTime, statusClass } from "../launchpad/format.js";
 	import { formatSize, statusText, visibleRange } from "../ledger/table.js";
 	import { sameID } from "../ledger/pairs.js";
+	import { oneLine } from "../oneLine.js";
 	import {
 		GRPC_STATUS_NAMES,
 		groupLabel,
@@ -454,7 +455,7 @@
 									<span class={dim}>{shortTime(row.RequestedAt)}</span>
 									<span class={METHOD_CLASS[row.Method] ?? ""}>{row.Method ?? ""}</span>
 									<span class="tr-url" title="{row.Host ?? ''}{row.Path ?? ''}"
-										><span class="tr-host {dim}">{row.Host ?? ""}</span><span class="tr-path">{row.Path ?? ""}</span></span
+										><span class="tr-host {dim}">{oneLine(row.Host)}</span><span class="tr-path">{oneLine(row.Path)}</span></span
 									>
 									<span class="text-right {statusClass(row.StatusCode)}">{statusText(row.StatusCode)}</span>
 									{#if grpc}
@@ -548,7 +549,7 @@
 								<span class={dim}>{shortTime(row.RequestedAt)}</span>
 								<span class={METHOD_CLASS[row.Method] ?? ""}>{row.Method ?? ""}</span>
 								<span class="tr-url" title="{row.Host ?? ''}{row.Path ?? ''}"
-									><span class="tr-host {dim}">{row.Host ?? ""}</span><span class="tr-path">{row.Path ?? ""}</span></span
+									><span class="tr-host {dim}">{oneLine(row.Host)}</span><span class="tr-path">{oneLine(row.Path)}</span></span
 								>
 								<span class="text-right {statusClass(row.StatusCode)}">{statusText(row.StatusCode)}</span>
 								{#if grpc}
@@ -605,9 +606,12 @@
 	.tr-row > .tr-url {
 		display: flex;
 	}
+	/* Captured text is clipped a little past its capitals too: room for
+	   descenders, but stacked combining marks stay out of the rows around. */
 	.tr-url > span {
 		min-width: 0;
-		overflow-x: clip;
+		overflow: clip;
+		padding-block: 0.5em;
 		text-overflow: ellipsis;
 		text-box: trim-both cap alphabetic;
 	}

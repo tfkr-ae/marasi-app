@@ -61,6 +61,7 @@
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
 	import { plural } from "./counts.js";
 	import { statusText } from "./table.js";
+	import { oneLine } from "../oneLine.js";
 	import { swallowNextClick } from "../touch.js";
 
 	/** Whether the menu shows. The menu closes itself by setting it false. */
@@ -501,7 +502,7 @@
 					<span class="ml-auto {statusClass(pair.StatusCode)}">{statusText(pair.StatusCode)}</span>
 				</div>
 				<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title="{pair.Host}{pair.Path}">
-					{pair.Host}{pair.Path}
+					{oneLine(pair.Host)}{oneLine(pair.Path)}
 				</div>
 			{:else}
 				<div class="flex items-center gap-2">
