@@ -6,46 +6,46 @@ Text showing is from the pair's selection to the drawn text, and Longest freeze 
 
 ## Chrome (headless)
 
-2026-12-22, `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36`, 15 runs of each case. Longest gap with nothing to do: 5.4 ms. Runs that never went quiet within 8 s: 0 of 540.
+2026-12-22, `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36`, 15 runs of each case. Longest gap with nothing to do: 5.5 ms. Runs that never went quiet within 8 s: 0 of 540.
 
 | Body | Highlighting | Text | Worker round trip | Load | Text showing | Longest freeze | Longest freeze once showing |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| JSON 100 KB | auto | raw | – | 4.7 / 6.6 | 11 / 16 | 11 / 16 | 0.0 / 5.4 |
-| JSON 100 KB | auto | prettified | 6.0 / 24 | 5.2 / 9.0 | 16 / 34 | 9.3 / 13 | 5.2 / 6.0 |
-| JSON 100 KB | auto | prettified, in slices | 6.6 / 7.2 | 5.3 / 8.8 | 18 / 20 | 10 / 13 | 5.4 / 5.8 |
-| JSON 100 KB | enabled | raw | – | 13 / 14 | 21 / 25 | 21 / 25 | 11 / 11 |
-| JSON 100 KB | enabled | prettified | 6.4 / 9.1 | 9.0 / 10 | 30 / 34 | 13 / 14 | 11 / 11 |
-| JSON 100 KB | enabled | prettified, in slices | 5.7 / 6.2 | 7.5 / 11 | 28 / 31 | 12 / 14 | 9.4 / 11 |
-| JSON 1 MB | auto | raw | – | 2.8 / 4.9 | 7.5 / 13 | 7.4 / 13 | 5.3 / 5.7 |
-| JSON 1 MB | auto | prettified | 34 / 42 | 11 / 12 | 48 / 56 | 13 / 14 | 5.2 / 6.0 |
-| JSON 1 MB | auto | prettified, in slices | 35 / 39 | 10 / 12 | 49 / 61 | 9.5 / 11 | 4.5 / 5.8 |
-| JSON 1 MB | enabled | raw | – | 12 / 14 | 20 / 24 | 20 / 24 | 14 / 17 |
-| JSON 1 MB | enabled | prettified | 32 / 35 | 12 / 14 | 57 / 63 | 15 / 18 | 7.9 / 9.3 |
-| JSON 1 MB | enabled | prettified, in slices | 32 / 36 | 12 / 14 | 57 / 63 | 12 / 13 | 7.4 / 8.4 |
-| JSON 10 MB | auto | raw | – | 6.3 / 9.4 | 12 / 16 | 12 / 16 | 0.0 / 5.3 |
-| JSON 10 MB | auto | prettified | 249 / 288 | 70 / 174 | 320 / 453 | 73 / 181 | 6.9 / 7.7 |
-| JSON 10 MB | auto | prettified, in slices | 213 / 240 | 72 / 89 | 286 / 318 | 30 / 47 | 8.0 / 10 |
-| JSON 10 MB | enabled | raw | – | 12 / 15 | 20 / 25 | 112 / 114 | 112 / 114 |
-| JSON 10 MB | enabled | prettified | 229 / 249 | 107 / 114 | 346 / 368 | 111 / 118 | 5.9 / 11 |
-| JSON 10 MB | enabled | prettified, in slices | 209 / 243 | 72 / 84 | 285 / 342 | 31 / 36 | 6.5 / 10 |
-| jQuery 3.7.1 | auto | raw | – | 4.0 / 4.5 | 38 / 39 | 38 / 39 | 0.0 / 0.0 |
-| jQuery 3.7.1 | auto | prettified | 10 / 23 | 2.8 / 4.3 | 19 / 29 | 8.7 / 11 | 5.9 / 6.9 |
-| jQuery 3.7.1 | auto | prettified, in slices | 9.0 / 13 | 3.9 / 6.5 | 19 / 24 | 10 / 13 | 5.3 / 5.8 |
-| jQuery 3.7.1 | enabled | raw | – | 15 / 19 | 53 / 56 | 53 / 56 | 25 / 28 |
-| jQuery 3.7.1 | enabled | prettified | 8.7 / 11 | 8.7 / 10 | 27 / 32 | 18 / 21 | 11 / 11 |
-| jQuery 3.7.1 | enabled | prettified, in slices | 8.3 / 9.3 | 7.7 / 10 | 27 / 30 | 18 / 21 | 11 / 11 |
-| ECharts 5.6.0 | auto | raw | – | 5.8 / 7.9 | 13 / 16 | 13 / 15 | 0.0 / 5.2 |
-| ECharts 5.6.0 | auto | prettified | 63 / 66 | 6.4 / 6.7 | 72 / 75 | 9.4 / 10 | 3.8 / 5.4 |
-| ECharts 5.6.0 | auto | prettified, in slices | 54 / 58 | 6.5 / 7.2 | 64 / 67 | 7.3 / 8.2 | 0.0 / 5.7 |
-| ECharts 5.6.0 | enabled | raw | – | 12 / 14 | 26 / 28 | 15 / 18 | 11 / 13 |
-| ECharts 5.6.0 | enabled | prettified | 51 / 55 | 7.7 / 8.9 | 62 / 67 | 12 / 13 | 11 / 11 |
-| ECharts 5.6.0 | enabled | prettified, in slices | 54 / 57 | 7.2 / 8.6 | 64 / 70 | 11 / 12 | 11 / 12 |
-| Mermaid 11.4.1 | auto | raw | – | 7.1 / 12 | 15 / 21 | 15 / 21 | 0.0 / 5.9 |
-| Mermaid 11.4.1 | auto | prettified | 98 / 107 | 10 / 12 | 112 / 119 | 14 / 16 | 5.3 / 5.8 |
-| Mermaid 11.4.1 | auto | prettified, in slices | 101 / 107 | 11 / 12 | 113 / 122 | 8.9 / 9.7 | 0.0 / 5.9 |
-| Mermaid 11.4.1 | enabled | raw | – | 21 / 22 | 34 / 36 | 34 / 36 | 26 / 34 |
-| Mermaid 11.4.1 | enabled | prettified | 99 / 103 | 13 / 13 | 117 / 121 | 19 / 21 | 11 / 11 |
-| Mermaid 11.4.1 | enabled | prettified, in slices | 100 / 104 | 12 / 14 | 118 / 124 | 13 / 15 | 11 / 12 |
+| JSON 100 KB | auto | raw | – | 3.8 / 7.6 | 9.3 / 17 | 9.3 / 17 | 0.0 / 6.1 |
+| JSON 100 KB | auto | prettified | 5.7 / 23 | 5.2 / 6.4 | 17 / 32 | 8.9 / 12 | 5.3 / 5.9 |
+| JSON 100 KB | auto | prettified, in slices | 4.6 / 8.0 | 3.9 / 9.0 | 14 / 22 | 7.8 / 13 | 5.4 / 6.0 |
+| JSON 100 KB | enabled | raw | – | 7.1 / 14 | 14 / 24 | 14 / 24 | 11 / 11 |
+| JSON 100 KB | enabled | prettified | 4.1 / 6.5 | 7.0 / 11 | 28 / 30 | 11 / 15 | 11 / 11 |
+| JSON 100 KB | enabled | prettified, in slices | 4.6 / 6.8 | 6.8 / 10 | 26 / 31 | 11 / 14 | 9.1 / 12 |
+| JSON 1 MB | auto | raw | – | 3.8 / 4.9 | 8.0 / 12 | 8.0 / 12 | 5.3 / 5.9 |
+| JSON 1 MB | auto | prettified | 30 / 42 | 11 / 12 | 43 / 57 | 14 / 15 | 5.1 / 5.7 |
+| JSON 1 MB | auto | prettified, in slices | 34 / 39 | 9.7 / 12 | 46 / 53 | 9.1 / 10 | 4.4 / 5.5 |
+| JSON 1 MB | enabled | raw | – | 6.8 / 15 | 15 / 24 | 17 / 24 | 12 / 17 |
+| JSON 1 MB | enabled | prettified | 28 / 38 | 12 / 13 | 54 / 64 | 15 / 16 | 6.9 / 9.3 |
+| JSON 1 MB | enabled | prettified, in slices | 31 / 38 | 11 / 12 | 55 / 62 | 11 / 12 | 6.7 / 8.1 |
+| JSON 10 MB | auto | raw | – | 4.3 / 10 | 8.1 / 16 | 8.0 / 16 | 0.0 / 5.4 |
+| JSON 10 MB | auto | prettified | 247 / 265 | 71 / 117 | 322 / 378 | 75 / 121 | 5.5 / 8.4 |
+| JSON 10 MB | auto | prettified, in slices | 211 / 242 | 74 / 81 | 287 / 320 | 30 / 34 | 7.9 / 9.1 |
+| JSON 10 MB | enabled | raw | – | 12 / 16 | 20 / 26 | 112 / 114 | 112 / 114 |
+| JSON 10 MB | enabled | prettified | 218 / 252 | 107 / 112 | 332 / 377 | 111 / 116 | 6.0 / 9.1 |
+| JSON 10 MB | enabled | prettified, in slices | 221 / 258 | 72 / 94 | 308 / 353 | 31 / 48 | 6.4 / 11 |
+| jQuery 3.7.1 | auto | raw | – | 2.9 / 4.4 | 32 / 40 | 32 / 40 | 0.0 / 6.1 |
+| jQuery 3.7.1 | auto | prettified | 11 / 17 | 1.6 / 2.7 | 17 / 25 | 6.2 / 8.1 | 6.1 / 7.0 |
+| jQuery 3.7.1 | auto | prettified, in slices | 10 / 16 | 2.0 / 3.4 | 18 / 22 | 6.7 / 8.6 | 5.4 / 5.9 |
+| jQuery 3.7.1 | enabled | raw | – | 15 / 21 | 50 / 60 | 50 / 60 | 25 / 28 |
+| jQuery 3.7.1 | enabled | prettified | 7.4 / 13 | 5.5 / 9.2 | 23 / 33 | 16 / 21 | 11 / 12 |
+| jQuery 3.7.1 | enabled | prettified, in slices | 7.1 / 15 | 4.7 / 8.4 | 21 / 30 | 13 / 19 | 11 / 12 |
+| ECharts 5.6.0 | auto | raw | – | 3.8 / 6.9 | 8.1 / 15 | 7.8 / 15 | 0.0 / 5.3 |
+| ECharts 5.6.0 | auto | prettified | 66 / 88 | 6.0 / 7.0 | 75 / 99 | 8.9 / 11 | 4.0 / 6.0 |
+| ECharts 5.6.0 | auto | prettified, in slices | 61 / 70 | 5.8 / 9.1 | 70 / 83 | 6.7 / 10 | 0.0 / 5.3 |
+| ECharts 5.6.0 | enabled | raw | – | 8.7 / 14 | 23 / 29 | 12 / 18 | 11 / 11 |
+| ECharts 5.6.0 | enabled | prettified | 62 / 72 | 6.2 / 7.3 | 72 / 83 | 11 / 12 | 11 / 12 |
+| ECharts 5.6.0 | enabled | prettified, in slices | 61 / 67 | 6.1 / 7.5 | 71 / 79 | 11 / 11 | 11 / 11 |
+| Mermaid 11.4.1 | auto | raw | – | 7.1 / 11 | 15 / 21 | 14 / 21 | 5.2 / 5.9 |
+| Mermaid 11.4.1 | auto | prettified | 116 / 151 | 11 / 12 | 130 / 166 | 15 / 17 | 5.4 / 6.0 |
+| Mermaid 11.4.1 | auto | prettified, in slices | 111 / 154 | 11 / 12 | 125 / 169 | 7.9 / 9.0 | 0.0 / 6.9 |
+| Mermaid 11.4.1 | enabled | raw | – | 17 / 21 | 30 / 35 | 32 / 39 | 26 / 39 |
+| Mermaid 11.4.1 | enabled | prettified | 108 / 116 | 13 / 17 | 128 / 134 | 19 / 26 | 11 / 12 |
+| Mermaid 11.4.1 | enabled | prettified, in slices | 111 / 117 | 12 / 14 | 130 / 138 | 12 / 15 | 11 / 15 |
 
 | Body | Highlighting | Text | Target | Median holds | Worst holds |
 | --- | --- | --- | --- | --- | --- |
