@@ -23,7 +23,6 @@ import { launchpadStore } from "../../stores/launchpadStore";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { highlightPalette } from "../../stores/highlightsStore";
 import { findingStore } from "../../stores/findingStore";
-import { RAW_ONLY } from "../../stores/trafficApi.js";
 import { newRecord } from "../logbook/recordEditor.js";
 import { addPairToDrawing } from "../tools/addToDrawing.js";
 import { sendPairToChef } from "../tools/cyberchef/sendAction.js";
@@ -117,7 +116,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	// The focused pair's raw request and response.
 	function focusedDetails() {
 		const focused = focusedPair(get(ledgerStore));
-		return focused ? ledgerStore.getDetails(focused.ID, RAW_ONLY) : Promise.reject(new Error("no pair"));
+		return focused ? ledgerStore.getDetails(focused.ID) : Promise.reject(new Error("no pair"));
 	}
 
 	// Opens the focused pair's messages: a streamed pair's stream messages,
@@ -365,7 +364,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		}
 		let details;
 		try {
-			details = await Promise.all(pairs.map((pair) => ledgerStore.getDetails(pair.ID, RAW_ONLY)));
+			details = await Promise.all(pairs.map((pair) => ledgerStore.getDetails(pair.ID)));
 		} catch (error) {
 			return toastError(`Failed to read ${label}`, error);
 		}
@@ -417,7 +416,7 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	// with the pair as its input's source.
 	async function sendToChef(id, recipe) {
 		try {
-			const details = await ledgerStore.getDetails(id, RAW_ONLY);
+			const details = await ledgerStore.getDetails(id);
 			sendPairToChef(id, details?.Request?.Raw, toastStore, recipe);
 		} catch (err) {
 			toastError("Failed to read the request", err);

@@ -1,7 +1,7 @@
 // Traffic as the tool pages read it (lib/tools): the rows of the pairs on a
 // drawing's cards, and the Insert panel's newest pairs for a query. Rows
 // are the Ledger's shape (trafficApi.js's toRow).
-import { RAW_ONLY, pairQuery, readTraffic, toDetails } from "./trafficApi.js";
+import { pairQuery, readTraffic, toDetails } from "./trafficApi.js";
 import { pairText } from "../lib/pairMessage.js";
 
 // Resolves to null when the service answers not_found.
@@ -41,7 +41,7 @@ export function createToolTrafficApi(client) {
      * none; null when the service no longer has the pair.
      */
     async readRaw(id) {
-      const pair = await orNull(client.get(`/traffic/${id}`, pairQuery(RAW_ONLY)));
+      const pair = await orNull(client.get(`/traffic/${id}`, pairQuery()));
       if (!pair) return null;
       const details = toDetails(pair);
       return { Request: pairText(details.Request.Raw), Response: pairText(details.Response.Raw) };

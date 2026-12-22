@@ -4,7 +4,7 @@ import { EditorState, StateEffect } from "@codemirror/state";
 import { ensureSyntaxTree, foldable } from "@codemirror/language";
 import { classHighlighter, highlightTree, tags as t } from "@lezer/highlight";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
-import { SYNTAX_AUTO_LIMIT, httpHighlighting, messageBody } from "./httpHighlight.js";
+import { SYNTAX_AUTO_LIMIT, httpHighlighting, isShortBody, messageBody } from "./httpHighlight.js";
 import { LONG_STRING_LIMIT, foldedLongStrings, longStrings } from "./longStrings.js";
 import { classFor, githubLightHighlightStyle, highlightSpans } from "./httpHighlight/testHelpers.js";
 
@@ -1089,4 +1089,16 @@ test("messageBody finds where a message's body starts and its format, as highlig
   const headOnly = "HTTP/1.1 204 No Content\r\nContent-Type: application/json";
   assert.deepEqual(messageBody(headOnly), { from: headOnly.length, format: null });
   assert.deepEqual(messageBody(""), { from: 0, format: null });
+});
+
+test("auto goes by the raw body's length when the editor shows a prettified text", () => {
+  const head = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n";
+  const long = `${head}{"k":"${"a".repeat(SYNTAX_AUTO_LIMIT)}"}`;
+  const short = `${head}{"k":"a"}`;
+  assert.equal(classFor(long, '"k"', { mode: "auto", shortBody: true }), "tok-propertyName");
+  assert.equal(classFor(short, '"k"', { mode: "auto", shortBody: false }), null);
+  assert.equal(classFor(short, "HTTP/1.1", { mode: "auto", shortBody: false }), "tok-keyword");
+  assert.equal(classFor(short, '"k"', { mode: "enabled", shortBody: false }), "tok-propertyName");
+  assert.deepEqual(httpHighlighting({ mode: "disabled", shortBody: true }), []);
+  assert.deepEqual([isShortBody(SYNTAX_AUTO_LIMIT - 1), isShortBody(SYNTAX_AUTO_LIMIT)], [true, false]);
 });

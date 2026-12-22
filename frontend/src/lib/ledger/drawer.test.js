@@ -5,40 +5,26 @@ import { drawerBodies, linkedTo, metadataText, pairTiming } from "./drawer.js";
 const details = {
   Request: { Raw: "GET / HTTP/1.1" },
   Response: { Raw: "HTTP/1.1 200 OK\n\n{\"a\":1}" },
-  Prettified: { Request: "", Response: "HTTP/1.1 200 OK\n\n{\n  \"a\": 1\n}" },
 };
 
-test("the drawer shows Marasi's prettified copies, falling back to the raw text where there is none", () => {
-  assert.deepEqual(drawerBodies(details, { prettify: true }), {
-    request: "GET / HTTP/1.1",
-    response: "HTTP/1.1 200 OK\n\n{\n  \"a\": 1\n}",
-  });
-  assert.deepEqual(drawerBodies(details, { prettify: false }), {
-    request: "GET / HTTP/1.1",
-    response: "HTTP/1.1 200 OK\n\n{\"a\":1}",
-  });
+test("the drawer's text is the pair's raw text, empty until it is read", () => {
+  assert.deepEqual(drawerBodies(details), { request: "GET / HTTP/1.1", response: 'HTTP/1.1 200 OK\n\n{"a":1}' });
+  assert.deepEqual(drawerBodies(null), { request: "", response: "" });
+  assert.deepEqual(drawerBodies(undefined), { request: "", response: "" });
 });
 
 test("a response that arrived after the pair was selected replaces the one read with it", () => {
-  const pending = { Request: { Raw: "GET / HTTP/1.1" }, Response: null, Prettified: { Request: "", Response: "" } };
-  const incoming = { Raw: "HTTP/1.1 204 No Content", Prettified: "" };
-  assert.equal(drawerBodies(pending, { prettify: true, incomingResponse: incoming }).response, "HTTP/1.1 204 No Content");
-  assert.equal(drawerBodies(pending, { prettify: true }).response, "");
-  assert.deepEqual(drawerBodies(null, { prettify: true }), { request: "", response: "" });
+  const pending = { Request: { Raw: "GET / HTTP/1.1" }, Response: null };
+  const incoming = { Raw: "HTTP/1.1 204 No Content" };
+  assert.equal(drawerBodies(pending, { incomingResponse: incoming }).response, "HTTP/1.1 204 No Content");
+  assert.equal(drawerBodies(pending).response, "");
+  assert.equal(drawerBodies(details, { incomingResponse: { StatusCode: 200 } }).response, "", "its body isn't read yet");
 });
 
-test("a joined SSE response is shown in both Prettify modes", () => {
+test("a joined SSE response replaces both", () => {
   const joined = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: hello\n\n";
-  assert.equal(drawerBodies(details, { prettify: true, joinedResponse: joined }).response, joined);
-  assert.equal(drawerBodies(details, { prettify: false, joinedResponse: joined }).response, joined);
-  assert.equal(
-    drawerBodies(details, {
-      prettify: true,
-      incomingResponse: { Raw: "HTTP/1.1 200 OK\r\n\r\n", Prettified: "" },
-      joinedResponse: joined,
-    }).response,
-    joined,
-  );
+  assert.equal(drawerBodies(details, { joinedResponse: joined }).response, joined);
+  assert.equal(drawerBodies(details, { incomingResponse: { Raw: "HTTP/1.1 200 OK\r\n\r\n" }, joinedResponse: joined }).response, joined);
 });
 
 test("timing is the time from request to response, absent without a response", () => {

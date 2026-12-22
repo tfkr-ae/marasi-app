@@ -1,18 +1,20 @@
 // The benchmark's page. It mounts the Ledger drawer's response pane
 // (DrawerEditorPane, so the drawer's editor with its real extensions) and
-// times a pair's body going into it, raw and prettified in a worker. It runs
+// times a pair's body going into it, raw and prettified, through the drawers'
+// own `createShownText` (src/lib/prettify/shownText.js). It runs
 // by itself, in any engine, and posts its samples to run.js.
 //
 //   ?rounds=5   how many times each case runs on this page
 //   ?only=json  only the bodies whose id contains this
 import "../src/app.css";
 import { tick } from "svelte";
+import { get } from "svelte/store";
 import { EditorView } from "@codemirror/view";
 import { modeCurrent } from "@skeletonlabs/skeleton";
 import DrawerEditorPane from "../src/lib/ledger/DrawerEditorPane.svelte";
 import { marasiConfig } from "../src/stores.js";
-import { textInSlices } from "../src/lib/editorText.js";
 import { prettify } from "../src/lib/prettify/client.js";
+import { createShownText } from "../src/lib/prettify/shownText.js";
 import { BODIES, generatedBody, httpResponse } from "./bodies.js";
 
 const params = new URLSearchParams(location.search);
@@ -23,10 +25,7 @@ const ONLY = params.get("only") ?? "";
 // "enabled" colours and folds them, as auto will a short raw body.
 const MODES = ["auto", "enabled"];
 
-// "raw" and "prettified" give the editor a string, as the drawer does today;
-// "sliced" is prettified too, but its document is built in slices first
-// (src/lib/editorText.js).
-const KINDS = ["raw", "prettified", "sliced"];
+const KINDS = ["raw", "prettified"];
 
 // A run ends once nothing has held the thread this long, or for at most CAP.
 const QUIET_MS = 700;
@@ -76,6 +75,15 @@ const painted = () =>
 		}),
 	);
 
+// The pane's text, and when the worker's answer came.
+let answered = null;
+const shownText = createShownText({
+	prettify: async (...args) => {
+		const text = await prettify(...args);
+		answered = performance.now();
+		return text;
+	},
+});
 const target = document.getElementById("pane");
 const pane = new DrawerEditorPane({
 	target,
@@ -84,7 +92,7 @@ const pane = new DrawerEditorPane({
 		details: {},
 		hasResponse: true,
 		hasResponseBody: true,
-		bodies: { request: "", response: "" },
+		shown: get(shownText),
 		wrap: true,
 		syntaxMode: "auto",
 	},
@@ -93,36 +101,42 @@ modeCurrent.set(true);
 
 const editor = () => EditorView.findFromDOM(target);
 
-// Puts `text` in the pane and waits until it is drawn.
-async function show(text, { sliced = false } = {}) {
+let state;
+let onReady = () => {};
+shownText.subscribe((next) => {
+	state = next;
+	pane.$set({ shown: next });
+	if (!next.pending) onReady();
+});
+
+// Selects a pair whose response is `raw`, and waits until its text is drawn.
+let pairs = 0;
+async function show(raw, { on }) {
 	const start = performance.now();
-	const response = sliced ? await textInSlices(text) : text;
-	pane.$set({ bodies: { request: "", response } });
+	answered = null;
+	const ready = new Promise((resolve) => (onReady = resolve));
+	shownText.sync({ id: ++pairs, text: raw, on });
+	await ready;
 	await tick();
 	const loaded = performance.now();
 	const shown = await painted();
-	return { load: loaded - start, shown };
+	return { roundTrip: answered && answered - start, load: loaded - (answered ?? start), shown };
 }
 
 async function run(body, mode, kind) {
 	marasiConfig.set({ SyntaxMode: mode, WrapMode: "auto", VimEnabled: false });
 	pane.$set({ syntaxMode: mode });
-	await show(httpResponse("{}", body.contentType));
+	await show(httpResponse("{}", body.contentType), { on: false });
 	await sleep(250);
 
 	startBeat();
 	const start = performance.now();
-	let text = body.raw;
-	let roundTrip = null;
-	if (kind !== "raw") {
-		text = await prettify(body.raw);
-		roundTrip = performance.now() - start;
-	}
-	const { load, shown } = await show(text, { sliced: kind === "sliced" });
+	const { roundTrip, load, shown } = await show(body.raw, { on: kind === "prettified" });
 	const settled = await settle();
 	beat.on = false;
 
 	// The editor normalizes line endings, so the head's CRs go.
+	const { text } = state;
 	const lines = text.split(/\r\n?|\n/);
 	const doc = editor().state.doc;
 	if (doc.lines !== lines.length || doc.line(1).text !== lines[0]) throw new Error(`${body.id}: the editor doesn't hold the text`);

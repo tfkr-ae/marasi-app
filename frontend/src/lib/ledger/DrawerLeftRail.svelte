@@ -27,8 +27,6 @@
 	export let note = null;
 	/** The open note's save state: "saved", "unsaved", "saving" or "failed". */
 	export let noteStatus = "saved";
-	/** Whether Marasi is still indexing prettified bodies, so some may show raw. */
-	export let indexing = false;
 	/** The findings and test cases that list the pair. */
 	export let findings = [];
 	export let testCases = [];
@@ -51,8 +49,7 @@
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
 	$: noteInfo = noteIndicator(noteStatus, hasNote);
 
-	const INDEXING = "Indexing data: some bodies may not show prettified yet";
-	const indexingDot = "absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-warning-500";
+	const cornerDot = "absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-warning-500";
 	const togglePane = (which) => dispatch("pane", pane === which ? null : which);
 
 	const railButton = "flex h-7 w-8 flex-none items-center justify-center hover:bg-surface-200-700-token";
@@ -96,15 +93,15 @@
 			type="button"
 			class="relative {railButton} {prettify ? 'text-primary-500' : ''}"
 			style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
-			title={prettifyHides ? `Prettify. ${PRETTIFY_HIDES}` : indexing ? `Prettify. ${INDEXING}` : "Prettify"}
+			title={prettifyHides ? `Prettify. ${PRETTIFY_HIDES}` : "Prettify"}
 			aria-label="Prettify"
 			aria-pressed={prettify}
 			on:click={() => (prettify = !prettify)}
 		>
 			<Sparkles size={14} />
 			{#if prettifyHides}
-				<span class="ledger-drawer-prettify-hides {indexingDot}" style="background: {prettifyHides}"></span>
-			{:else if indexing}<span class="ledger-drawer-indexing {indexingDot}"></span>{/if}
+				<span class="ledger-drawer-prettify-hides {cornerDot}" style="background: {prettifyHides}"></span>
+			{/if}
 		</button>
 		<button
 			type="button"
@@ -117,7 +114,7 @@
 			on:click={() => (wrap = !wrap)}
 		>
 			<WrapText size={14} />
-			{#if wrapPaused}<span class="ledger-drawer-wrap-suspended {indexingDot}"></span>{/if}
+			{#if wrapPaused}<span class="ledger-drawer-wrap-suspended {cornerDot}"></span>{/if}
 		</button>
 		<button
 			type="button"
@@ -150,7 +147,6 @@
 			{testCases}
 			{match}
 			{prettifyHides}
-			{indexing}
 			{wrapPaused}
 			bind:prettify
 			bind:wrap

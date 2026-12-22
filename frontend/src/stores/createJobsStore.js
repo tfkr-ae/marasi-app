@@ -20,7 +20,6 @@ export const POLL_MS = 2000;
 export const JOB_GROUPS = {
   index: ["traffic_index", "annotation_index"],
   sitemap: ["sitemap"],
-  prettified: ["prettified_move"],
   intercepted: ["intercepted_count"],
 };
 

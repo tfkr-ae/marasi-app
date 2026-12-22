@@ -33,7 +33,12 @@
 	export let store;
 	export let pair;
 	export let details = undefined;
-	export let bodies = { request: "", response: "" };
+	/** What the request and response panes show, their `prettifyAnyway`s, and the raw response (DrawerEditorPane). */
+	export let requestShown = undefined;
+	export let responseShown = undefined;
+	export let onRequestAnyway = () => {};
+	export let onResponseAnyway = () => {};
+	export let responseText = "";
 	export let note = null;
 	export let noteFor = null;
 	export let noteVersion = 0;
@@ -61,7 +66,6 @@
 	export let onBrowserView = null;
 	export let hasNote = false;
 	export let canOpenStream = false;
-	export let indexing = false;
 	export let wrapPaused = false;
 	export let prettify = true;
 	export let wrap = false;
@@ -390,11 +394,11 @@
 			<DrawerEditorPane
 				kind="request"
 				{details}
-				{bodies}
+				shown={requestShown}
+				onAnyway={onRequestAnyway}
 				{syntaxMode}
 				{wrap}
 				{match}
-				{prettify}
 				on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "request", color: e.detail })}
 				on:prettify={() => (prettify = false)}
 				on:suspend={(e) => dispatch("requestsuspend", e.detail)}
@@ -406,11 +410,12 @@
 				<DrawerEditorPane
 					kind="response"
 					{details}
-					{bodies}
+					shown={responseShown}
+					onAnyway={onResponseAnyway}
+					{responseText}
 					{syntaxMode}
 					{wrap}
 					{match}
-					{prettify}
 					on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "response", color: e.detail })}
 					on:prettify={() => (prettify = false)}
 					{hasResponse}
@@ -477,7 +482,6 @@
 			{testCases}
 			{match}
 			{prettifyHides}
-			{indexing}
 			{wrapPaused}
 			touch
 			bind:prettify

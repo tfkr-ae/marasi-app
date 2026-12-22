@@ -76,7 +76,7 @@ export function createLedgerApi(client, { exclusion }) {
       };
     },
     // The full pair, or null when it's gone. `parts` (pairQuery) leaves out
-    // the raw text or the prettified copies.
+    // the raw text.
     getRawDetails: async (id, parts, options) => {
       const pair = await orNull(
         options?.signal

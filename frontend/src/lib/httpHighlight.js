@@ -9,6 +9,9 @@ import { framedBodyParserFor, isMessageFraming } from "./httpHighlight/framedBod
 /** Bodies at least this long skip body highlighting under the "auto" syntax mode. */
 export const SYNTAX_AUTO_LIMIT = 75_000;
 
+/** Whether the "auto" syntax mode colours a body of `length` characters. */
+export const isShortBody = (length) => length < SYNTAX_AUTO_LIMIT;
+
 const httpData = defineLanguageFacet();
 const headNodeSet = createHeadNodeSet(httpData);
 
@@ -65,6 +68,7 @@ export function messageBody(text) {
 
 const autoLanguage = createHttpLanguage(SYNTAX_AUTO_LIMIT);
 const enabledLanguage = createHttpLanguage(Infinity);
+const headLanguage = createHttpLanguage(0);
 const autoArmoryLanguage = createHttpLanguage(SYNTAX_AUTO_LIMIT, { armory: true });
 const enabledArmoryLanguage = createHttpLanguage(Infinity, { armory: true });
 const autoFramedLanguage = createHttpLanguage(SYNTAX_AUTO_LIMIT, { armory: true, framed: true });
@@ -83,12 +87,19 @@ const enabledFramedLanguage = createHttpLanguage(Infinity, { armory: true, frame
  * markers with chained functions and Go `text/template` `{{...}}` actions),
  * and when `framing` is `"grpc"`, `"grpc-web"`, or `"connect"`, parses framed
  * message-form bodies as Protobuf text form or JSON by Content-Type.
+ *
+ * An editor that shows a prettified text gives `shortBody`, whether the raw
+ * body is under the limit (`isShortBody`), which "auto" then goes by instead
+ * of the longer text it shows.
  */
-export function httpHighlighting({ mode, armory = false, framing = "" } = {}) {
+export function httpHighlighting({ mode, armory = false, framing = "", shortBody = undefined } = {}) {
   const isAuto = mode === "auto";
   if (!isAuto && mode !== "enabled") return [];
 
-  if (!armory) return [isAuto ? autoLanguage : enabledLanguage, foldTheme];
+  if (!armory) {
+    const autoOrRaw = shortBody === undefined ? autoLanguage : shortBody ? enabledLanguage : headLanguage;
+    return [isAuto ? autoOrRaw : enabledLanguage, foldTheme];
+  }
 
   const framed = isMessageFraming(framing);
   const language = framed

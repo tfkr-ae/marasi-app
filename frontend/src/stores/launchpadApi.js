@@ -8,7 +8,7 @@
 // exported for launchpadStore.js.
 import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
-import { pairQuery, RAW_ONLY, toDetails } from "./trafficApi.js";
+import { pairQuery, toDetails } from "./trafficApi.js";
 
 /** A launchpad from GET /launchpad, in the store's fields. */
 export function toLaunchpad(launchpad) {
@@ -110,7 +110,7 @@ export function createLaunchpadApi(client) {
     async getRawDetails(id) {
       let pair;
       try {
-        pair = await client.get(`/traffic/${id}`, pairQuery(RAW_ONLY));
+        pair = await client.get(`/traffic/${id}`, pairQuery());
       } catch (err) {
         if (isNotFound(err)) return null;
         throw err;

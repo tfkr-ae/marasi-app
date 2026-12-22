@@ -273,7 +273,7 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
       upstream_proxy: null,
     },
   };
-  const { store } = setup({ routes });
+  const { store, client } = setup({ routes });
   const pair = await store.readPair("r1");
   assert.equal(pair.Request.Number, 7);
   assert.equal(pair.Request.Method, "POST");
@@ -282,7 +282,8 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
   assert.equal(pair.Request.Raw, "POST /login HTTP/1.1\r\n\r\nü");
   assert.equal(pair.Response.StatusCode, 200);
   assert.equal(pair.Response.Raw, "HTTP/1.1 200 OK");
-  assert.deepEqual(pair.Prettified, { Request: "", Response: "pretty" });
+  assert.equal("Prettified" in pair, false);
+  assert.deepEqual(client.calls.at(-1).query, { prettified: false });
 });
 
 test("an artifact reads with its bytes", async () => {

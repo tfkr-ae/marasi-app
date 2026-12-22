@@ -28,13 +28,11 @@
 	export let prettifyHides = null;
 	export let prettify = true;
 	export let wrap = false;
-	export let indexing = false;
 	export let wrapPaused = false;
 	/** Larger touch targets and active feedback for the narrow-mobile sidebar. */
 	export let touch = false;
 
 	const dispatch = createEventDispatcher();
-	const INDEXING = "Indexing data: some bodies may not show prettified yet";
 
 	$: keymap = $menuDispatcher;
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
@@ -100,14 +98,12 @@
 <label
 	class={rowClass}
 	style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
-	title={prettifyHides ? PRETTIFY_HIDES : indexing ? INDEXING : null}
+	title={prettifyHides ? PRETTIFY_HIDES : null}
 >
 	<span class="relative flex-none">
 		<Sparkles size={iconSize} class={touch && prettify ? "text-primary-500" : "opacity-70"} />
 		{#if prettifyHides}
 			<span class="ledger-drawer-prettify-hides absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
-		{:else if indexing}
-			<span class="ledger-drawer-indexing absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-warning-500"></span>
 		{/if}
 	</span>
 	<span class="flex-1">Prettify</span>

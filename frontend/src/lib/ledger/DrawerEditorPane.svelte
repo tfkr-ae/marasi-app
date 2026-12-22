@@ -6,6 +6,7 @@
 	import { createEventDispatcher } from "svelte";
 	import { javascript } from "@codemirror/lang-javascript";
 	import DrawerEditor from "./DrawerEditor.svelte";
+	import ShownText from "../prettify/ShownText.svelte";
 	import DrawerNote from "./DrawerNote.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import { X } from "lucide-svelte";
@@ -14,7 +15,11 @@
 	/** "request" | "response" | "note" | "metadata" */
 	export let kind;
 	export let details = undefined;
-	export let bodies = { request: "", response: "" };
+	/** What the request or response pane shows (`createShownText`'s state), and its `prettifyAnyway`. */
+	export let shown = undefined;
+	export let onAnyway = () => {};
+	/** The raw response, for Render. */
+	export let responseText = "";
 	export let syntaxMode = undefined;
 	export let wrap = false;
 	export let hasResponse = false;
@@ -37,8 +42,6 @@
 	 * (laneTerms in matchedIn.js) and whether the pair matched in each lane.
 	 */
 	export let match = null;
-	/** Whether the bodies show prettified, to tell when Prettify hides the match. */
-	export let prettify = false;
 
 	const dispatch = createEventDispatcher();
 	const jsonLanguage = javascript();
@@ -55,6 +58,8 @@
 		countFor = { terms, kind };
 		count = null;
 	}
+	// The count is the shown text's, so it goes with it.
+	$: if (shown && shown.doc === null) count = null;
 	// Each new text, or the pair read again (the drawer reopened on it),
 	// brings the notice back after it was dismissed.
 	let dismissed = false;
@@ -68,7 +73,7 @@
 	// it (`prettifyhides`, the lane's colour or null) so the drawer also marks
 	// its Prettify controls.
 	$: hidden =
-		prettify &&
+		Boolean(shown?.prettified) &&
 		count === 0 &&
 		Boolean(terms?.length) &&
 		Boolean(match?.lanes?.[kind]) &&
@@ -100,11 +105,11 @@
 	{:else if details === null}
 		<p class={message}>Couldn't read this request.</p>
 	{:else}
-		<DrawerEditor
+		<ShownText
 			findButton={false}
 			findKey="ledger:request"
-			value={bodies.request}
-			lang="http"
+			{shown}
+			{onAnyway}
 			{syntaxMode}
 			{wrap}
 			matchTerms={terms}
@@ -119,7 +124,7 @@
 	{:else if responseMode === "render" && (hasResponseBody || hasResponse)}
 		<ResponseRenderPane
 			rawBytes={rawResponseBytes}
-			rawText={bodies.response}
+			rawText={responseText}
 			contentType={responseContentType}
 			statusCode={responseStatusCode}
 			truncated={responseTruncated}
@@ -128,11 +133,11 @@
 			{onShowRaw}
 		/>
 	{:else if hasResponseBody}
-		<DrawerEditor
+		<ShownText
 			findButton={false}
 			findKey="ledger:response"
-			value={bodies.response}
-			lang="http"
+			{shown}
+			{onAnyway}
 			{syntaxMode}
 			{wrap}
 			matchTerms={terms}

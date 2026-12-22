@@ -17,6 +17,7 @@
 	import DrawerMobileStage from "./DrawerMobileStage.svelte";
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
+	import { createDetailsCache } from "./detailsCache.js";
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
 	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip, PRETTIFY_HIDES } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
@@ -29,10 +30,9 @@
 	import { overlayStyles, pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
 	import { toastError, toastDone } from "../toasts.js";
 	import { isAborted } from "../service/errors.js";
+	import { createShownText } from "../prettify/shownText.js";
 	import { lineWrap, marasiConfig, prettify } from "../../stores";
-	import { groupBuilding, jobsStore } from "../../stores/jobsStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
-	import { RAW_ONLY } from "../../stores/trafficApi.js";
 
 	/** The Ledger store: getDetails, noteFullRead, getNote, getMetadata and saveNote. */
 	export let store;
@@ -98,104 +98,43 @@
 		else dispatch("expandRight", !rightExpanded);
 	}
 
-	// Marasi is still moving older pairs' prettified copies out of metadata;
-	// the rail's Prettify button shows it as an amber dot.
-	$: prettifiedMoving = groupBuilding($jobsStore, "prettified");
-
 	// The pair (GetRawDetails): undefined while it loads, null when the read
 	// failed. A newer pair's read wins, aborting the previous fetch so fast
 	// arrow-key stepping never piles up body reads on Marasi's reader pool.
-	// A small bounded LRU cache makes stepping back and forth between recent
-	// pairs instant; entries invalidate when the row object changes (e.g. live
-	// response or metadata/note update).
-	const DETAILS_CACHE_MAX = 24;
-	const DETAILS_CACHE_MAX_BYTES = 8 * 1024 * 1024;
-	const detailsCache = new Map(); // id -> { row, full, details, size }
-	let detailsCacheBytes = 0;
-
-	function detailsByteSize(row) {
-		if (!row) return 0;
-		return (
-			(row.Request?.Raw?.length ?? 0) +
-			(row.Response?.Raw?.length ?? 0) +
-			(row.Response?.RawBytes?.byteLength ?? 0) +
-			(row.Prettified?.Request?.length ?? 0) +
-			(row.Prettified?.Response?.length ?? 0)
-		);
-	}
-
-	function cacheDetails(id, pairRow, full, value) {
-		const key = String(id);
-		const prev = detailsCache.get(key);
-		if (prev) {
-			detailsCacheBytes -= prev.size;
-			detailsCache.delete(key);
-		}
-		const size = detailsByteSize(value);
-		if (size > DETAILS_CACHE_MAX_BYTES / 2) return;
-		detailsCache.set(key, { pairRow, full, details: value, size });
-		detailsCacheBytes += size;
-		while (detailsCache.size > DETAILS_CACHE_MAX || detailsCacheBytes > DETAILS_CACHE_MAX_BYTES) {
-			const oldestKey = detailsCache.keys().next().value;
-			const oldest = detailsCache.get(oldestKey);
-			detailsCacheBytes -= oldest.size;
-			detailsCache.delete(oldestKey);
-		}
-	}
-
-	function cachedDetails(id, pairRow, full) {
-		const key = String(id);
-		const entry = detailsCache.get(key);
-		if (!entry) return null;
-		if (entry.pairRow !== pairRow) {
-			detailsCacheBytes -= entry.size;
-			detailsCache.delete(key);
-			return null;
-		}
-		if (full && !entry.full) return null;
-		// Refresh LRU position.
-		detailsCache.delete(key);
-		detailsCache.set(key, entry);
-		return entry.details;
-	}
-
+	// detailsCache.js makes stepping back and forth between recent pairs instant.
+	const detailsCache = createDetailsCache();
 	let details;
 	let detailsFor = null;
-	let detailsFull = false;
 	let detailsAbort = null;
 	onDestroy(() => detailsAbort?.abort());
-	$: loadDetails(pair, $prettify);
-	async function loadDetails(pairRow, full) {
+	$: loadDetails(pair);
+	async function loadDetails(pairRow) {
 		const id = pairRow.ID;
-		const moved = !sameID(detailsFor, id);
-		if (!moved && (detailsFull || !full)) return;
+		if (sameID(detailsFor, id)) return;
 		detailsFor = id;
-		detailsFull = full;
 		detailsAbort?.abort();
 		detailsAbort = null;
-		const hit = cachedDetails(id, pairRow, full);
+		const hit = detailsCache.get(id, pairRow);
 		if (hit) {
 			store.noteFullRead?.(id, hit);
 			details = hit;
 			if (sameID(noteFor, id) && note === null && hit.Note !== undefined) note = hit.Note ?? "";
 			return;
 		}
-		if (moved) details = undefined;
+		details = undefined;
 		const controller = new AbortController();
 		detailsAbort = controller;
-		const row = await store
-			.getDetails(id, full ? undefined : RAW_ONLY, { signal: controller.signal })
-			.catch((error) => {
-				if (isAborted(error)) return undefined;
-				console.error("Reading the request failed:", error);
-				return null;
-			});
+		const row = await store.getDetails(id, undefined, { signal: controller.signal }).catch((error) => {
+			if (isAborted(error)) return undefined;
+			console.error("Reading the request failed:", error);
+			return null;
+		});
 		if (row === undefined) return;
 		if (row) {
-			cacheDetails(id, pairRow, full, row);
+			detailsCache.set(id, pairRow, row);
 			store.noteFullRead?.(id, row);
 		}
-		if (sameID(detailsFor, id) && detailsFull === full) {
+		if (sameID(detailsFor, id)) {
 			details = row ?? null;
 			// GET /traffic/{id} already includes the pair's note, so a pair
 			// without has_note avoids a redundant GET /notes/{id} round trip.
@@ -291,7 +230,16 @@
 	};
 	$: prettifyHides = prettifyHidesIn.request || prettifyHidesIn.response || null;
 	const prettifyOff = () => prettify.set(false);
-	$: bodies = drawerBodies(details, { prettify: $prettify, incomingResponse, joinedResponse: $joined });
+	// The raw text of each side, and what its pane shows of it.
+	$: bodies = drawerBodies(pairDetails, { incomingResponse: pairIncoming, joinedResponse: $joined });
+	const requestShown = createShownText();
+	const responseShown = createShownText();
+	onDestroy(() => {
+		requestShown.destroy();
+		responseShown.destroy();
+	});
+	$: requestShown.sync({ id: pair.ID, text: bodies.request, on: $prettify, kept: detailsCache.kept(pair.ID, "request") });
+	$: responseShown.sync({ id: pair.ID, text: bodies.response, on: $prettify, kept: detailsCache.kept(pair.ID, "response") });
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
 	$: hasResponse = pairHasResponse(pair, { incomingResponse: pairIncoming, responseBody: bodies.response });
@@ -324,7 +272,15 @@
 	let responseBox;
 	let drawerEl;
 	let slide = SWIPE_PANES[0];
-	$: findable = paneFindable({ details, note, metadata, responseMode, hasResponseBody });
+	$: findable = paneFindable({
+		details,
+		note,
+		metadata,
+		responseMode,
+		hasResponseBody,
+		requestShows: $requestShown.doc !== null,
+		responseShows: $responseShown.doc !== null,
+	});
 	$: requestFindable = findable.request;
 	$: rightFindable = findable[pane ?? "response"];
 	$: slideFindable = findable[slide];
@@ -626,7 +582,11 @@
 			{store}
 			{pair}
 			{details}
-			{bodies}
+			requestShown={$requestShown}
+			responseShown={$responseShown}
+			onRequestAnyway={requestShown.prettifyAnyway}
+			onResponseAnyway={responseShown.prettifyAnyway}
+			responseText={bodies.response}
 			{note}
 			{noteFor}
 			{noteVersion}
@@ -651,7 +611,6 @@
 			{hasNote}
 			{canOpenStream}
 			{indexCut}
-			indexing={prettifiedMoving}
 			{wrapPaused}
 			{pane}
 			leftOpen={uiLeft}
@@ -683,7 +642,6 @@
 				{palette}
 				{note}
 				{noteStatus}
-				indexing={prettifiedMoving}
 				{wrapPaused}
 				{findings}
 				{testCases}
@@ -720,11 +678,11 @@
 						<DrawerEditorPane
 							kind="request"
 							{details}
-							{bodies}
+							shown={$requestShown}
+							onAnyway={requestShown.prettifyAnyway}
 							{syntaxMode}
 							wrap={$lineWrap}
 							{match}
-							prettify={$prettify}
 							on:prettifyhides={(e) => onPrettifyHides("request", e.detail)}
 							on:prettify={prettifyOff}
 							on:suspend={(e) => (requestPaused = e.detail)}
@@ -734,11 +692,12 @@
 						<DrawerEditorPane
 							kind={pane ?? "response"}
 							{details}
-							{bodies}
+							shown={$responseShown}
+							onAnyway={responseShown.prettifyAnyway}
+							responseText={bodies.response}
 							{syntaxMode}
 							wrap={$lineWrap}
 							{match}
-							prettify={$prettify}
 							on:prettifyhides={(e) => onPrettifyHides("response", e.detail)}
 							on:prettify={prettifyOff}
 							{hasResponse}

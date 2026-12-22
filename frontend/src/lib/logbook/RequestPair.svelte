@@ -18,7 +18,8 @@
 	import { getModalStore } from "@skeletonlabs/skeleton";
 	import { canOpenPairMessages, messagesModal } from "../messages/open.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
-	import DrawerEditor from "../ledger/DrawerEditor.svelte";
+	import ShownText from "../prettify/ShownText.svelte";
+	import { createShownText } from "../prettify/shownText.js";
 	import { drawerBodies } from "../ledger/drawer.js";
 	import { sameID } from "../ledger/pairs.js";
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
@@ -155,7 +156,12 @@
 		sources: [pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
 	});
 
-	$: bodies = details ? drawerBodies(details, { prettify: $prettify, joinedResponse: $joined }) : { request: "", response: "" };
+	// The raw text of each side, and what its pane shows of it.
+	$: bodies = drawerBodies(pairDetails, { joinedResponse: $joined });
+	const requestShown = createShownText();
+	const responseShown = createShownText();
+	$: requestShown.sync({ id, text: bodies.request, on: $prettify });
+	$: responseShown.sync({ id, text: bodies.response, on: $prettify });
 	$: request = details?.Request;
 	$: response = details?.Response;
 	$: canOpenMessages = messages && Boolean(details) && canOpenPairMessages(details);
@@ -185,6 +191,8 @@
 	onDestroy(() => {
 		releaseEscape?.();
 		joined.destroy();
+		requestShown.destroy();
+		responseShown.destroy();
 	});
 </script>
 
@@ -253,10 +261,10 @@
 							onShowRaw={() => (responseMode = "raw")}
 						/>
 					{:else}
-						{#key id}<DrawerEditor
+						{#key id}<ShownText
 								findKey={i ? "logbook:response" : "logbook:request"}
-								value={i ? bodies.response : bodies.request}
-								lang="http"
+								shown={i ? $responseShown : $requestShown}
+								onAnyway={i ? responseShown.prettifyAnyway : requestShown.prettifyAnyway}
 								syntaxMode={$marasiConfig.SyntaxMode}
 								wrap={$lineWrap}
 								on:suspend={(e) => (paused[i] = e.detail)}
@@ -271,7 +279,7 @@
 	</div>
 {:else}
 	<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}" use:pairMenu={editorMenu}>
-		{#each [["Request", bodies.request], ["Response", bodies.response]] as [label, text], i (label)}
+		{#each ["Request", "Response"] as label, i (label)}
 			<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane>
 				<div
 					class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs font-bold uppercase tracking-wider"
@@ -336,10 +344,10 @@
 							onShowRaw={() => (responseMode = "raw")}
 						/>
 					{:else}
-						{#key id}<DrawerEditor
+						{#key id}<ShownText
 								findKey={i ? "logbook:response" : "logbook:request"}
-								value={text}
-								lang="http"
+								shown={i ? $responseShown : $requestShown}
+								onAnyway={i ? responseShown.prettifyAnyway : requestShown.prettifyAnyway}
 								syntaxMode={$marasiConfig.SyntaxMode}
 								wrap={$lineWrap}
 								on:suspend={(e) => (paused[i] = e.detail)}

@@ -15,6 +15,10 @@ export const FLUSH_INTERVAL_MS = 200;
  */
 export const EVENT_SETTLE_MS = 300;
 
+// How often a live response that isn't stored yet is read, and how far apart.
+const BODY_READS = 10;
+const BODY_READ_WAIT_MS = 100;
+
 // Past this many buffered events, they reach the table at once.
 const MAX_BUFFERED = 500;
 
@@ -96,13 +100,19 @@ export function createLive(core, api, win, { setSelection }) {
   }
 
   // A live response carries no body; the drawer's copy of the focused
-  // pair's response gains its raw text and prettified copy from the full
-  // pair. Dropped when the drawer has moved on meanwhile.
+  // pair's response gains its raw text from the full pair. Marasi can
+  // announce a response before it has stored it, so a read without one is
+  // made again. Dropped when the drawer has moved on meanwhile.
   async function readIncomingBody(res) {
     if (!api.getRawDetails) return;
+    const waitsOnIt = () => core.current.selection.incomingResponse?.ID === res.ID;
     let details;
     try {
-      details = await api.getRawDetails(res.ID);
+      for (let tries = 1; ; tries++) {
+        details = await api.getRawDetails(res.ID);
+        if (!details || details.Response?.Raw || tries === BODY_READS || !waitsOnIt()) break;
+        await new Promise((resolve) => setTimeout(resolve, BODY_READ_WAIT_MS));
+      }
     } catch (err) {
       console.error("Reading the response failed:", err);
       return;
@@ -115,7 +125,6 @@ export function createLive(core, api, win, { setSelection }) {
         ...incoming,
         Raw: details.Response?.Raw ?? "",
         RawBytes: details.Response?.RawBytes ?? null,
-        Prettified: details.Prettified?.Response ?? "",
       },
     });
   }
@@ -168,8 +177,8 @@ export function createLive(core, api, win, { setSelection }) {
     }, EVENT_SETTLE_MS);
   }
 
-  // metadata.updated carries the pair's whole stored metadata. The table
-  // never holds prettified copies, which the drawer reads itself.
+  // metadata.updated carries the pair's whole stored metadata, in which an
+  // older Marasi keeps its prettified copies. No page shows those.
   function onMetadataUpdated({ id, metadata }) {
     const { prettified, ...shown } = metadata ?? {};
     patchPairs([String(id)], (item) => ({ ...item, Metadata: shown }));
