@@ -428,12 +428,23 @@ test("a right Content-Length follows Prettify in the same undo step, and the cur
   assert.equal(pane.sent, text);
 });
 
-test("typing leaves Content-Length alone, and one it made wrong stays when Prettify goes off", async (t) => {
+test("Content-Length follows Prettify, typing after it, and Prettify going off", async (t) => {
   const pane = realPane(t, sized('{"n":1}', "content-length: 7"));
   await pane.edit.toggle();
+  assert.equal(pane.sent, sized('{\n  "n": 1\n}', "content-length: 12"));
   pane.type("1\n}", "12\n}");
+  assert.equal(pane.sent, sized('{\n  "n": 12\n}', "content-length: 13"));
   await pane.edit.toggle();
-  assert.equal(pane.sent, sized('{"n":12}', "content-length: 12"));
+  assert.equal(pane.sent, sized('{"n":12}', "content-length: 8"));
+});
+
+test("a wrong Content-Length stays through typing and Prettify", async (t) => {
+  const pane = realPane(t, sized('{"n":1}', "content-length: 3"));
+  pane.type("1}", "12}");
+  await pane.edit.toggle();
+  pane.type("12\n}", "123\n}");
+  await pane.edit.toggle();
+  assert.equal(pane.sent, sized('{"n":123}', "content-length: 3"));
 });
 
 test("a Content-Length that is still right when Prettify goes off after an edit follows the compacted body", async (t) => {

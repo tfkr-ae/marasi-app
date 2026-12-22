@@ -78,6 +78,7 @@
 			id="armory:{id}"
 			{value}
 			{bodyOf}
+			followsLength={false}
 			prettify={prettifyTemplate}
 			compact={compactTemplate}
 			offer={templateOffer}
