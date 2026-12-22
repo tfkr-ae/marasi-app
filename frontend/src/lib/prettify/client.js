@@ -70,3 +70,7 @@ export const prettifyToSend = (text, options) => prettify(text, { ...options, jo
 
 /** Puts a JSON body on one line again (`compact` in formatters.js), given as to `prettify`. */
 export const compact = (text, options) => prettify(text, { ...options, job: "compact" });
+
+/** `prettifyToSend` and `compact` for an Armory template's body (template.js), given with `templateBody`'s `from` and `format`. */
+export const prettifyTemplate = (text, options) => prettify(text, { ...options, job: "prettifyTemplate" });
+export const compactTemplate = (text, options) => prettify(text, { ...options, job: "compactTemplate" });

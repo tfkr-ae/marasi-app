@@ -85,6 +85,8 @@
     "armory.page.open-first-request": {"macos":["meta+o"],"windows-linux":["ctrl+o"]},
     "armory.page.select-all-traffic": {"macos":["meta+a"],"windows-linux":["ctrl+a"]},
     "armory.page.edit-template": {"macos":["meta+e"],"windows-linux":["ctrl+e"]},
+    "armory.page.toggle-prettify": {"macos":["meta+shift+j"],"windows-linux":["ctrl+shift+j"]},
+    "armory.page.toggle-word-wrap": {"macos":["meta+shift+w"],"windows-linux":["ctrl+shift+w"]},
     "armory.page.create-template": {"macos":["meta+n"],"windows-linux":["ctrl+n"]},
     "armory.page.save-template": {"macos":["meta+s"],"windows-linux":["ctrl+s"]},
     "armory.page.delete-template": {"macos":["meta+shift+d"],"windows-linux":["ctrl+shift+d"]},

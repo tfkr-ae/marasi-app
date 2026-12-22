@@ -492,7 +492,7 @@ test("the Launchpad groups its actions as Launch, Navigate, Compare, View and En
 test("the Armory page groups Templates and Runs, with the rest loose", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "armory.page"), [
-    ["templates", "Templates", "T", ["create-template", "delete-template", "edit-template", "next-template", "previous-template", "save-template"]],
+    ["templates", "Templates", "T", ["create-template", "delete-template", "edit-template", "next-template", "previous-template", "save-template", "toggle-prettify", "toggle-word-wrap"]],
     ["runs", "Runs", "R", ["cancel-run", "launch-run", "next-run", "pause-run", "previous-run", "refresh-runs"]],
   ]);
   for (const slug of ["toggle-settings", "toggle-sidebar", "open-first-request", "select-all-traffic"]) {

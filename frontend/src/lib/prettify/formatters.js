@@ -68,6 +68,3 @@ export const prettifyToSend = (text, format) =>
 /** JSON put on one line again, by the same rules; any other format, and JSON whose line breaks could mean something, stays as it is. */
 export const compact = (text, format) =>
   format === "json" && !linesMatter(text) ? keepBreaks(text, changedSpace(text, format, compactJson)) : text;
-
-/** What the worker can do to a body, by name. */
-export const JOBS = { prettify, prettifyToSend, compact };

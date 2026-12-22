@@ -1,7 +1,7 @@
 // Prettify in an editor whose text is sent: a Launchpad draft, a held
-// Checkpoint item, an injected message. Prettifying is an ordinary edit
-// (docs/adr/2026-12-22-editable-panes-send-the-text-they-show.md): it
-// replaces the editor's text in one undo step and reports it through
+// Checkpoint item, an injected message, an Armory template. Prettifying is an
+// ordinary edit (docs/adr/2026-12-22-editable-panes-send-the-text-they-show.md):
+// it replaces the editor's text in one undo step and reports it through
 // `onChange`, as typing does, so what is sent is always what shows, with the
 // line endings the editor itself doesn't keep (lineEndings.js). Nothing
 // here changes a text but `toggle`, `set` and `prettifyAnyway`.

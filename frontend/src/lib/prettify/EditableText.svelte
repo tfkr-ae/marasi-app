@@ -25,6 +25,7 @@
 	import { messageBody } from "../httpHighlight.js";
 	import { shortParses } from "../shortParses.js";
 	import { createEditableText } from "./editableText.js";
+	import * as client from "./client.js";
 	import PrettifyTooLarge from "./PrettifyTooLarge.svelte";
 
 	/** Whose text it is, the same wherever that text shows, so its Prettify can still be turned off after it was closed. */
@@ -33,6 +34,10 @@
 	export let value = "";
 	/** A bare message's body format (null for none); undefined for an HTTP message. */
 	export let format = undefined;
+	/** What finds the text's body, and what prettifies and compacts it, for a text that is more than a message (createEditableText). */
+	export let bodyOf = (text) => (format === undefined ? messageBody(text) : { from: 0, format });
+	export let prettify = client.prettifyToSend;
+	export let compact = client.compact;
 	export let readonly = false;
 	export let theme = [];
 	export let extensions = [];
@@ -48,7 +53,9 @@
 	let shownId = id;
 
 	const pane = createEditableText({
-		bodyOf: (text) => (format === undefined ? messageBody(text) : { from: 0, format }),
+		bodyOf: (text) => bodyOf(text),
+		prettify: (text, options) => prettify(text, options),
+		compact: (text, options) => compact(text, options),
 		topOf,
 		onChange(text) {
 			shown = text;
@@ -95,7 +102,7 @@
 		else if (!same) view.dispatch({ effects: StateEffect.reconfigure.of(config) });
 	}
 	$: if (view) follow(config, value, id);
-	$: if (view) refresh(format);
+	$: if (view) refresh(format, bodyOf);
 	const refresh = () => pane.refresh();
 
 	onMount(() => {
