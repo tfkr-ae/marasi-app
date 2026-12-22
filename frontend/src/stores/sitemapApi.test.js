@@ -58,7 +58,7 @@ test("listSitemapLevels reads all traffic's levels in the store's shape", async 
     Levels: [
       {
         Node: "",
-        Children: [{ Name: "https://a.test", Segment: "https://a.test".split("/").pop(), Pairs: 10, Errors: 1, HasChildren: true, Matching: 4 }],
+        Children: [{ Name: "https://a.test", Segment: "https://a.test".split("/").pop(), Pairs: 10, Errors: 1, HasChildren: true, Matching: 4, InScope: true }],
         NextCursor: "c1",
         Missing: false,
       },
@@ -121,4 +121,56 @@ test("listSitemapChildren reads one node's page; a node that's gone is empty", a
 
   const gone = await api.listSitemapChildren({ Node: "https://gone.test", Cursor: "", Limit: 25, Query: "", AsOf: "", Matching: false, Exclusion: [] });
   assert.deepEqual(gone, { Children: [], NextCursor: null, Complete: true, Missing: true, QueryError: null });
+});
+
+test("in_scope maps onto each child and defaults to true when an older service omits it", async () => {
+  const { api } = setup({
+    levels: [
+      {
+        node: "",
+        items: [
+          child("https://in.test", { in_scope: true }),
+          child("https://out.test", { in_scope: false }),
+          child("https://legacy.test"),
+        ],
+        next_cursor: null,
+        missing: false,
+      },
+    ],
+    sitemap: { complete: true },
+  });
+  const result = await api.listSitemapLevels({ Nodes: [""], Cursors: {}, Limit: 10, Query: "", AsOf: "", Matching: false, Exclusion: [] });
+  assert.deepEqual(
+    result.Levels[0].Children.map((c) => [c.Name, c.InScope]),
+    [
+      ["https://in.test", true],
+      ["https://out.test", false],
+      ["https://legacy.test", true],
+    ],
+  );
+});
+
+test("matching mode keeps each child's in_scope status and defaults omitted values to true", async () => {
+  const { api } = setup({
+    levels: [
+      {
+        node: "",
+        items: [
+          child("https://out.test", { matching: 2, matching_errors: 0, in_scope: false }),
+          child("https://legacy.test", { matching: 1, matching_errors: 0 }),
+        ],
+        next_cursor: null,
+        missing: false,
+      },
+    ],
+    sitemap: { complete: true },
+  });
+  const result = await api.listSitemapLevels({ Nodes: [""], Cursors: {}, Limit: 10, Query: "note:*", AsOf: "0190", Matching: true, Exclusion: [] });
+  assert.deepEqual(
+    result.Levels[0].Children.map((c) => [c.Name, c.InScope]),
+    [
+      ["https://out.test", false],
+      ["https://legacy.test", true],
+    ],
+  );
 });

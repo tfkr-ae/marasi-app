@@ -10,7 +10,7 @@
 	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
-	import { Check, GitCompare, Globe, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
+	import { Check, GitCompare, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { focusedSide } from "../focusedSide.js";
@@ -25,11 +25,11 @@
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
 	import { compareView } from "./compare.js";
-	import { launchEndText, neutralVariant, primaryVariant, statusClass } from "./format.js";
+	import { durationText, launchEndText, neutralVariant, primaryVariant, responseMillis } from "./format.js";
 	import { launchpadResponseView } from "./responseView.js";
 	import LaunchpadCompare from "./LaunchpadCompare.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
-	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
+	import ResponseBar from "./ResponseBar.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import PairNote from "../components/PairNote.svelte";
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
@@ -82,6 +82,15 @@
 	let noteStatus = "saved";
 	let hasNote = false;
 	$: endText = selectedId ? launchEndText(launchOf(state, selectedId)) : null;
+	// The response's time, from the pair's details, or its row's while they load.
+	$: responseTime = details?.Response
+		? durationText(
+				responseMillis(
+					details.Request?.RequestedAt ?? selectedEntry?.RequestedAt,
+					details.Response.RespondedAt ?? selectedEntry?.RespondedAt,
+				),
+			)
+		: "";
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: theme = editorTheme($modeCurrent);
@@ -365,47 +374,18 @@
 				</div>
 			</section>
 			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane data-pane-side="response">
-				<!-- The bar keeps one line: the status never wraps, and when the pane
-				     is narrow (half of the unfolded iPhone Duo) the Browser view label
-				     gives way first, down to its icon. -->
-				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between gap-3 border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
-					<span class="flex flex-none items-center self-stretch whitespace-nowrap font-bold">
-						<span class="lp-side-switch -ml-3 mr-2 flex self-stretch"
-							><ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} /></span
-						>
-						<span class="lp-side-label">Response</span>
-						{#if details?.Response}
-							<!-- One flex item, so its spaces stay; the leading dot only follows the phone's label. -->
-							<span class="lp-response-status"
-								><span class="lp-side-label">&nbsp;·&nbsp;</span><span class={statusClass(details.Response.StatusCode)}
-									>{details.Response.StatusCode}</span
-								>&nbsp;· {details.Response.Length} B</span
-							>
-						{/if}
-					</span>
-					<span class="flex min-w-0 items-center gap-3 self-stretch">
-					{#if responseView.kind === "response"}
-						<ResponseModeToggle bind:mode={responseMode} actionId="launchpad.toggle-render" />
-						<PaneToggles
-							side="response"
-							context="launchpad"
-							wrapPaused={responsePaused && responseMode !== "render"}
-							disabled={responseMode === "render"}
-						/>
-					{/if}
-					{#if details?.Response && responseMode !== "render"}<SendToChefButton />{/if}
-					{#if selectedId}
-						<button
-							class="lp-browser-view flex min-w-0 items-center gap-1 opacity-60 hover:opacity-100 disabled:opacity-30"
-							title={browserViewOff ?? "Copy the URL that shows this response in a browser that uses Marasi's proxy"}
-							disabled={!!browserViewOff}
-							on:click={onBrowserView}
-						>
-							<Globe size={12} class="flex-none" /> <span class="truncate">Browser view</span>
-						</button>
-					{/if}
-					</span>
-				</div>
+				<ResponseBar
+					response={details?.Response ?? null}
+					time={responseTime}
+					bind:mode={responseMode}
+					hasMode={responseView.kind === "response"}
+					wrapPaused={responsePaused && responseMode !== "render"}
+					hasEntry={!!selectedId}
+					{browserViewOff}
+					{onBrowserView}
+				>
+					<ResponseNoteSwitch slot="switch" active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} />
+				</ResponseBar>
 				<div class="lp-response flex min-h-0 flex-1 flex-col dark:bg-[#282c34]">
 					{#if responseView.kind === "ended-empty"}
 						<p class="lp-launch-end p-4 text-sm {responseView.endText === 'Cancelled' ? 'opacity-60' : 'text-error-500'}">

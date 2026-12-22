@@ -4,6 +4,7 @@
 	// DrawerDetailsContent (left rail / mobile sidebar) and the Armory's ArmoryDrawerRail both show it; `prefix`
 	// names its classes (`<prefix>-drawer-facts`, `<prefix>-drawer-url`).
 	import { statusClass } from "../launchpad/format.js";
+	import { oneLine } from "../oneLine.js";
 	import { formatSize, protocolText, protocolTitle, statusText } from "./table.js";
 
 	/** The pair's table row. */
@@ -24,7 +25,7 @@
 	</div>
 	<!-- One line; the whole URL is in the tooltip. -->
 	<div class="{prefix}-drawer-url truncate" title="{pair.Host ?? ''}{pair.Path ?? ''}">
-		<span class="opacity-70">{pair.Host ?? ""}</span>{pair.Path ?? ""}
+		<span class="opacity-70">{oneLine(pair.Host)}</span>{oneLine(pair.Path)}
 	</div>
 	<div class="opacity-60">
 		{pair.ContentType || (hasResponse ? "no content type" : "no response yet")}{formatSize(pair.Length)

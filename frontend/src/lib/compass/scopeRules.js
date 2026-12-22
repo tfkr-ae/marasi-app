@@ -34,9 +34,23 @@ export function errorRange(pattern, { position, message } = {}) {
 }
 
 /** A literal as a pattern, escaped as Go's regexp.QuoteMeta escapes it. */
-const literal = (text) => text.replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
+export const quoteMeta = (text) => String(text ?? "").replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
 
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|.*:.*)$/;
+
+/** Whether `host` is an IPv4 or IPv6 address literal. */
+export const isIPHost = (host) => IP.test(String(host ?? ""));
+
+/**
+ * The parent domain for a multi-label domain host (`api.acme.test` → `acme.test`,
+ * `acme.test` → `acme.test`), or `null` for IP addresses and single-label hosts.
+ */
+export function parentDomainOf(host) {
+  const value = String(host ?? "");
+  if (!value || isIPHost(value) || !value.includes(".")) return null;
+  const labels = value.split(".");
+  return labels.length > 2 ? labels.slice(1).join(".") : value;
+}
 
 /**
  * A URL as typed, trimmed, with `https://` in front when it has no `://`.
@@ -88,17 +102,16 @@ function presetParts(text) {
 export function urlPresets(text) {
   const parts = presetParts(text);
   if (!parts) return [];
-  const host = literal(parts.host);
+  const host = quoteMeta(parts.host);
   const presets = [{ key: "host", label: "This host", rule: { host } }];
-  if (!IP.test(parts.host)) {
-    const labels = parts.host.split(".");
-    const parent = labels.length > 2 ? labels.slice(1).join(".") : parts.host;
-    presets.push({ key: "domain", label: "This domain and its subdomains", rule: { host: `(.*\\.)?${literal(parent)}` } });
+  if (!isIPHost(parts.host)) {
+    const parent = parentDomainOf(parts.host) ?? parts.host;
+    presets.push({ key: "domain", label: "This domain and its subdomains", rule: { host: `(.*\\.)?${quoteMeta(parent)}` } });
   }
   const directory = parts.path.replace(/\/[^/]*$/, "");
-  if (directory) presets.push({ key: "path", label: "This path and below", rule: { host, path: `${literal(directory)}(/.*)?` } });
+  if (directory) presets.push({ key: "path", label: "This path and below", rule: { host, path: `${quoteMeta(directory)}(/.*)?` } });
   const port = parts.port ? { port: parts.port } : {};
-  presets.push({ key: "exact", label: "Only this exact URL", rule: { scheme: parts.scheme, host, ...port, path: literal(parts.path) } });
+  presets.push({ key: "exact", label: "Only this exact URL", rule: { scheme: parts.scheme, host, ...port, path: quoteMeta(parts.path) } });
   return presets;
 }
 
@@ -149,3 +162,47 @@ export const byPattern = (a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pat
 
 /** What the rule modal saves of a draft: its action, patterns and note, never its on/off. */
 export const ruleFields = ({ action, scheme, host, port, path, note }) => ({ action, scheme, host, port, path, note });
+
+/**
+ * Initial `{ draft, preset }` state for the Compass rule modal (`RuleModal`):
+ * - Editing an existing `rule` loads its fields with no preset selected.
+ * - A new rule with an explicit `draft` (such as from a Sitemap node with
+ *   placeholder-to-RE2 patterns already translated) preserves that draft
+ *   while leaving `From URL` free for live dry-run matching and manual preset
+ *   switches.
+ * - A new rule with only `url` starts on its narrowest directory preset.
+ */
+export function initialRuleDraft({ rule = null, url = "", draft = null } = {}) {
+  const lead = rule?.action ?? draft?.action ?? "include";
+  const base = { scheme: "", host: "", port: "", path: "", note: "", action: lead };
+  if (rule) {
+    return {
+      draft: { ...base, scheme: rule.scheme, host: rule.host, port: rule.port, path: rule.path, note: rule.note },
+      preset: null,
+    };
+  }
+  if (draft) {
+    return {
+      draft: {
+        ...base,
+        scheme: draft.scheme ?? "",
+        host: draft.host ?? "",
+        port: draft.port ?? "",
+        path: draft.path ?? "",
+        note: draft.note ?? "",
+        action: draft.action ?? lead,
+      },
+      preset: null,
+    };
+  }
+  if (url) {
+    const start = urlPresets(url).find((p) => p.key === "path") ?? urlPresets(url)[0];
+    if (start) {
+      return {
+        draft: { ...base, ...start.rule },
+        preset: start.key,
+      };
+    }
+  }
+  return { draft: base, preset: null };
+}

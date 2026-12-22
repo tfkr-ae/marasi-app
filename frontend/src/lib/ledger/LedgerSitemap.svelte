@@ -5,11 +5,15 @@
 	// the eye-off button leaves it out. Rows come from the sitemap store
 	// (sitemapRows); this component only renders.
 	import { createEventDispatcher } from "svelte";
+	import { getToastStore, SlideToggle } from "@skeletonlabs/skeleton";
 	import {
+		Check,
 		ChevronDown,
 		ChevronRight,
 		ChevronsDownUp,
 		CircleAlert,
+		Compass,
+		EllipsisVertical,
 		Eye,
 		EyeOff,
 		FileText,
@@ -17,7 +21,13 @@
 		FolderOpen,
 		Globe,
 	} from "lucide-svelte";
+	import { hasQueryTerm } from "../ledgerQueryFields.js";
+	import { policyLabel } from "../compass/scopeRules.js";
+	import { toastError } from "../toasts.js";
+	import { scopeStore } from "../../stores/scopeStore.js";
 	import { isPlaceholder, isSitemapExcluded, sitemapExcludeTerm, sitemapTerm } from "./sitemap.js";
+	import { hasInScopeDescendantRule } from "./sitemapScope.js";
+	import { oneLine } from "../oneLine.js";
 	import { hostCountLabel, sitemapRows, sitemapScope, STEP } from "../../stores/sitemapStore";
 	import DockHeader from "../dock/DockHeader.svelte";
 
@@ -30,12 +40,26 @@
 	export let findInput = null;
 
 	const dispatch = createEventDispatcher();
+	const toastStore = getToastStore();
+	const POLICIES = ["in", "out"].map((policy) => [policy, policyLabel(policy)]);
+	const policyDot = (policy) => (policy === "in" ? "bg-success-500" : "bg-surface-400");
+
 	let find = "";
+	// The switch keeps its own state, so a refused write redraws it from the
+	// service's.
+	let switchDraws = 0;
+	let policyOpen = false;
+	let policyMenuEl;
 
 	$: state = $store;
+	$: scopeState = $scopeStore;
+	$: if (!scopeState.loaded || !scopeState.enabled) policyOpen = false;
 	$: scope = sitemapScope(state);
 	$: querying = !!state.context.query;
-	$: rows = sitemapRows(state, find);
+	$: inScopeFilter = hasQueryTerm(queryText, "in_scope = true");
+	$: rows = sitemapRows(state, find, {
+		isPartial: (node) => scopeState.enabled && hasInScopeDescendantRule(node, scopeState),
+	});
 
 	// Counts from before the query or scope changed, until their level is
 	// read again: faded and pulsing, so they don't pass for the new answer.
@@ -72,7 +96,53 @@
 		// Escape leaves the box; the × clears it.
 		if (event.key === "Escape") findInput?.blur();
 	}
+
+	async function switchScope() {
+		try {
+			await scopeStore.setEnabled(!scopeState.enabled);
+		} catch (err) {
+			switchDraws++;
+			toastError(toastStore, "Failed to switch scope", err);
+		}
+	}
+
+	async function setPolicy(policy) {
+		policyOpen = false;
+		try {
+			await scopeStore.setDefaultPolicy(policy);
+		} catch (err) {
+			toastError(toastStore, "Failed to set the default policy", err);
+		}
+	}
+
+	function onWindowPointerDown(event) {
+		if (policyOpen && !policyMenuEl?.contains(event.target)) {
+			policyOpen = false;
+		}
+	}
+
+	function onWindowKeydown(event) {
+		if (policyOpen && event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			policyOpen = false;
+		}
+	}
+
+	function openRowMenu(event, row) {
+		policyOpen = false;
+		let x = event.clientX;
+		let y = event.clientY;
+		if (!x && !y && event.currentTarget?.getBoundingClientRect) {
+			const rect = event.currentTarget.getBoundingClientRect();
+			x = rect.right;
+			y = rect.bottom;
+		}
+		dispatch("menu", { row, x, y });
+	}
 </script>
+
+<svelte:window on:pointerdown|capture={onWindowPointerDown} on:keydown|capture={onWindowKeydown} />
 
 <div class="ledger-sitemap flex h-full min-h-0 flex-col text-sm">
 	<DockHeader
@@ -87,14 +157,27 @@
 		onSearch={(value) => (find = value)}
 		onSearchKeydown={onFindKeydown}
 		bind:searchInput={findInput}
-		tools={[{ label: "Collapse all", icon: ChevronsDownUp, class: "ledger-sitemap-collapse-all", onClick: () => store.collapseAll() }]}
+		tools={[
+			{
+				label: inScopeFilter ? "Remove in_scope = true from the query" : "Narrow the query to in-scope traffic",
+				title: inScopeFilter
+					? "Remove in_scope = true from the query"
+					: "Narrow the query to in-scope traffic (in_scope = true)",
+				icon: Compass,
+				class: "ledger-sitemap-in-scope",
+				pressed: inScopeFilter,
+				onClick: () => dispatch("toggleInScope"),
+			},
+			{ label: "Collapse all", icon: ChevronsDownUp, class: "ledger-sitemap-collapse-all", onClick: () => store.collapseAll() },
+		]}
 		segments={{
-			label: "Sitemap counts",
+			label: "Sitemap filter",
 			class: "ledger-sitemap-scope",
 			value: scope,
 			onChange: (key) => store.setScope(key),
 			options: [
-				{ key: "all", label: "All", title: "Count all traffic" },
+				{ key: "all", label: "All", title: "Show all captured hosts and paths" },
+				{ key: "in_scope", label: "In scope", title: "Show only nodes currently in scope" },
 				{
 					key: "matching",
 					label: "Matching",
@@ -103,7 +186,67 @@
 				},
 			],
 		}}
-	/>
+	>
+		<div slot="controls" class="sitemap-scope-controls flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs">
+			<div class="sitemap-scope-switch flex min-w-0 items-center" title="Off: everything is captured. The rules are kept." data-testid="sitemap-scope-switch">
+				{#key switchDraws}
+					<SlideToggle
+						name="sitemapScope"
+						size="sm"
+						active="bg-success-500"
+						checked={scopeState.enabled}
+						disabled={!scopeState.loaded}
+						on:change={switchScope}
+					>
+						<span class="whitespace-nowrap text-xs">Scope {scopeState.enabled ? "on" : "off"}</span>
+					</SlideToggle>
+				{/key}
+			</div>
+
+			<div class="relative ml-auto flex-none" bind:this={policyMenuEl}>
+				<button
+					type="button"
+					data-testid="sitemap-policy-button"
+					class="sitemap-policy-button flex h-7 items-center gap-1.5 whitespace-nowrap bg-surface-500/10 px-2 text-2xs hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+					disabled={!scopeState.loaded || !scopeState.enabled}
+					aria-haspopup="menu"
+					aria-expanded={policyOpen}
+					title={scopeState.enabled ? "What happens to requests no rule matches" : "Scope is off"}
+					on:click={() => (policyOpen = !policyOpen)}
+				>
+					<span class="text-dim-70">Unmatched</span>
+					<span class="flex items-center gap-1 font-medium">
+						<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scopeState.defaultPolicy)}"></span>
+						<span>{scopeState.defaultPolicy === "in" ? "In" : "Out"}</span>
+					</span>
+					<ChevronDown size={11} class="flex-none text-dim-60" />
+				</button>
+
+				{#if policyOpen}
+					<div
+						data-testid="sitemap-policy-panel"
+						class="sitemap-policy-panel absolute right-0 top-full z-50 mt-1 w-44 border border-surface-300-600-token bg-surface-100 py-1 text-xs shadow-xl dark:bg-surface-800"
+						role="menu"
+					>
+						<div class="px-3 pb-1 pt-0.5 text-3xs uppercase tracking-wide text-dim-50">Unmatched traffic</div>
+						{#each POLICIES as [policy, label]}
+							<button
+								type="button"
+								role="menuitemradio"
+								aria-checked={scopeState.defaultPolicy === policy}
+								class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200 dark:hover:bg-surface-700"
+								on:click={() => setPolicy(policy)}
+							>
+								<span class="w-3 flex-none">{#if scopeState.defaultPolicy === policy}<Check size={12} />{/if}</span>
+								<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(policy)}"></span>
+								<span>{label}</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		</div>
+	</DockHeader>
 
 	<div class="lp-scroll no-select min-h-0 flex-1 overflow-y-auto pb-10 font-mono text-2xs">
 		{#each rows as row, i (rowKey(row, i))}
@@ -134,6 +277,21 @@
 				{@const origin = row.depth === 0}
 				{@const active = n.Name === activeNode}
 				{@const hidden = hasSitemapExclude && isSitemapExcluded(queryText, n.Name)}
+				{@const inScope = n.InScope !== false}
+				{@const scopeOn = scopeState.enabled}
+				{@const partial = scopeOn && !inScope && Boolean(row.partialInScope)}
+				{@const outOfScope = scopeOn && !inScope && !partial}
+				{@const excludedByRule = outOfScope && scopeState.defaultPolicy === "in"}
+				{@const scopeStatusTitle = !scopeOn
+					? "Scope is off · everything is captured"
+					: inScope
+						? "In scope"
+						: partial
+							? "Partially in scope"
+							: excludedByRule
+								? "Excluded from scope"
+								: "Out of scope"}
+				<!-- svelte-ignore a11y-no-static-element-interactions -->
 				<div
 					data-sitemap-node={n.Name}
 					class="ledger-sitemap-node group flex items-center gap-1 border-l-4 pr-2 {origin
@@ -144,6 +302,7 @@
 							(origin ? 'bg-surface-50 dark:bg-surface-900 ' : '') +
 							'hover:bg-surface-100 dark:hover:bg-surface-800'} {row.dimmed ? 'opacity-40' : ''}"
 					style="padding-left:{pad(row.depth) - 4}px"
+					on:contextmenu|preventDefault={(event) => openRowMenu(event, row)}
 				>
 					{#if n.HasChildren}
 						<button
@@ -155,18 +314,38 @@
 							{#if row.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
 						</button>
 					{:else}<span class="w-3 flex-none"></span>{/if}
+					<span class="ledger-sitemap-scope-glyph flex w-3 flex-none items-center justify-center" title={scopeStatusTitle}>
+						{#if !scopeOn}
+							<span class="h-1.5 w-1.5 rounded-full bg-surface-400/50" data-scope-status="off"></span>
+						{:else if inScope}
+							<span class="h-2 w-2 rounded-full bg-success-500" data-scope-status="in"></span>
+						{:else if partial}
+							<span
+								class="sitemap-scope-partial h-2 w-2 rounded-full border border-success-500"
+								data-scope-status="partial"
+							></span>
+						{:else if excludedByRule}
+							<span class="h-2 w-2 rounded-full bg-error-500" data-scope-status="excluded"></span>
+						{:else}
+							<span class="h-2 w-2 rounded-full border border-surface-400" data-scope-status="out"></span>
+						{/if}
+					</span>
 					{#if origin}
-						<Globe size={13} class="flex-none text-primary-500" />
+						<Globe size={13} class="flex-none {outOfScope ? 'text-dim-50' : 'text-primary-500'}" />
 					{:else if n.HasChildren}
-						{#if row.open}<FolderOpen size={12} class="flex-none opacity-60" />{:else}<Folder
+						{#if row.open}<FolderOpen size={12} class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-60'}" />{:else}<Folder
 								size={12}
-								class="flex-none opacity-50"
+								class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-50'}"
 							/>{/if}
-					{:else}<FileText size={12} class="flex-none opacity-40" />{/if}
+					{:else}<FileText size={12} class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-40'}" />{/if}
 					<button
 						class="min-w-0 flex-1 truncate text-left {origin ? 'font-semibold' : ''} {isPlaceholder(n.Segment)
-							? 'italic text-tertiary-600 dark:text-tertiary-400'
-							: ''} {active ? 'font-bold' : ''}"
+							? 'italic'
+							: ''} {outOfScope
+							? 'text-dim-50'
+							: isPlaceholder(n.Segment)
+								? 'text-tertiary-600 dark:text-tertiary-400'
+								: ''} {active ? 'font-bold' : ''}"
 						title={hidden
 							? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
 							: active
@@ -176,22 +355,35 @@
 						data-dock-pick
 						on:click={() => dispatch("choose", n.Name)}
 					>
-						{origin ? n.Segment : "/" + n.Segment}
+						{oneLine(origin ? n.Segment : "/" + n.Segment)}
 					</button>
-					<!-- The eye toggles the node's sitemap != term; while the query
-					     leaves the node out, it stays shown, in the primary colour. -->
+					<!-- The eye toggles the node's sitemap != term; hidden while this
+					     node is the active sitemap = filter, staying consistent with the
+					     context menu. -->
+					{#if !active}
+						<button
+							type="button"
+							class="ledger-sitemap-hide flex-none {hidden
+								? 'text-primary-500'
+								: 'hidden opacity-50 hover:opacity-100 group-hover:block'}"
+							title={hidden
+								? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
+								: `Leave out of the query: ${sitemapExcludeTerm(n.Name)}`}
+							aria-label={hidden ? `Show ${n.Name} again` : `Leave ${n.Name} out of the query`}
+							aria-pressed={hidden}
+							on:click={() => dispatch("exclude", n.Name)}
+						>
+							{#if hidden}<Eye size={11} />{:else}<EyeOff size={11} />{/if}
+						</button>
+					{/if}
 					<button
-						class="ledger-sitemap-hide flex-none {hidden
-							? 'text-primary-500'
-							: 'hidden opacity-50 hover:opacity-100 group-hover:block'}"
-						title={hidden
-							? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
-							: `Leave out of the query: ${sitemapExcludeTerm(n.Name)}`}
-						aria-label={hidden ? `Show ${n.Name} again` : `Leave ${n.Name} out of the query`}
-						aria-pressed={hidden}
-						on:click={() => dispatch("exclude", n.Name)}
+						type="button"
+						class="ledger-sitemap-menu-trigger hidden flex-none text-dim-50 hover:text-dim-100 group-hover:block"
+						title="Actions (right-click)"
+						aria-label="Actions for {n.Name}"
+						on:click|stopPropagation={(event) => openRowMenu(event, row)}
 					>
-						{#if hidden}<Eye size={11} />{:else}<EyeOff size={11} />{/if}
+						<EllipsisVertical size={11} />
 					</button>
 					{#if n.Errors}
 						<span
@@ -214,7 +406,7 @@
 			</p>
 		{:else if roots && !roots.loading && rows.length === 0 && !building}
 			<p class="p-4 text-center font-sans text-xs opacity-60">
-				{#if find}Nothing loaded matches "{find}".{:else if scope === "matching"}No pairs match the query.{:else}No traffic yet.{/if}
+				{#if find}Nothing loaded matches "{find}".{:else if scope === "matching"}No pairs match the query.{:else if scope === "in_scope"}No in-scope nodes.{:else}No traffic yet.{/if}
 			</p>
 		{:else if !roots || rows.length === 0 || building}
 			<!-- Ghost hosts while the first level reads or the sitemap builds. -->
@@ -233,3 +425,36 @@
 		{/if}
 	</div>
 </div>
+
+<style>
+	/* Half-filled circle for out-of-scope parent nodes that contain in-scope paths. */
+	.sitemap-scope-partial {
+		background: linear-gradient(90deg, rgb(var(--color-success-500)) 50%, transparent 50%);
+	}
+	/* Align Skeleton's SlideToggle vertically with the adjacent Unmatched button
+	   and tighten its label gap so both controls fit cleanly inside narrow docks. */
+	.sitemap-scope-switch :global(.slide-toggle) {
+		display: flex;
+		align-items: center;
+	}
+	.sitemap-scope-switch :global(.slide-toggle-label) {
+		display: inline-flex;
+		align-items: center;
+	}
+	.sitemap-scope-switch :global(.slide-toggle-text) {
+		margin-left: 0.5rem;
+		line-height: 1;
+	}
+	/* Mobile tap targets (html.mobile, lib/platform.js), matching DockHeader's
+	   mobile sizing and keeping square edges. */
+	:global(html.mobile) .sitemap-policy-button {
+		height: 2.25rem;
+		padding-left: 0.625rem;
+		padding-right: 0.625rem;
+		font-size: 0.75rem;
+	}
+	:global(html.mobile) .sitemap-policy-panel > button {
+		padding: 0.75rem 1rem;
+		font-size: 0.875rem;
+	}
+</style>

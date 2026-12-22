@@ -19,11 +19,16 @@
 		Braces,
 		BookCheck,
 		Check,
+		ChevronDown,
 		ChevronRight,
+		ChevronsUpDown,
+		Compass,
 		Copy,
 		Eraser,
+		Eye,
 		EyeOff,
 		Filter,
+		FlaskConical,
 		FolderInput,
 		Globe,
 		Shapes,
@@ -37,6 +42,8 @@
 		Search,
 		Send,
 		ShieldAlert,
+		ShieldMinus,
+		ShieldPlus,
 		Swords,
 		Trash2,
 		Unlink,
@@ -54,6 +61,7 @@
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
 	import { plural } from "./counts.js";
 	import { statusText } from "./table.js";
+	import { oneLine } from "../oneLine.js";
 	import { swallowNextClick } from "../touch.js";
 
 	/** Whether the menu shows. The menu closes itself by setting it false. */
@@ -87,6 +95,10 @@
 		plus: Plus,
 		swords: Swords,
 		finding: ShieldAlert,
+		"shield-plus": ShieldPlus,
+		"shield-minus": ShieldMinus,
+		compass: Compass,
+		flask: FlaskConical,
 		testcase: BookCheck,
 		pen: Pen,
 		copy: Copy,
@@ -95,7 +107,11 @@
 		braces: Braces,
 		link: Link,
 		unlink: Unlink,
+		eye: Eye,
 		"eye-off": EyeOff,
+		"chevron-right": ChevronRight,
+		"chevron-down": ChevronDown,
+		"chevrons-up-down": ChevronsUpDown,
 		highlighter: Highlighter,
 		trash: Trash2,
 		eraser: Eraser,
@@ -486,7 +502,7 @@
 					<span class="ml-auto {statusClass(pair.StatusCode)}">{statusText(pair.StatusCode)}</span>
 				</div>
 				<div class="mt-0.5 truncate font-mono text-2xs opacity-70" title="{pair.Host}{pair.Path}">
-					{pair.Host}{pair.Path}
+					{oneLine(pair.Host)}{oneLine(pair.Path)}
 				</div>
 			{:else}
 				<div class="flex items-center gap-2">

@@ -10,6 +10,7 @@ import { queryErrorOf } from "./trafficApi.js";
 export const MAX_SITEMAP_PAGE = 500;
 
 function toChild(item, matching) {
+  const inScope = item.in_scope !== false;
   // Matching mode counts only the matches, so they are the counts.
   if (matching && item.matching != null) {
     return {
@@ -19,6 +20,7 @@ function toChild(item, matching) {
       Errors: item.matching_errors ?? item.errors,
       HasChildren: item.has_children,
       Matching: null,
+      InScope: inScope,
     };
   }
   return {
@@ -28,6 +30,7 @@ function toChild(item, matching) {
     Errors: item.errors,
     HasChildren: item.has_children,
     Matching: item.matching ?? null,
+    InScope: inScope,
   };
 }
 
