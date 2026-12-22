@@ -1,130 +1,16 @@
 import { StateField } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
-
-const CHAIN_FUNCTIONS = new Set([
-  "upper",
-  "lower",
-  "reverse",
-  "trim",
-  "base64",
-  "hex",
-  "sha256",
-  "urlencode",
-  "pathescape",
-  "raw",
-]);
+import { findClosingMarker, findClosingTemplateAction, functionCallEnd } from "./armoryMarkers.js";
 
 const markerMark = Decoration.mark({ class: "cm-armory-marker" });
 const chainMark = Decoration.mark({ class: "cm-armory-chain" });
 const templateMark = Decoration.mark({ class: "cm-armory-template" });
 
-function isIdentChar(code) {
-  return (
-    (code >= 97 && code <= 122) || // a-z
-    (code >= 65 && code <= 90) || // A-Z
-    (code >= 48 && code <= 57) || // 0-9
-    code === 95 // _
-  );
-}
-
-/**
- * Finds the index just past the matching closing `@@` starting at `from`,
- * respecting `\\` and `\@` escapes as in Marasi's `armory/templates.go`.
- * Returns -1 if unclosed.
- */
-export function findClosingMarker(text, from) {
-  const len = text.length;
-  for (let i = from; i < len; ) {
-    const ch = text.charCodeAt(i);
-    if (ch === 92 /* \ */ && i + 1 < len) {
-      const next = text.charCodeAt(i + 1);
-      if (next === 92 /* \ */ || next === 64 /* @ */) {
-        i += 2;
-        continue;
-      }
-    }
-    if (ch === 64 /* @ */ && i + 1 < len && text.charCodeAt(i + 1) === 64) {
-      return i + 2;
-    }
-    i++;
-  }
-  return -1;
-}
-
-/**
- * Scans valid chained `.fn()` calls immediately after a closing `@@`, appending
- * decoration ranges to `ranges` and returning the index after the last valid call.
- */
+/** Appends the decorations of the calls chained after a closing `@@` to `ranges`, and returns where the last one ends. */
 function scanFunctionChain(text, start, ranges) {
-  const len = text.length;
   let i = start;
-  while (i < len && text.charCodeAt(i) === 46 /* . */) {
-    const nameStart = i + 1;
-    let nameEnd = nameStart;
-    while (nameEnd < len && isIdentChar(text.charCodeAt(nameEnd))) nameEnd++;
-    if (
-      nameEnd === nameStart ||
-      nameEnd + 1 >= len ||
-      text.charCodeAt(nameEnd) !== 40 /* ( */ ||
-      text.charCodeAt(nameEnd + 1) !== 41 /* ) */
-    ) {
-      break;
-    }
-    const name = text.slice(nameStart, nameEnd);
-    if (!CHAIN_FUNCTIONS.has(name)) break;
-    const callEnd = nameEnd + 2;
-    ranges.push(chainMark.range(i, callEnd));
-    i = callEnd;
-  }
+  for (let end; (end = functionCallEnd(text, i)) > i; i = end) ranges.push(chainMark.range(i, end));
   return i;
-}
-
-/**
- * Finds the index just past the closing `}}` of a Go `text/template` action
- * starting right after `{{`, respecting double-quoted strings, rune literals,
- * backtick raw strings (e.g. `` {{`{{`}} ``), and `/* ... *\/` comments.
- * Returns -1 if unclosed.
- */
-export function findClosingTemplateAction(text, from) {
-  const len = text.length;
-  for (let i = from; i < len; ) {
-    const ch = text.charCodeAt(i);
-    if (ch === 34 /* " */ || ch === 39 /* ' */) {
-      const quote = ch;
-      i++;
-      while (i < len) {
-        const c = text.charCodeAt(i);
-        if (c === 92 /* \ */ && i + 1 < len) {
-          i += 2;
-          continue;
-        }
-        if (c === quote) {
-          i++;
-          break;
-        }
-        if (c === 10 /* \n */) break;
-        i++;
-      }
-      continue;
-    }
-    if (ch === 96 /* ` */) {
-      const closeTick = text.indexOf("`", i + 1);
-      if (closeTick < 0) return -1;
-      i = closeTick + 1;
-      continue;
-    }
-    if (ch === 47 /* / */ && i + 1 < len && text.charCodeAt(i + 1) === 42 /* * */) {
-      const closeComment = text.indexOf("*/", i + 2);
-      if (closeComment < 0) return -1;
-      i = closeComment + 2;
-      continue;
-    }
-    if (ch === 125 /* } */ && i + 1 < len && text.charCodeAt(i + 1) === 125) {
-      return i + 2;
-    }
-    i++;
-  }
-  return -1;
 }
 
 /**

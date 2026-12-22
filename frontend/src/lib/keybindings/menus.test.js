@@ -208,6 +208,7 @@ test("⌘⇧J toggles Prettify and ⌘⇧W wrapping wherever a pair's panes show
   const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   for (const [state, context] of [
     [on("/ledger", requestDrawer()), "ledger.drawer-open"],
+    [on("/armory"), "armory.page"],
     [armoryDrawerOpen(), "armory.drawer"],
     [on("/logbook"), "logbook"],
     [on("/launchpad"), "launchpad"],

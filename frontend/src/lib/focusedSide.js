@@ -1,5 +1,6 @@
 // Which side of a pair a shortcut acts on: the pane with the focus. A pane
-// and its header carry `data-pane-side` ("request" or "response").
+// and its header carry `data-pane-side` ("request" or "response"; "template"
+// is the Armory's own editor, beside the drawer's pair).
 //
 // The focused element alone doesn't say. WebKit, the macOS webview, gives a
 // clicked button no focus, so after a click on a pane's button nothing has
@@ -40,7 +41,7 @@ export function trackFocusedSide(doc) {
   for (const [type, listener] of Object.entries(listeners)) doc.addEventListener(type, listener, true);
 
   return {
-    /** "request", "response", or null when neither pane has the focus or shows. */
+    /** "request", "response", "template", or null when neither pane has the focus or shows. */
     side: () => (pane?.isConnected && pane.getClientRects().length ? (pane.dataset.paneSide ?? null) : null),
     stop() {
       for (const [type, listener] of Object.entries(listeners)) doc.removeEventListener(type, listener, true);

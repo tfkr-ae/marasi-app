@@ -6,6 +6,8 @@ import { history, redo, undo } from "@codemirror/commands";
 import { get } from "svelte/store";
 import { createEditableText, createPrettifiedMemory, followText } from "./editableText.js";
 import * as formatters from "./formatters.js";
+import { compactTemplate, prettifyTemplate } from "./template.js";
+import { templateBody } from "../armory/templateBody.js";
 
 const http = (type, body) => `POST /orders HTTP/1.1\r\nHost: shop.example\r\nContent-Type: ${type}\r\n\r\n${body}`;
 const json = (body) => http("application/json", body);
@@ -41,13 +43,14 @@ function setup(text, { byHand = false, memory = createPrettifiedMemory(), id = "
       pane.scans.push({ signal, finish: () => resolve(answer()) });
     });
   };
+  const { jobs = { prettify: formatters.prettifyToSend, compact: formatters.compact } } = options;
   const edit = createEditableText({
     onChange: (now) => {
       pane.sent = now;
       pane.changes++;
     },
-    prettify: job(formatters.prettifyToSend),
-    compact: job(formatters.compact),
+    prettify: job(jobs.prettify),
+    compact: job(jobs.compact),
     memory,
     ...options,
   });
@@ -281,6 +284,23 @@ test("a bare message goes by the format it is given", async () => {
   assert.equal(pane.sent, '{\n  "a": 1\n}');
   const plain = setup('{"a":1}', { bodyOf: () => ({ from: 0, format: null }) });
   assert.equal(plain.state().offered, false);
+});
+
+test("an Armory template keeps its markers whole, on, off and compacted after an edit", async () => {
+  const template = { bodyOf: (text) => templateBody(text), jobs: { prettify: prettifyTemplate, compact: compactTemplate } };
+  const text = json('{ "id":"n-@@1@@","o":@@{"a": [1]}@@.raw(),"t":"\\@{{`{{`}} x","k":{ @@k  k@@:{{uuid}}}}');
+  const pretty = json('{\n  "id": "n-@@1@@",\n  "o": @@{"a": [1]}@@.raw(),\n  "t": "\\@{{`{{`}} x",\n  "k": {\n    @@k  k@@: {{uuid}}\n  }\n}');
+  const pane = setup(text, template);
+  await pane.edit.toggle();
+  assert.equal(pane.sent, pretty);
+  await pane.edit.toggle();
+  assert.equal(pane.sent, text);
+  await pane.edit.toggle();
+  pane.type("n-", "nn-");
+  await pane.edit.toggle();
+  assert.equal(shows(pane.sent), shows(json('{"id":"nn-@@1@@","o":@@{"a": [1]}@@.raw(),"t":"\\@{{`{{`}} x","k":{ @@k  k@@:{{uuid}}}}')));
+  const framed = setup(json("[@@1@@]"), { ...template, bodyOf: (given) => templateBody(given, "connect") });
+  assert.equal(framed.state().offered, false);
 });
 
 test("a body over the limit stays raw until asked, and a press takes the offer away", async () => {
