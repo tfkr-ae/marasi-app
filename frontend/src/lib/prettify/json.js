@@ -2,12 +2,7 @@
 // duplicate keys and key order come through as they were written, and text
 // that isn't JSON is laid out as far as it can be read.
 
-const INDENT = "  ";
-// Deeper levels share this one's indentation: without a limit, text that only
-// opens arrays grows with the square of its length.
-const MAX_INDENT = 100;
-const BREAKS = Array.from({ length: MAX_INDENT + 1 }, (_, depth) => `\n${INDENT.repeat(depth)}`);
-const lineBreak = (depth) => BREAKS[depth < MAX_INDENT ? depth : MAX_INDENT];
+import { lineBreak } from "./lines.js";
 
 const TAB = 9, LF = 10, CR = 13, SPACE = 32;
 const QUOTE = 34, COMMA = 44, COLON = 58, BACKSLASH = 92;

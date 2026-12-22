@@ -1,7 +1,9 @@
 // Prettify's formatters: each turns a body into the same body laid out on
 // indented lines. They run in a web worker (worker.js); the app asks for them
 // through client.js.
+import { css } from "./css.js";
 import { form } from "./form.js";
+import { js } from "./js.js";
 import { json, ndjson } from "./json.js";
 
 /**
@@ -10,7 +12,7 @@ import { json, ndjson } from "./json.js";
  * it with only ASCII whitespace between tokens added or removed. Text that is
  * cut short or invalid is laid out as far as it can be read.
  */
-export const FORMATTERS = { json, ndjson, form };
+export const FORMATTERS = { json, ndjson, form, js, css };
 
 /** Whether a body of this format can be prettified. */
 export const canPrettify = (format) => Object.hasOwn(FORMATTERS, format ?? "");

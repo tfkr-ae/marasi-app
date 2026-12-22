@@ -12,9 +12,8 @@ import { modeCurrent } from "@skeletonlabs/skeleton";
 import DrawerEditorPane from "../src/lib/ledger/DrawerEditorPane.svelte";
 import { marasiConfig } from "../src/stores.js";
 import { textInSlices } from "../src/lib/editorText.js";
-import { createPrettifier, prettify } from "../src/lib/prettify/client.js";
+import { prettify } from "../src/lib/prettify/client.js";
 import { BODIES, httpResponse, jsonBody } from "./bodies.js";
-import { addStandIn, standsIn } from "./standIn.js";
 
 const params = new URLSearchParams(location.search);
 const ROUNDS = Number(params.get("rounds")) || 5;
@@ -92,12 +91,6 @@ const pane = new DrawerEditorPane({
 });
 modeCurrent.set(true);
 
-// The app's own client and worker, except for a format the app can't
-// prettify yet.
-const standIn = createPrettifier(() => new Worker(new URL("./standIn.worker.js", import.meta.url), { type: "module" }));
-const prettifiers = Object.fromEntries(BODIES.map(({ format }) => [format, standsIn(format) ? standIn : prettify]));
-addStandIn();
-
 const editor = () => EditorView.findFromDOM(target);
 
 // Puts `text` in the pane and waits until it is drawn.
@@ -122,7 +115,7 @@ async function run(body, mode, kind) {
 	let text = body.raw;
 	let roundTrip = null;
 	if (kind !== "raw") {
-		text = await prettifiers[body.format](body.raw);
+		text = await prettify(body.raw);
 		roundTrip = performance.now() - start;
 	}
 	const { load, shown } = await show(text, { sliced: kind === "sliced" });

@@ -8,7 +8,6 @@
 // Each engine's figures are written once it is done, and an engine that isn't
 // run keeps the ones it has.
 import { execFileSync, spawn } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -16,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { launchChrome } from "../tool-checks/chrome.js";
+import { packageFile } from "../prettify-checks/suites.js";
 import { PACKAGES } from "./bodies.js";
 import { judge, summarize } from "./report.js";
 import { markdown } from "./markdown.js";
@@ -41,20 +41,7 @@ const COVERED_WAIT_MS = 30_000;
 
 async function fetchBodies() {
 	fs.mkdirSync(bodiesDir, { recursive: true });
-	for (const [id, { tarball, integrity, file }] of Object.entries(PACKAGES)) {
-		// The digest is in the name, so a changed pin is downloaded again.
-		const digest = crypto.createHash("sha256").update(integrity).digest("hex").slice(0, 12);
-		const archive = path.join(bodiesDir, `${id}-${digest}.tgz`);
-		if (!fs.existsSync(archive)) {
-			const response = await fetch(tarball);
-			if (!response.ok) throw new Error(`${tarball}: ${response.status}`);
-			const bytes = Buffer.from(await response.arrayBuffer());
-			const got = `sha512-${crypto.createHash("sha512").update(bytes).digest("base64")}`;
-			if (got !== integrity) throw new Error(`${tarball}: wrong sha512`);
-			fs.writeFileSync(archive, bytes);
-		}
-		fs.writeFileSync(path.join(bodiesDir, `${id}.js`), execFileSync("tar", ["-xOzf", archive, file], { maxBuffer: 64 << 20 }));
-	}
+	for (const [id, pin] of Object.entries(PACKAGES)) fs.writeFileSync(path.join(bodiesDir, `${id}.js`), await packageFile(pin, bodiesDir));
 }
 
 let onResult = () => {};
