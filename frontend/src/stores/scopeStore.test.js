@@ -573,3 +573,59 @@ test("reloadsOn names the refusals that read the scope again: a rule gone or an 
   for (const code of ["scope_rule_not_found", "global_scope_rule_not_found", "scope_rule_owner_forbids"]) assert.equal(reloadsOn({ code }), true, code);
   for (const err of [{ code: "invalid_scope_rule" }, { code: "superseded" }, new Error("x"), null]) assert.equal(reloadsOn(err), false);
 });
+
+test("check queries POST /scope/check without mutating the Test strip and enriches the deciding rule with ownerLabel and pattern", async () => {
+  const routes = {
+    "GET /scope": scopeBody(),
+    "POST /scope/check": (_q, body) => {
+      if (body.url === "https://tracker.test/a") {
+        return checkAnswer({
+          in_scope: false,
+          tested_url: body.url,
+          rule: ruleBody({ id: 7, action: "exclude", host: "tracker\\.test", owner: "extension", owner_id: PROBE }),
+        });
+      }
+      if (body.url === "https://cdn.gstatic.com/") {
+        return checkAnswer({
+          in_scope: false,
+          tested_url: body.url,
+          rule: ruleBody({
+            id: 4,
+            action: "exclude",
+            host: ".*\\.gstatic\\.com",
+            owner: "global",
+            owner_id: "6f1c-built",
+            builtin: true,
+          }),
+        });
+      }
+      return checkAnswer({ in_scope: false, tested_url: body.url, rule: null });
+    },
+  };
+  const { client, store } = setup(routes);
+  await store.load();
+
+  // Extension rule + scheme prepended when omitted
+  const extResult = await store.check("tracker.test/a");
+  assert.deepEqual(client.calls.at(-1), { method: "POST", path: "/scope/check", query: undefined, body: { url: "https://tracker.test/a" } });
+  assert.equal(extResult.inScope, false);
+  assert.equal(extResult.scopeEnabled, true);
+  assert.equal(extResult.rule.ownerLabel, "probe");
+  assert.equal(extResult.rule.pattern.text, "tracker.test");
+
+  // Built-in global rule
+  const builtinResult = await store.check("https://cdn.gstatic.com/");
+  assert.equal(builtinResult.rule.ownerLabel, "Built-in");
+  assert.equal(builtinResult.rule.pattern.text, "*.gstatic.com");
+
+  // Unmatched policy (rule: null)
+  const unmatched = await store.check("https://other.test/");
+  assert.equal(unmatched.inScope, false);
+  assert.equal(unmatched.rule, null);
+
+  // Test strip state was never touched
+  const state = get(store);
+  assert.equal(state.testUrl, "");
+  assert.equal(state.test, null);
+  assert.equal(state.decidingId, null);
+});

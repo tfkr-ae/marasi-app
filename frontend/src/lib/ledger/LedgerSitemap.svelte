@@ -13,6 +13,7 @@
 		ChevronsDownUp,
 		CircleAlert,
 		Compass,
+		EllipsisVertical,
 		Eye,
 		EyeOff,
 		FileText,
@@ -122,6 +123,18 @@
 			event.stopPropagation();
 			policyOpen = false;
 		}
+	}
+
+	function openRowMenu(event, row) {
+		policyOpen = false;
+		let x = event.clientX;
+		let y = event.clientY;
+		if (!x && !y && event.currentTarget?.getBoundingClientRect) {
+			const rect = event.currentTarget.getBoundingClientRect();
+			x = rect.right;
+			y = rect.bottom;
+		}
+		dispatch("menu", { row, x, y });
 	}
 </script>
 
@@ -271,6 +284,7 @@
 						: excludedByRule
 							? "Excluded from scope"
 							: "Out of scope"}
+				<!-- svelte-ignore a11y-no-static-element-interactions -->
 				<div
 					data-sitemap-node={n.Name}
 					class="ledger-sitemap-node group flex items-center gap-1 border-l-4 pr-2 {origin
@@ -281,6 +295,7 @@
 							(origin ? 'bg-surface-50 dark:bg-surface-900 ' : '') +
 							'hover:bg-surface-100 dark:hover:bg-surface-800'} {row.dimmed ? 'opacity-40' : ''}"
 					style="padding-left:{pad(row.depth) - 4}px"
+					on:contextmenu|preventDefault={(event) => openRowMenu(event, row)}
 				>
 					{#if n.HasChildren}
 						<button
@@ -330,20 +345,33 @@
 					>
 						{origin ? n.Segment : "/" + n.Segment}
 					</button>
-					<!-- The eye toggles the node's sitemap != term; while the query
-					     leaves the node out, it stays shown, in the primary colour. -->
+					<!-- The eye toggles the node's sitemap != term; hidden while this
+					     node is the active sitemap = filter, staying consistent with the
+					     context menu. -->
+					{#if !active}
+						<button
+							type="button"
+							class="ledger-sitemap-hide flex-none {hidden
+								? 'text-primary-500'
+								: 'hidden opacity-50 hover:opacity-100 group-hover:block'}"
+							title={hidden
+								? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
+								: `Leave out of the query: ${sitemapExcludeTerm(n.Name)}`}
+							aria-label={hidden ? `Show ${n.Name} again` : `Leave ${n.Name} out of the query`}
+							aria-pressed={hidden}
+							on:click={() => dispatch("exclude", n.Name)}
+						>
+							{#if hidden}<Eye size={11} />{:else}<EyeOff size={11} />{/if}
+						</button>
+					{/if}
 					<button
-						class="ledger-sitemap-hide flex-none {hidden
-							? 'text-primary-500'
-							: 'hidden opacity-50 hover:opacity-100 group-hover:block'}"
-						title={hidden
-							? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
-							: `Leave out of the query: ${sitemapExcludeTerm(n.Name)}`}
-						aria-label={hidden ? `Show ${n.Name} again` : `Leave ${n.Name} out of the query`}
-						aria-pressed={hidden}
-						on:click={() => dispatch("exclude", n.Name)}
+						type="button"
+						class="ledger-sitemap-menu-trigger hidden flex-none opacity-50 hover:opacity-100 group-hover:block"
+						title="Actions (right-click)"
+						aria-label="Actions for {n.Name}"
+						on:click|stopPropagation={(event) => openRowMenu(event, row)}
 					>
-						{#if hidden}<Eye size={11} />{:else}<EyeOff size={11} />{/if}
+						<EllipsisVertical size={11} />
 					</button>
 					{#if n.Errors}
 						<span

@@ -247,6 +247,25 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
       }),
 
     /**
+     * Checks a URL against the live scope without modifying Compass's Test
+     * strip state. Enriches the deciding `rule` (if any) with `ownerLabel`
+     * and readable `pattern`.
+     */
+    async check(url) {
+      const answer = await api.check(withScheme(url));
+      if (!answer.rule) return answer;
+      const names = new Map((get(extensions) ?? []).map((ext) => [ext.ID, ext.Name]));
+      return {
+        ...answer,
+        rule: {
+          ...answer.rule,
+          ownerLabel: ownerLabel(answer.rule, names),
+          pattern: readableRule(answer.rule),
+        },
+      };
+    },
+
+    /**
      * The rule modal's dry-run check of a draft against the From URL
      * (https when it names no scheme): `{valid, errors (by part), testedUrl, matches (null when the
      * URL doesn't parse)}`. The draft's note and on/off are never sent.

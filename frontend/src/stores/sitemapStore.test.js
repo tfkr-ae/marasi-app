@@ -674,3 +674,108 @@ test("scope changes settled through onChanged refresh each open level's InScope 
     [[API, true], ["v2", false]],
   );
 });
+
+test("expandSubtree expands a branch and its unvisited descendants level by level without touching siblings", async () => {
+  const OTHER = "https://other.test";
+  const USERS = `${V2}/users`;
+  const ORDERS = `${V2}/orders`;
+  const api = fakeApi({
+    tree: {
+      "": [child(API, 10, { hasChildren: true }), child(OTHER, 5, { hasChildren: true })],
+      [API]: [child(V2, 8, { hasChildren: true }), child(`${API}/health`, 2)],
+      [V2]: [child(USERS, 5, { hasChildren: true }), child(ORDERS, 3)],
+      [USERS]: [child(`${USERS}/{int}`, 5)],
+      [OTHER]: [child(`${OTHER}/about`, 5)],
+    },
+  });
+  const store = await loadedStore(api);
+
+  await store.expandSubtree(API);
+
+  assert.deepEqual(nodeRows(get(store)), [
+    API,
+    "  v2",
+    "    users",
+    "      {int}",
+    "    orders",
+    "  health",
+    OTHER,
+  ]);
+  // Sibling origin was never expanded or fetched.
+  assert.equal(get(store).open[OTHER], undefined);
+  assert.equal(get(store).levels[OTHER], undefined);
+});
+
+test("expandSubtree reuses already-loaded levels and only fetches unvisited branches", async () => {
+  const USERS = `${V2}/users`;
+  const api = fakeApi({
+    tree: {
+      "": [child(API, 10, { hasChildren: true })],
+      [API]: [child(V2, 10, { hasChildren: true })],
+      [V2]: [child(USERS, 10, { hasChildren: true })],
+      [USERS]: [child(`${USERS}/{int}`, 10)],
+    },
+  });
+  const store = await loadedStore(api);
+  // Pre-load API and collapse it.
+  store.toggle(API);
+  await store.settled();
+  store.toggle(API);
+
+  const levelsBefore = api.levelCalls.length;
+  await store.expandSubtree(API);
+
+  const fetchedNodes = api.levelCalls.slice(levelsBefore).flatMap((c) => c.Nodes);
+  assert.deepEqual(fetchedNodes, [V2, USERS], "already-loaded API level was not re-fetched");
+  assert.deepEqual(nodeRows(get(store)), [API, "  v2", "    users", "      {int}"]);
+});
+
+test("expandSubtree is strictly bounded to 64 levels per call on a massive subtree", async () => {
+  const branches = Array.from({ length: 80 }, (_, i) => `${API}/b${i}`);
+  const tree = {
+    "": [child(API, 80, { hasChildren: true })],
+    [API]: branches.map((b) => child(b, 1, { hasChildren: true })),
+  };
+  for (const b of branches) {
+    tree[b] = [child(`${b}/sub`, 1, { hasChildren: true })];
+    tree[`${b}/sub`] = [child(`${b}/sub/leaf`, 1)];
+  }
+  const api = fakeApi({ tree });
+  const store = await loadedStore(api);
+
+  const levelsBefore = api.levelCalls.length;
+  await store.expandSubtree(API);
+
+  const openCount = Object.values(get(store).open).filter(Boolean).length;
+  const fetchedNodes = api.levelCalls.slice(levelsBefore).flatMap((c) => c.Nodes);
+  assert.equal(openCount, 64, "opened levels never exceed MAX_LEVELS (64)");
+  assert.equal(fetchedNodes.length, 64, "fetched levels never exceed MAX_LEVELS (64)");
+  assert.ok(api.levelCalls.slice(levelsBefore).every((c) => c.Nodes.length <= 64));
+});
+
+test("expandSubtree aborts further waves when reload or clear supersedes it", async () => {
+  const USERS = `${V2}/users`;
+  const api = gatedApi(
+    fakeApi({
+      tree: {
+        "": [child(API, 5, { hasChildren: true })],
+        [API]: [child(V2, 5, { hasChildren: true })],
+        [V2]: [child(USERS, 5, { hasChildren: true })],
+        [USERS]: [child(`${USERS}/{int}`, 5)],
+      },
+    }),
+  );
+  const store = createSitemapStore(api);
+  store.setContext(LIVE);
+  await api.releaseAll();
+
+  const expanding = store.expandSubtree(API);
+  // Wave 1 (API) is in flight; clear() bumps generation as on a project switch.
+  store.clear();
+  await api.releaseAll();
+  await expanding;
+
+  assert.deepEqual(get(store).open, {});
+  assert.deepEqual(get(store).levels, {});
+  assert.equal(api.levelCalls.some((c) => c.Nodes.includes(V2)), false, "wave 2 was never started");
+});

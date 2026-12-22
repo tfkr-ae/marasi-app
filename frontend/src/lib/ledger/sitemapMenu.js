@@ -1,0 +1,199 @@
+// The Sitemap's right-click context menu as pure data: node URL parsing,
+// placeholder sample URL generation, RowMenu item construction, and live
+// scope verdict formatting for the menu header.
+//
+// Plain module: no Svelte component dependencies.
+import { readableRule } from "../compass/scopeRules.js";
+import { activeSitemapNode, isSitemapExcluded, sitemapTerm } from "./sitemap.js";
+
+const IP_RE = /^(\d{1,3}(\.\d{1,3}){3}|.*:.*)$/;
+const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
+
+const PLACEHOLDER_SAMPLES = {
+  int: "1",
+  uuid: "00000000-0000-4000-8000-000000000000",
+  hash: "deadbeefdeadbeefdeadbeefdeadbeef",
+};
+
+/**
+ * Replaces collapsed Sitemap placeholders (`{int}`, `{uuid}`, `{hash}`) with
+ * representative concrete values so `POST /scope/check` evaluates them as live
+ * traffic.
+ */
+export function sampleUrlForNode(nodeName) {
+  return String(nodeName ?? "").replace(PLACEHOLDER_RE, (_, kind) => PLACEHOLDER_SAMPLES[kind]);
+}
+
+/**
+ * Parses a canonical Sitemap node name (e.g. `https://api.acme.test` or
+ * `https://api.acme.test:8443/v2/users/{int}`) into its URL parts, host
+ * metadata, placeholder flag, and sample URL.
+ */
+export function parseSitemapNode(nodeName) {
+  const name = String(nodeName ?? "");
+  const sampleUrl = sampleUrlForNode(name);
+  const match = name.match(/^([a-z][a-z0-9+.-]*):\/\/([^/]+)(\/.*)?$/i);
+  if (!match) {
+    const host = name.toLowerCase();
+    return {
+      name,
+      scheme: "https",
+      authority: host,
+      host,
+      port: "",
+      path: "",
+      isOrigin: true,
+      isIP: IP_RE.test(host),
+      parentDomain: null,
+      hasPlaceholders: false,
+      sampleUrl,
+    };
+  }
+
+  const scheme = match[1].toLowerCase();
+  const authority = match[2].toLowerCase();
+  const rawPath = match[3] || "";
+  const isOrigin = !rawPath || rawPath === "/";
+  const path = isOrigin ? "" : rawPath;
+
+  let host;
+  let port = "";
+  const bracketed = authority.match(/^\[([^\]]+)\](?::(\d+))?$/);
+  if (bracketed) {
+    host = bracketed[1];
+    port = bracketed[2] ?? "";
+  } else {
+    const portMatch = authority.match(/:(\d+)$/);
+    port = portMatch ? portMatch[1] : "";
+    host = portMatch ? authority.slice(0, -portMatch[0].length) : authority;
+  }
+
+  const isIP = IP_RE.test(host);
+  let parentDomain = null;
+  if (!isIP && host.includes(".")) {
+    const labels = host.split(".");
+    parentDomain = labels.length > 2 ? labels.slice(1).join(".") : host;
+  }
+
+  return {
+    name,
+    scheme,
+    authority,
+    host,
+    port,
+    path,
+    isOrigin,
+    isIP,
+    parentDomain,
+    hasPlaceholders: /\{(int|uuid|hash)\}/.test(path),
+    sampleUrl,
+  };
+}
+
+/**
+ * Builds `RowMenu`-compatible items for a Sitemap node:
+ *   - optional `scopeItems` (prepended ahead of a separator)
+ *   - mutually exclusive Query actions (neutral, actively filtered, or hidden)
+ *   - `Copy` submenu (`URL`, `Host`, `Path` on path nodes, `Query term`)
+ *   - Tree actions (`Expand` / `Collapse`, `Expand all below`) when `node.HasChildren`
+ */
+export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "", scopeItems = [] }) {
+  if (!node?.Name) return [];
+  const name = node.Name;
+  const parsed = parseSitemapNode(name);
+  const resolvedActive = activeNode === undefined ? activeSitemapNode(queryText) : activeNode;
+  const active = name === resolvedActive;
+  const hidden = isSitemapExcluded(queryText, name);
+
+  const queryItems = active
+    ? [{ id: "query-clear", label: "Clear node filter", icon: "x", action: { type: "query-choose", node: name } }]
+    : hidden
+      ? [{ id: "query-show", label: "Show in query", icon: "eye", action: { type: "query-exclude", node: name } }]
+      : [
+          { id: "query-filter", label: "Filter to this node", icon: "filter", action: { type: "query-choose", node: name } },
+          { id: "query-hide", label: "Hide from query", icon: "eye-off", action: { type: "query-exclude", node: name } },
+        ];
+
+  const copySub = [
+    { id: "copy-url", label: "URL", icon: "copy", action: { type: "copy", what: "url", label: "URL", text: name } },
+    {
+      id: "copy-host",
+      label: `Host (${parsed.authority})`,
+      icon: "copy",
+      action: { type: "copy", what: "host", label: "host", text: parsed.authority },
+    },
+    ...(!parsed.isOrigin
+      ? [
+          {
+            id: "copy-path",
+            label: `Path (${parsed.path})`,
+            icon: "copy",
+            action: { type: "copy", what: "path", label: "path", text: parsed.path },
+          },
+        ]
+      : []),
+    {
+      id: "copy-query-term",
+      label: "Query term",
+      icon: "filter",
+      action: { type: "copy", what: "query-term", label: "query term", text: sitemapTerm(name) },
+    },
+  ];
+
+  const treeItems = node.HasChildren
+    ? [
+        {
+          id: "tree-toggle",
+          label: open ? "Collapse" : "Expand",
+          icon: open ? "chevron-down" : "chevron-right",
+          action: { type: "tree-toggle", node: name },
+        },
+        {
+          id: "tree-expand-subtree",
+          label: "Expand all below",
+          icon: "chevrons-up-down",
+          action: { type: "tree-expand-subtree", node: name },
+        },
+      ]
+    : [];
+
+  return [
+    ...(scopeItems.length ? [...scopeItems, "sep"] : []),
+    ...queryItems,
+    "sep",
+    { id: "copy", label: "Copy", icon: "copy", sub: copySub },
+    ...treeItems,
+  ];
+}
+
+/**
+ * Formats the Sitemap context menu header's scope verdict line and status dot
+ * (`"off" | "in" | "excluded" | "out"`). Immediately reflects the node's known
+ * status while `checkResult` is loading, then displays the deciding rule and
+ * owner (`Project`, `Built-in`, `Global`, extension name, or `Unmatched policy`).
+ */
+export function formatScopeVerdict({ scopeEnabled, inScope, defaultPolicy, checkResult = null }) {
+  const enabled = checkResult ? checkResult.scopeEnabled : scopeEnabled;
+  if (!enabled) {
+    return { status: "off", text: "Scope is off · everything is captured" };
+  }
+  if (checkResult) {
+    if (checkResult.rule) {
+      const excluded = checkResult.rule.action === "exclude";
+      const verb = excluded ? "Excluded" : "Included";
+      const owner = checkResult.rule.ownerLabel || "Project";
+      const pattern = checkResult.rule.pattern?.text ?? readableRule(checkResult.rule).text;
+      return {
+        status: excluded ? "excluded" : "in",
+        text: `${verb} · ${owner}: ${pattern}`,
+      };
+    }
+    return {
+      status: checkResult.inScope ? "in" : "out",
+      text: `${checkResult.inScope ? "In scope" : "Out of scope"} · Unmatched policy`,
+    };
+  }
+  if (inScope) return { status: "in", text: "In scope" };
+  if (defaultPolicy === "in") return { status: "excluded", text: "Excluded from scope" };
+  return { status: "out", text: "Out of scope" };
+}

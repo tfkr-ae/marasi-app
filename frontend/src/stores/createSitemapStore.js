@@ -398,6 +398,60 @@ export function createSitemapStore(api) {
     if (open && !current.levels[name]) fetchLevel(name);
   }
 
+  /**
+   * Expands `name` and its branch descendants level by level (BFS), reusing
+   * already-loaded levels and fetching unvisited ones via `listSitemapLevels`.
+   * Bounded to at most `MAX_LEVELS` (64) levels opened/fetched per call, and
+   * stops immediately if a reload or project switch bumps `generation`.
+   */
+  function expandSubtree(name) {
+    if (!name) return Promise.resolve();
+    const gen = generation;
+    const signal = genAbort.signal;
+    const run = (async () => {
+      const visited = new Set();
+      let frontier = [name];
+      while (frontier.length > 0 && visited.size < MAX_LEVELS) {
+        if (gen !== generation) return;
+        const remaining = MAX_LEVELS - visited.size;
+        const wave = [];
+        for (const nodeName of frontier) {
+          if (wave.length >= remaining) break;
+          if (visited.has(nodeName)) continue;
+          visited.add(nodeName);
+          wave.push(nodeName);
+        }
+        if (wave.length === 0) break;
+
+        update((state) => {
+          const open = { ...state.open };
+          for (const nodeName of wave) open[nodeName] = true;
+          return { ...state, open };
+        });
+
+        const canFetch = current.context.ready && (!current.context.query || !!current.context.asOf);
+        const toFetch = canFetch
+          ? wave.filter((nodeName) => !current.levels[nodeName] || current.levels[nodeName].failed)
+          : [];
+        if (toFetch.length > 0) {
+          await fetchLevels(toFetch, gen, signal);
+          if (gen !== generation) return;
+        }
+
+        const next = [];
+        for (const nodeName of wave) {
+          const level = current.levels[nodeName];
+          if (!level || level.failed) continue;
+          for (const child of level.children) {
+            if (child.HasChildren && !visited.has(child.Name)) next.push(child.Name);
+          }
+        }
+        frontier = next;
+      }
+    })();
+    return track(run);
+  }
+
   /** Shows STEP more of a level's children, reading the next page if needed. */
   function showMore(name) {
     const level = current.levels[name];
@@ -560,6 +614,7 @@ export function createSitemapStore(api) {
     setScope,
     reload,
     toggle,
+    expandSubtree,
     showMore,
     setWindow,
     collapseAll,
