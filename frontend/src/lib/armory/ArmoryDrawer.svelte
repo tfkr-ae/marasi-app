@@ -7,12 +7,13 @@
 	// expanded column.
 	import { onDestroy } from "svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
+	import PaneToggles from "../components/PaneToggles.svelte";
 	import ShownText from "../prettify/ShownText.svelte";
 	import { createShownText } from "../prettify/shownText.js";
 	import { drawerBodies, pairTiming } from "../ledger/drawer.js";
 	import { sameID } from "../ledger/pairs.js";
 	import { pairURL } from "../ledger/rowMenu.js";
-	import { lineWrap, marasiConfig, prettify } from "../../stores";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import ArmoryDrawerRail from "./ArmoryDrawerRail.svelte";
@@ -96,8 +97,11 @@
 		requestShown.destroy();
 		responseShown.destroy();
 	});
-	$: requestShown.sync({ id: pair.ID, text: bodies.request, on: $prettify });
-	$: responseShown.sync({ id: pair.ID, text: bodies.response, on: $prettify });
+	$: requestShown.sync({ id: pair.ID, text: bodies.request, on: $prettify.request });
+	$: responseShown.sync({ id: pair.ID, text: bodies.response, on: $prettify.response });
+	// Per side, whether a shown long string stopped the lines wrapping.
+	let requestPaused = false;
+	let responsePaused = false;
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: canRenderResponse = hasResponse || Boolean(bodies.response);
 
@@ -118,7 +122,7 @@
 	const message = "p-3 text-2xs opacity-50";
 	const paneBox = "relative min-h-0 min-w-0 flex-1 flex flex-col bg-white dark:bg-[#282c34]";
 	const paneBar =
-		"flex h-6 flex-none items-center justify-between gap-2 border-b border-surface-300-600-token bg-surface-50 px-2.5 dark:bg-surface-900";
+		"flex h-6 flex-none items-center justify-between gap-2 border-b border-surface-300-600-token bg-surface-50 pl-2.5 dark:bg-surface-900";
 
 	// Below this width the panes stack, so each editor keeps the full width.
 	const STACK_BELOW = 480;
@@ -169,12 +173,13 @@
 		data-stacked={stacked}
 		use:observeSize={{ onWidth: (w) => (panesWidth = w) }}
 	>
-		<div class="armory-drawer-request {paneBox}" class:pane-off={narrowPane !== "request"}>
+		<div class="armory-drawer-request {paneBox}" class:pane-off={narrowPane !== "request"} data-pane-side="request">
 			<div class={paneBar}>
 				<div class="flex min-w-0 items-center gap-1.5">
 					<span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500" aria-hidden="true"></span>
 					<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">Request</span>
 				</div>
+				<PaneToggles side="request" context="armory.drawer" wrapPaused={requestPaused} />
 			</div>
 			<div class="relative min-h-0 flex-1 pt-[3px]">
 				{#if details === undefined}
@@ -187,7 +192,8 @@
 						shown={$requestShown}
 						onAnyway={requestShown.prettifyAnyway}
 						{syntaxMode}
-						wrap={$lineWrap}
+						wrap={$paneWrap.request}
+						on:suspend={(e) => (requestPaused = e.detail)}
 					/>
 				{/if}
 			</div>
@@ -197,17 +203,28 @@
 				? 'border-t'
 				: 'border-l'}"
 			class:pane-off={narrowPane === "request"}
+			data-pane-side={sidePane === "note" ? null : "response"}
 		>
-			<div class="{paneBar} pl-0">
+			<div class="{paneBar} !pl-0">
 				<ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} />
 				{#if sidePane === "note"}
 					{#if noteStatus !== "saved"}
-						<span class="text-3xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
+						<span class="pr-2.5 text-3xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
 							>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
 						>
 					{/if}
-				{:else if canRenderResponse}
-					<ResponseModeToggle bind:mode={responseMode} actionId="armory.drawer.toggle-render" />
+				{:else}
+					<div class="flex flex-none items-center gap-1.5 self-stretch">
+						{#if canRenderResponse}
+							<ResponseModeToggle bind:mode={responseMode} actionId="armory.drawer.toggle-render" />
+						{/if}
+						<PaneToggles
+							side="response"
+							context="armory.drawer"
+							wrapPaused={responsePaused && responseMode !== "render"}
+							disabled={responseMode === "render"}
+						/>
+					</div>
 				{/if}
 			</div>
 			<div class="armory-drawer-note relative min-h-0 flex-1 pt-[3px]" class:hidden={sidePane !== "note"}>
@@ -231,7 +248,8 @@
 						shown={$responseShown}
 						onAnyway={responseShown.prettifyAnyway}
 						{syntaxMode}
-						wrap={$lineWrap}
+						wrap={$paneWrap.response}
+						on:suspend={(e) => (responsePaused = e.detail)}
 					/>
 				{:else if details !== null}
 					<p class={message}>Waiting for the response…</p>

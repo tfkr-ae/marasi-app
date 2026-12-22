@@ -25,7 +25,8 @@
 	} from "../../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import {
 		keybindingState,
-		lineWrap,
+		paneWrap,
+		prettify,
 		marasiConfig,
 		waypoints,
 	} from "../../stores";
@@ -303,12 +304,18 @@
 			marasiConfig.set(config);
 		});
 	}
-	// Choosing a Line wrapping mode also turns Wrap lines on, or off for
-	// Disabled, as a launch does.
+	// Choosing a Line wrapping mode turns wrapping on for the request and the
+	// response, or off for Disabled, as a launch does. Prettify's does the same.
 	function setWrapMode(value) {
 		SetFlag("wrap_mode", value).then((config) => {
 			marasiConfig.set(config);
-			lineWrap.set(wrapStartsOn(config.WrapMode));
+			paneWrap.setDefault(wrapStartsOn(config.WrapMode));
+		});
+	}
+	function togglePrettifyDefault() {
+		ToggleFlag("prettify").then((config) => {
+			marasiConfig.set(config);
+			prettify.setDefault(config.Prettify);
 		});
 	}
 	// Saving adds the waypoint, or updates the one the project has for the host.
@@ -1067,6 +1074,21 @@
 								on:click={() => setWrapMode(value)}>{label}</button
 							>
 						{/each}
+					</div>
+				</div>
+				<div class={row}>
+					<div>
+						<p>Prettify</p>
+						<p class="text-xs opacity-70">Lay out request and response bodies on indented lines</p>
+					</div>
+					<div class="{control} justify-end">
+						<SlideToggle
+							name="prettify"
+							label="Prettify"
+							active="bg-primary-500"
+							bind:checked={$marasiConfig.Prettify}
+							on:change={togglePrettifyDefault}
+						/>
 					</div>
 				</div>
 				<div class={row}>

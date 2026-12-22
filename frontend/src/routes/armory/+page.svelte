@@ -50,6 +50,7 @@
 	import { page } from "$app/stores";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { armoryDrawer, useMenuActions } from "../../lib/keybindings/app.js";
+	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
 	import { activeCountsOf, armoryStore, drawerShareOf } from "../../stores/armoryStore";
 	import { isActiveRun } from "../../stores/armoryApi.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
@@ -860,6 +861,7 @@
 			icon: Pen,
 			handler: () => armoryDrawerPane?.toggleNote(),
 		},
+		...paneToggleMenu("armory.drawer"),
 		{
 			actionId: "armory.drawer.send-to-launchpad",
 			icon: Send,

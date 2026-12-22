@@ -163,7 +163,7 @@ Request and response sit side by side (`.logbook-pair` is `grid-cols-2`) at ever
  {"text":"Close without saving"},{"waitNoSelector":"[data-record-modal]"},{"key":"escape"},{"waitSelector":".logbook-summary"}]}
 ```
 
-**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes follow the Ledger drawer's Wrap lines; a pair with a response line over 100,000 characters says `Not wrapped` on that pane only. The evidence list opens folded on the first linked pair (`/profile` here), so pick `/long` in it by its tooltip. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
+**Group by and wrapping.** A Group by menu draws above the next section's header: the driver's hit test fails the click if it doesn't. The record's panes have the request's and response's Prettify and Wrap lines buttons, shared with the Ledger drawer ([ledger/drawer.md](ledger/drawer.md), "Per-side toggles"); a pair with a response line over 100,000 characters puts an amber dot (`.pane-wrap-suspended`) on that pane's Wrap lines only. The evidence list opens folded on the first linked pair (`/profile` here), so pick `/long` in it by its tooltip. Proven with a finding and a test case, and `/long` answering 150 KB of `word `:
 
 ```json
 {"name":"group-by-and-wrap","steps":[

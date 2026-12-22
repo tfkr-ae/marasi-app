@@ -28,6 +28,7 @@
 		selectPane,
 		setSidebars,
 	} from "./drawerSwipe.js";
+	import { paneWrap, prettify } from "../../stores";
 	import { editorSelectionHeld } from "../editorSelection.js";
 
 	export let store;
@@ -52,8 +53,8 @@
 	export let testCases = [];
 	/** The Ledger query's marks (DrawerEditorPane's `match`). */
 	export let match = null;
-	/** The lane's colour when Prettify hides the query's match, else null (DrawerDetailsContent). */
-	export let prettifyHides = null;
+	/** By pane, the lane's colour when Prettify hides the query's match there. */
+	export let prettifyHidesIn = {};
 	export let timing = "";
 	export let hasResponse = false;
 	export let hasResponseBody = false;
@@ -66,9 +67,8 @@
 	export let onBrowserView = null;
 	export let hasNote = false;
 	export let canOpenStream = false;
-	export let wrapPaused = false;
-	export let prettify = true;
-	export let wrap = false;
+	/** By pane, whether a line too long to wrap paused wrapping. */
+	export let wrapPausedIn = {};
 	/** "note" or "metadata" when that pane is active; null for Request or Response. */
 	export let pane = null;
 	/** Mutually exclusive slide-over sidebar states, mirrored synchronously by LedgerDrawer. */
@@ -338,6 +338,7 @@
 
 	$: noteInfo = noteIndicator(noteStatus, hasNote);
 	$: slide = SWIPE_PANES[activeIdx];
+	$: side = slide === "request" || slide === "response" ? slide : null;
 
 	const slidePane = "relative flex h-full min-h-0 w-full flex-none flex-col overflow-hidden bg-white dark:bg-[#282c34]";
 </script>
@@ -390,22 +391,22 @@
 >
 	<!-- 4-Pane GPU Carousel Track -->
 	<div bind:this={trackEl} class="ledger-drawer-mobile-track gpu-layer flex h-full w-full flex-none">
-		<div class="ledger-drawer-request {slidePane}">
+		<div class="ledger-drawer-request {slidePane}" data-pane-side="request">
 			<DrawerEditorPane
 				kind="request"
 				{details}
 				shown={requestShown}
 				onAnyway={onRequestAnyway}
 				{syntaxMode}
-				{wrap}
+				wrap={$paneWrap.request}
 				{match}
 				on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "request", color: e.detail })}
-				on:prettify={() => (prettify = false)}
+				on:prettify={() => prettify.set("request", false)}
 				on:suspend={(e) => dispatch("requestsuspend", e.detail)}
 			/>
 		</div>
 
-		<div class="ledger-drawer-response {slidePane}">
+		<div class="ledger-drawer-response {slidePane}" data-pane-side="response">
 			<div class="relative flex min-h-0 flex-1 flex-col">
 				<DrawerEditorPane
 					kind="response"
@@ -414,10 +415,10 @@
 					onAnyway={onResponseAnyway}
 					{responseText}
 					{syntaxMode}
-					{wrap}
+					wrap={$paneWrap.response}
 					{match}
 					on:prettifyhides={(e) => dispatch("prettifyhides", { pane: "response", color: e.detail })}
-					on:prettify={() => (prettify = false)}
+					on:prettify={() => prettify.set("response", false)}
 					{hasResponse}
 					{hasResponseBody}
 					{responseMode}
@@ -481,11 +482,10 @@
 			{findings}
 			{testCases}
 			{match}
-			{prettifyHides}
-			{wrapPaused}
+			{side}
+			prettifyHides={prettifyHidesIn[side]}
+			wrapPaused={wrapPausedIn[side]}
 			touch
-			bind:prettify
-			bind:wrap
 			on:highlight
 			on:openNote={() => onTabPick("note")}
 		/>

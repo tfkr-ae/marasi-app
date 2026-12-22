@@ -1,17 +1,18 @@
 <script>
 	// Thin 50/50 pane identifier bar directly above the side-by-side Ledger
-	// drawer editors: Request + byte length + Find and Copy icons on the left;
+	// drawer editors: Request + byte length + Prettify, Wrap lines, Find and Copy icons on the left;
 	// Response | Note | Metadata switcher + response length / note save state
-	// + Find and Copy on the right. Find
+	// + the same icons on the right. Find
 	// dispatches `find` with "request" or "right" for the drawer to open the
 	// editor's find panel.
 	import { createEventDispatcher } from "svelte";
 	import { Copy, Search } from "lucide-svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
+	import PaneToggles from "../components/PaneToggles.svelte";
 	import IndexCutMark from "./IndexCutMark.svelte";
 	import { indexCutLabel } from "./table.js";
-	import { paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
+	import { DRAWER_CONTEXT, paneHeaderState, shortcutTooltip } from "./drawerPresentation.js";
 
 	/** "note" or "metadata" while one shows in place of the response; null for Response. */
 	export let pane = null;
@@ -24,6 +25,9 @@
 	export let noteStatus = "saved";
 	/** The pair's IndexCut: which bodies search reads only in part. */
 	export let indexCut = null;
+	/** By side, the colour of a match Prettify hides, and whether a long line paused wrapping. */
+	export let prettifyHidesIn = {};
+	export let wrapPausedIn = {};
 	/** Whether each side shows an editor that find can open in. */
 	export let requestFindable = false;
 	export let rightFindable = false;
@@ -62,7 +66,7 @@
 <div
 	class="ledger-drawer-pane-bar grid h-6 flex-none grid-cols-2 border-b leading-none border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
 >
-	<div class="flex min-w-0 items-stretch justify-between gap-2 pl-2.5">
+	<div class="flex min-w-0 items-stretch justify-between gap-2 pl-2.5" data-pane-side="request">
 		<div class="flex min-w-0 items-center gap-1.5">
 			<span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500" aria-hidden="true"></span>
 			<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">{header.left.label}</span>
@@ -72,6 +76,12 @@
 			<IndexCutMark label={requestCut} />
 		</div>
 		<div class="ledger-drawer-pane-tools flex flex-none items-stretch">
+			<PaneToggles
+				side="request"
+				context={DRAWER_CONTEXT}
+				prettifyHides={prettifyHidesIn.request}
+				wrapPaused={wrapPausedIn.request}
+			/>
 			<button
 				type="button"
 				class={iconBtn}
@@ -95,7 +105,10 @@
 		</div>
 	</div>
 
-	<div class="ledger-drawer-pane-right flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token">
+	<div
+		class="ledger-drawer-pane-right flex min-w-0 items-stretch justify-between gap-2 border-l border-surface-300-600-token"
+		data-pane-side={pane === null ? "response" : null}
+	>
 		<div class="ledger-drawer-pane-tabs flex min-w-0 items-stretch" role="tablist" aria-label="Right pane">
 			{#each header.right.tabs as tab (tab.label)}
 				<button
@@ -134,6 +147,15 @@
 					>
 				{/if}
 			{/if}
+			{#if pane === null}
+				<PaneToggles
+					side="response"
+					context={DRAWER_CONTEXT}
+					prettifyHides={prettifyHidesIn.response}
+					wrapPaused={wrapPausedIn.response}
+					disabled={responseMode === "render"}
+				/>
+			{/if}
 			<button
 				type="button"
 				class={iconBtn}
@@ -168,7 +190,7 @@
 	   can't fit the three tabs beside Raw | Render, the size and the tools.
 	   The tools keep their width; the tabs scroll sideways under them rather
 	   than drawing over them, and the response's size goes first, under
-	   26rem, about what the tabs and tools take side by side. */
+	   29.5rem, about what the tabs and tools take side by side. */
 	.ledger-drawer-pane-right {
 		container-type: inline-size;
 	}
@@ -180,7 +202,7 @@
 	.ledger-drawer-pane-tabs::-webkit-scrollbar {
 		display: none;
 	}
-	@container (max-width: 26rem) {
+	@container (max-width: 29.5rem) {
 		.ledger-drawer-pane-size {
 			display: none;
 		}

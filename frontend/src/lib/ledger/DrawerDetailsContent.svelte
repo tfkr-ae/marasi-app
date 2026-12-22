@@ -1,9 +1,11 @@
 <script>
 	// Shared body of the Ledger drawer's expanded left details column and
 	// narrow-mobile left details sidebar: pair facts, highlight swatches, note
-	// preview + Add/Edit, linked records, and Prettify/Wrap view checkboxes.
+	// preview + Add/Edit, linked records, and the view checkboxes. Prettify and
+	// Wrap are among them only on a phone, whose panes have no header for them.
 	import { createEventDispatcher } from "svelte";
 	import { EyeOff, Pencil, Sparkles, WrapText } from "lucide-svelte";
+	import { paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersEnabled, setHiddenHeadersEnabled } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { shortcutLabel } from "../keybindings/keys.js";
@@ -24,10 +26,11 @@
 	export let testCases = [];
 	/** The Ledger query's marks (DrawerEditorPane's `match`), for the linked records. */
 	export let match = null;
-	/** The lane's colour when Prettify hides the query's match, else null. */
+	/** The side on show on a phone, whose Prettify and Wrap this offers; null for none. */
+	export let side = null;
+	/** The lane's colour when Prettify hides the query's match on that side, else null. */
 	export let prettifyHides = null;
-	export let prettify = true;
-	export let wrap = false;
+	/** Whether wrapping is on but that side has a line too long to wrap. */
 	export let wrapPaused = false;
 	/** Larger touch targets and active feedback for the narrow-mobile sidebar. */
 	export let touch = false;
@@ -38,6 +41,7 @@
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
 	$: noteInfo = noteIndicator(noteStatus, hasNote, { active: noteActive });
 	$: wrapShortcut = shortcutLabel(keymap, `${DRAWER_CONTEXT}.toggle-word-wrap`);
+	$: prettifyShortcut = shortcutLabel(keymap, `${DRAWER_CONTEXT}.toggle-prettify`);
 	$: headersShortcut = shortcutLabel(keymap, "global.toggle-hidden-headers");
 
 	const heading = "px-3 pb-1 pt-3 text-3xs font-semibold uppercase tracking-wide opacity-50";
@@ -95,33 +99,48 @@
 <DrawerLinked {findings} {testCases} {match} />
 
 <div class={heading}>View</div>
-<label
-	class={rowClass}
-	style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
-	title={prettifyHides ? PRETTIFY_HIDES : null}
->
-	<span class="relative flex-none">
-		<Sparkles size={iconSize} class={touch && prettify ? "text-primary-500" : "opacity-70"} />
-		{#if prettifyHides}
-			<span class="ledger-drawer-prettify-hides absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
+{#if side}
+	<label
+		class={rowClass}
+		style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
+		title={prettifyHides ? PRETTIFY_HIDES : null}
+	>
+		<span class="relative flex-none">
+			<Sparkles size={iconSize} class={$prettify[side] ? "text-primary-500" : "opacity-70"} />
+			{#if prettifyHides}
+				<span class="ledger-drawer-prettify-hides absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full" style="background: {prettifyHides}"></span>
+			{/if}
+		</span>
+		<span class="flex-1">Prettify {side}</span>
+		{#if prettifyShortcut}
+			<kbd class="text-3xs opacity-50">{prettifyShortcut}</kbd>
 		{/if}
-	</span>
-	<span class="flex-1">Prettify</span>
-	<input type="checkbox" class={checkboxClass} bind:checked={prettify} />
-</label>
-<label class={rowClass} title={wrapPaused ? WRAP_SUSPENDED : null}>
-	<span class="relative flex-none">
-		<WrapText size={iconSize} class={touch && wrap ? "text-primary-500" : "opacity-70"} />
-		{#if wrapPaused}
-			<span class="ledger-drawer-wrap-suspended absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-warning-500"></span>
+		<input
+			type="checkbox"
+			class={checkboxClass}
+			checked={$prettify[side]}
+			on:change={(event) => prettify.set(side, event.currentTarget.checked)}
+		/>
+	</label>
+	<label class={rowClass} title={wrapPaused ? WRAP_SUSPENDED : null}>
+		<span class="relative flex-none">
+			<WrapText size={iconSize} class={$paneWrap[side] ? "text-primary-500" : "opacity-70"} />
+			{#if wrapPaused}
+				<span class="pane-wrap-suspended absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-warning-500"></span>
+			{/if}
+		</span>
+		<span class="flex-1">Wrap {side} lines</span>
+		{#if wrapShortcut}
+			<kbd class="text-3xs opacity-50">{wrapShortcut}</kbd>
 		{/if}
-	</span>
-	<span class="flex-1">Wrap lines</span>
-	{#if wrapShortcut}
-		<kbd class="text-3xs opacity-50">{wrapShortcut}</kbd>
-	{/if}
-	<input type="checkbox" class={checkboxClass} bind:checked={wrap} />
-</label>
+		<input
+			type="checkbox"
+			class={checkboxClass}
+			checked={$paneWrap[side]}
+			on:change={(event) => paneWrap.set(side, event.currentTarget.checked)}
+		/>
+	</label>
+{/if}
 <label class="{rowClass} {touch ? 'mb-3' : 'mb-2'}">
 	<span class="relative flex-none">
 		<EyeOff size={iconSize} class={touch && $hiddenHeadersEnabled ? "text-primary-500" : "opacity-70"} />

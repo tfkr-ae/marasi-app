@@ -1,15 +1,14 @@
 <script>
 	// The Ledger drawer's left edge: a collapsed icon rail for pane & editor
-	// view toggles (Note, Metadata, Prettify, Wrap lines) that expands via the
+	// view toggles (Note, Metadata, Hide noisy headers) that expands via the
 	// command strip's left corner toggle into the details column (pair facts,
-	// highlight swatches, note preview, linked records, and view checkboxes).
+	// highlight swatches, note preview, linked records, and Hide noisy headers).
 	import { createEventDispatcher } from "svelte";
-	import { Braces, EyeOff, Sparkles, StickyNote, WrapText } from "lucide-svelte";
+	import { Braces, EyeOff, StickyNote } from "lucide-svelte";
 	import { hiddenHeadersEnabled, toggleHiddenHeaders } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import DrawerDetailsContent from "./DrawerDetailsContent.svelte";
-	import { DRAWER_CONTEXT, noteIndicator, PRETTIFY_HIDES, shortcutTooltip } from "./drawerPresentation.js";
-	import { WRAP_SUSPENDED } from "../lineWrap.js";
+	import { DRAWER_CONTEXT, noteIndicator, shortcutTooltip } from "./drawerPresentation.js";
 
 	/** The focused pair's table row. */
 	export let pair;
@@ -32,15 +31,9 @@
 	export let testCases = [];
 	/** The Ledger query's marks (DrawerEditorPane's `match`), for the linked records. */
 	export let match = null;
-	/** The lane's colour when Prettify hides the query's match, else null. */
-	export let prettifyHides = null;
 	/** "note" or "metadata" while one shows in place of the response. */
 	export let pane = null;
 	export let timing = "";
-	export let prettify = true;
-	export let wrap = false;
-	/** Whether Wrap lines is on but a showing body has a line too long to wrap. */
-	export let wrapPaused = false;
 
 	const dispatch = createEventDispatcher();
 	const DRAWER = DRAWER_CONTEXT;
@@ -49,7 +42,6 @@
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
 	$: noteInfo = noteIndicator(noteStatus, hasNote);
 
-	const cornerDot = "absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-warning-500";
 	const togglePane = (which) => dispatch("pane", pane === which ? null : which);
 
 	const railButton = "flex h-7 w-8 flex-none items-center justify-center hover:bg-surface-200-700-token";
@@ -91,33 +83,6 @@
 		<div class={divider} aria-hidden="true"></div>
 		<button
 			type="button"
-			class="relative {railButton} {prettify ? 'text-primary-500' : ''}"
-			style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
-			title={prettifyHides ? `Prettify. ${PRETTIFY_HIDES}` : "Prettify"}
-			aria-label="Prettify"
-			aria-pressed={prettify}
-			on:click={() => (prettify = !prettify)}
-		>
-			<Sparkles size={14} />
-			{#if prettifyHides}
-				<span class="ledger-drawer-prettify-hides {cornerDot}" style="background: {prettifyHides}"></span>
-			{/if}
-		</button>
-		<button
-			type="button"
-			class="relative {railButton} {wrap ? 'text-primary-500' : ''}"
-			title={wrapPaused
-				? `${shortcutTooltip("Wrap lines", `${DRAWER}.toggle-word-wrap`, keymap)}. ${WRAP_SUSPENDED}`
-				: shortcutTooltip("Wrap lines", `${DRAWER}.toggle-word-wrap`, keymap)}
-			aria-label="Wrap lines"
-			aria-pressed={wrap}
-			on:click={() => (wrap = !wrap)}
-		>
-			<WrapText size={14} />
-			{#if wrapPaused}<span class="ledger-drawer-wrap-suspended {cornerDot}"></span>{/if}
-		</button>
-		<button
-			type="button"
 			class="ledger-drawer-hide-headers relative {railButton} {$hiddenHeadersEnabled ? 'text-primary-500' : ''}"
 			title={shortcutTooltip("Hide noisy headers", "global.toggle-hidden-headers", keymap)}
 			aria-label="Hide noisy headers"
@@ -146,10 +111,6 @@
 			{findings}
 			{testCases}
 			{match}
-			{prettifyHides}
-			{wrapPaused}
-			bind:prettify
-			bind:wrap
 			on:highlight
 			on:openNote={() => dispatch("pane", "note")}
 		/>

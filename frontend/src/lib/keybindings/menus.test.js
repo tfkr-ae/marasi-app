@@ -203,6 +203,31 @@ test("⌘] steps Armory templates on the page and the run's requests in its requ
   }
 });
 
+test("⌘⇧J toggles Prettify and ⌘⇧W wrapping wherever a pair's panes show", () => {
+  const dispatcher = mac();
+  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
+  for (const [state, context] of [
+    [on("/ledger", requestDrawer()), "ledger.drawer-open"],
+    [armoryDrawerOpen(), "armory.drawer"],
+    [on("/logbook"), "logbook"],
+  ]) {
+    for (const target of [{ tagName: "BODY" }, editor]) {
+      const press = (key, code) => keydown(key, code, { metaKey: true, shiftKey: true }, target);
+      assert.equal(dispatcher.resolve(press("J", "KeyJ"), state), `${context}.toggle-prettify`);
+      assert.equal(dispatcher.resolve(press("W", "KeyW"), state), `${context}.toggle-word-wrap`);
+    }
+  }
+  assert.equal(dispatcher.resolve(cmdShift("J", "KeyJ"), on("/ledger")), null);
+});
+
+test("Prettify's key is free for it in every menu context", () => {
+  for (const action of buildCatalog().actions) {
+    if (action.id.endsWith(".toggle-prettify")) continue;
+    assert.ok(!action.defaults[MACOS].includes("meta+shift+j"), action.id);
+    assert.ok(!action.defaults[WINDOWS_LINUX].includes("ctrl+shift+j"), action.id);
+  }
+});
+
 test("each page's shared shortcuts run that page's action", () => {
   const dispatcher = mac();
   const expected = [

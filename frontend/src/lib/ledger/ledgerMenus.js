@@ -16,7 +16,6 @@ import {
 	BracesIcon,
 	EyeIcon,
 	MaximizeIcon,
-	WrapTextIcon,
 	BookCheckIcon,
 	LinkIcon,
 	Unlink,
@@ -29,7 +28,7 @@ import {
 	Terminal,
 	Trash2,
 } from "lucide-svelte";
-import { lineWrap } from "../../stores";
+import { paneToggleMenu } from "../paneToggleMenu.js";
 import { testCaseStore } from "../../stores/testCaseStore";
 import { findingStore } from "../../stores/findingStore";
 import { ledgerStore, focusedPair } from "../../stores/ledgerStore";
@@ -337,11 +336,7 @@ export function createLedgerMenus({
 			icon: MaximizeIcon,
 			handler: () => ledgerStore.toggleDrawerMaximised(),
 		},
-		{
-			actionId: "ledger.drawer-open.toggle-word-wrap",
-			icon: WrapTextIcon,
-			handler: () => lineWrap.set(!get(lineWrap)),
-		},
+		...paneToggleMenu("ledger.drawer-open"),
 		{ actionId: "ledger.drawer-open.toggle-sidebar", ...toggleSidebar },
 		{ actionId: "ledger.drawer-open.focus-sitemap", ...focusSitemap },
 		{ actionId: "ledger.drawer-open.columns", ...columns },

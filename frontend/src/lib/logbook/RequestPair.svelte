@@ -1,8 +1,7 @@
 <script>
 	// A linked request and its response in the Ledger drawer's CodeMirror
-	// editor, side by side or stacked. Wrapping follows the app's Wrap lines
-	// and Line wrapping, as the Ledger and Launchpad editors do, and a pane
-	// says "Not wrapped" when a long line stops it. Expand (the edit
+	// editor, side by side or stacked. Prettify and wrapping
+	// are each side's own, shared with the Ledger's panes (PaneToggles). Expand (the edit
 	// modal's; the record view expands its whole evidence section instead)
 	// opens the pair nearly full screen; Esc or a click outside closes only that, even over
 	// a modal. A streamed pair or a WebSocket upgrade offers Messages, which
@@ -23,9 +22,9 @@
 	import { drawerBodies } from "../ledger/drawer.js";
 	import { sameID } from "../ledger/pairs.js";
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
-	import { lineWrap, marasiConfig, prettify } from "../../stores";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
-	import { WRAP_SUSPENDED } from "../lineWrap.js";
+	import PaneToggles from "../components/PaneToggles.svelte";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
@@ -160,8 +159,8 @@
 	$: bodies = drawerBodies(pairDetails, { joinedResponse: $joined });
 	const requestShown = createShownText();
 	const responseShown = createShownText();
-	$: requestShown.sync({ id, text: bodies.request, on: $prettify });
-	$: responseShown.sync({ id, text: bodies.response, on: $prettify });
+	$: requestShown.sync({ id, text: bodies.request, on: $prettify.request });
+	$: responseShown.sync({ id, text: bodies.response, on: $prettify.response });
 	$: request = details?.Request;
 	$: response = details?.Response;
 	$: canOpenMessages = messages && Boolean(details) && canOpenPairMessages(details);
@@ -222,14 +221,12 @@
 				</button>
 			{/each}
 		</div>
-		{#if (phonePane < 2 && paused[phonePane] && !(phonePane === 1 && responseMode === "render")) || (phonePane === 2 && noteStatus !== "saved") || canOpenMessages}
+		{#if phonePane < 2 || noteStatus !== "saved" || canOpenMessages}
 			<div class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs">
 				{#if phonePane === 2 && noteStatus !== "saved"}
 					<span class={noteStatus === "failed" ? "text-error-500" : "text-warning-500"} role="status"
 						>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
 					>
-				{:else if phonePane < 2 && paused[phonePane]}
-					<span class="logbook-wrap-suspended opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
 				{/if}
 				<span class="flex-1"></span>
 				{#if canOpenMessages}<button
@@ -238,6 +235,14 @@
 						title="Open messages"
 						on:click={openMessages}><Radio size={11} />Messages</button
 					>{/if}
+				{#if phonePane < 2}
+					<PaneToggles
+						side={phonePane ? "response" : "request"}
+						context="logbook"
+						wrapPaused={paused[phonePane] && !(phonePane === 1 && responseMode === "render")}
+						disabled={phonePane === 1 && responseMode === "render"}
+					/>
+				{/if}
 			</div>
 		{/if}
 		<div
@@ -246,7 +251,7 @@
 			use:swipePanes={{ index: phonePane, count: PHONE_PANES.length, takes: panesTake, onChange: (next) => (phonePane = next) }}
 		>
 			{#each [0, 1] as i (i)}
-				<section class="relative flex min-h-0 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]">
+				<section data-pane-side={i ? "response" : "request"} class="relative flex min-h-0 flex-col bg-white {i === 1 && responseMode === 'render' ? '' : 'pt-[3px]'} dark:bg-[#282c34]">
 					{#if details === undefined}
 						<p class="p-4 text-2xs opacity-50">Loading…</p>
 					{:else if details === null}
@@ -266,7 +271,7 @@
 								shown={i ? $responseShown : $requestShown}
 								onAnyway={i ? responseShown.prettifyAnyway : requestShown.prettifyAnyway}
 								syntaxMode={$marasiConfig.SyntaxMode}
-								wrap={$lineWrap}
+								wrap={i ? $paneWrap.response : $paneWrap.request}
 								on:suspend={(e) => (paused[i] = e.detail)}
 							/>{/key}
 					{/if}
@@ -280,7 +285,7 @@
 {:else}
 	<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}" use:pairMenu={editorMenu}>
 		{#each ["Request", "Response"] as label, i (label)}
-			<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane>
+			<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane data-pane-side={i === 0 ? "request" : side === "note" ? null : "response"}>
 				<div
 					class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs font-bold uppercase tracking-wider"
 				>
@@ -298,11 +303,17 @@
 								role="status">{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
 							>
 						{/if}
-					{:else if paused[i] && !(i === 1 && responseMode === "render")}
-						<span class="logbook-wrap-suspended font-normal normal-case tracking-normal opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
 					{/if}
 					{#if i === 1 && response && side !== "note"}
 						<ResponseModeToggle bind:mode={responseMode} actionId="logbook.toggle-render" />
+					{/if}
+					{#if !(i === 1 && side === "note")}
+						<PaneToggles
+							side={i ? "response" : "request"}
+							context="logbook"
+							wrapPaused={paused[i] && !(i === 1 && responseMode === "render")}
+							disabled={i === 1 && responseMode === "render"}
+						/>
 					{/if}
 					{#if details && !(i === 1 && (responseMode === "render" || side === "note"))}<SendToChefButton />{/if}
 					{#if i === 1}
@@ -349,7 +360,7 @@
 								shown={i ? $responseShown : $requestShown}
 								onAnyway={i ? responseShown.prettifyAnyway : requestShown.prettifyAnyway}
 								syntaxMode={$marasiConfig.SyntaxMode}
-								wrap={$lineWrap}
+								wrap={i ? $paneWrap.response : $paneWrap.request}
 								on:suspend={(e) => (paused[i] = e.detail)}
 							/>{/key}
 					{/if}
