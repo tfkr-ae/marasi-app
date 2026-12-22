@@ -238,6 +238,10 @@
 	});
 	$: requestShown.sync({ id: pair.ID, text: bodies.request, on: $prettify.request, kept: detailsCache.kept(pair.ID, "request") });
 	$: responseShown.sync({ id: pair.ID, text: bodies.response, on: $prettify.response, kept: detailsCache.kept(pair.ID, "response") });
+	/** The text a copy of pair `id`'s "request" or "response" takes from its pane; "" when the pane has none of it. */
+	export function textFor(id, side) {
+		return (side === "request" ? requestShown : responseShown).textFor(id);
+	}
 	$: syntaxMode = $marasiConfig.SyntaxMode;
 	$: hasResponseBody = Boolean(bodies.response);
 	$: hasResponse = pairHasResponse(pair, { incomingResponse: pairIncoming, responseBody: bodies.response });

@@ -110,6 +110,16 @@ export function createShownText({ prettify = prettifyInWorker, timer = realTimer
       start(false);
     },
 
+    /**
+     * What a copy of pair `id` takes: the text on show, or the pane's raw
+     * text while another is on its way. `raw`, the caller's own raw text, is
+     * for a pair the pane doesn't hold or has no text of yet.
+     */
+    textFor(id, raw = "") {
+      if (String(input.id) !== String(id)) return raw;
+      return (!state.pending && state.text) || input.text || raw;
+    },
+
     /** Ends the work; the store keeps its last state. */
     destroy: stop,
   };

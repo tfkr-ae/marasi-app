@@ -37,7 +37,7 @@
 	export let canNext = true;
 	export let onStep = (delta) => {};
 	export let onMaximise = () => {};
-	/** Writes `text` to the clipboard; `what` says which copy it is. */
+	/** Writes `text` to the clipboard ("" when it couldn't be read); `what` says which copy it is. */
 	export let onCopy = (text, what) => {};
 	/** The Actions click; its currentTarget anchors the row menu. */
 	export let onActions = (event) => {};
@@ -51,7 +51,6 @@
 	let detailsFor = null;
 	let detailsAnswered = false;
 	let read = 0;
-	let reading = Promise.resolve(null);
 	$: loadDetails(pair.ID, hasResponse);
 	function loadDetails(id, answered) {
 		const moved = !sameID(detailsFor, id);
@@ -60,7 +59,7 @@
 		detailsAnswered = answered;
 		if (moved) details = undefined;
 		const current = ++read;
-		reading = ledgerStore
+		ledgerStore
 			.getDetails(id)
 			.catch((error) => {
 				console.error("Reading the request failed:", error);
@@ -68,7 +67,6 @@
 			})
 			.then((row) => {
 				if (current === read) details = row ?? null;
-				return row ?? null;
 			});
 	}
 
@@ -82,11 +80,15 @@
 		sources: [pair?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
 	});
 
+	/** Copies the pair's URL, or what its request or response pane shows. */
 	export async function copy(what) {
 		if (what === "url") return onCopy(pairURL(pair), what);
 		if (what === "response" && !hasResponse) return;
-		const row = details ?? (await reading);
-		onCopy((what === "request" ? row?.Request?.Raw : ($joined ?? row?.Response?.Raw)) ?? "", what);
+		const text = (what === "request" ? requestShown : responseShown).textFor(pair.ID);
+		if (text) return onCopy(text, what);
+		// Copied before the panes have the pair: its raw text, read now.
+		const row = await ledgerStore.getDetails(pair.ID).catch(() => null);
+		onCopy((what === "request" ? row?.Request?.Raw : row?.Response?.Raw) ?? "", what);
 	}
 
 	// The raw text of each side, and what its pane shows of it.

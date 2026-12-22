@@ -100,10 +100,10 @@ export function pairMenuFor(
       sub: [
         { id: "c-url", label: "URL", action: { type: "copy", what: "url" } },
         { id: "c-curl", label: "As a cURL command", action: { type: "copy", what: "curl" } },
-        { id: "c-req", label: "Raw request", action: { type: "copy", what: "request" } },
+        { id: "c-req", label: "Request", action: { type: "copy", what: "request" } },
         {
           id: "c-res",
-          label: "Raw response",
+          label: "Response",
           ...(hasResponse ? {} : { disabled: true, hint: "No response yet" }),
           action: { type: "copy", what: "response" },
         },
@@ -147,11 +147,14 @@ export function pairMenuFor(
   ];
 }
 
-/** The text a Copy item puts on the clipboard, from the pair's full read. */
-export function copyText(what, pair, details) {
+/**
+ * The text a Copy item puts on the clipboard, from the pair's full read.
+ * `textFor(side, raw)` is what the pair's pane shows of a side, else `raw`.
+ */
+export function copyText(what, pair, details, textFor = (_side, raw) => raw) {
   if (what === "url") return pairURL(pair);
   if (what === "curl") return curlCommand(pair, details?.Request?.Raw ?? "");
-  if (what === "request") return details?.Request?.Raw ?? "";
-  if (what === "response") return details?.Response?.Raw ?? "";
+  if (what === "request") return textFor("request", details?.Request?.Raw ?? "");
+  if (what === "response") return textFor("response", details?.Response?.Raw ?? "");
   return "";
 }

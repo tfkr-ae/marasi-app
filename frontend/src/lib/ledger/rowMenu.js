@@ -791,13 +791,13 @@ export function menuFor(
         },
         {
           id: "c-req",
-          label: one ? "Raw request" : `${many} raw requests`,
+          label: one ? "Request" : `${many} raw requests`,
           actionId: "ledger.drawer-open.copy-raw-request",
           action: { type: "copy", what: "requests" },
         },
         {
           id: "c-res",
-          label: one ? "Raw response" : `${many} raw responses`,
+          label: one ? "Response" : `${many} raw responses`,
           actionId: "ledger.drawer-open.copy-raw-response",
           disabled: !pairs.some(hasResponse),
           hint: "No response yet",

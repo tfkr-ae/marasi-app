@@ -293,3 +293,52 @@ test("destroy ends the scan and its timer", async () => {
   await settled();
   assert.equal(state().text, null);
 });
+
+test("a copy takes the text on show", async () => {
+  const { shown, scans } = setup();
+  shown.sync({ id: "a", text: json("[1]"), on: true });
+  scans[0].resolve("pretty");
+  await settled();
+  assert.equal(shown.textFor("a"), "pretty");
+  shown.sync({ id: "a", text: json("[1]"), on: false });
+  assert.equal(shown.textFor("a"), json("[1]"));
+});
+
+test("a copy takes the raw text while the prettified text is on its way, skeleton or not", () => {
+  const { shown, wait, state } = setup();
+  shown.sync({ id: "a", text: json("[1]"), on: true });
+  assert.equal(shown.textFor("a"), json("[1]"));
+  wait(SKELETON_MS);
+  assert.equal(state().skeleton, true);
+  assert.equal(shown.textFor("a"), json("[1]"));
+});
+
+test("a copy takes the newer raw text while an older one is still on show", async () => {
+  const { shown, scans } = setup();
+  shown.sync({ id: "a", text: json("[1]"), on: true });
+  scans[0].resolve("pretty");
+  await settled();
+  shown.sync({ id: "a", text: json("[1,2]"), on: true });
+  assert.equal(shown.textFor("a"), json("[1,2]"));
+});
+
+test("a copy of a pair the pane doesn't hold takes the raw text given, never the pane's", async () => {
+  const { shown, scans } = setup();
+  assert.equal(shown.textFor("a", "raw a"), "raw a");
+  shown.sync({ id: "a", text: json("[1]"), on: true });
+  scans[0].resolve("pretty");
+  await settled();
+  assert.equal(shown.textFor("b", "raw b"), "raw b");
+  assert.equal(shown.textFor("b"), "");
+  shown.sync({ id: "b", text: json("[2]"), on: true });
+  assert.equal(shown.textFor("a", "raw a"), "raw a");
+  assert.equal(shown.textFor("b"), json("[2]"));
+});
+
+test("a copy before the pair's text is read takes the raw text given; numeric and string IDs match", () => {
+  const { shown } = setup();
+  shown.sync({ id: 7, text: "", on: true });
+  assert.equal(shown.textFor("7", "raw"), "raw");
+  shown.sync({ id: 7, text: plain("hi"), on: true });
+  assert.equal(shown.textFor("7", "raw"), plain("hi"));
+});

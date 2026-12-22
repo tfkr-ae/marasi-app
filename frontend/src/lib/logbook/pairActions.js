@@ -1,7 +1,7 @@
 // Runs the Logbook pair menu's actions (pairMenu.js) on one linked pair:
 // Send to Launchpad and the Finding and Test case links through the Ledger
 // store's bulk methods, as Armory's row menu does (armory/rowMenu.js), and
-// the copies and tools from the pair's full read. Toasts say what happened.
+// the copies and tools from what its panes show, else its full read. Toasts say what happened.
 import { goToRoute } from "../navigation.js";
 import { runArmoryAction, pairTarget } from "../armory/rowMenu.js";
 import { ledgerStore } from "../../stores/ledgerStore";
@@ -41,26 +41,29 @@ function storeToasts(toastStore) {
 
 /**
  * Runs `action` on `pair` (pairOfDetails), whose full read is `details`.
+ * `textFor(side, raw)` is what its pane shows of a side, else `raw`;
  * `openMessages()` opens its Messages modal.
  */
-export async function runPairAction(action, { pair, details, toastStore, modalStore, openMessages = () => {} }) {
+export async function runPairAction(action, { pair, details, textFor, toastStore, modalStore, openMessages = () => {} }) {
   if (!action || !pair) return;
-  const copy = (text, message) =>
-    navigator.clipboard
-      .writeText(text ?? "")
+  const copy = (text, message) => {
+    if (!text) return toastError(toastStore, "Failed to copy");
+    return navigator.clipboard
+      .writeText(text)
       .then(() => toastDone(toastStore, message))
       .catch((error) => toastError(toastStore, "Failed to copy", error));
+  };
   switch (action.type) {
     case "messages":
       return openMessages();
     case "copy":
-      return copy(copyText(action.what, pair, details), COPIED[action.what]);
+      return copy(copyText(action.what, pair, details, textFor), COPIED[action.what]);
     case "browser-view":
       return copy(browserViewURL(pair.ID), BROWSER_VIEW_COPIED);
     case "add-to-drawing":
       return addPairToDrawing(toastStore, pair, action.target);
     case "send-to-chef":
-      return sendPairToChef(pair.ID, details?.Request?.Raw, toastStore, action.target);
+      return sendPairToChef(pair.ID, copyText("request", pair, details, textFor), toastStore, action.target);
   }
   const toasts = storeToasts(toastStore)[action.type];
   if (!toasts) return;

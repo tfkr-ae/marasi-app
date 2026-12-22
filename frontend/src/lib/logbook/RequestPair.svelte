@@ -109,8 +109,11 @@
 
 	// The pair menu for the editors (pairEditorMenu.js): this pair once read.
 	function editorMenu() {
-		const pair = pairOfDetails(id, details);
+		// Kept for the menu's life: another pair may load under it.
+		const full = details;
+		const pair = pairOfDetails(id, full);
 		if (!pair) return null;
+		const textFor = (part, raw) => (part === "request" ? requestShown : responseShown).textFor(pair.ID, raw);
 		return {
 			items: pairMenuFor(pair, {
 				launchpads: $launchpadStore.launchpads,
@@ -122,7 +125,7 @@
 				messages: canOpenMessages,
 				records: messages,
 			}),
-			run: (action) => runPairAction(action, { pair, details, toastStore, modalStore, openMessages }),
+			run: (action) => runPairAction(action, { pair, details: full, textFor, toastStore, modalStore, openMessages }),
 			title: pair.Number ? `Request ${pair.Number}` : "Request",
 			detail: `${pair.Method ?? ""} ${pairURL(pair)}`.trim(),
 		};
