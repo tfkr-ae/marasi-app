@@ -214,9 +214,9 @@
 					on:click={() => (policyOpen = !policyOpen)}
 				>
 					<span class="text-dim-70">Unmatched</span>
-					<span class="flex items-center gap-1 font-medium leading-none">
+					<span class="flex items-center gap-1 font-medium">
 						<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scopeState.defaultPolicy)}"></span>
-						{scopeState.defaultPolicy === "in" ? "In" : "Out"}
+						<span>{scopeState.defaultPolicy === "in" ? "In" : "Out"}</span>
 					</span>
 					<ChevronDown size={11} class="flex-none text-dim-60" />
 				</button>
