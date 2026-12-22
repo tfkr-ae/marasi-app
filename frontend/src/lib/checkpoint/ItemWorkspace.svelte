@@ -30,6 +30,7 @@
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { isChecking, isDirty, parseErrorOf, refusalOf, textOf } from "../../stores/checkpointStore";
 	import { focusedSide } from "../focusedSide.js";
+	import { prettifyStep } from "../paneToggles.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import EditableText from "../prettify/EditableText.svelte";
 	import ShownText from "../prettify/ShownText.svelte";
@@ -151,13 +152,16 @@
 	/** Turns Prettify over for the held text, or for the focused pane or both beside the request it answers. */
 	export function togglePrettify() {
 		if (!isHeldResponse) return editor?.togglePrettify();
-		const offered = heldPrettify.offered && !renderingResponse;
-		const side = focusedSide() ?? (offered ? null : "request");
-		if (side === "response") return offered && editor.togglePrettify();
-		if (side === "request") return prettify.toggle("request");
-		const on = !(heldPrettify.prettified && $prettify.request);
-		editor.setPrettify(on);
-		prettify.set("request", on);
+		const { own, shared } = prettifyStep({
+			focused: focusedSide(),
+			editable: "response",
+			offered: heldPrettify.offered && !renderingResponse,
+			own: heldPrettify.prettified,
+			shared: $prettify.request,
+		});
+		if (shared !== undefined) prettify.set("request", shared);
+		// Alone, it also ends a running scan, as the button does.
+		if (own !== undefined) shared === undefined ? editor.togglePrettify() : editor.setPrettify(own);
 	}
 	/** Ends the held text's scan: what is forwarded is the text on show, and it stays. */
 	export const cancelPrettify = () => editor?.cancelPrettify();
@@ -284,7 +288,7 @@
 								<PaneToggles
 									side="request"
 									context="checkpoint"
-									prettifiable={!heldLeft || heldPrettify.offered}
+									prettifiable={heldLeft ? heldPrettify.offered : !$requestShown.chunked}
 									prettified={heldLeft ? heldPrettify.prettified : null}
 									busy={heldLeft && heldPrettify.pending}
 									on:prettify={() => editor.togglePrettify()}

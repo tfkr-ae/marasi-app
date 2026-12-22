@@ -10,11 +10,12 @@ import { EditorSelection, StateEffect, StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { writable } from "svelte/store";
-import { messageBody } from "../httpHighlight.js";
 import { textInSlices } from "../editorText.js";
 import { compact as compactInWorker, prettifyToSend } from "./client.js";
 import { canPrettify } from "./formatters.js";
 import { endingsIn, endingsOf, lineEndings, sameEndings, textIn, withEndings } from "./lineEndings.js";
+import { isSpace } from "./lines.js";
+import { sentBody } from "./sentBody.js";
 import { PRETTIFY_LIMIT } from "./shownText.js";
 
 // A line break means something in these, so they aren't offered.
@@ -80,8 +81,6 @@ export function createPrettifiedMemory({ maxTexts = 50, maxSize = 64 * 1024 * 10
 }
 const appMemory = createPrettifiedMemory();
 
-const isSpace = (c) => c === 32 || (c >= 9 && c <= 13);
-
 /**
  * Where the text at `pos` of `before` is in `after`. Their bodies start at
  * `from` and `fromAfter` and differ only in whitespace, their heads only in
@@ -123,14 +122,14 @@ export function followText(before, after, from, pos, fromAfter = from) {
  *   `prettifyAnyway`, else 0.
  *
  * `onChange(text)` hears every change of the text, typed or not. `bodyOf(text)`
- * gives { from, format }, where the text's body starts and what it is; an HTTP
- * message's by default. `prettify` and `compact` (client.js) do the work.
+ * gives { from, format }, where the text's body starts and what it is, null when
+ * it isn't offered; an HTTP message's by default (`sentBody`). `prettify` and `compact` (client.js) do the work.
  * `topOf(view)` gives the position at the pane's top, null when it isn't
  * scrolled.
  */
 export function createEditableText({
   onChange = () => {},
-  bodyOf = messageBody,
+  bodyOf = (text) => sentBody(text),
   topOf = () => null,
   prettify = prettifyToSend,
   compact = compactInWorker,

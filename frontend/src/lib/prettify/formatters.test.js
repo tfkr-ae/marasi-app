@@ -136,20 +136,18 @@ const withFormatter = (format, run) => {
   }
 };
 
-test("the raw text is returned when anything but whitespace changed", () => {
+test("changing anything but whitespace is a failure", () => {
   for (const changed of ["ab d", "ab cd e", "ab c", "", "a\u00a0b cd"]) {
-    withFormatter(() => changed, () => assert.equal(prettify("ab cd", "faulty"), "ab cd"));
+    withFormatter(() => changed, () => assert.throws(() => prettify("ab cd", "faulty"), /more than whitespace/));
   }
   withFormatter(() => "\ta\nb\r\ncd ", () => assert.equal(prettify("ab cd", "faulty"), "\ta\nb\r\ncd "));
 });
 
-test("the raw text is returned when a formatter fails", () => {
-  withFormatter(
-    () => {
-      throw new RangeError("Invalid string length");
-    },
-    () => assert.equal(prettify("ab", "faulty"), "ab"),
-  );
+test("a formatter that fails says so, rather than that there is nothing to change", () => {
+  const fail = () => {
+    throw new RangeError("Invalid string length");
+  };
+  withFormatter(fail, () => assert.throws(() => prettify("ab", "faulty"), RangeError));
 });
 
 test("a body with no formatter comes back as it is", () => {

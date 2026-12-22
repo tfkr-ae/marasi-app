@@ -24,6 +24,8 @@
 	export let hasMode = false;
 	/** Whether wrapping is on but a line is too long to wrap. */
 	export let wrapPaused = false;
+	/** Whether Prettify can change the text (PaneToggles). */
+	export let prettifiable = true;
 	/** Whether an entry is selected, so Browser view shows. */
 	export let hasEntry = false;
 	/** Why Browser view is off, or null. */
@@ -129,7 +131,7 @@
 		{#if shows("mode")}<ResponseModeToggle bind:mode actionId="launchpad.toggle-render" />{/if}
 		{#if hasMode}
 			<span class="flex self-stretch" bind:offsetWidth={togglesWidth}
-				><PaneToggles side="response" context="launchpad" {wrapPaused} disabled={mode === "render"} /></span
+				><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} /></span
 			>
 		{/if}
 		{#if shows("chef")}<SendToChefButton />{/if}

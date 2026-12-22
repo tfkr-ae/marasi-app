@@ -7,7 +7,7 @@
 import { css } from "./css.js";
 import { ATOM, BLOCK, CLOSE, COMMENT, EMPTY, END, HIDDEN, IGNORED, OPEN, RAW, TEXT, readHtml } from "./htmlTokens.js";
 import { js } from "./js.js";
-import { json } from "./json.js";
+import { json, spaceMatters } from "./json.js";
 import { countBreaks, lineBreak } from "./lines.js";
 
 /** For each token, and the end, whether the whitespace ahead of it is at the edge of a line. */
@@ -161,6 +161,8 @@ export function html(text) {
     const code = text.slice(...inside);
     // Where these are, a script's end depends on every character of it.
     if (!trimmed(code) || (code.includes("<!--") && /<script/i.test(code))) continue;
+    // The page is also laid out to be sent.
+    if (format[0] === json && spaceMatters(code)) continue;
     const isCut = inside[1] === text.length;
     const pretty = nested(code, format, level + 1, isCut);
     if (!/[\r\n]/.test(pretty) && !/[\r\n]/.test(code)) continue;

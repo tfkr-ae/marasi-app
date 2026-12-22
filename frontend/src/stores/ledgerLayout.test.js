@@ -311,6 +311,34 @@ test("a response announced before Marasi has stored it is read again", async () 
   assert.equal(reads, 3);
 });
 
+test("a response's body is read again only on the connection that announced it", async () => {
+  let bound = 0;
+  const links = [];
+  const reads = [];
+  const store = createLedgerStore({
+    ...fakeApi({ liveView: [pair("a")] }),
+    bind: () => {
+      const mine = bound;
+      const link = { live: () => mine === bound };
+      links.push(link);
+      return link;
+    },
+    getRawDetails: async (id, { link } = {}) => {
+      reads.push(link);
+      // Another connection, whose pair has the same id, before the retry.
+      if (reads.length === 1) bound++;
+      return { Response: { ID: id, Raw: reads.length === 1 ? "" : "HTTP/1.1 200 OK\r\n\r\nanother's" } };
+    },
+  });
+  await store.populate();
+  store.selectPair("a");
+  const before = links.length;
+  store.onResponse({ ID: "a", StatusCode: 200 });
+  await store.settled();
+  assert.deepEqual(reads, [links[before]]);
+  assert.equal(get(store).selection.incomingResponse.Raw, undefined);
+});
+
 test("a body read for a pair the drawer has left is dropped", async () => {
   let release;
   const read = new Promise((resolve) => (release = resolve));

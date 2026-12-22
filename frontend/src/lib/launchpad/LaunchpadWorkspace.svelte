@@ -14,6 +14,7 @@
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { focusedSide } from "../focusedSide.js";
+	import { prettifyStep } from "../paneToggles.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import EditableText from "../prettify/EditableText.svelte";
 	import ShownText from "../prettify/ShownText.svelte";
@@ -152,13 +153,17 @@
 	/** Turns Prettify over for the focused pane or both, or for the side Compare shows. */
 	export function togglePrettify() {
 		if (comparing) return comparePane.togglePrettify();
-		const answered = responseView.kind === "response";
-		const side = focusedSide() ?? (!answered ? "request" : !draftPrettify.offered ? "response" : null);
-		if (side === "request") return draftEditor?.togglePrettify();
-		if (side === "response") return prettify.toggle("response");
-		const on = !(draftPrettify.prettified && $prettify.response);
-		draftEditor.setPrettify(on);
-		prettify.set("response", on);
+		const { own, shared } = prettifyStep({
+			focused: focusedSide(),
+			editable: "request",
+			offered: draftPrettify.offered,
+			shows: responseView.kind === "response",
+			own: draftPrettify.prettified,
+			shared: $prettify.response,
+		});
+		if (shared !== undefined) prettify.set("response", shared);
+		// Alone, it also ends a running scan, as the button does.
+		if (own !== undefined) shared === undefined ? draftEditor.togglePrettify() : draftEditor.setPrettify(own);
 	}
 	/** Turns Wrap lines over for the focused pane or both, or for the side Compare shows. */
 	export function toggleWrap() {
@@ -379,6 +384,7 @@
 					time={responseTime}
 					bind:mode={responseMode}
 					hasMode={responseView.kind === "response"}
+					prettifiable={!$responseShown.chunked}
 					wrapPaused={responsePaused && responseMode !== "render"}
 					hasEntry={!!selectedId}
 					{browserViewOff}

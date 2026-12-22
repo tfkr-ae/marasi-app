@@ -124,7 +124,7 @@
 		details = undefined;
 		const controller = new AbortController();
 		detailsAbort = controller;
-		const row = await store.getDetails(id, undefined, { signal: controller.signal }).catch((error) => {
+		const row = await store.getDetails(id, { signal: controller.signal }).catch((error) => {
 			if (isAborted(error)) return undefined;
 			console.error("Reading the request failed:", error);
 			return null;
@@ -664,6 +664,7 @@
 					{noteStatus}
 					{indexCut}
 					{prettifyHidesIn}
+					chunkedIn={{ request: $requestShown.chunked, response: $responseShown.chunked }}
 					{wrapPausedIn}
 					{requestFindable}
 					{rightFindable}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createPrettifier } from "./client.js";
 import { threadWorker } from "./testWorker.js";
+import { templateBody } from "../armory/templateBody.js";
 
 // A prettifier on real worker threads, and the workers it started, which end
 // with the test `t`.
@@ -95,13 +96,36 @@ test("texts one after another share a worker", async (t) => {
   assert.equal(workers.length, 1);
 });
 
-test("the raw text comes back when the worker fails, and the next text gets a new one", async (t) => {
-  t.mock.method(console, "error", () => {});
+test("a worker that fails rejects, and the next text gets a new one", async (t) => {
   let broken = true;
-  const { prettify } = setup(t, () => threadWorker(broken ? "data:text/javascript,throw new Error('broken')" : undefined));
-  assert.equal(await prettify("[1]", { format: "json" }), "[1]");
+  const { prettify, workers } = setup(t, () => threadWorker(broken ? "data:text/javascript,throw new Error('broken')" : undefined));
+  await assert.rejects(prettify("[1]", { format: "json" }), /worker failed: broken/);
   broken = false;
+  // A job that throws, as one does whose result is too long for a string.
+  await assert.rejects(prettify("[1]", { format: "json", job: "none" }), /worker failed/);
   assert.equal(await prettify("[1]", { format: "json" }), "[\n  1\n]");
+  assert.equal(workers.length, 3);
+});
+
+test("a template's Content-Length follows a body without markers, when it was right", async (t) => {
+  const { prettify } = setup(t);
+  const template = (length, body, ...fields) => [`POST /@@a@@ HTTP/1.1`, ...fields, `Content-Length: ${length}`, "Content-Type: application/json", "", body].join("\r\n");
+  const run = (text, job) => prettify(text, { ...templateBody(text), job });
+  const ONE = '{"n":"é"}'; // 10 bytes
+  const LAID = '{\n  "n": "é"\n}'; // 15
+  assert.equal(await run(template(10, ONE), "prettifyTemplate"), template(15, LAID));
+  assert.equal(await run(template(15, LAID, "X: {{uuid}}"), "compactTemplate"), template(10, ONE, "X: {{uuid}}"));
+  // An escape is sent as one character.
+  assert.equal(await run(template(6, '["a\\@"]'), "prettifyTemplate"), template(10, '[\n  "a\\@"\n]'));
+  for (const [length, body, ...fields] of [
+    [9, ONE], [8, '["@@a@@"]'], [12, '["{{uuid}}"]'], [10, '["a","@@1"]'],
+    [10, ONE, "Content-Length: @@10@@"], [10, ONE, "@@Content-Length@@: 5"], [10, ONE, "@@Transfer-Encoding@@: x"], [10, ONE, '{{"content-length"}}: 5'],
+    ["{{len}}", ONE], ["@@10@@", ONE], ["1@@0@@", ONE], [10, ONE, "Transfer-Encoding: x"], [10, ONE, "{{if .X}}", "A: b{{end}}"], [10, ONE, "A: @@", "@@Content-Length: 4"],
+  ]) {
+    const text = template(length, body, ...fields);
+    const pretty = await run(text, "prettifyTemplate");
+    assert.equal(pretty.slice(0, templateBody(pretty).from), text.slice(0, templateBody(text).from), text);
+  }
 });
 
 test("a worker that fails while it waits is not used", async (t) => {

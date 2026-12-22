@@ -16,7 +16,7 @@ export const SKELETON_MS = 100;
 /** The clock the panes wait on; tests give their own. */
 export const realTimer = { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle) };
 
-const NOTHING = Object.freeze({ text: null, doc: null, prettified: false, bodyLength: 0 });
+const NOTHING = Object.freeze({ text: null, doc: null, prettified: false, bodyLength: 0, failed: false });
 
 /**
  * A store of what the pane shows:
@@ -29,9 +29,11 @@ const NOTHING = Object.freeze({ text: null, doc: null, prettified: false, bodyLe
  * - `pending`: whether another text is on its way.
  * - `skeleton`: whether to draw the skeleton in the text's place.
  * - `tooLarge`: the raw body's length when only that keeps it raw, else 0.
+ * - `chunked`: whether the body is still in chunks, which Prettify never changes.
+ * - `failed`: whether the text is raw because the formatter failed.
  */
 export function createShownText({ prettify = prettifyInWorker, timer = realTimer, limit = PRETTIFY_LIMIT } = {}) {
-  let state = { ...NOTHING, pending: false, skeleton: false, tooLarge: 0 };
+  let state = { ...NOTHING, pending: false, skeleton: false, tooLarge: 0, chunked: false };
   const store = writable(state);
   const set = (patch) => store.set((state = { ...state, ...patch }));
 
@@ -47,23 +49,26 @@ export function createShownText({ prettify = prettifyInWorker, timer = realTimer
     timer.clear(delay);
   }
 
-  function show(raw, bodyLength, { text, doc }) {
+  function show(raw, bodyLength, { text, doc }, failed = false) {
     stop();
-    set({ text, doc, prettified: text !== raw, bodyLength, pending: false, skeleton: false, tooLarge });
+    set({ text, doc, failed, prettified: text !== raw, bodyLength, pending: false, skeleton: false, tooLarge });
   }
 
   async function load(wanted, bodyLength, signal) {
     const { text: raw, format, kept } = input;
     let ready = { text: raw, doc: raw };
+    let failed = false;
     try {
       const text = wanted ? await prettify(raw, { format, signal }) : raw;
       if (signal.aborted) return;
       ready = { text, doc: text.length > SLICE ? await textInSlices(text, { signal }) : text };
       if (wanted) kept?.set(raw, ready);
     } catch (error) {
-      if (!signal.aborted) console.error("Prettify failed:", error);
+      if (signal.aborted) return;
+      console.error("Prettify failed:", error);
+      failed = wanted;
     }
-    if (!signal.aborted) show(raw, bodyLength, ready);
+    if (!signal.aborted) show(raw, bodyLength, ready, failed);
   }
 
   function start(moved) {
@@ -71,6 +76,7 @@ export function createShownText({ prettify = prettifyInWorker, timer = realTimer
     const { text: raw, on, format, kept } = input;
     const body = format === undefined ? messageBody(raw) : { from: 0, format };
     const bodyLength = raw.length - body.from;
+    if (state.chunked !== Boolean(body.chunked)) set({ chunked: Boolean(body.chunked) });
     const formats = Boolean(on) && canPrettify(body.format);
     tooLarge = formats && !anyway && bodyLength > limit ? bodyLength : 0;
     const wanted = formats && !tooLarge;

@@ -44,8 +44,8 @@ export function createPrettifier(spawn = spawnWorker) {
       worker.onerror = (event) => {
         done();
         worker.terminate();
-        console.error("Prettify's worker failed", event.message);
-        resolve(text);
+        event.preventDefault?.();
+        reject(new Error(`Prettify's worker failed: ${event.message}`));
       };
       worker.postMessage({ text, ...body, job });
     });
@@ -54,7 +54,8 @@ export function createPrettifier(spawn = spawnWorker) {
 
 /**
  * `text` with its body prettified, or `text` itself when there is nothing to
- * prettify or it can't be done without changing more than whitespace. `text`
+ * prettify. Rejects when the formatter or its worker fails, or would change
+ * more than whitespace: the caller then shows or keeps the raw text. `text`
  * is an HTTP message, whose head stays as it is, unless `format` names its
  * body's format (as `resolveBodyFormat` does, null included) and `from` where
  * the body starts (0, a bare body, by default).

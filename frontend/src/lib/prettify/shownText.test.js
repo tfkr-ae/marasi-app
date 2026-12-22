@@ -342,3 +342,38 @@ test("a copy before the pair's text is read takes the raw text given; numeric an
   shown.sync({ id: 7, text: plain("hi"), on: true });
   assert.equal(shown.textFor("7", "raw"), plain("hi"));
 });
+
+test("a prettifier that fails leaves the raw text, says so, and nothing is kept of it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { shown, scans, state } = setup();
+  const cache = new Map();
+  const kept = { get: (raw) => cache.get(raw), set: (raw, value) => cache.set(raw, value) };
+  const text = json("[1]");
+  shown.sync({ id: "a", text, on: true, kept });
+  scans[0].reject(new Error("the worker failed"));
+  await settled();
+  assert.equal(state().text, text);
+  assert.equal(state().prettified, false);
+  assert.equal(state().failed, true);
+  assert.equal(cache.size, 0);
+
+  // Coming back to it tries again.
+  shown.sync({ id: "b", text: plain("x"), on: true, kept });
+  assert.equal(state().failed, false);
+  shown.sync({ id: "a", text, on: true, kept });
+  scans[1].resolve("pretty");
+  await settled();
+  assert.equal(state().text, "pretty");
+  assert.equal(cache.size, 1);
+});
+
+test("a body still in chunks stays raw and says so", () => {
+  const { shown, scans, state } = setup();
+  const text = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n[1]\r\n0\r\n\r\n';
+  shown.sync({ id: "a", text, on: true });
+  assert.equal(state().text, text);
+  assert.equal(state().chunked, true);
+  assert.equal(scans.length, 0);
+  shown.sync({ id: "b", text: plain("x"), on: true });
+  assert.equal(state().chunked, false);
+});

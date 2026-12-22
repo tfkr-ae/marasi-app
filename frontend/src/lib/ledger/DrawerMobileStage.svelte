@@ -483,6 +483,7 @@
 			{testCases}
 			{match}
 			{side}
+			prettifiable={!(side === "response" ? responseShown : requestShown)?.chunked}
 			prettifyHides={prettifyHidesIn[side]}
 			wrapPaused={wrapPausedIn[side]}
 			touch

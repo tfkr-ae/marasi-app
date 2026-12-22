@@ -17,7 +17,7 @@ function setup({ limit, compare = async (a, b) => `${a} | ${b}` } = {}) {
   const prettify = (text, { signal }) =>
     new Promise((resolve, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason));
-      scans.push({ text, resolve, signal });
+      scans.push({ text, resolve, reject, signal });
     });
   const timers = new Set();
   const timer = {
@@ -159,4 +159,21 @@ test("a diff that fails leaves the texts", async (t) => {
   await settled();
   assert.deepEqual(texts(), [plain("1"), plain("2")]);
   assert.equal(state().diff, null);
+});
+
+test("a side whose prettifier fails takes both back to raw", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const first of [0, 1]) {
+    const { shown, scans, history, texts, state } = setup();
+    shown.sync({ id: "1", a: json("[1]"), b: json("[2]"), on: true });
+    const answers = [() => scans[0].reject(new Error("the worker failed")), () => scans[1].resolve("pretty b")];
+    answers[first]();
+    await settled();
+    answers[1 - first]();
+    await settled();
+    assert.deepEqual(texts(), [json("[1]"), json("[2]")]);
+    assert.equal(state().pending, false);
+    assert.equal(state().diff, `${json("[1]")} | ${json("[2]")}`);
+    assert.ok(history.every(({ b }) => b?.text !== "pretty b"));
+  }
 });

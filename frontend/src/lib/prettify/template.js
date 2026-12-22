@@ -8,10 +8,12 @@
 // marker it only comes or goes beside a separator, so no payload can join
 // what was apart, or be parted from what it was joined to.
 import { ACTION, MARKER, findClosingMarker, isEscape, readEscapes, templatePieces } from "../httpHighlight/armoryMarkers.js";
+import { withContentLength } from "./contentLength.js";
 import { FORMATTERS, canPrettify, keepBreaks } from "./formatters.js";
+import { isFramed } from "./framing.js";
+import { isSpace } from "./lines.js";
 import { BODY, FALLBACKS, NAMES, compactJson, spaceMatters } from "./json.js";
 
-const isSpace = (c) => c === 32 || (c >= 9 && c <= 13);
 const isBlank = (text) => !/[^\t-\r ]/.test(text);
 const leading = (text) => /^[\t-\r ]*/.exec(text)[0];
 const trailing = (text) => /[\t-\r ]*$/.exec(text)[0];
@@ -219,16 +221,54 @@ const isBranch = (text) => ({ kind, from, to }) => kind === ACTION && BRANCHES.t
  */
 export const hasBranches = (text) => MAY_BRANCH.test(text) && templatePieces(text).some(isBranch(text));
 
+/** `text`, a template's, as the formatters read it: its pieces and both readings. */
+function readTemplate(text) {
+  const pieces = templatePieces(text).map((piece) => readPiece(text, piece));
+  const byName = readAs(text, pieces, (piece) => piece.name);
+  return { pieces, byName, byFallback: readAs(text, pieces, (piece) => piece.fallback) };
+}
+
+/** Whether a template's body stays as it is, as `staysAsSent` (formatters.js) says of one without markers. */
+const readingsStay = (text, { pieces, byName, byFallback }, format) =>
+  format === "json"
+    ? spaceMatters(byName, pieces.length ? NAMES : BODY) || spaceMatters(byFallback, FALLBACKS)
+    : isFramed(byName) || isFramed(byFallback) || (pieces.length > 0 && isFramed(withDigits(text)));
+
+/** Whether `text`, a template's body, stays as it is: it has a branch, or its whitespace could mean something. */
+export const templateStays = (text, format) => hasBranches(text) || readingsStay(text, readTemplate(text), format);
+
+/** The start of `text`, a template's body, with a digit for each marker and action: what it is if they are lengths. */
+export const withDigits = (text) => {
+  const start = text.slice(0, 4096);
+  return readAs(start, templatePieces(start), () => "0");
+};
+
 /** `text` as `change`, a formatter, lays it out. `merge` checks that nothing but whitespace changes. */
 function changeTemplate(text, format, change) {
-  const pieces = templatePieces(text).map((piece) => readPiece(text, piece));
-  if (pieces.some(isBranch(text))) return text;
-  const byName = readAs(text, pieces, (piece) => piece.name);
-  const byFallback = readAs(text, pieces, (piece) => piece.fallback);
-  if (format === "json" && (spaceMatters(byName, pieces.length ? NAMES : BODY) || spaceMatters(byFallback, FALLBACKS))) return text;
+  if (hasBranches(text)) return text;
+  const reading = readTemplate(text);
+  if (readingsStay(text, reading, format)) return text;
+  const { pieces, byName, byFallback } = reading;
   const laidOut = change(byName);
   const out = merge(text, pieces, laidOut, byName === byFallback ? laidOut : change(byFallback));
   return out !== null && readsTheSame(text, pieces, out, change) ? out : text;
+}
+
+const LENGTH_FIELD = /^\s*(?:content-length|transfer-encoding)\s*:/i;
+
+/**
+ * A template's `head` with its Content-Length kept right (contentLength.js)
+ * when its body `before` becomes `after`. It stays when the body's length
+ * depends on a payload, a marker or action in the body, and when one in the
+ * head has a part in the field, adds another, or goes on into the body.
+ */
+export function withTemplateLength(head, before, after) {
+  if (templatePieces(before).length || hasBranches(head)) return head;
+  const pieces = templatePieces(head);
+  const inPieces = pieces.map(({ from, to }) => head.slice(from, to)).join("\n");
+  if (/content-length|transfer-encoding|(?:\r\n?|\n){2}/i.test(inPieces)) return head;
+  if (readTemplate(head).byFallback.split(/\r\n?|\n/).filter((line) => LENGTH_FIELD.test(line)).length !== 1) return head;
+  return withContentLength(head, readEscapes(before), readEscapes(after));
 }
 
 /**

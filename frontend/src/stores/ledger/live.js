@@ -1,6 +1,7 @@
 // Live traffic and other clients' changes: buffered request and response events, flushes, and in-place row patches from the stream.
 import { webSocketMetadataPatch } from "../../lib/websocket/metadataPatch.js";
 import { hiddenBy } from "../../lib/ledger/contentTypes.js";
+import { isSuperseded } from "../../lib/service/errors.js";
 import { sameID } from "../../lib/ledger/pairs.js";
 import { mapChunks, tableRowIndexMap, tableRows, withoutBodies } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
@@ -102,21 +103,24 @@ export function createLive(core, api, win, { setSelection }) {
   // A live response carries no body; the drawer's copy of the focused
   // pair's response gains its raw text from the full pair. Marasi can
   // announce a response before it has stored it, so a read without one is
-  // made again. Dropped when the drawer has moved on meanwhile.
+  // made again, on the connection that announced it. Dropped when the drawer or the connection has moved on meanwhile.
   async function readIncomingBody(res) {
     if (!api.getRawDetails) return;
-    const waitsOnIt = () => core.current.selection.incomingResponse?.ID === res.ID;
+    const link = api.bind?.();
+    const isLive = () => link?.live() ?? true;
+    const waitsOnIt = () => isLive() && core.current.selection.incomingResponse?.ID === res.ID;
     let details;
     try {
       for (let tries = 1; ; tries++) {
-        details = await api.getRawDetails(res.ID);
+        details = await api.getRawDetails(res.ID, { link });
         if (!details || details.Response?.Raw || tries === BODY_READS || !waitsOnIt()) break;
         await new Promise((resolve) => setTimeout(resolve, BODY_READ_WAIT_MS));
       }
     } catch (err) {
-      console.error("Reading the response failed:", err);
+      if (!isSuperseded(err)) console.error("Reading the response failed:", err);
       return;
     }
+    if (!isLive()) return;
     const incoming = core.current.selection.incomingResponse;
     if (!details || incoming?.ID !== res.ID) return;
     setSelection({

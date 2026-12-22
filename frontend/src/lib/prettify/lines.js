@@ -1,4 +1,12 @@
-// The indentation the formatters share.
+// The whitespace and indentation the formatters share.
+
+/**
+ * Whether character code `c` is ASCII whitespace, all that Prettify may add or
+ * remove. What a format itself takes as whitespace is narrower, or wider, and
+ * each scanner has its own.
+ */
+export const isSpace = (c) => c === 32 || (c >= 9 && c <= 13);
+
 const INDENT = "  ";
 // Deeper levels share this one's indentation: without a limit, text that only
 // opens brackets grows with the square of its length.

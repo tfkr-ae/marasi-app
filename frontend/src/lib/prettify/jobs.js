@@ -1,5 +1,14 @@
+import { withContentLength } from "./contentLength.js";
 import { compact, prettify, prettifyToSend } from "./formatters.js";
-import { compactTemplate, prettifyTemplate } from "./template.js";
+import { compactTemplate, prettifyTemplate, withTemplateLength } from "./template.js";
 
 /** What the worker can do to a body, by name. */
 export const JOBS = { prettify, prettifyToSend, compact, prettifyTemplate, compactTemplate };
+
+/** What a job on a text to send does to the head of a message whose body it changed: (head, before, after) to the head. */
+export const HEADS = {
+  prettifyToSend: withContentLength,
+  compact: withContentLength,
+  prettifyTemplate: withTemplateLength,
+  compactTemplate: withTemplateLength,
+};

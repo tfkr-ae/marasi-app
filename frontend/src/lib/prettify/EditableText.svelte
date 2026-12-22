@@ -22,7 +22,7 @@
 	import { EditorView, keymap } from "@codemirror/view";
 	import { indentWithTab } from "@codemirror/commands";
 	import { indentUnit } from "@codemirror/language";
-	import { messageBody } from "../httpHighlight.js";
+	import { sentBody } from "./sentBody.js";
 	import { shortParses } from "../shortParses.js";
 	import { createEditableText } from "./editableText.js";
 	import * as client from "./client.js";
@@ -35,7 +35,7 @@
 	/** A bare message's body format (null for none); undefined for an HTTP message. */
 	export let format = undefined;
 	/** What finds the text's body, and what prettifies and compacts it, for a text that is more than a message (createEditableText). */
-	export let bodyOf = (text) => (format === undefined ? messageBody(text) : { from: 0, format });
+	export let bodyOf = (text) => sentBody(text, format);
 	export let prettify = client.prettifyToSend;
 	export let compact = client.compact;
 	export let readonly = false;
@@ -108,7 +108,6 @@
 	onMount(() => {
 		configured = [extensions, theme, readonly];
 		open((state) => (view = new EditorView({ parent: element, state })));
-		dispatch("ready", view);
 	});
 	onDestroy(() => {
 		unsubscribe();

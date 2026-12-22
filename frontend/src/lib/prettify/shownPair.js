@@ -22,9 +22,10 @@ const NO_TIMER = { set() {}, clear() {} };
  * - `pending`, `skeleton`: as `createShownText`'s, for the two together.
  * - `tooLarge`: the larger raw body's length when only that keeps both raw,
  *   else 0.
+ * - `chunked`: whether a body is still in chunks, which keeps both raw.
  */
 export function createShownPair({ compare, limit = PRETTIFY_LIMIT, timer = realTimer, ...options }) {
-  let state = { ...NOTHING, pending: false, skeleton: false, tooLarge: 0 };
+  let state = { ...NOTHING, pending: false, skeleton: false, tooLarge: 0, chunked: false };
   const store = writable(state);
   const set = (patch) => store.set((state = { ...state, ...patch }));
 
@@ -47,6 +48,12 @@ export function createShownPair({ compare, limit = PRETTIFY_LIMIT, timer = realT
     if (syncing || now.a.pending || now.b.pending) return;
     comparing?.abort();
     const { signal } = (comparing = new AbortController());
+    // The side that could be prettified goes raw with the one that failed,
+    // once this answer has reached both.
+    if (now.a.failed || now.b.failed) {
+      await null;
+      return signal.aborted ? undefined : showSides(false);
+    }
     const { a, b } = now;
     let diff = null;
     try {
@@ -76,10 +83,14 @@ export function createShownPair({ compare, limit = PRETTIFY_LIMIT, timer = realT
     tooLarge = formats && !anyway && longest > limit ? longest : 0;
 
     // The pair's own texts stay until the next are ready; another pair's never.
-    set({ ...(moved && { ...NOTHING, skeleton: false }), pending: true, tooLarge });
+    set({ ...(moved && { ...NOTHING, skeleton: false }), pending: true, tooLarge, chunked: bodies.some((body) => body.chunked) });
     delay = timer.set(() => set({ ...NOTHING, skeleton: true }), SKELETON_MS);
+    showSides(formats && !tooLarge);
+  }
+
+  function showSides(on) {
     syncing = true;
-    for (const side of SIDES) sides[side].sync({ id: input.id, text: input[side], on: formats && !tooLarge });
+    for (const side of SIDES) sides[side].sync({ id: input.id, text: input[side], on });
     syncing = false;
     next();
   }

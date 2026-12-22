@@ -28,6 +28,8 @@
 	export let match = null;
 	/** The side on show on a phone, whose Prettify and Wrap this offers; null for none. */
 	export let side = null;
+	/** Whether Prettify can change that side's text. */
+	export let prettifiable = true;
 	/** The lane's colour when Prettify hides the query's match on that side, else null. */
 	export let prettifyHides = null;
 	/** Whether wrapping is on but that side has a line too long to wrap. */
@@ -99,7 +101,7 @@
 <DrawerLinked {findings} {testCases} {match} />
 
 <div class={heading}>View</div>
-{#if side}
+{#if side && prettifiable}
 	<label
 		class={rowClass}
 		style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
@@ -122,6 +124,8 @@
 			on:change={(event) => prettify.set(side, event.currentTarget.checked)}
 		/>
 	</label>
+{/if}
+{#if side}
 	<label class={rowClass} title={wrapPaused ? WRAP_SUSPENDED : null}>
 		<span class="relative flex-none">
 			<WrapText size={iconSize} class={$paneWrap[side] ? "text-primary-500" : "opacity-70"} />

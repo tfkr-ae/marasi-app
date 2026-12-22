@@ -2,8 +2,9 @@ import { Language, defineLanguageFacet } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { HttpParser, bodyMetaProp, createHeadNodeSet } from "./httpHighlight/headParser.js";
 import { bodyParserFor } from "./httpHighlight/bodyParsers.js";
-import { BODY_PREVIEW_BYTES, resolveBodyFormat } from "./httpHighlight/resolveBody.js";
+import { BODY_PREVIEW_BYTES, parseMediaType, resolveBodyFormat } from "./httpHighlight/resolveBody.js";
 import { armoryOverlay } from "./httpHighlight/armoryOverlay.js";
+import { inChunks } from "./prettify/framing.js";
 import { framedBodyParserFor, isMessageFraming } from "./httpHighlight/framedBodyParser.js";
 
 /** Bodies at least this long skip body highlighting under the "auto" syntax mode. */
@@ -53,17 +54,22 @@ function createHttpLanguage(bodyLimit, { armory = false, framed = false } = {}) 
 const headParser = new HttpParser(headNodeSet);
 
 /**
- * Where an HTTP message's body starts in `text`, and its format as
- * highlighting picks it (`resolveBodyFormat`): { from, format }. A message
- * without a body has `from` at its end and format null. Only the head and the
- * body's first characters are read.
+ * Where an HTTP message's body starts in `text`, and the format Prettify takes
+ * it as, which is the one highlighting picks (`resolveBodyFormat`): { from,
+ * format }. A message without a body has `from` at its end and format null.
+ * The format is also null for a multipart body, and for one still in chunks
+ * (prettify/framing.js), which has `chunked` set. Only the head and the ends
+ * of the body are read.
  */
 export function messageBody(text) {
   const body = headParser.parse(text).topNode.getChild("Body");
   if (!body) return { from: text.length, format: null };
+  const { from } = body;
+  if (inChunks(text.slice(0, from), text.slice(from))) return { from, format: null, chunked: true };
   const { contentType } = body.tree.prop(bodyMetaProp);
-  const bodyPreview = text.slice(body.from, body.from + BODY_PREVIEW_BYTES);
-  return { from: body.from, format: resolveBodyFormat({ contentType, bodyPreview }) };
+  if (parseMediaType(contentType).startsWith("multipart/")) return { from, format: null };
+  const bodyPreview = text.slice(from, from + BODY_PREVIEW_BYTES);
+  return { from, format: resolveBodyFormat({ contentType, bodyPreview }) };
 }
 
 const autoLanguage = createHttpLanguage(SYNTAX_AUTO_LIMIT);

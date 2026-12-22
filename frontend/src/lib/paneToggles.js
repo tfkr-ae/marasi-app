@@ -26,3 +26,21 @@ export function createPaneToggle(initial) {
     shared: derived([state, sides], ([{ standard }, { request, response }]) => (request === response ? request : standard)),
   };
 }
+
+/**
+ * What a page's Prettify shortcut turns over where one pane's Prettify is its
+ * own, an edit of its text, and the other follows the shared toggle: { own,
+ * shared }, each the value to set, or undefined to leave it. The focused pane,
+ * and with neither focused both, by the rule of `toggle`.
+ *
+ * `focused` is `focusedSide()` and `editable` the side whose Prettify is its
+ * own. `offered` says whether that one can be prettified, `shows` whether the
+ * other pane shows a text, and `own` and `shared` whether each is on.
+ */
+export function prettifyStep({ focused, editable, offered, shows = true, own, shared }) {
+  const side = focused ?? (!shows ? editable : null);
+  if (side === editable) return offered ? { own: !own } : {};
+  if (side || !offered) return { shared: !shared };
+  const on = !(own && shared);
+  return { own: on, shared: on };
+}

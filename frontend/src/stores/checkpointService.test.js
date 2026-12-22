@@ -1,9 +1,13 @@
 // Checkpoint over the service: createCheckpointStore driven through
 // createCheckpointApi and a fake service client that holds items the way
 // Marasi's /checkpoint routes do.
+import fs from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { createEditableText } from "../lib/prettify/editableText.js";
 import { prettify } from "../lib/prettify/formatters.js";
 import { messageBody } from "../lib/httpHighlight.js";
 import { createShownText } from "../lib/prettify/shownText.js";
@@ -505,7 +509,7 @@ test("bulk Forward and Drop cover stream messages and trailer blocks with every 
 });
 
 // Marasi forwards the bytes it held when the body names none.
-test("viewing an intercepted response's request with Prettify on changes nothing that is sent", async () => {
+test("viewing an intercepted response's request with Prettify on changes nothing that is sent", async (t) => {
   const request = 'POST /login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n\r\n{"user":"ada","ok":true}';
   const response = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"id":7,"tags":["a","b"]}';
   const { marasi, store } = await loaded([httpItem("a", "response", response), httpItem("b", "response", response)]);
@@ -517,22 +521,42 @@ test("viewing an intercepted response's request with Prettify on changes nothing
     },
   });
   context.load(get(store).items);
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+  await settled();
   assert.deepEqual(asked, [["a", { raw: true }], ["b", { raw: true }]]);
 
-  const shown = createShownText({
-    prettify: async (text) => {
-      const { from, format } = messageBody(text);
-      return text.slice(0, from) + prettify(text.slice(from), format);
-    },
-  });
+  // The two panes as ItemWorkspace.svelte has them, on one prettifier: the
+  // request read-only, the response an editor whose changes edit the item.
+  const prettifier = async (text) => {
+    const { from, format } = messageBody(text);
+    return text.slice(0, from) + prettify(text.slice(from), format);
+  };
   const [item] = get(store).items;
-  const held = structuredClone(get(store).items);
-  shown.sync({ id: item.ID, text: get(context)[keyOf(item)].request.Raw, on: true });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.match(get(shown).text, /\{\n  "user": "ada",\n/);
+  const shown = createShownText({ prettify: prettifier });
+  const held = createEditableText({ prettify: prettifier, onChange: (text) => store.edit(item.ID, text) });
+  const text = textOf(get(store), item.ID);
+  held.load({ id: `held:${item.ID}`, text });
+  let state = EditorState.create({ doc: text, extensions: held.extension });
+  const view = {
+    get state() {
+      return state;
+    },
+    dispatch(spec) {
+      const tr = state.update(spec);
+      const update = { startState: state, state: (state = tr.state), docChanged: tr.docChanged };
+      for (const listener of state.facet(EditorView.updateListener)) listener(update);
+    },
+  };
+  held.opened(view);
+  t.after(() => (shown.destroy(), held.destroy()));
+  const before = structuredClone(get(store).items);
+  for (const on of [true, false, true]) {
+    shown.sync({ id: item.ID, text: get(context)[keyOf(item)].request.Raw, on });
+    await settled();
+    assert.equal(get(shown).text.includes('{\n  "user": "ada",\n'), on);
+  }
 
-  assert.deepEqual(get(store).items, held);
+  assert.deepEqual(get(store).items, before);
   assert.equal(isDirty(get(store), "a"), false);
   assert.equal(await store.forward("a"), "forwarded");
   await store.bulk("forward", ["b"]);
@@ -540,4 +564,20 @@ test("viewing an intercepted response's request with Prettify on changes nothing
     ["/checkpoint/a/forward", {}],
     ["/checkpoint/forward", { ids: ["b"] }],
   ]);
+
+  // The editor's changes do reach the item: the panes above are wired.
+  marasi.held = [httpItem("a", "response", response)];
+  await store.populate();
+  await held.set(true);
+  assert.equal(isDirty(get(store), "a"), true);
+});
+
+test("in Checkpoint only the editor of the held text edits the item", () => {
+  const source = fs.readFileSync(new URL("../lib/checkpoint/ItemWorkspace.svelte", import.meta.url), "utf8");
+  const tags = [...source.matchAll(/<(\w+)((?:[^<>{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\/>/g)].map(([, name, props]) => ({ name, props }));
+  const editors = tags.filter(({ props }) => /on:change/.test(props));
+  assert.deepEqual(editors.map(({ name }) => name), ["EditableText", "MessageEditor", "EditableText"]);
+  for (const { props } of editors) assert.match(props, /\svalue=\{text\}[^]*\son:change=\{edit\}/);
+  assert.equal(source.match(/store\.edit\(/g).length, 2, "Revert and `edit`");
+  assert.deepEqual(tags.filter(({ props }) => /requestShown/.test(props)).map(({ name }) => name), ["PaneToggles", "ShownText"]);
 });

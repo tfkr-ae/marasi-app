@@ -7,6 +7,7 @@
 	// expanded column.
 	import { onDestroy } from "svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
+	import { readSide } from "../ledger/copiedText.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import ShownText from "../prettify/ShownText.svelte";
 	import { createShownText } from "../prettify/shownText.js";
@@ -87,8 +88,8 @@
 		const text = (what === "request" ? requestShown : responseShown).textFor(pair.ID);
 		if (text) return onCopy(text, what);
 		// Copied before the panes have the pair: its raw text, read now.
-		const row = await ledgerStore.getDetails(pair.ID).catch(() => null);
-		onCopy((what === "request" ? row?.Request?.Raw : row?.Response?.Raw) ?? "", what);
+		const read = await readSide(pair.ID, what, ledgerStore.getDetails);
+		if (read) onCopy(read.text ?? "", what, read.error);
 	}
 
 	// The raw text of each side, and what its pane shows of it.
@@ -181,7 +182,7 @@
 					<span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500" aria-hidden="true"></span>
 					<span class="text-3xs font-semibold uppercase tracking-wider opacity-80">Request</span>
 				</div>
-				<PaneToggles side="request" context="armory.drawer" wrapPaused={requestPaused} />
+				<PaneToggles side="request" context="armory.drawer" prettifiable={!$requestShown.chunked} wrapPaused={requestPaused} />
 			</div>
 			<div class="relative min-h-0 flex-1 pt-[3px]">
 				{#if details === undefined}
@@ -223,6 +224,7 @@
 						<PaneToggles
 							side="response"
 							context="armory.drawer"
+							prettifiable={!$responseShown.chunked}
 							wrapPaused={responsePaused && responseMode !== "render"}
 							disabled={responseMode === "render"}
 						/>

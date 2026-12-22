@@ -207,7 +207,7 @@
 				<span class="whitespace-nowrap opacity-60">· {changes} changed {changes === 1 ? "line" : "lines"}</span>
 			{/if}
 			<div class="ml-auto flex" data-pane-side={tab}>
-				<PaneToggles side={tab} context="launchpad" wrapPaused={shows && $paneWrap[tab] && !wraps} />
+				<PaneToggles side={tab} context="launchpad" prettifiable={!$shown.chunked} wrapPaused={shows && $paneWrap[tab] && !wraps} />
 			</div>
 			<div class="flex">
 				{#each ["request", "response"] as name}

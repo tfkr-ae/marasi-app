@@ -83,7 +83,10 @@ test("random edits always leave equal text between the changes", () => {
 test("texts with too little in common come back as one inexact block", () => {
   const a = Array.from({ length: 5000 }, (_, i) => `a${i}`).join("\n");
   const b = Array.from({ length: 5000 }, (_, i) => `b${i}`).join("\n");
-  assert.equal(diffOf(a, b).precise, false);
+  const { changes, precise, changedLines } = diffOf(a, b);
+  assert.equal(precise, false);
+  assert.deepEqual(changes, [{ fromA: 0, toA: a.length, fromB: 0, toB: b.length }]);
+  assert.equal(changedLines, 5000);
 });
 
 test("an edited line counts once, and each stretch by its longer side", () => {

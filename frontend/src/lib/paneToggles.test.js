@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { get } from "svelte/store";
-import { createPaneToggle } from "./paneToggles.js";
+import { createPaneToggle, prettifyStep } from "./paneToggles.js";
 
 test("each side follows the default until it is set", () => {
   const wrap = createPaneToggle(true);
@@ -46,4 +46,25 @@ test("editors that are neither side follow both sides when they agree, else the 
   assert.equal(get(wrap.shared), false);
   wrap.setDefault(true);
   assert.equal(get(wrap.shared), true);
+});
+
+test("the Prettify shortcut acts on the focused pane, whichever is edited", () => {
+  for (const [editable, other] of [["request", "response"], ["response", "request"]]) {
+    const state = { editable, offered: true, own: false, shared: true };
+    assert.deepEqual(prettifyStep({ ...state, focused: editable }), { own: true });
+    assert.deepEqual(prettifyStep({ ...state, own: true, focused: editable }), { own: false });
+    assert.deepEqual(prettifyStep({ ...state, focused: other }), { shared: false });
+    // An edited text that can't be prettified stays, and doesn't pass it on.
+    assert.deepEqual(prettifyStep({ ...state, offered: false, focused: editable }), {});
+  }
+});
+
+test("with neither pane focused the Prettify shortcut acts on both, or on the one that can", () => {
+  const state = { focused: null, editable: "request", offered: true };
+  const step = (own, shared, more) => prettifyStep({ ...state, own, shared, ...more });
+  assert.deepEqual(step(true, true), { own: false, shared: false });
+  for (const [own, shared] of [[false, false], [true, false], [false, true]]) assert.deepEqual(step(own, shared), { own: true, shared: true });
+  assert.deepEqual(step(false, true, { offered: false }), { shared: false });
+  assert.deepEqual(step(false, true, { shows: false }), { own: true });
+  assert.deepEqual(step(false, true, { shows: false, offered: false }), {});
 });

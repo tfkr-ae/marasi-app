@@ -242,6 +242,7 @@
 					<PaneToggles
 						side={phonePane ? "response" : "request"}
 						context="logbook"
+						prettifiable={!(phonePane ? $responseShown : $requestShown).chunked}
 						wrapPaused={paused[phonePane] && !(phonePane === 1 && responseMode === "render")}
 						disabled={phonePane === 1 && responseMode === "render"}
 					/>
@@ -314,6 +315,7 @@
 						<PaneToggles
 							side={i ? "response" : "request"}
 							context="logbook"
+							prettifiable={!(i ? $responseShown : $requestShown).chunked}
 							wrapPaused={paused[i] && !(i === 1 && responseMode === "render")}
 							disabled={i === 1 && responseMode === "render"}
 						/>

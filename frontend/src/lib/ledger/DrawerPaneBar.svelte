@@ -25,6 +25,8 @@
 	export let noteStatus = "saved";
 	/** The pair's IndexCut: which bodies search reads only in part. */
 	export let indexCut = null;
+	/** By side, whether Prettify can't change its text (`chunked` in shownText.js). */
+	export let chunkedIn = {};
 	/** By side, the colour of a match Prettify hides, and whether a long line paused wrapping. */
 	export let prettifyHidesIn = {};
 	export let wrapPausedIn = {};
@@ -79,6 +81,7 @@
 			<PaneToggles
 				side="request"
 				context={DRAWER_CONTEXT}
+				prettifiable={!chunkedIn.request}
 				prettifyHides={prettifyHidesIn.request}
 				wrapPaused={wrapPausedIn.request}
 			/>
@@ -151,6 +154,7 @@
 				<PaneToggles
 					side="response"
 					context={DRAWER_CONTEXT}
+					prettifiable={!chunkedIn.response}
 					prettifyHides={prettifyHidesIn.response}
 					wrapPaused={wrapPausedIn.response}
 					disabled={responseMode === "render"}

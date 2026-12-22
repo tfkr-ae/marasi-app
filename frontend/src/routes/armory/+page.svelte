@@ -619,8 +619,8 @@
 	}
 
 	const COPIED = { request: "Request copied", response: "Response copied", url: "URL copied" };
-	function copyFromDrawer(text, what) {
-		if (!text) return notify("Failed to copy", "error");
+	function copyFromDrawer(text, what, error) {
+		if (!text) return toastError(toastStore, "Failed to copy", error);
 		navigator.clipboard
 			.writeText(text)
 			.then(() => notify(COPIED[what]))

@@ -13,7 +13,7 @@
 // On a line, spaces are added around what joins two operands and after what
 // introduces one, and none are taken away. Where the scanner can't tell the
 // two kinds of operator apart, the spacing stays as it was written.
-import { lineBreak } from "./lines.js";
+import { isSpace, lineBreak } from "./lines.js";
 
 // What a frame of the stack holds. BLOCK (the text itself, too) and SWITCH
 // hold statements.
@@ -53,7 +53,6 @@ const NEVER = 0; // it only ever continues one
 const ALWAYS = 1; // after an operand it can't continue one: a name, a string
 const EITHER = 2; // it continues one that can go on: `(`, `[`, `/`, `+`
 
-const isSpace = (c) => c === 32 || (c >= 9 && c <= 13);
 const isLineEnd = (c) => c === 10 || c === 13 || c === 0x2028 || c === 0x2029;
 const isDigit = (c) => c >= 48 && c <= 57;
 const LINE_END = /[\n\r\u2028\u2029]/;

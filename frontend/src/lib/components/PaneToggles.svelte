@@ -2,7 +2,7 @@
 	// The Prettify and Wrap lines buttons in the header of a request or
 	// response pane, filling the header's height. They set that side's shared
 	// toggles (paneToggles.js). A pane whose Prettify is its own passes
-	// `prettified`, and gets a `prettify` event with the value asked for.
+	// `prettified`, and gets a `prettify` event.
 	import { createEventDispatcher } from "svelte";
 	import { Sparkles, WrapText } from "lucide-svelte";
 	import { paneWrap, prettify } from "../../stores";
@@ -36,7 +36,7 @@
 
 	function togglePrettify() {
 		if (prettified === null) prettify.toggle(side);
-		else dispatch("prettify", !prettified);
+		else dispatch("prettify");
 	}
 
 	const button =
