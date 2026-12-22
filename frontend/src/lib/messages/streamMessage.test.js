@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codecOf, detailOf, editableText, injectDraftOf, messageChips, messagePreview, messageSize, pairTrailers } from "./streamMessage.js";
+import { codecOf, detailOf, editableText, injectDraftOf, messageChips, messagePreview, messageSize, pairTrailers, sentFormat } from "./streamMessage.js";
 
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
 const msg = (overrides = {}) => ({
@@ -148,4 +148,11 @@ test("only a message shown as text has a format to prettify it as", () => {
   assert.equal(format({}, { Text: "1:VARINT 1", Payload: b64([8, 1]) }), null, "protobuf");
   assert.equal(format({}, { Text: json, Payload: b64(json) }, "text", "json"), "json");
   assert.equal(format({ Payload: b64(json) }, undefined, "metadata"), null, "metadata");
+});
+
+test("only a text form that is JSON is offered Prettify where it will be sent", () => {
+  assert.equal(sentFormat("connect", "json"), "json");
+  assert.equal(sentFormat("grpc", "json"), "json");
+  assert.equal(sentFormat("grpc", "protobuf"), null);
+  for (const framing of ["sse", "ndjson", "", undefined]) assert.equal(sentFormat(framing, "json"), null);
 });

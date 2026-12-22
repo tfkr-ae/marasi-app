@@ -36,6 +36,8 @@ A failed or dropped upgrade reaches the Ledger live through `ws-state`, with no 
 
 Hover a row to read `<label>: <flag tooltip>` lines; a forwarded interception reads `Forwarded intercepted message`.
 
+**Prettify where a message is sent.** The Checkpoint and Inject tabs have Prettify (`⌘⇧J`, only while the text is JSON and not binary) and Wrap lines (`⌘⇧W`). Prettify is an edit there, off until pressed. An unedited message in the Checkpoint tab goes on as its own bytes, binary included. The drawer under the modal has buttons with the same test ids, so scope to `.card`.
+
 **Inject.** `Direction` (`Client to server`/`Server to client`, `⌘D`), `Opcode` (`Text`, `Binary`, `Close`, `Ping`, `Pong`, `⌘O`), and `Inject` (`⌘Enter`, toast `WebSocket message injected`) beside a `Connection Open`/`Connection Closed` chip. On a deflate connection with `Text` or `Binary`, a `Send uncompressed` checkbox appears under the toolbar. Prove both choices: inject once with it clear and once checked, then check the injected rows' `Compressed` reads `yes` and `no`.
 
 **Connection.** Read-only: `URL`, `State` chip, `Close` (`<code> <reason>`, with `— closed by Marasi` in warning colour when any stored message is a Marasi close), a `Compression` section (`Extension` `permessage-deflate` with client/server context takeover and max window rows, `none negotiated`, or `not recorded` without a connection record), and `Stripped by Marasi` with one `Offer` row per stripped extension or `none`.

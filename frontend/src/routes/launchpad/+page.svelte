@@ -554,6 +554,7 @@
             toastWarning(toastStore, "Listener is offline");
             return;
         }
+        workspace?.cancelPrettify();
         try {
             // The launched entry arrives through the layout's request event
             // and the store selects it; launch-finished ends it.

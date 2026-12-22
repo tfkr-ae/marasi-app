@@ -1,10 +1,10 @@
 // Prettifies one text at a time off the UI thread; client.js starts it.
-import { prettify } from "./formatters.js";
+import { JOBS } from "./formatters.js";
 
-// `from` is where the body starts. Answers null when the text stays as it is,
+// `from` is where the body starts and `job` what to do to it. Answers null when the text stays as it is,
 // which saves sending a copy back.
-self.onmessage = ({ data: { text, from, format } }) => {
+self.onmessage = ({ data: { text, from, format, job } }) => {
   const body = text.slice(from);
-  const pretty = prettify(body, format);
-  self.postMessage(pretty === body ? null : text.slice(0, from) + pretty);
+  const changed = JOBS[job](body, format);
+  self.postMessage(changed === body ? null : text.slice(0, from) + changed);
 };

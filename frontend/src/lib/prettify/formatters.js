@@ -5,7 +5,7 @@ import { css } from "./css.js";
 import { form } from "./form.js";
 import { html } from "./html.js";
 import { js } from "./js.js";
-import { json, ndjson } from "./json.js";
+import { compactJson, json, linesMatter, ndjson } from "./json.js";
 import { xml } from "./xml.js";
 
 /**
@@ -33,6 +33,20 @@ function sameButSpace(a, b) {
   }
 }
 
+// `text` as `change` returns it, or `text` itself when `change` fails or
+// anything but whitespace differs.
+function changedSpace(text, format, change) {
+  let changed;
+  try {
+    changed = change(text);
+  } catch (error) {
+    // Such as a result longer than the engine's longest string.
+    console.error(`Prettify failed on a ${format} body`, error);
+    return text;
+  }
+  return sameButSpace(text, changed) ? changed : text;
+}
+
 /**
  * `text` laid out as `format`, or `text` itself when it has no formatter,
  * the formatter fails, or anything but whitespace would change. That last
@@ -40,14 +54,15 @@ function sameButSpace(a, b) {
  * which is what scripts/check-prettify.sh is for.
  */
 export function prettify(text, format) {
-  if (!canPrettify(format)) return text;
-  let pretty;
-  try {
-    pretty = FORMATTERS[format](text);
-  } catch (error) {
-    // Such as a result longer than the engine's longest string.
-    console.error(`Prettify failed on a ${format} body`, error);
-    return text;
-  }
-  return sameButSpace(text, pretty) ? pretty : text;
+  return canPrettify(format) ? changedSpace(text, format, FORMATTERS[format]) : text;
 }
+
+/** `prettify` for a text that will be sent: JSON whose line breaks could mean something stays as it is. */
+export const prettifyToSend = (text, format) => (format === "json" && linesMatter(text) ? text : prettify(text, format));
+
+/** JSON put on one line again, by the same rules; any other format, and JSON whose line breaks could mean something, stays as it is. */
+export const compact = (text, format) =>
+  format === "json" && !linesMatter(text) ? changedSpace(text, format, compactJson) : text;
+
+/** What the worker can do to a body, by name. */
+export const JOBS = { prettify, prettifyToSend, compact };

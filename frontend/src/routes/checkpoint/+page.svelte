@@ -96,6 +96,7 @@
 	}
 
 	async function forward(id, options = {}) {
+		workspace?.cancelPrettify();
 		if (id) await settleItem("Forward", () => store.forward(id, options), toast);
 	}
 
@@ -104,6 +105,7 @@
 	}
 
 	async function runBulk(kind, ids) {
+		workspace?.cancelPrettify();
 		try {
 			const result = await store.bulk(kind, ids);
 			toast(result.text, result.failed ? "warning" : "neutral");
@@ -248,7 +250,7 @@
 			icon: Eye,
 			handler: () => view === "item" && workspace?.toggleRender(),
 		},
-		...paneToggleMenu("checkpoint", { onPrettify: () => workspace?.togglePrettify() }),
+		...paneToggleMenu("checkpoint", { onPrettify: () => workspace?.togglePrettify(), onWrap: () => workspace?.toggleWrap() }),
 		{
 			actionId: "checkpoint.forward-picked",
 			icon: ListChecks,

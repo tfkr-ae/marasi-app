@@ -60,6 +60,8 @@ const TABS = {
 			{ actionId: "websocket.checkpoint.toggle-intercept", icon: ToggleLeft, run: (tab) => tab.toggleIntercept() },
 			{ actionId: "websocket.checkpoint.forward-frame", icon: Forward, run: (tab) => tab.forward() },
 			{ actionId: "websocket.checkpoint.drop-frame", icon: CornerLeftDown, run: (tab) => tab.drop() },
+			{ actionId: "websocket.checkpoint.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify() },
+			{ actionId: "websocket.checkpoint.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 		],
 	},
 	inject: {
@@ -69,6 +71,8 @@ const TABS = {
 			{ actionId: "websocket.inject.toggle-direction", icon: ArrowLeftRight, run: (tab) => tab.toggleDirection() },
 			{ actionId: "websocket.inject.cycle-opcode", icon: RotateCw, run: (tab) => tab.cycleOpcode() },
 			{ actionId: "websocket.inject.inject-frame", icon: SendIcon, run: (tab) => tab.inject() },
+			{ actionId: "websocket.inject.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify() },
+			{ actionId: "websocket.inject.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 		],
 	},
 	// Read-only: only the shared modal actions.

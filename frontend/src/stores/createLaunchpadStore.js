@@ -2,6 +2,7 @@
 // launchpad. Every backend call goes through the injected `api` (see
 // launchpadStore.js for the Wails one), so this module loads under node --test.
 import { writable } from "svelte/store";
+import { sameLines } from "../lib/sameLines.js";
 import { COMPARE_SIDES } from "../lib/launchpad/compare.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
@@ -69,9 +70,6 @@ function makeDraft(raw, seededFrom, previous) {
   return { raw, seededFrom, useHttps: previous?.useHttps ?? true };
 }
 
-// CodeMirror rewrites \r\n to \n, so drafts compare without them.
-const normalise = (raw) => (raw ?? "").replace(/\r\n/g, "\n");
-
 /** The raw request a launchpad's draft was seeded from. */
 export function seededRaw(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
@@ -84,7 +82,7 @@ export function isDraftDirty(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
   if (!draft) return false;
   if (draft.seededFrom && !state.detailsById[draft.seededFrom]) return false;
-  return normalise(draft.raw) !== normalise(seededRaw(state, launchpadId));
+  return !sameLines(draft.raw, seededRaw(state, launchpadId));
 }
 
 /**
@@ -1027,19 +1025,22 @@ export function createLaunchpadStore(api) {
       if (!draft) return null;
       const version = projectStateVersion;
       const source = draft.seededFrom;
+      const edited = isDraftDirty(current, launchpadId);
       if (source && current.detailsById[source]?.RequestStreaming) {
-        const edited = isDraftDirty(current, launchpadId);
         await refreshDetails(source);
         if (version !== projectStateVersion) return null;
         const details = current.detailsById[source];
         if (details?.RequestStreaming) throw streamRequestOpenError(source);
-        if (!edited) updateDraftFields(launchpadId, { raw: details?.Request?.Raw ?? draft.raw });
-        draft = current.draftsByLaunchpad[launchpadId];
-        if (!draft) return null;
+        // An edited draft launches as it was when Launch was pressed.
+        if (!edited) {
+          updateDraftFields(launchpadId, { raw: details?.Request?.Raw ?? draft.raw });
+          draft = current.draftsByLaunchpad[launchpadId];
+        }
+        if (!current.draftsByLaunchpad[launchpadId]) return null;
       }
       // An unedited draft whose request came as bytes (a joined streamed
       // request) launches those bytes, which its text may not carry whole.
-      const bytes = isDraftDirty(current, launchpadId)
+      const bytes = edited
         ? undefined
         : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
       const id = await api.launch(draft.raw, launchpadId, draft.useHttps, bytes);

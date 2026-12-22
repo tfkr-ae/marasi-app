@@ -143,7 +143,7 @@ export function createWebSocketStore(api) {
 		await populateInterception(requestId);
 	}
 
-	async function resolveInterception(requestId, action, payload = "") {
+	async function resolveInterception(requestId, action, payload = null) {
 		const intercepted =
 			get(store).interceptionsByRequestId[requestId]?.[0];
 		if (!intercepted) return;
@@ -316,7 +316,8 @@ export function createWebSocketStore(api) {
 			}
 		},
 
-		forwardInterception: (requestId, payload) =>
+		// Forwards the oldest held message: `payload`, or as held when null.
+		forwardInterception: (requestId, payload = null) =>
 			resolveInterception(requestId, "forward", payload),
 
 		dropInterception: (requestId) =>

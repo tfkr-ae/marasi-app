@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FORMATTERS, prettify } from "./formatters.js";
+import { compact, FORMATTERS, prettify, prettifyToSend } from "./formatters.js";
 
 const json = (text) => prettify(text, "json");
 const lines = (...all) => all.join("\n");
@@ -120,4 +120,32 @@ test("the raw text is returned when a formatter fails", () => {
 test("a body with no formatter comes back as it is", () => {
   assert.equal(prettify("ab", null), "ab");
   assert.equal(prettify("ab", "toString"), "ab");
+});
+
+test("compacting puts JSON back on one line with every token as it was written", () => {
+  const minified = '{"id":9007199254740993,"v":1.0,"id":2,"s":"a\\u00e9 : , \\" [ é","n":[[],{},-1E+2]}';
+  assert.equal(compact(prettify(minified, "json"), "json"), minified);
+  assert.equal(compact('{\n  "a": "x  y",\n  "b": [\n    1\n  ]\n}\n', "json"), '{"a":"x  y","b":[1]}');
+});
+
+test("compacting never joins what only whitespace keeps apart, and works on JSON that is cut short or invalid", () => {
+  assert.equal(compact("1 000", "json"), "1 000");
+  assert.equal(compact('{\n  "a": 1 OR\n 1=1,\n  "b": tr ue\n', "json"), '{"a":1 OR 1=1,"b":tr ue');
+  assert.equal(compact('[\n  "a"\n  "b"\n]', "json"), '["a" "b"]');
+  assert.equal(compact('{\n  "a": [\n    1,\n    "x\n  y', "json"), '{"a":[1,"x\n  y');
+});
+
+test("compacting leaves the prefix before JSON, other formats and JSON whose lines matter alone", () => {
+  assert.equal(compact(")]}',\n{\n  \"a\": 1\n}", "json"), ")]}',\n{\"a\":1}");
+  assert.equal(compact("<a>\n  <b/>\n</a>", "xml"), "<a>\n  <b/>\n</a>");
+  for (const text of ['{\n  "a": 1\n}\n{\n  "b": 2\n}', '{\n  "a": 1, // one, two\n  "b": 2\n}', '[\n  1, # one\n  2\n]', "[\n  1 /* a */\n]"]) {
+    assert.equal(compact(text, "json"), text);
+  }
+});
+
+test("a text that will be sent keeps its lines where they could mean something", () => {
+  for (const text of ['{"a":1}\n{"b":2}\n', '[1]\r\n[2]', '{"a":1, // x, y\n"b":2}']) assert.equal(prettifyToSend(text, "json"), text);
+  assert.equal(prettifyToSend('{"a":"http://x/#y"}', "json"), lines("{", '  "a": "http://x/#y"', "}"));
+  assert.equal(prettifyToSend(")]}',\n[1]", "json"), lines(")]}',", "[", "  1", "]"));
+  assert.equal(prettifyToSend("[1", "json"), lines("[", "  1"));
 });

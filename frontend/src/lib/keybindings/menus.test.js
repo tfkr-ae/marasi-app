@@ -214,6 +214,10 @@ test("⌘⇧J toggles Prettify and ⌘⇧W wrapping wherever a pair's panes show
     [{ ...on("/checkpoint"), checkpointView: "item" }, "checkpoint"],
     [streamModal("messages"), "stream.messages"],
     [websocketModal("stream"), "websocket.stream"],
+    ...["checkpoint", "inject"].flatMap((tab) => [
+      [streamModal(tab), `stream.${tab}`],
+      [websocketModal(tab), `websocket.${tab}`],
+    ]),
   ]) {
     for (const target of [{ tagName: "BODY" }, editor]) {
       const press = (key, code) => keydown(key, code, { metaKey: true, shiftKey: true }, target);

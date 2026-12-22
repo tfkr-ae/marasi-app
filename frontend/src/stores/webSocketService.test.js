@@ -169,6 +169,13 @@ test("the Checkpoint tab shows the connection's oldest held message and forwards
   assert.deepEqual(get(store).interceptionsByRequestId.up1.map((m) => m.ID), ["h2"]);
 });
 
+test("an unedited held message is forwarded without a payload, so as its own bytes", async () => {
+  const { service, store } = setup({ held: [heldMessage("h1")] });
+  await store.populateInterception("up1");
+  await store.forwardInterception("up1");
+  assert.deepEqual(posts(service), [["/checkpoint/h1/forward", {}]]);
+});
+
 test("the WebSocket intercept flag is read and turned over on the service", async () => {
   const { service, store } = setup();
   await store.populateInterceptFlag();

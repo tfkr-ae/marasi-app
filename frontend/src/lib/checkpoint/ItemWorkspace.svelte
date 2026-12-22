@@ -16,23 +16,22 @@
 	// Marasi carries as stream messages says so. Confirmations and toasts
 	// belong to the page. A right-click in either side's editor offers the
 	// item's Forward, Drop and Revert edit after the selection's actions
-	// (pairEditorMenu.js), as every pair editor does. Prettify changes only
-	// how the request a held response answers is shown (ShownText), never the
-	// item's own text.
+	// (pairEditorMenu.js), as every pair editor does. Prettify is an edit of
+	// the item's text (EditableText); for the request a held response answers
+	// it changes only what is shown (ShownText).
 	import { onDestroy } from "svelte";
-	import CodeMirror from "svelte-codemirror-editor";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
-	import { lineWrap, marasiConfig, paneWrap, prettify } from "../../stores";
+	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { isChecking, isDirty, parseErrorOf, refusalOf, textOf } from "../../stores/checkpointStore";
-	import { WRAP_SUSPENDED } from "../lineWrap.js";
 	import { focusedSide } from "../focusedSide.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
+	import EditableText from "../prettify/EditableText.svelte";
 	import ShownText from "../prettify/ShownText.svelte";
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
@@ -41,6 +40,8 @@
 	import { interceptedFor, itemTitle, itemURL, offersInterceptResponse, streamedHead } from "./items.js";
 	import PaneTabs from "../components/PaneTabs.svelte";
 	import MessageEditor from "../messages/MessageEditor.svelte";
+	import { sentFormat } from "../messages/streamMessage.js";
+	import { payloadFormat } from "../websocket/presentation.js";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import { pairMenu } from "../pairEditorMenu.js";
@@ -96,7 +97,7 @@
 				]),
 		...vimExtensions,
 		longStrings({
-			wrap: isWebsocket ? $lineWrap : heldLeft ? $paneWrap.request : $paneWrap.response,
+			wrap: $paneWrap[heldSide],
 			mode: $marasiConfig.WrapMode,
 			onSuspend: onEditSuspend,
 		}),
@@ -106,6 +107,12 @@
 
 	const OPCODES = { 0: "continuation", 1: "text", 2: "binary", 8: "close", 9: "ping", 10: "pong" };
 	$: heldLeft = item.Type === "request";
+	// The side the held text belongs to: a message's is its direction's.
+	$: heldSide = heldLeft || (isWebsocket && item.Direction === "client") || (isStream && item.Direction === "request") ? "request" : "response";
+	// A message's body format; undefined for an HTTP item, which says itself.
+	$: format = isWebsocket ? payloadFormat(item, text) : isStream ? sentFormat(item.Framing, item.language) : undefined;
+	// Whose text it is. A response is held under its request's id.
+	$: textId = `held:${item.Type}:${item.ID}`;
 	// Narrow iOS screens show one side at a time (PaneTabs): the held one first.
 	let narrowPane = "left";
 	// By value: `item` counts as changed on every tick of the page's clock.
@@ -135,15 +142,27 @@
 			: (item.rawBytes ?? encoder.encode(text));
 
 	let editor;
-	let messageEditor;
+	// The held text's own Prettify: an edit, so never the side's shared toggle.
+	let heldPrettify = { offered: false, prettified: false, pending: false };
 	// The request a held response answers, the one read-only HTTP text here.
 	const requestShown = createShownText();
 	onDestroy(requestShown.destroy);
 	$: if (isHeldResponse && request) requestShown.sync({ id: item.ID, text: request.Raw, on: $prettify.request });
-	/** Turns Prettify over for the read-only request, unless the held response has the focus. */
+	/** Turns Prettify over for the held text, or for the focused pane or both beside the request it answers. */
 	export function togglePrettify() {
-		if (isHeldResponse && focusedSide() !== "response") prettify.toggle("request");
+		if (!isHeldResponse) return editor?.togglePrettify();
+		const offered = heldPrettify.offered && !renderingResponse;
+		const side = focusedSide() ?? (offered ? null : "request");
+		if (side === "response") return offered && editor.togglePrettify();
+		if (side === "request") return prettify.toggle("request");
+		const on = !(heldPrettify.prettified && $prettify.request);
+		editor.setPrettify(on);
+		prettify.set("request", on);
 	}
+	/** Ends the held text's scan: what is forwarded is the text on show, and it stays. */
+	export const cancelPrettify = () => editor?.cancelPrettify();
+	/** Turns Wrap lines over for the held text's side, or for the focused pane or both beside the request it answers. */
+	export const toggleWrap = () => paneWrap.toggle(isHeldResponse ? focusedSide() : heldSide);
 	/** Toggles a held HTTP response between Raw HTTP and Rendered preview. */
 	export function toggleRender() {
 		if (!isHeldResponse) return;
@@ -151,8 +170,7 @@
 	}
 	/** Focuses the intercepted pane's editor (returning from Render if active). */
 	export function focusEditor() {
-		if (isStream) messageEditor?.focus();
-		else if (renderingResponse) {
+		if (renderingResponse) {
 			responseMode = "raw";
 			setTimeout(() => editor?.focus(), 0);
 		} else {
@@ -266,7 +284,10 @@
 								<PaneToggles
 									side="request"
 									context="checkpoint"
-									prettifiable={!heldLeft}
+									prettifiable={!heldLeft || heldPrettify.offered}
+									prettified={heldLeft ? heldPrettify.prettified : null}
+									busy={heldLeft && heldPrettify.pending}
+									on:prettify={() => editor.togglePrettify()}
 									wrapPaused={heldLeft ? paused : contextPaused}
 								/>
 							{/if}
@@ -281,11 +302,13 @@
 					{/if}
 					<div class="cp-request min-h-0 flex-1 overflow-auto dark:bg-[#282c34]">
 						{#if heldLeft}
-							<CodeMirror
+							<EditableText
+								bind:this={editor}
+								bind:status={heldPrettify}
+								id={textId}
 								value={text}
-								nodebounce
+								{format}
 								on:change={edit}
-								on:ready={(event) => (editor = event.detail)}
 								class="text-xs"
 								{theme}
 								extensions={reqEditExtensions}
@@ -312,7 +335,7 @@
 			</section>
 
 			<!-- Right: the response, or the WebSocket message. -->
-			<section class="flex min-h-0 min-w-0 flex-col" class:pane-off={narrowPane !== "right"} data-chef-pane data-pane-side={isHeldResponse ? "response" : null}>
+			<section class="flex min-h-0 min-w-0 flex-col" class:pane-off={narrowPane !== "right"} data-chef-pane data-pane-side={heldLeft ? null : heldSide}>
 				{#if item.Type === "request"}
 					<div class={head}><span class="font-bold">Response</span></div>
 					<p class="p-4 text-xs text-dim-60">Not sent yet</p>
@@ -323,21 +346,21 @@
 							<span class={chip}>Intercepted</span>
 							{#if summary.status}· <span class={statusClass(summary.status)}>{summary.status}</span>{/if}
 							{#if dirty}<span class="ml-1 text-warning-500" title="Edited">●</span>{/if}
-							{#if paused && !isHeldResponse}
-								<span class="cp-wrap-suspended font-normal text-dim-60" title={WRAP_SUSPENDED}>· Not wrapped</span>
-							{/if}
 						</span>
 						<span class="flex items-center gap-3 self-stretch">
 							{#if isHeldResponse}
 								<ResponseModeToggle bind:mode={responseMode} actionId="checkpoint.toggle-render" />
-								<PaneToggles
-									side="response"
-									context="checkpoint"
-									prettifiable={false}
-									wrapPaused={paused && !renderingResponse}
-									disabled={renderingResponse}
-								/>
 							{/if}
+							<PaneToggles
+								side={heldSide}
+								context="checkpoint"
+								prettifiable={heldPrettify.offered}
+								prettified={heldPrettify.prettified}
+								busy={heldPrettify.pending}
+								on:prettify={() => editor.togglePrettify()}
+								wrapPaused={paused && !renderingResponse}
+								disabled={renderingResponse}
+							/>
 							{#if item.editable !== false && !renderingResponse}<SendToChefButton />{/if}
 							{#if dirty}
 								<button class="cp-revert btn btn-sm {primary} px-2 py-0 text-2xs" on:click={revert}>Revert</button>
@@ -352,10 +375,14 @@
 					<div class="cp-response flex min-h-0 flex-1 flex-col {renderingResponse ? 'overflow-hidden' : 'overflow-auto'} dark:bg-[#282c34]">
 						{#if isStream}
 							<MessageEditor
-								bind:this={messageEditor}
+								bind:this={editor}
+								bind:status={heldPrettify}
+								id={textId}
 								findKey="checkpoint:response"
+								wrap={$paneWrap[heldSide]}
 								bind:wrapSuspended={paused}
 								value={text}
+								{format}
 								language={item.language ?? null}
 								readonly={!item.editable}
 								errorAt={refusal}
@@ -369,11 +396,13 @@
 								onShowRaw={() => (responseMode = "raw")}
 							/>
 						{:else}
-							<CodeMirror
+							<EditableText
+								bind:this={editor}
+								bind:status={heldPrettify}
+								id={textId}
 								value={text}
-								nodebounce
+								{format}
 								on:change={edit}
-								on:ready={(event) => (editor = event.detail)}
 								class="text-xs"
 								{theme}
 								extensions={resEditExtensions}

@@ -3,7 +3,6 @@
 	// selected entry's response side by side at full width. It reads the
 	// store and calls its methods; confirmations belong to the page.
 	import { onDestroy } from "svelte";
-	import CodeMirror from "svelte-codemirror-editor";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
@@ -16,6 +15,7 @@
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { focusedSide } from "../focusedSide.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
+	import EditableText from "../prettify/EditableText.svelte";
 	import ShownText from "../prettify/ShownText.svelte";
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
@@ -120,6 +120,12 @@
 	onDestroy(responseShown.destroy);
 	$: if (responseView.kind === "response") responseShown.sync({ id: selectedId, text: responseView.text, on: $prettify.response });
 
+	// The draft's own Prettify: an edit, so never the request's shared toggle.
+	let draftEditor;
+	let draftPrettify = { offered: false, prettified: false, pending: false };
+	/** Ends the draft's scan: what is launched is the text on show, and it stays. */
+	export const cancelPrettify = () => draftEditor?.cancelPrettify();
+
 	let comparePane;
 	/**
 	 * Starts compare from the selected entry (or the latest) as A, or closes
@@ -134,10 +140,16 @@
 	export function toggleCompareView() {
 		comparePane?.toggleTab();
 	}
-	/** Turns Prettify over for the response, or for the side Compare shows. */
+	/** Turns Prettify over for the focused pane or both, or for the side Compare shows. */
 	export function togglePrettify() {
 		if (comparing) return comparePane.togglePrettify();
-		if (focusedSide() !== "request") prettify.toggle("response");
+		const answered = responseView.kind === "response";
+		const side = focusedSide() ?? (!answered ? "request" : !draftPrettify.offered ? "response" : null);
+		if (side === "request") return draftEditor?.togglePrettify();
+		if (side === "response") return prettify.toggle("response");
+		const on = !(draftPrettify.prettified && $prettify.response);
+		draftEditor.setPrettify(on);
+		prettify.set("response", on);
 	}
 	/** Turns Wrap lines over for the focused pane or both, or for the side Compare shows. */
 	export function toggleWrap() {
@@ -324,16 +336,26 @@
 						{#if dirty}<span class="ml-1 text-warning-500" title="Unsaved draft">●</span>{/if}
 					</span>
 					<span class="flex items-center gap-3 self-stretch">
-						{#if draft}<PaneToggles side="request" context="launchpad" prettifiable={false} wrapPaused={draftPaused} />{/if}
+						{#if draft}<PaneToggles
+								side="request"
+								context="launchpad"
+								prettifiable={draftPrettify.offered}
+								prettified={draftPrettify.prettified}
+								busy={draftPrettify.pending}
+								on:prettify={() => draftEditor.togglePrettify()}
+								wrapPaused={draftPaused}
+							/>{/if}
 						{#if draft}<SendToChefButton />{/if}
 					</span>
 				</div>
 				<!-- svelte-ignore a11y-no-static-element-interactions -->
 				<div class="lp-editor lp-scroll min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" on:focusin={onEditorFocus}>
 					{#key launchpadId}
-						<CodeMirror
+						<EditableText
+							bind:this={draftEditor}
+							bind:status={draftPrettify}
+							id="launchpad:{launchpadId}"
 							value={draft?.raw ?? ""}
-							nodebounce
 							on:change={(e) => store.updateDraft(launchpadId, e.detail)}
 							class="text-xs"
 							{theme}

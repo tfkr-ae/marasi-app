@@ -1,6 +1,6 @@
 // Runs the conformance suites and real files against the app's formatters
 // (scripts/check-prettify.sh). Any difference fails the run.
-import { FORMATTERS } from "../src/lib/prettify/formatters.js";
+import { compact, FORMATTERS } from "../src/lib/prettify/formatters.js";
 import { CSS_BUNDLES, JS_BUNDLES, XML_FILES } from "./bundles.js";
 import { checkCssSuite, checkStyleSheet } from "./css.js";
 import { checkHtmlSuite, checkPages } from "./html.js";
@@ -35,6 +35,7 @@ function reportBundle(label, cuts, { lines, failures }) {
 
 const jsonSuite = fetchSuite(SUITES.json);
 for (const format of ["json", "ndjson"]) report(`${SUITES.json.name} as ${format}`, checkJson(jsonSuite, FORMATTERS[format]));
+report(`${SUITES.json.name} prettified and compacted`, checkJson(jsonSuite, (text) => compact(FORMATTERS.json(text), "json")));
 
 const test262 = checkTest262(fetchSuite(SUITES.js), FORMATTERS.js);
 report(SUITES.js.name, test262);

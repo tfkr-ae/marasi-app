@@ -216,6 +216,13 @@ export function editableText(message, codec = null) {
   return { text: hexOf(bytes), textForm: false, editable: false, language: null };
 }
 
+/**
+ * The body format to prettify a stream message that will be sent as: JSON for
+ * a text form that is JSON (`language`), null otherwise. A line break in an
+ * SSE or NDJSON message would end it.
+ */
+export const sentFormat = (framing, language) => (TEXT_FORM_FRAMINGS.has(framing) && language === "json" ? "json" : null);
+
 // "name: value" lines, as a trailer message carries them.
 function trailerLines(text) {
   return text

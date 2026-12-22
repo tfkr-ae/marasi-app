@@ -16,6 +16,8 @@
 	export let context;
 	/** Whether the pane's own text is prettified; null for one that follows the shared toggle. */
 	export let prettified = null;
+	/** Whether the pane's own text is being prettified. */
+	export let busy = false;
 	/** The lane's colour when Prettify hides the Ledger query's match here, else null. */
 	export let prettifyHides = null;
 	/** Whether Prettify can change this pane's text; without it only Wrap lines shows. */
@@ -47,6 +49,7 @@
 	{#if prettifiable}<button
 		type="button"
 		class="{button} {tone(prettifyOn)}"
+		aria-busy={busy}
 		style={prettifyHides ? `background: color-mix(in srgb, ${prettifyHides} 22%, transparent)` : null}
 		{disabled}
 		title={prettifyHides ? `${prettifyTitle}. ${PRETTIFY_HIDES}` : prettifyTitle}
@@ -55,7 +58,7 @@
 		data-testid="pane-prettify-{side}"
 		on:click={togglePrettify}
 	>
-		<Sparkles size={12} />
+		<Sparkles size={12} class={busy ? "animate-pulse" : ""} />
 		{#if prettifyHides}<span class="ledger-drawer-prettify-hides {dot}" style="background: {prettifyHides}"></span>{/if}
 	</button>{/if}
 	<button

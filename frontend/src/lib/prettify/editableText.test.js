@@ -1,0 +1,372 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { history, redo, undo } from "@codemirror/commands";
+import { get } from "svelte/store";
+import { createEditableText, createPrettifiedMemory, followText } from "./editableText.js";
+import * as formatters from "./formatters.js";
+
+const http = (type, body) => `POST /orders HTTP/1.1\r\nHost: shop.example\r\nContent-Type: ${type}\r\n\r\n${body}`;
+const json = (body) => http("application/json", body);
+const shows = (text) => text.replace(/\r\n?/g, "\n");
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const ONE_LINE = '{"id":9007199254740993,"v":1.0,"id":2,"name":"Zoë \\u00e9"}';
+const PRETTY = '{\n  "id": 9007199254740993,\n  "v": 1.0,\n  "id": 2,\n  "name": "Zoë \\u00e9"\n}';
+
+// What the module uses of an editor's view.
+class View {
+  constructor(state) {
+    this.state = state;
+  }
+  dispatch = (spec) => {
+    const startState = this.state;
+    const tr = spec.state ? spec : startState.update(spec);
+    this.state = tr.state;
+    const update = { startState, state: tr.state, docChanged: tr.docChanged, transactions: [tr] };
+    for (const listener of tr.state.facet(EditorView.updateListener)) listener(update);
+  };
+}
+
+// A pane over `sent`, the text the page would send. Scans run at once with
+// the app's formatters, or wait in `scans` with `byHand`.
+function setup(text, { byHand = false, memory = createPrettifiedMemory(), id = "draft", ...options } = {}) {
+  const pane = { sent: text, scans: [], changes: 0, memory };
+  const job = (change) => (given, { from, format, signal }) => {
+    const answer = () => given.slice(0, from) + change(given.slice(from), format);
+    if (!byHand) return Promise.resolve(answer());
+    return new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+      pane.scans.push({ signal, finish: () => resolve(answer()) });
+    });
+  };
+  const edit = createEditableText({
+    onChange: (now) => {
+      pane.sent = now;
+      pane.changes++;
+    },
+    prettify: job(formatters.prettifyToSend),
+    compact: job(formatters.compact),
+    memory,
+    ...options,
+  });
+  // As EditableText.svelte loads a text.
+  pane.open = (given) => {
+    pane.sent = given.text;
+    edit.load(given);
+    pane.view = new View(EditorState.create({ doc: given.text, extensions: [history(), edit.extension] }));
+    edit.opened(pane.view);
+  };
+  pane.edit = edit;
+  pane.state = () => get(edit);
+  pane.shown = () => pane.view.state.doc.toString();
+  pane.type = (find, insert) => {
+    const from = pane.shown().indexOf(find);
+    pane.view.dispatch({ changes: { from, to: from + find.length, insert }, userEvent: "input.type" });
+  };
+  pane.undo = () => undo(pane.view);
+  pane.redo = () => redo(pane.view);
+  pane.open({ id, text });
+  return pane;
+}
+
+test("opening, loading another and closing never change a text", async () => {
+  const pane = setup(json(ONE_LINE));
+  pane.open({ id: "other", text: json("[1]") });
+  await settled();
+  pane.edit.destroy();
+  assert.equal(pane.changes, 0);
+  assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
+});
+
+test("Prettify is an edit: the text to send is the one on show", async () => {
+  const pane = setup(json(ONE_LINE));
+  await pane.edit.toggle();
+  assert.equal(pane.sent, json(PRETTY));
+  assert.equal(pane.shown(), shows(pane.sent));
+  assert.equal(pane.changes, 1);
+  assert.equal(pane.state().prettified, true);
+});
+
+test("off right after gives back the original text, line endings and spacing included", async () => {
+  for (const text of [json('{"a": 1,\t"b":[ ]}\r\n'), json('{\r\n"a":1}'), http("application/xml", "<a>\r\n<b/><c/></a>"), http("text/css", "a{b:c}")]) {
+    const pane = setup(text);
+    await pane.edit.toggle();
+    assert.notEqual(pane.sent, text);
+    await pane.edit.toggle();
+    assert.equal(pane.sent, text);
+    assert.equal(pane.state().prettified, false);
+  }
+});
+
+test("off after an edit puts JSON that was on one line back on one, edits kept", async () => {
+  const pane = setup(json(ONE_LINE));
+  await pane.edit.toggle();
+  pane.type("1.0", "1.50");
+  pane.type("shop.example", "test.example");
+  assert.equal(pane.state().prettified, true);
+  await pane.edit.toggle();
+  assert.equal(shows(pane.sent), shows(json(ONE_LINE)).replace("1.0", "1.50").replace("shop.example", "test.example"));
+  assert.equal(pane.shown(), shows(pane.sent));
+  assert.equal(pane.state().prettified, false);
+});
+
+test("an edit taken back by hand counts as none", async () => {
+  const pane = setup(json('{"a": 1}'));
+  await pane.edit.toggle();
+  pane.type("1\n", "12\n");
+  pane.type("12\n", "1\n");
+  await pane.edit.toggle();
+  assert.equal(pane.sent, json('{"a": 1}'));
+});
+
+test("off after an edit leaves everything else as it is", async () => {
+  const cases = [
+    [json('{"a":\n1}'), ": 1\n", ": 2\n"],
+    [http("application/xml", "<a><b/><c/></a>"), "<b/>", "<d/>"],
+    [json('{"a":1}'), "}", '}\n{\n  "b": 2\n}'],
+  ];
+  for (const [text, find, insert] of cases) {
+    const pane = setup(text);
+    await pane.edit.toggle();
+    pane.type(find, insert);
+    const { sent } = pane;
+    await pane.edit.toggle();
+    assert.equal(pane.sent, sent);
+    assert.equal(pane.shown(), shows(sent));
+    assert.equal(pane.state().prettified, false);
+  }
+});
+
+test("undo brings the raw text back whole and redo the prettified one, and the button follows", async () => {
+  const text = json(ONE_LINE);
+  const pane = setup(text);
+  await pane.edit.toggle();
+  pane.undo();
+  assert.equal(pane.sent, text);
+  assert.equal(pane.state().prettified, false);
+  pane.redo();
+  assert.equal(pane.sent, json(PRETTY));
+  assert.equal(pane.state().prettified, true);
+  await pane.edit.toggle();
+  pane.undo();
+  assert.equal(pane.sent, json(PRETTY));
+  assert.equal(pane.state().prettified, true);
+});
+
+test("Prettify is an undo step of its own between the edits before and after it", async () => {
+  const pane = setup(json('{"a":1}'));
+  pane.type("1}", "12}");
+  await pane.edit.toggle();
+  pane.type("12", "123");
+  pane.undo();
+  assert.equal(pane.sent, shows(json('{\n  "a": 12\n}')));
+  assert.equal(pane.state().prettified, true);
+  pane.undo();
+  assert.equal(shows(pane.sent), shows(json('{"a":12}')));
+  assert.equal(pane.state().prettified, false);
+  pane.undo();
+  assert.equal(pane.sent, json('{"a":1}'));
+});
+
+test("undoing the off that only left the text as it was turns it on again", async () => {
+  const pane = setup(json('{"a":\n1}'));
+  await pane.edit.toggle();
+  pane.type(": 1\n", ": 2\n");
+  const { sent } = pane;
+  await pane.edit.toggle();
+  pane.undo();
+  assert.equal(pane.sent, sent);
+  assert.equal(pane.state().prettified, true);
+});
+
+test("typing during a scan drops its result, and nothing typed is lost", async () => {
+  const pane = setup(json('{"a":1}'), { byHand: true });
+  pane.edit.toggle();
+  assert.equal(pane.state().pending, true);
+  pane.type("1}", "15}");
+  assert.equal(pane.scans[0].signal.aborted, true);
+  pane.scans[0].finish();
+  await settled();
+  assert.equal(shows(pane.sent), shows(json('{"a":15}')));
+  assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
+});
+
+test("typing while an edited text is being compacted drops that too", async () => {
+  const pane = setup(json('{"a":1}'), { byHand: true });
+  pane.edit.toggle();
+  pane.scans[0].finish();
+  await settled();
+  pane.type(": 1\n", ": 2\n");
+  pane.edit.toggle();
+  pane.type(": 2\n", ": 3\n");
+  pane.scans[1].finish();
+  await settled();
+  assert.equal(shows(pane.sent), shows(json('{\n  "a": 3\n}')));
+  assert.equal(pane.state().prettified, true);
+});
+
+test("until a scan is done the raw text is what is sent, and a late result never lands in the next text", async () => {
+  const pane = setup(json('{"a":1}'), { byHand: true });
+  pane.edit.toggle();
+  await settled();
+  assert.equal(pane.sent, json('{"a":1}'));
+  pane.open({ id: "next", text: json('{"b":2}') });
+  pane.scans[0].finish();
+  await settled();
+  assert.equal(pane.sent, json('{"b":2}'));
+  assert.equal(pane.changes, 0);
+  assert.equal(pane.memory.get("next", pane.sent), null);
+});
+
+test("closing, cancelling and a second press end a scan", async () => {
+  for (const end of ["destroy", "cancel", "toggle"]) {
+    const pane = setup(json('{"a":1}'), { byHand: true });
+    pane.edit.toggle();
+    pane.edit[end]();
+    pane.scans[0].finish();
+    await settled();
+    assert.equal(pane.sent, json('{"a":1}'), end);
+    assert.equal(pane.scans.length, 1, end);
+  }
+});
+
+test("form and NDJSON bodies, unknown formats, no body, read-only texts and lost bytes aren't offered Prettify", async () => {
+  const texts = [
+    http("application/x-www-form-urlencoded", "a=1&b=2"),
+    http("application/x-ndjson", '{"a":1}\n{"b":2}'),
+    http("text/event-stream", 'data: {"a":1}\n\n'),
+    http("text/plain", "a b"),
+    "GET / HTTP/1.1\r\nHost: shop.example\r\n\r\n",
+    json(`{"a":"${"x".repeat(300)}\uFFFD"}`),
+    "",
+  ];
+  for (const text of texts) {
+    const pane = setup(text);
+    assert.equal(pane.state().offered, false, text);
+    await pane.edit.set(true);
+    assert.equal(pane.sent, text);
+    assert.equal(pane.changes, 0);
+  }
+  const pane = setup(json("[1]"));
+  pane.open({ id: "held", text: json("[1]"), readonly: true });
+  assert.equal(pane.state().offered, false);
+  await pane.edit.toggle();
+  assert.equal(pane.changes, 0);
+});
+
+test("NDJSON sent as JSON stays as it is", async () => {
+  const pane = setup(json('{"a":1}\n{"b":2}\n'));
+  await pane.edit.toggle();
+  assert.equal(pane.changes, 0);
+  assert.equal(pane.state().prettified, false);
+});
+
+test("the offer follows the text, and stays while there is something to turn off", async () => {
+  const pane = setup(json('{"a":1}'));
+  pane.type("application/json", "application/x-www-form-urlencoded");
+  assert.equal(pane.state().offered, true, "the body still reads as JSON");
+  pane.type('{"a":1}', "a=1");
+  assert.equal(pane.state().offered, false);
+  pane.undo();
+  await pane.edit.toggle();
+  pane.type("{", "a");
+  assert.equal(pane.state().offered, true);
+});
+
+test("a bare message goes by the format it is given", async () => {
+  const pane = setup('{"a":1}', { bodyOf: () => ({ from: 0, format: "json" }) });
+  await pane.edit.toggle();
+  assert.equal(pane.sent, '{\n  "a": 1\n}');
+  const plain = setup('{"a":1}', { bodyOf: () => ({ from: 0, format: null }) });
+  assert.equal(plain.state().offered, false);
+});
+
+test("a body over the limit stays raw until asked, and a press takes the offer away", async () => {
+  const text = json('{"a":1}');
+  const pane = setup(text, { limit: 5 });
+  await pane.edit.toggle();
+  assert.equal(pane.state().tooLarge, 7);
+  assert.equal(pane.sent, text);
+  await pane.edit.toggle();
+  assert.equal(pane.state().tooLarge, 0);
+  await pane.edit.toggle();
+  await pane.edit.prettifyAnyway();
+  assert.equal(pane.sent, json('{\n  "a": 1\n}'));
+  assert.equal(pane.state().tooLarge, 0);
+  await pane.edit.toggle();
+  assert.equal(pane.sent, text);
+});
+
+test("a text left prettified can still be turned off when it is opened again", async () => {
+  const text = json('{"a": 1}');
+  const first = setup(text);
+  await first.edit.toggle();
+  first.edit.destroy();
+  const again = setup(first.sent, { memory: first.memory });
+  assert.equal(again.state().prettified, true);
+  await again.edit.toggle();
+  assert.equal(again.sent, text);
+  const raw = setup(again.sent, { memory: first.memory });
+  assert.equal(raw.state().prettified, false);
+});
+
+test("a text that was reverted, replaced or belongs to another opens raw", async () => {
+  const text = json('{"a": 1}');
+  const pane = setup(text);
+  await pane.edit.toggle();
+  const { sent } = pane;
+  for (const given of [{ id: "draft", text }, { id: "draft", text: json("[1]") }, { id: "other", text: sent }]) {
+    pane.open(given);
+    assert.equal(pane.state().prettified, false);
+    assert.equal(pane.sent, given.text);
+  }
+});
+
+test("the memory forgets the oldest texts past its room, never the newest", () => {
+  const memory = createPrettifiedMemory({ maxTexts: 2, maxSize: 100 });
+  const origin = { raw: { text: "[1]" } };
+  for (const id of ["a", "b", "c"]) memory.set(id, id, origin);
+  assert.equal(memory.get("a", "a"), null);
+  assert.equal(memory.get("c", "c"), origin);
+  memory.set("big", "x".repeat(200), origin);
+  assert.equal(memory.get("c", "c"), null);
+  assert.equal(memory.get("big", "x".repeat(200)), origin);
+});
+
+test("the cursor stays on the character it was at", async () => {
+  const pane = setup(json('{"a":1,"b":[2,3]}'));
+  const beside = () => pane.shown().slice(pane.view.state.selection.main.head).trimStart().slice(0, 3);
+  const at = pane.shown().indexOf('"b"');
+  pane.view.dispatch({ selection: { anchor: at } });
+  await pane.edit.toggle();
+  assert.equal(pane.view.state.selection.main.head, pane.shown().indexOf('"b"'));
+  await pane.edit.toggle();
+  assert.equal(pane.view.state.selection.main.head, at);
+  assert.equal(beside(), '"b"');
+});
+
+test("a position in the head, on whitespace or past the end is followed too", () => {
+  const doc = (text) => EditorState.create({ doc: text }).doc;
+  const raw = doc("H\n\n[1,2]");
+  const pretty = doc("H\n\n[\n  1,\n  2\n]");
+  assert.equal(followText(raw, pretty, 3, 2), 2);
+  assert.equal(followText(raw, pretty, 3, 3), 3);
+  assert.equal(followText(raw, pretty, 3, raw.length), pretty.length);
+  assert.equal(followText(pretty, raw, 3, 5), raw.toString().indexOf("1"));
+  assert.equal(followText(pretty, raw, 3, pretty.length), raw.length);
+});
+
+test("a formatter that fails leaves the text, and the next press tries again", async () => {
+  const error = console.error;
+  console.error = () => {};
+  try {
+    const pane = setup(json("[1]"), { prettify: () => Promise.reject(new Error("broken")) });
+    await pane.edit.toggle();
+    assert.equal(pane.sent, json("[1]"));
+    assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
+  } finally {
+    console.error = error;
+  }
+});

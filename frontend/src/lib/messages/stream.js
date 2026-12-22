@@ -62,6 +62,8 @@ const TABS = {
 			{ actionId: "stream.checkpoint.toggle-intercept", icon: ToggleLeft, run: (tab) => tab.toggleIntercept() },
 			{ actionId: "stream.checkpoint.forward-message", icon: Forward, run: (tab) => tab.forward() },
 			{ actionId: "stream.checkpoint.drop-message", icon: CornerLeftDown, run: (tab) => tab.drop() },
+			{ actionId: "stream.checkpoint.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify() },
+			{ actionId: "stream.checkpoint.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 		],
 	},
 	inject: {
@@ -70,6 +72,8 @@ const TABS = {
 		menu: [
 			{ actionId: "stream.inject.toggle-direction", icon: ArrowLeftRight, run: (tab) => tab.toggleDirection() },
 			{ actionId: "stream.inject.inject-message", icon: SendIcon, run: (tab) => tab.inject() },
+			{ actionId: "stream.inject.toggle-prettify", icon: Sparkles, run: (tab) => tab.togglePrettify() },
+			{ actionId: "stream.inject.toggle-word-wrap", icon: WrapText, run: (tab) => tab.toggleWrap() },
 		],
 	},
 	// Read-only: only the shared modal actions.

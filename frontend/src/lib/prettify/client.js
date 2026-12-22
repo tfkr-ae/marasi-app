@@ -16,9 +16,9 @@ export function createPrettifier(spawn = spawnWorker) {
     worker.onerror = () => idle.splice(idle.indexOf(worker), 1);
   };
 
-  return async function prettify(text, { format, signal } = {}) {
+  return async function prettify(text, { from = 0, format, signal, job = "prettify" } = {}) {
     signal?.throwIfAborted();
-    const body = format === undefined ? messageBody(text) : { from: 0, format };
+    const body = format === undefined ? messageBody(text) : { from, format };
     if (!canPrettify(body.format)) return text;
 
     const worker = idle.pop() ?? spawn();
@@ -47,7 +47,7 @@ export function createPrettifier(spawn = spawnWorker) {
         console.error("Prettify's worker failed", event.message);
         resolve(text);
       };
-      worker.postMessage({ text, ...body });
+      worker.postMessage({ text, ...body, job });
     });
   };
 }
@@ -55,8 +55,15 @@ export function createPrettifier(spawn = spawnWorker) {
 /**
  * `text` with its body prettified, or `text` itself when there is nothing to
  * prettify or it can't be done without changing more than whitespace. `text`
- * is an HTTP message, whose head stays as it is, unless `format` names the
- * format of a bare body (as `resolveBodyFormat` does, null included).
+ * is an HTTP message, whose head stays as it is, unless `format` names its
+ * body's format (as `resolveBodyFormat` does, null included) and `from` where
+ * the body starts (0, a bare body, by default).
  * Aborting `signal` ends the scan and rejects with the signal's reason.
  */
 export const prettify = createPrettifier();
+
+/** `prettify` for a text that will be sent (`prettifyToSend` in formatters.js). */
+export const prettifyToSend = (text, options) => prettify(text, { ...options, job: "prettifyToSend" });
+
+/** Puts a JSON body on one line again (`compact` in formatters.js), given as to `prettify`. */
+export const compact = (text, options) => prettify(text, { ...options, job: "compact" });

@@ -209,6 +209,8 @@
     "websocket.checkpoint.toggle-intercept": {"macos":["meta+i"],"windows-linux":["ctrl+i"]},
     "websocket.checkpoint.forward-frame": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]},
     "websocket.checkpoint.drop-frame": {"macos":["meta+d"],"windows-linux":["ctrl+d"]},
+    "websocket.checkpoint.toggle-prettify": {"macos":["meta+shift+j"],"windows-linux":["ctrl+shift+j"]},
+    "websocket.checkpoint.toggle-word-wrap": {"macos":["meta+shift+w"],"windows-linux":["ctrl+shift+w"]},
     "stream.previous-tab": {"macos":["meta+["],"windows-linux":["ctrl+["]},
     "stream.next-tab": {"macos":["meta+]"],"windows-linux":["ctrl+]"]},
     "stream.cancel-pair": {"macos":["meta+shift+x"],"windows-linux":["ctrl+shift+x"]},
@@ -224,11 +226,17 @@
     "stream.checkpoint.toggle-intercept": {"macos":["meta+i"],"windows-linux":["ctrl+i"]},
     "stream.checkpoint.forward-message": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]},
     "stream.checkpoint.drop-message": {"macos":["meta+d"],"windows-linux":["ctrl+d"]},
+    "stream.checkpoint.toggle-prettify": {"macos":["meta+shift+j"],"windows-linux":["ctrl+shift+j"]},
+    "stream.checkpoint.toggle-word-wrap": {"macos":["meta+shift+w"],"windows-linux":["ctrl+shift+w"]},
     "stream.inject.toggle-direction": {"macos":["meta+d"],"windows-linux":["ctrl+d"]},
     "stream.inject.inject-message": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]},
+    "stream.inject.toggle-prettify": {"macos":["meta+shift+j"],"windows-linux":["ctrl+shift+j"]},
+    "stream.inject.toggle-word-wrap": {"macos":["meta+shift+w"],"windows-linux":["ctrl+shift+w"]},
     "websocket.inject.toggle-direction": {"macos":["meta+d"],"windows-linux":["ctrl+d"]},
     "websocket.inject.cycle-opcode": {"macos":["meta+o"],"windows-linux":["ctrl+o"]},
-    "websocket.inject.inject-frame": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]}
+    "websocket.inject.inject-frame": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]},
+    "websocket.inject.toggle-prettify": {"macos":["meta+shift+j"],"windows-linux":["ctrl+shift+j"]},
+    "websocket.inject.toggle-word-wrap": {"macos":["meta+shift+w"],"windows-linux":["ctrl+shift+w"]}
   },
   "menuGroupLetters": {
     "global.go": "G",

@@ -5,7 +5,7 @@
 import { lineBreak } from "./lines.js";
 
 const TAB = 9, LF = 10, CR = 13, SPACE = 32;
-const QUOTE = 34, COMMA = 44, COLON = 58, BACKSLASH = 92;
+const QUOTE = 34, HASH = 35, COMMA = 44, COLON = 58, BACKSLASH = 92;
 const OPEN_ARRAY = 91, CLOSE_ARRAY = 93, OPEN_OBJECT = 123, CLOSE_OBJECT = 125;
 
 const isSpace = (c) => c === SPACE || c === LF || c === CR || c === TAB;
@@ -120,5 +120,69 @@ export function ndjson(text) {
     // The first record goes on past its line: these aren't one a line.
     if (first && open > 0) return json(text);
   }
+  return out.join("");
+}
+
+// Reads `text` token by token, calling `token(from, to, c, breaks)` for each:
+// its span, its first character and whether a line break came before it (null
+// for no whitespace at all). It stops when `token` returns false.
+function eachToken(text, token) {
+  const end = text.length;
+  let i = 0;
+  while (i < end) {
+    let breaks = null;
+    let c = text.charCodeAt(i);
+    while (isSpace(c)) {
+      breaks = breaks || c === LF || c === CR;
+      if (++i >= end) return;
+      c = text.charCodeAt(i);
+    }
+    const from = i;
+    if (c === QUOTE) i = stringEnd(text, i, end);
+    else {
+      i++;
+      if (!isMark(c)) while (i < end && !isSpace(text.charCodeAt(i)) && !isMark(text.charCodeAt(i))) i++;
+    }
+    if (token(from, i, c, breaks) === false) return;
+  }
+}
+
+const opens = (c) => c === OPEN_ARRAY || c === OPEN_OBJECT;
+const closes = (c) => c === CLOSE_ARRAY || c === CLOSE_OBJECT;
+
+/**
+ * Whether the line breaks in `text` could mean something to who reads it as
+ * JSON: another value on the line after a finished one, as in NDJSON sent as
+ * JSON, or a comment, which its line ends.
+ */
+export function linesMatter(text) {
+  let depth = 0;
+  let finished = false;
+  let matter = false;
+  eachToken(text, (from, to, c, breaks) => {
+    matter = (finished && breaks) || (c !== QUOTE && !isMark(c) && (c === HASH || /\/[/*]/.test(text.slice(from, to))));
+    if (opens(c)) depth++;
+    else if (closes(c) && depth > 0) finished = --depth === 0;
+    return !matter;
+  });
+  return Boolean(matter);
+}
+
+/** JSON on one line, without the whitespace that nothing needs. Every token stays as it was written. */
+export function compactJson(text) {
+  const out = [];
+  let depth = 0;
+  // Whether the token before stands apart from the next by itself.
+  let apart = true;
+  eachToken(text, (from, to, c, breaks) => {
+    // Outside any array or object, commas and colons are only characters.
+    const inside = depth > 0;
+    const separates = inside && (c === COMMA || c === COLON || closes(c));
+    if (breaks !== null && !apart && !separates) out.push(breaks && !inside ? "\n" : " ");
+    out.push(text.slice(from, to));
+    if (opens(c)) depth++;
+    else if (closes(c) && inside) depth--;
+    apart = opens(c) || (inside && (c === COMMA || c === COLON));
+  });
   return out.join("");
 }

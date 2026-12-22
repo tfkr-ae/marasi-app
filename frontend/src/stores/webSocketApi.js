@@ -160,8 +160,9 @@ export function createWebSocketApi(client) {
       const held = items.find((item) => item.request_id === requestId);
       return held ? toHeldMessage(held) : null;
     },
+    // Without a `payload` (null) the message goes on as it was held.
     ForwardWSIntercepted: (id, opcode, payload) =>
-      client.post(`/checkpoint/${id}/forward`, { payload: encodeText(payload), opcode }),
+      client.post(`/checkpoint/${id}/forward`, payload == null ? {} : { payload: encodeText(payload), opcode }),
     DropWSIntercepted: (id) => client.post(`/checkpoint/${id}/drop`, {}),
     // Inject and close look the connection up, then write: both requests
     // go through one binding, so a switch in between sends nothing to the

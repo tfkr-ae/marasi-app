@@ -1,13 +1,15 @@
 <script>
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
-	import CodeMirror from "svelte-codemirror-editor";
+	import EditableText from "../prettify/EditableText.svelte";
+	import PaneToggles from "./PaneToggles.svelte";
+	import { payloadFormat } from "../websocket/presentation.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { findMemory } from "../editorFindMemory.js";
 	import { Send } from "lucide-svelte";
 	import { isSuperseded } from "../service/errors.js";
-	import { marasiConfig, lineWrap } from "../../stores";
+	import { marasiConfig, paneWrap } from "../../stores";
 	import { appKeys } from "../editorKeys.js";
 	import { longStrings } from "../longStrings.js";
 	import {
@@ -49,6 +51,24 @@
 		payloadText = $wsInjectDraft.payload || "";
 	}
 
+	let editor;
+	let prettify = { offered: false, prettified: false, pending: false };
+	let wrapPaused = false;
+	const onSuspend = (on) => (wrapPaused = on);
+	const findExtensions = findMemory("websocket:inject");
+	$: side = direction === "client" ? "request" : "response";
+	$: theme = editorTheme($modeCurrent);
+	$: extensions = [
+		appKeys,
+		...($marasiConfig.VimEnabled ? editorVim() : []),
+		longStrings({ wrap: $paneWrap[side], mode: $marasiConfig.WrapMode, onSuspend }),
+		...findExtensions,
+	];
+	/** Turns Prettify over for the message, an edit of its text. */
+	export const togglePrettify = () => editor?.togglePrettify();
+	/** Turns Wrap lines over for the message's side. */
+	export const toggleWrap = () => paneWrap.toggle(side);
+
 	export function toggleDirection() {
 		direction = direction === "client" ? "server" : "client";
 	}
@@ -60,6 +80,7 @@
 	export async function inject() {
 		if (injecting || !connectionOpen) return;
 		injecting = true;
+		editor?.cancelPrettify();
 		error = "";
 		try {
 			await webSocketStore.inject(
@@ -124,6 +145,15 @@
 					? "Connection Open"
 					: "Connection Closed"}
 			</span>
+			<PaneToggles
+				{side}
+				context="websocket.inject"
+				prettifiable={prettify.offered}
+				prettified={prettify.prettified}
+				busy={prettify.pending}
+				on:prettify={togglePrettify}
+				{wrapPaused}
+			/>
 			<button
 				class="btn btn-sm {primaryVariant($modeCurrent)}"
 				disabled={!connectionOpen || injecting}
@@ -161,11 +191,16 @@
 	{/if}
 
 	<div class="min-h-0 flex-1 overflow-auto">
-		<CodeMirror
+		<EditableText
+			bind:this={editor}
+			bind:status={prettify}
+			id="inject:{requestId}"
+			value={payloadText}
+			format={payloadFormat({ Opcode: Number(opcode) }, payloadText)}
+			on:change={(event) => (payloadText = event.detail)}
 			class="h-full w-full text-xs"
-			bind:value={payloadText}
-			theme={editorTheme($modeCurrent)}
-			extensions={[appKeys, ...($marasiConfig.VimEnabled ? editorVim() : []), longStrings({ wrap: $lineWrap, mode: $marasiConfig.WrapMode }), ...findMemory("websocket:inject")]}
+			{theme}
+			{extensions}
 		/>
 	</div>
 </div>

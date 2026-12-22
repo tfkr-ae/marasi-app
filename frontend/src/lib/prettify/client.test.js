@@ -32,6 +32,15 @@ test("a body given with its format is prettified whole", async (t) => {
   assert.equal(await prettify("[1]", { format: "json" }), "[\n  1\n]");
 });
 
+test("a job other than prettifying runs on the body alone", async (t) => {
+  const { prettify } = setup(t);
+  const pretty = response("application/json", '{\n  "a": [\n    1\n  ]\n}');
+  assert.equal(await prettify(pretty, { job: "compact" }), response("application/json", '{"a":[1]}'));
+  const lines = '{"a":1}\n{"b":2}';
+  assert.equal(await prettify(lines, { format: "json", job: "prettifyToSend" }), lines);
+  assert.equal(await prettify(`head ${lines}`, { from: 5, format: "json", job: "prettify" }), 'head {\n  "a": 1\n}\n{\n  "b": 2\n}');
+});
+
 test("text with nothing to prettify comes back without starting a worker", async (t) => {
   const { prettify, workers } = setup(t);
   for (const text of ["", "HTTP/1.1 204 No Content\r\n\r\n", response("image/png", "\u0000PNG"), response("text/plain", "a b")]) {

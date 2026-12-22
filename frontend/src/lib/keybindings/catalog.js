@@ -212,7 +212,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["view-notes", "View Notes", "View or edit request notes", "notes", primary("shift+n"), { group: "view" }],
     ["view-metadata", "View Metadata", "View request Metadata", "metadata", primary("shift+m"), { group: "view" }],
     ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "view" }],
-    ["toggle-prettify", "Toggle Prettify", "Prettify the response, or both sides of Compare", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j"), { group: "view" }],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the focused pane, or both", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j"), { group: "view" }],
     ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the focused pane's lines, or both", "toggle, linewrap", primary("shift+w"), { group: "view" }],
     ["open-messages", "Open Messages", "Open the messages of a WebSocket or streamed entry", "open, messages, websocket, stream, streamed, grpc, sse", primary("shift+o"), { group: "view" }],
     ["copy-browser-view-url", "Copy Browser View URL", "Copy the URL that shows the open entry's stored response in a proxied browser", "browser, view, response, render, url", primary("shift+v"), { yieldsToEditors: true, group: "view" }],
@@ -263,7 +263,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["drop-intercepted", "Drop Intercepted Item", "Drop the selected item", "drop, intercept", primary("d"), { group: "selected" }],
     ["revert-edit", "Revert Edit", "Revert edits on the selected intercepted item", "revert, reset, undo, edit, intercept", primary("shift+u"), { group: "selected" }],
     ["toggle-render", "Toggle Render", "Switch the response between raw HTTP and rendered preview", "render, preview, html, image, video, response", primary("r"), { group: "selected" }],
-    ["toggle-prettify", "Toggle Prettify", "Prettify the request an intercepted response answers", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j"), { group: "selected" }],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the intercepted item, or the focused pane", "prettify, raw, indent, json, xml, html, javascript, css", primary("shift+j"), { group: "selected" }],
     ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the focused pane's lines, or both", "toggle, linewrap", primary("shift+w"), { group: "selected" }],
   ], { idContext: "checkpoint" }),
   ...pageActions("checkpoint.rules", [
@@ -349,6 +349,8 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-intercept", "Toggle WebSocket Intercept", "Enable or disable WebSocket interception", "websocket checkpoint intercept toggle", primary("i")],
     ["forward-frame", "Forward WebSocket Message", "Forward the current intercepted message", "websocket checkpoint forward message", primary("enter")],
     ["drop-frame", "Drop WebSocket Message", "Drop the current intercepted message", "websocket checkpoint drop message", primary("d")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the intercepted message", "prettify, raw, indent, json, xml, html", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the intercepted message's lines", "toggle, linewrap", primary("shift+w")],
   ]),
   // The Messages modal on a streamed pair: the same default keys as the
   // WebSocket counterparts, with ids that say "message".
@@ -372,15 +374,21 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream checkpoint intercept toggle grpc", primary("i")],
     ["forward-message", "Forward Intercepted Message", "Forward the selected intercepted message or trailer block", "stream checkpoint forward message trailers", primary("enter")],
     ["drop-message", "Drop Intercepted Message", "Drop the selected intercepted message or trailer block", "stream checkpoint drop message trailers", primary("d")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the intercepted message", "prettify, raw, indent, json, xml, html", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the intercepted message's lines", "toggle, linewrap", primary("shift+w")],
   ]),
   ...pageActions("stream.inject", [
     ["toggle-direction", "Toggle Inject Direction", "Switch between the open directions", "stream inject direction request response", primary("d")],
     ["inject-message", "Inject Message", "Send the message into the chosen direction", "stream inject send message grpc", primary("enter")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the message to inject", "prettify, raw, indent, json, xml, html", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the message to inject's lines", "toggle, linewrap", primary("shift+w")],
   ]),
   ...pageActions("websocket.inject", [
     ["toggle-direction", "Toggle Inject Direction", "Switch the injected message direction", "websocket inject direction client server", primary("d")],
     ["cycle-opcode", "Cycle Inject Opcode", "Select the next WebSocket opcode", "websocket inject opcode cycle", primary("o")],
     ["inject-frame", "Inject WebSocket Message", "Inject the current message into the connection", "websocket inject send message", primary("enter")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the message to inject", "prettify, raw, indent, json, xml, html", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the message to inject's lines", "toggle, linewrap", primary("shift+w")],
   ]),
 ];
 
