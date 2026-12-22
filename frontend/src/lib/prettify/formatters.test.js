@@ -61,7 +61,42 @@ test("very deep JSON stops indenting instead of growing without end", () => {
   assert.ok(pretty.length < 30_000_000);
 });
 
+test("strings in single quotes and backticks are one piece, as double-quoted ones are", () => {
+  assert.equal(json(`{"q":'x  y, z','k  1':[\`a: {b}\n  c\`,'it\\'s  "ok", "']}`), lines("{", `  "q": 'x  y, z',`, "  'k  1': [", "    `a: {b}", "  c`,", `    'it\\'s  "ok", "'`, "  ]", "}"));
+});
+
+test("comments are one piece, and a line comment keeps its line break", () => {
+  assert.equal(json('{"a":1, // a, b  c\n"b":2}'), lines("{", '  "a": 1, // a, b  c', '  "b": 2', "}"));
+  assert.equal(json('[1 # one,  two\n,2//x: [\r\n]'), lines("[", "  1 # one,  two", "  ,", "  2//x: [", "]"));
+  assert.equal(json('{/* x,  y */"a":/* {  */1}'), lines("{/* x,  y */\"a\":/* {  */1", "}"));
+  assert.equal(json('// a,  b\n{"a":1}\n# c,  d'), lines("// a,  b", "{", '  "a": 1', "}", "# c,  d"));
+});
+
+test("an apostrophe, backtick or slash that starts no string or comment is only a character", () => {
+  assert.equal(json(`{"a":it's,"b":'x,"c":[1,2]}`), lines("{", `  "a": it's,`, `  "b": 'x,`, '  "c": [', "    1,", "    2", "  ]", "}"));
+  assert.equal(json(`{"a":'x,"b":"it's","c":1}`), lines("{", `  "a": 'x,`, `  "b": "it's",`, '  "c": 1', "}"));
+  assert.equal(json("[`a,1]"), lines("[", "  `a,", "  1", "]"));
+  assert.equal(json('{"u":http://x/y,"c":#fff,"d":/*,"e":1/2}'), lines("{", '  "u": http: //x/y,', '  "c": #fff,', '  "d": /*,', '  "e": 1/2', "}"));
+  // Read as a string up to the line's end at most.
+  assert.equal(json(`['a,\n1,'b']`), lines("[", "  'a,", "  1,", "  'b'", "]"));
+});
+
+test("a prefix that keeps JSON from running as a script stays as it is", () => {
+  assert.equal(json(")]}'\n\n[1]"), lines(")]}'", "", "[", "  1", "]"));
+  assert.equal(json(")]}',\r\n[1]"), ")]}',\r\n[\n  1\n]");
+});
+
+test("JSON with many quotes, slashes and comments that never close is read in one pass", () => {
+  const start = performance.now();
+  for (const part of ["'", "['", "[`", "'\\", ",'a ", "//", "/ /*", "#", " #", "['a\\'", '"\\', "[/", "/*"]) json(part.repeat(300_000));
+  assert.ok(performance.now() - start < 8000, String(performance.now() - start));
+});
+
 const ndjson = (text) => prettify(text, "ndjson");
+
+test("NDJSON keeps other strings and comments whole, within their record", () => {
+  assert.equal(ndjson(`{"a":'x  y, z'}\n{"b":'x,"c":1}\n// a,  b\n{"u":http://x,"d":1}`), lines("{", `  "a": 'x  y, z'`, "}", "{", `  "b": 'x,`, '  "c": 1', "}", "// a,  b", "{", '  "u": http: //x,', '  "d": 1', "}"));
+});
 
 test("each NDJSON record is laid out and starts on a line of its own", () => {
   assert.equal(ndjson('{"a":1}\r\n\r\n[2]\n3\n'), lines("{", '  "a": 1', "}", "[", "  2", "]", "3"));
@@ -128,24 +163,50 @@ test("compacting puts JSON back on one line with every token as it was written",
   assert.equal(compact('{\n  "a": "x  y",\n  "b": [\n    1\n  ]\n}\n', "json"), '{"a":"x  y","b":[1]}');
 });
 
-test("compacting never joins what only whitespace keeps apart, and works on JSON that is cut short or invalid", () => {
-  assert.equal(compact("1 000", "json"), "1 000");
-  assert.equal(compact('{\n  "a": 1 OR\n 1=1,\n  "b": tr ue\n', "json"), '{"a":1 OR 1=1,"b":tr ue');
-  assert.equal(compact('[\n  "a"\n  "b"\n]', "json"), '["a" "b"]');
+test("compacting works on JSON that is cut short, and in other quotes", () => {
   assert.equal(compact('{\n  "a": [\n    1,\n    "x\n  y', "json"), '{"a":[1,"x\n  y');
+  assert.equal(compact("{\n  'a  b': `c\n  d`,\n  e: 1\n}", "json"), "{'a  b':`c\n  d`,e:1}");
 });
 
-test("compacting leaves the prefix before JSON, other formats and JSON whose lines matter alone", () => {
+test("compacting leaves the prefix before JSON and other formats alone", () => {
   assert.equal(compact(")]}',\n{\n  \"a\": 1\n}", "json"), ")]}',\n{\"a\":1}");
   assert.equal(compact("<a>\n  <b/>\n</a>", "xml"), "<a>\n  <b/>\n</a>");
-  for (const text of ['{\n  "a": 1\n}\n{\n  "b": 2\n}', '{\n  "a": 1, // one, two\n  "b": 2\n}', '[\n  1, # one\n  2\n]', "[\n  1 /* a */\n]"]) {
+});
+
+test("a text that will be sent is prettified when it is one JSON value, cut short or not", () => {
+  assert.equal(prettifyToSend('{"a":"http://x/#y"}', "json"), lines("{", '  "a": "http://x/#y"', "}"));
+  assert.equal(prettifyToSend(")]}',\n[1]", "json"), lines(")]}',", "[", "  1", "]"));
+  assert.equal(prettifyToSend("[1", "json"), lines("[", "  1"));
+  assert.equal(prettifyToSend("{'q':'x  y, z',é:-1.5e+3}", "json"), lines("{", "  'q': 'x  y, z',", "  é: -1.5e+3", "}"));
+});
+
+test("a text that will be sent stays as it is where its whitespace could mean something", () => {
+  for (const text of [
+    // More than one value: NDJSON, a length ahead of a record, JSONP, a second request.
+    '{"a":1}\n{"b":2}\n', "[1]\r\n[2]", 'null\n{"a":1}', '1\n2', '"a"\n[ 1 ]', '123\n[ 1 ]', '{"a": 1}{"b": 2}', 'cb({"a": 1})',
+    "for(;;);[ 1 ]", '{"a": 1}GET /x HTTP/1.1\r\nHost: y', "5\r\n[ 1 ]\r\n0\r\n\r\n",
+    // Comments.
+    '{"a":1, // x, y\n"b":2}', '{\n  "a": 1, // one, two\n  "b": 2\n}', "[\n  1, # one\n  2\n]", "[\n  1 /* a */\n]", "[ 1 /* a ]",
+    // Text that no reader of JSON takes, such as an injection without quotes.
+    '{"id": 1 OR\t1=1, "b": 2}', "[1 000, 2]", '["a" "b"]', "{'a': 'it's  x, y'}", '{"a": <b>x, y</b>}', '{"a": f(1, 2)}', "['a, 1]", '{"a": 1}}',
+  ]) {
+    assert.equal(prettifyToSend(text, "json"), text);
     assert.equal(compact(text, "json"), text);
   }
 });
 
-test("a text that will be sent keeps its lines where they could mean something", () => {
-  for (const text of ['{"a":1}\n{"b":2}\n', '[1]\r\n[2]', '{"a":1, // x, y\n"b":2}']) assert.equal(prettifyToSend(text, "json"), text);
-  assert.equal(prettifyToSend('{"a":"http://x/#y"}', "json"), lines("{", '  "a": "http://x/#y"', "}"));
-  assert.equal(prettifyToSend(")]}',\n[1]", "json"), lines(")]}',", "[", "  1", "]"));
-  assert.equal(prettifyToSend("[1", "json"), lines("[", "  1"));
+test("prettifying JSON twice equals once, with other quotes and comments too, and only whitespace changes", () => {
+  const PARTS = ["{", "}", "[", "]", ",", ":", '"', "'", "`", "\\", " ", "  ", "\n", "\r\n", "a", "1", "//", "/*", "*/", "/", "#", ")]}'", '"k  1"', "'v  2'", ";"];
+  let seed = 7;
+  const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const solid = (text) => text.replace(/[\t-\r ]+/g, "");
+  for (let n = 0; n < 60_000; n++) {
+    const text = Array.from({ length: 1 + random(20) }, () => PARTS[random(PARTS.length)]).join("");
+    for (const format of ["json", "ndjson"]) {
+      const once = FORMATTERS[format](text);
+      assert.equal(solid(once), solid(text), JSON.stringify(text));
+      // The breaks it adds can put a line end after a `//` that had none.
+      if (format === "json" && !/#|\/\//.test(text)) assert.equal(FORMATTERS[format](once), once, JSON.stringify(text));
+    }
+  }
 });

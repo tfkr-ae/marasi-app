@@ -9,7 +9,7 @@
 // what was apart, or be parted from what it was joined to.
 import { ACTION, MARKER, findClosingMarker, isEscape, readEscapes, templatePieces } from "../httpHighlight/armoryMarkers.js";
 import { FORMATTERS, canPrettify, keepBreaks } from "./formatters.js";
-import { compactJson, linesMatter } from "./json.js";
+import { BODY, FALLBACKS, NAMES, compactJson, spaceMatters } from "./json.js";
 
 const isSpace = (c) => c === 32 || (c >= 9 && c <= 13);
 const isBlank = (text) => !/[^\t-\r ]/.test(text);
@@ -225,7 +225,7 @@ function changeTemplate(text, format, change) {
   if (pieces.some(isBranch(text))) return text;
   const byName = readAs(text, pieces, (piece) => piece.name);
   const byFallback = readAs(text, pieces, (piece) => piece.fallback);
-  if (format === "json" && (linesMatter(byName) || linesMatter(byFallback))) return text;
+  if (format === "json" && (spaceMatters(byName, pieces.length ? NAMES : BODY) || spaceMatters(byFallback, FALLBACKS))) return text;
   const laidOut = change(byName);
   const out = merge(text, pieces, laidOut, byName === byFallback ? laidOut : change(byFallback));
   return out !== null && readsTheSame(text, pieces, out, change) ? out : text;
@@ -234,7 +234,7 @@ function changeTemplate(text, format, change) {
 /**
  * An Armory template's body laid out as `format`, or `text` itself when that
  * can't be done with every marker, action and escape as it is. JSON whose
- * line breaks could mean something stays as it is, as in any text to send.
+ * whitespace could mean something stays as it is, as in any text to send.
  * `text` starts outside any marker or action.
  */
 export const prettifyTemplate = (text, format) => (canPrettify(format) ? keepBreaks(text, changeTemplate(text, format, FORMATTERS[format])) : text);

@@ -41,13 +41,13 @@ test("escapes are read as Marasi reads them", () => {
 });
 
 test("text beside a marker is never parted from it or joined to it", () => {
-  assert.equal(json("[1@@2@@,@@a@@@@b@@,3 @@4@@ 5]"), lines("[", "  1@@2@@,", "  @@a@@@@b@@,", "  3 @@4@@ 5", "]"));
-  assert.equal(oneLine("[ 1 @@2@@ , @@a@@\n@@b@@ ]"), "[1 @@2@@,@@a@@ @@b@@]");
+  assert.equal(json("[1@@2@@,@@a@@@@b@@,-@@4@@.5]"), lines("[", "  1@@2@@,", "  @@a@@@@b@@,", "  -@@4@@.5", "]"));
+  assert.equal(oneLine("[ 1@@2@@ , @@a@@@@b@@ ]"), "[1@@2@@,@@a@@@@b@@]");
   assert.equal(prettifyTemplate("a=@@1@@;b=c-@@-2@@;", "js"), "a =@@1@@;\nb = c-@@-2@@;");
 });
 
 test("after a quote in a marker, only what is outside a string with it and without it changes", () => {
-  assert.equal(json('[1,@@"a@@ b  c",2,"d  e"]'), lines("[", "  1,", '  @@"a@@ b  c",2,"d  e"]'));
+  assert.equal(json('[1,@@"a@@,  2,"d"]'), lines("[", "  1,", '  @@"a@@,  2,"d"]'));
 });
 
 test("a template that never closes a marker or action is laid out up to it", () => {
@@ -75,8 +75,12 @@ test("an action is read as what it prints", () => {
   assert.equal(json(text), text);
 });
 
-test("JSON whose line breaks could mean something stays as it is, in a marker too", () => {
-  for (const text of ['{"a":1}\n{"b":@@2@@}', '[1,@@2 // two\n@@,3]', "{\"a\":1}\n@@2@@"]) {
+test("strings in single quotes stay whole, around a marker and in one", () => {
+  assert.equal(json("{'a  b':'@@x,  y@@  z, 1','c':@@'d,  e'@@}"), lines("{", "  'a  b': '@@x,  y@@  z, 1',", "  'c': @@'d,  e'@@", "}"));
+});
+
+test("JSON whose whitespace could mean something stays as it is, in a marker too", () => {
+  for (const text of ["[3 @@4@@ 5,1]", "[ @@a@@\n@@b@@ ]", '{"id":@@1@@ UNION  SELECT 1,2}', '{"a":f(@@1@@, 2)}', "@@null@@\n{\"a\": 1}", "{'a': '@@b@@,  1}", '{"id": 1 OR 1=1}', '{"a":1}\n{"b":@@2@@}', '[1,@@2 // two\n@@,3]', "{\"a\":1}\n@@2@@"]) {
     assert.equal(json(text), text);
     assert.equal(oneLine(text), text);
   }

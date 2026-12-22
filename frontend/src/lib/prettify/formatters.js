@@ -5,7 +5,7 @@ import { css } from "./css.js";
 import { form } from "./form.js";
 import { html } from "./html.js";
 import { js } from "./js.js";
-import { compactJson, json, linesMatter, ndjson } from "./json.js";
+import { compactJson, json, ndjson, spaceMatters } from "./json.js";
 import { xml } from "./xml.js";
 
 /**
@@ -61,10 +61,10 @@ export function prettify(text, format) {
 export const keepBreaks = (text, changed) =>
   text.includes("\r\n") && !/\r(?!\n)|(?<!\r)\n/.test(text) ? changed.replace(/\r?\n/g, "\r\n") : changed;
 
-/** `prettify` for a text that will be sent: JSON whose line breaks could mean something stays as it is. */
+/** `prettify` for a text that will be sent: JSON whose whitespace could mean something (`spaceMatters`) stays as it is. */
 export const prettifyToSend = (text, format) =>
-  format === "json" && linesMatter(text) ? text : keepBreaks(text, prettify(text, format));
+  format === "json" && spaceMatters(text) ? text : keepBreaks(text, prettify(text, format));
 
-/** JSON put on one line again, by the same rules; any other format, and JSON whose line breaks could mean something, stays as it is. */
+/** JSON put on one line again, by the same rules; any other format, and JSON whose whitespace could mean something, stays as it is. */
 export const compact = (text, format) =>
-  format === "json" && !linesMatter(text) ? keepBreaks(text, changedSpace(text, format, compactJson)) : text;
+  format === "json" && !spaceMatters(text) ? keepBreaks(text, changedSpace(text, format, compactJson)) : text;
