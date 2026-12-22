@@ -84,10 +84,6 @@
 	let changes = 0;
 	let approximate = false;
 
-	// Past this many changes the unchanged lines between them stay: folding
-	// thousands of short runs holds the UI thread, and hides little.
-	const FOLD_LIMIT = 2000;
-
 	// Builds the MergeView into `node`, and rebuilds it whenever the texts on
 	// show, the theme, wrapping, syntax mode or hidden headers change;
 	// destroyed with the node.
@@ -124,11 +120,12 @@
 				parent: node,
 				a: side(next.a),
 				b: side(next.b),
-				...(!(next.diff?.changes.length > FOLD_LIMIT) && { collapseUnchanged: { margin: 3, minSize: 4 } }),
+				// Folding thousands of short runs holds the UI thread, and hides little.
+				...(!next.diff?.coarse && { collapseUnchanged: { margin: 3, minSize: 4 } }),
 				// Left out, MergeView makes its own diff.
 				...(next.diff && { diffConfig: { override: () => next.diff.changes.map((c) => new Change(c.fromA, c.toA, c.fromB, c.toB)) } }),
 			});
-			changes = changedLineCount(editor.chunks, editor.a.state.doc.toString(), editor.b.state.doc.toString());
+			changes = next.diff?.changedLines ?? changedLineCount(editor.chunks, editor.a.state.doc.toString(), editor.b.state.doc.toString());
 			approximate = next.diff ? !next.diff.precise : editor.chunks.some((chunk) => !chunk.precise);
 		};
 		build(config);
@@ -224,7 +221,7 @@
 		</div>
 		{#if shows && approximate}
 			<p class="border-b border-surface-500/30 bg-warning-500/10 px-3 py-1 text-xs">
-				These bodies differ too much to align line by line; the differing middle is shown as one block.
+				These bodies differ too much to align line by line.
 			</p>
 		{/if}
 		{#if $shown.tooLarge && !loading}<PrettifyTooLarge size={$shown.tooLarge} onAnyway={shown.prettifyAnyway} />{/if}
