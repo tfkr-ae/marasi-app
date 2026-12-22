@@ -59,6 +59,7 @@
 		visibleRange,
 	} from "./table.js";
 	import { sameID } from "./pairs.js";
+	import { oneLine } from "../oneLine.js";
 	import { METHOD_CLASS, shortTime, statusClass } from "../launchpad/format.js";
 	import { searchesBodyText } from "../ledgerQueryFields.js";
 	import { mountDragShield } from "../resizeDrag.js";
@@ -775,8 +776,8 @@
 							{:else if key === "method"}<span class={METHOD_CLASS[row.Method] ?? ""} data-col="method"
 									>{row.Method ?? ""}</span
 								>
-							{:else if key === "host"}<span title={row.Host} data-col="host">{row.Host ?? ""}</span>
-							{:else if key === "path"}<span title={row.Path} data-col="path">{row.Path ?? ""}</span>
+							{:else if key === "host"}<span title={row.Host} data-col="host">{oneLine(row.Host)}</span>
+							{:else if key === "path"}<span title={row.Path} data-col="path">{oneLine(row.Path)}</span>
 							{:else if key === "status"}<span class="text-right {statusClass(row.StatusCode)}" data-col="status"
 									>{statusText(row.StatusCode)}</span
 								>
@@ -840,6 +841,13 @@
 		text-overflow: ellipsis;
 		text-box: trim-both cap alphabetic;
 		padding: 0 6px;
+	}
+	/* Captured text is clipped a little past its capitals too: room for
+	   descenders, but stacked combining marks stay out of the rows around. */
+	.ledger-row > [data-col="host"],
+	.ledger-row > [data-col="path"] {
+		overflow-y: clip;
+		padding-block: 0.5em;
 	}
 	/* Skeleton's [data-sort]::after gives every sortable header a hidden
 	   arrow and margin, which truncated the labels and our own arrow. */
