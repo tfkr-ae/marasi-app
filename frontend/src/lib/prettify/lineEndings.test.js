@@ -79,7 +79,7 @@ test("over random texts and edits, an untouched ending never changes and a new o
   for (let round = 0; round < 3000; round++) {
     const endings = pick([["\r\n"], ["\n"], ["\r\n", "\n"], ["\r\n", "\n", "\r"]]);
     const text = piece(endings, 30);
-    const home = text.match(/\r\n?|\n/)?.[0] ?? "\n";
+    const home = text.match(/\r\n?|\n/)?.[0] ?? "\r\n";
     let state = open(text);
     let items = itemsOf(text);
     const past = [];

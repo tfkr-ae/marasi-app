@@ -54,6 +54,7 @@
 
 	const pane = createEditableText({
 		bodyOf: (text) => bodyOf(text),
+		isMessage: () => format === undefined,
 		prettify: (text, options) => prettify(text, options),
 		compact: (text, options) => compact(text, options),
 		topOf,

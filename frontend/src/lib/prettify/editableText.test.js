@@ -462,3 +462,14 @@ test("a request typed from a new launchpad's text has CRLF line endings", () => 
   pane.view.dispatch({ changes: { from: end, insert: '{"a":1}' }, userEvent: "input.type" });
   assert.equal(pane.sent, 'POST /orders HTTP/1.1\r\nHost: shop.example\r\nContent-Type: application/json\r\n\r\n{"a":1}');
 });
+
+test("a request typed in an empty text has a head with CRLFs; a bare message has none of its own", () => {
+  const typed = "GET / HTTP/1.1\nHost: x\n\na\nb";
+  const typeIn = (options) => {
+    const pane = setup("", options);
+    for (const [i, char] of [...typed].entries()) pane.view.dispatch({ changes: { from: i, insert: char }, userEvent: "input.type" });
+    return pane.sent;
+  };
+  assert.equal(typeIn(), "GET / HTTP/1.1\r\nHost: x\r\n\r\na\nb");
+  assert.equal(typeIn({ bodyOf: () => ({ from: 0, format: null }), isMessage: () => false }), typed);
+});

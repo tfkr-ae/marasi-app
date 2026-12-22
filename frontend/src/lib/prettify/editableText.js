@@ -124,12 +124,14 @@ export function followText(before, after, from, pos, fromAfter = from) {
  * `onChange(text)` hears every change of the text, typed or not. `bodyOf(text)`
  * gives { from, format }, where the text's body starts and what it is, null when
  * it isn't offered; an HTTP message's by default (`sentBody`). `prettify` and `compact` (client.js) do the work.
+ * `isMessage()` says whether the text is an HTTP message, empty or not.
  * `topOf(view)` gives the position at the pane's top, null when it isn't
  * scrolled.
  */
 export function createEditableText({
   onChange = () => {},
   bodyOf = (text) => sentBody(text),
+  isMessage = () => true,
   topOf = () => null,
   prettify = prettifyToSend,
   compact = compactInWorker,
@@ -292,7 +294,7 @@ export function createEditableText({
 
     /** The editor's extension. */
     extension: [
-      lineEndings(() => ({ text, message: bodyOf(text).from > 0 })),
+      lineEndings(() => ({ text, message: isMessage() })),
       originField.init(() => opening),
       undoOrigin,
       EditorView.updateListener.of(onUpdate),

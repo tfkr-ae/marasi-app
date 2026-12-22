@@ -12,6 +12,7 @@ import { StateEffect, StateField } from "@codemirror/state";
 import { invertedEffects } from "@codemirror/commands";
 
 const LF = "\n";
+const CRLF = "\r\n";
 const NONE = Object.freeze([]);
 // Past this many runs, a text is put together line by line.
 const MANY_RUNS = 200;
@@ -147,13 +148,14 @@ const undoEndings = invertedEffects.of((tr) => {
 
 /**
  * The extension that keeps them. `opening()` gives the endings of the text
- * each new state starts with: { text, message }, `message` for an HTTP message.
+ * each new state starts with: { text, message }, `message` for an HTTP message,
+ * whose head gets CRLF while it has no line break, as in an empty Armory template.
  */
 export const lineEndings = (opening) => [
   field.init((state) => {
     const { text, message } = opening();
     const runs = endingsOf(text, state.doc.lines);
-    return { runs, message, home: message ? (runs[0]?.[0] ?? LF) : LF };
+    return { runs, message, home: message ? (runs[0]?.[0] ?? CRLF) : LF };
   }),
   undoEndings,
 ];
