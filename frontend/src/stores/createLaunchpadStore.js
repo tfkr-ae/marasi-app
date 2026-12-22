@@ -24,8 +24,9 @@ export const ENTRY_SEARCH_DELAY = 250;
  */
 export const LAUNCHPAD_SETTLE_MS = 300;
 
-// The draft an empty launchpad starts from.
-export const BLANK_REQUEST = "GET / HTTP/1.1\nHost: \n\n";
+// The draft an empty launchpad starts from. Its line endings are the ones a
+// request typed from it is sent with (lib/prettify/lineEndings.js).
+export const BLANK_REQUEST = "GET / HTTP/1.1\r\nHost: \r\n\r\n";
 
 // The state maps keyed by launchpad id. A deleted launchpad leaves all of them.
 const PER_LAUNCHPAD_KEYS = [

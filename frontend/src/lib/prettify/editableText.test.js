@@ -10,6 +10,7 @@ import * as formatters from "./formatters.js";
 import { threadWorker } from "./testWorker.js";
 import { compactTemplate, prettifyTemplate } from "./template.js";
 import { templateBody } from "../armory/templateBody.js";
+import { BLANK_REQUEST } from "../../stores/createLaunchpadStore.js";
 
 const http = (type, body) => `POST /orders HTTP/1.1\r\nHost: shop.example\r\nContent-Type: ${type}\r\n\r\n${body}`;
 const json = (body) => http("application/json", body);
@@ -451,4 +452,13 @@ test("a body whose breaks are all CRLF is laid out with CRLF", async (t) => {
   const pane = realPane(t, sized('{\r\n"n":[1]}\r\n', "content-length: 13"));
   await pane.edit.toggle();
   assert.equal(pane.sent, sized('{\r\n  "n": [\r\n    1\r\n  ]\r\n}', "content-length: 26"));
+});
+
+test("a request typed from a new launchpad's text has CRLF line endings", () => {
+  const pane = setup(BLANK_REQUEST);
+  pane.type("GET /", "POST /orders");
+  pane.type("Host: ", "Host: shop.example\nContent-Type: application/json");
+  const end = pane.view.state.doc.length;
+  pane.view.dispatch({ changes: { from: end, insert: '{"a":1}' }, userEvent: "input.type" });
+  assert.equal(pane.sent, 'POST /orders HTTP/1.1\r\nHost: shop.example\r\nContent-Type: application/json\r\n\r\n{"a":1}');
 });

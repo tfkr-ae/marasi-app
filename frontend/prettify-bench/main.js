@@ -6,6 +6,8 @@
 //
 //   ?rounds=5   how many times each case runs on this page
 //   ?only=json  only the bodies whose id contains this
+//   ?match=abc  mark this text in the pane, as a Ledger query's
+//   ?regex=a.c  the same for a regular expression
 import "../src/app.css";
 import { tick } from "svelte";
 import { get } from "svelte/store";
@@ -20,6 +22,10 @@ import { BODIES, generatedBody, httpResponse } from "./bodies.js";
 const params = new URLSearchParams(location.search);
 const ROUNDS = Number(params.get("rounds")) || 5;
 const ONLY = params.get("only") ?? "";
+const TERMS = [
+	...(params.get("match") ? [{ text: params.get("match") }] : []),
+	...(params.get("regex") ? [{ regex: params.get("regex"), flags: "i" }] : []),
+];
 
 // "auto" is the app's default and leaves these bodies uncoloured;
 // "enabled" colours and folds them, as auto will a short raw body.
@@ -95,6 +101,7 @@ const pane = new DrawerEditorPane({
 		shown: get(shownText),
 		wrap: true,
 		syntaxMode: "auto",
+		match: TERMS.length ? { terms: { response: TERMS }, lanes: { response: true } } : null,
 	},
 });
 modeCurrent.set(true);

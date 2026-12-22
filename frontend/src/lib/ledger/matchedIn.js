@@ -5,6 +5,8 @@
 // the query's terms where the pair matched (matchTerms in
 // ledgerQueryFields.js): in its editors (matchedHighlight.js) and on its
 // linked findings and test cases. Plain module.
+import { SLICE } from "../editorText.js";
+import { nextTask } from "../nextTask.js";
 import { matchTerms } from "../ledgerQueryFields.js";
 
 /** The source groups, in lane order, each with a colour that reads in both themes. */
@@ -96,6 +98,19 @@ export function laneTerms(query) {
 }
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const regexOf = (term) => (term.text != null ? new RegExp(escapeRegex(term.text), "gi") : new RegExp(term.regex, `${term.flags ?? ""}g`));
+// How many matches of one term are looked at for `limit` marks.
+const LOOKED_AT = 4;
+
+// Adds the matches of `re` in `text`, which starts at `offset`, to `ranges`. False once there are enough.
+function collect(ranges, re, text, offset, limit) {
+  for (const match of text.matchAll(re)) {
+    if (!match[0].length) continue;
+    ranges.push({ from: offset + match.index, to: offset + match.index + match[0].length });
+    if (ranges.length >= limit * LOOKED_AT) return false;
+  }
+  return true;
+}
 
 /**
  * Where `terms` match in `text`, as { from, to } sorted by position, at
@@ -103,23 +118,63 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export function findMatches(text, terms, limit = 1000) {
   const ranges = [];
-  for (const term of terms ?? []) {
-    const re = term.text != null ? new RegExp(escapeRegex(term.text), "gi") : new RegExp(term.regex, `${term.flags ?? ""}g`);
-    for (const match of String(text ?? "").matchAll(re)) {
-      if (!match[0].length) continue;
-      ranges.push({ from: match.index, to: match.index + match[0].length });
-      if (ranges.length >= limit * 4) break;
+  for (const term of terms ?? []) collect(ranges, regexOf(term), String(text ?? ""), 0, limit);
+  return merged(ranges, limit);
+}
+
+/**
+ * `findMatches` in a CodeMirror document, a slice at a time with the UI thread
+ * free between slices. A regular expression may match across any two lines,
+ * so it reads the whole text in one go, after that is put together in slices.
+ * Rejects with the signal's reason once `signal` aborts.
+ */
+export async function findMatchesInSlices(doc, terms, limit = 1000, { size = SLICE, signal } = {}) {
+  const ranges = [];
+  const turn = async () => {
+    await nextTask();
+    signal?.throwIfAborted();
+  };
+  for (const term of terms) {
+    if (term.text == null) continue;
+    const re = regexOf(term);
+    for (let from = 0; from < doc.length; ) {
+      await turn();
+      // Every match that starts in this slice is whole in it.
+      const to = from + size;
+      const enough = !collect(ranges, re, doc.sliceString(from, to + term.text.length - 1), from, limit);
+      if (enough) break;
+      // The next match starts after the last one, as in the whole text.
+      from = Math.max(to, ranges.at(-1)?.from >= from ? ranges.at(-1).to : 0);
     }
   }
-  ranges.sort((a, b) => a.from - b.from || b.to - a.to);
-  const merged = [];
-  for (const range of ranges) {
-    const last = merged[merged.length - 1];
-    if (last && range.from < last.to) last.to = Math.max(last.to, range.to);
-    else merged.push({ ...range });
-    if (merged.length > limit) break;
+  const regexes = terms.filter((term) => term.text == null);
+  if (regexes.length) {
+    const parts = [];
+    for (let from = 0; from < doc.length; from += size) {
+      await turn();
+      parts.push(doc.sliceString(from, from + size));
+    }
+    await turn();
+    const text = parts.join("");
+    for (const term of regexes) {
+      await turn();
+      collect(ranges, regexOf(term), text, 0, limit);
+    }
   }
-  return merged.slice(0, limit);
+  return merged(ranges, limit);
+}
+
+// `ranges` in order, at most `limit`, with those that overlap made one.
+function merged(ranges, limit) {
+  ranges.sort((a, b) => a.from - b.from || b.to - a.to);
+  const out = [];
+  for (const range of ranges) {
+    const last = out[out.length - 1];
+    if (last && range.from < last.to) last.to = Math.max(last.to, range.to);
+    else out.push({ ...range });
+    if (out.length > limit) break;
+  }
+  return out.slice(0, limit);
 }
 
 const SNIPPET_BEFORE = 24;

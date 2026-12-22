@@ -1,6 +1,7 @@
+import { Text } from "@codemirror/state";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LANES, LANE_GROUPS, facetCounts, findMatches, hasMatches, laneCounts, laneTerms, lanesOf, linkedMatch, matchedLane, pickedLane, snippetOf, togglePicked } from "./matchedIn.js";
+import { LANES, LANE_GROUPS, facetCounts, findMatches, findMatchesInSlices, hasMatches, laneCounts, laneTerms, lanesOf, linkedMatch, matchedLane, pickedLane, snippetOf, togglePicked } from "./matchedIn.js";
 import { COLUMNS, LANES_PX, capsFor, withLanes } from "./columnLayout.js";
 
 const row = (...sources) => ({ MatchedIn: sources });
@@ -91,6 +92,24 @@ test("findMatches finds text terms in any case and regex terms as written, merge
   assert.deepEqual(findMatches("a.b axb", [{ text: "a.b" }]), [{ from: 0, to: 3 }], "text is literal");
   assert.deepEqual(findMatches("aaa", [{ regex: "x*", flags: "" }]), [], "empty matches are skipped");
   assert.equal(findMatches("ab ".repeat(50), [{ text: "ab" }], 10).length, 10);
+});
+
+test("findMatchesInSlices finds what findMatches does, wherever the slices end", async () => {
+  const text = "aaaa Token\ntoken1 aXb\nto\nken aaa TOKEN";
+  const doc = Text.of(text.split("\n"));
+  const terms = [{ text: "token" }, { text: "aa" }, { text: "a" }, { regex: "o\\s+k", flags: "" }, { regex: "x*", flags: "i" }, { text: "none" }];
+  for (let size = 1; size <= text.length + 1; size++) {
+    for (const some of [terms, ...terms.map((term) => [term])]) {
+      for (const limit of [1000, 1]) assert.deepEqual(await findMatchesInSlices(doc, some, limit, { size }), findMatches(text, some, limit), `${size} ${JSON.stringify(some)}`);
+    }
+  }
+});
+
+test("findMatchesInSlices ends when it is cancelled", async () => {
+  const controller = new AbortController();
+  const found = findMatchesInSlices(Text.of(["a b"]), [{ text: "a" }], 10, { size: 1, signal: controller.signal });
+  controller.abort();
+  await assert.rejects(found, { name: "AbortError" });
 });
 
 test("snippetOf shows the first match on one line with some text either side", () => {

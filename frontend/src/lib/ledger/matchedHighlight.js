@@ -6,11 +6,13 @@
 // the editor, a change in its size (a phone's pane laid out off screen, then
 // shown; the drawer maximised; lines wrapping) scrolls the match back into
 // view. `onCount` hears how many matches the text has, so the pane can say
-// when none shows.
+// when none shows. A large text is read in slices, so its marks come a moment
+// after it, and `onCount` hears null until then.
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
 import { hiddenHeadersField, revealHeaderRun } from "../hiddenHeaders.js";
 import { foldedLongStrings, prepareUnfold, unfoldLongString } from "../longStrings.js";
-import { findMatches } from "./matchedIn.js";
+import { SLICE } from "../editorText.js";
+import { findMatches, findMatchesInSlices } from "./matchedIn.js";
 
 /** At most this many matches are marked. */
 export const MATCH_LIMIT = 1000;
@@ -73,7 +75,30 @@ export function matchedHighlight({ terms, color = "#d9a441", onCount = null } = 
         this.handled = false;
         this.width = view.scrollDOM.clientWidth;
         this.height = view.scrollDOM.clientHeight;
-        const ranges = findMatches(view.state.doc.toString(), terms, MATCH_LIMIT);
+        this.reading?.abort();
+        const { doc } = view.state;
+        if (doc.length <= SLICE) return this.show(view, findMatches(doc.toString(), terms, MATCH_LIMIT));
+        this.decorations = Decoration.none;
+        this.first = null;
+        this.scanned = (this.scanned ?? 0) + 1;
+        onCount?.(null);
+        const { signal } = (this.reading = new AbortController());
+        findMatchesInSlices(doc, terms, MATCH_LIMIT, { signal }).then(
+          (ranges) => {
+            if (signal.aborted) return;
+            this.show(view, ranges);
+            // Draws them.
+            view.dispatch({});
+          },
+          (error) => {
+            if (!signal.aborted) console.error("Marking the query's terms failed:", error);
+          },
+        );
+      }
+      destroy() {
+        this.reading?.abort();
+      }
+      show(view, ranges) {
         this.decorations = Decoration.set(ranges.map((r, i) => (i === 0 ? firstMark : mark).range(r.from, r.to)));
         onCount?.(ranges.length);
         const scan = (this.scanned = (this.scanned ?? 0) + 1);

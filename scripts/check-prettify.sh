@@ -15,3 +15,5 @@ set -eu
 cd "$(dirname "$0")/../frontend"
 
 node prettify-checks/run.js
+# Random and mutated messages, framed and not, through what a text to send goes through.
+node prettify-checks/attack.js --rounds 5000

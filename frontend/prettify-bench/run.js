@@ -1,10 +1,11 @@
 // Runs the Prettify benchmark (scripts/bench-prettify.sh) in headless Chrome
 // and, on macOS, in WKWebView, and writes the figures to results/.
 //
-//   node frontend/prettify-bench/run.js [--pages 3] [--rounds 5] [--only json] [--engine chrome|webview] [--dry]
+//   node frontend/prettify-bench/run.js [--pages 3] [--rounds 5] [--only json] [--engine chrome|webview] [--match text] [--regex source] [--dry]
 //
 // Each engine opens the page `pages` times, so the first use of a cold page
 // and worker is in the figures too. --dry prints without writing results/.
+// --match and --regex time the pane with a Ledger query's marks, always dry.
 // Each engine's figures are written once it is done, and an engine that isn't
 // run keeps the ones it has.
 import { execFileSync, spawn } from "node:child_process";
@@ -26,9 +27,13 @@ const { values: options } = parseArgs({
 		rounds: { type: "string", default: "5" },
 		only: { type: "string", default: "" },
 		engine: { type: "string" },
+		match: { type: "string", default: "" },
+		regex: { type: "string", default: "" },
 		dry: { type: "boolean", default: false },
 	},
 });
+
+if (options.match || options.regex) options.dry = true;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const work = path.join(here, "..", ".prettify-bench");
@@ -121,7 +126,7 @@ const ENGINES = {
 
 await fetchBodies();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const url = `http://127.0.0.1:${server.address().port}/?rounds=${options.rounds}&only=${options.only}`;
+const url = `http://127.0.0.1:${server.address().port}/?rounds=${options.rounds}&only=${options.only}&match=${encodeURIComponent(options.match)}&regex=${encodeURIComponent(options.regex)}`;
 
 const results = path.join(here, "results");
 const resultsJson = path.join(results, "results.json");

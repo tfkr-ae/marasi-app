@@ -152,7 +152,7 @@ test("an empty launchpad starts from a blank request", async () => {
   await store.populate();
   const state = get(store);
   assert.deepEqual(state.draftsByLaunchpad.lp1, {
-    raw: "GET / HTTP/1.1\nHost: \n\n",
+    raw: "GET / HTTP/1.1\r\nHost: \r\n\r\n",
     seededFrom: null,
     useHttps: true,
   });

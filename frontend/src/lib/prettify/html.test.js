@@ -130,3 +130,24 @@ test("very deep and very broken pages don't grow or slow down without end", () =
     assert.ok(pretty.length < 1_000_000);
   }
 });
+
+test("a style sheet that ends in an open string or comment stays as it is: a line break would change it", () => {
+  for (const code of ["a{b:c}d{content:'x", 'a{b:c}d{content:"x', "a{b:c}/* d", "a{b:c}d{e:url(x"]) {
+    assert.ok(FORMATTERS.html(`<div><style>${code}</style></div>`).includes(`<style>${code}</style>`), code);
+  }
+});
+
+test("a cell straight in a template, from where the page stays raw, doesn't count as a block", () => {
+  const page = "<template><x><y></y><td></td></template>";
+  assert.equal(FORMATTERS.html(page).replace(/^<template>\n {2}/, "<template>"), page);
+});
+
+test("what would end a script or style once whitespace follows it keeps that content as it is", () => {
+  for (const [tag, code] of [["style", "a{b:c}</style{d:e}"], ["script", "a=1;b</scriptx/i;c=2"]]) {
+    assert.ok(FORMATTERS.html(`<div><${tag}>${code}</${tag}></div>`).includes(`<${tag}>${code}</${tag}>`), code);
+  }
+});
+
+test("a frame outside a frameset, which browsers skip, changes no whitespace in the text around it", () => {
+  assert.equal(FORMATTERS.html("<p>a<b>c</b><frame>d</p>"), "<p>a<b>c</b><frame>d</p>");
+});

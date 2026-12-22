@@ -70,6 +70,9 @@ function contentFormat(tag) {
   return JSON_TYPE.test(type.split(";")[0].trim()) ? [json, "[", "]"] : null;
 }
 
+// What ends the element once whitespace follows it: `</style{` doesn't, and `</style {` does.
+const ENDS_CONTENT = /<\/(?:script|style)/i;
+
 const solid = (text) => text.replace(/[\t-\r ]+/g, "");
 const trimmed = (text) => text.replace(/^[\t-\r ]+|[\t-\r ]+$/g, "");
 
@@ -164,7 +167,10 @@ export function html(text) {
     // The page is also laid out to be sent.
     if (format[0] === json && spaceMatters(code)) continue;
     const isCut = inside[1] === text.length;
+    // Whitespace after it would end up in a string or comment, and break the string.
+    if (format[0] === css && css(`${code} `).endsWith(" ")) continue;
     const pretty = nested(code, format, level + 1, isCut);
+    if (ENDS_CONTENT.test(code) || ENDS_CONTENT.test(pretty)) continue;
     if (!/[\r\n]/.test(pretty) && !/[\r\n]/.test(code)) continue;
     write(...inside, `${lineBreak(level + 1)}${pretty}${isCut ? "" : lineBreak(level)}`);
   }

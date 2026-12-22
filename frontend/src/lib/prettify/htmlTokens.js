@@ -598,7 +598,8 @@ export function readHtml(text) {
       add(EMPTY, start, i);
       continue;
     }
-    if (name === "form" && hasForm && !inTemplate) {
+    // A frame belongs in a frameset, after which nothing is read.
+    if (name === "frame" || (name === "form" && hasForm && !inTemplate)) {
       add(IGNORED, start, i);
       continue;
     }
@@ -612,7 +613,8 @@ export function readHtml(text) {
     const belongs = state & TABLE_PART || IN_TABLE.has(name) || (name === "input" && HIDDEN_INPUT.test(text.slice(start, i)));
     if (inTableItself && !belongs) misplace();
     if (!(inTableItself && belongs) && !(state & (BLOCK | NOT_REOPENING) && !REOPENING.has(name))) reopen();
-    if (state & BLOCK) hold();
+    // The rest can't be read, so what this is isn't known either.
+    if (state & BLOCK && !stopped) hold();
 
     if (name === "svg" || name === "math") {
       const end = foreignEnd(text, start);
