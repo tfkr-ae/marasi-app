@@ -41,6 +41,7 @@
 		length: !!response,
 		mode: hasMode,
 		time: !!time,
+		toggles: hasMode,
 	};
 
 	// Natural widths, from the invisible ruler: they follow the text and the
@@ -48,15 +49,14 @@
 	let barWidth = 0;
 	let switchWidth = 0;
 	let statusWidth = 0;
-	let togglesWidth = 0;
-	let rulers = { browser: 0, chef: 0, length: 0, mode: 0, time: 0 };
+	let rulers = { browser: 0, chef: 0, length: 0, mode: 0, time: 0, toggles: 0 };
 	let gap = 0;
 	let menuWidth = 0;
 	$: hidden = barWidth
 		? hiddenBarParts({
 				available: barWidth - 2 * gap,
 				// The switch sits flush with the pane's edge (-ml-3), then mr-2.
-				base: (switchWidth ? switchWidth - gap / 3 : 0) + (response ? statusWidth : 0) + (hasMode ? togglesWidth + gap : 0),
+				base: (switchWidth ? switchWidth - gap / 3 : 0) + (response ? statusWidth : 0),
 				gap,
 				// ⋯ sits flush with the pane's edge, over the bar's padding.
 				menu: menuWidth - gap,
@@ -113,6 +113,7 @@
 		<span bind:offsetWidth={rulers.length} class="font-bold">&nbsp;· {response?.Length ?? ""} B</span>
 		<span bind:offsetWidth={rulers.time} class="font-bold tabular-nums">&nbsp;· {time}</span>
 		<span bind:offsetWidth={rulers.mode}><ResponseModeToggle /></span>
+		<span bind:offsetWidth={rulers.toggles}><PaneToggles side="response" context="launchpad" {prettifiable} /></span>
 		<span bind:offsetWidth={rulers.chef} class="w-3"></span>
 		<span bind:offsetWidth={rulers.browser} class="gap-1"><Globe size={12} class="flex-none" /> <span>Browser view</span></span>
 	</div>
@@ -129,11 +130,7 @@
 	</span>
 	<span class="flex flex-none items-center gap-3 self-stretch">
 		{#if shows("mode")}<ResponseModeToggle bind:mode actionId="launchpad.toggle-render" />{/if}
-		{#if hasMode}
-			<span class="flex self-stretch" bind:offsetWidth={togglesWidth}
-				><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} /></span
-			>
-		{/if}
+		{#if shows("toggles")}<PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} />{/if}
 		{#if shows("chef")}<SendToChefButton />{/if}
 		{#if shows("browser")}
 			<button
@@ -173,6 +170,12 @@
 						{/if}
 						{#if hidden.includes("mode")}
 							<div class="lp-bar-row"><span class="text-dim-60">View</span><ResponseModeToggle bind:mode actionId="launchpad.toggle-render" /></div>
+						{/if}
+						{#if hidden.includes("toggles")}
+							<div class="lp-bar-row">
+								<span class="text-dim-60">Text</span>
+								<span class="flex h-7"><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} /></span>
+							</div>
 						{/if}
 						{#if (hidden.includes("length") || hidden.includes("time") || hidden.includes("mode")) && (hidden.includes("chef") || hidden.includes("browser"))}
 							<div class="my-1 border-t border-surface-500/30"></div>

@@ -206,17 +206,19 @@
 			{#if shows}
 				<span class="whitespace-nowrap opacity-60">· {changes} changed {changes === 1 ? "line" : "lines"}</span>
 			{/if}
-			<div class="ml-auto flex" data-pane-side={tab}>
-				<PaneToggles side={tab} context="launchpad" prettifiable={!$shown.chunked} wrapPaused={shows && $paneWrap[tab] && !wraps} />
-			</div>
-			<div class="flex">
-				{#each ["request", "response"] as name}
-					<button
-						class="btn btn-sm capitalize {tab === name ? primary : 'variant-soft'}"
-						aria-pressed={tab === name}
-						on:click={() => (tab = name)}>{name}</button
-					>
-				{/each}
+			<div class="ml-auto flex items-center gap-2">
+				<div class="flex self-stretch" data-pane-side={tab}>
+					<PaneToggles side={tab} context="launchpad" prettifiable={!$shown.chunked} wrapPaused={shows && $paneWrap[tab] && !wraps} />
+				</div>
+				<div class="flex">
+					{#each ["request", "response"] as name}
+						<button
+							class="btn btn-sm capitalize {tab === name ? primary : 'variant-soft'}"
+							aria-pressed={tab === name}
+							on:click={() => (tab = name)}>{name}</button
+						>
+					{/each}
+				</div>
 			</div>
 		</div>
 		{#if shows && approximate}

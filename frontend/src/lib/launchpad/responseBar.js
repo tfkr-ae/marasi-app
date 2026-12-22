@@ -1,11 +1,11 @@
 // Which parts of the Response bar fit on its one line (ResponseBar.svelte).
 
 /** The bar's optional parts, the first to give way first. The status always shows. */
-export const BAR_DROP_ORDER = ["browser", "chef", "time", "mode", "length"];
+export const BAR_DROP_ORDER = ["browser", "chef", "time", "mode", "length", "toggles"];
 
 // Parts that sit in the right-hand group, each a gap apart. The others
 // follow the status as text.
-const SPACED = new Set(["browser", "chef", "mode"]);
+const SPACED = new Set(["browser", "chef", "mode", "toggles"]);
 
 /**
  * The parts that move into the ⋯ popover. `widths` maps each part the bar
