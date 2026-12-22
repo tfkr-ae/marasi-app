@@ -93,12 +93,14 @@ export function parseSitemapNode(nodeName) {
 /**
  * Builds `RowMenu`-compatible items for a Sitemap node:
  *   - Scope section (`Scope · <authority>` on origins, `Scope · <path>/**` on paths)
- *     with `Include in scope`, `Exclude from scope`, and optional `moreScopeItems`
+ *     with `Include in scope`, `Exclude from scope`, and `More scope` submenu
+ *     (domain wildcards on non-IP domain origins, parent host on path nodes,
+ *     global exclude, `Custom rule…`, and `Check in Compass`)
  *   - mutually exclusive Query actions (neutral, actively filtered, or hidden)
  *   - `Copy` submenu (`URL`, `Host`, `Path` on path nodes, `Query term`)
  *   - Tree actions (`Expand` / `Collapse`, `Expand all below`) when `node.HasChildren`
  */
-export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "", moreScopeItems = [] }) {
+export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "" }) {
   if (!node?.Name) return [];
   const name = node.Name;
   const parsed = parseSitemapNode(name);
@@ -106,6 +108,67 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
   const active = name === resolvedActive;
   const hidden = isSitemapExcluded(queryText, name);
   const scopeTarget = parsed.isOrigin ? parsed.authority : `${parsed.path}/**`;
+
+  const moreScopeSub = [];
+  if (parsed.isOrigin && !parsed.isIP && parsed.parentDomain) {
+    moreScopeSub.push(
+      {
+        id: "scope-domain-include",
+        label: `Include *.${parsed.parentDomain}`,
+        icon: "shield-plus",
+        action: { type: "scope-domain", node: name, status: "in" },
+      },
+      {
+        id: "scope-domain-exclude",
+        label: `Exclude *.${parsed.parentDomain}`,
+        icon: "shield-minus",
+        danger: true,
+        action: { type: "scope-domain", node: name, status: "out" },
+      },
+      "sep",
+    );
+  }
+  if (!parsed.isOrigin) {
+    moreScopeSub.push(
+      { heading: parsed.authority },
+      {
+        id: "scope-host-include",
+        label: "Include host",
+        icon: "shield-plus",
+        action: { type: "scope-host", node: name, status: "in" },
+      },
+      {
+        id: "scope-host-exclude",
+        label: "Exclude host",
+        icon: "shield-minus",
+        danger: true,
+        action: { type: "scope-host", node: name, status: "out" },
+      },
+      "sep",
+    );
+  }
+  moreScopeSub.push(
+    {
+      id: "scope-global-exclude",
+      label: "Exclude in all projects",
+      icon: "globe",
+      danger: true,
+      action: { type: "scope-global-exclude", node: name },
+    },
+    "sep",
+    {
+      id: "scope-custom",
+      label: "Custom rule…",
+      icon: "pen",
+      action: { type: "scope-custom", node: name },
+    },
+    {
+      id: "scope-check-compass",
+      label: "Check in Compass",
+      icon: "flask",
+      action: { type: "scope-check-compass", node: name },
+    },
+  );
 
   const scopeItems = [
     { heading: `Scope · ${scopeTarget}` },
@@ -122,7 +185,12 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
       danger: true,
       action: { type: "scope-put", node: name, status: "out" },
     },
-    ...moreScopeItems,
+    {
+      id: "scope-more",
+      label: "More scope",
+      icon: "compass",
+      sub: moreScopeSub,
+    },
   ];
 
   const queryItems = active

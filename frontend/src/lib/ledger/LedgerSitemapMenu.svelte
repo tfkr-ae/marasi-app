@@ -6,22 +6,27 @@
 	// Query, Copy and Tree actions.
 	import { createEventDispatcher } from "svelte";
 	import { get } from "svelte/store";
-	import { getToastStore } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import RowMenu from "./RowMenu.svelte";
 	import { plural } from "./counts.js";
 	import { formatScopeVerdict, parseSitemapNode, sitemapMenuItems } from "./sitemapMenu.js";
 	import {
+		applySitemapDomainScopeAction,
+		applySitemapGlobalExclude,
 		applySitemapScopeAction,
 		formatScopeMutationToast,
 		scopeWriteErrorText,
+		sitemapCustomRuleMeta,
+		sitemapParentOrigin,
 		sitemapTargetLabel,
+		undoSitemapGlobalExclude,
 		undoSitemapScopeResult,
 	} from "./sitemapScope.js";
 	import { goToRoute } from "../navigation.js";
 	import { isSuperseded } from "../service/errors.js";
 	import { toastDone, toastError, toastUndo, toastWarning } from "../toasts.js";
 	import { ruleErrorText } from "../../stores/createScopeStore.js";
-	import { scopeStore } from "../../stores/scopeStore.js";
+	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
 
 	export let store;
 	/** The node the Ledger query currently narrows to, or null. */
@@ -30,6 +35,7 @@
 	export let queryText = "";
 
 	const dispatch = createEventDispatcher();
+	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 
 	let menu = { open: false, x: 0, y: 0, row: null };
@@ -164,12 +170,83 @@
 		showScopeToast(toast, { result, sampleUrl });
 	}
 
+	async function runScopeDomain(nodeName, status) {
+		const { parentDomain, sampleUrl } = parseSitemapNode(nodeName);
+		if (!parentDomain) return;
+		const targetLabel = `*.${parentDomain}`;
+		const verb = status === "in" ? "include" : "exclude";
+		let result;
+		try {
+			result = await applySitemapDomainScopeAction({ scopeStore, node: nodeName, status });
+		} catch (err) {
+			if (isSuperseded(err)) return;
+			const detail = scopeWriteErrorText(err);
+			toastError(toastStore, `Failed to ${verb} ${targetLabel}`, detail || err);
+			return;
+		}
+
+		const currentScope = get(scopeStore);
+		const toast = formatScopeMutationToast({
+			targetLabel,
+			status,
+			result,
+			scopeEnabled: currentScope.enabled,
+			defaultPolicy: currentScope.defaultPolicy,
+		});
+		showScopeToast(toast, { result, sampleUrl });
+	}
+
+	async function runScopeGlobalExclude(nodeName) {
+		const targetLabel = sitemapTargetLabel(nodeName);
+		let created;
+		try {
+			created = await applySitemapGlobalExclude({ globalScopeStore, node: nodeName });
+		} catch (err) {
+			if (isSuperseded(err)) return;
+			const detail = ruleErrorText(err);
+			toastError(toastStore, `Failed to exclude ${targetLabel} in all projects`, detail || err);
+			return;
+		}
+
+		toastUndo(toastStore, `Excluded ${created.targetLabel} in all projects`, () => {
+			undoSitemapGlobalExclude({ globalScopeStore, rule: created.rule })
+				.then(() => toastDone(toastStore, "Undone"))
+				.catch((err) => {
+					if (isSuperseded(err)) return;
+					const detail = ruleErrorText(err);
+					toastError(toastStore, "Failed to undo global scope change", detail || err);
+				});
+		});
+	}
+
 	function runAction(action) {
 		if (!action) return;
 		switch (action.type) {
 			case "scope-put":
 				runScopePut(action.node, action.status);
 				break;
+			case "scope-domain":
+				runScopeDomain(action.node, action.status);
+				break;
+			case "scope-host":
+				runScopePut(sitemapParentOrigin(action.node), action.status);
+				break;
+			case "scope-global-exclude":
+				runScopeGlobalExclude(action.node);
+				break;
+			case "scope-custom":
+				modalStore.trigger({
+					type: "component",
+					component: "CompassRule",
+					meta: sitemapCustomRuleMeta(action.node),
+				});
+				break;
+			case "scope-check-compass": {
+				const { sampleUrl } = parseSitemapNode(action.node);
+				scopeStore.setTestUrl(sampleUrl);
+				goToRoute("/compass");
+				break;
+			}
 			case "query-choose":
 				dispatch("choose", action.node);
 				break;

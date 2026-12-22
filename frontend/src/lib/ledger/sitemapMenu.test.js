@@ -82,13 +82,14 @@ const node = (Name, { Pairs = 10, HasChildren = false, InScope = true } = {}) =>
 
 const idsOf = (items) => items.map((item) => (item === "sep" ? "sep" : item.id ?? `heading:${item.heading}`));
 
-test("sitemapMenuItems prepends target-labelled Scope heading and Include/Exclude actions ahead of Query items", () => {
+test("sitemapMenuItems prepends target-labelled Scope heading, Include/Exclude, and More scope ahead of Query items", () => {
   const origin = node("https://api.acme.test:8443", { HasChildren: false });
   const originItems = sitemapMenuItems({ node: origin, open: false, activeNode: null, queryText: "" });
-  assert.deepEqual(idsOf(originItems).slice(0, 4), [
+  assert.deepEqual(idsOf(originItems).slice(0, 5), [
     "heading:Scope · api.acme.test:8443",
     "scope-include",
     "scope-exclude",
+    "scope-more",
     "sep",
   ]);
   assert.equal(originItems[1].label, "Include in scope");
@@ -98,6 +99,8 @@ test("sitemapMenuItems prepends target-labelled Scope heading and Include/Exclud
   assert.equal(originItems[2].icon, "shield-minus");
   assert.equal(originItems[2].danger, true);
   assert.deepEqual(originItems[2].action, { type: "scope-put", node: origin.Name, status: "out" });
+  assert.equal(originItems[3].label, "More scope");
+  assert.equal(originItems[3].icon, "compass");
 
   const pathNode = node("https://api.acme.test/v2/users/{int}", { HasChildren: false });
   const pathItems = sitemapMenuItems({ node: pathNode, open: false, activeNode: null, queryText: "" });
@@ -106,9 +109,67 @@ test("sitemapMenuItems prepends target-labelled Scope heading and Include/Exclud
   assert.deepEqual(pathItems[2].action, { type: "scope-put", node: pathNode.Name, status: "out" });
 });
 
+test("sitemapMenuItems builds More scope submenu for domain origins, IP/localhost origins, and path nodes", () => {
+  // 1. Domain origin: includes *.parentDomain wildcard actions, global exclude, Custom rule…, Check in Compass
+  const domainOrigin = node("https://api.acme.test:8443");
+  const domainMore = sitemapMenuItems({ node: domainOrigin }).find((i) => i.id === "scope-more").sub;
+  assert.deepEqual(idsOf(domainMore), [
+    "scope-domain-include",
+    "scope-domain-exclude",
+    "sep",
+    "scope-global-exclude",
+    "sep",
+    "scope-custom",
+    "scope-check-compass",
+  ]);
+  assert.equal(domainMore[0].label, "Include *.acme.test");
+  assert.deepEqual(domainMore[0].action, { type: "scope-domain", node: domainOrigin.Name, status: "in" });
+  assert.equal(domainMore[1].label, "Exclude *.acme.test");
+  assert.equal(domainMore[1].danger, true);
+  assert.deepEqual(domainMore[1].action, { type: "scope-domain", node: domainOrigin.Name, status: "out" });
+  assert.equal(domainMore[3].label, "Exclude in all projects");
+  assert.equal(domainMore[3].danger, true);
+  assert.deepEqual(domainMore[3].action, { type: "scope-global-exclude", node: domainOrigin.Name });
+  assert.equal(domainMore[5].label, "Custom rule…");
+  assert.deepEqual(domainMore[5].action, { type: "scope-custom", node: domainOrigin.Name });
+  assert.equal(domainMore[6].label, "Check in Compass");
+  assert.deepEqual(domainMore[6].action, { type: "scope-check-compass", node: domainOrigin.Name });
+
+  // 2. IPv4, IPv6, and localhost origins omit domain wildcard actions (no leading separator)
+  for (const name of ["http://127.0.0.1:8080", "http://[::1]:8080", "http://localhost:3000"]) {
+    const more = sitemapMenuItems({ node: node(name) }).find((i) => i.id === "scope-more").sub;
+    assert.deepEqual(idsOf(more), ["scope-global-exclude", "sep", "scope-custom", "scope-check-compass"], name);
+  }
+
+  // 3. Path node omits domain wildcard actions and includes parent-host section with authority heading
+  const pathNode = node("https://api.acme.test:8443/v2/users/{int}");
+  const pathMore = sitemapMenuItems({ node: pathNode }).find((i) => i.id === "scope-more").sub;
+  assert.deepEqual(idsOf(pathMore), [
+    "heading:api.acme.test:8443",
+    "scope-host-include",
+    "scope-host-exclude",
+    "sep",
+    "scope-global-exclude",
+    "sep",
+    "scope-custom",
+    "scope-check-compass",
+  ]);
+  assert.equal(pathMore[1].label, "Include host");
+  assert.deepEqual(pathMore[1].action, { type: "scope-host", node: pathNode.Name, status: "in" });
+  assert.equal(pathMore[2].label, "Exclude host");
+  assert.equal(pathMore[2].danger, true);
+  assert.deepEqual(pathMore[2].action, { type: "scope-host", node: pathNode.Name, status: "out" });
+
+  // 4. Type-to-filter reaches More scope items through RowMenu's filterMenu
+  const compassMatches = filterMenu(sitemapMenuItems({ node: domainOrigin }), "compass");
+  assert.deepEqual(compassMatches.map((i) => i.id), ["scope-check-compass"]);
+  const wildcardMatches = filterMenu(sitemapMenuItems({ node: domainOrigin }), "*.acme.test");
+  assert.deepEqual(wildcardMatches.map((i) => i.id), ["scope-domain-include", "scope-domain-exclude"]);
+});
+
 test("sitemapMenuItems enforces mutually exclusive Query actions across neutral, active, and hidden states", () => {
   const n = node("https://api.acme.test/v2", { HasChildren: false });
-  const scopePrefix = ["heading:Scope · /v2/**", "scope-include", "scope-exclude", "sep"];
+  const scopePrefix = ["heading:Scope · /v2/**", "scope-include", "scope-exclude", "scope-more", "sep"];
 
   // Neutral: both Filter to this node and Hide from query
   const neutral = sitemapMenuItems({ node: n, open: false, activeNode: null, queryText: "" });
@@ -161,7 +222,7 @@ test("sitemapMenuItems builds Copy submenu for origin vs path nodes and omits Tr
 
 test("sitemapMenuItems includes Expand/Collapse and Expand all below on branch nodes and supports type-to-filter", () => {
   const branch = node("https://api.acme.test/v2", { HasChildren: true });
-  const scopePrefix = ["heading:Scope · /v2/**", "scope-include", "scope-exclude", "sep"];
+  const scopePrefix = ["heading:Scope · /v2/**", "scope-include", "scope-exclude", "scope-more", "sep"];
 
   const closedItems = sitemapMenuItems({ node: branch, open: false, activeNode: null, queryText: "" });
   assert.deepEqual(idsOf(closedItems), [
@@ -187,28 +248,6 @@ test("sitemapMenuItems includes Expand/Collapse and Expand all below on branch n
   // Type-to-filter reaches nested Copy items through RowMenu's filterMenu.
   const filtered = filterMenu(closedItems, "query term");
   assert.deepEqual(filtered.map((i) => i.id), ["copy-query-term"]);
-
-  // Optional moreScopeItems append inside the Scope section before the separator (ready for Ticket 05).
-  const withMore = sitemapMenuItems({
-    node: branch,
-    open: false,
-    activeNode: null,
-    queryText: "",
-    moreScopeItems: [{ id: "scope-more", label: "More scope", icon: "globe", sub: [] }],
-  });
-  assert.deepEqual(idsOf(withMore), [
-    "heading:Scope · /v2/**",
-    "scope-include",
-    "scope-exclude",
-    "scope-more",
-    "sep",
-    "query-filter",
-    "query-hide",
-    "sep",
-    "copy",
-    "tree-toggle",
-    "tree-expand-subtree",
-  ]);
 });
 
 test("formatScopeVerdict formats scope-off, loading fallback, deciding rules, and unmatched policy", () => {

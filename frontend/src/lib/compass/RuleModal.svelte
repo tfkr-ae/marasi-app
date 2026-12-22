@@ -1,8 +1,10 @@
 <script>
 	// Adds or edits one scope rule (registered as CompassRule), built like
-	// UpstreamProxyModal. meta: { rule, url }: `rule` is a row of the scope
+	// UpstreamProxyModal. meta: { rule, url, draft }: `rule` is a row of the scope
 	// store (with its owner's `access`), or null for a new rule; `url` fills
-	// From URL, whose buttons fill the patterns. The patterns go to the
+	// From URL, whose buttons fill the patterns; optional `draft` pre-fills a
+	// new rule's fields directly (skipping the automatic From URL preset so
+	// translated RE2 patterns stay intact). The patterns go to the
 	// service's dry-run check 300 ms after typing stops. A new rule's footer
 	// has Exclude and Include, which add it as that action, and Enter in a
 	// pattern box adds an include. An edited rule already has its action: it
@@ -20,7 +22,7 @@
 	import { fieldErrors, reloadsOn, ruleErrorText } from "../../stores/createScopeStore.js";
 	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
 	import PatternField from "./PatternField.svelte";
-	import { readableRule, urlPresets } from "./scopeRules.js";
+	import { initialRuleDraft, readableRule, urlPresets } from "./scopeRules.js";
 
 	export let parent;
 	const modalStore = getModalStore();
@@ -37,18 +39,13 @@
 	const access = rule?.access ?? { edit: true, remove: false, locked: "", note: "" };
 	const locked = !access.edit;
 	// A new rule's Enter adds an include; an edited rule saves with the chosen action.
-	const lead = rule?.action ?? "include";
+	const lead = rule?.action ?? meta.draft?.action ?? "include";
 	const editing = Boolean(rule) && !locked;
 
 	let url = meta.url ?? "";
-	let draft = { scheme: "", host: "", port: "", path: "", note: "", action: lead };
-	if (rule) draft = { ...draft, scheme: rule.scheme, host: rule.host, port: rule.port, path: rule.path, note: rule.note };
-	let preset = null;
-	// A rule from a tested URL starts on its narrowest directory preset.
-	if (!rule && url) {
-		const start = urlPresets(url).find((p) => p.key === "path") ?? urlPresets(url)[0];
-		if (start) choose(start);
-	}
+	const initial = initialRuleDraft({ rule, url, draft: meta.draft ?? null });
+	let draft = initial.draft;
+	let preset = initial.preset;
 
 	let result = { valid: true, errors: {}, matches: null };
 	let checking = false;

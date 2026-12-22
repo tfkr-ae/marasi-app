@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorRange, includesIdle, policyLabel, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
+import { errorRange, includesIdle, initialRuleDraft, policyLabel, readablePattern, readableRule, urlPresets, withScheme } from "./scopeRules.js";
 
 const rule = (parts) => ({ scheme: "", host: "", port: "", path: "", ...parts });
 
@@ -165,4 +165,81 @@ test("the Include rules are idle only while the switch is on, unmatched requests
   assert.equal(includesIdle({ enabled: true, defaultPolicy: "in", rules: [{ ...include, enabled: false }] }), false);
   assert.equal(includesIdle({ enabled: true, defaultPolicy: "in", rules: [{ action: "exclude", enabled: true }] }), false);
   assert.equal(includesIdle({ enabled: true, defaultPolicy: "in" }), false);
+});
+
+test("initialRuleDraft preserves an explicit draft alongside From URL without auto-selecting a preset", () => {
+  // Explicit draft (e.g. Sitemap placeholder-translated RE2 rule) wins over urlPresets
+  assert.deepEqual(
+    initialRuleDraft({
+      rule: null,
+      url: "https://api.acme.test:8443/v2/users/1",
+      draft: {
+        action: "include",
+        scheme: "",
+        host: "api\\.acme\\.test",
+        port: "8443",
+        path: "/v2/users/[0-9]+(/.*)?",
+        note: "",
+      },
+    }),
+    {
+      draft: {
+        action: "include",
+        scheme: "",
+        host: "api\\.acme\\.test",
+        port: "8443",
+        path: "/v2/users/[0-9]+(/.*)?",
+        note: "",
+      },
+      preset: null,
+    },
+  );
+
+  // Without draft, From URL still selects the narrowest directory preset (existing behavior)
+  assert.deepEqual(
+    initialRuleDraft({ rule: null, url: "https://api.acme.test/v1/orders" }),
+    {
+      draft: {
+        action: "include",
+        scheme: "",
+        host: "api\\.acme\\.test",
+        port: "",
+        path: "/v1(/.*)?",
+        note: "",
+      },
+      preset: "path",
+    },
+  );
+
+  // Origin URL without draft selects host preset
+  assert.deepEqual(
+    initialRuleDraft({ rule: null, url: "https://api.acme.test" }),
+    {
+      draft: {
+        action: "include",
+        scheme: "",
+        host: "api\\.acme\\.test",
+        port: "",
+        path: "",
+        note: "",
+      },
+      preset: "host",
+    },
+  );
+
+  // Editing an existing rule loads its fields and ignores draft/url presets
+  const existing = { action: "exclude", scheme: "https", host: "old\\.test", port: "", path: "/logout", note: "skip" };
+  assert.deepEqual(
+    initialRuleDraft({ rule: existing, url: "https://other.test/a/b", draft: { host: "ignored" } }),
+    {
+      draft: { action: "exclude", scheme: "https", host: "old\\.test", port: "", path: "/logout", note: "skip" },
+      preset: null,
+    },
+  );
+
+  // Empty meta gives blank include draft
+  assert.deepEqual(initialRuleDraft({}), {
+    draft: { action: "include", scheme: "", host: "", port: "", path: "", note: "" },
+    preset: null,
+  });
 });

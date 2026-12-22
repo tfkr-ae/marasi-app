@@ -4,13 +4,22 @@ import { get, writable } from "svelte/store";
 import { fakeServiceClient } from "../../stores/fakeServiceClient.js";
 import { createScopeApi } from "../../stores/scopeApi.js";
 import { createScopeStore } from "../../stores/createScopeStore.js";
+import { createGlobalScopeStore } from "../../stores/createGlobalScopeStore.js";
+import { initialRuleDraft } from "../compass/scopeRules.js";
+import { parseSitemapNode } from "./sitemapMenu.js";
 import {
+  applySitemapDomainScopeAction,
+  applySitemapGlobalExclude,
   applySitemapScopeAction,
   formatScopeMutationToast,
   scopeWriteErrorText,
+  sitemapCustomRuleMeta,
+  sitemapDomainRuleDraft,
+  sitemapParentOrigin,
   sitemapPathToPattern,
   sitemapRuleDraft,
   sitemapTargetLabel,
+  undoSitemapGlobalExclude,
   undoSitemapScopeResult,
 } from "./sitemapScope.js";
 
@@ -526,4 +535,253 @@ test("scopeWriteErrorText explains unsupported older Marasi services and delegat
     scopeWriteErrorText({ name: "ServiceError", status: 403, code: "scope_rule_owner_forbids" }),
     "its owner doesn't allow it",
   );
+});
+
+test("sitemapDomainRuleDraft builds domain-and-subdomains drafts for domains and returns null for IPs or single-label hosts", () => {
+  assert.deepEqual(sitemapDomainRuleDraft(parseSitemapNode("https://api.acme.test:8443"), "include"), {
+    action: "include",
+    scheme: "",
+    host: "(.*\\.)?acme\\.test",
+    port: "",
+    path: "",
+    note: "",
+  });
+
+  assert.deepEqual(sitemapDomainRuleDraft("https://acme.test", "exclude"), {
+    action: "exclude",
+    scheme: "",
+    host: "(.*\\.)?acme\\.test",
+    port: "",
+    path: "",
+    note: "",
+  });
+
+  assert.equal(sitemapDomainRuleDraft("http://127.0.0.1:8080", "include"), null);
+  assert.equal(sitemapDomainRuleDraft("http://[::1]:8080", "exclude"), null);
+  assert.equal(sitemapDomainRuleDraft("http://localhost:3000", "include"), null);
+});
+
+test("sitemapParentOrigin extracts the parent origin for path nodes including non-default ports and IPv6", () => {
+  assert.equal(sitemapParentOrigin("https://api.acme.test/v2/users/{int}"), "https://api.acme.test");
+  assert.equal(sitemapParentOrigin("https://auth.acme.test:8443/oauth/token"), "https://auth.acme.test:8443");
+  assert.equal(sitemapParentOrigin("http://[::1]:8080/api/v1"), "http://[::1]:8080");
+  assert.equal(sitemapParentOrigin({ Name: "https://api.acme.test" }), "https://api.acme.test");
+});
+
+test("sitemapCustomRuleMeta produces RuleModal meta with concrete sample URL and placeholder-translated RE2 draft", () => {
+  const placeholderMeta = sitemapCustomRuleMeta({ Name: "https://api.acme.test:8443/v2/users/{int}" });
+  assert.deepEqual(placeholderMeta, {
+    rule: null,
+    url: "https://api.acme.test:8443/v2/users/1",
+    draft: {
+      action: "include",
+      scheme: "",
+      host: "api\\.acme\\.test",
+      port: "8443",
+      path: "/v2/users/[0-9]+(/.*)?",
+      note: "",
+    },
+  });
+
+  // Passing the meta into RuleModal's initializer preserves the RE2 path and port instead of overwriting with urlPresets
+  const initialized = initialRuleDraft(placeholderMeta);
+  assert.equal(initialized.preset, null);
+  assert.equal(initialized.draft.path, "/v2/users/[0-9]+(/.*)?");
+  assert.equal(initialized.draft.port, "8443");
+
+  const originMeta = sitemapCustomRuleMeta("https://api.acme.test");
+  assert.deepEqual(originMeta, {
+    rule: null,
+    url: "https://api.acme.test",
+    draft: {
+      action: "include",
+      scheme: "",
+      host: "api\\.acme\\.test",
+      port: "",
+      path: "",
+      note: "",
+    },
+  });
+});
+
+test("applySitemapDomainScopeAction creates, deduplicates, re-enables, removes opposite, detects blockedBy, and undoes domain wildcard rules", async () => {
+  const builtinExclude = ruleBody({
+    id: 4,
+    action: "exclude",
+    host: "(.*\\.)?analytics\\.google\\.com",
+    owner: "global",
+    owner_id: "g-builtin",
+    builtin: true,
+  });
+  const disabledWildcard = ruleBody({
+    id: 6,
+    action: "exclude",
+    host: "(.*\\.)?noisy\\.test",
+    enabled: false,
+  });
+  const { client, scopeStore } = createFakeScopeHarness({
+    rules: [builtinExclude, disabledWildcard],
+    defaultPolicy: "out",
+  });
+  await scopeStore.load();
+
+  // 1. Include *.acme.test creates project wildcard rule and Undo removes it
+  const incRes = await applySitemapDomainScopeAction({
+    scopeStore,
+    node: { Name: "https://api.acme.test" },
+    status: "in",
+  });
+  assert.deepEqual(
+    client.calls.find((c) => c.path === "/scope/rules").body,
+    {
+      action: "include",
+      scheme: "",
+      host: "(.*\\.)?acme\\.test",
+      port: "",
+      path: "",
+      note: "",
+    },
+  );
+  assert.equal(incRes.inScope, true);
+  assert.equal(incRes.blockedBy, null);
+  assert.ok(incRes.added);
+
+  // 2. Repeating the same wildcard action is a no-op
+  const callsBeforeNoop = client.calls.length;
+  const noopRes = await applySitemapDomainScopeAction({
+    scopeStore,
+    node: "https://api.acme.test",
+    status: "in",
+  });
+  assert.equal(client.calls.slice(callsBeforeNoop).some((c) => c.path === "/scope/rules"), false);
+  assert.equal(noopRes.added, null);
+  assert.equal(noopRes.deleted, null);
+  assert.equal(noopRes.enabled, null);
+
+  // 3. Excluding *.acme.test deletes the opposite project wildcard include rule (and Undo restores it)
+  const delRes = await applySitemapDomainScopeAction({
+    scopeStore,
+    node: "https://api.acme.test",
+    status: "out",
+  });
+  assert.equal(delRes.deleted.id, incRes.added.id);
+  assert.equal(delRes.added, null);
+  assert.equal(delRes.inScope, false);
+  await undoSitemapScopeResult({ scopeStore, result: delRes });
+  assert.equal(
+    get(scopeStore).rules.some((r) => r.action === "include" && r.host === "(.*\\.)?acme\\.test"),
+    true,
+  );
+
+  // 4. Re-enabling a disabled wildcard rule + Undo disables it again
+  const enRes = await applySitemapDomainScopeAction({
+    scopeStore,
+    node: "https://cdn.noisy.test",
+    status: "out",
+  });
+  assert.equal(enRes.enabled.id, 6);
+  assert.equal(enRes.added, null);
+  await undoSitemapScopeResult({ scopeStore, result: enRes });
+  assert.equal(get(scopeStore).rules.find((r) => r.id === 6).enabled, false);
+
+  // 5. Wildcard include blocked by Built-in exclude detects blockedBy
+  const blockedRes = await applySitemapDomainScopeAction({
+    scopeStore,
+    node: "https://sub.analytics.google.com",
+    status: "in",
+  });
+  assert.equal(blockedRes.inScope, false);
+  assert.equal(blockedRes.blockedBy.ownerLabel, "Built-in");
+  assert.equal(blockedRes.blockedBy.pattern.text, "*.analytics.google.com");
+
+  // 6. Rejects IP address nodes without a parent domain
+  await assert.rejects(
+    applySitemapDomainScopeAction({ scopeStore, node: "http://127.0.0.1:8080", status: "in" }),
+    /parent domain/i,
+  );
+});
+
+test("applySitemapGlobalExclude creates global rules via POST /scope/globals for origins, ports, and placeholder paths, and Undo deletes them", async () => {
+  let nextGlobalId = 1;
+  const globals = [];
+  const client = fakeServiceClient({
+    "GET /scope/globals": () => ({ items: globals }),
+    "POST /scope/globals": (_q, body) => {
+      const created = {
+        id: `g-000${nextGlobalId++}`,
+        scheme: "",
+        host: "",
+        port: "",
+        path: "",
+        note: "",
+        enabled: true,
+        builtin: false,
+        ...body,
+      };
+      globals.push(created);
+      return created;
+    },
+  });
+  const origDel = client.del;
+  client.del = async (path, query) => {
+    const m = path.match(/^\/scope\/globals\/(.+)$/);
+    if (m) {
+      client.calls.push({ method: "DELETE", path, query, body: undefined });
+      const idx = globals.findIndex((g) => g.id === m[1]);
+      const [removed] = globals.splice(idx, 1);
+      return removed;
+    }
+    return origDel(path, query);
+  };
+
+  const globalScopeStore = createGlobalScopeStore(createScopeApi(client));
+
+  // Origin with explicit port
+  const originCreated = await applySitemapGlobalExclude({
+    globalScopeStore,
+    node: { Name: "https://auth.acme.test:8443" },
+  });
+  assert.equal(originCreated.targetLabel, "auth.acme.test:8443");
+  assert.equal(originCreated.rule.id, "g-0001");
+  assert.deepEqual(client.calls.at(-1), {
+    method: "POST",
+    path: "/scope/globals",
+    query: undefined,
+    body: {
+      action: "exclude",
+      scheme: "",
+      host: "auth\\.acme\\.test",
+      port: "8443",
+      path: "",
+      note: "",
+    },
+  });
+  assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0001"), true);
+
+  // Placeholder path node translates to RE2 path pattern
+  const pathCreated = await applySitemapGlobalExclude({
+    globalScopeStore,
+    node: "https://api.acme.test/v2/users/{int}",
+  });
+  assert.equal(pathCreated.targetLabel, "api.acme.test/v2/users/{int}");
+  assert.equal(pathCreated.rule.id, "g-0002");
+  assert.deepEqual(client.calls.at(-1).body, {
+    action: "exclude",
+    scheme: "",
+    host: "api\\.acme\\.test",
+    port: "",
+    path: "/v2/users/[0-9]+(/.*)?",
+    note: "",
+  });
+
+  // Undo deletes the created global rule
+  await undoSitemapGlobalExclude({ globalScopeStore, rule: pathCreated.rule });
+  assert.deepEqual(client.calls.at(-1), {
+    method: "DELETE",
+    path: "/scope/globals/g-0002",
+    query: undefined,
+    body: undefined,
+  });
+  assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0002"), false);
+  assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0001"), true);
 });

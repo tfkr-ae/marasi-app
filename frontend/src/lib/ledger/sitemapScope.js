@@ -40,13 +40,21 @@ export function sitemapPathToPattern(path) {
   return `${out}(/.*)?`;
 }
 
+function toParsed(nodeOrParsed) {
+  if (nodeOrParsed && typeof nodeOrParsed === "object" && "parentDomain" in nodeOrParsed && "sampleUrl" in nodeOrParsed) {
+    return nodeOrParsed;
+  }
+  const nodeName = typeof nodeOrParsed === "string" ? nodeOrParsed : nodeOrParsed?.Name;
+  return parseSitemapNode(nodeName);
+}
+
 /**
  * Builds a rule draft `{ action, scheme, host, port, path, note }` from any
  * Sitemap node (origin or path, with placeholder-to-RE2 translation applied
  * automatically). Leaves `port` empty when the node has no explicit port.
  */
-export function sitemapRuleDraft(nodeName, action = "include") {
-  const parsed = parseSitemapNode(nodeName);
+export function sitemapRuleDraft(node, action = "include") {
+  const parsed = toParsed(node);
   return {
     action,
     scheme: "",
@@ -57,9 +65,47 @@ export function sitemapRuleDraft(nodeName, action = "include") {
   };
 }
 
+/**
+ * Builds a domain-and-subdomains rule draft (`(.*\.)?<parentDomain>`, matching
+ * Compass's "This domain and its subdomains" preset) for a Sitemap node, or
+ * `null` when the host is an IP address or has no parent domain.
+ */
+export function sitemapDomainRuleDraft(node, action = "include") {
+  const parsed = toParsed(node);
+  if (parsed.isIP || !parsed.parentDomain) return null;
+  return {
+    action,
+    scheme: "",
+    host: `(.*\\.)?${quoteMeta(parsed.parentDomain)}`,
+    port: "",
+    path: "",
+    note: "",
+  };
+}
+
+/** Returns the canonical parent origin URL (`<scheme>://<authority>`) for a Sitemap node. */
+export function sitemapParentOrigin(node) {
+  const parsed = toParsed(node);
+  return `${parsed.scheme}://${parsed.authority}`;
+}
+
+/**
+ * Builds `CompassRule` modal metadata for a Sitemap node, supplying its
+ * concrete `sampleUrl` for live dry-run matching alongside the pre-filled
+ * `draft` (with placeholder-to-RE2 translation already applied).
+ */
+export function sitemapCustomRuleMeta(node) {
+  const parsed = toParsed(node);
+  return {
+    rule: null,
+    url: parsed.sampleUrl,
+    draft: sitemapRuleDraft(parsed, "include"),
+  };
+}
+
 /** Readable target label for toasts: `<authority>` on origins, `<authority><path>` on paths. */
-export function sitemapTargetLabel(nodeName) {
-  const parsed = parseSitemapNode(nodeName);
+export function sitemapTargetLabel(node) {
+  const parsed = toParsed(node);
   return parsed.isOrigin ? parsed.authority : `${parsed.authority}${parsed.path}`;
 }
 
@@ -73,25 +119,8 @@ function sameRulePattern(a, b) {
   );
 }
 
-/**
- * Applies a one-click Include (`status: "in"`) or Exclude (`status: "out"`)
- * action for a Sitemap node.
- *
- * Ordinary nodes use `POST /scope/url` via `scopeStore.putURL`. Path nodes
- * containing `{int}`, `{uuid}`, or `{hash}` placeholders translate into RE2
- * rules via `scopeStore.saveRule` / `deleteRule` / `setRuleEnabled`, followed
- * by `scopeStore.check(sampleUrl)` to detect blocking rules.
- */
-export async function applySitemapScopeAction({ scopeStore, node, status }) {
-  const nodeName = typeof node === "string" ? node : node?.Name;
-  const parsed = parseSitemapNode(nodeName);
-  if (!parsed.hasPlaceholders) {
-    return await scopeStore.putURL(parsed.name, status);
-  }
-
-  const action = status === "in" ? "include" : "exclude";
+async function applyProjectRuleDraft({ scopeStore, sampleUrl, status, wanted }) {
   const opposite = status === "in" ? "exclude" : "include";
-  const wanted = sitemapRuleDraft(parsed.name, action);
   const reverse = { ...wanted, action: opposite };
 
   const state = get(scopeStore);
@@ -106,10 +135,10 @@ export async function applySitemapScopeAction({ scopeStore, node, status }) {
   if (rev) {
     await scopeStore.deleteRule(rev);
     deleted = rev;
-    const afterDelete = await scopeStore.check(parsed.sampleUrl);
+    const afterDelete = await scopeStore.check(sampleUrl);
     if (afterDelete.inScope === (status === "in")) {
       return {
-        testedUrl: afterDelete.testedUrl || parsed.sampleUrl,
+        testedUrl: afterDelete.testedUrl || sampleUrl,
         status,
         inScope: afterDelete.inScope,
         deleted,
@@ -128,10 +157,10 @@ export async function applySitemapScopeAction({ scopeStore, node, status }) {
     enabled = { ...existing, enabled: true };
   }
 
-  const check = await scopeStore.check(parsed.sampleUrl);
+  const check = await scopeStore.check(sampleUrl);
   const blockedBy = check.inScope !== (status === "in") ? check.rule : null;
   return {
-    testedUrl: check.testedUrl || parsed.sampleUrl,
+    testedUrl: check.testedUrl || sampleUrl,
     status,
     inScope: check.inScope,
     deleted,
@@ -139,6 +168,65 @@ export async function applySitemapScopeAction({ scopeStore, node, status }) {
     enabled,
     blockedBy,
   };
+}
+
+/**
+ * Applies a one-click Include (`status: "in"`) or Exclude (`status: "out"`)
+ * action for a Sitemap node.
+ *
+ * Ordinary nodes use `POST /scope/url` via `scopeStore.putURL`. Path nodes
+ * containing `{int}`, `{uuid}`, or `{hash}` placeholders translate into RE2
+ * rules via `scopeStore.saveRule` / `deleteRule` / `setRuleEnabled`, followed
+ * by `scopeStore.check(sampleUrl)` to detect blocking rules.
+ */
+export async function applySitemapScopeAction({ scopeStore, node, status }) {
+  const parsed = toParsed(node);
+  if (!parsed.hasPlaceholders) {
+    return await scopeStore.putURL(parsed.name, status);
+  }
+  const action = status === "in" ? "include" : "exclude";
+  return await applyProjectRuleDraft({
+    scopeStore,
+    sampleUrl: parsed.sampleUrl,
+    status,
+    wanted: sitemapRuleDraft(parsed, action),
+  });
+}
+
+/**
+ * Applies `Include *.<parentDomain>` (`status: "in"`) or
+ * `Exclude *.<parentDomain>` (`status: "out"`) for a domain Sitemap node,
+ * matching Compass's domain-and-subdomains preset and reporting `blockedBy`
+ * against the node's sample URL.
+ */
+export async function applySitemapDomainScopeAction({ scopeStore, node, status }) {
+  const parsed = toParsed(node);
+  const action = status === "in" ? "include" : "exclude";
+  const wanted = sitemapDomainRuleDraft(parsed, action);
+  if (!wanted) throw new Error("Node has no parent domain");
+  return await applyProjectRuleDraft({
+    scopeStore,
+    sampleUrl: parsed.sampleUrl,
+    status,
+    wanted,
+  });
+}
+
+/**
+ * Creates a global exclude rule via `globalScopeStore.saveRule` (`POST /scope/globals`)
+ * for the node's host, explicit port, and (on path nodes) translated RE2 path.
+ */
+export async function applySitemapGlobalExclude({ globalScopeStore, node }) {
+  const parsed = toParsed(node);
+  const draft = sitemapRuleDraft(parsed, "exclude");
+  const rule = await globalScopeStore.saveRule(null, draft);
+  return { rule, targetLabel: sitemapTargetLabel(parsed) };
+}
+
+/** Reverses `applySitemapGlobalExclude` by deleting the created global rule. */
+export async function undoSitemapGlobalExclude({ globalScopeStore, rule }) {
+  if (!rule) return;
+  await globalScopeStore.deleteRule(rule);
 }
 
 /**
