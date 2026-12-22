@@ -24,7 +24,8 @@
 	// without an actionId (an extension menu item that declares no action) is
 	// listed, keyed by its name, and runs nothing. The Marasi section lists
 	// the global entries GlobalMenu publishes. The global tier passes no page
-	// entries, so it shows only that section.
+	// entries, so it shows only that section. An entry with `offered`, a function,
+	// is listed only when that says yes as the menu opens.
 	export let pageEntries = [];
 	// The page section's heading, in the primary colour.
 	export let pageName = "";
@@ -45,8 +46,12 @@
 	let onMobile = false;
 	mobileCheck.then((isMobile) => (onMobile = isMobile));
 
+	const offeredNow = (entries) => entries.filter((entry) => entry.offered?.() ?? true);
+	$: shownEntries = offeredNow(pageEntries);
+
 	export async function toggle() {
 		if (dialog.open) return close();
+		shownEntries = offeredNow(pageEntries);
 		query = "";
 		groupId = null;
 		active = 0;
@@ -96,7 +101,7 @@
 	const letterName = "⌥";
 	$: menu = buildMenu({
 		catalog: $menuDispatcher.catalog,
-		pageEntries,
+		pageEntries: shownEntries,
 		globalEntries: $globalMenuEntries,
 		bindingsFor: $menuDispatcher.bindingsFor,
 		platform,

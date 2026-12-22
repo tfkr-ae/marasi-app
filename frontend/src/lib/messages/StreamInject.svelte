@@ -43,6 +43,8 @@
 	let wrapPaused = false;
 	/** Turns Prettify over for the message, an edit of its text. */
 	export const togglePrettify = () => editor?.togglePrettify();
+	/** Whether its Prettify button shows. */
+	export const prettifyOffered = () => prettify.offered;
 	/** Turns Wrap lines over for the chosen direction's side. */
 	export const toggleWrap = () => paneWrap.toggle(side);
 

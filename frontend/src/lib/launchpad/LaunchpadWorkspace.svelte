@@ -150,10 +150,8 @@
 	export function toggleCompareView() {
 		comparePane?.toggleTab();
 	}
-	/** Turns Prettify over for the focused pane or both, or for the side Compare shows. */
-	export function togglePrettify() {
-		if (comparing) return comparePane.togglePrettify();
-		const { own, shared } = prettifyStep({
+	const nextPrettify = () =>
+		prettifyStep({
 			focused: focusedSide(),
 			editable: "request",
 			offered: draftPrettify.offered,
@@ -161,6 +159,12 @@
 			own: draftPrettify.prettified,
 			shared: $prettify.response,
 		});
+	/** Whether `togglePrettify` would do anything. */
+	export const prettifyOffered = () => comparing || Object.keys(nextPrettify()).length > 0;
+	/** Turns Prettify over for the focused pane or both, or for the side Compare shows. */
+	export function togglePrettify() {
+		if (comparing) return comparePane.togglePrettify();
+		const { own, shared } = nextPrettify();
 		if (shared !== undefined) prettify.set("response", shared);
 		// Alone, it also ends a running scan, as the button does.
 		if (own !== undefined) shared === undefined ? draftEditor.togglePrettify() : draftEditor.setPrettify(own);

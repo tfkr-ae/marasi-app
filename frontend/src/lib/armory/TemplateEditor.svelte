@@ -14,7 +14,7 @@
 	// sets the height. `focus()` puts the cursor in it.
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import EditableText from "../prettify/EditableText.svelte";
-	import { compactTemplate, prettifyTemplate } from "../prettify/client.js";
+	import { compactTemplate, prettifyTemplate, templateOffer } from "../prettify/client.js";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
@@ -38,6 +38,8 @@
 
 	/** What the Prettify button does. */
 	export const togglePrettify = () => editor.togglePrettify();
+	/** Whether the Prettify button shows. */
+	export const prettifyOffered = () => status.offered;
 	/** Ends a scan: what is saved or run is the text on show, and it stays. */
 	export const cancelPrettify = () => editor.cancelPrettify();
 	export const focus = () => editor.focus();
@@ -78,6 +80,7 @@
 			{bodyOf}
 			prettify={prettifyTemplate}
 			compact={compactTemplate}
+			offer={templateOffer}
 			on:change={(event) => (value = event.detail)}
 			class="min-h-0 flex-1 text-xs"
 			{theme}

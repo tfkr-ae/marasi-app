@@ -219,7 +219,7 @@ const isBranch = (text) => ({ kind, from, to }) => kind === ACTION && BRANCHES.t
  * the text after it. A branch can hold half a string or tag, so what follows
  * has no one reading and the template stays as it is.
  */
-export const hasBranches = (text) => MAY_BRANCH.test(text) && templatePieces(text).some(isBranch(text));
+const hasBranches = (text) => MAY_BRANCH.test(text) && templatePieces(text).some(isBranch(text));
 
 /** `text`, a template's, as the formatters read it: its pieces and both readings. */
 function readTemplate(text) {
@@ -233,9 +233,6 @@ const readingsStay = (text, { pieces, byName, byFallback }, format) =>
   format === "json"
     ? spaceMatters(byName, pieces.length ? NAMES : BODY) || spaceMatters(byFallback, FALLBACKS)
     : isFramed(byName) || isFramed(byFallback) || (pieces.length > 0 && isFramed(withDigits(text)));
-
-/** Whether `text`, a template's body, stays as it is: it has a branch, or its whitespace could mean something. */
-export const templateStays = (text, format) => hasBranches(text) || readingsStay(text, readTemplate(text), format);
 
 /** The start of `text`, a template's body, with a digit for each marker and action: what it is if they are lengths. */
 export const withDigits = (text) => {

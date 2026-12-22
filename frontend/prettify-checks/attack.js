@@ -10,7 +10,7 @@ import { messageBody } from "../src/lib/httpHighlight.js";
 import { templatePieces } from "../src/lib/httpHighlight/armoryMarkers.js";
 import { compact, prettifyToSend } from "../src/lib/prettify/formatters.js";
 import { compactTemplate, prettifyTemplate } from "../src/lib/prettify/template.js";
-import { sentBody } from "../src/lib/prettify/sentBody.js";
+import { wouldChange } from "../src/lib/prettify/jobs.js";
 import { htmlBody, xmlBody } from "../prettify-bench/bodies.js";
 import { JS_BUNDLES, CSS_BUNDLES } from "./bundles.js";
 import { cssDifference } from "./css.js";
@@ -40,6 +40,10 @@ const message = (format, body, ...fields) => [`POST /x HTTP/1.1`, "Host: x", `Co
 function send(text, change = prettifyToSend) {
 	const { from, format } = messageBody(text);
 	return text.slice(0, from) + change(text.slice(from), format);
+}
+/** Whether a pane offers Prettify for the text. */
+function offered(text, body = messageBody(text), job = "prettifyToSend") {
+	return Boolean(body.format) && wouldChange(job, text.slice(body.from), body.format);
 }
 const WORDS = ["a", "x  y", "z, w", "{b: 1}", "it is", "//c  d", "/* e */", "# f", "[1,  2]", "é  ü", "http://h/p?a=1&b=2", "</script>", "--b", "0"];
 
@@ -172,7 +176,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		const field = pick(["Transfer-Encoding: chunked", "transfer-encoding:chunked", "Transfer-Encoding: gzip, chunked", "Transfer-Encoding : chunked", "Transfer-Encoding:\tchunked"]);
 		const chunked = message(format, coded, field);
 		for (const change of [prettifyToSend, compact]) check("chunked stays", send(chunked, change) === chunked, chunked);
-		check("chunked isn't offered, as a template too", sentBody(chunked).format === null && templateBody(chunked).format === null, chunked);
+		check("chunked isn't offered, as a template too", !offered(chunked) && templateBody(chunked).format === null, chunked);
 		// 6. The same body decoded is as it is without the field.
 		const decoded = message(format, body, field);
 		check("decoded is prettified", send(decoded).slice(decoded.indexOf("\r\n\r\n")) === send(message(format, body)).slice(message(format, body).indexOf("\r\n\r\n")), decoded);
@@ -186,7 +190,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		])();
 		const text = message(format, framed);
 		check("framed stays", send(text) === text, text);
-		check("framed isn't offered", sentBody(text).format === null, text);
+		check("framed isn't offered", !offered(text), text);
 	}
 
 	// 8. Templates: rendered with payloads that hold no quote or bracket, a JSON body reads the same.

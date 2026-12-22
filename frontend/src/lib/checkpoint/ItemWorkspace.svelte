@@ -149,16 +149,20 @@
 	const requestShown = createShownText();
 	onDestroy(requestShown.destroy);
 	$: if (isHeldResponse && request) requestShown.sync({ id: item.ID, text: request.Raw, on: $prettify.request });
-	/** Turns Prettify over for the held text, or for the focused pane or both beside the request it answers. */
-	export function togglePrettify() {
-		if (!isHeldResponse) return editor?.togglePrettify();
-		const { own, shared } = prettifyStep({
+	const nextPrettify = () =>
+		prettifyStep({
 			focused: focusedSide(),
 			editable: "response",
 			offered: heldPrettify.offered && !renderingResponse,
 			own: heldPrettify.prettified,
 			shared: $prettify.request,
 		});
+	/** Whether `togglePrettify` would do anything. */
+	export const prettifyOffered = () => (isHeldResponse ? Object.keys(nextPrettify()).length > 0 : heldPrettify.offered);
+	/** Turns Prettify over for the held text, or for the focused pane or both beside the request it answers. */
+	export function togglePrettify() {
+		if (!isHeldResponse) return editor?.togglePrettify();
+		const { own, shared } = nextPrettify();
 		if (shared !== undefined) prettify.set("request", shared);
 		// Alone, it also ends a running scan, as the button does.
 		if (own !== undefined) shared === undefined ? editor.togglePrettify() : editor.setPrettify(own);

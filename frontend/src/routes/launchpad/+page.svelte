@@ -748,6 +748,7 @@
         ...paneToggleMenu("launchpad", {
             onPrettify: () => workspace?.togglePrettify(),
             onWrap: () => workspace?.toggleWrap(),
+            prettifyOffered: () => Boolean(workspace?.prettifyOffered()),
         }),
         { actionId: "launchpad.open-messages", icon: RadioIcon, handler: openSelectedEntryMessages },
         { actionId: "launchpad.copy-browser-view-url", icon: GlobeIcon, handler: copyOpenBrowserView },

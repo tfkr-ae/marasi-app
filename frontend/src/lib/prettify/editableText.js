@@ -10,23 +10,28 @@ import { EditorSelection, StateEffect, StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { writable } from "svelte/store";
+import { messageBody } from "../httpHighlight.js";
 import { textInSlices } from "../editorText.js";
-import { compact as compactInWorker, prettifyToSend } from "./client.js";
+import { compact as compactInWorker, prettifyToSend, sendOffer } from "./client.js";
 import { canPrettify } from "./formatters.js";
 import { endingsIn, endingsOf, lineEndings, sameEndings, textIn, withEndings } from "./lineEndings.js";
 import { isSpace } from "./lines.js";
-import { sentBody } from "./sentBody.js";
-import { PRETTIFY_LIMIT } from "./shownText.js";
+import { PRETTIFY_LIMIT, realTimer } from "./shownText.js";
 
 // A line break means something in these, so they aren't offered.
 const LINES_MATTER = new Set(["form", "ndjson"]);
 
+/** A body up to this long is checked on every keystroke, a longer one in a worker. It takes up to 1.5 ms. */
+export const CHECKED = 16 * 1024;
+/** Milliseconds without typing before a longer one is checked again. */
+export const PAUSE_MS = 300;
+
 /**
- * Whether Prettify is offered for a text to send whose body is of `format`.
+ * Whether Prettify could be offered for a text to send whose body is of `format`.
  * Not where U+FFFD stands for bytes that weren't UTF-8: sending the text would
  * change those too.
  */
-const offers = (text, format) => canPrettify(format) && !LINES_MATTER.has(format) && !text.includes("\uFFFD");
+const canOffer = (text, format) => canPrettify(format) && !LINES_MATTER.has(format) && !text.includes("\uFFFD");
 
 // Whether two documents hold the same text. By their lines, which are mostly
 // the same strings: the documents' own `eq` takes three times as long.
@@ -115,7 +120,8 @@ export function followText(before, after, from, pos, fromAfter = from) {
 /**
  * One editor's Prettify, a store of:
  *
- * - `offered`: whether to show the button.
+ * - `offered`: whether to show the button: Prettify would change the text, or
+ *   is on. For a long body the last answer holds until typing pauses.
  * - `prettified`: whether the text is prettified, edited since or not.
  * - `pending`: whether a scan is running. The text stays, and can be edited.
  * - `tooLarge`: the body's length when it is over the limit and waits for
@@ -123,18 +129,22 @@ export function followText(before, after, from, pos, fromAfter = from) {
  *
  * `onChange(text)` hears every change of the text, typed or not. `bodyOf(text)`
  * gives { from, format }, where the text's body starts and what it is, null when
- * it isn't offered; an HTTP message's by default (`sentBody`). `prettify` and `compact` (client.js) do the work.
+ * it can't be prettified; an HTTP message's by default. `prettify` and
+ * `compact` (client.js) do the work, and `offer`, { now, later }, says whether
+ * `prettify` would change a text.
  * `isMessage()` says whether the text is an HTTP message, empty or not.
  * `topOf(view)` gives the position at the pane's top, null when it isn't
  * scrolled.
  */
 export function createEditableText({
   onChange = () => {},
-  bodyOf = (text) => sentBody(text),
+  bodyOf = messageBody,
   isMessage = () => true,
   topOf = () => null,
   prettify = prettifyToSend,
   compact = compactInWorker,
+  offer = sendOffer,
+  timer = realTimer,
   limit = PRETTIFY_LIMIT,
   memory = appMemory,
 } = {}) {
@@ -148,18 +158,68 @@ export function createEditableText({
   let opening = null; // The origin the editor's next state starts with.
   let scan = null;
   let tooLarge = 0;
+  let able = false; // Whether the text is one that can be offered Prettify.
+  let useful = false; // The last answer to whether Prettify would change it.
+  let asked = null; // What that is, or will be, the answer for: { text, from, format }.
+  let asking = null; // The worker's check.
+  let pause = null;
 
   const originNow = () => view?.state.field(originField) ?? null;
   const store = writable({ offered: false, prettified: false, pending: false, tooLarge: 0 });
   const publish = () => {
     const prettified = Boolean(originNow());
     store.set({
-      offered: !readonly && (prettified || offers(text, bodyOf(text).format)),
+      offered: !readonly && (prettified || (able && useful)),
       prettified,
       pending: Boolean(scan),
       tooLarge,
     });
   };
+
+  function stopAsking() {
+    asking?.abort();
+    asking = null;
+    timer.clear(pause);
+    asked = null;
+  }
+
+  async function ask() {
+    const { signal } = (asking = new AbortController());
+    const { from, format } = asked;
+    let answer = false;
+    try {
+      answer = await offer.later(text, { from, format, signal });
+    } catch (error) {
+      if (!signal.aborted) console.error("Checking for Prettify failed:", error);
+    }
+    if (signal.aborted) return;
+    asking = null;
+    useful = answer;
+    publish();
+  }
+
+  // Finds out whether to offer Prettify for the text as it is now, after
+  // `wait` ms for a long one. `known`: it would change it.
+  function look(wait = 0, known = false) {
+    // It is on, and can be turned off whatever the text is.
+    if (originNow()) return stopAsking();
+    const { from, format } = bodyOf(text);
+    able = !readonly && canOffer(text, format);
+    if (!able) return stopAsking();
+    if (asked && asked.text === text && asked.from === from && asked.format === format) return;
+    stopAsking();
+    asked = { text, from, format };
+    if (known) useful = true;
+    else if (text.length - from > CHECKED) pause = timer.set(ask, wait);
+    else {
+      try {
+        useful = offer.now(text, asked);
+      } catch (error) {
+        console.error("Checking for Prettify failed:", error);
+        useful = false;
+      }
+    }
+  }
 
   function stop() {
     scan?.abort();
@@ -171,6 +231,7 @@ export function createEditableText({
     const before = startState.field(originField);
     const origin = state.field(originField);
     if (!docChanged && before === origin) return;
+    let wasRaw = false; // Back to what Prettify made its text from.
     if (docChanged) {
       // A result of the text before must not replace this one.
       stop();
@@ -182,8 +243,10 @@ export function createEditableText({
       // The next look at it, such as Prettify going off, is then a quick one.
       if (back) back.doc = state.doc;
       text = back?.text ?? textIn(state);
+      wasRaw = Boolean(back) && back === before?.raw;
     }
     memory.set(id, text, origin);
+    look(docChanged ? PAUSE_MS : 0, wasRaw);
     publish();
     if (docChanged) onChange(text);
   }
@@ -219,6 +282,7 @@ export function createEditableText({
     const { signal } = controller;
     publish();
     let made = null;
+    let failed = false;
     try {
       const out = await change(text, { ...bodyOf(text), signal });
       if (out !== text) {
@@ -227,16 +291,17 @@ export function createEditableText({
       }
     } catch (error) {
       if (!signal.aborted) console.error("Prettify failed:", error);
+      failed = true;
     }
     if (signal.aborted) return;
     scan = null;
-    done(made);
+    done(made, failed);
     publish();
   }
 
   function turnOn(anyway = false) {
+    if (!able || !useful) return;
     const { from, format } = bodyOf(text);
-    if (readonly || !offers(text, format)) return;
     const length = text.length - from;
     if (!anyway && length > limit) {
       tooLarge = length;
@@ -244,7 +309,15 @@ export function createEditableText({
     }
     const raw = { text, doc: view.state.doc, endings: endingsIn(view.state) };
     const oneLineJson = format === "json" && !/[\r\n]/.test(text.slice(from).trim());
-    return run(prettify, (pretty) => pretty && replace(pretty, { raw, pretty, oneLineJson }));
+    return run(prettify, (pretty, failed) => {
+      if (pretty) return replace(pretty, { raw, pretty, oneLineJson });
+      // After a failure, another press can try again.
+      if (failed) return;
+      // The text changed since the last answer.
+      timer.clear(pause);
+      asking?.abort();
+      useful = false;
+    });
   }
 
   function turnOff() {
@@ -290,7 +363,10 @@ export function createEditableText({
     },
 
     /** Looks at the text again after what `bodyOf` says of it changed. */
-    refresh: publish,
+    refresh() {
+      look();
+      publish();
+    },
 
     /** The editor's extension. */
     extension: [
@@ -306,6 +382,8 @@ export function createEditableText({
      */
     load(given) {
       stop();
+      stopAsking();
+      able = useful = false;
       ({ id, text, readonly = false } = given);
       compacted = null;
       opening = memory.get(id, text);
@@ -315,12 +393,14 @@ export function createEditableText({
     opened(editor) {
       view = editor;
       loaded = { text, doc: view.state.doc, endings: endingsIn(view.state) };
+      look();
       publish();
     },
 
     /** Ends the work. */
     destroy() {
       stop();
+      stopAsking();
       view = null;
     },
   };

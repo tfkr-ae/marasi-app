@@ -225,6 +225,8 @@
 	$: format = detailShown?.format ?? null;
 	$: if (detailShown) shown.sync({ id: selected.ID, text: detailShown.text, on: $prettify[side], format });
 
+	/** Whether the selected message has a Prettify button. */
+	export const prettifyOffered = () => Boolean(selected && format);
 	/** Turns Prettify over for the selected message's side, when its text can be prettified. */
 	export function togglePrettify() {
 		if (format) prettify.toggle(side);

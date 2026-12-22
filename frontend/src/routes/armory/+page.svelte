@@ -741,6 +741,7 @@
 	const toggleTemplate = {
 		onPrettify: () => templateEditor?.togglePrettify(),
 		onWrap: () => paneWrap.toggle("request"),
+		prettifyOffered: () => Boolean(templateEditor?.prettifyOffered()),
 	};
 	const armoryMenu = [
 		{
@@ -875,6 +876,7 @@
 		...paneToggleMenu("armory.drawer", {
 			onPrettify: () => (focusedSide() === "template" ? toggleTemplate.onPrettify() : prettify.toggle(focusedSide())),
 			onWrap: () => (focusedSide() === "template" ? toggleTemplate.onWrap() : paneWrap.toggle(focusedSide())),
+			prettifyOffered: () => focusedSide() !== "template" || toggleTemplate.prettifyOffered(),
 		}),
 		{
 			actionId: "armory.drawer.send-to-launchpad",

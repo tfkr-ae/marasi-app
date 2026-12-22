@@ -92,6 +92,8 @@
 	];
 	/** Turns Prettify over for the message, an edit of its text. */
 	export const togglePrettify = () => editor?.togglePrettify();
+	/** Whether its Prettify button shows. */
+	export const prettifyOffered = () => prettify.offered;
 	/** Turns Wrap lines over for the message's side. */
 	export const toggleWrap = () => intercepted && paneWrap.toggle(side);
 

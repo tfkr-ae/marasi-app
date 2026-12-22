@@ -22,7 +22,7 @@
 	import { EditorView, keymap } from "@codemirror/view";
 	import { indentWithTab } from "@codemirror/commands";
 	import { indentUnit } from "@codemirror/language";
-	import { sentBody } from "./sentBody.js";
+	import { messageBody } from "../httpHighlight.js";
 	import { shortParses } from "../shortParses.js";
 	import { createEditableText } from "./editableText.js";
 	import * as client from "./client.js";
@@ -34,10 +34,11 @@
 	export let value = "";
 	/** A bare message's body format (null for none); undefined for an HTTP message. */
 	export let format = undefined;
-	/** What finds the text's body, and what prettifies and compacts it, for a text that is more than a message (createEditableText). */
-	export let bodyOf = (text) => sentBody(text, format);
+	/** What finds the text's body, what prettifies and compacts it, and whether that is offered, for a text that is more than a message (createEditableText). */
+	export let bodyOf = (text) => (format === undefined ? messageBody(text) : { from: 0, format });
 	export let prettify = client.prettifyToSend;
 	export let compact = client.compact;
+	export let offer = client.sendOffer;
 	export let readonly = false;
 	export let theme = [];
 	export let extensions = [];
@@ -57,6 +58,7 @@
 		isMessage: () => format === undefined,
 		prettify: (text, options) => prettify(text, options),
 		compact: (text, options) => compact(text, options),
+		offer: { now: (...args) => offer.now(...args), later: (...args) => offer.later(...args) },
 		topOf,
 		onChange(text) {
 			shown = text;

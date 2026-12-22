@@ -1,6 +1,7 @@
 // Asks a web worker to prettify a text, so the UI thread stays free.
 import { messageBody } from "../httpHighlight.js";
 import { canPrettify } from "./formatters.js";
+import { wouldChange } from "./jobs.js";
 
 // Workers kept for the next text: a pair's request and response at once.
 const KEPT = 2;
@@ -16,10 +17,10 @@ export function createPrettifier(spawn = spawnWorker) {
     worker.onerror = () => idle.splice(idle.indexOf(worker), 1);
   };
 
-  return async function prettify(text, { from = 0, format, signal, job = "prettify" } = {}) {
+  return async function prettify(text, { from = 0, format, signal, job = "prettify", ask = false } = {}) {
     signal?.throwIfAborted();
     const body = format === undefined ? messageBody(text) : { from, format };
-    if (!canPrettify(body.format)) return text;
+    if (!canPrettify(body.format)) return ask ? false : text;
 
     const worker = idle.pop() ?? spawn();
     return new Promise((resolve, reject) => {
@@ -39,7 +40,7 @@ export function createPrettifier(spawn = spawnWorker) {
       worker.onmessage = ({ data }) => {
         done();
         keep(worker);
-        resolve(data ?? text);
+        resolve(data ?? (ask ? false : text));
       };
       worker.onerror = (event) => {
         done();
@@ -47,7 +48,7 @@ export function createPrettifier(spawn = spawnWorker) {
         event.preventDefault?.();
         reject(new Error(`Prettify's worker failed: ${event.message}`));
       };
-      worker.postMessage({ text, ...body, job });
+      worker.postMessage({ text, ...body, job, ask });
     });
   };
 }
@@ -75,3 +76,14 @@ export const compact = (text, options) => prettify(text, { ...options, job: "com
 /** `prettifyToSend` and `compact` for an Armory template's body (template.js), given with `templateBody`'s `from` and `format`. */
 export const prettifyTemplate = (text, options) => prettify(text, { ...options, job: "prettifyTemplate" });
 export const compactTemplate = (text, options) => prettify(text, { ...options, job: "compactTemplate" });
+
+// Whether a job would change a text's body, given with its `from` and
+// `format`: `now`, here, for a short one, and `later`, in a worker.
+const offerOf = (job) => ({
+  now: (text, { from, format }) => wouldChange(job, text.slice(from), format),
+  later: (text, options) => prettify(text, { ...options, job, ask: true }),
+});
+
+/** Whether to offer `prettifyToSend`, and `prettifyTemplate`, for a text (createEditableText's `offer`). */
+export const sendOffer = offerOf("prettifyToSend");
+export const templateOffer = offerOf("prettifyTemplate");

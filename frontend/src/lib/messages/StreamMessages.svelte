@@ -99,6 +99,8 @@
 	export function togglePrettify() {
 		table?.togglePrettify();
 	}
+	/** Whether the selected message has a Prettify button. */
+	export const prettifyOffered = () => Boolean(table?.prettifyOffered());
 
 	export function toggleWrap() {
 		table?.toggleWrap();

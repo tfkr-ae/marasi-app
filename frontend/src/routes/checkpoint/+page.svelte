@@ -250,7 +250,7 @@
 			icon: Eye,
 			handler: () => view === "item" && workspace?.toggleRender(),
 		},
-		...paneToggleMenu("checkpoint", { onPrettify: () => workspace?.togglePrettify(), onWrap: () => workspace?.toggleWrap() }),
+		...paneToggleMenu("checkpoint", { onPrettify: () => workspace?.togglePrettify(), onWrap: () => workspace?.toggleWrap(), prettifyOffered: () => Boolean(workspace?.prettifyOffered()) }),
 		{
 			actionId: "checkpoint.forward-picked",
 			icon: ListChecks,

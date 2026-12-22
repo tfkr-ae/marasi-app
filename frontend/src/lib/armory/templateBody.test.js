@@ -36,8 +36,8 @@ test("the worker prettifies a template's body and puts it back on one line", asy
   assert.equal(await run(pretty, { ...templateBody(pretty), job: "compactTemplate" }), text);
 });
 
-test("a template with branches or loops isn't offered Prettify; the words elsewhere don't count", () => {
-  const json = (body) => templateBody(`POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n${body}`).format;
-  for (const body of ['{"a":{{if .X}}1{{else}}2{{end}}}', '[{{- range $i := .X -}}1,{{end}}2]', '{{ with .X }}[1]{{end}}']) assert.equal(json(body), null, body);
-  for (const body of ['{"a":"{{uuid}}"}', '{"a":"if {{.Payload 0 "if"}} end"}', '{"a":"@@{{if}}@@"}', '{"a":"{{iffy}}"}']) assert.equal(json(body), "json", body);
+test("a template's chunk sizes can be markers", () => {
+  for (const size of ["f", "@@5@@", "1@@a@@.upper()", "{{len}}", "@@1\n2@@"]) {
+    assert.equal(templateBody(`POST / HTTP/1.1\nContent-Type: text/html\nTransfer-Encoding: chunked\n\n${size}\n<div><p>x</p></div>\n0\n\n`).format, null, size);
+  }
 });

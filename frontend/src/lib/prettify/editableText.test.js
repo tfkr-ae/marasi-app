@@ -4,9 +4,10 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, redo, undo } from "@codemirror/commands";
 import { get } from "svelte/store";
-import { createEditableText, createPrettifiedMemory, followText } from "./editableText.js";
+import { CHECKED, createEditableText, createPrettifiedMemory, followText, PAUSE_MS } from "./editableText.js";
 import { createPrettifier } from "./client.js";
 import * as formatters from "./formatters.js";
+import { wouldChange } from "./jobs.js";
 import { threadWorker } from "./testWorker.js";
 import { compactTemplate, prettifyTemplate } from "./template.js";
 import { templateBody } from "../armory/templateBody.js";
@@ -47,7 +48,10 @@ function setup(text, { byHand = false, memory = createPrettifiedMemory(), id = "
     });
   };
   const { jobs = { prettify: formatters.prettifyToSend, compact: formatters.compact } } = options;
+  const changes = (given, { from, format }) => jobs.prettify(given.slice(from), format) !== given.slice(from);
+  const offer = { now: changes, later: async (given, asked) => changes(given, asked) };
   const edit = createEditableText({
+    offer,
     onChange: (now) => {
       pane.sent = now;
       pane.changes++;
@@ -472,4 +476,178 @@ test("a request typed in an empty text has a head with CRLFs; a bare message has
   };
   assert.equal(typeIn(), "GET / HTTP/1.1\r\nHost: x\r\n\r\na\nb");
   assert.equal(typeIn({ bodyOf: () => ({ from: 0, format: null }), isMessage: () => false }), typed);
+});
+
+// A timer run by hand, and long checks answered by hand.
+function setupLong(text, options = {}) {
+  const timers = new Set();
+  const timer = {
+    set: (run, ms) => {
+      const entry = { run, ms };
+      timers.add(entry);
+      return entry;
+    },
+    clear: (entry) => timers.delete(entry),
+  };
+  const checks = [];
+  const later = (given, { signal, from, format }) =>
+    new Promise((resolve, reject) => {
+      const answer = formatters.prettifyToSend(given.slice(from), format) !== given.slice(from);
+      signal.addEventListener("abort", () => reject(signal.reason));
+      checks.push({ text: given, signal, answer: () => resolve(answer), late: resolve, fail: reject });
+    });
+  const pane = setup(text, { timer, offer: { now: () => assert.fail("a long body was read on the UI thread"), later }, ...options });
+  pane.checks = checks;
+  pane.waits = () => [...timers].map(({ ms }) => ms);
+  // Lets `ms` go by, and answers the check that starts.
+  pane.pass = (ms) => {
+    for (const entry of [...timers]) if (entry.ms <= ms) timers.delete(entry), entry.run();
+  };
+  pane.answered = async () => {
+    checks.at(-1).answer();
+    await settled();
+  };
+  return pane;
+}
+const record = (i) => `{"id":${i},"name":"user ${i}"}`;
+const RECORDS = Array.from({ length: 8000 }, (_, i) => record(i));
+const LONG = `[${RECORDS.join(",")}]`;
+const LONG_LINES = RECORDS.join("\n");
+
+test("a 200 KB JSON body is offered Prettify once the check says yes, and one of many values never", async () => {
+  assert.ok(LONG.length > 200_000 && LONG_LINES.length > 200_000);
+  for (const [body, offered] of [[LONG, true], [LONG_LINES, false]]) {
+    const pane = setupLong(json(body));
+    const seen = [];
+    pane.edit.subscribe((state) => seen.push(state.offered));
+    assert.equal(pane.state().offered, false);
+    pane.pass(0);
+    assert.equal(pane.state().offered, false);
+    await pane.edit.toggle();
+    assert.equal(pane.changes, 0, "the shortcut follows the button");
+    await pane.answered();
+    assert.equal(pane.state().offered, offered);
+    if (!offered) assert.ok(!seen.includes(true));
+    await pane.edit.toggle();
+    assert.equal(pane.state().prettified, offered);
+  }
+});
+
+test("typing keeps the last answer until it pauses: a comment hides the button, and taking it out brings it back", async () => {
+  const pane = setupLong(json(LONG));
+  pane.pass(0);
+  await pane.answered();
+  pane.type('"id":7,', '"id":7,/');
+  pane.type('"id":7,/', '"id":7,/**/');
+  assert.deepEqual(pane.waits(), [PAUSE_MS]);
+  assert.equal(pane.checks.length, 1);
+  assert.equal(pane.state().offered, true);
+  pane.pass(PAUSE_MS);
+  await pane.answered();
+  assert.equal(pane.state().offered, false);
+  pane.type("/**/", "");
+  assert.equal(pane.state().offered, false);
+  pane.pass(PAUSE_MS);
+  await pane.answered();
+  assert.equal(pane.state().offered, true);
+});
+
+test("a late answer is dropped: after an edit, another text, and closing", async () => {
+  const leave = [
+    (pane) => pane.type('"id":7,', '"id":77,'),
+    (pane) => pane.open({ id: "other", text: json(LONG_LINES) }),
+    (pane) => pane.edit.destroy(),
+  ];
+  for (const go of leave) {
+    const pane = setupLong(json(LONG));
+    pane.pass(0);
+    const [check] = pane.checks;
+    go(pane);
+    assert.equal(check.signal.aborted, true);
+    check.late(true);
+    await settled();
+    assert.equal(pane.state().offered, false);
+  }
+  // One that was already on its way when the text changed.
+  const pane = setupLong(json(LONG));
+  pane.pass(0);
+  pane.checks[0].late(true);
+  pane.open({ id: "other", text: json(LONG_LINES) });
+  await settled();
+  assert.equal(pane.state().offered, false);
+});
+
+test("a check that fails offers nothing", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const pane = setupLong(json(LONG));
+  pane.pass(0);
+  pane.checks[0].fail(new Error("the worker failed"));
+  await settled();
+  assert.equal(pane.state().offered, false);
+});
+
+test("a long prettified text keeps its button without a check, and its raw text has it back at once", async () => {
+  const pane = setupLong(json(LONG));
+  pane.pass(0);
+  await pane.answered();
+  await pane.edit.toggle();
+  pane.type('"id": 7,', '"id": 7, /* x */');
+  pane.pass(PAUSE_MS);
+  assert.equal(pane.state().offered, true);
+  assert.equal(pane.checks.length, 1);
+  pane.undo();
+  await pane.edit.toggle();
+  assert.deepEqual([pane.sent, pane.state().offered, pane.state().prettified], [json(LONG), true, false]);
+  assert.equal(pane.checks.length, 1);
+  assert.deepEqual(pane.waits(), []);
+});
+
+test("pressing it while the last answer is out of date changes nothing that should stay, and hides it", async () => {
+  const pane = setupLong(json(LONG));
+  pane.pass(0);
+  await pane.answered();
+  pane.type('"id":7,', '"id":7,/**/');
+  const { sent } = pane;
+  await pane.edit.toggle();
+  assert.equal(pane.sent, sent);
+  assert.equal(pane.state().offered, false);
+});
+
+test("a body over the limit is offered Prettify anyway only when it would change", async () => {
+  for (const [body, tooLarge] of [[LONG, LONG.length], [LONG_LINES, 0]]) {
+    const pane = setupLong(json(body), { limit: 100_000 });
+    pane.pass(0);
+    await pane.answered();
+    await pane.edit.toggle();
+    assert.equal(pane.state().tooLarge, tooLarge);
+    assert.equal(pane.changes, 0);
+    await pane.edit.prettifyAnyway();
+    assert.equal(pane.state().prettified, Boolean(tooLarge));
+  }
+});
+
+test("Prettify isn't offered for a text it would leave as it is, for any reason", () => {
+  const xml = (body) => http("text/xml", body);
+  for (const [text, offered] of [
+    [json('{"a":1}'), true], [json('{"a":1}\n{"b":2}'), false], [json('null\n{"a":1}'), false], [json('{"a":1, // x\n"b":2}'), false], [json('{"a":it\'s}'), false],
+    [http("text/javascript", "var a=1;"), true], [http("text/javascript", "for(;;);[1]"), false], [xml("<a><b/></a>"), true], [xml("5\n<a><b/></a>"), false],
+    // Laid out already.
+    [json('{\n  "a": 1\n}'), false],
+  ]) assert.equal(setup(text).state().offered, offered, text);
+
+  const template = { bodyOf: (text) => templateBody(text), jobs: { prettify: prettifyTemplate, compact: compactTemplate } };
+  for (const body of ['{"a":{{if .X}}1{{else}}2{{end}}}', '[{{- range $i := .X -}}1,{{end}}2]', "{{ with .X }}[1]{{end}}", '{"a":1,//@@b@@\n"c":2}']) assert.equal(setup(json(body), template).state().offered, false, body);
+  for (const body of ['{"a":"{{uuid}}"}', '{"a":"if {{.Payload 0 "if"}} end"}', '{"a":"@@{{if}}@@"}', '{"a":"{{iffy}}"}']) assert.equal(setup(json(body), template).state().offered, true, body);
+  for (const length of ["12", "@@12@@", "{{len}}", "@@x@@"]) assert.equal(setup(xml(`${length}\n<a><b/></a>`), template).state().offered, false, length);
+});
+
+test("the worker's answer is the same as the one given at once", async (t) => {
+  const workers = [];
+  const run = createPrettifier(() => (workers.push(threadWorker()), workers.at(-1)));
+  t.after(() => workers.forEach((worker) => worker.terminate()));
+  for (const [body, answer] of [['{"a":1}', true], ["1\n2", false], ["{{if .X}}[1]{{end}}", false]]) {
+    assert.equal(await run(body, { from: 0, format: "json", job: "prettifyTemplate", ask: true }), answer, body);
+    assert.equal(wouldChange("prettifyTemplate", body, "json"), answer, body);
+  }
+  assert.equal(await run("a=1", { format: null, ask: true }), false);
 });

@@ -12,6 +12,8 @@ Two more cases aren't offered it, or stay as they are. A text with U+FFFD stands
 - JSON that is anything but one JSON value, whole or cut short: a second value (NDJSON, a length ahead of a record), a call around it (JSONP), a request after it, a comment, or words with only whitespace between them, such as an injection without quotes (`{"id": 1 OR 1=1}`).
 - In the other formats, a length on a line of its own or a multipart boundary ahead of the body, a guard such as `)]}'` or `for(;;);`, or another HTTP message in it.
 
+Where Prettify would change nothing, for one of these reasons or because the text is laid out already, its button isn't shown (user, 2026-12-22).
+
 Strings in single quotes and backticks are JSON strings here, as some servers take them. A wrong `Content-Length` doesn't stop Prettify: typing leaves one behind too, and it stays as it is.
 
 **Content-Length follows Prettify** (user, 2026-12-22). Prettify, and turning it off, also set `Content-Length` to the new body's length in bytes, in the same undo step and in plain sight. It is the one thing they change in a head. Marasi corrects it on an HTTP/1.1 message as it goes out, but sends HTTP/2's as typed, and a server refuses a wrong one. It changes only when it was right before: one field, a plain number, equal to the body's length, and no `Transfer-Encoding`. Any other may be wrong on purpose, for a request smuggling test. Typing never changes it.

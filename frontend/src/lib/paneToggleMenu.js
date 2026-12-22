@@ -6,12 +6,14 @@ import { focusedSide } from "./focusedSide.js";
 
 /**
  * The two menu entries of `context`, a catalog context with both actions. A
- * page whose panes don't all follow the toggles gives its own handlers.
+ * page whose panes don't all follow the toggles gives its own handlers, and
+ * `prettifyOffered`, whether Prettify would do anything now: without it the
+ * menu leaves the entry out.
  */
 export const paneToggleMenu = (
 	context,
-	{ onPrettify = () => prettify.toggle(focusedSide()), onWrap = () => paneWrap.toggle(focusedSide()) } = {},
+	{ onPrettify = () => prettify.toggle(focusedSide()), onWrap = () => paneWrap.toggle(focusedSide()), prettifyOffered = undefined } = {},
 ) => [
-	{ actionId: `${context}.toggle-prettify`, icon: Sparkles, handler: onPrettify },
+	{ actionId: `${context}.toggle-prettify`, icon: Sparkles, handler: onPrettify, offered: prettifyOffered },
 	{ actionId: `${context}.toggle-word-wrap`, icon: WrapText, handler: onWrap },
 ];
