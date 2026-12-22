@@ -39,6 +39,8 @@
 	export let prettify = client.prettifyToSend;
 	export let compact = client.compact;
 	export let offer = client.sendOffer;
+	/** Whether an HTTP message's Content-Length follows what is typed in its body. */
+	export let followsLength = true;
 	export let readonly = false;
 	export let theme = [];
 	export let extensions = [];
@@ -56,6 +58,7 @@
 	const pane = createEditableText({
 		bodyOf: (text) => bodyOf(text),
 		isMessage: () => format === undefined,
+		followsLength: () => followsLength && format === undefined,
 		prettify: (text, options) => prettify(text, options),
 		compact: (text, options) => compact(text, options),
 		offer: { now: (...args) => offer.now(...args), later: (...args) => offer.later(...args) },

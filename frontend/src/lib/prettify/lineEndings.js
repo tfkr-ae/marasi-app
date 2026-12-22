@@ -160,6 +160,9 @@ export const lineEndings = (opening) => [
   undoEndings,
 ];
 
+/** The endings the document has after `tr`, without making its state. */
+export const endingsAfter = (tr) => next(tr.startState.field(field), tr).runs;
+
 /** The state's endings, as `endingsOf` gives them. */
 export const endingsIn = (state) => state.field(field).runs;
 

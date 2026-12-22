@@ -14,6 +14,7 @@ import { messageBody } from "../httpHighlight.js";
 import { textInSlices } from "../editorText.js";
 import { compact as compactInWorker, prettifyToSend, sendOffer } from "./client.js";
 import { canPrettify } from "./formatters.js";
+import { lengthFollows } from "./lengthFollows.js";
 import { endingsIn, endingsOf, lineEndings, sameEndings, textIn, withEndings } from "./lineEndings.js";
 import { isSpace } from "./lines.js";
 import { PRETTIFY_LIMIT, realTimer } from "./shownText.js";
@@ -132,7 +133,8 @@ export function followText(before, after, from, pos, fromAfter = from) {
  * it can't be prettified; an HTTP message's by default. `prettify` and
  * `compact` (client.js) do the work, and `offer`, { now, later }, says whether
  * `prettify` would change a text.
- * `isMessage()` says whether the text is an HTTP message, empty or not.
+ * `isMessage()` says whether the text is an HTTP message, empty or not, and
+ * `followsLength()` whether its Content-Length follows what is typed in its body.
  * `topOf(view)` gives the position at the pane's top, null when it isn't
  * scrolled.
  */
@@ -140,6 +142,7 @@ export function createEditableText({
   onChange = () => {},
   bodyOf = messageBody,
   isMessage = () => true,
+  followsLength = isMessage,
   topOf = () => null,
   prettify = prettifyToSend,
   compact = compactInWorker,
@@ -371,6 +374,7 @@ export function createEditableText({
     /** The editor's extension. */
     extension: [
       lineEndings(() => ({ text, message: isMessage() })),
+      lengthFollows(followsLength),
       originField.init(() => opening),
       undoOrigin,
       EditorView.updateListener.of(onUpdate),
