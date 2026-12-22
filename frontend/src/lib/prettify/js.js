@@ -6,8 +6,13 @@
 // A line break can end a statement in JavaScript, so two rules hold for every
 // gap between tokens. A gap with a line break in the source keeps one. A new
 // one is only added where it can't end a statement early or late: after `{`,
-// `;`, `,` and the colon of a `case`, ahead of `}`, and after the `}` of a
-// block. Template literals are copied whole, code inside `${}` included.
+// `;`, `,`, the colon of a `case` and the head of a body without braces, ahead
+// of `}`, and after the `}` of a block. Template literals are copied whole, code
+// inside `${}` included.
+//
+// On a line, spaces are added around what joins two operands and after what
+// introduces one, and none are taken away. Where the scanner can't tell the
+// two kinds of operator apart, the spacing stays as it was written.
 import { lineBreak } from "./lines.js";
 
 // What a frame of the stack holds. BLOCK (the text itself, too) and SWITCH
@@ -31,11 +36,11 @@ const NONE = 0, OTHER = 1, NAME = 2, DOT = 3, COMMA = 4, ARROW = 5, STAR = 6, AT
 const ASYNC = 10, AWAIT = 11, YIELD = 12, OF = 13, STATIC = 14, ACCESSOR = 15, LET = 16;
 const VAR = 17, FUNCTION = 18, CLASS_WORD = 19, CONTROL = 20, FOR = 21, WHILE = 22, SWITCH_WORD = 23, CATCH = 24;
 const ELSE = 25, FINALLY = 26, DO = 27, TRY = 28, RETURN = 29, BREAK = 30, DEBUGGER = 31, CASE = 32, DEFAULT = 33;
-const EXPORT = 34, IMPORT = 35, OPERATOR = 36, IN = 37, DO_WHILE = 38, SWITCH_HEAD_END = 39;
+const EXPORT = 34, IMPORT = 35, OPERATOR = 36, IN = 37, DO_WHILE = 38, SWITCH_HEAD_END = 39, IMPORT_WORD = 40, IF = 41;
 
 const WORDS = new Map(Object.entries({
   async: ASYNC, await: AWAIT, yield: YIELD, of: OF, static: STATIC, get: ACCESSOR, set: ACCESSOR, accessor: ACCESSOR,
-  let: LET, var: VAR, const: VAR, function: FUNCTION, class: CLASS_WORD, if: CONTROL, with: CONTROL, for: FOR,
+  let: LET, var: VAR, const: VAR, function: FUNCTION, class: CLASS_WORD, if: IF, with: CONTROL, for: FOR,
   while: WHILE, switch: SWITCH_WORD, catch: CATCH, else: ELSE, finally: FINALLY, do: DO, try: TRY, return: RETURN,
   break: BREAK, continue: BREAK, debugger: DEBUGGER, case: CASE, default: DEFAULT, export: EXPORT, import: IMPORT,
   throw: OPERATOR, typeof: OPERATOR, void: OPERATOR, delete: OPERATOR, new: OPERATOR, extends: OPERATOR,
@@ -78,6 +83,15 @@ function lineEnd(text, i) {
   return i;
 }
 
+/** Where the operator at `i` that joins two operands ends: a space inside `>>>=` would split it. */
+function joinerEnd(text, i) {
+  const c = text.charCodeAt(i++);
+  let next = text.charCodeAt(i);
+  if (next === c ? c === 38 || c === 42 || (c >= 60 && c <= 63) || c === 124 : c === 33) next = text.charCodeAt(++i); // && ** << == >> ?? || !=
+  if (c === 62 && next === 62 && text.charCodeAt(i - 1) === 62) next = text.charCodeAt(++i); // >>>
+  return next === 61 ? i + 1 : i;
+}
+
 /** Where the string at `i` ends; at its line's end when it isn't closed. */
 function stringEnd(text, i) {
   const quote = text.charCodeAt(i++);
@@ -115,6 +129,10 @@ const frame = (type, after, indent, outer) => ({
   bare: true,
   // Past the start of a statement, member or property.
   going: false,
+  // How many statement heads without a brace (`if (…)`, `else`) the statement
+  // at hand is the body of, and that number for each `if` an `else` may follow.
+  nest: 0,
+  ifs: null,
   // At a property's or member's name, where every word is only a name.
   key: type === OBJECT || type === CLASS,
   // `?` still without its `:`.
@@ -169,6 +187,10 @@ export function js(text) {
 
   let line = 0; // the indentation of the line being written
   let wantBreak = false; // ahead of the next token
+  let wantSpace = false; // ahead of it, if it stays on the line
+  let bodyNext = false; // whether the body of `if (…)`, `for (…)` or `else` comes next
+  let blockNest = 0; // the `nest` of the statement the last block ended, or -1 for a `do`
+  let numberEnd = -1; // where the last number ends
   let i = 0;
   let gap = 0; // where the whitespace ahead of `i` starts
   let breaks = 0; // the line breaks in it
@@ -179,7 +201,7 @@ export function js(text) {
 
   const indent = () => {
     if (f.type >= PAREN) return f.indent;
-    return f.indent + (f.cased ? 1 : 0) + (f.going ? 1 : 0);
+    return f.indent + f.nest + (f.cased ? 1 : 0) + (f.going ? 1 : 0);
   };
 
   /** Writes the whitespace ahead of the token at `i`. */
@@ -195,7 +217,7 @@ export function js(text) {
       line = depth;
       space = breaks > 1 && !closing && !f.empty ? `\n${lineBreak(depth)}` : lineBreak(depth);
     } else {
-      if (i === gap || (i === gap + 1 && text.charCodeAt(gap) === 32)) return;
+      if (i === gap ? !wantSpace : i === gap + 1 && text.charCodeAt(gap) === 32) return;
       space = " ";
     }
     if (space === "" && i === gap) return;
@@ -204,6 +226,7 @@ export function js(text) {
   }
 
   function startStatement() {
+    f.nest = 0;
     start = operand = true;
     f.going = f.binding = f.module = f.decorated = f.inCase = f.generator = f.async = false;
     f.ternaries = 0;
@@ -212,8 +235,18 @@ export function js(text) {
     if (f.type === CLASS) f.key = true;
   }
 
+  /** Puts the body that starts with the token at `i` on a line of its own. */
+  function startBody() {
+    bodyNext = false;
+    if (!holdsStatements()) return;
+    f.nest++;
+    f.going = false;
+    wantBreak = true;
+  }
+
   /** Ends the statement ahead of the token at `i` if the line break between them does. */
   function endLine(starts) {
+    if (bodyNext) startBody();
     if (!newline || starts === NEVER) return;
     if (f.type === CLASS && f.key) {
       if (prev !== STATIC && prev !== ACCESSOR && prev !== STAR) f.going = f.async = f.generator = false;
@@ -232,7 +265,7 @@ export function js(text) {
     newline = false;
     prev = token;
     operand = wantsOperand;
-    start = declaration = complete = asyncArrow = afterDo = wantBreak = false;
+    start = declaration = complete = asyncArrow = afterDo = wantBreak = wantSpace = bodyNext = false;
     head = null;
     f.going = true;
     f.empty = f.bare = false;
@@ -242,8 +275,9 @@ export function js(text) {
   function passComment(to) {
     if (breaks) {
       const going = f.going && (operand || !holdsStatements());
-      place(f.type >= PAREN ? f.indent : f.indent + (f.cased ? 1 : 0) + (going ? 1 : 0), false);
+      place(f.type >= PAREN ? f.indent : f.indent + f.nest + (f.cased ? 1 : 0) + (going ? 1 : 0), false);
     } else place(line, false);
+    wantSpace = false;
     newline ||= LINE_END.test(text.slice(i, to));
     i = gap = to;
     breaks = 0;
@@ -268,6 +302,7 @@ export function js(text) {
   }
 
   function openBrace() {
+    bodyNext = false;
     endLine(ALWAYS);
     let next;
     const body = (after, { generator = false, async = false } = {}) => {
@@ -277,6 +312,8 @@ export function js(text) {
     };
     const added = wantBreak && prev !== CASE_END;
     const isObject = !head && prev !== ARROW && prev !== SWITCH_HEAD_END && !start && !(f.classes && !operand) && !(f.type === CLASS && f.key);
+    // An object's brace takes the spacing of an operand.
+    if (!isObject) wantSpace = true;
     // A body's brace on a line of its own goes under the start of its head.
     place(isObject || !f.going ? indent() : line, added);
     if (isObject) {
@@ -303,6 +340,7 @@ export function js(text) {
 
   function closeBrace() {
     if (!braces) {
+      wantSpace = false;
       place(0, wantBreak);
       pass(i + 1, OTHER, true);
       start = true;
@@ -319,6 +357,7 @@ export function js(text) {
     pass(i + 1, OTHER, false);
     if (after === VALUE) complete = whole;
     else {
+      blockNest = f.nest;
       startStatement();
       wantBreak = true;
       prev = BLOCK_END;
@@ -328,6 +367,7 @@ export function js(text) {
 
   function openParen() {
     endLine(EITHER);
+    if (prev === IMPORT_WORD || prev === LET) wantSpace = false;
     place(indent(), wantBreak);
     const next = frame(PAREN, VALUE, line, f);
     if (fn) {
@@ -336,7 +376,7 @@ export function js(text) {
     } else if (f.key && !f.decorated) {
       next.after = PARAMS;
       next.fn = { after: f.type === CLASS ? MEMBER : VALUE, generator: f.generator, async: f.async && prev !== ASYNC };
-    } else if (prev === CONTROL || prev === FOR || prev === WHILE) next.after = HEAD;
+    } else if (prev === CONTROL || prev === IF || prev === FOR || prev === WHILE) next.after = HEAD;
     else if (prev === DO_WHILE) next.after = STATEMENT;
     else if (prev === SWITCH_WORD) next.after = SWITCH_HEAD;
     next.isFor = prev === FOR;
@@ -350,6 +390,7 @@ export function js(text) {
   }
 
   function closeParen() {
+    wantSpace = false;
     if (f.type !== PAREN) {
       place(indent(), wantBreak);
       return pass(i + 1, OTHER, false);
@@ -360,9 +401,17 @@ export function js(text) {
     if (f.type === CLASS) f.decorated = false;
     if (closed.after === VALUE) asyncArrow = closed.isAsync;
     else if (closed.after === PARAMS) head = closed.fn;
-    else if (closed.after === STATEMENT) startStatement();
+    else if (closed.after === STATEMENT) {
+      startStatement();
+      wantBreak = true;
+      prev = BLOCK_END;
+      blockNest = -1;
+    }
     else if (closed.after === SWITCH_HEAD) prev = SWITCH_HEAD_END;
-    else start = operand = true;
+    else {
+      start = operand = bodyNext = true;
+      wantSpace = false;
+    }
   }
 
   /** Reads a template's text from `from`, up to its end or its next `${`. */
@@ -397,15 +446,21 @@ export function js(text) {
     }
     if (fn || prev === CLASS_WORD || prev === AT) word = NAME;
 
+    if (word === IF && prev === ELSE) bodyNext = false;
     endLine(word === IN ? NEVER : ALWAYS);
     const before = prev;
     const starts = start;
-    const inside = f.going; // so with `starts`, in the place of a statement's body
+    const inside = f.going || f.nest > 0; // so with `starts`, in the place of a statement's body
     const declares = start || declaration;
     const sameLine = !newline;
     const isCase = starts && (word === CASE || word === DEFAULT);
-    const joins = before === BLOCK_END && (word === ELSE || word === CATCH || word === FINALLY || (word === WHILE && afterDo));
+    if (word === ELSE && starts && f.ifs?.length) f.nest = f.ifs.pop();
+    const joins = before === BLOCK_END && ((word === ELSE && f.nest === blockNest) || word === CATCH || word === FINALLY || (word === WHILE && afterDo));
     const ofDo = word === WHILE && afterDo;
+    // Between two operands only a word can stand: `in`, `of`, or a module's `from`.
+    if (joins || (!operand && (word === IN || (word === OF && f.isFor) || f.module))) wantSpace = true;
+    // `1in a` is invalid, and a space would mend it.
+    if (i === numberEnd) wantSpace = false;
     place(isCase ? f.indent : indent(), wantBreak && !joins);
 
     switch (word) {
@@ -414,28 +469,31 @@ export function js(text) {
         declaration = declares;
         return;
       case AWAIT:
-        if (before === FOR) return pass(to, FOR, true);
-        if (f.await) return pass(to, f.await === TOP_LEVEL ? AWAIT : OTHER, true);
+        if (before === FOR) return keyword(to, FOR);
+        // Outside a function it can be a variable, so what follows can be anything.
+        if (f.await === TOP_LEVEL) return pass(to, AWAIT, true);
+        if (f.await) return keyword(to, OTHER);
         break;
       case YIELD:
-        if (f.yield) return pass(to, YIELD, true);
+        if (f.yield) return keyword(to, YIELD);
         break;
       case OF:
-        if (f.isFor && !operand) return pass(to, OTHER, true);
+        if (f.isFor && !operand) return keyword(to, OTHER);
         break;
       case LET:
         if (starts && inside) break;
         pass(to, LET, false);
-        f.binding = starts || f.isFor || before === EXPORT;
+        f.binding = wantSpace = starts || f.isFor || before === EXPORT;
         f.module = false;
         return;
       case VAR:
-        pass(to, VAR, true);
+        keyword(to, VAR);
         f.binding = true;
         f.module = false;
         return;
       case FUNCTION:
         pass(to, OTHER, false);
+        wantSpace = true;
         fn = { after: declares ? STATEMENT : VALUE, generator: false, async: before === ASYNC && sameLine };
         return;
       case CLASS_WORD:
@@ -443,52 +501,75 @@ export function js(text) {
         (f.classes ??= []).push(declares || f.decorated);
         return;
       case WHILE:
-        return pass(to, ofDo ? DO_WHILE : WHILE, true);
+        return keyword(to, ofDo ? DO_WHILE : WHILE);
+      case IF:
+        // Those this deep or deeper are over.
+        f.ifs ??= [];
+        while (f.ifs.at(-1) >= f.nest) f.ifs.pop();
+        f.ifs.push(f.nest);
+        return keyword(to, IF);
       case CONTROL:
       case FOR:
       case SWITCH_WORD:
       case RETURN:
       case BREAK:
-        return pass(to, word, true);
+        return keyword(to, word);
       case CATCH:
       case ELSE:
       case FINALLY:
       case DO:
       case TRY:
-        pass(to, word === CATCH ? CONTROL : word, true);
+        keyword(to, word === CATCH ? CONTROL : word);
         start = true;
+        bodyNext = word === ELSE;
         return;
       case DEBUGGER:
         pass(to, OTHER, false);
         complete = true;
         return;
       case CASE:
-        pass(to, OTHER, true);
+        keyword(to, OTHER);
         f.inCase = starts;
         return;
       case DEFAULT:
-        pass(to, OTHER, true);
+        keyword(to, OTHER);
         if (before === EXPORT) {
           declaration = true;
           f.module = false;
         } else f.inCase = starts;
         return;
       case EXPORT:
-        pass(to, EXPORT, true);
+        keyword(to, EXPORT);
         declaration = true;
         f.module = starts;
         return;
       case IMPORT:
-        pass(to, OTHER, true);
+        keyword(to, IMPORT_WORD);
         f.module = starts;
         return;
       case OPERATOR:
       case IN:
-        return pass(to, OTHER, true);
+        return keyword(to, OTHER);
     }
     pass(to, NAME, false);
     complete = (before === BREAK && sameLine) || (f.binding && (before === VAR || before === LET || before === COMMA));
     asyncArrow = before === ASYNC && sameLine;
+  }
+
+  /** Moves past a word that an operand, or what it governs, follows. */
+  function keyword(to, token) {
+    pass(to, token, true);
+    wantSpace = true;
+  }
+
+  /** An operator that joins the operand ahead of it, if there is one, to the next. */
+  function joiner(to, starts = NEVER) {
+    endLine(starts);
+    const joins = !operand;
+    wantSpace ||= joins;
+    place(indent(), wantBreak);
+    pass(to, OTHER, true);
+    wantSpace = joins;
   }
 
   /** A token with nothing more to it. */
@@ -537,6 +618,7 @@ export function js(text) {
         open(frame(BRACKET, VALUE, line, f), i + 1);
         break;
       case 93: // ]
+        wantSpace = false;
         if (f.type === BRACKET) {
           place(f.close, false, true);
           close();
@@ -547,9 +629,13 @@ export function js(text) {
       case 59: { // ;
         const alone = breaks > 0 && gap > 0;
         if (alone) f.going = false;
+        wantSpace = false;
         place(indent(), wantBreak && prev !== BLOCK_END && prev !== COMMA);
         pass(i + 1, OTHER, true);
-        if (f.type === PAREN || f.type === BRACKET || f.type === TEMPLATE) break;
+        if (f.type === PAREN || f.type === BRACKET || f.type === TEMPLATE) {
+          wantSpace = true;
+          break;
+        }
         startStatement();
         if (f.type === OBJECT) f.key = true;
         // Code without semicolons puts one ahead of a `[` or `(`.
@@ -557,41 +643,55 @@ export function js(text) {
         break;
       }
       case 44: // ,
+        wantSpace = false;
         plain(i + 1, NEVER, true);
+        wantSpace = true;
         prev = COMMA;
         f.await = f.ownAwait;
         if (f.type === OBJECT) {
           f.key = wantBreak = true;
           f.going = f.generator = f.async = false;
-        } else if (holdsStatements()) wantBreak = !f.inCase;
+        } else if (holdsStatements()) wantBreak = !f.inCase && !f.module;
         break;
-      case 58: // :
+      case 58: { // :
+        const names = f.type === OBJECT && f.key;
+        if (!names && f.ternaries) {
+          f.ternaries--;
+          joiner(i + 1);
+          break;
+        }
+        wantSpace = false;
         plain(i + 1, NEVER, true);
-        if (f.type === OBJECT && f.key) f.key = false;
-        else if (f.ternaries) f.ternaries--;
+        if (names) f.key = false;
         else if (holdsStatements()) {
           const { inCase } = f;
+          const { nest } = f;
           startStatement();
-          if (inCase) {
+          if (!inCase) f.nest = nest;
+          else {
             f.cased = f.type === SWITCH;
             wantBreak = true;
             prev = CASE_END;
           }
-        }
+        } else break;
+        wantSpace = true;
         break;
+      }
       case 63: // ?
         if (next === 46 && !isDigit(text.charCodeAt(i + 2))) {
+          wantSpace = false;
           plain(i + 2, NEVER, false);
           prev = DOT;
-        } else if (next === 63) plain(i + 2, NEVER, true);
+        } else if (next === 63) joiner(joinerEnd(text, i));
         else {
-          plain(i + 1, NEVER, true);
+          joiner(i + 1);
           f.ternaries++;
         }
         break;
 
       case 34: // "
       case 39: // '
+        if (f.module && prev === NAME) wantSpace = true;
         plain(stringEnd(text, i), ALWAYS, false);
         complete = f.module;
         break;
@@ -612,7 +712,7 @@ export function js(text) {
         }
         endLine(EITHER);
         if (!operand) {
-          plain(i + 1, NEVER, true);
+          joiner(joinerEnd(text, i));
           break;
         }
         // In a script `await` can be a variable, and this a division. Both
@@ -633,10 +733,12 @@ export function js(text) {
           NUMBER.lastIndex = i;
           NUMBER.test(text);
           plain(NUMBER.lastIndex, ALWAYS, false);
+          numberEnd = i;
         } else if (next === 46 && text.charCodeAt(i + 2) === 46) {
           plain(i + 3, NEVER, true);
           f.key = false;
         } else {
+          wantSpace = false;
           plain(i + 1, NEVER, false);
           prev = DOT;
         }
@@ -644,30 +746,30 @@ export function js(text) {
       case 61: // =
         if (next === 62) {
           const isAsync = asyncArrow;
-          plain(i + 2, NEVER, true);
+          joiner(i + 2);
           prev = ARROW;
           asyncArrow = isAsync;
           if (isAsync) f.await = true;
         } else {
-          plain(i + 1, NEVER, true);
+          joiner(joinerEnd(text, i));
           f.key = false;
         }
         break;
       case 43: // +
       case 45: // -
-        if (next !== c) plain(i + 1, EITHER, true);
+        if (next !== c) joiner(joinerEnd(text, i), EITHER);
         else if (c === 45 && text.charCodeAt(i + 2) === 62) {
           // At the start of a line, `-->` starts a comment in a script. So a
           // line break is never put ahead of one.
           if (newline) passComment(lineEnd(text, i));
           else {
-            wantBreak = false;
+            wantBreak = bodyNext = false;
             plain(i + 2, NEVER, operand);
           }
         } else plain(i + 2, ALWAYS, operand || newline);
         break;
       case 60: // <
-        if (!text.startsWith("<!--", i)) plain(i + 1, NEVER, true);
+        if (!text.startsWith("<!--", i)) joiner(joinerEnd(text, i));
         else {
           // In a script this starts a comment, but in a module `a<!--b` is an
           // expression. Where the two lead to different places, nothing after
@@ -681,15 +783,23 @@ export function js(text) {
         break;
       case 42: { // *
         const names = fn || f.key;
+        if (!names && !operand) {
+          joiner(joinerEnd(text, i));
+          break;
+        }
+        const module = prev === IMPORT_WORD || prev === EXPORT;
+        if (fn || prev === YIELD) wantSpace = false;
         endLine(f.type === CLASS ? EITHER : NEVER);
         if (fn) fn.generator = true;
         else if (f.key) f.generator = true;
         place(indent(), wantBreak);
         pass(i + 1, names ? STAR : OTHER, !names);
+        wantSpace = module;
         break;
       }
       case 33: // !
-        plain(i + 1, next === 61 ? NEVER : ALWAYS, true);
+        if (next === 61) joiner(joinerEnd(text, i));
+        else plain(i + 1, ALWAYS, true);
         break;
       case 126: // ~
         plain(i + 1, ALWAYS, true);
@@ -715,7 +825,9 @@ export function js(text) {
           NUMBER.lastIndex = i;
           NUMBER.test(text);
           plain(NUMBER.lastIndex, ALWAYS, false);
-        } else plain(i + 1, NEVER, true);
+          numberEnd = i;
+        } else if (c === 92) plain(i + 1, NEVER, true);
+        else joiner(joinerEnd(text, i));
     }
   }
 
