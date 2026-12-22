@@ -83,7 +83,7 @@ function startsTag(text, i) {
 }
 
 /** Where the comment at `i` ends. */
-function commentEnd(text, i) {
+export function commentEnd(text, i) {
   if (text.startsWith(">", i + 4)) return i + 5;
   if (text.startsWith("->", i + 4)) return i + 6;
   const end = /--!?>/g;
@@ -92,7 +92,7 @@ function commentEnd(text, i) {
 }
 
 /** Where the tag whose name ends at `i` ends, or -1 when the text ends first. A `>` in a quoted value doesn't end it. */
-function tagEnd(text, i) {
+export function tagEnd(text, i, onValue = null) {
   let value = false; // right after a name's `=`
   let name = false; // in or right after an attribute's name
   for (; i < text.length; i++) {
@@ -102,10 +102,14 @@ function tagEnd(text, i) {
     if (value) {
       value = name = false;
       if (c === 34 || c === 39) {
-        i = text.indexOf(text[i], i + 1);
+        const from = i + 1;
+        i = text.indexOf(text[i], from);
         if (i < 0) return -1;
+        onValue?.(from, i);
       } else {
+        const from = i;
         while (i < text.length && !isSpace(text.charCodeAt(i)) && text.charCodeAt(i) !== 62) i++;
+        onValue?.(from, i);
         i--;
       }
     } else if (c === 61 && name) value = true;
@@ -115,7 +119,7 @@ function tagEnd(text, i) {
 }
 
 /** Where the end tag that ends the opaque element `name`, whose content is at `i`, starts; the end of the text when there is none. */
-function contentEnd(text, i, name) {
+export function contentEnd(text, i, name) {
   const mark = name === "script" ? /<\/script(?=[\s/>])|<!--|-->|<script(?=[\s/>])/gi : new RegExp(`</${name}(?=[\\s/>])`, "gi");
   mark.lastIndex = i;
   let escaped = false; // inside `<!--`

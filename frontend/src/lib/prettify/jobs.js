@@ -1,9 +1,9 @@
 import { withContentLength } from "./contentLength.js";
-import { compact, prettify, prettifyToSend } from "./formatters.js";
+import { compact, prettifyToRead, prettifyToSend } from "./formatters.js";
 import { compactTemplate, prettifyTemplate, withTemplateLength } from "./template.js";
 
 /** What the worker can do to a body, by name. */
-export const JOBS = { prettify, prettifyToSend, compact, prettifyTemplate, compactTemplate };
+export const JOBS = { prettify: prettifyToRead, prettifyToSend, compact, prettifyTemplate, compactTemplate };
 
 /**
  * Whether `job` would change `body`: what the pane's button is offered by.

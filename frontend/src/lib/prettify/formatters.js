@@ -2,6 +2,7 @@
 // indented lines. They run in a web worker (worker.js); the app asks for them
 // through client.js.
 import { css } from "./css.js";
+import { showHtmlReferences, showJsonEscapes, showXmlReferences } from "./escapes.js";
 import { form } from "./form.js";
 import { isFramed } from "./framing.js";
 import { html } from "./html.js";
@@ -51,6 +52,15 @@ function changedSpace(text, format, change) {
 export function prettify(text, format) {
   return canPrettify(format) ? changedSpace(text, format, FORMATTERS[format]) : text;
 }
+
+// How a format's escapes are written out for reading.
+const TO_READ = { json: showJsonEscapes, ndjson: showJsonEscapes, xml: showXmlReferences, html: showHtmlReferences };
+
+/** `prettify` for a text that is only read: JSON, XML and HTML also show the characters their escapes stand for. */
+export const prettifyToRead = (text, format) => {
+  const laidOut = prettify(text, format);
+  return TO_READ[format]?.(laidOut) ?? laidOut;
+};
 
 /** `changed`, made from the body `text`, with the line breaks of `text` when they are all "\r\n". */
 export const keepBreaks = (text, changed) =>

@@ -163,7 +163,7 @@ A request's, response's or message's text as Marasi captured or holds it, before
 _Avoid_: original, wire text, unformatted text
 
 **Prettify**:
-Lay out a body's raw text on indented lines, changing only the whitespace between its tokens and never a value, a key's order, a duplicate, an escape or a quote. Where the text is read-only it changes only what is shown; where the text can be edited it is an edit, so the prettified text is what gets sent.
+Lay out a body's raw text on indented lines, changing only the whitespace between its tokens and never a value, a key's order, a duplicate, an escape or a quote. Where the text is read-only it changes only what is shown, and the escapes of visible characters in JSON, XML and HTML read as those characters; where the text can be edited it is an edit, so the prettified text is what gets sent.
 _Avoid_: beautify, format, pretty-print
 _Note_: decoding a body (base64, a JWT, percent-encoding) is not prettifying.
 
