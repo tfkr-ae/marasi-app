@@ -3,6 +3,7 @@ import { webSocketMetadataPatch } from "../../lib/websocket/metadataPatch.js";
 import { hiddenBy } from "../../lib/ledger/contentTypes.js";
 import { isSuperseded } from "../../lib/service/errors.js";
 import { sameID } from "../../lib/ledger/pairs.js";
+import { readAnswered } from "../answeredRead.js";
 import { mapChunks, tableRowIndexMap, tableRows, withoutBodies } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
 import { MAX_WINDOW_ROWS } from "./window.js";
@@ -15,10 +16,6 @@ export const FLUSH_INTERVAL_MS = 200;
  * (traffic.changed) before reading the rows again, so a burst reads once.
  */
 export const EVENT_SETTLE_MS = 300;
-
-// How often a live response that isn't stored yet is read, and how far apart.
-const BODY_READS = 10;
-const BODY_READ_WAIT_MS = 100;
 
 // Past this many buffered events, they reach the table at once.
 const MAX_BUFFERED = 500;
@@ -101,9 +98,9 @@ export function createLive(core, api, win, { setSelection }) {
   }
 
   // A live response carries no body; the drawer's copy of the focused
-  // pair's response gains its raw text from the full pair. Marasi can
-  // announce a response before it has stored it, so a read without one is
-  // made again, on the connection that announced it. Dropped when the drawer or the connection has moved on meanwhile.
+  // pair's response gains its raw text from the full pair, read on the
+  // connection that announced it. Dropped when the drawer or the connection
+  // has moved on meanwhile.
   async function readIncomingBody(res) {
     if (!api.getRawDetails) return;
     const link = api.bind?.();
@@ -111,11 +108,7 @@ export function createLive(core, api, win, { setSelection }) {
     const waitsOnIt = () => isLive() && core.current.selection.incomingResponse?.ID === res.ID;
     let details;
     try {
-      for (let tries = 1; ; tries++) {
-        details = await api.getRawDetails(res.ID, { link });
-        if (!details || details.Response?.Raw || tries === BODY_READS || !waitsOnIt()) break;
-        await new Promise((resolve) => setTimeout(resolve, BODY_READ_WAIT_MS));
-      }
+      details = await readAnswered(() => api.getRawDetails(res.ID, { link }), waitsOnIt);
     } catch (err) {
       if (!isSuperseded(err)) console.error("Reading the response failed:", err);
       return;

@@ -480,8 +480,8 @@ export function createWebSocketStore(api) {
 				neverCompress,
 			),
 
-		/** Closes the upgrade's connection and keeps it as it closed. */
-		close: async (requestId, code, reason) => {
+		/** Closes the upgrade's connection and keeps it as it closed. Closing its modal is `close`. */
+		closeConnection: async (requestId, code, reason) => {
 			const conn = await api.CloseWebSocket(requestId, code, reason);
 			if (conn) upsertConnection(conn);
 		},

@@ -124,7 +124,7 @@ export const websocketKind = {
 				enabled: derived(view, (v) => Boolean(requestId) && v.upgrade.state === "open"),
 				async run() {
 					try {
-						await webSocketStore.close(requestId, 1000, "");
+						await webSocketStore.closeConnection(requestId, 1000, "");
 						toastDone(toastStore, "WebSocket connection closed");
 					} catch (error) {
 						// A connection switch stopped it: nothing to report.

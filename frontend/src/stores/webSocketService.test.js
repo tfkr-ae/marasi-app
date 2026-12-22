@@ -149,9 +149,27 @@ test("inject on a closed connection rejects with the service's code", async () =
   await assert.rejects(store.inject("up1", "client", 1, "x", false), /websocket_not_open/);
 });
 
-test("close sends the code and reason and keeps the closed connection", async () => {
+test("closing the modal lets go of its messages and leaves the connection open", async () => {
   const { service, store } = setup();
-  await store.close("up1", 1000, "");
+  store.open("up1");
+  store.open("up1");
+  await store.populate("up1");
+  store.close("up1");
+  assert.equal(get(store).messagesByRequestId.up1.length, 3, "another modal still shows them");
+  store.close("up1");
+  assert.equal("up1" in get(store).messagesByRequestId, false);
+  assert.equal(store.isOpen("up1"), false);
+  assert.deepEqual(posts(service), []);
+
+  // Opened again, it reads them again.
+  store.open("up1");
+  await store.populate("up1");
+  assert.equal(get(store).messagesByRequestId.up1.length, 3);
+});
+
+test("closeConnection sends the code and reason and keeps the closed connection", async () => {
+  const { service, store } = setup();
+  await store.closeConnection("up1", 1000, "");
   assert.deepEqual(posts(service), [["/websocket/conn1/close", { code: 1000, reason: "" }]]);
   assert.equal(get(store).connectionsByRequestId.up1.State, "closed");
 });
