@@ -21,9 +21,9 @@ export async function parseShown(view, { slice = SLICE_MS, signal } = {}) {
     await nextTask();
     if (signal?.aborted) return;
     const upto = Math.min(view.viewport.to + AHEAD, view.state.doc.length);
-    if (syntaxTreeAvailable(view.state, upto)) return;
-    // Puts the finished tree into the editor's state.
-    if (ensureSyntaxTree(view.state, upto, slice)) return void forceParsing(view, upto, 0);
+    // A slice can finish the tree and still report that it ran out of time, so
+    // both ways of being done put the tree into the editor's state.
+    if (syntaxTreeAvailable(view.state, upto) || ensureSyntaxTree(view.state, upto, slice)) return void forceParsing(view, upto, 0);
   }
 }
 
