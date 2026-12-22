@@ -152,5 +152,23 @@ export function createScopeApi(client) {
         rule: answer.rule ? toScopeRule(answer.rule) : null,
       };
     },
+
+    /**
+     * POST /scope/url: puts a URL (such as a sitemap node) in or out of scope
+     * by changing the project's rules; answers what changed and where the URL
+     * falls afterwards.
+     */
+    async putURL(url, status) {
+      const answer = await client.post("/scope/url", { url, status });
+      return {
+        testedUrl: answer.tested_url ?? "",
+        status: answer.status ?? status,
+        inScope: answer.in_scope === true,
+        deleted: answer.deleted ? toScopeRule(answer.deleted) : null,
+        added: answer.added ? toScopeRule(answer.added) : null,
+        enabled: answer.enabled ? toScopeRule(answer.enabled) : null,
+        blockedBy: answer.blocked_by ? toScopeRule(answer.blocked_by) : null,
+      };
+    },
   };
 }

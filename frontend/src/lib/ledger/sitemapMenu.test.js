@@ -82,16 +82,41 @@ const node = (Name, { Pairs = 10, HasChildren = false, InScope = true } = {}) =>
 
 const idsOf = (items) => items.map((item) => (item === "sep" ? "sep" : item.id ?? `heading:${item.heading}`));
 
+test("sitemapMenuItems prepends target-labelled Scope heading and Include/Exclude actions ahead of Query items", () => {
+  const origin = node("https://api.acme.test:8443", { HasChildren: false });
+  const originItems = sitemapMenuItems({ node: origin, open: false, activeNode: null, queryText: "" });
+  assert.deepEqual(idsOf(originItems).slice(0, 4), [
+    "heading:Scope · api.acme.test:8443",
+    "scope-include",
+    "scope-exclude",
+    "sep",
+  ]);
+  assert.equal(originItems[1].label, "Include in scope");
+  assert.equal(originItems[1].icon, "shield-plus");
+  assert.deepEqual(originItems[1].action, { type: "scope-put", node: origin.Name, status: "in" });
+  assert.equal(originItems[2].label, "Exclude from scope");
+  assert.equal(originItems[2].icon, "shield-minus");
+  assert.equal(originItems[2].danger, true);
+  assert.deepEqual(originItems[2].action, { type: "scope-put", node: origin.Name, status: "out" });
+
+  const pathNode = node("https://api.acme.test/v2/users/{int}", { HasChildren: false });
+  const pathItems = sitemapMenuItems({ node: pathNode, open: false, activeNode: null, queryText: "" });
+  assert.equal(pathItems[0].heading, "Scope · /v2/users/{int}/**");
+  assert.deepEqual(pathItems[1].action, { type: "scope-put", node: pathNode.Name, status: "in" });
+  assert.deepEqual(pathItems[2].action, { type: "scope-put", node: pathNode.Name, status: "out" });
+});
+
 test("sitemapMenuItems enforces mutually exclusive Query actions across neutral, active, and hidden states", () => {
   const n = node("https://api.acme.test/v2", { HasChildren: false });
+  const scopePrefix = ["heading:Scope · /v2/**", "scope-include", "scope-exclude", "sep"];
 
   // Neutral: both Filter to this node and Hide from query
   const neutral = sitemapMenuItems({ node: n, open: false, activeNode: null, queryText: "" });
-  assert.deepEqual(idsOf(neutral), ["query-filter", "query-hide", "sep", "copy"]);
-  assert.equal(neutral[0].label, "Filter to this node");
-  assert.deepEqual(neutral[0].action, { type: "query-choose", node: n.Name });
-  assert.equal(neutral[1].label, "Hide from query");
-  assert.deepEqual(neutral[1].action, { type: "query-exclude", node: n.Name });
+  assert.deepEqual(idsOf(neutral), [...scopePrefix, "query-filter", "query-hide", "sep", "copy"]);
+  assert.equal(neutral.find((i) => i.id === "query-filter").label, "Filter to this node");
+  assert.deepEqual(neutral.find((i) => i.id === "query-filter").action, { type: "query-choose", node: n.Name });
+  assert.equal(neutral.find((i) => i.id === "query-hide").label, "Hide from query");
+  assert.deepEqual(neutral.find((i) => i.id === "query-hide").action, { type: "query-exclude", node: n.Name });
 
   // Actively filtered: ONLY Clear node filter
   const active = sitemapMenuItems({
@@ -100,9 +125,9 @@ test("sitemapMenuItems enforces mutually exclusive Query actions across neutral,
     activeNode: n.Name,
     queryText: `sitemap = "${n.Name}"`,
   });
-  assert.deepEqual(idsOf(active), ["query-clear", "sep", "copy"]);
-  assert.equal(active[0].label, "Clear node filter");
-  assert.deepEqual(active[0].action, { type: "query-choose", node: n.Name });
+  assert.deepEqual(idsOf(active), [...scopePrefix, "query-clear", "sep", "copy"]);
+  assert.equal(active.find((i) => i.id === "query-clear").label, "Clear node filter");
+  assert.deepEqual(active.find((i) => i.id === "query-clear").action, { type: "query-choose", node: n.Name });
 
   // Hidden from query: ONLY Show in query
   const hidden = sitemapMenuItems({
@@ -111,9 +136,9 @@ test("sitemapMenuItems enforces mutually exclusive Query actions across neutral,
     activeNode: null,
     queryText: `sitemap != "${n.Name}"`,
   });
-  assert.deepEqual(idsOf(hidden), ["query-show", "sep", "copy"]);
-  assert.equal(hidden[0].label, "Show in query");
-  assert.deepEqual(hidden[0].action, { type: "query-exclude", node: n.Name });
+  assert.deepEqual(idsOf(hidden), [...scopePrefix, "query-show", "sep", "copy"]);
+  assert.equal(hidden.find((i) => i.id === "query-show").label, "Show in query");
+  assert.deepEqual(hidden.find((i) => i.id === "query-show").action, { type: "query-exclude", node: n.Name });
 });
 
 test("sitemapMenuItems builds Copy submenu for origin vs path nodes and omits Tree actions on leaves", () => {
@@ -136,9 +161,18 @@ test("sitemapMenuItems builds Copy submenu for origin vs path nodes and omits Tr
 
 test("sitemapMenuItems includes Expand/Collapse and Expand all below on branch nodes and supports type-to-filter", () => {
   const branch = node("https://api.acme.test/v2", { HasChildren: true });
+  const scopePrefix = ["heading:Scope · /v2/**", "scope-include", "scope-exclude", "sep"];
 
   const closedItems = sitemapMenuItems({ node: branch, open: false, activeNode: null, queryText: "" });
-  assert.deepEqual(idsOf(closedItems), ["query-filter", "query-hide", "sep", "copy", "tree-toggle", "tree-expand-subtree"]);
+  assert.deepEqual(idsOf(closedItems), [
+    ...scopePrefix,
+    "query-filter",
+    "query-hide",
+    "sep",
+    "copy",
+    "tree-toggle",
+    "tree-expand-subtree",
+  ]);
   assert.equal(closedItems.find((i) => i.id === "tree-toggle").label, "Expand");
   assert.deepEqual(closedItems.find((i) => i.id === "tree-toggle").action, { type: "tree-toggle", node: branch.Name });
   assert.equal(closedItems.find((i) => i.id === "tree-expand-subtree").label, "Expand all below");
@@ -154,16 +188,19 @@ test("sitemapMenuItems includes Expand/Collapse and Expand all below on branch n
   const filtered = filterMenu(closedItems, "query term");
   assert.deepEqual(filtered.map((i) => i.id), ["copy-query-term"]);
 
-  // Optional scopeItems prepend cleanly ahead of a separator (ready for Tickets 04 & 05).
-  const withScope = sitemapMenuItems({
+  // Optional moreScopeItems append inside the Scope section before the separator (ready for Ticket 05).
+  const withMore = sitemapMenuItems({
     node: branch,
     open: false,
     activeNode: null,
     queryText: "",
-    scopeItems: [{ id: "scope-in", label: "Include in scope", icon: "plus", action: { type: "scope-in" } }],
+    moreScopeItems: [{ id: "scope-more", label: "More scope", icon: "globe", sub: [] }],
   });
-  assert.deepEqual(idsOf(withScope), [
-    "scope-in",
+  assert.deepEqual(idsOf(withMore), [
+    "heading:Scope · /v2/**",
+    "scope-include",
+    "scope-exclude",
+    "scope-more",
     "sep",
     "query-filter",
     "query-hide",

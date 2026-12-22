@@ -629,3 +629,167 @@ test("check queries POST /scope/check without mutating the Test strip and enrich
   assert.equal(state.test, null);
   assert.equal(state.decidingId, null);
 });
+
+test("saveRule returns the created and updated project rule enriched with ownerLabel, pattern, and access", async () => {
+  const added = ruleBody({ id: 25, action: "exclude", host: "cdn\\.acme\\.test", path: "/v2/users/[0-9]+(/.*)?" });
+  const updated = ruleBody({ id: 1, action: "exclude", host: "acme\\.test" });
+  const { store } = setup({
+    "GET /scope": scopeBody(),
+    "POST /scope/rules": added,
+    "POST /scope/rules/1": updated,
+  });
+  await store.load();
+
+  const created = await store.saveRule(null, draft({ action: "exclude", host: "cdn\\.acme\\.test", path: "/v2/users/[0-9]+(/.*)?" }));
+  assert.equal(created.id, 25);
+  assert.equal(created.ownerLabel, "Project");
+  assert.equal(created.access.remove, true);
+  assert.equal(created.pattern.text, "cdn.acme.test/v2/users/[0-9]+/**");
+
+  const edited = await store.saveRule(rule(store, 1), draft({ action: "exclude", host: "acme\\.test" }));
+  assert.equal(edited.id, 1);
+  assert.equal(edited.action, "exclude");
+  assert.equal(edited.access.edit, true);
+});
+
+test("putURL sends POST /scope/url with scheme, updates store rules for added/deleted/enabled, and enriches returned rules", async () => {
+  const addedRule = ruleBody({ id: 30, action: "include", host: "new\\.acme\\.test" });
+  const deletedRule = ruleBody({ id: 2, action: "exclude", host: "(.*\\.)?acme\\.test", path: "/logout" });
+  const enabledRule = ruleBody({ id: 3, action: "include", host: "api\\.acme\\.test", enabled: true });
+  const blockingRule = ruleBody({
+    id: 4,
+    action: "exclude",
+    host: ".*\\.gstatic\\.com",
+    owner: "global",
+    owner_id: "6f1c-built",
+    builtin: true,
+    orphaned: false,
+  });
+
+  const routes = {
+    "GET /scope": scopeBody(),
+    "POST /scope/url": (_q, body) => {
+      if (body.url === "https://new.acme.test" && body.status === "in") {
+        return {
+          tested_url: "https://new.acme.test",
+          status: "in",
+          in_scope: true,
+          deleted: null,
+          added: addedRule,
+          enabled: null,
+          blocked_by: null,
+        };
+      }
+      if (body.url === "https://acme.test/logout" && body.status === "in") {
+        return {
+          tested_url: "https://acme.test/logout",
+          status: "in",
+          in_scope: true,
+          deleted: deletedRule,
+          added: null,
+          enabled: null,
+          blocked_by: null,
+        };
+      }
+      if (body.url === "https://api.acme.test" && body.status === "in") {
+        return {
+          tested_url: "https://api.acme.test",
+          status: "in",
+          in_scope: true,
+          deleted: null,
+          added: null,
+          enabled: enabledRule,
+          blocked_by: null,
+        };
+      }
+      if (body.url === "https://cdn.gstatic.com" && body.status === "in") {
+        return {
+          tested_url: "https://cdn.gstatic.com",
+          status: "in",
+          in_scope: false,
+          deleted: null,
+          added: ruleBody({ id: 31, action: "include", host: "cdn\\.gstatic\\.com" }),
+          enabled: null,
+          blocked_by: blockingRule,
+        };
+      }
+      // No-op
+      return {
+        tested_url: body.url,
+        status: body.status,
+        in_scope: true,
+        deleted: null,
+        added: null,
+        enabled: null,
+        blocked_by: null,
+      };
+    },
+  };
+  const { client, store } = setup(routes);
+  await store.load();
+
+  // 1. Added rule (scheme prepended when omitted)
+  const addRes = await store.putURL("new.acme.test", "in");
+  assert.deepEqual(client.calls.at(-1), { method: "POST", path: "/scope/url", query: undefined, body: { url: "https://new.acme.test", status: "in" } });
+  assert.equal(addRes.testedUrl, "https://new.acme.test");
+  assert.equal(addRes.status, "in");
+  assert.equal(addRes.inScope, true);
+  assert.equal(addRes.added.id, 30);
+  assert.equal(addRes.added.access.remove, true);
+  assert.equal(addRes.deleted, null);
+  assert.equal(addRes.enabled, null);
+  assert.equal(addRes.blockedBy, null);
+  assert.equal(rule(store, 30).host, "new\\.acme\\.test");
+
+  // 2. Deleted opposite rule
+  const delRes = await store.putURL("https://acme.test/logout", "in");
+  assert.equal(delRes.deleted.id, 2);
+  assert.equal(delRes.added, null);
+  assert.equal(rule(store, 2), undefined);
+
+  // 3. Re-enabled disabled rule
+  const enRes = await store.putURL("https://api.acme.test", "in");
+  assert.equal(enRes.enabled.id, 3);
+  assert.equal(enRes.enabled.enabled, true);
+  assert.equal(rule(store, 3).enabled, true);
+
+  // 4. Blocked by Built-in global rule
+  const blockedRes = await store.putURL("https://cdn.gstatic.com", "in");
+  assert.equal(blockedRes.inScope, false);
+  assert.equal(blockedRes.added.id, 31);
+  assert.equal(blockedRes.blockedBy.ownerLabel, "Built-in");
+  assert.equal(blockedRes.blockedBy.pattern.text, "*.gstatic.com");
+  assert.equal(rule(store, 31).id, 31);
+
+  // 5. No-op leaves rules unchanged
+  const beforeCount = get(store).rules.length;
+  const noopRes = await store.putURL("https://already.acme.test", "in");
+  assert.equal(noopRes.added, null);
+  assert.equal(noopRes.deleted, null);
+  assert.equal(noopRes.enabled, null);
+  assert.equal(noopRes.blockedBy, null);
+  assert.equal(get(store).rules.length, beforeCount);
+});
+
+test("putURL drops store update when a project switch (clear) supersedes it", async () => {
+  let resolvePut;
+  const { store } = setup({
+    "GET /scope": scopeBody(),
+    "POST /scope/url": () => new Promise((resolve) => (resolvePut = resolve)),
+  });
+  await store.load();
+  const pending = store.putURL("https://new.acme.test", "in");
+  store.clear();
+  resolvePut({
+    tested_url: "https://new.acme.test",
+    status: "in",
+    in_scope: true,
+    deleted: null,
+    added: ruleBody({ id: 99, action: "include", host: "new\\.acme\\.test" }),
+    enabled: null,
+    blocked_by: null,
+  });
+  await pending;
+  assert.equal(get(store).loaded, false);
+  assert.equal(rule(store, 99), undefined);
+});

@@ -92,18 +92,38 @@ export function parseSitemapNode(nodeName) {
 
 /**
  * Builds `RowMenu`-compatible items for a Sitemap node:
- *   - optional `scopeItems` (prepended ahead of a separator)
+ *   - Scope section (`Scope · <authority>` on origins, `Scope · <path>/**` on paths)
+ *     with `Include in scope`, `Exclude from scope`, and optional `moreScopeItems`
  *   - mutually exclusive Query actions (neutral, actively filtered, or hidden)
  *   - `Copy` submenu (`URL`, `Host`, `Path` on path nodes, `Query term`)
  *   - Tree actions (`Expand` / `Collapse`, `Expand all below`) when `node.HasChildren`
  */
-export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "", scopeItems = [] }) {
+export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "", moreScopeItems = [] }) {
   if (!node?.Name) return [];
   const name = node.Name;
   const parsed = parseSitemapNode(name);
   const resolvedActive = activeNode === undefined ? activeSitemapNode(queryText) : activeNode;
   const active = name === resolvedActive;
   const hidden = isSitemapExcluded(queryText, name);
+  const scopeTarget = parsed.isOrigin ? parsed.authority : `${parsed.path}/**`;
+
+  const scopeItems = [
+    { heading: `Scope · ${scopeTarget}` },
+    {
+      id: "scope-include",
+      label: "Include in scope",
+      icon: "shield-plus",
+      action: { type: "scope-put", node: name, status: "in" },
+    },
+    {
+      id: "scope-exclude",
+      label: "Exclude from scope",
+      icon: "shield-minus",
+      danger: true,
+      action: { type: "scope-put", node: name, status: "out" },
+    },
+    ...moreScopeItems,
+  ];
 
   const queryItems = active
     ? [{ id: "query-clear", label: "Clear node filter", icon: "x", action: { type: "query-choose", node: name } }]
@@ -158,7 +178,8 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
     : [];
 
   return [
-    ...(scopeItems.length ? [...scopeItems, "sep"] : []),
+    ...scopeItems,
+    "sep",
     ...queryItems,
     "sep",
     { id: "copy", label: "Copy", icon: "copy", sub: copySub },

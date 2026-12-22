@@ -1,0 +1,242 @@
+// Pure Sitemap scope action helpers: placeholder-to-RE2 path translation,
+// reusable rule draft construction, mutation & Undo orchestration over the
+// Scope store, and toast descriptor formatting.
+//
+// Plain module: no Svelte component dependencies.
+import { get } from "svelte/store";
+import { readableRule, ruleFields } from "../compass/scopeRules.js";
+import { ruleErrorText } from "../../stores/createScopeStore.js";
+import { parseSitemapNode } from "./sitemapMenu.js";
+
+const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
+
+const PLACEHOLDER_PATTERNS = {
+  int: "[0-9]+",
+  uuid: "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+  hash: "([0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})",
+};
+
+/** Escapes literal text for Go RE2, matching regexp.QuoteMeta. */
+export function quoteMeta(text) {
+  return String(text ?? "").replace(/[\\.+*?()|[\]{}^$]/g, "\\$&");
+}
+
+/**
+ * Translates a Sitemap path (including collapsed `{int}`, `{uuid}`, and
+ * `{hash}` placeholders) into an RE2 path pattern covering that path and
+ * everything below it (`(/.*)?`). Returns `""` for empty or root paths.
+ */
+export function sitemapPathToPattern(path) {
+  const trimmed = String(path ?? "").replace(/\/+$/, "");
+  if (!trimmed) return "";
+  let out = "";
+  let last = 0;
+  for (const match of trimmed.matchAll(PLACEHOLDER_RE)) {
+    out += quoteMeta(trimmed.slice(last, match.index));
+    out += PLACEHOLDER_PATTERNS[match[1]];
+    last = match.index + match[0].length;
+  }
+  out += quoteMeta(trimmed.slice(last));
+  return `${out}(/.*)?`;
+}
+
+/**
+ * Builds a rule draft `{ action, scheme, host, port, path, note }` from any
+ * Sitemap node (origin or path, with placeholder-to-RE2 translation applied
+ * automatically). Leaves `port` empty when the node has no explicit port.
+ */
+export function sitemapRuleDraft(nodeName, action = "include") {
+  const parsed = parseSitemapNode(nodeName);
+  return {
+    action,
+    scheme: "",
+    host: quoteMeta(parsed.host),
+    port: parsed.port ? quoteMeta(parsed.port) : "",
+    path: parsed.isOrigin ? "" : sitemapPathToPattern(parsed.path),
+    note: "",
+  };
+}
+
+/** Readable target label for toasts: `<authority>` on origins, `<authority><path>` on paths. */
+export function sitemapTargetLabel(nodeName) {
+  const parsed = parseSitemapNode(nodeName);
+  return parsed.isOrigin ? parsed.authority : `${parsed.authority}${parsed.path}`;
+}
+
+function sameRulePattern(a, b) {
+  return (
+    a.action === b.action &&
+    (a.scheme ?? "") === (b.scheme ?? "") &&
+    (a.host ?? "") === (b.host ?? "") &&
+    (a.port ?? "") === (b.port ?? "") &&
+    (a.path ?? "") === (b.path ?? "")
+  );
+}
+
+/**
+ * Applies a one-click Include (`status: "in"`) or Exclude (`status: "out"`)
+ * action for a Sitemap node.
+ *
+ * Ordinary nodes use `POST /scope/url` via `scopeStore.putURL`. Path nodes
+ * containing `{int}`, `{uuid}`, or `{hash}` placeholders translate into RE2
+ * rules via `scopeStore.saveRule` / `deleteRule` / `setRuleEnabled`, followed
+ * by `scopeStore.check(sampleUrl)` to detect blocking rules.
+ */
+export async function applySitemapScopeAction({ scopeStore, node, status }) {
+  const nodeName = typeof node === "string" ? node : node?.Name;
+  const parsed = parseSitemapNode(nodeName);
+  if (!parsed.hasPlaceholders) {
+    return await scopeStore.putURL(parsed.name, status);
+  }
+
+  const action = status === "in" ? "include" : "exclude";
+  const opposite = status === "in" ? "exclude" : "include";
+  const wanted = sitemapRuleDraft(parsed.name, action);
+  const reverse = { ...wanted, action: opposite };
+
+  const state = get(scopeStore);
+  const allRules = state.rules ?? (state.sections ?? []).flatMap((s) => s.rules);
+  const projectRules = allRules.filter((r) => r.owner === "project");
+
+  let deleted = null;
+  let added = null;
+  let enabled = null;
+
+  const rev = projectRules.find((r) => sameRulePattern(r, reverse));
+  if (rev) {
+    await scopeStore.deleteRule(rev);
+    deleted = rev;
+    const afterDelete = await scopeStore.check(parsed.sampleUrl);
+    if (afterDelete.inScope === (status === "in")) {
+      return {
+        testedUrl: afterDelete.testedUrl || parsed.sampleUrl,
+        status,
+        inScope: afterDelete.inScope,
+        deleted,
+        added: null,
+        enabled: null,
+        blockedBy: null,
+      };
+    }
+  }
+
+  const existing = projectRules.find((r) => sameRulePattern(r, wanted));
+  if (!existing) {
+    added = await scopeStore.saveRule(null, wanted);
+  } else if (!existing.enabled) {
+    await scopeStore.setRuleEnabled(existing.id, true);
+    enabled = { ...existing, enabled: true };
+  }
+
+  const check = await scopeStore.check(parsed.sampleUrl);
+  const blockedBy = check.inScope !== (status === "in") ? check.rule : null;
+  return {
+    testedUrl: check.testedUrl || parsed.sampleUrl,
+    status,
+    inScope: check.inScope,
+    deleted,
+    added,
+    enabled,
+    blockedBy,
+  };
+}
+
+/**
+ * Reverses the exact rule changes reported by `applySitemapScopeAction` or
+ * `scopeStore.putURL`: deletes `added`, disables `enabled`, and re-creates
+ * `deleted` (preserving its disabled state if it had been off).
+ */
+export async function undoSitemapScopeResult({ scopeStore, result }) {
+  if (!result) return;
+  if (result.added) {
+    await scopeStore.deleteRule(result.added);
+  }
+  if (result.enabled) {
+    await scopeStore.setRuleEnabled(result.enabled.id, false);
+  }
+  if (result.deleted) {
+    const recreated = await scopeStore.saveRule(null, ruleFields(result.deleted));
+    if (result.deleted.enabled === false && recreated?.id != null) {
+      await scopeStore.setRuleEnabled(recreated.id, false);
+    }
+  }
+}
+
+/**
+ * Formats the toast descriptor `{ kind, message, action: { label, type } | null }`
+ * for a Sitemap scope mutation result.
+ */
+export function formatScopeMutationToast({ targetLabel, status, result, scopeEnabled, defaultPolicy }) {
+  if (result?.blockedBy) {
+    const owner = result.blockedBy.ownerLabel || "Project";
+    const pattern = result.blockedBy.pattern?.text ?? readableRule(result.blockedBy).text;
+    const prefix = status === "in" ? "Still out of scope" : "Still in scope";
+    return {
+      kind: "warning",
+      message: `${prefix} — blocked by ${owner}: ${pattern}`,
+      action: { label: "Open in Compass", type: "open-compass" },
+    };
+  }
+
+  const mutated = Boolean(result?.added || result?.enabled || result?.deleted);
+  if (!mutated) {
+    const base = `Rule already exists for ${targetLabel}`;
+    if (!scopeEnabled) {
+      return {
+        kind: "neutral",
+        message: `${base} — Scope is off`,
+        action: { label: "Turn scope on", type: "enable-scope" },
+      };
+    }
+    if (status === "in" && defaultPolicy === "in") {
+      return {
+        kind: "neutral",
+        message: `${base} — Unmatched requests are already in scope`,
+        action: { label: "Make unmatched out of scope", type: "set-policy-out" },
+      };
+    }
+    return { kind: "neutral", message: base, action: null };
+  }
+
+  let outcome;
+  if (result.added) {
+    outcome = status === "in" ? `Included ${targetLabel}` : `Excluded ${targetLabel}`;
+  } else if (result.enabled) {
+    const actionWord = result.enabled.action === "exclude" ? "exclude" : "include";
+    outcome = `Re-enabled ${actionWord} rule for ${targetLabel}`;
+  } else {
+    const actionWord = result.deleted.action === "exclude" ? "exclude" : "include";
+    outcome = `Removed ${actionWord} rule for ${targetLabel}`;
+  }
+
+  if (!scopeEnabled) {
+    return {
+      kind: "neutral",
+      message: `${outcome} — Scope is off`,
+      action: { label: "Turn scope on", type: "enable-scope" },
+    };
+  }
+  if (status === "in" && defaultPolicy === "in" && (result.added || result.enabled)) {
+    return {
+      kind: "neutral",
+      message: `${outcome} — Unmatched requests are already in scope`,
+      action: { label: "Make unmatched out of scope", type: "set-policy-out" },
+    };
+  }
+  return {
+    kind: "neutral",
+    message: outcome,
+    action: { label: "Undo", type: "undo" },
+  };
+}
+
+/**
+ * Formats a scope write refusal for an error toast, giving a clear message
+ * when an older Marasi service does not support `POST /scope/url`.
+ */
+export function scopeWriteErrorText(err) {
+  if ((err?.status === 404 || err?.status === 405) && (err?.code === "http_error" || err?.code === "not_found")) {
+    return "this Marasi service does not support URL scope updates";
+  }
+  return ruleErrorText(err);
+}

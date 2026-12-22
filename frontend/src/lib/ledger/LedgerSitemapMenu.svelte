@@ -2,14 +2,25 @@
 	// The Sitemap's right-click context menu, mounted at page level beside
 	// LedgerRowMenu (outside Dock so fixed positioning and menu typography stay
 	// unconstrained on desktop and mobile). Shows the node's target, pair count
-	// and live scope check verdict in RowMenu's header slot, and runs Query,
-	// Copy and Tree actions.
+	// and live scope check verdict in RowMenu's header slot, and runs Scope,
+	// Query, Copy and Tree actions.
 	import { createEventDispatcher } from "svelte";
+	import { get } from "svelte/store";
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import RowMenu from "./RowMenu.svelte";
 	import { plural } from "./counts.js";
 	import { formatScopeVerdict, parseSitemapNode, sitemapMenuItems } from "./sitemapMenu.js";
-	import { toastDone, toastError } from "../toasts.js";
+	import {
+		applySitemapScopeAction,
+		formatScopeMutationToast,
+		scopeWriteErrorText,
+		sitemapTargetLabel,
+		undoSitemapScopeResult,
+	} from "./sitemapScope.js";
+	import { goToRoute } from "../navigation.js";
+	import { isSuperseded } from "../service/errors.js";
+	import { toastDone, toastError, toastUndo, toastWarning } from "../toasts.js";
+	import { ruleErrorText } from "../../stores/createScopeStore.js";
 	import { scopeStore } from "../../stores/scopeStore.js";
 
 	export let store;
@@ -86,9 +97,79 @@
 			.catch(() => toastError(toastStore, `Failed to copy ${label}`));
 	}
 
+	function showScopeToast(toast, { result, sampleUrl }) {
+		const runToastAction = (type) => {
+			if (type === "undo") {
+				undoSitemapScopeResult({ scopeStore, result })
+					.then(() => toastDone(toastStore, "Undone"))
+					.catch((err) => {
+						if (isSuperseded(err)) return;
+						const detail = ruleErrorText(err);
+						toastError(toastStore, "Failed to undo scope change", detail || err);
+					});
+			} else if (type === "open-compass") {
+				scopeStore.setTestUrl(sampleUrl);
+				goToRoute("/compass");
+			} else if (type === "enable-scope") {
+				scopeStore
+					.setEnabled(true)
+					.then(() => toastDone(toastStore, "Scope turned on"))
+					.catch((err) => toastError(toastStore, "Failed to turn scope on", err));
+			} else if (type === "set-policy-out") {
+				scopeStore
+					.setDefaultPolicy("out")
+					.then(() => toastDone(toastStore, "Unmatched requests are now out of scope"))
+					.catch((err) => toastError(toastStore, "Failed to set the default policy", err));
+			}
+		};
+
+		if (toast.kind === "warning") {
+			const options = toast.action
+				? { action: { label: toast.action.label, response: () => runToastAction(toast.action.type) } }
+				: undefined;
+			toastWarning(toastStore, toast.message, options);
+		} else if (toast.action?.type === "undo") {
+			toastUndo(toastStore, toast.message, () => runToastAction("undo"));
+		} else if (toast.action) {
+			toastDone(toastStore, toast.message, {
+				action: { label: toast.action.label, response: () => runToastAction(toast.action.type) },
+			});
+		} else {
+			toastDone(toastStore, toast.message);
+		}
+	}
+
+	async function runScopePut(nodeName, status) {
+		const targetLabel = sitemapTargetLabel(nodeName);
+		const { sampleUrl } = parseSitemapNode(nodeName);
+		const verb = status === "in" ? "include" : "exclude";
+		let result;
+		try {
+			result = await applySitemapScopeAction({ scopeStore, node: nodeName, status });
+		} catch (err) {
+			if (isSuperseded(err)) return;
+			const detail = scopeWriteErrorText(err);
+			toastError(toastStore, `Failed to ${verb} ${targetLabel}`, detail || err);
+			return;
+		}
+
+		const currentScope = get(scopeStore);
+		const toast = formatScopeMutationToast({
+			targetLabel,
+			status,
+			result,
+			scopeEnabled: currentScope.enabled,
+			defaultPolicy: currentScope.defaultPolicy,
+		});
+		showScopeToast(toast, { result, sampleUrl });
+	}
+
 	function runAction(action) {
 		if (!action) return;
 		switch (action.type) {
+			case "scope-put":
+				runScopePut(action.node, action.status);
+				break;
 			case "query-choose":
 				dispatch("choose", action.node);
 				break;
