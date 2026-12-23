@@ -6,6 +6,7 @@
 	import { BookCheckIcon, FlagIcon, PenIcon, SendIcon, ShieldAlertIcon } from "lucide-svelte";
 	import { hasQueryTerm } from "../ledgerQueryFields.js";
 	import { MARKS } from "./marks.js";
+	import { TLS_ICONS } from "./tlsIcons.js";
 	import { matchCountText } from "./counts.js";
 
 	/** The text in the query box. */
@@ -17,7 +18,7 @@
 	export let counts = {};
 
 	const dispatch = createEventDispatcher();
-	const icons = { note: PenIcon, finding: ShieldAlertIcon, "test-case": BookCheckIcon, launchpad: SendIcon, intercepted: FlagIcon };
+	const icons = { note: PenIcon, finding: ShieldAlertIcon, "test-case": BookCheckIcon, launchpad: SendIcon, intercepted: FlagIcon, ...TLS_ICONS };
 </script>
 
 <div class="py-1 text-xs" role="menu">
