@@ -171,7 +171,7 @@
 				type="button"
 				class="ledger-drawer-tls flex h-6 flex-none items-center gap-1 px-1 font-sans text-warning-800 hover:bg-surface-200-700-token dark:text-warning-400"
 				data-warning={warning.id}
-				title="{warning.label}\n{warning.detail}"
+				title={`${warning.label}\n${warning.detail}`}
 				aria-label={warning.label}
 				on:click={() => run(`${DRAWER_CONTEXT}.view-metadata`)}
 			>
