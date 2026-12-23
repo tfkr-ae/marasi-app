@@ -195,63 +195,67 @@
 			],
 		}}
 	>
-		<div slot="controls" class="sitemap-scope-controls flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs">
-			<div class="sitemap-scope-switch flex min-w-0 items-center" title="Off: everything is captured. The rules are kept." data-testid="sitemap-scope-switch">
-				{#key switchDraws}
-					<SlideToggle
-						name="sitemapScope"
-						size="sm"
-						active="bg-success-500"
-						checked={scopeState.enabled}
-						disabled={!scopeState.loaded}
-						on:change={switchScope}
-					>
-						<span class="whitespace-nowrap text-xs">Scope {scopeState.enabled ? "on" : "off"}</span>
-					</SlideToggle>
-				{/key}
-			</div>
+		<div slot="controls" class="sitemap-scope-wrap relative z-20 min-w-0">
+			<div class="sitemap-scope-controls flex min-w-0 items-center justify-between gap-1.5 text-xs">
+				<div class="sitemap-scope-switch flex min-w-0 items-center" title="Off: everything is captured. The rules are kept." data-testid="sitemap-scope-switch">
+					{#key switchDraws}
+						<SlideToggle
+							name="sitemapScope"
+							size="sm"
+							active="bg-success-500"
+							checked={scopeState.enabled}
+							disabled={!scopeState.loaded}
+							on:change={switchScope}
+						>
+							<span class="whitespace-nowrap text-xs">Scope {scopeState.enabled ? "on" : "off"}</span>
+						</SlideToggle>
+					{/key}
+				</div>
 
-			<div class="relative ml-auto flex-none" bind:this={policyMenuEl}>
-				<button
-					type="button"
-					data-testid="sitemap-policy-button"
-					class="sitemap-policy-button flex h-7 items-center gap-1.5 whitespace-nowrap bg-surface-500/10 px-2 text-2xs hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:opacity-40"
-					disabled={!scopeState.loaded || !scopeState.enabled}
-					aria-haspopup="menu"
-					aria-expanded={policyOpen}
-					title={scopeState.enabled ? "What happens to requests no rule matches" : "Scope is off"}
-					on:click={() => (policyOpen = !policyOpen)}
-				>
-					<span class="text-dim-70">Unmatched</span>
-					<span class="flex items-center gap-1 font-medium">
-						<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scopeState.defaultPolicy)}"></span>
-						<span>{scopeState.defaultPolicy === "in" ? "In" : "Out"}</span>
-					</span>
-					<ChevronDown size={11} class="flex-none text-dim-60" />
-				</button>
-
-				{#if policyOpen}
-					<div
-						data-testid="sitemap-policy-panel"
-						class="sitemap-policy-panel absolute right-0 top-full z-50 mt-1 w-44 border border-surface-300-600-token bg-surface-100 py-1 text-xs shadow-xl dark:bg-surface-800"
-						role="menu"
+				<div class="sitemap-policy-menu relative flex-none" bind:this={policyMenuEl}>
+					<button
+						type="button"
+						data-testid="sitemap-policy-button"
+						class="sitemap-policy-button flex h-7 items-center gap-1 whitespace-nowrap bg-surface-500/10 px-1.5 text-2xs hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+						disabled={!scopeState.loaded || !scopeState.enabled}
+						aria-haspopup="menu"
+						aria-expanded={policyOpen}
+						title={scopeState.enabled ? "What happens to requests no rule matches" : "Scope is off"}
+						on:click={() => (policyOpen = !policyOpen)}
 					>
-						<div class="px-3 pb-1 pt-0.5 text-3xs uppercase tracking-wide text-dim-50">Unmatched traffic</div>
-						{#each POLICIES as [policy, label]}
-							<button
-								type="button"
-								role="menuitemradio"
-								aria-checked={scopeState.defaultPolicy === policy}
-								class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200 dark:hover:bg-surface-700"
-								on:click={() => setPolicy(policy)}
-							>
-								<span class="w-3 flex-none">{#if scopeState.defaultPolicy === policy}<Check size={12} />{/if}</span>
-								<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(policy)}"></span>
-								<span>{label}</span>
-							</button>
-						{/each}
-					</div>
-				{/if}
+						<span class="text-dim-70">Unmatched</span>
+						<span class="flex flex-none items-center gap-1">
+							<span class="flex items-center gap-1 font-medium">
+								<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(scopeState.defaultPolicy)}"></span>
+								<span>{scopeState.defaultPolicy === "in" ? "In" : "Out"}</span>
+							</span>
+							<ChevronDown size={11} class="flex-none text-dim-60" />
+						</span>
+					</button>
+
+					{#if policyOpen}
+						<div
+							data-testid="sitemap-policy-panel"
+							class="sitemap-policy-panel absolute right-0 top-full z-50 mt-1 w-44 border border-surface-300-600-token bg-surface-100 py-1 text-xs shadow-xl dark:bg-surface-800"
+							role="menu"
+						>
+							<div class="px-3 pb-1 pt-0.5 text-3xs uppercase tracking-wide text-dim-50">Unmatched traffic</div>
+							{#each POLICIES as [policy, label]}
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={scopeState.defaultPolicy === policy}
+									class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-200 dark:hover:bg-surface-700"
+									on:click={() => setPolicy(policy)}
+								>
+									<span class="w-3 flex-none">{#if scopeState.defaultPolicy === policy}<Check size={12} />{/if}</span>
+									<span class="h-1.5 w-1.5 flex-none rounded-full {policyDot(policy)}"></span>
+									<span>{label}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			</div>
 		</div>
 	</DockHeader>
@@ -439,8 +443,54 @@
 	.sitemap-scope-partial {
 		background: linear-gradient(90deg, rgb(var(--color-success-500)) 50%, transparent 50%);
 	}
+	/* Keep the Scope toggle and Unmatched menu on one row for both In and Out
+	   across normal dock widths and text sizes; only stack cleanly (left-aligned,
+	   full-width button) once the dock is genuinely too narrow for one row. */
+	.sitemap-scope-wrap {
+		container-type: inline-size;
+	}
+	@container (max-width: 14.25rem) {
+		.sitemap-scope-controls {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0.375rem;
+		}
+		.sitemap-policy-menu {
+			width: 100%;
+		}
+		.sitemap-policy-button {
+			width: 100%;
+			justify-content: space-between;
+		}
+		.sitemap-policy-panel {
+			left: 0;
+			right: 0;
+			width: auto;
+		}
+	}
+	/* Mobile buttons use larger text and padding, so they stack slightly wider. */
+	@container (max-width: 15.5rem) {
+		:global(html.mobile) .sitemap-scope-controls {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0.375rem;
+		}
+		:global(html.mobile) .sitemap-policy-menu {
+			width: 100%;
+		}
+		:global(html.mobile) .sitemap-policy-button {
+			width: 100%;
+			justify-content: space-between;
+		}
+		:global(html.mobile) .sitemap-policy-panel {
+			left: 0;
+			right: 0;
+			width: auto;
+		}
+	}
 	/* Align Skeleton's SlideToggle vertically with the adjacent Unmatched button
-	   and tighten its label gap so both controls fit cleanly inside narrow docks. */
+	   and use a compact 2:1 track (preserving a circular thumb) so both controls
+	   stay on one line inside narrowed docks and under X-Large text size. */
 	.sitemap-scope-switch :global(.slide-toggle) {
 		display: flex;
 		align-items: center;
@@ -449,9 +499,17 @@
 		display: inline-flex;
 		align-items: center;
 	}
+	.sitemap-scope-switch :global(.slide-toggle-track) {
+		width: 2.25rem;
+		height: 1.125rem;
+	}
 	.sitemap-scope-switch :global(.slide-toggle-text) {
-		margin-left: 0.5rem;
+		margin-left: 0.375rem;
 		line-height: 1;
+	}
+	:global(html.mobile) .sitemap-scope-switch :global(.slide-toggle-track) {
+		width: 2.5rem;
+		height: 1.25rem;
 	}
 	/* Mobile tap targets (html.mobile, lib/platform.js), matching DockHeader's
 	   mobile sizing and keeping square edges. */
