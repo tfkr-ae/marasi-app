@@ -170,9 +170,10 @@ export const endingsIn = (state) => state.field(field).runs;
 export const withEndings = (state, runs) => setEndings.of({ ...state.field(field), runs });
 
 /** The state's text with its own line endings. */
-export function textIn(state) {
-  const { doc } = state;
-  const { runs } = state.field(field);
+export const textIn = (state) => textWith(state.doc, state.field(field).runs);
+
+/** The text of `doc` with the endings `runs`. */
+export function textWith(doc, runs) {
   if (!runs.length || (runs.length === 1 && runs[0][0] === LF)) return doc.toString();
   if (runs.length > MANY_RUNS) {
     const lines = doc.toJSON();

@@ -20,6 +20,8 @@
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { templateBody } from "./templateBody.js";
+	import { isMessageFraming } from "../httpHighlight/framedBodyParser.js";
+	import { templateLengthFollows } from "../prettify/templateLengthFollows.js";
 	import { armoryMarkerWrap } from "./templateEditor.js";
 	import { longStrings } from "../longStrings.js";
 	import { marasiConfig, paneWrap } from "../../stores";
@@ -45,6 +47,8 @@
 	export const focus = () => editor.focus();
 
 	$: bodyOf = (text) => templateBody(text, framing);
+	// Marasi works out the length of a body of messages itself.
+	const followLength = (follows) => templateLengthFollows(() => follows() && !isMessageFraming(framing), (text) => templateBody(text, framing));
 
 	$: theme = editorTheme($modeCurrent);
 	$: extensions = [
@@ -78,7 +82,7 @@
 			id="armory:{id}"
 			{value}
 			{bodyOf}
-			followsLength={false}
+			{followLength}
 			prettify={prettifyTemplate}
 			compact={compactTemplate}
 			offer={templateOffer}

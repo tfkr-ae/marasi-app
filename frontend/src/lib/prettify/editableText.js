@@ -134,7 +134,8 @@ export function followText(before, after, from, pos, fromAfter = from) {
  * `compact` (client.js) do the work, and `offer`, { now, later }, says whether
  * `prettify` would change a text.
  * `isMessage()` says whether the text is an HTTP message, empty or not, and
- * `followsLength()` whether its Content-Length follows what is typed in its body.
+ * `followLength(follows)` gives the extension that keeps its Content-Length right
+ * while its body is typed in, where `follows()` is true.
  * `topOf(view)` gives the position at the pane's top, null when it isn't
  * scrolled.
  */
@@ -142,7 +143,7 @@ export function createEditableText({
   onChange = () => {},
   bodyOf = messageBody,
   isMessage = () => true,
-  followsLength = isMessage,
+  followLength = lengthFollows,
   topOf = () => null,
   prettify = prettifyToSend,
   compact = compactInWorker,
@@ -374,7 +375,7 @@ export function createEditableText({
     /** The editor's extension. */
     extension: [
       lineEndings(() => ({ text, message: isMessage() })),
-      lengthFollows(followsLength),
+      followLength(isMessage),
       originField.init(() => opening),
       undoOrigin,
       EditorView.updateListener.of(onUpdate),
