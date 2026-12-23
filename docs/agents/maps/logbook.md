@@ -44,7 +44,7 @@ Which files work together on the Logbook page, how a finding or test case is rea
 
 Every change goes through the store's `saveIn`, which runs in this order:
 
-1. A new record calls `create` (with its requests and test case), then the fields, then the uploads.
+1. A new record calls `create` (with its requests and test case, in one call), then the fields, then the uploads.
 2. An existing record saves its fields, then links and unlinks each changed request, then uploads and deletes each changed artifact.
 
 Each call that succeeds moves `original` on, so a failed call keeps the session with only what is still unsaved, and Save again carries on. An empty title makes no calls.
@@ -53,7 +53,7 @@ Each call that succeeds moves `original` on, so a failed call keeps the session 
 - **Inline fixes.** `startFix(item)` stages one item in the `fix` slot, and `saveFix` saves only that item through `saveIn("fix")`, then opens the next missing item. Moving away from a fix with input (`open`, `openLinked`, `back`, `close`, `openNext`, a filter change) goes through `guarded` and sets `fix.leaving`; `keepFix` or `discardFix` answers it.
 - **Other callers.** The Ledger, the Armory, the request view and a test case's + Finding call `newRecord` with `requestIds` or `testCaseId`. Create a record only through it: a record written first is visible before the tester saves.
 - **Delete** awaits the store's `deleteRecord(kind, id)`. Only on success does the record leave the list and the workspace go back to it; a failure keeps it open and the page shows the error toast. Deleting a test case clears it from the findings that named it.
-- **Saving through the service.** A new record is drafted as the Go bindings did (`POST /finding` with "Draft Finding", then `POST /finding/{id}/traffic {id}` per request), then Save writes the fields. A finding's save sends `cvss_vector` without `cvss_score`: the service works the score out, and refuses a score that disagrees. Artifacts upload as raw bytes with `?filename=`. `editRecord` rereads the one record (`reload`) before Edit.
+- **Saving through the service.** A new record is drafted as the Go bindings did (`POST /finding` with "Draft Finding"), with its linked requests in `requests` (left out when there are none). The service saves the record and every link together, or refuses a pair the project doesn't hold and creates nothing, so a refused create leaves no draft behind. Then Save writes the fields. A test case does the same through `POST /test-case`. `POST /finding/{id}/traffic` links a request to a record that already exists. A finding's save sends `cvss_vector` without `cvss_score`: the service works the score out, and refuses a score that disagrees. Artifacts upload as raw bytes with `?filename=`. `editRecord` rereads the one record (`reload`) before Edit.
 
 ## Changes made elsewhere
 
