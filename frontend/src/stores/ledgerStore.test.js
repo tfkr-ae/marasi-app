@@ -1106,7 +1106,7 @@ test("the live view stays within the window as pairs pour in at the top", async 
     for (let k = 0; k < PAGE_SIZE; k++) {
       n += 1;
       api.capture(pair(n));
-      store.onRequest(pair(n, { Raw: "GET / HTTP/1.1\r\n\r\nbody", Prettified: "body" }));
+      store.onRequest(pair(n, { Raw: "GET / HTTP/1.1\r\n\r\nbody" }));
     }
     store.flush();
     await store.settled();
@@ -1118,7 +1118,7 @@ test("the live view stays within the window as pairs pour in at the top", async 
   assert.ok(tableRows(state).length <= MAX_WINDOW_ROWS, "the window stays bounded");
   assert.equal(ids(state)[0], idOf(n), "the newest pair is at the top");
   assert.ok(
-    tableRows(state).every((row) => row.Raw === undefined && row.Prettified === undefined),
+    tableRows(state).every((row) => row.Raw === undefined),
     "no bodies held",
   );
   assert.equal(state.results.hasAfter, true);

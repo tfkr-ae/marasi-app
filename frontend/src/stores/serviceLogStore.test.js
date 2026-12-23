@@ -131,5 +131,5 @@ test("pairNumber reads the number of the pair a line names, null when it's gone"
   assert.equal(await store.pairNumber("r1"), 17);
   assert.equal(await store.pairNumber("gone"), null);
   const [, query] = client.calls.find(([path]) => path === "/traffic/r1");
-  assert.deepEqual(query, { raw: false, prettified: false }, "without bodies");
+  assert.deepEqual(query, { raw: false }, "without bodies");
 });

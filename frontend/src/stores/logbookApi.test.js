@@ -269,7 +269,6 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
       highlight: null,
       request: { scheme: "https", method: "POST", host: "example.com", path: "/login", raw: b64("POST /login HTTP/1.1\r\n\r\nü"), requested_at: "t0" },
       response: { status: "200 OK", status_code: 200, content_type: "text/html", length: "5", raw: b64("HTTP/1.1 200 OK"), responded_at: "t1" },
-      prettified: { request: null, response: "pretty" },
       upstream_proxy: null,
     },
   };
@@ -283,7 +282,7 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
   assert.equal(pair.Response.StatusCode, 200);
   assert.equal(pair.Response.Raw, "HTTP/1.1 200 OK");
   assert.equal("Prettified" in pair, false);
-  assert.deepEqual(client.calls.at(-1).query, { prettified: false });
+  assert.equal(client.calls.at(-1).query, undefined);
 });
 
 test("an artifact reads with its bytes", async () => {

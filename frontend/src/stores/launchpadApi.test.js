@@ -106,7 +106,6 @@ const pair = (id, number, raw, response = null) => ({
   highlight: null,
   request: { scheme: "https", method: "GET", host: "a.test", path: `/${id}`, raw: b64(raw), requested_at: "2026-11-06T22:07:49+04:00" },
   response: response ?? { status: "", status_code: -1, content_type: "", length: "", raw: "", responded_at: null },
-  prettified: { request: null, response: null },
   upstream_proxy: null,
 });
 
@@ -467,7 +466,6 @@ const streamedPair = (requestEnding) => ({
   number: 2,
   request: { method: "POST", raw: b64("POST /svc/Call HTTP/1.1\r\n\r\n") },
   response: { status_code: -1, raw: null },
-  prettified: { request: null, response: null },
   streamed: { request: { framing: "grpc", ending: requestEnding }, response: null },
 });
 
@@ -507,7 +505,7 @@ test("getRawDetails marks a streamed pair whose request is still streaming, keep
 test("getRawDetails reads no joined request for an ordinary pair, or one whose only streamed direction is the response", async () => {
   const sse = { ...streamedPair(null), streamed: { request: null, response: { framing: "sse", ending: null } } };
   const client = fakeServiceClient({
-    "GET /traffic/0190a": { id: "0190a", number: 1, request: { method: "GET", raw: b64("GET /") }, response: { status_code: 200, raw: null }, prettified: {} },
+    "GET /traffic/0190a": { id: "0190a", number: 1, request: { method: "GET", raw: b64("GET /") }, response: { status_code: 200, raw: null } },
     "GET /traffic/0190s": sse,
   });
   const api = createLaunchpadApi(client);
@@ -516,11 +514,11 @@ test("getRawDetails reads no joined request for an ordinary pair, or one whose o
   assert.ok(client.calls.every((call) => !call.path.endsWith("/request/joined")));
 });
 
-test("getRawDetails reads only the raw text: Launchpad never shows the prettified copies", async () => {
+test("getRawDetails reads raw text without sending a prettified query parameter", async () => {
   const client = fakeServiceClient({
-    "GET /traffic/0190a": { id: "0190a", number: 1, request: { method: "GET", raw: "R0VUIC8=" }, response: { status_code: 200, raw: null }, prettified: { request: null, response: null } },
+    "GET /traffic/0190a": { id: "0190a", number: 1, request: { method: "GET", raw: "R0VUIC8=" }, response: { status_code: 200, raw: null } },
   });
   const details = await createLaunchpadApi(client).getRawDetails("0190a");
-  assert.deepEqual(client.calls.at(-1).query, { prettified: false });
+  assert.equal(client.calls.at(-1).query, undefined);
   assert.equal(details.Request.Raw, "GET /");
 });

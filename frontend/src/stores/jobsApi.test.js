@@ -25,7 +25,6 @@ const jobs = {
     { name: "traffic_index", complete: false, done: 1200, total: 5000 },
     { name: "annotation_index", complete: true, done: 0, total: 0 },
     { name: "sitemap", complete: true, done: 0, total: 0 },
-    { name: "prettified_move", complete: true, done: 0, total: 0 },
     { name: "intercepted_count", complete: true, done: 0, total: 0 },
   ],
 };
@@ -37,7 +36,7 @@ test("refresh shows the service's jobs and their progress", async () => {
   const state = get(store);
   assert.deepEqual(
     state.jobs.map((job) => job.Name),
-    ["traffic_index", "annotation_index", "sitemap", "prettified_move", "intercepted_count"],
+    ["traffic_index", "annotation_index", "sitemap", "intercepted_count"],
   );
   assert.equal(jobStatus(state.jobs[0]), `Building · ${(1200).toLocaleString()} of ${(5000).toLocaleString()}`);
   assert.equal(groupBuilding(state, "index"), true);

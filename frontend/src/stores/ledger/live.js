@@ -174,11 +174,9 @@ export function createLive(core, api, win, { setSelection }) {
     }, EVENT_SETTLE_MS);
   }
 
-  // metadata.updated carries the pair's whole stored metadata, in which an
-  // older Marasi keeps its prettified copies. No page shows those.
+  // metadata.updated carries the pair's whole stored metadata.
   function onMetadataUpdated({ id, metadata }) {
-    const { prettified, ...shown } = metadata ?? {};
-    patchPairs([String(id)], (item) => ({ ...item, Metadata: shown }));
+    patchPairs([String(id)], (item) => ({ ...item, Metadata: metadata ?? {} }));
   }
 
   // A note event makes a new row even when has_note stays, so an open

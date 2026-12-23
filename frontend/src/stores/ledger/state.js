@@ -231,11 +231,11 @@ export function clampDrawerSplit(split) {
   return Math.min(DRAWER_SPLIT.max, Math.max(DRAWER_SPLIT.min, split));
 }
 
-// A live event's pair as a table row: without the raw and prettified
-// bodies, which the drawer reads itself.
+// A live event's pair as a table row: without the raw body, which the drawer
+// reads itself.
 export function withoutBodies(pair) {
-  if (!("Raw" in pair) && !("Prettified" in pair)) return pair;
-  const { Raw, Prettified, ...row } = pair;
+  if (!("Raw" in pair)) return pair;
+  const { Raw, ...row } = pair;
   return row;
 }
 
