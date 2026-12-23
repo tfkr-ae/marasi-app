@@ -173,14 +173,41 @@ export function createExtensionsStore(
   // Puts the summary `ext` in the list, drawing the extension when it is
   // enabled and wasn't drawn, and forgetting its drawing when disabled.
   async function changed(ext) {
-    const before = get(list).find((e) => e.ID === ext.ID);
     const next = withWebComponent(ext, await api.detail(ext.ID));
-    list.update((all) => (before ? all.map((e) => (e.ID === ext.ID ? next : e)) : [...all, next]));
+    // Checked inside the update: an add and its extension.added event both
+    // land here, and only one may append.
+    list.update((all) => (all.some((e) => e.ID === ext.ID) ? all.map((e) => (e.ID === ext.ID ? next : e)) : [...all, next]));
     if (!ext.Enabled) forgetDrawing(ext.Name);
     else if (!get(ui)[ext.Name]) {
-      const drawn = await api.ui(ext.ID);
-      ui.update((all) => ({ ...all, [ext.Name]: drawing(ext.Name, drawn) }));
+      const drawn = drawing(ext.Name, await api.ui(ext.ID));
+      // Enabling runs the extension again off the request path, so what it
+      // draws can arrive (onRendered) before this read answers: keep it.
+      ui.update((all) => {
+        const live = all[ext.Name];
+        return { ...all, [ext.Name]: live ? { ...drawn, ...live, state: { ...drawn.state, ...live.state } } : drawn };
+      });
     }
+  }
+
+  /**
+   * Adds a Workshop script as its own extension, with its own VM, hooks and
+   * GUI. Rejects with the service's refusal (lua_error, a taken name).
+   */
+  async function add(name, code) {
+    const action = boundAction(api.bind?.());
+    await changed(await action.step(() => api.add(name, code)));
+  }
+
+  /** Removes the extension and what it drew. */
+  async function remove(name) {
+    onRemoved(await writeTo(name, (ext) => api.remove(ext.ID)));
+  }
+
+  /** extension.removed: the extension's summary. */
+  function onRemoved(summary) {
+    const ext = summary.ID ? summary : toExtension(summary);
+    list.update((all) => all.filter((e) => e.ID !== ext.ID));
+    forgetDrawing(ext.Name);
   }
 
   /** extension.enabled and extension.updated: the extension's summary. */
@@ -262,12 +289,15 @@ export function createExtensionsStore(
     edit,
     code,
     run,
+    add,
+    remove,
     setEnabled,
     saveSettings,
     watchLogs,
     onRendered,
     onUpdated,
     onChanged,
+    onRemoved,
     onSettings,
     onLog,
   };

@@ -62,6 +62,14 @@ export function createExtensionsApi(client) {
       const ext = await client.post(path(id), { lua_content: code });
       return { ...toExtension(ext), LuaContent: ext.lua_content ?? code, Settings: ext.settings ?? {} };
     },
+    // Adds an extension to the open project; the service runs its Lua first
+    // and refuses it with lua_error when it does not load.
+    async add(name, code) {
+      return toExtension(await client.post("/extension", { name, lua_content: code, source_url: "workshop" }));
+    },
+    async remove(id) {
+      return toExtension(await client.del(path(id)));
+    },
     async setEnabled(id, enabled) {
       return toExtension(await client.post(path(id, "/enable"), { enabled }));
     },
