@@ -144,10 +144,9 @@ test("populate reads findings and test cases with one full list each", async () 
   );
 });
 
-test("saving a new finding drafts it, links its requests, writes its fields and uploads its files", async () => {
+test("saving a new finding drafts it with its requests linked, writes its fields and uploads its files", async () => {
   const routes = Object.assign(projectRoutes(), {
     "POST /finding": ({ body }) => findingBody("f9", { title: body.title, test_case_id: body.test_case_id ?? null }),
-    "POST /finding/f9/traffic": ({ body }) => ({ finding_id: "f9", id: body.id }),
     "POST /finding/f9": ({ body }) => findingBody("f9", body),
     "POST /finding/f9/artifact": ({ query }) => artifactBody("a9", { filename: query.filename, finding_id: "f9" }),
   });
@@ -165,12 +164,12 @@ test("saving a new finding drafts it, links its requests, writes its fields and 
   const writes = client.calls.filter((c) => c.method !== "GET");
   assert.deepEqual(
     writes.map((c) => `${c.method} ${c.path}`),
-    ["POST /finding", "POST /finding/f9/traffic", "POST /finding/f9", "POST /finding/f9/artifact"],
+    ["POST /finding", "POST /finding/f9", "POST /finding/f9/artifact"],
   );
   assert.equal(writes[0].body.test_case_id, "t1");
-  assert.deepEqual(writes[1].body, { id: "r1" });
+  assert.deepEqual(writes[0].body.requests, ["r1"]);
   // The score is the service's to work out from the vector.
-  assert.deepEqual(writes[2].body, {
+  assert.deepEqual(writes[1].body, {
     title: "Stored XSS",
     severity: "Medium",
     cvss_vector: "CVSS:3.1/AV:N",
@@ -178,22 +177,24 @@ test("saving a new finding drafts it, links its requests, writes its fields and 
     treatment_plan: "",
     test_case_id: "t1",
   });
-  assert.deepEqual(writes[3].query, { filename: "proof.txt" });
-  assert.equal(writes[3].raw, file);
-  assert.equal(writes[3].contentType, "text/plain");
+  assert.deepEqual(writes[2].query, { filename: "proof.txt" });
+  assert.equal(writes[2].raw, file);
+  assert.equal(writes[2].contentType, "text/plain");
 
   const saved = get(store).findings.find((f) => f.ID === "f9");
   assert.deepEqual(saved.Requests, ["r1"]);
   assert.deepEqual(saved.Artifacts.map((a) => a.ID), ["a9"]);
 });
 
-test("a new finding without a test case sends none", async () => {
+test("a new finding without a test case or requests sends neither", async () => {
   const routes = { ...projectRoutes(), "POST /finding": () => findingBody("f9"), "POST /finding/f9": () => findingBody("f9") };
   const { client, store } = setup({ routes });
   store.startNew("finding");
   store.updateDraft({ Title: "Open redirect" });
   await store.save();
-  assert.equal("test_case_id" in client.calls.find((c) => c.path === "/finding").body, false);
+  const created = client.calls.find((c) => c.path === "/finding").body;
+  assert.equal("test_case_id" in created, false);
+  assert.equal("requests" in created, false);
   assert.equal(client.calls.find((c) => c.path === "/finding/f9").body.test_case_id, null);
 });
 
@@ -227,20 +228,45 @@ test("saving a test case writes its fields, unlinks a request and deletes an art
   });
 });
 
+test("a create refused over a missing pair keeps the session, and Save again creates one record", async () => {
+  let missing = true;
+  const routes = {
+    ...projectRoutes(),
+    "POST /finding": () => {
+      if (missing) throw new Error("POST /finding: not_found: pair r2 is not in the open project; nothing was created");
+      return findingBody("f9");
+    },
+    "POST /finding/f9": ({ body }) => findingBody("f9", body),
+  };
+  const { client, store } = setup({ routes });
+  store.startNew("finding", { requestIds: ["r1", "r2"] });
+  store.updateDraft({ Title: "Stored XSS" });
+
+  const refused = await store.save();
+  assert.equal(refused.ok, false);
+  assert.match(String(get(store).session.error), /pair r2 is not in the open project/);
+  assert.deepEqual(client.calls.map((c) => `${c.method} ${c.path}`), ["POST /finding"]);
+
+  missing = false;
+  store.unlinkRequest("r2");
+  assert.equal((await store.save()).ok, true);
+  assert.deepEqual(client.calls.slice(1).map((c) => `${c.method} ${c.path}`), ["POST /finding", "POST /finding/f9"]);
+  assert.deepEqual(client.calls[1].body.requests, ["r1"]);
+  assert.deepEqual(get(store).findings.find((f) => f.ID === "f9").Requests, ["r1"]);
+});
+
 test("a new test case is drafted with its requests linked", async () => {
   const routes = {
     "POST /test-case": ({ body }) => testCaseBody("t9", body),
-    "POST /test-case/t9/traffic": ({ body }) => ({ test_case_id: "t9", id: body.id }),
     "POST /test-case/t9": ({ body }) => testCaseBody("t9", body),
   };
   const { client, store } = setup({ routes });
   store.startNew("testCase", { requestIds: ["r1", "r2"] });
   store.updateDraft({ Title: "Login brute force" });
   assert.equal((await store.save()).ok, true);
-  assert.deepEqual(
-    client.calls.map((c) => `${c.method} ${c.path} ${c.body?.id ?? ""}`.trim()),
-    ["POST /test-case", "POST /test-case/t9/traffic r1", "POST /test-case/t9/traffic r2", "POST /test-case/t9"],
-  );
+  assert.deepEqual(client.calls.map((c) => `${c.method} ${c.path}`), ["POST /test-case", "POST /test-case/t9"]);
+  assert.deepEqual(client.calls[0].body.requests, ["r1", "r2"]);
+  assert.deepEqual(get(store).testCases.find((t) => t.ID === "t9").Requests, ["r1", "r2"]);
 });
 
 test("deleting a finding calls its route", async () => {

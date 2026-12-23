@@ -140,7 +140,7 @@ function newFinding(service) {
   return logbook;
 }
 
-test("Logbook save: a switch after the record is created links no request on B", async () => {
+test("Logbook save: a switch after the record is created writes no field on B", async () => {
   const service = switchingService(logbookRoutes);
   const logbook = newFinding(service);
   service.switchWhen("POST /finding");
@@ -153,15 +153,19 @@ test("Logbook save: a switch after the record is created links no request on B",
   assert.equal(get(logbook).session.error, null);
 });
 
-test("Logbook save: a switch after a request is linked writes no field on B", async () => {
+test("Logbook save: a switch after a request is linked to a saved record links no other on B", async () => {
   const service = switchingService(logbookRoutes);
   const logbook = newFinding(service);
+  assert.equal((await logbook.save()).ok, true);
+  logbook.edit("finding", "f9");
+  logbook.linkRequest("r3");
+  logbook.linkRequest("r4");
   service.switchWhen("POST /finding/f9/traffic");
 
   const result = await logbook.save();
 
   assert.equal(result.reason, "superseded");
-  assert.deepEqual(service.onA(), ["POST /finding", "POST /finding/f9/traffic"]);
+  assert.deepEqual(service.onA(), ["POST /finding", "POST /finding/f9", "POST /finding/f9/traffic"]);
   assert.deepEqual(service.onB(), []);
 });
 

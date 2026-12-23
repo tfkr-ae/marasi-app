@@ -122,12 +122,12 @@ export function reportFilename(template, title) {
 }
 
 export function createLogbookApi(client, { saveFile }) {
-  // The record and its links go to the connection the create went to.
-  const draft = (kind, body, requestIds, map) => async () => {
-    const link = client.bind?.() ?? client;
-    const created = map(await link.post(ROUTE[kind], body));
-    for (const id of requestIds ?? []) await link.post(`${ROUTE[kind]}/${created.ID}/traffic`, { id });
-    return { ...created, Requests: [...(requestIds ?? [])] };
+  // The create links its requests: the service saves the record with all of
+  // them, or refuses and creates nothing. Its answer doesn't list them.
+  const draft = async (kind, body, requestIds, map) => {
+    const requests = [...(requestIds ?? [])];
+    const created = map(await client.post(ROUTE[kind], requests.length ? { ...body, requests } : body));
+    return { ...created, Requests: requests };
   };
   const upload = (kind) => async (id, file) =>
     toArtifact(
@@ -182,14 +182,14 @@ export function createLogbookApi(client, { saveFile }) {
         },
         requestIds,
         toFinding,
-      )(),
+      ),
     createDraftTestCase: (requestIds) =>
       draft(
         "testCase",
         { title: "Draft Test Case", description: "Test Case Description", category: "XSS", tags: [], note: "Test Note" },
         requestIds,
         toTestCase,
-      )(),
+      ),
     saveFinding: async (f) => toFinding(await client.post(`/finding/${f.ID}`, findingFields(f))),
     saveTestCase: async (t) => toTestCase(await client.post(`/test-case/${t.ID}`, testCaseFields(t))),
     linkRequestToFinding: (id, request) => client.post(`/finding/${id}/traffic`, { id: request }),
