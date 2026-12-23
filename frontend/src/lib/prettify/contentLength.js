@@ -28,8 +28,11 @@ export function declaredLength(head) {
  * repeated or malformed one, or one beside Transfer-Encoding, may be there on
  * purpose and stays, and none is ever added.
  */
-export function withContentLength(head, before, body) {
+export const withContentLength = (head, before, body) => withLength(head, byteLength(before), byteLength(body));
+
+/** The same for two lengths in bytes. */
+export function withLength(head, before, length) {
   const declared = declaredLength(head);
-  if (!declared || declared.digits !== String(byteLength(before))) return head;
-  return head.slice(0, declared.at) + byteLength(body) + head.slice(declared.at + declared.digits.length);
+  if (!declared || declared.digits !== String(before)) return head;
+  return head.slice(0, declared.at) + length + head.slice(declared.at + declared.digits.length);
 }

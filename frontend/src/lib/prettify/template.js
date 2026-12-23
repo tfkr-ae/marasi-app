@@ -8,7 +8,7 @@
 // marker it only comes or goes beside a separator, so no payload can join
 // what was apart, or be parted from what it was joined to.
 import { ACTION, MARKER, findClosingMarker, isEscape, readEscapes, templatePieces } from "../httpHighlight/armoryMarkers.js";
-import { withContentLength } from "./contentLength.js";
+import { byteLength, withLength } from "./contentLength.js";
 import { FORMATTERS, canPrettify, keepBreaks } from "./formatters.js";
 import { isFramed } from "./framing.js";
 import { isSpace } from "./lines.js";
@@ -253,19 +253,69 @@ function changeTemplate(text, format, change) {
 
 const LENGTH_FIELD = /^\s*(?:content-length|transfer-encoding)\s*:/i;
 
+// What the calls make of a text, in as many bytes as Marasi's (its
+// armory/templates.go). Go maps the case of one character to one other.
+const eachCase = (change) => (text) =>
+  Array.from(text, (char) => {
+    const changed = change(char);
+    return [...changed].length === 1 ? changed : char;
+  }).join("");
+const percent = (kept) => (text) => text.replace(kept, (char) => bytes(char).map(() => "%00").join(""));
+const SIZED_CALLS = {
+  ...CALLS,
+  upper: eachCase((char) => char.toUpperCase()),
+  lower: eachCase((char) => (char === "İ" ? "i" : char.toLowerCase())),
+  sha256: () => "0".repeat(64),
+  urlencode: (text) => percent(/[^\w.~ -]/gu)(text).replaceAll(" ", "+"),
+  pathescape: percent(/[^\w.~$&+:=@-]/gu),
+};
+const UUID = /^\{\{\s*uuid\s*\}\}$/;
+
+/** What Marasi puts in a piece's place when no payload does, or one as long. One it can't be told of counts as it is written. */
+function sent(raw, { kind, open }) {
+  const calls = (text, names) => names.reduce((value, name) => (SIZED_CALLS[name] ?? String)(value), text);
+  if (open) return raw;
+  if (kind === MARKER) {
+    const closed = findClosingMarker(raw, 2);
+    return calls(readEscapes(raw.slice(2, closed - 2)), raw.slice(closed).match(/\w+/g) ?? []);
+  }
+  if (UUID.test(raw)) return "0".repeat(36);
+  const action = readEscapes(raw);
+  const [, , call, string, pipes] = PRINTS.exec(action) ?? [];
+  if (string === undefined || raw.includes("@@") || /^\{\{-|-\}\}$/.test(action)) return raw;
+  try {
+    const text = string[0] === "`" ? string.slice(1, -1).replaceAll("\r", "") : JSON.parse(string);
+    return calls(text, [...(call ? [call] : []), ...(pipes.match(/\w+/g) ?? [])]);
+  } catch {
+    return raw;
+  }
+}
+
+/** The bytes of a template's body as Marasi sends it with every payload at its fallback. */
+export function fallbackLength(body) {
+  let length = 0;
+  let at = 0;
+  for (const piece of templatePieces(body)) {
+    length += byteLength(readEscapes(body.slice(at, piece.from))) + byteLength(sent(body.slice(piece.from, piece.to), piece));
+    at = piece.to;
+  }
+  return length + byteLength(readEscapes(body.slice(at)));
+}
+
 /**
  * A template's `head` with its Content-Length kept right (contentLength.js)
- * when its body `before` becomes `after`. It stays when the body's length
- * depends on a payload, a marker or action in the body, and when one in the
- * head has a part in the field, adds another, or goes on into the body.
+ * when its body `before` becomes `after`, both with every payload at its
+ * fallback: from one that is right for those, Marasi sets each request's own.
+ * It stays when a marker or action in the head has a part in the field, adds
+ * another, or goes on into the body.
  */
 export function withTemplateLength(head, before, after) {
-  if (templatePieces(before).length || hasBranches(head)) return head;
+  if (hasBranches(head)) return head;
   const pieces = templatePieces(head);
   const inPieces = pieces.map(({ from, to }) => head.slice(from, to)).join("\n");
   if (/content-length|transfer-encoding|(?:\r\n?|\n){2}/i.test(inPieces)) return head;
   if (readTemplate(head).byFallback.split(/\r\n?|\n/).filter((line) => LENGTH_FIELD.test(line)).length !== 1) return head;
-  return withContentLength(head, readEscapes(before), readEscapes(after));
+  return withLength(head, fallbackLength(before), fallbackLength(after));
 }
 
 /**

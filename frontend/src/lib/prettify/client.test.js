@@ -107,7 +107,7 @@ test("a worker that fails rejects, and the next text gets a new one", async (t) 
   assert.equal(workers.length, 3);
 });
 
-test("a template's Content-Length follows a body without markers, when it was right", async (t) => {
+test("a template's Content-Length follows Prettify, when it was right for its fallbacks", async (t) => {
   const { prettify } = setup(t);
   const template = (length, body, ...fields) => [`POST /@@a@@ HTTP/1.1`, ...fields, `Content-Length: ${length}`, "Content-Type: application/json", "", body].join("\r\n");
   const run = (text, job) => prettify(text, { ...templateBody(text), job });
@@ -117,8 +117,11 @@ test("a template's Content-Length follows a body without markers, when it was ri
   assert.equal(await run(template(15, LAID, "X: {{uuid}}"), "compactTemplate"), template(10, ONE, "X: {{uuid}}"));
   // An escape is sent as one character.
   assert.equal(await run(template(6, '["a\\@"]'), "prettifyTemplate"), template(10, '[\n  "a\\@"\n]'));
+  // A marker is sent as its fallback, or a payload Marasi counts itself.
+  assert.equal(await run(template(5, '["@@a@@"]'), "prettifyTemplate"), template(9, '[\n  "@@a@@"\n]'));
+  assert.equal(await run(template(40, '["{{uuid}}"]'), "prettifyTemplate"), template(44, '[\n  "{{uuid}}"\n]'));
   for (const [length, body, ...fields] of [
-    [9, ONE], [8, '["@@a@@"]'], [12, '["{{uuid}}"]'], [10, '["a","@@1"]'],
+    [9, ONE], [9, '["@@a@@"]'], [12, '["{{uuid}}"]'], [10, '["a","@@1"]'],
     [10, ONE, "Content-Length: @@10@@"], [10, ONE, "@@Content-Length@@: 5"], [10, ONE, "@@Transfer-Encoding@@: x"], [10, ONE, '{{"content-length"}}: 5'],
     ["{{len}}", ONE], ["@@10@@", ONE], ["1@@0@@", ONE], [10, ONE, "Transfer-Encoding: x"], [10, ONE, "{{if .X}}", "A: b{{end}}"], [10, ONE, "A: @@", "@@Content-Length: 4"],
   ]) {
