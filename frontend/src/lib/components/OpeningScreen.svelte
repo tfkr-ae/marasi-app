@@ -61,7 +61,7 @@
 					{screen.project.name}
 				</h1>
 				{#if screen.project.path}
-					<p class="truncate font-mono text-2xs opacity-60" title={screen.project.path}>
+					<p class="truncate font-mono text-2xs text-dim-60" title={screen.project.path}>
 						{screen.project.path}
 					</p>
 				{/if}
@@ -95,7 +95,7 @@
 							: step.mark === 'current'
 								? 'font-semibold'
 								: step.mark === 'todo'
-									? 'opacity-60'
+									? 'text-dim-60'
 									: ''}"
 					>
 						{step.label}
@@ -116,7 +116,7 @@
 			<p>{screen.sentence}</p>
 			{#if screen.upgrade}
 				<div class="mt-3"><ProgressBar {...bar} /></div>
-				<p class="mt-1 font-mono text-xs opacity-60">
+				<p class="mt-1 font-mono text-xs text-dim-60">
 					{screen.upgrade.file} · {screen.upgrade.applied}/{screen.upgrade.total}
 				</p>
 			{:else if screen.load.part}
@@ -124,7 +124,7 @@
 					<ProgressBar {...bar} value={screen.load.done} max={screen.load.total} />
 				</div>
 			{:else if screen.failure}
-				<p class="mt-4 text-xs opacity-60">{screen.choicesLabel}</p>
+				<p class="mt-4 text-xs text-dim-60">{screen.choicesLabel}</p>
 				<!-- The list scrolls so the buttons and Details stay on screen. -->
 				<div class="mt-1 border-y border-surface-300 dark:border-surface-600">
 					<ul class="max-h-48 overflow-y-auto">
@@ -140,14 +140,14 @@
 									on:click={() => (picked = choice.path)}
 								>
 									<span class="font-medium">{choice.name}</span>
-									<span class="ml-auto text-xs opacity-60">{choice.opened}</span>
+									<span class="ml-auto text-xs text-dim-60">{choice.opened}</span>
 								</button>
 							</li>
 						{/each}
 					</ul>
 					{#if browse}
 						<button
-							class="flex w-full items-center gap-2 border-t border-surface-200 px-2 py-1.5 text-left text-sm opacity-80 hover:bg-primary-500/10 dark:border-surface-700"
+							class="flex w-full items-center gap-2 border-t border-surface-200 px-2 py-1.5 text-left text-sm text-dim-80 hover:bg-primary-500/10 dark:border-surface-700"
 							on:click={() => dispatch("browse")}
 						>
 							<FolderOpen size={14} /> Browse…
@@ -189,7 +189,7 @@
 		{/if}
 
 		<button
-			class="mt-6 flex items-center gap-1 text-xs opacity-60 hover:opacity-100"
+			class="mt-6 flex items-center gap-1 text-xs text-dim-60 hover:text-dim-100"
 			aria-expanded={showLog}
 			on:click={() => (showLog = !showLog)}
 		>
