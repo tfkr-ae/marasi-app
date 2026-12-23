@@ -5,7 +5,7 @@ import { activeMarkCount, MARKS } from "./marks.js";
 test("the Marks menu offers the pinned release's mark terms", () => {
   assert.deepEqual(
     MARKS.map((mark) => mark.term),
-    ["note:*", "finding:*", "test_case:*", "launchpad:*", "metadata.intercepted = true"],
+    ["note:*", "finding:*", "test_case:*", "launchpad:*", "metadata.intercepted = true", "metadata.origin_certificate_error:*", "metadata.origin_outdated_tls:*"],
   );
 });
 

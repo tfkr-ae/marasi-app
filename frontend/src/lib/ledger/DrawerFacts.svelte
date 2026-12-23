@@ -5,6 +5,8 @@
 	// names its classes (`<prefix>-drawer-facts`, `<prefix>-drawer-url`).
 	import { statusClass } from "../launchpad/format.js";
 	import { oneLine } from "../oneLine.js";
+	import { tlsWarnings } from "./originTls.js";
+	import { TLS_ICONS } from "./tlsIcons.js";
 	import { formatSize, protocolText, protocolTitle, statusText } from "./table.js";
 
 	/** The pair's table row. */
@@ -32,4 +34,10 @@
 			? ` · ${formatSize(pair.Length)}`
 			: ""}
 	</div>
+	{#each tlsWarnings(pair.Metadata) as warning (warning.id)}
+		<div class="{prefix}-drawer-tls flex items-start gap-1 text-warning-800 dark:text-warning-400" data-warning={warning.id} title={warning.detail}>
+			<svelte:component this={TLS_ICONS[warning.id]} size={11} class="mt-[3px] flex-none" />
+			<span>{warning.label}</span>
+		</div>
+	{/each}
 </div>

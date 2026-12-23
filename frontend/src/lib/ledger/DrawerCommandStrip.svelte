@@ -11,6 +11,8 @@
 	import DrawerHighlightSwatches from "./DrawerHighlightSwatches.svelte";
 	import { DRAWER_ICONS } from "./drawerIcons.js";
 	import { oneLine } from "../oneLine.js";
+	import { tlsWarnings } from "./originTls.js";
+	import { TLS_ICONS } from "./tlsIcons.js";
 	import {
 		DRAWER_CONTEXT,
 		commandStripCopyActions,
@@ -51,6 +53,7 @@
 
 	$: keymap = $menuDispatcher;
 	$: summary = pairSummary(pair, { number, incomingResponse, responseBody });
+	$: warnings = tlsWarnings(incomingResponse?.Metadata?.origin_certificate_error || incomingResponse?.Metadata?.origin_outdated_tls ? incomingResponse.Metadata : pair?.Metadata);
 	$: copyActions = commandStripCopyActions({ hasResponse: summary.hasResponse, canOpenStream });
 	$: maximiseLabel = maximised ? "Restore the table" : "Maximise the drawer";
 
@@ -163,6 +166,19 @@
 				<span class="flex-none opacity-50" title={summary.protocolTitle}>· {summary.protocol}</span>
 			{/if}
 		{/if}
+		{#each warnings as warning (warning.id)}
+			<button
+				type="button"
+				class="ledger-drawer-tls flex h-6 flex-none items-center gap-1 px-1 font-sans text-warning-800 hover:bg-surface-200-700-token dark:text-warning-400"
+				data-warning={warning.id}
+				title="{warning.label}\n{warning.detail}"
+				aria-label={warning.label}
+				on:click={() => run(`${DRAWER_CONTEXT}.view-metadata`)}
+			>
+				<svelte:component this={TLS_ICONS[warning.id]} size={12} />
+				{#if !compact}<span>{warning.short}</span>{/if}
+			</button>
+		{/each}
 	</div>
 
 	{#if !compact}
