@@ -86,16 +86,49 @@ export function parseSitemapNode(nodeName) {
 }
 
 /**
+ * Decides which primary scope actions (`include`, `exclude`) are offered for a
+ * Sitemap node in its context menu:
+ * - Scope off (`scopeEnabled === false`): both remain available so rules can be
+ *   edited before turning scope on.
+ * - Explicitly included (`decision === "include"`): omit `Include in scope`
+ *   (already included).
+ * - Already out of scope (`decision === "exclude"`, or unmatched under
+ *   `defaultPolicy === "out"`): omit `Exclude from scope` unless the node is
+ *   partially in scope (`partialInScope`), where both host/branch-wide actions
+ *   remain meaningful.
+ * - Unmatched under `defaultPolicy === "in"`: keep both so the user can add an
+ *   explicit include rule or exclude the node.
+ */
+export function availableScopeActions({
+  scopeEnabled = true,
+  defaultPolicy = "out",
+  decision = null,
+  inScope = true,
+  partialInScope = false,
+} = {}) {
+  if (!scopeEnabled) return { include: true, exclude: true };
+  if (decision === "include") return { include: false, exclude: true };
+  if (decision === "exclude") return { include: true, exclude: false };
+  if (decision === "unmatched") {
+    if (defaultPolicy === "in") return { include: true, exclude: true };
+    return { include: true, exclude: Boolean(partialInScope) };
+  }
+  if (inScope) return { include: defaultPolicy === "in", exclude: true };
+  return { include: true, exclude: Boolean(partialInScope) };
+}
+
+/**
  * Builds `RowMenu`-compatible items for a Sitemap node:
  *   - Scope section (`Scope · <authority>` on origins, `Scope · <path>/**` on paths)
- *     with `Include in scope`, `Exclude from scope`, and `More scope` submenu
- *     (domain wildcards on non-IP domain origins, parent host on path nodes,
- *     global exclude, `Custom rule…`, and `Check in Compass`)
+ *     with the applicable `Include in scope` / `Exclude from scope` action(s)
+ *     (filtered by `scope` when supplied) and `More scope` submenu (domain
+ *     wildcards on non-IP domain origins, parent host on path nodes, global
+ *     exclude, `Custom rule…`, and `Check in Compass`)
  *   - mutually exclusive Query actions (neutral, actively filtered, or hidden)
  *   - `Copy` submenu (`URL`, `Host`, `Path` on path nodes, `Query term`)
  *   - Tree actions (`Expand` / `Collapse`, `Expand all below`) when `node.HasChildren`
  */
-export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "" }) {
+export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "", scope = null }) {
   if (!node?.Name) return [];
   const name = node.Name;
   const parsed = parseSitemapNode(name);
@@ -165,21 +198,30 @@ export function sitemapMenuItems({ node, open = false, activeNode = undefined, q
     },
   );
 
+  const actions = scope ? availableScopeActions(scope) : { include: true, exclude: true };
   const scopeItems = [
     { heading: `Scope · ${scopeTarget}` },
-    {
-      id: "scope-include",
-      label: "Include in scope",
-      icon: "shield-plus",
-      action: { type: "scope-put", node: name, status: "in" },
-    },
-    {
-      id: "scope-exclude",
-      label: "Exclude from scope",
-      icon: "shield-minus",
-      danger: true,
-      action: { type: "scope-put", node: name, status: "out" },
-    },
+    ...(actions.include
+      ? [
+          {
+            id: "scope-include",
+            label: "Include in scope",
+            icon: "shield-plus",
+            action: { type: "scope-put", node: name, status: "in" },
+          },
+        ]
+      : []),
+    ...(actions.exclude
+      ? [
+          {
+            id: "scope-exclude",
+            label: "Exclude from scope",
+            icon: "shield-minus",
+            danger: true,
+            action: { type: "scope-put", node: name, status: "out" },
+          },
+        ]
+      : []),
     {
       id: "scope-more",
       label: "More scope",

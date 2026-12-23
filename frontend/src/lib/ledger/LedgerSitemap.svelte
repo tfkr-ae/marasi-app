@@ -26,7 +26,7 @@
 	import { toastError } from "../toasts.js";
 	import { scopeStore } from "../../stores/scopeStore.js";
 	import { isPlaceholder, isSitemapExcluded, sitemapExcludeTerm, sitemapTerm } from "./sitemap.js";
-	import { hasInScopeDescendantRule } from "./sitemapScope.js";
+	import { createScopeMatcher } from "./sitemapScope.js";
 	import { oneLine } from "../oneLine.js";
 	import { hostCountLabel, sitemapRows, sitemapScope, STEP } from "../../stores/sitemapStore";
 	import DockHeader from "../dock/DockHeader.svelte";
@@ -57,8 +57,16 @@
 	$: scope = sitemapScope(state);
 	$: querying = !!state.context.query;
 	$: inScopeFilter = hasQueryTerm(queryText, "in_scope = true");
+	$: scopeMatcher = scopeState.loaded ? createScopeMatcher(scopeState) : null;
 	$: rows = sitemapRows(state, find, {
-		isPartial: (node) => scopeState.enabled && hasInScopeDescendantRule(node, scopeState),
+		isPartial: (node) => scopeState.enabled && Boolean(scopeMatcher?.hasIncludedDescendant(node)),
+		isIncluded: scopeMatcher
+			? (node) =>
+					scopeMatcher.hasUnsupportedRules && scopeState.enabled && scopeState.defaultPolicy === "out"
+						? node.InScope !== false
+						: scopeMatcher.matchesIncludeRule(node)
+			: undefined,
+		hasIncludedDescendant: scopeMatcher ? (node) => scopeMatcher.hasIncludedDescendant(node) : undefined,
 	});
 
 	// Counts from before the query or scope changed, until their level is
@@ -177,7 +185,7 @@
 			onChange: (key) => store.setScope(key),
 			options: [
 				{ key: "all", label: "All", title: "Show all captured hosts and paths" },
-				{ key: "in_scope", label: "In scope", title: "Show only nodes currently in scope" },
+				{ key: "in_scope", label: "In scope", title: "Show only nodes matching scope include rules" },
 				{
 					key: "matching",
 					label: "Matching",
@@ -406,7 +414,7 @@
 			</p>
 		{:else if roots && !roots.loading && rows.length === 0 && !building}
 			<p class="p-4 text-center font-sans text-xs opacity-60">
-				{#if find}Nothing loaded matches "{find}".{:else if scope === "matching"}No pairs match the query.{:else if scope === "in_scope"}No in-scope nodes.{:else}No traffic yet.{/if}
+				{#if find}Nothing loaded matches "{find}".{:else if scope === "matching"}No pairs match the query.{:else if scope === "in_scope"}No included nodes.{:else}No traffic yet.{/if}
 			</p>
 		{:else if !roots || rows.length === 0 || building}
 			<!-- Ghost hosts while the first level reads or the sitemap builds. -->

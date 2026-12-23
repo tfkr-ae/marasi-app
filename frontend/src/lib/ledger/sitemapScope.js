@@ -7,7 +7,7 @@ import { get } from "svelte/store";
 import { quoteMeta, readablePattern, readableRule, ruleFields } from "../compass/scopeRules.js";
 import { boundAction } from "../service/boundAction.js";
 import { ruleErrorText } from "../../stores/createScopeStore.js";
-import { parseSitemapNode } from "./sitemapMenu.js";
+import { parseSitemapNode, sampleUrlForNode } from "./sitemapMenu.js";
 
 export { quoteMeta };
 
@@ -107,42 +107,160 @@ export function sitemapTargetLabel(node) {
   return parsed.isOrigin ? parsed.authority : `${parsed.authority}${parsed.path}`;
 }
 
-function matchScopePart(pattern, value) {
-  if (!pattern) return true;
+function compileScopePart(pattern) {
+  if (!pattern) return { any: true, unsupported: false, re: null };
   let source = pattern;
   let flags = "";
-  if (source.startsWith("(?i)")) {
-    source = source.slice(4);
-    flags = "i";
+  const leadingFlags = source.match(/^\(\?([ims]+)\)/);
+  if (leadingFlags) {
+    source = source.slice(leadingFlags[0].length);
+    flags = [...new Set(leadingFlags[1])].join("");
   }
   try {
-    return new RegExp(`^(?:${source})$`, flags).test(value ?? "");
+    return { any: false, unsupported: false, re: new RegExp(`^(?:${source})$`, flags) };
   } catch {
-    return false;
+    return { any: false, unsupported: true, re: null };
   }
+}
+
+function testCompiledPart(compiled, value) {
+  if (compiled.any) return true;
+  if (!compiled.re) return false;
+  return compiled.re.test(value ?? "");
 }
 
 function defaultPortForScheme(scheme) {
-  if (scheme === "https") return "443";
-  if (scheme === "http") return "80";
-  return "";
+  if (scheme === "https" || scheme === "wss") return "443";
+  return "80";
 }
 
-function ruleMatchesOrigin(rule, parsed) {
-  if (!matchScopePart(rule.scheme, parsed.scheme)) return false;
-  if (!matchScopePart(rule.host, parsed.host)) return false;
-  if (rule.port) {
-    const port = parsed.port || defaultPortForScheme(parsed.scheme);
-    if (!matchScopePart(rule.port, port)) return false;
-  }
-  return true;
+function originPartsOf(parsed) {
+  return {
+    scheme: parsed.scheme,
+    host: parsed.host,
+    port: parsed.port || defaultPortForScheme(parsed.scheme),
+  };
 }
 
-function ruleTargetsDescendantPath(rulePath, nodePath) {
+function compiledMatchesOrigin(entry, parts) {
+  return (
+    testCompiledPart(entry.host, parts.host) &&
+    testCompiledPart(entry.port, parts.port) &&
+    testCompiledPart(entry.scheme, parts.scheme)
+  );
+}
+
+function compiledMatchesParts(entry, parts) {
+  return compiledMatchesOrigin(entry, parts) && testCompiledPart(entry.path, parts.path);
+}
+
+function ruleTargetsDescendantPath(rulePath, nodePath, hasPlaceholders = false) {
   if (!rulePath) return false;
   if (!nodePath) return true;
   const readable = readablePattern(rulePath).replace(/\/\*\*$/, "");
-  return readable.startsWith(`${nodePath}/`);
+  if (readable.startsWith(`${nodePath}/`)) return true;
+  if (hasPlaceholders) {
+    const prefix = sitemapPathToPattern(nodePath).replace(/\(\/\.\*\)\?$/, "");
+    if (prefix && rulePath.startsWith(`${prefix}/`)) return true;
+  }
+  return false;
+}
+
+/**
+ * Compiles enabled scope rules once for fast client-side evaluation against
+ * Sitemap nodes, following Marasi's `scope/match.go` precedence: enabled
+ * excludes first (by id), then enabled includes (by id), otherwise unmatched.
+ *
+ * Ignores `scopeState.enabled` and `scopeState.defaultPolicy` so callers can
+ * ask whether a node matches explicit scope rules regardless of the unmatched
+ * policy.
+ */
+export function createScopeMatcher(scopeState) {
+  const rawRules = scopeState?.rules ?? (scopeState?.sections ?? []).flatMap((s) => s.rules);
+  const enabledRules = rawRules
+    .filter((r) => r.enabled)
+    .slice()
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const excludes = [];
+  const includes = [];
+  let hasUnsupportedRules = false;
+
+  for (const rule of enabledRules) {
+    const entry = {
+      rule,
+      scheme: compileScopePart(rule.scheme),
+      host: compileScopePart(rule.host),
+      port: compileScopePart(rule.port),
+      path: compileScopePart(rule.path),
+    };
+    if (entry.scheme.unsupported || entry.host.unsupported || entry.port.unsupported || entry.path.unsupported) {
+      hasUnsupportedRules = true;
+    }
+    if (rule.action === "exclude") excludes.push(entry);
+    else includes.push(entry);
+  }
+
+  function matchNode(node) {
+    const parsed = toParsed(node);
+    const parts = {
+      ...originPartsOf(parsed),
+      path: parsed.isOrigin ? "/" : sampleUrlForNode(parsed.path),
+    };
+    for (const entry of excludes) {
+      if (compiledMatchesParts(entry, parts)) return { decision: "exclude", rule: entry.rule };
+    }
+    for (const entry of includes) {
+      if (compiledMatchesParts(entry, parts)) return { decision: "include", rule: entry.rule };
+    }
+    return { decision: "unmatched", rule: null };
+  }
+
+  function matchesIncludeRule(node) {
+    return matchNode(node).decision === "include";
+  }
+
+  function hasIncludedDescendant(node) {
+    if (node && typeof node === "object" && node.HasChildren === false) return false;
+    if (!includes.length) return false;
+    const parsed = toParsed(node);
+    const nodePath = parsed.isOrigin ? "" : parsed.path.replace(/\/+$/, "");
+    const sampleNodePath = nodePath ? sampleUrlForNode(nodePath) : "";
+    const originParts = originPartsOf(parsed);
+
+    const hasMatchingInclude = includes.some(
+      (entry) =>
+        Boolean(entry.rule.path) &&
+        compiledMatchesOrigin(entry, originParts) &&
+        ruleTargetsDescendantPath(entry.rule.path, nodePath, parsed.hasPlaceholders),
+    );
+    if (!hasMatchingInclude) return false;
+
+    // Excludes take precedence over includes: a host-wide exclude (empty path)
+    // or an exclude covering this path subtree prevents any descendant from being in scope.
+    const blockedByBroadExclude = excludes.some((entry) => {
+      if (!compiledMatchesOrigin(entry, originParts)) return false;
+      if (!entry.rule.path) return true;
+      if (!sampleNodePath) return false;
+      return testCompiledPart(entry.path, `${sampleNodePath}/_`) && testCompiledPart(entry.path, sampleNodePath);
+    });
+    return !blockedByBroadExclude;
+  }
+
+  return {
+    hasUnsupportedRules,
+    matchNode,
+    matchesIncludeRule,
+    hasIncludedDescendant,
+  };
+}
+
+/**
+ * True when `node` matches an enabled scope `include` rule and is not matched
+ * by any enabled `exclude` rule, regardless of `defaultPolicy` or `enabled`.
+ */
+export function matchesIncludeRule(node, scopeState) {
+  return createScopeMatcher(scopeState).matchesIncludeRule(node);
 }
 
 /**
@@ -153,31 +271,7 @@ function ruleTargetsDescendantPath(rulePath, nodePath) {
  */
 export function hasInScopeDescendantRule(node, scopeState) {
   if (!scopeState?.enabled) return false;
-  if (node && typeof node === "object" && node.HasChildren === false) return false;
-  const rules = scopeState.rules ?? (scopeState.sections ?? []).flatMap((s) => s.rules);
-  if (!rules.length) return false;
-  const parsed = toParsed(node);
-  const nodePath = parsed.isOrigin ? "" : parsed.path.replace(/\/+$/, "");
-
-  const hasMatchingInclude = rules.some(
-    (r) =>
-      r.enabled &&
-      r.action === "include" &&
-      Boolean(r.path) &&
-      ruleMatchesOrigin(r, parsed) &&
-      ruleTargetsDescendantPath(r.path, nodePath),
-  );
-  if (!hasMatchingInclude) return false;
-
-  // Excludes take precedence over includes: a host-wide exclude (empty path)
-  // or an exclude covering this path subtree prevents any descendant from being in scope.
-  const blockedByBroadExclude = rules.some((r) => {
-    if (!r.enabled || r.action !== "exclude" || !ruleMatchesOrigin(r, parsed)) return false;
-    if (!r.path) return true;
-    if (!nodePath) return false;
-    return matchScopePart(r.path, `${nodePath}/_`) && matchScopePart(r.path, nodePath);
-  });
-  return !blockedByBroadExclude;
+  return createScopeMatcher(scopeState).hasIncludedDescendant(node);
 }
 
 function sameRulePattern(a, b) {
@@ -344,9 +438,11 @@ export function formatGlobalExcludeToast({ targetLabel, scopeEnabled }) {
 
 /**
  * Formats the toast descriptor `{ kind, message, action: { label, type } | null }`
- * for a Sitemap scope mutation result.
+ * for a Sitemap scope mutation result. Keeps the confirmation simple
+ * (`Included …` / `Excluded …` with Undo); the separate sticky reminder when
+ * unmatched traffic is still captured comes from `formatUnmatchedCapturedToast`.
  */
-export function formatScopeMutationToast({ targetLabel, status, result, scopeEnabled, defaultPolicy }) {
+export function formatScopeMutationToast({ targetLabel, status, result, scopeEnabled }) {
   if (result?.blockedBy) {
     const owner = result.blockedBy.ownerLabel || "Project";
     const pattern = result.blockedBy.pattern?.text ?? readableRule(result.blockedBy).text;
@@ -365,13 +461,6 @@ export function formatScopeMutationToast({ targetLabel, status, result, scopeEna
         kind: "neutral",
         message: `${base} · scope is off`,
         action: { label: "Turn scope on", type: "enable-scope" },
-      };
-    }
-    if (status === "in" && defaultPolicy === "in") {
-      return {
-        kind: "neutral",
-        message: `${base} · unmatched in scope`,
-        action: { label: "Make out of scope", type: "set-policy-out" },
       };
     }
     return { kind: "neutral", message: base, action: null };
@@ -395,17 +484,27 @@ export function formatScopeMutationToast({ targetLabel, status, result, scopeEna
       action: { label: "Turn scope on", type: "enable-scope" },
     };
   }
-  if (status === "in" && defaultPolicy === "in" && (result.added || result.enabled)) {
-    return {
-      kind: "neutral",
-      message: `${outcome} · unmatched in scope`,
-      action: { label: "Make out of scope", type: "set-policy-out" },
-    };
-  }
   return {
     kind: "neutral",
     message: outcome,
     action: { label: "Undo", type: "undo" },
+  };
+}
+
+/**
+ * Formats a separate sticky reminder toast when the user adds something to
+ * scope while Scope is on and the Unmatched policy is still `"in"`, or returns
+ * `null` otherwise.
+ */
+export function formatUnmatchedCapturedToast({ status, result, scopeEnabled, defaultPolicy }) {
+  if (status !== "in" || !scopeEnabled || defaultPolicy !== "in") return null;
+  if (result?.blockedBy) return null;
+  if (!result?.added && !result?.enabled) return null;
+  return {
+    kind: "neutral",
+    sticky: true,
+    message: "Unmatched traffic still captured",
+    action: { label: "Toggle", type: "set-policy-out" },
   };
 }
 
