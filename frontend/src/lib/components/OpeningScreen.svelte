@@ -49,8 +49,8 @@
 	};
 </script>
 
-<div class="flex min-h-full w-full items-center justify-center py-8">
-	<div class="w-[27.5rem]">
+<div class="flex min-h-full w-full items-center justify-center px-4 py-8">
+	<div class="w-full max-w-[27.5rem]">
 		<header class="flex items-center gap-3">
 			<Logo size="36" mode={$modeCurrent ? "light" : "dark"} />
 			<div class="min-w-0">
@@ -68,6 +68,7 @@
 			</div>
 		</header>
 
+		<!-- A phone has room for the running step's label only. -->
 		<ol class="mt-5 flex items-center" aria-label="Open steps">
 			{#each screen.steps as step, i (step.id)}
 				<li
@@ -87,7 +88,9 @@
 						{#if step.mark === "failed"}!{:else if step.mark === "done"}<Check size={12} />{/if}
 					</span>
 					<span
-						class="text-sm leading-5 {step.mark === 'failed'
+						class="text-sm leading-5 {step.mark === 'current' || step.mark === 'failed'
+							? ''
+							: 'max-sm:sr-only'} {step.mark === 'failed'
 							? 'font-semibold text-error-600 dark:text-error-400'
 							: step.mark === 'current'
 								? 'font-semibold'
@@ -157,7 +160,7 @@
 		</div>
 
 		{#if screen.actions}
-			<footer class="mt-4 flex justify-end gap-2">
+			<footer class="mt-4 flex flex-wrap justify-end gap-2">
 				{#if screen.actions.stayIn}
 					<button class={neutral} on:click={() => dispatch("stay")}>
 						Stay in {screen.actions.stayIn}
