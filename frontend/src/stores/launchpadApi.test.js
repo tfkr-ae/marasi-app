@@ -56,6 +56,15 @@ const summary = (id, number, fields = {}) => ({
   ...fields,
 });
 
+// ---- Entries (GET /launchpad/{id}) ----
+
+test("an entry carries its name, blank when Marasi gives none", async () => {
+  const items = [summary("a", 1, { name: "Login as admin" }), summary("b", 2, { name: "" }), summary("c", 3)];
+  const api = createLaunchpadApi({ get: async () => ({ items }) });
+  const entries = await api.getEntries("lp1");
+  assert.deepEqual(entries.map((e) => [e.Name, e.Path]), [["Login as admin", "/a"], ["", "/b"], ["", "/c"]]);
+});
+
 // ---- Search across launchpads (GET /launchpad/search) ----
 
 const needle = entrySearchQuery("needle-7f").query;

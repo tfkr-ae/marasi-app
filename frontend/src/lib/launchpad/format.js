@@ -77,6 +77,9 @@ export function shortTime(iso) {
   return formatted;
 }
 
+/** What an entry is called: its name, else its path with the query. */
+export const entryLabel = (entry) => entry.Name || entry.Path;
+
 /**
  * The entry row's length column: the response length once the entry has a
  * response, else blank. Marasi reports an unanswered pair's length as "0"

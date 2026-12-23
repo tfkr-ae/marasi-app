@@ -80,6 +80,10 @@ _Avoid_: folder, group (the tree's status groups are something else), repeater, 
 An ordinary request/response pair linked to a launchpad rather than copied. A launchpad's entries are a flat list in the launchpad's entry order.
 _Avoid_: member, tab, request when referring to the linked pair, original
 
+**Entry name**:
+What a launchpad entry is called in its launchpad. It starts as the pair's path with its query, belongs to the entry rather than the pair, and stays with the entry when it moves. An entry with no name is shown by its path.
+_Avoid_: title, label, URL
+
 **Entry order**:
 The order of a launchpad's entries, which only the researcher changes. Every entry a launchpad gains, by a Launch or a link, goes last; existing entries keep their capture order until the researcher reorders them.
 _Avoid_: position, index, sort, timeline
