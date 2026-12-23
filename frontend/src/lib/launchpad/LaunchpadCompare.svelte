@@ -25,7 +25,7 @@
 	import { wrapsLines } from "../lineWrap.js";
 	import { changedLineCount, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
 	import { diffInWorker } from "./diffInWorker.js";
-	import { primaryVariant, statusClass } from "./format.js";
+	import { entryLabel, primaryVariant, statusClass } from "./format.js";
 	import { shortParses } from "../shortParses.js";
 
 	export let store;
@@ -191,7 +191,7 @@
 				>
 					<span class="{chipClass} px-1.5 text-2xs font-bold">{letter}</span>
 					<span>#{item.number}</span>
-					<span class="truncate opacity-60">{item.entry.Method} {item.entry.Path}</span>
+					<span class="truncate opacity-60">{item.entry.Method} {entryLabel(item.entry)}</span>
 					<span class={statusClass(item.entry.StatusCode)}>{item.entry.StatusCode || "…"}</span>
 				</button>
 			{/each}

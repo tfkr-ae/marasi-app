@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { durationText, entryLengthText, entryTimeText, responseMillis, shortTime, statusClass } from "./format.js";
+import { durationText, entryLabel, entryLengthText, entryTimeText, responseMillis, shortTime, statusClass } from "./format.js";
 
 test("status colours: pending dimmed, then success, warning, error", () => {
   assert.equal(statusClass(0), "opacity-50");
@@ -15,6 +15,13 @@ test("3xx statuses use a darker warning in light mode", () => {
 
 test("a stored pair without a response (-1) is dimmed like a pending one", () => {
   assert.equal(statusClass(-1), "opacity-50");
+});
+
+test("an entry is labelled with its name, else its path", () => {
+  assert.equal(entryLabel({ Name: "Login as admin", Path: "/login?next=/" }), "Login as admin");
+  assert.equal(entryLabel({ Name: "", Path: "/login?next=/" }), "/login?next=/");
+  // An entry added from a "request" event has no name until the list is read.
+  assert.equal(entryLabel({ Path: "/login?next=/" }), "/login?next=/");
 });
 
 test("an entry's length shows only once it has a response", () => {

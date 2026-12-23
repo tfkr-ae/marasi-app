@@ -17,7 +17,7 @@
 	import { jumpTarget } from "./jumpTarget.js";
 	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
-	import { entryLengthText, entryTimeText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
+	import { entryLabel, entryLengthText, entryTimeText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
 
 	export let store;
@@ -596,7 +596,7 @@
 										{row.index + 1}
 									</span>
 									<span class="w-11 flex-none opacity-60">{entry.Method}</span>
-									<span class="min-w-0 flex-1 truncate">{entry.Path}</span>
+									<span class="min-w-0 flex-1 truncate">{entryLabel(entry)}</span>
 									{#if side}
 										<span class="{side === 'left' ? 'variant-filled-tertiary' : primary} flex-none px-1.5 text-3xs font-bold"
 											>{COMPARE_SIDES[side].label}</span

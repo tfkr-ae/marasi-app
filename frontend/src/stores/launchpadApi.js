@@ -46,10 +46,11 @@ export function toLaunch(launch) {
   };
 }
 
-/** A TrafficSummary as an entry-list row. */
+/** An item of GET /launchpad/{id} (a TrafficSummary and the entry's name) as an entry-list row. */
 export function toEntry(item) {
   return {
     ID: item.id,
+    Name: item.name ?? "",
     Number: item.number,
     Scheme: item.scheme,
     Method: item.method,
