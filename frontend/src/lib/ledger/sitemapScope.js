@@ -491,6 +491,9 @@ export function formatScopeMutationToast({ targetLabel, status, result, scopeEna
   };
 }
 
+/** Confirmation message shown after toggling Unmatched traffic to out of scope. */
+export const UNMATCHED_SKIPPED_MESSAGE = "Unmatched traffic is now skipped";
+
 /**
  * Formats a separate sticky reminder toast when the user adds something to
  * scope while Scope is on and the Unmatched policy is still `"in"`, or returns

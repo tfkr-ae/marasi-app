@@ -24,6 +24,7 @@ import {
   sitemapPathToPattern,
   sitemapRuleDraft,
   sitemapTargetLabel,
+  UNMATCHED_SKIPPED_MESSAGE,
   undoSitemapGlobalExclude,
   undoSitemapScopeResult,
 } from "./sitemapScope.js";
@@ -346,6 +347,8 @@ test("formatUnmatchedCapturedToast returns a sticky reminder only when adding/en
     }),
     null,
   );
+
+  assert.equal(UNMATCHED_SKIPPED_MESSAGE, "Unmatched traffic is now skipped");
 });
 
 test("hasInScopeDescendantRule detects partial scope for origins and parent paths, respecting port, disabled rules, and broad excludes", () => {
