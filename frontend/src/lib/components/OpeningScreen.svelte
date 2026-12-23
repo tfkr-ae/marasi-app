@@ -2,8 +2,9 @@
 	// The opening screen: what opening a project is doing, step by step, and
 	// the way forward when it can't. It renders only what lib/openProgress.js
 	// returns for the open; the layout shows it over the app and handles the
-	// choices: `stay`, `retry`, `open` (detail: the picked project's path)
-	// and `browse` (the native file picker, local connection only).
+	// choices: `stay`, `retry`, `open` (detail: the picked project's path),
+	// `browse` (the native file picker, local connection only) and `switch`
+	// (choose another project while this one opens).
 	import { createEventDispatcher } from "svelte";
 	import { modeCurrent, ProgressBar } from "@skeletonlabs/skeleton";
 	import {
@@ -48,8 +49,8 @@
 	};
 </script>
 
-<div class="flex min-h-full w-full items-center justify-center py-8">
-	<div class="w-[27.5rem]">
+<div class="flex min-h-full w-full items-center justify-center px-4 py-8">
+	<div class="w-full max-w-[27.5rem]">
 		<header class="flex items-center gap-3">
 			<Logo size="36" mode={$modeCurrent ? "light" : "dark"} />
 			<div class="min-w-0">
@@ -67,6 +68,7 @@
 			</div>
 		</header>
 
+		<!-- A phone has room for the running step's label only. -->
 		<ol class="mt-5 flex items-center" aria-label="Open steps">
 			{#each screen.steps as step, i (step.id)}
 				<li
@@ -86,7 +88,9 @@
 						{#if step.mark === "failed"}!{:else if step.mark === "done"}<Check size={12} />{/if}
 					</span>
 					<span
-						class="text-sm leading-5 {step.mark === 'failed'
+						class="text-sm leading-5 {step.mark === 'current' || step.mark === 'failed'
+							? ''
+							: 'max-sm:sr-only'} {step.mark === 'failed'
 							? 'font-semibold text-error-600 dark:text-error-400'
 							: step.mark === 'current'
 								? 'font-semibold'
@@ -156,7 +160,7 @@
 		</div>
 
 		{#if screen.actions}
-			<footer class="mt-4 flex justify-end gap-2">
+			<footer class="mt-4 flex flex-wrap justify-end gap-2">
 				{#if screen.actions.stayIn}
 					<button class={neutral} on:click={() => dispatch("stay")}>
 						Stay in {screen.actions.stayIn}
@@ -174,6 +178,12 @@
 				<!-- With no recent project left to pick, Open stays, disabled. -->
 				<button class={positive} disabled={!picked} on:click={() => dispatch("open", picked)}>
 					<FolderInput size={14} /><span>{picked ? `Open ${pickedName}` : "Open"}</span>
+				</button>
+			</footer>
+		{:else if screen.switchable}
+			<footer class="mt-4 flex justify-end">
+				<button class={neutral} data-testid="opening-switch-project" on:click={() => dispatch("switch")}>
+					Switch project…
 				</button>
 			</footer>
 		{/if}

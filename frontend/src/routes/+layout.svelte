@@ -61,7 +61,7 @@
 		loadedProject,
 		startupPart,
 	} from "../stores/projectStore.js";
-	import { openProjectFile, openProjectPicker, retryOpen } from "../lib/globalActions.js";
+	import { openProjectFile, openProjectPicker, retryOpen, stayInProject } from "../lib/globalActions.js";
 	import { connectionStore } from "../stores/connectionStore";
 	import { localCLIStore } from "../stores/localCLIStore.js";
 	import {
@@ -1176,7 +1176,8 @@
 		<OpeningScreen
 			state={$opening}
 			browse={filePickerShown($connectionStore.connection)}
-			on:stay={() => projectStore.stay()}
+			on:stay={() => stayInProject(toastStore, modalStore)}
+			on:switch={openProject}
 			on:retry={() => retryOpen(toastStore, modalStore)}
 			on:open={(event) => openProjectFile({ path: event.detail }, toastStore, modalStore)}
 			on:browse={() =>

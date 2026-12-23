@@ -10,7 +10,7 @@ import {
   projectTarget,
 } from "./projectApi.js";
 import { openingScreen } from "../lib/openProgress.js";
-import { serviceError } from "../lib/service/errors.js";
+import { aborted, serviceError } from "../lib/service/errors.js";
 
 const projects = "/cfg/projects";
 const scratchpad = `${projects}/scratchpad.marasi`;
@@ -28,9 +28,15 @@ function fakeClient(routes = {}) {
     return route(body);
   };
   const get = (path) => answer("GET", path);
-  const post = (path, body) => answer("POST", path, body);
+  // A cancelled call rejects as the service client's does.
+  const post = (path, body, query, { signal } = {}) =>
+    new Promise((resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(aborted(`POST ${path}`)));
+      answer("POST", path, body).then(resolve, reject);
+    });
   return {
     calls,
+    routes,
     get,
     post,
     // One connection all along: a bound call is always live.
@@ -73,10 +79,11 @@ function setup({ held, events, refuse, listed, confirm = true, load = async () =
   const loads = [];
   const prompts = [];
   const timers = [];
+  const prompt = { answer: async () => confirm };
   const api = createProjectApi(client, {
     confirmSwitch: async () => {
       prompts.push("Switch Project");
-      return confirm;
+      return prompt.answer();
     },
     loadProject: async (path, part) => {
       loads.push(path);
@@ -89,7 +96,7 @@ function setup({ held, events, refuse, listed, confirm = true, load = async () =
     clearTimeout: () => {},
   });
   store.loaded(scratchpad);
-  return { client, store, loads, prompts, timers };
+  return { client, store, loads, prompts, timers, confirm: prompt };
 }
 
 const steps = (state) => openingScreen(state.opening).steps.map((step) => `${step.label}:${step.mark}`);
@@ -622,4 +629,178 @@ test("namedProjects lists only the service's projects folder", async () => {
   const client = fakeClient({ "GET /project/list": () => ({ items: [{ name: "acme", project: acme, modified_at: "2026-01-01T00:00:00Z" }] }) });
   const api = createProjectApi(client, { recentProjects: async () => [{ name: "elsewhere", path: "/x/elsewhere.marasi" }] });
   assert.deepEqual(await api.namedProjects(), [{ name: "acme", path: acme }]);
+});
+
+// A store whose opens wait: `opens` holds each POST /project/open in order,
+// answered with `resolve({project})` or `reject(error)`; `service.project`
+// is what GET /service/status answers.
+function opening({ load, held = [], confirm = async () => true } = {}) {
+  const service = { project: scratchpad, held };
+  const fake = following({ load });
+  const opens = [];
+  fake.client.routes["POST /project/open"] = (body) =>
+    new Promise((resolve, reject) => opens.push({ body, resolve, reject }));
+  fake.client.routes["GET /service/status"] = () => ({ project: service.project });
+  fake.client.routes["GET /checkpoint"] = () => ({ items: service.held.map((id) => ({ id })) });
+  fake.confirm.answer = confirm;
+  return { ...fake, opens, service };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const beta = `${projects}/beta.marasi`;
+const locked = () =>
+  serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
+
+test("a project chosen while another opens cancels that open and is the one loaded", async () => {
+  const { client, store, opens, loads, opened, failed, timers } = opening();
+  const first = store.open({ path: acme });
+  await tick();
+  client.emit("project.opening", { project: acme });
+  timers.forEach((fire) => fire());
+
+  const second = store.open({ path: beta });
+  await tick();
+
+  assert.deepEqual(await first, { status: "superseded" }, "its POST was cancelled");
+  assert.equal(get(store).opening.path, beta);
+  assert.equal(get(store).shown, true, "the screen stays up between the two");
+  assert.equal(openingScreen(get(store).opening).sentence, "Waiting for acme.");
+  client.emit("project.opening_failed", { project: acme, error: "context canceled" });
+  client.emit("project.opening", { project: beta });
+  assert.equal(openingScreen(get(store).opening).sentence, "Opening the database.");
+  opens[1].resolve({ project: beta });
+
+  assert.equal((await second).status, "opened");
+  assert.deepEqual(loads, [beta]);
+  assert.deepEqual(get(store).loaded, { name: "beta", path: beta });
+  assert.deepEqual([opened, failed], [[], []]);
+});
+
+test("a cancelled open's last event arriving after the next one loaded says nothing", async () => {
+  const { client, store, opens, failed } = opening();
+  store.open({ path: acme });
+  await tick();
+  const second = store.open({ path: beta });
+  await tick();
+  opens[1].resolve({ project: beta });
+  await second;
+
+  client.emit("project.opening_failed", { project: acme, error: "context canceled" });
+  assert.deepEqual(failed, []);
+
+  client.emit("project.opening_failed", { project: acme, error: "locked" });
+  assert.equal(failed.length, 1, "a later failure is another client's");
+});
+
+test("a switch refused or cancelled while another project opens leaves that open alone", async () => {
+  const { store, opens, service, confirm } = opening();
+  const first = store.open({ path: acme });
+  await tick();
+
+  service.held = ["c1"];
+  assert.deepEqual(await store.open({ path: beta }), { status: "held", ids: ["c1"] });
+  service.held = [];
+  confirm.answer = async () => false;
+  assert.deepEqual(await store.open({ path: beta }), { status: "cancelled" });
+
+  opens[0].resolve({ project: acme });
+  assert.equal((await first).status, "opened");
+  assert.equal(opens.length, 1);
+});
+
+test("choosing the project already opening lets it go on", async () => {
+  const { store, opens } = opening();
+  const first = store.open({ name: "acme" });
+  await tick();
+
+  assert.deepEqual(await store.open({ name: "acme" }), { status: "opening" });
+
+  opens[0].resolve({ project: acme });
+  assert.equal((await first).status, "opened");
+  assert.equal(opens.length, 1);
+});
+
+test("a failed switch stays in the project the service ended on, loading it", async () => {
+  const { store, opens, loads, service } = opening();
+  store.open({ path: acme });
+  await tick();
+  // The service had switched to acme before the cancel reached it.
+  service.project = acme;
+  const second = store.open({ path: beta });
+  await tick();
+  opens[1].reject(locked());
+
+  assert.equal((await second).status, "failed");
+  assert.equal(openingScreen(get(store).opening).actions.stayIn, "acme");
+  assert.equal((await store.stay()).status, "opened");
+  assert.deepEqual(loads, [acme]);
+  assert.deepEqual(get(store).loaded, { name: "acme", path: acme });
+});
+
+test("a failed switch after a cancelled open stays in the loaded project without loading it again", async () => {
+  const { store, opens, loads } = opening();
+  store.open({ path: acme });
+  await tick();
+  const second = store.open({ path: beta });
+  await tick();
+  opens[1].reject(locked());
+  await second;
+
+  assert.equal(openingScreen(get(store).opening).actions.stayIn, "scratchpad");
+  assert.equal(await store.stay(), null);
+  assert.deepEqual(loads, []);
+  assert.equal(get(store).opening, null);
+});
+
+test("a failed switch out of a project part way through loading loads it afresh on staying", async () => {
+  let block = true;
+  const { store, opens, loads, service } = opening({ load: () => (block ? new Promise(() => {}) : undefined) });
+  store.open({ path: acme });
+  await tick();
+  service.project = acme;
+  opens[0].resolve({ project: acme });
+  await tick();
+  assert.deepEqual(loads, [acme]);
+
+  const second = store.open({ path: beta });
+  await tick();
+  opens[1].reject(locked());
+  await second;
+  block = false;
+
+  assert.equal((await store.stay()).status, "opened");
+  assert.deepEqual(loads, [acme, acme]);
+});
+
+test("a project chosen while another client's open is followed opens after it", async () => {
+  const { client, store, opens, opened } = opening();
+  client.emit("project.opening", { project: acme });
+
+  const second = store.open({ path: beta });
+  await tick();
+  client.emit("project.opened", { project: acme });
+  assert.deepEqual(opened, [], "the app doesn't load it on the way");
+  opens[0].resolve({ project: beta });
+
+  assert.equal((await second).status, "opened");
+  assert.deepEqual(get(store).loaded, { name: "beta", path: beta });
+});
+
+test("the screen uncovers Checkpoint for the items an open waits for, and returns once it goes on", async () => {
+  const { client, store, opens, timers } = opening();
+  const first = store.open({ path: acme });
+  await tick();
+  timers.forEach((fire) => fire());
+  const waiting = (id) => ({ project: acme, waiting_for: [{ kind: "checkpoint", id, type: "request", summary: "GET /a" }] });
+  client.emit("project.waiting", waiting("c1"));
+  assert.equal(get(store).shown, true);
+
+  store.uncover();
+  client.emit("project.waiting", waiting("c2"));
+  assert.equal(get(store).shown, false);
+
+  client.emit("project.opened", { project: acme });
+  assert.equal(get(store).shown, true);
+  opens[0].resolve({ project: acme });
+  await first;
+  assert.equal(get(store).opening, null);
 });

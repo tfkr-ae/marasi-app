@@ -69,13 +69,15 @@ export function loadPart(signal) {
  * Starts the state for opening the project `name` at `path` (null while the
  * full path is unknown). `current` is the project open now, `{name, path}`
  * (path null when unknown), or null at startup. `scratchpad` marks the
- * scratchpad, which startup opens first.
+ * scratchpad, which startup opens first. `after` names the open this one
+ * overtook, which the service ends first.
  */
-export function openingFor({ name, path = null, current = null, scratchpad = false }) {
+export function openingFor({ name, path = null, current = null, scratchpad = false, after = null }) {
   return {
     name,
     path,
     scratchpad,
+    after,
     current,
     recents: [],
     step: 0,
@@ -268,9 +270,13 @@ export function openingScreen(state) {
   else if (loading) sentence = `Loading ${part.toLowerCase()}.`;
   else if (state.step === stepIndex.wait && state.waitingFor.length) {
     sentence = `Waiting for ${state.waitingFor.map(waitName).join(", ")}.`;
-  } else if (state.step < succeededStep) sentence = openSteps[state.step].sentence;
+  } else if (state.step === 0 && state.after) sentence = `Waiting for ${state.after}.`;
+  else if (state.step < succeededStep) sentence = openSteps[state.step].sentence;
   return {
     project: { name: state.name, path: state.path },
+    // Another project can be chosen while this one opens; a failure lists
+    // them instead.
+    switchable: !failure && state.step < succeededStep,
     // The project that opened, once the open succeeded: what startup and
     // the window title take the project's name from.
     opened: state.step === succeededStep ? { name: state.name, path: state.path } : null,

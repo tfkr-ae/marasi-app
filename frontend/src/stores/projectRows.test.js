@@ -100,6 +100,13 @@ test("a typed path that matches no project offers to open it", () => {
   assert.deepEqual(names(rows({ filter: "elsewhere" })), [], "text with no separator isn't a path");
 });
 
+test("while another project opens, the open one can be opened to go back to it", () => {
+  const [open] = rows({ manages: true, opening: true }).rows;
+  assert.equal(open.open, true);
+  assert.deepEqual(open.actions.open, { disabled: false, reason: null });
+  assert.equal(open.actions.rename.disabled, true);
+});
+
 test("the open project can't be opened again, renamed or deleted, each with its reason", () => {
   const [open, other] = rows({ manages: true }).rows;
   assert.deepEqual(open.actions, {
