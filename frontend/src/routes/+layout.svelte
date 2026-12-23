@@ -1200,7 +1200,7 @@
 	width="w-[24rem] max-w-full"
 	padding="px-3 py-2"
 	spacing="space-x-3"
-	buttonAction={`btn btn-sm text-xs ${primaryVariant($modeCurrent)}`}
+	buttonAction={`btn btn-sm min-w-[5rem] flex-none text-xs ${primaryVariant($modeCurrent)}`}
 	buttonDismiss="btn-icon h-6 w-6 flex-none text-xs opacity-70 hover:opacity-100"
 />
 <!-- The built-in confirm, alert and prompt dialogs take the type scale the

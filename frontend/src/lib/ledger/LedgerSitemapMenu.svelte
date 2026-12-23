@@ -29,6 +29,7 @@
 		sitemapCustomRuleMeta,
 		sitemapParentOrigin,
 		sitemapTargetLabel,
+		UNMATCHED_SKIPPED_MESSAGE,
 		undoSitemapGlobalExclude,
 		undoSitemapScopeResult,
 	} from "./sitemapScope.js";
@@ -163,7 +164,7 @@
 			} else if (type === "set-policy-out") {
 				scopeStore
 					.setDefaultPolicy("out")
-					.then(() => toastDone(toastStore, "Unmatched set to Out"))
+					.then(() => toastDone(toastStore, UNMATCHED_SKIPPED_MESSAGE))
 					.catch((err) => toastError(toastStore, "Failed to set the default policy", err));
 			}
 		};
