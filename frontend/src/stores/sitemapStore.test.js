@@ -823,3 +823,57 @@ test("sitemapRows marks out-of-scope nodes with in-scope descendants or rule-mat
     .map((r) => r.node.Name);
   assert.deepEqual(inScopeNames, [API, V2, OTHER, "https://full.test"]);
 });
+
+test("In scope mode filters by explicit include predicate regardless of unmatched-in InScope flags", async () => {
+  const LINKEDIN = "https://www.linkedin.com";
+  const GOOGLE = "https://www.google.com";
+  const ACME = "https://api.acme.test";
+  // Simulate Unmatched = In: every non-excluded node has inScope: true from the service.
+  const api = fakeApi({
+    tree: {
+      "": [
+        child(LINKEDIN, 100, { hasChildren: true, inScope: true }),
+        child(GOOGLE, 50, { hasChildren: false, inScope: true }),
+        child(ACME, 20, { hasChildren: true, inScope: true }),
+        child("https://collapsed-partial.test", 10, { hasChildren: true, inScope: true }),
+      ],
+      [ACME]: [
+        child(`${ACME}/v2`, 12, { inScope: true }),
+        child(`${ACME}/health`, 8, { inScope: true }),
+      ],
+    },
+  });
+  const store = await loadedStore(api);
+  store.toggle(ACME);
+  await store.settled();
+  store.setScope("in_scope");
+
+  // Only GOOGLE and ACME/v2 match explicit include rules; collapsed-partial has a descendant include rule.
+  const includedSet = new Set([GOOGLE, `${ACME}/v2`]);
+  const options = {
+    isIncluded: (node) => includedSet.has(node.Name),
+    hasIncludedDescendant: (node) => node.Name === "https://collapsed-partial.test",
+  };
+
+  const rows = sitemapRows(get(store), "", options).filter((r) => r.kind === "node");
+  assert.deepEqual(
+    rows.map((r) => r.node.Name),
+    [GOOGLE, ACME, `${ACME}/v2`, "https://collapsed-partial.test"],
+  );
+
+  // Unmatched nodes stay hidden even when Find searches for them in In scope mode.
+  assert.deepEqual(
+    sitemapRows(get(store), "linkedin", options).filter((r) => r.kind === "node"),
+    [],
+  );
+  assert.deepEqual(
+    sitemapRows(get(store), "health", options).filter((r) => r.kind === "node"),
+    [],
+  );
+  assert.deepEqual(
+    sitemapRows(get(store), "v2", options)
+      .filter((r) => r.kind === "node")
+      .map((r) => r.node.Name),
+    [ACME, `${ACME}/v2`],
+  );
+});

@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { filterMenu } from "./rowMenu.js";
-import { formatScopeVerdict, parseSitemapNode, sampleUrlForNode, sitemapMenuItems } from "./sitemapMenu.js";
+import {
+  availableScopeActions,
+  formatScopeVerdict,
+  parseSitemapNode,
+  sampleUrlForNode,
+  sitemapMenuItems,
+} from "./sitemapMenu.js";
 
 test("parseSitemapNode parses origin, path, non-default port, IPv4, IPv6, and localhost nodes", () => {
   assert.deepEqual(parseSitemapNode("https://api.acme.test"), {
@@ -333,5 +339,81 @@ test("formatScopeVerdict formats scope-off, loading fallback, deciding rules, an
       checkResult: { inScope: true, scopeEnabled: true, rule: null },
     }),
     { status: "in", text: "In scope · Unmatched policy" },
+  );
+});
+
+test("availableScopeActions and sitemapMenuItems hide redundant Include/Exclude actions based on node scope state", () => {
+  const origin = node("https://www.google.com", { HasChildren: true });
+
+  // Already included by rule (whether defaultPolicy is "in" or "out"): only Exclude from scope
+  assert.deepEqual(
+    availableScopeActions({ scopeEnabled: true, defaultPolicy: "in", decision: "include", inScope: true }),
+    { include: false, exclude: true },
+  );
+  assert.deepEqual(
+    availableScopeActions({ scopeEnabled: true, defaultPolicy: "out", decision: "include", inScope: true }),
+    { include: false, exclude: true },
+  );
+  const includedItems = sitemapMenuItems({
+    node: origin,
+    scope: { scopeEnabled: true, defaultPolicy: "in", decision: "include", inScope: true },
+  });
+  assert.deepEqual(idsOf(includedItems).slice(0, 4), [
+    "heading:Scope · www.google.com",
+    "scope-exclude",
+    "scope-more",
+    "sep",
+  ]);
+
+  // Already excluded by rule: only Include in scope
+  assert.deepEqual(
+    availableScopeActions({ scopeEnabled: true, defaultPolicy: "in", decision: "exclude", inScope: false }),
+    { include: true, exclude: false },
+  );
+  const excludedItems = sitemapMenuItems({
+    node: origin,
+    scope: { scopeEnabled: true, defaultPolicy: "in", decision: "exclude", inScope: false },
+  });
+  assert.deepEqual(idsOf(excludedItems).slice(0, 4), [
+    "heading:Scope · www.google.com",
+    "scope-include",
+    "scope-more",
+    "sep",
+  ]);
+
+  // Unmatched under defaultPolicy "out" (not partial): already out of scope -> only Include in scope
+  assert.deepEqual(
+    availableScopeActions({
+      scopeEnabled: true,
+      defaultPolicy: "out",
+      decision: "unmatched",
+      inScope: false,
+      partialInScope: false,
+    }),
+    { include: true, exclude: false },
+  );
+
+  // Unmatched under defaultPolicy "out" with partial in-scope descendants: both actions remain available
+  assert.deepEqual(
+    availableScopeActions({
+      scopeEnabled: true,
+      defaultPolicy: "out",
+      decision: "unmatched",
+      inScope: false,
+      partialInScope: true,
+    }),
+    { include: true, exclude: true },
+  );
+
+  // Unmatched under defaultPolicy "in": both Include (add explicit rule) and Exclude remain available
+  assert.deepEqual(
+    availableScopeActions({ scopeEnabled: true, defaultPolicy: "in", decision: "unmatched", inScope: true }),
+    { include: true, exclude: true },
+  );
+
+  // Scope off: both actions remain available
+  assert.deepEqual(
+    availableScopeActions({ scopeEnabled: false, defaultPolicy: "out", decision: "include", inScope: true }),
+    { include: true, exclude: true },
   );
 });

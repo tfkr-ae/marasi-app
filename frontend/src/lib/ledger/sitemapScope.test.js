@@ -11,9 +11,12 @@ import {
   applySitemapDomainScopeAction,
   applySitemapGlobalExclude,
   applySitemapScopeAction,
+  createScopeMatcher,
   formatGlobalExcludeToast,
   formatScopeMutationToast,
+  formatUnmatchedCapturedToast,
   hasInScopeDescendantRule,
+  matchesIncludeRule,
   scopeWriteErrorText,
   sitemapCustomRuleMeta,
   sitemapDomainRuleDraft,
@@ -211,7 +214,7 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     },
   );
 
-  // Includes idle (status "in" + defaultPolicy "in" + added/enabled)
+  // Primary toast stays simple (Included … + Undo) even when defaultPolicy is "in"
   assert.deepEqual(
     formatScopeMutationToast({
       targetLabel: "api.acme.test",
@@ -222,8 +225,8 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     }),
     {
       kind: "neutral",
-      message: "Included api.acme.test · unmatched in scope",
-      action: { label: "Make out of scope", type: "set-policy-out" },
+      message: "Included api.acme.test",
+      action: { label: "Undo", type: "undo" },
     },
   );
 
@@ -255,7 +258,7 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     },
   );
 
-  // No-op when status "in" and defaultPolicy "in" offers Make out of scope
+  // No-op when status "in" and defaultPolicy "in" stays simple
   assert.deepEqual(
     formatScopeMutationToast({
       targetLabel: "api.acme.test",
@@ -264,11 +267,84 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
       scopeEnabled: true,
       defaultPolicy: "in",
     }),
+    { kind: "neutral", message: "Already in scope: api.acme.test", action: null },
+  );
+});
+
+test("formatUnmatchedCapturedToast returns a sticky reminder only when adding/enabling an include while unmatched is in", () => {
+  const addedInclude = { id: 10, action: "include", owner: "project", host: "api\\.acme\\.test", path: "" };
+
+  assert.deepEqual(
+    formatUnmatchedCapturedToast({
+      status: "in",
+      result: { added: addedInclude, deleted: null, enabled: null, blockedBy: null },
+      scopeEnabled: true,
+      defaultPolicy: "in",
+    }),
     {
       kind: "neutral",
-      message: "Already in scope: api.acme.test · unmatched in scope",
-      action: { label: "Make out of scope", type: "set-policy-out" },
+      sticky: true,
+      message: "Unmatched traffic still captured",
+      action: { label: "Toggle", type: "set-policy-out" },
     },
+  );
+
+  // Re-enabling a disabled include rule also triggers the reminder
+  assert.equal(
+    formatUnmatchedCapturedToast({
+      status: "in",
+      result: { added: null, deleted: null, enabled: addedInclude, blockedBy: null },
+      scopeEnabled: true,
+      defaultPolicy: "in",
+    })?.sticky,
+    true,
+  );
+
+  // Not shown when defaultPolicy is "out", scope is off, excluding, blocked, or only removing an exclude rule
+  assert.equal(
+    formatUnmatchedCapturedToast({
+      status: "in",
+      result: { added: addedInclude, deleted: null, enabled: null, blockedBy: null },
+      scopeEnabled: true,
+      defaultPolicy: "out",
+    }),
+    null,
+  );
+  assert.equal(
+    formatUnmatchedCapturedToast({
+      status: "in",
+      result: { added: addedInclude, deleted: null, enabled: null, blockedBy: null },
+      scopeEnabled: false,
+      defaultPolicy: "in",
+    }),
+    null,
+  );
+  assert.equal(
+    formatUnmatchedCapturedToast({
+      status: "out",
+      result: { added: { id: 11, action: "exclude" }, deleted: null, enabled: null, blockedBy: null },
+      scopeEnabled: true,
+      defaultPolicy: "in",
+    }),
+    null,
+  );
+  assert.equal(
+    formatUnmatchedCapturedToast({
+      status: "in",
+      result: { added: addedInclude, deleted: null, enabled: null, blockedBy: { id: 4, action: "exclude" } },
+      scopeEnabled: true,
+      defaultPolicy: "in",
+    }),
+    null,
+  );
+  assert.equal(
+    formatUnmatchedCapturedToast({
+      status: "in",
+      result: { added: null, deleted: { id: 5, action: "exclude" }, enabled: null, blockedBy: null },
+      scopeEnabled: true,
+      defaultPolicy: "in",
+    }),
+    null,
   );
 });
 
@@ -977,4 +1053,72 @@ test("undoSitemapScopeResult aborts subsequent steps as superseded when the conn
     ["POST /scope/rules"],
     "no follow-up setRuleEnabled(false) went to the new connection",
   );
+});
+
+test("createScopeMatcher evaluates excludes before includes, respects ports and placeholders, and ignores unmatched policy", () => {
+  const hostInclude = ruleBody({ id: 2, action: "include", host: "(.*\\.)?google\\.com" });
+  const pathInclude = ruleBody({
+    id: 3,
+    action: "include",
+    host: "api\\.acme\\.test",
+    port: "8443",
+    path: "/v2/users/[0-9]+(/.*)?",
+  });
+  const analyticsExclude = ruleBody({ id: 1, action: "exclude", host: "analytics\\.google\\.com" });
+  const disabledInclude = ruleBody({ id: 4, action: "include", host: "disabled\\.test", enabled: false });
+
+  const scopeState = {
+    enabled: true,
+    defaultPolicy: "in",
+    rules: [hostInclude, pathInclude, analyticsExclude, disabledInclude],
+  };
+  const matcher = createScopeMatcher(scopeState);
+  assert.equal(matcher.hasUnsupportedRules, false);
+
+  // Explicit include matches regardless of defaultPolicy: "in"
+  assert.equal(matcher.matchNode("https://www.google.com").decision, "include");
+  assert.equal(matcher.matchNode("https://www.google.com/search").decision, "include");
+  assert.equal(matchesIncludeRule("https://www.google.com", scopeState), true);
+
+  // Exclude takes precedence over wildcard include
+  assert.equal(matcher.matchNode("https://analytics.google.com").decision, "exclude");
+  assert.equal(matchesIncludeRule("https://analytics.google.com", scopeState), false);
+
+  // Unmatched hosts are NOT matched by include rules even when defaultPolicy is "in"
+  assert.equal(matcher.matchNode("https://www.linkedin.com").decision, "unmatched");
+  assert.equal(matchesIncludeRule("https://www.linkedin.com", scopeState), false);
+
+  // Disabled include rule does not match
+  assert.equal(matcher.matchNode("https://disabled.test").decision, "unmatched");
+  assert.equal(matchesIncludeRule("https://disabled.test", scopeState), false);
+
+  // Placeholder path rule matches sample URL and marks ancestor branches as having included descendants
+  assert.equal(matcher.matchNode("https://api.acme.test:8443").decision, "unmatched");
+  assert.equal(matcher.hasIncludedDescendant({ Name: "https://api.acme.test:8443", HasChildren: true }), true);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "https://api.acme.test:8443/v2", HasChildren: true }), true);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "https://api.acme.test:8443/v2/users", HasChildren: true }), true);
+  assert.equal(matcher.matchNode("https://api.acme.test:8443/v2/users/{int}").decision, "include");
+  assert.equal(matcher.matchNode("https://api.acme.test/v2/users/{int}").decision, "unmatched");
+
+  // Works identically when scope is off (still evaluates rules)
+  const offMatcher = createScopeMatcher({ ...scopeState, enabled: false });
+  assert.equal(offMatcher.matchesIncludeRule("https://www.google.com"), true);
+  assert.equal(offMatcher.matchesIncludeRule("https://www.linkedin.com"), false);
+  assert.equal(offMatcher.hasIncludedDescendant({ Name: "https://api.acme.test:8443", HasChildren: true }), true);
+
+  // Leading RE2 flags (?i) compile cleanly; Go-only RE2 flags like (?U) set hasUnsupportedRules
+  const ciMatcher = createScopeMatcher({
+    enabled: true,
+    defaultPolicy: "out",
+    rules: [ruleBody({ id: 10, action: "include", host: "(?i)API\\.ACME\\.TEST" })],
+  });
+  assert.equal(ciMatcher.hasUnsupportedRules, false);
+  assert.equal(ciMatcher.matchesIncludeRule("https://api.acme.test"), true);
+
+  const unsupportedMatcher = createScopeMatcher({
+    enabled: true,
+    defaultPolicy: "out",
+    rules: [ruleBody({ id: 11, action: "include", host: "(?U)api.*\\.acme\\.test" })],
+  });
+  assert.equal(unsupportedMatcher.hasUnsupportedRules, true);
 });

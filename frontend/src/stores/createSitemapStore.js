@@ -94,13 +94,15 @@ export function hostCountLabel(state) {
  * `stale` marks a node whose counts are from before a reload that hasn't
  * read its level yet.
  */
-export function sitemapRows(state, find = "", { isPartial } = {}) {
+export function sitemapRows(state, find = "", { isPartial, isIncluded, hasIncludedDescendant } = {}) {
   const needle = find.trim().toLowerCase();
   const rows = [];
   const effectiveScope = sitemapScope(state);
   const inScopeOnly = effectiveScope === "in_scope";
   const withMatching = effectiveScope !== "matching" && !!state.context.query;
   const nodeInScope = (node) => node.InScope !== false;
+  const nodeIncluded = isIncluded ?? nodeInScope;
+  const descendantHint = hasIncludedDescendant ?? isPartial;
   const partialMemo = new Map();
   const inScopeMemo = new Map();
   // Whether an out-of-scope node has an in-scope loaded descendant (or matches
@@ -121,15 +123,29 @@ export function sitemapRows(state, find = "", { isPartial } = {}) {
     inScopeMemo.set(node.Name, hit);
     return hit;
   };
+  // Inclusion filter for the "In scope" tab: keeps nodes matching scope
+  // include rules (`nodeIncluded`) and ancestors of included descendants,
+  // independent of the unmatched policy when `isIncluded` is supplied.
+  const includedBranchMemo = new Map();
+  const branchIncluded = (node) => {
+    if (!isIncluded && !hasIncludedDescendant) return branchInScope(node);
+    if (includedBranchMemo.has(node.Name)) return includedBranchMemo.get(node.Name);
+    const hit =
+      nodeIncluded(node) ||
+      (state.levels[node.Name]?.children ?? []).some((child) => branchIncluded(child)) ||
+      Boolean(descendantHint?.(node));
+    includedBranchMemo.set(node.Name, hit);
+    return hit;
+  };
   const leadsTo = new Map();
   // Whether a node's name or a loaded descendant's contains the needle.
   const matches = (node) => {
     if (leadsTo.has(node.Name)) return leadsTo.get(node.Name);
-    if (inScopeOnly && !branchInScope(node)) {
+    if (inScopeOnly && !branchIncluded(node)) {
       leadsTo.set(node.Name, false);
       return false;
     }
-    const selfHit = (!inScopeOnly || nodeInScope(node)) && node.Name.toLowerCase().includes(needle);
+    const selfHit = (!inScopeOnly || nodeIncluded(node)) && node.Name.toLowerCase().includes(needle);
     const hit =
       selfHit ||
       (state.levels[node.Name]?.children ?? []).some((child) => matches(child));
@@ -140,11 +156,11 @@ export function sitemapRows(state, find = "", { isPartial } = {}) {
   const walk = (parent, depth, filtering) => {
     const level = state.levels[parent];
     if (!level) return;
-    let children = inScopeOnly ? level.children.filter((child) => branchInScope(child)) : level.children;
+    let children = inScopeOnly ? level.children.filter((child) => branchIncluded(child)) : level.children;
     if (filtering) children = children.filter((child) => matches(child));
     const shown = children.slice(0, state.window + level.more);
     for (const node of shown) {
-      const named = filtering && (!inScopeOnly || nodeInScope(node)) && node.Name.toLowerCase().includes(needle);
+      const named = filtering && (!inScopeOnly || nodeIncluded(node)) && node.Name.toLowerCase().includes(needle);
       // A node shown only because a descendant matches opens to it.
       const open = !!state.open[node.Name] || (filtering && !named);
       const matching = withMatching ? (node.Matching ?? null) : null;

@@ -1,3 +1,10 @@
+<script context="module">
+	// Tracks the active sticky "unmatched traffic is still captured" toast so
+	// including several nodes in a row never stacks duplicates, even across
+	// route transitions.
+	let activeUnmatchedToastId = null;
+</script>
+
 <script>
 	// The Sitemap's right-click context menu, mounted at page level beside
 	// LedgerRowMenu (outside Dock so fixed positioning and menu typography stay
@@ -14,8 +21,10 @@
 		applySitemapDomainScopeAction,
 		applySitemapGlobalExclude,
 		applySitemapScopeAction,
+		createScopeMatcher,
 		formatGlobalExcludeToast,
 		formatScopeMutationToast,
+		formatUnmatchedCapturedToast,
 		scopeWriteErrorText,
 		sitemapCustomRuleMeta,
 		sitemapParentOrigin,
@@ -72,7 +81,24 @@
 	}
 
 	$: scopeState = $scopeStore;
+	$: if (activeUnmatchedToastId !== null && (!scopeState.enabled || scopeState.defaultPolicy !== "in")) {
+		const id = activeUnmatchedToastId;
+		activeUnmatchedToastId = null;
+		toastStore.close(id);
+	}
+	$: scopeMatcher = scopeState.loaded ? createScopeMatcher(scopeState) : null;
 	$: parsed = menu.row ? parseSitemapNode(menu.row.node.Name) : null;
+	$: scopeDecision = (() => {
+		if (!menu.row) return null;
+		if (checkResult) {
+			if (checkResult.rule) return checkResult.rule.action === "exclude" ? "exclude" : "include";
+			return "unmatched";
+		}
+		if (scopeMatcher && (!scopeMatcher.hasUnsupportedRules || scopeState.defaultPolicy === "in")) {
+			return scopeMatcher.matchNode(menu.row.node).decision;
+		}
+		return null;
+	})();
 	$: verdict = menu.row
 		? formatScopeVerdict({
 				scopeEnabled: scopeState.enabled,
@@ -88,6 +114,13 @@
 					open: menu.row.open,
 					activeNode,
 					queryText,
+					scope: {
+						scopeEnabled: checkResult ? checkResult.scopeEnabled : scopeState.enabled,
+						defaultPolicy: scopeState.defaultPolicy,
+						decision: scopeDecision,
+						inScope: checkResult ? checkResult.inScope : menu.row.node.InScope !== false,
+						partialInScope: Boolean(menu.row.partialInScope),
+					},
 				})
 			: [];
 
@@ -105,7 +138,7 @@
 			.catch(() => toastError(toastStore, `Failed to copy ${label}`));
 	}
 
-	function showScopeToast(toast, { result = null, sampleUrl = "", onUndo = null } = {}) {
+	function showScopeToast(toast, { result = null, sampleUrl = "", onUndo = null, callback = undefined } = {}) {
 		const runToastAction = (type) => {
 			if (type === "undo") {
 				if (onUndo) {
@@ -130,24 +163,33 @@
 			} else if (type === "set-policy-out") {
 				scopeStore
 					.setDefaultPolicy("out")
-					.then(() => toastDone(toastStore, "Unmatched requests are now out of scope"))
+					.then(() => toastDone(toastStore, "Unmatched set to Out"))
 					.catch((err) => toastError(toastStore, "Failed to set the default policy", err));
 			}
 		};
 
+		const extra = {
+			...(toast.sticky ? { sticky: true } : {}),
+			...(callback ? { callback } : {}),
+		};
+		const hasExtra = Object.keys(extra).length > 0;
+
 		if (toast.kind === "warning") {
 			const options = toast.action
-				? { action: { label: toast.action.label, response: () => runToastAction(toast.action.type) } }
-				: undefined;
-			toastWarning(toastStore, toast.message, options);
-		} else if (toast.action?.type === "undo") {
-			toastUndo(toastStore, toast.message, () => runToastAction("undo"));
+				? { ...extra, action: { label: toast.action.label, response: () => runToastAction(toast.action.type) } }
+				: hasExtra
+					? extra
+					: undefined;
+			return toastWarning(toastStore, toast.message, options);
+		} else if (toast.action?.type === "undo" && !hasExtra) {
+			return toastUndo(toastStore, toast.message, () => runToastAction("undo"));
 		} else if (toast.action) {
-			toastDone(toastStore, toast.message, {
+			return toastDone(toastStore, toast.message, {
+				...extra,
 				action: { label: toast.action.label, response: () => runToastAction(toast.action.type) },
 			});
 		} else {
-			toastDone(toastStore, toast.message);
+			return toastDone(toastStore, toast.message, hasExtra ? extra : undefined);
 		}
 	}
 
@@ -169,9 +211,24 @@
 			status,
 			result,
 			scopeEnabled: currentScope.enabled,
-			defaultPolicy: currentScope.defaultPolicy,
 		});
 		showScopeToast(toast, { result, sampleUrl });
+
+		const unmatchedToast = formatUnmatchedCapturedToast({
+			status,
+			result,
+			scopeEnabled: currentScope.enabled,
+			defaultPolicy: currentScope.defaultPolicy,
+		});
+		if (unmatchedToast && activeUnmatchedToastId === null) {
+			activeUnmatchedToastId = showScopeToast(unmatchedToast, {
+				callback: ({ id, status: toastStatus }) => {
+					if (toastStatus === "closed" && activeUnmatchedToastId === id) {
+						activeUnmatchedToastId = null;
+					}
+				},
+			});
+		}
 	}
 
 	async function runScopeGlobalExclude(nodeName) {
