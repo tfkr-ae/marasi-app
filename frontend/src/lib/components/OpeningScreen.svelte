@@ -2,8 +2,9 @@
 	// The opening screen: what opening a project is doing, step by step, and
 	// the way forward when it can't. It renders only what lib/openProgress.js
 	// returns for the open; the layout shows it over the app and handles the
-	// choices: `stay`, `retry`, `open` (detail: the picked project's path)
-	// and `browse` (the native file picker, local connection only).
+	// choices: `stay`, `retry`, `open` (detail: the picked project's path),
+	// `browse` (the native file picker, local connection only) and `switch`
+	// (choose another project while this one opens).
 	import { createEventDispatcher } from "svelte";
 	import { modeCurrent, ProgressBar } from "@skeletonlabs/skeleton";
 	import {
@@ -174,6 +175,12 @@
 				<!-- With no recent project left to pick, Open stays, disabled. -->
 				<button class={positive} disabled={!picked} on:click={() => dispatch("open", picked)}>
 					<FolderInput size={14} /><span>{picked ? `Open ${pickedName}` : "Open"}</span>
+				</button>
+			</footer>
+		{:else if screen.switchable}
+			<footer class="mt-4 flex justify-end">
+				<button class={neutral} data-testid="opening-switch-project" on:click={() => dispatch("switch")}>
+					Switch project…
 				</button>
 			</footer>
 		{/if}

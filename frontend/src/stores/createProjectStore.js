@@ -7,7 +7,9 @@
 //                                    connection now (client.js)
 //   heldCheckpointIDs(link) -> [id]  GET /checkpoint
 //   confirmSwitch() -> bool          the native unsaved-work prompt (Go)
-//   open({name} | {path}, link) -> path  POST /project/open
+//   open({name} | {path}, link, {signal}) -> path  POST /project/open;
+//                                    aborting it cancels the open
+//   openProject(link) -> path        the project the service has open
 //   listProjects() -> {projects: [{name, path, modifiedAt, size, pairs}], manages}
 //   loadProject(path, part, live)    the app's full load; part(signal);
 //                                    it stops once live() is false
@@ -36,6 +38,13 @@
 // `loaded`, `generation`, a failure) and resolves to `{status:
 // "superseded"}`; its load stops before the next store. Its opening screen
 // closes when it ends, unless a newer run's screen has taken over.
+//
+// An open asks first (Checkpoint, unsaved work) and becomes a run only once
+// both let it through, so a refused one leaves an open under way alone. The
+// run it overtakes has its POST /project/open cancelled: the service then
+// keeps the project it had, or had already switched. Either way it takes the
+// next open after that one ends, so the last open chosen wins. When that one
+// fails, the service is asked which project it ended on.
 //
 // `follow` keeps a standing project.* listener for opens another client
 // (the Marasi CLI, another app) starts: it shows the opening screen and
@@ -67,6 +76,10 @@ const openingDelay = 300;
 // The service's events for projects changed in place.
 const changeEvents = new Set(["project.renamed", "project.duplicated", "project.deleted"]);
 
+// Whether `event` says the service waits for items held in Checkpoint.
+const waitsForCheckpoint = (event, data) =>
+  event === "project.waiting" && (data?.waiting_for ?? []).some((wait) => wait.kind === "checkpoint");
+
 const projectAt = (path) => ({ name: projectName(path), path });
 
 export function createProjectStore(api, timers = globalThis) {
@@ -97,17 +110,34 @@ export function createProjectStore(api, timers = globalThis) {
   // The latest run, and the run whose opening screen shows (0: none).
   let latest = 0;
   let screenOf = 0;
+  // The latest open to ask, and the latest run's AbortController.
+  let asked = 0;
+  let running = null;
+  // A run overtook another open since the last load ended, so the service's
+  // project may not be the loaded one.
+  let unsettled = false;
+  // The path of a load that hasn't ended: the stores are part way to it.
+  let loading = null;
+  // The project to load on stay(), when the service isn't on the loaded one.
+  let behind = null;
+  // The overtaken opens, `{name, path}` in order, whose last event is due.
+  let overtaken = [];
+  // Whether uncover() took the own open's screen down.
+  let uncovered = false;
   const superseded = { status: "superseded" };
   // The handlers `onChanged` registered.
   const watchers = new Set();
 
   // Begins a run: `live()` holds while no newer run has begun, the
   // caller's `current()` holds, and the client is on the connection it was
-  // on (`link`).
-  function claim(current = () => true) {
+  // on (`link`). It cancels the open the last run was waiting on.
+  function claim(current = () => true, link = api.bind?.()) {
     const run = ++latest;
-    const link = api.bind?.();
-    return { run, link, live: () => run === latest && current() && (link?.live() ?? true) };
+    asked++;
+    running?.abort();
+    running = new AbortController();
+    behind = null;
+    return { run, link, signal: running.signal, live: () => run === latest && current() && (link?.live() ?? true) };
   }
 
   function fail(error) {
@@ -124,33 +154,51 @@ export function createProjectStore(api, timers = globalThis) {
    * Opens `target`, `{name}` or `{path}`, and loads it. Resolves to
    * `{status: "opened", project}`, `{status: "held", ids}` (refused over held
    * Checkpoint items), `{status: "cancelled"}` (at the prompt),
-   * `{status: "failed", error}` (the opening screen shows why) or
+   * `{status: "failed", error}` (the opening screen shows why),
+   * `{status: "opening"}` (that project is opening already) or
    * `{status: "superseded"}`.
    */
   async function open(target) {
-    lastTarget = target;
-    const { run, link, live } = claim();
+    if (own?.() && isOpening(target)) return { status: "opening" };
+    const link = api.bind?.();
+    const ask = ++asked;
+    const asking = () => ask === asked && (link?.live() ?? true);
     let held;
     try {
       held = await api.heldCheckpointIDs(link);
     } catch (error) {
-      if (!live() || isSuperseded(error)) return superseded;
+      if (!asking() || isSuperseded(error)) return superseded;
       throw error;
     }
-    if (!live()) return superseded;
+    if (!asking()) return superseded;
     if (held.length) return { status: "held", ids: held };
     const agreed = await api.confirmSwitch();
-    if (!live()) return superseded;
+    if (!asking()) return superseded;
     if (!agreed) return { status: "cancelled" };
 
+    lastTarget = target;
+    const after = own?.() || followed ? get(store).opening : null;
+    if (after) {
+      unsettled = true;
+      overtaken.push({ name: after.name, path: after.path });
+    }
+    const { run, signal, live } = claim(undefined, link);
     const name = target.name ?? projectName(target.path);
-    const finish = begin(name, target.path ?? null, run, live);
+    const finish = begin(name, target.path ?? null, run, live, after?.name);
     try {
       let path;
       try {
-        path = await api.open(target, link);
+        path = await api.open(target, link, { signal });
       } catch (error) {
-        return live() && !isSuperseded(error) ? fail(error) : superseded;
+        if (!live() || isSuperseded(error)) return superseded;
+        const now = unsettled ? await servicePath(link) : null;
+        if (!live()) return superseded;
+        const failed = fail(error);
+        if (now && (now !== get(store).loaded?.path || loading)) {
+          behind = now;
+          updateOpening((state) => ({ ...state, current: projectAt(now) }));
+        }
+        return failed;
       }
       if (!live()) return superseded;
       return await load(path, live);
@@ -159,24 +207,49 @@ export function createProjectStore(api, timers = globalThis) {
     }
   }
 
+  // Whether `target` is the project already opening.
+  function isOpening(target) {
+    if (!target.path) return lastTarget?.name === target.name;
+    return get(store).opening?.path === target.path;
+  }
+
+  // The project the service has open, or the one last loading when it
+  // doesn't say.
+  async function servicePath(link) {
+    try {
+      return await api.openProject(link);
+    } catch (error) {
+      console.error("Reading the service's project failed:", error);
+      return loading;
+    }
+  }
+
   // Shows run `run`'s opening state for `name` (the screen waits
-  // openingDelay), and follows the service's project events while `live()`.
+  // openingDelay; `after` names the open it overtook), and follows the service's project events while `live()`.
   // Returns the function that stops, which closes the screen when the run
   // was superseded and the screen is still its own.
-  function begin(name, path, run, live) {
+  function begin(name, path, run, live, after = null) {
     own = live;
+    uncovered = false;
     endFollowed();
     const current = get(store).loaded;
     screenOf = run;
     patch({
-      opening: openingFor({ name, path, current, scratchpad: name === "scratchpad" }),
-      shown: current === null,
+      opening: openingFor({ name, path, current, scratchpad: name === "scratchpad", after }),
+      // Already up when it overtakes an open whose screen shows.
+      shown: current === null || (after !== null && get(store).shown),
       startupPart: null,
     });
-    const timer = timers.setTimeout(() => live() && patch({ shown: true }), openingDelay);
-    const stopEvents = api.onProjectEvent(
-      (event, data) => live() && updateOpening((state) => withProjectEvent(state, event, data)),
-    );
+    const timer = timers.setTimeout(() => live() && !uncovered && patch({ shown: true }), openingDelay);
+    const stopEvents = api.onProjectEvent((event, data) => {
+      if (!live()) return;
+      const before = get(store).opening;
+      updateOpening((state) => withProjectEvent(state, event, data));
+      if (uncovered && get(store).opening !== before && !waitsForCheckpoint(event, data)) {
+        uncovered = false;
+        patch({ shown: true });
+      }
+    });
     return () => {
       if (own === live) own = null;
       stopEvents();
@@ -209,6 +282,7 @@ export function createProjectStore(api, timers = globalThis) {
       // A rename, duplicate or delete is followChanges'.
       if (changeEvents.has(event)) return;
       const path = typeof data?.project === "string" ? data.project : null;
+      if (endsOvertaken(event, path)) return;
       const { loaded, opening } = get(store);
       if (own?.() || !path || !loaded) return;
       // A late event of the app's own failed open, whose screen still
@@ -238,7 +312,7 @@ export function createProjectStore(api, timers = globalThis) {
       if (event === "project.waiting") {
         // The service waits for items the app holds in Checkpoint, which
         // the screen would cover: it stays down until they're released.
-        followed.held = (data.waiting_for ?? []).some((wait) => wait.kind === "checkpoint");
+        followed.held = waitsForCheckpoint(event, data);
         if (followed.held) patch({ shown: false });
         else if (followed.due) patch({ shown: true });
       }
@@ -247,25 +321,43 @@ export function createProjectStore(api, timers = globalThis) {
     });
   }
 
+  // Whether `event` ends an open the app overtook. The service runs opens
+  // one at a time, so any other open's end means the overtaken ones ended.
+  function endsOvertaken(event, path) {
+    if (event !== "project.opened" && event !== "project.opening_failed") return false;
+    const at = overtaken.findIndex((o) => (o.path ? o.path === path : o.name === projectName(path ?? "")));
+    overtaken = at < 0 ? [] : overtaken.slice(at + 1);
+    return at >= 0;
+  }
+
   // Loads the project the service switched to, at `path`, and remounts the
   // pages, while `live()`.
   async function load(path, live) {
     const remount = () => store.update((state) => ({ ...state, generation: state.generation + 1 }));
     updateOpening((state) => withSwitched({ ...state, path }));
+    loading = path;
     try {
       await api.loadProject(path, (signal) => live() && updateOpening((state) => withLoadPart(state, signal)), live);
     } catch (error) {
       if (!live()) return superseded;
+      loadEnded();
       remount();
       return fail(error);
     }
     if (!live()) return superseded;
+    loadEnded();
     remount();
     const { opening } = get(store);
     const project = (opening && openingScreen(withOpened(opening)).opened) ?? projectAt(path);
     screenOf = 0;
     patch({ opening: null, shown: false, loaded: project });
     return { status: "opened", project };
+  }
+
+  // The stores are on the service's project, as far as they loaded.
+  function loadEnded() {
+    unsettled = false;
+    loading = null;
   }
 
   /**
@@ -375,7 +467,12 @@ export function createProjectStore(api, timers = globalThis) {
      */
     leave() {
       latest++;
+      asked++;
+      running?.abort();
       lastTarget = null;
+      loadEnded();
+      behind = null;
+      overtaken = [];
       endFollowed();
       screenOf = 0;
       patch({ opening: null, shown: false, startupPart: null });
@@ -385,12 +482,27 @@ export function createProjectStore(api, timers = globalThis) {
     /**
      * Stays in the project still open after a failed open, and closes the
      * screen. When the target opened but didn't load, that's the target.
+     * When the service ended on a project the app hasn't loaded (an open
+     * overtook that one, then failed), loads it: resolves as reload does,
+     * else to null.
      */
-    stay() {
+    async stay() {
+      if (behind) return reload(behind);
       endFollowed();
       screenOf = 0;
       const current = get(store).opening?.current;
       patch({ opening: null, shown: false, ...(current ? { loaded: current } : {}) });
+      return null;
+    },
+    /**
+     * Takes the opening screen down to reach the pages under it, while the
+     * service waits for items held in Checkpoint. It returns once the open
+     * goes on.
+     */
+    uncover() {
+      if (!own?.()) return;
+      uncovered = true;
+      patch({ shown: false });
     },
     /**
      * Closes the screen following another client's open, when the

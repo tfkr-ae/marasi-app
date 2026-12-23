@@ -12,7 +12,7 @@
     // tablet the table fills the sheet.
     import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
     import { onDestroy, onMount, tick } from "svelte";
-    import { projectStore, loadedProject } from "../../stores/projectStore.js";
+    import { projectStore, loadedProject, opening } from "../../stores/projectStore.js";
     import { DEFAULT_SORT, PHONE_SORTS, projectRows, sortBy } from "../../stores/projectRows.js";
     import { renameCheck } from "../../stores/projectNames.js";
     import { backStep, createProjectActions } from "../../stores/projectActions.js";
@@ -82,6 +82,7 @@
         sort,
         manages,
         fileBrowsing: filePickerShown($connectionStore.connection) && !$mobile,
+        opening: !!$opening && !$opening.failure,
     });
     // The selection follows its project through sorting and filtering, else
     // falls to the first row.

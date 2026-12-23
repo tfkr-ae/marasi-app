@@ -86,6 +86,11 @@ export function retryOpen(toastStore, modalStore) {
 	return settle(projectStore.retry(), toastStore, modalStore);
 }
 
+/** Leaves the opening screen's failure for the project still open. */
+export function stayInProject(toastStore, modalStore) {
+	return settle(projectStore.stay(), toastStore, modalStore);
+}
+
 // Shows what an open ended in.
 async function settle(opening, toastStore, modalStore, verb = "Opened") {
 	appState.update((s) => ({ ...s, isReady: false }));
@@ -110,7 +115,11 @@ async function settle(opening, toastStore, modalStore, verb = "Opened") {
 
 // The refusal over held Checkpoint items, which ⌘O closes again.
 const heldModal = () => ({
-	...checkpointHeldModal(() => goToRoute("/checkpoint")),
+	...checkpointHeldModal(() => {
+		// An open waiting for the items covers the page.
+		projectStore.uncover();
+		goToRoute("/checkpoint");
+	}),
 	toggleAction: "global.open-project",
 });
 

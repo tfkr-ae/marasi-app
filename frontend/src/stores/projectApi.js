@@ -39,9 +39,13 @@ export function createProjectApi(
     /**
      * Opens `{name}` or `{path}` on the service; resolves to its canonical
      * path. Through `link`, a bind(), when given: superseded once the client
-     * moved to another connection.
+     * moved to another connection. Aborting `signal` cancels the open,
+     * and the service keeps its project unless it had switched already.
      */
-    open: async (target, link = client) => (await link.post("/project/open", target)).project,
+    open: async (target, link = client, { signal } = {}) =>
+      (await link.post("/project/open", target, undefined, { signal })).project,
+    /** The path of the project the service has open. */
+    openProject: async (link = client) => (await link.get("/service/status")).project,
     /**
      * The projects to offer, `{projects, manages}`. `projects` is
      * `[{name, path, modifiedAt, size, pairs}]`: those opened on this
