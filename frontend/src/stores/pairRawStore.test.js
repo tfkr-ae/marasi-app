@@ -21,7 +21,7 @@ function rawService(pairs) {
     });
   }
   const client = fakeServiceClient(routes);
-  const reads = () => client.calls.map((call) => `${call.path} ${JSON.stringify(call.query)}`);
+  const reads = () => client.calls.map((call) => (call.query ? `${call.path} ${JSON.stringify(call.query)}` : call.path));
   return { client, reads, pairs };
 }
 
@@ -38,7 +38,7 @@ test("a card's pair is read once, raw only, and kept by id", async () => {
   store.need("a", { StatusCode: 200 });
   store.need("a", { StatusCode: 200 });
   await settle();
-  assert.deepEqual(service.reads(), ['/traffic/a {"prettified":false}']);
+  assert.deepEqual(service.reads(), ["/traffic/a"]);
   assert.deepEqual(get(store).a, { Request: "GET / HTTP/1.1\n\n", Response: "HTTP/1.1 200 OK\n\n" });
   store.need("a", { StatusCode: 200 });
   await settle();

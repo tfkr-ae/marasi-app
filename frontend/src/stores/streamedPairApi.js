@@ -139,7 +139,7 @@ export function createStreamedPairApi(client) {
     async pair(pairId, link = client) {
       // The raw heads name the content types; a streamed pair's bodies are
       // its messages, so they carry little else.
-      return toStreamedPair(await link.get(`/traffic/${pairId}`, { prettified: false }));
+      return toStreamedPair(await link.get(`/traffic/${pairId}`));
     },
     async message(pairId, id, link = client) {
       return toStreamMessageDetail(await link.get(`/stream/${pairId}/message/${id}`));

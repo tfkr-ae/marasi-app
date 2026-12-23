@@ -107,13 +107,12 @@ export function toStreamedEvent(data) {
 }
 
 /**
- * The query for GET /traffic/{id}. It always leaves out Marasi's prettified
- * copies, which the app makes itself (lib/prettify); a Marasi that has none
- * ignores that. `raw: false` leaves out the raw request and response too
- * (base64), which then read as "" in toDetails.
+ * The query for GET /traffic/{id}. Full reads take no query parameters;
+ * `raw: false` leaves out the raw request and response (base64), which then
+ * read as "" in toDetails.
  */
 export function pairQuery({ raw = true } = {}) {
-  return raw ? { prettified: false } : { raw: false, prettified: false };
+  return raw ? undefined : { raw: false };
 }
 
 /** What a reader that shows only number, method, host, path and status asks for. */

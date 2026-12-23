@@ -1,6 +1,6 @@
-// The open project's Marasi background jobs (search index, sitemap, moving
-// prettified copies, the dashboard's intercepted count, which bodies search
-// reads only in part), for Settings → Maintenance and the Ledger's notices.
+// The open project's Marasi background jobs (search index, sitemap, the
+// dashboard's intercepted count, which bodies search reads only in part),
+// for Settings → Maintenance and the Ledger's notices.
 // The store polls the jobs while one is incomplete and stops once every job
 // is done; jobsStore.js also reads them on the service's job.complete. Backend calls go
 // through the injected `api`, so tests run against a fake:
@@ -28,7 +28,6 @@ const JOB_NAMES = {
   annotation_index: "Search index: notes and metadata",
   message_index: "Search index: messages",
   sitemap: "Sitemap",
-  prettified_move: "Formatted bodies",
   intercepted_count: "Intercepted count",
   index_body_cut: "Body search cut",
 };

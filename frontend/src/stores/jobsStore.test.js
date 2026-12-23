@@ -6,7 +6,7 @@ import { get } from "svelte/store";
 import { createJobsStore, jobLabel, jobStatus, groupBuilding } from "./createJobsStore.js";
 import { progressJob } from "./jobsApi.js";
 
-const job = (Name, Complete, Done = 0, Total = 0, Rebuildable = Name !== "prettified_move") => ({
+const job = (Name, Complete, Done = 0, Total = 0, Rebuildable = ["traffic_index", "annotation_index", "sitemap"].includes(Name)) => ({
   Name,
   Complete,
   Done,
@@ -17,7 +17,7 @@ const allComplete = () => [
   job("traffic_index", true),
   job("annotation_index", true),
   job("sitemap", true),
-  job("prettified_move", true),
+  job("intercepted_count", true),
 ];
 
 // A fake api whose ListJobs answers come from `answers` in turn (the last
@@ -72,7 +72,7 @@ test("refresh lists the jobs and stops polling once all are complete", async () 
 
   assert.deepEqual(
     get(store).jobs.map((j) => j.Name),
-    ["traffic_index", "annotation_index", "sitemap", "prettified_move"],
+    ["traffic_index", "annotation_index", "sitemap", "intercepted_count"],
   );
   assert.equal(timer.pending, null);
 });
@@ -207,8 +207,8 @@ test("jobStatus describes each job's state", () => {
   assert.equal(jobStatus(job("sitemap", false, 0, 0)), "Building");
 });
 
-test("a job of Marasi's own prettified copies has its label, while a service still runs it", () => {
-  assert.equal(jobLabel("prettified_move"), "Formatted bodies");
+test("groupBuilding is false before jobs are loaded, and unknown jobs fall back to their name", () => {
+  assert.equal(jobLabel("custom_job"), "custom_job");
   // Before the first read nothing is known, so nothing is shown.
   assert.equal(groupBuilding({ jobs: [] }, "index"), false);
 });

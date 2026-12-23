@@ -375,8 +375,8 @@ function joinsAtEnd(sort, grpcStatus = "") {
 }
 
 function withoutBodies(pair) {
-  if (!("Raw" in pair) && !("Prettified" in pair)) return pair;
-  const { Raw, Prettified, ...row } = pair;
+  if (!("Raw" in pair)) return pair;
+  const { Raw, ...row } = pair;
   return row;
 }
 
