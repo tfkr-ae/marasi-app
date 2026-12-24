@@ -453,6 +453,7 @@
 		<div
 			class="lp-panes grid min-h-0 flex-1 grid-cols-2"
 			class:hidden={comparing}
+			data-pane={narrowPane}
 			style="--pane-index: {narrowPanes.indexOf(narrowPane) - narrowPanes.indexOf('request')}"
 			use:swipePanes={{
 				index: narrowIndex,
@@ -671,8 +672,19 @@
 		:global(html.mobile .lp-panes > .lp-pane-target) {
 			margin-left: -100%;
 		}
+		/* Android's page doesn't move while the keyboard is up, as iOS's does,
+		   so the pane ends above it, with Connect in reach. MainActivity sets
+		   --keyboard-height, which counts the bottom bar under it. */
+		:global(html.android .lp-panes > .lp-pane-target) {
+			padding-bottom: max(0px, var(--keyboard-height, 0px) - var(--bottom-bar-height, 0px));
+		}
 		:global(html.mobile .lp-panes[data-swiping] > section) {
 			transition: none;
+		}
+		/* A toast sits above the Target pane's foot (TargetPane.svelte), so
+		   Connect can be pressed again at once after it failed. */
+		:global(html.mobile:has(.lp-panes[data-pane="target"]:not(.hidden) .lp-target-foot) .snackbar-wrapper) {
+			margin-bottom: calc(3.75rem + 1px);
 		}
 		:global(html.mobile .lp-side-switch) {
 			display: none;

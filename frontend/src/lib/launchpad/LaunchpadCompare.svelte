@@ -24,6 +24,7 @@
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { compactGutters } from "../editorTheme.js";
+	import { COMPACT_EDITOR_THEME } from "../editorLua.js";
 	import { wrapsLines } from "../lineWrap.js";
 	import { changedLineCount, closerForm, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
 	import { diffInWorker } from "./diffInWorker.js";
@@ -139,6 +140,8 @@
 						shortParses,
 						...hiding,
 						next.form === "hex" ? hexColumns(next.perRow) : [],
+					// At the Hex view's own size, a row of 8 fits half a phone.
+					next.form === "hex" && next.perRow === 8 ? COMPACT_EDITOR_THEME : [],
 						...(highlighting.length ? [foldGutter(), keymap.of(foldKeymap)] : []),
 						next.wrap ? EditorView.lineWrapping : [],
 					],

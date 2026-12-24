@@ -17,7 +17,9 @@ function charColumns(view, column) {
 
 /** The extension for rows of up to `perRow` bytes. */
 export function hexColumns(perRow) {
-  const column = perRow * 3 + 1;
+  // From the last byte's end: the gap goes under with them, as spaces take
+  // room in an editor that wraps and would push that byte down.
+  const column = perRow * 3 - 1;
   const plugin = ViewPlugin.define(
     (view) => ({
       decorations: charColumns(view, column),
@@ -27,6 +29,6 @@ export function hexColumns(perRow) {
     }),
     { decorations: (value) => value.decorations },
   );
-  // Outside the diff's marks, which would otherwise cut it in pieces.
-  return [Prec.highest(plugin), EditorView.baseTheme({ ".cm-hex-chars": { display: "inline-block", whiteSpace: "pre" } })];
+  // Lowest, so outside the diff's marks, which would otherwise cut it in pieces.
+  return [Prec.lowest(plugin), EditorView.baseTheme({ ".cm-hex-chars": { display: "inline-block", whiteSpace: "pre" } })];
 }

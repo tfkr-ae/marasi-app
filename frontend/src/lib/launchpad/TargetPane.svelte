@@ -186,7 +186,7 @@
 	{/if}
 </div>
 {#if !needsUpdate}
-	<div class="flex-none border-t border-surface-500/30 bg-surface-50 p-3 dark:bg-surface-900">
+	<div class="lp-target-foot flex-none border-t border-surface-500/30 bg-surface-50 p-3 dark:bg-surface-900">
 		<ConnectButton
 			class="btn btn-sm h-9 w-full !text-xs {primaryVariant($modeCurrent)}"
 			{launchpadId}
