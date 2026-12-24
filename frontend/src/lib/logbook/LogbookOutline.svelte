@@ -183,7 +183,8 @@
 								size={12}
 								class="flex-none opacity-60"
 							/>{/if}
-						{#if section.by === "severity"}<span class="h-2.5 w-2.5 flex-none {SEVERITY_MARK[group.key]}"
+						{#if section.by === "severity"}<span
+								class="h-2.5 w-2.5 flex-none {SEVERITY_MARK[group.key] ?? 'bg-surface-400'}"
 							></span>{/if}
 						<span class="min-w-0 flex-1 truncate {section.by === 'tag' && group.key !== '#none' ? 'font-mono text-2xs' : ''}"
 							>{group.title}</span
@@ -206,7 +207,7 @@
 							{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 							{#if group.title === null && section.kind === "finding"}<span
 									class="h-2 w-2 flex-none {SEVERITY_MARK[record.Severity] ?? 'bg-surface-400'}"
-									title={record.Severity}
+									title={record.Severity || "No severity"}
 								></span>{/if}
 							<span class="min-w-0 flex-1 truncate">{record.Title}</span>
 							{#if completenessOf(section.kind, record).status !== "done"}<span

@@ -404,6 +404,34 @@ test("findings group by severity, most severe first, or not at all", async () =>
   assert.deepEqual(grouped(groupsOf(get(store)).findings), [[null, ["crit", "low-3", "low"]]]);
 });
 
+test("every finding has a group: those without a known severity come last", async () => {
+  const { store } = await loaded({
+    findings: [
+      finding("blank", { Severity: "", CVSSScore: 9.8 }),
+      finding("null", { Severity: null, CVSSScore: 0 }),
+      finding("odd", { Severity: "Moderate", CVSSScore: 0 }),
+      finding("info", { Severity: "Informational", CVSSScore: 0 }),
+    ],
+  });
+  const groups = groupsOf(get(store)).findings;
+  assert.deepEqual(grouped(groups), [
+    ["Informational", ["info"]],
+    ["No severity", ["blank", "null", "odd"]],
+  ]);
+  assert.equal(groups.at(-1).key, "#none");
+});
+
+test("Next and Previous reach a finding without a severity", async () => {
+  const { store } = await loaded({
+    findings: [finding("none", { Severity: "", WriteUp: "" }), finding("low", { Severity: "Low", WriteUp: "" })],
+    testCases: [testCase("t1", { Note: "" })],
+  });
+  store.open("finding", "low");
+  assert.deepEqual(next(store), ["finding", "none"]);
+  store.open("testCase", "t1");
+  assert.deepEqual(previous(store), ["finding", "none"]);
+});
+
 test("test cases group by category, by tag, or not at all", async () => {
   const { store } = await loaded({
     testCases: [

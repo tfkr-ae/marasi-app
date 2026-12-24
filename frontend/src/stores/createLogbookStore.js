@@ -281,17 +281,11 @@ const nonEmpty = (groups) => groups.filter((group) => group.items.length);
 // or "none", in a single O(N) pass.
 function grouping(items, by) {
   if (by === "severity") {
-    const buckets = new Map();
-    for (const severity of SEVERITIES) buckets.set(severity, []);
-    for (let i = 0; i < items.length; i++) {
-      const bucket = buckets.get(items[i].Severity);
-      if (bucket) bucket.push(items[i]);
-    }
-    const out = [];
-    for (const severity of SEVERITIES) {
-      const groupItems = buckets.get(severity);
-      if (groupItems.length) out.push({ key: severity, title: severity, items: groupItems });
-    }
+    const buckets = new Map(SEVERITIES.map((severity) => [severity, []]));
+    const unrated = [];
+    for (const item of items) (buckets.get(item.Severity) ?? unrated).push(item);
+    const out = nonEmpty([...buckets].map(([severity, rated]) => ({ key: severity, title: severity, items: rated })));
+    if (unrated.length) out.push({ key: "#none", title: "No severity", items: unrated });
     return out;
   }
   if (by === "category") {
