@@ -1,6 +1,8 @@
 // Compare-mode rules for the Launchpad page, as pure functions of the
 // launchpad store state. The store holds `compare` as
-// { launchpadId, leftId (A), rightId (B), picking: "left" | "right" | null }.
+// { launchpadId, leftId (A), rightId (B), picking: "left" | "right" | null },
+// and `form` ("http", "raw" or "hex") once one was picked.
+import { messageBytes } from "./exactText.js";
 
 /** The compare sides: each side's id key in `compare`, its label, and the other side. */
 export const COMPARE_SIDES = {
@@ -42,7 +44,8 @@ export function compareEscape(state) {
 /**
  * The open launchpad's compare, ready to render: A and B as { entry,
  * number } (number is its 1-based place in entry order), whether the diff can
- * show, and the quick picks for B. Null when the open launchpad is not
+ * show, the form it shows (HTTP, or the exact bytes as Raw or Hex), whether
+ * the choice of forms is offered, and the quick picks for B. Null when the open launchpad is not
  * being compared.
  */
 export function compareView(state) {
@@ -62,8 +65,12 @@ export function compareView(state) {
     if (at < entries.length - 1) quickPicks.push({ label: `Next (#${at + 2})`, id: entries[at + 1].ID });
     if (at > 1) quickPicks.push({ label: "Original (#1)", id: entries[0].ID });
   }
+  const form = compare.form ?? "http";
+  const sentRaw = [compare.leftId, compare.rightId].some((id) => state.detailsById[id]?.Metadata?.raw);
   return {
     picking: compare.picking,
+    form,
+    offersForms: Boolean(state.advanced) || sentRaw || form !== "http",
     left,
     right,
     comparing: !!(left && right),
@@ -71,8 +78,21 @@ export function compareView(state) {
   };
 }
 
-function lengthOf(details, tab) {
-  if (tab === "request") return details?.Request ? (details.Request.Raw ?? "").length : null;
+const CLOSER = { http: "raw", raw: "hex" };
+
+/**
+ * The form that shows a difference `form` hides, or null: its texts have no
+ * changed line, but `pair` (createExactPair's) says that their bytes differ.
+ */
+export function closerForm(form, changedLines, pair) {
+  return changedLines === 0 && pair?.bytesDiffer ? (CLOSER[form] ?? null) : null;
+}
+
+function lengthOf(details, tab, form) {
+  if (tab === "request") {
+    if (!details?.Request) return null;
+    return form === "http" ? (details.Request.Raw ?? "").length : messageBytes(details.Request).length;
+  }
   const response = details?.Response;
   if (!response) return null;
   // Go sends Length as a string; fall back to the raw text when it is unset.
@@ -80,10 +100,10 @@ function lengthOf(details, tab) {
   return Number.isNaN(length) ? (response.Raw ?? "").length : length;
 }
 
-/** A → B lengths for the compare tab, and B minus A; null while unknown. */
-export function lengthSummary(leftDetails, rightDetails, tab) {
-  const left = lengthOf(leftDetails, tab);
-  const right = lengthOf(rightDetails, tab);
+/** A → B lengths for the compare tab in `form`, and B minus A; null while unknown. */
+export function lengthSummary(leftDetails, rightDetails, tab, form = "http") {
+  const left = lengthOf(leftDetails, tab, form);
+  const right = lengthOf(rightDetails, tab, form);
   return { left, right, delta: left === null || right === null ? null : right - left };
 }
 

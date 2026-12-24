@@ -1356,6 +1356,8 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
         compare: { launchpadId, leftId, rightId: null, picking: "right" },
       }));
     },
+    /** Compares as "http", "raw" or "hex", until Compare closes. */
+    setCompareForm: (form) => updateCompare({ form }),
     pickCompareSide: (side) => updateCompare({ picking: side }),
     setCompareSide: async (side, entryId) => {
       await ensureDetails(entryId);

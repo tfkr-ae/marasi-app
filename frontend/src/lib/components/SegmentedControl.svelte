@@ -10,11 +10,11 @@
 	export let label;
 	/** (value) => {}: another option was picked. The caller changes `value`. */
 	export let onPick = () => {};
-	/** "bar" in a pane's bar, "wide" to fill the width as a form field does. */
+	/** "bar" in a pane's bar, "toolbar" beside h-8 buttons, "wide" to fill the width as a form field does. */
 	export let size = "bar";
 
-	const FRAME = { bar: "h-[1.375rem] flex-none", wide: "h-9 w-full" };
-	const OPTION = { bar: "px-1.5 text-3xs", wide: "min-w-0 flex-1 text-2xs" };
+	const FRAME = { bar: "h-[1.375rem] flex-none", toolbar: "h-8 flex-none", wide: "h-9 w-full" };
+	const OPTION = { bar: "px-1.5 text-3xs", toolbar: "px-2 text-2xs", wide: "min-w-0 flex-1 text-2xs" };
 </script>
 
 <div

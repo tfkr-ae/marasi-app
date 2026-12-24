@@ -34,7 +34,7 @@ const GRANDFATHERED = [
   // cancel an inline edit) and of an unselected tab or toggle.
   { file: "lib/dock/Dock.svelte", token: "variant-soft", count: 2, reason: "dock toolbar icon buttons" },
   { file: "lib/launchpad/LaunchpadWorkspace.svelte", token: "variant-soft", count: 3, reason: "cancel rename, unselected Compare toggle, tree toggle" },
-  { file: "lib/launchpad/LaunchpadCompare.svelte", token: "variant-soft", count: 2, reason: "swap button and unselected compare tab" },
+  { file: "lib/launchpad/LaunchpadCompare.svelte", token: "variant-soft", count: 1, reason: "swap button" },
   { file: "lib/ledger/LedgerTypesMenu.svelte", token: "variant-soft", count: 1, reason: "unselected type toggle" },
   { file: "lib/ledger/SavedQueriesMenu.svelte", token: "variant-soft", count: 2, reason: "cancel save and the menu's own row button" },
   { file: "routes/checkpoint/+page.svelte", token: "variant-soft", count: 1, reason: "unselected Held/Rules tab" },

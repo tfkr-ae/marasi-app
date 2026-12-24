@@ -1,8 +1,8 @@
 <script>
 	// Compare mode for the open launchpad: the picking banner, the A/B chip
 	// strip with swap and length summary, and a read-only CodeMirror
-	// MergeView of A against B, both prettified or neither (shownPair.js).
-	// The diff is made in a worker (lineDiff.js). Rules live in compare.js;
+	// MergeView of A against B, both prettified or neither (shownPair.js), or
+	// of their exact bytes as Raw or Hex (exactText.js). The diff is made in a worker (lineDiff.js). Rules live in compare.js;
 	// this only renders.
 	import { onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -14,8 +14,10 @@
 	import { oneDark } from "@codemirror/theme-one-dark";
 	import { githubLight } from "@uiw/codemirror-theme-github";
 	import { ArrowLeftRight, GitCompare } from "lucide-svelte";
+	import { launchOf } from "../../stores/launchpadStore";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import PaneToggles from "../components/PaneToggles.svelte";
+	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import PrettifySkeleton from "../prettify/PrettifySkeleton.svelte";
 	import PrettifyTooLarge from "../prettify/PrettifyTooLarge.svelte";
 	import { createShownPair } from "../prettify/shownPair.js";
@@ -23,10 +25,13 @@
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { compactGutters } from "../editorTheme.js";
 	import { wrapsLines } from "../lineWrap.js";
-	import { changedLineCount, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
+	import { changedLineCount, closerForm, COMPARE_SIDES, compareView, lengthSummary } from "./compare.js";
 	import { diffInWorker } from "./diffInWorker.js";
-	import { entryLabel, primaryVariant, statusClass } from "./format.js";
+	import { entryLabel, entryMethodText, entryStatusText, primaryVariant, statusClass } from "./format.js";
 	import { shortParses } from "../shortParses.js";
+	import { createExactPair } from "./exactText.js";
+	import { hexColumns } from "./hexColumns.js";
+	import { phoneWidth } from "../platform.js";
 
 	export let store;
 
@@ -35,10 +40,22 @@
 	export function toggleTab() {
 		tab = tab === "response" ? "request" : "response";
 	}
+	/** Whether Prettify can change what shows: never Raw or Hex. */
+	export const prettifyOffered = () => form === "http";
 	/** Turns Prettify over for the side on show. */
-	export const togglePrettify = () => prettify.toggle(tab);
+	export const togglePrettify = () => prettifyOffered() && prettify.toggle(tab);
 	/** Turns Wrap lines over for the side on show. */
 	export const toggleWrap = () => paneWrap.toggle(tab);
+
+	const TABS = [
+		{ value: "request", label: "Request" },
+		{ value: "response", label: "Response" },
+	];
+	const FORMS = [
+		{ value: "http", label: "HTTP", title: "As the panes show them" },
+		{ value: "raw", label: "Raw", title: "Every byte, with line endings and control characters spelled out" },
+		{ value: "hex", label: "Hex", title: "Every byte in hex" },
+	];
 
 	$: state = $store;
 	$: view = compareView(state);
@@ -48,7 +65,8 @@
 	$: leftDetails = view?.left && state.detailsById[view.left.entry.ID];
 	$: rightDetails = view?.right && state.detailsById[view.right.entry.ID];
 	$: part = tab === "response" ? "Response" : "Request";
-	$: lengths = lengthSummary(leftDetails, rightDetails, tab);
+	$: form = view?.form ?? "http";
+	$: lengths = lengthSummary(leftDetails, rightDetails, tab, form);
 	$: loading = !leftDetails || !rightDetails;
 	$: note = loading
 		? "Loading…"
@@ -56,14 +74,18 @@
 			? "One side has no response yet."
 			: "";
 
+	$: perRow = $phoneWidth ? 8 : 16;
+	const readExact = createExactPair();
+	$: exact = view?.comparing ? readExact(leftDetails?.[part], rightDetails?.[part], form, perRow) : null;
+
 	const shown = createShownPair({ compare: diffInWorker });
 	onDestroy(shown.destroy);
 	$: if (view?.comparing && !loading) {
 		shown.sync({
-			id: `${view.left.entry.ID} ${view.right.entry.ID} ${part}`,
-			a: leftDetails[part]?.Raw,
-			b: rightDetails[part]?.Raw,
-			on: $prettify[tab],
+			id: `${view.left.entry.ID} ${view.right.entry.ID} ${part} ${form}`,
+			a: exact?.a ?? leftDetails[part]?.Raw,
+			b: exact?.b ?? rightDetails[part]?.Raw,
+			on: form === "http" && $prettify[tab],
 		});
 	}
 	$: shows = !loading && $shown.a !== null;
@@ -78,16 +100,21 @@
 		light: $modeCurrent,
 		wrap: wraps,
 		syntaxMode: $marasiConfig.SyntaxMode,
-		hiddenHeaders: $hiddenHeadersState,
+		hiddenHeaders: form === "http" ? $hiddenHeadersState : NONE_HIDDEN,
+		form,
+		perRow,
 	};
+
+	const NONE_HIDDEN = { enabled: false, matcher: null };
 
 	let changes = 0;
 	let approximate = false;
+	$: closer = shows ? closerForm(form, changes, exact) : null;
 
 	// Builds the MergeView into `node`, and rebuilds it whenever the texts on
-	// show, the theme, wrapping, syntax mode or hidden headers change;
+	// show, the theme, wrapping, syntax mode, hidden headers or form change;
 	// destroyed with the node.
-	const MERGE_KEYS = ["a", "b", "light", "wrap", "syntaxMode", "hiddenHeaders"];
+	const MERGE_KEYS = ["a", "b", "light", "wrap", "syntaxMode", "hiddenHeaders", "form"];
 	function mergeView(node, config) {
 		let current;
 		let editor;
@@ -100,7 +127,7 @@
 				editable: false,
 			});
 			const side = ({ doc, bodyLength }) => {
-				const highlighting = httpHighlighting({ mode: next.syntaxMode, shortBody: isShortBody(bodyLength) });
+				const highlighting = next.form === "hex" ? [] : httpHighlighting({ mode: next.syntaxMode, shortBody: isShortBody(bodyLength) });
 				return {
 					doc,
 					extensions: [
@@ -111,6 +138,7 @@
 						...highlighting,
 						shortParses,
 						...hiding,
+						next.form === "hex" ? hexColumns(next.perRow) : [],
 						...(highlighting.length ? [foldGutter(), keymap.of(foldKeymap)] : []),
 						next.wrap ? EditorView.lineWrapping : [],
 					],
@@ -136,6 +164,9 @@
 			destroy: () => editor?.destroy(),
 		};
 	}
+
+	$: height = $phoneWidth ? "h-9" : "h-8";
+	$: segments = $phoneWidth ? "wide" : "toolbar";
 
 	const chips = (v) => [
 		["left", COMPARE_SIDES.left.label, v.left, "variant-filled-tertiary"],
@@ -168,34 +199,37 @@
 	{/if}
 
 	{#if view.comparing}
+		<!-- Every control has the same height: 2rem, and 2.25rem on a phone, as its header's. -->
 		<div class="lp-compare-strip flex flex-wrap items-center gap-2 border-b border-surface-500/30 bg-surface-100 px-3 py-2 text-xs dark:bg-surface-800">
-			{#each chips(view) as [side, letter, item, chipClass], i}
-				{#if i === 1}
+			<div class={$phoneWidth ? "flex w-full gap-2" : "contents"}>
+				{#each chips(view) as [side, letter, item, chipClass], i}
+					{#if i === 1}
+						<button
+							class="btn btn-sm variant-soft {height} flex-none px-2 py-0"
+							title="Swap A and B"
+							aria-label="Swap A and B"
+							on:click={store.swapCompare}
+						>
+							<ArrowLeftRight size={14} />
+						</button>
+					{/if}
 					<button
-						class="btn btn-sm variant-soft self-stretch px-2"
-						title="Swap A and B"
-						aria-label="Swap A and B"
-						on:click={store.swapCompare}
+						class="lp-chip flex {height} min-w-0 items-center gap-2 border px-2 font-mono transition-colors {view.picking === side
+							? 'border-primary-500 bg-primary-500/10'
+							: 'border-surface-500/30 hover:border-primary-500'} {$phoneWidth ? 'flex-1' : ''}"
+						title="Click, then pick another entry for {letter}"
+						aria-pressed={view.picking === side}
+						data-side={side}
+						on:click={() => store.pickCompareSide(view.picking === side ? null : side)}
 					>
-						<ArrowLeftRight size={14} />
+						<span class="{chipClass} px-1.5 text-2xs font-bold">{letter}</span>
+						<span>#{item.number}</span>
+						<span class="truncate opacity-60">{entryMethodText(item.entry)} {entryLabel(item.entry)}</span>
+						<span class={statusClass(item.entry.StatusCode)}>{entryStatusText(item.entry, launchOf(state, item.entry.ID))}</span>
 					</button>
-				{/if}
-				<button
-					class="lp-chip flex min-w-0 items-center gap-2 border px-2 py-1 font-mono transition-colors {view.picking === side
-						? 'border-primary-500 bg-primary-500/10'
-						: 'border-surface-500/30 hover:border-primary-500'}"
-					title="Click, then pick another entry for {letter}"
-					aria-pressed={view.picking === side}
-					data-side={side}
-					on:click={() => store.pickCompareSide(view.picking === side ? null : side)}
-				>
-					<span class="{chipClass} px-1.5 text-2xs font-bold">{letter}</span>
-					<span>#{item.number}</span>
-					<span class="truncate opacity-60">{item.entry.Method} {entryLabel(item.entry)}</span>
-					<span class={statusClass(item.entry.StatusCode)}>{entryStatusText(item.entry)}</span>
-				</button>
-			{/each}
-			<span class="lp-length ml-2 whitespace-nowrap">
+				{/each}
+			</div>
+			<span class="lp-length whitespace-nowrap {$phoneWidth ? '' : 'ml-2'}">
 				Length {lengths.left ?? "…"} → {lengths.right ?? "…"}
 				{#if lengths.delta !== null}
 					<span class={lengths.delta === 0 ? "opacity-50" : lengths.delta > 0 ? "text-success-500" : "text-error-500"}>
@@ -204,21 +238,29 @@
 				{/if}
 			</span>
 			{#if shows}
-				<span class="whitespace-nowrap opacity-60">· {changes} changed {changes === 1 ? "line" : "lines"}</span>
+				{#if closer}
+					<button
+						class="lp-bytes-differ whitespace-nowrap text-warning-800 hover:underline dark:text-warning-500"
+						title="They read the same, but their bytes differ. Show them"
+						on:click={() => store.setCompareForm(closer)}>· bytes differ</button
+					>
+				{:else}
+					<span class="whitespace-nowrap opacity-60">· {changes} changed {changes === 1 ? "line" : "lines"}</span>
+				{/if}
+				{#if exact?.cut}<span class="whitespace-nowrap opacity-60">· first 256 KB</span>{/if}
 			{/if}
-			<div class="ml-auto flex items-center gap-2">
-				<div class="flex self-stretch" data-pane-side={tab}>
-					<PaneToggles side={tab} context="launchpad" prettifiable={!$shown.chunked} wrapPaused={shows && $paneWrap[tab] && !wraps} />
+			<div class={$phoneWidth ? "contents" : "ml-auto flex gap-2"}>
+				<!-- The pane toggles come last, and on a phone end the lengths' row.
+				     They keep the room of both, so the switches stay put when Prettify goes. -->
+				<div class="flex w-[calc(3.5rem+2px)] flex-none justify-end {$phoneWidth ? 'ml-auto' : 'order-last'}" data-pane-side={tab}>
+					<div class="lp-compare-toggles flex {height} border border-surface-300-600-token bg-surface-50 dark:bg-surface-900">
+						<PaneToggles side={tab} context="launchpad" prettifiable={form === "http" && !$shown.chunked} wrapPaused={shows && $paneWrap[tab] && !wraps} />
+					</div>
 				</div>
-				<div class="flex">
-					{#each ["request", "response"] as name}
-						<button
-							class="btn btn-sm capitalize {tab === name ? primary : 'variant-soft'}"
-							aria-pressed={tab === name}
-							on:click={() => (tab = name)}>{name}</button
-						>
-					{/each}
-				</div>
+				<SegmentedControl label="Compare the" size={segments} options={TABS} value={tab} onPick={(name) => (tab = name)} />
+				{#if view.offersForms}
+					<SegmentedControl label="Compare as" size={segments} options={FORMS} value={form} onPick={store.setCompareForm} />
+				{/if}
 			</div>
 		</div>
 		{#if shows && approximate}
