@@ -6,7 +6,8 @@
 // The mapper for launch stream events (toLaunch; traffic events use
 // trafficApi.js's toRequestEvent and toResponseEvent) is
 // exported for launchpadStore.js.
-import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
+import { decodeBase64Text } from "../lib/service/bytes.js";
+import { launchBody } from "../lib/launchpad/sending.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
 import { pairQuery, toDetails } from "./trafficApi.js";
 
@@ -152,11 +153,9 @@ export function createLaunchpadApi(client) {
 
     // Returns the launch id, which is also the new entry's id. `rawBase64`,
     // when given, is the request's own bytes, sent in place of the text.
-    async launch(raw, launchpadId, useHttps, rawBase64) {
-      const started = await client.post(`/launchpad/${launchpadId}/launch`, {
-        raw: rawBase64 || encodeBase64Text(raw),
-        scheme: useHttps ? "https" : "http",
-      });
+    // `send` is the draft's send settings, null for a plain launch.
+    async launch(raw, launchpadId, useHttps, rawBase64, send = null) {
+      const started = await client.post(`/launchpad/${launchpadId}/launch`, launchBody({ raw, rawBase64, useHttps, send }));
       return started.launch_id;
     },
     // A launch that ended before the cancel reached it comes back in its
@@ -166,6 +165,17 @@ export function createLaunchpadApi(client) {
         return toLaunch(await client.post(`/launch/${id}/cancel`));
       } catch (err) {
         if (err?.code === "launch_finished" && err.body) return toLaunch(err.body);
+        throw err;
+      }
+    },
+    // The open project's launch connections, or null from a Marasi older than
+    // them (and than launch targets and raw launches). There GET /launch/{id}
+    // takes the path and refuses "connection" as an id, with a 400.
+    async launchConnections() {
+      try {
+        return (await client.get("/launch/connection")).items ?? [];
+      } catch (err) {
+        if (err?.status === 400 || err?.status === 404) return null;
         throw err;
       }
     },

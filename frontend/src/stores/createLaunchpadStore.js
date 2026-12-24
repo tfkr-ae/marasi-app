@@ -10,6 +10,7 @@ import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
+import { DEFAULT_SEND, parseTarget, sendProblem, targetText } from "../lib/launchpad/sending.js";
 import { streamRequestOpenError } from "../lib/launchpad/streamRequestOpen.js";
 
 // Entry search through Marasi: `matches` holds entry ids by launchpad id,
@@ -55,8 +56,13 @@ function initialState(projectStateVersion = 0) {
     compare: null,
     // Dirty drafts of launchpads another client deleted, kept until the
     // researcher restores or discards them:
-    // [{ launchpadId, name, raw, useHttps }].
+    // [{ launchpadId, name, raw, useHttps, send }], `send` as in a draft.
     orphanedDrafts: [],
+    // Whether Advanced is on (the saved choice, app-wide), and whether the
+    // service has launch connections, which came with launch targets: null
+    // until it is asked, false for an older Marasi.
+    advanced: false,
+    launchConnections: null,
   };
 }
 
@@ -68,9 +74,30 @@ function mapPerLaunchpad(state, fn) {
 }
 
 // A Launchpad draft: the raw request, the entry it was seeded from (null for
-// a blank one), and whether it launches over HTTPS.
+// a blank one), whether it launches over HTTPS, and its send settings
+// (lib/launchpad/sending.js; absent until one is set). The last two come
+// from `previous`, the draft it replaces.
 function makeDraft(raw, seededFrom, previous) {
-  return { raw, seededFrom, useHttps: previous?.useHttps ?? true };
+  const draft = { raw, seededFrom, useHttps: previous?.useHttps ?? true };
+  return previous?.send ? { ...draft, send: previous.send } : draft;
+}
+
+/** Whether Advanced is on and its controls work on this Marasi. */
+export const advancedShown = (state) => state.advanced && state.launchConnections !== false;
+
+/** Whether Advanced is on but this Marasi is too old for it. */
+export const needsMarasiUpdate = (state) => state.advanced && state.launchConnections === false;
+
+/** The launchpad's send settings, every field present. */
+export const sendOf = (state, launchpadId) => ({
+  ...DEFAULT_SEND,
+  ...state.draftsByLaunchpad[launchpadId]?.send,
+});
+
+/** Why the launchpad's settings can't be sent, { field, text }, or null. */
+export function sendProblemOf(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  return draft && advancedShown(state) ? sendProblem(draft) : null;
 }
 
 /** The raw request a launchpad's draft was seeded from. */
@@ -392,7 +419,11 @@ function patchStreamedPair(state, { ID, Streamed } = {}) {
   return { ...state, entriesByLaunchpad, detailsById };
 }
 
-export function createLaunchpadStore(api) {
+/**
+ * `advanced` is the saved choice of Advanced, a boolean store with `set`
+ * (launchpadStore.js binds the workspace layout's).
+ */
+export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   let projectStateVersion = 0;
   let populatedVersion = -1;
   // Launches from this store whose entry has not arrived yet, by launch id:
@@ -412,6 +443,10 @@ export function createLaunchpadStore(api) {
   function update(fn) {
     set(fn(current));
   }
+
+  advanced.subscribe((on) => {
+    if (current.advanced !== on) update((state) => ({ ...state, advanced: on }));
+  });
 
   // Entry search: one debounced Marasi query per settled term. Every new
   // term bumps searchSeq, so an older answer arriving late is dropped.
@@ -527,6 +562,21 @@ export function createLaunchpadStore(api) {
     );
   }
 
+  // Lists the launch connections, to learn whether this Marasi has them. A
+  // failure that doesn't say leaves what was known.
+  async function loadLaunchConnections() {
+    const version = projectStateVersion;
+    let found;
+    try {
+      found = (await api.launchConnections()) !== null;
+    } catch (err) {
+      if (!isSuperseded(err)) console.error("Listing the launch connections failed:", err);
+      return;
+    }
+    if (version !== projectStateVersion) return;
+    update((state) => (state.launchConnections === found ? state : { ...state, launchConnections: found }));
+  }
+
   // Pairs being read for the first time: how many reads of each are running.
   const firstReads = new Map();
   async function ensureDetails(id) {
@@ -606,8 +656,8 @@ export function createLaunchpadStore(api) {
   const latestSeed = new Map();
 
   // Selects the entry and replaces the launchpad's draft with its request.
-  // The new draft keeps `previous`'s HTTPS choice, the launchpad's own
-  // draft's by default.
+  // The new draft keeps `previous`'s HTTPS choice and send settings, the
+  // launchpad's own draft's by default.
   async function seedDraft(launchpadId, entryId, previous = current.draftsByLaunchpad[launchpadId]) {
     const version = projectStateVersion;
     const seed = {};
@@ -655,7 +705,7 @@ export function createLaunchpadStore(api) {
 
   // Seeds the launchpad's draft from its last entry, or a blank one with no
   // entry selected when it has none. The new draft keeps `previous`'s HTTPS
-  // choice, the launchpad's own draft's by default.
+  // choice and send settings, the launchpad's own draft's by default.
   async function seedFromLast(launchpadId, entries, previous = current.draftsByLaunchpad[launchpadId]) {
     if (entries.length > 0) {
       await seedDraft(launchpadId, entries[entries.length - 1].ID, previous);
@@ -718,6 +768,11 @@ export function createLaunchpadStore(api) {
     });
   }
 
+  // Sets some of the draft's send settings, with draft `fields` in one change.
+  function setSend(launchpadId, settings, fields = {}) {
+    updateDraftFields(launchpadId, { ...fields, send: { ...sendOf(current, launchpadId), ...settings } });
+  }
+
   function updateCompare(fields) {
     update((state) =>
       state.compare
@@ -729,10 +784,11 @@ export function createLaunchpadStore(api) {
   // Loads the launchpad list. Drafts, entries and selection of launchpads
   // that still exist are kept, so the page can call this on every visit.
   // `prefer` opens that launchpad instead of the current one, if it exists.
-  // The pending launches are read alongside: they don't need the list.
+  // The pending launches and the launch connections are read alongside: they
+  // don't need the list.
   async function populate(prefer = null, { ifNeeded = false } = {}) {
     if (ifNeeded && !prefer && populatedVersion === projectStateVersion) return;
-    await Promise.all([populateList(prefer), loadPendingLaunches()]);
+    await Promise.all([populateList(prefer), loadPendingLaunches(), loadLaunchConnections()]);
   }
 
   // Reads the launchpad list and opens the preferred or current launchpad.
@@ -803,8 +859,8 @@ export function createLaunchpadStore(api) {
 
   // The draft follows its entry: the source's draft, dirty or not, replaces
   // the target's, and the source starts a fresh one from what it has left,
-  // over the same scheme. The workspace follows the draft: an open source
-  // opens the target.
+  // over the same scheme but without the send settings, which left with the
+  // draft. The workspace follows the draft: an open source opens the target.
   async function carryDraft(sourceId, targetId) {
     if (current.selectedLaunchpadId === sourceId) openLaunchpad(targetId);
     const draft = current.draftsByLaunchpad[sourceId];
@@ -819,7 +875,7 @@ export function createLaunchpadStore(api) {
         [targetId]: draft,
       },
     }));
-    await seedFromLast(sourceId, current.entriesByLaunchpad[sourceId] || [], draft);
+    await seedFromLast(sourceId, current.entriesByLaunchpad[sourceId] || [], { useHttps: draft.useHttps });
   }
 
   // Move: takes `ids` (in entry order) out of `sourceId` and puts them
@@ -987,7 +1043,7 @@ export function createLaunchpadStore(api) {
       changedAll = false;
       clearTimeout(searchTimer);
       searchSeq += 1;
-      set(initialState(++projectStateVersion));
+      set({ ...initialState(++projectStateVersion), advanced: current.advanced });
     },
     populate,
     resync,
@@ -1068,19 +1124,41 @@ export function createLaunchpadStore(api) {
     setUseHttps: (launchpadId, useHttps) =>
       updateDraftFields(launchpadId, { useHttps }),
 
+    /** Turns Advanced on or off, for every launchpad and after a restart. */
+    setAdvanced: (on) => advanced.set(on),
+    setSend,
+    // The target as typed. A URL is taken apart: its host and port stay in
+    // the field and its scheme sets HTTPS. Returns what the field holds.
+    setTarget: (launchpadId, text) => {
+      const parsed = parseTarget(text);
+      if (parsed === null || parsed.tls === null) {
+        setSend(launchpadId, { target: text });
+        return text;
+      }
+      const target = targetText(parsed);
+      setSend(launchpadId, { target }, { useHttps: parsed.tls });
+      return target;
+    },
+
     // Launches are tracked (marasi docs/adr/2026-10-13-launches-are-tracked-and-cancellable.md): the binding returns the launch
     // id, which is the new entry's UUID, or throws when the launch could not
     // start. The launch stays pending until onLaunchFinished; its entry is
     // selected when it arrives. Returns the launch id.
     // A draft seeded from a streamed request that was still streaming reads
     // it again first: still streaming refuses with stream_request_open;
-    // ended, an unedited draft takes the request Marasi joined.
+    // ended, an unedited draft takes the request Marasi joined. The send
+    // settings and HTTPS are those of the press; ones that can't be sent
+    // throw their problem's text.
     launch: async (launchpadId) => {
       let draft = current.draftsByLaunchpad[launchpadId];
       if (!draft) return null;
       const version = projectStateVersion;
       const source = draft.seededFrom;
       const edited = isDraftDirty(current, launchpadId);
+      const problem = sendProblemOf(current, launchpadId);
+      if (problem) throw new Error(problem.text);
+      const { useHttps } = draft;
+      const send = advancedShown(current) ? sendOf(current, launchpadId) : null;
       if (source && current.detailsById[source]?.RequestStreaming) {
         await refreshDetails(source);
         if (version !== projectStateVersion) return null;
@@ -1098,7 +1176,7 @@ export function createLaunchpadStore(api) {
       const bytes = edited
         ? undefined
         : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
-      const id = await api.launch(draft.raw, launchpadId, draft.useHttps, bytes);
+      const id = await api.launch(draft.raw, launchpadId, useHttps, bytes, send);
       if (version !== projectStateVersion || !id) return id;
       update((state) =>
         recordLaunch(state, { ID: id, LaunchpadID: launchpadId, Status: "pending" }),
@@ -1168,8 +1246,8 @@ export function createLaunchpadStore(api) {
       if (!launchpad) return;
       let orphan = null;
       if (isDraftDirty(current, ID)) {
-        const { raw, useHttps } = current.draftsByLaunchpad[ID];
-        orphan = { launchpadId: ID, name: launchpad.Name, raw, useHttps };
+        const { seededFrom, ...kept } = current.draftsByLaunchpad[ID];
+        orphan = { launchpadId: ID, name: launchpad.Name, ...kept };
       }
       await forgetLaunchpad(ID, orphan);
     },
@@ -1188,7 +1266,7 @@ export function createLaunchpadStore(api) {
         orphanedDrafts: state.orphanedDrafts.filter((item) => item !== orphan),
         draftsByLaunchpad: {
           ...state.draftsByLaunchpad,
-          [id]: makeDraft(orphan.raw, null, { useHttps: orphan.useHttps }),
+          [id]: makeDraft(orphan.raw, null, orphan),
         },
       }));
       return id;

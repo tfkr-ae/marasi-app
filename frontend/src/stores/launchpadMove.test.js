@@ -23,6 +23,7 @@ function fakeMarasi() {
       getEntries: async (id) => (lists[id] || []).map(entry),
       getRawDetails: async (id) => ({ Request: { ID: id, Raw: `GET /${id} HTTP/1.1\n\n` }, Response: null }),
       pendingLaunches: async () => [],
+      launchConnections: async () => [],
       moveEntries: async (sourceId, targetId, ids, before) => {
         fake.calls.push([sourceId, targetId, ids, before]);
         if (fake.refuse) throw fake.refuse;

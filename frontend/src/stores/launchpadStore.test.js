@@ -50,6 +50,7 @@ function fakeApi({ launchpads = [], entries = {}, raws = {} } = {}) {
     },
     getLaunch: async (id) => api.pending.find((item) => item.ID === id) ?? null,
     pendingLaunches: async () => api.pending.map((item) => ({ ...item })),
+    launchConnections: async () => [],
   };
   return api;
 }

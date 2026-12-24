@@ -1,6 +1,7 @@
 // The app's launchpad store over the service client. The logic is in
 // createLaunchpadStore.js and the API shapes in launchpadApi.js; this file
 // binds them to the app's client and routes the stream's events to the store.
+import { derived } from "svelte/store";
 import { SetUnsavedDraftCount } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
@@ -9,23 +10,34 @@ import { createLaunchpadApi, launchpadsChangedBy, toLaunch, toLaunchpadSummary }
 import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { reportUnsavedDraftCount } from "./draftGuards.js";
 import { projectData } from "./projectData.js";
+import { layoutAreas } from "./workspaceLayoutStore.js";
 import { relinked } from "./relinked.js";
 
 export {
   BLANK_REQUEST,
+  advancedShown,
   dirtyLaunchpadIds,
   isDraftDirty,
   isEntrySelected,
   launchOf,
+  needsMarasiUpdate,
   newestEntryOf,
   pendingEntryIds,
   pendingLaunchOf,
   seededRaw,
   selectedEntryIds,
+  sendOf,
+  sendProblemOf,
   unsavedDraftCount,
 } from "./createLaunchpadStore.js";
 
 const api = createLaunchpadApi(service);
+
+// Whether Advanced is on, kept with the Launchpad's saved layout.
+const advanced = {
+  subscribe: derived(layoutAreas.launchpad_dock, ($area) => $area.advanced).subscribe,
+  set: (on) => layoutAreas.launchpad_dock.set({ advanced: on }),
+};
 
 export const launchpadStore = createLaunchpadStore({
   ...api,
@@ -33,7 +45,7 @@ export const launchpadStore = createLaunchpadStore({
   // that kind's list rereads its links afterwards.
   linkEntriesToRecord: (selection, target) => relinked(api.linkEntriesToRecord(selection, target), target.Kind),
   unlinkEntriesFromRecord: (selection, target) => relinked(api.unlinkEntriesFromRecord(selection, target), target.Kind),
-});
+}, { advanced });
 
 /** An entry's metadata, for the entry menu's view. */
 export const entryMetadata = api.getMetadata;

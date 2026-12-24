@@ -208,6 +208,8 @@ const TAIL_FACTORY_ACTIONS = [
     ["delete-tab", "Delete Launchpad", "Delete the open launchpad", "delete, launchpad", primary("shift+d"), { group: "launch" }],
     ["edit-request", "Edit Request", "Edit Current Entry Request", "edit, entry, request", primary("e"), { group: "launch" }],
     ["toggle-tls", "Toggle TLS", "Toggle TLS Flag", "toggle, tls, https", primary("t"), { group: "launch" }],
+    ["toggle-advanced", "Toggle Advanced", "Show or hide the launch target controls", "advanced, target, sni, host, port", primary("shift+a"), { group: "launch" }],
+    ["focus-target", "Edit Target", "Set the host and port to launch to", "target, host, port, sni, ip, advanced", primary("l"), { group: "launch" }],
     ["launch", "Launch", "Send request through proxy", "send, launchpad, repeat", primary("enter"), { group: "launch" }],
     ["cancel-launch", "Cancel Launch", "Cancel the open launchpad's pending launch", "cancel, stop, abort, launch", primary("shift+."), { group: "launch" }],
     ["revert-draft", "Revert Draft", "Revert the draft to the entry it was seeded from", "revert, reset, discard, draft, undo", primary("shift+u"), { group: "launch" }],

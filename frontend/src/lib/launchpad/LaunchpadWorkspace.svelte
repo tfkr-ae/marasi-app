@@ -2,7 +2,7 @@
 	// The Launchpad workspace: top bar, then the Launchpad draft and the
 	// selected entry's response side by side at full width. It reads the
 	// store and calls its methods; confirmations belong to the page.
-	import { onDestroy } from "svelte";
+	import { onDestroy, tick } from "svelte";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
@@ -10,7 +10,7 @@
 	import { findMemory } from "../editorFindMemory.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { modeCurrent, ProgressRadial, SlideToggle } from "@skeletonlabs/skeleton";
-	import { Check, GitCompare, Pencil, RotateCcw, Send, Trash2, X } from "lucide-svelte";
+	import { Check, GitCompare, Pencil, RotateCcw, Send, SlidersHorizontal, Trash2, X } from "lucide-svelte";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
 	import { focusedSide } from "../focusedSide.js";
@@ -21,7 +21,7 @@
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
-	import { isDraftDirty, launchOf, pendingLaunchOf } from "../../stores/launchpadStore";
+	import { isDraftDirty, launchOf, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
@@ -30,6 +30,10 @@
 	import { launchpadResponseView } from "./responseView.js";
 	import LaunchpadCompare from "./LaunchpadCompare.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
+	import TargetPane from "./TargetPane.svelte";
+	import TargetStrip from "./TargetStrip.svelte";
+	import { menuDispatcher } from "../keybindings/app.js";
+	import { shortcutTooltip } from "../ledger/drawerPresentation.js";
 	import ResponseBar from "./ResponseBar.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import PairNote from "../components/PairNote.svelte";
@@ -45,7 +49,7 @@
 	export let onDelete = () => {};
 	export let onBrowserView = () => {};
 	export let launchDisabled = false;
-	/** The dock's swipe handoff: a right swipe on Request opens the dock. */
+	/** The dock's swipe handoff: a right swipe on the first pane opens the dock. */
 	export let pullDock = null;
 
 	$: state = $store;
@@ -63,12 +67,15 @@
 	// The pane on show when the screen is too narrow for both (PaneTabs, and
 	// a swipe between them), and which of Response and Note shows beside the
 	// request otherwise. A launch shows its response.
-	const NARROW_PANES = ["request", "response", "note"];
+	// While Advanced is on, a phone has the Target pane too, before Request.
+	$: hasTargetPane = state.advanced && $phoneWidth;
+	$: narrowPanes = [...(hasTargetPane ? ["target"] : []), "request", "response", "note"];
 	let narrowPane = "request";
 	let sidePane = "response";
 	$: if (pending) showSide("response");
-	$: if (narrowPane !== "request") sidePane = narrowPane;
-	$: narrowIndex = NARROW_PANES.indexOf(narrowPane);
+	$: if (narrowPane === "response" || narrowPane === "note") sidePane = narrowPane;
+	$: if (narrowPane === "target" && !hasTargetPane) narrowPane = "request";
+	$: narrowIndex = narrowPanes.indexOf(narrowPane);
 	function showSide(pane) {
 		sidePane = pane;
 		if (narrowPane !== "request" || pending) narrowPane = pane;
@@ -80,6 +87,22 @@
 		sidePane = pane;
 		narrowPane = pane;
 	}
+
+	// Advanced: how the draft is sent (sending.js). The rules are the store's.
+	$: send = sendOf(state, launchpadId);
+	$: sendProblem = sendProblemOf(state, launchpadId);
+	$: needsUpdate = needsMarasiUpdate(state);
+	$: advancedTitle = shortcutTooltip("Advanced: launch target", "launchpad.toggle-advanced", $menuDispatcher);
+	let targetControls;
+	/** Turns Advanced on and focuses the target, in its pane on a phone. */
+	export async function focusTarget() {
+		if (!launchpad || comparing) return;
+		store.setAdvanced(true);
+		if ($phoneWidth) narrowPane = "target";
+		await tick();
+		targetControls?.focus();
+	}
+
 	let noteStatus = "saved";
 	let hasNote = false;
 	$: endText = selectedId ? launchEndText(launchOf(state, selectedId)) : null;
@@ -294,6 +317,15 @@
 					><GitCompare size={14} class="mr-1" /><span class="lp-btn-label">{compare ? "Close compare" : "Compare"}</span></span
 				>
 			</button>
+			<button
+				class="lp-advanced flex h-8 w-8 flex-none items-center justify-center {state.advanced ? primary : 'bg-surface-400/20 hover:bg-surface-400/30'}"
+				aria-label="Advanced"
+				aria-pressed={state.advanced}
+				title={advancedTitle}
+				on:click={() => store.setAdvanced(!state.advanced)}
+			>
+				<SlidersHorizontal size={16} />
+			</button>
 			<div class="lp-https flex items-center gap-2">
 				<span class="text-sm font-bold">HTTPS</span>
 				<SlideToggle
@@ -309,7 +341,7 @@
 					<span class="ml-2">Cancel</span>
 				</button>
 			{:else}
-				<button class="lp-launch btn btn-sm {primary}" disabled={!draft || launchDisabled} on:click={onLaunch}>
+				<button class="lp-launch btn btn-sm {primary}" disabled={!draft || launchDisabled || !!sendProblem} title={sendProblem?.text} on:click={onLaunch}>
 					<Send size={14} class="mr-2" /> Launch
 				</button>
 			{/if}
@@ -325,9 +357,13 @@
 		</header>
 
 		<LaunchpadCompare bind:this={comparePane} {store} />
+		{#if state.advanced && !$phoneWidth && !comparing && draft}
+			<TargetStrip bind:this={targetControls} {store} {launchpadId} {draft} {send} problem={sendProblem} {needsUpdate} />
+		{/if}
 		{#if !comparing}
 			<PaneTabs
 				tabs={[
+					...(hasTargetPane ? [{ id: "target", label: "Target", invalid: !!sendProblem }] : []),
 					{ id: "request", label: dirty ? "Request draft" : "Request" },
 					{ id: "response", label: "Response" },
 					{ id: "note", label: "Note" },
@@ -338,15 +374,20 @@
 		<div
 			class="lp-panes grid min-h-0 flex-1 grid-cols-2"
 			class:hidden={comparing}
-			style="--pane-index: {narrowIndex}"
+			style="--pane-index: {narrowPanes.indexOf(narrowPane) - narrowPanes.indexOf('request')}"
 			use:swipePanes={{
 				index: narrowIndex,
-				count: NARROW_PANES.length,
+				count: narrowPanes.length,
 				enabled: () => $phoneWidth,
-				onChange: (next) => (narrowPane = NARROW_PANES[next]),
+				onChange: (next) => (narrowPane = narrowPanes[next]),
 				pullLeft: pullDock,
 			}}
 		>
+			{#if hasTargetPane}
+				<section class="lp-pane-target flex min-h-0 min-w-0 flex-col">
+					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} {draft} {send} problem={sendProblem} {needsUpdate} />{/if}
+				</section>
+			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">
 				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
 					<span class="lp-request-title font-bold">
@@ -479,7 +520,9 @@
 	@media (max-width: 40rem) {
 		/* A phone shows one pane at a time, Request | Response | Note, on a
 		   track the tabs and a horizontal swipe move (paneSwipe.js). While a
-		   finger drags, --swipe-dx follows it with no transition. */
+		   finger drags, --swipe-dx follows it with no transition. Advanced
+		   puts Target left of Request, at --pane-index -1, so turning it on
+		   or off leaves the others where they are. */
 		:global(html.mobile .lp-panes:not(.hidden)) {
 			display: flex;
 			overflow: hidden;
@@ -493,6 +536,9 @@
 			transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
 			transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
 			will-change: transform;
+		}
+		:global(html.mobile .lp-panes > .lp-pane-target) {
+			margin-left: -100%;
 		}
 		:global(html.mobile .lp-panes[data-swiping] > section) {
 			transition: none;
@@ -512,8 +558,16 @@
 			flex-wrap: wrap;
 			row-gap: 0.5rem;
 		}
+		/* The Advanced button ends the name's row, so the row of launch
+		   controls stays as it is. */
 		:global(html.mobile .lp-topbar > :first-child) {
-			flex-basis: 100%;
+			order: -2;
+			flex-basis: calc(100% - 3rem);
+		}
+		:global(html.mobile .lp-topbar > .lp-advanced) {
+			order: -1;
+			width: 2.25rem;
+			height: 2.25rem;
 		}
 	}
 	/* The narrow mobile Launchpad header: the name on its own row, then one row

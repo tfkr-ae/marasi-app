@@ -16,6 +16,7 @@
         BracesIcon,
         CircleStopIcon,
         Columns2Icon,
+        CrosshairIcon,
         EyeIcon,
         FolderTreeIcon,
         GitCompareIcon,
@@ -31,6 +32,7 @@
         RotateCcwIcon,
         SearchIcon,
         ShieldAlertIcon,
+        SlidersHorizontalIcon,
         TrashIcon,
     } from "lucide-svelte";
     import { onMount } from "svelte";
@@ -68,6 +70,7 @@
         pendingLaunchOf,
         selectedEntryIds,
         entryMetadata,
+        sendProblemOf,
     } from "../../stores/launchpadStore";
     import {
         DELETE_LAUNCHPAD_PENDING_HINT,
@@ -554,6 +557,11 @@
             toastWarning(toastStore, "Listener is offline");
             return;
         }
+        const problem = sendProblemOf(state, id);
+        if (problem) {
+            toastWarning(toastStore, problem.text);
+            return;
+        }
         workspace?.cancelPrettify();
         try {
             // The launched entry arrives through the layout's request event
@@ -731,6 +739,12 @@
                 if (id) launchpadStore.setUseHttps(id, !(state.draftsByLaunchpad[id]?.useHttps ?? true));
             },
         },
+        {
+            actionId: "launchpad.toggle-advanced",
+            icon: SlidersHorizontalIcon,
+            handler: () => launchpadStore.setAdvanced(!get(launchpadStore).advanced),
+        },
+        { actionId: "launchpad.focus-target", icon: CrosshairIcon, handler: () => workspace?.focusTarget() },
         { actionId: "launchpad.launch", icon: PlayIcon, handler: launch },
         { actionId: "launchpad.cancel-launch", icon: CircleStopIcon, handler: cancelLaunch },
         { actionId: "launchpad.revert-draft", icon: RotateCcwIcon, handler: revertOpenDraft },

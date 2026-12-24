@@ -22,6 +22,7 @@ function fakeApi() {
       launchpads = launchpads.filter((launchpad) => launchpad.ID !== id);
     },
     pendingLaunches: async () => [],
+    launchConnections: async () => [],
   };
 }
 
