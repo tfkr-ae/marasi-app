@@ -469,10 +469,10 @@
 				</section>
 			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">
-				<div class="lp-pane-bar flex h-7 flex-none items-center border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
-					<!-- With the views, the title and its dot keep their width, so the views stay put. -->
+				<div class="lp-pane-bar lp-request-bar flex h-7 flex-none items-center border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900" class:lp-has-views={hasViews}>
+					<!-- With the views, the title and its dot keep their width, so the views stay put. A narrow pane drops the title's text. -->
 					<span class="lp-request-title mr-2 flex-none font-bold">
-						{dirty && !hasViews ? "Request draft" : "Request"}
+						<span class="lp-request-label">{dirty && !hasViews ? "Request draft" : "Request"}</span>
 						{#if dirty || hasViews}<span class="ml-1 text-warning-500" class:invisible={!dirty} title="Unsaved draft">●</span>{/if}
 					</span>
 					{#if hasViews && draft}
@@ -488,7 +488,7 @@
 								on:prettify={() => draftEditor.togglePrettify()}
 								wrapPaused={draftPaused}
 							/>{/if}
-						{#if draft}<SendToChefButton />{/if}
+						{#if draft}<span class="lp-request-chef flex"><SendToChefButton /></span>{/if}
 					</span>
 				</div>
 				<!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -632,6 +632,21 @@
 	   then Compare drop to their icons, so the launchpad's name keeps room. */
 	.lp-topbar {
 		container-type: inline-size;
+	}
+	/* Where HTTP | Raw | Hex doesn't fit beside the request bar's title and
+	   buttons, the title's text goes, then Send to CyberChef (⌘K has it). */
+	.lp-request-bar.lp-has-views {
+		container: lp-request-bar / inline-size;
+	}
+	@container lp-request-bar (max-width: 19rem) {
+		.lp-request-label {
+			display: none;
+		}
+	}
+	@container lp-request-bar (max-width: 16rem) {
+		.lp-request-chef {
+			display: none;
+		}
 	}
 	@container (max-width: 40rem) {
 		.lp-revert .lp-btn-label {
