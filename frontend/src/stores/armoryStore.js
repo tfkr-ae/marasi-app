@@ -20,7 +20,19 @@ export { activeCountsOf, drawerShareOf } from "./createArmoryStore.js";
 const RUN_TRAFFIC_FLUSH_MS = 200;
 
 export const armoryStore = createArmoryStore(createArmoryApi(service));
-setInterval(armoryStore.runTraffic.flush, RUN_TRAFFIC_FLUSH_MS);
+
+let hasOpenRun = false;
+armoryStore.runTraffic.subscribe((state) => {
+  hasOpenRun = state.runId != null;
+});
+let flushTimer = null;
+function scheduleRunTrafficFlush() {
+  if (flushTimer !== null) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    if (armoryStore.runTraffic.flush()) scheduleRunTrafficFlush();
+  }, RUN_TRAFFIC_FLUSH_MS);
+}
 
 projectData.register("armory", {
   signal: loadSignals.armory,
@@ -38,8 +50,16 @@ service.on("armory.run.deleted", armoryStore.onRunDeleted);
 service.on("armory.failed_attempt.created", armoryStore.onFailedAttempt);
 service.on("wordlist.added", armoryStore.onWordlists);
 service.on("wordlist.removed", armoryStore.onWordlists);
-service.on("traffic.request", (req) => armoryStore.onRequest(toRequestEvent(req)));
-service.on("traffic.response", (res) => armoryStore.onResponse(toResponseEvent(res)));
+service.on("traffic.request", (req) => {
+  if (!hasOpenRun) return;
+  armoryStore.onRequest(toRequestEvent(req));
+  scheduleRunTrafficFlush();
+});
+service.on("traffic.response", (res) => {
+  if (!hasOpenRun) return;
+  armoryStore.onResponse(toResponseEvent(res));
+  scheduleRunTrafficFlush();
+});
 
 // Go asks before quitting or switching the project while runs are active,
 // so it needs their number; once the researcher goes ahead, it asks here

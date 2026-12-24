@@ -82,6 +82,11 @@ export function createServiceClient({ fetch, EventSource }) {
    * ServiceError coded `unreachable` or `timeout` whose text names the
    * address.
    */
+  // In-flight GET deduplication within the same connection generation:
+  // collapses concurrent identical reads on startup/resync (e.g. 3x
+  // GET /checkpoint, 3x GET /extension, 2x GET /scope) into one HTTP call.
+  const inflightGets = new Map();
+
   async function request(method, path, { query, body, raw, contentType, as, timeout, bound, boundSignal, signal } = {}) {
     const stale = () => bound !== undefined && bound !== generation;
     if (stale()) throw superseded(`${method} ${path}`);
@@ -92,77 +97,106 @@ export function createServiceClient({ fetch, EventSource }) {
         ids: [],
       });
     }
-    const headers = { ...authHeaders() };
-    const init = { method, headers };
-    if (raw !== undefined) {
-      headers["Content-Type"] = contentType || "application/octet-stream";
-      init.body = raw;
-    } else if (body !== undefined) {
-      headers["Content-Type"] = "application/json";
-      init.body = JSON.stringify(body);
-    }
     const url = urlFor(path, query);
-    // `timeout` (ms) bounds the wait for the answer's headers: a host that
-    // drops packets would otherwise keep the call open for minutes. Combine
-    // with any caller `signal` and bound-generation cancellation cleanly.
-    const needsController = Boolean(timeout || (signal && boundSignal));
-    const controller = needsController ? new AbortController() : null;
-    let timedOut = false;
-    const cleanups = [];
-    if (controller) {
-      const forward = (src) => {
-        if (!src) return;
-        if (src.aborted) {
-          controller.abort();
-          return;
-        }
-        const onAbort = () => controller.abort();
-        src.addEventListener("abort", onAbort, { once: true });
-        cleanups.push(() => src.removeEventListener("abort", onAbort));
-      };
-      forward(signal);
-      forward(boundSignal);
-      init.signal = controller.signal;
-    } else if (signal) {
-      init.signal = signal;
-    } else if (boundSignal) {
-      init.signal = boundSignal;
-    }
-    const timer =
-      timeout && controller
-        ? setTimeout(() => {
-            timedOut = true;
-            controller.abort();
-          }, timeout)
-        : null;
-    let response;
-    try {
-      response = await fetch(url, init);
-    } catch (err) {
+    const dedupable =
+      method === "GET" &&
+      as !== "bytes" &&
+      !signal &&
+      !timeout &&
+      body === undefined &&
+      raw === undefined;
+    const dedupKey = dedupable ? `${generation}\0${bound !== undefined ? "b" : "u"}\0${url}` : null;
+    if (dedupKey && inflightGets.has(dedupKey)) {
+      const result = await inflightGets.get(dedupKey);
       if (stale()) throw superseded(`${method} ${path}`);
-      if (signal?.aborted && !timedOut) throw aborted(`${method} ${path}`);
-      throw unreachable(url, err, { timedOut });
-    } finally {
-      if (timer !== null) clearTimeout(timer);
-      for (const cleanup of cleanups) cleanup();
+      return result;
     }
-    if (stale()) throw superseded(`${method} ${path}`);
-    if (signal?.aborted) throw aborted(`${method} ${path}`);
-    if (as === "bytes" && response.ok) return new Uint8Array(await response.arrayBuffer());
-    const text = await response.text();
-    if (stale()) throw superseded(`${method} ${path}`);
-    if (signal?.aborted) throw aborted(`${method} ${path}`);
-    const isJSON = (response.headers.get("content-type") ?? "").includes("application/json");
-    let parsed = null;
-    if (text && isJSON) {
+
+    const genSignal = boundSignal;
+    let promise;
+    const exec = async () => {
       try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = null;
+        const headers = { ...authHeaders() };
+        const init = { method, headers };
+        if (raw !== undefined) {
+          headers["Content-Type"] = contentType || "application/octet-stream";
+          init.body = raw;
+        } else if (body !== undefined) {
+          headers["Content-Type"] = "application/json";
+          init.body = JSON.stringify(body);
+        }
+        // `timeout` (ms) bounds the wait for the answer's headers: a host that
+        // drops packets would otherwise keep the call open for minutes. Combine
+        // with any caller `signal` and bound-generation cancellation cleanly.
+        const needsController = Boolean(timeout || (signal && genSignal));
+        const controller = needsController ? new AbortController() : null;
+        let timedOut = false;
+        const cleanups = [];
+        if (controller) {
+          const forward = (src) => {
+            if (!src) return;
+            if (src.aborted) {
+              controller.abort();
+              return;
+            }
+            const onAbort = () => controller.abort();
+            src.addEventListener("abort", onAbort, { once: true });
+            cleanups.push(() => src.removeEventListener("abort", onAbort));
+          };
+          forward(signal);
+          forward(genSignal);
+          init.signal = controller.signal;
+        } else if (signal) {
+          init.signal = signal;
+        } else if (genSignal) {
+          init.signal = genSignal;
+        }
+        const timer =
+          timeout && controller
+            ? setTimeout(() => {
+                timedOut = true;
+                controller.abort();
+              }, timeout)
+            : null;
+        let response;
+        try {
+          response = await fetch(url, init);
+        } catch (err) {
+          if (stale()) throw superseded(`${method} ${path}`);
+          if (signal?.aborted && !timedOut) throw aborted(`${method} ${path}`);
+          throw unreachable(url, err, { timedOut });
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+          for (const cleanup of cleanups) cleanup();
+        }
+        if (stale()) throw superseded(`${method} ${path}`);
+        if (signal?.aborted) throw aborted(`${method} ${path}`);
+        if (as === "bytes" && response.ok) return new Uint8Array(await response.arrayBuffer());
+        const text = await response.text();
+        if (stale()) throw superseded(`${method} ${path}`);
+        if (signal?.aborted) throw aborted(`${method} ${path}`);
+        const isJSON = (response.headers.get("content-type") ?? "").includes("application/json");
+        let parsed = null;
+        if (text && isJSON) {
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            parsed = null;
+          }
+        }
+        if (!response.ok) throw serviceError({ method, path, status: response.status, body: parsed, text });
+        return parsed;
+      } finally {
+        if (dedupKey && inflightGets.get(dedupKey) === promise) inflightGets.delete(dedupKey);
       }
-    }
-    if (!response.ok) throw serviceError({ method, path, status: response.status, body: parsed, text });
-    return parsed;
+    };
+
+    if (!dedupKey) return exec();
+    promise = exec();
+    inflightGets.set(dedupKey, promise);
+    const result = await promise;
+    if (stale()) throw superseded(`${method} ${path}`);
+    return result;
   }
 
   function keepLastEventId(source) {
@@ -184,6 +218,8 @@ export function createServiceClient({ fetch, EventSource }) {
     if (!stream || stream.names.has(name)) return;
     stream.names.add(name);
     stream.source.addEventListener(name, (event) => {
+      const set = handlers.get(name);
+      if (!set || set.size === 0) return;
       let data = null;
       try {
         data = event.data ? JSON.parse(event.data) : null;
@@ -200,6 +236,7 @@ export function createServiceClient({ fetch, EventSource }) {
     use(next) {
       connection = next ? { url: next.url, password: next.password ?? "" } : null;
       generation++;
+      inflightGets.clear();
       generationAbort.abort();
       generationAbort = new AbortController();
     },

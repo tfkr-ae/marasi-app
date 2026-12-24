@@ -7,7 +7,6 @@ import { service } from "../lib/service/index.js";
 import { toSettled } from "./checkpointApi.js";
 import { createWebSocketStore } from "./createWebSocketStore.js";
 import { eventBatch } from "./eventBatch.js";
-import { ledgerStore } from "./ledgerStore";
 import { projectData } from "./projectData.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { createWebSocketApi, toConnection, toHeldMessage, toMessage, toProgress } from "./webSocketApi.js";
@@ -39,23 +38,15 @@ service.on("websocket.progress", (progress) => {
   queueLive({ progress: toProgress(progress) });
 });
 service.on("websocket.opened", (event) => {
-  const conn = toConnection(event);
-  if (webSocketStore.isOpen(conn.RequestID)) webSocketStore.upsertConnection(conn);
-  ledgerStore.patchWebSocketMetadata(conn);
+  if (!webSocketStore.isOpen(event?.request_id)) return;
+  webSocketStore.upsertConnection(toConnection(event));
 });
 service.on("websocket.closed", (event) => {
+  if (!webSocketStore.isOpen(event?.request_id)) return;
   const conn = toConnection(event);
-  if (webSocketStore.isOpen(conn.RequestID)) {
-    webSocketStore.upsertConnection(conn);
-    webSocketStore.clearInterceptions(conn.RequestID);
-  }
-  ledgerStore.patchWebSocketMetadata(conn);
+  webSocketStore.upsertConnection(conn);
+  webSocketStore.clearInterceptions(conn.RequestID);
 });
-// An upgrade whose handshake failed or was dropped opens no connection, so
-// only its Ledger row changes.
-service.on("websocket.handshake_ended", ({ request_id, state }) =>
-  ledgerStore.patchWebSocketMetadata({ RequestID: request_id, State: state }),
-);
 
 // The modal's Checkpoint tab: a held message joins its connection's queue,
 // and leaves it wherever it was forwarded or dropped.

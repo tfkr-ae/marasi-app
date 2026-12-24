@@ -50,6 +50,27 @@ export function createServiceLogStore(api) {
     await Promise.all([read("logs", run, api.logs), read("extensionNames", run, api.extensionNames)]);
   }
 
+  /** A batch of log.added events, applied in a single store update. */
+  function onLogs(events) {
+    if (!events?.length) return;
+    let added = null;
+    for (const event of events) {
+      const log = toLog(event);
+      if (seenIDs.has(log.ID)) continue;
+      seenIDs.add(log.ID);
+      if (!added) added = [];
+      added.push(log);
+    }
+    if (!added) return;
+    let logs = current.logs.concat(added);
+    if (logs.length > MAX_LOGS) {
+      const dropped = logs.length - MAX_LOGS;
+      for (let i = 0; i < dropped; i++) seenIDs.delete(logs[i].ID);
+      logs = logs.slice(dropped);
+    }
+    set({ ...current, logs });
+  }
+
   return {
     subscribe: store.subscribe,
     populate,
@@ -61,17 +82,9 @@ export function createServiceLogStore(api) {
     },
     /** A log.added event. */
     onLog(event) {
-      const log = toLog(event);
-      if (seenIDs.has(log.ID)) return;
-      seenIDs.add(log.ID);
-      let logs = [...current.logs, log];
-      if (logs.length > MAX_LOGS) {
-        const dropped = logs.length - MAX_LOGS;
-        for (let i = 0; i < dropped; i++) seenIDs.delete(logs[i].ID);
-        logs = logs.slice(dropped);
-      }
-      set({ ...current, logs });
+      onLogs([event]);
     },
+    onLogs,
     /** The number of the pair `id`, or null when the project no longer holds it. */
     pairNumber: (id) => api.pairNumber(id).catch(() => null),
   };

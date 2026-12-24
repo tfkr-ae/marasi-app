@@ -156,11 +156,20 @@ export function textOf(state, id) {
   return state.editsById[id] ?? itemOf(state, id)?.text ?? "";
 }
 
+/** True when the already-resolved item has an edit that differs from its held text. */
+export function isItemDirty(state, item) {
+  const edit = state.editsById[item?.ID];
+  return edit !== undefined && item !== undefined && !sameLines(edit, item.text);
+}
+
+/** The parse error for an already-resolved item when dirty, else "". */
+export function itemParseError(state, item) {
+  return isItemDirty(state, item) ? (state.parseErrorsById[item.ID] || "") : "";
+}
+
 /** True when the item has an edit that differs from its held text. */
 export function isDirty(state, id) {
-  const edit = state.editsById[id];
-  const item = itemOf(state, id);
-  return edit !== undefined && item !== undefined && !sameLines(edit, item.text);
+  return isItemDirty(state, itemOf(state, id));
 }
 
 // Keeps only the entries of `byId` whose item is still held as the same

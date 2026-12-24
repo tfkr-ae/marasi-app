@@ -1,10 +1,10 @@
 // The project's test cases for the pages outside the Logbook (Home, the
 // Ledger, the Armory, the Launchpad): a view of the Logbook store, which
 // reads and writes them over the service.
-import { derived } from "svelte/store";
+import { select } from "../lib/storeSelect.js";
 import { logbookStore } from "./logbookStore.js";
 
-const testCases = derived(logbookStore, (state) => state.testCases);
+const testCases = select(logbookStore, (state) => state.testCases);
 
 export const testCaseStore = {
   subscribe: testCases.subscribe,

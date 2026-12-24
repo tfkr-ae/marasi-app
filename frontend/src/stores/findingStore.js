@@ -1,10 +1,10 @@
 // The project's findings for the pages outside the Logbook (Home, the
 // Ledger, the Armory, the Launchpad): a view of the Logbook store, which
 // reads and writes them over the service.
-import { derived } from "svelte/store";
+import { select } from "../lib/storeSelect.js";
 import { logbookStore } from "./logbookStore.js";
 
-const findings = derived(logbookStore, (state) => state.findings);
+const findings = select(logbookStore, (state) => state.findings);
 
 export const findingStore = {
   subscribe: findings.subscribe,

@@ -43,12 +43,31 @@
 	// while older ones are left.
 	$: tail = pair?.tail ?? [];
 	$: hasMore = pair?.hasMore ?? false;
-	// Each message's number in the whole call, whatever the filter shows. A
-	// tail message's place isn't known while a gap is before it.
-	$: numbers = new Map(head.map((m, i) => [m.ID, i + 1]));
-	$: tailNumbers = hasMore ? new Map() : new Map(tail.map((m, i) => [m.ID, head.length + i + 1]));
-	$: shownOf = (list) => (filter === "all" ? list : list.filter((m) => m.Direction === filter));
-	$: shownTail = shownOf(tail);
+	// Memoize number maps and filtered lists so selecting a message (details
+	// update) never rebuilds maps or clones head + tail.
+	let lastHead = null;
+	let numbers = new Map();
+	$: if (head !== lastHead) {
+		lastHead = head;
+		numbers = new Map(head.map((m, i) => [m.ID, i + 1]));
+	}
+	let lastTail = null;
+	let lastHasMore = null;
+	let lastHeadLen = -1;
+	let tailNumbers = new Map();
+	$: if (tail !== lastTail || hasMore !== lastHasMore || head.length !== lastHeadLen) {
+		lastTail = tail;
+		lastHasMore = hasMore;
+		lastHeadLen = head.length;
+		tailNumbers = hasMore ? new Map() : new Map(tail.map((m, i) => [m.ID, head.length + i + 1]));
+	}
+	const filterList = (list, f) => (f === "all" ? list : list.filter((m) => m.Direction === f));
+	let lastTailFilterKey = null;
+	let shownTail = [];
+	$: if (!lastTailFilterKey || lastTailFilterKey.tail !== tail || lastTailFilterKey.filter !== filter) {
+		lastTailFilterKey = { tail, filter };
+		shownTail = filterList(tail, filter);
+	}
 	// While the search box has text, the list shows Marasi's matches (read
 	// again as live messages arrive), with no gap: the search reads them all.
 	const finder = createMessageSearch((q) => streamedPairApi.search(pairId, q));
@@ -56,7 +75,20 @@
 	onDestroy(() => finder.clear());
 	$: searching = Boolean($finder.text.trim());
 	$: if (searching && (head.length || tail.length)) finder.refresh();
-	$: messages = searching ? shownOf($finder.items) : [...shownOf(head), ...shownTail];
+	let lastMsgKey = null;
+	let messages = [];
+	$: {
+		const finderItems = $finder.items;
+		if (
+			!lastMsgKey ||
+			lastMsgKey.searching !== searching ||
+			lastMsgKey.filter !== filter ||
+			(searching ? lastMsgKey.finderItems !== finderItems : lastMsgKey.head !== head || lastMsgKey.shownTail !== shownTail)
+		) {
+			lastMsgKey = { searching, filter, finderItems, head, shownTail };
+			messages = searching ? filterList(finderItems, filter) : [...filterList(head, filter), ...shownTail];
+		}
+	}
 	// Load more sits in the gap before the tail, or at the list's end.
 	$: gapBefore = searching ? null : (shownTail[0]?.ID ?? null);
 	$: details = pair?.details ?? {};
@@ -65,6 +97,13 @@
 	$: codecs = pair?.codecs ?? {};
 	$: detailFor = (message, v) => detailOf(message, details[message.ID], v, codecs[message.Direction] ?? null);
 	$: shown = selected ? detailFor(selected, view) : null;
+
+	// Hoisted stable callbacks so MessageRow's <svelte:options immutable />
+	// skips re-rendering unchanged rows on every 100ms live batch.
+	const directionOf = (m) => m.Direction;
+	const isOutgoing = (m) => m.Direction === "request";
+	const isInjected = (m) => Boolean(m.Metadata?.injected);
+	const numberOf = (m) => numbers.get(m.ID) ?? tailNumbers.get(m.ID) ?? "";
 
 	const columns = [
 		{ id: "time", header: "Time", width: "w-28", cell: (m) => messageTime(m.CreatedAt) },
@@ -128,10 +167,10 @@
 	context="stream.messages"
 	sourceKey={pairId}
 	findKey="stream:message"
-	directionOf={(m) => m.Direction}
-	isOutgoing={(m) => m.Direction === "request"}
-	isInjected={(m) => Boolean(m.Metadata?.injected)}
-	numberOf={(m) => numbers.get(m.ID) ?? tailNumbers.get(m.ID) ?? ""}
+	{directionOf}
+	{isOutgoing}
+	{isInjected}
+	{numberOf}
 	gap={hasMore && !searching}
 	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : "No messages yet"}
 	{gapBefore}

@@ -4,7 +4,7 @@
 	// busiest children with "Show more". Choosing a node narrows the query;
 	// the eye-off button leaves it out. Rows come from the sitemap store
 	// (sitemapRows); this component only renders.
-	import { createEventDispatcher } from "svelte";
+	import { createEventDispatcher, onDestroy } from "svelte";
 	import { getToastStore, SlideToggle } from "@skeletonlabs/skeleton";
 	import {
 		Check,
@@ -25,6 +25,8 @@
 	import { policyLabel } from "../compass/scopeRules.js";
 	import { toastError } from "../toasts.js";
 	import { scopeStore } from "../../stores/scopeStore.js";
+	import { textScale } from "../../stores/textSizeStore.js";
+	import { observeSize } from "../observeSize.js";
 	import { isPlaceholder, isSitemapExcluded, sitemapExcludeTerm, sitemapTerm } from "./sitemap.js";
 	import { createScopeMatcher } from "./sitemapScope.js";
 	import { oneLine } from "../oneLine.js";
@@ -57,7 +59,28 @@
 	$: scope = sitemapScope(state);
 	$: querying = !!state.context.query;
 	$: inScopeFilter = hasQueryTerm(queryText, "in_scope = true");
-	$: scopeMatcher = scopeState.loaded ? createScopeMatcher(scopeState) : null;
+
+	// Only recompile scope regex matchers when scope rules/policy/loaded
+	// actually change — never on Compass testUrl or filter edits.
+	let matcherKey = null;
+	let scopeMatcher = null;
+	$: {
+		const nextRules = scopeState.rules;
+		const nextLoaded = scopeState.loaded;
+		const nextEnabled = scopeState.enabled;
+		const nextPolicy = scopeState.defaultPolicy;
+		if (
+			!matcherKey ||
+			matcherKey.rules !== nextRules ||
+			matcherKey.loaded !== nextLoaded ||
+			matcherKey.enabled !== nextEnabled ||
+			matcherKey.policy !== nextPolicy
+		) {
+			matcherKey = { rules: nextRules, loaded: nextLoaded, enabled: nextEnabled, policy: nextPolicy };
+			scopeMatcher = nextLoaded ? createScopeMatcher(scopeState) : null;
+		}
+	}
+
 	$: rows = sitemapRows(state, find, {
 		isPartial: (node) => scopeState.enabled && Boolean(scopeMatcher?.hasIncludedDescendant(node)),
 		isIncluded: scopeMatcher
@@ -68,6 +91,81 @@
 			: undefined,
 		hasIncludedDescendant: scopeMatcher ? (node) => scopeMatcher.hasIncludedDescendant(node) : undefined,
 	});
+
+	// Virtualize large sitemaps so Dock resize, expand/collapse, and live
+	// flushes stay O(visible rows) instead of rendering thousands of DOM nodes.
+	const VIRTUAL_THRESHOLD = 60;
+	const OVERSCAN = 6;
+	let scrollerEl;
+	let viewportHeight = 600;
+	let scrollTop = 0;
+	let scrollFrame = 0;
+
+	function onScrollerScroll() {
+		if (scrollFrame) return;
+		scrollFrame = requestAnimationFrame(() => {
+			scrollFrame = 0;
+			if (scrollerEl) scrollTop = scrollerEl.scrollTop;
+		});
+	}
+
+	$: scale = $textScale || 1;
+	$: originPx = Math.round(25 * scale);
+	$: itemPx = Math.round(21 * scale);
+	$: virtualized = rows.length > VIRTUAL_THRESHOLD;
+	$: offsets = (() => {
+		if (!virtualized) return null;
+		const out = new Int32Array(rows.length + 1);
+		let y = 0;
+		for (let i = 0; i < rows.length; i++) {
+			out[i] = y;
+			const r = rows[i];
+			y += r.kind === "node" && r.depth === 0 ? originPx : itemPx;
+		}
+		out[rows.length] = y;
+		return out;
+	})();
+
+	function findOffsetIndex(arr, target) {
+		let lo = 0;
+		let hi = arr.length - 1;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (arr[mid + 1] <= target) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	}
+
+	$: windowSlice = (() => {
+		if (!virtualized || !offsets) {
+			return { start: 0, end: rows.length, topPad: 0, bottomPad: 0, pinnedOrigin: null };
+		}
+		const maxScroll = Math.max(0, offsets[rows.length] - viewportHeight);
+		const clampedTop = Math.min(scrollTop, maxScroll);
+		const first = findOffsetIndex(offsets, clampedTop);
+		const last = findOffsetIndex(offsets, clampedTop + viewportHeight);
+		const start = Math.max(0, first - OVERSCAN);
+		const end = Math.min(rows.length, last + 1 + OVERSCAN);
+		let pinnedOrigin = null;
+		if (start > 0 && !(rows[start]?.kind === "node" && rows[start]?.depth === 0)) {
+			for (let j = start - 1; j >= 0; j--) {
+				const cand = rows[j];
+				if (cand.kind === "node" && cand.depth === 0) {
+					if (cand.open) pinnedOrigin = cand;
+					break;
+				}
+			}
+		}
+		return {
+			start,
+			end,
+			topPad: offsets[start],
+			bottomPad: offsets[rows.length] - offsets[end],
+			pinnedOrigin,
+		};
+	})();
+	$: visibleRows = virtualized ? rows.slice(windowSlice.start, windowSlice.end) : rows;
 
 	// Counts from before the query or scope changed, until their level is
 	// read again: faded and pulsing, so they don't pass for the new answer.
@@ -137,6 +235,27 @@
 		}
 	}
 
+	let policyListening = false;
+	$: if (typeof window !== "undefined") {
+		if (policyOpen && !policyListening) {
+			policyListening = true;
+			window.addEventListener("pointerdown", onWindowPointerDown, true);
+			window.addEventListener("keydown", onWindowKeydown, true);
+		} else if (!policyOpen && policyListening) {
+			policyListening = false;
+			window.removeEventListener("pointerdown", onWindowPointerDown, true);
+			window.removeEventListener("keydown", onWindowKeydown, true);
+		}
+	}
+	onDestroy(() => {
+		if (scrollFrame) cancelAnimationFrame(scrollFrame);
+		if (policyListening && typeof window !== "undefined") {
+			policyListening = false;
+			window.removeEventListener("pointerdown", onWindowPointerDown, true);
+			window.removeEventListener("keydown", onWindowKeydown, true);
+		}
+	});
+
 	function openRowMenu(event, row) {
 		policyOpen = false;
 		let x = event.clientX;
@@ -149,8 +268,6 @@
 		dispatch("menu", { row, x, y });
 	}
 </script>
-
-<svelte:window on:pointerdown|capture={onWindowPointerDown} on:keydown|capture={onWindowKeydown} />
 
 <div class="ledger-sitemap flex h-full min-h-0 flex-col text-sm">
 	<DockHeader
@@ -260,12 +377,128 @@
 		</div>
 	</DockHeader>
 
-	<div class="lp-scroll no-select min-h-0 flex-1 overflow-y-auto pb-10 font-mono text-2xs">
-		{#each rows as row, i (rowKey(row, i))}
+	<div
+		bind:this={scrollerEl}
+		class="lp-scroll no-select min-h-0 flex-1 overflow-y-auto pb-10 font-mono text-2xs"
+		style:scroll-padding-top={windowSlice.pinnedOrigin ? `${originPx}px` : undefined}
+		use:observeSize={{ onHeight: (h) => (viewportHeight = h) }}
+		on:scroll={onScrollerScroll}
+	>
+		{#if windowSlice.pinnedOrigin}
+			{@const row = windowSlice.pinnedOrigin}
+			{@const n = row.node}
+			{@const active = n.Name === activeNode}
+			{@const hidden = hasSitemapExclude && isSitemapExcluded(queryText, n.Name)}
+			{@const inScope = n.InScope !== false}
+			{@const scopeOn = scopeState.enabled}
+			{@const partial = scopeOn && !inScope && Boolean(row.partialInScope)}
+			{@const outOfScope = scopeOn && !inScope && !partial}
+			{@const excludedByRule = outOfScope && scopeState.defaultPolicy === "in"}
+			{@const scopeStatusTitle = !scopeOn
+				? "Scope is off · everything is captured"
+				: inScope
+					? "In scope"
+					: partial
+						? "Partially in scope"
+						: excludedByRule
+							? "Excluded from scope"
+							: "Out of scope"}
+			<!-- svelte-ignore a11y-no-static-element-interactions -->
+			<div
+				data-sitemap-node={n.Name}
+				class="ledger-sitemap-node group sticky top-0 z-10 flex items-center gap-1 border-l-4 py-1 pr-2 font-sans text-xs {active
+					? 'border-primary-500 bg-surface-200 dark:bg-surface-700'
+					: 'border-transparent bg-surface-50 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800'} {row.dimmed
+					? 'opacity-40'
+					: ''}"
+				style="padding-left:{pad(0) - 4}px; height:{originPx}px; margin-bottom:-{originPx}px"
+				on:contextmenu|preventDefault={(event) => openRowMenu(event, row)}
+			>
+				{#if n.HasChildren}
+					<button
+						type="button"
+						class="opacity-60 hover:opacity-100"
+						aria-label="Collapse {n.Name}"
+						aria-expanded={true}
+						on:click={() => store.toggle(n.Name)}
+					>
+						<ChevronDown size={12} aria-hidden="true" />
+					</button>
+				{:else}<span class="w-3 flex-none"></span>{/if}
+				<span class="ledger-sitemap-scope-glyph flex w-3 flex-none items-center justify-center" title={scopeStatusTitle}>
+					{#if !scopeOn}
+						<span class="h-1.5 w-1.5 rounded-full bg-surface-400/50" data-scope-status="off"></span>
+					{:else if inScope}
+						<span class="h-2 w-2 rounded-full bg-success-500" data-scope-status="in"></span>
+					{:else if partial}
+						<span class="sitemap-scope-partial h-2 w-2 rounded-full border border-success-500" data-scope-status="partial"></span>
+					{:else if excludedByRule}
+						<span class="h-2 w-2 rounded-full bg-error-500" data-scope-status="excluded"></span>
+					{:else}
+						<span class="h-2 w-2 rounded-full border border-surface-400" data-scope-status="out"></span>
+					{/if}
+				</span>
+				<Globe size={13} aria-hidden="true" class="flex-none {outOfScope ? 'text-dim-50' : 'text-primary-500'}" />
+				<button
+					type="button"
+					class="min-w-0 flex-1 truncate text-left font-semibold {outOfScope ? 'text-dim-50' : ''} {active ? 'font-bold' : ''}"
+					title={hidden
+						? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
+						: active
+							? `Remove ${sitemapTerm(n.Name)} from the query`
+							: `Narrow the query to ${sitemapTerm(n.Name)}`}
+					aria-current={active ? "true" : undefined}
+					data-dock-pick
+					on:click={() => dispatch("choose", n.Name)}
+				>
+					{oneLine(n.Segment)}
+				</button>
+				{#if !active}
+					<button
+						type="button"
+						class="ledger-sitemap-hide flex-none {hidden
+							? 'text-primary-500'
+							: 'hidden opacity-50 hover:opacity-100 group-hover:block group-focus-within:block focus-visible:block'}"
+						title={hidden
+							? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
+							: `Leave out of the query: ${sitemapExcludeTerm(n.Name)}`}
+						aria-label={hidden ? `Show ${n.Name} again` : `Leave ${n.Name} out of the query`}
+						aria-pressed={hidden}
+						on:click={() => dispatch("exclude", n.Name)}
+					>
+						{#if hidden}<Eye size={11} aria-hidden="true" />{:else}<EyeOff size={11} aria-hidden="true" />{/if}
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="ledger-sitemap-menu-trigger hidden flex-none text-dim-50 hover:text-dim-100 group-hover:block group-focus-within:block focus-visible:block"
+					title="Actions (right-click)"
+					aria-label="Actions for {n.Name}"
+					on:click|stopPropagation={(event) => openRowMenu(event, row)}
+				>
+					<EllipsisVertical size={11} aria-hidden="true" />
+				</button>
+				{#if n.Errors}
+					<span
+						class="flex-none text-3xs text-error-500 {row.stale ? staleCount : ''}"
+						title={row.stale ? STALE_TIP : "Server errors (5xx)"}>{count(n.Errors)}</span
+					>
+				{/if}
+				<span
+					class="flex-none text-right text-3xs tabular-nums opacity-60 {row.stale ? staleCount : ''}"
+					title={row.stale ? STALE_TIP : row.matching !== null ? "Matching the query / all pairs" : "Pairs"}
+					>{#if row.matching !== null}<b>{count(row.matching)}</b>/{/if}{count(n.Pairs)}</span
+				>
+			</div>
+		{/if}
+		{#if windowSlice.topPad > 0}
+			<div style="height:{windowSlice.topPad}px" aria-hidden="true"></div>
+		{/if}
+		{#each visibleRows as row, i (rowKey(row, windowSlice.start + i))}
 			{#if row.kind === "more"}
 				<div
 					class="ledger-sitemap-more flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 font-sans"
-					style="padding-left:{pad(row.depth) + 14}px"
+					style="padding-left:{pad(row.depth) + 14}px{virtualized ? `;height:${itemPx}px` : ''}"
 				>
 					<span class="opacity-60">{count(row.hidden)}{row.partial ? "+" : ""} more</span>
 					<button class="text-primary-500 hover:underline" on:click={() => store.showMore(row.parent)}
@@ -275,13 +508,16 @@
 			{:else if row.kind === "loading"}
 				<div
 					class="ledger-sitemap-ghost flex h-[19px] items-center"
-					style="padding-left:{pad(row.depth) + 14}px"
+					style="padding-left:{pad(row.depth) + 14}px{virtualized ? `;height:${itemPx}px` : ''}"
 					aria-label="Loading"
 				>
 					<span class="{ghostBar} w-1/2"></span>
 				</div>
 			{:else if row.kind === "failed"}
-				<p class="flex items-center gap-1 py-[3px] font-sans text-error-500" style="padding-left:{pad(row.depth) + 14}px">
+				<p
+					class="flex items-center gap-1 py-[3px] font-sans text-error-500"
+					style="padding-left:{pad(row.depth) + 14}px{virtualized ? `;height:${itemPx}px` : ''}"
+				>
 					<CircleAlert size={11} /> Couldn't read this level.
 				</p>
 			{:else}
@@ -313,7 +549,7 @@
 						: 'border-transparent ' +
 							(origin ? 'bg-surface-50 dark:bg-surface-900 ' : '') +
 							'hover:bg-surface-100 dark:hover:bg-surface-800'} {row.dimmed ? 'opacity-40' : ''}"
-					style="padding-left:{pad(row.depth) - 4}px"
+					style="padding-left:{pad(row.depth) - 4}px{virtualized ? `;height:${origin ? originPx : itemPx}px` : ''}"
 					on:contextmenu|preventDefault={(event) => openRowMenu(event, row)}
 				>
 					{#if n.HasChildren}
@@ -411,6 +647,9 @@
 				</div>
 			{/if}
 		{/each}
+		{#if windowSlice.bottomPad > 0}
+			<div style="height:{windowSlice.bottomPad}px" aria-hidden="true"></div>
+		{/if}
 		{#if roots?.failed && rows.length === 0}
 			<p class="flex items-center justify-center gap-1 p-4 font-sans text-xs text-error-500">
 				<CircleAlert size={12} /> Couldn't read the sitemap.

@@ -41,11 +41,12 @@ export function createLive(core, api, win, { setSelection }) {
    * a new as_of, so the oldest rows go and load back by cursor.
    */
   function flush() {
-    if (requestBuffer.length === 0 && responseBuffer.size === 0) return;
+    if (requestBuffer.length === 0 && responseBuffer.size === 0) return false;
     const live = newMatchesKind(core.current) === "top";
     // A read under way replaces the rows; pairs arriving meanwhile wait
-    // for it, so the ones it leaves out still join the top.
-    if (live && win.reading) return;
+    // for it, so the ones it leaves out still join the top. Return true so
+    // the on-demand timer re-arms until the read finishes.
+    if (live && win.reading) return true;
     const requests = requestBuffer;
     const responses = responseBuffer;
     requestBuffer = [];
@@ -68,7 +69,7 @@ export function createLive(core, api, win, { setSelection }) {
           return live && hiddenBy(next.ContentType, exclusion) ? null : next;
         });
       }
-      if (!showAtTop || requests.length === 0) return { ...r, chunks };
+      if (!showAtTop || requests.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
       // A pair joins once, however many times its request event came.
       const loaded = tableRowIndexMap({ results: { chunks } });
       const seen = new Set();
@@ -83,7 +84,7 @@ export function createLive(core, api, win, { setSelection }) {
         .map((req) => withoutBodies(responses.has(req.ID) ? { ...req, ...responses.get(req.ID) } : req))
         .filter((pair) => !hiddenBy(pair.ContentType, exclusion))
         .sort((a, b) => (String(a.ID) < String(b.ID) ? 1 : -1));
-      if (arrived.length === 0) return { ...r, chunks };
+      if (arrived.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
       const [top, ...rest] = chunks.length ? chunks : [{ items: [], first: null, last: null }];
       const newest = String(arrived[0].ID);
       return trim({

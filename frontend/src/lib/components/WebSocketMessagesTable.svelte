@@ -200,6 +200,10 @@
 		}
 	}
 
+	const isOutgoing = (msg) => msg.Direction === "client";
+	const rowTitle = (msg) => messageRow(msg).tooltip;
+	const isInjected = (msg) => Boolean(msg.Metadata?.injected);
+
 	$: if (requestId) load();
 </script>
 
@@ -215,9 +219,9 @@
 	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : "No messages yet"}
 	sourceKey={requestId}
 	findKey="websocket:message"
-	isOutgoing={(msg) => msg.Direction === "client"}
-	rowTitle={(msg) => messageRow(msg).tooltip}
-	isInjected={(msg) => Boolean(msg.Metadata?.injected)}
+	{isOutgoing}
+	{rowTitle}
+	{isInjected}
 	{detail}
 	context="websocket.stream"
 >

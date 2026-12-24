@@ -244,10 +244,13 @@ export function createExtensionsStore(
     return stop;
   }
 
+  const MAX_EXTENSION_LOGS = 2000;
+
   /** extension.log: one line an extension printed. */
   function onLog(log) {
     for (const watcher of logWatchers.get(log.name) ?? []) {
-      watcher.lines = [...watcher.lines, toExtensionLog(log)];
+      const next = [...watcher.lines, toExtensionLog(log)];
+      watcher.lines = next.length > MAX_EXTENSION_LOGS ? next.slice(next.length - MAX_EXTENSION_LOGS) : next;
       watcher.listener(watcher.lines);
     }
   }

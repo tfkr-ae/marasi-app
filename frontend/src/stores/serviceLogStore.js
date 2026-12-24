@@ -5,15 +5,21 @@ import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { createServiceLogApi } from "./serviceLogApi.js";
 import { createServiceLogStore } from "./createServiceLogStore.js";
+import { eventBatch } from "./eventBatch.js";
 import { projectData } from "./projectData.js";
 
 export const serviceLogStore = createServiceLogStore(createServiceLogApi(service));
 
+const queueLog = eventBatch(serviceLogStore.onLogs);
+
 projectData.register("serviceLog", {
   signal: loadSignals.logs,
-  clear: serviceLogStore.clear,
+  clear: () => {
+    queueLog.clear();
+    serviceLogStore.clear();
+  },
   load: serviceLogStore.populate,
   resync: serviceLogStore.resync,
 });
 
-service.on("log.added", serviceLogStore.onLog);
+service.on("log.added", queueLog);

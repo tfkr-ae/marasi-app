@@ -131,7 +131,10 @@ export function createLedgerStore(api) {
     set(fn(current));
   }
   function updateResults(fn) {
-    update((state) => ({ ...state, results: fn(state.results) }));
+    update((state) => {
+      const next = fn(state.results);
+      return next === state.results ? state : { ...state, results: next };
+    });
   }
 
   // Pages and counts in flight, so tests and callers can wait for them.

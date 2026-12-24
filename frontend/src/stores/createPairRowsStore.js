@@ -26,6 +26,10 @@ export function createPairRowsStore(api, { settleMs = 150 } = {}) {
   let generation = 0;
 
   const tracked = () => new Set([...trackers].flatMap((ids) => [...ids]));
+  const isTracked = (key) => {
+    for (const ids of trackers) if (ids.has(key)) return true;
+    return false;
+  };
 
   async function readRows(ids) {
     const mine = generation;
@@ -92,8 +96,9 @@ export function createPairRowsStore(api, { settleMs = 150 } = {}) {
     /** traffic.response, metadata.updated, note.updated and note.deleted, for one pair. */
     onPairEvent({ id } = {}) {
       if (id == null) return;
-      if (tracked().has(String(id))) refresh([id]);
-      else if (String(id) in rows) stale.add(String(id));
+      const key = String(id);
+      if (trackers.size && isTracked(key)) refresh([id]);
+      else if (key in rows) stale.add(key);
     },
 
     /**

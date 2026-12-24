@@ -87,11 +87,19 @@
 		}
 	}
 
-	onMount(() => {
+	let observedScroller = null;
+	$: if (tableScroller !== observedScroller) {
+		resizeObserver?.disconnect();
+		resizeObserver = null;
+		observedScroller = tableScroller;
 		if (typeof ResizeObserver !== "undefined" && tableScroller) {
 			resizeObserver = new ResizeObserver(() => syncViewport());
 			resizeObserver.observe(tableScroller);
+			syncViewport();
 		}
+	}
+
+	onMount(() => {
 		syncViewport();
 	});
 

@@ -411,7 +411,11 @@ export function createWindow(core, api, { exclusionLoaded }) {
       return;
     }
     if (gen !== generation || counted.QueryError) return;
-    updateResults((r) => ({ ...r, newCount: counted.Count, newCapped: counted.Capped }));
+    updateResults((r) =>
+      r.newCount === counted.Count && r.newCapped === counted.Capped
+        ? r
+        : { ...r, newCount: counted.Count, newCapped: counted.Capped },
+    );
     loadAround();
   }
 

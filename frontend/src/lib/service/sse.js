@@ -84,13 +84,20 @@ export function createFetchEventSource(fetch) {
         while (!this.closed) {
           const { value, done } = await reader.read();
           if (done) break;
-          buffer += decoder.decode(value, { stream: true });
+          const prevLen = buffer.length;
+          const chunk = decoder.decode(value, { stream: true });
+          if (!chunk) continue;
+          buffer += chunk;
           const len = buffer.length;
+          // Only scan from where the new chunk began (backing up 1 char if the
+          // previous chunk ended with \r) so multi-chunk lines stay O(N).
+          let searchAt = prevLen > 0 && buffer.charCodeAt(prevLen - 1) === 13 ? prevLen - 1 : prevLen;
           let pos = 0;
-          let nextCR = buffer.indexOf("\r", 0);
+          let nextCR = buffer.indexOf("\r", searchAt);
           while (pos < len) {
-            const nextLF = buffer.indexOf("\n", pos);
-            if (nextCR >= 0 && nextCR < pos) nextCR = buffer.indexOf("\r", pos);
+            const from = Math.max(pos, searchAt);
+            const nextLF = buffer.indexOf("\n", from);
+            if (nextCR >= 0 && nextCR < from) nextCR = buffer.indexOf("\r", from);
             let end;
             let isCR = false;
             if (nextLF >= 0 && (nextCR < 0 || nextLF < nextCR)) {
@@ -105,6 +112,7 @@ export function createFetchEventSource(fetch) {
             if (isCR && end === len - 1) break;
             const line = buffer.slice(pos, end);
             pos = end + (isCR && end + 1 === nextLF ? 2 : 1);
+            searchAt = pos;
             if (line === "") {
               if (data.length) this.dispatch(type, data.length === 1 ? data[0] : data.join("\n"), id);
               type = "message";
@@ -123,7 +131,11 @@ export function createFetchEventSource(fetch) {
             else if (field === "data") data.push(fieldValue);
             else if (field === "id" && !fieldValue.includes("\0")) id = fieldValue;
           }
-          buffer = pos === len ? "" : buffer.slice(pos);
+          if (pos === len) {
+            buffer = "";
+          } else if (pos > 0) {
+            buffer = buffer.slice(pos);
+          }
         }
       } catch {
         // A network failure or close(): fail() reports only the former.

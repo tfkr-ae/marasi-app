@@ -10,7 +10,7 @@
 	import DockHeader from "../dock/DockHeader.svelte";
 	import { CHECKPOINT_DOCK } from "../dock/dock.js";
 	import { METHOD_CLASS, primaryVariant, statusClass } from "../launchpad/format.js";
-	import { isDirty, parseErrorOf } from "../../stores/checkpointStore";
+	import { isItemDirty, itemParseError } from "../../stores/createCheckpointStore.js";
 	import { interceptFlag } from "../../stores/interceptFlag.js";
 	import { bulkTargets, interceptedFor, treeOrder } from "./items.js";
 	import KindTag from "./KindTag.svelte";
@@ -162,7 +162,8 @@
 							{@const summary = entry.summary}
 							{@const selected = item.ID === state.selectedId}
 							{@const isPicked = picked.has(item.ID)}
-							{@const error = parseErrorOf(state, item.ID)}
+							{@const dirty = isItemDirty(state, item)}
+							{@const error = itemParseError(state, item)}
 							<!-- svelte-ignore a11y-click-events-have-key-events a11y-interactive-supports-focus -->
 							<div
 								role="treeitem"
@@ -192,7 +193,7 @@
 									<span class="flex-none" title="From Launchpad · {entry.launch}"><Rocket size={11} class="opacity-70" /></span>
 								{/if}
 								{#if error}<span class="flex-none font-bold text-error-500" title={error}>!</span>{/if}
-								{#if isDirty(state, item.ID)}<span class="flex-none text-warning-500" title="Edited">●</span>{/if}
+								{#if dirty}<span class="flex-none text-warning-500" title="Edited">●</span>{/if}
 								<span class="w-7 flex-none text-right text-3xs tabular-nums opacity-60" title="Intercepted for"
 									>{interceptedFor(item.InterceptedAt, now)}</span
 								>

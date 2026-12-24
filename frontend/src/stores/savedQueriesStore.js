@@ -37,21 +37,28 @@ export const savedQueriesStore = createSavedQueriesStore(
 );
 
 // The project's saved queries belong to the project open; a resync reads
-// them again, since another client may have saved one. Match counts start
-// soon after a load or resync, so the menu opens with numbers. New traffic
+// them again, since another client may have saved one. Match counts are
+// deferred until LedgerToolbar mounts (avoiding background count scans on
+// Home startup), and re-scheduled on load/resync while mounted. New traffic
 // or another client's change (countChanges.js) marks them stale and
 // recounts only while the menu is open; opening it recounts. A switch
 // forgets the last project's.
+let toolbarMounted = false;
+export function setSavedQueriesToolbarMounted(mounted) {
+  toolbarMounted = mounted;
+  if (mounted) savedQueriesStore.scheduleCounts();
+}
+
 projectData.register("savedQueries", {
   signal: loadSignals.traffic,
   clear: savedQueriesStore.clearCounts,
   load: async () => {
     await savedQueriesStore.load();
-    savedQueriesStore.scheduleCounts();
+    if (toolbarMounted) savedQueriesStore.scheduleCounts();
   },
   resync: async () => {
     await savedQueriesStore.loadProject();
-    savedQueriesStore.scheduleCounts();
+    if (toolbarMounted) savedQueriesStore.scheduleCounts();
   },
 });
 followCountChanges(service, savedQueriesStore.countsChanged);

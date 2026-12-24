@@ -1,8 +1,10 @@
 // The Ledger toolbar's Highlights and Marks menu counts (see
-// createMatchCounts): they start soon after a project load or resync; new
-// traffic or another client's change marks them stale, and recounts only a
-// menu that is open; a switch forgets the last project's. Opening a menu
-// recounts it at once, keeping the last numbers, dimmed.
+// createMatchCounts): deferred until LedgerToolbar mounts so Home startup
+// avoids 20+ background count scans, and re-scheduled on project load/resync
+// while the toolbar is mounted; new traffic or another client's change marks
+// them stale, and recounts only a menu that is open; a switch forgets the
+// last project's. Opening a menu recounts it at once, keeping the last
+// numbers, dimmed.
 import { get } from "svelte/store";
 import { service } from "../lib/service/index.js";
 import { HIGHLIGHT_TERMS } from "../lib/ledger/highlights.js";
@@ -49,11 +51,23 @@ export const markCounts = createMatchCounts({
 });
 
 const all = [highlightCounts, markCounts];
-const schedule = () => all.forEach((counts) => counts.schedule());
+let toolbarMounted = false;
+/** Preloads Highlights and Marks counts once the Ledger toolbar is mounted. */
+export const scheduleLedgerMenuCounts = () => all.forEach((counts) => counts.schedule());
+/** Tracks whether LedgerToolbar is mounted so load/resync on /ledger still preloads counts. */
+export function setLedgerToolbarMounted(mounted) {
+  toolbarMounted = mounted;
+  if (mounted) scheduleLedgerMenuCounts();
+}
 
 projectData.register("ledgerMenuCounts", {
   signal: loadSignals.traffic,
   clear: () => all.forEach((counts) => counts.clear()),
-  load: schedule,
+  load: async () => {
+    if (toolbarMounted) scheduleLedgerMenuCounts();
+  },
+  resync: async () => {
+    if (toolbarMounted) scheduleLedgerMenuCounts();
+  },
 });
 followCountChanges(service, () => all.forEach((counts) => counts.changed()));

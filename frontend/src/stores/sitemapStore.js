@@ -31,8 +31,23 @@ derived([mobile, phoneWidth], ([$mobile, $phoneWidth]) => sitemapWindow({ mobile
   sitemapStore.setWindow,
 );
 
-service.on("traffic.request", (data) => sitemapStore.onRequest(toRequestEvent(data)));
-service.on("traffic.response", (data) => sitemapStore.onResponse(toResponseEvent(data)));
+let flushTimer = null;
+function scheduleFlush() {
+  if (flushTimer !== null || typeof window === "undefined") return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    sitemapStore.flush();
+  }, FLUSH_INTERVAL_MS);
+}
+
+service.on("traffic.request", (data) => {
+  sitemapStore.onRequest(toRequestEvent(data));
+  scheduleFlush();
+});
+service.on("traffic.response", (data) => {
+  sitemapStore.onResponse(toResponseEvent(data));
+  scheduleFlush();
+});
 // A rebuild, another client's delete, or a scope change: the open levels read again.
 service.on("sitemap.changed", sitemapStore.onChanged);
 service.on("scope.updated", sitemapStore.onChanged);
@@ -64,7 +79,3 @@ ledgerStore.subscribe((state) => {
   lastCtxReady = ready;
   sitemapStore.setContext({ query, asOf, exclusion, ready });
 });
-
-if (typeof window !== "undefined") {
-  setInterval(sitemapStore.flush, FLUSH_INTERVAL_MS);
-}

@@ -75,7 +75,26 @@
 	}
 
 	// Labels come from the text as held, so an edit doesn't move an item.
-	$: entries = state.items.map((item) => entryOf(item, $itemContext, $launchpadStore));
+	// Memoize on items/contexts/launches so typing in the Checkpoint or
+	// Launchpad editors does not re-summarize and re-group all held items.
+	let lastEntryDeps = null;
+	let entries = [];
+	$: {
+		const items = state.items;
+		const contexts = $itemContext;
+		const launchesById = $launchpadStore.launchesById;
+		const launchpads = $launchpadStore.launchpads;
+		if (
+			!lastEntryDeps ||
+			lastEntryDeps.items !== items ||
+			lastEntryDeps.contexts !== contexts ||
+			lastEntryDeps.launchesById !== launchesById ||
+			lastEntryDeps.launchpads !== launchpads
+		) {
+			lastEntryDeps = { items, contexts, launchesById, launchpads };
+			entries = items.map((item) => entryOf(item, contexts, { launchesById, launchpads }));
+		}
+	}
 	// The tree as the dock's search narrows it; ↑/↓ walk only what it shows.
 	let find = "";
 	$: groups = filterGroups(

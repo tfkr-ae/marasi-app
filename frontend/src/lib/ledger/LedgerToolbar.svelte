@@ -1,6 +1,6 @@
 <script>
 	// The Ledger's toolbar: the query box with its status and the Live button, the saved queries, Highlights, Marks, Types and Columns menus (a sheet on a phone), and the query fields panel.
-	import { tick } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { writable } from "svelte/store";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { Search, X, LoaderCircle, CircleHelp, CircleAlert, TriangleAlert, Tags, Highlighter, Columns3 } from "lucide-svelte";
@@ -9,14 +9,14 @@
 	import QueryFieldList from "../components/QueryFieldList.svelte";
 	import LedgerQueryBox from "./LedgerQueryBox.svelte";
 	import SavedQueriesMenu from "./SavedQueriesMenu.svelte";
-	import { readyMadeQueries } from "../../stores/savedQueriesStore";
+	import { readyMadeQueries, savedQueriesStore, setSavedQueriesToolbarMounted } from "../../stores/savedQueriesStore";
 	import { appendToQuery } from "../ledgerQueryFields";
 	import ToolbarMenu from "./ToolbarMenu.svelte";
 	import MarksMenu from "./MarksMenu.svelte";
 	import HighlightsMenu from "./HighlightsMenu.svelte";
 	import { activeHighlightCount } from "./highlights.js";
 	import { activeMarkCount } from "./marks.js";
-	import { highlightCounts, markCounts } from "../../stores/ledgerMenuCounts.js";
+	import { highlightCounts, markCounts, setLedgerToolbarMounted } from "../../stores/ledgerMenuCounts.js";
 	import LedgerTypesMenu from "./LedgerTypesMenu.svelte";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { highlightPalette, renameHighlight } from "../../stores/highlightsStore";
@@ -44,6 +44,18 @@
 	const modalStore = getModalStore();
 	const squeezedNow = writable([]);
 	$: squeezedNow.set(columnsSqueezed);
+
+	// Preload Highlights, Marks, and Saved-query dropdown counts once the
+	// researcher actually opens the Ledger, avoiding 20+ background count scans
+	// during Home startup. Also keeps resync/load scheduling active while mounted.
+	onMount(() => {
+		setLedgerToolbarMounted(true);
+		setSavedQueriesToolbarMounted(true);
+		return () => {
+			setLedgerToolbarMounted(false);
+			setSavedQueriesToolbarMounted(false);
+		};
+	});
 
 	/**
 	 * Opens the Columns menu, focused so Esc closes it: under its button

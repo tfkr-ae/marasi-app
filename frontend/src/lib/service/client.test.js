@@ -556,3 +556,38 @@ test("switching connections with use() aborts in-flight fetch requests from the 
     return true;
   });
 });
+
+test("concurrent in-flight JSON GETs for the same URL share one fetch", async () => {
+  let calls = 0;
+  let release;
+  const client = createServiceClient({
+    fetch: () => {
+      calls++;
+      return new Promise((resolve) => {
+        release = () =>
+          resolve(
+            new Response(JSON.stringify({ count: 42 }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+          );
+      });
+    },
+    EventSource: fakeEventSource().EventSource,
+  });
+  client.use({ url: "http://127.0.0.1:9000", password: "pw" });
+
+  const first = client.get("/scope");
+  const second = client.get("/scope");
+  assert.equal(calls, 1);
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.deepEqual(a, { count: 42 });
+  assert.deepEqual(b, { count: 42 });
+
+  // After completion, a subsequent GET fetches fresh data.
+  const third = client.get("/scope");
+  assert.equal(calls, 2);
+  release();
+  assert.deepEqual(await third, { count: 42 });
+});

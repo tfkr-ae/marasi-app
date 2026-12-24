@@ -100,13 +100,13 @@
 			>
 		{/if}
 	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<div class="service-log-list min-h-0 flex-1 overflow-y-auto">
 		{#each lines as line (line.ID)}
 			{@const opens = canOpenPair(line)}
 			<svelte:element
 				this={opens ? "button" : "div"}
 				type={opens ? "button" : undefined}
-				class="flex w-full items-baseline gap-3 border-b border-surface-300/60 {inset} py-1.5 text-left text-xs dark:border-surface-600/60 {opens
+				class="service-log-row flex w-full items-baseline gap-3 border-b border-surface-300/60 {inset} py-1.5 text-left text-xs dark:border-surface-600/60 {opens
 					? 'action-card'
 					: ''}"
 				title={opens ? "Open the pair" : undefined}
@@ -132,6 +132,13 @@
 </div>
 
 <style>
+	.service-log-list {
+		contain: layout style;
+	}
+	.service-log-row {
+		content-visibility: auto;
+		contain-intrinsic-size: auto 29px;
+	}
 	/* On a phone the drawer is a full-screen sheet with no backdrop to tap
 	   (app.css), so the title row is as tall as a modal header and carries
 	   a close button, as ExtensionLogs' does. */
