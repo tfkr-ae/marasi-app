@@ -17,7 +17,7 @@
 	const chromeProfilesPopup = { event: "click", target: "chromeProfilesPopup", placement: "bottom-end" };
 </script>
 
-<div class="flex overflow-hidden {wide ? 'w-full' : ''}">
+<div class="chrome-start flex overflow-hidden {wide ? 'w-full' : ''}">
 	<button
 		type="button"
 		class="{primary} {wide ? 'flex-1 !justify-start' : ''}"

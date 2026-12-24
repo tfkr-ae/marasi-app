@@ -45,47 +45,53 @@
 			</span>
 			<div class="body">
 				<h4 class="font-bold">Connect a client</h4>
-				{#if !mobile}
-					<div class="way">
-						<div class="min-w-0 flex-1">
+				<div class="ways" class:both={!mobile}>
+					{#if !mobile}
+						<div class="way">
 							<p>Chrome</p>
 							<p class="text-2xs text-dim-70">Own profile, no certificate to install</p>
+							<div class="start">
+								<ChromeButton profiles={chromeProfiles} disabled={!checklist.listening} on:start={(e) => dispatch("startChrome", e.detail)} />
+							</div>
 						</div>
-						<ChromeButton profiles={chromeProfiles} disabled={!checklist.listening} on:start={(e) => dispatch("startChrome", e.detail)} />
-					</div>
-				{/if}
-				<p class="mt-3">{mobile ? "Set its proxy" : "Another client"}</p>
-				<p class="text-2xs text-dim-70">{mobile ? "Then trust the certificate for HTTPS" : "Set its proxy, then trust the certificate for HTTPS"}</p>
-				<dl>
+					{/if}
 					<div class="way">
-						<dt class="text-dim-70">Proxy</dt>
-						<dd>
-							<span class="break-all font-mono text-2xs" data-testid="capture-proxy" translate="no">{checklist.proxy ?? "—"}</span>
-							{#if checklist.remoteOnly}<span class="block text-2xs text-dim-70">From the service's machine only</span>{/if}
-						</dd>
-						<dd class="actions">
-							<button
-								type="button"
-								class={neutral}
-								disabled={!checklist.proxy}
-								aria-label="Copy the proxy address"
-								on:click={() => dispatch("copyProxy", checklist.proxy)}><Copy size={14} aria-hidden="true" /><span>Copy</span></button
-							>
-						</dd>
+						<p>{mobile ? "Set its proxy" : "Another client"}</p>
+						<p class="text-2xs text-dim-70">{mobile ? "Then trust the certificate for HTTPS" : "Set its proxy, then trust the certificate for HTTPS"}</p>
+						<dl class="fields">
+							<div>
+								<dt class="text-2xs text-dim-70">Proxy{checklist.remoteOnly ? " · from the service's machine only" : ""}</dt>
+								<dd class="field bg-white dark:bg-surface-700">
+									<span class="value" data-testid="capture-proxy" translate="no">{checklist.proxy ?? "—"}</span>
+									<button
+										type="button"
+										class={neutral}
+										disabled={!checklist.proxy}
+										aria-label="Copy the proxy address"
+										title="Copy"
+										on:click={() => dispatch("copyProxy", checklist.proxy)}><Copy size={14} aria-hidden="true" /><span class="label">Copy</span></button
+									>
+								</dd>
+							</div>
+							<div>
+								<dt class="text-2xs text-dim-70">Certificate</dt>
+								<dd class="field bg-white dark:bg-surface-700">
+									<span class="value" data-testid="capture-certificate" translate="no">{CERT_URL}</span>
+									<button
+										type="button"
+										class={neutral}
+										aria-label="Copy the certificate URL"
+										title="Copy"
+										on:click={() => dispatch("copyCertificateURL", CERT_URL)}><Copy size={14} aria-hidden="true" /><span class="label">Copy</span></button
+									>
+									<button type="button" class={neutral} aria-label="Download Certificate" title="Download" on:click={() => dispatch("downloadCertificate")}
+										><Download size={14} aria-hidden="true" /><span class="label">Download</span></button
+									>
+								</dd>
+							</div>
+						</dl>
 					</div>
-					<div class="way">
-						<dt class="text-dim-70">Certificate</dt>
-						<dd><span class="break-all font-mono text-2xs" data-testid="capture-certificate" translate="no">{CERT_URL}</span></dd>
-						<dd class="actions">
-							<button type="button" class={neutral} aria-label="Copy the certificate URL" on:click={() => dispatch("copyCertificateURL", CERT_URL)}
-								><Copy size={14} aria-hidden="true" /><span>Copy</span></button
-							>
-							<button type="button" class={neutral} aria-label="Download Certificate" on:click={() => dispatch("downloadCertificate")}
-								><Download size={14} aria-hidden="true" /><span>Download</span></button
-							>
-						</dd>
-					</div>
-				</dl>
+				</div>
 			</div>
 		</li>
 		<li class="step" data-testid="capture-pair" data-done={done[2]} aria-current={current === 2 ? "step" : undefined}>
@@ -120,8 +126,8 @@
 	}
 	.listener {
 		display: flex;
-		justify-content: space-between;
-		max-width: 34rem;
+		align-items: center;
+		gap: 1rem;
 	}
 	.mark {
 		display: grid;
@@ -144,32 +150,80 @@
 		background: rgb(var(--color-success-800));
 		color: rgb(var(--color-success-50));
 	}
-	/* A way to connect: its actions stay near it on a wide window. */
-	.way {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.75rem;
-		max-width: 34rem;
+	/* The ways to connect fill the card: Chrome beside another client, whose
+	   proxy and certificate are two fields, each with its actions in it. */
+	section {
+		container-type: inline-size;
+	}
+	.ways {
+		display: grid;
+		gap: 1rem;
 		margin-top: 0.5rem;
 	}
-	dt {
-		flex: none;
-		width: 5rem;
-	}
-	dd {
-		flex: 1 1 8rem;
+	.way {
 		min-width: 0;
 	}
-	dd.actions {
-		display: flex;
-		flex: none;
-		gap: 0.5rem;
+	.start {
+		margin-top: 0.75rem;
 	}
-	/* A phone puts every way's actions on their own line, not only the long ones. */
-	@media (max-width: 40rem) {
-		dd.actions {
-			flex-basis: 100%;
+	.fields {
+		display: grid;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+	}
+	.fields > div {
+		min-width: 0;
+	}
+	.field {
+		display: flex;
+		align-items: stretch;
+		gap: 1px;
+		min-height: 2rem;
+		margin-top: 0.25rem;
+	}
+	.value {
+		flex: 1;
+		min-width: 0;
+		align-self: center;
+		padding: 0.25rem 0.75rem;
+		font-family: ui-monospace, monospace;
+		font-size: 0.6875rem;
+		overflow-wrap: anywhere;
+	}
+	/* Too narrow for the labels: icons, big enough to tap, and Start Chrome
+	   across the row like the fields under it. */
+	@container (max-width: 34rem) {
+		.start :global(.chrome-start > .btn:first-child) {
+			flex: 1;
+			min-height: 2.5rem;
+		}
+		.label {
+			display: none;
+		}
+		.field {
+			min-height: 2.5rem;
+		}
+		.value {
+			padding-inline: 0.5rem;
+		}
+		.field :global(.btn) {
+			width: 2.5rem;
+			padding: 0 !important;
+		}
+	}
+	@container (min-width: 52rem) {
+		.fields {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@container (min-width: 64rem) {
+		.ways.both {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+			gap: 1.5rem;
+		}
+		/* Start Chrome sits level with the fields beside it. */
+		.both .start {
+			margin-top: 2rem;
 		}
 	}
 </style>
