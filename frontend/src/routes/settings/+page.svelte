@@ -61,7 +61,7 @@
 		updateState,
 	} from "../../stores/updateStore";
 	import { chromeError } from "../../lib/globalActions.js";
-	import { toastError } from "../../lib/toasts.js";
+	import { toastDone, toastError } from "../../lib/toasts.js";
 	import { confirmModal } from "../../lib/modals.js";
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { connectionsModal } from "../../lib/connection/modal.js";
@@ -91,6 +91,7 @@
 	import { railSlotDefaultBinding } from "../../lib/keybindings/catalog.js";
 	import { formatBinding } from "../../lib/keybindings/keys.js";
 	import { platformFromDesktopOS } from "../../lib/keybindings/platform.js";
+	import { launchpadStore } from "../../stores/launchpadStore";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { select } from "../../lib/storeSelect.js";
 	import { groupBuilding, jobLabel, jobsStore, jobStatus } from "../../stores/jobsStore";
@@ -409,8 +410,10 @@
 	}
 
 	// Settings → Appearance: Workspace layout puts every dock and drawer back
-	// at its default size.
+	// at its default size, and Advanced off unless the Launchpad refuses.
 	function handleResetWorkspaceLayout() {
+		const kept = launchpadStore.setAdvanced(false);
+		if (kept) toastDone(toastStore, `Advanced stays on: ${kept}`);
 		resetWorkspaceLayout().catch((error) => toastError(toastStore, "Error resetting layout", error));
 	}
 

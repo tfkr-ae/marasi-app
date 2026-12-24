@@ -22,6 +22,7 @@ function fakeApi() {
     getEntries: async (id) => (lists[id] || []).map(entry),
     getRawDetails: async (id) => ({ Request: { ID: id, Raw: `GET /${id} HTTP/1.1\n\n` }, Response: null }),
     pendingLaunches: async () => api.pending.map((launch) => ({ ...launch })),
+    launchConnections: async () => [],
     getLaunch: async () => null,
     unlinkEntries: async (launchpadId, ids) => {
       api.calls.push(["unlinkEntries", launchpadId, ids]);

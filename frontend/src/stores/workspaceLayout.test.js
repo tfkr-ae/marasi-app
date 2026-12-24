@@ -37,14 +37,14 @@ test("a saved layout loads on read, sanitized field by field", async () => {
     ledger_dock: { width: 9999, collapsed: true },
     ledger_drawer: { split: 0.6, leftExpanded: "yes" },
     armory_drawer: { split: 0.01 },
-    launchpad_dock: { autoHide: true },
+    launchpad_dock: { autoHide: true, advanced: true },
   });
   const layout = createWorkspaceLayout(api, { delay: 1 });
   await layout.read();
   assert.deepEqual(get(layout.areas.ledger_dock), { width: 560, collapsed: true });
   assert.deepEqual(get(layout.areas.ledger_drawer), { split: 0.6, leftExpanded: false, rightExpanded: false });
   assert.deepEqual(get(layout.areas.armory_drawer), { split: 0.15 });
-  assert.deepEqual(get(layout.areas.launchpad_dock), { width: 320, collapsed: false, autoHide: true });
+  assert.deepEqual(get(layout.areas.launchpad_dock), { width: 320, collapsed: false, autoHide: true, advanced: true });
   assert.equal(get(layout.isDefault), false);
   assert.deepEqual(api.calls, [], "loading saves nothing");
 });
@@ -62,6 +62,15 @@ test("a change saves once it settles, and only what differs from the defaults", 
   await tick();
   assert.deepEqual(api.calls.at(-1), ["save", "ledger_drawer", {}]);
   assert.equal(get(layout.isDefault), true);
+});
+
+test("the Launchpad's Advanced is off until turned on, and is saved beside auto-hide", async () => {
+  const api = fakeApi();
+  const layout = createWorkspaceLayout(api, { delay: 1 });
+  assert.equal(get(layout.areas.launchpad_dock).advanced, false);
+  layout.areas.launchpad_dock.set({ advanced: true });
+  await tick();
+  assert.deepEqual(api.saved.launchpad_dock, { width: 320, collapsed: false, autoHide: false, advanced: true });
 });
 
 test("setting the same value saves nothing", async () => {

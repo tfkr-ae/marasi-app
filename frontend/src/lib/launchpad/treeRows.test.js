@@ -201,3 +201,11 @@ test("grouped rows put a cancelled launch in a cancelled folder after the code f
   const folders = rows.filter((row) => row.kind === "group").map((row) => row.key);
   assert.deepEqual(folders, ["200", "pending", "cancelled"]);
 });
+
+test("statusKey files an entry answered without a status apart from the pending ones", () => {
+  assert.equal(statusKey({ StatusCode: 0, RespondedAt: "2026-12-24T09:00:00Z", Metadata: { raw: true } }), "no status");
+  assert.equal(statusKey({ StatusCode: -1, RespondedAt: null }, { Status: "completed" }), "no status");
+  assert.equal(statusKey({ StatusCode: -1, Metadata: { launch: { status: "completed" } } }), "no status");
+  assert.equal(statusKey({ StatusCode: 0, RespondedAt: null }, { Status: "pending" }), "pending");
+  assert.equal(statusKey({ StatusCode: -1 }, { Status: "cancelled" }), "cancelled");
+});

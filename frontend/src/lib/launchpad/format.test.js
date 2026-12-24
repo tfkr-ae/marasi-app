@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { durationText, entryLabel, entryLengthText, entryTimeText, responseMillis, shortTime, statusClass } from "./format.js";
+import { durationText, entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, responseMillis, shortTime, statusClass } from "./format.js";
 
 test("status colours: pending dimmed, then success, warning, error", () => {
   assert.equal(statusClass(0), "opacity-50");
@@ -85,4 +85,31 @@ test("an entry's response time shows only once it has a response", () => {
   assert.equal(entryTimeText({ ...times, StatusCode: -1 }), "");
   assert.equal(entryTimeText({ StatusCode: 200, RequestedAt: times.RequestedAt, RespondedAt: null }), "");
   assert.equal(entryTimeText(null), "");
+});
+
+const answeredAt = "2026-12-24T09:00:00.100Z";
+const requestedAt = "2026-12-24T09:00:00Z";
+
+test("an entry's status is its code, a dash once it was answered without one, and else still to come", () => {
+  assert.equal(entryStatusText({ StatusCode: 404, RespondedAt: answeredAt }), "404");
+  assert.equal(entryStatusText({ StatusCode: 0, RespondedAt: null }), "…");
+  assert.equal(entryStatusText({ StatusCode: 0, RespondedAt: null }, { Status: "pending" }), "…");
+  assert.equal(entryStatusText({ StatusCode: 0, RespondedAt: answeredAt, Metadata: { raw: true } }), "—", "a reply that isn't HTTP");
+  assert.equal(entryStatusText({ StatusCode: -1, RespondedAt: null }, { Status: "completed" }), "—", "a launch that only wrote");
+});
+
+test("a reply without a status has its length and time all the same", () => {
+  const reply = { Metadata: { raw: true }, StatusCode: 0, Length: "14", RequestedAt: requestedAt, RespondedAt: answeredAt };
+  assert.equal(entryLengthText(reply), "14");
+  assert.equal(entryTimeText(reply), "100 ms");
+  assert.equal(entryLengthText({ ...reply, Length: "0", RespondedAt: null }), "");
+});
+
+test("a raw entry reads by its method, or as RAW when it has none", () => {
+  assert.equal(entryMethodText({ Method: "POST", Metadata: { raw: true } }), "POST");
+  assert.equal(entryMethodText({ Method: "", Metadata: { raw: true } }), "RAW");
+  assert.equal(entryMethodText({ Method: "GET", Metadata: {} }), "GET");
+  assert.equal(isRawEntry({ Metadata: { raw: true } }), true);
+  assert.equal(isRawEntry({ Metadata: {} }), false);
+  assert.equal(isRawEntry({}), false);
 });

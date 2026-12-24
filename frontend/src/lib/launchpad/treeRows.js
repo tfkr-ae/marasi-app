@@ -2,6 +2,8 @@
 // reads is an argument, so Svelte re-renders whenever grouping, paging, open
 // folders or the selection change.
 
+import { endedWithoutStatus } from "./format.js";
+
 /** Entries a list shows before its "earlier entries" row. */
 export const WINDOW = 10;
 /** Entries one "Show more" click reveals. */
@@ -53,17 +55,19 @@ export function launchpadSummary(launchpad) {
 }
 
 // Folders for entries without a response code, after the code folders.
-const UNANSWERED = ["pending", "cancelled", "failed"];
+const UNANSWERED = ["no status", "pending", "cancelled", "failed"];
 
 /**
  * The status folder an entry belongs to: its response code, else how its
- * launch ended ("cancelled" or "failed"), else "pending". `launch` is the
+ * launch ended ("cancelled" or "failed"), else "no status" once it is done
+ * without one, else "pending". `launch` is the
  * live outcome when known; the entry's stored `metadata.launch` otherwise.
  */
 export function statusKey(entry, launch = undefined) {
-  if (entry.StatusCode) return String(entry.StatusCode);
+  if (entry.StatusCode > 0) return String(entry.StatusCode);
   const status = launch === undefined ? entry.Metadata?.launch?.status : launch?.Status;
-  return status === "cancelled" || status === "failed" ? status : "pending";
+  if (status === "cancelled" || status === "failed") return status;
+  return endedWithoutStatus(entry, launch) ? "no status" : "pending";
 }
 
 // Code folders in numeric order, then the unanswered folders in UNANSWERED order.

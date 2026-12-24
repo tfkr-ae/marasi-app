@@ -1024,17 +1024,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // Marasi: keep --safe-* in step with the system bars and the display
-    // cutout, which change on rotation and on folding.
+    // cutout, which change on rotation and on folding, and --keyboard-height
+    // with the keyboard, which covers the page without resizing it.
     private void watchSafeArea() {
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets keyboard = insets.getInsets(WindowInsetsCompat.Type.ime());
             float density = getResources().getDisplayMetrics().density;
             safeAreaScript = String.format(java.util.Locale.ROOT,
                     "(function(d){if(!d)return;var s=d.style;s.setProperty('--safe-top','%.1fpx');"
                             + "s.setProperty('--safe-right','%.1fpx');s.setProperty('--safe-bottom','%.1fpx');"
-                            + "s.setProperty('--safe-left','%.1fpx');})(document.documentElement)",
-                    bars.top / density, bars.right / density, bars.bottom / density, bars.left / density);
+                            + "s.setProperty('--safe-left','%.1fpx');"
+                            + "s.setProperty('--keyboard-height','%.1fpx');})(document.documentElement)",
+                    bars.top / density, bars.right / density, bars.bottom / density, bars.left / density,
+                    keyboard.bottom / density);
             webView.evaluateJavascript(safeAreaScript, null);
             return insets;
         });

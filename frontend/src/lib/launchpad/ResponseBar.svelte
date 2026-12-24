@@ -19,7 +19,10 @@
 	/** The response's details, or null for none yet. */
 	export let response = null;
 	export let time = "";
+	/** "raw" or "render", or "hex", which the pane's foot picks. */
 	export let mode = "raw";
+	/** ("raw" or "render") => {} */
+	export let onMode = () => {};
 	/** Whether there is a text to show, so Raw | Render, Prettify and Wrap lines apply. */
 	export let hasMode = false;
 	/** Whether wrapping is on but a line is too long to wrap. */
@@ -35,6 +38,8 @@
 	const BROWSER_HINT = "Copy the URL that shows this response in a browser that uses Marasi's proxy";
 	const toastStore = getToastStore();
 
+	// A reply that isn't HTTP has no status.
+	$: status = response?.StatusCode || "—";
 	$: has = {
 		browser: hasEntry,
 		chef: !!response && mode !== "render" && $chefShown,
@@ -109,7 +114,7 @@
 	<div class="lp-bar-ruler" aria-hidden="true" inert>
 		<span bind:offsetWidth={gap} class="w-3"></span>
 		<span bind:offsetWidth={menuWidth} class="lp-bar-more"></span>
-		<span bind:offsetWidth={statusWidth} class="font-bold">{response?.StatusCode ?? ""}</span>
+		<span bind:offsetWidth={statusWidth} class="font-bold">{response ? status : ""}</span>
 		<span bind:offsetWidth={rulers.length} class="font-bold">&nbsp;· {response?.Length ?? ""} B</span>
 		<span bind:offsetWidth={rulers.time} class="font-bold tabular-nums">&nbsp;· {time}</span>
 		<span bind:offsetWidth={rulers.mode}><ResponseModeToggle /></span>
@@ -121,7 +126,7 @@
 		<span class="lp-side-switch -ml-3 mr-2 flex self-stretch" bind:offsetWidth={switchWidth}><slot name="switch" /></span>
 		{#if response}
 			<span class="lp-response-status"
-				><span class={statusClass(response.StatusCode)}>{response.StatusCode}</span>{#if shows("length")}<span class="lp-response-length"
+				><span class={statusClass(response.StatusCode)}>{status}</span>{#if shows("length")}<span class="lp-response-length"
 						>&nbsp;· {response.Length} B</span
 					>{/if}{#if shows("time")}<span class="lp-response-time tabular-nums" title={RESPONSE_TIME_HINT}>&nbsp;· {time}</span
 					>{/if}</span
@@ -129,8 +134,8 @@
 		{/if}
 	</span>
 	<span class="flex flex-none items-center gap-3 self-stretch">
-		{#if shows("mode")}<ResponseModeToggle bind:mode actionId="launchpad.toggle-render" />{/if}
-		{#if shows("toggles")}<PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} />{/if}
+		{#if shows("mode")}<ResponseModeToggle {mode} actionId="launchpad.toggle-render" on:change={(event) => onMode(event.detail)} />{/if}
+		{#if shows("toggles")}<PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode !== "raw"} />{/if}
 		{#if shows("chef")}<SendToChefButton />{/if}
 		{#if shows("browser")}
 			<button
@@ -169,12 +174,12 @@
 							</div>
 						{/if}
 						{#if hidden.includes("mode")}
-							<div class="lp-bar-row"><span class="text-dim-60">View</span><ResponseModeToggle bind:mode actionId="launchpad.toggle-render" /></div>
+							<div class="lp-bar-row"><span class="text-dim-60">View</span><ResponseModeToggle {mode} actionId="launchpad.toggle-render" on:change={(event) => onMode(event.detail)} /></div>
 						{/if}
 						{#if hidden.includes("toggles")}
 							<div class="lp-bar-row">
 								<span class="text-dim-60">Text</span>
-								<span class="flex h-7"><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} /></span>
+								<span class="flex h-7"><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode !== "raw"} /></span>
 							</div>
 						{/if}
 						{#if (hidden.includes("length") || hidden.includes("time") || hidden.includes("mode")) && (hidden.includes("chef") || hidden.includes("browser"))}

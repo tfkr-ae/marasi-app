@@ -118,6 +118,17 @@ export function followText(before, after, from, pos, fromAfter = from) {
   return after.length;
 }
 
+// The one change that makes `after` of `before`, leaving out what both start
+// and end with.
+function difference(before, after) {
+  const shorter = Math.min(before.length, after.length);
+  let from = 0;
+  while (from < shorter && before.charCodeAt(from) === after.charCodeAt(from)) from++;
+  let end = 0;
+  while (end < shorter - from && before.charCodeAt(before.length - 1 - end) === after.charCodeAt(after.length - 1 - end)) end++;
+  return { from, to: before.length - end, insert: after.slice(from, after.length - end) };
+}
+
 /**
  * One editor's Prettify, a store of:
  *
@@ -234,9 +245,11 @@ export function createEditableText({
   function onUpdate({ docChanged, startState, state }) {
     const before = startState.field(originField);
     const origin = state.field(originField);
-    if (!docChanged && before === origin) return;
+    // A line ending is no part of the document (cycleEnding), but is of the text.
+    const changed = docChanged || !sameEndings(endingsIn(startState), endingsIn(state));
+    if (!changed && before === origin) return;
     let wasRaw = false; // Back to what Prettify made its text from.
-    if (docChanged) {
+    if (changed) {
       // A result of the text before must not replace this one.
       stop();
       // A text that is back to one the editor was given or made needs no
@@ -250,9 +263,9 @@ export function createEditableText({
       wasRaw = Boolean(back) && back === before?.raw;
     }
     memory.set(id, text, origin);
-    look(docChanged ? PAUSE_MS : 0, wasRaw);
+    look(changed ? PAUSE_MS : 0, wasRaw);
     publish();
-    if (docChanged) onChange(text);
+    if (changed) onChange(text);
   }
 
   // Shows `made` in the text's place as one undo step, with the cursor and
@@ -326,7 +339,7 @@ export function createEditableText({
 
   function turnOff() {
     const { raw, pretty, oneLineJson } = originNow();
-    if (sameDoc(view.state.doc, pretty.doc)) return replace(raw, null);
+    if (sameEndings(pretty.endings, endingsIn(view.state)) && sameDoc(view.state.doc, pretty.doc)) return replace(raw, null);
     // It stays as it is, and only stops counting as prettified.
     const leave = () => view.dispatch({ effects: setOrigin.of(null), annotations: isolateHistory.of("full") });
     if (!oneLineJson || bodyOf(text).format !== "json") return leave();
@@ -364,6 +377,19 @@ export function createEditableText({
       if (!scan) return;
       stop();
       publish();
+    },
+
+    /**
+     * Puts `next` in the text's place as an edit, as typed in another view of
+     * it (the Launchpad's Hex): undo takes it back. `alone` keeps it from
+     * joining the edits beside it in one undo step, as an undo made there
+     * must: joined with its redo, it would be a step that changes nothing.
+     */
+    replaceText(next, { alone = false } = {}) {
+      if (!view || next === text) return;
+      const { state } = view;
+      const doc = state.toText(next);
+      view.dispatch({ changes: difference(state.doc.toString(), doc.toString()), effects: withEndings(state, endingsOf(next, doc.lines)), annotations: alone ? isolateHistory.of("full") : [] });
     },
 
     /** Looks at the text again after what `bodyOf` says of it changed. */

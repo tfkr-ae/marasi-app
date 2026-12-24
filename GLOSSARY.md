@@ -97,8 +97,23 @@ Taking launchpad entries out of one launchpad and putting them into another at a
 _Avoid_: copy, transfer, relink
 
 **Launchpad draft**:
-The working request of a launchpad, held only in memory, seeded from one launchpad entry and sent by Launch. It is dirty when it differs from the request of the entry it was seeded from, and it is lost when the project closes. When that entry moves to another launchpad, the draft moves with it. Marasi asks for confirmation only before something discards a dirty draft, such as seeding over it, removing its entry, deleting its launchpad, or switching the project or quitting. A clean draft is replaced without asking, and Cancel changes nothing. Switching the project or quitting asks once for all dirty drafts.
+The working request of a launchpad, held only in memory, seeded from one launchpad entry and sent by Launch. It is dirty when its text differs from the request of the entry it was seeded from, line endings aside, or when it was edited in Raw or Hex and its bytes differ. It is lost when the project closes. When that entry moves to another launchpad, the draft moves with it. It is written and sent as HTTP, or as Raw or Hex (a raw launch), three views of the same draft; bytes that text can't hold show only in Hex. It also holds its send settings: that view, over HTTPS or not, the launch target, SNI, the launch connection it uses and, for a raw launch, the ALPN list and the read time. They go wherever the draft goes, and changing them never makes it dirty. While Advanced is on, a draft seeded from an entry takes the ones that entry was sent with. Marasi asks for confirmation only before something discards a dirty draft, such as seeding over it, removing its entry, deleting its launchpad, or switching the project or quitting. A clean draft is replaced without asking, and Cancel changes nothing. Switching the project or quitting asks once for all dirty drafts.
 _Avoid_: edit, buffer, saved request
+
+**Launch target**:
+The host and port a launch connects to, with or without TLS and with an optional SNI, given apart from the request's `Host`. Without one, a launch goes to the request's `Host` or `:authority`.
+_Avoid_: override host, custom host, endpoint
+_Note_: The button that shows the target's controls is labelled "Advanced", which names only the button and what it shows.
+
+**Raw launch**:
+A launch that sends the draft's exact bytes straight to its launch target. Marasi doesn't parse or correct them, and extensions and Checkpoint don't see them. The request bar's **Raw** and **Hex** send one, and **HTTP** an ordinary launch.
+_Avoid_: advanced launch, raw mode, unparsed launch
+_Note_: The Raw of the response's Raw | Render is something else: the response as text.
+
+**Launch connection**:
+One open socket to an origin, kept by Marasi for the open project, that carries launches from any launchpad one after another. It has a target, TLS, SNI and ALPN of its own, settled when it opens. Without one, each launch opens a new connection. One that closes stays in the app's list with its reason until it is removed or reconnected, and a launchpad on it can't launch until then or until it leaves it. Nothing reconnects by itself.
+_Avoid_: persistent socket, session, connection pool
+_Note_: A **Connection** in the rail is something else: a Marasi service the app is connected to.
 
 ### Checkpoint
 

@@ -12,10 +12,12 @@
         ArrowRightIcon,
         ArrowUpIcon,
         ArrowUpToLineIcon,
+        BinaryIcon,
         BookCheckIcon,
         BracesIcon,
         CircleStopIcon,
         Columns2Icon,
+        CrosshairIcon,
         EyeIcon,
         FolderTreeIcon,
         GitCompareIcon,
@@ -31,6 +33,7 @@
         RotateCcwIcon,
         SearchIcon,
         ShieldAlertIcon,
+        SlidersHorizontalIcon,
         TrashIcon,
     } from "lucide-svelte";
     import { onMount } from "svelte";
@@ -68,6 +71,8 @@
         pendingLaunchOf,
         selectedEntryIds,
         entryMetadata,
+        sendProblemOf,
+        viewOf,
     } from "../../stores/launchpadStore";
     import {
         DELETE_LAUNCHPAD_PENDING_HINT,
@@ -76,6 +81,8 @@
         warnLaunching,
     } from "../../lib/launchPending.js";
     import { isStreamRequestOpen, STREAM_REQUEST_OPEN_TEXT } from "../../lib/launchpad/streamRequestOpen.js";
+    import { connectionRefusal } from "../../lib/launchpad/connections.js";
+    import { isSuperseded, serviceErrorMessage } from "../../lib/service/errors.js";
     import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
     import { toastError, toastDone, toastWarning } from "../../lib/toasts.js";
@@ -545,13 +552,21 @@
 
     const warnDeleteLaunching = () => warnLaunching(toastStore, DELETE_LAUNCHPAD_PENDING_HINT);
 
+    // A raw launch dials its target itself, so it needs no proxy listener.
+    $: listenerOff = !$listener.status && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) === "http";
+
     async function launch() {
         const state = get(launchpadStore);
         const id = state.selectedLaunchpadId;
         // While a launch is pending, the Launch button is Cancel.
         if (!id || pendingLaunchOf(state, id)) return;
-        if (!$listener.status) {
+        if (listenerOff) {
             toastWarning(toastStore, "Listener is offline");
+            return;
+        }
+        const problem = sendProblemOf(state, id);
+        if (problem) {
+            toastDone(toastStore, problem.text);
             return;
         }
         workspace?.cancelPrettify();
@@ -565,10 +580,31 @@
                 toastDone(toastStore, STREAM_REQUEST_OPEN_TEXT);
                 return;
             }
+            const refused = connectionRefusal(err);
+            if (refused) {
+                toastDone(toastStore, refused);
+                return;
+            }
             console.error("Launchpad error:", err);
             toastError(toastStore, "Failed to launch the request");
         }
     }
+
+    // Launch connections, for the target's controls and the sidebar's list.
+    const connectionAction = (failed, run) => async (id) => {
+        try {
+            await run(id);
+        } catch (err) {
+            if (isSuperseded(err)) return;
+            console.error("Launch connection error:", err);
+            toastError(toastStore, failed, serviceErrorMessage(err, ""));
+        }
+    };
+    const connectionActions = {
+        connect: connectionAction("Failed to connect", launchpadStore.connect),
+        reconnect: connectionAction("Failed to reconnect", launchpadStore.reconnect),
+        disconnect: connectionAction("Failed to disconnect", launchpadStore.disconnect),
+    };
 
     // A launch that finished before the cancel reached it comes back in its
     // final state from the binding, so only real failures show a toast.
@@ -720,6 +756,7 @@
         {
             actionId: "launchpad.edit-request",
             icon: PenIcon,
+            // In Hex, the hex editor comes first and the text's is hidden.
             handler: () => document.querySelector(".lp-editor .cm-content")?.focus(),
         },
         {
@@ -731,6 +768,13 @@
                 if (id) launchpadStore.setUseHttps(id, !(state.draftsByLaunchpad[id]?.useHttps ?? true));
             },
         },
+        {
+            actionId: "launchpad.toggle-advanced",
+            icon: SlidersHorizontalIcon,
+            handler: () => workspace?.toggleAdvanced(),
+        },
+        { actionId: "launchpad.focus-target", icon: CrosshairIcon, handler: () => workspace?.focusTarget() },
+        { actionId: "launchpad.toggle-raw", icon: BinaryIcon, handler: () => workspace?.toggleRaw() },
         { actionId: "launchpad.launch", icon: PlayIcon, handler: launch },
         { actionId: "launchpad.cancel-launch", icon: CircleStopIcon, handler: cancelLaunch },
         { actionId: "launchpad.revert-draft", icon: RotateCcwIcon, handler: revertOpenDraft },
@@ -772,6 +816,7 @@
             {openLaunchpadMenu}
             menuLaunchpadId={rowLaunchpadMenu.open ? rowLaunchpadMenu.launchpadId : null}
             bind:searchInput
+            {connectionActions}
         />
     </LaunchpadDock>
     <div class="min-w-0 flex-1" use:pairMenu={workspaceEditorMenu}>
@@ -784,7 +829,9 @@
             onCancel={cancelLaunch}
             onDelete={deleteOpenLaunchpad}
             onBrowserView={copyOpenBrowserView}
-            launchDisabled={!$listener.status}
+            onRefused={(reason) => toastDone(toastStore, reason)}
+            launchDisabled={listenerOff}
+            {connectionActions}
         />
     </div>
 </div>

@@ -51,6 +51,14 @@ body {
     calc(1rem + var(--safe-bottom))
     calc(1rem + var(--safe-left));
 }
+/* A toast is narrower where its width doesn't fit beside the safe areas (the
+   folded iPhone Duo), rather than running past the screen's edge. */
+.snackbar {
+  min-width: 0;
+}
+.snackbar > * {
+  max-width: 100%;
+}
 /* Toasts (lib/toasts.js, the <Toast> in +layout.svelte). Skeleton hard-codes
    text-base on the message; toasts take the body text size instead, and a
    long message (an error with its cause) stops at three lines unless the

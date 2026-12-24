@@ -11,14 +11,16 @@
 	import { afterUpdate, onDestroy, tick } from "svelte";
 	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
+	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
 	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
-	import { entryLabel, entryLengthText, entryTimeText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
+	import { entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
+	import ConnectionList from "./ConnectionList.svelte";
+	import { phoneWidth } from "../platform.js";
 
 	export let store;
 	export let pickLaunchpad;
@@ -34,6 +36,8 @@
 	// null while it is shut.
 	export let menuLaunchpadId = null;
 	export let searchInput = null;
+	/** { reconnect, disconnect }: a launch connection's, each with its toasts. */
+	export let connectionActions;
 
 	export let groupByStatus = savedGroupByStatus;
 	$: savedGroupByStatus = groupByStatus;
@@ -559,7 +563,7 @@
 									data-drop="entry"
 									data-drop-launchpad={launchpad.ID}
 									data-compare={side ? COMPARE_SIDES[side].label : undefined}
-									title="#{row.index + 1} · pair #{entry.Number} · {entry.Method} {entry.Host}{entry.Path} · {shortTime(entry.RequestedAt)}{entryTimeText(
+									title="#{row.index + 1} · pair #{entry.Number} · {entryMethodText(entry)} {entry.Host}{entry.Path} · {shortTime(entry.RequestedAt)}{entryTimeText(
 										entry,
 									)
 										? ` · ${entryTimeText(entry)}`
@@ -595,7 +599,11 @@
 									<span class="flex w-6 flex-none items-center justify-end gap-1 opacity-60">
 										{row.index + 1}
 									</span>
-									<span class="w-11 flex-none opacity-60">{entry.Method}</span>
+									{#if isRawEntry(entry)}
+										<span class="lp-entry-raw w-11 flex-none truncate text-primary-500" title="Raw launch">{entryMethodText(entry)}</span>
+									{:else}
+										<span class="w-11 flex-none opacity-60">{entryMethodText(entry)}</span>
+									{/if}
 									<span class="min-w-0 flex-1 truncate">{entryLabel(entry)}</span>
 									{#if side}
 										<span class="{side === 'left' ? 'variant-filled-tertiary' : primary} flex-none px-1.5 text-3xs font-bold"
@@ -622,7 +630,7 @@
 											<CircleAlert size={12} />
 										</span>
 									{:else}
-										<span class="w-7 flex-none text-right {statusClass(entry.StatusCode)}">{entry.StatusCode || "…"}</span>
+										<span class="w-7 flex-none text-right {statusClass(entry.StatusCode)}">{entryStatusText(entry, launch)}</span>
 									{/if}
 								</button>
 							{/if}
@@ -641,6 +649,20 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if advancedShown(state) && !$phoneWidth && state.connections.length}
+		<!-- The project's, not a launchpad's: any launchpad can use any of them. -->
+		<section class="lp-connections flex max-h-[35%] flex-none flex-col border-t border-surface-500/30 bg-surface-50 text-xs dark:bg-surface-900" aria-label="Launch connections">
+			<h3 class="flex h-7 flex-none items-center gap-2 px-3 text-sm font-bold">Launch connections <span class="font-normal opacity-50">{state.connections.length}</span></h3>
+			<div class="lp-scroll min-h-0 overflow-y-auto pb-1">
+				<ConnectionList
+					{store}
+					launchpadId={selectedLaunchpadId}
+					connections={{ ...connectionsOf(state, selectedLaunchpadId), actions: connectionActions }}
+				/>
+			</div>
+		</section>
+	{/if}
 </div>
 
 {#if drag?.active}

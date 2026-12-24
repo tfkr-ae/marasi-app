@@ -76,11 +76,15 @@ function next(value, tr) {
   return kept ? { ...head, chars: value.chars + added(tr, value.body) } : read(tr.newDoc, endingsAfter(tr));
 }
 
-/** The extension. `follows()` says whether the text of a new state is one to do this for. */
-export function lengthFollows(follows) {
+/**
+ * The extension. `follows()` says whether the text of a new state is one to do
+ * this for. While `active()` is false the field stays as typed, and the count
+ * goes on.
+ */
+export function lengthFollows(follows, active = () => true) {
   const field = StateField.define({ create: (state) => (follows() ? read(state.doc, endingsIn(state)) : null), update: (value, tr) => (follows() ? next(value, tr) : null) });
   const follow = EditorState.transactionFilter.of((tr) => {
-    const value = tr.docChanged ? tr.startState.field(field, false) : null;
+    const value = tr.docChanged && active() ? tr.startState.field(field, false) : null;
     if (!value || !isRight(value, endingsIn(tr.startState))) return tr;
     let inBody = true;
     tr.changes.iterChanges((fromA) => (inBody &&= fromA >= value.body));

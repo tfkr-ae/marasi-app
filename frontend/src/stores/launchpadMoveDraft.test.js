@@ -20,6 +20,7 @@ function fakeMarasi() {
       getEntries: async (id) => (lists[id] || []).map(entry),
       getRawDetails: async (id) => ({ Request: { ID: id, Raw: rawOf(id) }, Response: null }),
       pendingLaunches: async () => [],
+      launchConnections: async () => [],
       // Every launch is "L", listed last in its launchpad at once.
       launch: async (raw, launchpadId) => {
         lists[launchpadId].push("L");

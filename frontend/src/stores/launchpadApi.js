@@ -6,7 +6,8 @@
 // The mapper for launch stream events (toLaunch; traffic events use
 // trafficApi.js's toRequestEvent and toResponseEvent) is
 // exported for launchpadStore.js.
-import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
+import { decodeBase64Text } from "../lib/service/bytes.js";
+import { launchBody } from "../lib/launchpad/sending.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
 import { pairQuery, toDetails } from "./trafficApi.js";
 
@@ -46,6 +47,28 @@ export function toLaunch(launch) {
   };
 }
 
+/**
+ * A launch connection, from /launch/connection or a launch.connection.*
+ * event. `Name` is null for one opened without a name, which Marasi gives
+ * its id. `ALPN` is the list it offered, null without one, and `Chose` the
+ * protocol the origin chose from it, "" for none.
+ */
+export function toConnection(connection) {
+  return {
+    ID: connection.id,
+    Name: connection.name && connection.name !== connection.id ? connection.name : null,
+    Host: connection.host,
+    Port: connection.port,
+    TLS: Boolean(connection.tls),
+    SNI: connection.sni ?? "",
+    ALPN: connection.alpn ?? null,
+    Chose: connection.negotiated_alpn ?? "",
+    Protocol: connection.protocol ?? "",
+    State: connection.state,
+    Reason: connection.reason ?? "",
+  };
+}
+
 /** An item of GET /launchpad/{id} (a TrafficSummary and the entry's name) as an entry-list row. */
 export function toEntry(item) {
   return {
@@ -72,10 +95,12 @@ export function toEntry(item) {
 
 /**
  * GET /traffic/{id} as the details the store keeps (trafficApi's
- * toDetails), with Response null until one arrives.
+ * toDetails), with Response null until one arrives, and the request's own
+ * bytes as StoredBase64, which its text may not carry whole.
  */
 function toLaunchpadDetails(pair) {
   const details = toDetails(pair);
+  details.Request.StoredBase64 = pair.request?.raw ?? "";
   const answered = pair.response && pair.response.status_code !== -1;
   return answered ? details : { ...details, Response: null };
 }
@@ -124,8 +149,9 @@ export function createLaunchpadApi(client) {
       if (!pair.streamed?.request) return details;
       try {
         const joined = await from.get(`/traffic/${id}/request/joined`);
-        // RawBase64 keeps the bytes, which a protobuf body's text can't.
-        const Request = { ...details.Request, Raw: decodeBase64Text(joined.raw), RawBase64: joined.raw };
+        // RawBase64 is what a plain launch of the unedited request sends: the
+        // bytes, which a protobuf body's text can't keep.
+        const Request = { ...details.Request, Raw: decodeBase64Text(joined.raw), RawBase64: joined.raw, StoredBase64: joined.raw };
         return { ...details, Request };
       } catch (err) {
         if (isStreamRequestOpen(err)) return { ...details, RequestStreaming: true };
@@ -152,11 +178,9 @@ export function createLaunchpadApi(client) {
 
     // Returns the launch id, which is also the new entry's id. `rawBase64`,
     // when given, is the request's own bytes, sent in place of the text.
-    async launch(raw, launchpadId, useHttps, rawBase64) {
-      const started = await client.post(`/launchpad/${launchpadId}/launch`, {
-        raw: rawBase64 || encodeBase64Text(raw),
-        scheme: useHttps ? "https" : "http",
-      });
+    // `send` is the draft's send settings, null for a plain launch.
+    async launch(raw, launchpadId, useHttps, rawBase64, send = null) {
+      const started = await client.post(`/launchpad/${launchpadId}/launch`, launchBody({ raw, rawBase64, useHttps, send }));
       return started.launch_id;
     },
     // A launch that ended before the cancel reached it comes back in its
@@ -166,6 +190,40 @@ export function createLaunchpadApi(client) {
         return toLaunch(await client.post(`/launch/${id}/cancel`));
       } catch (err) {
         if (err?.code === "launch_finished" && err.body) return toLaunch(err.body);
+        throw err;
+      }
+    },
+    // The open project's launch connections, or null from a Marasi older than
+    // them (and than launch targets and raw launches). There GET /launch/{id}
+    // takes the path and refuses "connection" as an id, with a 400.
+    async launchConnections() {
+      try {
+        return ((await client.get("/launch/connection")).items ?? []).map(toConnection);
+      } catch (err) {
+        if (err?.status === 400 || err?.status === 404) return null;
+        throw err;
+      }
+    },
+    // An open connection or one Marasi closed lately, null for any other.
+    async getConnection(id) {
+      try {
+        return toConnection(await client.get(`/launch/connection/${id}`));
+      } catch (err) {
+        if (isNotFound(err)) return null;
+        throw err;
+      }
+    },
+    // `body` is { host, port, tls, sni, alpn, protocol, name }. Through
+    // `link`, a bind(), when given, as closeConnection.
+    openConnection: async (body, { link } = {}) => toConnection(await (link ?? client).post("/launch/connection", body)),
+    // One that closed first comes back closed, and one Marasi no longer
+    // knows as null, with no error.
+    async closeConnection(id, { link } = {}) {
+      try {
+        return toConnection(await (link ?? client).post(`/launch/connection/${id}/close`));
+      } catch (err) {
+        if (err?.code === "connection_closed" && err.body?.id) return toConnection(err.body);
+        if (isNotFound(err)) return null;
         throw err;
       }
     },

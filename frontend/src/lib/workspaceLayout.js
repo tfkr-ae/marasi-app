@@ -34,7 +34,9 @@ function splitOf(raw, fallback) {
 
 export const WORKSPACE_AREAS = {
   ledger_dock: dockArea(LEDGER_DOCK),
-  launchpad_dock: dockArea(DOCK, { autoHide: false }),
+  // `advanced` is the workspace's, not the dock's: whether the Launchpad
+  // shows its advanced sending controls.
+  launchpad_dock: dockArea(DOCK, { autoHide: false, advanced: false }),
   checkpoint_dock: dockArea(CHECKPOINT_DOCK),
   armory_dock: dockArea(ARMORY_DOCK),
   logbook_dock: dockArea(LEDGER_DOCK),

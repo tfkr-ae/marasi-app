@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Chunk } from "@codemirror/merge";
 import { Text } from "@codemirror/state";
-import { changedLineCount, compareClick, compareEscape, compareView, lengthSummary } from "./compare.js";
+import { changedLineCount, closerForm, compareClick, compareEscape, compareView, lengthSummary } from "./compare.js";
 
 const entry = (id) => ({ ID: id, Method: "GET", Path: `/${id}` });
 const state = (compare) => ({
@@ -91,6 +91,39 @@ test("length summary falls back to the raw length, and is unknown while a side i
   assert.deepEqual(lengthSummary(left, left, "response"), { left: 4, right: 4, delta: 0 });
   assert.deepEqual(lengthSummary(left, pending, "response"), { left: 4, right: null, delta: null });
   assert.deepEqual(lengthSummary(undefined, left, "response"), { left: null, right: 4, delta: null });
+});
+
+test("in Raw and Hex, a request's length is its bytes, as they show it", () => {
+  const left = { Request: { Raw: "é" } };
+  const right = { Request: { Raw: "\ufffd", StoredBase64: "/w==" } };
+  assert.deepEqual(lengthSummary(left, right, "request", "raw"), { left: 2, right: 1, delta: -1 });
+  assert.deepEqual(lengthSummary(left, right, "request", "http"), { left: 1, right: 1, delta: 0 });
+});
+
+test("HTTP | Raw | Hex is offered while Advanced is on or either side was sent raw, and Compare opens on HTTP", () => {
+  const both = picking(null, "c", "a");
+  assert.deepEqual([compareView(both).form, compareView(both).offersForms], ["http", false]);
+  assert.equal(compareView({ ...both, advanced: true }).offersForms, true);
+  for (const id of ["a", "c"]) {
+    const sent = { ...both, detailsById: { [id]: { Metadata: { raw: true } } } };
+    assert.deepEqual([compareView(sent).form, compareView(sent).offersForms], ["http", true]);
+  }
+  assert.equal(compareView({ ...both, detailsById: { b: { Metadata: { raw: true } } } }).offersForms, false);
+});
+
+test("the choice stays while Raw or Hex shows, so there is a way back", () => {
+  const view = compareView(state({ launchpadId: "lp1", leftId: "c", rightId: "a", picking: null, form: "raw" }));
+  assert.deepEqual([view.form, view.offersForms], ["raw", true]);
+});
+
+test("texts without a changed line but with other bytes lead to the next closer form", () => {
+  const differ = { bytesDiffer: true };
+  assert.equal(closerForm("http", 0, differ), "raw");
+  assert.equal(closerForm("raw", 0, differ), "hex");
+  assert.equal(closerForm("hex", 0, differ), null);
+  assert.equal(closerForm("http", 1, differ), null);
+  assert.equal(closerForm("http", 0, { bytesDiffer: false }), null);
+  assert.equal(closerForm("http", 0, null), null);
 });
 
 const changed = (a, b) =>

@@ -4,12 +4,18 @@
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 import { readAnswered } from "./answeredRead.js";
+import { findConnection, moveConnection, putConnection, replaceConnection, takeConnections, withSent } from "./launchpadConnections.js";
 import { sameLines } from "../lib/sameLines.js";
 import { COMPARE_SIDES } from "../lib/launchpad/compare.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
+import { DEFAULT_SEND, addressText, connectBody, connectProblem, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
+import { connectionProblem, freeName, isOpen, reopenBody } from "../lib/launchpad/connections.js";
+import { sentHow } from "../lib/launchpad/entrySent.js";
+import { hexKeeps, hexOfBytes, hexOfTyped, isText } from "../lib/launchpad/draftHex.js";
+import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
 import { streamRequestOpenError } from "../lib/launchpad/streamRequestOpen.js";
 
 // Entry search through Marasi: `matches` holds entry ids by launchpad id,
@@ -36,6 +42,10 @@ const PER_LAUNCHPAD_KEYS = [
   "selectedEntryByLaunchpad",
   "draftsByLaunchpad",
   "unseenByLaunchpad",
+  // The id of the launch that began last, pending or not. A quick launch's
+  // events come in one read of the stream, so whoever draws the state may
+  // never see it pending; this tells them that it was launched.
+  "latestLaunchByLaunchpad",
 ];
 
 function initialState(projectStateVersion = 0) {
@@ -55,8 +65,19 @@ function initialState(projectStateVersion = 0) {
     compare: null,
     // Dirty drafts of launchpads another client deleted, kept until the
     // researcher restores or discards them:
-    // [{ launchpadId, name, raw, useHttps }].
+    // [{ launchpadId, name, ...the draft without its seededFrom }].
     orphanedDrafts: [],
+    // Whether Advanced is on (the saved choice, app-wide), and whether the
+    // service has launch connections, which came with launch targets: null
+    // until it is asked, false for an older Marasi.
+    advanced: false,
+    launchConnections: null,
+    // The project's launch connections (toConnection in launchpadApi.js, each
+    // with a name of its own), oldest first: the open ones, and those that
+    // closed until they are removed or reconnected.
+    connections: [],
+    // What is being connected: launchpad ids for Connect, connection ids for Reconnect.
+    connecting: [],
   };
 }
 
@@ -68,9 +89,104 @@ function mapPerLaunchpad(state, fn) {
 }
 
 // A Launchpad draft: the raw request, the entry it was seeded from (null for
-// a blank one), and whether it launches over HTTPS.
+// a blank one), whether it launches over HTTPS, and its send settings
+// (lib/launchpad/sending.js; absent until one is set). The last two come
+// from `previous`, the draft it replaces. `exact` is set once it was edited
+// as Raw or Hex: its bytes then count, and not just its text (isDraftDirty).
+// `hex` (lib/launchpad/draftHex.js) holds its bytes while Hex is open.
+// `tookFrom` is the entry it was seeded from once the settings are, or were
+// at first, the ones that entry was sent with (takeSent).
 function makeDraft(raw, seededFrom, previous) {
-  return { raw, seededFrom, useHttps: previous?.useHttps ?? true };
+  const draft = { raw, seededFrom, useHttps: previous?.useHttps ?? true };
+  if (previous?.send) draft.send = previous.send;
+  if (seededFrom && previous?.tookFrom === seededFrom) draft.tookFrom = seededFrom;
+  return draft;
+}
+
+/** Whether Advanced is on and its controls work on this Marasi. */
+export const advancedShown = (state) => state.advanced && state.launchConnections !== false;
+
+/** Whether Advanced is on but this Marasi is too old for it. */
+export const needsMarasiUpdate = (state) => state.advanced && state.launchConnections === false;
+
+// Why Advanced can't be turned off, or null: a plain launch sends text, which
+// can't hold the open draft's bytes, or ones edited in another launchpad.
+function advancedKept(state) {
+  if (!advancedShown(state)) return null;
+  const { selectedLaunchpadId, draftsByLaunchpad, launchpads } = state;
+  const kept = hexKeeps(draftsByLaunchpad[selectedLaunchpadId]?.hex);
+  if (kept) return kept;
+  const other = Object.keys(draftsByLaunchpad).find((id) => hexKeeps(draftsByLaunchpad[id].hex) && isDraftDirty(state, id));
+  return other ? `"${launchpads.find((launchpad) => launchpad.ID === other)?.Name}" has bytes that aren't text` : null;
+}
+
+/** The launchpad's send settings, every field present. */
+export const sendOf = (state, launchpadId) => ({
+  ...DEFAULT_SEND,
+  ...state.draftsByLaunchpad[launchpadId]?.send,
+});
+
+/**
+ * How the launchpad's draft is written and sent: "http", or the exact bytes
+ * as "raw" text or as "hex". HTTP while Advanced is off, whatever the draft
+ * keeps for later.
+ */
+export function viewOf(state, launchpadId) {
+  if (!advancedShown(state) || !sendOf(state, launchpadId).raw) return "http";
+  return state.draftsByLaunchpad[launchpadId].hex ? "hex" : "raw";
+}
+
+/** The request a draft sends as text to read, such as its Host: approximate where its bytes aren't text. */
+export const sentText = ({ raw, hex }) => (hex?.base64 && !hex.isText ? decodeBase64Text(hex.base64) : raw);
+
+/** The launch connection the launchpad's launches use, open or closed, or null for a new one each. */
+export const connectionOf = (state, launchpadId) =>
+  advancedShown(state) ? findConnection(state, sendOf(state, launchpadId).connectionId) : null;
+
+/** Whether the launchpad's launches go over TLS: its connection's, or else its HTTPS choice. */
+export const httpsOf = (state, launchpadId) =>
+  connectionOf(state, launchpadId)?.TLS ?? state.draftsByLaunchpad[launchpadId]?.useHttps ?? true;
+
+/** Why no connection can be opened to where the launchpad's draft would go, { field, text }, or null. */
+export function connectProblemOf(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  return draft ? connectProblem({ ...draft, raw: sentText(draft) }) : null;
+}
+
+/**
+ * What the target's controls show of launch connections: the launchpad's own
+ * (`current`, or null) and the project's (`all`), what is being opened (as
+ * state.connecting), and why none can be opened to where the draft would go.
+ */
+export const connectionsOf = (state, launchpadId) => ({
+  current: connectionOf(state, launchpadId),
+  all: state.connections,
+  opening: state.connecting,
+  problem: connectProblemOf(state, launchpadId),
+});
+
+/**
+ * Why the launchpad's draft can't be sent as it is set, { field, text }, or
+ * null. `field` is "hex" for its bytes and "connection" for a connection
+ * that is closed or can't carry it.
+ */
+export function sendProblemOf(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  if (!draft) return null;
+  if (advancedShown(state)) {
+    // Bytes that aren't text can be sent, but not hex that isn't whole.
+    if (draft.hex?.base64 === null) return { field: "hex", text: hexKeeps(draft.hex) };
+    const send = sendOf(state, launchpadId);
+    if (send.connectionId) {
+      const text = connectionProblem(connectionOf(state, launchpadId), { raw: sentText(draft), exact: send.raw });
+      return text ? { field: "connection", text } : null;
+    }
+    return sendProblem({ ...draft, raw: sentText(draft) });
+  }
+  // This Marasi turned out too old for them, and a plain launch would send
+  // the text they were last.
+  const kept = hexKeeps(draft.hex);
+  return kept && isDraftDirty(state, launchpadId) ? { field: "hex", text: kept } : null;
 }
 
 /** The raw request a launchpad's draft was seeded from. */
@@ -80,12 +196,94 @@ export function seededRaw(state, launchpadId) {
   return state.detailsById[draft.seededFrom]?.Request?.Raw ?? "";
 }
 
-/** True when the launchpad's draft differs from the request it was seeded from. */
+// The bytes, as base64, of the request a draft was seeded from.
+function seededBase64(state, draft) {
+  if (!draft.seededFrom) return encodeBase64Text(BLANK_REQUEST);
+  const request = state.detailsById[draft.seededFrom]?.Request;
+  return request?.StoredBase64 ?? encodeBase64Text(request?.Raw);
+}
+
+// Whether a request's text holds its stored bytes. Asked on every change of a
+// draft, so each answer is kept.
+const heldByText = new WeakMap();
+function textHolds(request) {
+  if (!request?.StoredBase64) return true;
+  let held = heldByText.get(request);
+  if (held === undefined) heldByText.set(request, (held = isText(request.StoredBase64)));
+  return held;
+}
+const seedIsText = (state, draft) => !draft.seededFrom || textHolds(state.detailsById[draft.seededFrom]?.Request);
+
+/**
+ * True when the launchpad's draft differs from the request it was seeded
+ * from: its text does, line endings aside, or it was edited as Raw or Hex
+ * and its bytes do.
+ */
 export function isDraftDirty(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
   if (!draft) return false;
   if (draft.seededFrom && !state.detailsById[draft.seededFrom]) return false;
-  return !sameLines(draft.raw, seededRaw(state, launchpadId));
+  if (draft.exact && draft.hex) return draft.hex.base64 !== seededBase64(state, draft);
+  const seed = seededRaw(state, launchpadId);
+  if (!sameLines(draft.raw, seed)) return true;
+  // The text of an entry whose bytes aren't text can look the same as theirs.
+  return Boolean(draft.exact) && (draft.raw !== seed || !seedIsText(state, draft));
+}
+
+// A draft of entry `seededFrom`'s request, sent as `raw` with the bytes
+// `base64` (its text's when not given). It opens in Hex if `previous` was, or
+// if Advanced is on and text can't hold the bytes.
+function seededDraft(state, { raw, base64 }, seededFrom, previous) {
+  const draft = makeDraft(raw, seededFrom, previous);
+  const forced = advancedShown(state) && Boolean(base64) && !isText(base64);
+  if (!previous?.hex && !forced) return draft;
+  return { ...draft, hex: hexOfBytes(base64 ?? encodeBase64Text(raw)), send: { ...DEFAULT_SEND, ...draft.send, raw: true } };
+}
+
+// The state with launchpad `launchpadId`'s draft in Hex where it must be: with
+// Advanced on, the unedited draft of an entry whose bytes aren't text. As
+// text, an edit or a launch would replace them without a word.
+function openInHex(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  if (!advancedShown(state) || !draft || viewOf(state, launchpadId) === "hex") return state;
+  if (seedIsText(state, draft) || isDraftDirty(state, launchpadId)) return state;
+  const seed = { raw: draft.raw, base64: seededBase64(state, draft) };
+  return {
+    ...state,
+    draftsByLaunchpad: { ...state.draftsByLaunchpad, [launchpadId]: seededDraft(state, seed, draft.seededFrom, draft) },
+  };
+}
+
+// With Advanced on, a draft takes how its entry was sent, once: what is
+// changed after that stays.
+function takeSent(state, draft) {
+  if (!advancedShown(state) || !draft.seededFrom || draft.tookFrom === draft.seededFrom) return draft;
+  const how = sentHow(state.detailsById[draft.seededFrom]);
+  return how ? { ...withSent(state, draft, how), tookFrom: draft.seededFrom } : draft;
+}
+
+// The state once Advanced shows: every draft that isn't unsaved takes how its
+// entry was sent, and is in Hex where it must be.
+function onAdvancedShown(state) {
+  if (!advancedShown(state)) return state;
+  const drafts = Object.entries(state.draftsByLaunchpad).map(([id, draft]) => [id, isDraftDirty(state, id) ? draft : takeSent(state, draft)]);
+  return Object.keys(state.draftsByLaunchpad).reduce(openInHex, { ...state, draftsByLaunchpad: Object.fromEntries(drafts) });
+}
+
+/** How the launchpad's selected entry was sent (sentHow), or null. */
+export const sentOf = (state, launchpadId) => sentHow(state.detailsById[state.selectedEntryByLaunchpad[launchpadId]]);
+
+/**
+ * Whether to offer Use: a launch would go out another way than the selected
+ * entry did. With Advanced off, that is any entry but a plain one.
+ */
+export function offersSent(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  const how = sentOf(state, launchpadId);
+  if (!draft || !how || state.launchConnections === false) return false;
+  if (!state.advanced) return !how.plain;
+  const now = { ...draft, raw: sentText(draft) };
+  return !sendsAlike(now, withSent(state, now, how));
 }
 
 /**
@@ -168,13 +366,18 @@ function recordLaunch(state, launch) {
   if (known && known.Status !== "pending" && launch.Status === "pending") {
     return state;
   }
+  const launchpadId = launch.LaunchpadID ?? known?.LaunchpadID;
   return {
     ...state,
+    latestLaunchByLaunchpad:
+      known || !launchpadId
+        ? state.latestLaunchByLaunchpad
+        : { ...state.latestLaunchByLaunchpad, [launchpadId]: launch.ID },
     launchesById: {
       ...state.launchesById,
       [launch.ID]: {
         ID: launch.ID,
-        LaunchpadID: launch.LaunchpadID ?? known?.LaunchpadID,
+        LaunchpadID: launchpadId,
         Status: launch.Status,
         Reason: launch.Reason || "",
       },
@@ -182,24 +385,29 @@ function recordLaunch(state, launch) {
   };
 }
 
+// The bytes, as base64, of a draft or of { raw, base64 }. Null for hex that isn't whole.
+const bytesOf = (from) => (from?.hex ? from.hex.base64 : (from?.base64 ?? encodeBase64Text(from?.raw)));
+
 // Selects a launched entry and reseeds the draft from the request as sent,
 // unless the researcher edited the draft after launching.
-function selectLaunched(state, launchpadId, entryId, sentRaw, launchedRaw) {
+// `sent` and `launched` are { raw, base64 }: the request as stored, and the
+// draft when it was launched, `base64` null for a text, and `advanced` when
+// its send settings went out with it.
+function selectLaunched(state, launchpadId, entryId, sent, launched) {
   const draft = state.draftsByLaunchpad[launchpadId];
+  const edited = draft?.hex || launched.base64 ? bytesOf(draft) !== bytesOf(launched) : draft?.raw !== launched.raw;
+  const next = edited ? makeDraft(draft?.raw, entryId, draft) : seededDraft(state, sent, entryId, draft);
+  if (edited && draft?.exact) next.exact = true;
+  if (edited && draft?.hex) next.hex = draft.hex;
+  // Sent with the draft's settings, which stay, changed since or not.
+  if (launched.advanced) next.tookFrom = entryId;
   return {
     ...state,
     selectedEntryByLaunchpad: {
       ...state.selectedEntryByLaunchpad,
       [launchpadId]: entryId,
     },
-    draftsByLaunchpad: {
-      ...state.draftsByLaunchpad,
-      [launchpadId]: makeDraft(
-        draft?.raw === launchedRaw ? sentRaw : draft?.raw,
-        entryId,
-        draft,
-      ),
-    },
+    draftsByLaunchpad: { ...state.draftsByLaunchpad, [launchpadId]: next },
   };
 }
 
@@ -392,11 +600,15 @@ function patchStreamedPair(state, { ID, Streamed } = {}) {
   return { ...state, entriesByLaunchpad, detailsById };
 }
 
-export function createLaunchpadStore(api) {
+/**
+ * `advanced` is the saved choice of Advanced, a boolean store with `set`
+ * (launchpadStore.js binds the workspace layout's).
+ */
+export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   let projectStateVersion = 0;
   let populatedVersion = -1;
   // Launches from this store whose entry has not arrived yet, by launch id:
-  // { launchpadId, raw }. Their entry is selected when it arrives.
+  // { launchpadId, raw, base64, advanced }, the last three what it sent (selectLaunched). Their entry is selected when it arrives.
   const awaitingEntry = new Map();
   let current = initialState();
   const { subscribe, set: setStore } = writable(current);
@@ -412,6 +624,14 @@ export function createLaunchpadStore(api) {
   function update(fn) {
     set(fn(current));
   }
+
+  // Resetting the workspace layout sets the saved choice without asking
+  // setAdvanced, so what refuses that puts it back on.
+  advanced.subscribe((on) => {
+    if (current.advanced === on) return;
+    if (!on && advancedKept(current)) advanced.set(true);
+    else update((state) => onAdvancedShown({ ...state, advanced: on }));
+  });
 
   // Entry search: one debounced Marasi query per settled term. Every new
   // term bumps searchSeq, so an older answer arriving late is dropped.
@@ -471,7 +691,7 @@ export function createLaunchpadStore(api) {
   async function selectArrivedLaunch(launchId) {
     const awaiting = awaitingEntry.get(launchId);
     if (!awaiting) return;
-    const { launchpadId, raw } = awaiting;
+    const { launchpadId } = awaiting;
     const version = projectStateVersion;
     let details = current.detailsById[launchId];
     if (!details) {
@@ -490,15 +710,19 @@ export function createLaunchpadStore(api) {
       details = current.detailsById[launchId];
       if (details?.Request?.Raw === undefined) return;
     }
-    const sent = sentRaw(launchId, details);
+    const sent = sentRequest(launchId, details);
     if (!awaitingEntry.delete(launchId)) return;
     latestSeed.delete(launchpadId);
-    update((state) => selectLaunched(state, launchpadId, launchId, sent, raw));
+    update((state) => selectLaunched(state, launchpadId, launchId, sent, awaiting));
   }
 
-  // The request an entry sent, from its details `row`. A launch from this
-  // store whose request Marasi has not stored yet sent the draft it launched.
-  const sentRaw = (entryId, row) => row?.Request?.Raw ?? awaitingEntry.get(entryId)?.raw;
+  // The request an entry sent, { raw, base64 }, from its details `row`. A
+  // launch from this store whose request Marasi has not stored yet sent the
+  // draft it launched.
+  const sentRequest = (entryId, row) =>
+    row?.Request?.Raw !== undefined
+      ? { raw: row.Request.Raw, base64: row.Request.StoredBase64 }
+      : { raw: awaitingEntry.get(entryId)?.raw ?? "", base64: awaitingEntry.get(entryId)?.base64 };
 
   // Replaces the pending launches with Marasi's list. A launch this store
   // still thinks pending but Marasi no longer lists ended unseen; read it.
@@ -525,6 +749,151 @@ export function createLaunchpadStore(api) {
         state,
       ),
     );
+  }
+
+  // Lists the launch connections, and learns whether this Marasi has them. A
+  // failure that doesn't say leaves what was known. One held as open that
+  // isn't listed closed unseen, or opened since: read it.
+  async function loadLaunchConnections() {
+    const version = projectStateVersion;
+    let listed;
+    try {
+      listed = await api.launchConnections();
+    } catch (err) {
+      if (!isSuperseded(err)) console.error("Listing the launch connections failed:", err);
+      return;
+    }
+    if (version !== projectStateVersion) return;
+    const found = listed !== null;
+    const ids = new Set(listed?.map((connection) => connection.ID));
+    const missing = current.connections.filter((connection) => isOpen(connection) && !ids.has(connection.ID));
+    update((state) => {
+      const next = (listed ?? []).filter(({ ID }) => !goneConnections.has(ID)).reduce(putConnection, state);
+      return state.launchConnections === found ? next : onAdvancedShown(takeConnections({ ...next, launchConnections: found }));
+    });
+    await Promise.all(missing.map(({ ID }) => readConnection(ID)));
+  }
+
+  // Connections that must not come back into the list: removed ones, and any
+  // that closed before it had them. A list on its way may still hold them.
+  const goneConnections = new Set();
+  // Events of connections not listed yet that came while one was opening, by
+  // id. Marasi can announce that one, and its close, in either order and
+  // before its answer, which alone says which it is.
+  const earlyConnections = new Map();
+  function onLaunchConnection(connection) {
+    if (goneConnections.has(connection.ID)) return;
+    if (current.connecting.length && !findConnection(current, connection.ID)) {
+      // One that closed never opens again.
+      if (earlyConnections.get(connection.ID)?.State !== "closed") earlyConnections.set(connection.ID, connection);
+      return;
+    }
+    update((state) => announceConnection(state, connection));
+  }
+  function announceConnection(state, connection) {
+    if (isOpen(connection) || findConnection(state, connection.ID)) return putConnection(state, connection);
+    goneConnections.add(connection.ID);
+    return state;
+  }
+
+  // Marks connection `id` as Marasi has it: closed when it no longer knows it.
+  function settleConnection(id, connection) {
+    const known = findConnection(current, id);
+    if (known) update((state) => putConnection(state, connection ?? { ...known, State: "closed" }));
+  }
+  async function readConnection(id) {
+    const version = projectStateVersion;
+    try {
+      const connection = await api.getConnection(id);
+      if (version === projectStateVersion) settleConnection(id, connection);
+    } catch (err) {
+      if (!isSuperseded(err)) console.error("Reading a launch connection failed:", err);
+    }
+  }
+
+  // Runs `call` on the service in use now. Undefined, failed or not, once the
+  // project or the service has changed: the answer is no longer for this list.
+  async function whileHere(call) {
+    const version = projectStateVersion;
+    try {
+      const answer = await call({ link: api.bind?.() });
+      return version === projectStateVersion ? answer : undefined;
+    } catch (err) {
+      if (!isSuperseded(err) && version === projectStateVersion) throw err;
+    }
+  }
+
+  // Opens a connection with `body` for `key` (state.connecting), and puts it
+  // in the state with `place`. Undefined when one is already opening for it,
+  // or the project or service changed meanwhile.
+  async function openConnection(key, body, place) {
+    if (current.connecting.includes(key)) return;
+    const version = projectStateVersion;
+    update((state) => ({ ...state, connecting: [...state.connecting, key] }));
+    let connection;
+    try {
+      connection = await whileHere((options) => api.openConnection(body, options));
+      return connection;
+    } finally {
+      if (version === projectStateVersion) update((state) => opened(state, key, connection, place));
+    }
+  }
+  // The state once the opening for `key` ended, with `connection` or
+  // without. What the stream said of it first counts, and the rest of that is
+  // listed once nothing else is opening.
+  function opened(state, key, connection, place) {
+    let next = { ...state, connecting: state.connecting.filter((item) => item !== key) };
+    if (connection) {
+      next = place(next, earlyConnections.get(connection.ID) ?? connection);
+      earlyConnections.delete(connection.ID);
+    }
+    if (next.connecting.length) return next;
+    next = [...earlyConnections.values()].reduce(announceConnection, next);
+    earlyConnections.clear();
+    return next;
+  }
+
+  // Opens a connection to where the launchpad's draft would go, and uses it.
+  // A draft that goes elsewhere by the time it is open is left alone.
+  async function connect(launchpadId) {
+    const bodyNow = () => {
+      const draft = current.draftsByLaunchpad[launchpadId];
+      if (!draft || draft.send?.connectionId || connectProblemOf(current, launchpadId)) return null;
+      return connectBody({ ...draft, raw: sentText(draft) });
+    };
+    const problem = connectProblemOf(current, launchpadId);
+    if (problem) throw new Error(problem.text);
+    const body = bodyNow();
+    if (!body) return;
+    const connection = await openConnection(launchpadId, { ...body, name: freeName(addressText(body), current.connections) }, putConnection);
+    if (connection && JSON.stringify(bodyNow()) === JSON.stringify(body)) setSend(launchpadId, { connectionId: connection.ID });
+  }
+
+  // Opens closed connection `id`'s target again, with the same settings and
+  // name. The new one takes its place in the list and its launchpads.
+  async function reconnect(id) {
+    const old = findConnection(current, id);
+    if (!old || isOpen(old)) return;
+    await openConnection(id, reopenBody(old), (state, connection) => {
+      goneConnections.add(id);
+      return replaceConnection(state, id, connection);
+    });
+  }
+
+  // Closes connection `id`. It stays in the list as closed, and so do the
+  // launchpads on it, as after any other close.
+  async function disconnect(id) {
+    const connection = await whileHere((options) => api.closeConnection(id, options));
+    if (connection !== undefined) settleConnection(id, connection);
+  }
+
+  // Takes a closed connection out of the list. Launchpads on it open a new
+  // connection for each launch again.
+  function removeConnection(id) {
+    const connection = findConnection(current, id);
+    if (!connection || isOpen(connection)) return;
+    goneConnections.add(id);
+    update((state) => moveConnection({ ...state, connections: state.connections.filter((item) => item.ID !== id) }, id, null));
   }
 
   // Pairs being read for the first time: how many reads of each are running.
@@ -606,8 +975,9 @@ export function createLaunchpadStore(api) {
   const latestSeed = new Map();
 
   // Selects the entry and replaces the launchpad's draft with its request.
-  // The new draft keeps `previous`'s HTTPS choice, the launchpad's own
-  // draft's by default.
+  // With Advanced on, the new draft takes how the entry was sent, unless it
+  // is the one before's entry again. Otherwise it keeps `previous`'s HTTPS
+  // choice and send settings, the launchpad's own draft's by default.
   async function seedDraft(launchpadId, entryId, previous = current.draftsByLaunchpad[launchpadId]) {
     const version = projectStateVersion;
     const seed = {};
@@ -624,7 +994,7 @@ export function createLaunchpadStore(api) {
       },
       draftsByLaunchpad: {
         ...state.draftsByLaunchpad,
-        [launchpadId]: makeDraft(sentRaw(entryId, row) ?? "", entryId, previous),
+        [launchpadId]: takeSent(state, seededDraft(state, sentRequest(entryId, row), entryId, previous)),
       },
     }));
   }
@@ -654,8 +1024,7 @@ export function createLaunchpadStore(api) {
   }
 
   // Seeds the launchpad's draft from its last entry, or a blank one with no
-  // entry selected when it has none. The new draft keeps `previous`'s HTTPS
-  // choice, the launchpad's own draft's by default.
+  // entry selected when it has none. `previous` is seedDraft's.
   async function seedFromLast(launchpadId, entries, previous = current.draftsByLaunchpad[launchpadId]) {
     if (entries.length > 0) {
       await seedDraft(launchpadId, entries[entries.length - 1].ID, previous);
@@ -666,7 +1035,7 @@ export function createLaunchpadStore(api) {
       selectedEntryByLaunchpad: without(state.selectedEntryByLaunchpad, launchpadId),
       draftsByLaunchpad: {
         ...state.draftsByLaunchpad,
-        [launchpadId]: makeDraft(BLANK_REQUEST, null, previous),
+        [launchpadId]: seededDraft(state, { raw: BLANK_REQUEST }, null, previous),
       },
     }));
   }
@@ -718,6 +1087,35 @@ export function createLaunchpadStore(api) {
     });
   }
 
+  // Sets some of the draft's send settings, with draft `fields` in one change.
+  function setSend(launchpadId, settings, fields = {}) {
+    updateDraftFields(launchpadId, { ...fields, send: { ...sendOf(current, launchpadId), ...settings } });
+  }
+
+  // Opens the draft as `view`: "http", "raw" or "hex". The draft stays as it
+  // is. Returns null, or why it stays in Hex instead.
+  function setView(launchpadId, view) {
+    const draft = current.draftsByLaunchpad[launchpadId];
+    if (!draft) return null;
+    const raw = view !== "http";
+    if (view === "hex") {
+      setSend(launchpadId, { raw }, draft.hex ? {} : { hex: hexOfBytes(encodeBase64Text(draft.raw)) });
+      return null;
+    }
+    const kept = hexKeeps(draft.hex);
+    if (kept) return kept;
+    setSend(launchpadId, { raw }, draft.hex ? { hex: null } : {});
+    return null;
+  }
+
+  // Turns Advanced on or off, for every launchpad and after a restart.
+  // Returns null, or why it stays on (advancedKept).
+  function setAdvanced(on) {
+    const kept = on ? null : advancedKept(current);
+    if (!kept) advanced.set(on);
+    return kept;
+  }
+
   function updateCompare(fields) {
     update((state) =>
       state.compare
@@ -729,10 +1127,11 @@ export function createLaunchpadStore(api) {
   // Loads the launchpad list. Drafts, entries and selection of launchpads
   // that still exist are kept, so the page can call this on every visit.
   // `prefer` opens that launchpad instead of the current one, if it exists.
-  // The pending launches are read alongside: they don't need the list.
+  // The pending launches and the launch connections are read alongside: they
+  // don't need the list.
   async function populate(prefer = null, { ifNeeded = false } = {}) {
     if (ifNeeded && !prefer && populatedVersion === projectStateVersion) return;
-    await Promise.all([populateList(prefer), loadPendingLaunches()]);
+    await Promise.all([populateList(prefer), loadPendingLaunches(), loadLaunchConnections()]);
   }
 
   // Reads the launchpad list and opens the preferred or current launchpad.
@@ -803,8 +1202,8 @@ export function createLaunchpadStore(api) {
 
   // The draft follows its entry: the source's draft, dirty or not, replaces
   // the target's, and the source starts a fresh one from what it has left,
-  // over the same scheme. The workspace follows the draft: an open source
-  // opens the target.
+  // over the same scheme but without the send settings, which left with the
+  // draft. The workspace follows the draft: an open source opens the target.
   async function carryDraft(sourceId, targetId) {
     if (current.selectedLaunchpadId === sourceId) openLaunchpad(targetId);
     const draft = current.draftsByLaunchpad[sourceId];
@@ -819,7 +1218,7 @@ export function createLaunchpadStore(api) {
         [targetId]: draft,
       },
     }));
-    await seedFromLast(sourceId, current.entriesByLaunchpad[sourceId] || [], draft);
+    await seedFromLast(sourceId, current.entriesByLaunchpad[sourceId] || [], { useHttps: draft.useHttps });
   }
 
   // Move: takes `ids` (in entry order) out of `sourceId` and puts them
@@ -981,13 +1380,15 @@ export function createLaunchpadStore(api) {
     subscribe,
     clear: () => {
       awaitingEntry.clear();
+      goneConnections.clear();
+      earlyConnections.clear();
       clearTimeout(changedTimer);
       changedTimer = null;
       changedIds = new Set();
       changedAll = false;
       clearTimeout(searchTimer);
       searchSeq += 1;
-      set(initialState(++projectStateVersion));
+      set({ ...initialState(++projectStateVersion), advanced: current.advanced });
     },
     populate,
     resync,
@@ -1060,13 +1461,88 @@ export function createLaunchpadStore(api) {
     moveEntries,
 
     updateDraft: (launchpadId, raw) => {
-      if (current.draftsByLaunchpad[launchpadId]?.raw === raw) return;
-      updateDraftFields(launchpadId, { raw });
+      const draft = current.draftsByLaunchpad[launchpadId];
+      const view = viewOf(current, launchpadId);
+      // In Hex the bytes are the draft: a late change of the hidden text isn't.
+      if (!draft || draft.raw === raw || view === "hex") return;
+      const fields = { raw };
+      if (view === "raw") fields.exact = true;
+      if (draft.hex) fields.hex = null;
+      updateDraftFields(launchpadId, fields);
+      update((state) => openInHex(state, launchpadId));
     },
-    revertDraft: (launchpadId) =>
-      updateDraftFields(launchpadId, { raw: seededRaw(current, launchpadId) }),
-    setUseHttps: (launchpadId, useHttps) =>
-      updateDraftFields(launchpadId, { useHttps }),
+    // Takes what the Hex pane holds, whole hex or not. Returns the text to
+    // put in the text editor as an edit, or null: it is the same, the bytes
+    // aren't text, or the editor had no text yet that stood for the draft's
+    // bytes, and loads this one.
+    updateHex: (launchpadId, typed) => {
+      const draft = current.draftsByLaunchpad[launchpadId];
+      if (!draft?.hex) return null;
+      const hex = hexOfTyped(typed);
+      if (hex.base64 === draft.hex.base64 && hex.typed === draft.hex.typed) return null;
+      const raw = hex.isText ? decodeBase64Text(hex.base64) : draft.raw;
+      const stood = draft.hex.isText || seedIsText(current, draft) || draft.raw !== seededRaw(current, launchpadId);
+      updateDraftFields(launchpadId, { raw, hex, exact: true });
+      return stood && raw !== draft.raw ? raw : null;
+    },
+    // Back to the entry's request, its exact bytes in Raw and Hex.
+    revertDraft: (launchpadId) => {
+      const draft = current.draftsByLaunchpad[launchpadId];
+      if (!draft) return;
+      const { hex = null, send } = seededDraft(
+        current,
+        { raw: seededRaw(current, launchpadId), base64: seededBase64(current, draft) },
+        draft.seededFrom,
+        draft,
+      );
+      const inHex = hex || draft.hex ? { hex, send } : {};
+      updateDraftFields(launchpadId, { raw: seededRaw(current, launchpadId), exact: false, ...inHex });
+    },
+    // A connection's TLS was settled when it opened.
+    setUseHttps: (launchpadId, useHttps) => {
+      if (!connectionOf(current, launchpadId)) updateDraftFields(launchpadId, { useHttps });
+    },
+
+    setAdvanced,
+    /** Sets how the launchpad's selected entry was sent again, the draft's text and bytes as they are, and turns Advanced on. */
+    useSent: (launchpadId) => {
+      const how = sentOf(current, launchpadId);
+      const draft = current.draftsByLaunchpad[launchpadId];
+      if (!draft || !how || current.launchConnections === false) return;
+      updateDraftFields(launchpadId, { ...withSent(current, draft, how), tookFrom: draft.seededFrom });
+      advanced.set(true);
+    },
+    setSend,
+    setView,
+    /** Switches the draft between HTTP and Raw, and turns Advanced on. Returns what `setView` does. */
+    toggleRaw: (launchpadId) => {
+      const view = viewOf(current, launchpadId) === "http" ? "raw" : "http";
+      advanced.set(true);
+      return setView(launchpadId, view);
+    },
+
+    // Launch connections (marasi docs/adr/2026-12-24-launch-connections-are-explicit-global-handles-that-fail-closed.md).
+    connect,
+    reconnect,
+    disconnect,
+    removeConnection,
+    /** Sends the launchpad's launches over connection `id`, or over a new one each for null. */
+    useConnection: (launchpadId, id) => setSend(launchpadId, { connectionId: id }),
+    /** launch.connection.opened and launch.connection.closed, from any client. */
+    onLaunchConnection,
+
+    // The target as typed. A URL is taken apart: its host and port stay in
+    // the field and its scheme sets HTTPS. Returns what the field holds.
+    setTarget: (launchpadId, text) => {
+      const parsed = parseTarget(text);
+      if (parsed === null || parsed.tls === null) {
+        setSend(launchpadId, { target: text });
+        return text;
+      }
+      const target = targetText(parsed);
+      setSend(launchpadId, { target }, { useHttps: parsed.tls });
+      return target;
+    },
 
     // Launches are tracked (marasi docs/adr/2026-10-13-launches-are-tracked-and-cancellable.md): the binding returns the launch
     // id, which is the new entry's UUID, or throws when the launch could not
@@ -1074,13 +1550,19 @@ export function createLaunchpadStore(api) {
     // selected when it arrives. Returns the launch id.
     // A draft seeded from a streamed request that was still streaming reads
     // it again first: still streaming refuses with stream_request_open;
-    // ended, an unedited draft takes the request Marasi joined.
+    // ended, an unedited draft takes the request Marasi joined. The send
+    // settings and HTTPS are those of the press; ones that can't be sent
+    // throw their problem's text.
     launch: async (launchpadId) => {
       let draft = current.draftsByLaunchpad[launchpadId];
       if (!draft) return null;
       const version = projectStateVersion;
       const source = draft.seededFrom;
       const edited = isDraftDirty(current, launchpadId);
+      const problem = sendProblemOf(current, launchpadId);
+      if (problem) throw new Error(problem.text);
+      const { useHttps } = draft;
+      const send = advancedShown(current) ? sendOf(current, launchpadId) : null;
       if (source && current.detailsById[source]?.RequestStreaming) {
         await refreshDetails(source);
         if (version !== projectStateVersion) return null;
@@ -1088,22 +1570,32 @@ export function createLaunchpadStore(api) {
         if (details?.RequestStreaming) throw streamRequestOpenError(source);
         // An edited draft launches as it was when Launch was pressed.
         if (!edited) {
-          updateDraftFields(launchpadId, { raw: details?.Request?.Raw ?? draft.raw });
+          if (details?.Request) updateDraftFields(launchpadId, seededDraft(current, sentRequest(source, details), source, draft));
           draft = current.draftsByLaunchpad[launchpadId];
         }
         if (!current.draftsByLaunchpad[launchpadId]) return null;
       }
-      // An unedited draft whose request came as bytes (a joined streamed
-      // request) launches those bytes, which its text may not carry whole.
-      const bytes = edited
-        ? undefined
-        : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
-      const id = await api.launch(draft.raw, launchpadId, draft.useHttps, bytes);
+      // Hex launches its bytes. So does a plain launch of an unedited draft
+      // whose request came as bytes (a joined streamed request): its text may
+      // not carry them whole.
+      const hexBytes = send?.raw ? draft.hex?.base64 : undefined;
+      const bytes = send?.raw || edited ? hexBytes : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
+      const raw = send?.raw ? sentText(draft) : draft.raw;
+      let id;
+      try {
+        id = await api.launch(raw, launchpadId, useHttps, bytes, send);
+      } catch (err) {
+        // The stream may not have said yet that the connection closed.
+        if (send?.connectionId && version === projectStateVersion && ["connection_closed", "not_found"].includes(err?.code)) {
+          await readConnection(send.connectionId);
+        }
+        throw err;
+      }
       if (version !== projectStateVersion || !id) return id;
       update((state) =>
         recordLaunch(state, { ID: id, LaunchpadID: launchpadId, Status: "pending" }),
       );
-      awaitingEntry.set(id, { launchpadId, raw: draft.raw });
+      awaitingEntry.set(id, { launchpadId, raw: draft.raw, base64: draft.hex?.base64, advanced: send !== null });
       await selectArrivedLaunch(id);
       return id;
     },
@@ -1121,6 +1613,13 @@ export function createLaunchpadStore(api) {
     onLaunchFinished: async (launch) => {
       update((state) => recordLaunch(state, launch));
       await selectArrivedLaunch(launch?.ID);
+      // A raw launch without a reply has no response event, and what the
+      // origin chose is stored only as it ends. A read still running may be
+      // too early for it, and doesn't say yet that the launch was raw.
+      const id = launch?.ID;
+      const details = current.detailsById[id];
+      const reading = firstReads.has(id) || detailReads.has(id);
+      if (!details?.Response && (reading || details?.Metadata?.raw)) await refreshDetails(id);
     },
 
     // Names and descriptions match locally at once; entries through Marasi.
@@ -1168,8 +1667,8 @@ export function createLaunchpadStore(api) {
       if (!launchpad) return;
       let orphan = null;
       if (isDraftDirty(current, ID)) {
-        const { raw, useHttps } = current.draftsByLaunchpad[ID];
-        orphan = { launchpadId: ID, name: launchpad.Name, raw, useHttps };
+        const { seededFrom, ...kept } = current.draftsByLaunchpad[ID];
+        orphan = { launchpadId: ID, name: launchpad.Name, ...kept };
       }
       await forgetLaunchpad(ID, orphan);
     },
@@ -1188,9 +1687,11 @@ export function createLaunchpadStore(api) {
         orphanedDrafts: state.orphanedDrafts.filter((item) => item !== orphan),
         draftsByLaunchpad: {
           ...state.draftsByLaunchpad,
-          [id]: makeDraft(orphan.raw, null, { useHttps: orphan.useHttps }),
+          [id]: { ...makeDraft(orphan.raw, null, orphan), ...(orphan.hex ? { hex: orphan.hex, exact: true } : {}) },
         },
       }));
+      // Bytes that aren't text can only be read and sent with Advanced on.
+      if (hexKeeps(orphan.hex)) advanced.set(true);
       return id;
     },
     discardOrphanedDraft: (launchpadId) =>
@@ -1234,6 +1735,8 @@ export function createLaunchpadStore(api) {
         compare: { launchpadId, leftId, rightId: null, picking: "right" },
       }));
     },
+    /** Compares as "http", "raw" or "hex", until Compare closes. */
+    setCompareForm: (form) => updateCompare({ form }),
     pickCompareSide: (side) => updateCompare({ picking: side }),
     setCompareSide: async (side, entryId) => {
       await ensureDetails(entryId);

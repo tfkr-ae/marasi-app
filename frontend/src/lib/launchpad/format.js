@@ -23,6 +23,9 @@ export const neutralVariant = (lightMode) =>
 export const successVariant = (lightMode) => (lightMode ? "variant-ghost-success ring-0 shadow-none" : "variant-filled-success");
 export const errorVariant = (lightMode) => (lightMode ? "variant-ghost-error ring-0 shadow-none" : "variant-filled-error");
 
+/** A toggle beside the header's other buttons, and the Target strip's: soft until it is on, then primary. */
+export const toggleVariant = (lightMode, on) => (on ? primaryVariant(lightMode) : "variant-soft");
+
 /** A small square primary button, as the connection screens use. */
 export const primaryButton = (lightMode) => `btn btn-sm rounded-none ${primaryVariant(lightMode)}`;
 
@@ -80,13 +83,36 @@ export function shortTime(iso) {
 /** What an entry is called: its name, else its path with the query. */
 export const entryLabel = (entry) => entry.Name || entry.Path;
 
+/** Whether an entry was sent by a raw launch. */
+export const isRawEntry = (entry) => Boolean(entry?.Metadata?.raw);
+
+/** An entry's method. A raw one that is no HTTP has none, and reads as RAW. */
+export const entryMethodText = (entry) => entry.Method || (isRawEntry(entry) ? "RAW" : "");
+
+// Whether a raw launch had a reply that isn't HTTP, which has no status.
+const repliedPlainly = (entry) => isRawEntry(entry) && !entry.StatusCode && Boolean(entry.RespondedAt);
+
+/**
+ * Whether an entry is done without a status: its reply isn't HTTP, or its
+ * launch completed without one, as a raw launch that only writes does.
+ * `launch` is its outcome when known, its stored one otherwise.
+ */
+export const endedWithoutStatus = (entry, launch = entry.Metadata?.launch) =>
+  !(entry.StatusCode > 0) && (repliedPlainly(entry) || (launch?.Status ?? launch?.status) === "completed");
+
+/** The entry row's status column: its code, "—" when it is done without one, "…" until then. */
+export function entryStatusText(entry, launch) {
+  if (entry.StatusCode > 0) return String(entry.StatusCode);
+  return endedWithoutStatus(entry, launch) ? "—" : "…";
+}
+
 /**
  * The entry row's length column: the response length once the entry has a
  * response, else blank. Marasi reports an unanswered pair's length as "0"
  * (status code 0 while pending, -1 when its launch ended without one).
  */
 export function entryLengthText(entry) {
-  return entry?.StatusCode > 0 ? String(entry.Length ?? "") : "";
+  return entry?.StatusCode > 0 || (entry && repliedPlainly(entry)) ? String(entry.Length ?? "") : "";
 }
 
 // An RFC 3339 time split into its whole seconds and the fraction after
@@ -132,7 +158,7 @@ export function durationText(ms) {
 
 /** The entry's response time ("184 ms") once it has a response, else blank. */
 export function entryTimeText(entry) {
-  return entry?.StatusCode > 0 ? durationText(responseMillis(entry.RequestedAt, entry.RespondedAt)) : "";
+  return entry?.StatusCode > 0 || (entry && repliedPlainly(entry)) ? durationText(responseMillis(entry.RequestedAt, entry.RespondedAt)) : "";
 }
 
 /** What the response time measures, for its tooltip. */

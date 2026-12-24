@@ -85,3 +85,9 @@ test("waiting, loading, and empty states remain intact", () => {
     "empty",
   );
 });
+
+test("a launch that completed without a response says so rather than waiting on", () => {
+  const view = (completed) => launchpadResponseView({ selectedId: "p1", details: { Response: null }, endText: null, completed });
+  assert.deepEqual(view(true), { kind: "ended-empty", text: "", endText: null, endMessage: "No response" });
+  assert.equal(view(false).kind, "waiting");
+});
