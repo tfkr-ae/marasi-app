@@ -11,7 +11,7 @@
 	import { afterUpdate, onDestroy, tick } from "svelte";
 	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
+	import { advancedShown, connectionOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
@@ -19,6 +19,8 @@
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
 	import { entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
+	import ConnectionList from "./ConnectionList.svelte";
+	import { phoneWidth } from "../platform.js";
 
 	export let store;
 	export let pickLaunchpad;
@@ -34,6 +36,8 @@
 	// null while it is shut.
 	export let menuLaunchpadId = null;
 	export let searchInput = null;
+	/** { reconnect, disconnect }: a launch connection's, each with its toasts. */
+	export let connectionActions;
 
 	export let groupByStatus = savedGroupByStatus;
 	$: savedGroupByStatus = groupByStatus;
@@ -645,6 +649,23 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if advancedShown(state) && !$phoneWidth && state.connections.length}
+		<!-- The project's, not a launchpad's: any launchpad can use any of them. -->
+		<section class="lp-connections flex max-h-[35%] flex-none flex-col border-t border-surface-500/30 bg-surface-50 text-xs dark:bg-surface-900" aria-label="Connections">
+			<h3 class="flex h-7 flex-none items-center gap-2 px-3 font-bold">Connections <span class="font-normal opacity-50">{state.connections.length}</span></h3>
+			<div class="lp-scroll min-h-0 overflow-y-auto pb-1">
+				<ConnectionList
+					{store}
+					launchpadId={selectedLaunchpadId}
+					connections={state.connections}
+					connecting={state.connecting}
+					current={connectionOf(state, selectedLaunchpadId)?.ID ?? null}
+					actions={connectionActions}
+				/>
+			</div>
+		</section>
+	{/if}
 </div>
 
 {#if drag?.active}

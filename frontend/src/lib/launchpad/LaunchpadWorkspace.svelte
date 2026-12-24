@@ -28,7 +28,7 @@
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
-	import { advancedShown, isDraftDirty, launchOf, needsMarasiUpdate, offersSent, pendingLaunchOf, sendOf, sendProblemOf, sentOf, sentText, viewOf } from "../../stores/launchpadStore";
+	import { advancedShown, connectProblemOf, connectionOf, httpsOf, isDraftDirty, launchOf, needsMarasiUpdate, offersSent, pendingLaunchOf, sendOf, sendProblemOf, sentOf, sentText, viewOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
@@ -64,6 +64,8 @@
 	/** (text) => {}: the store refused to leave Hex or Advanced, for this reason. */
 	export let onRefused = () => {};
 	export let launchDisabled = false;
+	/** { connect, reconnect, disconnect }: a launch connection's, each with its toasts. */
+	export let connectionActions;
 	/** The dock's swipe handoff: a right swipe on the first pane opens the dock. */
 	export let pullDock = null;
 
@@ -120,6 +122,15 @@
 	// Where the launch goes is read from what it sends, in Hex too.
 	$: sending = draft && { ...draft, raw: sentText(draft) };
 	$: targetProblem = sendProblem?.field === "hex" ? null : sendProblem;
+	// The launch connection, and what both of the target's controls show of it.
+	$: connection = connectionOf(state, launchpadId);
+	$: connecting = {
+		connection,
+		connections: state.connections,
+		connecting: state.connecting,
+		connectProblem: connectProblemOf(state, launchpadId),
+		connectionActions,
+	};
 	// HTTP, Raw or Hex: three ways to write and send one draft.
 	$: hasViews = advancedShown(state);
 	$: view = viewOf(state, launchpadId);
@@ -133,7 +144,7 @@
 	];
 	// How the open entry was sent. A plain one says so only with Advanced on.
 	$: how = sentOf(state, launchpadId);
-	$: sent = how && (hasViews || !how.plain) ? howText(how) : null;
+	$: sent = how && (hasViews || !how.plain) ? howText(how, state.connections.find((item) => item.ID === how.connectionId)) : null;
 	$: useSent = offersSent(state, launchpadId) ? () => store.useSent(launchpadId) : null;
 	const refuse = (reason) => reason && onRefused(reason);
 	// The text editor stays mounted under Hex and takes what is typed there as
@@ -399,12 +410,13 @@
 			>
 				<SlidersHorizontal size={16} />
 			</button>
-			<div class="lp-https flex items-center gap-2">
+			<div class="lp-https flex items-center gap-2" title={connection ? "Set when the connection opened" : undefined}>
 				<span class="text-sm font-bold">HTTPS</span>
 				<SlideToggle
 					name="TLS Toggle"
 					size="sm"
-					checked={draft?.useHttps ?? true}
+					checked={httpsOf(state, launchpadId)}
+					disabled={!!connection}
 					on:change={(e) => store.setUseHttps(launchpadId, e.target.checked)}
 				/>
 			</div>
@@ -431,7 +443,7 @@
 
 		<LaunchpadCompare bind:this={comparePane} {store} />
 		{#if state.advanced && !$phoneWidth && !comparing && draft}
-			<TargetStrip bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} />
+			<TargetStrip bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {...connecting} />
 		{/if}
 		{#if !comparing}
 			<PaneTabs
@@ -458,7 +470,7 @@
 		>
 			{#if hasTargetPane}
 				<section class="lp-pane-target flex min-h-0 min-w-0 flex-col">
-					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {sent} onUse={useSent} />{/if}
+					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {sent} onUse={useSent} {...connecting} />{/if}
 				</section>
 			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">

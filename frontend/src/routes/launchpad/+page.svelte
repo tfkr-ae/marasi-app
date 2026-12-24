@@ -81,6 +81,8 @@
         warnLaunching,
     } from "../../lib/launchPending.js";
     import { isStreamRequestOpen, STREAM_REQUEST_OPEN_TEXT } from "../../lib/launchpad/streamRequestOpen.js";
+    import { connectionRefusal } from "../../lib/launchpad/connections.js";
+    import { serviceErrorMessage } from "../../lib/service/errors.js";
     import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
     import { toastError, toastDone, toastWarning } from "../../lib/toasts.js";
@@ -578,10 +580,30 @@
                 toastDone(toastStore, STREAM_REQUEST_OPEN_TEXT);
                 return;
             }
+            const refused = connectionRefusal(err);
+            if (refused) {
+                toastDone(toastStore, refused);
+                return;
+            }
             console.error("Launchpad error:", err);
             toastError(toastStore, "Failed to launch the request");
         }
     }
+
+    // Launch connections, for the target's controls and the sidebar's list.
+    const connectionAction = (failed, run) => async (id) => {
+        try {
+            await run(id);
+        } catch (err) {
+            console.error("Launch connection error:", err);
+            toastError(toastStore, failed, serviceErrorMessage(err, err.message));
+        }
+    };
+    const connectionActions = {
+        connect: connectionAction("Failed to connect", launchpadStore.connect),
+        reconnect: connectionAction("Failed to reconnect", launchpadStore.reconnect),
+        disconnect: connectionAction("Failed to disconnect", launchpadStore.disconnect),
+    };
 
     // A launch that finished before the cancel reached it comes back in its
     // final state from the binding, so only real failures show a toast.
@@ -793,6 +815,7 @@
             {openLaunchpadMenu}
             menuLaunchpadId={rowLaunchpadMenu.open ? rowLaunchpadMenu.launchpadId : null}
             bind:searchInput
+            {connectionActions}
         />
     </LaunchpadDock>
     <div class="min-w-0 flex-1" use:pairMenu={workspaceEditorMenu}>
@@ -807,6 +830,7 @@
             onBrowserView={copyOpenBrowserView}
             onRefused={(reason) => toastDone(toastStore, reason)}
             launchDisabled={listenerOff}
+            {connectionActions}
         />
     </div>
 </div>

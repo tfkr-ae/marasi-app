@@ -47,6 +47,28 @@ export function toLaunch(launch) {
   };
 }
 
+/**
+ * A launch connection, from /launch/connection or a launch.connection.*
+ * event. `Name` is null for one opened without a name, which Marasi gives
+ * its id. `ALPN` is the list it offered, null without one, and `Chose` the
+ * protocol the origin chose from it, "" for none.
+ */
+export function toConnection(connection) {
+  return {
+    ID: connection.id,
+    Name: connection.name && connection.name !== connection.id ? connection.name : null,
+    Host: connection.host,
+    Port: connection.port,
+    TLS: Boolean(connection.tls),
+    SNI: connection.sni ?? "",
+    ALPN: connection.alpn ?? null,
+    Chose: connection.negotiated_alpn ?? "",
+    Protocol: connection.protocol ?? "",
+    State: connection.state,
+    Reason: connection.reason ?? "",
+  };
+}
+
 /** An item of GET /launchpad/{id} (a TrafficSummary and the entry's name) as an entry-list row. */
 export function toEntry(item) {
   return {
@@ -176,9 +198,31 @@ export function createLaunchpadApi(client) {
     // takes the path and refuses "connection" as an id, with a 400.
     async launchConnections() {
       try {
-        return (await client.get("/launch/connection")).items ?? [];
+        return ((await client.get("/launch/connection")).items ?? []).map(toConnection);
       } catch (err) {
         if (err?.status === 400 || err?.status === 404) return null;
+        throw err;
+      }
+    },
+    // An open connection or one Marasi closed lately, null for any other.
+    async getConnection(id) {
+      try {
+        return toConnection(await client.get(`/launch/connection/${id}`));
+      } catch (err) {
+        if (isNotFound(err)) return null;
+        throw err;
+      }
+    },
+    // `body` is { host, port, tls, sni, alpn, protocol, name }.
+    openConnection: async (body) => toConnection(await client.post("/launch/connection", body)),
+    // One that closed first comes back closed, and one Marasi no longer
+    // knows as null, with no error.
+    async closeConnection(id) {
+      try {
+        return toConnection(await client.post(`/launch/connection/${id}/close`));
+      } catch (err) {
+        if (err?.code === "connection_closed" && err.body?.id) return toConnection(err.body);
+        if (isNotFound(err)) return null;
         throw err;
       }
     },

@@ -10,7 +10,8 @@ import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
-import { DEFAULT_SEND, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
+import { DEFAULT_SEND, addressText, connectBody, connectProblem, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
+import { addressOf, connectionProblem, freeName, isOpen } from "../lib/launchpad/connections.js";
 import { sentHow, settingsOfSent } from "../lib/launchpad/entrySent.js";
 import { hexKeeps, hexOfBytes, hexOfTyped, isText } from "../lib/launchpad/draftHex.js";
 import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
@@ -70,6 +71,12 @@ function initialState(projectStateVersion = 0) {
     // until it is asked, false for an older Marasi.
     advanced: false,
     launchConnections: null,
+    // The project's launch connections (toConnection in launchpadApi.js, each
+    // with a name of its own), oldest first: the open ones, and those that
+    // closed until they are removed or reconnected.
+    connections: [],
+    // What is being connected: launchpad ids for Connect, connection ids for Reconnect.
+    connecting: [],
   };
 }
 
@@ -120,13 +127,38 @@ export function viewOf(state, launchpadId) {
 /** The request a draft sends as text to read, such as its Host: approximate where its bytes aren't text. */
 export const sentText = ({ raw, hex }) => (hex?.base64 && !hex.isText ? decodeBase64Text(hex.base64) : raw);
 
-/** Why the launchpad's draft can't be sent as it is set, { field, text }, or null. `field` is "hex" for its bytes. */
+const findConnection = (state, id) => state.connections.find((connection) => connection.ID === id) ?? null;
+
+/** The launch connection the launchpad's launches use, open or closed, or null for a new one each. */
+export const connectionOf = (state, launchpadId) =>
+  advancedShown(state) ? findConnection(state, sendOf(state, launchpadId).connectionId) : null;
+
+/** Whether the launchpad's launches go over TLS: its connection's, or else its HTTPS choice. */
+export const httpsOf = (state, launchpadId) =>
+  connectionOf(state, launchpadId)?.TLS ?? state.draftsByLaunchpad[launchpadId]?.useHttps ?? true;
+
+/** Why no connection can be opened to where the launchpad's draft would go, { field, text }, or null. */
+export function connectProblemOf(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  return draft ? connectProblem({ ...draft, raw: sentText(draft) }) : null;
+}
+
+/**
+ * Why the launchpad's draft can't be sent as it is set, { field, text }, or
+ * null. `field` is "hex" for its bytes and "connection" for a connection
+ * that is closed or can't carry it.
+ */
 export function sendProblemOf(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
   if (!draft) return null;
   if (advancedShown(state)) {
     // Bytes that aren't text can be sent, but not hex that isn't whole.
     if (draft.hex?.base64 === null) return { field: "hex", text: hexKeeps(draft.hex) };
+    const send = sendOf(state, launchpadId);
+    if (send.connectionId) {
+      const text = connectionProblem(connectionOf(state, launchpadId), { raw: sentText(draft), exact: send.raw });
+      return text ? { field: "connection", text } : null;
+    }
     return sendProblem({ ...draft, raw: sentText(draft) });
   }
   // This Marasi turned out too old for them, and a plain launch would send
@@ -200,10 +232,23 @@ function openInHex(state, launchpadId) {
   };
 }
 
+// The connection for an entry sent as `how`: its own while that is open, else
+// the one in use, `connectionId`, if that goes to the same address with the
+// same TLS, else none. One in use stays when it has closed too: a launch over
+// a new one is for the researcher to choose.
+function connectionFor(state, how, connectionId) {
+  if (isOpen(findConnection(state, how.connectionId))) return how.connectionId;
+  const inUse = findConnection(state, connectionId);
+  const to = how.target ?? parseTarget(how.host);
+  if (!inUse || !to || how.tls === null || inUse.TLS !== how.tls) return null;
+  return addressOf(inUse).toLowerCase() === addressText({ ...to, tls: how.tls }).toLowerCase() ? connectionId : null;
+}
+
 // `draft` with the settings an entry was sent with (`how`, entrySent.js), its
 // text and bytes as they are. Bytes that text can't hold stay raw, in Hex.
-function withSent(draft, how) {
+function withSent(state, draft, how) {
   const { useHttps, send } = settingsOfSent(how);
+  send.connectionId = connectionFor(state, how, draft.send?.connectionId);
   const raw = send.raw || Boolean(hexKeeps(draft.hex));
   const next = { ...draft, useHttps: useHttps ?? draft.useHttps, send: { ...DEFAULT_SEND, ...draft.send, ...send, raw } };
   if (!raw && draft.hex) next.hex = null;
@@ -215,7 +260,52 @@ function withSent(draft, how) {
 function takeSent(state, draft) {
   if (!advancedShown(state) || !draft.seededFrom || draft.tookFrom === draft.seededFrom) return draft;
   const how = sentHow(state.detailsById[draft.seededFrom]);
-  return how ? { ...withSent(draft, how), tookFrom: draft.seededFrom } : draft;
+  return how ? { ...withSent(state, draft, how), tookFrom: draft.seededFrom } : draft;
+}
+
+// The state once its connections are known: a draft that took how its entry
+// was sent before they were, unchanged since, takes the entry's connection.
+function takeConnections(state) {
+  const take = (draft) => {
+    const how = draft.tookFrom === draft.seededFrom && !draft.send?.connectionId ? sentHow(state.detailsById[draft.seededFrom]) : null;
+    if (!isOpen(findConnection(state, how?.connectionId))) return draft;
+    const sent = withSent(state, draft, how);
+    const alike = sendsAlike(draft, { ...sent, send: { ...sent.send, connectionId: null } });
+    return alike ? { ...draft, send: { ...draft.send, connectionId: how.connectionId } } : draft;
+  };
+  const drafts = Object.entries(state.draftsByLaunchpad).map(([id, draft]) => [id, take(draft)]);
+  return { ...state, draftsByLaunchpad: Object.fromEntries(drafts) };
+}
+
+// Adds a connection to the list, or updates it: one that closed never opens
+// again, whatever a late answer says. Its name is its own or its address,
+// made unique in the list, and stays.
+function putConnection(state, connection) {
+  const known = findConnection(state, connection.ID);
+  if (known && !isOpen(known)) return state;
+  const Name = known?.Name ?? freeName(connection.Name ?? addressOf(connection), state.connections);
+  const put = { ...connection, Name };
+  return { ...state, connections: known ? state.connections.map((item) => (item === known ? put : item)) : [...state.connections, put] };
+}
+
+// Puts every launchpad on connection `from` on `to`, null for none, and the
+// drafts kept from deleted launchpads too.
+function moveConnection(state, from, to) {
+  const move = (draft) => (draft.send?.connectionId === from ? { ...draft, send: { ...draft.send, connectionId: to } } : draft);
+  return {
+    ...state,
+    draftsByLaunchpad: Object.fromEntries(Object.entries(state.draftsByLaunchpad).map(([id, draft]) => [id, move(draft)])),
+    orphanedDrafts: state.orphanedDrafts.map(move),
+  };
+}
+
+// Puts `connection` where connection `id` was, in the list and on its
+// launchpads, under the same name. Just adds it when that one has gone.
+function replaceConnection(state, id, connection) {
+  const old = findConnection(state, id);
+  if (!old) return putConnection(state, connection);
+  const connections = state.connections.map((item) => (item === old ? { ...connection, Name: old.Name } : item));
+  return moveConnection({ ...state, connections }, id, connection.ID);
 }
 
 // The state once Advanced shows: every draft that isn't unsaved takes how its
@@ -239,7 +329,7 @@ export function offersSent(state, launchpadId) {
   if (!draft || !how || state.launchConnections === false) return false;
   if (!state.advanced) return !how.plain;
   const now = { ...draft, raw: sentText(draft) };
-  return !sendsAlike(now, withSent(now, how));
+  return !sendsAlike(now, withSent(state, now, how));
 }
 
 /**
@@ -703,19 +793,118 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     );
   }
 
-  // Lists the launch connections, to learn whether this Marasi has them. A
-  // failure that doesn't say leaves what was known.
+  // Lists the launch connections, and learns whether this Marasi has them. A
+  // failure that doesn't say leaves what was known. One held as open that
+  // isn't listed closed unseen, or opened since: read it.
   async function loadLaunchConnections() {
     const version = projectStateVersion;
-    let found;
+    let listed;
     try {
-      found = (await api.launchConnections()) !== null;
+      listed = await api.launchConnections();
     } catch (err) {
       if (!isSuperseded(err)) console.error("Listing the launch connections failed:", err);
       return;
     }
     if (version !== projectStateVersion) return;
-    update((state) => (state.launchConnections === found ? state : onAdvancedShown({ ...state, launchConnections: found })));
+    const found = listed !== null;
+    const ids = new Set(listed?.map((connection) => connection.ID));
+    const missing = current.connections.filter((connection) => isOpen(connection) && !ids.has(connection.ID));
+    update((state) => {
+      const next = (listed ?? []).filter(({ ID }) => !goneConnections.has(ID)).reduce(putConnection, state);
+      return state.launchConnections === found ? next : onAdvancedShown(takeConnections({ ...next, launchConnections: found }));
+    });
+    await Promise.all(missing.map(({ ID }) => readConnection(ID)));
+  }
+
+  // Connections that must not come back into the list: removed ones, and any
+  // that closed before it had them. A list on its way may still hold them.
+  const goneConnections = new Set();
+  function onLaunchConnection(connection) {
+    const known = findConnection(current, connection.ID);
+    if (!known && !isOpen(connection)) goneConnections.add(connection.ID);
+    if (goneConnections.has(connection.ID)) return;
+    // The stream can bring what Reconnect opens before its answer does.
+    const old = known ? null : current.connections.find(({ ID, Name }) => current.connecting.includes(ID) && Name === connection.Name);
+    update((state) => (old ? replaceConnection(state, old.ID, connection) : putConnection(state, connection)));
+  }
+
+  // Marks connection `id` as Marasi has it: closed when it no longer knows it.
+  function settleConnection(id, connection) {
+    const known = findConnection(current, id);
+    if (known) update((state) => putConnection(state, connection ?? { ...known, State: "closed" }));
+  }
+  async function readConnection(id) {
+    const version = projectStateVersion;
+    try {
+      const connection = await api.getConnection(id);
+      if (version === projectStateVersion) settleConnection(id, connection);
+    } catch (err) {
+      if (!isSuperseded(err)) console.error("Reading a launch connection failed:", err);
+    }
+  }
+
+  // Opens a connection with `body` for `key` (state.connecting). Null when
+  // one is already opening for it, or the project changed meanwhile.
+  async function openConnection(key, body) {
+    if (current.connecting.includes(key)) return null;
+    const version = projectStateVersion;
+    update((state) => ({ ...state, connecting: [...state.connecting, key] }));
+    try {
+      const connection = await api.openConnection(body);
+      return version === projectStateVersion ? connection : null;
+    } finally {
+      if (version === projectStateVersion) update((state) => ({ ...state, connecting: state.connecting.filter((item) => item !== key) }));
+    }
+  }
+
+  // Opens a connection to where the launchpad's draft would go, and uses it.
+  // A draft that goes elsewhere by the time it is open is left alone.
+  async function connect(launchpadId) {
+    const bodyNow = () => {
+      const draft = current.draftsByLaunchpad[launchpadId];
+      if (!draft || draft.send?.connectionId || connectProblemOf(current, launchpadId)) return null;
+      return connectBody({ ...draft, raw: sentText(draft) });
+    };
+    const problem = connectProblemOf(current, launchpadId);
+    if (problem) throw new Error(problem.text);
+    const body = bodyNow();
+    if (!body) return;
+    const connection = await openConnection(launchpadId, { ...body, name: freeName(addressText(body), current.connections) });
+    if (!connection) return;
+    update((state) => putConnection(state, connection));
+    if (JSON.stringify(bodyNow()) === JSON.stringify(body)) setSend(launchpadId, { connectionId: connection.ID });
+  }
+
+  // Opens closed connection `id`'s target again, with the same settings and
+  // name. The new one takes its place in the list and its launchpads.
+  async function reconnect(id) {
+    const old = findConnection(current, id);
+    if (!old || isOpen(old)) return;
+    const body = { host: old.Host, port: old.Port, tls: old.TLS, name: old.Name };
+    if (old.SNI) body.sni = old.SNI;
+    if (old.ALPN) body.alpn = old.ALPN;
+    if (old.Protocol) body.protocol = old.Protocol;
+    const connection = await openConnection(id, body);
+    if (!connection) return;
+    goneConnections.add(id);
+    update((state) => replaceConnection(state, id, connection));
+  }
+
+  // Closes connection `id`. It stays in the list as closed, and so do the
+  // launchpads on it, as after any other close.
+  async function disconnect(id) {
+    const version = projectStateVersion;
+    const connection = await api.closeConnection(id);
+    if (version === projectStateVersion) settleConnection(id, connection);
+  }
+
+  // Takes a closed connection out of the list. Launchpads on it open a new
+  // connection for each launch again.
+  function removeConnection(id) {
+    const connection = findConnection(current, id);
+    if (!connection || isOpen(connection)) return;
+    goneConnections.add(id);
+    update((state) => moveConnection({ ...state, connections: state.connections.filter((item) => item.ID !== id) }, id, null));
   }
 
   // Pairs being read for the first time: how many reads of each are running.
@@ -1209,6 +1398,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     subscribe,
     clear: () => {
       awaitingEntry.clear();
+      goneConnections.clear();
       clearTimeout(changedTimer);
       changedTimer = null;
       changedIds = new Set();
@@ -1325,8 +1515,10 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       const inHex = hex || draft.hex ? { hex, send } : {};
       updateDraftFields(launchpadId, { raw: seededRaw(current, launchpadId), exact: false, ...inHex });
     },
-    setUseHttps: (launchpadId, useHttps) =>
-      updateDraftFields(launchpadId, { useHttps }),
+    // A connection's TLS was settled when it opened.
+    setUseHttps: (launchpadId, useHttps) => {
+      if (!connectionOf(current, launchpadId)) updateDraftFields(launchpadId, { useHttps });
+    },
 
     setAdvanced,
     /** Sets how the launchpad's selected entry was sent again, the draft's text and bytes as they are, and turns Advanced on. */
@@ -1334,7 +1526,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       const how = sentOf(current, launchpadId);
       const draft = current.draftsByLaunchpad[launchpadId];
       if (!draft || !how || current.launchConnections === false) return;
-      updateDraftFields(launchpadId, { ...withSent(draft, how), tookFrom: draft.seededFrom });
+      updateDraftFields(launchpadId, { ...withSent(current, draft, how), tookFrom: draft.seededFrom });
       advanced.set(true);
     },
     setSend,
@@ -1345,6 +1537,17 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       advanced.set(true);
       return setView(launchpadId, view);
     },
+
+    // Launch connections (marasi docs/adr/2026-12-24-launch-connections-are-explicit-global-handles-that-fail-closed.md).
+    connect,
+    reconnect,
+    disconnect,
+    removeConnection,
+    /** Sends the launchpad's launches over connection `id`, or over a new one each for null. */
+    useConnection: (launchpadId, id) => setSend(launchpadId, { connectionId: id }),
+    /** launch.connection.opened and launch.connection.closed, from any client. */
+    onLaunchConnection,
+
     // The target as typed. A URL is taken apart: its host and port stay in
     // the field and its scheme sets HTTPS. Returns what the field holds.
     setTarget: (launchpadId, text) => {
@@ -1395,7 +1598,16 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       const hexBytes = send?.raw ? draft.hex?.base64 : undefined;
       const bytes = send?.raw || edited ? hexBytes : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
       const raw = send?.raw ? sentText(draft) : draft.raw;
-      const id = await api.launch(raw, launchpadId, useHttps, bytes, send);
+      let id;
+      try {
+        id = await api.launch(raw, launchpadId, useHttps, bytes, send);
+      } catch (err) {
+        // The stream may not have said yet that the connection closed.
+        if (send?.connectionId && version === projectStateVersion && ["connection_closed", "not_found"].includes(err?.code)) {
+          await readConnection(send.connectionId);
+        }
+        throw err;
+      }
       if (version !== projectStateVersion || !id) return id;
       update((state) =>
         recordLaunch(state, { ID: id, LaunchpadID: launchpadId, Status: "pending" }),

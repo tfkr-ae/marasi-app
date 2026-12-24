@@ -36,3 +36,9 @@ test("details that aren't read yet say nothing", () => {
   assert.equal(sentHow(undefined), null);
   assert.equal(sentHow({ Request: { ID: "a", Scheme: "http" }, Response: null, Metadata: {} }), null, "a request from the stream");
 });
+
+test("an entry sent over a connection names it, or says that it closed", () => {
+  const how = sentHow(details({ connection_id: "c1", target: { host: "a.test", port: 80, tls: false } }));
+  assert.equal(howText(how, { Name: "a.test:80#2" }), "HTTP · a.test:80 · over a.test:80#2");
+  assert.equal(howText(how), "HTTP · a.test:80 · over a closed connection");
+});

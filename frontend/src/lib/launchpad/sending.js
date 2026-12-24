@@ -9,11 +9,13 @@
 //   alpn    raw over TLS: the list to offer as typed; "" is Marasi's own
 //           offer, "none" offers no ALPN
 //   wait    raw: ms to read the reply for; "" until it settles, "0" only writes
+//   connectionId  the launch connection to use, which has a target, TLS, SNI
+//           and ALPN of its own; null opens a new one for each launch
 // TLS isn't one of them: it is the draft's HTTPS choice.
 import { encodeBase64Text } from "../service/bytes.js";
 
 /** The settings of a draft that has none of its own. */
-export const DEFAULT_SEND = Object.freeze({ target: "", sni: "", raw: false, alpn: "", wait: "" });
+export const DEFAULT_SEND = Object.freeze({ target: "", sni: "", raw: false, alpn: "", wait: "", connectionId: null });
 
 const URL_SCHEME = /^([a-z][a-z0-9+.-]*):\/\//i;
 const TLS_BY_SCHEME = { http: false, https: true, ws: false, wss: true };
@@ -69,6 +71,9 @@ export function hostOf(raw) {
   return /^(?:host|:authority):[ \t]*(\S+)/im.exec(head)?.[1] ?? "";
 }
 
+/** Whether Marasi reads `raw` as an HTTP/2 request: its first line ends in " HTTP/2" (marasi rawhttp.IsHTTP2Text). */
+export const isHTTP2 = (raw) => / HTTP\/2\r?$/.test((raw ?? "").split("\n", 1)[0]);
+
 /** A read time as typed, in whole ms: its digits, up to 7 of them. */
 export const readTime = (text) => (text ?? "").replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 7);
 
@@ -91,6 +96,23 @@ const settingsOf = (send, useHttps) => ({
   wait: send?.raw ? (send.wait ?? "") : "",
 });
 
+// The launch target of a draft { raw, useHttps, send }, null when it names no host.
+function targetOf({ raw, useHttps, send }) {
+  const { target, sni, alpn } = settingsOf(send, useHttps);
+  const at = parseTarget(target || hostOf(raw));
+  if (!at) return null;
+  return {
+    host: at.host,
+    tls: Boolean(useHttps),
+    ...(at.port !== null && { port: at.port }),
+    ...(sni && { sni }),
+    ...(alpn && { alpn }),
+  };
+}
+
+/** A target's address with its port, which TLS decides when it names none: "a.test:443". */
+export const addressText = ({ host, port, tls }) => targetText({ host, port: port ?? (tls ? 443 : 80) });
+
 /**
  * Why a draft { raw, useHttps, send } can't be launched as its settings
  * say, as { field, text } for the field to fix, or null.
@@ -104,35 +126,46 @@ export function sendProblem({ raw, useHttps, send }) {
   return null;
 }
 
-// Where a draft's settings connect to, whether it names the target or follows the Host.
+/** Why no connection can be opened to where a draft would go, as `sendProblem`, or null. */
+export const connectProblem = (draft) => sendProblem(draft) ?? (targetOf(draft) ? null : { field: "target", text: "No Host to follow" });
+
+/**
+ * The body that opens a connection to where a draft would go: HTTP/2 for an
+ * HTTP/2 request sent as HTTP, and otherwise a plain socket, which carries
+ * HTTP/1.1 and raw launches. Check `connectProblem` first.
+ */
+export function connectBody(draft) {
+  const target = targetOf(draft);
+  return { ...target, ...(!draft.send?.raw && isHTTP2(draft.raw) && { protocol: "h2" }) };
+}
+
+// Where a draft's settings connect to, whether it names the target or follows
+// the Host. A connection has all of that itself.
 function wayOf({ raw, useHttps, send }) {
   const { target, sni, raw: exact, alpn } = settingsOf(send, useHttps);
+  if (send?.connectionId) return JSON.stringify([exact, send.connectionId]);
   const at = parseTarget(target || hostOf(raw));
-  const address = at ? targetText({ host: at.host.toLowerCase(), port: at.port ?? (useHttps ? 443 : 80) }) : target;
+  const address = at ? addressText({ ...at, tls: useHttps }).toLowerCase() : target;
   return JSON.stringify([exact, Boolean(useHttps), address, sni, alpn]);
 }
 
-/** Whether two drafts { raw, useHttps, send } go out the same way: HTTP or raw, to one address, SNI and ALPN. The read time doesn't count. */
+/** Whether two drafts { raw, useHttps, send } go out the same way: HTTP or raw, over one connection, or to one address, SNI and ALPN. The read time doesn't count. */
 export const sendsAlike = (a, b) => wayOf(a) === wayOf(b);
 
 /**
  * The launch body of a draft { raw, rawBase64, useHttps, send }. `rawBase64`,
  * when given, is the request's own bytes, sent in place of the text. With
  * `send` null (Advanced off) or at its defaults, it names only the scheme.
- * Check `sendProblem` first.
+ * A connection takes the place of both. Check `sendProblem` first.
  */
 export function launchBody({ raw, rawBase64, useHttps, send = null }) {
   const body = { raw: rawBase64 || encodeBase64Text(raw) };
-  const { target, sni, raw: exact, alpn, wait } = settingsOf(send, useHttps);
+  const { target, sni, raw: exact, wait } = settingsOf(send, useHttps);
   if (exact) body.mode = "raw";
   if (wait !== "") body.read_timeout_ms = Number(wait);
+  if (send?.connectionId) return { ...body, connection_id: send.connectionId };
   if (!target && !sni && !exact) return { ...body, scheme: useHttps ? "https" : "http" };
-  const { host, port } = parseTarget(target || hostOf(raw));
-  body.target = { host, tls: Boolean(useHttps) };
-  if (port !== null) body.target.port = port;
-  if (sni) body.target.sni = sni;
-  if (alpn) body.target.alpn = alpn;
-  return body;
+  return { ...body, target: targetOf({ raw, useHttps, send }) };
 }
 
 // Where the body of an HTTP message starts, -1 when its head has no end. A

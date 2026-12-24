@@ -6,7 +6,7 @@ import { SetUnsavedDraftCount } from "../lib/bindings/github.com/tfkr-ae/marasi-
 import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { createLaunchpadStore } from "./createLaunchpadStore.js";
-import { createLaunchpadApi, launchpadsChangedBy, toLaunch, toLaunchpadSummary } from "./launchpadApi.js";
+import { createLaunchpadApi, launchpadsChangedBy, toConnection, toLaunch, toLaunchpadSummary } from "./launchpadApi.js";
 import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { reportUnsavedDraftCount } from "./draftGuards.js";
 import { projectData } from "./projectData.js";
@@ -16,7 +16,10 @@ import { relinked } from "./relinked.js";
 export {
   BLANK_REQUEST,
   advancedShown,
+  connectProblemOf,
+  connectionOf,
   dirtyLaunchpadIds,
+  httpsOf,
   isDraftDirty,
   isEntrySelected,
   launchOf,
@@ -72,6 +75,10 @@ for (const name of STREAMED_PAIR_EVENTS) {
 service.on("launch.started", (launch) => launchpadStore.onLaunchStarted(toLaunch(launch)));
 for (const ended of ["launch.completed", "launch.failed", "launch.cancelled"]) {
   service.on(ended, (launch) => logged("launch end")(launchpadStore.onLaunchFinished(toLaunch(launch))));
+}
+
+for (const name of ["launch.connection.opened", "launch.connection.closed"]) {
+  service.on(name, (connection) => launchpadStore.onLaunchConnection(toConnection(connection)));
 }
 
 // Another client's launchpad changes (the CLI, another app) show without a
