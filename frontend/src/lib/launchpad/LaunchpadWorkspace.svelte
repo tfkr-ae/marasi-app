@@ -28,7 +28,7 @@
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
-	import { advancedShown, isDraftDirty, launchOf, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf, storedBase64Of, viewOf } from "../../stores/launchpadStore";
+	import { advancedShown, isDraftDirty, launchOf, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf, sentText, viewOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
@@ -38,6 +38,7 @@
 	import LaunchpadCompare from "./LaunchpadCompare.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
 	import SegmentedControl from "../components/SegmentedControl.svelte";
+	import HexPane from "./HexPane.svelte";
 	import RequestFoot from "./RequestFoot.svelte";
 	import TargetPane from "./TargetPane.svelte";
 	import TargetStrip from "./TargetStrip.svelte";
@@ -57,6 +58,8 @@
 	export let onCancel = () => {};
 	export let onDelete = () => {};
 	export let onBrowserView = () => {};
+	/** (text) => {}: the store refused to leave Hex or Advanced, for this reason. */
+	export let onRefused = () => {};
 	export let launchDisabled = false;
 	/** The dock's swipe handoff: a right swipe on the first pane opens the dock. */
 	export let pullDock = null;
@@ -111,20 +114,32 @@
 	$: sendProblem = sendProblemOf(state, launchpadId);
 	$: needsUpdate = needsMarasiUpdate(state);
 	$: advancedTitle = shortcutTooltip("Advanced: target and exact bytes", "launchpad.toggle-advanced", $menuDispatcher);
-	// HTTP or Raw: two ways to write and send one draft.
+	// Where the launch goes is read from what it sends, in Hex too.
+	$: sending = draft && { ...draft, raw: sentText(draft) };
+	$: targetProblem = sendProblem?.field === "hex" ? null : sendProblem;
+	// HTTP, Raw or Hex: three ways to write and send one draft.
 	$: hasViews = advancedShown(state);
 	$: view = viewOf(state, launchpadId);
-	$: raw = view === "raw";
+	$: exact = view !== "http";
+	$: hex = view === "hex" ? draft.hex : null;
 	$: viewTitle = (text) => shortcutTooltip(text, "launchpad.toggle-raw", $menuDispatcher);
 	$: views = [
 		{ value: "http", label: "HTTP", title: viewTitle("Through the proxy, with extensions and Checkpoint. Marasi corrects its framing") },
 		{ value: "raw", label: "Raw", title: viewTitle("The exact bytes, straight to the target") },
+		{ value: "hex", label: "Hex", title: "The exact bytes in hex, straight to the target" },
 	];
+	const refuse = (reason) => reason && onRefused(reason);
+	// The text editor stays mounted under Hex and takes what is typed there as
+	// its own edits, so undo in HTTP and Raw takes them back.
+	function typeHex(typed) {
+		const text = store.updateHex(launchpadId, typed);
+		if (text !== null) draftEditor?.replaceText(text);
+	}
 	// A scan would change the text after the switch.
-	$: if (raw) draftEditor?.cancelPrettify();
+	$: if (exact) draftEditor?.cancelPrettify();
 	let showEndings = keptEndings;
 	$: keptEndings = showEndings;
-	const followLength = (isMessage) => lengthFollows(isMessage, () => !raw);
+	const followLength = (isMessage) => lengthFollows(isMessage, () => !exact);
 	let targetControls;
 	/** Turns Advanced on and focuses the target, in its pane on a phone. */
 	export async function focusTarget() {
@@ -136,8 +151,10 @@
 	}
 	/** Switches the draft between HTTP and Raw, turning Advanced on. */
 	export function toggleRaw() {
-		if (launchpad && !comparing) store.toggleRaw(launchpadId);
+		if (launchpad && !comparing) refuse(store.toggleRaw(launchpadId));
 	}
+	/** Turns Advanced on or off. */
+	export const toggleAdvanced = () => refuse(store.setAdvanced(!state.advanced));
 
 	let noteStatus = "saved";
 	let hasNote = false;
@@ -154,6 +171,8 @@
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: theme = editorTheme($modeCurrent);
+	// A find would miss bytes over two rows.
+	$: hexTheme = editorTheme($modeCurrent, { findButton: false });
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
 	$: vimExtensions = $marasiConfig.VimEnabled ? editorVim() : [];
 	// Long strings fold in both editors; a dot on Wrap lines says when a shown
@@ -165,14 +184,14 @@
 		COMPACT_EDITOR_THEME,
 		...httpExtensions,
 		...hiddenHeaders({
-			enabled: $hiddenHeadersState.enabled && !raw,
+			enabled: $hiddenHeadersState.enabled && !exact,
 			matcher: $hiddenHeadersState.matcher,
 			editable: true,
 		}),
 		...vimExtensions,
 		longStrings({ wrap: $paneWrap.request, mode: $marasiConfig.WrapMode, onSuspend: onDraftSuspend }),
 		...findMemory("launchpad:request"),
-		...(raw && showEndings ? lineEndingMarks : []),
+		...(view === "raw" && showEndings ? lineEndingMarks : []),
 	];
 	$: compare = compareView(state);
 	$: comparing = !!compare?.comparing;
@@ -214,7 +233,7 @@
 		prettifyStep({
 			focused: focusedSide(),
 			editable: "request",
-			offered: draftPrettify.offered && !raw,
+			offered: draftPrettify.offered && !exact,
 			shows: responseView.kind === "response",
 			own: draftPrettify.prettified,
 			shared: $prettify.response,
@@ -359,7 +378,7 @@
 				aria-label="Advanced"
 				aria-pressed={state.advanced}
 				title={advancedTitle}
-				on:click={() => store.setAdvanced(!state.advanced)}
+				on:click={toggleAdvanced}
 			>
 				<SlidersHorizontal size={16} />
 			</button>
@@ -395,12 +414,12 @@
 
 		<LaunchpadCompare bind:this={comparePane} {store} />
 		{#if state.advanced && !$phoneWidth && !comparing && draft}
-			<TargetStrip bind:this={targetControls} {store} {launchpadId} {draft} {send} problem={sendProblem} {needsUpdate} />
+			<TargetStrip bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} />
 		{/if}
 		{#if !comparing}
 			<PaneTabs
 				tabs={[
-					...(hasTargetPane ? [{ id: "target", label: "Target", invalid: !!sendProblem }] : []),
+					...(hasTargetPane ? [{ id: "target", label: "Target", invalid: !!targetProblem }] : []),
 					{ id: "request", label: dirty ? "Request draft" : "Request" },
 					{ id: "response", label: "Response" },
 					{ id: "note", label: "Note" },
@@ -422,7 +441,7 @@
 		>
 			{#if hasTargetPane}
 				<section class="lp-pane-target flex min-h-0 min-w-0 flex-col">
-					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} {draft} {send} problem={sendProblem} {needsUpdate} />{/if}
+					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} />{/if}
 				</section>
 			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">
@@ -433,13 +452,13 @@
 						{#if dirty || hasViews}<span class="ml-1 text-warning-500" class:invisible={!dirty} title="Unsaved draft">●</span>{/if}
 					</span>
 					{#if hasViews && draft}
-						<SegmentedControl label="Write and send as" options={views} value={view} onPick={(next) => store.setView(launchpadId, next)} />
+						<SegmentedControl label="Write and send as" options={views} value={view} onPick={(next) => refuse(store.setView(launchpadId, next))} />
 					{/if}
 					<span class="ml-auto flex items-center gap-3 self-stretch">
-						{#if draft}<PaneToggles
+						{#if draft && !hex}<PaneToggles
 								side="request"
 								context="launchpad"
-								prettifiable={draftPrettify.offered && !raw}
+								prettifiable={draftPrettify.offered && !exact}
 								prettified={draftPrettify.prettified}
 								busy={draftPrettify.pending}
 								on:prettify={() => draftEditor.togglePrettify()}
@@ -449,25 +468,34 @@
 					</span>
 				</div>
 				<!-- svelte-ignore a11y-no-static-element-interactions -->
-				<div class="lp-editor lp-scroll isolate min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" on:focusin={onEditorFocus}>
+				<div class="relative isolate flex min-h-0 flex-1 flex-col" on:focusin={onEditorFocus}>
 					{#key launchpadId}
-						<EditableText
-							bind:this={draftEditor}
-							bind:status={draftPrettify}
-							id="launchpad:{launchpadId}"
-							value={draft?.raw ?? ""}
-							on:change={(e) => store.updateDraft(launchpadId, e.detail)}
-							class="text-xs"
-							{theme}
-							{followLength}
-							extensions={draftExtensions}
-						/>
+						<!-- Hex covers the text editor, which keeps its size: one without any would draw all of a long text at once. -->
+						{#if hex}
+							<div class="lp-editor lp-scroll absolute inset-0 overflow-auto dark:bg-[#282c34]">
+								<HexPane base64={hex.base64} typed={hex.typed} onInput={typeHex} label="Request bytes in hex" theme={hexTheme} />
+							</div>
+						{/if}
+						<div class="lp-editor lp-scroll min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" class:invisible={hex}>
+							<EditableText
+								bind:this={draftEditor}
+								bind:status={draftPrettify}
+								id="launchpad:{launchpadId}"
+								value={draft?.raw ?? ""}
+								on:change={(e) => store.updateDraft(launchpadId, e.detail)}
+								class="text-xs"
+								{theme}
+								{followLength}
+								extensions={draftExtensions}
+							/>
+						</div>
 					{/key}
 				</div>
-				{#if raw && draft}
+				{#if exact && draft}
 					<RequestFoot
 						raw={draft.raw}
-						stored={storedBase64Of(state, launchpadId)}
+						{hex}
+						problem={sendProblem?.field === "hex" ? sendProblem.text : ""}
 						wait={$phoneWidth ? null : send.wait}
 						onWait={(wait) => store.setSend(launchpadId, { wait })}
 						bind:showEndings

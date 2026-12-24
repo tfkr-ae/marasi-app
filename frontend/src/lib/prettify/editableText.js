@@ -118,6 +118,17 @@ export function followText(before, after, from, pos, fromAfter = from) {
   return after.length;
 }
 
+// The one change that makes `after` of `before`, leaving out what both start
+// and end with.
+function difference(before, after) {
+  const shorter = Math.min(before.length, after.length);
+  let from = 0;
+  while (from < shorter && before.charCodeAt(from) === after.charCodeAt(from)) from++;
+  let end = 0;
+  while (end < shorter - from && before.charCodeAt(before.length - 1 - end) === after.charCodeAt(after.length - 1 - end)) end++;
+  return { from, to: before.length - end, insert: after.slice(from, after.length - end) };
+}
+
 /**
  * One editor's Prettify, a store of:
  *
@@ -366,6 +377,17 @@ export function createEditableText({
       if (!scan) return;
       stop();
       publish();
+    },
+
+    /**
+     * Puts `next` in the text's place as an edit, as typed in another view of
+     * it (the Launchpad's Hex): undo takes it back.
+     */
+    replaceText(next) {
+      if (!view || next === text) return;
+      const { state } = view;
+      const doc = state.toText(next);
+      view.dispatch({ changes: difference(state.doc.toString(), doc.toString()), effects: withEndings(state, endingsOf(next, doc.lines)) });
     },
 
     /** Looks at the text again after what `bodyOf` says of it changed. */

@@ -242,19 +242,17 @@ test("a raw launch sends the draft's text unchanged, with a target and never a s
   ]);
 });
 
+const headOf = (id) => `POST / HTTP/1.1\r\nHost: ${id}.test\r\n\r\n`;
+const withTail = (id, ...tail) => Buffer.concat([Buffer.from(headOf(id)), Buffer.from(tail)]);
+const BINARY = withTail("b", 0xad, 0x9c, 0xf5, 0x00).toString("base64");
+
 test("a raw launch of an unedited entry sends its stored bytes, also ones that aren't UTF-8", async () => {
-  const stored = Buffer.concat([Buffer.from("POST / HTTP/1.1\r\nHost: b.test\r\n\r\n"), Buffer.from([0xad, 0x9c, 0xf5, 0x00])]).toString("base64");
+  const stored = BINARY;
   const { store, launched } = setup({ routes: { "GET /traffic/b": answered("b", stored) } });
   await store.populate();
   store.setView("lp1", "raw");
   await store.launch("lp1");
   assert.deepEqual(launched(), [{ raw: stored, mode: "raw", target: targetB }]);
-  // Typed back to what it was, it is the entry's request again.
-  const { raw } = get(store).draftsByLaunchpad.lp1;
-  store.updateDraft("lp1", raw + "x");
-  store.updateDraft("lp1", raw);
-  await store.launch("lp1");
-  assert.equal(launched()[1].raw, stored);
 });
 
 test("with Advanced off, a draft set to Raw launches as a plain one, its text as today", async () => {
@@ -381,6 +379,321 @@ test("each launchpad keeps its own view, and a draft that moves takes it along",
   await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] });
   assert.equal(viewOf(get(store), "lp2"), "raw");
   assert.equal(viewOf(get(store), "lp1"), "http");
+});
+
+// ---- Hex: the draft's bytes ----
+
+const hexOf = (buffer) => Buffer.from(buffer).toString("hex");
+const binaryB = { "GET /traffic/b": answered("b", BINARY) };
+
+test("Hex is a view of the same draft, launched as Raw is", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  assert.equal(store.setView("lp1", "hex"), null);
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  assert.equal(isDraftDirty(get(store), "lp1"), false, "opening it is no edit");
+  await store.launch("lp1");
+  const typed = "GET /z HTTP/1.1\r\nHost: b.test\r\n\r\n";
+  store.updateHex("lp1", hexOf(typed));
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+  await store.launch("lp1");
+  assert.deepEqual(launched(), [
+    { raw: RAW_B, mode: "raw", target: targetB },
+    { raw: b64(typed), mode: "raw", target: targetB },
+  ]);
+  // The other views show it.
+  assert.equal(get(store).draftsByLaunchpad.lp1.raw, typed);
+  assert.equal(store.setView("lp1", "http"), null);
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+  await store.launch("lp1");
+  assert.deepEqual(launched()[2], { raw: b64(typed), scheme: "https" });
+});
+
+test("what was typed in HTTP or Raw is what Hex opens with, its line endings too", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  const typed = "GET /é HTTP/1.1\nHost: b.test\r\r\n\r\n";
+  store.updateDraft("lp1", typed);
+  store.setView("lp1", "hex");
+  await store.launch("lp1");
+  assert.equal(launched()[0].raw, b64(typed));
+});
+
+test("updateHex gives the text to put in the text editor, only while text can hold the bytes", async () => {
+  const { store } = setup();
+  await store.populate();
+  store.setView("lp1", "hex");
+  assert.equal(store.updateHex("lp1", hexOf("Host: b")), "Host: b");
+  assert.equal(store.updateHex("lp1", hexOf("Host: b") + "\n"), null, "only its spacing changed");
+  assert.equal(store.updateHex("lp1", hexOf("Host: b") + "f"), null, "unfinished");
+  assert.equal(store.updateHex("lp1", hexOf("Host: b") + "ff"), null, "not text");
+  assert.equal(store.updateHex("lp1", hexOf("Host: c")), "Host: c");
+});
+
+test("unfinished or invalid hex can't be launched, or left for HTTP or Raw", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "hex");
+  for (const [typed, text] of [["47 4", "Unfinished hex"], ["GET /", "Not hex"]]) {
+    store.updateHex("lp1", typed);
+    assert.deepEqual(sendProblemOf(get(store), "lp1"), { field: "hex", text });
+    await assert.rejects(store.launch("lp1"), new RegExp(text));
+    assert.equal(store.setView("lp1", "raw"), text);
+    assert.equal(store.setAdvanced(false), text);
+    assert.equal(viewOf(get(store), "lp1"), "hex");
+    assert.equal(isDraftDirty(get(store), "lp1"), true);
+  }
+  assert.deepEqual(launched(), []);
+});
+
+// By decoding and encoding again: U+FFFD itself is text, a byte order mark is lost.
+for (const [what, bytes, isText] of [
+  ["a byte that isn't UTF-8", withTail("b", 0xff), false],
+  ["a leading byte order mark", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), withTail("b")]), false],
+  ["U+FFFD, written out", withTail("b", 0xef, 0xbf, 0xbd), true],
+  ["a zero byte", withTail("b", 0), true],
+]) {
+  test(`bytes with ${what} ${isText ? "can be read as text" : "keep the draft in Hex, and Advanced on"}`, async () => {
+    const { store, launched, advancedStore } = setup();
+    await store.populate();
+    store.setView("lp1", "hex");
+    store.updateHex("lp1", hexOf(bytes));
+    const refused = isText ? null : "Not text, so only Hex";
+    for (const view of ["http", "raw"]) {
+      assert.equal(store.setView("lp1", view), refused);
+      assert.equal(viewOf(get(store), "lp1"), isText ? view : "hex");
+      store.setView("lp1", "hex");
+    }
+    await store.launch("lp1");
+    assert.equal(launched()[0].raw, bytes.toString("base64"));
+    assert.equal(store.setAdvanced(false), refused);
+    assert.equal(get(advancedStore), !isText);
+  });
+}
+
+test("the launch follows the Host as written in Hex, also beside bytes that aren't text", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "hex");
+  store.updateHex("lp1", hexOf(withTail("other", 0xff)));
+  await store.launch("lp1");
+  assert.equal(launched()[0].target.host, "other.test");
+});
+
+for (const [what, stored] of [
+  ["bytes that aren't UTF-8", BINARY],
+  ["a leading byte order mark", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), withTail("b")]).toString("base64")],
+]) {
+  test(`with Advanced on, an entry with ${what} opens in Hex and stays there`, async () => {
+    const { store, launched } = setup({ routes: { "GET /traffic/b": answered("b", stored) } });
+    await store.populate();
+    assert.equal(viewOf(get(store), "lp1"), "hex");
+    assert.equal(isDraftDirty(get(store), "lp1"), false);
+    assert.equal(store.setView("lp1", "http"), "Not text, so only Hex");
+    assert.equal(store.toggleRaw("lp1"), "Not text, so only Hex");
+    await store.launch("lp1");
+    // One byte changed, and put back.
+    const hex = Buffer.from(stored, "base64").toString("hex");
+    store.updateHex("lp1", hex.replace("62", "63"));
+    assert.equal(isDraftDirty(get(store), "lp1"), true);
+    await store.launch("lp1");
+    store.updateHex("lp1", hex);
+    assert.equal(isDraftDirty(get(store), "lp1"), false);
+    assert.deepEqual(launched().map(({ raw }) => raw), [stored, Buffer.from(hex.replace("62", "63"), "hex").toString("base64")]);
+  });
+}
+
+test("Advanced turned on opens such an entry in Hex, unless its text was edited", async () => {
+  const { store, launched, advancedStore } = setup({ advanced: false, routes: binaryB });
+  await store.populate();
+  assert.equal(viewOf(get(store), "lp1"), "http");
+  store.updateDraft("lp1", headOf("b"));
+  store.setAdvanced(true);
+  assert.equal(viewOf(get(store), "lp1"), "http");
+  store.revertDraft("lp1");
+  assert.equal(viewOf(get(store), "lp1"), "hex", "Revert brings its bytes back, in the view that can hold them");
+  await store.selectEntry("lp1", "a");
+  store.setAdvanced(false);
+  await store.selectEntry("lp1", "b");
+  await store.launch("lp1");
+  assert.deepEqual(launched(), [{ raw: b64(headOf("b") + "\uFFFD\uFFFD\uFFFD\0"), scheme: "https" }], "as today");
+  store.setAdvanced(true);
+  await store.launch("lp1");
+  assert.equal(launched()[1].raw, BINARY);
+  assert.equal(get(advancedStore), true);
+});
+
+test("text typed back to such an entry's with Advanced on is its bytes again", async () => {
+  const { store } = setup({ advanced: false, routes: binaryB });
+  await store.populate();
+  const { raw } = get(store).draftsByLaunchpad.lp1;
+  store.updateDraft("lp1", raw + "x");
+  store.setAdvanced(true);
+  store.updateDraft("lp1", raw);
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+});
+
+test("an entry cut down to text in Hex can be read as text, and is unsaved even when the text looks the same", async () => {
+  const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), withTail("b")]);
+  const { store, launched } = setup({ routes: { "GET /traffic/b": answered("b", bom.toString("base64")) } });
+  await store.populate();
+  // The text editor had no text for the entry, so there is nothing to undo to.
+  assert.equal(store.updateHex("lp1", hexOf(headOf("b"))), null);
+  assert.equal(store.setView("lp1", "raw"), null);
+  const state = get(store);
+  assert.equal(state.draftsByLaunchpad.lp1.raw, state.detailsById.b.Request.Raw);
+  assert.equal(isDraftDirty(state, "lp1"), true);
+  await store.launch("lp1");
+  assert.equal(launched()[0].raw, b64(headOf("b")));
+  // An edit undone in Raw leaves it as it was cut down.
+  store.updateDraft("lp1", headOf("b") + "x");
+  store.updateDraft("lp1", headOf("b"));
+  assert.equal(viewOf(get(store), "lp1"), "raw");
+  store.setView("lp1", "http");
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+});
+
+test("one byte changed in Hex makes the draft unsaved for every guard", async () => {
+  const { store } = setup({ routes: binaryB });
+  await store.populate();
+  await store.selectLaunchpad("lp2");
+  // 0xf5 and 0xf6 are both shown as U+FFFD.
+  store.updateHex("lp1", hexOf(withTail("b", 0xad, 0x9c, 0xf6, 0x00)));
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+  assert.deepEqual(await store.selectEntry("lp1", "a"), { needsConfirm: true });
+  assert.deepEqual(await store.removeEntries("lp1", ["b"]), { removed: 0, needsConfirm: true });
+  assert.equal((await store.moveEntries({ sourceId: "lp2", targetId: "lp1", ids: ["x"] })).needsConfirm, true);
+  assert.equal(unsavedDraftCount(get(store)), 1);
+});
+
+test("the bytes and the view are kept through another launchpad and a move, and Revert restores the entry's", async () => {
+  const { store, launched } = setup({ routes: binaryB });
+  await store.populate();
+  const typed = withTail("b", 0xfe);
+  store.updateHex("lp1", hexOf(typed));
+  await store.selectLaunchpad("lp2");
+  assert.equal(viewOf(get(store), "lp2"), "http");
+  await store.selectLaunchpad("lp1");
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  await store.launch("lp1");
+  await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] });
+  assert.equal(viewOf(get(store), "lp2"), "hex");
+  assert.equal(viewOf(get(store), "lp1"), "http");
+  await store.launch("lp2");
+  store.revertDraft("lp2");
+  assert.equal(isDraftDirty(get(store), "lp2"), false);
+  assert.equal(viewOf(get(store), "lp2"), "hex");
+  await store.launch("lp2");
+  const sent = typed.toString("base64");
+  assert.deepEqual(launched().map(({ raw }) => raw), [sent, sent, BINARY]);
+});
+
+test("Revert in Hex on a text entry stays in Hex, and takes unfinished hex back", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "hex");
+  store.updateHex("lp1", "4");
+  store.revertDraft("lp1");
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  await store.launch("lp1");
+  assert.equal(launched()[0].raw, RAW_B);
+});
+
+test("hex typed while a launch is pending stays when its entry arrives; another entry shows its own bytes", async () => {
+  const { store, launched } = setup({ routes: binaryB });
+  await store.populate();
+  await store.launch("lp1");
+  const typed = withTail("b", 0xad, 0x9c, 0xf6, 0x00);
+  store.updateHex("lp1", hexOf(typed));
+  await store.onRequest({ ID: "launched-1", Raw: headOf("b"), StoredBase64: BINARY });
+  assert.equal(get(store).draftsByLaunchpad.lp1.seededFrom, "launched-1");
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+  await store.launch("lp1");
+  assert.equal(launched()[1].raw, typed.toString("base64"));
+  await store.selectEntry("lp1", "a", { force: true });
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+  await store.launch("lp1");
+  assert.equal(launched()[2].raw, b64(rawOf("a")));
+});
+
+test("unfinished hex typed while a launch is pending stays too", async () => {
+  const { store } = setup();
+  await store.populate();
+  store.setView("lp1", "hex");
+  await store.launch("lp1");
+  store.updateHex("lp1", "47 4");
+  await store.onRequest({ ID: "launched-1", Raw: rawOf("b") });
+  assert.equal(sendProblemOf(get(store), "lp1").text, "Unfinished hex");
+});
+
+test("an untouched Hex draft is clean once its launch's entry arrives", async () => {
+  const { store, launched } = setup({ routes: { "GET /traffic/launched-1": answered("launched-1", BINARY) } });
+  await store.populate();
+  store.setView("lp1", "hex");
+  store.updateHex("lp1", hexOf(Buffer.from(BINARY, "base64")));
+  await store.launch("lp1");
+  await store.onRequest({ ID: "launched-1" });
+  assert.equal(get(store).selectedEntryByLaunchpad.lp1, "launched-1");
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  await store.launch("lp1");
+  assert.equal(launched()[1].raw, BINARY);
+});
+
+test("Advanced stays on for another launchpad's unsaved bytes, and names it", async () => {
+  const { store, launched } = setup({ routes: binaryB });
+  await store.populate();
+  await store.selectLaunchpad("lp2");
+  assert.equal(store.setAdvanced(false), null, "unedited ones are read again from their entry");
+  store.setAdvanced(true);
+  store.updateHex("lp1", hexOf(withTail("b", 0xff)));
+  assert.equal(store.setAdvanced(false), '"lp1" has bytes that aren\'t text');
+  assert.equal(get(store).advanced, true);
+  assert.deepEqual(launched(), []);
+});
+
+test("Hex text can hold is a plain draft with Advanced off, edited there or not", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "hex");
+  const typed = headOf("b");
+  store.updateHex("lp1", hexOf(typed));
+  assert.equal(store.setAdvanced(false), null);
+  await store.launch("lp1");
+  store.updateDraft("lp1", typed + "more");
+  store.setAdvanced(true);
+  assert.equal(viewOf(get(store), "lp1"), "raw");
+  await store.launch("lp1");
+  assert.deepEqual(launched().map(({ raw, mode }) => [raw, mode]), [[b64(typed), undefined], [b64(typed + "more"), "raw"]]);
+});
+
+test("an orphaned draft keeps bytes that aren't text, and Restore brings them back with Advanced on", async () => {
+  const { store, launched } = setup({ routes: { ...binaryB, "GET /launchpad/lp3": { items: [] }, "POST /launchpad/lp3/launch": { launch_id: "l", status: "pending" } } });
+  await store.populate();
+  const typed = withTail("b", 0xfe);
+  store.updateHex("lp1", hexOf(typed));
+  await store.onLaunchpadDeleted({ ID: "lp1" });
+  assert.equal(store.setAdvanced(false), null);
+  await store.restoreOrphanedDraft("lp1");
+  assert.equal(viewOf(get(store), "lp3"), "hex");
+  assert.equal(isDraftDirty(get(store), "lp3"), true);
+  await store.launch("lp3");
+  assert.equal(launched()[0].raw, typed.toString("base64"));
+});
+
+test("a Marasi that turns out too old never launches something else than the bytes", async () => {
+  let old = false;
+  const { store, launched } = setup({ routes: { ...binaryB, "GET /launch/connection": () => (old ? { status: 404, body: null } : { items: [] }) } });
+  await store.populate();
+  store.updateHex("lp1", hexOf(withTail("b", 0xfe)));
+  old = true;
+  await store.resync();
+  assert.equal(needsMarasiUpdate(get(store)), true);
+  assert.equal(sendProblemOf(get(store), "lp1").text, "Not text, so only Hex");
+  await assert.rejects(store.launch("lp1"));
+  assert.deepEqual(launched(), []);
 });
 
 // ---- The launch whose response shows ----

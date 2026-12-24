@@ -693,3 +693,36 @@ test("a line ending changed on a text Prettify can change keeps it offered", asy
   await pane.edit.toggle();
   assert.equal(pane.sent, json(PRETTY).replace("\r\n", "\n"));
 });
+
+test("a text put in from another view is an edit: undo takes it back, line endings too", () => {
+  const before = json(ONE_LINE);
+  const pane = setup(before);
+  for (const after of [
+    before.replace("orders", "ordérs"),
+    before.replace("Host: shop.example\r\n", "Host: shop.example\n"),
+    "\r\r\n\n",
+    "",
+  ]) {
+    pane.edit.replaceText(after);
+    assert.equal(pane.sent, after);
+    pane.undo();
+    assert.equal(pane.sent, before);
+    pane.redo();
+    assert.equal(pane.sent, after);
+    pane.undo();
+  }
+});
+
+test("putting the same text in changes nothing", () => {
+  const pane = setup(json(ONE_LINE));
+  pane.edit.replaceText(json(ONE_LINE));
+  assert.equal(pane.changes, 0);
+});
+
+test("a text put in only replaces what differs, so the cursor stays with its text", () => {
+  const pane = setup("GET /abc HTTP/1.1\r\nHost: a.test\r\n\r\n");
+  const at = pane.shown().indexOf("a.test");
+  pane.view.dispatch({ selection: { anchor: at } });
+  pane.edit.replaceText("GET /abcdef HTTP/1.1\r\nHost: a.test\r\n\r\n");
+  assert.equal(pane.view.state.selection.main.head, at + 3);
+});

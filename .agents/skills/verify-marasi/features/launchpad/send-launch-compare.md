@@ -84,7 +84,20 @@ Raw sends the draft's exact bytes. Use a `node:net` origin that logs what each c
  {"click":".lp-launch"},{"waitText":"Request launched"},{"waitSelector":".lp-entry-raw"}]}
 ```
 
-Stop the proxy listener (`POST <control url>/listener/stop`): Launch stays enabled in Raw, is disabled in HTTP, and the bytes still arrive. `input[aria-label="Read the reply for, in ms"]` at `0` only writes, and the entry then reads "No response". For ALPN, a `node:tls` server with `ALPNCallback` logs the list it was offered. To send bytes that aren't UTF-8, launch them once through `POST /launchpad/{id}/launch` (`mode: "raw"`, base64 `raw`), pick the entry in Raw and launch it again: the origin must see the same bytes. Proven 2026-12-24.
+Stop the proxy listener (`POST <control url>/listener/stop`): Launch stays enabled in Raw, is disabled in HTTP, and the bytes still arrive. `input[aria-label="Read the reply for, in ms"]` at `0` only writes, and the entry then reads "No response". For ALPN, a `node:tls` server with `ALPNCallback` logs the list it was offered. To send bytes that aren't UTF-8, launch them once through `POST /launchpad/{id}/launch` (`mode: "raw"`, base64 `raw`), pick the entry in Raw and launch it again: the origin must see the same bytes. With Advanced on, such an entry opens in Hex. Proven 2026-12-24.
+
+Hex is the last option of `.lp-pane-request .segmented` (match the options in capitals, as they are drawn). Its editor is `.lp-hex .cm-content`; the text editor stays under it, invisible, so scope to `.lp-hex` or `.codemirror-wrapper`. Readable characters are `.cm-hex-text` inside each `.cm-line`: leave them out when reading the hex. A lone digit leaves "Unfinished hex" in `.lp-request-foot` and Launch disabled. The rows are laid out again as you type, so `insert` one row as it will show, or the driver waits in vain for its text. After `launch-target`, whose target the launchpad keeps:
+
+```json
+{"name":"hex-launch","steps":[
+ {"click":".lp-pane-request .segmented button","hasText":"HEX"},{"click":".lp-hex .cm-content"},{"key":"cmd+a"},
+ {"insert":"47 45 54 20 ff 00"},
+ {"waitText":"Not text","within":".lp-request-foot"},
+ {"click":".lp-pane-request .segmented button","hasText":"RAW"},{"waitText":"Not text, so only Hex"},
+ {"click":".lp-launch"},{"waitText":"Request launched"}]}
+```
+
+The origin must see `ff00` at the end. Then drive the round trips: an edit in Hex undone with ⌘Z in Raw and in HTTP, unfinished hex kept through another launchpad, Revert, and hex typed while a slow launch is pending. Launch an entry with a leading byte order mark too: its text looks the same as one without. Proven 2026-12-24.
 
 Compare, with three entries and entry 3 selected (`Compare` stays disabled below two entries). Entry rows carry `data-compare="A"`/`"B"`; chips are `.lp-chip[data-side=left|right]`. Stored request lines are origin-form (`GET /cmp-one HTTP/1.1`, launched and proxied pairs alike) since Marasi 05b209c; before it they were absolute (`GET http://127.0.0.1:18099/… HTTP/1.1`). Wait on `/path HTTP/1.1`, which matches both. The tab buttons render `capitalize`d lowercase text; match them with `hasText:"equest"`. The diff is a `@codemirror/merge` MergeView inside `.lp-diff`: changed lines carry `.cm-changedLine`, and each collapsed unchanged run is a `.cm-collapsedLines` bar (`⦚ N unchanged lines ⦚`) drawn in both panes, so click it with `"nth":1`; one click expands the run in both. Compare opens on the Response tab. With Prettify on (the default) both sides are prettified, or both stay raw when either can't be or is over 10 MB; the strip's `[data-testid=pane-prettify-response]` and `[data-testid=pane-wrap-response]` (`-request` on the Request tab) and `⌘⇧J` / `⌘⇧W` set the side on show. Only a long unchanged run collapses (`collapseUnchanged` keeps 3 lines of context beside each change and folds 4 or more), so the proven run launched `/cmp-one`, `/cmp-two` and `/cmp-three` with ten extra headers each (`X-A: 1` … `X-J: 10`), and the recipe switches to the Request tab before the click; with short requests, skip that step.
 

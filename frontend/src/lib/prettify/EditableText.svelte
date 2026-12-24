@@ -76,6 +76,8 @@
 	export const setPrettify = (on) => pane.set(on);
 	/** Ends a scan, so the text stays as it shows. */
 	export const cancelPrettify = () => pane.cancel();
+	/** Puts a text in this one's place as an edit, which undo takes back. Setting `value` loads it instead. */
+	export const replaceText = (text) => pane.replaceText(text);
 	export const focus = () => view?.focus();
 
 	$: config = [

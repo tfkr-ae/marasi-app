@@ -28,7 +28,7 @@ export {
   selectedEntryIds,
   sendOf,
   sendProblemOf,
-  storedBase64Of,
+  sentText,
   unsavedDraftCount,
   viewOf,
 } from "./createLaunchpadStore.js";

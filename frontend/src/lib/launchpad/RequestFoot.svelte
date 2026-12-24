@@ -1,7 +1,8 @@
 <script>
-	// The foot of the request pane while the draft is Raw: how many bytes a
-	// launch sends, a Content-Length that doesn't match them, how long to read
-	// the reply, and whether line endings show. A pane too narrow for all of it
+	// The foot of the request pane while the draft is Raw or Hex: how many
+	// bytes a launch sends, or why it can't, a Content-Length that doesn't
+	// match them, how long to read the reply, and in Raw whether line endings
+	// show. A pane too narrow for all of it
 	// gets a second line rather than cut text.
 	import { decodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
 	import SendField from "./SendField.svelte";
@@ -9,15 +10,17 @@
 
 	/** The draft's text. */
 	export let raw;
-	/** storedBase64Of: the entry's bytes while the text is still the entry's. */
-	export let stored = null;
+	/** The draft's `hex` (draftHex.js) while Hex is open: its bytes in place of the text's. */
+	export let hex = null;
+	/** Why the hex can't be sent. */
+	export let problem = "";
 	/** The read time as typed, or null where another pane has it. */
 	export let wait = null;
 	/** (ms as text) => {} */
 	export let onWait = () => {};
 	export let showEndings = true;
 
-	$: bytes = (stored && decodeBase64Bytes(stored)) || encodeUtf8(raw);
+	$: bytes = hex ? (decodeBase64Bytes(hex.base64) ?? new Uint8Array()) : encodeUtf8(raw);
 	$: gap = lengthGap(bytes);
 
 	function typeWait(text) {
@@ -30,7 +33,14 @@
 <div
 	class="lp-request-foot flex min-h-[1.75rem] flex-none flex-wrap items-center gap-x-3 whitespace-nowrap border-t border-surface-500/30 bg-surface-50 px-3 text-2xs dark:bg-surface-900"
 >
-	<span class="lp-byte-count tabular-nums">{bytes.length} B</span>
+	{#if problem}
+		<span class="lp-hex-problem text-error-500" role="status">{problem}</span>
+	{:else}
+		<span class="lp-byte-count tabular-nums">{bytes.length} B</span>
+	{/if}
+	{#if hex?.base64 && !hex.isText}
+		<span class="lp-not-text text-dim-70" title="Some of these bytes aren't UTF-8 text, so HTTP and Raw can't show them">Not text</span>
+	{/if}
 	{#if gap}
 		<span
 			class="lp-length-gap text-warning-800 dark:text-warning-500"
@@ -52,13 +62,15 @@
 				<span>ms</span>
 			</span>
 		{/if}
-		<button
-			type="button"
-			class="lp-endings-toggle self-stretch px-1 font-mono {showEndings ? 'text-primary-500' : 'opacity-50 hover:opacity-100'}"
-			aria-label="Show line endings"
-			aria-pressed={showEndings}
-			title="Show line endings. Click one to change it."
-			on:click={() => (showEndings = !showEndings)}>\r\n</button
-		>
+		{#if !hex}
+			<button
+				type="button"
+				class="lp-endings-toggle self-stretch px-1 font-mono {showEndings ? 'text-primary-500' : 'opacity-50 hover:opacity-100'}"
+				aria-label="Show line endings"
+				aria-pressed={showEndings}
+				title="Show line endings. Click one to change it."
+				on:click={() => (showEndings = !showEndings)}>\r\n</button
+			>
+		{/if}
 	</span>
 </div>

@@ -551,7 +551,7 @@
     const warnDeleteLaunching = () => warnLaunching(toastStore, DELETE_LAUNCHPAD_PENDING_HINT);
 
     // A raw launch dials its target itself, so it needs no proxy listener.
-    $: listenerOff = !$listener.status && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) !== "raw";
+    $: listenerOff = !$listener.status && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) === "http";
 
     async function launch() {
         const state = get(launchpadStore);
@@ -733,6 +733,7 @@
         {
             actionId: "launchpad.edit-request",
             icon: PenIcon,
+            // In Hex, the hex editor comes first and the text's is hidden.
             handler: () => document.querySelector(".lp-editor .cm-content")?.focus(),
         },
         {
@@ -747,7 +748,7 @@
         {
             actionId: "launchpad.toggle-advanced",
             icon: SlidersHorizontalIcon,
-            handler: () => launchpadStore.setAdvanced(!get(launchpadStore).advanced),
+            handler: () => workspace?.toggleAdvanced(),
         },
         { actionId: "launchpad.focus-target", icon: CrosshairIcon, handler: () => workspace?.focusTarget() },
         { actionId: "launchpad.toggle-raw", icon: BinaryIcon, handler: () => workspace?.toggleRaw() },
@@ -804,6 +805,7 @@
             onCancel={cancelLaunch}
             onDelete={deleteOpenLaunchpad}
             onBrowserView={copyOpenBrowserView}
+            onRefused={(reason) => toastDone(toastStore, reason)}
             launchDisabled={listenerOff}
         />
     </div>
