@@ -1,0 +1,639 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T15:56:20Z",
+  "title": "Design System: Marasi App",
+  "extensions": {
+    "colorMeta": {
+      "anchor-red": {
+        "role": "primary",
+        "displayName": "Anchor Red",
+        "canonical": "#cf595b",
+        "tonalRamp": [
+          "#652c2d",
+          "#7c3537",
+          "#9b4344",
+          "#ba5052",
+          "#cf595b",
+          "#dd8b8c",
+          "#ecbdbd",
+          "#f5dede"
+        ]
+      },
+      "anchor-red-pale": {
+        "role": "primary",
+        "displayName": "Anchor Red Pale",
+        "canonical": "#f3d6d6",
+        "tonalRamp": [
+          "#652c2d",
+          "#7c3537",
+          "#9b4344",
+          "#ba5052",
+          "#cf595b",
+          "#dd8b8c",
+          "#ecbdbd",
+          "#f5dede"
+        ]
+      },
+      "anchor-red-light": {
+        "role": "primary",
+        "displayName": "Anchor Red Light",
+        "canonical": "#dd8b8c",
+        "tonalRamp": [
+          "#652c2d",
+          "#7c3537",
+          "#9b4344",
+          "#ba5052",
+          "#cf595b",
+          "#dd8b8c",
+          "#ecbdbd",
+          "#f5dede"
+        ]
+      },
+      "anchor-red-dark": {
+        "role": "primary",
+        "displayName": "Anchor Red Dark",
+        "canonical": "#ba5052",
+        "tonalRamp": [
+          "#652c2d",
+          "#7c3537",
+          "#9b4344",
+          "#ba5052",
+          "#cf595b",
+          "#dd8b8c",
+          "#ecbdbd",
+          "#f5dede"
+        ]
+      },
+      "anchor-red-deep": {
+        "role": "primary",
+        "displayName": "Anchor Red Deep",
+        "canonical": "#9b4344",
+        "tonalRamp": [
+          "#652c2d",
+          "#7c3537",
+          "#9b4344",
+          "#ba5052",
+          "#cf595b",
+          "#dd8b8c",
+          "#ecbdbd",
+          "#f5dede"
+        ]
+      },
+      "sand": {
+        "role": "tertiary",
+        "displayName": "Sand",
+        "canonical": "#c2b280",
+        "tonalRamp": [
+          "#5f573f",
+          "#746b4d",
+          "#928660",
+          "#afa073",
+          "#c2b280",
+          "#d4c9a6",
+          "#e7e0cc",
+          "#f3f0e6"
+        ]
+      },
+      "sand-pale": {
+        "role": "tertiary",
+        "displayName": "Sand Pale",
+        "canonical": "#f0ecdf",
+        "tonalRamp": [
+          "#5f573f",
+          "#746b4d",
+          "#928660",
+          "#afa073",
+          "#c2b280",
+          "#d4c9a6",
+          "#e7e0cc",
+          "#f3f0e6"
+        ]
+      },
+      "sand-light": {
+        "role": "tertiary",
+        "displayName": "Sand Light",
+        "canonical": "#d4c9a6",
+        "tonalRamp": [
+          "#5f573f",
+          "#746b4d",
+          "#928660",
+          "#afa073",
+          "#c2b280",
+          "#d4c9a6",
+          "#e7e0cc",
+          "#f3f0e6"
+        ]
+      },
+      "sand-deep": {
+        "role": "tertiary",
+        "displayName": "Sand Deep",
+        "canonical": "#928660",
+        "tonalRamp": [
+          "#5f573f",
+          "#746b4d",
+          "#928660",
+          "#afa073",
+          "#c2b280",
+          "#d4c9a6",
+          "#e7e0cc",
+          "#f3f0e6"
+        ]
+      },
+      "slate-white": {
+        "role": "neutral",
+        "displayName": "Slate White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-mist": {
+        "role": "neutral",
+        "displayName": "Slate Mist",
+        "canonical": "#f5f6f7",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-fog": {
+        "role": "neutral",
+        "displayName": "Slate Fog",
+        "canonical": "#eceef0",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-line": {
+        "role": "neutral",
+        "displayName": "Slate Line",
+        "canonical": "#dcdfe3",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-mid": {
+        "role": "neutral",
+        "displayName": "Slate Mid",
+        "canonical": "#6d7177",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#2f343c",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-line-dark": {
+        "role": "neutral",
+        "displayName": "Slate Line Dark",
+        "canonical": "#2a2f36",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-raised": {
+        "role": "neutral",
+        "displayName": "Slate Raised",
+        "canonical": "#23272d",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-panel": {
+        "role": "neutral",
+        "displayName": "Slate Panel",
+        "canonical": "#1c1f24",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "slate-night": {
+        "role": "neutral",
+        "displayName": "Slate Night",
+        "canonical": "#17191d",
+        "tonalRamp": [
+          "#17191d",
+          "#1c1f24",
+          "#23272d",
+          "#2a2f36",
+          "#2f343c",
+          "#6d7177",
+          "#dcdfe3",
+          "#f5f6f7"
+        ]
+      },
+      "success": {
+        "role": "signal",
+        "displayName": "Success",
+        "canonical": "#85be4d",
+        "tonalRamp": [
+          "#415d26",
+          "#50722e",
+          "#648f3a",
+          "#78ab45",
+          "#85be4d",
+          "#aad282",
+          "#cee5b8",
+          "#e7f2db"
+        ]
+      },
+      "success-deep": {
+        "role": "signal",
+        "displayName": "Success Deep",
+        "canonical": "#648f3a",
+        "tonalRamp": [
+          "#415d26",
+          "#50722e",
+          "#648f3a",
+          "#78ab45",
+          "#85be4d",
+          "#aad282",
+          "#cee5b8",
+          "#e7f2db"
+        ]
+      },
+      "warning": {
+        "role": "signal",
+        "displayName": "Warning",
+        "canonical": "#ebe280",
+        "tonalRamp": [
+          "#736f3f",
+          "#8d884d",
+          "#b0aa60",
+          "#d4cb73",
+          "#ebe280",
+          "#f1eba6",
+          "#f7f3cc",
+          "#fbf9e6"
+        ]
+      },
+      "warning-light": {
+        "role": "signal",
+        "displayName": "Warning Light",
+        "canonical": "#f1eba6",
+        "tonalRamp": [
+          "#736f3f",
+          "#8d884d",
+          "#b0aa60",
+          "#d4cb73",
+          "#ebe280",
+          "#f1eba6",
+          "#f7f3cc",
+          "#fbf9e6"
+        ]
+      },
+      "warning-text": {
+        "role": "signal",
+        "displayName": "Warning Text",
+        "canonical": "#8d884d",
+        "tonalRamp": [
+          "#736f3f",
+          "#8d884d",
+          "#b0aa60",
+          "#d4cb73",
+          "#ebe280",
+          "#f1eba6",
+          "#f7f3cc",
+          "#fbf9e6"
+        ]
+      },
+      "error": {
+        "role": "signal",
+        "displayName": "Error",
+        "canonical": "#ff6f61",
+        "tonalRamp": [
+          "#7d3630",
+          "#99433a",
+          "#bf5349",
+          "#e66457",
+          "#ff6f61",
+          "#ff9a90",
+          "#ffc5c0",
+          "#ffe2df"
+        ]
+      },
+      "error-deep": {
+        "role": "signal",
+        "displayName": "Error Deep",
+        "canonical": "#bf5349",
+        "tonalRamp": [
+          "#7d3630",
+          "#99433a",
+          "#bf5349",
+          "#e66457",
+          "#ff6f61",
+          "#ff9a90",
+          "#ffc5c0",
+          "#ffe2df"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page and modal titles, and Home's figures."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings and dock titles."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Toolbar items and standard small buttons."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Body text, menus, fields, toasts and record text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Rail labels, table headers and metadata."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Counts, badges, group labels, pane titles and segments."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Table rows, paths, ids and log lines."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Requests, responses and scripts."
+      }
+    },
+    "shadows": [
+      {
+        "name": "Small float",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "a column header being moved, and small notes and buttons over a pane."
+      },
+      {
+        "name": "Panel",
+        "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
+        "purpose": "toolbar and dock menus, popovers, slide-over sidebars and most modals."
+      },
+      {
+        "name": "Top layer",
+        "value": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+        "purpose": "the Marasi menu, row menus, the record modal and the phone's More sheet."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Button state changes."
+      },
+      {
+        "name": "settle",
+        "value": "140ms ease-out",
+        "purpose": "Column widths after a layout change."
+      },
+      {
+        "name": "slide",
+        "value": "250ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Phone panes and sheets, over about 220–300ms."
+      },
+      {
+        "name": "resize-line",
+        "value": "100ms ease",
+        "purpose": "The resize line fading in, after a 150ms hover."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "40rem"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (light)",
+      "kind": "button",
+      "refersTo": "button-primary-light",
+      "description": "The main action, in light mode: a red wash with black text.",
+      "html": "<button class=\"ds-btn-primary-light\">Start Chrome</button>",
+      "css": ".ds-btn-primary-light { font-family: system-ui; font-size: 0.875rem; line-height: 1.25rem; height: 2rem; padding: 0.375rem 0.75rem; border: 0; border-radius: 0; background: rgb(207 89 91 / 0.2); color: #000; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary-light:hover { background: #f3d6d6; } .ds-btn-primary-light:active { transform: scale(0.95); filter: brightness(0.9); } .ds-btn-primary-light:focus-visible { outline: 2px solid #cf595b; outline-offset: 2px; } .ds-btn-primary-light:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Primary Button (dark)",
+      "kind": "button",
+      "refersTo": "button-primary-dark",
+      "description": "The main action, in dark mode: solid Anchor Red with black text.",
+      "html": "<button class=\"ds-btn-primary-dark\">Start Chrome</button>",
+      "css": ".ds-btn-primary-dark { font-family: system-ui; font-size: 0.875rem; line-height: 1.25rem; height: 2rem; padding: 0.375rem 0.75rem; border: 0; border-radius: 0; background: #cf595b; color: #000; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary-dark:hover { filter: brightness(1.15); } .ds-btn-primary-dark:active { transform: scale(0.95); filter: brightness(0.9); } .ds-btn-primary-dark:focus-visible { outline: 2px solid #cf595b; outline-offset: 2px; } .ds-btn-primary-dark:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Neutral Button (light)",
+      "kind": "button",
+      "refersTo": "button-neutral-light",
+      "description": "Cancel and project actions, in light mode.",
+      "html": "<button class=\"ds-btn-neutral-light\">Cancel</button>",
+      "css": ".ds-btn-neutral-light { font-family: system-ui; font-size: 0.875rem; line-height: 1.25rem; height: 2rem; padding: 0.375rem 0.75rem; border: 0; border-radius: 0; background: rgb(47 52 60 / 0.2); color: #000; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-neutral-light:hover { filter: brightness(1.15); } .ds-btn-neutral-light:active { transform: scale(0.95); filter: brightness(0.9); } .ds-btn-neutral-light:focus-visible { outline: 2px solid #cf595b; outline-offset: 2px; } .ds-btn-neutral-light:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Tertiary Button (light)",
+      "kind": "button",
+      "refersTo": "button-tertiary-light",
+      "description": "Test cases only, in light mode.",
+      "html": "<button class=\"ds-btn-tertiary-light\">Test case</button>",
+      "css": ".ds-btn-tertiary-light { font-family: system-ui; font-size: 0.875rem; line-height: 1.25rem; height: 2rem; padding: 0.375rem 0.75rem; border: 0; border-radius: 0; background: rgb(194 178 128 / 0.2); color: #000; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-tertiary-light:hover { background: #f0ecdf; } .ds-btn-tertiary-light:active { transform: scale(0.95); filter: brightness(0.9); } .ds-btn-tertiary-light:focus-visible { outline: 2px solid #cf595b; outline-offset: 2px; } .ds-btn-tertiary-light:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "App Rail",
+      "kind": "nav",
+      "refersTo": "rail-tile",
+      "description": "The app's page navigation; the selected tile fills with Anchor Red.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Pages\"><button class=\"ds-rail-tile ds-rail-on\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20\"/></svg><span>Ledger</span></button><button class=\"ds-rail-tile\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z\"/><line x1=\"4\" x2=\"4\" y1=\"22\" y2=\"15\"/></svg><span>Checkpoint</span></button></nav>",
+      "css": ".ds-rail { width: 4.75rem; background: #fff; border-right: 1px solid #dcdfe3; } .ds-rail-tile { font-family: system-ui; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; width: 100%; padding: 0.625rem 0.375rem; border: 0; border-radius: 0; background: transparent; color: #000; font-size: 0.6875rem; font-weight: 600; line-height: 1.25; cursor: pointer; } .ds-rail-tile:hover { background: rgb(207 89 91 / 0.1); } .ds-rail-tile:active { background: rgb(207 89 91 / 0.2); } .ds-rail-on, .ds-rail-on:hover { background: #cf595b; } .ds-rail-tile:focus-visible { outline: 2px solid #cf595b; outline-offset: -2px; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "A dock's search: a borderless slate wash with a red focus line.",
+      "html": "<label class=\"ds-search\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-search-input\" placeholder=\"Find host or path\" aria-label=\"Find host or path\"></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 0.5rem; height: 2rem; padding: 0 0.625rem; background: rgb(47 52 60 / 0.1); color: #000; } .ds-search:hover { background: rgb(47 52 60 / 0.1); } .ds-search:focus-within { box-shadow: inset 0 -2px 0 #cf595b; } .ds-search-input { font-family: system-ui; flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: inherit; font-size: 0.75rem; } .ds-search-input:focus-visible { outline: none; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented-control",
+      "description": "A choice of a few options, such as Raw or Render.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"View\"><button class=\"ds-seg-opt ds-seg-on\" role=\"radio\" aria-checked=\"true\">Raw</button><button class=\"ds-seg-opt\" role=\"radio\" aria-checked=\"false\">Render</button></div>",
+      "css": ".ds-seg { display: inline-flex; height: 1.375rem; border: 1px solid #dcdfe3; background: #fff; } .ds-seg-opt { font-family: system-ui; border: 0; border-radius: 0; padding: 0 0.375rem; background: transparent; color: #000; font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5; cursor: pointer; } .ds-seg-opt + .ds-seg-opt { border-left: 1px solid #dcdfe3; } .ds-seg-opt:hover { opacity: 0.9; } .ds-seg-on, .ds-seg-on:hover { background: #eceef0; color: #cf595b; opacity: 1; } .ds-seg-opt:active { background: #eceef0; } .ds-seg-opt:focus-visible { outline: 2px solid #cf595b; outline-offset: -2px; }"
+    },
+    {
+      "name": "Figure Card",
+      "kind": "card",
+      "refersTo": "figure-card",
+      "description": "A Home figure that opens the page listing what it counts.",
+      "html": "<button class=\"ds-figure\"><span class=\"ds-figure-icon\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/></svg></span><span class=\"ds-figure-text\"><span class=\"ds-figure-label\">Pairs</span><span class=\"ds-figure-value\">24</span></span><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/></svg></button>",
+      "css": ".ds-figure { font-family: system-ui; display: flex; align-items: center; gap: 0.75rem; width: 16rem; padding: 0.75rem; border: 0; border-left: 4px solid #9b4344; border-radius: 0; background: #f5f6f7; color: #17191d; text-align: left; box-shadow: inset 0 0 0 1px rgb(23 23 23 / 0.05); cursor: pointer; } .ds-figure:hover { background: rgb(47 52 60 / 0.12); } .ds-figure:active { background: rgb(47 52 60 / 0.2); } .ds-figure:focus-visible { outline: 2px solid #cf595b; outline-offset: 2px; } .ds-figure-icon { display: grid; place-items: center; padding: 0.5rem; background: #9b4344; color: #f3d6d6; } .ds-figure-text { flex: 1; } .ds-figure-label { display: block; font-size: 0.6875rem; opacity: 0.7; } .ds-figure-value { display: block; font-size: 1rem; font-weight: 700; line-height: 1.5; }"
+    },
+    {
+      "name": "Severity Badge",
+      "kind": "chip",
+      "description": "A finding's severity, named in its colour.",
+      "html": "<span class=\"ds-severity\">High</span>",
+      "css": ".ds-severity { font-family: system-ui; display: inline-flex; align-items: center; padding: 0.375rem 0.625rem; background: #f97316; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; }"
+    },
+    {
+      "name": "Ledger Rows",
+      "kind": "custom",
+      "refersTo": "table-row",
+      "description": "The signature traffic table: dense monospace rows under a red header line.",
+      "html": "<div class=\"ds-ledger\"><div class=\"ds-ledger-row ds-ledger-head\"><span>#</span><span>Method</span><span>Path</span><span>Status</span></div><div class=\"ds-ledger-row ds-ledger-on\" tabindex=\"0\"><span>24</span><span>GET</span><span>/export?all=1</span><span class=\"ds-ledger-err\">500</span></div><div class=\"ds-ledger-row\" tabindex=\"0\"><span>23</span><span>GET</span><span>/v1/users/163</span><span class=\"ds-ledger-ok\">200</span></div></div>",
+      "css": ".ds-ledger { width: 26rem; background: #fff; color: #000; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.6875rem; } .ds-ledger-row { display: grid; grid-template-columns: 2.5rem 4rem 1fr 3rem; align-items: center; height: 1.375rem; padding: 0 6px; border-bottom: 1px solid rgb(220 223 227 / 0.5); cursor: default; } .ds-ledger-row:not(.ds-ledger-head):not(.ds-ledger-on):hover { background: rgb(47 52 60 / 0.1); } .ds-ledger-row:not(.ds-ledger-head):active, .ds-ledger-on { background: rgb(207 89 91 / 0.25); } .ds-ledger-on, .ds-ledger-row:focus-visible { outline: 1px solid #cf595b; outline-offset: -1px; } .ds-ledger-head { height: 1.5rem; background: #f5f6f7; border-bottom: 1px solid #cf595b; font-family: system-ui; font-weight: 600; } .ds-ledger-err { color: #ff6f61; } .ds-ledger-ok { color: #85be4d; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Working Dockyard",
+    "overview": "Marasi (مراسي) means dockyards, and the interface works like one. Traffic comes in, is inspected, is worked on and is sent back out. Everything has a berth: the rail names the yards, the docks hold the lists, and the workspace holds the job in hand. Edges are hard, materials are plain and labels are short.\n\nThe surface stays quiet so the traffic can be loud. Slate and white carry almost the whole screen. Anchor Red marks where you are and what you can do. The other colours each report a fact, such as a status, a severity or a highlight. Density is a feature: 11px rows, 22px tall, let a researcher read a session at a glance.\n\nIt rejects four looks. It is not hacker cliché, with neon on black, glitch effects or terminal cosplay. It is not a soft SaaS dashboard of rounded floating cards, gradients and empty padding. It does not take on an AI product look, least of all around agent work. And it is not a legacy enterprise tool of grey bevels, nested tab rows and unlabelled icons.",
+    "keyCharacteristics": [
+      "Square edges everywhere; only dots and switches are round.",
+      "Flat, tonal surfaces split by 1px lines.",
+      "One accent, Anchor Red, for location, selection and action.",
+      "System type for the interface, monospace for captured data.",
+      "Dense by default, and scaled as a whole by Text size.",
+      "Light and dark modes are equals, each with its own button treatment."
+    ],
+    "rules": [
+      {
+        "name": "The One Red Rule",
+        "body": "Anchor Red means \"you are here\", \"this is picked\" or \"this acts\". It never decorates, and it never means failure: that is Error.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two-Mode Button Rule",
+        "body": "An action button is a wash in light mode and a solid fill in dark mode. Take its variant from `primaryVariant`, `tertiaryVariant` or `neutralVariant` in `frontend/src/lib/launchpad/format.js`. Never write one by hand.",
+        "section": "colors"
+      },
+      {
+        "name": "The Second Signal Rule",
+        "body": "Colour never carries meaning alone. Pair it with the code, the word, a count or a position.",
+        "section": "colors"
+      },
+      {
+        "name": "The Whole-Scale Rule",
+        "body": "Write every text size in rem. Text size (0.9, 1, 1.125 or 1.25) and the phone's own setting scale the root, and everything must follow. `textSizeRem.test.js` fails on px.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Means Captured Rule",
+        "body": "Monospace marks data: traffic, ids, patterns, code. Interface copy stays in the system font.",
+        "section": "typography"
+      },
+      {
+        "name": "The Rows Stay Put Rule",
+        "body": "New data never moves a row under the researcher, and a table never scrolls sideways. Columns hide in rank order instead.",
+        "section": "layout"
+      },
+      {
+        "name": "The Floats Only Rule",
+        "body": "If it isn't floating over the page, it has no shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every corner at 0px, except status dots up to 1rem and switches.",
+      "Do take button variants from `frontend/src/lib/launchpad/format.js`, and check both modes.",
+      "Do use Anchor Red (#cf595b) only for location, selection and action.",
+      "Do pair every signal colour with a code, word, count or position.",
+      "Do use #8d884d for warning text on light surfaces.",
+      "Do put captured data in monospace at 0.6875rem, and interface copy in the system font.",
+      "Do separate panes with 1px lines and one Slate step.",
+      "Do size text in rem and test at every Text size.",
+      "Do write labels, toasts and empty states in the fewest words that carry the fact."
+    ],
+    "donts": [
+      "Don't look like a hacker cliché: no neon green on black, glitch or matrix effects, skulls or terminal cosplay.",
+      "Don't look like a soft SaaS dashboard: no rounded cards, resting shadows, gradient fills, oversized numbers or empty padding.",
+      "Don't give agent features an AI product look: no purple gradients, sparkles or glowing chat panels. Agent work appears as ordinary traffic, entries and records.",
+      "Don't look like a legacy enterprise tool: no grey bevels, nested tab rows or toolbars of unlabelled icons.",
+      "Don't add a border, ring, shadow or hover class to an action button.",
+      "Don't use #ebe280 as text on a light surface; it is unreadable.",
+      "Don't use Anchor Red for errors or Error (#ff6f61) for selection.",
+      "Don't copy the Marasi menu's type sizes or group colours anywhere else.",
+      "Don't dim text with an opacity layer on phones; use the `text-dim-*` classes."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "6a383412a92c1a3fa806345f606ea939635700d2c11bd295c7eee1db8235c59d"
+  }
+}
