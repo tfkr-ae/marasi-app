@@ -19,8 +19,10 @@ export const PAIR_ROWS_CHUNK = 50;
 /** How many of the newest pairs the Insert panel lists. */
 export const TRAFFIC_LIST_LIMIT = 100;
 
+// The default order is newest first, so the newest pairs are the first page
+// forward. Backward without a cursor starts at the end, at the oldest.
 const newest = (client, query, limit) =>
-  readTraffic(client, { Query: query, OrderBy: "", Direction: "backward", Cursor: "", AsOf: "", Limit: limit }, null);
+  readTraffic(client, { Query: query, OrderBy: "", Direction: "forward", Cursor: "", AsOf: "", Limit: limit }, null);
 
 /** A Marasi query for the pairs with these ids. */
 export const idsQuery = (ids) => ids.map((id) => `id = ${JSON.stringify(String(id))}`).join(" OR ");
