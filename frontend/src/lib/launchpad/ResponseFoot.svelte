@@ -36,7 +36,7 @@
 <style>
 	/* On a phone a tap around Use counts too, without the foot growing. */
 	@media (max-width: 40rem) {
-		:global(html.mobile .lp-use)::after {
+		:global(html.mobile .lp-response-foot .lp-use)::after {
 			content: "";
 			position: absolute;
 			inset: -0.75rem -0.5rem;
