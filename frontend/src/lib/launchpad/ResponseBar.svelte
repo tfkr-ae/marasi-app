@@ -19,7 +19,10 @@
 	/** The response's details, or null for none yet. */
 	export let response = null;
 	export let time = "";
+	/** "raw" or "render", or "hex", which the pane's foot picks. */
 	export let mode = "raw";
+	/** ("raw" or "render") => {} */
+	export let onMode = () => {};
 	/** Whether there is a text to show, so Raw | Render, Prettify and Wrap lines apply. */
 	export let hasMode = false;
 	/** Whether wrapping is on but a line is too long to wrap. */
@@ -131,8 +134,8 @@
 		{/if}
 	</span>
 	<span class="flex flex-none items-center gap-3 self-stretch">
-		{#if shows("mode")}<ResponseModeToggle bind:mode actionId="launchpad.toggle-render" />{/if}
-		{#if shows("toggles")}<PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} />{/if}
+		{#if shows("mode")}<ResponseModeToggle {mode} actionId="launchpad.toggle-render" on:change={(event) => onMode(event.detail)} />{/if}
+		{#if shows("toggles")}<PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode !== "raw"} />{/if}
 		{#if shows("chef")}<SendToChefButton />{/if}
 		{#if shows("browser")}
 			<button
@@ -171,12 +174,12 @@
 							</div>
 						{/if}
 						{#if hidden.includes("mode")}
-							<div class="lp-bar-row"><span class="text-dim-60">View</span><ResponseModeToggle bind:mode actionId="launchpad.toggle-render" /></div>
+							<div class="lp-bar-row"><span class="text-dim-60">View</span><ResponseModeToggle {mode} actionId="launchpad.toggle-render" on:change={(event) => onMode(event.detail)} /></div>
 						{/if}
 						{#if hidden.includes("toggles")}
 							<div class="lp-bar-row">
 								<span class="text-dim-60">Text</span>
-								<span class="flex h-7"><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode === "render"} /></span>
+								<span class="flex h-7"><PaneToggles side="response" context="launchpad" {prettifiable} {wrapPaused} disabled={mode !== "raw"} /></span>
 							</div>
 						{/if}
 						{#if (hidden.includes("length") || hidden.includes("time") || hidden.includes("mode")) && (hidden.includes("chef") || hidden.includes("browser"))}

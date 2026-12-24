@@ -14,7 +14,7 @@
 			type="button"
 			role="tab"
 			aria-selected={active === tab.id}
-			class="flex-1 px-3 py-2 font-semibold {active === tab.id
+			class="flex-1 whitespace-nowrap px-1 py-2 font-semibold {active === tab.id
 				? 'border-b-2 border-primary-500'
 				: 'border-b-2 border-transparent opacity-60'} {tab.invalid ? 'text-error-500' : ''}"
 			on:click={() => (active = tab.id)}>{tab.label}</button

@@ -2,8 +2,10 @@
 	// A phone's Target pane, left of Request while Advanced is on: the Target
 	// strip's settings as a form. A field's problem takes the free end of its
 	// label's line, so nothing moves.
+	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import SendField from "./SendField.svelte";
+	import { primaryVariant } from "./format.js";
 	import { hostOf, readTime } from "./sending.js";
 
 	export let store;
@@ -15,6 +17,9 @@
 	export let problem = null;
 	/** This Marasi is too old for launch targets. */
 	export let needsUpdate = false;
+	/** How the open entry was sent (howText), and what takes that for the draft: null while the draft goes out the same way. */
+	export let sent = null;
+	export let onUse = null;
 
 	const line = "mb-1.5 flex items-baseline justify-between gap-2";
 	const label = "text-3xs font-semibold uppercase tracking-wider text-dim-60";
@@ -50,6 +55,13 @@
 	{#if needsUpdate}
 		<p role="status">Marasi needs an update</p>
 	{:else}
+		{#if onUse}
+			<section class="lp-target-sent">
+				<div class={line}><h3 class={label}>This entry was sent</h3></div>
+				<p class="select-text break-words font-mono leading-5">{sent}</p>
+				<button type="button" class="lp-use btn btn-sm mt-2 h-9 w-full !text-xs {primaryVariant($modeCurrent)}" on:click={onUse}>Use</button>
+			</section>
+		{/if}
 		<section>
 			<div class={line}>
 				<h3 class={label}>To</h3>

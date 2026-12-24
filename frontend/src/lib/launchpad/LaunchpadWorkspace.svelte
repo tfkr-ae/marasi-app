@@ -28,18 +28,21 @@
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
-	import { advancedShown, isDraftDirty, launchOf, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf, sentText, viewOf } from "../../stores/launchpadStore";
+	import { advancedShown, isDraftDirty, launchOf, needsMarasiUpdate, offersSent, pendingLaunchOf, sendOf, sendProblemOf, sentOf, sentText, viewOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
 	import { compareView } from "./compare.js";
 	import { durationText, launchEndText, neutralVariant, primaryVariant, responseMillis } from "./format.js";
+	import { howText } from "./entrySent.js";
 	import { launchpadResponseView } from "./responseView.js";
+	import { encodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
 	import LaunchpadCompare from "./LaunchpadCompare.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
 	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import HexPane from "./HexPane.svelte";
 	import RequestFoot from "./RequestFoot.svelte";
+	import ResponseFoot from "./ResponseFoot.svelte";
 	import TargetPane from "./TargetPane.svelte";
 	import TargetStrip from "./TargetStrip.svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
@@ -128,6 +131,10 @@
 		{ value: "raw", label: "Raw", title: viewTitle("The exact bytes, straight to the target") },
 		{ value: "hex", label: "Hex", title: "The exact bytes in hex, straight to the target" },
 	];
+	// How the open entry was sent. A plain one says so only with Advanced on.
+	$: how = sentOf(state, launchpadId);
+	$: sent = how && (hasViews || !how.plain) ? howText(how) : null;
+	$: useSent = offersSent(state, launchpadId) ? () => store.useSent(launchpadId) : null;
 	const refuse = (reason) => reason && onRefused(reason);
 	// The text editor stays mounted under Hex and takes what is typed there as
 	// its own edits, so undo in HTTP and Raw takes them back.
@@ -205,6 +212,16 @@
 		sources: [selectedEntry?.Streamed, details?.Streamed, details?.Metadata?.streamed],
 	});
 	$: responseView = launchpadResponseView({ selectedId, details, endText, joinedResponse: $joined, completed: launchOf(state, selectedId)?.Status === "completed" });
+	// The reply in Hex: a choice in the response's foot, so only while that
+	// shows. It takes the place of Raw and Render.
+	let replyInHex = false;
+	$: hasReply = responseView.kind === "response" && Boolean(responseView.text);
+	$: replyHex = replyInHex && hasReply && sent !== null;
+	function showReplyAs(mode) {
+		replyInHex = mode === "hex";
+		responseMode = mode === "render" ? "render" : "raw";
+	}
+	const replyBase64 = (joined, details) => encodeBase64Bytes(joined != null ? encodeUtf8(joined) : details?.Response?.RawBytes);
 	const responseShown = createShownText();
 	onDestroy(responseShown.destroy);
 	$: if (responseView.kind === "response") responseShown.sync({ id: selectedId, text: responseView.text, on: $prettify.response });
@@ -234,7 +251,7 @@
 			focused: focusedSide(),
 			editable: "request",
 			offered: draftPrettify.offered && !exact,
-			shows: responseView.kind === "response",
+			shows: responseView.kind === "response" && !replyHex,
 			own: draftPrettify.prettified,
 			shared: $prettify.response,
 		});
@@ -256,7 +273,7 @@
 	/** Toggles the response pane between Raw HTTP and Rendered preview. */
 	export function toggleRender() {
 		if (comparing || responseView.kind !== "response") return;
-		responseMode = responseMode === "render" ? "raw" : "render";
+		showReplyAs(responseMode === "render" ? "raw" : "render");
 	}
 
 	let editing = false;
@@ -441,7 +458,7 @@
 		>
 			{#if hasTargetPane}
 				<section class="lp-pane-target flex min-h-0 min-w-0 flex-col">
-					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} />{/if}
+					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {sent} onUse={useSent} />{/if}
 				</section>
 			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">
@@ -506,7 +523,8 @@
 				<ResponseBar
 					response={details?.Response ?? null}
 					time={responseTime}
-					bind:mode={responseMode}
+					mode={replyHex ? "hex" : responseMode}
+					onMode={showReplyAs}
 					hasMode={responseView.kind === "response"}
 					prettifiable={!$responseShown.chunked}
 					wrapPaused={responsePaused && responseMode !== "render"}
@@ -544,6 +562,10 @@
 								{onBrowserView}
 								onShowRaw={() => (responseMode = "raw")}
 							/>
+						{:else if replyHex}
+							<div class="lp-reply-hex lp-scroll min-h-0 flex-1 overflow-auto">
+								{#key selectedId}<HexPane base64={replyBase64($joined, details)} label="Response bytes in hex" theme={hexTheme} />{/key}
+							</div>
 						{:else}
 							<div class="flex min-h-0 flex-1 flex-col pt-[3px]">
 								<ShownText
@@ -562,6 +584,9 @@
 						<p class="p-4 text-sm opacity-60">Launch the draft to see a response.</p>
 					{/if}
 				</div>
+				{#if sent !== null}
+					<ResponseFoot {sent} onUse={useSent} {hasReply} hex={replyHex} onHex={(on) => showReplyAs(on ? "hex" : "raw")} />
+				{/if}
 			</section>
 			<section class="lp-pane-note flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "note"}>
 				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">

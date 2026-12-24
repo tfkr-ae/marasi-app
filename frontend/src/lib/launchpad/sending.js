@@ -104,6 +104,17 @@ export function sendProblem({ raw, useHttps, send }) {
   return null;
 }
 
+// Where a draft's settings connect to, whether it names the target or follows the Host.
+function wayOf({ raw, useHttps, send }) {
+  const { target, sni, raw: exact, alpn } = settingsOf(send, useHttps);
+  const at = parseTarget(target || hostOf(raw));
+  const address = at ? targetText({ host: at.host.toLowerCase(), port: at.port ?? (useHttps ? 443 : 80) }) : target;
+  return JSON.stringify([exact, Boolean(useHttps), address, sni, alpn]);
+}
+
+/** Whether two drafts { raw, useHttps, send } go out the same way: HTTP or raw, to one address, SNI and ALPN. The read time doesn't count. */
+export const sendsAlike = (a, b) => wayOf(a) === wayOf(b);
+
 /**
  * The launch body of a draft { raw, rawBase64, useHttps, send }. `rawBase64`,
  * when given, is the request's own bytes, sent in place of the text. With

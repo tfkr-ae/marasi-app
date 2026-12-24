@@ -114,7 +114,7 @@ test("settings aren't an edit of the request", async () => {
   assert.equal(isDraftDirty(get(store), "lp1"), false);
 });
 
-test("each launchpad keeps its own settings, through switches, other entries and its launches", async () => {
+test("each launchpad keeps its own settings, through switches and its launches", async () => {
   const { store } = setup();
   await store.populate();
   store.setTarget("lp1", "one.test:1");
@@ -122,10 +122,9 @@ test("each launchpad keeps its own settings, through switches, other entries and
   assert.equal(sendOf(get(store), "lp2").target, "");
   store.setTarget("lp2", "two.test:2");
   await store.selectLaunchpad("lp1");
-  await store.selectEntry("lp1", "a");
   assert.equal(sendOf(get(store), "lp1").target, "one.test:1");
   await store.launch("lp1");
-  await store.onRequest({ ID: "launched-1", Raw: rawOf("a") });
+  await store.onRequest({ ID: "launched-1", Raw: rawOf("b") });
   assert.equal(get(store).selectedEntryByLaunchpad.lp1, "launched-1");
   assert.equal(sendOf(get(store), "lp1").target, "one.test:1");
   assert.equal(sendOf(get(store), "lp2").target, "two.test:2");
@@ -600,8 +599,9 @@ test("Revert in Hex on a text entry stays in Hex, and takes unfinished hex back"
   assert.equal(launched()[0].raw, RAW_B);
 });
 
-test("hex typed while a launch is pending stays when its entry arrives; another entry shows its own bytes", async () => {
-  const { store, launched } = setup({ routes: binaryB });
+test("hex typed while a launch is pending stays when its entry arrives; another raw entry shows its own bytes", async () => {
+  const rawA = { ...answered("a", b64(rawOf("a"))), metadata: { raw: true, target: { host: "a.test", port: 443, tls: true } } };
+  const { store, launched } = setup({ routes: { ...binaryB, "GET /traffic/a": rawA } });
   await store.populate();
   await store.launch("lp1");
   const typed = withTail("b", 0xad, 0x9c, 0xf6, 0x00);
