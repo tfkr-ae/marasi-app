@@ -268,3 +268,27 @@ func TestBrowseCLIPathAsksForAFileAndSavesNothing(t *testing.T) {
 		t.Fatalf("saved %+v, want nothing", saved)
 	}
 }
+
+func TestConsumeProbeStatusIsSingleUseAndClearable(t *testing.T) {
+	app := cliTestApp(t, &cliProbes{answers: map[string]cliAnswer{
+		"/usr/local/bin/marasi": {exit: 1, stdout: notRunning},
+	}}, "/usr/local/bin/marasi")
+
+	if _, err := app.LocateCLI(); err != nil {
+		t.Fatal(err)
+	}
+	if stdout, exit, ok := app.consumeProbeStatus("/usr/local/bin/marasi", localInstanceName); !ok || exit != 1 || string(stdout) != notRunning {
+		t.Fatalf("first consumeProbeStatus = (%q, %d, %v), want cached probe", string(stdout), exit, ok)
+	}
+	if _, _, ok := app.consumeProbeStatus("/usr/local/bin/marasi", localInstanceName); ok {
+		t.Fatal("second consumeProbeStatus should miss after single use")
+	}
+
+	if _, err := app.LocateCLI(); err != nil {
+		t.Fatal(err)
+	}
+	app.clearProbeStatus()
+	if _, _, ok := app.consumeProbeStatus("/usr/local/bin/marasi", localInstanceName); ok {
+		t.Fatal("consumeProbeStatus should miss after clearProbeStatus")
+	}
+}

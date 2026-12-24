@@ -75,8 +75,12 @@ static CGFloat rotationAngle(UIView *view) {
 // blurry codes best, but can't run where it has no inference context (the
 // Simulator); Core Image's detector reads them there.
 static NSString *readQRCode(CVPixelBufferRef pixels) {
-    VNDetectBarcodesRequest *request = [VNDetectBarcodesRequest new];
-    request.symbologies = @[ VNBarcodeSymbologyQR ];
+    static VNDetectBarcodesRequest *request;
+    static dispatch_once_t visionOnce;
+    dispatch_once(&visionOnce, ^{
+        request = [VNDetectBarcodesRequest new];
+        request.symbologies = @[ VNBarcodeSymbologyQR ];
+    });
     VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCVPixelBuffer:pixels options:@{}];
     if ([handler performRequests:@[ request ] error:nil]) {
         for (VNBarcodeObservation *code in request.results) {
@@ -151,9 +155,12 @@ static NSString *readQRCode(CVPixelBufferRef pixels) {
     NSError *error = nil;
     AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&error];
     AVCaptureSession *session = [AVCaptureSession new];
+    if ([session canSetSessionPreset:AVCaptureSessionPreset1280x720]) {
+        session.sessionPreset = AVCaptureSessionPreset1280x720;
+    }
     AVCaptureVideoDataOutput *output = [AVCaptureVideoDataOutput new];
     output.alwaysDiscardsLateVideoFrames = YES;
-    output.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
+    output.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)};
     [output setSampleBufferDelegate:self queue:self.frameQueue];
     if (input == nil || ![session canAddInput:input] || ![session canAddOutput:output]) {
         fail(@"camera-failed");

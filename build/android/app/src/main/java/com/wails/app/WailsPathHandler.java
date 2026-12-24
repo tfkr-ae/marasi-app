@@ -54,7 +54,13 @@ public class WailsPathHandler implements WebViewAssetLoader.PathHandler {
         InputStream inputStream = new ByteArrayInputStream(data);
         Map<String, String> headers = new HashMap<>();
         headers.put("Access-Control-Allow-Origin", "*");
-        headers.put("Cache-Control", "no-cache");
+        // Marasi: SvelteKit's /_app/immutable/ chunks are content-hashed and never change.
+        // WebViewAssetLoader strips the leading "/" before calling handle(), so match both forms.
+        if (path.startsWith("_app/immutable/") || path.startsWith("/_app/immutable/")) {
+            headers.put("Cache-Control", "public, max-age=31536000, immutable");
+        } else {
+            headers.put("Cache-Control", "no-cache");
+        }
 
         return new WebResourceResponse(
                 mimeType,

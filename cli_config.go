@@ -27,32 +27,23 @@ type savedCLIPath struct {
 	Source string
 }
 
-// cliString reads a top-level string key; "" when absent or unreadable.
-func (cfg *Config) cliString(key string) string {
+// cliPath is the saved CLI path, if any, read in a single config parse.
+func (cfg *Config) cliPath() savedCLIPath {
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
 	doc, err := readConfigDocument(cfg.path())
 	if err != nil {
-		return ""
-	}
-	node := documentValue(doc, key)
-	if node == nil {
-		return ""
-	}
-	return node.Value
-}
-
-// cliPath is the saved CLI path, if any.
-func (cfg *Config) cliPath() savedCLIPath {
-	path := cfg.cliString(cliPathKey)
-	if path == "" {
 		return savedCLIPath{}
 	}
-	source := cfg.cliString(cliPathSourceKey)
-	if source != cliSourceInstalled {
-		source = cliSourceCustom
+	pathNode := documentValue(doc, cliPathKey)
+	if pathNode == nil || pathNode.Value == "" {
+		return savedCLIPath{}
 	}
-	return savedCLIPath{Path: path, Source: source}
+	source := cliSourceCustom
+	if sourceNode := documentValue(doc, cliPathSourceKey); sourceNode != nil && sourceNode.Value == cliSourceInstalled {
+		source = cliSourceInstalled
+	}
+	return savedCLIPath{Path: pathNode.Value, Source: source}
 }
 
 // setCLIPath saves the CLI path and where it came from; an empty path

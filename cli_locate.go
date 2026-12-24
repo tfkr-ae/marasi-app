@@ -102,6 +102,33 @@ func (a *App) savedCLIPath() savedCLIPath {
 	return a.Config.cliPath()
 }
 
+// cliProbeResult holds a recent `service status --json` answer from probeCLI
+// so an immediate localStatus() inside ConnectLocal can consume it once.
+type cliProbeResult struct {
+	path     string
+	instance string
+	stdout   []byte
+	exit     int
+	at       time.Time
+}
+
+func (a *App) clearProbeStatus() {
+	a.lastProbeMu.Lock()
+	a.lastProbe = nil
+	a.lastProbeMu.Unlock()
+}
+
+func (a *App) consumeProbeStatus(path, instance string) ([]byte, int, bool) {
+	a.lastProbeMu.Lock()
+	defer a.lastProbeMu.Unlock()
+	p := a.lastProbe
+	if p == nil || p.path != path || p.instance != instance || time.Since(p.at) > 2*time.Second {
+		return nil, 0, false
+	}
+	a.lastProbe = nil
+	return p.stdout, p.exit, true
+}
+
 // probeCLI runs `service status --json` for the local instance with the
 // CLI at path, and accepts it only when it answers as Marasi does: a status
 // object on success, or {"error": "..."} with exit 1.
@@ -120,6 +147,15 @@ func (a *App) probeCLI(path, source string) (CLIInfo, error) {
 	if !answersLikeMarasi(stdout, exit) {
 		return CLIInfo{}, fmt.Errorf("%s isn't the Marasi CLI", path)
 	}
+	a.lastProbeMu.Lock()
+	a.lastProbe = &cliProbeResult{
+		path:     path,
+		instance: localInstanceName,
+		stdout:   stdout,
+		exit:     exit,
+		at:       time.Now(),
+	}
+	a.lastProbeMu.Unlock()
 	info := CLIInfo{Found: true, Path: path, Source: source, Version: "dev"}
 	if build, err := a.cliRuntime.readBuild(path); err == nil {
 		info.Version, info.Channel = build.Version, build.Channel
