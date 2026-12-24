@@ -87,6 +87,9 @@ func (a *App) StartBrowser(start ChromeStart) error {
 	if profile == "" {
 		profile = "default-profile"
 	}
+	if _, err := validProfileName(profile); err != nil {
+		return fmt.Errorf("starting Chrome: %w", err)
+	}
 	settings, err := a.withChromeSettings(nil)
 	if err != nil {
 		return fmt.Errorf("starting Chrome: %w", err)
