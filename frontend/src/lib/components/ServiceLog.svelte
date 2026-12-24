@@ -85,7 +85,7 @@
 					type="button"
 					role="tab"
 					aria-selected={level === filter.id}
-					class="{seg} {level === filter.id ? 'bg-surface-200-700-token text-primary-500' : 'opacity-60'}"
+					class="{seg} {level === filter.id ? 'bg-surface-200-700-token text-primary-700 dark:text-primary-300' : 'opacity-60'}"
 					on:click={() => (level = filter.id)}>{filter.label}</button
 				>
 			{/each}

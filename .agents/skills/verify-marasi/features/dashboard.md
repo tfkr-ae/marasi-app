@@ -23,7 +23,7 @@ Under the project name, `[data-testid=home-project-size]` shows the project file
  {"click":"[data-testid=home-status-class][data-class=\"2xx\"]"},{"waitPath":"/ledger"},{"waitText":"matching"}]}
 ```
 
-A fresh project shows `All clear`; after the Logbook recipes save a High finding, Pending shows `1 Critical/High finding unfinished`, which opens the Logbook's findings. The recipe leaves the Ledger on a status query; clear it (`[aria-label="Clear query"]`) before recipes that look for other rows.
+A fresh project shows the capture checklist (`[data-testid=capture-checklist]`, steps `capture-listener`, `capture-client` and `capture-pair` with `data-done`) in place of `All clear`, the figures and the breakdowns; the first pair ticks it, and the figures return about 2.5 s later, so send a request through the proxy before the recipe above. With pairs and nothing pending it shows `All clear`; after the Logbook recipes save a High finding, Pending shows `1 Critical/High finding unfinished`, which opens the Logbook's findings. The recipe leaves the Ledger on a status query; clear it (`[aria-label="Clear query"]`) before recipes that look for other rows.
 
 Shortcuts: every menu shortcut for this feature is a catalog action in context `global` (Home has no page menu; its buttons share the global actions) in `frontend/src/lib/keybindings/catalog.js`; the Marasi menu (`⌘K`) on the page lists them with their current keys.
 
@@ -82,7 +82,7 @@ The chosen scheme lives in the page's `localStorage` (`modeUserPrefers`, `false`
 Home's counts follow traffic without navigating. Proven, with a request sent through the proxy (`curl -x http://127.0.0.1:<proxy port> …`) a few seconds after the drive starts on a fresh project:
 
 ```json
-{"name":"live-counts","steps":[{"waitText":"0","within":"[data-figure=pairs] [data-testid=home-figure-value]"},{"waitText":"1","within":"[data-figure=pairs] [data-testid=home-figure-value]","timeoutMs":15000}]}
+{"name":"live-counts","steps":[{"waitSelector":"[data-testid=capture-pair][data-done=false]"},{"waitSelector":"[data-testid=capture-pair][data-done=true]","timeoutMs":15000},{"waitText":"1","within":"[data-figure=pairs] [data-testid=home-figure-value]","timeoutMs":15000}]}
 ```
 
 Prove the Connections modal with `scripts/drive.sh dashboard compare "Local" "cmd+9"`: the rail tile and `⌘9` both paint `Connections` (the connection list, `Add connection`, and the picked connection's details). Add connection also lists unsaved running local instances under `[data-testid=add-local-running]` (rows `[data-testid=add-local-running-item]`: instance, project, proxy listener, version, and Add). Proven with a second isolated instance named `extra` that had no saved connection yet; one-click Add saves a connection for that instance's current proxy port.
@@ -188,7 +188,7 @@ Run `retrynow` straight after restoring the CLI, inside the wait, or the schedul
 ## Gotchas
 
 - Each verification launch picks its own free proxy port (`<proxy port>`, in `$MARASI_VERIFY_STATE_DIR/proxy-port`); an instance the app starts uses the app config's `default_port`, which launch sets to that port (the app falls back to a free port only when it is taken). The proxy belongs to the service process, never the app.
-- The proxy itself answers the host `marasi`: `curl -x 127.0.0.1:<proxy port> http://marasi/cert` returns the CA certificate (`application/x-x509-ca-cert`), the URL the first-run setup shows. Download Certificate needs a native save dialog ([native.md](native.md)). Start Chrome opens an external process. Record and clean up anything those actions create.
+- The proxy itself answers the host `marasi`: `curl -x 127.0.0.1:<proxy port> http://marasi/cert` returns the CA certificate (`application/x-x509-ca-cert`), the URL the capture checklist shows. Download Certificate needs a native save dialog ([native.md](native.md)). Start Chrome opens an external process. Record and clean up anything those actions create.
 - The Marasi menu keeps a closed `<dialog>` of the same labels. The driver's hit-test skips those copies; never target a label by `textContent`.
 - Home's root and project name paint before the figures and listener status finish loading. Counts and scope refresh when Home mounts; the counts also follow captured traffic live (`traffic.request`, reread at most every 500 ms), and the listener updates live from the stream. Wait for the specific value.
 - Shortcuts are gated by `frontend/src/lib/keybindings/gate.js`: unmodified keys never fire from inputs or editors; modified ones are dropped from form fields except on `/ledger`, `/logbook`, `/launchpad` and `/settings` (and the menu's own search field). An open modal (other than the WebSocket overlay) blocks all menu shortcuts, including global ones; the binding that opened the modal can still close it via `isModalToggle`. The WebSocket modal keeps its own contexts plus global.

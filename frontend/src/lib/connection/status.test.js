@@ -153,3 +153,12 @@ test("the start screen offers Continue only after the project failed to load, an
     "Marasi version mismatch",
   );
 });
+
+test("a missing CLI reads as not installed, not as a failed connection", () => {
+  const error = "finding the Marasi CLI: cli_missing (): the Marasi CLI isn't installed";
+  assert.equal(phaseLabel("failed", error), "Not installed");
+  assert.equal(phaseTone("failed", error), phaseTone("idle"));
+  assert.equal(startupText({ phase: "failed", connection: { id: "local", kind: "local", name: "Local" }, error }), "Marasi CLI not found");
+  assert.equal(phaseLabel("failed", "instance_failed (): x"), "Couldn't connect");
+  assert.equal(phaseTone("failed", "instance_failed (): x"), "bg-error-500");
+});

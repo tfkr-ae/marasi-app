@@ -3,6 +3,7 @@
 // phase adds its label and tone here.
 
 import { projectName } from "../openProgress.js";
+import { cliMissing } from "./cli.js";
 
 const labels = {
   idle: "Not connected",
@@ -17,13 +18,17 @@ const labels = {
   unpaired: "Not paired",
 };
 
-/** The status text for `phase`. */
-export const phaseLabel = (phase) => labels[phase] ?? phase;
+// A machine with no Marasi CLI yet: a step to do, not a failed connection.
+const notInstalled = (phase, error) => phase === "failed" && cliMissing(error);
+
+/** The status text for `phase`, with the connection's `error` when it failed. */
+export const phaseLabel = (phase, error = null) => (notInstalled(phase, error) ? "Not installed" : (labels[phase] ?? phase));
 
 const amber = ["starting", "connecting", "reconnecting", "project-changed"];
 
-/** The status dot's colour class for `phase`. */
-export function phaseTone(phase) {
+/** The status dot's colour class for `phase`, with its `error` as phaseLabel. */
+export function phaseTone(phase, error = null) {
+  if (notInstalled(phase, error)) return "bg-surface-400";
   if (phase === "connected") return "bg-success-500";
   if (amber.includes(phase)) return "bg-warning-500";
   if (phase === "idle" || phase === "stopped" || phase === "unpaired") return "bg-surface-400";
@@ -53,7 +58,8 @@ export const pagesHeld = (phase) => phase === "project-changed" || phase === "st
  * before the first project loads: a remote or a named local connection by
  * its name, Local as Marasi.
  */
-export function startupText({ phase, connection, project = null, loadFailed = false, cliMismatch = null }) {
+export function startupText({ phase, connection, project = null, error = null, loadFailed = false, cliMismatch = null }) {
+  if (notInstalled(phase, error)) return "Marasi CLI not found";
   const reaching = reachingText({ phase, connection });
   if (reaching) return reaching;
   const text = {

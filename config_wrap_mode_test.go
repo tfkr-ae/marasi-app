@@ -5,7 +5,7 @@ import "testing"
 func TestWrapMode(t *testing.T) {
 	t.Run("should default to auto when upgrading a config without it", func(t *testing.T) {
 		dir := t.TempDir()
-		writeAppConfig(t, dir, "first_run: false\nsyntax_mode: enabled\nvim_enabled: false\n")
+		writeAppConfig(t, dir, "syntax_mode: enabled\nvim_enabled: false\n")
 
 		app := loadConfigApp(t, dir)
 

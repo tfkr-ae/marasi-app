@@ -15,7 +15,7 @@ import (
 func TestAppKeybindings(t *testing.T) {
 	t.Run("should create an editable default profile when upgrading without a keybindings section", func(t *testing.T) {
 		dir := t.TempDir()
-		writeAppConfig(t, dir, "default_address: 10.0.0.1\ndefault_port: \"9090\"\nfirst_run: false\nsyntax_mode: dark\nvim_enabled: false\n")
+		writeAppConfig(t, dir, "default_address: 10.0.0.1\ndefault_port: \"9090\"\nsyntax_mode: dark\nvim_enabled: false\n")
 
 		app := loadConfigApp(t, dir)
 
@@ -37,7 +37,7 @@ func TestAppKeybindings(t *testing.T) {
 			t.Fatalf("wanted: %+v\ngot: %+v", want, state.Config)
 		}
 		cfg := app.GetMarasiConfig()
-		if cfg.DefaultAddress != "10.0.0.1" || cfg.DefaultPort != "9090" || cfg.FirstRun || cfg.VimEnabled || cfg.SyntaxMode != "dark" {
+		if cfg.DefaultAddress != "10.0.0.1" || cfg.DefaultPort != "9090" || cfg.VimEnabled || cfg.SyntaxMode != "dark" {
 			t.Fatalf("wanted: unrelated preferences kept\ngot: %+v", cfg)
 		}
 
@@ -426,7 +426,7 @@ func TestAppKeybindings(t *testing.T) {
 		for name, section := range sections {
 			t.Run(name, func(t *testing.T) {
 				dir := t.TempDir()
-				original := "default_address: 127.0.0.1\ndefault_port: \"8080\"\nfirst_run: false\nledger_content_type_exclusion: [image/png]\nprettify: true\nsyntax_mode: auto\ntext_size: default\nvim_enabled: true\nwhen_quitting: ask\nwindow_tabs: system\nwrap_mode: auto\n" + completeHighlightsYAML + section.yaml
+				original := "default_address: 127.0.0.1\ndefault_port: \"8080\"\nledger_content_type_exclusion: [image/png]\nprettify: true\nsyntax_mode: auto\ntext_size: default\nvim_enabled: true\nwhen_quitting: ask\nwindow_tabs: system\nwrap_mode: auto\n" + completeHighlightsYAML + section.yaml
 				writeAppConfig(t, dir, original)
 
 				app := loadConfigApp(t, dir)

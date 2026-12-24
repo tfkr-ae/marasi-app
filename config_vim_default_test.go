@@ -11,7 +11,7 @@ func TestVimDefault(t *testing.T) {
 
 	t.Run("should keep Vim mode on when a saved config turned it on", func(t *testing.T) {
 		dir := t.TempDir()
-		writeAppConfig(t, dir, "first_run: false\nvim_enabled: true\n")
+		writeAppConfig(t, dir, "vim_enabled: true\n")
 		if !loadConfigApp(t, dir).GetMarasiConfig().VimEnabled {
 			t.Fatalf("wanted: saved Vim mode kept\ngot: off")
 		}

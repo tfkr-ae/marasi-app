@@ -253,6 +253,10 @@ _Avoid_: dashboard page, landing page
 Home's summary of the open project: what needs attention, and the project's figures, each leading to the page that lists what it counts.
 _Avoid_: dashboard, stats
 
+**Capture checklist**:
+What Home shows in place of the figures until the project has its first pair: the listener on, a client connected through it, the first pair captured.
+_Avoid_: onboarding, tour, wizard, getting started
+
 **Service log**:
 The running log of the connected Marasi service's own messages: its warnings, errors and extension output.
 _Avoid_: log table, logs, proxy log; not to be confused with the Logbook

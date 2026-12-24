@@ -14,6 +14,6 @@
 </script>
 
 <div class="space-y-1" data-testid="cli-progress">
-	<p class="text-xs">{cliProgressText(progress)}</p>
-	<ProgressBar value={cliProgressPercent(progress)} max={100} height="h-1.5" meter="bg-primary-500" />
+	<p id="cli-progress-text" class="text-xs" role="status">{cliProgressText(progress)}</p>
+	<ProgressBar value={cliProgressPercent(progress)} max={100} height="h-1.5" meter="bg-primary-500" labelledby="cli-progress-text" />
 </div>

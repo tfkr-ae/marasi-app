@@ -165,6 +165,29 @@ select[data-overlay-initial-focus]:focus {
   box-shadow: none !important;
 }
 
+/* A field's keyboard focus: the 2px Anchor Red line a dock's search field
+   draws. It outranks the rule above, which clears a modal's first field. */
+.field-focus.field-focus.field-focus:focus {
+  box-shadow: inset 0 -2px 0 rgb(var(--color-primary-500)) !important;
+}
+
+/* Placeholders keep 4.5:1 on every field's fill, in light and dark. */
+::placeholder,
+.cm-editor .cm-placeholder {
+  color: color-mix(in srgb, currentColor 72%, transparent) !important;
+  opacity: 1;
+}
+
+/* The rail's tiles are links, so Tab reaches them; a long press on one
+   opens no link preview. */
+.app-rail-anchor {
+  -webkit-touch-callout: none;
+}
+.app-rail-anchor:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 /* Hover tints only where a pointer can hover, as tailwind.config.js has the
    hover: variants: a touch screen keeps no tint on the last button tapped. */
 @media (hover: hover) and (pointer: fine) {

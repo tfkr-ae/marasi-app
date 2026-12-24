@@ -94,7 +94,6 @@ else
 	cat > "$APP_CONFIG_DIR/marasi_appconfig.yaml" <<EOF
 default_address: 127.0.0.1
 default_port: "$PORT"
-first_run: false
 syntax_mode: auto
 vim_enabled: true
 EOF

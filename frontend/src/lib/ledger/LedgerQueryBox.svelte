@@ -364,10 +364,6 @@
 	.ledger-query :global(.cm-line) {
 		padding: 0;
 	}
-	.ledger-query :global(.cm-placeholder) {
-		color: inherit;
-		opacity: 0.5;
-	}
 	.ledger-query :global(.ledger-query-error) {
 		text-decoration: underline wavy rgb(var(--color-error-500));
 		text-underline-offset: 3px;

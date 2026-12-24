@@ -353,7 +353,7 @@ Home's figures are the signature form: a 4px left edge and a 2rem icon square in
 
 ### Inputs and Fields
 
-Filled, not outlined. A field is a 2rem slate wash with no border; its search icon and placeholder are dimmed. Focus draws a 2px Anchor Red line along the bottom of a dock's search field. Errors show in Error-coloured text beside or under the field, and in a pattern field the wrong part is underlined.
+Filled, not outlined. A field is a 2rem slate wash with no border; its search icon and placeholder are dimmed. Focus draws a 2px Anchor Red line along the bottom of a dock's search field, and of any field with `field-focus`. Errors show in Error-coloured text beside or under the field, and in a pattern field the wrong part is underlined.
 
 ### Navigation
 

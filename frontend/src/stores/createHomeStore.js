@@ -31,6 +31,8 @@ const empty = () => ({
   scope: null,
   statusClasses: null,
   listener: { status: false, address: "", port: "" },
+  // The service has said whether the listener is on.
+  listenerRead: false,
   lastListener: null,
   // The researcher stopped the listener (Home's Pending reads it); a start clears it.
   listenerStopped: false,
@@ -42,6 +44,7 @@ function withListener(state, next) {
   return {
     ...state,
     listener: next,
+    listenerRead: true,
     lastListener: next.status ? { address: next.address, port: next.port } : state.lastListener,
     listenerStopped: next.status ? false : state.listenerStopped,
   };
