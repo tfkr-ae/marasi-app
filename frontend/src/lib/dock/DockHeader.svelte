@@ -11,10 +11,12 @@
 	//
 	// The title never truncates: the tools that don't fit beside it at the
 	// dock's width and the text size move into a ⋯ menu, the last first.
-	import { getContext, onMount } from "svelte";
+	import { getContext, onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Check, LoaderCircle, MoreHorizontal, PanelLeftClose, Search, X } from "lucide-svelte";
 	import { primaryVariant, tertiaryVariant } from "../launchpad/format.js";
+	import { observeSize } from "../observeSize.js";
+	import { textScale } from "../../stores/textSizeStore.js";
 	import { fitTools } from "./dockHeader.js";
 
 	export let title = "";
@@ -52,11 +54,7 @@
 	let titleWidth = 0;
 	// A button's width, read from the collapse button: mobile's are larger.
 	let iconWidth = 0;
-	// Text size changes the title's and buttons' widths but not the bar's,
-	// so the root font size is read again whenever one changes.
-	const rootRem = (_bar, _title) =>
-		(typeof document !== "undefined" && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
-	$: rem = rootRem(barWidth, titleWidth, iconWidth);
+	$: rem = 16 * ($textScale || 1);
 	$: shown =
 		barWidth && iconWidth
 			? fitTools({ barWidth, titleWidth, rem, icon: iconWidth, tools: tools.length, compact: compact.length })
@@ -67,10 +65,24 @@
 	let menuOpen = false;
 	let menuEl;
 	$: if (!menuTools.length) menuOpen = false;
-	onMount(() => {
-		const close = (event) => menuOpen && !menuEl?.contains(event.target) && (menuOpen = false);
-		window.addEventListener("pointerdown", close, true);
-		return () => window.removeEventListener("pointerdown", close, true);
+	const closeMenu = (event) => {
+		if (!menuEl?.contains(event.target)) menuOpen = false;
+	};
+	let listeningMenu = false;
+	$: if (typeof window !== "undefined") {
+		if (menuOpen && !listeningMenu) {
+			listeningMenu = true;
+			window.addEventListener("pointerdown", closeMenu, true);
+		} else if (!menuOpen && listeningMenu) {
+			listeningMenu = false;
+			window.removeEventListener("pointerdown", closeMenu, true);
+		}
+	}
+	onDestroy(() => {
+		if (listeningMenu && typeof window !== "undefined") {
+			listeningMenu = false;
+			window.removeEventListener("pointerdown", closeMenu, true);
+		}
 	});
 
 	function runMenuTool(tool) {
@@ -86,8 +98,8 @@
 </script>
 
 <header class="dock-header flex-none border-b border-surface-500/30 text-xs">
-	<div class="dock-titlebar flex h-9 items-center gap-1 pl-3 pr-1" bind:clientWidth={barWidth}>
-		<h2 class="dock-title flex-none whitespace-nowrap text-sm font-bold" bind:clientWidth={titleWidth}>
+	<div class="dock-titlebar flex h-9 items-center gap-1 pl-3 pr-1" use:observeSize={{ onWidth: (w) => (barWidth = w) }}>
+		<h2 class="dock-title flex-none whitespace-nowrap text-sm font-bold" use:observeSize={{ onWidth: (w) => (titleWidth = w) }}>
 			{title}{#if count !== null}<span class="dock-count ml-1.5 text-2xs font-normal opacity-50">{count}</span>{/if}
 		</h2>
 		<span class="min-w-0 flex-1"></span>
@@ -147,7 +159,7 @@
 		{/each}
 		<span class="mx-0.5 h-4 w-px flex-none bg-surface-500/30"></span>
 		<button
-			bind:clientWidth={iconWidth}
+			use:observeSize={{ onWidth: (w) => (iconWidth = w) }}
 			class="dock-icon dock-collapse"
 			title="Collapse"
 			aria-label={dock?.collapseLabel ?? "Collapse sidebar"}

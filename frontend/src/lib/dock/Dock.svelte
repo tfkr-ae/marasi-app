@@ -38,6 +38,8 @@
 	let dragging = false;
 	let snapCollapse = false;
 	let dragStartWidth = $state.width;
+	let resizeWrapEl;
+	let dragPreviewEl;
 	let stopResizeDrag = null;
 	let peekTimer;
 
@@ -67,6 +69,7 @@
 	}
 	mobileCheck.then((isMobile) => {
 		onMobile = isMobile;
+		if (isMobile) attachTouchStart();
 		if (!isMobile || collapsedOnMobile.has(state)) return;
 		collapsedOnMobile.add(state);
 		setDock({ collapsed: true });
@@ -120,15 +123,38 @@
 			: `transform: ${pullTransform(pulling.mode, pulling.dx, pulling.settle)};${pulling.settle ? ` transition: transform ${SETTLE_MS}ms ease-out;` : ""}`;
 	$: stripStyle = wideStyles?.strip ?? "";
 
+	let pullFrame = 0;
+	let pendingPull = null;
+	function flushPull() {
+		pullFrame = 0;
+		if (!pendingPull || pulling?.settle) return;
+		pulling = pendingPull;
+		pendingPull = null;
+	}
 	function pullMove(gesture) {
 		if (!onMobile || dragging || pulling?.settle) return false;
-		const mode = pulling?.mode ?? pullMode(gesture, collapsed);
+		const mode = pulling?.mode ?? pendingPull?.mode ?? pullMode(gesture, collapsed);
 		if (!mode) return false;
 		peeking = false;
-		pulling = { mode, dx: gesture.dx };
+		if (!pulling) {
+			// Apply the very first move synchronously so the panel mounts on the
+			// first swipe frame, then coalesce subsequent touchmoves to rAF.
+			pulling = { mode, dx: gesture.dx };
+			return true;
+		}
+		pendingPull = { mode, dx: gesture.dx };
+		if (!pullFrame) pullFrame = requestAnimationFrame(flushPull);
 		return true;
 	}
 	function pullEnd(gesture) {
+		if (pullFrame) {
+			cancelAnimationFrame(pullFrame);
+			pullFrame = 0;
+		}
+		if (pendingPull) {
+			pulling = pendingPull;
+			pendingPull = null;
+		}
 		if (!pulling || pulling.settle) return;
 		const { mode } = pulling;
 		const commits = pullCommits(mode, gesture);
@@ -142,58 +168,101 @@
 		}, SETTLE_MS);
 	}
 	function pullCancel() {
+		if (pullFrame) {
+			cancelAnimationFrame(pullFrame);
+			pullFrame = 0;
+		}
+		pendingPull = null;
 		if (pulling && !pulling.settle) pulling = null;
 	}
 	/** Hands a swipe to the dock: `move` says whether the dock took it. */
 	export const pullHandoff = { move: pullMove, end: pullEnd, cancel: pullCancel };
 
 	let touch = null;
+	let activeTouchListeners = false;
+	function attachActiveTouch() {
+		if (!host || activeTouchListeners) return;
+		activeTouchListeners = true;
+		host.addEventListener("touchmove", onTouchMove, active);
+		host.addEventListener("touchend", onTouchEnd, passive);
+		host.addEventListener("touchcancel", onTouchCancel, passive);
+	}
+	function detachActiveTouch() {
+		if (!host || !activeTouchListeners) return;
+		activeTouchListeners = false;
+		host.removeEventListener("touchmove", onTouchMove, active);
+		host.removeEventListener("touchend", onTouchEnd, passive);
+		host.removeEventListener("touchcancel", onTouchCancel, passive);
+	}
 	function onTouchStart(event) {
 		touch = null;
-		if (!onMobile || event.touches.length !== 1 || pulling) return;
+		if (!onMobile || event.touches.length !== 1 || pulling) {
+			detachActiveTouch();
+			return;
+		}
 		const target = event.target;
 		const fromStrip = collapsed && stripEl?.contains(target);
 		const fromPanel = !collapsed && panelEl?.contains(target);
 		if (!fromStrip && !fromPanel) return;
 		const { clientX: x, clientY: y } = event.touches[0];
 		touch = beginPager({ x, y, time: performance.now() });
+		attachActiveTouch();
 	}
 	function onTouchMove(event) {
 		if (!touch || event.touches.length !== 1) return;
 		const { clientX: x, clientY: y } = event.touches[0];
 		const step = movePager(touch, { x, y, time: performance.now() });
 		touch = step.gesture;
-		if (touch.axis === "y") return (touch = null);
+		if (touch.axis === "y") {
+			touch = null;
+			detachActiveTouch();
+			return;
+		}
 		if (!step.preventDefault) return;
-		if (!pullMove(touch)) return (touch = null);
+		if (!pullMove(touch)) {
+			touch = null;
+			detachActiveTouch();
+			return;
+		}
 		if (event.cancelable) event.preventDefault();
 	}
 	function onTouchEnd() {
+		detachActiveTouch();
 		if (touch) pullEnd(touch);
 		touch = null;
 	}
 	function onTouchCancel() {
+		detachActiveTouch();
 		touch = null;
 		pullCancel();
 	}
 	// On the page around the dock: its strip and panel come and go.
 	let host;
+	let startAttached = false;
 	const passive = { passive: true };
 	const active = { passive: false };
+	function attachTouchStart() {
+		if (!host || !onMobile || startAttached) return;
+		startAttached = true;
+		host.addEventListener("touchstart", onTouchStart, passive);
+	}
 	onMount(() => {
 		host = anchor?.parentElement;
-		host?.addEventListener("touchstart", onTouchStart, passive);
-		host?.addEventListener("touchmove", onTouchMove, active);
-		host?.addEventListener("touchend", onTouchEnd, passive);
-		host?.addEventListener("touchcancel", onTouchCancel, passive);
+		host?.classList.add("dock-host");
+		attachTouchStart();
 	});
 	onDestroy(() => {
+		if (pullFrame) cancelAnimationFrame(pullFrame);
 		clearTimeout(settleTimer);
 		stopResizeDrag?.();
-		host?.removeEventListener("touchstart", onTouchStart, passive);
-		host?.removeEventListener("touchmove", onTouchMove, active);
-		host?.removeEventListener("touchend", onTouchEnd, passive);
-		host?.removeEventListener("touchcancel", onTouchCancel, passive);
+		detachActiveTouch();
+		if (startAttached) {
+			startAttached = false;
+			host?.removeEventListener("touchstart", onTouchStart, passive);
+		}
+		if (host && [...host.querySelectorAll(":scope > .lp-dock")].every((el) => el === panelEl)) {
+			host.classList.remove("dock-host");
+		}
 	});
 
 	// A click on the strip's bare surface expands the dock; its own buttons
@@ -225,6 +294,30 @@
 		snapCollapse = currentWidth < limits.snap;
 		setDock({ collapsed: false });
 		stopResizeDrag?.();
+		const applyVisual = (next) => {
+			const dx = next - startWidth;
+			if (resizeWrapEl) resizeWrapEl.style.transform = `translate3d(${dx}px, 0, 0)`;
+			if (panelEl) {
+				const trim = Math.max(0, startWidth - next);
+				panelEl.style.clipPath = trim > 0 ? `inset(0 ${trim}px 0 0)` : "";
+			}
+			if (dragPreviewEl) {
+				if (dx > 0) {
+					dragPreviewEl.style.display = "block";
+					dragPreviewEl.style.transform = `scaleX(${dx})`;
+				} else {
+					dragPreviewEl.style.display = "none";
+				}
+			}
+		};
+		const clearVisual = () => {
+			if (resizeWrapEl) resizeWrapEl.style.transform = "";
+			if (panelEl) panelEl.style.clipPath = "";
+			if (dragPreviewEl) {
+				dragPreviewEl.style.display = "none";
+				dragPreviewEl.style.transform = "";
+			}
+		};
 		stopResizeDrag = startResizeDrag({
 			axis: "col",
 			startX,
@@ -233,13 +326,14 @@
 				const next = dragWidth(startWidth, clientX - startX, limits);
 				if (next === currentWidth) return;
 				currentWidth = next;
-				if (panelEl) panelEl.style.width = `${next}px`;
+				applyVisual(next);
 				const shouldSnap = next < limits.snap;
 				if (shouldSnap !== snapCollapse) snapCollapse = shouldSnap;
 			},
 			onEnd: (clientX) => {
 				stopResizeDrag = null;
 				currentWidth = dragWidth(startWidth, clientX - startX, limits);
+				clearVisual();
 				dragging = false;
 				snapCollapse = false;
 				setDock(settleDrag(currentWidth, width, limits));
@@ -319,10 +413,18 @@
 {#if !collapsed || dragging}
 	<!-- The resize handle takes no width: its grab area and highlight sit
 	     over the dock's border and the content's edge, so hovering or
-	     dragging never moves the layout. -->
+	     dragging never moves the layout. During a drag, the handle and a
+	     preview band move purely via GPU transforms so neither the dock
+	     nor the workspace beside it reflows until release. -->
 	<div class="relative w-0 flex-none">
+		<div
+			bind:this={dragPreviewEl}
+			aria-hidden="true"
+			class="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-[1px] origin-left bg-primary-500/10"
+		></div>
 		<!-- svelte-ignore a11y-no-static-element-interactions -->
 		<div
+			bind:this={resizeWrapEl}
 			class="lp-resize resize-handle resize-handle-col absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize"
 			class:resizing={dragging}
 			title="Drag to resize, drag left to collapse"
@@ -332,17 +434,11 @@
 {/if}
 
 <style>
-	/* Resizing never reflows the dock: every line stays one line, text that
-	   no longer fits ends in an ellipsis, and the rest keeps its size and is
-	   cut off at the dock's edge. Only text-only elements shrink, so nothing
-	   overlaps. Zero specificity (:where), so a component's own classes win. */
-	.dock-content :global(:where(*)) {
+	/* Resizing never reflows the dock: white-space: nowrap inherits to all
+	   descendants in O(1) without universal :not(:has(*)) matching. Row labels
+	   already set truncate, and icons keep their size. */
+	.dock-content {
 		white-space: nowrap;
-	}
-	.dock-content :global(:where(:not(:has(*)):not(svg, svg *))) {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.dock-content :global(:where(svg)) {
 		flex-shrink: 0;
@@ -366,7 +462,7 @@
 	   instead of squeezing it to a sliver, and a modal's fixed-width parts
 	   fit the screen. */
 	@media (max-width: 40rem) {
-		:global(html.mobile :has(> .lp-dock)) {
+		:global(html.mobile .dock-host) {
 			position: relative;
 		}
 		:global(html.mobile .lp-dock:not(.absolute)) {

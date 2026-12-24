@@ -409,9 +409,9 @@
 		flex: 0 0 100%;
 		transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
 		transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
-		will-change: transform;
 	}
 	:global(.logbook-pair-stage[data-swiping] > section) {
 		transition: none;
+		will-change: transform;
 	}
 </style>

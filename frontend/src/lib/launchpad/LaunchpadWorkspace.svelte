@@ -205,6 +205,16 @@
 		...findMemory("launchpad:request"),
 		...(view === "raw" && showEndings ? lineEndingMarks : []),
 	];
+	$: targetPaneOpen = Boolean($phoneWidth && hasTargetPane && !comparing && narrowPane === "target" && draft);
+	$: if (typeof document !== "undefined") {
+		document.documentElement.classList.toggle("lp-target-pane-open", targetPaneOpen);
+	}
+	onDestroy(() => {
+		if (typeof document !== "undefined") {
+			document.documentElement.classList.remove("lp-target-pane-open");
+		}
+	});
+
 	$: compare = compareView(state);
 	$: comparing = !!compare?.comparing;
 
@@ -682,7 +692,6 @@
 			border-right-width: 0;
 			transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
 			transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
-			will-change: transform;
 		}
 		:global(html.mobile .lp-panes > .lp-pane-target) {
 			margin-left: -100%;
@@ -695,10 +704,11 @@
 		}
 		:global(html.mobile .lp-panes[data-swiping] > section) {
 			transition: none;
+			will-change: transform;
 		}
 		/* A toast sits above the Target pane's foot (TargetPane.svelte), so
 		   Connect can be pressed again at once after it failed. */
-		:global(html.mobile:has(.lp-panes[data-pane="target"]:not(.hidden) .lp-target-foot) .snackbar-wrapper) {
+		:global(html.mobile.lp-target-pane-open .snackbar-wrapper) {
 			margin-bottom: calc(3.75rem + 1px);
 		}
 		:global(html.mobile .lp-side-switch) {

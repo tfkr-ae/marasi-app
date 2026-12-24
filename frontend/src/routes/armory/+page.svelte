@@ -17,7 +17,7 @@
 	// row opens ArmoryDrawer over the bottom of the workspace, right of the
 	// dock. The page holds the selection, draft and settings and keeps
 	// armoryStore in step.
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { get } from "svelte/store";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import {
@@ -240,6 +240,8 @@
 			description,
 			rawTemplate,
 		});
+	}
+	$: if (selectedTemplateId) {
 		armoryStore.updateRunSettings(selectedTemplateId, {
 			attackType,
 			useHTTPS,
@@ -286,6 +288,16 @@
 			}
 		}, 300);
 	}
+
+	$: mobileArmoryFullscreen = Boolean(openRow && $mobile && drawerMaximised);
+	$: if (typeof document !== "undefined") {
+		document.documentElement.classList.toggle("has-mobile-fullscreen", mobileArmoryFullscreen);
+	}
+	onDestroy(() => {
+		if (typeof document !== "undefined") {
+			document.documentElement.classList.remove("has-mobile-fullscreen");
+		}
+	});
 
 	const notify = (message, kind = "neutral") => showToast(toastStore, kind, message);
 

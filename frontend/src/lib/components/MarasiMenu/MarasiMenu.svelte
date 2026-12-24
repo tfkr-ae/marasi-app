@@ -1,3 +1,27 @@
+<script context="module">
+	// One shared passive pointer tracker across all mounted MarasiMenu
+	// instances (2-3 per page), storing plain coordinates without string
+	// allocations on every mousemove.
+	let sharedPointerX = null;
+	let sharedPointerY = null;
+	let pointerTrackers = 0;
+	function onSharedMouseMove(event) {
+		sharedPointerX = event.screenX;
+		sharedPointerY = event.screenY;
+	}
+	function retainPointerTracker() {
+		if (typeof window === "undefined") return () => {};
+		if (pointerTrackers++ === 0) {
+			window.addEventListener("mousemove", onSharedMouseMove, { capture: true, passive: true });
+		}
+		return () => {
+			if (--pointerTrackers === 0) {
+				window.removeEventListener("mousemove", onSharedMouseMove, true);
+			}
+		};
+	}
+</script>
+
 <script>
 	// The Marasi menu (⌘K) with menu groups. menuModel.js builds the menu and
 	// answers which entry a key picks and what a search matches; this draws
@@ -35,6 +59,7 @@
 
 	let dialog;
 	let input;
+	let menuOpen = false;
 	let query = "";
 	let groupId = null;
 	let active = 0;
@@ -47,16 +72,17 @@
 	mobileCheck.then((isMobile) => (onMobile = isMobile));
 
 	const offeredNow = (entries) => entries.filter((entry) => entry.offered?.() ?? true);
-	$: shownEntries = offeredNow(pageEntries);
+	$: shownEntries = menuOpen ? offeredNow(pageEntries) : [];
 
 	export async function toggle() {
 		if (dialog.open) return close();
-		shownEntries = offeredNow(pageEntries);
 		query = "";
 		groupId = null;
 		active = 0;
 		letterHeld = false;
-		lastPointer = pointer;
+		lastPointerX = sharedPointerX;
+		lastPointerY = sharedPointerY;
+		menuOpen = true;
 		// iOS: the search box stays read-only, so no keyboard, until it is
 		// tapped (unlockSearch); the dialog focuses itself (focusSelfOnMobile).
 		if (onMobile) input.readOnly = true;
@@ -79,41 +105,45 @@
 	}
 	function close() {
 		if (dialog?.open) dialog.close();
+		menuOpen = false;
 	}
 
 	// The menu opens under a still pointer, and the WebView reports a
 	// mousemove for it; only a pointer that has really moved since the menu
-	// opened moves the highlight, from its first move on. `pointer` is where
-	// the pointer last was before the menu opened; when it is unknown, a
-	// move with no movement is the WebView's.
-	let pointer = null;
-	let lastPointer = null;
-	const pointerAt = (event) => `${event.screenX},${event.screenY}`;
+	// opened moves the highlight, from its first move on.
+	let lastPointerX = null;
+	let lastPointerY = null;
 	function hover(event, index) {
-		const at = pointerAt(event);
-		const moved = lastPointer === null ? Boolean(event.movementX || event.movementY) : lastPointer !== at;
-		lastPointer = at;
+		const moved =
+			lastPointerX === null
+				? Boolean(event.movementX || event.movementY)
+				: lastPointerX !== event.screenX || lastPointerY !== event.screenY;
+		lastPointerX = event.screenX;
+		lastPointerY = event.screenY;
 		if (moved) active = index;
 	}
 
 	$: platform = $menuDispatcher.platform;
 	// ⌥ on every platform, as the key badges print it (formatBinding).
 	const letterName = "⌥";
-	$: menu = buildMenu({
-		catalog: $menuDispatcher.catalog,
-		pageEntries: shownEntries,
-		globalEntries: $globalMenuEntries,
-		bindingsFor: $menuDispatcher.bindingsFor,
-		platform,
-		letters: $menuDispatcher.letters,
-	});
+	$: menu = menuOpen
+		? buildMenu({
+				catalog: $menuDispatcher.catalog,
+				pageEntries: shownEntries,
+				globalEntries: $globalMenuEntries,
+				bindingsFor: $menuDispatcher.bindingsFor,
+				platform,
+				letters: $menuDispatcher.letters,
+			})
+		: { sections: [] };
 	$: group = groupId ? menu.sections.flatMap((s) => s.groups).find((g) => g.id === groupId) : null;
 	$: searching = query.trim() !== "";
 
 	// The drawn rows: section headings and rows at the top, else the
 	// matches at the open level.
-	$: rows =
-		searching || group
+	$: rows = !menuOpen
+		? []
+		: searching || group
 			? searchMenu(menu, { group: groupId, query })
 			: menu.sections.flatMap((section) => [
 					{ heading: section.scope === "page" ? pageName : "Marasi", scope: section.scope },
@@ -123,6 +153,13 @@
 	$: indexOf = new Map(selectable.map((row, i) => [row, i]));
 	$: query, groupId, (active = 0);
 	$: current = selectable[active];
+
+	const rowKey = (row) =>
+		row.heading !== undefined
+			? `h:${row.scope}:${row.heading}`
+			: row.kind === "group"
+				? `g:${row.id}`
+				: `a:${row.actionId ?? row.name}`;
 
 	function openGroup(id) {
 		groupId = id;
@@ -220,14 +257,15 @@
 			? $menuDispatcher.bindingsFor(current.actionId).filter((binding) => binding !== current.menuKey)
 			: [];
 
-	onMount(() => menuPalettes.register(paletteTier, { toggle }));
+	onMount(() => {
+		const unregister = menuPalettes.register(paletteTier, { toggle });
+		const releasePointer = retainPointerTracker();
+		return () => {
+			unregister();
+			releasePointer();
+		};
+	});
 </script>
-
-<svelte:window
-	on:mousemove|capture={(event) => {
-		if (!dialog?.open) pointer = pointerAt(event);
-	}}
-/>
 
 <!-- svelte-ignore a11y-click-events-have-key-events -->
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
@@ -236,6 +274,7 @@
 	bind:this={dialog}
 	use:focusSelfOnMobile
 	on:click={handleClickOutside}
+	on:close={() => (menuOpen = false)}
 	on:cancel|preventDefault={close}
 	on:keyup={onKeyup}
 	aria-label="Marasi commands"
@@ -277,7 +316,7 @@
 	</div>
 
 	<div class="marasi-menu-list max-h-[58vh] overflow-y-auto p-1.5">
-		{#each rows as row}
+		{#each rows as row (rowKey(row))}
 			{#if row.heading !== undefined}
 				<div class="flex items-center gap-2 px-2.5 pb-1.5 pt-3">
 					<span class="h-3 w-1 flex-none {row.scope === 'page' ? 'bg-primary-500' : 'bg-tertiary-500'}"></span>
@@ -403,6 +442,9 @@
 	dialog::backdrop {
 		background: rgba(0, 0, 0, 0.45);
 		backdrop-filter: blur(2px);
+	}
+	:global(html.mobile) dialog::backdrop {
+		backdrop-filter: none;
 	}
 
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are

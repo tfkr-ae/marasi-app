@@ -189,7 +189,16 @@
 	// and zero CodeMirror/LedgerTable reflows at 60-120fps; commit once on release.
 	let drawerResizing = false;
 	let stopDrawerDrag = null;
-	onDestroy(() => stopDrawerDrag?.());
+	$: mobileDrawerFullscreen = Boolean(drawerOpen && $mobile && $drawerLayout.maximised);
+	$: if (typeof document !== "undefined") {
+		document.documentElement.classList.toggle("has-mobile-fullscreen", mobileDrawerFullscreen);
+	}
+	onDestroy(() => {
+		stopDrawerDrag?.();
+		if (typeof document !== "undefined") {
+			document.documentElement.classList.remove("has-mobile-fullscreen");
+		}
+	});
 	function startDrawerResize(event) {
 		event.preventDefault();
 		const rect = tableArea.getBoundingClientRect();
@@ -441,6 +450,7 @@
 					data-sheet-header={$mobile ? 0 : undefined}
 					data-sheet-step={$mobile && $drawerLayout.maximised ? "" : undefined}
 					class:mobile-fullscreen={$mobile && $drawerLayout.maximised}
+					class:mobile-fullscreen-ledger={$mobile && $drawerLayout.maximised}
 					style="flex: {$drawerLayout.maximised ? 1 : $drawerLayout.split} 1 0"
 					use:pairMenu={() => rowMenu?.editorMenu()}
 				>

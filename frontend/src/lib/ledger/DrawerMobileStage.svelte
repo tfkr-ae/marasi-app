@@ -508,14 +508,10 @@
 
 <style>
 	.gpu-layer {
-		will-change: transform;
 		backface-visibility: hidden;
 		-webkit-backface-visibility: hidden;
 	}
 	.sidebar-contain {
 		contain: layout style paint;
-	}
-	.sidebar-scrim {
-		will-change: opacity;
 	}
 </style>

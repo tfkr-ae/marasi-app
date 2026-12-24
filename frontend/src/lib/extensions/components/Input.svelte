@@ -66,7 +66,7 @@
     />
 
     {#if errorMessage}
-        <span class="text-red-500 text-xs mt-1 transition-all">
+        <span class="text-red-500 text-xs mt-1 transition-opacity">
             {errorMessage}
         </span>
     {/if}

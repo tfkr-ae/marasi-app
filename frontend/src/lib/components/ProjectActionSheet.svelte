@@ -32,16 +32,33 @@
     let scrim;
     function swipeDown(node) {
         let drag = null;
-        const set = (dy, ms = 0) => {
+        let frameId = 0;
+        const set = (dy, height, ms = 0) => {
             node.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : "none";
             node.style.transform = dy ? `translateY(${dy}px)` : "";
             if (scrim) {
                 scrim.style.transition = ms ? `opacity ${ms}ms` : "none";
-                scrim.style.opacity = String(Math.max(0, 1 - dy / node.offsetHeight));
+                scrim.style.opacity = String(Math.max(0, 1 - dy / Math.max(1, height)));
             }
         };
+        const attachMove = () => {
+            node.addEventListener("touchmove", move, { passive: false });
+            node.addEventListener("touchend", end);
+            node.addEventListener("touchcancel", end);
+        };
+        const detachMove = () => {
+            node.removeEventListener("touchmove", move);
+            node.removeEventListener("touchend", end);
+            node.removeEventListener("touchcancel", end);
+        };
         const start = (event) => {
-            drag = event.touches.length === 1 ? { y: event.touches[0].clientY, t: event.timeStamp, dy: 0, v: 0 } : null;
+            if (event.touches.length !== 1) {
+                drag = null;
+                detachMove();
+                return;
+            }
+            drag = { y: event.touches[0].clientY, t: event.timeStamp, dy: 0, v: 0, height: node.offsetHeight || 1 };
+            attachMove();
         };
         const move = (event) => {
             if (!drag) return;
@@ -50,28 +67,34 @@
             drag.dy = dy;
             drag.t = event.timeStamp;
             if (dy > 0) event.preventDefault();
-            set(dy);
+            if (!frameId) {
+                frameId = requestAnimationFrame(() => {
+                    frameId = 0;
+                    if (drag) set(drag.dy, drag.height);
+                });
+            }
         };
         const end = () => {
+            detachMove();
+            if (frameId) {
+                cancelAnimationFrame(frameId);
+                frameId = 0;
+            }
             if (!drag) return;
-            const { dy, v } = drag;
+            const { dy, v, height } = drag;
             drag = null;
             if (closesAt(dy, v)) {
-                const ms = slideOutMs(node.offsetHeight - dy, v);
-                set(node.offsetHeight, ms);
+                const ms = slideOutMs(height - dy, v);
+                set(height, height, ms);
                 setTimeout(close, ms);
-            } else set(0, SPRING_MS);
+            } else set(0, height, SPRING_MS);
         };
         node.addEventListener("touchstart", start, { passive: true });
-        node.addEventListener("touchmove", move, { passive: false });
-        node.addEventListener("touchend", end);
-        node.addEventListener("touchcancel", end);
         return {
             destroy() {
+                if (frameId) cancelAnimationFrame(frameId);
                 node.removeEventListener("touchstart", start);
-                node.removeEventListener("touchmove", move);
-                node.removeEventListener("touchend", end);
-                node.removeEventListener("touchcancel", end);
+                detachMove();
             },
         };
     }

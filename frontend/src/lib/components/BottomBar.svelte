@@ -37,7 +37,15 @@
 	// The bar's height while in view, as
 	// --bottom-bar-height: modals, drawers and toasts stop above it (app.css).
 	let height = 0;
-	$: if (typeof document !== "undefined") document.documentElement.style.setProperty("--bottom-bar-height", `${height}px`);
+	$: if (typeof document !== "undefined") {
+		document.documentElement.style.setProperty("--bottom-bar-height", `${height}px`);
+		document.documentElement.classList.toggle("has-bottom-bar", !keyboard);
+	}
+	onDestroy(() => {
+		if (typeof document !== "undefined") {
+			document.documentElement.classList.remove("has-bottom-bar");
+		}
+	});
 
 	$: path = $page.url.pathname;
 	$: connection = $connectionStore.connection;
