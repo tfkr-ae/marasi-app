@@ -6,15 +6,20 @@ const widths = { browser: 90, chef: 12, length: 60, mode: 97, time: 60 };
 const fit = (available, over = {}) => hiddenBarParts({ available, base: 40, gap: 12, menu: 28, widths, ...over });
 
 test("everything shows when it fits", () => {
-	assert.deepEqual(fit(395), []);
+	assert.deepEqual(fit(398), []);
 });
 
 test("parts give way in order, counting the ⋯ button they make room for", () => {
-	assert.deepEqual(fit(394), ["browser"]);
+	assert.deepEqual(fit(397), ["browser"]);
 	assert.deepEqual(fit(332), ["browser", "chef"]);
 	assert.deepEqual(fit(308), ["browser", "chef", "time"]);
 	assert.deepEqual(fit(248), ["browser", "chef", "time", "mode"]);
 	assert.deepEqual(fit(100), ["browser", "chef", "time", "mode", "length"]);
+});
+
+test("a width rounded down to whole pixels still has its room", () => {
+	// At X-Large the parts came to half a pixel more than they measured, and the page got a scrollbar.
+	assert.deepEqual(fit(395), ["browser"]);
 });
 
 test("Prettify and Wrap lines give way last", () => {

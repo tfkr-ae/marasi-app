@@ -143,9 +143,9 @@
 	const refuse = (reason) => reason && onRefused(reason);
 	// The text editor stays mounted under Hex and takes what is typed there as
 	// its own edits, so undo in HTTP and Raw takes them back.
-	function typeHex(typed) {
+	function typeHex(typed, undone) {
 		const text = store.updateHex(launchpadId, typed);
-		if (text !== null) draftEditor?.replaceText(text);
+		if (text !== null) draftEditor?.replaceText(text, { alone: undone });
 	}
 	// A scan would change the text after the switch.
 	$: if (exact) draftEditor?.cancelPrettify();
@@ -376,7 +376,7 @@
 
 			{#if dirty && !comparing}
 				<button
-					class="lp-icon-btn btn btn-sm {neutral}"
+					class="lp-revert lp-icon-btn btn btn-sm {neutral}"
 					title="Revert the draft to the entry it was seeded from"
 					aria-label="Revert draft"
 					on:click={() => store.revertDraft(launchpadId)}
@@ -626,6 +626,27 @@
 	}
 	:global(.lp-side-label) {
 		display: none;
+	}
+	/* In a narrow header (a small window, a large text size) Revert draft and
+	   then Compare drop to their icons, so the launchpad's name keeps room. */
+	.lp-topbar {
+		container-type: inline-size;
+	}
+	@container (max-width: 40rem) {
+		.lp-revert .lp-btn-label {
+			display: none;
+		}
+		.lp-revert :global(svg) {
+			margin-right: 0;
+		}
+	}
+	@container (max-width: 36rem) {
+		.lp-compare-toggle .lp-btn-label {
+			display: none;
+		}
+		.lp-compare-toggle :global(svg) {
+			margin-right: 0;
+		}
 	}
 	@media (max-width: 40rem) {
 		/* A phone shows one pane at a time, Request | Response | Note, on a

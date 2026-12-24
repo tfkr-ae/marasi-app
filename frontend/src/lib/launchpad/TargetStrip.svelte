@@ -76,6 +76,8 @@
 			</div>
 			<!-- What doesn't fit wraps out of sight whole, rather than being cut: the tooltip has it all. -->
 			<div class="flex h-[calc(2.25rem-1px)] min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden" title={details.map(({ name, text }) => [name, text].filter(Boolean).join(" ")).join(" · ")}>
+				<!-- Holds the first line, so even the first detail wraps where it doesn't fit. -->
+				<span class="-mr-2 h-full w-0"></span>
 				{#each details as { name, text, mono }}
 					<span class="flex h-full flex-none items-center gap-2">
 						<span class={rule}></span>

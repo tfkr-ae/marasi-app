@@ -726,3 +726,15 @@ test("a text put in only replaces what differs, so the cursor stays with its tex
   pane.edit.replaceText("GET /abcdef HTTP/1.1\r\nHost: a.test\r\n\r\n");
   assert.equal(pane.view.state.selection.main.head, at + 3);
 });
+
+test("an undo and redo made in another view are undo steps of their own", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const text = (body) => `GET / HTTP/1.1\r\nHost: a.test\r\n\r\n${body}`;
+  const pane = setup(text("abc"));
+  pane.edit.replaceText(text("abc!"));
+  t.mock.timers.tick(1000); // Past what the history joins.
+  pane.edit.replaceText(text("abc"), { alone: true });
+  pane.edit.replaceText(text("abc!"), { alone: true });
+  pane.undo();
+  assert.equal(pane.sent, text("abc"));
+});

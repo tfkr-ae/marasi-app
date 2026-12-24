@@ -4,6 +4,7 @@
 	// there (app.css, .pane-tabs and .pane-off). Elsewhere the tabs are
 	// hidden and both panes show side by side as before.
 	// A tab is { id, label, invalid }; `invalid` marks one with a mistake to fix.
+	// Four don't fit on one line at a large text size, so their labels may wrap.
 	export let tabs = [];
 	export let active;
 </script>
@@ -14,7 +15,7 @@
 			type="button"
 			role="tab"
 			aria-selected={active === tab.id}
-			class="flex-1 whitespace-nowrap px-1 py-2 font-semibold {active === tab.id
+			class="flex-1 {tabs.length > 3 ? '' : 'whitespace-nowrap'} px-1 py-2 font-semibold {active === tab.id
 				? 'border-b-2 border-primary-500'
 				: 'border-b-2 border-transparent opacity-60'} {tab.invalid ? 'text-error-500' : ''}"
 			on:click={() => (active = tab.id)}>{tab.label}</button

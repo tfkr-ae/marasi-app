@@ -381,13 +381,15 @@ export function createEditableText({
 
     /**
      * Puts `next` in the text's place as an edit, as typed in another view of
-     * it (the Launchpad's Hex): undo takes it back.
+     * it (the Launchpad's Hex): undo takes it back. `alone` keeps it from
+     * joining the edits beside it in one undo step, as an undo made there
+     * must: joined with its redo, it would be a step that changes nothing.
      */
-    replaceText(next) {
+    replaceText(next, { alone = false } = {}) {
       if (!view || next === text) return;
       const { state } = view;
       const doc = state.toText(next);
-      view.dispatch({ changes: difference(state.doc.toString(), doc.toString()), effects: withEndings(state, endingsOf(next, doc.lines)) });
+      view.dispatch({ changes: difference(state.doc.toString(), doc.toString()), effects: withEndings(state, endingsOf(next, doc.lines)), annotations: alone ? isolateHistory.of("full") : [] });
     },
 
     /** Looks at the text again after what `bodyOf` says of it changed. */

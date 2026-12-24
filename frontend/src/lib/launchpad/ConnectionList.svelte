@@ -31,8 +31,8 @@
 		>
 			<ConnectionDot {connection} />
 			<span class="min-w-0 flex-1">
-				<span class="block truncate font-mono text-2xs {open ? '' : 'opacity-60'}">{connection.Name}</span>
-				<span class="block text-3xs {open ? 'text-dim-60' : 'text-error-500'}">{aboutText(connection)}</span>
+				<span class="block !whitespace-normal break-words font-mono text-2xs {open ? '' : 'opacity-60'}">{connection.Name}</span>
+				<span class="block !whitespace-normal text-3xs {open ? 'text-dim-60' : 'text-error-500'}">{aboutText(connection)}</span>
 			</span>
 		</button>
 		{#if open}

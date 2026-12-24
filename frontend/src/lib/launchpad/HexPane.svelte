@@ -13,7 +13,7 @@
 	/** The bytes, or null for `typed`, which isn't whole hex. Bytes that aren't the ones on show load, and start a new undo history. */
 	export let base64;
 	export let typed = "";
-	/** (text) => {}: the hex as it is after an edit, whole or not. */
+	/** (text, undone) => {}: the hex as it is after an edit, whole or not, and whether that was an undo or a redo. */
 	export let onInput = null;
 	export let label = "Bytes in hex";
 	export let theme = [];
@@ -33,8 +33,8 @@
 		EditorState.readOnly.of(!onInput),
 		EditorView.editable.of(Boolean(onInput)),
 		EditorView.contentAttributes.of({ "aria-label": label, tabindex: "0" }),
-		EditorView.updateListener.of(({ docChanged, state }) => {
-			if (docChanged) onInput?.(state.doc.toString());
+		EditorView.updateListener.of(({ docChanged, state, transactions }) => {
+			if (docChanged) onInput?.(state.doc.toString(), transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo")));
 		}),
 		hexEditing({ perRow }),
 	];
