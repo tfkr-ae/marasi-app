@@ -229,7 +229,11 @@ test("the backdrop fades as the sheet is dragged, and comes back on a short drag
 });
 
 test("stopping removes every listener", () => {
-  const { root, stop } = setup();
+  const { root, target, stop } = setup();
+  // Idle: only passive touchstart is registered so compositor scroll is unblocked.
+  assert.equal(root.listening(), 1);
+  // Active sheet drag attaches touchmove/touchend/touchcancel transiently.
+  root.send("touchstart", touch(target, 10, 0));
   assert.equal(root.listening(), 4);
   stop();
   assert.equal(root.listening(), 0);

@@ -29,15 +29,22 @@ export default defineConfig({
 		rollupOptions: {
 			external: [],
 			output: {
+				experimentalMinChunkSize: 8000,
 				manualChunks: (id) => {
 					if (id.includes('node_modules')) {
-						if (id.includes('@skeletonlabs/skeleton') ||
-							id.includes('lucide-svelte') ||
-							id.includes('svelte-feather-icons')) {
+						if (
+							id.includes('/node_modules/svelte/') ||
+							id.includes('@skeletonlabs/skeleton') ||
+							id.includes('svelte-feather-icons')
+						) {
 							return 'vendor';
 						}
-						if (id.includes('@codemirror') ||
-							id.includes('svelte-codemirror-editor')) {
+						if (
+							id.includes('@codemirror') ||
+							id.includes('@lezer') ||
+							id.includes('svelte-codemirror-editor') ||
+							id.includes('/node_modules/codemirror/')
+						) {
 							return 'codemirror';
 						}
 					}

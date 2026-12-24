@@ -2,8 +2,7 @@
 	import Logo from "../lib/components/Logo.svelte";
 	import OpeningScreen from "../lib/components/OpeningScreen.svelte";
 	import ConnectionBanner from "../lib/components/ConnectionBanner.svelte";
-	import ConnectionsModal from "../lib/connection/ConnectionsModal.svelte";
-	import QuitQuestionModal from "../lib/connection/QuitQuestionModal.svelte";
+	import LazyModal from "../lib/components/LazyModal.svelte";
 	import { QUIT_QUESTION_EVENT, quitAnswerOf } from "../lib/connection/quitQuestion.js";
 	import ConnectionRailTile from "../lib/connection/ConnectionRailTile.svelte";
 	import OutdatedInstance from "../lib/connection/OutdatedInstance.svelte";
@@ -82,6 +81,7 @@
 	import { checkpointBadge } from "../lib/checkpointBadge.js";
 	import { armoryBadge } from "../lib/armory/armoryBadge.js";
 	import { activeCountsOf, armoryStore } from "../stores/armoryStore";
+	import { select } from "../lib/storeSelect.js";
 	import { keyOf } from "../lib/checkpoint/itemContext.js";
 	import { abandonLabel, abandonText } from "../lib/checkpoint/items.js";
 	import { drawerKeybindingState, ledgerStore } from "../stores/ledgerStore";
@@ -96,9 +96,6 @@
 	import { installLongPress, keepKeyboardDown } from "../lib/touch.js";
 	import { installMenuSwipe } from "../lib/menuSwipe.js";
 	import AppDrawer from "../lib/components/AppDrawer.svelte";
-	import RecordModal from "../lib/logbook/RecordModal.svelte";
-	import SelectFindingModal from "../lib/components/SelectFindingModal.svelte";
-	import SelectWordlistModal from "../lib/components/SelectWordlistModal.svelte";
 	import {
 		AnswerQuitQuestion,
 		OpenFileDialog,
@@ -113,29 +110,11 @@
 	import { showToast, toastError, toastWarning } from "../lib/toasts.js";
 	import { railOrder, railPages, saveRailOrder } from "../stores/railOrderStore.js";
 	import BottomBar from "../lib/components/BottomBar.svelte";
-	import MenuModal from "../lib/components/MenuModal.svelte";
-	import MetadataModal from "../lib/components/MetadataModal.svelte";
-	import InterfaceModal from "../lib/components/InterfaceModal.svelte";
-	import ProjectModal from "../lib/components/ProjectModal.svelte";
-	import NewProjectModal from "../lib/components/NewProjectModal.svelte";
-	import StartupStepper from "../lib/components/StartupStepper.svelte";
-	import ExtensionUI from "../lib/extensions/ExtensionUI.svelte";
-	import ModalWrapper from "../lib/extensions/components/ExtensionModalWrapper.svelte";
-	import SelectTestCaseModal from "../lib/components/SelectTestCaseModal.svelte";
 	import { closeTopOverlay, isolateOverlays } from "../lib/overlayIsolation.js";
-	import MessagesModal from "../lib/messages/MessagesModal.svelte";
 	import { kindOf, MESSAGES_MODAL } from "../lib/messages/kinds.js";
-	import KeybindingsModal from "../lib/components/Keybindings/KeybindingsModal.svelte";
-	import LicencesModal from "../lib/LicencesModal.svelte";
-	import ColumnsSheet from "../lib/ledger/ColumnsSheet.svelte";
 	import GlobalMenu from "../lib/components/MarasiMenu/GlobalMenu.svelte";
 	import SelectionChefButton from "../lib/tools/cyberchef/SelectionChefButton.svelte";
 	import EditorSelectionMenu from "../lib/tools/EditorSelectionMenu.svelte";
-	import UpdateModal from "../lib/components/UpdateModal.svelte";
-	import UpstreamProxyModal from "../lib/components/UpstreamProxyModal.svelte";
-	import UpstreamProxyCAModal from "../lib/components/UpstreamProxyCAModal.svelte";
-	import CompassRuleModal from "../lib/compass/RuleModal.svelte";
-	import ExportReview from "../lib/logbook/ExportReview.svelte";
 	import {
 		updateState,
 		refreshUpdateState,
@@ -260,10 +239,14 @@
 	}
 	// The Settings icon's update indicator (see settingsIconIndicator).
 	$: settingsIndicator = settingsIconIndicator($updateState);
+	// Narrow selections so Armory template / Checkpoint editor keystrokes never
+	// re-run layout badges, BottomBar projections, or itemContext loads.
+	const checkpointItems = select(checkpointStore, (s) => s.items);
+	const armoryActiveRuns = select(armoryStore, (s) => s.activeRuns);
 	// The Checkpoint icon's intercepted-count badge (see checkpointBadge).
-	$: heldBadge = checkpointBadge($checkpointStore.items.length);
+	$: heldBadge = checkpointBadge($checkpointItems.length);
 	// The Armory icon's active-runs badge, paused ones included (see armoryBadge).
-	$: armoryCounts = activeCountsOf($armoryStore);
+	$: armoryCounts = activeCountsOf({ activeRuns: $armoryActiveRuns });
 	$: runningBadge = armoryBadge(armoryCounts.total, armoryCounts.paused);
 	$: railTileTitles = {
 		checkpoint: heldBadge.title,
@@ -455,7 +438,7 @@
 	];
 	// Each held item's context, for the Checkpoint page and the abandon
 	// toast, which shows on any page.
-	$: checkpointItemContext.load($checkpointStore.items);
+	$: checkpointItemContext.load($checkpointItems);
 	let stopAbandonToasts;
 	// Full class names, so Tailwind keeps them.
 	const dotTones = {
@@ -474,31 +457,44 @@
 		flip,
 		arrow,
 	});
+	// Lazy-load ExtensionUI only if an installed extension actually declares a
+	// Lua rail icon, keeping ExtensionUI (and CodeMirror/editorVim) out of startup.
+	let ExtensionUI = null;
+	let loadingExtensionUI = false;
+	$: if (!ExtensionUI && !loadingExtensionUI && $extensions.some((ext) => $extensions_ui[ext.Name]?.icon)) {
+		loadingExtensionUI = true;
+		import("../lib/extensions/ExtensionUI.svelte")
+			.then((m) => (ExtensionUI = m.default))
+			.catch((err) => console.error("Failed to load ExtensionUI:", err))
+			.finally(() => (loadingExtensionUI = false));
+	}
+
+	const lazyModal = (load) => ({ ref: LazyModal, props: { load } });
 	const modalRegistery = {
-		Startup: { ref: StartupStepper },
-		Interface: { ref: InterfaceModal },
-		Project: { ref: ProjectModal },
-		NewProject: { ref: NewProjectModal },
-		MenuInput: { ref: MenuModal },
-		Metadata: { ref: MetadataModal },
+		Startup: lazyModal(() => import("../lib/components/StartupStepper.svelte")),
+		Interface: lazyModal(() => import("../lib/components/InterfaceModal.svelte")),
+		Project: lazyModal(() => import("../lib/components/ProjectModal.svelte")),
+		NewProject: lazyModal(() => import("../lib/components/NewProjectModal.svelte")),
+		MenuInput: lazyModal(() => import("../lib/components/MenuModal.svelte")),
+		Metadata: lazyModal(() => import("../lib/components/MetadataModal.svelte")),
 		// The finding and test case modal (lib/logbook/recordEditor.js).
-		LogbookRecord: { ref: RecordModal },
-		SelectTestCase: { ref: SelectTestCaseModal },
-		WebsocketStream: { ref: MessagesModal },
-		SelectFinding: { ref: SelectFindingModal },
-		SelectWordlist: { ref: SelectWordlistModal },
-		"extension-modal": { ref: ModalWrapper },
-		Keybindings: { ref: KeybindingsModal },
-		Update: { ref: UpdateModal },
-		UpstreamProxy: { ref: UpstreamProxyModal },
-		UpstreamProxyCA: { ref: UpstreamProxyCAModal },
-		CompassRule: { ref: CompassRuleModal },
-		ExportReport: { ref: ExportReview },
-		Connections: { ref: ConnectionsModal },
-		Licences: { ref: LicencesModal },
+		LogbookRecord: lazyModal(() => import("../lib/logbook/RecordModal.svelte")),
+		SelectTestCase: lazyModal(() => import("../lib/components/SelectTestCaseModal.svelte")),
+		WebsocketStream: lazyModal(() => import("../lib/messages/MessagesModal.svelte")),
+		SelectFinding: lazyModal(() => import("../lib/components/SelectFindingModal.svelte")),
+		SelectWordlist: lazyModal(() => import("../lib/components/SelectWordlistModal.svelte")),
+		"extension-modal": lazyModal(() => import("../lib/extensions/components/ExtensionModalWrapper.svelte")),
+		Keybindings: lazyModal(() => import("../lib/components/Keybindings/KeybindingsModal.svelte")),
+		Update: lazyModal(() => import("../lib/components/UpdateModal.svelte")),
+		UpstreamProxy: lazyModal(() => import("../lib/components/UpstreamProxyModal.svelte")),
+		UpstreamProxyCA: lazyModal(() => import("../lib/components/UpstreamProxyCAModal.svelte")),
+		CompassRule: lazyModal(() => import("../lib/compass/RuleModal.svelte")),
+		ExportReport: lazyModal(() => import("../lib/logbook/ExportReview.svelte")),
+		Connections: lazyModal(() => import("../lib/connection/ConnectionsModal.svelte")),
+		Licences: lazyModal(() => import("../lib/LicencesModal.svelte")),
 		// The phone's Ledger Columns sheet (LedgerToolbar.svelte).
-		LedgerColumns: { ref: ColumnsSheet },
-		QuitQuestion: { ref: QuitQuestionModal },
+		LedgerColumns: lazyModal(() => import("../lib/ledger/ColumnsSheet.svelte")),
+		QuitQuestion: lazyModal(() => import("../lib/connection/QuitQuestionModal.svelte")),
 	};
 	// Text size sizes the root element, so everything in rem follows it.
 	// readConfig sets it before startup draws any text. On a phone, the
@@ -782,10 +778,19 @@
 			stopExtensionToasts();
 		};
 	});
+	$: if (typeof document !== "undefined") {
+		document.documentElement.classList.toggle("has-nav-rail", Boolean($appState.started));
+	}
+	onDestroy(() => {
+		if (typeof document !== "undefined") {
+			document.documentElement.classList.remove("has-nav-rail");
+		}
+	});
 </script>
 
 <div
 	class="app-frame flex flex-col h-screen safe-area-pad"
+	class:has-nav-rail={$appState.started}
 	use:isolateOverlays={{ modalStore, drawerStore, toastStore, isModalToggle, live: liveNav, quiet: () => $mobile }}
 >
 	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -889,7 +894,7 @@
 						{/if}
 					</div>
 				{/each}
-				{#each $extensions as extension}
+				{#each $extensions as extension (extension.ID ?? extension.Name)}
 					{@const iconSchema =
 						$extensions_ui[extension.Name]
 							?.icon}
@@ -914,11 +919,14 @@
 							<svelte:fragment
 								slot="lead"
 							>
-								<div>
-									<ExtensionUI
-										extensionData={extension}
-										schema={iconSchema}
-									/>
+								<div class="flex min-h-[20px] min-w-[20px] items-center justify-center">
+									{#if ExtensionUI}
+										<svelte:component
+											this={ExtensionUI}
+											extensionData={extension}
+											schema={iconSchema}
+										/>
+									{/if}
 								</div>
 							</svelte:fragment>
 							<span
@@ -1025,7 +1033,7 @@
 										stroke-linecap="round"
 										class="{settingsIndicator.spinning
 											? 'stroke-primary-200'
-											: 'stroke-primary-500'} transition-all"
+											: 'stroke-primary-500'} transition-[stroke-dashoffset]"
 										stroke-dasharray={ringLength}
 										stroke-dashoffset={settingsIndicator.spinning
 											? ringLength * 0.75
@@ -1289,10 +1297,10 @@
 	   tile, so a selected Settings tile fills to the screen's edge. Either
 	   end's icon stays clear of the curved corner: where the top inset is
 	   0 (an iPhone in landscape), the first tile pads itself. */
-	:global(html.mobile .app-frame:has(> .app-body > .nav-rail)) {
+	:global(html.mobile .app-frame.has-nav-rail) {
 		padding-top: 0;
 	}
-	:global(html.mobile .app-frame:has(> .app-body > .nav-rail) #content) {
+	:global(html.mobile .app-frame.has-nav-rail #content) {
 		margin-top: var(--safe-top);
 	}
 	:global(html.mobile .nav-rail) {

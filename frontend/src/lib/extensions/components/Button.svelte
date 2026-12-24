@@ -1,6 +1,6 @@
 <script>
     import { getContext } from "svelte";
-    import * as Icons from "lucide-svelte";
+    import { getCachedLucideIcon, loadLucideIcons } from "../lucideDynamic.js";
     import { extensionsStore } from "../../../stores/extensionsStore.js";
     import { extensions_ui } from "../../../stores";
     import { resolveBind } from "./utils";
@@ -17,7 +17,20 @@
         : classes && classes !== ""
           ? classes
           : "btn variant-filled-primary";
-    $: IconComponent = icon ? Icons[icon?.name] : null;
+    let IconComponent = null;
+    $: if (icon?.name) {
+        const name = icon.name;
+        const hit = getCachedLucideIcon(name);
+        if (hit) {
+            IconComponent = hit;
+        } else {
+            loadLucideIcons().then((icons) => {
+                if (icon?.name === name) IconComponent = icons[name] ?? null;
+            });
+        }
+    } else {
+        IconComponent = null;
+    }
 
     $: displayValue = resolveBind($extensions_ui, extensionData, value);
 

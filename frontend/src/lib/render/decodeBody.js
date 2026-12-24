@@ -2,8 +2,26 @@
 // Supports gzip, x-gzip, deflate (zlib-wrapped and raw), br (pure-JS Brotli),
 // zstd (pure-JS fzstd), and chained codings applied in reverse order
 // (matching marasi/db/traffic_index_decode.go).
-import { decompress as brotliDecompress } from "brotli/decompress.js";
-import { Decompress as ZstdDecompress } from "fzstd";
+// Pure-JS brotli (69 KB base64 dict) and fzstd are loaded lazily on first use
+// so they never bloat the startup bundle.
+let brotliDecompressFn = null;
+let ZstdDecompressCtor = null;
+
+async function getBrotliDecompress() {
+  if (!brotliDecompressFn) {
+    const mod = await import("brotli/decompress.js");
+    brotliDecompressFn = mod.decompress;
+  }
+  return brotliDecompressFn;
+}
+
+async function getZstdDecompress() {
+  if (!ZstdDecompressCtor) {
+    const mod = await import("fzstd");
+    ZstdDecompressCtor = mod.Decompress;
+  }
+  return ZstdDecompressCtor;
+}
 
 export const MAX_DECODED_BYTES = 10 * 1024 * 1024; // 10 MiB
 
@@ -70,7 +88,8 @@ async function decompressWithStream(bytes, format, maxBytes) {
   return concatChunks(chunks, total);
 }
 
-function decompressBrotliBounded(bytes, maxBytes) {
+async function decompressBrotliBounded(bytes, maxBytes) {
+  const brotliDecompress = await getBrotliDecompress();
   // Adaptive output buffer starting small (never allocating 10 MiB for tiny pages)
   // and growing up to maxBytes so decompression bombs abort cleanly at the cap.
   let outSize = Math.min(maxBytes, Math.max(bytes.length * 4, 64 * 1024));
@@ -92,7 +111,8 @@ function decompressBrotliBounded(bytes, maxBytes) {
   }
 }
 
-function decompressZstdBounded(bytes, maxBytes) {
+async function decompressZstdBounded(bytes, maxBytes) {
+  const ZstdDecompress = await getZstdDecompress();
   const chunks = [];
   let total = 0;
   const dec = new ZstdDecompress((chunk) => {

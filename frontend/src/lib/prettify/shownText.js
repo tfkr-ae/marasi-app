@@ -54,12 +54,12 @@ export function createShownText({ prettify = prettifyInWorker, timer = realTimer
     set({ text, doc, failed, prettified: text !== raw, bodyLength, pending: false, skeleton: false, tooLarge });
   }
 
-  async function load(wanted, bodyLength, signal) {
-    const { text: raw, format, kept } = input;
+  async function load(wanted, body, bodyLength, signal) {
+    const { text: raw, kept } = input;
     let ready = { text: raw, doc: raw };
     let failed = false;
     try {
-      const text = wanted ? await prettify(raw, { format, signal }) : raw;
+      const text = wanted ? await prettify(raw, { from: body.from, format: body.format, signal }) : raw;
       if (signal.aborted) return;
       ready = { text, doc: text.length > SLICE ? await textInSlices(text, { signal }) : text };
       if (wanted) kept?.set(raw, ready);
@@ -89,7 +89,7 @@ export function createShownText({ prettify = prettifyInWorker, timer = realTimer
     set({ ...leaves, pending: true, tooLarge });
     delay = timer.set(() => set({ ...NOTHING, skeleton: true }), SKELETON_MS);
     scan = new AbortController();
-    load(wanted, bodyLength, scan.signal);
+    load(wanted, body, bodyLength, scan.signal);
   }
 
   return {

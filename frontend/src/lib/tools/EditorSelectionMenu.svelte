@@ -12,8 +12,8 @@
 	// overlay isolation (overlayIsolation.js) takes it as the top overlay:
 	// Escape cancels the dialog, which closes the menu, not the modal.
 	import { onMount } from "svelte";
+	import { findEditorView, getEditorView, loadEditorView } from "../lazyEditorView.js";
 	import { getToastStore } from "@skeletonlabs/skeleton";
-	import { EditorView } from "@codemirror/view";
 	import RowMenu from "../ledger/RowMenu.svelte";
 	import {
 		editorMenuFor,
@@ -57,8 +57,16 @@
 		: [];
 	$: header = selection ? selectionHeader(selection.text) : null;
 
-	const findView = (el) => EditorView.findFromDOM(el);
+	// Load @codemirror/view lazily on first editor interaction so the root
+	// layout does not pull the entire CodeMirror chunk into Home startup.
+	const findView = findEditorView;
 	const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+
+	// Preload on focusin inside any CodeMirror editor so right-click is synchronous.
+	function onFocusIn(event) {
+		const targetEl = event.target?.nodeType === 3 ? event.target.parentElement : event.target;
+		if (targetEl?.closest?.(".cm-editor")) loadEditorView().catch(() => {});
+	}
 
 	// Selection captured on a context-menu mousedown before the browser or
 	// CodeMirror can collapse or shrink it prior to `contextmenu`.
@@ -68,6 +76,12 @@
 		pendingSelection = null;
 		const mac = isMac();
 		if (!isContextPress(event, { mac })) return;
+		const targetEl = event.target?.nodeType === 3 ? event.target.parentElement : event.target;
+		if (!targetEl?.closest?.(".cm-editor")) return;
+		if (!getEditorView()) {
+			loadEditorView().catch(() => {});
+			return;
+		}
 		const found = selectionAt(event.target, findView, document.getSelection());
 		if (!found) return;
 		pendingSelection = { editor: found.editor, selection: found, at: Date.now() };
@@ -82,24 +96,42 @@
 		pendingSelection = null;
 	}
 
-	function onContextMenu(event) {
-		const pending = pendingSelection;
-		pendingSelection = null;
-		if (event.defaultPrevented) return;
-		const targetEl = event.target?.nodeType === 3 ? event.target.parentElement : event.target;
-		const editor = targetEl?.closest?.(".cm-editor");
+	function openMenuFromContext(event, editor, pending) {
 		const live = selectionAt(event.target, findView, document.getSelection());
 		const found = resolveContextSelection(live, pending, { editor });
 		const hdr = headerAtContext(event.target, findView, { x: event.clientX, y: event.clientY });
 		const pairMenu = editor && !editor.closest(".ledger-query") ? pairMenuAt(editor) : null;
-		if (!found && !hdr && !pairMenu) return;
-		event.preventDefault();
+		if (!found && !hdr && !pairMenu) return false;
 		selection = found;
 		clickedHeader = hdr;
 		pair = pairMenu;
 		clicked = found ?? hdr ?? { editor, view: findView(editor) };
 		host = clicked.editor.closest(OVERLAY);
 		menu = { open: true, x: event.clientX, y: event.clientY };
+		return true;
+	}
+
+	function onContextMenu(event) {
+		const pending = pendingSelection;
+		pendingSelection = null;
+		if (event.defaultPrevented) return;
+		const targetEl = event.target?.nodeType === 3 ? event.target.parentElement : event.target;
+		const editor = targetEl?.closest?.(".cm-editor");
+		if (!editor) return;
+		if (!getEditorView()) {
+			const hasDomSelection = Boolean(document.getSelection()?.toString());
+			const isPairEditor = !editor.closest(".ledger-query") && Boolean(pairMenuAt(editor));
+			if (!hasDomSelection && !isPairEditor) {
+				loadEditorView().catch(() => {});
+				return;
+			}
+			event.preventDefault();
+			loadEditorView()
+				.then(() => openMenuFromContext(event, editor, pending))
+				.catch(() => {});
+			return;
+		}
+		if (openMenuFromContext(event, editor, pending)) event.preventDefault();
 	}
 
 	// Moves the menu into `target` (an overlay), or leaves it where it is.
@@ -172,10 +204,12 @@
 	}
 
 	onMount(() => {
+		window.addEventListener("focusin", onFocusIn, true);
 		window.addEventListener("mousedown", onMouseDown, true);
 		window.addEventListener("keydown", clearPending, true);
 		window.addEventListener("contextmenu", onContextMenu);
 		return () => {
+			window.removeEventListener("focusin", onFocusIn, true);
 			window.removeEventListener("mousedown", onMouseDown, true);
 			window.removeEventListener("keydown", clearPending, true);
 			window.removeEventListener("contextmenu", onContextMenu);

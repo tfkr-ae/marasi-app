@@ -308,8 +308,13 @@
 	// Escape) restores it. Restoring by hand first leaves it restored.
 	let findMaximised = false;
 	let findWatch = null;
+	let findWatchFrame = 0;
 	const trackSlides = () => [...(drawerEl?.querySelectorAll(".ledger-drawer-mobile-track > *") ?? [])];
 	function stopFindWatch() {
+		if (findWatchFrame) {
+			cancelAnimationFrame(findWatchFrame);
+			findWatchFrame = 0;
+		}
 		findWatch?.disconnect();
 		findWatch = null;
 		findMaximised = false;
@@ -317,10 +322,14 @@
 	function watchFindClose() {
 		findWatch?.disconnect();
 		findWatch = new MutationObserver(() => {
-			if (trackSlides().some(findOpenIn)) return;
-			const restore = findMaximised && maximised;
-			stopFindWatch();
-			if (restore) dispatch("maximise");
+			if (findWatchFrame) return;
+			findWatchFrame = requestAnimationFrame(() => {
+				findWatchFrame = 0;
+				if (!findWatch || trackSlides().some(findOpenIn)) return;
+				const restore = findMaximised && maximised;
+				stopFindWatch();
+				if (restore) dispatch("maximise");
+			});
 		});
 		findWatch.observe(drawerEl, { childList: true, subtree: true });
 	}
@@ -392,9 +401,61 @@
 	// "open" is always a swipe away from the drawer's edge.
 	const facing = (side, gesture) =>
 		side === "left" ? gesture : { ...gesture, dx: -gesture.dx, velocityX: -gesture.velocityX };
+	let railFrame = 0;
+	let pendingRailPull = null;
+	let railActiveListeners = false;
+	const railPassive = { passive: true };
+	const railActive = { passive: false };
+
+	function attachRailActive() {
+		if (railActiveListeners || typeof window === "undefined") return;
+		railActiveListeners = true;
+		window.addEventListener("touchmove", railMove, railActive);
+		window.addEventListener("touchend", railEnd, railPassive);
+		window.addEventListener("touchcancel", railCancel, railPassive);
+	}
+	function detachRailActive() {
+		if (!railActiveListeners || typeof window === "undefined") return;
+		railActiveListeners = false;
+		window.removeEventListener("touchmove", railMove, railActive);
+		window.removeEventListener("touchend", railEnd, railPassive);
+		window.removeEventListener("touchcancel", railCancel, railPassive);
+	}
+
+	let railStartAttached = false;
+	$: if (typeof window !== "undefined") {
+		if (railSwipes && !railStartAttached) {
+			railStartAttached = true;
+			window.addEventListener("touchstart", railStart, railPassive);
+		} else if (!railSwipes && railStartAttached) {
+			railStartAttached = false;
+			window.removeEventListener("touchstart", railStart, railPassive);
+			detachRailActive();
+		}
+	}
+
+	function flushRailPull() {
+		railFrame = 0;
+		if (!pendingRailPull || railPull?.settle) return;
+		railPull = pendingRailPull;
+		pendingRailPull = null;
+	}
+
+	onDestroy(() => {
+		if (railFrame) cancelAnimationFrame(railFrame);
+		detachRailActive();
+		if (railStartAttached && typeof window !== "undefined") {
+			railStartAttached = false;
+			window.removeEventListener("touchstart", railStart, railPassive);
+		}
+	});
+
 	function railStart(event) {
 		railTouch = null;
-		if (!railSwipes || !railBody || railPull || event.touches.length !== 1) return;
+		if (!railSwipes || !railBody || railPull || event.touches.length !== 1) {
+			detachRailActive();
+			return;
+		}
 		// Only touches on the drawer, or handed to the sitemap's edge beside it,
 		// never a menu or modal drawn over it.
 		const target = event.target;
@@ -415,6 +476,7 @@
 				: null;
 		if (!side) return;
 		railTouch = { side, gesture: beginPager({ x, y, time: performance.now() }) };
+		attachRailActive();
 	}
 	function railMove(event) {
 		if (!railTouch || event.touches.length !== 1) return;
@@ -422,16 +484,38 @@
 		const step = movePager(railTouch.gesture, { x, y, time: performance.now() });
 		const { side } = railTouch;
 		railTouch = { side, gesture: step.gesture };
-		if (step.gesture.axis === "y") return (railTouch = null);
+		if (step.gesture.axis === "y") {
+			railTouch = null;
+			detachRailActive();
+			return;
+		}
 		if (!step.preventDefault) return;
 		const gesture = facing(side, step.gesture);
 		const open = side === "left" ? uiLeft : uiRight;
-		const mode = railPull?.mode ?? pullMode(gesture, !open);
-		if (!mode) return (railTouch = null);
+		const mode = railPull?.mode ?? pendingRailPull?.mode ?? pullMode(gesture, !open);
+		if (!mode) {
+			railTouch = null;
+			detachRailActive();
+			return;
+		}
 		if (event.cancelable) event.preventDefault();
-		railPull = { side, mode, dx: gesture.dx, settle: null };
+		if (!railPull) {
+			railPull = { side, mode, dx: gesture.dx, settle: null };
+			return;
+		}
+		pendingRailPull = { side, mode, dx: gesture.dx, settle: null };
+		if (!railFrame) railFrame = requestAnimationFrame(flushRailPull);
 	}
 	function railEnd() {
+		detachRailActive();
+		if (railFrame) {
+			cancelAnimationFrame(railFrame);
+			railFrame = 0;
+		}
+		if (pendingRailPull) {
+			railPull = pendingRailPull;
+			pendingRailPull = null;
+		}
 		const touch = railTouch;
 		railTouch = null;
 		if (!touch || !railPull || railPull.settle) return;
@@ -454,6 +538,12 @@
 		}, SETTLE_MS);
 	}
 	function railCancel() {
+		detachRailActive();
+		if (railFrame) {
+			cancelAnimationFrame(railFrame);
+			railFrame = 0;
+		}
+		pendingRailPull = null;
 		railTouch = null;
 		if (railPull && !railPull.settle) railPull = null;
 	}
@@ -494,14 +584,6 @@
 	const cornerBtn = "flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-200-700-token";
 	const toolDisabled = "disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
 </script>
-
-<!-- On the window: a touch on a rail's edge can be handed to a neighbour outside the drawer. -->
-<svelte:window
-	on:touchstart|passive={railStart}
-	on:touchmove|nonpassive={railMove}
-	on:touchend|passive={railEnd}
-	on:touchcancel|passive={railCancel}
-/>
 
 <div bind:this={drawerEl} class="ledger-drawer flex h-full min-h-0 flex-col bg-surface-50 text-2xs dark:bg-surface-900">
 	{#if highlight}

@@ -18,6 +18,15 @@ const LAST_CHUNK_ROOM = 4096;
 export const inChunks = (head, body) =>
   TRANSFER_ENCODING.test(head) && (CHUNK_SIZE.test(body.slice(0, LAST_CHUNK_ROOM)) || LAST_CHUNK.test(body.slice(-LAST_CHUNK_ROOM)));
 
+/** Like `inChunks`, without copying a multi-MB body out of `text`. */
+export const inChunksAt = (text, from) => {
+  if (!TRANSFER_ENCODING.test(text.slice(0, from))) return false;
+  const bodyLen = text.length - from;
+  if (CHUNK_SIZE.test(text.slice(from, from + LAST_CHUNK_ROOM))) return true;
+  const tailStart = bodyLen > LAST_CHUNK_ROOM ? text.length - LAST_CHUNK_ROOM : from;
+  return LAST_CHUNK.test(text.slice(tailStart));
+};
+
 // What starts a body that is more than its format: a length on a line of its
 // own, in decimal or as a chunk's, a multipart boundary, and what keeps JSON from running as a script,
 // which its reader cuts off by its length.

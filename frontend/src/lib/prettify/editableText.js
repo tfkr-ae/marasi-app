@@ -180,15 +180,22 @@ export function createEditableText({
   let pause = null;
 
   const originNow = () => view?.state.field(originField) ?? null;
-  const store = writable({ offered: false, prettified: false, pending: false, tooLarge: 0 });
+  let lastPublished = { offered: false, prettified: false, pending: false, tooLarge: 0 };
+  const store = writable(lastPublished);
   const publish = () => {
     const prettified = Boolean(originNow());
-    store.set({
-      offered: !readonly && (prettified || (able && useful)),
-      prettified,
-      pending: Boolean(scan),
-      tooLarge,
-    });
+    const offered = !readonly && (prettified || (able && useful));
+    const pending = Boolean(scan);
+    if (
+      lastPublished.offered === offered &&
+      lastPublished.prettified === prettified &&
+      lastPublished.pending === pending &&
+      lastPublished.tooLarge === tooLarge
+    ) {
+      return;
+    }
+    lastPublished = { offered, prettified, pending, tooLarge };
+    store.set(lastPublished);
   };
 
   function stopAsking() {

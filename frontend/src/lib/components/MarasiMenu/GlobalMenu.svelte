@@ -47,7 +47,6 @@
 		AppWindow,
 	} from "lucide-svelte";
 	import MarasiMenu from "./MarasiMenu.svelte";
-	import ExtensionUI from "../../extensions/ExtensionUI.svelte";
 	import { ToggleFlag } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { checkpointStore } from "../../../stores/checkpointStore";
 	import { updatePanelModal } from "../../updates.js";
@@ -290,18 +289,25 @@
 		);
 	}
 
-	function extensionIcon(extension, extensionsUI) {
+	// Lazy-load ExtensionUI only if an installed extension declares a Lua icon.
+	let ExtensionUIComponent = null;
+	$: if (!ExtensionUIComponent && $extensions.some((ext) => $extensions_ui[ext.Name]?.icon)) {
+		import("../../extensions/ExtensionUI.svelte").then((m) => (ExtensionUIComponent = m.default));
+	}
+
+	function extensionIcon(extension, extensionsUI, extUI) {
 		const iconSchema = extensionsUI[extension.Name]?.icon;
+		if (!iconSchema || !extUI) return null;
 		return {
-			component: ExtensionUI,
+			component: extUI,
 			props: {
 				extensionData: extension,
-				schema: iconSchema ? { ...iconSchema, size: 14 } : null,
+				schema: { ...iconSchema, size: 14 },
 			},
 		};
 	}
 
-	function entry(action, { intercept, listenerActive, loadedExtensions, extensionsUI }) {
+	function entry(action, { intercept, listenerActive, loadedExtensions, extensionsUI, extUI }) {
 		const extension = loadedExtensions.find(
 			(ext) => extensionNavigationActionId(ext.Name) === action.id,
 		);
@@ -317,7 +323,7 @@
 			subtitle: action.description,
 			keywords: action.keywords,
 			icon: extension
-				? extensionIcon(extension, extensionsUI)
+				? extensionIcon(extension, extensionsUI, extUI)
 				: icons[action.id],
 		};
 	}
@@ -339,6 +345,7 @@
 				listenerActive: $listener.status,
 				loadedExtensions: $extensions,
 				extensionsUI: $extensions_ui,
+				extUI: ExtensionUIComponent,
 			}),
 		);
 	$: globalMenuEntries.set(menuOptions);
