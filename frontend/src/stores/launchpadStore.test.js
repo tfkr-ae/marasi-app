@@ -1,3 +1,4 @@
+import { compareView } from "../lib/launchpad/compare.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
@@ -622,6 +623,22 @@ test("a compare chip re-picks its side and swap exchanges A and B", async () => 
     [get(store).compare.leftId, get(store).compare.rightId],
     ["a", "b"],
   );
+});
+
+test("Compare keeps Raw or Hex over a swap and another pick, and opens on HTTP the next time", async () => {
+  const store = createLaunchpadStore(threeEntries());
+  await store.populate();
+  store.setCompareForm("raw");
+  assert.equal(get(store).compare, null);
+  await store.startCompare("c");
+  await store.setCompareSide("right", "a");
+  store.setCompareForm("hex");
+  store.swapCompare();
+  await store.setCompareSide("right", "b");
+  assert.equal(compareView(get(store)).form, "hex");
+  store.closeCompare();
+  await store.startCompare("c");
+  assert.equal(compareView(get(store)).form, "http");
 });
 
 test("selecting an entry in another launchpad ends the comparison", async () => {

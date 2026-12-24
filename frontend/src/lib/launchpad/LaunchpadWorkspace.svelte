@@ -239,7 +239,7 @@
 			shared: $prettify.response,
 		});
 	/** Whether `togglePrettify` would do anything. */
-	export const prettifyOffered = () => comparing || Object.keys(nextPrettify()).length > 0;
+	export const prettifyOffered = () => (comparing ? comparePane.prettifyOffered() : Object.keys(nextPrettify()).length > 0);
 	/** Turns Prettify over for the focused pane or both, or for the side Compare shows. */
 	export function togglePrettify() {
 		if (comparing) return comparePane.togglePrettify();
