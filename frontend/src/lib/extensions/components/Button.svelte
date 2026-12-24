@@ -43,9 +43,14 @@
     }
 </script>
 
-<button on:click={handleClick} class={finalClasses} type="button">
+<button
+    on:click={handleClick}
+    class={finalClasses}
+    type="button"
+    aria-label={!displayValue ? (icon?.name || "Action") : undefined}
+>
     {#if IconComponent}
-        <span><svelte:component this={IconComponent} size={icon?.size} /></span>
+        <span aria-hidden="true"><svelte:component this={IconComponent} size={icon?.size} /></span>
     {/if}
 
     {#if displayValue}

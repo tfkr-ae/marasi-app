@@ -109,7 +109,7 @@ export function createServiceClient({ fetch, EventSource }) {
     if (dedupKey && inflightGets.has(dedupKey)) {
       const result = await inflightGets.get(dedupKey);
       if (stale()) throw superseded(`${method} ${path}`);
-      return result;
+      return typeof structuredClone === "function" ? structuredClone(result) : result;
     }
 
     const genSignal = boundSignal;

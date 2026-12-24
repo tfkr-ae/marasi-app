@@ -1,5 +1,5 @@
 <script context="module">
-    const extLogDateFormat = new Intl.DateTimeFormat("en-US", {
+    const extLogDateFormat = new Intl.DateTimeFormat(undefined, {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -57,7 +57,7 @@
             type="button"
             class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center opacity-70"
             aria-label="Close"
-            on:click={() => drawerStore.close()}><X size={18} /></button
+            on:click={() => drawerStore.close()}><X size={18} aria-hidden="true" /></button
         >
     {/if}
 </div>

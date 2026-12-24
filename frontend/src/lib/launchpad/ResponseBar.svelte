@@ -200,34 +200,36 @@
 		{#if shows("chef")}<SendToChefButton />{/if}
 		{#if shows("browser")}
 			<button
+				type="button"
 				class="lp-browser-view flex items-center gap-1 whitespace-nowrap opacity-60 hover:opacity-100 disabled:opacity-30"
 				title={browserViewOff ?? BROWSER_HINT}
 				disabled={!!browserViewOff}
 				on:click={onBrowserView}
 			>
-				<Globe size={12} class="flex-none" /> <span>Browser view</span>
+				<Globe size={12} aria-hidden="true" class="flex-none" /> <span>Browser view</span>
 			</button>
 		{/if}
 		{#if hidden.length}
 			<!-- svelte-ignore a11y-no-static-element-interactions -->
 			<div class="lp-bar-menu flex self-stretch" bind:this={menuEl} on:keydown={onKeydown}>
 				<button
+					type="button"
 					class="lp-bar-more flex items-center justify-center {open ? 'bg-primary-500/20 text-primary-500' : 'text-dim-70 hover:bg-surface-500/15'}"
 					title="More"
 					aria-label="More about the response"
 					aria-haspopup="true"
 					aria-expanded={open}
-					on:click={toggle}><MoreHorizontal size={15} /></button
+					on:click={toggle}><MoreHorizontal size={15} aria-hidden="true" /></button
 				>
 				{#if open}
 					<div
-						class="lp-bar-popover absolute right-0 top-full z-50 border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
+						class="lp-bar-popover absolute right-0 top-full z-50 overscroll-contain border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
 						style:max-height={room ? `${room}px` : null}
 						role="dialog"
 						aria-label="More about the response"
 					>
 						{#if hidden.includes("length")}
-							<div class="lp-bar-row"><span class="text-dim-60">Length</span><span class="font-bold">{response.Length} B</span></div>
+							<div class="lp-bar-row"><span class="text-dim-60">Length</span><span class="font-bold tabular-nums">{response.Length} B</span></div>
 						{/if}
 						{#if hidden.includes("time")}
 							<div class="lp-bar-row" title={RESPONSE_TIME_HINT}>
@@ -248,20 +250,22 @@
 						{/if}
 						{#if hidden.includes("chef")}
 							<button
+								type="button"
 								class="lp-bar-row lp-bar-action"
 								on:mousedown|preventDefault
 								on:click={(event) => {
 									const pane = event.currentTarget.closest("[data-chef-pane]");
 									run(() => sendPaneToChef(pane, toastStore));
-								}}><CookingPot size={14} class="flex-none opacity-70" />Send to CyberChef</button
+								}}><CookingPot size={14} aria-hidden="true" class="flex-none opacity-70" />Send to CyberChef</button
 							>
 						{/if}
 						{#if hidden.includes("browser")}
 							<button
+								type="button"
 								class="lp-bar-row lp-bar-action"
 								title={browserViewOff ?? BROWSER_HINT}
 								disabled={!!browserViewOff}
-								on:click={() => run(onBrowserView)}><Globe size={14} class="flex-none opacity-70" />Browser view</button
+								on:click={() => run(onBrowserView)}><Globe size={14} aria-hidden="true" class="flex-none opacity-70" />Browser view</button
 							>
 						{/if}
 					</div>

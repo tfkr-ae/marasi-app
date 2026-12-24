@@ -114,36 +114,36 @@
         {#if confirming}
             <div class="p-4 space-y-3">
                 <div class="text-sm">Delete {row.project.name} and its {row.size}? This can't be undone.</div>
-                <button class="btn w-full h-11 {primaryVariant($modeCurrent)}"
+                <button type="button" class="btn w-full h-11 {primaryVariant($modeCurrent)}"
                         data-testid="project-delete-confirm-button"
                         disabled={busy}
                         on:click={() => dispatch("delete")}>Delete</button>
-                <button class="btn w-full h-11 {neutralVariant($modeCurrent)}"
+                <button type="button" class="btn w-full h-11 {neutralVariant($modeCurrent)}"
                         data-testid="project-keep"
                         on:click={() => (confirming = false)}>Keep</button>
             </div>
         {:else}
             <ul class="py-1">
                 {#if actions.rename}
-                    <li><button class="sheet-action" disabled={actions.rename.disabled || busy} on:click={() => dispatch("rename")}>
-                        <Pencil size={16} />Rename{#if why(actions.rename)}<span class="sheet-why">{why(actions.rename)}</span>{/if}
+                    <li><button type="button" class="sheet-action" disabled={actions.rename.disabled || busy} on:click={() => dispatch("rename")}>
+                        <Pencil size={16} aria-hidden="true" />Rename{#if why(actions.rename)}<span class="sheet-why">{why(actions.rename)}</span>{/if}
                     </button></li>
                 {/if}
                 {#if actions.duplicate}
-                    <li><button class="sheet-action" disabled={actions.duplicate.disabled || busy} on:click={() => dispatch("duplicate")}>
-                        <Copy size={16} />Duplicate
+                    <li><button type="button" class="sheet-action" disabled={actions.duplicate.disabled || busy} on:click={() => dispatch("duplicate")}>
+                        <Copy size={16} aria-hidden="true" />Duplicate
                     </button></li>
                 {/if}
-                <li><button class="sheet-action" on:click={() => dispatch("copy")}><Clipboard size={16} />Copy Path</button></li>
+                <li><button type="button" class="sheet-action" on:click={() => dispatch("copy")}><Clipboard size={16} aria-hidden="true" />Copy Path</button></li>
                 {#if actions.delete}
-                    <li><button class="sheet-action text-error-600 dark:text-error-400" data-testid="project-delete"
+                    <li><button type="button" class="sheet-action text-error-600 dark:text-error-400" data-testid="project-delete"
                                 disabled={actions.delete.disabled || busy} on:click={() => (confirming = true)}>
-                        <Trash2 size={16} />Delete{#if why(actions.delete)}<span class="sheet-why">{why(actions.delete)}</span>{/if}
+                        <Trash2 size={16} aria-hidden="true" />Delete{#if why(actions.delete)}<span class="sheet-why">{why(actions.delete)}</span>{/if}
                     </button></li>
                 {/if}
             </ul>
             <div class="px-4 pb-4 pt-1">
-                <button class="btn w-full h-11 {primaryVariant($modeCurrent)}"
+                <button type="button" class="btn w-full h-11 {primaryVariant($modeCurrent)}"
                         disabled={actions.open.disabled || busy}
                         on:click={() => dispatch("open")}>{row.open ? "Open now" : `Open ${row.project.name}`}</button>
             </div>
@@ -167,6 +167,7 @@
         z-index: 2147483001;
         max-height: 85vh;
         overflow-y: auto;
+        overscroll-behavior: contain;
         background: rgb(var(--color-surface-50));
         color: rgb(var(--color-surface-900));
         padding-bottom: var(--safe-bottom, 0px);

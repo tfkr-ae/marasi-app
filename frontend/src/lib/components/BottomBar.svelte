@@ -107,7 +107,7 @@
 >
 	{#if open}
 		<div
-			class="bottom-bar-sheet absolute bottom-full left-0 right-0 border-t border-surface-500/30 shadow-2xl"
+			class="bottom-bar-sheet absolute bottom-full left-0 right-0 overscroll-contain border-t border-surface-500/30 shadow-2xl"
 			role="dialog"
 			aria-label="More pages"
 		>
@@ -123,7 +123,7 @@
 						on:click={() => choose(item)}
 					>
 						<span class="relative">
-							<svelte:component this={item.icon} size="20" />
+							<svelte:component this={item.icon} size="20" aria-hidden="true" />
 							{#if item.badge}
 								<span
 									class="badge-icon variant-filled-primary absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none ring-2 ring-surface-50 dark:ring-surface-800"
@@ -146,7 +146,7 @@
 					aria-label="Color Scheme: {$modeCurrent ? 'light' : 'dark'}"
 					on:click={toggleScheme}
 				>
-					{#if $modeCurrent}<Sun size="20" />{:else}<Moon size="20" />{/if}
+					{#if $modeCurrent}<Sun size="20" aria-hidden="true" />{:else}<Moon size="20" aria-hidden="true" />{/if}
 					<span class="max-w-full truncate px-1">{$modeCurrent ? "Light" : "Dark"}</span>
 				</button>
 			</div>
@@ -166,7 +166,7 @@
 				on:click={() => choose(item)}
 			>
 				<span class="relative">
-					<svelte:component this={item.icon} size="20" />
+					<svelte:component this={item.icon} size="20" aria-hidden="true" />
 					{#if item.badge}
 						<span
 							class="badge-icon variant-filled-primary absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none ring-2 ring-surface-50 dark:ring-surface-800"
@@ -186,7 +186,7 @@
 			on:click={connections}
 		>
 			<span class="relative">
-				{#if connection.kind === "local"}<Laptop size="20" />{:else}<Server size="20" />{/if}
+				{#if connection.kind === "local"}<Laptop size="20" aria-hidden="true" />{:else}<Server size="20" aria-hidden="true" />{/if}
 				<span
 					class="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {connectionTone}"
 					class:animate-pulse={phase === "reconnecting" || restarting}
@@ -209,7 +209,7 @@
 			data-testid="bottom-bar-more"
 			on:click={() => (open = !open)}
 		>
-			{#if open}<ChevronDown size="20" />{:else}<ChevronUp size="20" />{/if}
+			{#if open}<ChevronDown size="20" aria-hidden="true" />{:else}<ChevronUp size="20" aria-hidden="true" />{/if}
 		</button>
 	</div>
 </nav>

@@ -554,12 +554,13 @@
 				>
 					{#if n.HasChildren}
 						<button
+							type="button"
 							class="opacity-60 hover:opacity-100"
 							aria-label="{row.open ? 'Collapse' : 'Expand'} {n.Name}"
 							aria-expanded={row.open}
 							on:click={() => store.toggle(n.Name)}
 						>
-							{#if row.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+							{#if row.open}<ChevronDown size={12} aria-hidden="true" />{:else}<ChevronRight size={12} aria-hidden="true" />{/if}
 						</button>
 					{:else}<span class="w-3 flex-none"></span>{/if}
 					<span class="ledger-sitemap-scope-glyph flex w-3 flex-none items-center justify-center" title={scopeStatusTitle}>
@@ -579,14 +580,16 @@
 						{/if}
 					</span>
 					{#if origin}
-						<Globe size={13} class="flex-none {outOfScope ? 'text-dim-50' : 'text-primary-500'}" />
+						<Globe size={13} aria-hidden="true" class="flex-none {outOfScope ? 'text-dim-50' : 'text-primary-500'}" />
 					{:else if n.HasChildren}
-						{#if row.open}<FolderOpen size={12} class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-60'}" />{:else}<Folder
+						{#if row.open}<FolderOpen size={12} aria-hidden="true" class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-60'}" />{:else}<Folder
 								size={12}
+								aria-hidden="true"
 								class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-50'}"
 							/>{/if}
-					{:else}<FileText size={12} class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-40'}" />{/if}
+					{:else}<FileText size={12} aria-hidden="true" class="flex-none {outOfScope ? 'text-dim-30' : 'text-dim-40'}" />{/if}
 					<button
+						type="button"
 						class="min-w-0 flex-1 truncate text-left {origin ? 'font-semibold' : ''} {isPlaceholder(n.Segment)
 							? 'italic'
 							: ''} {outOfScope
@@ -613,7 +616,7 @@
 							type="button"
 							class="ledger-sitemap-hide flex-none {hidden
 								? 'text-primary-500'
-								: 'hidden opacity-50 hover:opacity-100 group-hover:block'}"
+								: 'hidden opacity-50 hover:opacity-100 group-hover:block group-focus-within:block focus-visible:block'}"
 							title={hidden
 								? `Show again: remove ${sitemapExcludeTerm(n.Name)}`
 								: `Leave out of the query: ${sitemapExcludeTerm(n.Name)}`}
@@ -621,17 +624,17 @@
 							aria-pressed={hidden}
 							on:click={() => dispatch("exclude", n.Name)}
 						>
-							{#if hidden}<Eye size={11} />{:else}<EyeOff size={11} />{/if}
+							{#if hidden}<Eye size={11} aria-hidden="true" />{:else}<EyeOff size={11} aria-hidden="true" />{/if}
 						</button>
 					{/if}
 					<button
 						type="button"
-						class="ledger-sitemap-menu-trigger hidden flex-none text-dim-50 hover:text-dim-100 group-hover:block"
+						class="ledger-sitemap-menu-trigger hidden flex-none text-dim-50 hover:text-dim-100 group-hover:block group-focus-within:block focus-visible:block"
 						title="Actions (right-click)"
 						aria-label="Actions for {n.Name}"
 						on:click|stopPropagation={(event) => openRowMenu(event, row)}
 					>
-						<EllipsisVertical size={11} />
+						<EllipsisVertical size={11} aria-hidden="true" />
 					</button>
 					{#if n.Errors}
 						<span
@@ -652,12 +655,12 @@
 		{/if}
 		{#if roots?.failed && rows.length === 0}
 			<p class="flex items-center justify-center gap-1 p-4 font-sans text-xs text-error-500">
-				<CircleAlert size={12} /> Couldn't read the sitemap.
-				<button class="underline" on:click={() => store.reload()}>Try again</button>
+				<CircleAlert size={12} aria-hidden="true" /> Couldn't read the sitemap.
+				<button type="button" class="underline" on:click={() => store.reload()}>Try again</button>
 			</p>
 		{:else if roots && !roots.loading && rows.length === 0 && !building}
 			<p class="p-4 text-center font-sans text-xs opacity-60">
-				{#if find}Nothing loaded matches "{find}".{:else if scope === "matching"}No pairs match the query.{:else if scope === "in_scope"}No included nodes.{:else}No traffic yet.{/if}
+				{#if find}Nothing loaded matches “{find}”.{:else if scope === "matching"}No pairs match the query.{:else if scope === "in_scope"}No included nodes.{:else}No traffic yet.{/if}
 			</p>
 		{:else if !roots || rows.length === 0 || building}
 			<!-- Ghost hosts while the first level reads or the sitemap builds. -->

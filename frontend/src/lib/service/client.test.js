@@ -584,6 +584,9 @@ test("concurrent in-flight JSON GETs for the same URL share one fetch", async ()
   const [a, b] = await Promise.all([first, second]);
   assert.deepEqual(a, { count: 42 });
   assert.deepEqual(b, { count: 42 });
+  // Extra concurrent callers receive an isolated copy so mutations never bleed across callers.
+  a.count = 99;
+  assert.equal(b.count, 42);
 
   // After completion, a subsequent GET fetches fresh data.
   const third = client.get("/scope");

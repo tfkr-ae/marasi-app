@@ -96,7 +96,7 @@
 				type="button"
 				class="flex h-9 w-9 items-center justify-center opacity-70"
 				aria-label="Close"
-				on:click={() => drawerStore.close()}><X size={18} /></button
+				on:click={() => drawerStore.close()}><X size={18} aria-hidden="true" /></button
 			>
 		{/if}
 	</div>
@@ -120,8 +120,8 @@
 					{line.Message}
 					{#if source(line)}<span class="ml-1 text-2xs opacity-60">· {source(line)}</span>{/if}
 				</span>
-				{#if opens}<span class="shrink-0 self-center opacity-60"><ArrowUpRight size={12} /></span>{/if}
-				<span class="shrink-0 font-mono text-2xs opacity-60">{time(line.Timestamp)}</span>
+				{#if opens}<span class="shrink-0 self-center opacity-60"><ArrowUpRight size={12} aria-hidden="true" /></span>{/if}
+				<span class="shrink-0 font-mono text-2xs tabular-nums opacity-60">{time(line.Timestamp)}</span>
 			</svelte:element>
 		{:else}
 			<p class="{inset} py-3 text-xs opacity-60">

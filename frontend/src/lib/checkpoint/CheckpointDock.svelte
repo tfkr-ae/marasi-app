@@ -145,12 +145,13 @@
 			{#each groups as group (group.host)}
 				{@const open = !collapsed.has(group.host)}
 				<button
+					type="button"
 					class="cp-host sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-surface-500/20 bg-surface-100 px-2 py-1 text-left text-2xs font-semibold dark:bg-surface-800"
 					aria-expanded={open}
 					on:click={() => toggleHost(group.host)}
 				>
-					{#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
-					<Globe size={12} class="opacity-60" />
+					{#if open}<ChevronDown size={12} aria-hidden="true" />{:else}<ChevronRight size={12} aria-hidden="true" />{/if}
+					<Globe size={12} aria-hidden="true" class="opacity-60" />
 					<span class="flex-1 truncate">{group.host || "Unknown host"}</span>
 					<span class="text-3xs opacity-60">{group.items.length}</span>
 				</button>
@@ -190,7 +191,7 @@
 								{/if}
 								<span class="min-w-0 flex-1 truncate" title={summary.path}>{summary.path}</span>
 								{#if entry.launch}
-									<span class="flex-none" title="From Launchpad · {entry.launch}"><Rocket size={11} class="opacity-70" /></span>
+									<span class="flex-none" title="From Launchpad · {entry.launch}"><Rocket size={11} aria-hidden="true" class="opacity-70" /></span>
 								{/if}
 								{#if error}<span class="flex-none font-bold text-error-500" title={error}>!</span>{/if}
 								{#if dirty}<span class="flex-none text-warning-500" title="Edited">●</span>{/if}

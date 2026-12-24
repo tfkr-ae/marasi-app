@@ -280,8 +280,8 @@
 	aria-label="Marasi commands"
 	aria-modal="true"
 >
-	<div class="flex items-center gap-2 border-b border-surface-300-600-token px-4 py-3">
-		<Search size="16" class="flex-none opacity-50" />
+	<div class="flex items-center gap-2 border-b border-surface-300-600-token px-4 py-3 focus-within:border-primary-500">
+		<Search size="16" aria-hidden="true" class="flex-none opacity-50" />
 		{#if group}
 			{@const icon = groupIcon(group)}
 			<button
@@ -293,7 +293,7 @@
 				}}
 				title="Back (⌫)"
 			>
-				{#if icon}<svelte:component this={icon} size="12" />{/if}
+				{#if icon}<svelte:component this={icon} size="12" aria-hidden="true" />{/if}
 				{group.label}
 			</button>
 		{/if}
@@ -311,11 +311,11 @@
 		/>
 		<!-- On iOS the menu is a full-screen sheet with no backdrop to tap. -->
 		{#if onMobile}
-			<button type="button" class="flex-none p-1 opacity-70" aria-label="Close" on:click={close}><X size="16" /></button>
+			<button type="button" class="flex-none p-1 opacity-70" aria-label="Close" on:click={close}><X size="16" aria-hidden="true" /></button>
 		{/if}
 	</div>
 
-	<div class="marasi-menu-list max-h-[58vh] overflow-y-auto p-1.5">
+	<div class="marasi-menu-list max-h-[58vh] overflow-y-auto overscroll-contain p-1.5">
 		{#each rows as row (rowKey(row))}
 			{#if row.heading !== undefined}
 				<div class="flex items-center gap-2 px-2.5 pb-1.5 pt-3">
@@ -396,7 +396,7 @@
 							{/if}
 						</span>
 						<span class="flex w-3.5 flex-none justify-center">
-							{#if row.kind === "group"}<ChevronRight size="14" class="opacity-50" />{/if}
+							{#if row.kind === "group"}<ChevronRight size="14" aria-hidden="true" class="opacity-50" />{/if}
 						</span>
 					</span>
 				</button>
@@ -427,7 +427,7 @@
 		{/if}
 		<span class="key-hints flex flex-none items-center gap-2 opacity-60">
 			<span class="flex items-center gap-1"
-				><CornerDownLeft size="11" />
+				><CornerDownLeft size="11" aria-hidden="true" />
 				{current?.kind === "group" ? "open" : "run"}</span
 			>
 			{#if group}<span>⌫ back</span>{/if}

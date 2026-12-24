@@ -278,6 +278,25 @@
 		peekTimer = setTimeout(() => (peeking = on), delay);
 	}
 
+	function onResizeKeydown(event) {
+		const step = event.shiftKey ? 64 : 16;
+		if (event.key === "ArrowLeft") {
+			event.preventDefault();
+			const next = dragWidth(width, -step, limits);
+			setDock(settleDrag(next, width, limits));
+		} else if (event.key === "ArrowRight") {
+			event.preventDefault();
+			const next = dragWidth(width, step, limits);
+			setDock(settleDrag(next, width, limits));
+		} else if (event.key === "Home") {
+			event.preventDefault();
+			collapse();
+		} else if (event.key === "End") {
+			event.preventDefault();
+			setDock({ collapsed: false, width: limits.max });
+		}
+	}
+
 	function startDrag(event) {
 		// A finger beside the handle can land on it anyway (the browser's
 		// touch adjustment): it's a swipe on the page there, not a resize.
@@ -357,23 +376,26 @@
 		on:mouseleave={() => peek(false, 250)}
 	>
 		<button
+			type="button"
 			class="btn btn-sm variant-soft px-2"
 			title={expandLabel}
 			aria-label={expandLabel}
 			on:click={() => expand()}
 		>
-			<PanelLeftOpen size={16} />
+			<PanelLeftOpen size={16} aria-hidden="true" />
 		</button>
 		<button
+			type="button"
 			class="btn btn-sm hover:variant-soft px-2"
 			title={searchLabel}
 			aria-label={searchLabel}
 			on:click={() => expand(true)}
 		>
-			<Search size={16} />
+			<Search size={16} aria-hidden="true" />
 		</button>
 		<slot name="strip" />
 		<button
+			type="button"
 			class="mt-2 max-h-[60vh] truncate text-xs font-bold opacity-70 [writing-mode:vertical-rl] hover:opacity-100"
 			title={stripLabel}
 			on:click={() => expand()}
@@ -422,13 +444,20 @@
 			aria-hidden="true"
 			class="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-[1px] origin-left bg-primary-500/10"
 		></div>
-		<!-- svelte-ignore a11y-no-static-element-interactions -->
 		<div
 			bind:this={resizeWrapEl}
-			class="lp-resize resize-handle resize-handle-col absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize"
+			role="separator"
+			tabindex="0"
+			aria-orientation="vertical"
+			aria-label="Resize sidebar"
+			aria-valuenow={width}
+			aria-valuemin={limits.snap}
+			aria-valuemax={limits.max}
+			class="lp-resize resize-handle resize-handle-col absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
 			class:resizing={dragging}
 			title="Drag to resize, drag left to collapse"
 			on:pointerdown={startDrag}
+			on:keydown={onResizeKeydown}
 		></div>
 	</div>
 {/if}
