@@ -96,15 +96,18 @@
 		</ul>
 	{/if}
 	<div class="mt-2 grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-2 text-xs">
-		<span>Instance</span><input
-			class="input h-8 py-1 font-mono text-xs"
+		<label for="add-local-instance">Instance</label><input
+			id="add-local-instance"
+			class="input field-focus h-8 py-1 font-mono text-xs"
 			placeholder="Type a name"
 			data-testid="add-local-instance"
 			bind:value={instance}
 		/>
-		<span>Name</span><input class="input h-8 py-1 text-xs" placeholder={instance.trim() || "Work"} data-testid="add-local-name" bind:value={localName} />
-		<span>Proxy port</span><input
-			class="input h-8 py-1 font-mono text-xs"
+		<label for="add-local-name">Name</label><input
+			id="add-local-name" class="input field-focus h-8 py-1 text-xs" placeholder={instance.trim() || "Work"} data-testid="add-local-name" bind:value={localName} />
+		<label for="add-local-port">Proxy port</label><input
+			id="add-local-port"
+			class="input field-focus h-8 py-1 font-mono text-xs"
 			inputmode="numeric"
 			placeholder="Any"
 			data-testid="add-local-port"
@@ -122,9 +125,10 @@
 	<p class="mt-1 flex items-center gap-2 text-xs opacity-70"><QrCode size={14} /> Pairing</p>
 	<div class="mt-1 flex gap-2">
 		<input
-			class="input h-8 flex-1 py-1 font-mono text-xs"
+			class="input field-focus h-8 flex-1 py-1 font-mono text-xs"
 			placeholder="Paste from marasi service control pair --json, or another app's Share"
 			title={'{"url":"http://10.0.0.5:9000","password":"…","instance":"default"}'}
+			aria-label="Pairing payload"
 			data-testid="pairing-payload"
 			bind:value={payload}
 		/>
@@ -133,15 +137,18 @@
 
 	<p class="mt-5 text-xs opacity-70">Manual</p>
 	<div class="mt-1 grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-2 text-xs">
-		<span>Name</span><input class="input h-8 py-1 text-xs" placeholder="Lab box" data-testid="add-name" bind:value={name} />
-		<span>Address</span><input
-			class="input h-8 py-1 font-mono text-xs"
+		<label for="add-name">Name</label><input
+			id="add-name" class="input field-focus h-8 py-1 text-xs" placeholder="Lab box" data-testid="add-name" bind:value={name} />
+		<label for="add-url">Address</label><input
+			id="add-url"
+			class="input field-focus h-8 py-1 font-mono text-xs"
 			placeholder="http://10.0.0.5:9000"
 			data-testid="add-url"
 			bind:value={url}
 		/>
-		<span>Password</span><input
-			class="input h-8 py-1 text-xs"
+		<label for="add-password">Password</label><input
+			id="add-password"
+			class="input field-focus h-8 py-1 text-xs"
 			type="password"
 			disabled={noPassword}
 			data-testid="add-password"

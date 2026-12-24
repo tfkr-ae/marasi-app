@@ -120,8 +120,6 @@
 		outline: none !important;
 	}
 	.pf-editor :global(.cm-placeholder) {
-		color: inherit;
-		opacity: 0.4;
 		font-style: italic;
 	}
 	.pf-editor :global(.rx-escape) {

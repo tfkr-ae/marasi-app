@@ -16,6 +16,13 @@
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import LedgerToolbar from "../../lib/ledger/LedgerToolbar.svelte";
 	import LedgerTable from "../../lib/ledger/LedgerTable.svelte";
+	import LedgerEmpty from "../../lib/ledger/LedgerEmpty.svelte";
+	import { proxyAddress } from "../../lib/home/capture.js";
+	import { startChrome } from "../../lib/chrome.js";
+	import { chromeError, startListener } from "../../lib/globalActions.js";
+	import { goToRoute } from "../../lib/navigation.js";
+	import { homeStore } from "../../stores/homeStore.js";
+	import { connectionStore } from "../../stores/connectionStore.js";
 	import MatchedFacets from "../../lib/ledger/MatchedFacets.svelte";
 	import { hasMatches, togglePicked } from "../../lib/ledger/matchedIn.js";
 	import LedgerSitemap from "../../lib/ledger/LedgerSitemap.svelte";
@@ -84,6 +91,15 @@
 	// first visit lands on the shell with ghost rows while the rows read,
 	// or before the read starts while the project is still opening.
 	$: ghostRows = ghost || (($querying || $results.loading) && $rows.length === 0);
+	// Nothing captured: the live view with no query and no type left out is
+	// empty, and the service has said whether its listener is on.
+	$: noTraffic =
+		$rows.length === 0 &&
+		!ghostRows &&
+		!$ranQuery &&
+		!$hiddenCount &&
+		$results.count?.count === 0 &&
+		$homeStore.listenerRead;
 	const selection = select(ledgerStore, (state) => state.selection);
 	const focused = select(ledgerStore, focusedPair);
 	const drawerLayout = select(ledgerStore, (state) => state.layout.drawer);
@@ -431,6 +447,16 @@
 							rowMenu.openRowMenu(event.clientX, event.clientY, target, { column, clicked: row });
 						}}
 					/>
+					{#if noTraffic}
+						<LedgerEmpty
+							proxy={proxyAddress($homeStore.listener, $connectionStore.connection)}
+							listenerBusy={$homeStore.listenerBusy}
+							mobile={$mobile}
+							on:startListener={() => startListener(toastStore)}
+							on:startChrome={() => startChrome().catch(chromeError(toastStore, "Error starting Chrome"))}
+							on:otherClient={() => goToRoute("/")}
+						/>
+					{/if}
 				</div>
 			{/if}
 			{#if drawerOpen}

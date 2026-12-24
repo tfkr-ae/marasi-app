@@ -24,7 +24,7 @@
 	import { localCLIStore } from "../../stores/localCLIStore.js";
 	import { serviceUpdateStore } from "../../stores/serviceUpdateStore.js";
 	import { localChannelMismatch, proactiveCarriedUpgrade } from "./carried.js";
-	import { phaseLabel, phaseTone, removeBlock } from "./status.js";
+	import { phaseLabel, phaseTone, removeBlock, whereText } from "./status.js";
 	import {
 		contextualSlotKind,
 		detailWhereText,
@@ -180,10 +180,13 @@
 	$: if (local) local.refresh(isActive, state.phase);
 	$: removeHint = removeBlock({ isActive, ownedRun: added && Boolean(instance?.owned) });
 
-	$: whereLine = detailWhereText(connection, isActive ? { instance: state.instance, os: state.os } : {});
+	// With no CLI there is no instance to name yet.
+	$: whereLine = isCLIMissing
+		? whereText(connection, null)
+		: detailWhereText(connection, isActive ? { instance: state.instance, os: state.os } : {});
 	$: serviceMeta = reached ? serviceMetaText(state, update) : null;
-	$: statusTone = isActive && state.restarting ? "bg-warning-500" : phaseTone(phase);
-	$: statusLabel = isActive && state.restarting ? "Restarting" : phaseLabel(phase);
+	$: statusTone = isActive && state.restarting ? "bg-warning-500" : phaseTone(phase, state.error);
+	$: statusLabel = isActive && state.restarting ? "Restarting" : phaseLabel(phase, state.error);
 	$: statusPulsing = phase === "reconnecting" || (isActive && state.restarting);
 
 	$: showRestartConfirm = isActive && phase === "connected" && state.restartAsk;

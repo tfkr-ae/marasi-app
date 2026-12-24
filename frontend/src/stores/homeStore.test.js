@@ -534,3 +534,14 @@ test("a listener the researcher stopped stays recorded as stopped across a resyn
 
   assert.equal(get(store).listenerStopped, true);
 });
+
+test("the listener counts as read once the service answers, on or off", async () => {
+  const routes = serviceRoutes();
+  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
+  const { store } = setup(routes);
+  assert.equal(get(store).listenerRead, false);
+  await store.populate();
+  assert.equal(get(store).listenerRead, true);
+  store.clear();
+  assert.equal(get(store).listenerRead, false);
+});

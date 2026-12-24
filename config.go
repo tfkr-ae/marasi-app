@@ -36,7 +36,6 @@ type TestCaseProfile struct {
 type Config struct {
 	ConfigDir      string `mapstructure:"config_dir"`      // Current config dir
 	DesktopOS      string `mapstructure:"desktop_os"`      // Operating system identifier
-	FirstRun       bool   `mapstructure:"first_run"`       // Whether this is the first run of the application
 	VimEnabled     bool   `mapstructure:"vim_enabled"`     // Whether vim-style keybindings are enabled
 	DefaultAddress string `mapstructure:"default_address"` // Default proxy server address
 	DefaultPort    string `mapstructure:"default_port"`    // Default proxy server port
@@ -111,7 +110,6 @@ type Config struct {
 const appConfigName = "marasi_appconfig"
 
 var configDefaults = map[string]any{
-	"first_run":       true,
 	"vim_enabled":     false,
 	"default_address": "127.0.0.1",
 	"syntax_mode":     "auto",

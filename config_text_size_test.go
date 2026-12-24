@@ -5,7 +5,7 @@ import "testing"
 func TestTextSize(t *testing.T) {
 	t.Run("should default to default when upgrading a config without it", func(t *testing.T) {
 		dir := t.TempDir()
-		writeAppConfig(t, dir, "first_run: false\nsyntax_mode: enabled\nwrap_mode: auto\n")
+		writeAppConfig(t, dir, "syntax_mode: enabled\nwrap_mode: auto\n")
 
 		app := loadConfigApp(t, dir)
 

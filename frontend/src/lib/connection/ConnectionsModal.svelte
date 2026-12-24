@@ -38,7 +38,7 @@
 	>
 		<header class="flex items-center justify-between border-b border-surface-300 px-4 py-3 dark:border-surface-600">
 			<h2 class="text-base font-bold">Connections</h2>
-			<button type="button" aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
+			<button type="button" class="-m-1 p-1" aria-label="Close" on:click={modalStore.close}><X size={16} /></button>
 		</header>
 		<!-- Narrow screens (the iPhone Duo folded) stack the list above the pane. -->
 		<div class="connections-body flex h-[30rem] min-h-0 flex-col sm:flex-row">
@@ -58,7 +58,7 @@
 								<span
 									class="h-2 w-2 shrink-0 rounded-full {$connectionStore.restarting
 										? 'animate-pulse bg-warning-500'
-										: phaseTone($connectionStore.phase)}"
+										: phaseTone($connectionStore.phase, $connectionStore.error)}"
 								></span>
 							{/if}
 						</button>

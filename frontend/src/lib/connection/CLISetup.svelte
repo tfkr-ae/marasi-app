@@ -30,7 +30,7 @@
 
 	$: primary = primaryButton($modeCurrent);
 	$: neutral = neutralButton($modeCurrent);
-	const field = "input h-8 min-w-0 flex-1 rounded-none border-0 bg-white py-1 font-mono text-xs ring-0 dark:bg-surface-700";
+	const field = "input field-focus h-8 min-w-0 flex-1 rounded-none border-0 bg-white py-1 font-mono text-xs ring-0 dark:bg-surface-700";
 
 	async function run(action) {
 		busy = true;

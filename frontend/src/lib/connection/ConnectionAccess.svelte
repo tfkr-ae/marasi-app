@@ -185,12 +185,12 @@
 				<p class="text-xs opacity-70">{shared ? `On ${state.control.address}` : "Let another device connect"}</p>
 			</div>
 			<form class="flex items-center gap-2" on:submit|preventDefault={share}>
-				<select class="narrow-full select h-8 w-56 rounded-none py-1 text-xs" data-testid="share-interface" bind:value={address}>
+				<select class="narrow-full select field-focus h-8 w-56 rounded-none py-1 text-xs" aria-label="Interface" data-testid="share-interface" bind:value={address}>
 					{#each interfaceOptions(interfaces) as option (option.address)}
 						<option value={option.address}>{option.label}</option>
 					{/each}
 				</select>
-				<input class="input h-8 w-20 py-1 font-mono text-xs" placeholder="Any" inputmode="numeric" data-testid="share-port" bind:value={port} />
+				<input class="input field-focus h-8 w-20 py-1 font-mono text-xs" aria-label="Port" placeholder="Any" inputmode="numeric" data-testid="share-port" bind:value={port} />
 				<button type="submit" class={primary} disabled={!!busy || !address} data-testid="share-start">
 					{busy === "share" ? "Sharing…" : shared ? "Move" : "Share"}
 				</button>

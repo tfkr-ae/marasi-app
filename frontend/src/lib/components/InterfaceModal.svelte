@@ -63,22 +63,30 @@
 						: "Off"}
 				</span>
 			</div>
-			<button type="button" class="text-2xl leading-none" aria-label="Close" on:click={modalStore.close}>
+			<button type="button" class="-m-1 p-1 leading-none" aria-label="Close" on:click={modalStore.close}>
 				<X size={16} />
 			</button>
 		</header>
 		<form class="modal-form {cForm}" on:submit|preventDefault={onInput}>
-			<select bind:value={selectedInterface} class="select h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0">
-				{#each interfaceList as option, index (option.address)}
-					<option value={index}>{option.label}</option>
-				{/each}
-			</select>
-			<input
-				class="input h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
-				type="number"
-				bind:value={port}
-				placeholder="8080"
-			/>
+			<label class="block space-y-1">
+				<span class="text-xs">Interface</span>
+				<select bind:value={selectedInterface} class="select field-focus h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0">
+					{#each interfaceList as option, index (option.address)}
+						<option value={index}>{option.label}</option>
+					{/each}
+				</select>
+			</label>
+			<label class="block space-y-1">
+				<span class="text-xs">Port</span>
+				<input
+					class="input field-focus h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					type="number"
+					name="listener-port"
+					autocomplete="off"
+					bind:value={port}
+					placeholder="8080"
+				/>
+			</label>
 			<footer class="modal-footer flex items-center {$homeStore.listener.status ? 'justify-between' : 'justify-end'} gap-2">
 				{#if $homeStore.listener.status}
 					<button

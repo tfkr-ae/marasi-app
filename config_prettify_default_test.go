@@ -11,7 +11,7 @@ func TestPrettifyDefault(t *testing.T) {
 
 	t.Run("should be on when upgrading a config without it", func(t *testing.T) {
 		dir := t.TempDir()
-		writeAppConfig(t, dir, "first_run: false\nwrap_mode: auto\n")
+		writeAppConfig(t, dir, "wrap_mode: auto\n")
 		if !loadConfigApp(t, dir).GetMarasiConfig().Prettify {
 			t.Fatal("wanted: Prettify on\ngot: off")
 		}

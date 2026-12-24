@@ -64,6 +64,7 @@
 	import { connectionStore } from "../stores/connectionStore";
 	import { localCLIStore } from "../stores/localCLIStore.js";
 	import {
+		cliMissing,
 		outdatedVersion,
 		shouldOfferCLISetup,
 	} from "../lib/connection/cli.js";
@@ -471,7 +472,6 @@
 
 	const lazyModal = (load) => ({ ref: LazyModal, props: { load } });
 	const modalRegistery = {
-		Startup: lazyModal(() => import("../lib/components/StartupStepper.svelte")),
 		Interface: lazyModal(() => import("../lib/components/InterfaceModal.svelte")),
 		Project: lazyModal(() => import("../lib/components/ProjectModal.svelte")),
 		NewProject: lazyModal(() => import("../lib/components/NewProjectModal.svelte")),
@@ -587,6 +587,16 @@
 	$: if (shouldOfferCLISetup($connectionStore, cliSetupOffered)) {
 		cliSetupOffered = true;
 		openConnections();
+	}
+	// The start screen says what is missing and offers Install…, and closing
+	// the setup, which nothing opened, puts focus there.
+	$: noCLI = $connectionStore.phase === "failed" && cliMissing($connectionStore.error);
+	let connectionsButton = null;
+	let setupOpen = false;
+	$: if (noCLI && $modalStore[0]) setupOpen = true;
+	else if (setupOpen) {
+		setupOpen = false;
+		if (noCLI) setTimeout(() => document.activeElement === document.body && connectionsButton?.focus(), 250);
 	}
 	// A phone with nothing paired opens Connections on its pairing, once.
 	let pairingOffered = false;
@@ -809,7 +819,9 @@
 				<AppRailAnchor
 					regionLabel="!text-2xs !font-semibold leading-tight"
 					selected={$page.url.pathname === "/"}
-					on:click={() => {
+					href="/"
+					on:click={(event) => {
+						event.preventDefault();
 						goToRoute("/");
 					}}
 					bind:group={currentTile}
@@ -856,7 +868,11 @@
 						<AppRailAnchor
 							regionLabel="!text-2xs !font-semibold leading-tight"
 							selected={$page.url.pathname === item.route}
-							on:click={() => openRailPage(item)}
+							href={item.route}
+							on:click={(event) => {
+								event.preventDefault();
+								openRailPage(item);
+							}}
 							bind:group={currentTile}
 							name={item.label}
 							value={index + 1}
@@ -905,7 +921,9 @@
 								.pathname ===
 								"/extension/" +
 									extension.Name}
-							on:click={() => {
+							href={encodeURI("/extension/" + extension.Name)}
+							on:click={(event) => {
+								event.preventDefault();
 								goToRoute(
 									"/extension/" +
 										extension.Name,
@@ -938,7 +956,11 @@
 							regionLabel="!text-2xs !font-semibold leading-tight"
 							selected={$page.url.pathname ===
 								"/extension/" + extension.Name}
-							on:click={() => goToRoute("/extension/" + extension.Name)}
+							href={encodeURI("/extension/" + extension.Name)}
+							on:click={(event) => {
+								event.preventDefault();
+								goToRoute("/extension/" + extension.Name);
+							}}
 							bind:group={currentTile}
 							name={extension.Name}
 							value={appRailIndex++}
@@ -989,7 +1011,9 @@
 							"/settings"}
 						on:pointerenter={() => preloadRoute("/settings")}
 						on:focusin={() => preloadRoute("/settings")}
-						on:click={() => {
+						href={settingsPath($updateState)}
+						on:click={(event) => {
+							event.preventDefault();
 							goToRoute(settingsPath($updateState));
 						}}
 						bind:group={currentTile}
@@ -1115,8 +1139,8 @@
 						<div class="mt-2 max-w-md">
 							<OutdatedInstance error={$connectionStore.error} centred />
 						</div>
-					{:else if $connectionStore.phase === "failed"}
-						<p class="mt-2 max-w-md text-xs text-center opacity-70 break-words">
+					{:else if $connectionStore.phase === "failed" && !noCLI}
+						<p class="mt-2 max-w-md px-4 text-xs text-center opacity-70 break-words">
 							{$connectionStore.error}
 						</p>
 					{:else if $connectionStore.phase === "connected" && $connectionStore.cliMismatch}
@@ -1133,7 +1157,7 @@
 							{#if startupOffersRetry($connectionStore, slowLoad) && outdatedVersion($connectionStore.error) === null}
 								<button
 									type="button"
-									class="btn btn-sm {primaryVariant($modeCurrent)}"
+									class="btn btn-sm {noCLI ? neutralVariant($modeCurrent) : primaryVariant($modeCurrent)}"
 									on:click={() => connectionStore.retry()}
 								>
 									Retry
@@ -1161,11 +1185,12 @@
 							{/if}
 							<button
 								type="button"
-								class="btn btn-sm {neutralVariant($modeCurrent)}"
+								bind:this={connectionsButton}
+								class="btn btn-sm {noCLI ? primaryVariant($modeCurrent) : neutralVariant($modeCurrent)}"
 								data-testid="startup-connections"
 								on:click={openConnections}
 							>
-								Connections…
+								{noCLI ? "Install…" : "Connections…"}
 							</button>
 						</div>
 					{/if}
