@@ -98,6 +98,10 @@ test("a refusal's text says why Chrome didn't start", () => {
     chromeErrorText(new Error("starting Chrome: chrome_profile_in_use (): Default is open for Local"), fallback),
     "Default is open for Local",
   );
+  assert.equal(
+    chromeErrorText(new Error('adding: checking Chrome profile: chrome_profile_invalid (): ".": invalid name'), fallback),
+    "Invalid profile name",
+  );
   assert.equal(chromeErrorText("starting Chrome: invalid configuration: x", fallback), fallback);
   assert.equal(chromeErrorText(new Error("disk full"), fallback), fallback);
 });

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -62,14 +63,33 @@ func validChromePath(path chrome.PathConfig) bool {
 	}
 }
 
-// validProfileName trims name and refuses one that isn't a single directory
-// name, since the profile names its user-data directory.
+// validProfileName trims name and refuses one that isn't a directory of its
+// own under chrome_profiles, since the profile names its user-data directory.
 func validProfileName(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || !filepath.IsLocal(name) || filepath.Base(name) != name {
-		return "", fmt.Errorf("chrome profile %q: %w name", name, errChromeInvalid)
+	if !ownDirName(name) {
+		return "", codedError("checking Chrome profile", codeChromeProfileInvalid, nil,
+			fmt.Errorf("%q: %w name", name, errChromeInvalid))
 	}
 	return name, nil
+}
+
+// ownDirName reports whether name is a single directory name that opens the
+// directory it spells. It is Marasi's filename.ValidDir, which is internal to
+// Marasi's module.
+func ownDirName(name string) bool {
+	// "." is local and its own base, but it names the parent directory.
+	if name == "" || name == "." || strings.ContainsRune(name, 0) || !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return false
+	}
+	return runtime.GOOS != "windows" || !windowsAlias(name)
+}
+
+// windowsAlias reports whether Windows opens a different entry than the one
+// name spells: it drops trailing dots and spaces ("a." is "a", "..." the
+// parent), and reads what follows a colon as a stream of the entry before it.
+func windowsAlias(name string) bool {
+	return strings.TrimRight(name, ". ") != name || strings.Contains(name, ":")
 }
 
 // withChromeSettings takes marasi_config.lock in Marasi's config directory,
@@ -216,7 +236,7 @@ func (a *App) AddChromeProfile(name string) ([]string, error) {
 	settings, err := a.withChromeSettings(func(s *chromeSettings) (string, error) {
 		profile, err := validProfileName(name)
 		if err != nil {
-			return "", fmt.Errorf("adding %w", err)
+			return "", fmt.Errorf("adding: %w", err)
 		}
 		if slices.Contains(s.profiles, profile) {
 			return "", fmt.Errorf("adding chrome profile %s: %w", profile, errChromeAlreadyExists)
@@ -229,21 +249,47 @@ func (a *App) AddChromeProfile(name string) ([]string, error) {
 
 // DeleteChromeProfile removes a Chrome profile and its user-data directory
 // under chrome_profiles in Marasi's config directory, and returns the
-// profiles.
+// profiles. A listed name AddChromeProfile would refuse has no directory of
+// its own, so only its entry is removed.
 func (a *App) DeleteChromeProfile(name string) ([]string, error) {
 	settings, err := a.withChromeSettings(func(s *chromeSettings) (string, error) {
-		profile, err := validProfileName(name)
-		if err != nil {
-			return "", fmt.Errorf("deleting %w", err)
-		}
+		profile := name
 		if !slices.Contains(s.profiles, profile) {
-			return "", fmt.Errorf("deleting chrome profile %s: %w", profile, errChromeNotFound)
+			var err error
+			if profile, err = validProfileName(name); err != nil {
+				return "", fmt.Errorf("deleting: %w", err)
+			}
+			if !slices.Contains(s.profiles, profile) {
+				return "", fmt.Errorf("deleting chrome profile %s: %w", profile, errChromeNotFound)
+			}
 		}
-		if err := os.RemoveAll(filepath.Join(a.marasiConfigDir, "chrome_profiles", profile)); err != nil {
+		if err := a.removeChromeProfileDir(profile); err != nil {
 			return "", fmt.Errorf("deleting chrome profile %s: %w", profile, err)
 		}
 		s.profiles = slices.DeleteFunc(s.profiles, func(p string) bool { return p == profile })
 		return chromeProfilesKey, nil
 	})
 	return settings.profiles, err
+}
+
+// removeChromeProfileDir removes the profile's directory only when an entry
+// of chrome_profiles is spelled exactly like the profile: a file system that
+// ignores case opens work for the path WORK, so removing by path alone could
+// delete another profile's data.
+func (a *App) removeChromeProfileDir(profile string) error {
+	if !ownDirName(profile) || profile != strings.TrimSpace(profile) {
+		return nil
+	}
+	dir := filepath.Join(a.marasiConfigDir, "chrome_profiles")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == profile }) {
+		return nil
+	}
+	return os.RemoveAll(filepath.Join(dir, profile))
 }

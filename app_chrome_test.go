@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -109,6 +110,78 @@ func TestAppChromeSettings(t *testing.T) {
 		}
 		if _, err := os.Stat(userData); !os.IsNotExist(err) {
 			t.Fatalf("wanted: %s removed\ngot: %v", userData, err)
+		}
+	})
+
+	t.Run("should refuse to add, start or remove a name that is not its own directory", func(t *testing.T) {
+		app := newTestApp(t)
+		launches := recordChromeLaunches(app)
+		names := []string{".", " . ", "..", "a/b", "a\x00b"}
+		if goruntime.GOOS == "windows" {
+			names = append(names, "...", ". .", "work.", "work::$INDEX_ALLOCATION")
+		}
+		for _, name := range names {
+			if _, err := app.AddChromeProfile(name); !errors.Is(err, errChromeInvalid) {
+				t.Errorf("adding %q: wanted: %v\ngot: %v", name, errChromeInvalid, err)
+			}
+			if err := app.StartBrowser(ChromeStart{ConnectionKind: "local", ProxyListener: "127.0.0.1:8080", SPKIHash: "h", Profile: name}); !errors.Is(err, errChromeInvalid) {
+				t.Errorf("starting %q: wanted: %v\ngot: %v", name, errChromeInvalid, err)
+			}
+			if _, err := app.DeleteChromeProfile(name); !errors.Is(err, errChromeInvalid) {
+				t.Errorf("removing unlisted %q: wanted: %v\ngot: %v", name, errChromeInvalid, err)
+			}
+		}
+		if len(*launches) != 0 {
+			t.Fatalf("wanted: no launch\ngot: %+v", *launches)
+		}
+	})
+
+	t.Run("should refuse to start a listed invalid name", func(t *testing.T) {
+		app := newTestApp(t)
+		launches := recordChromeLaunches(app)
+		writeMarasiConfig(t, app, "chrome_profiles:\n    - .\n")
+		err := app.StartBrowser(ChromeStart{ConnectionKind: "local", ProxyListener: "127.0.0.1:8080", SPKIHash: "h", Profile: "."})
+		if !errors.Is(err, errChromeInvalid) || len(*launches) != 0 {
+			t.Fatalf("wanted: %v and no launch\ngot: %v, %+v", errChromeInvalid, err, *launches)
+		}
+	})
+
+	t.Run("should remove a listed invalid name and delete nothing on disk", func(t *testing.T) {
+		app := newTestApp(t)
+		names := []string{".", "..", "work/Default", " work ", "...", "work.", "work::$INDEX_ALLOCATION"}
+		config := "chrome_profiles:\n    - work\n"
+		for _, name := range names {
+			config += fmt.Sprintf("    - %q\n", name)
+		}
+		writeMarasiConfig(t, app, config)
+		data := filepath.Join(app.marasiConfigDir, "chrome_profiles", "work", "Default")
+		if err := os.MkdirAll(data, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for i, name := range names {
+			profiles, err := app.DeleteChromeProfile(name)
+			if want := append([]string{"work"}, names[i+1:]...); err != nil || !reflect.DeepEqual(profiles, want) {
+				t.Errorf("removing %q: wanted: %q\ngot: %q, %v", name, want, profiles, err)
+			}
+			if _, err := os.Stat(data); err != nil {
+				t.Fatalf("removing %q deleted another profile's data: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("should keep the directory of a profile whose name differs only in case", func(t *testing.T) {
+		app := newTestApp(t)
+		writeMarasiConfig(t, app, "chrome_profiles:\n    - work\n    - WORK\n")
+		data := filepath.Join(app.marasiConfigDir, "chrome_profiles", "work")
+		if err := os.MkdirAll(data, 0700); err != nil {
+			t.Fatal(err)
+		}
+		profiles, err := app.DeleteChromeProfile("WORK")
+		if err != nil || !reflect.DeepEqual(profiles, []string{"work"}) {
+			t.Fatalf("wanted: [work]\ngot: %v, %v", profiles, err)
+		}
+		if _, err := os.Stat(data); err != nil {
+			t.Fatalf("removing WORK deleted the data of work: %v", err)
 		}
 	})
 

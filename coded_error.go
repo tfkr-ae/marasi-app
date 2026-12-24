@@ -27,6 +27,9 @@ const (
 	// connection (chrome.go); the cause names the profile and that
 	// connection, and the frontend shows it.
 	codeChromeProfileInUse = "chrome_profile_in_use"
+	// codeChromeProfileInvalid: the Chrome profile's name isn't a directory
+	// of its own, such as "." (chrome_config.go).
+	codeChromeProfileInvalid = "chrome_profile_invalid"
 )
 
 // codedError wraps err with what, code and the ids the refusal names:

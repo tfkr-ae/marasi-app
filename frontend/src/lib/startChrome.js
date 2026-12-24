@@ -29,11 +29,13 @@ export function createStartChrome({ client, connection, launch }) {
 /**
  * The toast text for a failed Chrome call: why Go refused it (a profile
  * running for another connection names it: chrome_profile_in_use), why the
- * launcher couldn't start Chrome (chrome_launch_failed), and otherwise
+ * launcher couldn't start Chrome (chrome_launch_failed), a profile name Go
+ * refused (chrome_profile_invalid), and otherwise
  * `fallback`.
  */
 export function chromeErrorText(error, fallback) {
   if (codeIDs(error, "listener_inactive")) return "Start the proxy listener first";
   if (codeIDs(error, "listener_loopback")) return "Can't reach the proxy: it listens on the service's loopback only";
+  if (codeIDs(error, "chrome_profile_invalid")) return "Invalid profile name";
   return codeCause(error, "chrome_profile_in_use") || codeCause(error, "chrome_launch_failed") || fallback;
 }
