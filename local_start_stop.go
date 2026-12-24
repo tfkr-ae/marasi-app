@@ -22,6 +22,7 @@ func (a *App) StopLocalInstance(id string) error {
 	if err := a.cli(l, nil, nil, "service", "stop"); err != nil && !strings.Contains(err.Error(), "is not running") {
 		return codedError("stopping the local instance", codeInstanceFailed, nil, err)
 	}
+	a.clearProbeStatus()
 	a.saveOwnedRun(id, "")
 	return nil
 }

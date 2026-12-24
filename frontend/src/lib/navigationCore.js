@@ -9,8 +9,6 @@ export const PRELOAD_ROUTES = [
 	"/settings",
 	"/compass",
 	"/workshop",
-	"/excalidraw",
-	"/cyberchef",
 ];
 
 /**

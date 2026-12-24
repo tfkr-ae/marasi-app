@@ -162,22 +162,54 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
 
   const extensionNameMap = () => new Map((get(extensions) ?? []).map((ext) => [ext.ID, ext.Name]));
 
+  // Cache rule enrichment, filtering, and section sorting so Compass testUrl
+  // keystrokes do not recreate rule arrays or recompile sitemap scope regexes.
+  let lastRulesRef = null;
+  let lastListRef = null;
+  let lastFilter = null;
+  let lastEnabled = null;
+  let lastPolicy = null;
+  let cachedRows = [];
+  let cachedSections = [];
+  let cachedIncludesIdle = false;
+
   const view = derived([store, extensions], ([state, list]) => {
-    const names = new Map((list ?? []).map((ext) => [ext.ID, ext.Name]));
-    const rows = state.rules.map((rule) => enrichRule(rule, names));
-    const shown = rows.filter(kept(state.filter));
+    const rulesOrExtChanged = state.rules !== lastRulesRef || list !== lastListRef;
+    if (rulesOrExtChanged) {
+      const names = new Map((list ?? []).map((ext) => [ext.ID, ext.Name]));
+      cachedRows = state.rules.map((rule) => enrichRule(rule, names));
+    }
+    if (rulesOrExtChanged || state.filter !== lastFilter) {
+      const shown = cachedRows.filter(kept(state.filter));
+      cachedSections = SECTIONS.map(({ key, title, holds }) => ({
+        key,
+        title,
+        rules: shown.filter(holds).sort(byPattern),
+      }));
+    }
+    if (rulesOrExtChanged || state.enabled !== lastEnabled || state.defaultPolicy !== lastPolicy) {
+      cachedIncludesIdle = includesIdle({
+        ...state,
+        rules: state.rules.filter((r) => r.owner !== "global"),
+      });
+    }
+    lastRulesRef = state.rules;
+    lastListRef = list;
+    lastFilter = state.filter;
+    lastEnabled = state.enabled;
+    lastPolicy = state.defaultPolicy;
     return {
       loaded: state.loaded,
       enabled: state.enabled,
       defaultPolicy: state.defaultPolicy,
-      rules: rows,
+      rules: cachedRows,
       filter: state.filter,
       testUrl: state.testUrl,
       test: state.test,
       decidingId: state.decidingId,
       // The Include section's rules decide nothing, whatever the filter shows.
-      includesIdle: includesIdle({ ...state, rules: state.rules.filter((r) => r.owner !== "global") }),
-      sections: SECTIONS.map(({ key, title, holds }) => ({ key, title, rules: shown.filter(holds).sort(byPattern) })),
+      includesIdle: cachedIncludesIdle,
+      sections: cachedSections,
     };
   });
 

@@ -281,6 +281,15 @@ type localInstanceStatus struct {
 // localStatus reads the instance's status; running is false when the CLI
 // says it is not running.
 func (a *App) localStatus(l *localInstance) (status localInstanceStatus, running bool, err error) {
+	if stdout, exit, ok := a.consumeProbeStatus(l.cliPath, l.name); ok {
+		if exit == 0 {
+			if err := json.Unmarshal(stdout, &status); err == nil {
+				return status, true, nil
+			}
+		} else if strings.Contains(string(stdout), "is not running") {
+			return status, false, nil
+		}
+	}
 	if err := a.cli(l, nil, &status, "service", "status"); err != nil {
 		if strings.Contains(err.Error(), "is not running") {
 			return status, false, nil
@@ -338,6 +347,7 @@ func (a *App) startLocal(l *localInstance, extra ...string) error {
 	if err != nil {
 		return err
 	}
+	a.clearProbeStatus()
 	log.Printf("[*] started local instance %s, proxy on %s", l.name, started.ProxyListener)
 	// `service start` doesn't say which run it started; the status does. A
 	// run without an ID can't be told from a replacement, so the app doesn't

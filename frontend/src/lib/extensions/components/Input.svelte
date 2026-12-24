@@ -1,8 +1,13 @@
+<script context="module">
+    let nextInputId = 0;
+</script>
+
 <script>
     import { tick } from "svelte";
     import { extensions_ui } from "../../../stores";
     import { resolveBind, updateBind } from "./utils";
     const DEBOUNCE_MS = 250;
+    const inputId = `ext-input-${++nextInputId}`;
 
     export let extensionData;
     export let value = { bind: "" };
@@ -51,22 +56,23 @@
 
 <div class={classes}>
     {#if label}
-        <span class="label-text mb-1 ml-1 text-sm font-medium opacity-80">
+        <label for={inputId} class="label-text mb-1 ml-1 text-sm font-medium opacity-80">
             {label}
-        </span>
+        </label>
     {/if}
 
     <input
+        id={inputId}
         {placeholder}
         {disabled}
-        class="input w-full bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0 {errorMessage ? 'input-error' : ''}"
+        class="input w-full bg-white dark:bg-surface-700 border-0 ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 {errorMessage ? 'input-error' : ''}"
         value={localValue}
         on:input={handleInput}
         {...validation}
     />
 
     {#if errorMessage}
-        <span class="text-red-500 text-xs mt-1 transition-all">
+        <span role="alert" aria-live="polite" class="text-red-500 text-xs mt-1 transition-opacity">
             {errorMessage}
         </span>
     {/if}

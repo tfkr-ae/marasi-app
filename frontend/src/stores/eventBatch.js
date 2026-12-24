@@ -5,19 +5,28 @@
 /** The default schedule: about every 100 ms. */
 export const every100ms = (run) => setTimeout(run, 100);
 
-/** Returns push(event): queues the event for the next batch. */
+/** Returns push(event): queues the event for the next batch. `push.clear()` drops queued events. */
 export function eventBatch(apply, schedule = every100ms) {
   let queued = [];
   let scheduled = false;
-  return (event) => {
+  let generation = 0;
+  const push = (event) => {
     queued.push(event);
     if (scheduled) return;
     scheduled = true;
+    const gen = generation;
     schedule(() => {
+      if (gen !== generation) return;
       const events = queued;
       queued = [];
       scheduled = false;
-      apply(events);
+      if (events.length > 0) apply(events);
     });
   };
+  push.clear = () => {
+    generation++;
+    queued = [];
+    scheduled = false;
+  };
+  return push;
 }

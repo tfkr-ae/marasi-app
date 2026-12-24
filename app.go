@@ -75,6 +75,11 @@ type App struct {
 	locals   map[string]*localInstance
 	// cliRuntime holds the Marasi CLI's replaceable functions (cli.go).
 	cliRuntime cliRuntime
+	// lastProbe holds the most recent probeCLI `service status --json` output
+	// so ConnectLocal can consume it once instead of spawning a second
+	// immediate `service status --json` subprocess.
+	lastProbeMu sync.Mutex
+	lastProbe   *cliProbeResult
 	// windows is the desktop's connection windows (window_seam.go): Wails'
 	// window manager in production, a fake in tests.
 	windows windowSeam
@@ -102,6 +107,9 @@ type App struct {
 	// updateClient replaces the client update requests use; nil uses
 	// updateHTTPClient's.
 	updateClient *http.Client
+	// sharedUpdateClient pools connections when updateClient and systemProxy are nil.
+	updateClientMu     sync.Mutex
+	sharedUpdateClient *http.Client
 	// systemProxy finds the system proxy for an update request; nil reads
 	// the environment and the OS proxy settings. Tests point it at a proxy.
 	systemProxy func(*http.Request) (*url.URL, error)

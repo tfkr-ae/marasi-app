@@ -248,3 +248,52 @@ func TestAssetsCacheDecompressedGzipFiles(t *testing.T) {
 		t.Fatalf("gzip asset opened %d times across 4 requests, want 1 (cached after first decompression)", got)
 	}
 }
+
+func TestGunzipFSBoundsCacheAndSkipsOversizedEntries(t *testing.T) {
+	// Put 5 entries of 3 MiB each (total 15 MiB > 12 MiB cap) and 1 entry > 4 MiB.
+	chunk := string(bytes.Repeat([]byte("a"), 3*1024*1024))
+	huge := string(bytes.Repeat([]byte("b"), maxGunzipEntryBytes+1))
+	g := newGunzipFS(fstest.MapFS{
+		"a.js.gz":    {Data: gzipped(t, chunk)},
+		"b.js.gz":    {Data: gzipped(t, chunk)},
+		"c.js.gz":    {Data: gzipped(t, chunk)},
+		"d.js.gz":    {Data: gzipped(t, chunk)},
+		"e.js.gz":    {Data: gzipped(t, chunk)},
+		"huge.js.gz": {Data: gzipped(t, huge)},
+	})
+	for _, name := range []string{"a.js", "b.js", "c.js", "d.js", "e.js", "huge.js"} {
+		f, err := g.Open(name)
+		if err != nil {
+			t.Fatalf("Open(%q): %v", name, err)
+		}
+		_ = f.Close()
+	}
+	if _, ok := g.get("huge.js"); ok {
+		t.Fatal("oversized entry should not be retained in gunzipFS LRU cache")
+	}
+	if g.totalBytes > maxGunzipCacheBytes {
+		t.Fatalf("gunzipFS cache size %d exceeds cap %d", g.totalBytes, maxGunzipCacheBytes)
+	}
+	if _, ok := g.get("a.js"); ok {
+		t.Fatal("oldest entry a.js should have been evicted once cache exceeded 12 MiB")
+	}
+	if _, ok := g.get("e.js"); !ok {
+		t.Fatal("newest entry e.js should remain cached")
+	}
+}
+
+func TestIsEncodedPathHandlesExtensionlessHTMLMismatch(t *testing.T) {
+	// index.html is compressed, settings.html is uncompressed: /settings must NOT get Content-Encoding: gzip.
+	fsys := fstest.MapFS{
+		"index.html.gz": {Data: gzipped(t, "<html>app</html>")},
+		"settings.html": {Data: []byte("<html>plain</html>")},
+	}
+	h := newAssetHandler(fsys, true)
+	rec := serveAsset(h, http.MethodGet, "/settings", http.Header{"Accept-Encoding": {"gzip"}})
+	if rec.Code != http.StatusOK || rec.Body.String() != "<html>plain</html>" {
+		t.Fatalf("/settings: status %d body %q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "" {
+		t.Fatalf("/settings: got Content-Encoding %q for uncompressed settings.html, want empty", got)
+	}
+}

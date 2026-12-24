@@ -5,8 +5,8 @@
     import ExtensionUI from "../../../lib/extensions/ExtensionUI.svelte";
     import WebComponent from "../../../lib/extensions/WebComponent.svelte";
     import { Accordion, AccordionItem } from "@skeletonlabs/skeleton";
-    import { SettingsIcon, ToggleLeftIcon } from "lucide-svelte";
-    import * as Icons from "lucide-svelte";
+    import { HelpCircle, SettingsIcon, ToggleLeftIcon } from "lucide-svelte";
+    import { loadLucideIcons } from "../../../lib/extensions/lucideDynamic.js";
     import MarasiMenu from "../../../lib/components/MarasiMenu/MarasiMenu.svelte";
     import { registerMenuActions } from "../../../lib/keybindings/app.js";
     import {
@@ -29,10 +29,15 @@
             .catch((err) => console.error(`Calling ${action} on ${extensionName} failed:`, err));
     }
 
+    let loadedIcons = null;
+    $: if (Array.isArray(menuSchema) && menuSchema.some((item) => item?.icon) && !loadedIcons) {
+        loadLucideIcons().then((icons) => (loadedIcons = icons));
+    }
+
     // Declared items keep their catalog identity (extension + action), so
     // the first item wins when two declare the same action, as in the
     // catalog. Items without an action are listed but run nothing.
-    function declaredMenu(name, schema) {
+    function declaredMenu(name, schema, icons) {
         const seen = new Set();
         return (Array.isArray(schema) ? schema : []).flatMap((item) => {
             if (!item || typeof item !== "object") return [];
@@ -51,7 +56,7 @@
                     name: item.name,
                     subtitle: item.subtitle || "",
                     keywords: item.keywords || "",
-                    icon: Icons[item.icon] || Icons.HelpCircle,
+                    icon: (icons && item.icon && icons[item.icon]) || HelpCircle,
                 },
             ];
         });
@@ -64,7 +69,7 @@
             icon: ToggleLeftIcon,
             handler: () => (accOpened = !accOpened),
         },
-        ...declaredMenu(extensionName, menuSchema),
+        ...declaredMenu(extensionName, menuSchema, loadedIcons),
     ];
 
     // The page component is reused when navigating between extensions, so

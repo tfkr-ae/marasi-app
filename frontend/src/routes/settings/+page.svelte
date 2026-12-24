@@ -1919,11 +1919,11 @@
 			flex: 0 0 100%;
 			transform: translate3d(calc(var(--pane-index, 0) * -100% + var(--swipe-dx, 0px)), 0, 0);
 			transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
-			will-change: transform;
 			overscroll-behavior: contain;
 		}
 		:global(html.mobile .settings-body[data-swiping] > *) {
 			transition: none;
+			will-change: transform;
 		}
 		:global(html.mobile .settings-nav) {
 			width: auto;

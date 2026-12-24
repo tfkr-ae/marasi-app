@@ -3,8 +3,13 @@
 	// themes and Vim setting, text-2xs size like the table's rows and the drawer's chrome, filling its
 	// pane and scrolling inside it. Long strings fold (longStrings.js); a
 	// `suspend` event says whether a shown one stopped the lines wrapping.
-	import { createEventDispatcher } from "svelte";
-	import CodeMirror from "svelte-codemirror-editor";
+	import { createEventDispatcher, onDestroy, onMount } from "svelte";
+	import { basicSetup } from "codemirror";
+	import { EditorState, StateEffect } from "@codemirror/state";
+	import { EditorView, drawSelection, highlightSpecialChars, keymap, lineNumbers, placeholder as placeholderExt } from "@codemirror/view";
+	import { defaultHighlightStyle, foldGutter, foldKeymap, indentUnit, syntaxHighlighting } from "@codemirror/language";
+	import { defaultKeymap, indentWithTab } from "@codemirror/commands";
+	import { searchKeymap } from "@codemirror/search";
 	import { editorTheme } from "../editorTheme.js";
 	import { DRAWER_EDITOR_THEME } from "../editorLua.js";
 	import { editorVim } from "../editorVimApp.js";
@@ -40,14 +45,29 @@
 	export let matchColor = undefined;
 
 	const dispatch = createEventDispatcher();
-	// Svelte takes an object prop as changed on every update, even the same
-	// one, and the editor loads whatever it is given anew, losing its scroll
-	// and selection. So only another value goes on to it.
-	let loaded = value;
-	$: if (value !== loaded) loaded = value;
-	const onChange = (event) => (value = loaded = event.detail);
 	const onSuspend = (suspended) => dispatch("suspend", suspended);
 	const onMatches = (count) => dispatch("matches", count);
+
+	// Minimal read-only base replacing CodeMirror's heavy basicSetup (no history,
+	// autocompletion, closeBrackets, indentOnInput, dropCursor, bracketMatching,
+	// or active-line highlighting).
+	const READONLY_BASE = [
+		indentUnit.of("  "),
+		EditorState.readOnly.of(true),
+		lineNumbers(),
+		highlightSpecialChars(),
+		foldGutter(),
+		drawSelection(),
+		syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+		keymap.of([...defaultKeymap, ...searchKeymap, ...foldKeymap]),
+	];
+	const EDITABLE_BASE = [
+		indentUnit.of("  "),
+		EditorState.readOnly.of(false),
+		basicSetup,
+		keymap.of([indentWithTab]),
+	];
+
 	$: httpExtensions = lang === "http" ? httpHighlighting({ mode: syntaxMode, shortBody }) : [];
 	$: hiddenHeaderExtensions =
 		lang === "http"
@@ -61,10 +81,15 @@
 	$: findExtensions = findMemory(findKey);
 	$: matchExtensions = matchedHighlight({ terms: matchTerms, color: matchColor, onCount: onMatches });
 	$: wrapExtension = longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend });
-	// Memoize the extensions array so changing `value` alone never passes a new
-	// array identity to svelte-codemirror-editor (which otherwise triggers an
-	// extra StateEffect.reconfigure + full re-parse on every pair switch).
-	$: extensions = [
+	$: theme = editorTheme($modeCurrent, { findButton });
+	$: langExtension = lang && lang !== "http" ? [lang] : [];
+	$: placeholderExtension = placeholder ? [placeholderExt(placeholder)] : [];
+
+	$: config = [
+		...(readonly ? READONLY_BASE : EDITABLE_BASE),
+		...langExtension,
+		...placeholderExtension,
+		theme,
 		DRAWER_EDITOR_THEME,
 		...httpExtensions,
 		shortParses,
@@ -75,20 +100,83 @@
 		...matchExtensions,
 		wrapExtension,
 	];
-	$: theme = editorTheme($modeCurrent, { findButton });
+
+	// Manage EditorView directly (like EditableText.svelte) so changing `value`
+	// and `config` in the same tick executes ONE view.setState instead of
+	// setState followed immediately by StateEffect.reconfigure.
+	let element;
+	let view = null;
+	let loaded = value;
+	let configured = [];
+
+	function configDeps() {
+		return [
+			readonly,
+			langExtension[0],
+			placeholder,
+			theme,
+			httpExtensions,
+			hiddenHeaderExtensions,
+			vimExtensions,
+			findExtensions,
+			matchExtensions,
+			wrapExtension,
+		];
+	}
+
+	function createState(doc, exts) {
+		return EditorState.create({ doc: doc ?? "", extensions: exts });
+	}
+
+	function follow() {
+		const nextDeps = configDeps();
+		const sameConfig = nextDeps.length === configured.length && nextDeps.every((d, i) => d === configured[i]);
+		configured = nextDeps;
+		if (value !== loaded) {
+			loaded = value;
+			view.setState(createState(loaded, config));
+		} else if (!sameConfig) {
+			view.dispatch({ effects: StateEffect.reconfigure.of(config) });
+		}
+	}
+
+	$: if (view) {
+		// Reference reactive inputs so Svelte runs follow() on any change.
+		value;
+		config;
+		follow();
+	}
+
+	onMount(() => {
+		loaded = value;
+		configured = configDeps();
+		view = new EditorView({
+			parent: element,
+			state: createState(loaded, config),
+			dispatch(transaction) {
+				view.update([transaction]);
+				if (!readonly && transaction.docChanged) {
+					const next = view.state.doc.toString();
+					if (next !== loaded) {
+						loaded = value = next;
+						dispatch("change", next);
+					}
+				}
+			},
+		});
+	});
+
+	onDestroy(() => view?.destroy());
 </script>
 
-<!-- An editable one reports every change at once (nodebounce), so a change
-     is never lost to the editor's own debounce when it closes. -->
-<CodeMirror
-	class="ledger-editor h-full min-h-0"
-	value={loaded}
-	lang={lang === "http" ? undefined : lang}
-	{theme}
-	{extensions}
-	{readonly}
-	{placeholder}
-	nodebounce={!readonly}
-	on:change={onChange}
-	on:change
-/>
+<div class="codemirror-wrapper ledger-editor h-full min-h-0" bind:this={element}></div>
+
+<style>
+	.codemirror-wrapper :global(.cm-focused) {
+		outline: none;
+	}
+	.codemirror-wrapper :global(.cm-focused:has(:focus-visible)) {
+		outline: 2px solid rgb(var(--color-primary-500));
+		outline-offset: -2px;
+	}
+</style>

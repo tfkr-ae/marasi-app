@@ -133,3 +133,21 @@ test("pairNumber reads the number of the pair a line names, null when it's gone"
   const [, query] = client.calls.find(([path]) => path === "/traffic/r1");
   assert.deepEqual(query, { raw: false }, "without bodies");
 });
+
+test("onLogs applies a batch of live logs in one store update and respects the cap", () => {
+  const { store } = setup();
+  let updates = 0;
+  const unsub = store.subscribe(() => updates++);
+  updates = 0;
+  store.onLogs([
+    { id: "b1", timestamp: "2026-10-07T09:00:01Z", level: "INFO", message: "first" },
+    { id: "b2", timestamp: "2026-10-07T09:00:02Z", level: "WARN", message: "second" },
+    { id: "b1", timestamp: "2026-10-07T09:00:01Z", level: "INFO", message: "dup" },
+  ]);
+  unsub();
+  assert.equal(updates, 1);
+  assert.deepEqual(
+    get(store).logs.map((l) => l.ID),
+    ["b1", "b2"],
+  );
+});

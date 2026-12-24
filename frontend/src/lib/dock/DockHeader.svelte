@@ -11,10 +11,12 @@
 	//
 	// The title never truncates: the tools that don't fit beside it at the
 	// dock's width and the text size move into a ⋯ menu, the last first.
-	import { getContext, onMount } from "svelte";
+	import { getContext, onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Check, LoaderCircle, MoreHorizontal, PanelLeftClose, Search, X } from "lucide-svelte";
 	import { primaryVariant, tertiaryVariant } from "../launchpad/format.js";
+	import { observeSize } from "../observeSize.js";
+	import { textScale } from "../../stores/textSizeStore.js";
 	import { fitTools } from "./dockHeader.js";
 
 	export let title = "";
@@ -24,7 +26,7 @@
 	export let status = null;
 	export let statusTitle = "";
 	export let searchValue = "";
-	export let searchPlaceholder = "Search";
+	export let searchPlaceholder = "Search…";
 	export let searchLabel = searchPlaceholder;
 	/** The search input's class, for a page's own hooks. */
 	export let searchClass = "";
@@ -52,11 +54,7 @@
 	let titleWidth = 0;
 	// A button's width, read from the collapse button: mobile's are larger.
 	let iconWidth = 0;
-	// Text size changes the title's and buttons' widths but not the bar's,
-	// so the root font size is read again whenever one changes.
-	const rootRem = (_bar, _title) =>
-		(typeof document !== "undefined" && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
-	$: rem = rootRem(barWidth, titleWidth, iconWidth);
+	$: rem = 16 * ($textScale || 1);
 	$: shown =
 		barWidth && iconWidth
 			? fitTools({ barWidth, titleWidth, rem, icon: iconWidth, tools: tools.length, compact: compact.length })
@@ -67,10 +65,24 @@
 	let menuOpen = false;
 	let menuEl;
 	$: if (!menuTools.length) menuOpen = false;
-	onMount(() => {
-		const close = (event) => menuOpen && !menuEl?.contains(event.target) && (menuOpen = false);
-		window.addEventListener("pointerdown", close, true);
-		return () => window.removeEventListener("pointerdown", close, true);
+	const closeMenu = (event) => {
+		if (!menuEl?.contains(event.target)) menuOpen = false;
+	};
+	let listeningMenu = false;
+	$: if (typeof window !== "undefined") {
+		if (menuOpen && !listeningMenu) {
+			listeningMenu = true;
+			window.addEventListener("pointerdown", closeMenu, true);
+		} else if (!menuOpen && listeningMenu) {
+			listeningMenu = false;
+			window.removeEventListener("pointerdown", closeMenu, true);
+		}
+	}
+	onDestroy(() => {
+		if (listeningMenu && typeof window !== "undefined") {
+			listeningMenu = false;
+			window.removeEventListener("pointerdown", closeMenu, true);
+		}
 	});
 
 	function runMenuTool(tool) {
@@ -86,32 +98,34 @@
 </script>
 
 <header class="dock-header flex-none border-b border-surface-500/30 text-xs">
-	<div class="dock-titlebar flex h-9 items-center gap-1 pl-3 pr-1" bind:clientWidth={barWidth}>
-		<h2 class="dock-title flex-none whitespace-nowrap text-sm font-bold" bind:clientWidth={titleWidth}>
+	<div class="dock-titlebar flex h-9 items-center gap-1 pl-3 pr-1" use:observeSize={{ onWidth: (w) => (barWidth = w) }}>
+		<h2 class="dock-title flex-none whitespace-nowrap text-sm font-bold" use:observeSize={{ onWidth: (w) => (titleWidth = w) }}>
 			{title}{#if count !== null}<span class="dock-count ml-1.5 text-2xs font-normal opacity-50">{count}</span>{/if}
 		</h2>
 		<span class="min-w-0 flex-1"></span>
 		{#each barTools as tool}
 			<button
+				type="button"
 				class="dock-icon {tool.class ?? ''}"
 				class:dock-icon-pressed={tool.pressed}
 				title={tool.title ?? tool.label}
 				aria-label={tool.label}
 				aria-pressed={tool.pressed ?? undefined}
 				disabled={tool.disabled}
-				on:click={tool.onClick}><svelte:component this={tool.icon} size={14} /></button
+				on:click={tool.onClick}><svelte:component this={tool.icon} size={14} aria-hidden="true" /></button
 			>
 		{/each}
 		{#if menuTools.length}
 			<div class="relative" bind:this={menuEl}>
 				<button
+					type="button"
 					class="dock-icon"
 					class:dock-icon-pressed={menuOpen}
 					title="More"
 					aria-label="More"
 					aria-haspopup="menu"
 					aria-expanded={menuOpen}
-					on:click={() => (menuOpen = !menuOpen)}><MoreHorizontal size={15} /></button
+					on:click={() => (menuOpen = !menuOpen)}><MoreHorizontal size={15} aria-hidden="true" /></button
 				>
 				{#if menuOpen}
 					<div
@@ -120,15 +134,16 @@
 					>
 						{#each menuTools as tool}
 							<button
+								type="button"
 								class="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-surface-500/15 disabled:opacity-40 {tool.class ?? ''}"
 								role="menuitem"
 								aria-label={tool.label}
 								disabled={tool.disabled}
 								on:click={() => runMenuTool(tool)}
 							>
-								<svelte:component this={tool.icon} size={14} class="opacity-70" />
+								<svelte:component this={tool.icon} size={14} aria-hidden="true" class="opacity-70" />
 								<span class="flex-1 text-left">{tool.label}</span>
-								{#if tool.pressed}<Check size={13} />{/if}
+								{#if tool.pressed}<Check size={13} aria-hidden="true" />{/if}
 							</button>
 						{/each}
 					</div>
@@ -137,33 +152,37 @@
 		{/if}
 		{#each compact as action}
 			<button
+				type="button"
 				id={action.id}
 				class="dock-icon dock-icon-filled ml-0.5 {primary} {action.class ?? ''}"
 				title={action.title ?? action.label}
 				aria-label={action.ariaLabel ?? action.label}
 				disabled={action.disabled}
-				on:click={action.onClick}><svelte:component this={action.icon} size={15} /></button
+				on:click={action.onClick}><svelte:component this={action.icon} size={15} aria-hidden="true" /></button
 			>
 		{/each}
 		<span class="mx-0.5 h-4 w-px flex-none bg-surface-500/30"></span>
 		<button
-			bind:clientWidth={iconWidth}
+			type="button"
+			use:observeSize={{ onWidth: (w) => (iconWidth = w) }}
 			class="dock-icon dock-collapse"
 			title="Collapse"
 			aria-label={dock?.collapseLabel ?? "Collapse sidebar"}
-			on:click={() => dock?.collapse()}><PanelLeftClose size={14} /></button
+			on:click={() => dock?.collapse()}><PanelLeftClose size={14} aria-hidden="true" /></button
 		>
 	</div>
 	{#if status}
 		<p class="dock-status flex items-center gap-1 px-3 pb-2 text-2xs text-warning-800 dark:text-warning-400" title={statusTitle}>
-			<LoaderCircle size={11} class="animate-spin" />{status}
+			<LoaderCircle size={11} aria-hidden="true" class="animate-spin" />{status}
 		</p>
 	{/if}
 	<div class="space-y-2 px-3 pb-3">
 		<div class="dock-search flex h-8 items-center gap-2 bg-surface-500/10 px-2.5">
-			<Search size={13} class="flex-none opacity-60" />
+			<Search size={13} aria-hidden="true" class="flex-none opacity-60" />
 			<input
 				bind:this={searchInput}
+				name="dock-search"
+				autocomplete="off"
 				class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs focus:ring-0 {searchClass}"
 				placeholder={searchPlaceholder}
 				aria-label={searchLabel}
@@ -172,19 +191,20 @@
 				on:keydown={onSearchKeydown}
 			/>
 			{#if searchValue}
-				<button class="flex-none opacity-60 hover:opacity-100" aria-label="Clear the search" on:click={clear}><X size={12} /></button>
+				<button type="button" class="flex-none opacity-60 hover:opacity-100" aria-label="Clear the search" on:click={clear}><X size={12} aria-hidden="true" /></button>
 			{/if}
 		</div>
 		{#if labelled.length}
 			<div class="dock-actions flex gap-2">
 				{#each labelled as action}
 					<button
+						type="button"
 						id={action.id}
 						class="btn btn-sm h-8 flex-1 {action.tone === 'tertiary' ? tertiary : primary} {action.class ?? ''}"
 						title={action.title ?? action.label}
 						aria-label={action.ariaLabel}
 						disabled={action.disabled}
-						on:click={action.onClick}><svelte:component this={action.icon} size={13} class="mr-1" />{action.label}</button
+						on:click={action.onClick}><svelte:component this={action.icon} size={13} aria-hidden="true" class="mr-1" />{action.label}</button
 					>
 				{/each}
 			</div>
@@ -194,6 +214,7 @@
 			<div class="dock-segments flex bg-surface-500/10 text-2xs {segments.class ?? ''}" role="group" aria-label={segments.label}>
 				{#each segments.options as option}
 					<button
+						type="button"
 						class="h-7 flex-1 whitespace-nowrap px-2 disabled:cursor-not-allowed disabled:opacity-40 {segments.value === option.key
 							? primary
 							: 'hover:bg-surface-500/10'}"

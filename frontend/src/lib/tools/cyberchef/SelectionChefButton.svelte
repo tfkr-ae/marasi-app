@@ -7,10 +7,10 @@
 	// the app offers CyberChef.
 	import { onMount } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { EditorView } from "@codemirror/view";
 	import { CookingPot } from "lucide-svelte";
 	import { sendTextToChef } from "./sendAction.js";
 	import { primaryVariant } from "../../launchpad/format.js";
+	import { findEditorView, getEditorView, loadEditorView } from "../../lazyEditorView.js";
 
 	const toastStore = getToastStore();
 	// Room between the button and the bottom of the visible screen.
@@ -26,7 +26,12 @@
 		const node = selection.anchorNode;
 		const editor = (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(".cm-editor");
 		if (!editor || editor.closest(".ledger-query")) return null;
-		const view = EditorView.findFromDOM(editor);
+		if (!getEditorView()) {
+			loadEditorView()
+				.then(() => schedule())
+				.catch(() => {});
+		}
+		const view = findEditorView(editor);
 		const main = view?.state.selection.main;
 		const text = main && !main.empty ? view.state.sliceDoc(main.from, main.to) : selection.toString();
 		if (!text) return null;
@@ -46,11 +51,32 @@
 	}
 
 	// CodeMirror updates its selection on the same selectionchange, so the
-	// read waits a frame.
+	// read waits a frame. Scroll/resize listeners are only attached while a
+	// button is actually visible, so scrolling any table or editor with no
+	// selection does zero work.
 	let frame = 0;
+	let trackingViewport = false;
 	function schedule() {
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(place);
+	}
+	function attachViewport() {
+		if (trackingViewport) return;
+		trackingViewport = true;
+		window.addEventListener("scroll", schedule, { capture: true, passive: true });
+		window.addEventListener("resize", schedule, { passive: true });
+		window.visualViewport?.addEventListener("resize", schedule, { passive: true });
+	}
+	function detachViewport() {
+		if (!trackingViewport) return;
+		trackingViewport = false;
+		window.removeEventListener("scroll", schedule, true);
+		window.removeEventListener("resize", schedule);
+		window.visualViewport?.removeEventListener("resize", schedule);
+	}
+	$: if (typeof window !== "undefined") {
+		if (shown) attachViewport();
+		else detachViewport();
 	}
 
 	function send(event) {
@@ -64,15 +90,10 @@
 
 	onMount(() => {
 		document.addEventListener("selectionchange", schedule);
-		window.addEventListener("scroll", schedule, true);
-		window.addEventListener("resize", schedule);
-		window.visualViewport?.addEventListener("resize", schedule);
 		return () => {
-			window.visualViewport?.removeEventListener("resize", schedule);
 			cancelAnimationFrame(frame);
 			document.removeEventListener("selectionchange", schedule);
-			window.removeEventListener("scroll", schedule, true);
-			window.removeEventListener("resize", schedule);
+			detachViewport();
 		};
 	});
 </script>

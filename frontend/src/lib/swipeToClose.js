@@ -75,17 +75,35 @@ export function installSwipeToClose(
 ) {
   let drag = null;
   let frame = 0;
+  let activeListeners = false;
+
+  function attachActive() {
+    if (activeListeners) return;
+    activeListeners = true;
+    root.addEventListener("touchmove", move, { passive: false });
+    root.addEventListener("touchend", end);
+    root.addEventListener("touchcancel", end);
+  }
+
+  function detachActive() {
+    if (!activeListeners) return;
+    activeListeners = false;
+    root.removeEventListener("touchmove", move);
+    root.removeEventListener("touchend", end);
+    root.removeEventListener("touchcancel", end);
+  }
 
   function start(event) {
     drag = null;
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1) return detachActive();
     const target = event.target;
     const sheet = target?.closest?.(SHEETS);
-    if (!sheet) return;
+    if (!sheet) return detachActive();
     const touch = event.touches[0];
     const inHeader = touch.clientY - sheet.getBoundingClientRect().top < headerPx(sheet);
-    if (!inHeader && (target.closest(NO_SWIPE) || scrolledDown(target, sheet))) return;
+    if (!inHeader && (target.closest(NO_SWIPE) || scrolledDown(target, sheet))) return detachActive();
     drag = { sheet, backdrop: backdropOf(sheet), x: touch.clientX, y: touch.clientY, t: event.timeStamp, dy: 0, v: 0, on: false };
+    attachActive();
   }
 
   // The sheet moves once a frame, on its own layer, however many touch
@@ -109,6 +127,7 @@ export function installSwipeToClose(
       // or a selection, not ours.
       if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
         drag = null;
+        detachActive();
         return;
       }
       drag.on = true;
@@ -128,6 +147,7 @@ export function installSwipeToClose(
   }
 
   function end() {
+    detachActive();
     const current = drag;
     drag = null;
     if (!current?.on) return;
@@ -190,13 +210,8 @@ export function installSwipeToClose(
   }
 
   root.addEventListener("touchstart", start, { passive: true });
-  root.addEventListener("touchmove", move, { passive: false });
-  root.addEventListener("touchend", end);
-  root.addEventListener("touchcancel", end);
   return () => {
     root.removeEventListener("touchstart", start);
-    root.removeEventListener("touchmove", move);
-    root.removeEventListener("touchend", end);
-    root.removeEventListener("touchcancel", end);
+    detachActive();
   };
 }

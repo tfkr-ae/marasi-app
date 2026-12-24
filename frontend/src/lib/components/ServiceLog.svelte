@@ -96,17 +96,17 @@
 				type="button"
 				class="flex h-9 w-9 items-center justify-center opacity-70"
 				aria-label="Close"
-				on:click={() => drawerStore.close()}><X size={18} /></button
+				on:click={() => drawerStore.close()}><X size={18} aria-hidden="true" /></button
 			>
 		{/if}
 	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<div class="service-log-list min-h-0 flex-1 overflow-y-auto">
 		{#each lines as line (line.ID)}
 			{@const opens = canOpenPair(line)}
 			<svelte:element
 				this={opens ? "button" : "div"}
 				type={opens ? "button" : undefined}
-				class="flex w-full items-baseline gap-3 border-b border-surface-300/60 {inset} py-1.5 text-left text-xs dark:border-surface-600/60 {opens
+				class="service-log-row flex w-full items-baseline gap-3 border-b border-surface-300/60 {inset} py-1.5 text-left text-xs dark:border-surface-600/60 {opens
 					? 'action-card'
 					: ''}"
 				title={opens ? "Open the pair" : undefined}
@@ -120,8 +120,8 @@
 					{line.Message}
 					{#if source(line)}<span class="ml-1 text-2xs opacity-60">· {source(line)}</span>{/if}
 				</span>
-				{#if opens}<span class="shrink-0 self-center opacity-60"><ArrowUpRight size={12} /></span>{/if}
-				<span class="shrink-0 font-mono text-2xs opacity-60">{time(line.Timestamp)}</span>
+				{#if opens}<span class="shrink-0 self-center opacity-60"><ArrowUpRight size={12} aria-hidden="true" /></span>{/if}
+				<span class="shrink-0 font-mono text-2xs tabular-nums opacity-60">{time(line.Timestamp)}</span>
 			</svelte:element>
 		{:else}
 			<p class="{inset} py-3 text-xs opacity-60">
@@ -132,6 +132,13 @@
 </div>
 
 <style>
+	.service-log-list {
+		contain: layout style;
+	}
+	.service-log-row {
+		content-visibility: auto;
+		contain-intrinsic-size: auto 29px;
+	}
 	/* On a phone the drawer is a full-screen sheet with no backdrop to tap
 	   (app.css), so the title row is as tall as a modal header and carries
 	   a close button, as ExtensionLogs' does. */

@@ -367,9 +367,16 @@
 	// A row's mouseenter comes before the window's mousemove for the same
 	// move, so hover records the point itself and the mousemove skips it.
 	function trackPointer(event) {
+		if (!open) return;
 		if (pointer?.x === event.clientX && pointer?.y === event.clientY) return;
 		pointer = { x: event.clientX, y: event.clientY };
-		trail = [...trail.slice(-2), pointer];
+		if (trail.length >= 3) {
+			trail[0] = trail[1];
+			trail[1] = trail[2];
+			trail[2] = pointer;
+		} else {
+			trail.push(pointer);
+		}
 		if (pendingHover && !aiming(pendingHover.level)) flushHover();
 	}
 	function aiming(level) {

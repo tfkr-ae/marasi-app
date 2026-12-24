@@ -1,19 +1,59 @@
 <script>
-    import DOMPurify from "dompurify";
-    import * as Icons from "lucide-svelte";
+    import { getCachedLucideIcon, loadLucideIcons } from "../lucideDynamic.js";
 
     export let svg;
     export let icon;
     export let size = 24;
     export let classes = "";
 
-    $: safeSvg = svg
-        ? DOMPurify.sanitize(svg, {
-              USE_PROFILES: { svg: true, svgFilters: true },
-          })
-        : "";
+    let safeSvg = "";
+    let svgSeq = 0;
+    let svgLoading = false;
+    $: if (svg) {
+        const seq = ++svgSeq;
+        const raw = svg;
+        svgLoading = true;
+        import("dompurify")
+            .then(({ default: DOMPurify }) => {
+                if (seq !== svgSeq) return;
+                safeSvg = DOMPurify.sanitize(raw, {
+                    USE_PROFILES: { svg: true, svgFilters: true },
+                });
+                svgLoading = false;
+            })
+            .catch(() => {
+                if (seq === svgSeq) svgLoading = false;
+            });
+    } else {
+        svgSeq++;
+        safeSvg = "";
+        svgLoading = false;
+    }
 
-    $: IconComponent = icon ? Icons[icon] : null;
+    let IconComponent = null;
+    let iconLoading = false;
+    $: if (icon) {
+        const hit = getCachedLucideIcon(icon);
+        if (hit) {
+            IconComponent = hit;
+            iconLoading = false;
+        } else {
+            const wanted = icon;
+            iconLoading = true;
+            loadLucideIcons()
+                .then((icons) => {
+                    if (icon !== wanted) return;
+                    IconComponent = icons[wanted] ?? null;
+                    iconLoading = false;
+                })
+                .catch(() => {
+                    if (icon === wanted) iconLoading = false;
+                });
+        }
+    } else {
+        IconComponent = null;
+        iconLoading = false;
+    }
 </script>
 
 <div
@@ -24,7 +64,7 @@
         <svelte:component this={IconComponent} {size} />
     {:else if safeSvg}
         {@html safeSvg}
-    {:else}
+    {:else if !iconLoading && !svgLoading}
         <span class="text-xs">?</span>
     {/if}
 </div>

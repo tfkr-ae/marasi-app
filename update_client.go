@@ -4,8 +4,29 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 )
+
+const systemProxyCacheTTL = 5 * time.Second
+
+var (
+	cachedSystemProxyMu sync.Mutex
+	cachedSystemProxyFn func(*http.Request) (*url.URL, error)
+	cachedSystemProxyAt time.Time
+)
+
+// cachedSystemProxy avoids spawning `scutil --proxy` on every update request
+// and redirect while still picking up OS proxy changes within a few seconds.
+func cachedSystemProxy() func(*http.Request) (*url.URL, error) {
+	cachedSystemProxyMu.Lock()
+	defer cachedSystemProxyMu.Unlock()
+	if cachedSystemProxyFn == nil || time.Since(cachedSystemProxyAt) > systemProxyCacheTTL {
+		cachedSystemProxyFn = readSystemProxy()
+		cachedSystemProxyAt = time.Now()
+	}
+	return cachedSystemProxyFn
+}
 
 // updateHTTPClient is the client every update request (release checks and
 // downloads) goes through. It is its own client, never the proxy's
@@ -16,19 +37,34 @@ func (a *App) updateHTTPClient() *http.Client {
 	if a.updateClient != nil {
 		return a.updateClient
 	}
-	systemProxy := a.systemProxy
-	if systemProxy == nil {
-		systemProxy = readSystemProxy()
-	}
-	return &http.Client{
-		Transport: &http.Transport{
-			Proxy: func(request *http.Request) (*url.URL, error) {
-				return a.updateProxy(systemProxy, request)
+	if a.systemProxy != nil {
+		systemProxy := a.systemProxy
+		return &http.Client{
+			Transport: &http.Transport{
+				Proxy: func(request *http.Request) (*url.URL, error) {
+					return a.updateProxy(systemProxy, request)
+				},
+				TLSHandshakeTimeout:   10 * time.Second,
+				ResponseHeaderTimeout: 30 * time.Second,
 			},
-			TLSHandshakeTimeout:   10 * time.Second,
-			ResponseHeaderTimeout: 30 * time.Second,
-		},
+		}
 	}
+	a.updateClientMu.Lock()
+	defer a.updateClientMu.Unlock()
+	if a.sharedUpdateClient == nil {
+		a.sharedUpdateClient = &http.Client{
+			Transport: &http.Transport{
+				Proxy: func(request *http.Request) (*url.URL, error) {
+					return a.updateProxy(cachedSystemProxy(), request)
+				},
+				MaxIdleConns:          10,
+				IdleConnTimeout:       30 * time.Second,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ResponseHeaderTimeout: 30 * time.Second,
+			},
+		}
+	}
+	return a.sharedUpdateClient
 }
 
 // updateProxy is the proxy an update request goes through: the system

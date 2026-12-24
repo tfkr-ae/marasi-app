@@ -29,12 +29,33 @@ projectData.register("streamed-pairs", {
   load: streamedPairStore.resync,
 });
 
-// A fast stream's events land in the store a batch at a time, in order.
+// A fast stream's events land in the store a batch at a time, in order,
+// and are skipped completely when no streamed pair modal is open.
+let openPairs = {};
+let hasOpenPair = false;
+streamedPairStore.subscribe((state) => {
+  openPairs = state?.pairs ?? {};
+  hasOpenPair = Object.keys(openPairs).length > 0;
+});
+const isOpenPair = (id) => hasOpenPair && (id == null || Object.prototype.hasOwnProperty.call(openPairs, String(id)));
+
 const live = eventBatch(streamedPairStore.onEvents);
-service.on("stream_message", (message) => live({ message: toStreamMessage(message) }));
-service.on("stream_message.progress", (progress) => live({ progress: toStreamProgress(progress) }));
+service.on("stream_message", (message) => {
+  if (!isOpenPair(message?.request_id ?? message?.pair_id)) return;
+  live({ message: toStreamMessage(message) });
+});
+service.on("stream_message.progress", (progress) => {
+  if (!isOpenPair(progress?.request_id ?? progress?.pair_id)) return;
+  live({ progress: toStreamProgress(progress) });
+});
 // An inject Checkpoint intercepts shows "Intercepted in Checkpoint" in the Inject tab.
-service.on("checkpoint.held", (item) => streamedPairStore.onCheckpointHeld(toHeldStreamItem(item)));
+service.on("checkpoint.held", (item) => {
+  if (!hasOpenPair) return;
+  streamedPairStore.onCheckpointHeld(toHeldStreamItem(item));
+});
 for (const name of STREAMED_PAIR_EVENTS) {
-  service.on(name, (event) => live({ streamedPair: toStreamedPairEvent(event) }));
+  service.on(name, (event) => {
+    if (!isOpenPair(event?.request_id ?? event?.pair_id)) return;
+    live({ streamedPair: toStreamedPairEvent(event) });
+  });
 }

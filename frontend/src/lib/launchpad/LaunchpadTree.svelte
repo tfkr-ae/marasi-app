@@ -54,11 +54,50 @@
 	const dockState = layoutAreas.launchpad_dock;
 	$: autoHide = $dockState.autoHide;
 	$: state = $store;
-	$: results = searchLaunchpads(state);
+	// Memoize searchLaunchpads on only the fields it reads so typing in the
+	// draft editor does not re-filter all launchpads on every keystroke.
+	let lastSearchInputs = null;
+	let results = [];
+	$: {
+		const { launchpads, entriesByLaunchpad, search, entrySearch: es } = state;
+		if (
+			!lastSearchInputs ||
+			lastSearchInputs.launchpads !== launchpads ||
+			lastSearchInputs.entriesByLaunchpad !== entriesByLaunchpad ||
+			lastSearchInputs.search !== search ||
+			lastSearchInputs.es !== es
+		) {
+			lastSearchInputs = { launchpads, entriesByLaunchpad, search, es };
+			results = searchLaunchpads(state);
+		}
+	}
 	$: searching = state.search.trim().length > 0;
 	$: selectedLaunchpadId = state.selectedLaunchpadId;
 	$: compare = state.compare;
 	$: entrySearch = state.entrySearch;
+
+	// Pre-index pending launches by launchpad ID and selected entry IDs in a
+	// Set once per change, avoiding O(L * launches) and O(E * S) scans in each row.
+	let lastLaunchesRef = null;
+	let pendingLaunchByPad = new Map();
+	$: if (state.launchesById !== lastLaunchesRef) {
+		lastLaunchesRef = state.launchesById;
+		const map = new Map();
+		for (const launch of Object.values(state.launchesById || {})) {
+			if (launch?.Status === "pending" && launch.LaunchpadID) {
+				if (!map.has(launch.LaunchpadID)) map.set(launch.LaunchpadID, launch);
+			}
+		}
+		pendingLaunchByPad = map;
+	}
+	let lastSelectionRef = null;
+	let selectedEntrySet = new Set();
+	let selectedEntryPadId = null;
+	$: if (state.selection !== lastSelectionRef) {
+		lastSelectionRef = state.selection;
+		selectedEntryPadId = state.selection?.launchpadId ?? null;
+		selectedEntrySet = new Set(state.selection?.ids ?? []);
+	}
 	// Entry lists load when a launchpad opens (expanded, Expand all, or
 	// listed by a search); the tree's counts come from Marasi's summary.
 	let requested = new Set();
@@ -267,6 +306,7 @@
 		endDrag();
 	}
 	onDestroy(() => {
+		if (jumpFrame) cancelAnimationFrame(jumpFrame);
 		endDrag();
 		if (typeof document !== "undefined") delete document.body.dataset.launchpadDrag;
 	});
@@ -292,10 +332,19 @@
 	}
 
 	// Floating "End of …": measured when the tree's layout changes and on
-	// scroll — never on unrelated store updates like typing in the draft editor.
+	// scroll (rAF-coalesced) — never on unrelated store updates like typing
+	// in the draft editor.
 	let scroller;
 	let jump = null;
 	let lastJumpDeps = null;
+	let jumpFrame = 0;
+	function scheduleJump() {
+		if (jumpFrame) return;
+		jumpFrame = requestAnimationFrame(() => {
+			jumpFrame = 0;
+			updateJump();
+		});
+	}
 	function updateJump() {
 		if (!scroller) return;
 		const box = scroller.getBoundingClientRect();
@@ -319,7 +368,7 @@
 		const deps = [state.launchpads, state.entriesByLaunchpad, state.entrySearch, expanded, openGroups, shownByList, groupByStatus, searching];
 		if (lastJumpDeps && deps.every((v, i) => v === lastJumpDeps[i])) return;
 		lastJumpDeps = deps;
-		updateJump();
+		scheduleJump();
 	});
 	// Opens the rows holding an entry and scrolls it into view (⌘J).
 	export async function showEntry(launchpadId, entryId) {
@@ -395,7 +444,7 @@
 			data-launchpad-tree
 			tabindex="-1"
 			bind:this={scroller}
-			on:scroll={updateJump}
+			on:scroll={scheduleJump}
 			on:keydown={onTreeKeydown}
 		>
 			{#if results.length === 0 && !(searching && entrySearch.status === "loading")}
@@ -410,7 +459,8 @@
 				{@const summary = launchpadSummary(launchpad)}
 				{@const newest = newestEntryOf(state, launchpad.ID)}
 				{@const newestLaunch = newest ? launchOf(state, newest.ID, newest) : null}
-				{@const awaiting = Boolean(pendingLaunchOf(state, launchpad.ID)) || newestLaunch?.Status === "pending"}
+				{@const pendingLaunch = pendingLaunchByPad.get(launchpad.ID) ?? null}
+				{@const awaiting = Boolean(pendingLaunch) || newestLaunch?.Status === "pending"}
 				{@const selectedEntryId = state.selectedEntryByLaunchpad[launchpad.ID]}
 				{@const rows = open
 					? entryRows({ launchpad, entries, matchedEntries, groupByStatus, shownByList, openGroups, selectedEntryId, launchFor })
@@ -457,7 +507,7 @@
 							{#if isDraftDirty(state, launchpad.ID)}
 								<span class="h-1.5 w-1.5 flex-none rounded-full bg-warning-500" title="Unsaved draft"></span>
 							{/if}
-							{#if pendingLaunchOf(state, launchpad.ID)}
+							{#if pendingLaunch}
 								<span class="h-1.5 w-1.5 flex-none animate-pulse rounded-full bg-primary-500" title="Launching"></span>
 							{/if}
 						</button>
@@ -544,7 +594,7 @@
 								{@const entry = row.entry}
 								{@const inCompare = compare?.launchpadId === launchpad.ID}
 								{@const active = isSelected && selectedEntryId === entry.ID && !inCompare}
-								{@const picked = isEntrySelected(state, launchpad.ID, entry.ID)}
+								{@const picked = selectedEntryPadId === launchpad.ID && selectedEntrySet.has(entry.ID)}
 								{@const side = inCompare ? compareSideOf(compare, entry.ID) : null}
 								{@const launch = launchOf(state, entry.ID, entry)}
 								{@const endText = launchEndText(launch)}

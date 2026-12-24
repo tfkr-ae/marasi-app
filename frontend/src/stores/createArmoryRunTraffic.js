@@ -683,14 +683,14 @@ export function createRunTrafficView(api) {
    * counts follow it. While a read is under way the events wait for it.
    */
   function flush() {
-    if (requestBuffer.length === 0 && responseBuffer.size === 0) return;
+    if (requestBuffer.length === 0 && responseBuffer.size === 0) return false;
     const { runId, sort, list, groupBy, grpcStatus } = current;
     if (runId == null) {
       requestBuffer = [];
       responseBuffer = new Map();
-      return;
+      return false;
     }
-    if (readUnderWay(current)) return;
+    if (readUnderWay(current)) return true;
     const requests = requestBuffer;
     const responses = responseBuffer;
     requestBuffer = [];

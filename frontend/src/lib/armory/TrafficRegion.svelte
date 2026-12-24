@@ -115,8 +115,10 @@
 	$: groupings = grpc || groupBy === "grpc" ? [...GROUPINGS, { key: "grpc", label: "gRPC status" }] : GROUPINGS;
 
 	// What the list draws, top to bottom: a group's header, its rows while
-	// open, and a "more" row where its unread pages start.
-	$: items = groups
+	// open, and a "more" row where its unread pages start. For ungrouped
+	// virtualized lists, avoid wrapping all 10k+ rows in objects on every
+	// update — slice first and wrap only the ~40 visible rows.
+	$: groupedItems = groups
 		? groups.flatMap((group) => [
 				{ kind: "group", key: `g:${group.value}`, group },
 				...(group.folded
@@ -126,7 +128,8 @@
 							...(group.list.hasMore ? [{ kind: "more", key: `m:${group.value}`, group }] : []),
 						]),
 			])
-		: (requests ?? []).map((row) => ({ kind: "row", key: String(row.ID), row }));
+		: null;
+	$: totalItemCount = groupedItems ? groupedItems.length : (requests?.length ?? 0);
 	$: shown = groups ? (total ?? 0) : (requests?.length ?? 0);
 
 	// Asks for a group's next page once its "more" row nears the view.
@@ -147,17 +150,22 @@
 	let scrollFrame = 0;
 	$: rowPx = Math.max(18, Math.round(1.375 * 16 * $textScale));
 	$: headerPx = Math.max(20, Math.round(1.5 * 16 * $textScale));
-	$: virtualized = !groups && !showFailed && items.length > 0;
+	$: virtualized = !groups && !showFailed && totalItemCount > 0;
 	$: range = virtualized
 		? visibleRange({
 				scrollTop: viewScrollTop,
 				height: Math.max(0, viewHeight - headerPx),
-				count: items.length,
+				count: totalItemCount,
 				rowHeight: rowPx,
 				overscan: OVERSCAN,
 			})
-		: { start: 0, end: items.length };
-	$: visibleItems = virtualized ? items.slice(range.start, range.end) : items;
+		: { start: 0, end: totalItemCount };
+	$: visibleItems = groupedItems
+		? groupedItems
+		: (requests ?? []).slice(range.start, range.end).map((row) => ({ kind: "row", key: String(row.ID), row }));
+	// Keep `items` as a real array when non-virtualized (grouped/failed) and
+	// avoid wrapping 10k+ ungrouped rows when virtualized.
+	$: items = groupedItems ?? visibleItems;
 
 	// Asks for the next page when the end is near, or when the rows don't
 	// fill the list yet.
@@ -179,25 +187,34 @@
 		scrollFrame = requestAnimationFrame(flushScroll);
 	}
 
-	onMount(() => {
-		if (!list) return;
-		list.scrollTop = scrollTop;
-		viewScrollTop = list.scrollTop;
-		const readHeight = () => {
-			if (list) viewHeight = list.clientHeight || 400;
-		};
-		readHeight();
-		const observer = new ResizeObserver(readHeight);
-		observer.observe(list);
-		return () => observer.disconnect();
-	});
+	let observedList = null;
+	let listObserver = null;
+	$: if (list !== observedList) {
+		listObserver?.disconnect();
+		listObserver = null;
+		observedList = list;
+		if (list) {
+			list.scrollTop = scrollTop;
+			viewScrollTop = list.scrollTop;
+			const readHeight = () => {
+				if (list) viewHeight = list.clientHeight || 400;
+			};
+			readHeight();
+			if (typeof ResizeObserver !== "undefined") {
+				listObserver = new ResizeObserver(readHeight);
+				listObserver.observe(list);
+			}
+		}
+	}
 	onDestroy(() => {
+		listObserver?.disconnect();
 		if (scrollFrame) cancelAnimationFrame(scrollFrame);
 	});
-	let lastItemsRef = null;
+	let lastItemsKey = null;
 	afterUpdate(() => {
-		if (items !== lastItemsRef) {
-			lastItemsRef = items;
+		const key = groupedItems ?? requests;
+		if (key !== lastItemsKey) {
+			lastItemsKey = key;
 			nearEnd();
 		}
 	});
@@ -220,7 +237,7 @@
 		if (id == null) return;
 		await tick();
 		if (virtualized && list) {
-			const idx = items.findIndex((item) => item.kind === "row" && sameID(item.row.ID, id));
+			const idx = (requests ?? []).findIndex((row) => sameID(row.ID, id));
 			if (idx >= 0) {
 				const top = idx * rowPx;
 				const visibleH = Math.max(0, (list.clientHeight || viewHeight) - headerPx);

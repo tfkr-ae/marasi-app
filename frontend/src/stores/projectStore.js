@@ -9,6 +9,7 @@ import { activeProject, resetProject } from "../stores.js";
 import { createProjectApi } from "./projectApi.js";
 import { createProjectStore } from "./createProjectStore.js";
 import { projectData } from "./projectData.js";
+import { clearClientSettingsCache, primeClientSettings } from "./clientSettingsApi.js";
 import { activeConnectionId } from "./activeConnection.js";
 // Each store registers itself with projectData when its module loads; these
 // stores aren't imported elsewhere before the first load.
@@ -22,15 +23,29 @@ import "./serviceLogStore.js";
  * Stores join through projectData.register (projectData.js).
  */
 export async function loadProject(path, part = () => {}, live = () => true) {
+  clearClientSettingsCache(service);
   await resetProject(projectName(path), live);
-  await projectData.load(part, live);
+  if (live()) primeClientSettings(service);
+  try {
+    await projectData.load(part, live);
+  } finally {
+    clearClientSettingsCache(service);
+  }
 }
 
 /**
  * Brings every store up to date in place after a stream reset (expired or invalid) on the same
  * project: drafts, selection, scroll and open drawers stay.
  */
-export const resyncProject = () => projectData.resync();
+export async function resyncProject() {
+  clearClientSettingsCache(service);
+  primeClientSettings(service);
+  try {
+    return await projectData.resync();
+  } finally {
+    clearClientSettingsCache(service);
+  }
+}
 
 export const projectStore = createProjectStore(
   createProjectApi(service, {

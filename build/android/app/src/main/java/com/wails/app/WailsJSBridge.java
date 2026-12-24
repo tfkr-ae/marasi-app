@@ -2,7 +2,9 @@ package com.wails.app;
 
 import android.util.Log;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import com.wails.app.BuildConfig;
@@ -17,8 +19,21 @@ import com.wails.app.BuildConfig;
 public class WailsJSBridge {
     private static final String TAG = "WailsJSBridge";
     private static final boolean DEBUG = BuildConfig.DEBUG;
-    // Pooled threads avoid unbounded thread creation under high call volume.
-    private static final ExecutorService executor = Executors.newCachedThreadPool();
+    // Marasi: bounded pool with core timeout avoids unbounded OS thread creation under bursts.
+    private static final ExecutorService executor = createExecutor();
+
+    private static ExecutorService createExecutor() {
+        int maxThreads = Math.max(4, Math.min(16, Runtime.getRuntime().availableProcessors() * 2));
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                maxThreads,
+                maxThreads,
+                30L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>()
+        );
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     private final WailsBridge bridge;
     private final WebView webView;
@@ -137,15 +152,23 @@ public class WailsJSBridge {
         webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
+    // Marasi: single-pass escaping avoids 6 full-string intermediate copies per IPC response.
     private String escapeJsString(String str) {
-        if (str == null) return "";
-        return str.replace("\\", "\\\\")
-                .replace("'", "\\'")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                // JS line terminators (U+2028/U+2029) must be escaped too; built via
-                // (char) casts so the Java lexer does not reinterpret them as newlines.
-                .replace(String.valueOf((char) 0x2028), "\\u2028")
-                .replace(String.valueOf((char) 0x2029), "\\u2029");
+        if (str == null || str.isEmpty()) return "";
+        int len = str.length();
+        StringBuilder sb = new StringBuilder(len + 16);
+        for (int i = 0; i < len; i++) {
+            char c = str.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '\'': sb.append("\\'"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case 0x2028: sb.append("\\u2028"); break;
+                case 0x2029: sb.append("\\u2029"); break;
+                default: sb.append(c); break;
+            }
+        }
+        return sb.toString();
     }
 }

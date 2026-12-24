@@ -20,6 +20,19 @@ export const MATCH_LIMIT = 1000;
 const mark = Decoration.mark({ class: "cm-matched-term" });
 const firstMark = Decoration.mark({ class: "cm-matched-term cm-matched-term-first" });
 
+const themeByColor = new Map();
+function matchThemeFor(color) {
+  let cached = themeByColor.get(color);
+  if (!cached) {
+    cached = EditorView.theme({
+      ".cm-matched-term": { backgroundColor: `color-mix(in srgb, ${color} 38%, transparent)` },
+      ".cm-matched-term-first": { outline: `1px solid ${color}` },
+    });
+    themeByColor.set(color, cached);
+  }
+  return cached;
+}
+
 // The folded long string around `pos`, or undefined.
 const foldAround = (state, pos) => {
   try {
@@ -129,9 +142,5 @@ export function matchedHighlight({ terms, color = "#d9a441", onCount = null } = 
       },
     },
   );
-  const theme = EditorView.theme({
-    ".cm-matched-term": { backgroundColor: `color-mix(in srgb, ${color} 38%, transparent)` },
-    ".cm-matched-term-first": { outline: `1px solid ${color}` },
-  });
-  return [plugin, theme];
+  return [plugin, matchThemeFor(color)];
 }

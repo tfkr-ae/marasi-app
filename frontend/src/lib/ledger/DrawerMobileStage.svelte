@@ -31,6 +31,16 @@
 	import { paneWrap, prettify } from "../../stores";
 	import { editorSelectionHeld } from "../editorSelection.js";
 
+	// Keeps off-screen slide-over sidebars out of keyboard Tab order.
+	function toggleInert(node, value) {
+		node.inert = Boolean(value);
+		return {
+			update(next) {
+				node.inert = Boolean(next);
+			},
+		};
+	}
+
 	export let store;
 	export let pair;
 	export let details = undefined;
@@ -465,7 +475,8 @@
 	<!-- Always-mounted Left Details Sidebar -->
 	<aside
 		bind:this={leftEl}
-		class="ledger-drawer-mobile-sidebar ledger-drawer-mobile-left gpu-layer sidebar-contain absolute inset-y-0 left-0 z-30 flex w-[264px] max-w-[84%] flex-col overflow-y-auto border-r border-surface-300-600-token bg-surface-50 text-2xs shadow-xl dark:bg-surface-900 {uiLeft
+		use:toggleInert={!uiLeft}
+		class="ledger-drawer-mobile-sidebar ledger-drawer-mobile-left gpu-layer sidebar-contain absolute inset-y-0 left-0 z-30 flex w-[264px] max-w-[84%] flex-col overflow-y-auto overscroll-contain border-r border-surface-300-600-token bg-surface-50 text-2xs shadow-xl dark:bg-surface-900 {uiLeft
 			? 'pointer-events-auto'
 			: 'pointer-events-none'}"
 		style="transform: translate3d(-{SWIPE_PANEL_WIDTH}px, 0, 0)"
@@ -495,7 +506,8 @@
 	<!-- Always-mounted Right Actions Sidebar -->
 	<aside
 		bind:this={rightEl}
-		class="ledger-drawer-mobile-sidebar ledger-drawer-mobile-right gpu-layer sidebar-contain absolute inset-y-0 right-0 z-30 flex w-[264px] max-w-[84%] flex-col overflow-y-auto border-l border-surface-300-600-token bg-surface-50 text-2xs shadow-xl dark:bg-surface-900 {uiRight
+		use:toggleInert={!uiRight}
+		class="ledger-drawer-mobile-sidebar ledger-drawer-mobile-right gpu-layer sidebar-contain absolute inset-y-0 right-0 z-30 flex w-[264px] max-w-[84%] flex-col overflow-y-auto overscroll-contain border-l border-surface-300-600-token bg-surface-50 text-2xs shadow-xl dark:bg-surface-900 {uiRight
 			? 'pointer-events-auto'
 			: 'pointer-events-none'}"
 		style="transform: translate3d({SWIPE_PANEL_WIDTH}px, 0, 0)"
@@ -508,14 +520,10 @@
 
 <style>
 	.gpu-layer {
-		will-change: transform;
 		backface-visibility: hidden;
 		-webkit-backface-visibility: hidden;
 	}
 	.sidebar-contain {
 		contain: layout style paint;
-	}
-	.sidebar-scrim {
-		will-change: opacity;
 	}
 </style>

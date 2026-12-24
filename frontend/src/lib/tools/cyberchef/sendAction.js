@@ -2,17 +2,21 @@
 // sending, which queues the text for the CyberChef page and goes there.
 // The pure parts are in send.js.
 import { goToRoute } from "../../navigation.js";
-import { EditorView } from "@codemirror/view";
 import { chefInbox, editorTracker, pairInput, textOfEditor } from "./send.js";
 import { recipes } from "../documents.js";
+import { findEditorView, getEditorView, loadEditorView } from "../../lazyEditorView.js";
 
 import { toastDone } from "../../toasts.js";
-const findView = (el) => EditorView.findFromDOM(el);
+
+const findView = findEditorView;
 const tracker = editorTracker(findView);
 
 /** Starts tracking the last focused editor. Returns the stop function. */
 export function trackEditors(doc = document) {
-  const onFocusIn = (event) => tracker.focused(event.target);
+  const onFocusIn = (event) => {
+    if (event.target?.closest?.(".cm-editor")) loadEditorView().catch(() => {});
+    tracker.focused(event.target);
+  };
   doc.addEventListener("focusin", onFocusIn, true);
   return () => doc.removeEventListener("focusin", onFocusIn, true);
 }
@@ -61,5 +65,12 @@ export const sendPairToChef = (pairId, raw, toastStore, target = null) =>
 export const sendFocusedToChef = (toastStore) => send(tracker.text(), toastStore);
 
 /** Sends from the editor inside `pane`, as a pane's own Send button does. */
-export const sendPaneToChef = (pane, toastStore) =>
-  send(textOfEditor(pane?.querySelector(".cm-editor"), findView), toastStore);
+export const sendPaneToChef = (pane, toastStore) => {
+  const el = pane?.querySelector(".cm-editor");
+  if (!el) return send({ refused: "none" }, toastStore);
+  if (getEditorView()) return send(textOfEditor(el, findView), toastStore);
+  loadEditorView()
+    .then(() => send(textOfEditor(el, findView), toastStore))
+    .catch(() => send({ refused: "none" }, toastStore));
+  return true;
+};

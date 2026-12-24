@@ -98,8 +98,23 @@ projectData.register("ledger", {
   resync: ledgerStore.resync,
 });
 
-service.on("traffic.request", (data) => ledgerStore.onRequest(toRequestEvent(data)));
-service.on("traffic.response", (data) => ledgerStore.onResponse(toResponseEvent(data)));
+let flushTimer = null;
+function scheduleFlush() {
+  if (flushTimer !== null || typeof window === "undefined") return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    if (ledgerStore.flush()) scheduleFlush();
+  }, FLUSH_INTERVAL_MS);
+}
+
+service.on("traffic.request", (data) => {
+  ledgerStore.onRequest(toRequestEvent(data));
+  scheduleFlush();
+});
+service.on("traffic.response", (data) => {
+  ledgerStore.onResponse(toResponseEvent(data));
+  scheduleFlush();
+});
 // A streamed pair's row follows its streamed state from the moment it starts.
 for (const name of STREAMED_PAIR_EVENTS) {
   service.on(name, (data) => ledgerStore.onStreamedPair(toStreamedEvent(data)));
@@ -119,7 +134,3 @@ service.on("traffic.index_complete", ledgerStore.onIndexComplete);
 // change that can alter it, including a finished search index.
 followCountChanges(service, ledgerStore.forgetCount);
 service.on("traffic.index_complete", () => ledgerStore.forgetCount());
-
-if (typeof window !== "undefined") {
-  setInterval(ledgerStore.flush, FLUSH_INTERVAL_MS);
-}

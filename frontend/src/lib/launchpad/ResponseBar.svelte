@@ -4,11 +4,12 @@
 	// Browser view. What
 	// doesn't fit at the pane's width and the text size moves into a popover
 	// behind a ⋯ button (responseBar.js).
-	import { onDestroy, onMount } from "svelte";
+	import { onDestroy } from "svelte";
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { CookingPot, Globe, MoreHorizontal } from "lucide-svelte";
 	import { chefShown } from "../platform.js";
 	import { openPageSheet } from "../overlayIsolation.js";
+	import { observeSize } from "../observeSize.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import SendToChefButton from "../tools/cyberchef/SendToChefButton.svelte";
@@ -49,14 +50,60 @@
 		toggles: hasMode,
 	};
 
-	// Natural widths, from the invisible ruler: they follow the text and the
-	// text size whether or not the part shows.
+	// Natural widths, from the invisible ruler: observed by a single shared
+	// ResizeObserver (no Svelte 4 hidden iframes).
 	let barWidth = 0;
 	let switchWidth = 0;
 	let statusWidth = 0;
 	let rulers = { browser: 0, chef: 0, length: 0, mode: 0, time: 0, toggles: 0 };
 	let gap = 0;
 	let menuWidth = 0;
+
+	function observeRulers(container) {
+		const children = [...container.querySelectorAll("[data-ruler]")];
+		function applyWidth(el, width) {
+			const key = el.dataset.ruler;
+			if (key === "gap") {
+				if (width !== gap) gap = width;
+			} else if (key === "menu") {
+				if (width !== menuWidth) menuWidth = width;
+			} else if (key === "status") {
+				if (width !== statusWidth) statusWidth = width;
+			} else if (key && rulers[key] !== width) {
+				rulers = { ...rulers, [key]: width };
+			}
+		}
+		for (const el of children) applyWidth(el, el.offsetWidth);
+		if (typeof ResizeObserver === "undefined") return {};
+		const observer = new ResizeObserver((entries) => {
+			let nextRulers = null;
+			for (const entry of entries) {
+				const el = entry.target;
+				const size = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
+				const width = size ? size.inlineSize : el.offsetWidth;
+				const key = el.dataset.ruler;
+				if (key === "gap") {
+					if (width !== gap) gap = width;
+				} else if (key === "menu") {
+					if (width !== menuWidth) menuWidth = width;
+				} else if (key === "status") {
+					if (width !== statusWidth) statusWidth = width;
+				} else if (key && (nextRulers ?? rulers)[key] !== width) {
+					nextRulers = { ...(nextRulers ?? rulers), [key]: width };
+				}
+			}
+			if (nextRulers) rulers = nextRulers;
+		});
+		for (const el of children) {
+			try {
+				observer.observe(el, { box: "border-box" });
+			} catch {
+				observer.observe(el);
+			}
+		}
+		return { destroy: () => observer.disconnect() };
+	}
+
 	$: hidden = barWidth
 		? hiddenBarParts({
 				available: barWidth - 2 * gap,
@@ -89,11 +136,25 @@
 		releaseSheet();
 		releaseSheet = null;
 	}
-	onDestroy(() => releaseSheet?.());
-	onMount(() => {
-		const close = (event) => open && !menuEl?.contains(event.target) && (open = false);
-		window.addEventListener("pointerdown", close, true);
-		return () => window.removeEventListener("pointerdown", close, true);
+	const closePopover = (event) => {
+		if (!menuEl?.contains(event.target)) open = false;
+	};
+	let listeningPopover = false;
+	$: if (typeof window !== "undefined") {
+		if (open && !listeningPopover) {
+			listeningPopover = true;
+			window.addEventListener("pointerdown", closePopover, true);
+		} else if (!open && listeningPopover) {
+			listeningPopover = false;
+			window.removeEventListener("pointerdown", closePopover, true);
+		}
+	}
+	onDestroy(() => {
+		releaseSheet?.();
+		if (listeningPopover && typeof window !== "undefined") {
+			listeningPopover = false;
+			window.removeEventListener("pointerdown", closePopover, true);
+		}
 	});
 	function onKeydown(event) {
 		if (event.key !== "Escape" || !open) return;
@@ -109,21 +170,21 @@
 
 <div
 	class="lp-pane-bar relative flex h-7 flex-none items-center justify-between gap-3 border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900"
-	bind:clientWidth={barWidth}
+	use:observeSize={{ onWidth: (w) => (barWidth = w) }}
 >
-	<div class="lp-bar-ruler" aria-hidden="true" inert>
-		<span bind:offsetWidth={gap} class="w-3"></span>
-		<span bind:offsetWidth={menuWidth} class="lp-bar-more"></span>
-		<span bind:offsetWidth={statusWidth} class="font-bold">{response ? status : ""}</span>
-		<span bind:offsetWidth={rulers.length} class="font-bold">&nbsp;· {response?.Length ?? ""} B</span>
-		<span bind:offsetWidth={rulers.time} class="font-bold tabular-nums">&nbsp;· {time}</span>
-		<span bind:offsetWidth={rulers.mode}><ResponseModeToggle /></span>
-		<span bind:offsetWidth={rulers.toggles}><PaneToggles side="response" context="launchpad" {prettifiable} /></span>
-		<span bind:offsetWidth={rulers.chef} class="w-3"></span>
-		<span bind:offsetWidth={rulers.browser} class="gap-1"><Globe size={12} class="flex-none" /> <span>Browser view</span></span>
+	<div class="lp-bar-ruler" aria-hidden="true" inert use:observeRulers>
+		<span data-ruler="gap" class="w-3"></span>
+		<span data-ruler="menu" class="lp-bar-more"></span>
+		<span data-ruler="status" class="font-bold">{response ? status : ""}</span>
+		<span data-ruler="length" class="font-bold">&nbsp;· {response?.Length ?? ""} B</span>
+		<span data-ruler="time" class="font-bold tabular-nums">&nbsp;· {time}</span>
+		<span data-ruler="mode"><ResponseModeToggle /></span>
+		<span data-ruler="toggles"><PaneToggles side="response" context="launchpad" {prettifiable} /></span>
+		<span data-ruler="chef" class="w-3"></span>
+		<span data-ruler="browser" class="gap-1"><Globe size={12} class="flex-none" /> <span>Browser view</span></span>
 	</div>
 	<span class="flex flex-none items-center self-stretch whitespace-nowrap font-bold">
-		<span class="lp-side-switch -ml-3 mr-2 flex self-stretch" bind:offsetWidth={switchWidth}><slot name="switch" /></span>
+		<span class="lp-side-switch -ml-3 mr-2 flex self-stretch" use:observeSize={{ box: "border-box", onWidth: (w) => (switchWidth = w) }}><slot name="switch" /></span>
 		{#if response}
 			<span class="lp-response-status"
 				><span class={statusClass(response.StatusCode)}>{status}</span>{#if shows("length")}<span class="lp-response-length"
@@ -139,34 +200,36 @@
 		{#if shows("chef")}<SendToChefButton />{/if}
 		{#if shows("browser")}
 			<button
+				type="button"
 				class="lp-browser-view flex items-center gap-1 whitespace-nowrap opacity-60 hover:opacity-100 disabled:opacity-30"
 				title={browserViewOff ?? BROWSER_HINT}
 				disabled={!!browserViewOff}
 				on:click={onBrowserView}
 			>
-				<Globe size={12} class="flex-none" /> <span>Browser view</span>
+				<Globe size={12} aria-hidden="true" class="flex-none" /> <span>Browser view</span>
 			</button>
 		{/if}
 		{#if hidden.length}
 			<!-- svelte-ignore a11y-no-static-element-interactions -->
 			<div class="lp-bar-menu flex self-stretch" bind:this={menuEl} on:keydown={onKeydown}>
 				<button
+					type="button"
 					class="lp-bar-more flex items-center justify-center {open ? 'bg-primary-500/20 text-primary-500' : 'text-dim-70 hover:bg-surface-500/15'}"
 					title="More"
 					aria-label="More about the response"
 					aria-haspopup="true"
 					aria-expanded={open}
-					on:click={toggle}><MoreHorizontal size={15} /></button
+					on:click={toggle}><MoreHorizontal size={15} aria-hidden="true" /></button
 				>
 				{#if open}
 					<div
-						class="lp-bar-popover absolute right-0 top-full z-50 border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
+						class="lp-bar-popover absolute right-0 top-full z-50 overscroll-contain border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
 						style:max-height={room ? `${room}px` : null}
 						role="dialog"
 						aria-label="More about the response"
 					>
 						{#if hidden.includes("length")}
-							<div class="lp-bar-row"><span class="text-dim-60">Length</span><span class="font-bold">{response.Length} B</span></div>
+							<div class="lp-bar-row"><span class="text-dim-60">Length</span><span class="font-bold tabular-nums">{response.Length} B</span></div>
 						{/if}
 						{#if hidden.includes("time")}
 							<div class="lp-bar-row" title={RESPONSE_TIME_HINT}>
@@ -187,20 +250,22 @@
 						{/if}
 						{#if hidden.includes("chef")}
 							<button
+								type="button"
 								class="lp-bar-row lp-bar-action"
 								on:mousedown|preventDefault
 								on:click={(event) => {
 									const pane = event.currentTarget.closest("[data-chef-pane]");
 									run(() => sendPaneToChef(pane, toastStore));
-								}}><CookingPot size={14} class="flex-none opacity-70" />Send to CyberChef</button
+								}}><CookingPot size={14} aria-hidden="true" class="flex-none opacity-70" />Send to CyberChef</button
 							>
 						{/if}
 						{#if hidden.includes("browser")}
 							<button
+								type="button"
 								class="lp-bar-row lp-bar-action"
 								title={browserViewOff ?? BROWSER_HINT}
 								disabled={!!browserViewOff}
-								on:click={() => run(onBrowserView)}><Globe size={14} class="flex-none opacity-70" />Browser view</button
+								on:click={() => run(onBrowserView)}><Globe size={14} aria-hidden="true" class="flex-none opacity-70" />Browser view</button
 							>
 						{/if}
 					</div>

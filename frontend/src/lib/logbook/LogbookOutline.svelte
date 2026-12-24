@@ -40,40 +40,57 @@
 	$: state = $store;
 	$: groups = groupsOf(state);
 	$: any = anyStatusOf(state);
-	$: anyList = [
-		...any.findings.map((r) => completenessOf("finding", r).status),
-		...any.testCases.map((r) => completenessOf("testCase", r).status),
-	];
-	$: statusCounts = {
-		all: anyList.length,
-		progress: anyList.filter((s) => s === "progress").length,
-		done: anyList.filter((s) => s === "done").length,
-	};
+	let lastAnyRef = null;
+	let statusCounts = { all: 0, progress: 0, done: 0 };
+	$: if (any !== lastAnyRef) {
+		lastAnyRef = any;
+		let progress = 0;
+		let done = 0;
+		for (const r of any.findings) {
+			if (completenessOf("finding", r).status === "done") done++;
+			else progress++;
+		}
+		for (const r of any.testCases) {
+			if (completenessOf("testCase", r).status === "done") done++;
+			else progress++;
+		}
+		statusCounts = { all: progress + done, progress, done };
+	}
 	$: shown =
 		state.filters.status === "all" ? statusCounts.all : statusCounts[state.filters.status];
 	$: total = state.findings.length + state.testCases.length;
-	$: sections = [
-		{
-			key: "findings",
-			title: "Findings",
-			icon: ShieldAlert,
-			kind: "finding",
-			by: state.grouping.findings,
-			options: FINDING_GROUPS,
-			groups: groups.findings,
-		},
-		{
-			key: "testCases",
-			title: "Test cases",
-			icon: BookCheck,
-			kind: "testCase",
-			by: state.grouping.testCases,
-			options: TEST_CASE_GROUPS,
-			groups: groups.testCases,
-		},
-	]
-		.map((s) => ({ ...s, count: new Set(s.groups.flatMap((g) => g.items.map((r) => r.ID))).size }))
-		.filter((s) => s.count);
+	let lastSectionDeps = null;
+	let sections = [];
+	$: if (
+		!lastSectionDeps ||
+		lastSectionDeps.groups !== groups ||
+		lastSectionDeps.findingsBy !== state.grouping.findings ||
+		lastSectionDeps.testCasesBy !== state.grouping.testCases
+	) {
+		lastSectionDeps = { groups, findingsBy: state.grouping.findings, testCasesBy: state.grouping.testCases };
+		sections = [
+			{
+				key: "findings",
+				title: "Findings",
+				icon: ShieldAlert,
+				kind: "finding",
+				by: state.grouping.findings,
+				options: FINDING_GROUPS,
+				groups: groups.findings,
+			},
+			{
+				key: "testCases",
+				title: "Test cases",
+				icon: BookCheck,
+				kind: "testCase",
+				by: state.grouping.testCases,
+				options: TEST_CASE_GROUPS,
+				groups: groups.testCases,
+			},
+		]
+			.map((s) => ({ ...s, count: new Set(s.groups.flatMap((g) => g.items.map((r) => r.ID))).size }))
+			.filter((s) => s.count);
+	}
 
 	const groupKey = (section, group) => `${section.key}:${group.key}`;
 	const sectionOpen = (section, closed) => section.groups.some((g) => !closed.has(groupKey(section, g)));

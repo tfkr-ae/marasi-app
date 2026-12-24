@@ -109,14 +109,36 @@ export const SWIPE_DOWN_PX = 80;
 export function installTwoFingerSwipeDown(root, onSwipe) {
 	let start = null;
 	// From a second finger landing until every finger lifts, the page
-	// doesn't scroll, after the menu opens too.
+	// doesn't scroll, after the menu opens too. Attach the non-passive
+	// touchmove listener only while two+ fingers are actually down so
+	// normal single-finger scrolling stays 100% compositor-threaded.
 	let held = false;
+	let moveAttached = false;
+	const passive = { passive: true };
+	const active = { passive: false };
 	const centre = (touches) => ({
 		x: (touches[0].clientX + touches[1].clientX) / 2,
 		y: (touches[0].clientY + touches[1].clientY) / 2,
 	});
+	function attachMove() {
+		if (moveAttached) return;
+		moveAttached = true;
+		root.addEventListener("touchmove", onMove, active);
+		root.addEventListener("touchend", end, passive);
+		root.addEventListener("touchcancel", end, passive);
+	}
+	function detachMove() {
+		if (!moveAttached) return;
+		moveAttached = false;
+		root.removeEventListener("touchmove", onMove, active);
+		root.removeEventListener("touchend", end, passive);
+		root.removeEventListener("touchcancel", end, passive);
+	}
 	function onStart(event) {
-		held = held || event.touches.length >= 2;
+		if (event.touches.length >= 2) {
+			held = true;
+			attachMove();
+		}
 		start = event.touches.length === 2 ? centre(event.touches) : null;
 	}
 	function onMove(event) {
@@ -136,21 +158,16 @@ export function installTwoFingerSwipeDown(root, onSwipe) {
 	}
 	function end(event) {
 		start = null;
-		if (event.touches.length === 0) held = false;
+		if (event.touches.length === 0) {
+			held = false;
+			detachMove();
+		}
 	}
 
-	const passive = { passive: true };
-	// Not passive: it cancels the scroll.
-	const active = { passive: false };
 	root.addEventListener("touchstart", onStart, passive);
-	root.addEventListener("touchmove", onMove, active);
-	root.addEventListener("touchend", end, passive);
-	root.addEventListener("touchcancel", end, passive);
 	return () => {
 		root.removeEventListener("touchstart", onStart, passive);
-		root.removeEventListener("touchmove", onMove, active);
-		root.removeEventListener("touchend", end, passive);
-		root.removeEventListener("touchcancel", end, passive);
+		detachMove();
 	};
 }
 

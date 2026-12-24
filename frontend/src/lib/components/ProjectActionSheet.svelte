@@ -32,16 +32,33 @@
     let scrim;
     function swipeDown(node) {
         let drag = null;
-        const set = (dy, ms = 0) => {
+        let frameId = 0;
+        const set = (dy, height, ms = 0) => {
             node.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : "none";
             node.style.transform = dy ? `translateY(${dy}px)` : "";
             if (scrim) {
                 scrim.style.transition = ms ? `opacity ${ms}ms` : "none";
-                scrim.style.opacity = String(Math.max(0, 1 - dy / node.offsetHeight));
+                scrim.style.opacity = String(Math.max(0, 1 - dy / Math.max(1, height)));
             }
         };
+        const attachMove = () => {
+            node.addEventListener("touchmove", move, { passive: false });
+            node.addEventListener("touchend", end);
+            node.addEventListener("touchcancel", end);
+        };
+        const detachMove = () => {
+            node.removeEventListener("touchmove", move);
+            node.removeEventListener("touchend", end);
+            node.removeEventListener("touchcancel", end);
+        };
         const start = (event) => {
-            drag = event.touches.length === 1 ? { y: event.touches[0].clientY, t: event.timeStamp, dy: 0, v: 0 } : null;
+            if (event.touches.length !== 1) {
+                drag = null;
+                detachMove();
+                return;
+            }
+            drag = { y: event.touches[0].clientY, t: event.timeStamp, dy: 0, v: 0, height: node.offsetHeight || 1 };
+            attachMove();
         };
         const move = (event) => {
             if (!drag) return;
@@ -50,28 +67,34 @@
             drag.dy = dy;
             drag.t = event.timeStamp;
             if (dy > 0) event.preventDefault();
-            set(dy);
+            if (!frameId) {
+                frameId = requestAnimationFrame(() => {
+                    frameId = 0;
+                    if (drag) set(drag.dy, drag.height);
+                });
+            }
         };
         const end = () => {
+            detachMove();
+            if (frameId) {
+                cancelAnimationFrame(frameId);
+                frameId = 0;
+            }
             if (!drag) return;
-            const { dy, v } = drag;
+            const { dy, v, height } = drag;
             drag = null;
             if (closesAt(dy, v)) {
-                const ms = slideOutMs(node.offsetHeight - dy, v);
-                set(node.offsetHeight, ms);
+                const ms = slideOutMs(height - dy, v);
+                set(height, height, ms);
                 setTimeout(close, ms);
-            } else set(0, SPRING_MS);
+            } else set(0, height, SPRING_MS);
         };
         node.addEventListener("touchstart", start, { passive: true });
-        node.addEventListener("touchmove", move, { passive: false });
-        node.addEventListener("touchend", end);
-        node.addEventListener("touchcancel", end);
         return {
             destroy() {
+                if (frameId) cancelAnimationFrame(frameId);
                 node.removeEventListener("touchstart", start);
-                node.removeEventListener("touchmove", move);
-                node.removeEventListener("touchend", end);
-                node.removeEventListener("touchcancel", end);
+                detachMove();
             },
         };
     }
@@ -91,36 +114,36 @@
         {#if confirming}
             <div class="p-4 space-y-3">
                 <div class="text-sm">Delete {row.project.name} and its {row.size}? This can't be undone.</div>
-                <button class="btn w-full h-11 {primaryVariant($modeCurrent)}"
+                <button type="button" class="btn w-full h-11 {primaryVariant($modeCurrent)}"
                         data-testid="project-delete-confirm-button"
                         disabled={busy}
                         on:click={() => dispatch("delete")}>Delete</button>
-                <button class="btn w-full h-11 {neutralVariant($modeCurrent)}"
+                <button type="button" class="btn w-full h-11 {neutralVariant($modeCurrent)}"
                         data-testid="project-keep"
                         on:click={() => (confirming = false)}>Keep</button>
             </div>
         {:else}
             <ul class="py-1">
                 {#if actions.rename}
-                    <li><button class="sheet-action" disabled={actions.rename.disabled || busy} on:click={() => dispatch("rename")}>
-                        <Pencil size={16} />Rename{#if why(actions.rename)}<span class="sheet-why">{why(actions.rename)}</span>{/if}
+                    <li><button type="button" class="sheet-action" disabled={actions.rename.disabled || busy} on:click={() => dispatch("rename")}>
+                        <Pencil size={16} aria-hidden="true" />Rename{#if why(actions.rename)}<span class="sheet-why">{why(actions.rename)}</span>{/if}
                     </button></li>
                 {/if}
                 {#if actions.duplicate}
-                    <li><button class="sheet-action" disabled={actions.duplicate.disabled || busy} on:click={() => dispatch("duplicate")}>
-                        <Copy size={16} />Duplicate
+                    <li><button type="button" class="sheet-action" disabled={actions.duplicate.disabled || busy} on:click={() => dispatch("duplicate")}>
+                        <Copy size={16} aria-hidden="true" />Duplicate
                     </button></li>
                 {/if}
-                <li><button class="sheet-action" on:click={() => dispatch("copy")}><Clipboard size={16} />Copy Path</button></li>
+                <li><button type="button" class="sheet-action" on:click={() => dispatch("copy")}><Clipboard size={16} aria-hidden="true" />Copy Path</button></li>
                 {#if actions.delete}
-                    <li><button class="sheet-action text-error-600 dark:text-error-400" data-testid="project-delete"
+                    <li><button type="button" class="sheet-action text-error-600 dark:text-error-400" data-testid="project-delete"
                                 disabled={actions.delete.disabled || busy} on:click={() => (confirming = true)}>
-                        <Trash2 size={16} />Delete{#if why(actions.delete)}<span class="sheet-why">{why(actions.delete)}</span>{/if}
+                        <Trash2 size={16} aria-hidden="true" />Delete{#if why(actions.delete)}<span class="sheet-why">{why(actions.delete)}</span>{/if}
                     </button></li>
                 {/if}
             </ul>
             <div class="px-4 pb-4 pt-1">
-                <button class="btn w-full h-11 {primaryVariant($modeCurrent)}"
+                <button type="button" class="btn w-full h-11 {primaryVariant($modeCurrent)}"
                         disabled={actions.open.disabled || busy}
                         on:click={() => dispatch("open")}>{row.open ? "Open now" : `Open ${row.project.name}`}</button>
             </div>
@@ -144,6 +167,7 @@
         z-index: 2147483001;
         max-height: 85vh;
         overflow-y: auto;
+        overscroll-behavior: contain;
         background: rgb(var(--color-surface-50));
         color: rgb(var(--color-surface-900));
         padding-bottom: var(--safe-bottom, 0px);

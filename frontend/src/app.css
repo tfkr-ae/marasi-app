@@ -307,7 +307,7 @@ html.mobile .mobile-fullscreen {
    sidebars, so it keeps the left inset too while letting the editors run
    under the home indicator; its rails and slide-over sidebars clear the
    home indicator at the bottom. */
-html.mobile .mobile-fullscreen:has(.ledger-drawer) {
+html.mobile .mobile-fullscreen-ledger {
 	padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
 html.mobile .mobile-fullscreen .ledger-drawer-rail,
@@ -544,23 +544,34 @@ html.mobile .drawer pre {
    (.mobile-fullscreen), which covers the bar and the rail, they fill the
    screen. */
 @media (max-width: 40rem) {
-	html.mobile:has(.bottom-bar:not(.bottom-bar-hidden)):not(:has(.mobile-fullscreen)) .modal-backdrop,
-	html.mobile:has(.bottom-bar:not(.bottom-bar-hidden)):not(:has(.mobile-fullscreen)) .logbook-pair-expanded,
-	html.mobile:has(.bottom-bar:not(.bottom-bar-hidden)):not(:has(.mobile-fullscreen)) .drawer-backdrop,
-	html.mobile:has(.bottom-bar:not(.bottom-bar-hidden)):not(:has(.mobile-fullscreen)) .snackbar-wrapper {
+	html.mobile.has-bottom-bar:not(.has-mobile-fullscreen) .modal-backdrop,
+	html.mobile.has-bottom-bar:not(.has-mobile-fullscreen) .logbook-pair-expanded,
+	html.mobile.has-bottom-bar:not(.has-mobile-fullscreen) .drawer-backdrop,
+	html.mobile.has-bottom-bar:not(.has-mobile-fullscreen) .snackbar-wrapper {
 		bottom: var(--bottom-bar-height, 0px);
 		padding-bottom: 0 !important;
 	}
 }
 @media (min-width: 40.0625rem) {
-	html.mobile:has(.nav-rail):not(:has(.mobile-fullscreen)) .modal-backdrop,
-	html.mobile:has(.nav-rail):not(:has(.mobile-fullscreen)) .logbook-pair-expanded,
-	html.mobile:has(.nav-rail):not(:has(.mobile-fullscreen)) .drawer-backdrop {
+	html.mobile.has-nav-rail:not(.has-mobile-fullscreen) .modal-backdrop,
+	html.mobile.has-nav-rail:not(.has-mobile-fullscreen) .logbook-pair-expanded,
+	html.mobile.has-nav-rail:not(.has-mobile-fullscreen) .drawer-backdrop {
 		left: calc(var(--safe-left) + var(--mobile-rail-width));
 		padding-left: 0 !important;
 	}
-	html.mobile:has(.nav-rail):not(:has(.mobile-fullscreen)) .snackbar-wrapper {
+	html.mobile.has-nav-rail:not(.has-mobile-fullscreen) .snackbar-wrapper {
 		left: calc(var(--safe-left) + var(--mobile-rail-width));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
 	}
 }
 
