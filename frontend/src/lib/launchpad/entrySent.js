@@ -2,9 +2,7 @@
 // recorded in the pair's metadata (`raw`, `target`, `connection_id`,
 // `negotiated_alpn`), and
 // for a plain entry, which has none of these, its scheme and Host.
-import { targetText } from "./sending.js";
-
-const TLS_BY_SCHEME = { http: false, https: true, ws: false, wss: true };
+import { targetText, tlsOf } from "./sending.js";
 
 /**
  * How the entry of `details` was sent, null until its request is read:
@@ -28,14 +26,15 @@ export function sentHow(details) {
     raw,
     target,
     connectionId: Metadata?.connection_id ?? null,
-    tls: target ? Boolean(target.tls) : (TLS_BY_SCHEME[Request.Scheme] ?? null),
+    tls: target ? Boolean(target.tls) : (tlsOf(Request.Scheme) ?? null),
     host: Request.Host ?? "",
     chose: Metadata?.negotiated_alpn ?? null,
     notHTTP: raw && Boolean(Response) && !Response.StatusCode,
   };
 }
 
-const alpnText = (list) => list.join(",") || "none";
+// An ALPN list as it is typed.
+const typedALPN = (list) => list.join(",") || "none";
 
 /** `how` as a draft's { useHttps, send }, as they would be typed. `useHttps` is null when it doesn't say. */
 export const settingsOfSent = ({ raw, target, tls }) => ({
@@ -44,13 +43,13 @@ export const settingsOfSent = ({ raw, target, tls }) => ({
     raw,
     target: target ? targetText(target) : "",
     sni: target?.sni ?? "",
-    alpn: target?.alpn ? alpnText(target.alpn) : "",
+    alpn: target?.alpn ? typedALPN(target.alpn) : "",
   },
 });
 
 function alpnPart({ target, chose }) {
   if (!target?.alpn) return "";
-  const offered = `ALPN ${alpnText(target.alpn)}`;
+  const offered = `ALPN ${typedALPN(target.alpn)}`;
   return target.alpn.length && chose !== null ? `${offered} → ${chose || "none"}` : offered;
 }
 

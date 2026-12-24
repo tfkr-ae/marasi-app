@@ -7,10 +7,11 @@ import { isHTTP2, targetText } from "./sending.js";
 /** Where a connection goes: "a.test:443", "[::1]:443". */
 export const addressOf = ({ Host, Port }) => targetText({ host: Host, port: Port });
 
-/** Whether a connection's name says something else than its address, numbered or not. */
-export function isOwnName(connection) {
+/** A connection's address where its name says something else than that, numbered or not, or "". */
+export function unnamedAddress({ Name, ...connection }) {
   const address = addressOf(connection);
-  return connection.Name !== address && !/^#\d+$/.test(connection.Name.startsWith(address) ? connection.Name.slice(address.length) : "");
+  const named = Name.startsWith(address) && /^(#\d+)?$/.test(Name.slice(address.length));
+  return named ? "" : address;
 }
 
 /** `name`, with #2, #3 and so on while another of `connections` has it. */
@@ -36,11 +37,25 @@ export const stateText = (connection) => (isOpen(connection) ? "Open" : (CLOSED[
 /** What a connection speaks: "TLS · HTTP/2", or "" for a plain socket. */
 export const kindText = ({ TLS, Protocol }) => [TLS && "TLS", Protocol === "h2" && "HTTP/2"].filter(Boolean).join(" · ");
 
+/** A connection in a line under its name: "a.test:443 · Open · TLS · HTTP/2", its address only when the name has another. */
+export const aboutText = (connection) => [unnamedAddress(connection), stateText(connection), kindText(connection)].filter(Boolean).join(" · ");
+
 /** The ALPN list a connection offered and what the origin chose: "h2,http/1.1 → h2", or "" without a list. */
-export function alpnText({ ALPN, Chose }) {
+export function settledALPN({ ALPN, Chose }) {
   if (!ALPN) return "";
   return ALPN.length ? `${ALPN.join(",")} → ${Chose || "none"}` : "none";
 }
+
+/** The body that opens a closed connection's target again, with the same settings and name. */
+export const reopenBody = ({ Host, Port, TLS, SNI, ALPN, Protocol, Name }) => ({
+  host: Host,
+  port: Port,
+  tls: TLS,
+  ...(SNI && { sni: SNI }),
+  ...(ALPN && { alpn: ALPN }),
+  ...(Protocol && { protocol: Protocol }),
+  name: Name,
+});
 
 /**
  * Why a draft can't be launched over `connection`, as Marasi would refuse

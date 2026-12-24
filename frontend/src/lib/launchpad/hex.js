@@ -4,6 +4,8 @@
 // would move every digit between them by half a byte.
 
 const CODES = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"));
+/** `byte` as its two digits. */
+export const hexOf = (byte) => CODES[byte];
 const DIGITS = new Int8Array(128).fill(-1);
 for (let i = 0; i < 16; i++) {
   DIGITS[i.toString(16).charCodeAt(0)] = i;
@@ -40,7 +42,7 @@ export const hexProblem = (text) => read(text).problem ?? null;
 export function layHex(bytes, perRow) {
   const rows = [];
   for (let from = 0; from < bytes.length; from += perRow) {
-    rows.push(Array.from(bytes.subarray(from, from + perRow), (byte) => CODES[byte]).join(" "));
+    rows.push(Array.from(bytes.subarray(from, from + perRow), hexOf).join(" "));
   }
   return rows.join("\n");
 }
@@ -72,6 +74,8 @@ export function layoutChanges(text, perRow) {
   return changes;
 }
 
-/** `bytes` as text beside their hex: one character each, a dot for one that has none. */
-export const readable = (bytes) =>
-  Array.from(bytes, (byte) => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : "·")).join("");
+/** `byte` as the character beside its hex, a dot when it has none. */
+export const readableByte = (byte) => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : "·");
+
+/** `bytes` as text beside their hex, one character each. */
+export const readable = (bytes) => Array.from(bytes, readableByte).join("");

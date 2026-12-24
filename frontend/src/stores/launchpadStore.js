@@ -16,8 +16,7 @@ import { relinked } from "./relinked.js";
 export {
   BLANK_REQUEST,
   advancedShown,
-  connectProblemOf,
-  connectionOf,
+  connectionsOf,
   dirtyLaunchpadIds,
   httpsOf,
   isDraftDirty,

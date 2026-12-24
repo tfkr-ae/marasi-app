@@ -8,12 +8,14 @@
 	// width. A problem has room of its own before them, so nothing moves.
 	// Where one line is too short (a narrow window, a large text size) the
 	// strip takes another, rather than cutting text.
+	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Crosshair, X } from "lucide-svelte";
 	import ConnectButton from "./ConnectButton.svelte";
 	import ConnectionDot from "./ConnectionDot.svelte";
 	import ConnectionMenu from "./ConnectionMenu.svelte";
 	import SendField from "./SendField.svelte";
-	import { addressOf, alpnText, isOpen, isOwnName, kindText, stateText } from "./connections.js";
+	import { isOpen, kindText, settledALPN, stateText, unnamedAddress } from "./connections.js";
+	import { toggleVariant } from "./format.js";
 	import { hostOf } from "./sending.js";
 
 	export let store;
@@ -23,15 +25,8 @@
 	export let send;
 	/** sendProblemOf's { field, text }, or null. */
 	export let problem = null;
-	/** connectionOf's, whose own target takes the settings' place, or null. */
-	export let connection = null;
-	/** The store's lists: state.connections and state.connecting. */
-	export let connections = [];
-	export let connecting = [];
-	/** connectProblemOf's { field, text }, or null. */
-	export let connectProblem = null;
-	/** { connect, reconnect, disconnect }, each with its toasts. */
-	export let connectionActions;
+	/** connectionsOf's { current, all, opening, problem }, with `actions`: { connect, reconnect, disconnect }, each with its toasts. */
+	export let connections;
 	/** This Marasi is too old for launch targets. */
 	export let needsUpdate = false;
 
@@ -43,15 +38,17 @@
 	// A field with its label: at least its flex basis, up to all it asks for.
 	const group = `flex min-w-0 max-w-max flex-grow items-center gap-2 ${line}`;
 
+	// Its own target takes the settings' place.
+	$: connection = connections.current;
 	$: host = hostOf(draft?.raw);
 
 	$: details = !connection
 		? []
 		: [
-				{ text: isOwnName(connection) && addressOf(connection), mono: true },
+				{ text: unnamedAddress(connection), mono: true },
 				{ text: kindText(connection) },
 				{ name: "SNI", text: connection.SNI, mono: true },
-				{ name: "ALPN", text: alpnText(connection), mono: true },
+				{ name: "ALPN", text: settledALPN(connection), mono: true },
 			].filter(({ text }) => text);
 
 	let targetField;
@@ -148,14 +145,11 @@
 	{#if !needsUpdate}
 		<div class="flex flex-none items-start border-l border-surface-300-600-token">
 			<ConnectButton
-				class="h-[calc(2.25rem-1px)] w-28 {connection && !isOpen(connection) ? 'text-primary-500' : ''} enabled:hover:bg-surface-500/15 disabled:opacity-40"
+				class="btn btn-sm h-[calc(2.25rem-1px)] w-28 !text-xs {toggleVariant($modeCurrent, !!connection && !isOpen(connection))}"
 				{launchpadId}
-				{connection}
-				{connecting}
-				problem={connectProblem}
-				actions={connectionActions}
+				{connections}
 			/>
-			<ConnectionMenu {connections} current={connection?.ID ?? null} onPick={(id) => store.useConnection(launchpadId, id)} />
+			<ConnectionMenu {connections} onPick={(id) => store.useConnection(launchpadId, id)} />
 		</div>
 	{/if}
 </div>

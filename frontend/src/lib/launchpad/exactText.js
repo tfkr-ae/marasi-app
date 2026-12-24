@@ -3,11 +3,10 @@
 // line feed or when it is full, and has no offset, so one byte more changes
 // its own line and not every row after it.
 import { decodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
+import { hexOf, readableByte } from "./hex.js";
 
 /** The bytes of each side that Raw and Hex cover. */
 export const EXACT_LIMIT = 256 * 1024;
-
-const hex = (byte) => byte.toString(16).padStart(2, "0");
 
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 const SHORT = { "\r": "\\r", "\n": "\\n\n", "\t": "\\t" };
@@ -16,7 +15,7 @@ const UNSEEN = /[\p{Cc}\p{Cf}]/gu;
 
 function spell(char) {
   const code = char.codePointAt(0);
-  return SHORT[char] ?? (code < 0x80 ? `\\x${hex(code)}` : `\\u{${code.toString(16)}}`);
+  return SHORT[char] ?? (code < 0x80 ? `\\x${hexOf(code)}` : `\\u{${code.toString(16)}}`);
 }
 
 // How many bytes the UTF-8 character at `at` takes, 0 when there is none.
@@ -47,7 +46,7 @@ export function rawText(bytes) {
     const length = characterLength(bytes, at);
     if (!length) {
       flush(at);
-      text += `\\x${hex(bytes[at])}`;
+      text += `\\x${hexOf(bytes[at])}`;
       from = at + 1;
     }
     at += length || 1;
@@ -62,8 +61,8 @@ export function hexText(bytes, perRow = 16) {
   let pairs = "";
   let chars = "";
   bytes.forEach((byte, i) => {
-    pairs += `${hex(byte)} `;
-    chars += byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : "·";
+    pairs += `${hexOf(byte)} `;
+    chars += readableByte(byte);
     if (byte !== 0x0a && chars.length < perRow && i < bytes.length - 1) return;
     rows.push(`${pairs.padEnd(perRow * 3)} ${chars}`);
     pairs = chars = "";

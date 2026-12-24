@@ -4,6 +4,7 @@
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 import { readAnswered } from "./answeredRead.js";
+import { findConnection, moveConnection, putConnection, replaceConnection, takeConnections, withSent } from "./launchpadConnections.js";
 import { sameLines } from "../lib/sameLines.js";
 import { COMPARE_SIDES } from "../lib/launchpad/compare.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
@@ -11,8 +12,8 @@ import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
 import { DEFAULT_SEND, addressText, connectBody, connectProblem, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
-import { addressOf, connectionProblem, freeName, isOpen } from "../lib/launchpad/connections.js";
-import { sentHow, settingsOfSent } from "../lib/launchpad/entrySent.js";
+import { connectionProblem, freeName, isOpen, reopenBody } from "../lib/launchpad/connections.js";
+import { sentHow } from "../lib/launchpad/entrySent.js";
 import { hexKeeps, hexOfBytes, hexOfTyped, isText } from "../lib/launchpad/draftHex.js";
 import { decodeBase64Text, encodeBase64Text } from "../lib/service/bytes.js";
 import { streamRequestOpenError } from "../lib/launchpad/streamRequestOpen.js";
@@ -138,8 +139,6 @@ export function viewOf(state, launchpadId) {
 /** The request a draft sends as text to read, such as its Host: approximate where its bytes aren't text. */
 export const sentText = ({ raw, hex }) => (hex?.base64 && !hex.isText ? decodeBase64Text(hex.base64) : raw);
 
-const findConnection = (state, id) => state.connections.find((connection) => connection.ID === id) ?? null;
-
 /** The launch connection the launchpad's launches use, open or closed, or null for a new one each. */
 export const connectionOf = (state, launchpadId) =>
   advancedShown(state) ? findConnection(state, sendOf(state, launchpadId).connectionId) : null;
@@ -153,6 +152,18 @@ export function connectProblemOf(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
   return draft ? connectProblem({ ...draft, raw: sentText(draft) }) : null;
 }
+
+/**
+ * What the target's controls show of launch connections: the launchpad's own
+ * (`current`, or null) and the project's (`all`), what is being opened (as
+ * state.connecting), and why none can be opened to where the draft would go.
+ */
+export const connectionsOf = (state, launchpadId) => ({
+  current: connectionOf(state, launchpadId),
+  all: state.connections,
+  opening: state.connecting,
+  problem: connectProblemOf(state, launchpadId),
+});
 
 /**
  * Why the launchpad's draft can't be sent as it is set, { field, text }, or
@@ -243,83 +254,12 @@ function openInHex(state, launchpadId) {
   };
 }
 
-// The connection for an entry sent as `how`: its own while that is open, else
-// the one in use, `connectionId`, if that goes to the same address with the
-// same TLS, else none. One in use stays when it has closed too: a launch over
-// a new one is for the researcher to choose.
-function connectionFor(state, how, connectionId) {
-  if (isOpen(findConnection(state, how.connectionId))) return how.connectionId;
-  const inUse = findConnection(state, connectionId);
-  const to = how.target ?? parseTarget(how.host);
-  if (!inUse || !to || how.tls === null || inUse.TLS !== how.tls) return null;
-  return addressOf(inUse).toLowerCase() === addressText({ ...to, tls: how.tls }).toLowerCase() ? connectionId : null;
-}
-
-// `draft` with the settings an entry was sent with (`how`, entrySent.js), its
-// text and bytes as they are. Bytes that text can't hold stay raw, in Hex.
-function withSent(state, draft, how) {
-  const { useHttps, send } = settingsOfSent(how);
-  send.connectionId = connectionFor(state, how, draft.send?.connectionId);
-  const raw = send.raw || Boolean(hexKeeps(draft.hex));
-  const next = { ...draft, useHttps: useHttps ?? draft.useHttps, send: { ...DEFAULT_SEND, ...draft.send, ...send, raw } };
-  if (!raw && draft.hex) next.hex = null;
-  return next;
-}
-
 // With Advanced on, a draft takes how its entry was sent, once: what is
 // changed after that stays.
 function takeSent(state, draft) {
   if (!advancedShown(state) || !draft.seededFrom || draft.tookFrom === draft.seededFrom) return draft;
   const how = sentHow(state.detailsById[draft.seededFrom]);
   return how ? { ...withSent(state, draft, how), tookFrom: draft.seededFrom } : draft;
-}
-
-// The state once its connections are known: a draft that took how its entry
-// was sent before they were, unchanged since, takes the entry's connection.
-function takeConnections(state) {
-  const take = (draft) => {
-    const how = draft.tookFrom === draft.seededFrom && !draft.send?.connectionId ? sentHow(state.detailsById[draft.seededFrom]) : null;
-    if (!isOpen(findConnection(state, how?.connectionId))) return draft;
-    const sent = withSent(state, draft, how);
-    const alike = sendsAlike(draft, { ...sent, send: { ...sent.send, connectionId: null } });
-    return alike ? { ...draft, send: { ...draft.send, connectionId: how.connectionId } } : draft;
-  };
-  const drafts = Object.entries(state.draftsByLaunchpad).map(([id, draft]) => [id, take(draft)]);
-  return { ...state, draftsByLaunchpad: Object.fromEntries(drafts) };
-}
-
-// Adds a connection to the list, or updates it: one that closed never opens
-// again, whatever a late answer says. Its name is its own or its address,
-// made unique in the list, and stays.
-function putConnection(state, connection) {
-  const known = findConnection(state, connection.ID);
-  if (known && !isOpen(known)) return state;
-  const Name = known?.Name ?? freeName(connection.Name ?? addressOf(connection), state.connections);
-  const put = { ...connection, Name };
-  return { ...state, connections: known ? state.connections.map((item) => (item === known ? put : item)) : [...state.connections, put] };
-}
-
-// Puts every launchpad on connection `from` on `to`, null for none, and the
-// drafts kept from deleted launchpads too.
-function moveConnection(state, from, to) {
-  const move = (draft) => (draft.send?.connectionId === from ? { ...draft, send: { ...draft.send, connectionId: to } } : draft);
-  return {
-    ...state,
-    draftsByLaunchpad: Object.fromEntries(Object.entries(state.draftsByLaunchpad).map(([id, draft]) => [id, move(draft)])),
-    orphanedDrafts: state.orphanedDrafts.map(move),
-  };
-}
-
-// Puts `connection` where connection `id` was, in the list and on its
-// launchpads, under the same name. Just adds it when that one has gone. A
-// list or an event may have brought it already, and even its close.
-function replaceConnection(state, id, connection) {
-  const old = findConnection(state, id);
-  if (!old) return putConnection(state, connection);
-  const known = findConnection(state, connection.ID);
-  const put = { ...(known && !isOpen(known) ? known : connection), Name: old.Name };
-  const connections = state.connections.filter((item) => item !== known).map((item) => (item === old ? put : item));
-  return moveConnection({ ...state, connections }, id, connection.ID);
 }
 
 // The state once Advanced shows: every draft that isn't unsaved takes how its
@@ -934,11 +874,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   async function reconnect(id) {
     const old = findConnection(current, id);
     if (!old || isOpen(old)) return;
-    const body = { host: old.Host, port: old.Port, tls: old.TLS, name: old.Name };
-    if (old.SNI) body.sni = old.SNI;
-    if (old.ALPN) body.alpn = old.ALPN;
-    if (old.Protocol) body.protocol = old.Protocol;
-    await openConnection(id, body, (state, connection) => {
+    await openConnection(id, reopenBody(old), (state, connection) => {
       goneConnections.add(id);
       return replaceConnection(state, id, connection);
     });

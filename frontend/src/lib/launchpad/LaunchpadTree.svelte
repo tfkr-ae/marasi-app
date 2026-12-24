@@ -11,7 +11,7 @@
 	import { afterUpdate, onDestroy, tick } from "svelte";
 	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { advancedShown, connectionOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
+	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
@@ -652,16 +652,13 @@
 
 	{#if advancedShown(state) && !$phoneWidth && state.connections.length}
 		<!-- The project's, not a launchpad's: any launchpad can use any of them. -->
-		<section class="lp-connections flex max-h-[35%] flex-none flex-col border-t border-surface-500/30 bg-surface-50 text-xs dark:bg-surface-900" aria-label="Connections">
-			<h3 class="flex h-7 flex-none items-center gap-2 px-3 font-bold">Connections <span class="font-normal opacity-50">{state.connections.length}</span></h3>
+		<section class="lp-connections flex max-h-[35%] flex-none flex-col border-t border-surface-500/30 bg-surface-50 text-xs dark:bg-surface-900" aria-label="Launch connections">
+			<h3 class="flex h-7 flex-none items-center gap-2 px-3 text-sm font-bold">Launch connections <span class="font-normal opacity-50">{state.connections.length}</span></h3>
 			<div class="lp-scroll min-h-0 overflow-y-auto pb-1">
 				<ConnectionList
 					{store}
 					launchpadId={selectedLaunchpadId}
-					connections={state.connections}
-					connecting={state.connecting}
-					current={connectionOf(state, selectedLaunchpadId)?.ID ?? null}
-					actions={connectionActions}
+					connections={{ ...connectionsOf(state, selectedLaunchpadId), actions: connectionActions }}
 				/>
 			</div>
 		</section>

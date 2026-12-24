@@ -3,16 +3,14 @@
 // go under it whole.
 import { Prec, RangeSetBuilder } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
+import { visibleLines } from "../visibleLines.js";
 
 const chars = Decoration.mark({ class: "cm-hex-chars" });
 
-function charColumns({ state, visibleRanges }, column) {
+function charColumns(view, column) {
   const builder = new RangeSetBuilder();
-  for (const { from, to } of visibleRanges) {
-    for (let line = state.doc.lineAt(from); ; line = state.doc.line(line.number + 1)) {
-      if (line.length > column) builder.add(line.from + column, line.to, chars);
-      if (line.to >= to) break;
-    }
+  for (const line of visibleLines(view)) {
+    if (line.length > column) builder.add(line.from + column, line.to, chars);
   }
   return builder.finish();
 }

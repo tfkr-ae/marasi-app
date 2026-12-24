@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { errorVariant, neutralVariant, primaryVariant, successVariant, tertiaryVariant } from "./launchpad/format.js";
+import { errorVariant, neutralVariant, primaryVariant, successVariant, tertiaryVariant, toggleVariant } from "./launchpad/format.js";
 
 // Buttons follow the theme variant for light and dark mode, have no borders,
 // and hover the same way (app.css). An action button (one with Skeleton's btn
 // or btn-icon class) takes its variant from primaryVariant($modeCurrent), or
 // tertiaryVariant / neutralVariant beside it in launchpad/format.js, never a
 // one-off Skeleton variant such as variant-soft-error or variant-ghost-surface,
-// and no border or ring class. Row, menu, tab and swatch buttons without btn
+// and no border or ring class. toggleVariant, also there, is the Launchpad's
+// on/off button: soft until it is on, then primaryVariant. Row, menu, tab and swatch buttons without btn
 // are not checked.
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -33,7 +34,7 @@ const GRANDFATHERED = [
   // The neutral soft style of small toolbar buttons (collapse all,
   // cancel an inline edit) and of an unselected tab or toggle.
   { file: "lib/dock/Dock.svelte", token: "variant-soft", count: 2, reason: "dock toolbar icon buttons" },
-  { file: "lib/launchpad/LaunchpadWorkspace.svelte", token: "variant-soft", count: 3, reason: "cancel rename, unselected Compare toggle, tree toggle" },
+  { file: "lib/launchpad/LaunchpadWorkspace.svelte", token: "variant-soft", count: 2, reason: "cancel rename, delete launchpad" },
   { file: "lib/launchpad/LaunchpadCompare.svelte", token: "variant-soft", count: 1, reason: "swap button" },
   { file: "lib/ledger/LedgerTypesMenu.svelte", token: "variant-soft", count: 1, reason: "unselected type toggle" },
   { file: "lib/ledger/SavedQueriesMenu.svelte", token: "variant-soft", count: 2, reason: "cancel save and the menu's own row button" },
@@ -183,4 +184,11 @@ test("the theme variants are the ghost/filled pairs", () => {
     [...THEME_VARIANTS].sort(),
     ["variant-filled", "variant-filled-primary", "variant-filled-tertiary", "variant-ghost", "variant-ghost-primary", "variant-ghost-tertiary"],
   );
+});
+
+test("a toggle is soft until it is on, then primary, in either mode", () => {
+  for (const light of [true, false]) {
+    assert.equal(toggleVariant(light, false), "variant-soft");
+    assert.equal(toggleVariant(light, true), primaryVariant(light));
+  }
 });

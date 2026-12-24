@@ -28,12 +28,12 @@
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
-	import { advancedShown, connectProblemOf, connectionOf, httpsOf, isDraftDirty, launchOf, needsMarasiUpdate, offersSent, pendingLaunchOf, sendOf, sendProblemOf, sentOf, sentText, viewOf } from "../../stores/launchpadStore";
+	import { advancedShown, connectionsOf, httpsOf, isDraftDirty, launchOf, needsMarasiUpdate, offersSent, pendingLaunchOf, sendOf, sendProblemOf, sentOf, sentText, viewOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
 	import { compareView } from "./compare.js";
-	import { durationText, launchEndText, neutralVariant, primaryVariant, responseMillis } from "./format.js";
+	import { durationText, launchEndText, neutralVariant, primaryVariant, responseMillis, toggleVariant } from "./format.js";
 	import { howText } from "./entrySent.js";
 	import { launchpadResponseView } from "./responseView.js";
 	import { encodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
@@ -123,14 +123,8 @@
 	$: sending = draft && { ...draft, raw: sentText(draft) };
 	$: targetProblem = sendProblem?.field === "hex" ? null : sendProblem;
 	// The launch connection, and what both of the target's controls show of it.
-	$: connection = connectionOf(state, launchpadId);
-	$: connecting = {
-		connection,
-		connections: state.connections,
-		connecting: state.connecting,
-		connectProblem: connectProblemOf(state, launchpadId),
-		connectionActions,
-	};
+	$: connections = { ...connectionsOf(state, launchpadId), actions: connectionActions };
+	$: connection = connections.current;
 	// HTTP, Raw or Hex: three ways to write and send one draft.
 	$: hasViews = advancedShown(state);
 	$: view = viewOf(state, launchpadId);
@@ -391,7 +385,7 @@
 				</button>
 			{/if}
 			<button
-				class="lp-compare-toggle lp-icon-btn btn btn-sm {compare ? primary : 'variant-soft'}"
+				class="lp-compare-toggle lp-icon-btn btn btn-sm {toggleVariant($modeCurrent, !!compare)}"
 				aria-label={compare ? "Close compare" : "Compare"}
 				disabled={!compare && entries.length < 2}
 				title={entries.length < 2 ? "Compare needs at least two entries" : compare ? "Close compare (Esc)" : "Compare the selected entry with another"}
@@ -402,7 +396,7 @@
 				>
 			</button>
 			<button
-				class="lp-advanced flex h-8 w-8 flex-none items-center justify-center {state.advanced ? primary : 'bg-surface-400/20 hover:bg-surface-400/30'}"
+				class="lp-advanced btn btn-sm h-8 w-8 flex-none p-0 {toggleVariant($modeCurrent, state.advanced)}"
 				aria-label="Advanced"
 				aria-pressed={state.advanced}
 				title={advancedTitle}
@@ -443,7 +437,7 @@
 
 		<LaunchpadCompare bind:this={comparePane} {store} />
 		{#if state.advanced && !$phoneWidth && !comparing && draft}
-			<TargetStrip bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {...connecting} />
+			<TargetStrip bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {connections} />
 		{/if}
 		{#if !comparing}
 			<PaneTabs
@@ -470,7 +464,7 @@
 		>
 			{#if hasTargetPane}
 				<section class="lp-pane-target flex min-h-0 min-w-0 flex-col">
-					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {sent} onUse={useSent} {...connecting} />{/if}
+					{#if draft}<TargetPane bind:this={targetControls} {store} {launchpadId} draft={sending} {send} problem={targetProblem} {needsUpdate} {sent} onUse={useSent} {connections} />{/if}
 				</section>
 			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">

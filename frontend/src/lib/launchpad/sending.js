@@ -19,6 +19,8 @@ export const DEFAULT_SEND = Object.freeze({ target: "", sni: "", raw: false, alp
 
 const URL_SCHEME = /^([a-z][a-z0-9+.-]*):\/\//i;
 const TLS_BY_SCHEME = { http: false, https: true, ws: false, wss: true };
+/** Whether a URL scheme goes over TLS; undefined for one a launch can't have. */
+export const tlsOf = (scheme) => TLS_BY_SCHEME[scheme];
 // Marasi refuses spaces and control characters in a host or a server name.
 const UNSAFE = /[\x00-\x20\x7f]/;
 
@@ -42,7 +44,7 @@ export function parseTarget(text) {
   let tls = null;
   const scheme = URL_SCHEME.exec(rest);
   if (scheme) {
-    tls = TLS_BY_SCHEME[scheme[1].toLowerCase()];
+    tls = tlsOf(scheme[1].toLowerCase());
     if (tls === undefined) return null;
     const authority = rest.slice(scheme[0].length).split(/[/?#]/)[0];
     rest = authority.slice(authority.lastIndexOf("@") + 1);

@@ -23,6 +23,9 @@ export const neutralVariant = (lightMode) =>
 export const successVariant = (lightMode) => (lightMode ? "variant-ghost-success ring-0 shadow-none" : "variant-filled-success");
 export const errorVariant = (lightMode) => (lightMode ? "variant-ghost-error ring-0 shadow-none" : "variant-filled-error");
 
+/** A toggle beside the header's other buttons, and the Target strip's: soft until it is on, then primary. */
+export const toggleVariant = (lightMode, on) => (on ? primaryVariant(lightMode) : "variant-soft");
+
 /** A small square primary button, as the connection screens use. */
 export const primaryButton = (lightMode) => `btn btn-sm rounded-none ${primaryVariant(lightMode)}`;
 

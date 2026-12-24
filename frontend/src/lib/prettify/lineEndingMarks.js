@@ -2,6 +2,7 @@
 // bytes (a Launchpad draft in Raw): \r\n, \n or \r after the line. A click on
 // one changes it to the next (cycleEnding in lineEndings.js), as an edit.
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
+import { visibleLines } from "../visibleLines.js";
 import { cycleEnding, endingOf, endingsIn } from "./lineEndings.js";
 
 const SHOWN = { "\r\n": "\\r\\n", "\n": "\\n", "\r": "\\r" };
@@ -38,15 +39,9 @@ const MARKS = Object.fromEntries(
 
 function marksIn(view) {
   const marks = [];
-  let done = -1; // Two visible ranges can share a line.
-  for (const { from, to } of view.visibleRanges) {
-    for (let pos = from; pos <= to; ) {
-      const line = view.state.doc.lineAt(pos);
-      const ending = line.from > done ? endingOf(view.state, line.number) : undefined;
-      if (ending) marks.push(MARKS[ending].range(line.to));
-      done = line.from;
-      pos = line.to + 1;
-    }
+  for (const line of visibleLines(view)) {
+    const ending = endingOf(view.state, line.number);
+    if (ending) marks.push(MARKS[ending].range(line.to));
   }
   return Decoration.set(marks);
 }

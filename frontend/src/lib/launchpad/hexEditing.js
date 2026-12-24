@@ -6,6 +6,7 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { Compartment, EditorState, Facet, StateField, Transaction } from "@codemirror/state";
 import { Decoration, drawSelection, EditorView, keymap, lineNumbers, ViewPlugin, WidgetType } from "@codemirror/view";
+import { visibleLines } from "../visibleLines.js";
 import { hexProblem, hexToBytes, layoutChanges, readable, tidyHex } from "./hex.js";
 
 const perRowOf = Facet.define({ combine: ([first]) => first ?? 16 });
@@ -97,15 +98,9 @@ class Readable extends WidgetType {
 function readableIn(view) {
   const perRow = view.state.facet(perRowOf);
   const widgets = [];
-  let done = -1; // Two visible ranges can share a line.
-  for (const { from, to } of view.visibleRanges) {
-    for (let pos = from; pos <= to; ) {
-      const line = view.state.doc.lineAt(pos);
-      const bytes = line.from > done ? hexToBytes(line.text) : null;
-      if (bytes?.length) widgets.push(Decoration.widget({ widget: new Readable(readable(bytes), line.length > perRow * 3), side: 1 }).range(line.to));
-      done = line.from;
-      pos = line.to + 1;
-    }
+  for (const line of visibleLines(view)) {
+    const bytes = hexToBytes(line.text);
+    if (bytes?.length) widgets.push(Decoration.widget({ widget: new Readable(readable(bytes), line.length > perRow * 3), side: 1 }).range(line.to));
   }
   return Decoration.set(widgets);
 }

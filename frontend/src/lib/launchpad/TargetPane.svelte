@@ -11,7 +11,7 @@
 	import ConnectionList from "./ConnectionList.svelte";
 	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import SendField from "./SendField.svelte";
-	import { addressOf, alpnText, isOpen, isOwnName, kindText, stateText } from "./connections.js";
+	import { aboutText, isOpen, settledALPN } from "./connections.js";
 	import { primaryVariant } from "./format.js";
 	import { hostOf, readTime } from "./sending.js";
 
@@ -22,15 +22,8 @@
 	export let send;
 	/** sendProblemOf's { field, text }, or null. */
 	export let problem = null;
-	/** connectionOf's, whose own target takes the settings' place, or null. */
-	export let connection = null;
-	/** The store's lists: state.connections and state.connecting. */
-	export let connections = [];
-	export let connecting = [];
-	/** connectProblemOf's { field, text }, or null. */
-	export let connectProblem = null;
-	/** { connect, reconnect, disconnect }, each with its toasts. */
-	export let connectionActions;
+	/** connectionsOf's { current, all, opening, problem }, with `actions`: { connect, reconnect, disconnect }, each with its toasts. */
+	export let connections;
 	/** This Marasi is too old for launch targets. */
 	export let needsUpdate = false;
 	/** How the open entry was sent (howText), or null, and what takes that for the draft: null while the draft goes out the same way. */
@@ -42,6 +35,8 @@
 	const wrong = "whitespace-nowrap text-2xs text-error-500";
 	const field = "input h-9 w-full rounded-none px-2";
 
+	// Its own target takes the settings' place.
+	$: connection = connections.current;
 	$: host = hostOf(draft?.raw);
 	$: targetProblem = problem?.field === "target" ? problem.text : "";
 	$: connectionWrong = problem?.field === "connection" && isOpen(connection) ? problem.text : "";
@@ -91,7 +86,7 @@
 					<ConnectionDot {connection} /><span class="min-w-0 break-all">{connection.Name}</span>
 				</div>
 				<p class="mt-1 text-2xs {isOpen(connection) ? 'text-dim-60' : 'text-error-500'}">
-					{[isOwnName(connection) && addressOf(connection), stateText(connection), kindText(connection)].filter(Boolean).join(" · ")}
+					{aboutText(connection)}
 				</p>
 			</section>
 			{#if connection.SNI}
@@ -100,10 +95,10 @@
 					<p class="flex min-h-[2.25rem] items-center break-all font-mono">{connection.SNI}</p>
 				</section>
 			{/if}
-			{#if alpnText(connection)}
+			{#if settledALPN(connection)}
 				<section>
 					<div class={line}><h3 class={label}>ALPN</h3></div>
-					<p class="flex min-h-[2.25rem] items-center break-all font-mono">{alpnText(connection)}</p>
+					<p class="flex min-h-[2.25rem] items-center break-all font-mono">{settledALPN(connection)}</p>
 				</section>
 			{/if}
 		{:else}
@@ -185,7 +180,7 @@
 					on:click={() => store.useConnection(launchpadId, null)}
 					><span class="h-2 w-2 flex-none"></span>New for each launch</button
 				>
-				<ConnectionList wide {store} {launchpadId} {connections} {connecting} current={connection?.ID ?? null} actions={connectionActions} />
+				<ConnectionList wide {store} {launchpadId} {connections} />
 			</div>
 		</section>
 	{/if}
@@ -195,10 +190,7 @@
 		<ConnectButton
 			class="btn btn-sm h-9 w-full !text-xs {primaryVariant($modeCurrent)}"
 			{launchpadId}
-			{connection}
-			{connecting}
-			problem={connectProblem}
-			actions={connectionActions}
+			{connections}
 		/>
 	</div>
 {/if}

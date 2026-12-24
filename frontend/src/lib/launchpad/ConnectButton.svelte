@@ -6,18 +6,13 @@
 	import { isOpen } from "./connections.js";
 
 	export let launchpadId;
-	/** connectionOf's, or null for a new one each launch. */
-	export let connection = null;
-	/** The store's state.connecting. */
-	export let connecting = [];
-	/** connectProblemOf's { text }, or null. */
-	export let problem = null;
-	/** { connect, reconnect, disconnect }, each with its toasts. */
-	export let actions;
+	/** connectionsOf's { current, all, opening, problem }, with `actions`: { connect, reconnect, disconnect }, each with its toasts. */
+	export let connections;
 	let extra = "";
 	export { extra as class };
 
-	$: busy = connecting.includes(connection?.ID ?? launchpadId);
+	$: ({ current: connection, opening, problem, actions } = connections);
+	$: busy = opening.includes(connection?.ID ?? launchpadId);
 	$: what = !connection
 		? { label: "Connect", icon: Plug, title: problem?.text ?? "Open a connection and send every launch over it", off: !!problem, run: () => actions.connect(launchpadId) }
 		: isOpen(connection)
