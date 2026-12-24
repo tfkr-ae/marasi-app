@@ -10,6 +10,7 @@ import * as formatters from "./formatters.js";
 import { wouldChange } from "./jobs.js";
 import { threadWorker } from "./testWorker.js";
 import { compactTemplate, prettifyTemplate } from "./template.js";
+import { cycleEnding } from "./lineEndings.js";
 import { templateBody } from "../armory/templateBody.js";
 import { BLANK_REQUEST } from "../../stores/createLaunchpadStore.js";
 
@@ -661,4 +662,34 @@ test("the worker's answer is the same as the one given at once", async (t) => {
     assert.equal(wouldChange("prettifyTemplate", body, "json"), answer, body);
   }
   assert.equal(await run("a=1", { format: null, ask: true }), false);
+});
+
+test("a changed line ending is an edit: reported once, and undone once", () => {
+  const text = json("{}");
+  const pane = setup(text);
+  pane.view.dispatch(cycleEnding(pane.view.state, 1));
+  assert.equal(pane.sent, text.replace("\r\n", "\n"));
+  assert.equal(pane.changes, 1);
+  pane.undo();
+  assert.equal(pane.sent, text);
+  assert.equal(pane.changes, 2);
+  pane.redo();
+  assert.equal(pane.sent, text.replace("\r\n", "\n"));
+});
+
+test("turning Prettify off keeps a line ending changed since", async () => {
+  const pane = setup(json(ONE_LINE));
+  await pane.edit.toggle();
+  pane.view.dispatch(cycleEnding(pane.view.state, 1));
+  await pane.edit.toggle();
+  assert.ok(pane.sent.startsWith("POST /orders HTTP/1.1\nHost"), JSON.stringify(pane.sent.slice(0, 40)));
+  assert.equal(pane.state().prettified, false);
+});
+
+test("a line ending changed on a text Prettify can change keeps it offered", async () => {
+  const pane = setup(json(ONE_LINE));
+  pane.view.dispatch(cycleEnding(pane.view.state, 1));
+  assert.equal(pane.state().offered, true);
+  await pane.edit.toggle();
+  assert.equal(pane.sent, json(PRETTY).replace("\r\n", "\n"));
 });

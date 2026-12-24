@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { createLaunchpadApi } from "./launchpadApi.js";
-import { advancedShown, createLaunchpadStore, isDraftDirty, needsMarasiUpdate, sendOf, sendProblemOf } from "./createLaunchpadStore.js";
+import { advancedShown, createLaunchpadStore, isDraftDirty, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf, unsavedDraftCount, viewOf } from "./createLaunchpadStore.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 
 const b64 = (text) => Buffer.from(text, "utf8").toString("base64");
@@ -148,7 +148,8 @@ test("an orphaned draft keeps its settings, and Restore brings them back", async
   store.setSend("lp1", { sni: "front.test" });
   await store.onLaunchpadDeleted({ ID: "lp1" });
   await store.restoreOrphanedDraft("lp1");
-  assert.deepEqual(sendOf(get(store), "lp3"), { target: "one.test:1", sni: "front.test" });
+  const { target, sni } = sendOf(get(store), "lp3");
+  assert.deepEqual({ target, sni }, { target: "one.test:1", sni: "front.test" });
 });
 
 test("a project switch clears the settings and keeps Advanced", async () => {
@@ -218,4 +219,197 @@ test("a check that fails for another reason says nothing about the Marasi, and i
   } finally {
     console.error = error;
   }
+});
+
+// ---- Raw launches ----
+
+const targetB = { host: "b.test", tls: true };
+const answered = (id, stored) => ({ id, request: { raw: stored }, response: { status_code: 200, raw: "" } });
+
+test("a raw launch sends the draft's text unchanged, with a target and never a scheme", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  const text = "POST / HTTP/1.1\nHost: b.test\rContent-Length: 6\r\n\r\nmore than six";
+  store.updateDraft("lp1", text);
+  store.setSend("lp1", { wait: "0", alpn: "h2" });
+  await store.launch("lp1");
+  store.setView("lp1", "http");
+  await store.launch("lp1");
+  assert.deepEqual(launched(), [
+    { raw: b64(text), mode: "raw", read_timeout_ms: 0, target: { ...targetB, alpn: ["h2"] } },
+    { raw: b64(text), scheme: "https" },
+  ]);
+});
+
+test("a raw launch of an unedited entry sends its stored bytes, also ones that aren't UTF-8", async () => {
+  const stored = Buffer.concat([Buffer.from("POST / HTTP/1.1\r\nHost: b.test\r\n\r\n"), Buffer.from([0xad, 0x9c, 0xf5, 0x00])]).toString("base64");
+  const { store, launched } = setup({ routes: { "GET /traffic/b": answered("b", stored) } });
+  await store.populate();
+  store.setView("lp1", "raw");
+  await store.launch("lp1");
+  assert.deepEqual(launched(), [{ raw: stored, mode: "raw", target: targetB }]);
+  // Typed back to what it was, it is the entry's request again.
+  const { raw } = get(store).draftsByLaunchpad.lp1;
+  store.updateDraft("lp1", raw + "x");
+  store.updateDraft("lp1", raw);
+  await store.launch("lp1");
+  assert.equal(launched()[1].raw, stored);
+});
+
+test("with Advanced off, a draft set to Raw launches as a plain one, its text as today", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  store.setAdvanced(false);
+  assert.equal(viewOf(get(store), "lp1"), "http");
+  await store.launch("lp1");
+  assert.deepEqual(launched(), [{ raw: RAW_B, scheme: "https" }]);
+  store.setAdvanced(true);
+  assert.equal(viewOf(get(store), "lp1"), "raw", "the launchpad keeps its view");
+});
+
+test("a line ending changed in Raw makes the draft unsaved for every guard, and Revert takes it back", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  const changed = rawOf("b").replace("\r\n", "\n");
+  store.updateDraft("lp1", changed);
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+  assert.deepEqual(await store.selectEntry("lp1", "a"), { needsConfirm: true });
+  assert.deepEqual(await store.removeEntries("lp1", ["b"]), { removed: 0, needsConfirm: true });
+  assert.equal(unsavedDraftCount(get(store)), 1);
+  store.setView("lp1", "http");
+  assert.equal(isDraftDirty(get(store), "lp1"), true, "in whichever view it is read");
+  store.setView("lp1", "raw");
+  await store.launch("lp1");
+  assert.equal(launched()[0].raw, b64(changed));
+  store.revertDraft("lp1");
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+  assert.equal(viewOf(get(store), "lp1"), "raw");
+  await store.launch("lp1");
+  assert.equal(launched()[1].raw, RAW_B);
+});
+
+test("a line ending put back in Raw leaves the draft clean", async () => {
+  const { store } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  store.updateDraft("lp1", rawOf("b").replace("\r\n", "\n"));
+  store.updateDraft("lp1", rawOf("b"));
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+});
+
+test("a move over a draft whose only change is a line ending made in Raw asks first", async () => {
+  const { store } = setup();
+  await store.populate();
+  await store.selectLaunchpad("lp2");
+  store.setView("lp2", "raw");
+  store.updateDraft("lp2", rawOf("x").replaceAll("\r\n", "\n"));
+  assert.equal((await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] })).needsConfirm, true);
+});
+
+test("a line ending changed in HTTP leaves the draft clean, and still goes out in a raw launch", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  const changed = rawOf("b").replace("\r\n", "\n");
+  store.updateDraft("lp1", changed);
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+  store.setView("lp1", "raw");
+  assert.equal(isDraftDirty(get(store), "lp1"), false, "opening Raw is no edit");
+  await store.launch("lp1");
+  assert.equal(launched()[0].raw, b64(changed));
+});
+
+test("what is typed while a raw launch is pending stays when its entry arrives, a line ending too", async () => {
+  const { store } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  await store.launch("lp1");
+  const typed = rawOf("b").replace("\r\n", "\n");
+  store.updateDraft("lp1", typed);
+  await store.onRequest({ ID: "launched-1", Raw: rawOf("b") });
+  const { raw, seededFrom } = get(store).draftsByLaunchpad.lp1;
+  assert.deepEqual([raw, seededFrom], [typed, "launched-1"]);
+  assert.equal(isDraftDirty(get(store), "lp1"), true);
+});
+
+test("the entry of a raw launch leaves an untouched draft clean, in Raw, ready to launch the same bytes", async () => {
+  const stored = b64("A\nB\rHost: b.test\r\n\n");
+  const { store, launched } = setup({ routes: { "GET /traffic/launched-1": answered("launched-1", stored) } });
+  await store.populate();
+  store.setView("lp1", "raw");
+  store.updateDraft("lp1", "A\nB\rHost: b.test\r\n\n");
+  await store.launch("lp1");
+  await store.onRequest({ ID: "launched-1" });
+  assert.equal(get(store).selectedEntryByLaunchpad.lp1, "launched-1");
+  assert.equal(isDraftDirty(get(store), "lp1"), false);
+  assert.equal(viewOf(get(store), "lp1"), "raw");
+  await store.launch("lp1");
+  assert.equal(launched()[1].raw, stored);
+});
+
+test("a raw launch without a target or a Host is refused before it is sent", async () => {
+  const { store, launched } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  store.updateDraft("lp1", "hello");
+  await assert.rejects(store.launch("lp1"), /No Host to follow/);
+  assert.deepEqual(launched(), []);
+});
+
+test("switching between HTTP and Raw turns Advanced on, and starts at Raw", async () => {
+  const { store, advancedStore } = setup({ advanced: false });
+  await store.populate();
+  store.toggleRaw("lp1");
+  assert.equal(get(advancedStore), true);
+  assert.equal(viewOf(get(store), "lp1"), "raw");
+  store.toggleRaw("lp1");
+  assert.equal(viewOf(get(store), "lp1"), "http");
+  store.setView("lp1", "raw");
+  store.setAdvanced(false);
+  store.toggleRaw("lp1");
+  assert.equal(viewOf(get(store), "lp1"), "raw", "from HTTP, as it was read");
+});
+
+test("each launchpad keeps its own view, and a draft that moves takes it along", async () => {
+  const { store } = setup();
+  await store.populate();
+  store.setView("lp1", "raw");
+  await store.selectLaunchpad("lp2");
+  assert.equal(viewOf(get(store), "lp2"), "http");
+  await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] });
+  assert.equal(viewOf(get(store), "lp2"), "raw");
+  assert.equal(viewOf(get(store), "lp1"), "http");
+});
+
+// ---- The launch whose response shows ----
+
+test("a launch that starts and ends before anything is drawn is still the launchpad's latest", async () => {
+  const { store } = setup();
+  await store.populate();
+  assert.equal(get(store).latestLaunchByLaunchpad.lp1, undefined);
+  const launch = (Status) => ({ ID: "launched-1", LaunchpadID: "lp1", Status });
+  store.onLaunchStarted(launch("pending"));
+  store.onLaunchFinished(launch("completed"));
+  assert.equal(pendingLaunchOf(get(store), "lp1"), null);
+  assert.equal(get(store).latestLaunchByLaunchpad.lp1, "launched-1");
+  // The answer to Launch comes last, and changes nothing.
+  await store.launch("lp1");
+  assert.equal(pendingLaunchOf(get(store), "lp1"), null);
+  assert.equal(get(store).latestLaunchByLaunchpad.lp1, "launched-1");
+  assert.equal(get(store).latestLaunchByLaunchpad.lp2, undefined);
+});
+
+test("a launch's end, or a pending one Marasi forgot, doesn't change which launch is the latest", async () => {
+  const { store } = setup();
+  await store.populate();
+  const launch = (ID, Status) => ({ ID, LaunchpadID: "lp1", Status });
+  store.onLaunchStarted(launch("one", "pending"));
+  store.onLaunchStarted(launch("two", "pending"));
+  store.onLaunchFinished(launch("one", "completed"));
+  assert.equal(get(store).latestLaunchByLaunchpad.lp1, "two");
+  await store.populate();
+  assert.equal(get(store).launchesById.two, undefined);
+  assert.equal(get(store).latestLaunchByLaunchpad.lp1, "two");
 });

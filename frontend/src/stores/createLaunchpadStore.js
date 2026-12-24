@@ -37,6 +37,10 @@ const PER_LAUNCHPAD_KEYS = [
   "selectedEntryByLaunchpad",
   "draftsByLaunchpad",
   "unseenByLaunchpad",
+  // The id of the launch that began last, pending or not. A quick launch's
+  // events come in one read of the stream, so whoever draws the state may
+  // never see it pending; this tells them that it was launched.
+  "latestLaunchByLaunchpad",
 ];
 
 function initialState(projectStateVersion = 0) {
@@ -76,7 +80,8 @@ function mapPerLaunchpad(state, fn) {
 // A Launchpad draft: the raw request, the entry it was seeded from (null for
 // a blank one), whether it launches over HTTPS, and its send settings
 // (lib/launchpad/sending.js; absent until one is set). The last two come
-// from `previous`, the draft it replaces.
+// from `previous`, the draft it replaces. `exact` is set once it was edited
+// as Raw: its bytes then count, and not just its text (isDraftDirty).
 function makeDraft(raw, seededFrom, previous) {
   const draft = { raw, seededFrom, useHttps: previous?.useHttps ?? true };
   return previous?.send ? { ...draft, send: previous.send } : draft;
@@ -94,6 +99,13 @@ export const sendOf = (state, launchpadId) => ({
   ...state.draftsByLaunchpad[launchpadId]?.send,
 });
 
+/**
+ * How the launchpad's draft is written and sent: "http", or "raw" for the
+ * exact bytes. HTTP while Advanced is off, whatever the draft keeps for later.
+ */
+export const viewOf = (state, launchpadId) =>
+  advancedShown(state) && sendOf(state, launchpadId).raw ? "raw" : "http";
+
 /** Why the launchpad's settings can't be sent, { field, text }, or null. */
 export function sendProblemOf(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
@@ -107,12 +119,29 @@ export function seededRaw(state, launchpadId) {
   return state.detailsById[draft.seededFrom]?.Request?.Raw ?? "";
 }
 
-/** True when the launchpad's draft differs from the request it was seeded from. */
+/**
+ * The stored bytes of the entry a draft was seeded from, as base64, while the
+ * draft's text is still the entry's: what a raw launch sends, as the text may
+ * not carry them whole. Null once it is edited, and for a blank draft.
+ */
+export const storedBase64Of = (state, launchpadId) =>
+  storedBytes(state, state.draftsByLaunchpad[launchpadId]);
+function storedBytes(state, draft) {
+  const request = draft?.seededFrom ? state.detailsById[draft.seededFrom]?.Request : null;
+  return request && request.Raw === draft.raw ? (request.StoredBase64 ?? null) : null;
+}
+
+/**
+ * True when the launchpad's draft differs from the request it was seeded
+ * from: its text does, line endings aside, or it was edited as Raw and its
+ * line endings do too.
+ */
 export function isDraftDirty(state, launchpadId) {
   const draft = state.draftsByLaunchpad[launchpadId];
   if (!draft) return false;
   if (draft.seededFrom && !state.detailsById[draft.seededFrom]) return false;
-  return !sameLines(draft.raw, seededRaw(state, launchpadId));
+  const seed = seededRaw(state, launchpadId);
+  return !sameLines(draft.raw, seed) || (Boolean(draft.exact) && draft.raw !== seed);
 }
 
 /**
@@ -195,13 +224,18 @@ function recordLaunch(state, launch) {
   if (known && known.Status !== "pending" && launch.Status === "pending") {
     return state;
   }
+  const launchpadId = launch.LaunchpadID ?? known?.LaunchpadID;
   return {
     ...state,
+    latestLaunchByLaunchpad:
+      known || !launchpadId
+        ? state.latestLaunchByLaunchpad
+        : { ...state.latestLaunchByLaunchpad, [launchpadId]: launch.ID },
     launchesById: {
       ...state.launchesById,
       [launch.ID]: {
         ID: launch.ID,
-        LaunchpadID: launch.LaunchpadID ?? known?.LaunchpadID,
+        LaunchpadID: launchpadId,
         Status: launch.Status,
         Reason: launch.Reason || "",
       },
@@ -213,20 +247,16 @@ function recordLaunch(state, launch) {
 // unless the researcher edited the draft after launching.
 function selectLaunched(state, launchpadId, entryId, sentRaw, launchedRaw) {
   const draft = state.draftsByLaunchpad[launchpadId];
+  const edited = draft?.raw !== launchedRaw;
+  const next = makeDraft(edited ? draft?.raw : sentRaw, entryId, draft);
+  if (edited && draft?.exact) next.exact = true;
   return {
     ...state,
     selectedEntryByLaunchpad: {
       ...state.selectedEntryByLaunchpad,
       [launchpadId]: entryId,
     },
-    draftsByLaunchpad: {
-      ...state.draftsByLaunchpad,
-      [launchpadId]: makeDraft(
-        draft?.raw === launchedRaw ? sentRaw : draft?.raw,
-        entryId,
-        draft,
-      ),
-    },
+    draftsByLaunchpad: { ...state.draftsByLaunchpad, [launchpadId]: next },
   };
 }
 
@@ -773,6 +803,9 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     updateDraftFields(launchpadId, { ...fields, send: { ...sendOf(current, launchpadId), ...settings } });
   }
 
+  // Opens the draft as `view` ("http" or "raw"). The draft stays as it is.
+  const setView = (launchpadId, view) => setSend(launchpadId, { raw: view === "raw" });
+
   function updateCompare(fields) {
     update((state) =>
       state.compare
@@ -1117,16 +1150,24 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
 
     updateDraft: (launchpadId, raw) => {
       if (current.draftsByLaunchpad[launchpadId]?.raw === raw) return;
-      updateDraftFields(launchpadId, { raw });
+      const exact = viewOf(current, launchpadId) === "raw";
+      updateDraftFields(launchpadId, exact ? { raw, exact } : { raw });
     },
     revertDraft: (launchpadId) =>
-      updateDraftFields(launchpadId, { raw: seededRaw(current, launchpadId) }),
+      updateDraftFields(launchpadId, { raw: seededRaw(current, launchpadId), exact: false }),
     setUseHttps: (launchpadId, useHttps) =>
       updateDraftFields(launchpadId, { useHttps }),
 
     /** Turns Advanced on or off, for every launchpad and after a restart. */
     setAdvanced: (on) => advanced.set(on),
     setSend,
+    setView,
+    /** Switches the draft between HTTP and Raw, and turns Advanced on. */
+    toggleRaw: (launchpadId) => {
+      const view = viewOf(current, launchpadId) === "http" ? "raw" : "http";
+      advanced.set(true);
+      setView(launchpadId, view);
+    },
     // The target as typed. A URL is taken apart: its host and port stay in
     // the field and its scheme sets HTTPS. Returns what the field holds.
     setTarget: (launchpadId, text) => {
@@ -1173,9 +1214,12 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       }
       // An unedited draft whose request came as bytes (a joined streamed
       // request) launches those bytes, which its text may not carry whole.
-      const bytes = edited
-        ? undefined
-        : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
+      // A raw launch does with every entry's stored ones.
+      const bytes = send?.raw
+        ? storedBytes(current, draft)
+        : edited
+          ? undefined
+          : current.detailsById[draft.seededFrom]?.Request?.RawBase64;
       const id = await api.launch(draft.raw, launchpadId, useHttps, bytes, send);
       if (version !== projectStateVersion || !id) return id;
       update((state) =>

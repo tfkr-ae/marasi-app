@@ -11,8 +11,10 @@ import { hasJoinedSSEEvents } from "../../stores/createJoinedResponseStore.js";
  * A cancelled (or failed) launch that captured complete SSE events shows both
  * its terminal status and the joined response; a launch that received no
  * response (or no complete events) preserves the existing no-response state.
+ * `completed`: the launch completed, so without a response none is coming, as
+ * for a raw launch that only writes.
  */
-export function launchpadResponseView({ selectedId, details, endText, joinedResponse = null }) {
+export function launchpadResponseView({ selectedId, details, endText, joinedResponse = null, completed = false }) {
   if (endText) {
     if (hasJoinedSSEEvents(joinedResponse)) {
       return { kind: "response", text: joinedResponse, endText, endMessage: null };
@@ -26,6 +28,9 @@ export function launchpadResponseView({ selectedId, details, endText, joinedResp
   }
   if (joinedResponse != null) {
     return { kind: "response", text: joinedResponse, endText: null, endMessage: null };
+  }
+  if (details && !details.Response && completed) {
+    return { kind: "ended-empty", text: "", endText: null, endMessage: "No response" };
   }
   if (details && !details.Response) {
     return { kind: "waiting", text: "", endText: null, endMessage: null };

@@ -64,6 +64,19 @@
 				onInput={(sni) => store.setSend(launchpadId, { sni })}
 			/>
 		{/if}
+		{#if draft?.useHttps && send.raw}
+			<div class={rule}></div>
+			<span class={label}>ALPN</span>
+			<SendField
+				class="{field} w-32 {problem?.field === 'alpn' ? 'text-error-500' : ''}"
+				label="ALPN"
+				title="The protocols the TLS handshake offers, in order, such as h2,http/1.1. none offers no ALPN."
+				placeholder="http/1.1"
+				invalid={problem?.field === "alpn"}
+				value={send.alpn}
+				onInput={(alpn) => store.setSend(launchpadId, { alpn })}
+			/>
+		{/if}
 		{#if problem}<span class="ml-auto min-w-0 truncate text-error-500" role="status">{problem.text}</span>{/if}
 	{/if}
 </div>

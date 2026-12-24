@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { history, redo, undo } from "@codemirror/commands";
 import { byteLength, declaredLength } from "./contentLength.js";
 import { lengthFollows } from "./lengthFollows.js";
-import { lineEndings, textIn } from "./lineEndings.js";
+import { cycleEnding, lineEndings, textIn } from "./lineEndings.js";
 
 const open = (text, follows = true) =>
   EditorState.create({ doc: text, extensions: [history(), lineEndings(() => ({ text, message: true })), lengthFollows(() => follows)] });
@@ -111,4 +111,28 @@ test("whatever is edited, a right length stays right and any other as it was", (
     }
   }
   assert.ok(followed > 2000, `${followed} followed`);
+});
+
+test("paused, the length stays as typed; resumed, only a right one follows again", () => {
+  let active = false;
+  const text = request(2, "Al");
+  let state = EditorState.create({
+    doc: text,
+    extensions: [history(), lineEndings(() => ({ text, message: true })), lengthFollows(() => true, () => active)],
+  });
+  state = change(state, "Al", "Alex");
+  assert.equal(textIn(state), request(2, "Alex"));
+  active = true;
+  assert.equal(textIn(change(state, "Alex", "Alexa")), request(2, "Alexa"), "wrong on purpose");
+  // It kept count while it was paused.
+  state = change(state, "length: 2", "length: 4");
+  assert.equal(textIn(change(state, "Alex", "Alexander")), request(9, "Alexander"));
+});
+
+test("a changed line ending in the body counts for the length that follows", () => {
+  let state = open(request(4, "a\r\nb"));
+  state = state.update(cycleEnding(state, 6)).state;
+  assert.equal(textIn(state), request(4, "a\nb"), "changing it is no typing");
+  state = change(state, "length: 4", "length: 3");
+  assert.equal(textIn(change(state, "b", "bc")), request(4, "a\nbc"));
 });

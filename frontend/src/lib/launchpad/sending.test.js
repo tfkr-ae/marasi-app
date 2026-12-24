@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostOf, launchBody, parseTarget, sendProblem } from "./sending.js";
+import { hostOf, launchBody, lengthGap, parseTarget, readTime, sendProblem } from "./sending.js";
 
 test("a typed target reads as a host and port", () => {
   assert.deepEqual(parseTarget("10.0.0.5:8443"), { host: "10.0.0.5", port: 8443, tls: null });
@@ -70,4 +70,66 @@ test("a problem names its field", () => {
   assert.deepEqual(problem({ sni: "a b" }), { field: "sni", text: "Not a server name" });
   assert.equal(problem({ sni: "a b" }, false), null, "SNI isn't sent without TLS");
   assert.deepEqual(problem({ sni: "a.test" }, true, "GET / HTTP/1.1\r\n\r\n"), { field: "target", text: "No Host to follow" });
+});
+
+test("a raw launch names its mode and always a target, the Host's when none is typed", () => {
+  assert.deepEqual(body({ raw: true }), { raw: RAW_B64, mode: "raw", target: { host: "a.test", port: 8443, tls: true } });
+  assert.deepEqual(body({ raw: true, target: "10.0.0.5:9001" }, false), { raw: RAW_B64, mode: "raw", target: { host: "10.0.0.5", port: 9001, tls: false } });
+  assert.deepEqual(sendProblem({ raw: "hello", useHttps: false, send: { raw: true } }), { field: "target", text: "No Host to follow" });
+  assert.equal(sendProblem({ raw: "hello", useHttps: false, send: { raw: true, target: "a.test:1" } }), null);
+});
+
+test("a raw launch sends the bytes it is given, whatever its text says", () => {
+  assert.equal(launchBody({ raw: "\uFFFD", rawBase64: "rZz1", useHttps: false, send: { raw: true, target: "a.test" } }).raw, "rZz1");
+});
+
+test("the read time goes with a raw launch alone: none settles, 0 only writes", () => {
+  assert.equal("read_timeout_ms" in body({ raw: true, wait: "" }), false);
+  assert.equal(body({ raw: true, wait: "0" }).read_timeout_ms, 0);
+  assert.equal(body({ raw: true, wait: "1500" }).read_timeout_ms, 1500);
+  assert.deepEqual(body({ wait: "1500" }), { raw: RAW_B64, scheme: "https" });
+});
+
+test("a read time is digits, however it is typed", () => {
+  assert.equal(readTime(" 1,500 ms"), "1500");
+  assert.equal(readTime("007"), "7");
+  assert.equal(readTime("000"), "0");
+  assert.equal(readTime("abc"), "");
+  assert.equal(readTime("123456789"), "1234567");
+});
+
+test("ALPN goes in order with a raw launch over TLS, and empty leaves Marasi's own offer", () => {
+  const alpn = (typed, useHttps = true, raw = true) => body({ raw, target: "a.test", alpn: typed }, useHttps).target.alpn;
+  assert.equal(alpn(" "), undefined);
+  assert.deepEqual(alpn("h2, http/1.1"), ["h2", "http/1.1"]);
+  assert.deepEqual(alpn("http/1.1 h2,"), ["http/1.1", "h2"]);
+  assert.deepEqual(alpn(" none "), []);
+  assert.equal(alpn("h2", false), undefined);
+  assert.equal(alpn("h2", true, false), undefined);
+});
+
+test("an ALPN name Marasi would refuse is a problem, where it would be sent", () => {
+  const problem = (alpn, useHttps = true, raw = true) => sendProblem({ raw: RAW, useHttps, send: { raw, alpn } });
+  assert.deepEqual(problem("h2,é"), { field: "alpn", text: "Not a protocol list" });
+  assert.deepEqual(problem("a".repeat(256)), { field: "alpn", text: "Not a protocol list" });
+  assert.equal(problem("h2,http/1.1"), null);
+  assert.equal(problem("é", false), null);
+  assert.equal(problem("é", true, false), null);
+});
+
+const bytes = (text) => new TextEncoder().encode(text);
+
+test("a wrong Content-Length is found, by bytes and past the first empty line", () => {
+  const request = (length, body) => bytes(`POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: ${length}\r\n\r\n${body}`);
+  assert.deepEqual(lengthGap(request(6, "x=1&y=2&filler=abcdefghijklmn")), { declared: "6", actual: 29 });
+  assert.equal(lengthGap(request(4, "é\r\n")), null);
+  assert.deepEqual(lengthGap(request(2, "")), { declared: "2", actual: 0 });
+  assert.equal(lengthGap(bytes("GET / HTTP/1.1\r\nHost: a.test\r\n\r\n")), null);
+  assert.equal(lengthGap(bytes("POST / HTTP/1.1\r\nContent-Length: 5\r\n")), null, "no body yet");
+  assert.equal(lengthGap(bytes("POST / HTTP/1.1\n\nContent-Length: 5")), null, "only the head's counts");
+});
+
+test("of two lengths, the wrong one shows, and bytes that aren't text count as they are", () => {
+  assert.deepEqual(lengthGap(bytes("POST / HTTP/1.1\nContent-Length: 2\ncontent-length : 7\n\nab")), { declared: "7", actual: 2 });
+  assert.equal(lengthGap(new Uint8Array([...bytes("P / HTTP/1.1\r\nContent-Length: 3\r\n\r\n"), 0xad, 0x9c, 0xf5])), null);
 });

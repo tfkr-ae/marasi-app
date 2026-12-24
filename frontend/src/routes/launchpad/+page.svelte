@@ -12,6 +12,7 @@
         ArrowRightIcon,
         ArrowUpIcon,
         ArrowUpToLineIcon,
+        BinaryIcon,
         BookCheckIcon,
         BracesIcon,
         CircleStopIcon,
@@ -71,6 +72,7 @@
         selectedEntryIds,
         entryMetadata,
         sendProblemOf,
+        viewOf,
     } from "../../stores/launchpadStore";
     import {
         DELETE_LAUNCHPAD_PENDING_HINT,
@@ -548,12 +550,15 @@
 
     const warnDeleteLaunching = () => warnLaunching(toastStore, DELETE_LAUNCHPAD_PENDING_HINT);
 
+    // A raw launch dials its target itself, so it needs no proxy listener.
+    $: listenerOff = !$listener.status && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) !== "raw";
+
     async function launch() {
         const state = get(launchpadStore);
         const id = state.selectedLaunchpadId;
         // While a launch is pending, the Launch button is Cancel.
         if (!id || pendingLaunchOf(state, id)) return;
-        if (!$listener.status) {
+        if (listenerOff) {
             toastWarning(toastStore, "Listener is offline");
             return;
         }
@@ -745,6 +750,7 @@
             handler: () => launchpadStore.setAdvanced(!get(launchpadStore).advanced),
         },
         { actionId: "launchpad.focus-target", icon: CrosshairIcon, handler: () => workspace?.focusTarget() },
+        { actionId: "launchpad.toggle-raw", icon: BinaryIcon, handler: () => workspace?.toggleRaw() },
         { actionId: "launchpad.launch", icon: PlayIcon, handler: launch },
         { actionId: "launchpad.cancel-launch", icon: CircleStopIcon, handler: cancelLaunch },
         { actionId: "launchpad.revert-draft", icon: RotateCcwIcon, handler: revertOpenDraft },
@@ -798,7 +804,7 @@
             onCancel={cancelLaunch}
             onDelete={deleteOpenLaunchpad}
             onBrowserView={copyOpenBrowserView}
-            launchDisabled={!$listener.status}
+            launchDisabled={listenerOff}
         />
     </div>
 </div>

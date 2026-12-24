@@ -17,7 +17,7 @@
 	import { jumpTarget } from "./jumpTarget.js";
 	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
-	import { entryLabel, entryLengthText, entryTimeText, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
+	import { entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
 
 	export let store;
@@ -559,7 +559,7 @@
 									data-drop="entry"
 									data-drop-launchpad={launchpad.ID}
 									data-compare={side ? COMPARE_SIDES[side].label : undefined}
-									title="#{row.index + 1} · pair #{entry.Number} · {entry.Method} {entry.Host}{entry.Path} · {shortTime(entry.RequestedAt)}{entryTimeText(
+									title="#{row.index + 1} · pair #{entry.Number} · {entryMethodText(entry)} {entry.Host}{entry.Path} · {shortTime(entry.RequestedAt)}{entryTimeText(
 										entry,
 									)
 										? ` · ${entryTimeText(entry)}`
@@ -595,7 +595,11 @@
 									<span class="flex w-6 flex-none items-center justify-end gap-1 opacity-60">
 										{row.index + 1}
 									</span>
-									<span class="w-11 flex-none opacity-60">{entry.Method}</span>
+									{#if isRawEntry(entry)}
+										<span class="lp-entry-raw w-11 flex-none truncate text-primary-500" title="Raw launch">{entryMethodText(entry)}</span>
+									{:else}
+										<span class="w-11 flex-none opacity-60">{entryMethodText(entry)}</span>
+									{/if}
 									<span class="min-w-0 flex-1 truncate">{entryLabel(entry)}</span>
 									{#if side}
 										<span class="{side === 'left' ? 'variant-filled-tertiary' : primary} flex-none px-1.5 text-3xs font-bold"
@@ -622,7 +626,7 @@
 											<CircleAlert size={12} />
 										</span>
 									{:else}
-										<span class="w-7 flex-none text-right {statusClass(entry.StatusCode)}">{entry.StatusCode || "…"}</span>
+										<span class="w-7 flex-none text-right {statusClass(entry.StatusCode)}">{entryStatusText(entry, launch)}</span>
 									{/if}
 								</button>
 							{/if}

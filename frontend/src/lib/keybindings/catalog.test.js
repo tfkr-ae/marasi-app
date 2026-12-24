@@ -338,7 +338,7 @@ test("the Launchpad tree starts a finding or test case from the entry selection"
   }
 });
 
-test("the Launchpad page offers search, create, sidebar, grouping, compare, revert, messages, jump, Advanced and target actions", () => {
+test("the Launchpad page offers search, create, sidebar, grouping, compare, revert, messages, jump, Advanced, target and Raw actions", () => {
   const catalog = buildCatalog();
   const expected = [
     ["launchpad.focus-search", "Search Launchpads", "meta+s", "ctrl+s"],
@@ -354,6 +354,7 @@ test("the Launchpad page offers search, create, sidebar, grouping, compare, reve
     ["launchpad.open-messages", "Open Messages", "meta+shift+o", "ctrl+shift+o"],
     ["launchpad.toggle-advanced", "Toggle Advanced", "meta+shift+a", "ctrl+shift+a"],
     ["launchpad.focus-target", "Edit Target", "meta+l", "ctrl+l"],
+    ["launchpad.toggle-raw", "Toggle Raw", "meta+b", "ctrl+b"],
   ];
   for (const [id, label, mac, win] of expected) {
     const action = catalog.get(id);
@@ -479,7 +480,7 @@ test("the Ledger with its drawer closed groups only Focus", () => {
 test("the Launchpad groups its actions as Launch, Navigate, Compare, View and Entries", () => {
   const catalog = buildCatalog();
   assert.deepEqual(groupsOf(catalog, "launchpad"), [
-    ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "focus-target", "launch", "revert-draft", "toggle-advanced", "toggle-tls"]],
+    ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "focus-target", "launch", "revert-draft", "toggle-advanced", "toggle-raw", "toggle-tls"]],
     ["navigate", "Navigate", "N", ["focus-search", "jump-to-latest", "next-entry", "next-tab", "previous-entry", "previous-tab"]],
     ["compare", "Compare", "C", ["swap-compare", "toggle-compare", "toggle-compare-view"]],
     ["view", "View", "V", ["copy-browser-view-url", "open-messages", "toggle-group-by-status", "toggle-prettify", "toggle-render", "toggle-settings", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-notes"]],

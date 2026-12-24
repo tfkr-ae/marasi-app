@@ -9,7 +9,7 @@
 // Most texts have one or two kinds, one after the other, so the endings are
 // runs: [ending, count] pairs in the order of the document's breaks.
 import { StateEffect, StateField } from "@codemirror/state";
-import { invertedEffects } from "@codemirror/commands";
+import { invertedEffects, isolateHistory } from "@codemirror/commands";
 
 const LF = "\n";
 const CRLF = "\r\n";
@@ -168,6 +168,22 @@ export const endingsIn = (state) => state.field(field).runs;
 
 /** For a transaction that puts in a whole text: its endings (`endingsOf`), in place of those the rule gives. */
 export const withEndings = (state, runs) => setEndings.of({ ...state.field(field), runs });
+
+/** The ending of line `number` of the state, undefined for its last line. */
+export const endingOf = (state, number) => endingAt(state.field(field).runs, number - 1);
+
+const NEXT = { [CRLF]: LF, [LF]: "\r", "\r": CRLF };
+
+/**
+ * The transaction that changes the ending of line `number` to the next of
+ * CRLF, LF and CR, as an undo step of its own. Null for the last line.
+ */
+export function cycleEnding(state, number) {
+  const ending = endingOf(state, number);
+  if (!ending) return null;
+  const runs = splice(state.field(field).runs, number - 1, 1, [[NEXT[ending], 1]]);
+  return { effects: withEndings(state, runs), annotations: isolateHistory.of("full"), userEvent: "input.ending" };
+}
 
 /** The state's text with its own line endings. */
 export const textIn = (state) => textWith(state.doc, state.field(field).runs);

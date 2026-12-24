@@ -192,7 +192,7 @@
 					<span class="{chipClass} px-1.5 text-2xs font-bold">{letter}</span>
 					<span>#{item.number}</span>
 					<span class="truncate opacity-60">{item.entry.Method} {entryLabel(item.entry)}</span>
-					<span class={statusClass(item.entry.StatusCode)}>{item.entry.StatusCode || "…"}</span>
+					<span class={statusClass(item.entry.StatusCode)}>{entryStatusText(item.entry)}</span>
 				</button>
 			{/each}
 			<span class="lp-length ml-2 whitespace-nowrap">

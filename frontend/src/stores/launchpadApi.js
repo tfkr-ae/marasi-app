@@ -73,10 +73,12 @@ export function toEntry(item) {
 
 /**
  * GET /traffic/{id} as the details the store keeps (trafficApi's
- * toDetails), with Response null until one arrives.
+ * toDetails), with Response null until one arrives, and the request's own
+ * bytes as StoredBase64, which its text may not carry whole.
  */
 function toLaunchpadDetails(pair) {
   const details = toDetails(pair);
+  details.Request.StoredBase64 = pair.request?.raw ?? "";
   const answered = pair.response && pair.response.status_code !== -1;
   return answered ? details : { ...details, Response: null };
 }
@@ -125,8 +127,9 @@ export function createLaunchpadApi(client) {
       if (!pair.streamed?.request) return details;
       try {
         const joined = await from.get(`/traffic/${id}/request/joined`);
-        // RawBase64 keeps the bytes, which a protobuf body's text can't.
-        const Request = { ...details.Request, Raw: decodeBase64Text(joined.raw), RawBase64: joined.raw };
+        // RawBase64 is what a plain launch of the unedited request sends: the
+        // bytes, which a protobuf body's text can't keep.
+        const Request = { ...details.Request, Raw: decodeBase64Text(joined.raw), RawBase64: joined.raw, StoredBase64: joined.raw };
         return { ...details, Request };
       } catch (err) {
         if (isStreamRequestOpen(err)) return { ...details, RequestStreaming: true };

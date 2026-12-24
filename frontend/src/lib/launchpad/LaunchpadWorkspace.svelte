@@ -1,3 +1,8 @@
+<script context="module">
+	// Whether Raw shows line endings, kept across page visits.
+	let keptEndings = true;
+</script>
+
 <script>
 	// The Launchpad workspace: top bar, then the Launchpad draft and the
 	// selected entry's response side by side at full width. It reads the
@@ -17,11 +22,13 @@
 	import { prettifyStep } from "../paneToggles.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import EditableText from "../prettify/EditableText.svelte";
+	import { lengthFollows } from "../prettify/lengthFollows.js";
+	import { lineEndingMarks } from "../prettify/lineEndingMarks.js";
 	import ShownText from "../prettify/ShownText.svelte";
 	import { createShownText } from "../prettify/shownText.js";
 	import { hiddenHeaders } from "../hiddenHeaders.js";
 	import { longStrings } from "../longStrings.js";
-	import { isDraftDirty, launchOf, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf } from "../../stores/launchpadStore";
+	import { advancedShown, isDraftDirty, launchOf, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf, storedBase64Of, viewOf } from "../../stores/launchpadStore";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 	import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 	import { browserViewRefusal } from "../browserView.js";
@@ -30,6 +37,8 @@
 	import { launchpadResponseView } from "./responseView.js";
 	import LaunchpadCompare from "./LaunchpadCompare.svelte";
 	import PaneTabs from "../components/PaneTabs.svelte";
+	import SegmentedControl from "../components/SegmentedControl.svelte";
+	import RequestFoot from "./RequestFoot.svelte";
 	import TargetPane from "./TargetPane.svelte";
 	import TargetStrip from "./TargetStrip.svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
@@ -72,13 +81,22 @@
 	$: narrowPanes = [...(hasTargetPane ? ["target"] : []), "request", "response", "note"];
 	let narrowPane = "request";
 	let sidePane = "response";
-	$: if (pending) showSide("response");
+	$: followLaunch(launchpadId, state.latestLaunchByLaunchpad[launchpadId], pending);
 	$: if (narrowPane === "response" || narrowPane === "note") sidePane = narrowPane;
 	$: if (narrowPane === "target" && !hasTargetPane) narrowPane = "request";
 	$: narrowIndex = narrowPanes.indexOf(narrowPane);
 	function showSide(pane) {
 		sidePane = pane;
-		if (narrowPane !== "request" || pending) narrowPane = pane;
+		if (narrowPane !== "request") narrowPane = pane;
+	}
+	// A new launch shows its response, and so does a launchpad opened while
+	// one is pending. A quick launch is never drawn pending, so the store's
+	// latest launch says that there was one.
+	let followed = { launchpadId: undefined, launch: undefined };
+	function followLaunch(launchpadId, launch, pending) {
+		const shows = launchpadId === followed.launchpadId ? launch !== followed.launch : pending;
+		followed = { launchpadId, launch };
+		if (shows) sidePane = narrowPane = "response";
 	}
 	/** Shows the selected entry's note in the response's place, or the response again. */
 	export function toggleNote() {
@@ -92,7 +110,21 @@
 	$: send = sendOf(state, launchpadId);
 	$: sendProblem = sendProblemOf(state, launchpadId);
 	$: needsUpdate = needsMarasiUpdate(state);
-	$: advancedTitle = shortcutTooltip("Advanced: launch target", "launchpad.toggle-advanced", $menuDispatcher);
+	$: advancedTitle = shortcutTooltip("Advanced: target and exact bytes", "launchpad.toggle-advanced", $menuDispatcher);
+	// HTTP or Raw: two ways to write and send one draft.
+	$: hasViews = advancedShown(state);
+	$: view = viewOf(state, launchpadId);
+	$: raw = view === "raw";
+	$: viewTitle = (text) => shortcutTooltip(text, "launchpad.toggle-raw", $menuDispatcher);
+	$: views = [
+		{ value: "http", label: "HTTP", title: viewTitle("Through the proxy, with extensions and Checkpoint. Marasi corrects its framing") },
+		{ value: "raw", label: "Raw", title: viewTitle("The exact bytes, straight to the target") },
+	];
+	// A scan would change the text after the switch.
+	$: if (raw) draftEditor?.cancelPrettify();
+	let showEndings = keptEndings;
+	$: keptEndings = showEndings;
+	const followLength = (isMessage) => lengthFollows(isMessage, () => !raw);
 	let targetControls;
 	/** Turns Advanced on and focuses the target, in its pane on a phone. */
 	export async function focusTarget() {
@@ -101,6 +133,10 @@
 		if ($phoneWidth) narrowPane = "target";
 		await tick();
 		targetControls?.focus();
+	}
+	/** Switches the draft between HTTP and Raw, turning Advanced on. */
+	export function toggleRaw() {
+		if (launchpad && !comparing) store.toggleRaw(launchpadId);
 	}
 
 	let noteStatus = "saved";
@@ -129,13 +165,14 @@
 		COMPACT_EDITOR_THEME,
 		...httpExtensions,
 		...hiddenHeaders({
-			enabled: $hiddenHeadersState.enabled,
+			enabled: $hiddenHeadersState.enabled && !raw,
 			matcher: $hiddenHeadersState.matcher,
 			editable: true,
 		}),
 		...vimExtensions,
 		longStrings({ wrap: $paneWrap.request, mode: $marasiConfig.WrapMode, onSuspend: onDraftSuspend }),
 		...findMemory("launchpad:request"),
+		...(raw && showEndings ? lineEndingMarks : []),
 	];
 	$: compare = compareView(state);
 	$: comparing = !!compare?.comparing;
@@ -148,7 +185,7 @@
 		hasResponse: Boolean(details?.Response || Number(selectedEntry?.StatusCode) > 0),
 		sources: [selectedEntry?.Streamed, details?.Streamed, details?.Metadata?.streamed],
 	});
-	$: responseView = launchpadResponseView({ selectedId, details, endText, joinedResponse: $joined });
+	$: responseView = launchpadResponseView({ selectedId, details, endText, joinedResponse: $joined, completed: launchOf(state, selectedId)?.Status === "completed" });
 	const responseShown = createShownText();
 	onDestroy(responseShown.destroy);
 	$: if (responseView.kind === "response") responseShown.sync({ id: selectedId, text: responseView.text, on: $prettify.response });
@@ -177,7 +214,7 @@
 		prettifyStep({
 			focused: focusedSide(),
 			editable: "request",
-			offered: draftPrettify.offered,
+			offered: draftPrettify.offered && !raw,
 			shows: responseView.kind === "response",
 			own: draftPrettify.prettified,
 			shared: $prettify.response,
@@ -389,16 +426,20 @@
 				</section>
 			{/if}
 			<section class="lp-pane-request flex min-h-0 min-w-0 flex-col border-r border-surface-500/30" data-chef-pane data-pane-side="request">
-				<div class="lp-pane-bar flex h-7 flex-none items-center justify-between border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
-					<span class="lp-request-title font-bold">
-						{dirty ? "Request draft" : "Request"}
-						{#if dirty}<span class="ml-1 text-warning-500" title="Unsaved draft">●</span>{/if}
+				<div class="lp-pane-bar flex h-7 flex-none items-center border-b border-surface-500/30 bg-surface-50 px-3 text-xs dark:bg-surface-900">
+					<!-- With the views, the title and its dot keep their width, so the views stay put. -->
+					<span class="lp-request-title mr-2 flex-none font-bold">
+						{dirty && !hasViews ? "Request draft" : "Request"}
+						{#if dirty || hasViews}<span class="ml-1 text-warning-500" class:invisible={!dirty} title="Unsaved draft">●</span>{/if}
 					</span>
-					<span class="flex items-center gap-3 self-stretch">
+					{#if hasViews && draft}
+						<SegmentedControl label="Write and send as" options={views} value={view} onPick={(next) => store.setView(launchpadId, next)} />
+					{/if}
+					<span class="ml-auto flex items-center gap-3 self-stretch">
 						{#if draft}<PaneToggles
 								side="request"
 								context="launchpad"
-								prettifiable={draftPrettify.offered}
+								prettifiable={draftPrettify.offered && !raw}
 								prettified={draftPrettify.prettified}
 								busy={draftPrettify.pending}
 								on:prettify={() => draftEditor.togglePrettify()}
@@ -408,7 +449,7 @@
 					</span>
 				</div>
 				<!-- svelte-ignore a11y-no-static-element-interactions -->
-				<div class="lp-editor lp-scroll min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" on:focusin={onEditorFocus}>
+				<div class="lp-editor lp-scroll isolate min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" on:focusin={onEditorFocus}>
 					{#key launchpadId}
 						<EditableText
 							bind:this={draftEditor}
@@ -418,10 +459,20 @@
 							on:change={(e) => store.updateDraft(launchpadId, e.detail)}
 							class="text-xs"
 							{theme}
+							{followLength}
 							extensions={draftExtensions}
 						/>
 					{/key}
 				</div>
+				{#if raw && draft}
+					<RequestFoot
+						raw={draft.raw}
+						stored={storedBase64Of(state, launchpadId)}
+						wait={$phoneWidth ? null : send.wait}
+						onWait={(wait) => store.setSend(launchpadId, { wait })}
+						bind:showEndings
+					/>
+				{/if}
 			</section>
 			<section class="lp-pane-response flex min-h-0 min-w-0 flex-col" class:lp-side-off={sidePane !== "response"} data-chef-pane data-pane-side="response">
 				<ResponseBar
@@ -439,7 +490,7 @@
 				</ResponseBar>
 				<div class="lp-response flex min-h-0 flex-1 flex-col dark:bg-[#282c34]">
 					{#if responseView.kind === "ended-empty"}
-						<p class="lp-launch-end p-4 text-sm {responseView.endText === 'Cancelled' ? 'opacity-60' : 'text-error-500'}">
+						<p class="lp-launch-end p-4 text-sm {responseView.endText && responseView.endText !== 'Cancelled' ? 'text-error-500' : 'opacity-60'}">
 							{responseView.endMessage}
 						</p>
 					{:else if responseView.kind === "waiting"}

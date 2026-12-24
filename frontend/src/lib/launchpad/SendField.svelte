@@ -2,12 +2,16 @@
 	// One text field of the Launchpad's send settings, in the Target strip
 	// and in the phone's Target pane.
 	export let value = "";
-	/** (text) => what the field keeps: nothing, or other text (a URL taken apart). */
+	/**
+	 * (text) => what the field keeps: nothing, or other text (a URL taken
+	 * apart). Text that never became `value` goes when the field loses focus.
+	 */
 	export let onInput = () => {};
 	export let label;
 	export let placeholder = "";
 	export let title = undefined;
 	export let invalid = false;
+	export let inputmode = undefined;
 	let extra = "";
 	export { extra as class };
 
@@ -35,6 +39,8 @@
 	spellcheck="false"
 	autocomplete="off"
 	autocapitalize="off"
+	{inputmode}
 	{value}
 	on:input={typed}
+	on:blur={() => (field.value = value)}
 />

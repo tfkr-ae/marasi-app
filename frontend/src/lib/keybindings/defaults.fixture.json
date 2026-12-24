@@ -116,6 +116,7 @@
     "launchpad.toggle-tls": {"macos":["meta+t"],"windows-linux":["ctrl+t"]},
     "launchpad.toggle-advanced": {"macos":["meta+shift+a"],"windows-linux":["ctrl+shift+a"]},
     "launchpad.focus-target": {"macos":["meta+l"],"windows-linux":["ctrl+l"]},
+    "launchpad.toggle-raw": {"macos":["meta+b"],"windows-linux":["ctrl+b"]},
     "launchpad.launch": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]},
     "launchpad.cancel-launch": {"macos":["meta+shift+."],"windows-linux":["ctrl+shift+."]},
     "launchpad.revert-draft": {"macos":["meta+shift+u"],"windows-linux":["ctrl+shift+u"]},

@@ -234,9 +234,11 @@ export function createEditableText({
   function onUpdate({ docChanged, startState, state }) {
     const before = startState.field(originField);
     const origin = state.field(originField);
-    if (!docChanged && before === origin) return;
+    // A line ending is no part of the document (cycleEnding), but is of the text.
+    const changed = docChanged || !sameEndings(endingsIn(startState), endingsIn(state));
+    if (!changed && before === origin) return;
     let wasRaw = false; // Back to what Prettify made its text from.
-    if (docChanged) {
+    if (changed) {
       // A result of the text before must not replace this one.
       stop();
       // A text that is back to one the editor was given or made needs no
@@ -250,9 +252,9 @@ export function createEditableText({
       wasRaw = Boolean(back) && back === before?.raw;
     }
     memory.set(id, text, origin);
-    look(docChanged ? PAUSE_MS : 0, wasRaw);
+    look(changed ? PAUSE_MS : 0, wasRaw);
     publish();
-    if (docChanged) onChange(text);
+    if (changed) onChange(text);
   }
 
   // Shows `made` in the text's place as one undo step, with the cursor and
@@ -326,7 +328,7 @@ export function createEditableText({
 
   function turnOff() {
     const { raw, pretty, oneLineJson } = originNow();
-    if (sameDoc(view.state.doc, pretty.doc)) return replace(raw, null);
+    if (sameEndings(pretty.endings, endingsIn(view.state)) && sameDoc(view.state.doc, pretty.doc)) return replace(raw, null);
     // It stays as it is, and only stops counting as prettified.
     const leave = () => view.dispatch({ effects: setOrigin.of(null), annotations: isolateHistory.of("full") });
     if (!oneLineJson || bodyOf(text).format !== "json") return leave();

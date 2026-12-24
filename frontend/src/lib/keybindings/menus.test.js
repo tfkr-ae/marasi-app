@@ -389,6 +389,7 @@ test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U
   assert.equal(dispatcher.resolve(cmd("s", "KeyS"), on("/launchpad")), "launchpad.focus-search");
   assert.equal(dispatcher.resolve(cmd("t", "KeyT"), on("/launchpad")), "launchpad.toggle-tls");
   assert.equal(dispatcher.resolve(cmd("l", "KeyL"), on("/launchpad")), "launchpad.focus-target");
+  assert.equal(dispatcher.resolve(cmd("b", "KeyB"), on("/launchpad")), "launchpad.toggle-raw");
   assert.equal(dispatcher.resolve(cmdShift("A", "KeyA"), on("/launchpad")), "launchpad.toggle-advanced");
   assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), on("/launchpad")), "launchpad.toggle-settings");
   assert.equal(dispatcher.resolve(cmdShift("U", "KeyU"), on("/launchpad")), "launchpad.revert-draft");

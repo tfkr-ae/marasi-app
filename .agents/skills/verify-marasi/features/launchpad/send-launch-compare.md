@@ -75,6 +75,17 @@ Advanced sends a launch to a target apart from `Host`. Run an origin that answer
 
 The pair's metadata holds `target`. Compare the boxes of the header's controls with Advanced off and on: only the panes move, down by the strip's height, and on a phone nothing does. The choice is `workspace_layout.launchpad_dock.advanced` in the app config, so it survives `restart.sh`. For "Marasi needs an update", launch with `MARASI_VERIFY_CLI` set to a CLI built before marasi #148.
 
+Raw sends the draft's exact bytes. Use a `node:net` origin that logs what each connection sent as base64: an HTTP server hides wrong framing. Reply without `HTTP/` to a payload that is no request, for the entry's RAW and dash. Each line ending is a `.cm-line-ending`; a click changes it (`\r\n`, `\n`, `\r`), and it is the draft's text in every check of `.cm-line`:
+
+```json
+{"name":"raw-launch","steps":[
+ {"click":".lp-editor .cm-content"},{"key":"cmd+a"},{"insert":"POST /raw HTTP/1.1\nHost: 127.0.0.1:18100\nContent-Length: 6\n\nmore than six"},
+ {"key":"cmd+b"},{"waitText":"Length 6 ≠ 13","within":".lp-request-foot"},{"click":".cm-line-ending","nth":1},{"waitSelector":".cm-line-ending-odd"},
+ {"click":".lp-launch"},{"waitText":"Request launched"},{"waitSelector":".lp-entry-raw"}]}
+```
+
+Stop the proxy listener (`POST <control url>/listener/stop`): Launch stays enabled in Raw, is disabled in HTTP, and the bytes still arrive. `input[aria-label="Read the reply for, in ms"]` at `0` only writes, and the entry then reads "No response". For ALPN, a `node:tls` server with `ALPNCallback` logs the list it was offered. To send bytes that aren't UTF-8, launch them once through `POST /launchpad/{id}/launch` (`mode: "raw"`, base64 `raw`), pick the entry in Raw and launch it again: the origin must see the same bytes. Proven 2026-12-24.
+
 Compare, with three entries and entry 3 selected (`Compare` stays disabled below two entries). Entry rows carry `data-compare="A"`/`"B"`; chips are `.lp-chip[data-side=left|right]`. Stored request lines are origin-form (`GET /cmp-one HTTP/1.1`, launched and proxied pairs alike) since Marasi 05b209c; before it they were absolute (`GET http://127.0.0.1:18099/… HTTP/1.1`). Wait on `/path HTTP/1.1`, which matches both. The tab buttons render `capitalize`d lowercase text; match them with `hasText:"equest"`. The diff is a `@codemirror/merge` MergeView inside `.lp-diff`: changed lines carry `.cm-changedLine`, and each collapsed unchanged run is a `.cm-collapsedLines` bar (`⦚ N unchanged lines ⦚`) drawn in both panes, so click it with `"nth":1`; one click expands the run in both. Compare opens on the Response tab. With Prettify on (the default) both sides are prettified, or both stay raw when either can't be or is over 10 MB; the strip's `[data-testid=pane-prettify-response]` and `[data-testid=pane-wrap-response]` (`-request` on the Request tab) and `⌘⇧J` / `⌘⇧W` set the side on show. Only a long unchanged run collapses (`collapseUnchanged` keeps 3 lines of context beside each change and folds 4 or more), so the proven run launched `/cmp-one`, `/cmp-two` and `/cmp-three` with ten extra headers each (`X-A: 1` … `X-J: 10`), and the recipe switches to the Request tab before the click; with short requests, skip that step.
 
 ```json

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { history, isolateHistory, redo, undo } from "@codemirror/commands";
-import { endingsIn, endingsOf, lineEndings, textIn } from "./lineEndings.js";
+import { cycleEnding, endingOf, endingsIn, endingsOf, lineEndings, textIn } from "./lineEndings.js";
 
 const open = (text, message = true) => EditorState.create({ doc: text, extensions: [history(), lineEndings(() => ({ text, message }))] });
 const change = (state, find, insert, message) => {
@@ -147,4 +147,35 @@ test("undo brings back the exact text however the edits were grouped, and change
     for (let i = 0; i < 6; i++) undone = step(undone, redo);
     assert.equal(textIn(undone), texts.at(-1));
   }
+});
+
+test("one ending changes from CRLF to LF to CR and round again, each an undo step of its own", () => {
+  const text = "A\r\nB\r\nC\n\r\n";
+  let state = open(text);
+  const cycle = (line) => (state = state.update(cycleEnding(state, line)).state);
+  assert.equal(endingOf(state, 2), "\r\n");
+  assert.equal(textIn(cycle(2)), "A\r\nB\nC\n\r\n");
+  assert.equal(textIn(cycle(2)), "A\r\nB\rC\n\r\n");
+  assert.equal(textIn(cycle(2)), text);
+  assert.equal(textIn(cycle(4)), "A\r\nB\r\nC\n\n");
+  state = step(state, undo);
+  assert.equal(textIn(state), text);
+  assert.equal(textIn((state = step(state, undo))), "A\r\nB\rC\n\r\n");
+  assert.equal(textIn(step(state, redo)), text);
+});
+
+test("the last line has no ending to change", () => {
+  const state = open("A\r\nB");
+  assert.equal(endingOf(state, 2), undefined);
+  assert.equal(cycleEnding(state, 2), null);
+});
+
+test("a changed ending stays through later typing, and undo takes back each in turn", () => {
+  let state = open(HTTP);
+  state = state.update(cycleEnding(state, 1)).state;
+  state = change(state, "x", "xy", "input.type");
+  assert.equal(textIn(state), "POST / HTTP/1.1\nHost: xy\r\nA: 1\r\n\r\n");
+  state = step(state, undo);
+  assert.equal(textIn(state), HTTP.replace("\r\n", "\n"));
+  assert.equal(textIn(step(state, undo)), HTTP);
 });

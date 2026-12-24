@@ -28,7 +28,9 @@ export {
   selectedEntryIds,
   sendOf,
   sendProblemOf,
+  storedBase64Of,
   unsavedDraftCount,
+  viewOf,
 } from "./createLaunchpadStore.js";
 
 const api = createLaunchpadApi(service);

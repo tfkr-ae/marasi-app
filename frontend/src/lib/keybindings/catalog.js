@@ -210,6 +210,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-tls", "Toggle TLS", "Toggle TLS Flag", "toggle, tls, https", primary("t"), { group: "launch" }],
     ["toggle-advanced", "Toggle Advanced", "Show or hide the launch target controls", "advanced, target, sni, host, port", primary("shift+a"), { group: "launch" }],
     ["focus-target", "Edit Target", "Set the host and port to launch to", "target, host, port, sni, ip, advanced", primary("l"), { group: "launch" }],
+    ["toggle-raw", "Toggle Raw", "Write and send the request as HTTP, or its exact bytes as Raw", "raw, http, bytes, exact, line endings, smuggling, advanced", primary("b"), { group: "launch" }],
     ["launch", "Launch", "Send request through proxy", "send, launchpad, repeat", primary("enter"), { group: "launch" }],
     ["cancel-launch", "Cancel Launch", "Cancel the open launchpad's pending launch", "cancel, stop, abort, launch", primary("shift+."), { group: "launch" }],
     ["revert-draft", "Revert Draft", "Revert the draft to the entry it was seeded from", "revert, reset, discard, draft, undo", primary("shift+u"), { group: "launch" }],

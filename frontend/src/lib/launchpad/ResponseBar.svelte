@@ -35,6 +35,8 @@
 	const BROWSER_HINT = "Copy the URL that shows this response in a browser that uses Marasi's proxy";
 	const toastStore = getToastStore();
 
+	// A reply that isn't HTTP has no status.
+	$: status = response?.StatusCode || "—";
 	$: has = {
 		browser: hasEntry,
 		chef: !!response && mode !== "render" && $chefShown,
@@ -109,7 +111,7 @@
 	<div class="lp-bar-ruler" aria-hidden="true" inert>
 		<span bind:offsetWidth={gap} class="w-3"></span>
 		<span bind:offsetWidth={menuWidth} class="lp-bar-more"></span>
-		<span bind:offsetWidth={statusWidth} class="font-bold">{response?.StatusCode ?? ""}</span>
+		<span bind:offsetWidth={statusWidth} class="font-bold">{response ? status : ""}</span>
 		<span bind:offsetWidth={rulers.length} class="font-bold">&nbsp;· {response?.Length ?? ""} B</span>
 		<span bind:offsetWidth={rulers.time} class="font-bold tabular-nums">&nbsp;· {time}</span>
 		<span bind:offsetWidth={rulers.mode}><ResponseModeToggle /></span>
@@ -121,7 +123,7 @@
 		<span class="lp-side-switch -ml-3 mr-2 flex self-stretch" bind:offsetWidth={switchWidth}><slot name="switch" /></span>
 		{#if response}
 			<span class="lp-response-status"
-				><span class={statusClass(response.StatusCode)}>{response.StatusCode}</span>{#if shows("length")}<span class="lp-response-length"
+				><span class={statusClass(response.StatusCode)}>{status}</span>{#if shows("length")}<span class="lp-response-length"
 						>&nbsp;· {response.Length} B</span
 					>{/if}{#if shows("time")}<span class="lp-response-time tabular-nums" title={RESPONSE_TIME_HINT}>&nbsp;· {time}</span
 					>{/if}</span
