@@ -213,13 +213,14 @@ export function createLaunchpadApi(client) {
         throw err;
       }
     },
-    // `body` is { host, port, tls, sni, alpn, protocol, name }.
-    openConnection: async (body) => toConnection(await client.post("/launch/connection", body)),
+    // `body` is { host, port, tls, sni, alpn, protocol, name }. Through
+    // `link`, a bind(), when given, as closeConnection.
+    openConnection: async (body, { link } = {}) => toConnection(await (link ?? client).post("/launch/connection", body)),
     // One that closed first comes back closed, and one Marasi no longer
     // knows as null, with no error.
-    async closeConnection(id) {
+    async closeConnection(id, { link } = {}) {
       try {
-        return toConnection(await client.post(`/launch/connection/${id}/close`));
+        return toConnection(await (link ?? client).post(`/launch/connection/${id}/close`));
       } catch (err) {
         if (err?.code === "connection_closed" && err.body?.id) return toConnection(err.body);
         if (isNotFound(err)) return null;

@@ -82,7 +82,7 @@
     } from "../../lib/launchPending.js";
     import { isStreamRequestOpen, STREAM_REQUEST_OPEN_TEXT } from "../../lib/launchpad/streamRequestOpen.js";
     import { connectionRefusal } from "../../lib/launchpad/connections.js";
-    import { serviceErrorMessage } from "../../lib/service/errors.js";
+    import { isSuperseded, serviceErrorMessage } from "../../lib/service/errors.js";
     import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
     import { toastError, toastDone, toastWarning } from "../../lib/toasts.js";
@@ -566,7 +566,7 @@
         }
         const problem = sendProblemOf(state, id);
         if (problem) {
-            toastWarning(toastStore, problem.text);
+            toastDone(toastStore, problem.text);
             return;
         }
         workspace?.cancelPrettify();
@@ -595,8 +595,9 @@
         try {
             await run(id);
         } catch (err) {
+            if (isSuperseded(err)) return;
             console.error("Launch connection error:", err);
-            toastError(toastStore, failed, serviceErrorMessage(err, err.message));
+            toastError(toastStore, failed, serviceErrorMessage(err, ""));
         }
     };
     const connectionActions = {

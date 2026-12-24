@@ -347,3 +347,23 @@ test("a raw launch that ends without a reply is read again, for the protocol the
   await store.onLaunchFinished({ ID: "launched-1", LaunchpadID: "lp1", Status: "completed" });
   assert.equal(get(store).detailsById["launched-1"].Metadata.negotiated_alpn, "h2");
 });
+
+test("another client's raw launch that ends while its details are read has the protocol the origin chose", async () => {
+  // Each read answers what Marasi had when it was asked.
+  let metadata = { raw: true, target: EDGE };
+  const answers = [];
+  const details = () => {
+    const pair = { id: "other", metadata, request: { scheme: "https", raw: base64("x") }, response: null };
+    return new Promise((resolve) => answers.push(() => resolve(pair)));
+  };
+  const { store } = setup({ routes: { "GET /traffic/other": details } });
+  await store.populate();
+  store.onLaunchStarted({ ID: "other", LaunchpadID: "lp1", Status: "pending" });
+  const arrived = store.onRequest({ ID: "other" });
+  metadata = { ...metadata, negotiated_alpn: "h2" };
+  const ended = store.onLaunchFinished({ ID: "other", LaunchpadID: "lp1", Status: "completed" });
+  await new Promise((resolve) => setImmediate(resolve));
+  for (const answer of answers) answer();
+  await Promise.all([arrived, ended]);
+  assert.equal(get(store).detailsById.other.Metadata.negotiated_alpn, "h2");
+});

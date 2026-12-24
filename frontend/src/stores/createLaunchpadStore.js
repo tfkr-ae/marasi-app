@@ -64,7 +64,7 @@ function initialState(projectStateVersion = 0) {
     compare: null,
     // Dirty drafts of launchpads another client deleted, kept until the
     // researcher restores or discards them:
-    // [{ launchpadId, name, raw, useHttps, send, hex }], the last two as in a draft.
+    // [{ launchpadId, name, ...the draft without its seededFrom }].
     orphanedDrafts: [],
     // Whether Advanced is on (the saved choice, app-wide), and whether the
     // service has launch connections, which came with launch targets: null
@@ -107,6 +107,17 @@ export const advancedShown = (state) => state.advanced && state.launchConnection
 
 /** Whether Advanced is on but this Marasi is too old for it. */
 export const needsMarasiUpdate = (state) => state.advanced && state.launchConnections === false;
+
+// Why Advanced can't be turned off, or null: a plain launch sends text, which
+// can't hold the open draft's bytes, or ones edited in another launchpad.
+function advancedKept(state) {
+  if (!advancedShown(state)) return null;
+  const { selectedLaunchpadId, draftsByLaunchpad, launchpads } = state;
+  const kept = hexKeeps(draftsByLaunchpad[selectedLaunchpadId]?.hex);
+  if (kept) return kept;
+  const other = Object.keys(draftsByLaunchpad).find((id) => hexKeeps(draftsByLaunchpad[id].hex) && isDraftDirty(state, id));
+  return other ? `"${launchpads.find((launchpad) => launchpad.ID === other)?.Name}" has bytes that aren't text` : null;
+}
 
 /** The launchpad's send settings, every field present. */
 export const sendOf = (state, launchpadId) => ({
@@ -300,11 +311,14 @@ function moveConnection(state, from, to) {
 }
 
 // Puts `connection` where connection `id` was, in the list and on its
-// launchpads, under the same name. Just adds it when that one has gone.
+// launchpads, under the same name. Just adds it when that one has gone. A
+// list or an event may have brought it already, and even its close.
 function replaceConnection(state, id, connection) {
   const old = findConnection(state, id);
   if (!old) return putConnection(state, connection);
-  const connections = state.connections.map((item) => (item === old ? { ...connection, Name: old.Name } : item));
+  const known = findConnection(state, connection.ID);
+  const put = { ...(known && !isOpen(known) ? known : connection), Name: old.Name };
+  const connections = state.connections.filter((item) => item !== known).map((item) => (item === old ? put : item));
   return moveConnection({ ...state, connections }, id, connection.ID);
 }
 
@@ -671,8 +685,12 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     set(fn(current));
   }
 
+  // Resetting the workspace layout sets the saved choice without asking
+  // setAdvanced, so what refuses that puts it back on.
   advanced.subscribe((on) => {
-    if (current.advanced !== on) update((state) => onAdvancedShown({ ...state, advanced: on }));
+    if (current.advanced === on) return;
+    if (!on && advancedKept(current)) advanced.set(true);
+    else update((state) => onAdvancedShown({ ...state, advanced: on }));
   });
 
   // Entry search: one debounced Marasi query per settled term. Every new
@@ -819,13 +837,23 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   // Connections that must not come back into the list: removed ones, and any
   // that closed before it had them. A list on its way may still hold them.
   const goneConnections = new Set();
+  // Events of connections not listed yet that came while one was opening, by
+  // id. Marasi can announce that one, and its close, in either order and
+  // before its answer, which alone says which it is.
+  const earlyConnections = new Map();
   function onLaunchConnection(connection) {
-    const known = findConnection(current, connection.ID);
-    if (!known && !isOpen(connection)) goneConnections.add(connection.ID);
     if (goneConnections.has(connection.ID)) return;
-    // The stream can bring what Reconnect opens before its answer does.
-    const old = known ? null : current.connections.find(({ ID, Name }) => current.connecting.includes(ID) && Name === connection.Name);
-    update((state) => (old ? replaceConnection(state, old.ID, connection) : putConnection(state, connection)));
+    if (current.connecting.length && !findConnection(current, connection.ID)) {
+      // One that closed never opens again.
+      if (earlyConnections.get(connection.ID)?.State !== "closed") earlyConnections.set(connection.ID, connection);
+      return;
+    }
+    update((state) => announceConnection(state, connection));
+  }
+  function announceConnection(state, connection) {
+    if (isOpen(connection) || findConnection(state, connection.ID)) return putConnection(state, connection);
+    goneConnections.add(connection.ID);
+    return state;
   }
 
   // Marks connection `id` as Marasi has it: closed when it no longer knows it.
@@ -843,18 +871,46 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     }
   }
 
-  // Opens a connection with `body` for `key` (state.connecting). Null when
-  // one is already opening for it, or the project changed meanwhile.
-  async function openConnection(key, body) {
-    if (current.connecting.includes(key)) return null;
+  // Runs `call` on the service in use now. Undefined, failed or not, once the
+  // project or the service has changed: the answer is no longer for this list.
+  async function whileHere(call) {
+    const version = projectStateVersion;
+    try {
+      const answer = await call({ link: api.bind?.() });
+      return version === projectStateVersion ? answer : undefined;
+    } catch (err) {
+      if (!isSuperseded(err) && version === projectStateVersion) throw err;
+    }
+  }
+
+  // Opens a connection with `body` for `key` (state.connecting), and puts it
+  // in the state with `place`. Undefined when one is already opening for it,
+  // or the project or service changed meanwhile.
+  async function openConnection(key, body, place) {
+    if (current.connecting.includes(key)) return;
     const version = projectStateVersion;
     update((state) => ({ ...state, connecting: [...state.connecting, key] }));
+    let connection;
     try {
-      const connection = await api.openConnection(body);
-      return version === projectStateVersion ? connection : null;
+      connection = await whileHere((options) => api.openConnection(body, options));
+      return connection;
     } finally {
-      if (version === projectStateVersion) update((state) => ({ ...state, connecting: state.connecting.filter((item) => item !== key) }));
+      if (version === projectStateVersion) update((state) => opened(state, key, connection, place));
     }
+  }
+  // The state once the opening for `key` ended, with `connection` or
+  // without. What the stream said of it first counts, and the rest of that is
+  // listed once nothing else is opening.
+  function opened(state, key, connection, place) {
+    let next = { ...state, connecting: state.connecting.filter((item) => item !== key) };
+    if (connection) {
+      next = place(next, earlyConnections.get(connection.ID) ?? connection);
+      earlyConnections.delete(connection.ID);
+    }
+    if (next.connecting.length) return next;
+    next = [...earlyConnections.values()].reduce(announceConnection, next);
+    earlyConnections.clear();
+    return next;
   }
 
   // Opens a connection to where the launchpad's draft would go, and uses it.
@@ -869,10 +925,8 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     if (problem) throw new Error(problem.text);
     const body = bodyNow();
     if (!body) return;
-    const connection = await openConnection(launchpadId, { ...body, name: freeName(addressText(body), current.connections) });
-    if (!connection) return;
-    update((state) => putConnection(state, connection));
-    if (JSON.stringify(bodyNow()) === JSON.stringify(body)) setSend(launchpadId, { connectionId: connection.ID });
+    const connection = await openConnection(launchpadId, { ...body, name: freeName(addressText(body), current.connections) }, putConnection);
+    if (connection && JSON.stringify(bodyNow()) === JSON.stringify(body)) setSend(launchpadId, { connectionId: connection.ID });
   }
 
   // Opens closed connection `id`'s target again, with the same settings and
@@ -884,18 +938,17 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     if (old.SNI) body.sni = old.SNI;
     if (old.ALPN) body.alpn = old.ALPN;
     if (old.Protocol) body.protocol = old.Protocol;
-    const connection = await openConnection(id, body);
-    if (!connection) return;
-    goneConnections.add(id);
-    update((state) => replaceConnection(state, id, connection));
+    await openConnection(id, body, (state, connection) => {
+      goneConnections.add(id);
+      return replaceConnection(state, id, connection);
+    });
   }
 
   // Closes connection `id`. It stays in the list as closed, and so do the
   // launchpads on it, as after any other close.
   async function disconnect(id) {
-    const version = projectStateVersion;
-    const connection = await api.closeConnection(id);
-    if (version === projectStateVersion) settleConnection(id, connection);
+    const connection = await whileHere((options) => api.closeConnection(id, options));
+    if (connection !== undefined) settleConnection(id, connection);
   }
 
   // Takes a closed connection out of the list. Launchpads on it open a new
@@ -1120,18 +1173,11 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   }
 
   // Turns Advanced on or off, for every launchpad and after a restart.
-  // Returns null, or why it stays on: a plain launch sends text, which can't
-  // hold the open draft's bytes, or ones edited in another launchpad.
+  // Returns null, or why it stays on (advancedKept).
   function setAdvanced(on) {
-    if (!on && advancedShown(current)) {
-      const { selectedLaunchpadId, draftsByLaunchpad, launchpads } = current;
-      const kept = hexKeeps(draftsByLaunchpad[selectedLaunchpadId]?.hex);
-      if (kept) return kept;
-      const other = Object.keys(draftsByLaunchpad).find((id) => hexKeeps(draftsByLaunchpad[id].hex) && isDraftDirty(current, id));
-      if (other) return `"${launchpads.find((launchpad) => launchpad.ID === other)?.Name}" has bytes that aren't text`;
-    }
-    advanced.set(on);
-    return null;
+    const kept = on ? null : advancedKept(current);
+    if (!kept) advanced.set(on);
+    return kept;
   }
 
   function updateCompare(fields) {
@@ -1399,6 +1445,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     clear: () => {
       awaitingEntry.clear();
       goneConnections.clear();
+      earlyConnections.clear();
       clearTimeout(changedTimer);
       changedTimer = null;
       changedIds = new Set();
@@ -1631,9 +1678,12 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       update((state) => recordLaunch(state, launch));
       await selectArrivedLaunch(launch?.ID);
       // A raw launch without a reply has no response event, and what the
-      // origin chose is stored only as it ends.
-      const details = current.detailsById[launch?.ID];
-      if (details?.Metadata?.raw && !details.Response) await refreshDetails(launch.ID);
+      // origin chose is stored only as it ends. A read still running may be
+      // too early for it, and doesn't say yet that the launch was raw.
+      const id = launch?.ID;
+      const details = current.detailsById[id];
+      const reading = firstReads.has(id) || detailReads.has(id);
+      if (!details?.Response && (reading || details?.Metadata?.raw)) await refreshDetails(id);
     },
 
     // Names and descriptions match locally at once; entries through Marasi.

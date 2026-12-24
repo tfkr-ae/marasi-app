@@ -7,6 +7,7 @@ import { get, writable } from "svelte/store";
 import { createLaunchpadApi, toConnection } from "./launchpadApi.js";
 import { connectionOf, createLaunchpadStore, httpsOf, offersSent, sendOf, sendProblemOf } from "./createLaunchpadStore.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
+import { superseded } from "../lib/service/errors.js";
 
 const base64 = (text) => Buffer.from(text).toString("base64");
 const textOf = (id) => `GET /${id} HTTP/1.1\r\nHost: ${id}.test\r\n\r\n`;
@@ -302,6 +303,117 @@ test("Reconnect takes the new connection once, also when the stream brings it, o
   await store.reconnect("a.test1");
   assert.deepEqual(listed(), [["a.test:80", "closed"]]);
   assert.equal(on("lp1"), "a.test2");
+});
+
+// A setup whose lp1 is on c1, closed by the origin, and whose next Connect or
+// Reconnect waits: `answer(conn)` lets Marasi answer it, and `refuse()` not.
+async function opening() {
+  let settle;
+  let waits = false;
+  const routes = {
+    "POST /launch/connection": (_, body) => {
+      const conn = { id: "c1", state: "open", ...body, port: body.port ?? 80 };
+      if (!waits) return conn;
+      return new Promise((resolve) => (settle = (answer) => resolve(answer ?? { ...conn, id: "c2" })));
+    },
+  };
+  const all = setup({ routes });
+  const { store } = all;
+  await store.populate();
+  await store.connect("lp1");
+  const event = (id, state, fields = {}) =>
+    store.onLaunchConnection(toConnection({ id, name: "a.test:80", host: "a.test", port: 80, tls: false, state, ...fields }));
+  event("c1", "closed", { reason: "origin_closed" });
+  waits = true;
+  return { ...all, event, answer: () => settle(), refuse: () => settle({ status: 502, body: { error: "upstream_error" } }) };
+}
+
+test("a connection the origin closes at once is listed as closed, with why, whichever comes first", async () => {
+  for (const states of [["closed"], ["closed", "open"], ["open", "closed"]]) {
+    for (const again of [true, false]) {
+      const { store, event, answer, listed, on, problem } = await opening();
+      if (!again) store.removeConnection("c1");
+      const opened = again ? store.reconnect("c1") : store.connect("lp1");
+      for (const state of states) event("c2", state, state === "closed" ? { reason: "origin_closed" } : {});
+      answer();
+      await opened;
+      assert.deepEqual(listed(), [["a.test:80", "closed"]], states.join());
+      assert.equal(on("lp1"), "c2");
+      assert.equal(problem("lp1"), "Closed by the origin");
+    }
+  }
+});
+
+test("Reconnect lists its connection once when a list has it before the answer", async () => {
+  for (const closes of [false, true]) {
+    const { store, event, answer, marasi, listed, on } = await opening();
+    marasi.conns = [{ id: "c2", name: "a.test:80", host: "a.test", port: 80, tls: false, state: "open" }];
+    const opened = store.reconnect("c1");
+    await store.resync();
+    if (closes) event("c2", "closed");
+    answer();
+    await opened;
+    assert.deepEqual(listed(), [["a.test:80", closes ? "closed" : "open"]]);
+    assert.equal(on("lp1"), "c2");
+  }
+});
+
+test("Reconnect doesn't take another window's connection of the same name for its own", async () => {
+  const { store, event, answer, listed, on } = await opening();
+  const opened = store.reconnect("c1");
+  event("theirs", "open");
+  event("short", "open");
+  event("short", "closed");
+  assert.equal(on("lp1"), "c1");
+  answer();
+  await opened;
+  assert.equal(on("lp1"), "c2");
+  assert.deepEqual(get(store).connections.map(({ ID, Name }) => [ID, Name]), [["c2", "a.test:80"], ["theirs", "a.test:80#2"]]);
+});
+
+test("what another window opens during a Reconnect that fails is listed", async () => {
+  const { store, event, refuse, on } = await opening();
+  const opened = store.reconnect("c1");
+  event("theirs", "open");
+  refuse();
+  await assert.rejects(opened, { code: "upstream_error" });
+  assert.equal(on("lp1"), "c1");
+  assert.deepEqual(get(store).connections.map(({ ID, State }) => [ID, State]), [["c1", "closed"], ["theirs", "open"]]);
+});
+
+test("a Connect, Reconnect or Disconnect the service or project left behind says nothing", async () => {
+  const answers = [];
+  const late = () => new Promise((resolve) => answers.push(() => resolve({ status: 502, body: { error: "upstream_error" } })));
+  const conn = { host: "a.test", port: 80, tls: false };
+  for (const leave of ["project", "service"]) {
+    const { store, client, listed } = setup({
+      conns: [{ ...conn, id: "open", name: "open", state: "open" }, { ...conn, id: "shut", name: "shut", state: "open" }],
+      routes: { "POST /launch/connection": late, "POST /launch/connection/open/close": late },
+    });
+    // As the client's: calls bound to the service in use when bind() was asked.
+    let service = 1;
+    client.bind = () => {
+      const asked = service;
+      const post = async (...args) => {
+        const [answer] = await Promise.allSettled([client.post(...args)]);
+        if (asked !== service) throw superseded("POST");
+        if (answer.status === "rejected") throw answer.reason;
+        return answer.value;
+      };
+      return { get: client.get, post };
+    };
+    await store.populate();
+    store.onLaunchConnection(toConnection({ ...conn, id: "shut", name: "shut", state: "closed" }));
+    const all = [store.connect("lp1"), store.reconnect("shut"), store.disconnect("open")];
+    await new Promise((resolve) => setImmediate(resolve));
+    if (leave === "project") store.clear();
+    else service++;
+    const before = listed();
+    for (const answer of answers.splice(0)) answer();
+    await Promise.all(all);
+    assert.deepEqual(listed(), before, leave);
+    assert.deepEqual(get(store).connecting, []);
+  }
 });
 
 test("Disconnect closes it for every launchpad, and Remove takes it out of the list", async () => {

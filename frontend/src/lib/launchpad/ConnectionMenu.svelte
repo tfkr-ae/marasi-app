@@ -50,7 +50,7 @@
 <div class="relative flex flex-none" bind:this={root} on:keydown={onKeydown}>
 	<button
 		type="button"
-		class="lp-connection-menu flex w-7 items-center justify-center border-l border-surface-300-600-token disabled:opacity-30 {open
+		class="lp-connection-menu flex h-[calc(2.25rem-1px)] w-7 items-center justify-center border-l border-surface-300-600-token disabled:opacity-30 {open
 			? 'bg-primary-500/20 text-primary-500'
 			: 'text-dim-70 enabled:hover:bg-surface-500/15'}"
 		title={empty ? "No open connections" : "Connections"}

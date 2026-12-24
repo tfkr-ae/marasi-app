@@ -49,7 +49,8 @@ export function createWorkspaceLayout(api, { areas = WORKSPACE_AREAS, delay = SA
       if (sameArea(next, entry.value)) return;
       entry.value = next;
       inner.set(next);
-      markCustom(id, !sameArea(next, defaults));
+      // A subscriber may have set the area again meanwhile.
+      markCustom(id, !sameArea(entry.value, defaults));
       if (persist) schedule(id);
     };
     entries[id] = entry;

@@ -3,16 +3,17 @@
 // control API and what a draft holds.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get, writable } from "svelte/store";
+import { derived, get, writable } from "svelte/store";
 import { createLaunchpadApi } from "./launchpadApi.js";
 import { advancedShown, createLaunchpadStore, isDraftDirty, needsMarasiUpdate, pendingLaunchOf, sendOf, sendProblemOf, unsavedDraftCount, viewOf } from "./createLaunchpadStore.js";
+import { createWorkspaceLayout } from "./createWorkspaceLayout.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 
 const b64 = (text) => Buffer.from(text, "utf8").toString("base64");
 const rawOf = (id) => `GET /${id} HTTP/1.1\r\nHost: ${id}.test\r\n\r\n`;
 
 // Launchpads lp1 (a, b) and lp2 (x) on a Marasi with launch connections.
-function setup({ advanced = true, routes = {} } = {}) {
+function setup({ advanced = true, routes = {}, advancedStore = writable(advanced) } = {}) {
   const lists = { lp1: ["a", "b"], lp2: ["x"] };
   let launches = 0;
   const base = {
@@ -34,7 +35,6 @@ function setup({ advanced = true, routes = {} } = {}) {
     base[`GET /traffic/${id}`] = { id, request: { raw: b64(rawOf(id)) }, response: { status_code: 200, raw: "" } };
   }
   const client = fakeServiceClient({ ...base, ...routes });
-  const advancedStore = writable(advanced);
   const store = createLaunchpadStore(createLaunchpadApi(client), { advanced: advancedStore });
   const launched = () => client.calls.filter((call) => call.path.endsWith("/launch") && call.method === "POST").map((call) => call.body);
   return { store, client, launched, advancedStore };
@@ -725,4 +725,29 @@ test("a launch's end, or a pending one Marasi forgot, doesn't change which launc
   await store.populate();
   assert.equal(get(store).launchesById.two, undefined);
   assert.equal(get(store).latestLaunchByLaunchpad.lp1, "two");
+});
+
+test("resetting the workspace layout keeps Advanced on while a draft's bytes aren't text", async () => {
+  const saved = [];
+  const layout = createWorkspaceLayout({ get: async () => ({ launchpad_dock: { advanced: true } }), save: async (_, fields) => saved.push(fields), reset: async () => {} }, { delay: 1 });
+  await layout.read();
+  const area = layout.areas.launchpad_dock;
+  const advancedStore = { subscribe: derived(area, ($area) => $area.advanced).subscribe, set: (on) => area.set({ advanced: on }) };
+  const { store, launched } = setup({ advancedStore });
+  await store.populate();
+  store.setView("lp1", "hex");
+  store.updateHex("lp1", "ff 00");
+  store.setTarget("lp1", "10.0.0.5:9001");
+  await layout.reset();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(viewOf(get(store), "lp1"), "hex");
+  assert.equal(get(area).advanced, true);
+  assert.equal(get(layout.isDefault), false, "it can be reset again");
+  assert.equal(saved.at(-1)?.advanced, true, "and is so after a restart");
+  await store.launch("lp1");
+  assert.equal(launched()[0].raw, "/wA=");
+  store.revertDraft("lp1");
+  await layout.reset();
+  assert.equal(advancedShown(get(store)), false);
+  assert.equal(get(layout.isDefault), true);
 });
