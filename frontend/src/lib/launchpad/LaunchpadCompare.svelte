@@ -202,13 +202,15 @@
 	{/if}
 
 	{#if view.comparing}
-		<!-- Every control has the same height: 2rem, and 2.25rem on a phone, as its header's. -->
+		<!-- Every control has the same height: 2rem, and 2.25rem on a phone, as its header's.
+		     Only a phone's A and B are taller: the method and label take a second line, in full,
+		     which scrolls once it is very long, so the diff keeps its room. -->
 		<div class="lp-compare-strip flex flex-wrap items-center gap-2 border-b border-surface-500/30 bg-surface-100 px-3 py-2 text-xs dark:bg-surface-800">
 			<div class={$phoneWidth ? "flex w-full gap-2" : "contents"}>
 				{#each chips(view) as [side, letter, item, chipClass], i}
 					{#if i === 1}
 						<button
-							class="btn btn-sm variant-soft {height} flex-none px-2 py-0"
+							class="btn btn-sm variant-soft {$phoneWidth ? '' : height} flex-none px-2 py-0"
 							title="Swap A and B"
 							aria-label="Swap A and B"
 							on:click={store.swapCompare}
@@ -217,9 +219,11 @@
 						</button>
 					{/if}
 					<button
-						class="lp-chip flex {height} min-w-0 items-center gap-2 border px-2 font-mono transition-colors {view.picking === side
+						class="lp-chip flex min-w-0 items-center border px-2 font-mono transition-colors {view.picking === side
 							? 'border-primary-500 bg-primary-500/10'
-							: 'border-surface-500/30 hover:border-primary-500'} {$phoneWidth ? 'flex-1' : ''}"
+							: 'border-surface-500/30 hover:border-primary-500'} {$phoneWidth
+							? 'flex-1 flex-wrap content-start gap-x-2 gap-y-1 py-1.5'
+							: `${height} gap-2`}"
 						title="Click, then pick another entry for {letter}"
 						aria-pressed={view.picking === side}
 						data-side={side}
@@ -227,8 +231,11 @@
 					>
 						<span class="{chipClass} px-1.5 text-2xs font-bold">{letter}</span>
 						<span>#{item.number}</span>
-						<span class="truncate opacity-60">{entryMethodText(item.entry)} {entryLabel(item.entry)}</span>
-						<span class={statusClass(item.entry.StatusCode)}>{entryStatusText(item.entry, launchOf(state, item.entry.ID))}</span>
+						<span
+							class="opacity-60 {$phoneWidth
+								? 'order-last max-h-24 w-full overflow-y-auto text-left [overflow-wrap:anywhere]'
+								: 'truncate'}">{entryMethodText(item.entry)} {entryLabel(item.entry)}</span>
+						<span class="{statusClass(item.entry.StatusCode)} {$phoneWidth ? 'ml-auto' : ''}">{entryStatusText(item.entry, launchOf(state, item.entry.ID))}</span>
 					</button>
 				{/each}
 			</div>
