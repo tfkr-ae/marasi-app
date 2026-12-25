@@ -28,7 +28,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: sudo apt-get -yq update && sudo apt-get -yq install --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+      # Only Ubuntu's own sources, and without the hooks that index commands
+      # and man pages: they take longer than the install.
+      - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* /etc/apt/sources.list.d/azure* /etc/apt/apt.conf.d/50command-not-found /var/lib/man-db/auto-update
+          sudo apt-get -yq update
+          sudo apt-get -yq install --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
       # main.go embeds frontend/build, which must hold a file.
       - run: mkdir -p frontend/build && touch frontend/build/.gitkeep
       - run: sh scripts/check.sh go
