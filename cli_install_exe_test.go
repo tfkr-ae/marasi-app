@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -67,17 +66,6 @@ func carryWindowsCLI(t *testing.T, c *cliInstall, data []byte, version string) {
 	c.app.cliRuntime.carried = carriedCopy(t, data, version, "release", "windows", "amd64")
 }
 
-func fileHolds(t *testing.T, path string, want []byte) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading %s: %v", filepath.Base(path), err)
-	}
-	if !bytes.Equal(data, want) {
-		t.Fatalf("%s holds %q, want %q", filepath.Base(path), data, want)
-	}
-}
-
 func TestInstallCarriedCLIOnWindowsMovesTheRunningCLIAsideAndInstallsTheNewOne(t *testing.T) {
 	c := newCLIInstall(t, "windows", "amd64")
 	files := c.onWindows()
@@ -92,8 +80,8 @@ func TestInstallCarriedCLIOnWindowsMovesTheRunningCLIAsideAndInstallsTheNewOne(t
 	if result.Outcome != "installed" {
 		t.Fatalf("result = %+v, want installed", result)
 	}
-	fileHolds(t, path, cliBinaryNew)
-	fileHolds(t, path+".old", cliBinaryOld)
+	assertFileHolds(t, path, cliBinaryNew)
+	assertFileHolds(t, path+".old", cliBinaryOld)
 	if got := dirFiles(t, filepath.Dir(path)); !slices.Equal(got, []string{"marasi.exe", "marasi.exe.old"}) {
 		t.Fatalf("folder holds %v, want marasi.exe and the running marasi.exe.old", got)
 	}
@@ -120,7 +108,7 @@ func TestInstallCarriedCLIOnWindowsPutsTheRunningCLIBackWhenTheNewOneCannotMoveI
 	if result.Outcome != "failed" || result.Failure == nil || result.Failure.Kind != "install" {
 		t.Fatalf("result = %+v, want an install failure", result)
 	}
-	fileHolds(t, path, cliBinaryOld)
+	assertFileHolds(t, path, cliBinaryOld)
 	if !files.running[path] {
 		t.Fatal("the running CLI was not put back at marasi.exe")
 	}
@@ -153,7 +141,7 @@ func TestStartupRemovesTheCLIMovedAsideOnceItsProcessHasExited(t *testing.T) {
 	if got := dirFiles(t, filepath.Dir(path)); !slices.Equal(got, []string{"marasi.exe"}) {
 		t.Fatalf("folder holds %v, want only marasi.exe", got)
 	}
-	fileHolds(t, path, cliBinaryNew)
+	assertFileHolds(t, path, cliBinaryNew)
 }
 
 func TestInstallingTheCLIOnWindowsAgainReplacesALeftoverNotYetRemoved(t *testing.T) {
@@ -169,13 +157,6 @@ func TestInstallingTheCLIOnWindowsAgainReplacesALeftoverNotYetRemoved(t *testing
 		t.Fatalf("install = %+v, want installed", result)
 	}
 
-	fileHolds(t, path, cliBinaryNew)
-	fileHolds(t, path+".old", cliBinaryOld)
-}
-
-func publishWindowsArchiveUpdate(t *testing.T, c *cliInstall) {
-	publishCLI(c.releases, c.keys, releaseCLI("06.11.2026", map[string][]byte{
-		"marasi-windows-amd64.exe": []byte("bare build"),
-		"marasi-windows-amd64.zip": cliArchive(t, "windows", cliBinaryNew),
-	}))
+	assertFileHolds(t, path, cliBinaryNew)
+	assertFileHolds(t, path+".old", cliBinaryOld)
 }

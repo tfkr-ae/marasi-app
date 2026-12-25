@@ -24,17 +24,15 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 // `next(name)` is the oldest pending call of `name`.
 function setup(stores = ["home"]) {
   const pending = [];
-  const calls = [];
   const outcomes = [];
-  const held = (name, args = []) =>
+  const held = (name) =>
     new Promise((resolve, reject) => {
-      calls.push([name, ...args]);
-      pending.push({ name, args, resolve, reject });
+      pending.push({ name, resolve, reject });
     });
 
   const data = createProjectData();
   for (const name of stores) {
-    data.register(name, { clear: () => calls.push([`${name}.clear`]), load: () => held(`${name}.load`) });
+    data.register(name, { clear: () => {}, load: () => held(`${name}.load`) });
   }
 
   const projectStore = createProjectStore(
@@ -61,7 +59,7 @@ function setup(stores = ["home"]) {
   const connectionStore = createConnectionStore(
     {
       listConnections: async () => ({ connections: [alpha, beta], activeId: "alpha" }),
-      connectionPassword: (id) => held("connectionPassword", [id]),
+      connectionPassword: () => held("connectionPassword"),
       readStatus: () => held("readStatus"),
       confirmSwitch: async () => true,
       confirmFollow: async () => true,
@@ -82,14 +80,12 @@ function setup(stores = ["home"]) {
   return {
     connectionStore,
     projectStore,
-    calls,
     outcomes,
     next(name) {
       const at = pending.findIndex((call) => call.name === name);
       assert.notEqual(at, -1, `no pending ${name}`);
       return pending.splice(at, 1)[0];
     },
-    has: (name) => pending.some((call) => call.name === name),
   };
 }
 

@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createConnectionStore, initialConnection, reduce } from "./createConnectionStore.js";
+import { createConnectionStore } from "./createConnectionStore.js";
+import { reached, run, runFrom, settle } from "./connectionTestKit.js";
 
 const local = { id: "local", kind: "local", name: "Local", url: "" };
 const lab = { id: "remote-1", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000", noPassword: false };
@@ -13,22 +14,12 @@ const labStatus = { version: "dev", api: 1, run_id: "run-1", project: "/srv/acme
 // Runs `actions` through the reducer from a connected remote and returns
 // the last state, the steps and the refusals.
 function fromRemote(...actions) {
-  let state = initialConnection();
-  for (const action of [
+  const { state } = run(
     { type: "CONNECTIONS_LOADED", connections: [local, lab], activeId: "remote-1" },
     { type: "APP_STARTED" },
     { type: "CONNECTED", id: "remote-1", url: lab.url, status: labStatus },
-  ])
-    state = reduce(state, action).state;
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps);
-  }
-  return { state, steps, types: steps.map((step) => step.type), refusals };
+  );
+  return runFrom(state, ...actions);
 }
 
 test("a refused remote Stop keeps the connection and resumes the stream, saying why", () => {
@@ -75,17 +66,6 @@ function fakeApi() {
   const timers = { setTimeout: () => 0, clearTimeout: () => {} };
   return { api, calls, timers, drop: () => onDrop?.({ status: null }) };
 }
-
-function reached(store, phase) {
-  return new Promise((resolve) => {
-    const stop = store.subscribe((state) => {
-      if (state.phase !== phase) return;
-      queueMicrotask(() => stop());
-      resolve(state);
-    });
-  });
-}
-const settle = () => new Promise((r) => setTimeout(r, 0));
 
 async function connectedRemote() {
   const fake = fakeApi();

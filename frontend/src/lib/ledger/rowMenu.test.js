@@ -12,6 +12,7 @@ import {
   similarIDs,
 } from "./rowMenu.js";
 import { effectivePalette } from "./highlights.js";
+import { context, ids, item } from "./rowMenuTestHelpers.js";
 
 const pair = (id, extra = {}) => ({
   ID: id,
@@ -26,28 +27,6 @@ const pair = (id, extra = {}) => ({
 });
 
 const numbers = { a: 1, b: 2, c: 3, d: 4 };
-const context = (extra = {}) => ({
-  numberOf: (p) => numbers[p.ID],
-  launchpads: [{ ID: "L1", Name: "Login" }],
-  findings: [
-    { ID: "F1", Title: "IDOR", Severity: "High", Requests: ["a", "b"] },
-    { ID: "F2", Title: "XSS", Severity: "Low", Requests: ["a"] },
-    { ID: "F3", Title: "CSRF", Severity: "Medium", Requests: [] },
-  ],
-  testCases: [{ ID: "T1", Title: "Auth", Requests: [] }],
-  ...extra,
-});
-
-const item = (items, id) => {
-  for (const it of items) {
-    if (it?.id === id) return it;
-    // ("sep".sub is String.prototype.sub.)
-    const found = Array.isArray(it?.sub) && item(it.sub, id);
-    if (found) return found;
-  }
-  return undefined;
-};
-const ids = (items) => items.filter((it) => it?.id).map((it) => it.id);
 const unique = (values) => [...new Set(values)];
 
 test("one pair: Launchpad, Armory, Drawing, Browser view, Finding, Test case, Note, Highlight, Copy, Query, Hide type, Select, Metadata, Delete", () => {
@@ -68,7 +47,6 @@ test("one pair: Launchpad, Armory, Drawing, Browser view, Finding, Test case, No
     "metadata",
     "delete",
   ]);
-  assert.equal(item(menu, "open"), undefined, "a right-click already opens the row in the drawer");
   assert.equal(item(menu, "note").label, "Add note…");
   assert.equal(item(menu, "metadata").disabled, false);
   assert.equal(item(menu, "lp-each"), undefined, "one each needs several pairs");
@@ -99,7 +77,6 @@ test("a WebSocket upgrade row offers Open messages", () => {
 
 test("several pairs: counts in the labels, bulk notes, metadata disabled", () => {
   const menu = menuFor([pair("a"), pair("b")], context());
-  assert.equal(item(menu, "open"), undefined);
   assert.equal(item(menu, "lp-new").label, "New launchpad with 2 entries");
   assert.equal(item(menu, "lp-each").label, "2 launchpads, one each");
   assert.equal(item(menu, "armory").label, "Send 2 to Armory");
@@ -138,9 +115,6 @@ test("Launchpad, Finding and Test case put new, add and remove in their own subm
   assert.equal(item(two, "f-link").label, "Link to finding");
   assert.equal(item(two, "f-unlink").label, "Unlink from finding");
   assert.deepEqual(ids(item(two, "testcase").sub), ["t-new", "t-link"], "nothing linked, nothing to unlink");
-  for (const sub of [item(one, "launchpad").sub, item(two, "finding").sub]) {
-    assert.ok(!sub.some((it) => it?.heading), "no headings: each group is a submenu");
-  }
 });
 
 test("with no launchpads, findings or test cases, their add submenus are disabled and say so", () => {

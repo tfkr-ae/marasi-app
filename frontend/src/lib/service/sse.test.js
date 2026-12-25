@@ -110,6 +110,19 @@ test("an event's id is its lastEventId, kept on the source until the next id", a
   source.close();
 });
 
+test("an event no listener wants still advances lastEventId", async () => {
+  const http = streamingFetch({
+    chunks: ["event: log.added\nid: run.7\ndata: {}\n\n", "event: traffic.request\nid: run.8\ndata: {}\n\n"],
+  });
+  const EventSource = createFetchEventSource(http.fetch);
+  const source = new EventSource("http://127.0.0.1:1/events");
+  const got = [];
+  source.addEventListener("log.added", () => got.push(source.lastEventId));
+  await until(() => source.lastEventId === "run.8");
+  assert.deepEqual(got, ["run.7"]);
+  source.close();
+});
+
 // Accept is a CORS-safelisted header, so beside the password it needs no
 // preflight entry: Marasi's cached preflight (Allow-Headers "Authorization,
 // Content-Type") still covers the stream.

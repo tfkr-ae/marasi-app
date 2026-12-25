@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorSelection, EditorState } from "@codemirror/state";
-import { editorTracker } from "./send.js";
+import { get, writable } from "svelte/store";
+import { drainInbox, editorTracker, pairInput, sourcesByTab, sourcesOfTabs, swapInput } from "./send.js";
 
 // A CodeMirror editor's DOM as the tracker sees it: `.cm-editor` itself,
 // inside the Ledger query box or not, and the view behind it.
@@ -57,8 +58,6 @@ test("no editor, or one that has gone, gives nothing to send", () => {
 });
 
 test("the inbox goes into CyberChef in the order sent, and empties", async () => {
-  const { writable, get } = await import("svelte/store");
-  const { drainInbox } = await import("./send.js");
   const inbox = writable(["first", "second"]);
   const inserted = [];
   await drainInbox(inbox, { insertInput: async (text) => inserted.push(text) });
@@ -67,8 +66,6 @@ test("the inbox goes into CyberChef in the order sent, and empties", async () =>
 });
 
 test("Insert records the source of the tab its text landed in; Send to CyberChef records none", async () => {
-  const { writable } = await import("svelte/store");
-  const { drainInbox } = await import("./send.js");
   const source = { pairId: 41, part: "request", bodyOnly: false };
   const inbox = writable(["sent from an editor", { text: "GET / HTTP/1.1\n\n", source }]);
   let tab = 0;
@@ -78,8 +75,6 @@ test("Insert records the source of the tab its text landed in; Send to CyberChef
 });
 
 test("a pair sent from Insert or a row or entry menu goes in whole, with LF endings, and records its source", async () => {
-  const { writable } = await import("svelte/store");
-  const { drainInbox, pairInput } = await import("./send.js");
   const entry = pairInput(7, "GET /a HTTP/1.1\r\nHost: x\r\n\r\n");
   assert.deepEqual(entry, {
     text: "GET /a HTTP/1.1\nHost: x\n\n",
@@ -90,8 +85,7 @@ test("a pair sent from Insert or a row or entry menu goes in whole, with LF endi
   assert.deepEqual(recorded, [[3, { ...entry.source, inserted: entry.text }]]);
 });
 
-test("a recipe's sources follow its input tabs, and a removed tab's source goes", async () => {
-  const { sourcesByTab, sourcesOfTabs } = await import("./send.js");
+test("a recipe's sources follow its input tabs, and a removed tab's source goes", () => {
   const a = { pairId: 1, part: "request", bodyOnly: false, inserted: "a" };
   const c = { pairId: 3, part: "response", bodyOnly: true, inserted: "c" };
   // A recipe loads into tabs 1 to 3, the second typed in.
@@ -110,8 +104,7 @@ const details = {
   Response: { Raw: "HTTP/1.1 200 OK\r\nSet-Cookie: s=1\r\n\r\nwelcome\r\nback" },
 };
 
-test("a swap gives each part, whole or body only, with LF line endings", async () => {
-  const { swapInput } = await import("./send.js");
+test("a swap gives each part, whole or body only, with LF line endings", () => {
   const from = { pairId: 41, part: "request", bodyOnly: false, inserted: "POST /login HTTP/1.1\nHost: a\n\n" + '{"user":"alice"}' };
   const text = (part, bodyOnly) => swapInput(from, from.inserted, details, { part, bodyOnly }).text;
   assert.equal(text("request", false), 'POST /login HTTP/1.1\nHost: a\n\n{"user":"alice"}');
@@ -120,8 +113,7 @@ test("a swap gives each part, whole or body only, with LF line endings", async (
   assert.equal(text("response", true), "welcome\nback");
 });
 
-test("a swap's new source records the part and the text it put in", async () => {
-  const { swapInput } = await import("./send.js");
+test("a swap's new source records the part and the text it put in", () => {
   const from = { pairId: 41, part: "request", bodyOnly: false, inserted: "x" };
   assert.deepEqual(swapInput(from, "x", details, { part: "response", bodyOnly: true }).source, {
     pairId: 41,
@@ -131,23 +123,20 @@ test("a swap's new source records the part and the text it put in", async () => 
   });
 });
 
-test("a message with no body gives an empty body", async () => {
-  const { swapInput } = await import("./send.js");
+test("a message with no body gives an empty body", () => {
   const from = { pairId: 1, part: "request", bodyOnly: false, inserted: "" };
   const got = swapInput(from, "", { Request: { Raw: "GET / HTTP/1.1\r\nHost: a" } }, { part: "request", bodyOnly: true });
   assert.equal(got.text, "");
 });
 
-test("swapping an unedited input doesn't ask; an edited one does", async () => {
-  const { swapInput } = await import("./send.js");
+test("swapping an unedited input doesn't ask; an edited one does", () => {
   const from = { pairId: 41, part: "request", bodyOnly: false, inserted: "as inserted" };
   const want = { part: "response", bodyOnly: false };
   assert.equal(swapInput(from, "as inserted", details, want).ask, false);
   assert.equal(swapInput(from, "as inserted, then edited", details, want).ask, true);
 });
 
-test("a pair with no response yet can't swap to it", async () => {
-  const { swapInput } = await import("./send.js");
+test("a pair with no response yet can't swap to it", () => {
   const from = { pairId: 41, part: "request", bodyOnly: false, inserted: "x" };
   const pending = { Request: details.Request, Response: { Raw: "" } };
   assert.deepEqual(swapInput(from, "x", pending, { part: "response", bodyOnly: false }), { refused: "no response" });

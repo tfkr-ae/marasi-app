@@ -6,59 +6,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createLedgerStore, focusedPair, rowMenuTarget, selectedPairs } from "./createLedgerStore.js";
-
-function fakeApi({ liveView = [], exclusion = [], results = {}, fail = new Set() } = {}) {
-  const calls = [];
-  const record = (name) => async (...args) => {
-    calls.push([name, ...args]);
-    if (args.some((arg) => fail.has(arg))) throw new Error(`${name} failed`);
-    return `${name}-result`;
-  };
-  let launchpads = 0;
-  return {
-    calls,
-    getExclusion: async () => [...exclusion],
-    hasOwnExclusion: async () => true,
-    getDefaultExclusion: async () => [],
-    countContentTypes: async () => ({}),
-    countTraffic: async () => ({ Count: 0, Capped: false, IndexComplete: true }),
-    setExclusion: async (types) => {
-      calls.push(["setExclusion", types]);
-      exclusion = [...types];
-    },
-    // One page: the live view newest first without the excluded types, or
-    // a query's `results`.
-    queryTraffic: async ({ Query }) =>
-      Query === ""
-        ? {
-            Items: [...liveView]
-              .reverse()
-              .filter((pair) => !exclusion.includes(pair.ContentType))
-              .map((pair) => ({ ...pair })),
-            NextCursor: null,
-            AsOf: "z",
-            IndexComplete: true,
-          }
-        : results[Query] ?? { Items: [], NextCursor: null, IndexComplete: true },
-    createLaunchpad: async (name, description) => {
-      calls.push(["createLaunchpad", name, description]);
-      launchpads += 1;
-      return `lp${launchpads}`;
-    },
-    linkToLaunchpad: record("linkToLaunchpad"),
-    linkToFinding: record("linkToFinding"),
-    unlinkFromFinding: record("unlinkFromFinding"),
-    linkToTestCase: record("linkToTestCase"),
-    unlinkFromTestCase: record("unlinkFromTestCase"),
-    sendToArmory: record("sendToArmory"),
-  };
-}
-
-const pair = (id, extra = {}) => ({ ID: id, Method: "GET", Path: `/${id}`, ...extra });
+import { fakeApi, pair } from "./ledgerTestFixtures.js";
 
 // The live view a…e; the table reads it newest first: e, d, c, b, a.
 async function storeWith(liveView = ["a", "b", "c", "d", "e"].map((id) => pair(id)), options = {}) {
-  const api = fakeApi({ liveView, ...options });
+  const api = { ...fakeApi({ liveView, ...options }), ...options.extra };
   const store = createLedgerStore(api);
   await store.populate();
   return { store, api };
@@ -162,16 +114,6 @@ test("⇧↑/↓ extend the selection from the anchor; plain ↑/↓ select one 
   assert.deepEqual(selected(store), ["c"]);
 });
 
-test("⌘A shows every row the table lists as selected", async () => {
-  const { store } = await storeWith(
-    [pair("a"), pair("b", { ContentType: "image/png" }), pair("c")],
-    { exclusion: ["image/png"] },
-  );
-  store.selectAll();
-  assert.deepEqual(selected(store), ["a", "c"]);
-  assert.equal(get(store).selection.focus, "c", "the focus is the top row");
-});
-
 test("right-clicking a selected row targets the selection; another row targets itself; neither moves the drawer", async () => {
   const { store } = await storeWith();
   store.clickRow("a", plain);
@@ -204,14 +146,22 @@ test("selectIDs selects the listed rows that the table shows", async () => {
 });
 
 test("sending to Armory makes one template per pair", async () => {
-  const { store, api } = await storeWith();
+  const calls = [];
+  const { store } = await storeWith(undefined, {
+    extra: {
+      sendToArmory: async (id) => {
+        calls.push(["sendToArmory", id]);
+        return "sendToArmory-result";
+      },
+    },
+  });
   const result = await store.sendToArmory(["a", "b"]);
   assert.deepEqual(result, {
     done: 2,
     failed: 0,
     results: ["sendToArmory-result", "sendToArmory-result"],
   });
-  assert.deepEqual(api.calls, [
+  assert.deepEqual(calls, [
     ["sendToArmory", "a"],
     ["sendToArmory", "b"],
   ]);

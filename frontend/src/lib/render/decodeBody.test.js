@@ -8,44 +8,23 @@ import { decodeResponseBody, MAX_DECODED_BYTES } from "./decodeBody.js";
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
 
-test("decodeResponseBody decodes gzip, x-gzip, zlib deflate, raw deflate, br, and identity", async () => {
+test("decodeResponseBody decodes gzip, x-gzip, zlib deflate, raw deflate, br, zstd, and identity", async () => {
   const sample = enc("<!doctype html><html><body>Hello compressed world!</body></html>");
-
   const gz = new Uint8Array(zlib.gzipSync(sample));
-  const resGz = await decodeResponseBody(gz, ["gzip"]);
-  assert.equal(resGz.ok, true);
-  assert.equal(dec(resGz.bytes), dec(sample));
-
-  const resXGz = await decodeResponseBody(gz, ["x-gzip"]);
-  assert.equal(resXGz.ok, true);
-  assert.equal(dec(resXGz.bytes), dec(sample));
-
-  const def = new Uint8Array(zlib.deflateSync(sample));
-  const resDef = await decodeResponseBody(def, ["deflate"]);
-  assert.equal(resDef.ok, true);
-  assert.equal(dec(resDef.bytes), dec(sample));
-
-  const rawDef = new Uint8Array(zlib.deflateRawSync(sample));
-  const resRawDef = await decodeResponseBody(rawDef, ["deflate"]);
-  assert.equal(resRawDef.ok, true);
-  assert.equal(dec(resRawDef.bytes), dec(sample));
-
-  const br = new Uint8Array(zlib.brotliCompressSync(sample));
-  const resBr = await decodeResponseBody(br, ["br"]);
-  assert.equal(resBr.ok, true);
-  assert.equal(dec(resBr.bytes), dec(sample));
-
-  const resId = await decodeResponseBody(sample, ["identity"]);
-  assert.equal(resId.ok, true);
-  assert.equal(dec(resId.bytes), dec(sample));
-});
-
-test("decodeResponseBody decodes zstd payloads", async () => {
-  const sample = enc("Hello zstd response body! ".repeat(20));
-  const zst = new Uint8Array(zlib.zstdCompressSync(sample));
-  const res = await decodeResponseBody(zst, ["zstd"]);
-  assert.equal(res.ok, true);
-  assert.equal(dec(res.bytes), dec(sample));
+  const cases = [
+    ["gzip", gz],
+    ["x-gzip", gz],
+    ["deflate", new Uint8Array(zlib.deflateSync(sample))],
+    ["deflate", new Uint8Array(zlib.deflateRawSync(sample))],
+    ["br", new Uint8Array(zlib.brotliCompressSync(sample))],
+    ["zstd", new Uint8Array(zlib.zstdCompressSync(sample))],
+    ["identity", sample],
+  ];
+  for (const [coding, bytes] of cases) {
+    const res = await decodeResponseBody(bytes, [coding]);
+    assert.equal(res.ok, true, coding);
+    assert.equal(dec(res.bytes), dec(sample), coding);
+  }
 });
 
 test("decodeResponseBody unwraps chained encodings in reverse order (gzip then br)", async () => {
@@ -60,18 +39,17 @@ test("decodeResponseBody unwraps chained encodings in reverse order (gzip then b
 test("decodeResponseBody rejects decompression bombs exceeding maxBytes without throwing", async () => {
   const big = new Uint8Array(256 * 1024); // 256 KiB of zeros
   const cap = 64 * 1024;
-
-  const gzBomb = new Uint8Array(zlib.gzipSync(big));
-  const resGz = await decodeResponseBody(gzBomb, ["gzip"], { maxBytes: cap });
-  assert.equal(resGz.ok, false);
-  assert.equal(resGz.reason, "too-large");
-  assert.equal(resGz.coding, "gzip");
-
-  const brBomb = new Uint8Array(zlib.brotliCompressSync(big));
-  const resBr = await decodeResponseBody(brBomb, ["br"], { maxBytes: cap });
-  assert.equal(resBr.ok, false);
-  assert.equal(resBr.reason, "too-large");
-  assert.equal(resBr.coding, "br");
+  const bombs = [
+    ["gzip", new Uint8Array(zlib.gzipSync(big))],
+    ["br", new Uint8Array(zlib.brotliCompressSync(big))],
+    ["zstd", new Uint8Array(zlib.zstdCompressSync(big))],
+  ];
+  for (const [coding, bytes] of bombs) {
+    const res = await decodeResponseBody(bytes, [coding], { maxBytes: cap });
+    assert.equal(res.ok, false, coding);
+    assert.equal(res.reason, "too-large", coding);
+    assert.equal(res.coding, coding);
+  }
 
   // A 64 MiB Brotli bomb must abort at the cap before decompressing the whole payload.
   const hugeBrBomb = new Uint8Array(
@@ -87,12 +65,6 @@ test("decodeResponseBody rejects decompression bombs exceeding maxBytes without 
     assert.throws(() => decompressBounded(hugeBrBomb, cap), /Output buffer is not large enough/);
   });
   assert.ok(elapsedCpu < 50, `expected Brotli bomb to abort immediately, took ${elapsedCpu.toFixed(1)} ms CPU`);
-
-  const zstBomb = new Uint8Array(zlib.zstdCompressSync(big));
-  const resZst = await decodeResponseBody(zstBomb, ["zstd"], { maxBytes: cap });
-  assert.equal(resZst.ok, false);
-  assert.equal(resZst.reason, "too-large");
-  assert.equal(resZst.coding, "zstd");
 
   assert.equal(MAX_DECODED_BYTES, 10 * 1024 * 1024);
 });

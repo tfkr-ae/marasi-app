@@ -1,9 +1,5 @@
-// Service-client route-table tests for service updates:
-// initial GET /update on connect and reconnect, clearing and superseding on
-// connection switch, POST /update/check, POST /update/install (including join,
-// 409 already_installed, 409 update_in_progress, install_path_not_writable),
-// DELETE /update/install (cancel and 409 install_not_cancellable), live SSE
-// update.* events, and 404/501/development graceful degradation.
+// Service updates over the real service client, connection store and update
+// store, with a route table for fetch and a fake event stream.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
@@ -12,82 +8,10 @@ import { createConnectionStore } from "./createConnectionStore.js";
 import { connectionServiceApi } from "./connectionServiceApi.js";
 import { createServiceUpdateApi } from "./serviceUpdateApi.js";
 import { createServiceUpdateStore, followConnection, SERVICE_UPDATE_EVENTS, serviceUpdateToast } from "./serviceUpdate.js";
+import { accepted, makeEventSourceClass, makeRouteFetch, makeTimers, reached, refusal, settle } from "./connectionTestKit.js";
 
 const local = { id: "local", kind: "local", name: "Local", url: "" };
 const remote = { id: "remote-1", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000", noPassword: false };
-
-const REFUSAL = Symbol("refusal");
-const refusal = (status, body) => ({ [REFUSAL]: { status, body } });
-const accepted = (body) => ({ [STATUS]: { status: 202, body } });
-const STATUS = Symbol("status");
-
-function makeEventSourceClass() {
-  const streams = [];
-  class FakeEventSource {
-    constructor(url) {
-      this.url = url;
-      this.listeners = new Map();
-      this.closed = false;
-      streams.push(this);
-      queueMicrotask(() => {
-        if (!this.closed) this.onopen?.({});
-      });
-    }
-    addEventListener(type, fn) {
-      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-      this.listeners.get(type).add(fn);
-    }
-    removeEventListener(type, fn) {
-      this.listeners.get(type)?.delete(fn);
-    }
-    dispatch(type, event) {
-      for (const fn of this.listeners.get(type) ?? []) fn(event);
-    }
-    emit(type, data, id = "") {
-      if (this.closed) return;
-      this.lastEventId = id || this.lastEventId || "";
-      this.dispatch(type, { data: JSON.stringify(data), lastEventId: id });
-    }
-    drop() {
-      if (this.closed) return;
-      this.onerror?.({ status: null });
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-  return { FakeEventSource, currentStream: () => streams.findLast((s) => !s.closed) ?? streams.at(-1) };
-}
-
-function makeTimers() {
-  const pending = new Map();
-  let next = 0;
-  return {
-    setTimeout: (fn, ms) => {
-      pending.set(++next, { fn, ms });
-      return next;
-    },
-    clearTimeout: (id) => pending.delete(id),
-    fire: () => {
-      for (const [id, timer] of [...pending]) {
-        pending.delete(id);
-        timer.fn();
-      }
-    },
-  };
-}
-
-function reached(store, phase) {
-  return new Promise((resolve) => {
-    const stop = store.subscribe((state) => {
-      if (state.phase !== phase) return;
-      queueMicrotask(() => stop());
-      resolve(state);
-    });
-  });
-}
-
-const settle = () => new Promise((r) => setTimeout(r, 0));
 
 const baseStatus = {
   version: "20.11.2026",
@@ -121,40 +45,7 @@ async function setup({ activeId = "local", routes = {} } = {}) {
     ...routes,
   };
 
-  const fetch = async (url, init = {}) => {
-    const parsed = new URL(url);
-    const method = init.method ?? "GET";
-    const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
-    const req = { method, host: parsed.host, path: parsed.pathname, body };
-    requests.push(req);
-    const key = `${method} ${parsed.pathname}`;
-    let answer = fullRoutes[key];
-    if (typeof answer === "function") answer = await answer(body, req, currentStream());
-    const refused = answer?.[REFUSAL];
-    if (refused) {
-      return {
-        ok: false,
-        status: refused.status,
-        headers: { get: () => "application/json" },
-        text: async () => JSON.stringify(refused.body),
-      };
-    }
-    const custom = answer?.[STATUS];
-    if (custom) {
-      return {
-        ok: custom.status >= 200 && custom.status < 300,
-        status: custom.status,
-        headers: { get: () => "application/json" },
-        text: async () => JSON.stringify(custom.body),
-      };
-    }
-    return {
-      ok: true,
-      status: 200,
-      headers: { get: () => "application/json" },
-      text: async () => JSON.stringify(answer ?? {}),
-    };
-  };
+  const fetch = makeRouteFetch(fullRoutes, currentStream, requests);
 
   const client = createServiceClient({ fetch, EventSource: FakeEventSource });
   const projectStore = {
@@ -187,7 +78,7 @@ async function setup({ activeId = "local", routes = {} } = {}) {
   await settle();
   await settle();
 
-  return { conn, updateStore, client, requests, currentStream, stopFollowing };
+  return { conn, updateStore, requests, currentStream, stopFollowing };
 }
 
 test("entering connected fetches GET /update and populates available, install path, and channel", async () => {
@@ -404,47 +295,85 @@ test("POST /update/check reports up-to-date, available update, or check failure 
   assert.equal(get(updateStore).error?.message, "github unreachable");
 });
 
-test("in-flight GET /update and POST /update/check are superseded silently on connection switch", async () => {
-  let finishCheck;
-  let remoteGets = 0;
-  const { conn, updateStore, stopFollowing } = await setup({
-    routes: {
-      "GET /update": (_body, req) => {
-        if (req.host === "10.0.0.5:9000") {
-          remoteGets++;
-          return { ...baseUpdate, channel: "nightly" };
-        }
-        return baseUpdate;
-      },
-      "POST /update/check": () =>
-        new Promise((resolve) => {
-          finishCheck = resolve;
-        }),
+for (const { route, call, busy, staleRefusal, localUpdate = baseUpdate } of [
+  {
+    route: "POST /update/check",
+    call: (store) => store.check(),
+    busy: "checking",
+    staleRefusal: refusal(500, { error: "internal_server_error", message: "stale local error" }),
+  },
+  {
+    route: "POST /update/install",
+    call: (store) => store.install(),
+    busy: "startingInstall",
+    staleRefusal: refusal(409, { error: "install_path_not_writable", message: "stale local error" }),
+    localUpdate: { ...baseUpdate, available: { version: "24.11.2026", channel: "release", notes: "", page: "" } },
+  },
+  {
+    route: "DELETE /update/install",
+    call: (store) => store.cancel(),
+    busy: "cancelling",
+    staleRefusal: refusal(500, { error: "internal_server_error", message: "stale cancel error" }),
+    localUpdate: {
+      ...baseUpdate,
+      install: { state: "running", version: "24.11.2026", step: "download", received: 200, total: 1000 },
     },
+  },
+  {
+    route: "PUT /update/channel",
+    call: (store) => store.setChannel("nightly"),
+    busy: "switchingChannel",
+    staleRefusal: refusal(500, { error: "internal_server_error", message: "stale local channel error" }),
+  },
+]) {
+  test(`in-flight ${route} is superseded silently on connection switch`, async () => {
+    let finish;
+    let remoteGets = 0;
+    const { conn, updateStore, stopFollowing } = await setup({
+      routes: {
+        "GET /update": (_body, req) => {
+          if (req.host === "10.0.0.5:9000") {
+            remoteGets++;
+            return { ...baseUpdate, channel: "nightly" };
+          }
+          return localUpdate;
+        },
+        [route]: () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      },
+    });
+
+    const pending = call(updateStore);
+    assert.equal(get(updateStore)[busy], true);
+
+    conn.switchTo("remote-1");
+    await reached(conn, "connected");
+    await settle();
+    await settle();
+
+    finish(staleRefusal);
+    const res = await pending;
+    stopFollowing();
+
+    assert.equal(res.ok, false);
+    assert.equal(res.superseded, true);
+    assert.equal(remoteGets, 1);
+    const state = get(updateStore);
+    assert.equal(state.channel, "nightly");
+    assert.equal(state[busy], false);
+    assert.equal(state.error, null);
+    assert.equal(state.available, null);
+    assert.equal(state.install, null);
   });
+}
 
-  const pending = updateStore.check();
-  assert.equal(get(updateStore).checking, true);
-
-  // Switch connection while POST /update/check is still in flight on Local.
-  conn.switchTo("remote-1");
-  await reached(conn, "connected");
-  await settle();
-  await settle();
-
-  // Late failure from Local must be discarded silently without touching Remote's state.
-  finishCheck(refusal(500, { error: "internal_server_error", message: "stale local error" }));
-  const result = await pending;
-  stopFollowing();
-
-  assert.equal(result.ok, false);
-  assert.equal(result.superseded, true);
-  assert.equal(remoteGets, 1);
-  const state = get(updateStore);
-  assert.equal(state.channel, "nightly");
-  assert.equal(state.checking, false);
-  assert.equal(state.error, null);
-  assert.equal(state.available, null);
+test("cancelled update.failed events do not toast errors", () => {
+  assert.equal(
+    serviceUpdateToast("update.failed", { version: "24.11.2026", kind: "cancelled", message: "cancelled" }, "Local"),
+    null,
+  );
 });
 
 test("POST /update/install tracks live download, verify, swap, and update.installed to restartRequired", async () => {
@@ -743,84 +672,6 @@ test("DELETE /update/install returning 409 install_not_cancellable refreshes GET
   assert.equal(state.restartRequired, true);
 });
 
-test("in-flight POST /update/install and DELETE /update/install are superseded silently on connection switch", async () => {
-  let finishInstall;
-  const { conn, updateStore, stopFollowing } = await setup({
-    routes: {
-      "GET /update": (_body, req) =>
-        req.host === "10.0.0.5:9000"
-          ? { ...baseUpdate, channel: "nightly" }
-          : { ...baseUpdate, available: { version: "24.11.2026", channel: "release", notes: "", page: "" } },
-      "POST /update/install": () =>
-        new Promise((resolve) => {
-          finishInstall = resolve;
-        }),
-    },
-  });
-
-  const pending = updateStore.install();
-  assert.equal(get(updateStore).startingInstall, true);
-
-  conn.switchTo("remote-1");
-  await reached(conn, "connected");
-  await settle();
-  await settle();
-
-  finishInstall(refusal(409, { error: "install_path_not_writable", message: "stale local error" }));
-  const res = await pending;
-  stopFollowing();
-
-  assert.equal(res.ok, false);
-  assert.equal(res.superseded, true);
-  const state = get(updateStore);
-  assert.equal(state.channel, "nightly");
-  assert.equal(state.startingInstall, false);
-  assert.equal(state.error, null);
-  assert.equal(state.install, null);
-});
-
-test("in-flight DELETE /update/install is superseded silently on connection switch and cancelled events do not toast errors", async () => {
-  assert.equal(
-    serviceUpdateToast("update.failed", { version: "24.11.2026", kind: "cancelled", message: "cancelled" }, "Local"),
-    null,
-  );
-
-  let finishCancel;
-  const { conn, updateStore, stopFollowing } = await setup({
-    routes: {
-      "GET /update": (_body, req) =>
-        req.host === "10.0.0.5:9000"
-          ? { ...baseUpdate, channel: "nightly" }
-          : {
-              ...baseUpdate,
-              install: { state: "running", version: "24.11.2026", step: "download", received: 200, total: 1000 },
-            },
-      "DELETE /update/install": () =>
-        new Promise((resolve) => {
-          finishCancel = resolve;
-        }),
-    },
-  });
-
-  const pending = updateStore.cancel();
-  assert.equal(get(updateStore).cancelling, true);
-
-  conn.switchTo("remote-1");
-  await reached(conn, "connected");
-  await settle();
-  await settle();
-
-  finishCancel(refusal(500, { error: "internal_server_error", message: "stale cancel error" }));
-  const res = await pending;
-  stopFollowing();
-
-  assert.equal(res.ok, false);
-  assert.equal(res.superseded, true);
-  assert.equal(get(updateStore).channel, "nightly");
-  assert.equal(get(updateStore).cancelling, false);
-  assert.equal(get(updateStore).error, null);
-});
-
 test("update.failed SSE event surfaces error with page and clears busy state while keeping available for retry", async () => {
   const { updateStore, currentStream, stopFollowing } = await setup({
     routes: {
@@ -963,39 +814,6 @@ test("PUT /update/channel handles check_failed, development_build, and updates_u
   assert.equal(unsupRes.unsupported, true);
   assert.equal(get(unsupportedCase.updateStore).supported, false);
   assert.equal(get(unsupportedCase.updateStore).error, null);
-});
-
-test("in-flight PUT /update/channel is superseded silently on connection switch", async () => {
-  let finishChannel;
-  const { conn, updateStore, stopFollowing } = await setup({
-    routes: {
-      "GET /update": (_body, req) =>
-        req.host === "10.0.0.5:9000" ? { ...baseUpdate, channel: "nightly" } : baseUpdate,
-      "PUT /update/channel": () =>
-        new Promise((resolve) => {
-          finishChannel = resolve;
-        }),
-    },
-  });
-
-  const pending = updateStore.setChannel("nightly");
-  assert.equal(get(updateStore).switchingChannel, true);
-
-  conn.switchTo("remote-1");
-  await reached(conn, "connected");
-  await settle();
-  await settle();
-
-  finishChannel(refusal(500, { error: "internal_server_error", message: "stale local channel error" }));
-  const res = await pending;
-  stopFollowing();
-
-  assert.equal(res.ok, false);
-  assert.equal(res.superseded, true);
-  const state = get(updateStore);
-  assert.equal(state.channel, "nightly");
-  assert.equal(state.switchingChannel, false);
-  assert.equal(state.error, null);
 });
 
 test("POST /update/reinstall sends { confirm: true } and drives the 4-step install tracker to restartRequired", async () => {
@@ -1144,7 +962,6 @@ test("POST /update/reinstall surfaces not_signed, check_failed, install_path_not
 
 test("serviceUpdateApi maps snake_case control API responses to camelCase", async () => {
   const fakeClient = {
-    bind: () => fakeClient,
     get: async () => ({
       ...baseUpdate,
       auto_check: true,
@@ -1152,27 +969,11 @@ test("serviceUpdateApi maps snake_case control API responses to camelCase", asyn
       restart_required: true,
       install_path: "/opt/marasi/marasi",
     }),
-    post: async (path) =>
-      path === "/update/check"
-        ? {
-            ...baseUpdate,
-            auto_check: false,
-            last_check: { at: "2026-11-24T00:00:00Z", latest: null, error: "" },
-            restart_required: false,
-            install_path: "/usr/local/bin/marasi",
-          }
-        : {
-            joined: true,
-            install: { state: "running", version: "24.11.2026", step: "download", received: 10, total: 100 },
-            install_path: "/opt/marasi/marasi",
-          },
-    put: async () => ({
-      ...baseUpdate,
-      channel: "nightly",
-      restart_required: false,
-      install_path: "/usr/local/bin/marasi",
+    post: async () => ({
+      joined: true,
+      install: { state: "running", version: "24.11.2026", step: "download", received: 10, total: 100 },
+      install_path: "/opt/marasi/marasi",
     }),
-    del: async () => ({}),
   };
   const api = createServiceUpdateApi(fakeClient);
   const snap = await api.getUpdate();

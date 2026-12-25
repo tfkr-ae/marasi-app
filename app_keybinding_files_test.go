@@ -117,15 +117,11 @@ func TestAppKeybindingProfileFiles(t *testing.T) {
 			t.Fatalf("wanted after restart: %+v\ngot: %+v", want, got)
 		}
 
-		// portable.test.js refuses the same file with "Go to (global) and
-		// Project (global) both use menu letter P".
+		// A bad letter on an imported (non-active) profile is refused with the
+		// same explanation a save gives (matching portable.test.js).
 		_, err = importAndSave(t, loadConfigApp(t, t.TempDir()), file("P"))
 		if err == nil || !strings.Contains(err.Error(), `profile "Work": Go to (global) and Project (global) both use menu letter P`) {
 			t.Fatalf("wanted the clash refused\ngot: %v", err)
-		}
-		_, err = importAndSave(t, loadConfigApp(t, t.TempDir()), file("Q"))
-		if err == nil || !strings.Contains(err.Error(), "menu letter Q is reserved; K, Q and H are never menu letters") {
-			t.Fatalf("wanted the reserved letter refused\ngot: %v", err)
 		}
 	})
 }

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { completenessOf, createLogbookStore, openRecordOf } from "./createLogbookStore.js";
 import { logbookEvents } from "./logbookEvents.js";
+import { finding as makeFinding, settleTimers, testCase as makeTestCase } from "./logbookFixtures.js";
 
 const F1 = "11111111-1111-1111-1111-111111111111";
 const F2 = "66666666-6666-6666-6666-666666666666";
@@ -15,33 +16,10 @@ const R1 = "33333333-3333-3333-3333-333333333333";
 const R2 = "44444444-4444-4444-4444-444444444444";
 const PAD = "77777777-7777-7777-7777-777777777777";
 
-const finding = (fields = {}) => ({
-  ID: F1,
-  TestCaseID: null,
-  Title: "SQL injection",
-  Severity: "High",
-  CVSSVector: "",
-  CVSSScore: 0,
-  WriteUp: "Before",
-  TreatmentPlan: "",
-  CreatedAt: "2026-11-07T10:00:00Z",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
-
-const testCase = (fields = {}) => ({
-  ID: T1,
-  Title: "Login form",
-  Description: "",
-  Category: "Auth",
-  Tags: [],
-  Note: "",
-  CreatedAt: "2026-11-07T10:00:00Z",
-  Requests: [R1],
-  Artifacts: [],
-  ...fields,
-});
+const finding = (fields) =>
+  makeFinding(F1, { Title: "SQL injection", Severity: "High", WriteUp: "Before", CreatedAt: "2026-11-07T10:00:00Z", ...fields });
+const testCase = (fields) =>
+  makeTestCase(T1, { Title: "Login form", Category: "Auth", CreatedAt: "2026-11-07T10:00:00Z", Requests: [R1], ...fields });
 
 // `server` holds the records as the service has them; tests change it the
 // way another client's bulk route would, then emit its traffic.changed.
@@ -60,25 +38,10 @@ function setup({ findings = [], testCases = [] } = {}) {
     getFinding: read("finding"),
     getTestCase: read("testCase"),
   };
-  let due = [];
-  const timers = {
-    setTimeout: (fn) => {
-      const timer = { fn };
-      due.push(timer);
-      return timer;
-    },
-    clearTimeout: (timer) => (due = due.filter((t) => t !== timer)),
-  };
+  const { timers, settle } = settleTimers();
   const store = createLogbookStore(api, timers);
   const events = logbookEvents(store);
   const emit = (data) => events["traffic.changed"](data);
-  // Lets the settle delay pass, then the reads it starts answer.
-  const settle = async () => {
-    const run = due;
-    due = [];
-    run.forEach((t) => t.fn());
-    await new Promise((resolve) => setImmediate(resolve));
-  };
   const change = (kind, id, fields) => server[kind].set(id, { ...server[kind].get(id), ...fields });
   return { store, emit, settle, change, reads };
 }

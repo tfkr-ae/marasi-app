@@ -90,55 +90,11 @@ func (c *cliInstall) downloads() []string {
 	return names
 }
 
-func TestInstallCLIPrefersThePlatformsArchive(t *testing.T) {
-	for _, platform := range []struct {
-		goos, goarch, bare, archive, file string
-	}{
-		{"darwin", "arm64", "marasi-darwin-arm64", "marasi-darwin-arm64.zip", "marasi"},
-		{"linux", "amd64", "marasi-linux-amd64", "marasi-linux-amd64.tar.gz", "marasi"},
-		{"windows", "amd64", "marasi-windows-amd64.exe", "marasi-windows-amd64.zip", "marasi.exe"},
-	} {
-		t.Run(platform.goos+"/"+platform.goarch, func(t *testing.T) {
-			c := newCLIInstall(t, platform.goos, platform.goarch)
-			publishCLI(c.releases, c.keys, releaseCLI("06.11.2026", map[string][]byte{
-				platform.bare:    []byte("bare build"),
-				platform.archive: cliArchive(t, platform.goos, []byte("archived build")),
-			}))
-			dir := filepath.Join(t.TempDir(), "bin")
-
-			result, err := c.app.InstallCLI(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if result.Outcome != "installed" {
-				t.Fatalf("outcome = %+v, want installed", result)
-			}
-			installed := filepath.Join(dir, platform.file)
-			fileHolds(t, installed, []byte("archived build"))
-			if got := dirFiles(t, dir); !slices.Equal(got, []string{platform.file}) {
-				t.Fatalf("folder holds %v, want only %s", got, platform.file)
-			}
-			if platform.goos != "windows" {
-				if info, _ := os.Stat(installed); info.Mode()&0o111 == 0 {
-					t.Fatalf("mode = %v, want executable", info.Mode())
-				}
-			}
-			if saved := c.app.Config.cliPath(); saved.Path != installed || saved.Source != "installed" {
-				t.Fatalf("app config holds %+v, want the installed path", saved)
-			}
-			if got := c.downloads(); slices.Contains(got, platform.bare) || !slices.Contains(got, platform.archive) {
-				t.Fatalf("downloaded %v, want the archive and not the bare build", got)
-			}
-		})
-	}
-}
-
 // The archives in testdata/cli-archives come from Marasi's own
 // scripts/archive-cli.sh, so this pins the app to the layout Marasi's
 // Release and Nightly workflows publish: the asset name per platform and
 // one root entry with the platform's file name.
-func TestInstallCLIFromTheArchivesMarasiPublishes(t *testing.T) {
+func TestInstallCLIPrefersThePlatformsArchive(t *testing.T) {
 	for _, platform := range []struct {
 		goos, goarch, bare, archive, file string
 	}{
@@ -166,7 +122,19 @@ func TestInstallCLIFromTheArchivesMarasiPublishes(t *testing.T) {
 			if result.Outcome != "installed" {
 				t.Fatalf("outcome = %+v, want installed", result)
 			}
-			fileHolds(t, filepath.Join(dir, platform.file), []byte("#!/bin/sh\n# Marasi CLI archive fixture: "+platform.bare+"\n"))
+			installed := filepath.Join(dir, platform.file)
+			assertFileHolds(t, installed, []byte("#!/bin/sh\n# Marasi CLI archive fixture: "+platform.bare+"\n"))
+			if got := dirFiles(t, dir); !slices.Equal(got, []string{platform.file}) {
+				t.Fatalf("folder holds %v, want only %s", got, platform.file)
+			}
+			if platform.goos != "windows" {
+				if info, _ := os.Stat(installed); info.Mode()&0o111 == 0 {
+					t.Fatalf("mode = %v, want executable", info.Mode())
+				}
+			}
+			if saved := c.app.Config.cliPath(); saved.Path != installed || saved.Source != "installed" {
+				t.Fatalf("app config holds %+v, want the installed path", saved)
+			}
 			if got := c.downloads(); slices.Contains(got, platform.bare) || !slices.Contains(got, platform.archive) {
 				t.Fatalf("downloaded %v, want the archive and not the bare build", got)
 			}
@@ -201,7 +169,7 @@ func TestInstallCLIFallsBackToTheBareBuildWhenTheSignedChecksumsListNoArchive(t 
 			if result.Outcome != "installed" {
 				t.Fatalf("outcome = %+v, want installed", result)
 			}
-			fileHolds(t, filepath.Join(dir, "marasi"), cliBinaryNew)
+			assertFileHolds(t, filepath.Join(dir, "marasi"), cliBinaryNew)
 			if got := c.downloads(); slices.Contains(got, "marasi-linux-amd64.tar.gz") {
 				t.Fatalf("downloaded %v, want only the bare build", got)
 			}
@@ -281,12 +249,7 @@ func TestInstallCLIFromAnArchiveReportsTheExtractStep(t *testing.T) {
 		t.Fatalf("result = %+v, %v, want installed", result, err)
 	}
 
-	var steps []string
-	for _, p := range c.cliProgress() {
-		if len(steps) == 0 || steps[len(steps)-1] != p.Step {
-			steps = append(steps, p.Step)
-		}
-	}
+	steps := cliProgressSteps(c.events)
 	if want := []string{"download", "verify", "extract", "install"}; !slices.Equal(steps, want) {
 		t.Fatalf("steps = %v, want %v", steps, want)
 	}

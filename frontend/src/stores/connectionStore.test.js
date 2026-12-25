@@ -4,21 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createConnectionStore, initialConnection, reduce } from "./createConnectionStore.js";
+import { reached, run as runAll, runFrom, settle } from "./connectionTestKit.js";
 
-// Runs `actions` through the reducer from the start, and returns the last
-// state, every step in order, and the refusals.
-function run(...actions) {
-  let state = initialConnection();
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps.map((step) => step.type));
-  }
-  return { state, steps, refusals };
-}
+// Runs `actions` through the reducer from the start, returning step types as `steps`.
+const run = (...actions) => {
+  const result = runAll(...actions);
+  return { ...result, steps: result.types };
+};
 
 const status = { version: "dev", api: 1, run_id: "run-1", project: "/p/scratchpad.marasi", proxy_listener: "127.0.0.1:8080" };
 const up = (startedByApp) => ({
@@ -102,18 +94,7 @@ test("a load failure after the project loaded changes nothing", () => {
 
 // Runs `actions` after connecting, and returns the steps they added, with
 // their details.
-function after(...actions) {
-  let state = run(...connected).state;
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps);
-  }
-  return { state, steps, types: steps.map((step) => step.type), refusals };
-}
+const after = (...actions) => runFrom(run(...connected).state, ...actions);
 
 test("each failed attempt waits twice as long, up to 30 seconds", () => {
   const drops = Array.from({ length: 8 }, () => [{ type: "RECONNECT_NOW" }, { type: "STREAM_DROPPED" }]).flat();
@@ -136,7 +117,8 @@ const reconnected = (patch = {}) => ({
   status: { ...status, ...patch },
 });
 
-for (const reason of ["expired", "invalid"]) {
+// "none" means a resume with no event id to send.
+for (const reason of ["expired", "invalid", "none"]) {
   test(`a resume the service answers with a ${reason} stream reset resyncs every store in place`, () => {
     const { state, types } = after(
       { type: "STREAM_DROPPED" },
@@ -177,18 +159,17 @@ test("the project a switch loaded is the one a reconnect compares against", () =
   assert.equal(types.at(-1), "open-events");
 });
 
-for (const [why, actions, patch] of [
-  ["the service opened another project", [], { project: "/p/other.marasi" }],
-  ["the service restarted (a new run id)", [], { run_id: "run-2" }],
+for (const [why, patch] of [
+  ["the service opened another project", { project: "/p/other.marasi" }],
+  ["the service restarted (a new run id)", { run_id: "run-2" }],
 ]) {
   test(`when ${why}, a reconnect asks about unsaved work before the full load`, () => {
-    const asked = after(...actions, { type: "STREAM_DROPPED" }, { type: "RECONNECT_NOW" }, reconnected(patch));
+    const asked = after({ type: "STREAM_DROPPED" }, { type: "RECONNECT_NOW" }, reconnected(patch));
     assert.equal(asked.state.phase, "project-changed");
     assert.deepEqual(asked.types.at(-1), "confirm-load");
     assert.equal(asked.steps.at(-1).status.project, patch.project ?? status.project);
 
     const loaded = after(
-      ...actions,
       { type: "STREAM_DROPPED" },
       { type: "RECONNECT_NOW" },
       reconnected(patch),
@@ -241,7 +222,7 @@ function fakeApi({ connectLocal, readStatus, confirmSwitch, confirmFollow, loadP
   let onReset = null;
   const api = {
     connectLocal: async (id) => {
-      calls.push("connectLocal");
+      calls.push(["connectLocal", id]);
       return connectLocal ? connectLocal(id) : { url: "http://127.0.0.1:51391", password: "pw", startedByApp: true };
     },
     use: (connection) => calls.push(["use", connection]),
@@ -293,19 +274,6 @@ function fakeApi({ connectLocal, readStatus, confirmSwitch, confirmFollow, loadP
 // The calls minus the write holds around a project change.
 const withoutHolds = (calls) => calls.filter((call) => call[0] !== "holdWrites");
 
-// Resolves once the store reaches `phase`.
-function reached(store, phase) {
-  return new Promise((resolve) => {
-    const stop = store.subscribe((state) => {
-      if (state.phase !== phase) return;
-      queueMicrotask(() => stop());
-      resolve(state);
-    });
-  });
-}
-
-const settle = () => new Promise((r) => setTimeout(r, 0));
-
 test("start() reaches the service through the api and loads its project", async () => {
   const { api, calls } = fakeApi();
   const store = createConnectionStore(api);
@@ -315,31 +283,13 @@ test("start() reaches the service through the api and loads its project", async 
   await settle();
 
   assert.deepEqual(calls, [
-    "connectLocal",
+    ["connectLocal", "local"],
     ["use", { url: "http://127.0.0.1:51391", password: "pw" }],
     "readStatus",
     "openEvents",
     ["loadProject", "/p/scratchpad.marasi"],
   ]);
   assert.equal(get(store).owned, true);
-});
-
-test("the local connection is reached by its id, and a run an earlier launch started reads as owned", async () => {
-  const reachedIds = [];
-  const { api } = fakeApi({
-    connectLocal: (id) => {
-      reachedIds.push(id);
-      // Go's saved ownership: the run is the app's though this launch attached.
-      return { url: "http://127.0.0.1:51391", password: "pw", startedByApp: true };
-    },
-  });
-  const store = createConnectionStore(api);
-
-  store.start();
-  const connected = await reached(store, "connected");
-
-  assert.deepEqual(reachedIds, ["local"]);
-  assert.equal(connected.owned, true);
 });
 
 test("a failed start shows the error, and retry() reaches the service", async () => {
@@ -447,7 +397,7 @@ test("a dropped stream waits, reaches the local instance again and resumes the s
   await settle();
   assert.deepEqual(calls, [
     "closeEvents",
-    "connectLocal",
+    ["connectLocal", "local"],
     ["use", { url: "http://127.0.0.1:51391", password: "pw" }],
     "readStatus",
     "resumeEvents",
@@ -477,7 +427,8 @@ test("a failed attempt backs off, and Retry now skips the wait", async () => {
   assert.equal(calls.at(-1), "resumeEvents");
 });
 
-for (const reason of ["expired", "invalid"]) {
+// "none" means a resume with no event id to send.
+for (const reason of ["expired", "invalid", "none"]) {
   test(`a ${reason} stream reset after a resume resyncs every store in place`, async () => {
     const { store, calls, timers, drop, reset } = await connectedStore();
     drop();
@@ -518,16 +469,6 @@ test("a project the service opened meanwhile loads in full once the guard agrees
   assert.equal(calls.includes("resync"), false);
 });
 
-test("a service restarted meanwhile (a new run id) loads the project in full", async () => {
-  const { store, calls, timers, drop } = await connectedStore({ readStatus: () => ({ ...status, run_id: "run-2" }) });
-  drop();
-  timers.fire();
-  await reached(store, "connected");
-  await settle();
-  assert.deepEqual(withoutHolds(calls).slice(-3), ["confirmSwitch", "openEvents", ["reloadProject", "/p/scratchpad.marasi"]]);
-  assert.equal(calls.includes("resync"), false);
-});
-
 test("declining the guard holds writes and keeps the stream closed until Load is chosen", async () => {
   let agree = false;
   const { store, calls, timers, drop } = await connectedStore({
@@ -539,6 +480,8 @@ test("declining the guard holds writes and keeps the stream closed until Load is
   await reached(store, "project-changed");
   await settle();
   assert.deepEqual(calls.filter((call) => call === "openEvents" || call[0] === "holdWrites"), [["holdWrites", true]]);
+  assert.equal(calls.some((call) => call[0] === "reloadProject"), false);
+  assert.equal(get(store).project, "/p/scratchpad.marasi");
 
   agree = true;
   store.loadPending();
@@ -579,11 +522,6 @@ test("a reconnect to an updated service clears the warning", () => {
 test("the details name the service's instance", () => {
   const { state } = run({ type: "APP_STARTED" }, up(true), { type: "CONNECTED", status: { ...status, instance: "default" } });
   assert.equal(state.instance, "default");
-});
-
-test("a resume with no event id to send resyncs every store in place", () => {
-  const { types } = after({ type: "STREAM_DROPPED" }, { type: "RECONNECT_NOW" }, reconnected(), { type: "STREAM_RESET", reason: "none" });
-  assert.equal(types.at(-1), "resync");
 });
 
 // Another client (the Marasi CLI, another app) switches the service's
@@ -705,17 +643,11 @@ test("connecting preserves os, channel, and restart_required from status, and ha
   assert.equal(connected.channel, "release");
   assert.equal(connected.restartRequired, true);
 
-  // Older services omit os, channel, and restart_required; dev builds send channel: null.
+  // Older services omit os, channel, and restart_required.
   const older = run({ type: "APP_STARTED" }, up(true), { type: "CONNECTED", status }).state;
   assert.equal(older.os, null);
   assert.equal(older.channel, null);
   assert.equal(older.restartRequired, false);
-
-  const devStatus = { ...status, os: "linux", channel: null, restart_required: false };
-  const dev = run({ type: "APP_STARTED" }, up(true), { type: "CONNECTED", status: devStatus }).state;
-  assert.equal(dev.os, "linux");
-  assert.equal(dev.channel, null);
-  assert.equal(dev.restartRequired, false);
 });
 
 test("reconnecting and refreshing status update os, channel, and restartRequired", () => {

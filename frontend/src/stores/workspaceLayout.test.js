@@ -95,18 +95,13 @@ test("flush saves a waiting change now", async () => {
   assert.deepEqual(api.saved, { armory_dock: { width: 350, collapsed: false } });
 });
 
-test("a failed read keeps the defaults", async () => {
+test("a failed read keeps the defaults", async (t) => {
   const api = fakeApi();
   api.get = async () => {
     throw new Error("offline");
   };
   const layout = createWorkspaceLayout(api, { delay: 1 });
-  const error = console.error;
-  console.error = () => {};
-  try {
-    await layout.read();
-  } finally {
-    console.error = error;
-  }
+  t.mock.method(console, "error", () => {});
+  await layout.read();
   assert.equal(get(layout.isDefault), true);
 });

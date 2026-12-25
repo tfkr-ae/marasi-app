@@ -19,10 +19,6 @@ function fakeApi(held) {
     api.calls.push(["forward", id, payload]);
     settle(id);
   };
-  api.DropWSIntercepted = async (id) => {
-    api.calls.push(["drop", id]);
-    settle(id);
-  };
   return api;
 }
 

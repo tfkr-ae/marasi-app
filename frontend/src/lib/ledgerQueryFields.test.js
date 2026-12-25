@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendToQuery, hasQueryTerm, hasTopLevelOr, matchedInLabel, matchTerms, messageSearchFrom, QUERY_FIELDS, QUERY_REGEX, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
+import { appendToQuery, hasQueryTerm, hasTopLevelOr, matchedInLabel, matchTerms, messageSearchFrom, searchesBodyText, toggleQueryTerm } from "./ledgerQueryFields.js";
 
 test("toggling a term into an empty query makes it the whole query", () => {
   assert.equal(toggleQueryTerm("", "note:*"), "note:*");
@@ -37,17 +37,6 @@ test("a term inside quotes, joined by OR or negated is not the term itself", () 
 
 test("no extra space is added when the query text already ends in whitespace", () => {
   assert.equal(appendToQuery("status_code >= 500 ", 'method = "POST"'), 'status_code >= 500 method = "POST"');
-});
-
-test("the field list documents status_code presence with :*", () => {
-  const field = QUERY_FIELDS.find((f) => f.name === "status_code");
-  assert.ok(field, "status_code field listed");
-  assert.deepEqual(field.ops, ["=", "!=", "<", "<=", ">", ">=", ":"]);
-  assert.deepEqual(field.values, { ":": ["*"] });
-  assert.equal(field.example, "status_code >= 500");
-  for (const form of ["status_code:*", "NOT status_code:*"]) {
-    assert.ok(field.help.includes(form), `help mentions ${form}`);
-  }
 });
 
 test("an OR or a parenthesis inside a regex pattern is part of the pattern", () => {

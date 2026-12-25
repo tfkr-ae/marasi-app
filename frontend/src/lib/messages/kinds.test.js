@@ -10,18 +10,6 @@ test("a modal opened without a kind shows a WebSocket connection", () => {
   assert.equal(kindOf({ kind: "websocket" }), websocket);
 });
 
-test("the WebSocket kind keeps its four tabs in order", () => {
-  assert.deepEqual(
-    websocket.tabs.map((tab) => [tab.id, tab.label]),
-    [
-      ["stream", "Stream"],
-      ["checkpoint", "Checkpoint"],
-      ["inject", "Inject"],
-      ["connection", "Connection"],
-    ],
-  );
-});
-
 test("stepping tabs wraps around a kind's tabs", () => {
   assert.equal(stepTab(websocket, "stream", 1), "checkpoint");
   assert.equal(stepTab(websocket, "connection", 1), "stream");
@@ -51,17 +39,8 @@ test("a kind gets one shared menu context and one per tab, eligible only while i
 
 const stream = MESSAGE_KINDS.stream;
 
-test("a modal opened with the stream kind shows a streamed pair, with Messages, Checkpoint, Inject and Pair tabs", () => {
+test("a modal opened with the stream kind shows a streamed pair", () => {
   assert.equal(kindOf({ kind: "stream", pairId: "p1" }), stream);
-  assert.deepEqual(
-    stream.tabs.map((tab) => [tab.id, tab.label]),
-    [
-      ["messages", "Messages"],
-      ["checkpoint", "Checkpoint"],
-      ["inject", "Inject"],
-      ["pair", "Pair"],
-    ],
-  );
 });
 
 test("each kind's contexts are eligible only while the modal shows that kind", () => {

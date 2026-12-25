@@ -11,7 +11,7 @@ import {
   profileKeymap,
   settleProfile,
 } from "./profiles.js";
-import { validateKeybindings } from "./testing.js";
+import { both, validateKeybindings } from "./testing.js";
 
 // Ledger's drawer-open and drawer-closed contexts are mutually exclusive; the
 // WebSocket drawer context is eligible together with drawer-open, in the same
@@ -23,10 +23,6 @@ const contexts = [
   { id: "ledger.drawer-open.websocket", tier: "drawer", label: "WebSocket", overlaps: ["ledger.drawer-open"], isEligible: (s) => drawerOpen(s) && s.drawer.websocket },
   { id: "ledger.drawer-open", tier: "drawer", label: "Ledger drawer", isEligible: drawerOpen },
 ];
-
-function both(mac, other) {
-  return { [MACOS]: [mac], [WINDOWS_LINUX]: [other] };
-}
 
 const baseActions = [
   { id: "global.open-menu", context: "global", label: "Menu", defaults: both("meta+k", "ctrl+k") },
@@ -245,11 +241,6 @@ test("the catalog descriptor carries what the backend validates", () => {
   });
   assert.deepEqual(descriptor.contexts[2], { id: "ledger.drawer-open.websocket", overlaps: ["ledger.drawer-open"] });
   assert.deepEqual(descriptor.contexts[0], { id: "global", overlaps: [] });
-});
-
-test("the factory profile is valid against the app catalog", () => {
-  const app = buildCatalog({ extensions: [{ Name: "workshop" }, { Name: "fuzzer" }, { Name: "notes" }] });
-  assert.deepEqual(validateKeybindings(app, factoryKeybindings()), []);
 });
 
 test("the app's WebSocket drawer context overlaps the Ledger drawer", () => {

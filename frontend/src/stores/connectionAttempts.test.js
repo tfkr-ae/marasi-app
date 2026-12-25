@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createConnectionStore } from "./createConnectionStore.js";
+import { settle } from "./connectionTestKit.js";
 
 const local = { id: "local", kind: "local", name: "Local", url: "" };
 const alpha = { id: "alpha", kind: "remote", name: "Alpha", url: "http://10.0.0.1:9000" };
@@ -72,9 +73,6 @@ function fakeApi(saved) {
     },
   };
 }
-
-// Lets every settled promise run its continuation.
-const settle = () => new Promise((r) => setTimeout(r, 0));
 
 async function startedOn(activeId, connections = [local, alpha, beta]) {
   let list = connections;

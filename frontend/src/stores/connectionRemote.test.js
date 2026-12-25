@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createConnectionStore, initialConnection, reduce } from "./createConnectionStore.js";
+import { createConnectionStore, reduce } from "./createConnectionStore.js";
+import { reached, run, settle } from "./connectionTestKit.js";
 
 const local = { id: "local", kind: "local", name: "Local", url: "" };
 const lab = { id: "remote-1", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000", noPassword: false };
@@ -15,19 +16,6 @@ const refused = Object.assign(new Error("GET /service/status: unauthorized: send
   status: 401,
   code: "unauthorized",
 });
-
-function run(...actions) {
-  let state = initialConnection();
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps);
-  }
-  return { state, steps, types: steps.map((step) => step.type), refusals };
-}
 
 test("an unknown active id falls back to the local connection", () => {
   const { state } = run({ ...saved, activeId: "gone" });
@@ -148,7 +136,6 @@ test("an edited address of the active remote reaches it again", () => {
 // The store, with a fake api.
 function fakeApi(overrides = {}) {
   const calls = [];
-  let onDrop = null;
   const passwords = { "remote-1": "pw-lab" };
   const api = {
     listConnections: async () => ({ connections: [local, lab], activeId: "local" }),
@@ -171,10 +158,7 @@ function fakeApi(overrides = {}) {
       calls.push("readStatus");
       return overrides.readStatus ? overrides.readStatus() : status;
     },
-    openEvents: (handlers) => {
-      calls.push("openEvents");
-      onDrop = handlers.onDrop;
-    },
+    openEvents: () => calls.push("openEvents"),
     closeEvents: () => calls.push("closeEvents"),
     loadProject: async (loaded) => calls.push(["loadProject", loaded.project]),
     resync: async () => calls.push("resync"),
@@ -185,19 +169,8 @@ function fakeApi(overrides = {}) {
     reloadProject: async (loaded) => calls.push(["reloadProject", loaded.project]),
   };
   const timers = { setTimeout: () => 1, clearTimeout: () => {} };
-  return { api, calls, timers, passwords, drop: () => onDrop?.({ status: null }) };
+  return { api, calls, timers, passwords };
 }
-
-function reached(store, phase) {
-  return new Promise((resolve) => {
-    const stop = store.subscribe((state) => {
-      if (state.phase !== phase) return;
-      queueMicrotask(() => stop());
-      resolve(state);
-    });
-  });
-}
-const settle = () => new Promise((r) => setTimeout(r, 0));
 
 test("the store switches to a remote and back, with the guard each time", async () => {
   let onRemote = false;

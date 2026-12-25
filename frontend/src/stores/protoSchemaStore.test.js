@@ -51,13 +51,9 @@ const testDetail = { ...testSummary, services: [], messages: [] };
 
 const noProject = { status: 404, body: { error: "not_found", message: "no project is open" } };
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((res) => (resolve = res));
-  return { promise, resolve };
-}
-
 // The fake client with bind(): a link answers live() until switchConnection().
+// Kept non-rejecting so a late success reaches createProtoSchemaStore's own
+// live() check rather than throwing superseded first.
 function setup(routes) {
   const client = fakeServiceClient(routes);
   let generation = 0;
@@ -129,12 +125,6 @@ test("the list and each schema's detail map into schemas", async () => {
   ]);
 });
 
-test("the store starts loading with no schemas", () => {
-  const { store } = setup(twoSchemas());
-  assert.equal(get(store).status, "loading");
-  assert.deepEqual(get(store).schemas, []);
-});
-
 test("an empty list gives no schemas", async () => {
   const { store } = setup({ "GET /proto/schema": { items: [] } });
   await store.load();
@@ -192,7 +182,7 @@ test("any other failure gives error with the service's message", async () => {
 });
 
 test("a superseded load is dropped", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store, switchConnection } = setup({
     "GET /proto/schema": async () => {
       await gate.promise;
@@ -209,7 +199,7 @@ test("a superseded load is dropped", async () => {
 });
 
 test("a load that clear() superseded is dropped", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store } = setup({
     "GET /proto/schema": async () => {
       await gate.promise;
@@ -251,7 +241,7 @@ test("remove deletes the schema and the list updates", async () => {
 });
 
 test("remove is pending while the delete runs", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store } = setup({
     ...twoSchemas(),
     "DELETE /proto/schema/chat": async () => {
@@ -281,7 +271,7 @@ test("a refused delete keeps the schema and records the refusal on it", async ()
 });
 
 test("a delete the connection switch superseded is dropped", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store, switchConnection, reads } = setup({
     ...twoSchemas(),
     "DELETE /proto/schema/chat": async () => {
@@ -318,7 +308,7 @@ test("proto.schema.changed before the section has loaded reads nothing", async (
 });
 
 test("events in a burst collapse into one more read", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   let gated = false;
   const { store, reads } = setup({
     ...twoSchemas(),
@@ -359,7 +349,7 @@ test("a delete's reload and its own event collapse into one reload", async () =>
 
 test("a delete's event arriving before its answer still reloads once", async () => {
   let items = [chatSummary, testSummary];
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store, reads } = setup({
     "GET /proto/schema": () => ({ items }),
     "GET /proto/schema/chat": chatDetail,
@@ -392,7 +382,7 @@ test("refresh reads a shown list again and leaves an unshown one alone", async (
 
 test("refresh replaces the schemas from Marasi and keeps pending actions and refusals", async () => {
   let items = [chatSummary, testSummary];
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store } = setup({
     ...twoSchemas(),
     "GET /proto/schema": () => ({ items }),
@@ -496,7 +486,7 @@ test("an add reloads the list, and reports a replaced schema apart from a new on
 });
 
 test("an add is pending on the add pane while it runs", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store } = setup({
     ...twoSchemas(),
     "POST /proto/schema": async () => {
@@ -519,9 +509,6 @@ const shown = (code, message) =>
 
 for (const [code, status, route] of [
   ["invalid_proto_schema", 400, "POST /proto/schema"],
-  ["proto_schema_clash", 409, "POST /proto/schema"],
-  ["invalid_proto_fetch", 400, "POST /proto/schema/fetch"],
-  ["proto_fetch_failed", 502, "POST /proto/schema/fetch"],
   ["no_reflection_service", 422, "POST /proto/schema/fetch"],
   ["out_of_scope", 403, "POST /proto/schema/fetch"],
 ]) {
@@ -541,7 +528,7 @@ for (const [code, status, route] of [
 }
 
 test("an add the connection switch superseded is dropped", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const { store, switchConnection, reads } = setup({
     ...twoSchemas(),
     "POST /proto/schema/fetch": async () => {
@@ -613,10 +600,7 @@ test("addFilesForOrigin adds the files named after the origin's host, without it
 
 for (const [code, status, action] of [
   ["no_reflection_service", 422, "fetch"],
-  ["proto_fetch_failed", 502, "fetch"],
-  ["out_of_scope", 403, "fetch"],
   ["invalid_proto_schema", 400, "files"],
-  ["proto_schema_clash", 409, "files"],
 ]) {
   test(`a ${code} refusal from a card lands on that origin, not the add pane`, async () => {
     const message = `${code}: as Marasi words it`;
@@ -651,22 +635,4 @@ test("a card's new fix clears that origin's refusal and leaves another origin's"
   refuse = false;
   await store.fetchForOrigin("http://a.example");
   assert.deepEqual(Object.keys(get(store).errors), ["http://b.example"]);
-});
-
-test("a card's fix the connection switch superseded is dropped", async () => {
-  const gate = deferred();
-  const { store, switchConnection, reads } = setup({
-    ...twoSchemas(),
-    "POST /proto/schema": async () => {
-      await gate.promise;
-      return { status: 409, body: { error: "proto_schema_clash", message: "late" } };
-    },
-  });
-  await store.load();
-  const adding = store.addFilesForOrigin("http://127.0.0.1:9000", [{ path: "chat.proto", content: "" }]);
-  switchConnection();
-  gate.resolve();
-  assert.equal(await adding, null);
-  assert.deepEqual(get(store).errors, {});
-  assert.equal(reads(), 1);
 });

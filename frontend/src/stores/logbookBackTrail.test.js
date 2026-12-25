@@ -5,32 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createLogbookStore } from "./createLogbookStore.js";
-
-const finding = (id, fields = {}) => ({
-  ID: id,
-  Title: `Finding ${id}`,
-  Severity: "Medium",
-  CVSSScore: 0,
-  CVSSVector: "",
-  WriteUp: "",
-  TreatmentPlan: "",
-  Requests: [],
-  TestCaseID: null,
-  Artifacts: [],
-  ...fields,
-});
-
-const testCase = (id, fields = {}) => ({
-  ID: id,
-  Title: `Test case ${id}`,
-  Description: "",
-  Category: "",
-  Tags: [],
-  Note: "",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
+import { finding, testCase } from "./logbookFixtures.js";
 
 function fakeApi({ findings = [], testCases = [] } = {}) {
   const calls = [];

@@ -4,6 +4,32 @@ import { get } from "svelte/store";
 import { DEFAULT_RAIL_ORDER } from "../lib/railOrder.js";
 import { createRailOrderStore } from "./createRailOrderStore.js";
 
+const LAUNCHPAD_FIRST = [
+  "launchpad",
+  "ledger",
+  "compass",
+  "checkpoint",
+  "armory",
+  "logbook",
+  "workshop",
+  "cyberchef",
+  "excalidraw",
+  "interact",
+];
+
+const INTERACT_FIRST = [
+  "interact",
+  "ledger",
+  "compass",
+  "checkpoint",
+  "launchpad",
+  "armory",
+  "logbook",
+  "workshop",
+  "cyberchef",
+  "excalidraw",
+];
+
 function fakeBindings({ saved = [] } = {}) {
   const calls = [];
   const api = {
@@ -22,21 +48,6 @@ function fakeBindings({ saved = [] } = {}) {
     },
   };
   return api;
-}
-
-function hold(api, name) {
-  const real = api[name];
-  let release;
-  let fail;
-  const gate = new Promise((resolve, reject) => {
-    release = resolve;
-    fail = reject;
-  });
-  api[name] = async (...args) => {
-    await gate;
-    return real(...args);
-  };
-  return { release: () => release(), fail: (err) => fail(err) };
 }
 
 test("read loads persisted custom rail order and exposes resolved pages and default flag", async () => {
@@ -84,26 +95,15 @@ test("save updates optimistically, persists custom order, and rolls back on fail
   const store = createRailOrderStore(api);
   await store.read();
 
-  const custom = [
-    "launchpad",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-    "interact",
-  ];
-  const held = hold(api, "save");
-  const saving = store.save(custom);
+  const held = Promise.withResolvers();
+  api.save = () => held.promise;
+  const saving = store.save(LAUNCHPAD_FIRST);
 
   // Optimistic update visible immediately before persistence resolves.
-  assert.deepEqual(get(store.railOrder), custom);
+  assert.deepEqual(get(store.railOrder), LAUNCHPAD_FIRST);
   assert.equal(get(store.isDefault), false);
 
-  held.fail(new Error("disk full"));
+  held.reject(new Error("disk full"));
   await assert.rejects(saving, /disk full/);
 
   // Rolled back to previous persisted state (default).
@@ -113,26 +113,14 @@ test("save updates optimistically, persists custom order, and rolls back on fail
   // Succeeding save persists cleanly.
   const api2 = fakeBindings();
   const store2 = createRailOrderStore(api2);
-  await store2.save(custom);
-  assert.deepEqual(api2.calls, [["save", custom]]);
-  assert.deepEqual(get(store2.railOrder), custom);
+  await store2.save(LAUNCHPAD_FIRST);
+  assert.deepEqual(api2.calls, [["save", LAUNCHPAD_FIRST]]);
+  assert.deepEqual(get(store2.railOrder), LAUNCHPAD_FIRST);
   assert.equal(get(store2.isDefault), false);
 });
 
 test("save delegates to reset when the next order matches the canonical default", async () => {
-  const custom = [
-    "launchpad",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-    "interact",
-  ];
-  const api = fakeBindings({ saved: custom });
+  const api = fakeBindings({ saved: LAUNCHPAD_FIRST });
   const store = createRailOrderStore(api);
   await store.read();
   assert.equal(get(store.isDefault), false);
@@ -145,42 +133,21 @@ test("save delegates to reset when the next order matches the canonical default"
 });
 
 test("reset restores default order and rolls back if reset binding fails", async () => {
-  const custom = [
-    "interact",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "launchpad",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-  ];
-  const api = fakeBindings({ saved: custom });
+  const api = fakeBindings({ saved: INTERACT_FIRST });
   const store = createRailOrderStore(api);
   await store.read();
 
-  const held = hold(api, "reset");
+  const held = Promise.withResolvers();
+  api.reset = () => held.promise;
   const resetting = store.reset();
   assert.equal(get(store.isDefault), true);
 
-  held.fail(new Error("permission denied"));
+  held.reject(new Error("permission denied"));
   await assert.rejects(resetting, /permission denied/);
 
-  assert.deepEqual(get(store.railOrder), custom);
+  assert.deepEqual(get(store.railOrder), INTERACT_FIRST);
   assert.equal(get(store.isDefault), false);
 });
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
 
 test("overlapping failing saves both roll back to lastPersisted rather than an unpersisted optimistic order", async () => {
   const persisted = [
@@ -195,34 +162,12 @@ test("overlapping failing saves both roll back to lastPersisted rather than an u
     "excalidraw",
     "interact",
   ];
-  const first = [
-    "launchpad",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-    "interact",
-  ];
-  const second = [
-    "interact",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "launchpad",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-  ];
+  const first = LAUNCHPAD_FIRST;
+  const second = INTERACT_FIRST;
 
   // Case 1: first fails, then second fails.
   {
-    const gates = [deferred(), deferred()];
+    const gates = [Promise.withResolvers(), Promise.withResolvers()];
     const api = fakeBindings({ saved: persisted });
     let call = 0;
     api.save = async () => gates[call++].promise;
@@ -247,7 +192,7 @@ test("overlapping failing saves both roll back to lastPersisted rather than an u
 
   // Case 2: second fails first, then first fails late.
   {
-    const gates = [deferred(), deferred()];
+    const gates = [Promise.withResolvers(), Promise.withResolvers()];
     const api = fakeBindings({ saved: persisted });
     let call = 0;
     api.save = async () => gates[call++].promise;
@@ -268,18 +213,7 @@ test("overlapping failing saves both roll back to lastPersisted rather than an u
 });
 
 test("when an older save succeeds before a newer overlapping save fails, rollback lands on the older confirmed order", async () => {
-  const first = [
-    "launchpad",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-    "interact",
-  ];
+  const first = LAUNCHPAD_FIRST;
   const second = [
     "cyberchef",
     "ledger",
@@ -293,7 +227,7 @@ test("when an older save succeeds before a newer overlapping save fails, rollbac
     "interact",
   ];
 
-  const gates = [deferred(), deferred()];
+  const gates = [Promise.withResolvers(), Promise.withResolvers()];
   const api = fakeBindings();
   let call = 0;
   api.save = async (order) => {

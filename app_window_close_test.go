@@ -261,7 +261,7 @@ func TestQuittingAsksOnceAboutEveryWindowAndOneWindowAsksTheQuitQuestion(t *test
 
 func TestCancellingTheQuitLeavesEveryWindowAndItsWork(t *testing.T) {
 	for name, setup := range map[string]struct{ dialog, question string }{
-		"unsaved work": {dialog: "Cancel", question: quitAnswerStop},
+		"unsaved work":  {dialog: "Cancel", question: quitAnswerStop},
 		"quit question": {dialog: "Close Marasi", question: quitAnswerCancel},
 	} {
 		t.Run(name, func(t *testing.T) {

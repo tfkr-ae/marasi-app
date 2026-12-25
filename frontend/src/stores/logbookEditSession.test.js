@@ -4,96 +4,28 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { changesOf, createLogbookStore, hasUnsavedEdits, isDirty } from "./createLogbookStore.js";
+import {
+  fakeLogbookApi as fakeApi,
+  finding as blankFinding,
+  loadedLogbook as loaded,
+  testCase as blankTestCase,
+} from "./logbookFixtures.js";
 
-const finding = (id, fields = {}) => ({
-  ID: id,
-  Title: `Finding ${id}`,
-  Severity: "Medium",
-  CVSSScore: 5.3,
-  CVSSVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
-  WriteUp: "What happened",
-  TreatmentPlan: "Fix it",
-  Requests: ["r1"],
-  TestCaseID: null,
-  Artifacts: [{ ID: "a1", Filename: "shot.png", MimeType: "image/png", Size: 10 }],
-  ...fields,
-});
+const finding = (id, fields = {}) =>
+  blankFinding(id, {
+    CVSSScore: 5.3,
+    CVSSVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+    WriteUp: "What happened",
+    TreatmentPlan: "Fix it",
+    Requests: ["r1"],
+    Artifacts: [{ ID: "a1", Filename: "shot.png", MimeType: "image/png", Size: 10 }],
+    ...fields,
+  });
 
-const testCase = (id, fields = {}) => ({
-  ID: id,
-  Title: `Test case ${id}`,
-  Description: "",
-  Category: "XSS",
-  Tags: [],
-  Note: "Checked",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
+const testCase = (id, fields = {}) => blankTestCase(id, { Category: "XSS", Note: "Checked", ...fields });
 
 // A file as the modal's file input hands it over.
 const file = (name) => ({ name, type: "text/plain", size: 4 });
-
-// The bindings the edit session uses, recording each call. `fail` names a
-// call that rejects.
-function fakeApi({ findings = [], testCases = [], fail = null } = {}) {
-  const calls = [];
-  let ids = 0;
-  const call =
-    (name, result = () => undefined) =>
-    async (...args) => {
-      calls.push([name, ...args]);
-      if (name === fail) throw new Error(`${name}: reporting_failed: disk full`);
-      return result(...args);
-    };
-  return {
-    calls,
-    names: () => calls.map(([name]) => name),
-    listFindings: call("listFindings", () => findings.map((f) => ({ ...f }))),
-    listTestCases: call("listTestCases", () => testCases.map((t) => ({ ...t }))),
-    createDraftFinding: call("createDraftFinding", (requestIds, testCaseId) => ({
-      ...finding("new-f"),
-      Title: "Draft Finding",
-      Requests: requestIds,
-      TestCaseID: testCaseId,
-      Artifacts: [],
-    })),
-    createDraftTestCase: call("createDraftTestCase", (requestIds) => ({
-      ...testCase("new-t"),
-      Title: "Draft Test Case",
-      Requests: requestIds,
-    })),
-    saveFinding: call("saveFinding"),
-    saveTestCase: call("saveTestCase"),
-    linkRequestToFinding: call("linkRequestToFinding"),
-    unlinkRequestFromFinding: call("unlinkRequestFromFinding"),
-    linkRequestToTestCase: call("linkRequestToTestCase"),
-    unlinkRequestFromTestCase: call("unlinkRequestFromTestCase"),
-    saveArtifactToFinding: call("saveArtifactToFinding", (id, f) => ({
-      ID: `art-${++ids}`,
-      Filename: f.name,
-      MimeType: f.type,
-      Size: f.size,
-    })),
-    saveArtifactToTestCase: call("saveArtifactToTestCase", (id, f) => ({
-      ID: `art-${++ids}`,
-      Filename: f.name,
-      MimeType: f.type,
-      Size: f.size,
-    })),
-    deleteArtifact: call("deleteArtifact"),
-    deleteFinding: call("deleteFinding"),
-    deleteTestCase: call("deleteTestCase"),
-  };
-}
-
-async function loaded(records = {}) {
-  const api = fakeApi(records);
-  const store = createLogbookStore(api);
-  await store.populate();
-  api.calls.length = 0;
-  return { api, store };
-}
 
 const session = (store) => get(store).session;
 

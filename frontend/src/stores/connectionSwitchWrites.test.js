@@ -13,10 +13,9 @@ import { createLedgerStore } from "./createLedgerStore.js";
 import { createExclusion } from "./contentTypeExclusion.js";
 import { createArmoryApi } from "./armoryApi.js";
 import { createArmoryStore } from "./createArmoryStore.js";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { createLogbookApi } from "./logbookApi.js";
 import { createLogbookStore } from "./createLogbookStore.js";
-import { writable } from "svelte/store";
 import { createJobsApi } from "./jobsApi.js";
 import { createJobsStore } from "./createJobsStore.js";
 import { createCheckpointApi } from "./checkpointApi.js";
@@ -29,8 +28,6 @@ import { createHighlightsApi } from "./highlightsApi.js";
 import { createHighlightsStore } from "./createHighlightsStore.js";
 import { createSavedQueriesApi } from "./savedQueriesApi.js";
 import { createSavedQueriesStore, PROJECT_QUERY_PREFIX } from "./createSavedQueriesStore.js";
-
-const superseded = (err) => isSuperseded(err);
 
 const appConfig = { getDefaultExclusion: async () => [], setDefaultExclusion: async () => {} };
 
@@ -53,7 +50,7 @@ test("Ledger one launchpad each: a switch after the first create links nothing o
   const ledger = ledgerOver(service);
   service.switchWhen("POST /launchpad");
 
-  await assert.rejects(ledger.sendToLaunchpadsEach(["1", "2"]), superseded);
+  await assert.rejects(ledger.sendToLaunchpadsEach(["1", "2"]), isSuperseded);
 
   assert.deepEqual(service.onA(), ["POST /launchpad"]);
   assert.deepEqual(service.onB(), []);
@@ -64,7 +61,7 @@ test("Ledger new launchpad: a switch after the create links nothing on B", async
   const ledger = ledgerOver(service);
   service.switchWhen("POST /launchpad");
 
-  await assert.rejects(ledger.sendToNewLaunchpad({ ids: ["1", "2"] }), superseded);
+  await assert.rejects(ledger.sendToNewLaunchpad({ ids: ["1", "2"] }), isSuperseded);
 
   assert.deepEqual(service.onA(), ["POST /launchpad"]);
   assert.deepEqual(service.onB(), []);
@@ -75,7 +72,7 @@ test("Ledger send to Armory: a switch after the first template sends no other pa
   const ledger = ledgerOver(service);
   service.switchWhen("POST /armory/template/from-pair/1");
 
-  await assert.rejects(ledger.sendToArmory(["1", "2"]), superseded);
+  await assert.rejects(ledger.sendToArmory(["1", "2"]), isSuperseded);
 
   assert.deepEqual(service.onA(), ["POST /armory/template/from-pair/1"]);
   assert.deepEqual(service.onB(), []);
@@ -94,7 +91,7 @@ test("Armory launch: a switch after the run is created starts nothing on B", asy
   const armory = createArmoryStore(createArmoryApi(service.client));
   service.switchWhen("POST /armory/run");
 
-  await assert.rejects(armory.launchRun(runOf, { start: true }), superseded);
+  await assert.rejects(armory.launchRun(runOf, { start: true }), isSuperseded);
 
   assert.deepEqual(service.onA(), ["POST /armory/run"]);
   assert.deepEqual(service.onB(), []);
@@ -109,7 +106,7 @@ test("Armory launch: a switch after the template is saved creates no run on B", 
     return true;
   };
 
-  await assert.rejects(armory.launchRun(runOf, { save, start: true }), superseded);
+  await assert.rejects(armory.launchRun(runOf, { save, start: true }), isSuperseded);
 
   assert.deepEqual(service.onB(), []);
 });
@@ -174,7 +171,7 @@ test("Jobs rebuild: a switch after the first job's rebuild rebuilds nothing on B
   const jobs = createJobsStore(createJobsApi(service.client), { timer: { setTimeout: () => 0, clearTimeout: () => {} } });
   service.switchWhen("POST /jobs/traffic_index/rebuild");
 
-  await assert.rejects(jobs.rebuild("index"), superseded);
+  await assert.rejects(jobs.rebuild("index"), isSuperseded);
 
   assert.deepEqual(service.onA(), ["POST /jobs/traffic_index/rebuild"]);
   assert.deepEqual(service.onB(), []);
@@ -187,7 +184,7 @@ test("Checkpoint Intercept all: a switch after reading the flag turns nothing on
   const checkpoint = createCheckpointStore(createCheckpointApi(service.client), { interceptFlag: writable(false) });
   service.switchWhen("GET /checkpoint");
 
-  await assert.rejects(checkpoint.toggleIntercept(), superseded);
+  await assert.rejects(checkpoint.toggleIntercept(), isSuperseded);
 
   assert.deepEqual(service.onB(), []);
 });
@@ -208,7 +205,7 @@ test("Extension call: a switch after finding the extension calls nothing on B", 
   const extensions = createExtensionsStore(createExtensionsApi(service.client));
   service.switchWhen("GET /extension");
 
-  await assert.rejects(extensions.call("probe", "run"), superseded);
+  await assert.rejects(extensions.call("probe", "run"), isSuperseded);
 
   assert.deepEqual(service.onB(), []);
 });
@@ -227,7 +224,7 @@ test("Highlight rename for all projects: a switch while the app label saves drop
   );
   await highlights.loadProject();
 
-  await assert.rejects(highlights.rename(3, "Auth bypass", { allProjects: true }), superseded);
+  await assert.rejects(highlights.rename(3, "Auth bypass", { allProjects: true }), isSuperseded);
 
   assert.deepEqual(service.onB(), []);
 });
@@ -254,7 +251,7 @@ test("Saved query move to the app: a switch while the app copy saves removes not
   await savedQueries.load();
   const [entry] = get(savedQueries).queries.project;
 
-  await assert.rejects(savedQueries.move(entry, "app"), superseded);
+  await assert.rejects(savedQueries.move(entry, "app"), isSuperseded);
 
   assert.deepEqual(service.onB(), []);
   // The app copy is taken back: the query stays the project's, on A.
@@ -292,7 +289,7 @@ test("Waypoint save: a switch while the add is refused updates nothing on B", as
   const waypoints = createWaypointStore(service.client);
   service.switchWhen("POST /waypoint");
 
-  await assert.rejects(waypoints.save("x.test", "127.0.0.1"), superseded);
+  await assert.rejects(waypoints.save("x.test", "127.0.0.1"), isSuperseded);
 
   assert.deepEqual(service.onA(), ["POST /waypoint"]);
   assert.deepEqual(service.onB(), []);

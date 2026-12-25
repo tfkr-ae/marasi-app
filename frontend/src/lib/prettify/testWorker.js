@@ -1,6 +1,7 @@
 // Test helper: the real worker.js in a Node worker thread, with a web
 // Worker's interface.
 import { Worker } from "node:worker_threads";
+import { createPrettifier } from "./client.js";
 
 const boot = (script) => `
   const { parentPort } = require("node:worker_threads");
@@ -22,4 +23,16 @@ export function threadWorker(script = new URL("./worker.js", import.meta.url)) {
   thread.on("message", (data) => worker.onmessage?.({ data }));
   thread.on("error", (error) => worker.onerror?.({ message: error.message }));
   return worker;
+}
+
+/** A prettifier on real worker threads that end with the test `t`. */
+export function setupPrettifier(t, spawn = () => threadWorker()) {
+  const workers = [];
+  const prettify = createPrettifier(() => {
+    const worker = spawn();
+    workers.push(worker);
+    return worker;
+  });
+  t.after(() => workers.forEach((worker) => worker.terminate()));
+  return { prettify, workers };
 }

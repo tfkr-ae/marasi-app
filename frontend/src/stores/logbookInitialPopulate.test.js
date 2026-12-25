@@ -6,37 +6,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createLogbookStore } from "./createLogbookStore.js";
+import { finding as makeFinding, settleTimers, testCase as makeTestCase } from "./logbookFixtures.js";
 
 const F1 = "11111111-1111-1111-1111-111111111111";
-const F2 = "22222222-2222-2222-2222-222222222222";
 const T1 = "77777777-7777-7777-7777-777777777777";
 const R1 = "33333333-3333-3333-3333-333333333333";
 
-const finding = (fields = {}) => ({
-  ID: F1,
-  TestCaseID: null,
-  Title: "SQL injection",
-  Severity: "High",
-  CVSSVector: "",
-  CVSSScore: 0,
-  WriteUp: "",
-  TreatmentPlan: "",
-  CreatedAt: "2026-11-07T10:00:00Z",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
-
-const testCase = (fields = {}) => ({
-  ID: T1,
-  Title: "Login bypass",
-  Description: "",
-  Status: "Open",
-  CreatedAt: "2026-11-07T10:00:00Z",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
+const finding = (fields) => makeFinding(F1, { Title: "SQL injection", Severity: "High", CreatedAt: "2026-11-07T10:00:00Z", ...fields });
+const testCase = (fields) => makeTestCase(T1, { Title: "Login bypass", CreatedAt: "2026-11-07T10:00:00Z", ...fields });
 
 // Every list and record read waits until the test answers it.
 function setup() {
@@ -48,23 +25,8 @@ function setup() {
     getFinding: hold(held.finding),
     getTestCase: hold(held.testCase),
   };
-  let due = [];
-  const timers = {
-    setTimeout: (fn) => {
-      const timer = { fn };
-      due.push(timer);
-      return timer;
-    },
-    clearTimeout: (timer) => (due = due.filter((t) => t !== timer)),
-  };
+  const { timers, flush, settle } = settleTimers();
   const store = createLogbookStore(api, timers);
-  const flush = () => new Promise((resolve) => setImmediate(resolve));
-  const settle = async () => {
-    const run = due;
-    due = [];
-    run.forEach((t) => t.fn());
-    await flush();
-  };
   const answer = async (queue, value) => {
     queue.shift()(structuredClone(value));
     await flush();
@@ -82,84 +44,54 @@ function setup() {
 const findingOf = (store, id = F1) => get(store).findings.find((f) => f.ID === id);
 const testCaseOf = (store, id = T1) => get(store).testCases.find((t) => t.ID === id);
 
-for (const order of ["list first", "record first"]) {
-  test(`a finding linked during the first list read is listed with the record's data (${order})`, async () => {
-    const { store, held, settle, answer, lists, link } = setup();
-    const populating = store.populate();
-    link("finding", F1);
-    await settle();
-    assert.equal(held.finding.length, 1, "the bulk link rereads the finding");
+const kinds = [
+  ["finding", "finding", F1, finding, "findings", findingOf],
+  ["testCase", "test_case", T1, testCase, "testCases", testCaseOf],
+];
 
-    if (order === "list first") {
-      await lists({ findings: [finding()] });
-      await answer(held.finding, finding({ Requests: [R1] }));
-    } else {
-      await answer(held.finding, finding({ Requests: [R1] }));
-      await lists({ findings: [finding()] });
-    }
-    await populating;
+for (const [kind, targetKind, id, build, listKey, recordOf] of kinds) {
+  const label = kind === "finding" ? "finding" : "test case";
+  for (const order of ["list first", "record first"]) {
+    const deliver = async (lists, answer, held) => {
+      const stepList = () => lists({ [listKey]: [build()] });
+      const stepRecord = () => answer(held[kind], build({ Requests: [R1] }));
+      if (order === "list first") {
+        await stepList();
+        await stepRecord();
+      } else {
+        await stepRecord();
+        await stepList();
+      }
+    };
 
-    assert.deepEqual(findingOf(store)?.Requests, [R1]);
-  });
+    test(`a ${label} linked during the first list read is listed with the record's data (${order})`, async () => {
+      const { store, held, settle, answer, lists, link } = setup();
+      const populating = store.populate();
+      link(targetKind, id);
+      await settle();
+      assert.equal(held[kind].length, 1, `the bulk link rereads the ${label}`);
 
-  test(`a finding deleted while the first reads are on the way stays gone (${order})`, async () => {
-    const { store, held, settle, answer, lists, link } = setup();
-    const populating = store.populate();
-    link("finding", F1);
-    await settle();
-    store.applyDeleted("finding", F1);
+      await deliver(lists, answer, held);
+      await populating;
 
-    if (order === "list first") {
-      await lists({ findings: [finding()] });
-      await answer(held.finding, finding({ Requests: [R1] }));
-    } else {
-      await answer(held.finding, finding({ Requests: [R1] }));
-      await lists({ findings: [finding()] });
-    }
-    await populating;
+      assert.deepEqual(recordOf(store)?.Requests, [R1]);
+    });
 
-    assert.equal(findingOf(store), undefined);
-    await settle();
-    assert.equal(held.finding.length, 0, "a deleted record is not read again");
-  });
+    test(`a ${label} deleted while the first reads are on the way stays gone (${order})`, async () => {
+      const { store, held, settle, answer, lists, link } = setup();
+      const populating = store.populate();
+      link(targetKind, id);
+      await settle();
+      store.applyDeleted(kind, id);
 
-  test(`a test case linked during the first list read is listed with the record's data (${order})`, async () => {
-    const { store, held, settle, answer, lists, link } = setup();
-    const populating = store.populate();
-    link("test_case", T1);
-    await settle();
-    assert.equal(held.testCase.length, 1);
+      await deliver(lists, answer, held);
+      await populating;
 
-    if (order === "list first") {
-      await lists({ testCases: [testCase()] });
-      await answer(held.testCase, testCase({ Requests: [R1] }));
-    } else {
-      await answer(held.testCase, testCase({ Requests: [R1] }));
-      await lists({ testCases: [testCase()] });
-    }
-    await populating;
-
-    assert.deepEqual(testCaseOf(store)?.Requests, [R1]);
-  });
-
-  test(`a test case deleted while the first reads are on the way stays gone (${order})`, async () => {
-    const { store, held, settle, answer, lists, link } = setup();
-    const populating = store.populate();
-    link("test_case", T1);
-    await settle();
-    store.applyDeleted("testCase", T1);
-
-    if (order === "list first") {
-      await lists({ testCases: [testCase()] });
-      await answer(held.testCase, testCase({ Requests: [R1] }));
-    } else {
-      await answer(held.testCase, testCase({ Requests: [R1] }));
-      await lists({ testCases: [testCase()] });
-    }
-    await populating;
-
-    assert.equal(testCaseOf(store), undefined);
-  });
+      assert.equal(recordOf(store), undefined);
+      await settle();
+      assert.equal(held[kind].length, 0, "a deleted record is not read again");
+    });
+  }
 }
 
 test("a record deleted here stays gone when a list read that started earlier returns it", async () => {

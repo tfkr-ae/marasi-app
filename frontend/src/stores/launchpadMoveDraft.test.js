@@ -4,40 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { BLANK_REQUEST, createLaunchpadStore } from "./createLaunchpadStore.js";
-
-const entry = (id) => ({ ID: id, Method: "GET", Path: `/${id}`, StatusCode: 200 });
-const rawOf = (id) => `GET /${id} HTTP/1.1\n\n`;
-
-// lp1 holds a to e, lp2 holds x, lp3 holds y. moveEntries moves like Marasi.
-function fakeMarasi() {
-  const lists = { lp1: ["a", "b", "c", "d", "e"], lp2: ["x"], lp3: ["y"] };
-  const fake = {
-    calls: [],
-    lists,
-    api: {
-      getLaunchpads: async () =>
-        ["lp1", "lp2", "lp3"].map((id) => ({ ID: id, Name: id, Description: "", EntryCount: lists[id].length })),
-      getEntries: async (id) => (lists[id] || []).map(entry),
-      getRawDetails: async (id) => ({ Request: { ID: id, Raw: rawOf(id) }, Response: null }),
-      pendingLaunches: async () => [],
-      launchConnections: async () => [],
-      // Every launch is "L", listed last in its launchpad at once.
-      launch: async (raw, launchpadId) => {
-        lists[launchpadId].push("L");
-        return "L";
-      },
-      moveEntries: async (sourceId, targetId, ids, before) => {
-        fake.calls.push([sourceId, targetId, ids, before]);
-        lists[sourceId] = lists[sourceId].filter((id) => !ids.includes(id));
-        const rest = lists[targetId];
-        const at = before ? rest.indexOf(before) : rest.length;
-        lists[targetId] = [...rest.slice(0, at), ...ids, ...rest.slice(at)];
-        return ids;
-      },
-    },
-  };
-  return fake;
-}
+import { fakeMarasi, rawOf } from "./launchpadMoveFixtures.js";
 
 const EDITED_B = "GET /b-edited HTTP/1.1\n\n";
 
@@ -52,12 +19,6 @@ async function editingB(fake = fakeMarasi()) {
 }
 
 const draftOf = (store, id) => get(store).draftsByLaunchpad[id];
-
-test("moving the draft's entry to another launchpad takes the draft with it", async () => {
-  const { store } = await editingB();
-  await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] });
-  assert.deepEqual(draftOf(store, "lp2"), { raw: EDITED_B, seededFrom: "b", useHttps: false });
-});
 
 // The source's draft left with its entry, so the new one starts fresh, over
 // the scheme the source used.
@@ -97,7 +58,7 @@ test("a source left empty gets a blank draft", async () => {
   assert.equal(get(store).selectedEntryByLaunchpad.lp1, undefined);
 });
 
-test("a move of several entries that holds the draft's entry takes the draft along", async () => {
+test("a move of several entries that holds the draft's entry takes the draft along and opens the target", async () => {
   const { store } = await editingB();
   await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["a", "b", "d"], before: "x" });
   assert.deepEqual(draftOf(store, "lp2"), { raw: EDITED_B, seededFrom: "b", useHttps: false });

@@ -11,16 +11,8 @@ import (
 // (StopLocalInstance, StartLocalInstance), over the fake CLI.
 
 func TestStopLocalInstanceStopsTheInstanceAndClearsTheOwnedRun(t *testing.T) {
-	cli := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired).
-		answer("service stop", 0, stopped)
-	app := quittingApp(t, cli)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
+	cli := &fakeCLI{}
+	app := ownerApp(t, cli)
 
 	if err := app.StopLocalInstance(localConnectionID); err != nil {
 		t.Fatal(err)

@@ -292,10 +292,9 @@ test("an open in progress has no failure and offers no actions", () => {
 
 // At startup nothing is open yet, and the app opens the scratchpad first.
 const scratchpad = () => openingFor({ name: "scratchpad", scratchpad: true });
-const lockedScratchpad = lockedError;
 
 test("a locked scratchpad at startup says the scratchpad is opened by another instance, offers Try again but no Stay in, and a project instead", () => {
-  const state = withRecents(withFailed(scratchpad(), lockedScratchpad), recentProjects);
+  const state = withRecents(withFailed(scratchpad(), lockedError), recentProjects);
   const screen = openingScreen(state);
 
   assert.deepEqual(marks(state), ["Locked:failed", "Open:todo", "Upgrade:todo", "Wait:todo", "Load:todo"]);
@@ -315,7 +314,7 @@ test("any other scratchpad failure at startup says it couldn't open, with the sa
 });
 
 test("at startup, a project picked after a locked scratchpad is the one reported as opened, not the scratchpad", () => {
-  const failed = withRecents(withFailed(scratchpad(), lockedScratchpad), recentProjects);
+  const failed = withRecents(withFailed(scratchpad(), lockedError), recentProjects);
   const picked = openingScreen(failed).choices[0];
   assert.equal(openingScreen(failed).opened, null);
 

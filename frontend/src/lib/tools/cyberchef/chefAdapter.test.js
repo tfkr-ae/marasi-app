@@ -85,10 +85,6 @@ function fakeChef({ bakeMs = 30, autoBake = false } = {}) {
       getOutputDish: (n) => state.outputs[n]?.dish ?? null,
       getDishStr: async (dish) => dish,
     },
-    controls: {
-      // The Bake button: Cancel while a bake runs.
-      bakeClick: () => (app.baking ? worker.cancelBake() : app.manager.input.bakeAll()),
-    },
   };
   return { win, app, worker, state, log };
 }
@@ -158,7 +154,6 @@ timed("bake gives up with a message when CyberChef never finishes", async () => 
   const adapter = chefAdapter(chef.win);
   await assert.rejects(adapter.bake(300), /CyberChef didn't finish baking/);
   chef.worker.cancelBake();
-  await wait(0);
 });
 
 timed("an inserted input bakes when Auto Bake is on, as typing it would", async () => {

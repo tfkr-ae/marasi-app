@@ -211,9 +211,6 @@ test("a resync adds what opened and settles what closed, unseen", async () => {
   const { store, marasi, close, listed, problem } = setup();
   await store.populate();
   await store.connect("lp1");
-  store.useConnection("lp2", null);
-  await store.connect("lp1");
-  store.setTarget("lp2", "z.test:1");
   await store.selectLaunchpad("lp2");
   store.setTarget("lp2", "z.test:1");
   await store.connect("lp2");
@@ -504,7 +501,7 @@ test("a busy refusal leaves the connection as it is", async () => {
 // ---- Picking an entry ----
 
 const AT = { host: "a.test", port: 80, tls: false };
-// Entries of lp1 sent over connections c1 and gone, and to the same address without one.
+// Entries of lp1 sent over connections c1 and gone, and without one to another port and over TLS.
 const SENT = {
   over: { lp: "lp1", metadata: { target: AT, connection_id: "c1" } },
   gone: { lp: "lp1", metadata: { raw: true, target: AT, connection_id: "gone" } },

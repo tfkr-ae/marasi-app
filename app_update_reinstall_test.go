@@ -99,6 +99,9 @@ func TestCancellingTheReinstallWarningLeavesTheInstallUntouched(t *testing.T) {
 	if state := app.GetUpdateState(); state.Status != UpdateStatusIdle {
 		t.Fatalf("wanted no update known, got %q", state.Status)
 	}
+	if got := app.GetUpdateSettings().Channel; got != "nightly" {
+		t.Fatalf("wanted the channel still nightly, got %q", got)
+	}
 }
 
 func TestReinstallWithNoReleasePublishedSaysWhyWithoutWarning(t *testing.T) {
@@ -155,23 +158,6 @@ func TestReinstallingTheLatestReleaseFollowsTheReleaseChannelAfterTheRestart(t *
 		t.Fatalf("wanted the reinstalled release to follow the release channel, got %q", got)
 	}
 }
-
-func TestCancelledReinstallKeepsTheChannel(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "16.10.2026", releaseBinary)
-	app, _ := newNightlyInstallApp(t, releases, keys)
-	withDialog(app, "Cancel")
-
-	if result, err := app.ReinstallLatestRelease(); err != nil || result.Outcome != InstallOutcomeCancelled {
-		t.Fatalf("wanted the reinstall cancelled, got %+v (%v)", result, err)
-	}
-
-	if got := app.GetUpdateSettings().Channel; got != "nightly" {
-		t.Fatalf("wanted the channel still nightly, got %q", got)
-	}
-}
-
 func TestCancellingAReinstallDownloadDoesNotOfferTheOlderRelease(t *testing.T) {
 	releases := newFakeReleaseServer(t)
 	keys := newSigningKeys(t)

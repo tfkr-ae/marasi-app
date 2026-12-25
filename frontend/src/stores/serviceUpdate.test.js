@@ -4,8 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toastSettings } from "../lib/toasts.js";
 import { get } from "svelte/store";
-import { createServiceUpdateStore, SERVICE_UPDATE_EVENTS, serviceUpdateToast } from "./serviceUpdate.js";
-import { createServiceClient } from "../lib/service/client.js";
+import { createServiceUpdateStore, serviceUpdateToast } from "./serviceUpdate.js";
 
 const available = { instance: "default", version: "v1.4.0", channel: "release", published: "2026-11-01T00:00:00Z", notes: "Fixes", page: "https://example.com/v1.4.0" };
 

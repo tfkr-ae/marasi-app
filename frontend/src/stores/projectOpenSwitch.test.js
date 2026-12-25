@@ -24,12 +24,6 @@ const settle = async () => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 };
 
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((res, rej) => ((resolve = res), (reject = rej)));
-  return { promise, resolve, reject };
-}
-
 // A fake fetch: every request waits until the test answers it with
 // `reply(method, url, body)` or `refuse(method, url, status)`.
 function fakeService() {
@@ -38,7 +32,7 @@ function fakeService() {
   const fetch = (url, init = {}) => {
     const request = { method: init.method ?? "GET", url: String(url), body: init.body ? JSON.parse(init.body) : undefined };
     requests.push(request);
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     pending.push({ ...request, answer });
     return answer.promise;
   };
@@ -66,8 +60,7 @@ function fakeService() {
 function fakeStreams() {
   const streams = [];
   class EventSource {
-    constructor(url) {
-      this.url = String(url);
+    constructor() {
       this.listeners = new Map();
       streams.push(this);
     }
@@ -93,7 +86,7 @@ function setup({ confirmOpen = async () => true, password = async (id) => `pw-${
     createProjectApi(client, {
       confirmSwitch: () => confirmOpen(),
       loadProject: async (path, part, live) => {
-        loads.push({ path, live });
+        loads.push({ path });
         await load(path, part, live);
       },
     }),
@@ -126,7 +119,7 @@ function setup({ confirmOpen = async () => true, password = async (id) => `pw-${
   // As +layout.svelte wires it: another client's opened project goes to
   // the connection store, which asks, then loads it.
   projectStore.follow({ opened: (path) => connectionStore.followSwitch(path) });
-  return { service, client, projectStore, connectionStore, loads, follows, emit: streams.emit, streams: streams.streams };
+  return { service, projectStore, connectionStore, loads, follows, emit: streams.emit, streams: streams.streams };
 }
 
 // Connects to Alpha with /a-current.marasi loaded.
@@ -162,7 +155,7 @@ it("an open whose Checkpoint check answers after a switch to B never reaches B",
 });
 
 it("an open whose unsaved-work prompt answers after a switch to B never reaches B", async () => {
-  const prompt = deferred();
+  const prompt = Promise.withResolvers();
   const fake = setup({ confirmOpen: () => prompt.promise });
   await onAlpha(fake);
 
@@ -180,7 +173,7 @@ it("an open whose unsaved-work prompt answers after a switch to B never reaches 
 });
 
 it("a stale open goes nowhere once the switch began, though the client hasn't reached B yet", async () => {
-  const betaPassword = deferred();
+  const betaPassword = Promise.withResolvers();
   const fake = setup({ password: (id) => (id === "beta" ? betaPassword.promise : `pw-${id}`) });
   await onAlpha(fake);
 
@@ -301,7 +294,7 @@ it("if switching away from a failed first load fails too, staying returns to the
 });
 
 it("switching projects during a hanging first load supersedes it so its late failure changes nothing", async () => {
-  const slowLoad = deferred();
+  const slowLoad = Promise.withResolvers();
   const fake = setup({
     load: async (path) => {
       if (path === "/hanging.marasi") return slowLoad.promise;

@@ -15,8 +15,7 @@ test("a submenu sits flush against its parent's right edge, its first item level
 });
 
 test("it opens left, flush, when the levels below it don't fit on the right", () => {
-  const roomForOne = { width: 1600, height: 900 };
-  const place = placeSubmenu({ row: row(160), parent: rect(1000, 100, 288, 400), width: 288, height: 120, viewport: roomForOne, levels: 2, inset });
+  const place = placeSubmenu({ row: row(160), parent, width: 288, height: 120, viewport, levels: 2, inset });
   assert.equal(place.leftward, true);
   assert.equal(place.left, 1000 + 1 - 288);
 });

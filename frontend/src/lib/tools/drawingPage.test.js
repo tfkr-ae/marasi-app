@@ -4,7 +4,7 @@ import { createDrawingPage } from "./drawingPage.js";
 import { FALLBACK_VIEWPORT } from "./drawingCards.js";
 import { newCardElement } from "./cards.js";
 
-function fakes({ rows = {} } = {}) {
+function fakes({ rows = {}, ledger } = {}) {
   const calls = [];
   const tracked = [];
   const page = createDrawingPage({
@@ -22,7 +22,7 @@ function fakes({ rows = {} } = {}) {
     },
     setCanvasSize: (size) => calls.push(["canvas", size]),
     goto: async (path) => calls.push(["goto", path]),
-    ledger: {
+    ledger: ledger ?? {
       goToNumber: async (n) => (calls.push(["number", n]), {}),
       selectPair: (id) => calls.push(["select", id]),
     },
@@ -128,14 +128,7 @@ function fakeLedger(shown) {
 
 test("Open on a pair the Ledger already shows selects it, so its drawer opens", async () => {
   const ledger = fakeLedger([{ ID: "p", Number: 4 }]);
-  const page = createDrawingPage({
-    pairRows: { track: () => () => {}, rows: () => ({}) },
-    drawingCards: {},
-    setCanvasSize: () => {},
-    goto: async () => {},
-    ledger,
-    logbook: {},
-  });
+  const { page } = fakes({ ledger });
   await page.openSource({ kind: "pair", id: "p" }, { ID: "p", Number: 4 });
   assert.equal(ledger.selected, "p");
 });

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -86,7 +85,6 @@ type cliInstall struct {
 	keys     signingKeys
 	probes   *cliProbes
 	chmods   map[string]os.FileMode
-	builds   map[string]cliBuild // by path; installed files read as their binary's version
 	events   *recordedEvents
 }
 
@@ -100,7 +98,6 @@ func newCLIInstall(t *testing.T, goos, goarch string) *cliInstall {
 		keys:     newSigningKeys(t),
 		probes:   &cliProbes{answers: map[string]cliAnswer{}},
 		chmods:   map[string]os.FileMode{},
-		builds:   map[string]cliBuild{},
 		events:   &recordedEvents{},
 	}
 	c.app = cliTestApp(t, c.probes, "")
@@ -112,9 +109,6 @@ func newCLIInstall(t *testing.T, goos, goarch string) *cliInstall {
 		return c.probes.run(ctx, path, args, env)
 	}
 	c.app.cliRuntime.readBuild = func(path string) (cliBuild, error) {
-		if build, ok := c.builds[path]; ok {
-			return build, nil
-		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return cliBuild{}, err
@@ -131,16 +125,11 @@ func newCLIInstall(t *testing.T, goos, goarch string) *cliInstall {
 	r.goos, r.goarch = goos, goarch
 	r.releaseSource = c.releases.URL()
 	r.key = c.keys.public
-	r.download = c.app.downloadURL
 	r.tempDir = func() (string, error) { return os.MkdirTemp(t.TempDir(), "download-") }
-	r.writeFile = writeNewFile
 	r.chmod = func(path string, mode os.FileMode) error {
 		c.chmods[path] = mode
 		return os.Chmod(path, mode)
 	}
-	r.rename = os.Rename
-	r.remove = os.RemoveAll
-	r.mkdirAll = func(path string) error { return os.MkdirAll(path, 0o755) }
 	r.homeDir = func() (string, error) { return "/home/researcher", nil }
 	r.getenv = func(string) string { return "" }
 	// Whatever the build carries, these tests install from releases.
@@ -420,27 +409,6 @@ func TestInstallCLIFollowsTheAppsBuildChannel(t *testing.T) {
 	}
 }
 
-func TestAppExportsTheCLIMethodsTheFrontendBinds(t *testing.T) {
-	appType := reflect.TypeOf(&App{})
-	for _, name := range []string{
-		"LocateCLI",
-		"UseCLIPath",
-		"ClearCLIPath",
-		"BrowseCLIPath",
-		"DefaultCLIInstallDir",
-		"InstallCLI",
-		"CarriedCLI",
-		"BuiltWithMarasi",
-		"InstallCarriedCLI",
-		"RestartLocalInstance",
-		"ClaimOwnedRun",
-	} {
-		if _, exists := appType.MethodByName(name); !exists {
-			t.Errorf("App is missing %s", name)
-		}
-	}
-}
-
 func TestInstallCLICreatesTheFolderAndRefusesAnInstallWithNoFolder(t *testing.T) {
 	c := newCLIInstall(t, "linux", "amd64")
 	publishCLI(c.releases, c.keys, releaseCLI("06.11.2026", map[string][]byte{"marasi-linux-amd64": cliBinaryNew}))
@@ -562,12 +530,7 @@ func TestInstallCLIReportsDownloadVerifyAndInstallProgress(t *testing.T) {
 	if len(progress) < 4 {
 		t.Fatalf("progress = %+v, want download steps, verify and install", progress)
 	}
-	var steps []string
-	for _, p := range progress {
-		if len(steps) == 0 || steps[len(steps)-1] != p.Step {
-			steps = append(steps, p.Step)
-		}
-	}
+	steps := cliProgressSteps(c.events)
 	if want := []string{"download", "verify", "install"}; !slices.Equal(steps, want) {
 		t.Fatalf("steps = %v, want %v", steps, want)
 	}

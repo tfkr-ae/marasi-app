@@ -21,14 +21,13 @@ func TestLuaReferenceRecordedAtPinnedMarasi(t *testing.T) {
 	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	if pinned := pinnedMarasiForLuaReference(t); recorded.Marasi != pinned {
+	if pinned := pinnedMarasi(t); recorded.Marasi != pinned {
 		t.Errorf("marasiLuaReference.json was recorded at marasi %s, go.mod pins %s: run scripts/record-lua-reference.sh", recorded.Marasi, pinned)
 	}
 }
 
-// pinnedMarasiForLuaReference is the marasi version this build links, the
-// one go.mod pins.
-func pinnedMarasiForLuaReference(t *testing.T) string {
+// pinnedMarasi is the marasi version this build links, the one go.mod pins.
+func pinnedMarasi(t *testing.T) string {
 	t.Helper()
 	info, ok := debug.ReadBuildInfo()
 	if !ok {

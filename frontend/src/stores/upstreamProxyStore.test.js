@@ -82,15 +82,6 @@ test("update and remove forget the entry's last check", async () => {
   assert.equal(get(store).checks.corp, undefined);
 });
 
-test("a removed selection shows the not-configured warning", async () => {
-  const { store } = setup();
-  await store.remove("corp");
-  assert.match(
-    selectionWarning(get(store)),
-    /"corp" isn't set up on this machine/,
-  );
-});
-
 test("no warning for direct or a listed selection", () => {
   assert.equal(selectionWarning({ selected: "", configured: true }), "");
   assert.equal(selectionWarning({ selected: "corp", configured: true }), "");

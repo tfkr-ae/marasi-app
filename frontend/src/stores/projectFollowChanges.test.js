@@ -10,9 +10,7 @@ import { createProjectStore } from "./createProjectStore.js";
 const acme = "/cfg/projects/acme.marasi";
 const beta = "/cfg/projects/beta.marasi";
 
-// A service client whose events `emit` sends, and the app's recent
-// projects per connection, written for the `active` one as the Go bindings
-// are.
+// A service client whose events `emit` sends, and the app's recent projects.
 function setup() {
   const handlers = new Map();
   const client = {
@@ -26,19 +24,15 @@ function setup() {
     },
   };
   const state = {
-    active: "local",
-    recents: {
-      local: [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }],
-      remote: [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }],
-    },
+    recents: [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }],
   };
   const api = createProjectApi(client, {
-    recentProjects: async () => state.recents[state.active],
+    recentProjects: async () => state.recents,
     renameRecentProject: async (path, name, newPath) => {
-      state.recents[state.active] = state.recents[state.active].map((r) => (r.path === path ? { ...r, name, path: newPath } : r));
+      state.recents = state.recents.map((r) => (r.path === path ? { ...r, name, path: newPath } : r));
     },
     removeRecentProject: async (path) => {
-      state.recents[state.active] = state.recents[state.active].filter((r) => r.path !== path);
+      state.recents = state.recents.filter((r) => r.path !== path);
     },
   });
   const emit = (name, data) => [...(handlers.get(name) ?? [])].forEach((handler) => handler(data));
@@ -62,7 +56,7 @@ test("another client's rename moves the active connection's recent project and t
   emit("project.renamed", { name: "acme", project: acme, new_name: "beta", new_project: beta });
 
   assert.equal(await changed, "project.renamed");
-  assert.deepEqual(state.recents.local, [{ name: "beta", path: beta, opened: "2026-12-01T00:00:00Z" }]);
+  assert.deepEqual(state.recents, [{ name: "beta", path: beta, opened: "2026-12-01T00:00:00Z" }]);
 });
 
 test("another client's delete drops the active connection's recent project and tells Projects", async () => {
@@ -73,7 +67,7 @@ test("another client's delete drops the active connection's recent project and t
   emit("project.deleted", { name: "acme", project: acme });
 
   assert.equal(await changed, "project.deleted");
-  assert.deepEqual(state.recents.local, []);
+  assert.deepEqual(state.recents, []);
 });
 
 test("another client's duplicate tells Projects and leaves the recent projects alone", async () => {
@@ -84,7 +78,7 @@ test("another client's duplicate tells Projects and leaves the recent projects a
   emit("project.duplicated", { name: "acme", project: acme, new_name: "acme-copy", new_project: "/cfg/projects/acme-copy.marasi" });
 
   assert.equal(await changed, "project.duplicated");
-  assert.deepEqual(state.recents.local, [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }]);
+  assert.deepEqual(state.recents, [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }]);
 });
 
 test("Projects reading its list after a change sees the moved recent project", async () => {
@@ -113,5 +107,5 @@ test("Projects stops hearing changes once it stops watching, and so does the sto
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.deepEqual(heard, []);
-  assert.equal(state.recents.local.length, 1);
+  assert.equal(state.recents.length, 1);
 });

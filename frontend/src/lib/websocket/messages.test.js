@@ -1,6 +1,5 @@
 // Message presentation: flags, payload note, row edge and properties.
-// Message literals follow the prototype fixtures, shaped like Marasi's
-// domain.WebSocketMessage.
+// Message literals are shaped like Marasi's domain.WebSocketMessage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { messageFlags, messageProperties, messageRow, payloadFormat, payloadNote } from "./presentation.js";

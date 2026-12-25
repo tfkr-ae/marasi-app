@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 import { errorVariant, neutralVariant, primaryVariant, successVariant, tertiaryVariant, toggleVariant } from "./launchpad/format.js";
+import { lineOf, sourceFiles, SRC } from "./testSourceFiles.js";
 
 // Buttons follow the theme variant for light and dark mode, have no borders,
 // and hover the same way (app.css). An action button (one with Skeleton's btn
@@ -14,8 +14,6 @@ import { errorVariant, neutralVariant, primaryVariant, successVariant, tertiaryV
 // on/off button: soft until it is on, then primaryVariant. Row, menu, tab and swatch buttons without btn
 // are not checked.
 
-const SRC = fileURLToPath(new URL("..", import.meta.url));
-const SKIP = new Set(["bindings"]);
 const EXTENSIONS = [".svelte", ".js"];
 
 // The variant classes the theme helpers hand out, in either mode.
@@ -52,14 +50,6 @@ const BTN = /(?<![\w-])btn(?:-icon)?(?:-(?:sm|lg|xl))?(?![\w-])/;
 const VARIANT = /(?<![\w-])variant-[a-z]+(?:-[a-z]+)?(?![\w-])/g;
 const BORDER =
   /(?<![\w:-])!?(?:border(?:-[trblxy])?(?:-[1-9]\d*)?|border-(?!none\b|transparent\b)[a-z]{2,}(?:-\d+)?(?:\/\d+)?|ring(?:-[1-9]\d*)?|ring-(?!offset\b|inset\b)[a-z]{2,}(?:-\d+)?(?:\/\d+)?)(?![\w-])/g;
-
-function sourceFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return SKIP.has(entry.name) ? [] : sourceFiles(path);
-    return EXTENSIONS.some((ext) => entry.name.endsWith(ext)) && !entry.name.endsWith(".test.js") ? [path] : [];
-  });
-}
 
 // Each <button …> start tag as [start, end) offsets. A tag ends at the first
 // > outside quotes and braces, so on:click={() => …} doesn't end it.
@@ -109,7 +99,7 @@ function buttonSpans(text) {
 
 function scan() {
   const found = new Map(); // `${file}\0${token}` -> ["file:line: token", …]
-  for (const path of sourceFiles(SRC)) {
+  for (const path of sourceFiles(EXTENSIONS)) {
     const file = relative(SRC, path);
     const text = readFileSync(path, "utf8");
     const seen = new Set();
@@ -123,7 +113,7 @@ function scan() {
         const at = start + m.index;
         if (seen.has(at)) continue;
         seen.add(at);
-        const line = text.slice(0, at).split("\n").length;
+        const line = lineOf(text, at);
         const key = `${file}\0${m[0]}`;
         found.set(key, [...(found.get(key) ?? []), `${file}:${line}: ${m[0]}`]);
       }
@@ -170,7 +160,7 @@ test("the success and error variants are the ghost/filled pairs, used only by th
       ["variant-filled-success", "variant-filled-error"],
     ],
   );
-  const users = sourceFiles(SRC)
+  const users = sourceFiles(EXTENSIONS)
     .map((path) => relative(SRC, path))
     .filter((file) => file !== "lib/launchpad/format.js" && /\b(successVariant|errorVariant)\b/.test(readFileSync(join(SRC, file), "utf8")));
   assert.deepEqual(users, ACTION_VARIANT_FILES);

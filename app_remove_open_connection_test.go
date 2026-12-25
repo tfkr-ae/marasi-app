@@ -2,8 +2,8 @@ package main
 
 import "testing"
 
-// Removing a connection open in a window (ticket 07): refused while any
-// window is on it, not only the active connection.
+// Removing a connection open in a window: refused while any window is on it,
+// not only the active connection.
 
 func TestRemovingAConnectionOpenInAnotherWindowIsRefused(t *testing.T) {
 	app, _ := connectionsApp(t, nil)

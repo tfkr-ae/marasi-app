@@ -1,13 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FORMATTERS } from "./formatters.js";
+import { laysOutAs } from "./testHelpers.js";
 
-/** Checks how `source` is laid out, and that prettifying it again changes nothing. */
-function laysOut(source, ...expected) {
-  const pretty = FORMATTERS.html(source);
-  assert.equal(pretty, expected.join("\n"));
-  assert.equal(FORMATTERS.html(pretty), pretty);
-}
+const laysOut = laysOutAs("html");
 /** The lines of another formatter's result, whose own tests say what it looks like. */
 const indented = (pretty, by) => pretty.split("\n").map((line) => " ".repeat(by) + line);
 const stays = (source) => laysOut(source, source);

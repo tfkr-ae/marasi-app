@@ -49,20 +49,12 @@ test("a rule with no host reads * for it, so a path-only rule still reads as a U
   assert.equal(readableRule(rule({ port: "8080" })).text, "*:8080");
   assert.equal(readableRule(rule({ scheme: "http" })).text, "http://*");
   assert.equal(readableRule(rule({})).text, "*");
+  assert.equal(readableRule(rule({})).raw, "Any URL");
 });
 
 test("a path that starts with any characters stands for the host too, so it reads one *", () => {
   assert.equal(readableRule(rule({ path: ".*/complete/search.*" })).text, "*/complete/search*");
   assert.equal(readableRule(rule({ path: ".*GetAsyncData.*" })).text, "*GetAsyncData*");
-});
-
-test("the raw rule names each part it sets, as the service matches it", () => {
-  assert.equal(
-    readableRule(rule({ scheme: "https", host: "(.*\\.)?acme\\.test", path: "/static(/.*)?" })).raw,
-    "Scheme https\nHost (.*\\.)?acme\\.test\nPath /static(/.*)?",
-  );
-  assert.equal(readableRule(rule({ port: "8443" })).raw, "Port 8443");
-  assert.equal(readableRule(rule({})).raw, "Any URL");
 });
 
 test("a pattern error underlines the fragment Go names, its byte offset read as characters", () => {
@@ -103,10 +95,6 @@ test("every regex metacharacter Go's QuoteMeta escapes is escaped in a preset", 
     host: "a\\.test",
     path: "/x\\+y\\(1\\)/\\$\\[z\\]\\{2\\}\\^\\|\\*\\.php",
   });
-});
-
-test("a two-label host is its own parent domain", () => {
-  assert.equal(presets("acme.test").domain.host, "(.*\\.)?acme\\.test");
 });
 
 test("a URL at the root, or one level down, gives no path preset", () => {
@@ -185,7 +173,7 @@ test("initialRuleDraft preserves an explicit draft alongside From URL without au
     },
   );
 
-  // Without draft, From URL still selects the narrowest directory preset (existing behavior)
+  // Without a draft, From URL selects the narrowest directory preset
   assert.deepEqual(
     initialRuleDraft({ rule: null, url: "https://api.acme.test/v1/orders" }),
     {

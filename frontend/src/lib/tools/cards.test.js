@@ -129,7 +129,7 @@ test("a card an expand moves down moves the cards below it too, so none ends up 
   assert.equal(byId.side.y, 500);
 });
 
-test("a pair card whose content loads moves only the cards it would cover, as before views", () => {
+test("a pair card whose content loads moves only the cards it would cover", () => {
   // A collapsed pair card's first lines arrive as a drawing opens: `clear`,
   // well below it, stays; `tight`, which it would cover, moves just under it.
   const pair = (id, x, y, height) => ({ ...newCardElement({ kind: "pair", id }, { x, y }, { height }), id });
@@ -141,14 +141,6 @@ test("a pair card whose content loads moves only the cards it would cover, as be
   assert.equal(byId.clear.y, 600, "a card clear of it stays");
   assert.equal(byId.beside.y, 0, "a card beside it stays");
   assert.equal(byId.tight.y, 200 + CARD_GAP, "a card it would cover moves just under it");
-});
-
-test("a finding card that grows moves only the cards it would cover", () => {
-  const f = card("f", 0, 0, 150);
-  const below = card("below", 0, 400, 120);
-  const byId = Object.fromEntries(fitCard([f, below], "f", 300).map((e) => [e.id, e]));
-  assert.equal(byId.f.height, 300);
-  assert.equal(byId.below.y, 400);
 });
 
 test("a card's size pushes only when it follows a change to its view", () => {

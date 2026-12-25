@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EditorState, StateEffect, Transaction } from "@codemirror/state";
-import { httpHighlighting } from "./httpHighlight.js";
-import { longStrings, LONG_STRING_LIMIT } from "./longStrings.js";
 import {
   SEEDED_HIDDEN_HEADERS,
   compileHeaderMatcher,
@@ -12,7 +10,6 @@ import {
   headerAtLine,
   headerRuleList,
   isValidHeaderRule,
-  matchesHeader,
   normalizeHeaderRule,
   normalizeHeaderRules,
   scanHttpHeaderLines,
@@ -273,18 +270,10 @@ test("non-HTTP text is never collapsed", () => {
   assert.deepEqual(findHiddenHeaderRuns(state.doc, seededMatcher).runs, []);
 });
 
-test("a read-only editor hides the headers too", () => {
-  const a = EditorState.create({
-    doc: SAMPLE_RESPONSE,
-    extensions: [EditorState.readOnly.of(true), ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false })],
-  });
-  assert.equal(hiddenHeaderCount(a), 4);
-});
-
 test("hidden-header placeholder theme avoids forcing horizontal scrolling", () => {
-  const src = readFileSync(fileURLToPath(new URL("./hiddenHeaders.js", import.meta.url)), "utf8");
-  assert.match(src, /contain:\s*"inline-size"/, "placeholder uses inline-size containment so it never widens .cm-content");
-  assert.match(src, /"\.cm-hidden-headers-names":\s*\{[\s\S]*?flex:\s*"0 1 auto"[\s\S]*?minWidth:\s*"0"/);
+  assert.equal(hiddenHeadersStyles[".cm-hidden-headers"].contain, "inline-size");
+  assert.equal(hiddenHeadersStyles[".cm-hidden-headers-names"].flex, "0 1 auto");
+  assert.equal(hiddenHeadersStyles[".cm-hidden-headers-names"].minWidth, "0");
 });
 
 // CodeMirror sizes a block widget's gutter row from its border box, without

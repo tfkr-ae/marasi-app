@@ -83,16 +83,6 @@ func zipBundle(t *testing.T, bundle macBundle) []byte {
 	return out.Bytes()
 }
 
-// publishSignedBundle publishes tag with zipped as marasi-app.app.zip and
-// signed checksums for it.
-func publishSignedBundle(releases *fakeReleaseServer, keys signingKeys, tag string, zipped []byte) {
-	releases.publishRelease(tag, "Notes.")
-	releases.addAsset(tag, "marasi-app.app.zip", zipped)
-	checksums := checksumsFor(map[string][]byte{"marasi-app.app.zip": zipped})
-	releases.addAsset(tag, "checksums.txt", checksums)
-	releases.addAsset(tag, "checksums.txt.minisig", signChecksums(keys.private, checksums, "release", tag))
-}
-
 // teamFile is the fake team verifier: the team named in the bundle's TEAM
 // file.
 func teamFile(bundle string) (string, error) {
@@ -140,7 +130,7 @@ func assertBundle(t *testing.T, location string, want macBundle) {
 func TestInstallingOnMacOSReplacesTheAppBundle(t *testing.T) {
 	releases := newFakeReleaseServer(t)
 	keys := newSigningKeys(t)
-	publishSignedBundle(releases, keys, "17.10.2026", zipBundle(t, updateBundle))
+	publishSignedAsset(releases, keys, "17.10.2026", "marasi-app.app.zip", zipBundle(t, updateBundle))
 	app, events := newBundleApp(t, releases, keys, "Marasi.app")
 
 	result, err := app.InstallUpdate()
@@ -160,33 +150,15 @@ func TestInstallingOnMacOSReplacesTheAppBundle(t *testing.T) {
 // nothing staged beside it.
 func assertBundleFailed(t *testing.T, app *App, events *recordedEvents, result UpdateInstall, running macBundle, kind UpdateFailureKind, step InstallStep, reason string) {
 	t.Helper()
-	if result.Outcome != InstallOutcomeFailed || result.Failure == nil {
-		t.Fatalf("wanted a failed install, got %+v", result)
-	}
-	if result.Failure.Kind != kind || !strings.Contains(result.Failure.Reason, reason) {
-		t.Fatalf("wanted a %s failure saying %q, got %s: %s", kind, reason, result.Failure.Kind, result.Failure.Reason)
-	}
-	if result.Failure.Step != step {
-		t.Fatalf("wanted the %s failure to stop at the %s step, got %q", kind, step, result.Failure.Step)
-	}
-	if result.Failure.ReleasePage == "" {
-		t.Fatalf("wanted the failure to link the release page, got %+v", result.Failure)
-	}
+	assertInstallFailed(t, app, events, result, kind, step, reason)
 	assertBundle(t, app.installLocation, running)
-	assertOnlyFile(t, app.installLocation)
-	if data, ok := events.first(updateFailedEvent); !ok || data[0] != *result.Failure {
-		t.Fatalf("wanted a %s event carrying the failure, got %v", updateFailedEvent, events.names)
-	}
-	if events.has(updateInstalledEvent) {
-		t.Fatalf("wanted no %s event, got %v", updateInstalledEvent, events.names)
-	}
 }
 
 func TestAppSignedByAnotherDeveloperTeamIsRefused(t *testing.T) {
 	releases := newFakeReleaseServer(t)
 	keys := newSigningKeys(t)
 	impostor := macBundle{executable: updateBinary, team: "OTHERTEAM"}
-	publishSignedBundle(releases, keys, "17.10.2026", zipBundle(t, impostor))
+	publishSignedAsset(releases, keys, "17.10.2026", "marasi-app.app.zip", zipBundle(t, impostor))
 	app, events := newBundleApp(t, releases, keys, "Marasi.app")
 
 	result, err := app.InstallUpdate()
@@ -200,7 +172,7 @@ func TestAppSignedByAnotherDeveloperTeamIsRefused(t *testing.T) {
 func TestRunningAppWithoutADeveloperTeamRefusesTheUpdate(t *testing.T) {
 	releases := newFakeReleaseServer(t)
 	keys := newSigningKeys(t)
-	publishSignedBundle(releases, keys, "17.10.2026", zipBundle(t, updateBundle))
+	publishSignedAsset(releases, keys, "17.10.2026", "marasi-app.app.zip", zipBundle(t, updateBundle))
 	app, events := newBundleApp(t, releases, keys, "Marasi.app")
 	if err := os.Remove(filepath.Join(app.installLocation, "Contents", "TEAM")); err != nil {
 		t.Fatalf("unsigning the running app: %v", err)
@@ -218,7 +190,7 @@ func TestRunningAppWithoutADeveloperTeamRefusesTheUpdate(t *testing.T) {
 func TestATranslocatedAppWhoseOriginalIsUnknownAsksToBeMovedToApplications(t *testing.T) {
 	releases := newFakeReleaseServer(t)
 	keys := newSigningKeys(t)
-	publishSignedBundle(releases, keys, "17.10.2026", zipBundle(t, updateBundle))
+	publishSignedAsset(releases, keys, "17.10.2026", "marasi-app.app.zip", zipBundle(t, updateBundle))
 	// Gatekeeper runs a quarantined app opened from Downloads from a
 	// read-only copy under a path like this one.
 	translocated := filepath.Join("T", "AppTranslocation", "6A1E4E1B-6B5C-4C1E-9F6A-2B7E7E0A4C11", "d", "Marasi.app")
@@ -300,7 +272,7 @@ func TestZipEntriesOutsideTheAppAreRefused(t *testing.T) {
 	_ = w.Close()
 	releases := newFakeReleaseServer(t)
 	keys := newSigningKeys(t)
-	publishSignedBundle(releases, keys, "17.10.2026", out.Bytes())
+	publishSignedAsset(releases, keys, "17.10.2026", "marasi-app.app.zip", out.Bytes())
 	app, events := newBundleApp(t, releases, keys, "Marasi.app")
 
 	result, err := app.InstallUpdate()

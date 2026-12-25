@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
 import { lineDiff } from "./lineDiff.js";
-import { createExactPair, EXACT_LIMIT, hexText, rawText } from "./exactText.js";
+import { createExactPair, hexText, rawText } from "./exactText.js";
 
 const bytes = (...parts) => Uint8Array.from(parts.flatMap((part) => (typeof part === "string" ? [...encodeUtf8(part)] : [part])));
 
@@ -55,7 +55,6 @@ test("bytes that Raw spells as the other side's text still differ", () => {
 });
 
 test("Raw and Hex stop at the first 256 KB, inside a character too, and say so", () => {
-  assert.equal(EXACT_LIMIT, 262144);
   const long = message(bytes("x".repeat(262143), "é"));
   const short = message(bytes("x".repeat(262143)));
   const pair = createExactPair()(long, short, "raw");

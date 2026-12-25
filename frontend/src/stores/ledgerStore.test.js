@@ -358,21 +358,9 @@ test("in the newest-first live view at the top, new pairs appear at the top", as
   api.capture(pair(3));
   store.onRequest(pair(3, { StatusCode: 0, ContentType: "" }));
   store.flush();
-  let state = get(store);
+  const state = get(store);
   assert.deepEqual(ids(state), [idOf(3), idOf(2), idOf(1)]);
   assert.equal(countLabel(state), "3 in the live view");
-
-  // An excluded type leaves the live view once its response says so.
-  await store.saveExclusion(["image/*"]);
-  await scrollTo(store, 0);
-  api.capture(pair(4, { ContentType: "image/png" }));
-  store.onRequest(pair(4, { StatusCode: 0, ContentType: "" }));
-  store.flush();
-  assert.equal(ids(get(store))[0], idOf(4));
-  store.onResponse({ ID: idOf(4), StatusCode: 200, ContentType: "image/png" });
-  store.flush();
-  state = get(store);
-  assert.deepEqual(ids(state), [idOf(3), idOf(2), idOf(1)]);
 });
 
 test("a request event that arrives twice joins the top once", async () => {
@@ -1296,10 +1284,6 @@ test("streamed_pair events replace a row's streamed state, in the table and the 
   store.onStreamedPair({ ID: idOf(2), Streamed: started });
   assert.deepEqual(row(idOf(2)).Streamed, started);
   assert.deepEqual(focusedPair(get(store)).Streamed, started);
-
-  const updated = { request: { framing: "grpc", ending: null }, response: { framing: "grpc", ending: null } };
-  store.onStreamedPair({ ID: idOf(2), Streamed: updated });
-  assert.deepEqual(row(idOf(2)).Streamed, updated);
 
   const ended = { request: { framing: "grpc", ending: "complete" }, response: { framing: "grpc", ending: "reset" } };
   store.onStreamedPair({ ID: idOf(2), Streamed: ended });

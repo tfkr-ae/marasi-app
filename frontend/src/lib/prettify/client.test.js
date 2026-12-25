@@ -1,22 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createPrettifier } from "./client.js";
-import { threadWorker } from "./testWorker.js";
+import { setupPrettifier as setup, threadWorker } from "./testWorker.js";
 import { templateBody } from "../armory/templateBody.js";
-
-// A prettifier on real worker threads, and the workers it started, which end
-// with the test `t`.
-function setup(t, spawn = () => threadWorker()) {
-  const workers = [];
-  const prettify = createPrettifier(() => {
-    const worker = spawn();
-    workers.push(worker);
-    return worker;
-  });
-  t.after(() => workers.forEach((worker) => worker.terminate()));
-  return { prettify, workers };
-}
 
 const response = (type, body) => `HTTP/1.1 200 OK\r\nContent-Type: ${type}\r\nX: [1,2]\r\n\r\n${body}`;
 // Long enough that a scan of it is still running when a test cancels it.

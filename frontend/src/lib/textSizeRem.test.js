@@ -1,16 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
+import { sourceFiles, SRC } from "./testSourceFiles.js";
 
 // Text size scales the root font size, so a text size in px doesn't follow it
 // (docs/adr/2026-10-29-text-size-scales-the-root-font-size.md). Use text-2xs,
 // text-3xs or another rem size instead.
 
-const SRC = fileURLToPath(new URL("..", import.meta.url));
-// Generated Wails bindings.
-const SKIP = new Set(["bindings"]);
 const EXTENSIONS = [".svelte", ".js", ".css"];
 const PX_FONT_SIZE = [
   /text-\[\d*\.?\d+px\]/,
@@ -18,19 +15,9 @@ const PX_FONT_SIZE = [
   /fontSize:\s*["']\d*\.?\d+px["']/,
 ];
 
-function sourceFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return SKIP.has(entry.name) ? [] : sourceFiles(path);
-    return EXTENSIONS.some((ext) => entry.name.endsWith(ext)) && !entry.name.endsWith(".test.js")
-      ? [path]
-      : [];
-  });
-}
-
 test("no text size in the frontend is written in px", () => {
   const offenders = [];
-  for (const file of sourceFiles(SRC)) {
+  for (const file of sourceFiles(EXTENSIONS)) {
     readFileSync(file, "utf8")
       .split("\n")
       .forEach((line, i) => {

@@ -277,9 +277,7 @@ test("with scope switched off, the test gives the rules' answer and says scope i
 });
 
 test("a URL the service can't parse shows no verdict and marks no rule", async () => {
-  const routes = { "GET /scope": scopeBody(), "POST /scope/check": checkAnswer({ rule: ruleBody({ id: 1, action: "include" }) }) };
-  const client = fakeServiceClient(routes);
-  const store = createScopeStore(createScopeApi(client), { testDelay: 0 });
+  const { store, routes } = setupTest(checkAnswer({ rule: ruleBody({ id: 1, action: "include" }) }));
   await store.load();
   store.setTestUrl("https://acme.test/");
   await settle();
@@ -327,9 +325,7 @@ test("typing sends one check once typing stops, and an older answer never replac
 });
 
 test("scope.updated tests the URL again, so the verdict follows a rule that changed", async () => {
-  const routes = { "GET /scope": scopeBody(), "POST /scope/check": checkAnswer({ in_scope: true, tested_url: "https://acme.test/", rule: ruleBody({ id: 1, action: "include" }) }) };
-  const client = fakeServiceClient(routes);
-  const store = createScopeStore(createScopeApi(client), { testDelay: 0 });
+  const { client, store, routes } = setupTest(checkAnswer({ in_scope: true, tested_url: "https://acme.test/", rule: ruleBody({ id: 1, action: "include" }) }));
   await store.load();
   store.setTestUrl("acme.test");
   await settle();
@@ -631,64 +627,28 @@ test("putURL sends POST /scope/url with scheme, updates store rules for added/de
     orphaned: false,
   });
 
+  const changes = {
+    "https://new.acme.test": { added: addedRule },
+    "https://acme.test/logout": { deleted: deletedRule },
+    "https://api.acme.test": { enabled: enabledRule },
+    "https://cdn.gstatic.com": {
+      in_scope: false,
+      added: ruleBody({ id: 31, action: "include", host: "cdn\\.gstatic\\.com" }),
+      blocked_by: blockingRule,
+    },
+  };
   const routes = {
     "GET /scope": scopeBody(),
-    "POST /scope/url": (_q, body) => {
-      if (body.url === "https://new.acme.test" && body.status === "in") {
-        return {
-          tested_url: "https://new.acme.test",
-          status: "in",
-          in_scope: true,
-          deleted: null,
-          added: addedRule,
-          enabled: null,
-          blocked_by: null,
-        };
-      }
-      if (body.url === "https://acme.test/logout" && body.status === "in") {
-        return {
-          tested_url: "https://acme.test/logout",
-          status: "in",
-          in_scope: true,
-          deleted: deletedRule,
-          added: null,
-          enabled: null,
-          blocked_by: null,
-        };
-      }
-      if (body.url === "https://api.acme.test" && body.status === "in") {
-        return {
-          tested_url: "https://api.acme.test",
-          status: "in",
-          in_scope: true,
-          deleted: null,
-          added: null,
-          enabled: enabledRule,
-          blocked_by: null,
-        };
-      }
-      if (body.url === "https://cdn.gstatic.com" && body.status === "in") {
-        return {
-          tested_url: "https://cdn.gstatic.com",
-          status: "in",
-          in_scope: false,
-          deleted: null,
-          added: ruleBody({ id: 31, action: "include", host: "cdn\\.gstatic\\.com" }),
-          enabled: null,
-          blocked_by: blockingRule,
-        };
-      }
-      // No-op
-      return {
-        tested_url: body.url,
-        status: body.status,
-        in_scope: true,
-        deleted: null,
-        added: null,
-        enabled: null,
-        blocked_by: null,
-      };
-    },
+    "POST /scope/url": (_q, body) => ({
+      tested_url: body.url,
+      status: body.status,
+      in_scope: true,
+      deleted: null,
+      added: null,
+      enabled: null,
+      blocked_by: null,
+      ...changes[body.url],
+    }),
   };
   const { client, store } = setup(routes);
   await store.load();

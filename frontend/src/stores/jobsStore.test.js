@@ -22,7 +22,7 @@ const allComplete = () => [
 
 // A fake api whose ListJobs answers come from `answers` in turn (the last
 // repeats), and a manual timer: run() fires the pending poll.
-function setup(answers, { onFinished = () => {} } = {}) {
+function setup(answers) {
   const calls = [];
   let n = 0;
   const api = {
@@ -57,12 +57,9 @@ function setup(answers, { onFinished = () => {} } = {}) {
   const finished = [];
   const store = createJobsStore(api, {
     timer,
-    onFinished: (group) => {
-      finished.push(group);
-      onFinished(group);
-    },
+    onFinished: (group) => finished.push(group),
   });
-  return { store, api, calls, timer, finished };
+  return { store, calls, timer, finished };
 }
 
 test("polls gently while a job is incomplete, until it finishes", async () => {

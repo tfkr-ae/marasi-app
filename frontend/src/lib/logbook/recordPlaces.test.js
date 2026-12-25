@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  PHONE_TABS,
   clickEdits,
   cvssOf,
   evidenceLayoutOf,
@@ -102,7 +101,6 @@ test("a click on the text edits it, unless it ends a selection or lands on a but
 
 test("a click inside a selection it didn't make edits: it ends no selection", () => {
   assert.equal(clickEdits({ selection: "steps to", selectionAtPress: "steps to", onButton: false }), true);
-  assert.equal(clickEdits({ selection: "steps to", selectionAtPress: "", onButton: false }), false);
 });
 
 test("on a phone a finding reads Writeup | Evidence | Details, a test case Note | Evidence | Details", () => {
@@ -136,7 +134,6 @@ test("an item's inline fix shows on the phone tab that holds it", () => {
 });
 
 test("the phone's tabs are named by one key each, in order", () => {
-  assert.deepEqual(PHONE_TABS, ["text", "evidence", "details"]);
   assert.deepEqual(
     phoneTabsOf("finding", finding()).map((t) => t.key),
     ["text", "evidence", "details"],

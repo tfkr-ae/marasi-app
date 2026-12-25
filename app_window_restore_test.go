@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Restoring windows on relaunch (ticket 05): the app config keeps the open
-// windows, and a launch reopens them.
+// Restoring windows on relaunch: the app config keeps the open windows,
+// and a launch reopens them.
 
 // relaunch starts the app again on dir's app config, as a relaunch would,
 // and returns the windows it opened.

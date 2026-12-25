@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entrySearchQuery, MIN_ENTRY_SEARCH } from "./entrySearch.js";
+import { entrySearchQuery } from "./entrySearch.js";
 
 // The string rule of Marasi's AIP-160 lexer (go.einride.tech/aip): a "…"
 // literal ends at the first quote not preceded by an unescaped backslash, and
@@ -38,7 +38,6 @@ test("plain text searches the request and response heads and bodies", () => {
 });
 
 test("text shorter than the trigram minimum queries nothing", () => {
-  assert.equal(MIN_ENTRY_SEARCH, 3);
   assert.deepEqual(entrySearchQuery("ab"), { query: null });
   assert.deepEqual(entrySearchQuery("   ab  "), { query: null });
   // Counted in code points: two emoji are four UTF-16 units but two characters.

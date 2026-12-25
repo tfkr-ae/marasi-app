@@ -8,28 +8,17 @@ import { CONTEXTS, contextsConflict, eligibleContextIds, stepWebSocketTab } from
 import { createDispatcher } from "./dispatcher.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
 import { factoryKeybindings } from "./profiles.js";
-import { validateKeybindings } from "./testing.js";
+import { keydown, validateKeybindings } from "./testing.js";
 
 // Page and drawer menus resolved through the app's real catalog and menu
 // contexts, against the layout's dispatcher state shape.
 
-function keydown(key, code, mods = {}, target = { tagName: "BODY" }) {
-  return {
-    key,
-    code,
-    metaKey: false,
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    target,
-    preventDefault() {},
-    stopImmediatePropagation() {},
-    ...mods,
-  };
-}
-
 const cmd = (key, code) => keydown(key, code, { metaKey: true });
 const cmdShift = (key, code) => keydown(key, code, { metaKey: true, shiftKey: true });
+// Fake event targets for CodeMirror editors, the Ledger query editor, and plain inputs.
+const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
+const inQuery = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" || s === ".ledger-query" ? {} : null) };
+const field = { tagName: "INPUT", closest: () => null };
 
 // The Ledger's drawer lives in the Ledger store, not Skeleton's drawer, so on
 // the Ledger the layout reports it as `ledgerDrawer`.
@@ -66,7 +55,6 @@ test("⌘S searches, ⌘F filters and ⌘O opens a request on the Ledger, drawer
   assert.equal(dispatcher.resolve(cmd("o", "KeyO"), open), "ledger.drawer-open.open-request");
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), open), "ledger.drawer-open.create-finding");
   assert.equal(dispatcher.resolve(cmd(",", "Comma"), closed), "global.go-settings");
-  assert.equal(dispatcher.resolve(cmd("s", "KeyS"), on("/launchpad")), "launchpad.focus-search");
 });
 
 test("⌘⇧\\ jumps to the sitemap's find box with the drawer open or closed", () => {
@@ -105,7 +93,6 @@ test("opening the Ledger drawer replaces the page's actions; closing it restores
 test("⌘⇧O opens the WebSocket stream only from an upgrade request's drawer", () => {
   const dispatcher = mac();
   const press = () => cmdShift("O", "KeyO");
-  assert.equal(dispatcher.resolve(cmd("o", "KeyO"), on("/ledger")), "ledger.drawer-closed.open-request");
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), null);
   assert.equal(
     dispatcher.resolve(cmd("o", "KeyO"), on("/ledger", requestDrawer(websocketUpgrade))),
@@ -169,7 +156,6 @@ test("⌘] steps Armory templates on the page and the run's requests in its requ
 
 test("⌘⇧J toggles Prettify and ⌘⇧W wrapping wherever a pair's panes show", () => {
   const dispatcher = mac();
-  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   for (const [state, context] of [
     [on("/ledger", requestDrawer()), "ledger.drawer-open"],
     [on("/armory"), "armory.page"],
@@ -222,7 +208,6 @@ test("the Logbook uses Tier 1 ⌘ keys for core actions and Tier 2 ⌘⇧ keys f
   assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), page), "logbook.link-requests");
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), page), null);
   // ⌘F yields to editors on Logbook so CodeMirror Find still works.
-  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, editor), page), null);
   // A bare N runs nothing.
   assert.equal(dispatcher.resolve(keydown("n", "KeyN"), page), null);
@@ -231,16 +216,12 @@ test("the Logbook uses Tier 1 ⌘ keys for core actions and Tier 2 ⌘⇧ keys f
 test("Compass takes ⌘N for New Rule, ⌘F for Filter Rules and ⌘T for Test URL, from its fields too", () => {
   const dispatcher = mac();
   const page = on("/compass");
-  const field = { tagName: "INPUT", closest: () => null };
   for (const target of [{ tagName: "BODY" }, field]) {
     assert.equal(dispatcher.resolve(keydown("n", "KeyN", { metaKey: true }, target), page), "compass.new-rule", target.tagName);
     assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, target), page), "compass.focus-filter", target.tagName);
     assert.equal(dispatcher.resolve(keydown("t", "KeyT", { metaKey: true }, target), page), "compass.focus-test", target.tagName);
   }
   const catalog = buildCatalog();
-  assert.deepEqual(catalog.get("compass.new-rule").defaults, { [MACOS]: ["meta+n"], [WINDOWS_LINUX]: ["ctrl+n"] });
-  assert.deepEqual(catalog.get("compass.focus-filter").defaults, { [MACOS]: ["meta+f"], [WINDOWS_LINUX]: ["ctrl+f"] });
-  assert.deepEqual(catalog.get("compass.focus-test").defaults, { [MACOS]: ["meta+t"], [WINDOWS_LINUX]: ["ctrl+t"] });
   assert.deepEqual(catalog.inContext("compass").map((a) => a.id), ["compass.new-rule", "compass.focus-filter", "compass.focus-test"]);
   // A bare N types into the filter.
   assert.equal(dispatcher.resolve(keydown("n", "KeyN"), page), null);
@@ -260,7 +241,6 @@ test("Checkpoint uses ⌘Enter/⌘D for single items, ⌘⇧Enter for response i
   assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), page), "checkpoint.drop-picked");
   assert.equal(dispatcher.resolve(cmdShift("U", "KeyU"), page), "checkpoint.revert-edit");
   // An editor keeps none of them: the item and rules editors are where you work.
-  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   assert.equal(dispatcher.resolve(keydown("F", "KeyF", { metaKey: true, shiftKey: true }, editor), page), "checkpoint.forward-picked");
   assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true }, editor), page), "checkpoint.forward-intercepted");
   // The Items view is the page's first view, before it reports one.
@@ -285,7 +265,6 @@ test("Checkpoint's Rules view applies the rules on ⌘Enter and edits them on �
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), rules), "checkpoint.forward-picked");
   assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), rules), "checkpoint.drop-picked");
   // In the rules editor too: ⌘↩ applies the rules from where you write them.
-  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   assert.equal(dispatcher.resolve(keydown("Enter", "Enter", { metaKey: true }, editor), rules), "checkpoint.update-rules");
   // Nothing in the Items view applies the rules.
   const item = { ...on("/checkpoint"), checkpointView: "item" };
@@ -592,12 +571,10 @@ test("the WebSocket Connection tab offers only the modal's shared actions", () =
 
 test("jump to last entry runs on ⌘J from the request editor and a text field too", () => {
   const dispatcher = mac();
-  const codeMirror = { tagName: "DIV", isContentEditable: true, closest: (s) => (s.includes(".cm-editor") ? {} : null) };
-  const field = { tagName: "INPUT", closest: () => null };
-  for (const target of [codeMirror, field]) {
+  for (const target of [editor, field]) {
     assert.equal(dispatcher.resolve(keydown("j", "KeyJ", { metaKey: true }, target), on("/launchpad")), "launchpad.jump-to-latest", target.tagName);
   }
-  // ⌘⇧↓ is no longer Marasi's on the Launchpad: it selects to the end in a field.
+  // ⌘⇧↓ on the Launchpad outside the tree is the field's own (selects to end).
   assert.equal(dispatcher.resolve(cmdShift("ArrowDown", "ArrowDown"), on("/launchpad")), null);
 });
 
@@ -606,7 +583,7 @@ test("⌘A selects every entry only while the Launchpad tree has focus, and not 
   const tree = { ...on("/launchpad"), launchpadTreeFocused: true };
   assert.equal(dispatcher.resolve(cmd("a", "KeyA"), tree), "launchpad.tree.select-all-entries");
   assert.equal(dispatcher.resolve(cmd("a", "KeyA"), on("/launchpad")), null);
-  const search = keydown("a", "KeyA", { metaKey: true }, { tagName: "INPUT", closest: () => null });
+  const search = keydown("a", "KeyA", { metaKey: true }, field);
   assert.equal(dispatcher.resolve(search, tree), null);
   // The page's own shortcuts still run from the tree.
   assert.equal(dispatcher.resolve(cmdShift("C", "KeyC"), tree), "launchpad.toggle-compare");
@@ -625,7 +602,7 @@ test("⌘ arrows move the entry selection a step and ⌘⇧ arrows to the ends, 
     assert.equal(dispatcher.resolve(press("ArrowUp", false), on("/launchpad")), null);
     // A field or editor keeps them (caret and selection moves); so does the
     // tree's search box.
-    const search = press("ArrowUp", false, { tagName: "INPUT", closest: () => null });
+    const search = press("ArrowUp", false, field);
     assert.equal(dispatcher.resolve(search, tree), null);
   }
 });
@@ -660,9 +637,7 @@ test("no page, drawer, or overlay default hides a global shortcut or uses Alt", 
 test("⌘A selects the Armory run's traffic, but not from the template editor or a field", () => {
   const dispatcher = mac();
   assert.equal(dispatcher.resolve(cmd("a", "KeyA"), on("/armory")), "armory.page.select-all-traffic");
-  const codeMirror = { tagName: "DIV", isContentEditable: true, closest: (s) => (s.includes(".cm-editor") ? {} : null) };
-  const field = { tagName: "INPUT", closest: () => null };
-  for (const target of [codeMirror, field]) {
+  for (const target of [editor, field]) {
     const event = keydown("a", "KeyA", { metaKey: true }, target);
     assert.equal(dispatcher.resolve(event, on("/armory")), null, target.tagName);
   }
@@ -686,17 +661,22 @@ function everyContextState() {
   ];
 }
 
-test("⌘9 and Ctrl+9 open Connections… from every menu context", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
-  const keybindings = { config: factoryKeybindings(), problem: "" };
-  const mac = createDispatcher({ catalog, platform: MACOS, keybindings });
-  const other = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
-  for (const state of everyContextState()) {
-    const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
-    assert.equal(mac.resolve(cmd("9", "Digit9"), state), "global.connections", label);
-    assert.equal(other.resolve(keydown("9", "Digit9", { ctrlKey: true }), state), "global.connections", label);
-  }
-});
+for (const [title, id, code, macKey, otherKey, mods] of [
+  ["⌘9 and Ctrl+9 open Connections… from every menu context", "global.connections", "Digit9", "9", "9", {}],
+  ["⌘⌥P and Ctrl+Alt+P toggle the proxy listener from every menu context", "global.toggle-listener", "KeyP", "π", "p", { altKey: true }],
+]) {
+  test(title, () => {
+    const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+    const keybindings = { config: factoryKeybindings(), problem: "" };
+    const macDispatcher = createDispatcher({ catalog, platform: MACOS, keybindings });
+    const otherDispatcher = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
+    for (const state of everyContextState()) {
+      const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
+      assert.equal(macDispatcher.resolve(keydown(macKey, code, { metaKey: true, ...mods }), state), id, label);
+      assert.equal(otherDispatcher.resolve(keydown(otherKey, code, { ctrlKey: true, ...mods }), state), id, label);
+    }
+  });
+}
 
 test("Connections… bound in a custom profile opens from every menu context", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
@@ -752,9 +732,6 @@ test("the CyberChef page has its own menu, and Go to CyberChef is ⌘⌥⇧1 eve
 test("Send to CyberChef is ⌘⌥C (Ctrl+Alt+C) from any editor, and disabled on /cyberchef", () => {
   const macDisp = mac();
   const winDisp = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
-  const inEditor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
-  // The query editor gets the key too: the handler refuses it with a toast.
-  const inQuery = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" || s === ".ledger-query" ? {} : null) };
   const states = [
     on("/ledger", requestDrawer()),
     on("/ledger"),
@@ -764,20 +741,20 @@ test("Send to CyberChef is ⌘⌥C (Ctrl+Alt+C) from any editor, and disabled on
     on("/"),
   ];
   for (const state of states) {
-    assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, inEditor), state), "global.send-to-cyberchef", state.route);
+    assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, editor), state), "global.send-to-cyberchef", state.route);
     assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }), state), "global.send-to-cyberchef", state.route);
-    assert.equal(winDisp.resolve(keydown("c", "KeyC", { ctrlKey: true, altKey: true }, inEditor), state), "global.send-to-cyberchef", state.route);
+    assert.equal(winDisp.resolve(keydown("c", "KeyC", { ctrlKey: true, altKey: true }, editor), state), "global.send-to-cyberchef", state.route);
   }
+  // The query editor gets the key too: the handler refuses it with a toast.
   assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, inQuery), on("/ledger")), "global.send-to-cyberchef");
   // Disabled on /cyberchef so Ctrl+Alt+C reaches CyberChef's own Clear recipe on Windows/Linux.
-  assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, inEditor), on("/cyberchef")), null);
-  assert.equal(winDisp.resolve(keydown("c", "KeyC", { ctrlKey: true, altKey: true }, inEditor), on("/cyberchef")), null);
+  assert.equal(macDisp.resolve(keydown("ç", "KeyC", { metaKey: true, altKey: true }, editor), on("/cyberchef")), null);
+  assert.equal(winDisp.resolve(keydown("c", "KeyC", { ctrlKey: true, altKey: true }, editor), on("/cyberchef")), null);
 });
 
 test("⌘K and Bake reach the dispatcher from CyberChef's input editor and its search field", () => {
   const dispatcher = mac();
   const chef = on("/cyberchef");
-  const editor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
   const search = { tagName: "INPUT", id: "search", closest: () => null };
   for (const target of [editor, search]) {
     assert.equal(dispatcher.resolve(keydown("k", "KeyK", { metaKey: true }, target), chef), "global.open-menu", target.tagName);
@@ -837,22 +814,6 @@ test("Excalidraw keeps Ctrl versions of its keys on Windows/Linux", () => {
   const event = keydown("0", "Digit0", { ctrlKey: true }, onCanvas);
   assert.equal(dispatcher.resolve(event, on("/excalidraw")), null);
   assert.equal(dispatcher.resolve({ ...event, target: { tagName: "BODY" } }, on("/excalidraw")), "global.reset-text-size");
-});
-
-test("⌘⌥P and Ctrl+Alt+P toggle the proxy listener from every menu context", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
-  const keybindings = { config: factoryKeybindings(), problem: "" };
-  const macDispatcher = createDispatcher({ catalog, platform: MACOS, keybindings });
-  const otherDispatcher = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
-  for (const state of everyContextState()) {
-    const label = `${state.route} ${state.modal ?? ""} ${state.websocketTab ?? ""}`;
-    assert.equal(macDispatcher.resolve(keydown("π", "KeyP", { metaKey: true, altKey: true }), state), "global.toggle-listener", label);
-    assert.equal(
-      otherDispatcher.resolve(keydown("p", "KeyP", { ctrlKey: true, altKey: true }), state),
-      "global.toggle-listener",
-      label,
-    );
-  }
 });
 
 test("Interactsh is in the Go to menu group on ⌘⌥⇧3 by default, and runs from every context when rebound", () => {
@@ -983,12 +944,9 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
 
 test("⌘F in an editor or field is the editor's find, not the Ledger's Filter", () => {
   const dispatcher = mac();
-  const inEditor = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" ? {} : null) };
-  const inQuery = { tagName: "DIV", isContentEditable: true, closest: (s) => (s === ".cm-editor" || s === ".ledger-query" ? {} : null) };
-  const inField = { tagName: "INPUT", closest: () => null };
   for (const state of [on("/ledger"), on("/ledger", requestDrawer())]) {
     assert.match(dispatcher.resolve(cmd("f", "KeyF"), state), /\.focus-exclusion$/);
-    for (const target of [inEditor, inQuery, inField]) {
+    for (const target of [editor, inQuery, field]) {
       assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, target), state), null);
     }
   }

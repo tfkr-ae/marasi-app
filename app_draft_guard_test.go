@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-
 )
 
 // fakeDialog answers every message dialog with answer and records what was asked.

@@ -6,25 +6,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createArmoryApi } from "./armoryApi.js";
 import { activeCountsOf, activeRunIdsOf, createArmoryStore } from "./createArmoryStore.js";
-
-// A fake service client answering from `routes` ("METHOD path" → body, or a
-// function of (query or body, path)), recording each call. A thrown
-// answer is a refusal.
-function fakeClient(routes) {
-  const calls = [];
-  const answer = (method, path, arg) => {
-    calls.push([method, path, arg]);
-    const route = routes[`${method} ${path}`];
-    if (route === undefined) throw new Error(`${method} ${path}: not_found: HTTP 404`);
-    return typeof route === "function" ? route(arg, path) : route;
-  };
-  return {
-    calls,
-    get: async (path, query) => answer("GET", path, query),
-    post: async (path, body, query) => answer("POST", path, body ?? query),
-    del: async (path, body) => answer("DELETE", path, body),
-  };
-}
+import { fakeServiceClient } from "./fakeServiceClient.js";
 
 const T1 = "0190a000-0000-7000-8000-000000000001";
 const T2 = "0190a000-0000-7000-8000-000000000002";
@@ -73,7 +55,7 @@ function serviceRoutes() {
 }
 
 function setup(routes = serviceRoutes()) {
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   const store = createArmoryStore(createArmoryApi(client));
   return { client, store, routes };
 }
@@ -93,7 +75,9 @@ test("populate reads the active runs, in progress or paused, across templates wi
   const { store, client } = setup(routes);
   await store.populate();
   assert.deepEqual(activeRunIdsOf(get(store)).sort(), ["r2", "r3", "r6"]);
-  const runReads = client.calls.filter(([m, p]) => m === "GET" && /\/run$/.test(p));
+  const runReads = client.calls
+    .filter(({ method, path }) => method === "GET" && /\/run$/.test(path))
+    .map(({ method, path, query }) => [method, path, query]);
   assert.deepEqual(runReads, [["GET", "/armory/run", { status: "in_progress,paused" }]]);
 });
 
@@ -115,7 +99,7 @@ test("populate asks for the wordlists and active runs without waiting for the te
   const populating = store.populate();
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(
-    client.calls.map(([method, path]) => `${method} ${path}`).sort(),
+    client.calls.map(({ method, path }) => `${method} ${path}`).sort(),
     ["GET /armory/run", "GET /armory/template", "GET /wordlist"],
   );
 
@@ -141,7 +125,7 @@ test("a template made from a pair is the one Marasi builds from it, with its fra
   await store.populate();
   const template = await store.createTemplateFromRequest("p1");
   assert.deepEqual(
-    client.calls.filter(([method]) => method === "POST").map(([method, path]) => `${method} ${path}`),
+    client.calls.filter(({ method }) => method === "POST").map(({ method, path }) => `${method} ${path}`),
     ["POST /armory/template/from-pair/p1"],
   );
   assert.deepEqual(template, {
@@ -181,7 +165,7 @@ test("a run's traffic is the pairs its metadata names, oldest first, any content
   routes["GET /traffic"] = () => ({ items: [summary(2), summary(1)], next_cursor: null, as_of: "p0002", index: { complete: true } });
   const { store, client } = setup(routes);
   await store.runTraffic.open("r2");
-  const [, , query] = client.calls.find(([m, p]) => m === "GET" && p === "/traffic");
+  const { query } = client.calls.find(({ method, path }) => method === "GET" && path === "/traffic");
   assert.equal(query.q, 'metadata.armory_run_id = "r2"');
   assert.equal(query.order_by, "requested_at");
   assert.equal(query.exclude, undefined);
@@ -202,7 +186,7 @@ test("a read over the service's page limit is split into pages under one as_of",
     const items = Array.from({ length: query.limit }, (_, i) => summary(start + i + 1)).reverse();
     return { items, next_cursor: String(start + query.limit), as_of: "p9999", index: { complete: true } };
   };
-  const api = createArmoryApi(fakeClient(routes));
+  const api = createArmoryApi(fakeServiceClient(routes));
   const page = await api.QueryArmoryRunTraffic("r2", { Limit: 700 });
   assert.deepEqual(pages.map((q) => [q.limit, q.cursor, q.as_of]), [
     [500, undefined, undefined],
@@ -218,9 +202,9 @@ test("a read over the service's page limit is split into pages under one as_of",
 test("a group's rows narrow the run's query", async () => {
   const routes = serviceRoutes();
   routes["GET /traffic"] = () => ({ items: [], next_cursor: null, as_of: null, index: { complete: true } });
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   await createArmoryApi(client).QueryArmoryRunTraffic("r2", { Query: "status_code = 403", OrderBy: "length desc" });
-  const [, , query] = client.calls.at(-1);
+  const { query } = client.calls.at(-1);
   assert.equal(query.q, 'metadata.armory_run_id = "r2" AND (status_code = 403)');
   assert.equal(query.order_by, "length desc");
 });
@@ -237,12 +221,12 @@ test("filtered on grpc-status, a run's rows and counts are read under the filter
   const { store, client } = setup(routes);
   await store.runTraffic.open("r2");
   await store.runTraffic.filterGrpcStatus("error");
-  const [, , read] = client.calls.at(-1);
+  const { query: read } = client.calls.at(-1);
   assert.equal(read.q, 'metadata.armory_run_id = "r2" AND (grpc_status != 0)');
   assert.deepEqual(get(store.runTraffic).list.rows.map((r) => [r.Number, r.GrpcStatus]), [[2, 13], [6, 3]]);
 
   await store.runTraffic.selectAll();
-  const [, , count] = client.calls.findLast(([, p]) => p === "/traffic/count/by-field");
+  const { query: count } = client.calls.findLast(({ path }) => path === "/traffic/count/by-field");
   assert.deepEqual(count, { q: 'metadata.armory_run_id = "r2" AND (grpc_status != 0)', field: "status_code", as_of: "p0006" });
 });
 
@@ -266,7 +250,7 @@ test("grouped by status, the run's pairs are counted by the service", async () =
   const { store, client } = setup(routes);
   await store.runTraffic.groupBy("status");
   await store.runTraffic.open("r2");
-  const [, , query] = client.calls.find(([m, p]) => p === "/traffic/count/by-field");
+  const { query } = client.calls.find(({ path }) => path === "/traffic/count/by-field");
   assert.deepEqual(query, { q: 'metadata.armory_run_id = "r2"', field: "status_code", as_of: undefined });
   assert.deepEqual(get(store.runTraffic).grouping.counts, [
     { value: "200", count: 7 },
@@ -281,7 +265,7 @@ test("a run reads its template's framing and its progress", async () => {
     template_framing: "grpc",
     progress: { entries: 6, failed_attempts: 1 },
   });
-  const api = createArmoryApi(fakeClient(routes));
+  const api = createArmoryApi(fakeServiceClient(routes));
   const read = await api.GetArmoryRun("r9");
   assert.equal(read.TemplateFraming, "grpc");
   assert.deepEqual(read.Progress, { Entries: 6, FailedAttempts: 1 });
@@ -478,7 +462,7 @@ test("cancelling the active runs cancels each and waits until none is running", 
   const { store, client } = setup(routes);
   await store.populate();
   await store.cancelActiveRuns({ sleep: async () => {} });
-  const cancels = client.calls.filter(([m, p]) => m === "POST" && p.endsWith("/cancel")).map(([, p]) => p);
+  const cancels = client.calls.filter(({ method, path }) => method === "POST" && path.endsWith("/cancel")).map(({ path }) => path);
   assert.deepEqual(cancels.sort(), ["/armory/run/r2/cancel", "/armory/run/r3/cancel"]);
   assert.deepEqual(reads, { r2: 3, r3: 3 });
   assert.deepEqual(activeRunIdsOf(get(store)), []);
@@ -486,9 +470,7 @@ test("cancelling the active runs cancels each and waits until none is running", 
 
 test("a run that stopped on its own before the cancel isn't an error", async () => {
   const routes = serviceRoutes();
-  routes["POST /armory/run/r2/cancel"] = () => {
-    throw Object.assign(new Error("POST /armory/run/r2/cancel: run_not_active: armory run is not active"), { code: "run_not_active" });
-  };
+  routes["POST /armory/run/r2/cancel"] = { status: 400, body: { error: "run_not_active", message: "armory run is not active" } };
   routes["POST /armory/run/r3/cancel"] = run("r3", T2, "in_progress");
   routes["GET /armory/run/r2"] = run("r2", T1, "complete");
   routes["GET /armory/run/r3"] = run("r3", T2, "cancelled");
@@ -529,7 +511,7 @@ test("pausing a run keeps it active and counts it paused, and resuming it runs a
   assert.equal(state.runsByTemplate[T1].find((r) => r.ID === "r2").Status, "in_progress");
   assert.equal(activeCountsOf(state).paused, 0);
   assert.deepEqual(
-    client.calls.filter(([m]) => m === "POST").map(([, p]) => p),
+    client.calls.filter(({ method }) => method === "POST").map(({ path }) => path),
     ["/armory/run/r2/pause", "/armory/run/r2/resume"],
   );
 });
@@ -572,9 +554,7 @@ for (const [command, code] of [["pauseRun", "run_not_in_progress"], ["resumeRun"
     await store.populate();
     await store.loadRuns(T1);
     const action = command === "pauseRun" ? "pause" : "resume";
-    routes[`POST /armory/run/r2/${action}`] = () => {
-      throw Object.assign(new Error(`POST /armory/run/r2/${action}: ${code}`), { code });
-    };
+    routes[`POST /armory/run/r2/${action}`] = { status: 400, body: { error: code } };
     routes["GET /armory/run/r2"] = run("r2", T1, "complete");
     await assert.rejects(store[command]("r2"), (err) => err.code === code);
     assert.equal(get(store).runsByTemplate[T1].find((r) => r.ID === "r2").Status, "complete");
@@ -586,9 +566,7 @@ test("deleting a paused run refused with run_active keeps it and reads it again"
   const { store, routes } = setup();
   await store.populate();
   await store.loadRuns(T1);
-  routes["DELETE /armory/run/r2"] = () => {
-    throw Object.assign(new Error("DELETE /armory/run/r2: run_active"), { code: "run_active" });
-  };
+  routes["DELETE /armory/run/r2"] = { status: 400, body: { error: "run_active" } };
   routes["GET /armory/run/r2"] = run("r2", T1, "paused");
   await assert.rejects(store.deleteRun("r2"), (err) => err.code === "run_active");
   assert.equal(get(store).runsByTemplate[T1].find((r) => r.ID === "r2").Status, "paused");
@@ -603,6 +581,6 @@ test("cancelling the active runs cancels paused ones too", async () => {
   const { store, client } = setup(routes);
   await store.populate();
   await store.cancelActiveRuns({ sleep: async () => {} });
-  assert.ok(client.calls.some(([m, p]) => m === "POST" && p === "/armory/run/r2/cancel"));
+  assert.ok(client.calls.some(({ method, path }) => method === "POST" && path === "/armory/run/r2/cancel"));
   assert.deepEqual(activeRunIdsOf(get(store)), []);
 });

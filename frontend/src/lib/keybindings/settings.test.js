@@ -24,16 +24,13 @@ import {
   setGroupLetter,
 } from "./settings.js";
 import { menuLetters } from "./profiles.js";
+import { both, makeLetterCatalog } from "./testing.js";
 
 const contexts = [
   { id: "global", tier: "global", label: "Global", page: "Global", state: "Every page", isEligible: () => true },
   { id: "ledger.drawer-closed", tier: "page", label: "Ledger", page: "Ledger", state: "Drawer closed", isEligible: () => false },
   { id: "ledger.drawer-open", tier: "drawer", label: "Ledger drawer", page: "Ledger", state: "Drawer open", isEligible: () => false },
 ];
-
-function both(mac, other) {
-  return { [MACOS]: [mac], [WINDOWS_LINUX]: [other] };
-}
 
 const actions = [
   { id: "global.open-menu", context: "global", label: "Open Marasi Menu", description: "Open or close the Marasi menu", defaults: both("meta+k", "ctrl+k") },
@@ -279,6 +276,7 @@ test("unbound actions are flagged, counted and filterable", () => {
   const draft = removeBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), { ...home, actionId: "ledger.drawer-open.close" }, 0);
   const all = browse({ catalog: withExtension, profile: draft.profiles[0], platform: MACOS, query: "", filter: "all" });
   assert.equal(all.unboundCount, 1);
+  assert.deepEqual(all.groups.map((g) => g.unboundCount), [0, 0, 0, 1]);
   const row = all.groups[3].all[0];
   assert.equal(row.status, "unbound");
   assert.deepEqual(row.bindings, []);
@@ -380,11 +378,6 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   assert.deepEqual(rowFor(resetLedger, "global.go-ledger").bindings, ["meta+alt+shift+1"]);
   assert.equal(rowFor(resetLedger, "global.go-ledger").status, "");
   assert.equal(rowFor(resetLedger, "global.go-ledger").resettable, false);
-});
-
-test("sidebar entries count their unbound actions", () => {
-  const draft = removeBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), { ...home, actionId: "ledger.drawer-open.close" }, 0);
-  assert.deepEqual(view({ profile: draft.profiles[0] }).groups.map((g) => g.unboundCount), [0, 0, 0, 1]);
 });
 
 // Unavailable extension actions. "Repeater" declares one menu action; the
@@ -612,17 +605,7 @@ test("pagesOf groups page/state entries under one page, in order, with summed co
   );
 });
 
-// Menu letters, against fixture groups so the tests hold whatever groups the
-// factory catalog has: four global groups.
-const letterCatalog = createCatalog(actions, {
-  contexts,
-  groups: [
-    ["go", "Go to", "G"],
-    ["project", "Project", "P"],
-    ["browser", "Browser & proxy", "B"],
-    ["appearance", "Appearance", "A"],
-  ].map(([id, label, letter]) => ({ context: "global", id, label, letter, icon: "Eye", tone: "sky", description: label })),
-});
+const letterCatalog = makeLetterCatalog(actions, contexts);
 const goTo = { profileId: "default", groupId: "global.go" };
 const letterOf = (draft, groupId, profileId = "default") => menuLetters(letterCatalog, draft.profiles.find((p) => p.id === profileId))[groupId];
 

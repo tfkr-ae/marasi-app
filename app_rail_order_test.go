@@ -1,27 +1,10 @@
 package main
 
 import (
-	"os"
 	"reflect"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
 )
-
-func railOrderKeyPresent(t *testing.T, dir string) (any, bool) {
-	t.Helper()
-	data, err := os.ReadFile(appConfigPath(dir))
-	if err != nil {
-		t.Fatalf("reading app config: %v", err)
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
-		t.Fatalf("parsing app config: %v", err)
-	}
-	val, ok := parsed["rail_order"]
-	return val, ok
-}
 
 func TestAppRailOrder(t *testing.T) {
 	t.Run("fresh config omits rail_order and returns an empty list", func(t *testing.T) {
@@ -32,7 +15,7 @@ func TestAppRailOrder(t *testing.T) {
 		if got == nil || len(got) != 0 {
 			t.Fatalf("wanted: empty non-nil slice\ngot: %#v", got)
 		}
-		if val, ok := railOrderKeyPresent(t, dir); ok {
+		if val, ok := parsedAppConfig(t, readAppConfig(t, dir))["rail_order"]; ok {
 			t.Fatalf("wanted: rail_order omitted from fresh config\ngot: %#v", val)
 		}
 	})
@@ -57,7 +40,7 @@ func TestAppRailOrder(t *testing.T) {
 		if !strings.Contains(raw, "vim_enabled: false") {
 			t.Fatalf("wanted: vim_enabled preserved\ngot:\n%s", raw)
 		}
-		if kb := keybindingsSection(t, raw); kb == nil {
+		if kb := parsedAppConfig(t, raw)["keybindings"]; kb == nil {
 			t.Fatalf("wanted: preserved invalid keybindings section\ngot:\n%s", raw)
 		}
 	})
@@ -94,7 +77,7 @@ func TestAppRailOrder(t *testing.T) {
 		if got == nil || len(got) != 0 {
 			t.Fatalf("wanted: empty non-nil slice\ngot: %#v", got)
 		}
-		if val, ok := railOrderKeyPresent(t, dir); ok {
+		if val, ok := parsedAppConfig(t, readAppConfig(t, dir))["rail_order"]; ok {
 			t.Fatalf("wanted: rail_order deleted from YAML\ngot: %#v", val)
 		}
 		if reloaded := loadConfigApp(t, dir).GetRailOrder(); reloaded == nil || len(reloaded) != 0 {
@@ -104,7 +87,7 @@ func TestAppRailOrder(t *testing.T) {
 		if !strings.Contains(raw, "vim_enabled: false") {
 			t.Fatalf("wanted: vim_enabled preserved\ngot:\n%s", raw)
 		}
-		if kb := keybindingsSection(t, raw); kb == nil {
+		if kb := parsedAppConfig(t, raw)["keybindings"]; kb == nil {
 			t.Fatalf("wanted: invalid keybindings preserved\ngot:\n%s", raw)
 		}
 	})
@@ -123,7 +106,7 @@ func TestAppRailOrder(t *testing.T) {
 		if got == nil || len(got) != 0 {
 			t.Fatalf("wanted: empty non-nil slice\ngot: %#v", got)
 		}
-		if val, ok := railOrderKeyPresent(t, dir); ok {
+		if val, ok := parsedAppConfig(t, readAppConfig(t, dir))["rail_order"]; ok {
 			t.Fatalf("wanted: rail_order deleted from YAML\ngot: %#v", val)
 		}
 	})
@@ -172,8 +155,7 @@ func TestAppRailOrder(t *testing.T) {
 		for name, section := range cases {
 			t.Run(name, func(t *testing.T) {
 				dir := t.TempDir()
-				app := loadConfigApp(t, dir)
-				_ = app
+				loadConfigApp(t, dir)
 				base := readAppConfig(t, dir)
 				content := base + section
 				writeAppConfig(t, dir, content)

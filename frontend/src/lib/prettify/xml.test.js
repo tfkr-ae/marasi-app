@@ -1,13 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FORMATTERS } from "./formatters.js";
+import { laysOutAs } from "./testHelpers.js";
 
-/** Checks how `source` is laid out, and that prettifying it again changes nothing. */
-function laysOut(source, ...expected) {
-  const pretty = FORMATTERS.xml(source);
-  assert.equal(pretty, expected.join("\n"));
-  assert.equal(FORMATTERS.xml(pretty), pretty);
-}
+const laysOut = laysOutAs("xml");
 
 test("XML on one line gets a line per element, and text stays with its element", () => {
   laysOut(

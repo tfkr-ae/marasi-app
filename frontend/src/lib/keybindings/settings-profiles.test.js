@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCatalog } from "./catalog.js";
 import { createDispatcher } from "./dispatcher.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
-import { validateKeybindings } from "./testing.js";
+import { allIds, catalog, profile, validateKeybindings } from "./testing.js";
 import {
   actionBindings,
   addBinding,
@@ -24,28 +23,6 @@ import {
 } from "./settings.js";
 
 // Profile lifecycle and platform reset in the settings modal's draft.
-
-const contexts = [
-  { id: "global", tier: "global", label: "Global", page: "Global", state: "Every page", isEligible: () => true },
-  { id: "ledger.drawer-open", tier: "drawer", label: "Ledger drawer", page: "Ledger", state: "Drawer open", isEligible: () => false },
-];
-
-function both(mac, other) {
-  return { [MACOS]: [mac], [WINDOWS_LINUX]: [other] };
-}
-
-const actions = [
-  { id: "global.open-menu", context: "global", label: "Open Marasi Menu", defaults: both("meta+k", "ctrl+k") },
-  { id: "global.go-home", context: "global", label: "Marasi", defaults: both("meta+1", "ctrl+1") },
-  { id: "global.go-ledger", context: "global", label: "Ledger", defaults: both("meta+2", "ctrl+2") },
-  { id: "ledger.drawer-open.close", context: "ledger.drawer-open", label: "Close", defaults: both("meta+e", "ctrl+e") },
-];
-const catalog = createCatalog(actions, { contexts });
-const allIds = actions.map((a) => a.id).sort();
-
-function profile(id, name, overrides = {}) {
-  return { id, name, overrides: { [MACOS]: [], [WINDOWS_LINUX]: [], ...overrides }, knownActions: allIds };
-}
 
 const homeOn = (profileId, platform = MACOS) => ({ profileId, platform, actionId: "global.go-home" });
 

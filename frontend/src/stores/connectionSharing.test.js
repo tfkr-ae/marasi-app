@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createConnectionStore, initialConnection, reduce } from "./createConnectionStore.js";
+import { createConnectionStore } from "./createConnectionStore.js";
+import { run, settle } from "./connectionTestKit.js";
 
 const local = { id: "local", kind: "local", name: "Local", url: "" };
 const lab = { id: "remote-1", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000", noPassword: false };
@@ -14,19 +15,6 @@ const named = { id: "remote-2", kind: "remote", name: "Box", url: "http://box.la
 const status = { version: "dev", project: "/p/scratchpad.marasi", proxy_listener: "127.0.0.1:8080" };
 const loopback = { status: "active", control_listener: "127.0.0.1:51391", password_set: true, allowed_origins: [] };
 const APP = "wails://wails";
-
-function run(...actions) {
-  let state = initialConnection();
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps);
-  }
-  return { state, steps, types: steps.map((step) => step.type), refusals };
-}
 
 // Connected to the local instance with its control listener read.
 const onLocal = [
@@ -63,8 +51,8 @@ test("sharing is only for the local instance, once connected, one change at a ti
     "Only the local instance can be shared.",
   ]);
   assert.deepEqual(
-    run(local, { type: "APP_STARTED" }, { type: "SHARE_LOCAL", address: "100.64.1.2", port: 9000 }).refusals.at(-1),
-    "Connect first.",
+    run({ type: "APP_STARTED" }, { type: "SHARE_LOCAL", address: "100.64.1.2", port: 9000 }).refusals,
+    ["Connect first."],
   );
   const twice = after(
     onLocal,
@@ -168,6 +156,7 @@ test("a keychain that fails still reconnects with the new password, and says so"
 
 test("Change password needs a password and a connection", () => {
   assert.deepEqual(after(onLocal, { type: "ROTATE_PASSWORD", password: "" }).refusals, ["Enter a password."]);
+  assert.deepEqual(run({ type: "APP_STARTED" }, { type: "ROTATE_PASSWORD", password: "new-pw" }).refusals, ["Connect first."]);
 });
 
 test("Turn off password needs at least one origin", () => {
@@ -227,16 +216,11 @@ test("a remote's password turns off on the instance, then in the saved connectio
     onRemote(lab),
     { type: "SET_NO_PASSWORD", origins: ["http://localhost:5173"] },
     { type: "CONTROL_UPDATED", control: { ...loopback, password_set: false, allowed_origins: ["http://localhost:5173", APP] } },
-  );
-  assert.deepEqual(types, ["close-events", "update-control", "forget-password"]);
-  assert.deepEqual(steps[2], { type: "forget-password", id: "remote-1", origins: ["http://localhost:5173", APP] });
-  const done = after(
-    onRemote(lab),
-    { type: "SET_NO_PASSWORD", origins: ["http://localhost:5173"] },
-    { type: "CONTROL_UPDATED", control: { ...loopback, password_set: false } },
     { type: "KEYCHAIN_DONE", password: "" },
   );
-  assert.deepEqual(done.steps.at(-1), { type: "rejoin", password: "" });
+  assert.deepEqual(types, ["close-events", "update-control", "forget-password", "rejoin"]);
+  assert.deepEqual(steps[2], { type: "forget-password", id: "remote-1", origins: ["http://localhost:5173", APP] });
+  assert.deepEqual(steps.at(-1), { type: "rejoin", password: "" });
 });
 
 // The store performing a rotation through a fake api, in order.
@@ -269,8 +253,6 @@ function fakeApi() {
   };
   return { api, calls };
 }
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("rotating a remote's password keeps the app connected, with no refusal seen", async () => {
   const { api, calls } = fakeApi();

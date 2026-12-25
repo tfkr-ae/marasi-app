@@ -6,6 +6,7 @@ import { templateBody } from "../armory/templateBody.js";
 import { lineEndings, textIn } from "./lineEndings.js";
 import { fallbackLength } from "./template.js";
 import { templateLengthFollows } from "./templateLengthFollows.js";
+import { step } from "./testHelpers.js";
 
 const open = (text, follows = true) =>
   EditorState.create({ doc: text, extensions: [history(), lineEndings(() => ({ text, message: true })), templateLengthFollows(() => follows, templateBody)] });
@@ -13,11 +14,6 @@ const change = (state, find, insert) => {
   const from = state.doc.toString().indexOf(find);
   assert.ok(from >= 0, `no ${find}`);
   return state.update({ changes: { from, to: from + find.length, insert }, selection: { anchor: from + insert.length }, userEvent: "input.type" }).state;
-};
-const step = (state, command) => {
-  let next = state;
-  command({ state, dispatch: (tr) => (next = tr.state) });
-  return next;
 };
 const request = (length, body, ...fields) => ["POST /@@a@@ HTTP/2", ":authority: x", `content-length: ${length}`, ...fields, "", body].join("\r\n");
 

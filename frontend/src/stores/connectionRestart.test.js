@@ -6,82 +6,18 @@ import { get } from "svelte/store";
 import { createServiceClient } from "../lib/service/client.js";
 import { createConnectionStore } from "./createConnectionStore.js";
 import { connectionServiceApi } from "./connectionServiceApi.js";
+import { makeEventSourceClass, makeRouteFetch, makeTimers, reached, refusal, settle } from "./connectionTestKit.js";
 
 const local = { id: "local", kind: "local", name: "Local", url: "" };
 const remote = { id: "remote-1", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000", noPassword: false };
 
-const REFUSAL = Symbol("refusal");
-const refusal = (status, body) => ({ [REFUSAL]: { status, body } });
-
-// Fake EventSource that lets tests emit SSE events and simulate stream drops.
-function makeEventSourceClass() {
-  const streams = [];
-  class FakeEventSource {
-    constructor(url) {
-      this.url = url;
-      this.listeners = new Map();
-      this.closed = false;
-      streams.push(this);
-      queueMicrotask(() => {
-        if (!this.closed) this.onopen?.({});
-      });
-    }
-    addEventListener(type, fn) {
-      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-      this.listeners.get(type).add(fn);
-    }
-    removeEventListener(type, fn) {
-      this.listeners.get(type)?.delete(fn);
-    }
-    dispatch(type, event) {
-      for (const fn of this.listeners.get(type) ?? []) fn(event);
-    }
-    emit(type, data, id = "") {
-      if (this.closed) return;
-      this.lastEventId = id || this.lastEventId || "";
-      this.dispatch(type, { data: JSON.stringify(data), lastEventId: id });
-    }
-    drop() {
-      if (this.closed) return;
-      this.onerror?.({ status: null });
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-  return { FakeEventSource, currentStream: () => streams.findLast((s) => !s.closed) ?? streams.at(-1) };
-}
-
-function makeTimers() {
-  const pending = new Map();
-  let next = 0;
-  return {
-    setTimeout: (fn, ms) => {
-      pending.set(++next, { fn, ms });
-      return next;
-    },
-    clearTimeout: (id) => pending.delete(id),
-    fire: () => {
-      for (const [id, timer] of [...pending]) {
-        pending.delete(id);
-        timer.fn();
-      }
-    },
-    waits: () => [...pending.values()].map((t) => t.ms),
-  };
-}
-
-function reached(store, phase) {
-  return new Promise((resolve) => {
-    const stop = store.subscribe((state) => {
-      if (state.phase !== phase) return;
-      queueMicrotask(() => stop());
-      resolve(state);
-    });
-  });
-}
-
-const settle = () => new Promise((r) => setTimeout(r, 0));
+const baseStatus = {
+  version: "24.11.2026",
+  api: 1,
+  run_id: "run-1",
+  project: "/p/app.marasi",
+  proxy_listener: "127.0.0.1:8080",
+};
 
 /**
  * Boots a real createServiceClient + connectionServiceApi + createConnectionStore
@@ -97,32 +33,7 @@ async function setup({
   const calls = [];
   const claimed = [];
   const { FakeEventSource, currentStream } = makeEventSourceClass();
-
-  const fetch = async (url, init = {}) => {
-    const parsed = new URL(url);
-    const method = init.method ?? "GET";
-    const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
-    const req = { method, host: parsed.host, path: parsed.pathname, body };
-    requests.push(req);
-    const key = `${method} ${parsed.pathname}`;
-    let answer = routes[key];
-    if (typeof answer === "function") answer = await answer(body, req, currentStream());
-    const refused = answer?.[REFUSAL];
-    if (refused) {
-      return {
-        ok: false,
-        status: refused.status,
-        headers: { get: () => "application/json" },
-        text: async () => JSON.stringify(refused.body),
-      };
-    }
-    return {
-      ok: true,
-      status: 200,
-      headers: { get: () => "application/json" },
-      text: async () => JSON.stringify(answer ?? {}),
-    };
-  };
+  const fetch = makeRouteFetch(routes, currentStream, requests);
 
   const client = createServiceClient({ fetch, EventSource: FakeEventSource });
   const projectStore = {
@@ -180,7 +91,7 @@ async function setup({
   calls.length = 0;
   claimed.length = 0;
 
-  return { store, client, requests, calls, claimed, timers, currentStream };
+  return { store, requests, calls, claimed, timers, currentStream };
 }
 
 test("local owned restart runs unsaved-work guard, posts force:false, reconnects to new run_id, and preserves ownership", async () => {
@@ -341,20 +252,12 @@ test("unowned local restart asks for inline confirmation and does not claim owne
 });
 
 test("cancelling the unsaved-work guard leaves the service untouched", async () => {
-  const status = {
-    version: "24.11.2026",
-    api: 1,
-    run_id: "run-1",
-    project: "/p/app.marasi",
-    proxy_listener: "127.0.0.1:8080",
-  };
-
   const { store, requests, calls } = await setup({
     activeId: "local",
     owned: true,
     confirmSwitch: () => false,
     routes: {
-      "GET /service/status": () => status,
+      "GET /service/status": () => baseStatus,
       "POST /service/restart": () => {
         throw new Error("should not be called when unsaved-work guard cancels");
       },
@@ -373,19 +276,11 @@ test("cancelling the unsaved-work guard leaves the service untouched", async () 
 });
 
 test("409 checkpoint_items_held opens the held-items modal, stays connected, and never forces restart", async () => {
-  const status = {
-    version: "24.11.2026",
-    api: 1,
-    run_id: "run-1",
-    project: "/p/app.marasi",
-    proxy_listener: "127.0.0.1:8080",
-  };
-
   const { store, requests } = await setup({
     activeId: "local",
     owned: true,
     routes: {
-      "GET /service/status": () => status,
+      "GET /service/status": () => baseStatus,
       "POST /service/restart": (_body, _req, stream) => {
         // Even if a mid-handover rollback emitted service.restart_failed right
         // before answering 409 checkpoint_items_held, the held modal wins and
@@ -417,13 +312,7 @@ test("409 checkpoint_items_held opens the held-items modal, stays connected, and
 });
 
 test("500 restart_failed and service.restart_failed clear restarting, surface the error, and stay connected to rolled-back run", async () => {
-  const status = {
-    version: "20.11.2026",
-    api: 1,
-    run_id: "run-1",
-    project: "/p/app.marasi",
-    proxy_listener: "127.0.0.1:8080",
-  };
+  const status = { ...baseStatus, version: "20.11.2026" };
 
   const { store, claimed } = await setup({
     activeId: "local",
@@ -460,13 +349,7 @@ test("500 restart_failed and service.restart_failed clear restarting, surface th
 });
 
 test("HTTP-only 500 restart_failed without SSE event surfaces the error cleanly and stays connected", async () => {
-  const status = {
-    version: "20.11.2026",
-    api: 1,
-    run_id: "remote-run-1",
-    project: "/srv/lab.marasi",
-    proxy_listener: "0.0.0.0:8080",
-  };
+  const status = { ...baseStatus, version: "20.11.2026", run_id: "remote-run-1", project: "/srv/lab.marasi", proxy_listener: "0.0.0.0:8080" };
 
   const { store } = await setup({
     activeId: "remote-1",
@@ -496,13 +379,7 @@ for (const [label, answer] of [
   ["501 restart_unavailable", refusal(501, { error: "restart_unavailable" })],
 ]) {
   test(`older service returning ${label} hides restart gracefully without erroring and resets on connection switch`, async () => {
-    const status = {
-      version: "10.10.2026",
-      api: 1,
-      run_id: "old-run-1",
-      project: "/p/app.marasi",
-      proxy_listener: "127.0.0.1:8080",
-    };
+    const status = { ...baseStatus, version: "10.10.2026", run_id: "old-run-1" };
 
     const { store, requests } = await setup({
       activeId: "local",
@@ -539,13 +416,7 @@ for (const [label, answer] of [
 }
 
 test("stream drop during handover transitions through reconnecting and reconnects cleanly onto the new run_id", async () => {
-  let status = {
-    version: "20.11.2026",
-    api: 1,
-    run_id: "run-1",
-    project: "/p/app.marasi",
-    proxy_listener: "127.0.0.1:8080",
-  };
+  let status = { ...baseStatus, version: "20.11.2026" };
   let finishPost;
 
   const { store, timers, claimed, currentStream } = await setup({
@@ -590,20 +461,13 @@ test("stream drop during handover transitions through reconnecting and reconnect
 });
 
 test("switching connections while POST /service/restart is in flight ignores the late response", async () => {
-  const status = {
-    version: "24.11.2026",
-    api: 1,
-    run_id: "run-1",
-    project: "/p/app.marasi",
-    proxy_listener: "127.0.0.1:8080",
-  };
   let finishPost;
 
   const { store } = await setup({
     activeId: "local",
     owned: true,
     routes: {
-      "GET /service/status": () => status,
+      "GET /service/status": () => baseStatus,
       "POST /service/restart": () =>
         new Promise((resolve) => {
           finishPost = resolve;

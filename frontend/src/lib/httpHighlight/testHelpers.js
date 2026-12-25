@@ -15,9 +15,7 @@ export function createHttpState(doc, opts = {}) {
   return EditorState.create({ doc, extensions: httpHighlighting({ mode, armory, framing, shortBody }) });
 }
 
-export function highlightSpans(doc, opts = {}) {
-  const highlighter = opts.highlighter ?? classHighlighter;
-  const state = createHttpState(doc, opts);
+export function spansOf(state, highlighter = classHighlighter) {
   const tree = ensureSyntaxTree(state, state.doc.length, 5000);
   if (!tree) return [];
   const spans = [];
@@ -25,6 +23,10 @@ export function highlightSpans(doc, opts = {}) {
     spans.push({ from, to, text: state.doc.sliceString(from, to), classes });
   });
   return spans;
+}
+
+export function highlightSpans(doc, opts = {}) {
+  return spansOf(createHttpState(doc, opts), opts.highlighter ?? classHighlighter);
 }
 
 export function classFor(doc, needle, options = {}) {

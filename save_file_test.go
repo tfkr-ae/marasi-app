@@ -34,7 +34,7 @@ func TestSaveFileAsWritesTheBytesWhereChosen(t *testing.T) {
 	}
 	pem := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
 
-	saved, err := app.SaveFileAs("Save Proxy Certificate", "marasi-proxy.crt", "Certificate Files (*.crt)", "*.crt", base64.StdEncoding.EncodeToString([]byte(pem)))
+	saved, err := app.SaveFileAs("Save Proxy Certificate", "../../etc/marasi-proxy.crt", "Certificate Files (*.crt)", "*.crt", base64.StdEncoding.EncodeToString([]byte(pem)))
 	if err != nil || saved != path {
 		t.Fatalf("wanted %s saved, got %q (%v)", path, saved, err)
 	}

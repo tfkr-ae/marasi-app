@@ -13,7 +13,7 @@ import { messageBody } from "../lib/httpHighlight.js";
 import { createShownText } from "../lib/prettify/shownText.js";
 import { createItemContext, keyOf } from "../lib/checkpoint/itemContext.js";
 import { serviceError, superseded } from "../lib/service/errors.js";
-import { createCheckpointApi, toCheckpointFlags, toCheckpointItem, toSettled } from "./checkpointApi.js";
+import { createCheckpointApi, toCheckpointFlags, toSettled } from "./checkpointApi.js";
 import { createCheckpointStore, heldOfPair, isDirty, parseErrorOf, refusalOf, textOf } from "./createCheckpointStore.js";
 
 const b64 = (text) => Buffer.from(text).toString("base64");
@@ -44,11 +44,10 @@ const wsItem = (id, requestId = "up1") => ({
 // two flags. A route on an item no longer held answers 404 not_found, as
 // Marasi does; `failing` ids answer 500.
 function fakeCheckpoint(held = []) {
-  const state = { held, intercept: false, websocket_intercept: false, stream_intercept: false, failing: new Set(), calls: [] };
+  const state = { held, intercept: false, stream_intercept: false, failing: new Set(), calls: [] };
   const list = () => ({
     items: state.held.map((item) => ({ ...item })),
     intercept: state.intercept,
-    websocket_intercept: state.websocket_intercept,
     stream_intercept: state.stream_intercept,
   });
   const refuse = (method, path, status, error, message) => {
@@ -66,9 +65,7 @@ function fakeCheckpoint(held = []) {
     get: async (path, query) => {
       state.calls.push(["GET", path, query]);
       if (path !== "/checkpoint") refuse("GET", path, 404, "not_found");
-      const answer = list();
-      if (query?.kind === "websocket") answer.items = answer.items.filter((item) => item.type === "websocket");
-      return answer;
+      return list();
     },
     post: async (path, body) => {
       state.calls.push(["POST", path, body]);
@@ -145,8 +142,8 @@ test("populate lists held HTTP and WebSocket items with their text and the Inter
   assert.deepEqual([a.ID, a.Type, a.InterceptedAt], ["a", "request", "2026-11-06T22:07:49.626213+04:00"]);
   assert.equal(textOf(get(store), "a"), "GET /a HTTP/1.1\r\nHost: x\r\n\r\n");
   assert.deepEqual(
-    [w.Type, w.Direction, w.Opcode, w.RequestID, w.ConnectionID],
-    ["websocket", "client", 1, "up1", "conn1"],
+    [w.Type, w.Direction, w.Opcode, w.RequestID, w.ConnectionID, w.FrameCount],
+    ["websocket", "client", 1, "up1", "conn1", 1],
   );
   assert.equal(textOf(get(store), "w"), '{"op":"ping"}');
   assert.equal(get(interceptFlag), true);

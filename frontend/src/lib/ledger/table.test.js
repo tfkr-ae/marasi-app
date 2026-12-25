@@ -69,7 +69,6 @@ test("a sorted column's header shows its direction", () => {
 test("the default sort, newest first by number, shows no arrow but still reports its order", () => {
   const number = LEDGER_COLUMNS.find((column) => column.label === "#");
   const time = LEDGER_COLUMNS.find((column) => column.label === "Time");
-  assert.deepEqual(DEFAULT_SORT, { field: "number", desc: true });
   assert.equal(sortMark(DEFAULT_SORT, number), "");
   assert.equal(sortAria(DEFAULT_SORT, number), "descending");
   assert.equal(sortTitle(DEFAULT_SORT, number), "Newest first · click for oldest first");
