@@ -1,5 +1,4 @@
 import { tick } from "svelte";
-import { get } from "svelte/store";
 
 const overlaySelector = "dialog[open], .drawer-backdrop, .modal-backdrop";
 const focusableSelector = [
@@ -107,12 +106,6 @@ export function modalClosed(doc = globalThis.document, timeoutMs = 500) {
   });
 }
 
-export function hasBlockingOverlay(modalStore) {
-  return Boolean(
-    get(modalStore).length || document.querySelector("dialog[open]"),
-  );
-}
-
 function isVisible(element) {
   const style = getComputedStyle(element);
   return (
@@ -122,8 +115,8 @@ function isVisible(element) {
   );
 }
 
-function getFocusableElements(overlay) {
-  return Array.from(overlay.querySelectorAll(focusableSelector)).filter(
+function getFocusableElements(overlay, selector = focusableSelector) {
+  return Array.from(overlay.querySelectorAll(selector)).filter(
     (element) =>
       element.tabIndex >= 0 &&
       !element.closest('[inert], [aria-hidden="true"]') &&
@@ -168,14 +161,7 @@ function focusOverlay(overlay, initial = false) {
   else dialog.focus();
 }
 
-function getPreferredInput(overlay) {
-  return Array.from(overlay.querySelectorAll(preferredInputSelector)).find(
-    (element) =>
-      element.tabIndex >= 0 &&
-      !element.closest('[inert], [aria-hidden="true"]') &&
-      isVisible(element),
-  );
-}
+const getPreferredInput = (overlay) => getFocusableElements(overlay, preferredInputSelector)[0];
 
 function isEditable(element) {
   return (

@@ -28,8 +28,6 @@ const MAX_LEVELS = 64;
 /** Pairs whose response is still awaited, kept to count their 5xx. */
 const MAX_PENDING = 5000;
 
-const SCOPES = ["all", "in_scope", "matching"];
-
 /**
  * Children each level shows at first: 50 on the desktop, 25 on a mobile app
  * at tablet width (the iPhone Duo unfolded), 10 at phone width.
@@ -102,7 +100,6 @@ export function sitemapRows(state, find = "", { isPartial, isIncluded, hasInclud
   const withMatching = effectiveScope !== "matching" && !!state.context.query;
   const nodeInScope = (node) => node.InScope !== false;
   const nodeIncluded = isIncluded ?? nodeInScope;
-  const descendantHint = hasIncludedDescendant ?? isPartial;
   const partialMemo = new Map();
   const inScopeMemo = new Map();
   // Whether an out-of-scope node has an in-scope loaded descendant (or matches
@@ -128,12 +125,12 @@ export function sitemapRows(state, find = "", { isPartial, isIncluded, hasInclud
   // independent of the unmatched policy when `isIncluded` is supplied.
   const includedBranchMemo = new Map();
   const branchIncluded = (node) => {
-    if (!isIncluded && !hasIncludedDescendant) return branchInScope(node);
+    if (!isIncluded) return branchInScope(node);
     if (includedBranchMemo.has(node.Name)) return includedBranchMemo.get(node.Name);
     const hit =
       nodeIncluded(node) ||
       (state.levels[node.Name]?.children ?? []).some((child) => branchIncluded(child)) ||
-      Boolean(descendantHint?.(node));
+      Boolean(hasIncludedDescendant(node));
     includedBranchMemo.set(node.Name, hit);
     return hit;
   };
@@ -215,7 +212,6 @@ export function createSitemapStore(api) {
   let current = initialState();
   const { subscribe, set: setStore } = writable(current);
   function set(next) {
-    if (next === current) return;
     current = next;
     setStore(next);
   }
@@ -249,12 +245,10 @@ export function createSitemapStore(api) {
   let responseBuffer = [];
   let pending = new Map();
 
-  function request(node, cursor) {
+  function request() {
     const { query, asOf, exclusion } = current.context;
     const matching = sitemapScope(current) === "matching";
     return {
-      Node: node,
-      Cursor: cursor ?? "",
       Limit: FETCH_SIZE,
       Query: query,
       AsOf: query ? (asOf ?? "") : "",
@@ -263,53 +257,6 @@ export function createSitemapStore(api) {
       // an older one while the ledger is still saving it.
       Exclusion: [...exclusion],
     };
-  }
-
-  // Reads a page of `node`'s children: the first replaces the level, a
-  // later one (by cursor) appends to it.
-  function fetchLevel(node, cursor = null) {
-    const gen = generation;
-    const signal = genAbort.signal;
-    const req = request(node, cursor);
-    updateLevel(node, (level) => ({
-      children: [],
-      cursor: null,
-      more: 0,
-      ...level,
-      loading: true,
-      failed: false,
-    }));
-    return track(
-      api
-        .listSitemapChildren(req, { signal })
-        .then((page) => {
-          if (gen !== generation) return;
-          const children = page?.Children ?? [];
-          update((state) => {
-            const level = state.levels[node];
-            return {
-              ...state,
-              complete: page?.Complete ?? true,
-              levels: {
-                ...state.levels,
-                [node]: {
-                  ...level,
-                  children: cursor ? [...level.children, ...children] : children,
-                  cursor: page?.NextCursor ?? null,
-                  loading: false,
-                  failed: false,
-                  stale: false,
-                },
-              },
-            };
-          });
-        })
-        .catch((err) => {
-          if (isAborted(err) || gen !== generation) return;
-          console.error(`Reading the sitemap under ${node || "the origins"} failed:`, err);
-          updateLevel(node, (level) => ({ ...level, loading: false, failed: true, stale: false }));
-        }),
-    );
   }
 
   /**
@@ -335,9 +282,9 @@ export function createSitemapStore(api) {
     return Promise.all(groups.map((group) => fetchLevels(group, gen, signal)));
   }
 
-  // Reads the first page of each of `names` in one call.
-  function fetchLevels(names, gen, signal) {
-    const { Node, Cursor, ...shared } = request("", null);
+  // Reads a page of each of `names` in one call: the first page replaces
+  // the level, a later one (in `cursors`) appends to it.
+  function fetchLevels(names, gen, signal, cursors = {}) {
     update((state) => {
       const next = { ...state.levels };
       for (const name of names) {
@@ -347,7 +294,7 @@ export function createSitemapStore(api) {
     });
     return track(
       api
-        .listSitemapLevels({ ...shared, Nodes: names, Cursors: {} }, { signal })
+        .listSitemapLevels({ ...request(), Nodes: names, Cursors: cursors }, { signal })
         .then((result) => {
           if (gen !== generation) return;
           if (result?.QueryError) throw new Error(result.QueryError.Message);
@@ -356,9 +303,10 @@ export function createSitemapStore(api) {
             const next = { ...state.levels };
             for (const name of names) {
               const page = byNode.get(name);
+              const children = page?.Children ?? [];
               next[name] = {
                 ...next[name],
-                children: page?.Children ?? [],
+                children: cursors[name] ? [...next[name].children, ...children] : children,
                 cursor: page?.NextCursor ?? null,
                 loading: false,
                 failed: false,
@@ -385,7 +333,7 @@ export function createSitemapStore(api) {
       a.ready === b.ready &&
       a.query === b.query &&
       (!a.query || a.asOf === b.asOf) &&
-      a.exclusion.join("\n") === b.exclusion.join("\n")
+      (a.exclusion === b.exclusion || a.exclusion.join("\n") === b.exclusion.join("\n"))
     );
   }
 
@@ -412,7 +360,6 @@ export function createSitemapStore(api) {
   }
 
   function setScope(scope) {
-    if (!SCOPES.includes(scope)) return;
     const before = sitemapScope(current);
     update((state) => ({ ...state, scope }));
     if ((sitemapScope(current) === "matching") !== (before === "matching")) reload();
@@ -422,7 +369,7 @@ export function createSitemapStore(api) {
   function toggle(name) {
     const open = !current.open[name];
     update((state) => ({ ...state, open: { ...state.open, [name]: open } }));
-    if (open && !current.levels[name]) fetchLevel(name);
+    if (open && !current.levels[name]) fetchLevels([name], generation, genAbort.signal);
   }
 
   /**
@@ -439,7 +386,6 @@ export function createSitemapStore(api) {
       const visited = new Set();
       let frontier = [name];
       while (frontier.length > 0 && visited.size < MAX_LEVELS) {
-        if (gen !== generation) return;
         const remaining = MAX_LEVELS - visited.size;
         const wave = [];
         for (const nodeName of frontier) {
@@ -448,7 +394,6 @@ export function createSitemapStore(api) {
           visited.add(nodeName);
           wave.push(nodeName);
         }
-        if (wave.length === 0) break;
 
         update((state) => {
           const open = { ...state.open };
@@ -486,7 +431,7 @@ export function createSitemapStore(api) {
     const more = level.more + STEP;
     updateLevel(name, (l) => ({ ...l, more }));
     if (current.window + more > level.children.length && level.cursor && !level.loading) {
-      fetchLevel(name, level.cursor);
+      fetchLevels([name], generation, genAbort.signal, { [name]: level.cursor });
     }
   }
 
@@ -504,14 +449,12 @@ export function createSitemapStore(api) {
   function onChanged() {
     clearTimeout(changedTimer);
     changedTimer = setTimeout(() => {
-      changedTimer = null;
       reload();
     }, SITEMAP_SETTLE_MS);
   }
 
   function clear() {
     clearTimeout(changedTimer);
-    changedTimer = null;
     nextGeneration();
     requestBuffer = [];
     responseBuffer = [];
@@ -598,7 +541,6 @@ export function createSitemapStore(api) {
     let anyChanged = false;
     for (const [parent, childDeltas] of byParent) {
       const level = levels[parent];
-      if (!level) continue;
       const indexByName = new Map();
       for (let i = 0; i < level.children.length; i++) indexByName.set(level.children[i].Name, i);
       let children = null;

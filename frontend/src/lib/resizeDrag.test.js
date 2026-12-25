@@ -61,7 +61,7 @@ test("startResizeDrag coalesces multiple pointermoves into one rAF, mounts drag 
 		},
 		caf: () => {},
 		onFrame: (x, y) => frames.push([x, y]),
-		onEnd: (x, y, meta) => ends.push([x, y, meta]),
+		onEnd: (x, y) => ends.push([x, y]),
 	});
 
 	assert.equal(doc.children.length, 1);
@@ -78,6 +78,6 @@ test("startResizeDrag coalesces multiple pointermoves into one rAF, mounts drag 
 
 	win.emit("pointerup", { clientX: 100, clientY: 430 });
 	assert.equal(doc.children.length, 0);
-	assert.deepEqual(ends, [[100, 430, { moved: true }]]);
+	assert.deepEqual(ends, [[100, 430]]);
 	assert.equal(win.listeners.get("pointermove").size, 0);
 });

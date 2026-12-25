@@ -7,7 +7,7 @@
 //   { type: "rename" }                 prompt for the launchpad's name
 //   { type: "delete" }                 delete the launchpad
 import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
-import { recordItems } from "./entryMenu.js";
+import { recordItems } from "../ledger/rowMenu.js";
 
 /**
  * The menu for one launchpad in the tree, over all of its `entries`, with

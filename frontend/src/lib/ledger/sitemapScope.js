@@ -4,14 +4,10 @@
 //
 // Plain module: no Svelte component dependencies.
 import { get } from "svelte/store";
-import { quoteMeta, readablePattern, readableRule, ruleFields } from "../compass/scopeRules.js";
+import { quoteMeta, readablePattern, ruleFields } from "../compass/scopeRules.js";
 import { boundAction } from "../service/boundAction.js";
 import { ruleErrorText } from "../../stores/createScopeStore.js";
-import { parseSitemapNode, sampleUrlForNode } from "./sitemapMenu.js";
-
-export { quoteMeta };
-
-const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
+import { PLACEHOLDER_RE, parseSitemapNode, sampleUrlForNode } from "./sitemapMenu.js";
 
 const PLACEHOLDER_PATTERNS = {
   int: "[0-9]+",
@@ -85,7 +81,7 @@ export function sitemapRuleDraft(node, action = "include") {
  */
 export function sitemapDomainRuleDraft(node, action = "include") {
   const parsed = toParsed(node);
-  if (parsed.isIP || !parsed.parentDomain) return null;
+  if (!parsed.parentDomain) return null;
   return {
     action,
     scheme: "",
@@ -169,8 +165,7 @@ function compiledMatchesParts(entry, parts) {
   return compiledMatchesOrigin(entry, parts) && testCompiledPart(entry.path, parts.path);
 }
 
-function ruleTargetsDescendantPath(rulePath, nodePath, hasPlaceholders = false) {
-  if (!rulePath) return false;
+function ruleTargetsDescendantPath(rulePath, nodePath, hasPlaceholders) {
   if (!nodePath) return true;
   const decoded = decodeSitemapPath(nodePath);
   const readable = readablePattern(rulePath).replace(/\/\*\*$/, "");
@@ -192,10 +187,8 @@ function ruleTargetsDescendantPath(rulePath, nodePath, hasPlaceholders = false) 
  * policy.
  */
 export function createScopeMatcher(scopeState) {
-  const rawRules = scopeState?.rules ?? (scopeState?.sections ?? []).flatMap((s) => s.rules);
-  const enabledRules = rawRules
+  const enabledRules = scopeState.rules
     .filter((r) => r.enabled)
-    .slice()
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   const excludes = [];
@@ -271,32 +264,13 @@ export function createScopeMatcher(scopeState) {
   };
 }
 
-/**
- * True when `node` matches an enabled scope `include` rule and is not matched
- * by any enabled `exclude` rule, regardless of `defaultPolicy` or `enabled`.
- */
-export function matchesIncludeRule(node, scopeState) {
-  return createScopeMatcher(scopeState).matchesIncludeRule(node);
-}
-
-/**
- * True when an out-of-scope branch node has at least one enabled `include`
- * rule targeting a subpath beneath it (and is not blocked by an enabled
- * host-wide or ancestor `exclude` rule). Lets collapsed Sitemap nodes show
- * partial scope status before their children are expanded.
- */
-export function hasInScopeDescendantRule(node, scopeState) {
-  if (!scopeState?.enabled) return false;
-  return createScopeMatcher(scopeState).hasIncludedDescendant(node);
-}
-
 function sameRulePattern(a, b) {
   return (
     a.action === b.action &&
-    (a.scheme ?? "") === (b.scheme ?? "") &&
-    (a.host ?? "") === (b.host ?? "") &&
-    (a.port ?? "") === (b.port ?? "") &&
-    (a.path ?? "") === (b.path ?? "")
+    a.scheme === b.scheme &&
+    a.host === b.host &&
+    a.port === b.port &&
+    a.path === b.path
   );
 }
 
@@ -305,9 +279,7 @@ async function applyProjectRuleDraft({ scopeStore, sampleUrl, status, wanted }) 
   const opposite = status === "in" ? "exclude" : "include";
   const reverse = { ...wanted, action: opposite };
 
-  const state = get(scopeStore);
-  const allRules = state.rules ?? (state.sections ?? []).flatMap((s) => s.rules);
-  const projectRules = allRules.filter((r) => r.owner === "project");
+  const projectRules = get(scopeStore).rules.filter((r) => r.owner === "project");
 
   let deleted = null;
   let added = null;
@@ -460,50 +432,37 @@ export function formatGlobalExcludeToast({ targetLabel, scopeEnabled }) {
  */
 export function formatScopeMutationToast({ targetLabel, status, result, scopeEnabled }) {
   if (result?.blockedBy) {
-    const owner = result.blockedBy.ownerLabel || "Project";
-    const pattern = result.blockedBy.pattern?.text ?? readableRule(result.blockedBy).text;
     return {
       kind: "warning",
-      message: `Blocked by ${owner}: ${pattern}`,
+      message: `Blocked by ${result.blockedBy.ownerLabel}: ${result.blockedBy.pattern.text}`,
       action: { label: "Open in Compass", type: "open-compass" },
     };
   }
 
-  const mutated = Boolean(result?.added || result?.enabled || result?.deleted);
-  if (!mutated) {
-    const base = status === "in" ? `Already in scope: ${targetLabel}` : `Already excluded: ${targetLabel}`;
-    if (!scopeEnabled) {
-      return {
-        kind: "neutral",
-        message: `${base} · scope is off`,
-        action: { label: "Turn scope on", type: "enable-scope" },
-      };
-    }
-    return { kind: "neutral", message: base, action: null };
-  }
-
-  let outcome;
-  if (result.added) {
-    outcome = status === "in" ? `Included ${targetLabel}` : `Excluded ${targetLabel}`;
-  } else if (result.enabled) {
-    const actionWord = result.enabled.action === "exclude" ? "exclude" : "include";
-    outcome = `Re-enabled ${actionWord} rule for ${targetLabel}`;
+  let message;
+  let mutated = true;
+  if (result?.added) {
+    message = status === "in" ? `Included ${targetLabel}` : `Excluded ${targetLabel}`;
+  } else if (result?.enabled) {
+    message = `Re-enabled ${result.enabled.action} rule for ${targetLabel}`;
+  } else if (result?.deleted) {
+    message = `Removed ${result.deleted.action} rule for ${targetLabel}`;
   } else {
-    const actionWord = result.deleted.action === "exclude" ? "exclude" : "include";
-    outcome = `Removed ${actionWord} rule for ${targetLabel}`;
+    mutated = false;
+    message = status === "in" ? `Already in scope: ${targetLabel}` : `Already excluded: ${targetLabel}`;
   }
 
   if (!scopeEnabled) {
     return {
       kind: "neutral",
-      message: `${outcome} · scope is off`,
+      message: `${message} · scope is off`,
       action: { label: "Turn scope on", type: "enable-scope" },
     };
   }
   return {
     kind: "neutral",
-    message: outcome,
-    action: { label: "Undo", type: "undo" },
+    message,
+    action: mutated ? { label: "Undo", type: "undo" } : null,
   };
 }
 

@@ -1,16 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  createRailDragController,
-  reorderVisibleRailOrder,
-} from "./railDrag.js";
+import { createRailDragController } from "./railDrag.js";
 
 test("only desktop primary non-touch pointerdown starts a rail drag session", () => {
   const drag = createRailDragController();
 
   assert.equal(
     drag.pointerDown({
-      pageId: "ledger",
       fromIndex: 0,
       pointerId: 1,
       clientX: 30,
@@ -25,7 +21,6 @@ test("only desktop primary non-touch pointerdown starts a rail drag session", ()
 
   assert.equal(
     drag.pointerDown({
-      pageId: "ledger",
       fromIndex: 0,
       pointerId: 2,
       clientX: 30,
@@ -40,7 +35,6 @@ test("only desktop primary non-touch pointerdown starts a rail drag session", ()
 
   assert.equal(
     drag.pointerDown({
-      pageId: "ledger",
       fromIndex: 0,
       pointerId: 3,
       clientX: 30,
@@ -54,7 +48,6 @@ test("only desktop primary non-touch pointerdown starts a rail drag session", ()
   assert.equal(drag.state(), null);
 
   const started = drag.pointerDown({
-    pageId: "ledger",
     fromIndex: 0,
     pointerId: 4,
     clientX: 30,
@@ -65,7 +58,6 @@ test("only desktop primary non-touch pointerdown starts a rail drag session", ()
   });
   assert.equal(started.started, true);
   assert.deepEqual(started.state, {
-    pageId: "ledger",
     fromIndex: 0,
     dropSlot: 0,
     active: false,
@@ -78,7 +70,6 @@ test("movement below 6px stays inactive so normal clicks navigate immediately; >
   const order = ["ledger", "compass", "checkpoint", "launchpad"];
 
   drag.pointerDown({
-    pageId: "ledger",
     fromIndex: 0,
     pointerId: 10,
     clientX: 30,
@@ -99,7 +90,6 @@ test("movement below 6px stays inactive so normal clicks navigate immediately; >
   const clickRelease = drag.pointerUp({
     pointerId: 10,
     fullOrder: order,
-    visibleIds: order,
   });
   assert.deepEqual(clickRelease, {
     wasActive: false,
@@ -110,7 +100,6 @@ test("movement below 6px stays inactive so normal clicks navigate immediately; >
 
   // Start a new drag and ignore events from a different pointerId.
   drag.pointerDown({
-    pageId: "ledger",
     fromIndex: 0,
     pointerId: 11,
     clientX: 30,
@@ -133,9 +122,7 @@ test("movement below 6px stays inactive so normal clicks navigate immediately; >
     midpoints,
   });
   assert.equal(activated.changed, true);
-  assert.equal(activated.activated, true);
   assert.deepEqual(activated.state, {
-    pageId: "ledger",
     fromIndex: 0,
     dropSlot: 2,
     active: true,
@@ -149,7 +136,6 @@ test("movement below 6px stays inactive so normal clicks navigate immediately; >
     midpoints,
   });
   assert.equal(movedToEnd.changed, true);
-  assert.equal(movedToEnd.activated, false);
   assert.equal(movedToEnd.state.dropSlot, 4);
 });
 
@@ -160,7 +146,6 @@ test("dropping an active drag at a new boundary returns nextOrder and suppresses
 
   // Drag "ledger" (0) past "checkpoint" (slot 3 -> index 2).
   drag.pointerDown({
-    pageId: "ledger",
     fromIndex: 0,
     pointerId: 1,
     clientX: 25,
@@ -170,7 +155,6 @@ test("dropping an active drag at a new boundary returns nextOrder and suppresses
   const result = drag.pointerUp({
     pointerId: 1,
     fullOrder: order,
-    visibleIds: order,
   });
 
   assert.deepEqual(result, {
@@ -187,7 +171,6 @@ test("dropping an active drag at a new boundary returns nextOrder and suppresses
 
   // Drag "launchpad" (3) before "ledger" (slot 0 -> index 0), and clear without a click arriving.
   drag.pointerDown({
-    pageId: "launchpad",
     fromIndex: 3,
     pointerId: 2,
     clientX: 25,
@@ -197,7 +180,6 @@ test("dropping an active drag at a new boundary returns nextOrder and suppresses
   const upToTop = drag.pointerUp({
     pointerId: 2,
     fullOrder: order,
-    visibleIds: order,
   });
   assert.deepEqual(upToTop, {
     wasActive: true,
@@ -215,7 +197,6 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
 
   // Drag "compass" (1) down past "checkpoint", then back onto its own lower half (slot 2 -> no-op).
   drag.pointerDown({
-    pageId: "compass",
     fromIndex: 1,
     pointerId: 20,
     clientX: 25,
@@ -226,7 +207,6 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
   const sameSlot = drag.pointerUp({
     pointerId: 20,
     fullOrder: order,
-    visibleIds: order,
   });
   assert.deepEqual(sameSlot, {
     wasActive: true,
@@ -237,7 +217,6 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
 
   // Escape during an active drag cancels immediately and still suppresses the trailing click when released.
   drag.pointerDown({
-    pageId: "compass",
     fromIndex: 1,
     pointerId: 21,
     clientX: 25,
@@ -256,7 +235,6 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
   const lateUp = drag.pointerUp({
     pointerId: 21,
     fullOrder: order,
-    visibleIds: order,
   });
   assert.deepEqual(lateUp, {
     wasActive: false,
@@ -268,7 +246,6 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
 
   // Escape before threshold is crossed cancels cleanly without suppressing clicks.
   drag.pointerDown({
-    pageId: "compass",
     fromIndex: 1,
     pointerId: 22,
     clientX: 25,
@@ -284,7 +261,6 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
 
   // pointercancel with wrong pointerId is ignored; matching pointerId cancels.
   drag.pointerDown({
-    pageId: "compass",
     fromIndex: 1,
     pointerId: 23,
     clientX: 25,
@@ -304,43 +280,10 @@ test("dropping back in the original slot or cancelling via Escape cancels withou
   });
   // Starting a fresh pointerDown clears any unconsumed suppression from an abandoned drag.
   drag.pointerDown({
-    pageId: "ledger",
     fromIndex: 0,
     pointerId: 24,
     clientX: 25,
     clientY: 40,
   });
   assert.equal(drag.consumeSuppressedClick(), false);
-});
-
-test("reorderVisibleRailOrder preserves hidden pages in fullOrder when dragging visible tiles", () => {
-  const full = ["ledger", "cyberchef", "compass", "checkpoint", "launchpad"];
-  const visible = ["ledger", "compass", "checkpoint", "launchpad"];
-
-  // Drag "launchpad" (visible 3) before "ledger" (dropSlot 0).
-  assert.deepEqual(reorderVisibleRailOrder(full, visible, 3, 0), [
-    "launchpad",
-    "ledger",
-    "cyberchef",
-    "compass",
-    "checkpoint",
-  ]);
-
-  // Drag "ledger" (visible 0) before "checkpoint" (dropSlot 2).
-  assert.deepEqual(reorderVisibleRailOrder(full, visible, 0, 2), [
-    "cyberchef",
-    "compass",
-    "ledger",
-    "checkpoint",
-    "launchpad",
-  ]);
-
-  // Drag "ledger" (visible 0) after last visible item (dropSlot 4).
-  assert.deepEqual(reorderVisibleRailOrder(full, visible, 0, 4), [
-    "cyberchef",
-    "compass",
-    "checkpoint",
-    "launchpad",
-    "ledger",
-  ]);
 });

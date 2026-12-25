@@ -20,8 +20,6 @@ export function cliResultText(result, { fromApp = false, reinstall = false } = {
       const verb = reinstall ? "reinstalled" : "installed";
       return fromApp ? `Marasi CLI ${result.version} ${verb} from app` : `Marasi CLI ${result.version} ${verb}`;
     }
-    case "up-to-date":
-      return "Marasi CLI is up to date";
     default:
       return result.failure?.reason ?? "Install failed";
   }
@@ -39,6 +37,12 @@ export const offersCarriedCLI = (carried, cli) => Boolean(carried?.available && 
 export const carriedMatchesCLI = (carried, cli) =>
   Boolean(carried?.available && cli?.found && carried.version === cli.version && carried.channel === cli.channel);
 
+/** Formats a version with its build channel unless the version already names it. */
+export function versionWithChannel(version, channel) {
+  const hasChannel = channel && version.toLowerCase().includes(`(${channel.toLowerCase()}`);
+  return channel && !hasChannel ? `${version} (${channel})` : version;
+}
+
 /**
  * Presentation model for the Carried CLI row in Local's setup disclosure,
  * or null when hidden.
@@ -46,14 +50,10 @@ export const carriedMatchesCLI = (carried, cli) =>
 export function carriedCLIRow(carried, cli) {
   if (!offersCarriedCLI(carried, cli)) return null;
   const reinstall = carriedMatchesCLI(carried, cli);
-  const version = carried.version ?? "";
-  const channel = carried.channel ?? "";
-  const hasChannel = channel && version.toLowerCase().includes(`(${channel.toLowerCase()}`);
-  const versionLabel = channel && !hasChannel ? `${version} (${channel})` : version;
+  const versionLabel = versionWithChannel(carried.version ?? "", carried.channel ?? "");
   return {
     reinstall,
-    versionLabel,
-    detail: versionLabel ? `${versionLabel} · included in app, offline` : "Included in app, offline",
+    detail: `${versionLabel} · included in app, offline`,
     label: reinstall ? "Reinstall & restart" : "Install & restart",
     busyLabel: reinstall ? "Reinstalling…" : "Installing…",
   };
@@ -77,14 +77,16 @@ const progressSteps = {
  */
 export const cliProgressText = (progress) => progressSteps[progress?.step] ?? progressSteps.download;
 
+/** Whole-percent download progress (0–100, floored so 100 means complete), or undefined without a size. */
+export const downloadPercent = (received, total) =>
+  total > 0 ? Math.min(100, Math.max(0, Math.floor((received * 100) / total))) : undefined;
+
 /**
  * The download's progress bar value (0–100), or undefined, an indeterminate
  * bar, when the size is unknown or the install is past the download.
  */
-export function cliProgressPercent(progress) {
-  if (progress?.step !== "download" || !(progress.total > 0)) return undefined;
-  return Math.min(100, Math.round((progress.received / progress.total) * 100));
-}
+export const cliProgressPercent = (progress) =>
+  progress?.step === "download" ? downloadPercent(progress.received, progress.total) : undefined;
 
 /**
  * The version an outdated local instance runs (`instance_outdated`, from

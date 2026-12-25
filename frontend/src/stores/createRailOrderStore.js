@@ -87,7 +87,6 @@ export function createRailOrderStore(api) {
   }
 
   return {
-    savedOrder,
     railOrder,
     railPages,
     isDefault,

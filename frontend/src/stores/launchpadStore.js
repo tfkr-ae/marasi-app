@@ -5,16 +5,15 @@ import { derived } from "svelte/store";
 import { SetUnsavedDraftCount } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
-import { createLaunchpadStore } from "./createLaunchpadStore.js";
+import { select } from "../lib/storeSelect.js";
+import { createLaunchpadStore, unsavedDraftCount } from "./createLaunchpadStore.js";
 import { createLaunchpadApi, launchpadsChangedBy, toConnection, toLaunch, toLaunchpadSummary } from "./launchpadApi.js";
 import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
-import { reportUnsavedDraftCount } from "./draftGuards.js";
 import { projectData } from "./projectData.js";
 import { layoutAreas } from "./workspaceLayoutStore.js";
 import { relinked } from "./relinked.js";
 
 export {
-  BLANK_REQUEST,
   advancedShown,
   connectionsOf,
   dirtyLaunchpadIds,
@@ -27,13 +26,11 @@ export {
   offersSent,
   pendingEntryIds,
   pendingLaunchOf,
-  seededRaw,
   selectedEntryIds,
   sendOf,
   sendProblemOf,
   sentOf,
   sentText,
-  unsavedDraftCount,
   viewOf,
 } from "./createLaunchpadStore.js";
 
@@ -98,7 +95,7 @@ service.on("traffic.changed", (event) => {
 // Keeps the Go side told how many launchpads have unsaved drafts, so quitting
 // can ask first. Returns the unsubscribe function.
 export function reportUnsavedDrafts() {
-  return reportUnsavedDraftCount(launchpadStore, (count) =>
+  return select(launchpadStore, unsavedDraftCount).subscribe((count) =>
     SetUnsavedDraftCount(count).catch((err) =>
       console.error("reporting unsaved launchpad drafts:", err),
     ),

@@ -72,10 +72,6 @@ test("populate lists the extensions in the fields the pages read", async () => {
     ID: PANEL,
     Name: "panel",
     Enabled: true,
-    Author: "Marasi",
-    Description: "panel extension",
-    SourceURL: "",
-    UpdatedAt: "2026-11-06T22:07:49.626213+04:00",
     UICode: 'customElements.define("panel-extension-1", class extends HTMLElement {})',
     Version: "1",
     Settings: { depth: 2 },
@@ -172,26 +168,14 @@ test("extension.gui.updated sets one key of the extension's state", async () => 
 });
 
 test("disabling an extension takes its drawing away; enabling draws it again", async () => {
-  const routes = {
-    ...serviceRoutes(),
-    [`POST /extension/${PANEL}/enable`]: (_, { enabled }) => summary(PANEL, "panel", enabled),
-  };
-  const { store, list, ui } = setup(routes);
+  const { store, list, ui } = setup();
   await store.populate();
-  await store.setEnabled("panel", false);
+  await store.onChanged(summary(PANEL, "panel", false));
   assert.equal(get(list)[2].Enabled, false);
   assert.equal(get(ui).panel, undefined);
   await store.onChanged(summary(PANEL, "panel", true));
   assert.equal(get(list)[2].Enabled, true);
   assert.deepEqual(get(ui).panel.state, { count: 3, query: "server" });
-});
-
-test("settings save through the service and come back as stored", async () => {
-  const routes = { ...serviceRoutes(), [`POST /extension/${PANEL}/settings`]: (_, { settings }) => ({ settings }) };
-  const { store, client } = setup(routes);
-  await store.populate();
-  assert.deepEqual(await store.saveSettings("panel", { depth: 3 }), { depth: 3 });
-  assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/settings`)[0], { settings: { depth: 3 } });
 });
 
 test("an extension's logs read its stored lines, then follow extension.log", async () => {
@@ -281,9 +265,7 @@ test("clear forgets the last project's extensions", async () => {
 });
 
 test("extension.settings.updated replaces that extension's settings in the list, without a read", async () => {
-  const routes = serviceRoutes();
-  routes[`POST /extension/${PANEL}/settings`] = (_, { settings }) => ({ id: PANEL, name: "panel", settings });
-  const { store, list, client } = setup(routes);
+  const { store, list, client } = setup();
   await store.populate();
   assert.deepEqual(get(list)[2].Settings, { depth: 2 });
   const reads = client.calls.length;
@@ -292,9 +274,6 @@ test("extension.settings.updated replaces that extension's settings in the list,
   assert.deepEqual(get(list)[2].Settings, { depth: 5 });
   assert.deepEqual(get(list)[0].Settings, {});
   assert.equal(client.calls.length, reads);
-
-  await store.saveSettings("panel", { depth: 1 });
-  assert.deepEqual(get(list)[2].Settings, { depth: 1 }, "the app's own save shows too");
 });
 
 test("a load the project switch superseded changes nothing when its answer comes late", async () => {

@@ -1,7 +1,7 @@
 // Read-only views of the Ledger's state for the page and the keybindings: labels, the drawer's pair, the selection and what an action targets.
 import { sameID } from "../../lib/ledger/pairs.js";
 import { formatCount, matchNoun } from "../../lib/ledger/counts.js";
-import { DEFAULT_SORT, tableRows } from "./state.js";
+import { DEFAULT_SORT, findRowByID, tableRows } from "./state.js";
 
 /** True when the query state `q` shows query results instead of the live view. */
 export function isQueryActive(q) {
@@ -156,7 +156,7 @@ export function selectionTarget(state) {
  */
 export function rowMenuTarget(state, id) {
   if (isSelected(state, id)) return selectionTarget(state);
-  const pair = tableRows(state).find((row) => sameID(row.ID, id));
+  const pair = findRowByID(state, id);
   if (!pair) return { pairs: [], selection: null, all: false, count: 0 };
   return { pairs: [pair], selection: { ids: [String(pair.ID)] }, all: false, count: 1 };
 }
@@ -175,10 +175,7 @@ export function drawerKeybindingState(state) {
       metadata: pair.Metadata ?? {},
       response: { StatusCode: pair.StatusCode, ContentType: pair.ContentType },
       incomingResponse: state.selection.incomingResponse,
-      // A streamed pair's streamed state, which opens its messages; from a
-      // service without it on rows, an empty one once the pair's full read
-      // showed streamed metadata.
-      streamed: pair.Streamed ?? (sameID(state.streamedRead, pair.ID) ? { request: null, response: null } : null),
+      streamed: pair.Streamed ?? null,
     },
   };
 }

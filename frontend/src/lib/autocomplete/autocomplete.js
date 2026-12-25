@@ -18,6 +18,23 @@ function getMarasiDefinition(path) {
     return current;
 }
 
+function lastSeparator(text) {
+    let balance = 0;
+    let inQuote = false;
+    for (let i = text.length - 1; i >= 0; i--) {
+        const char = text[i];
+        if (char === '"' || char === "'") {
+            inQuote = !inQuote;
+            continue;
+        }
+        if (inQuote) continue;
+        if (char === ")") balance++;
+        else if (char === "(") balance--;
+        if (balance === 0 && (char === ":" || char === ".")) return i;
+    }
+    return -1;
+}
+
 function resolveType(expression) {
     expression = expression.trim();
     if (!expression) return null;
@@ -45,27 +62,7 @@ function resolveType(expression) {
         }
     }
 
-    let balanceParens = 0;
-    let inQuote = false;
-    let separatorIndex = -1;
-
-    for (let i = expression.length - 1; i >= 0; i--) {
-        const char = expression[i];
-
-        if (char === '"' || char === "'") {
-            inQuote = !inQuote;
-            continue;
-        }
-        if (inQuote) continue;
-
-        if (char === ")") balanceParens++;
-        else if (char === "(") balanceParens--;
-
-        if (balanceParens === 0 && (char === ":" || char === ".")) {
-            separatorIndex = i;
-            break;
-        }
-    }
+    const separatorIndex = lastSeparator(expression);
 
     if (separatorIndex > 0) {
         const rootExpr = expression.slice(0, separatorIndex);
@@ -79,7 +76,6 @@ function resolveType(expression) {
             if (def && def.children && def.children[methodName]) {
                 const childDef = def.children[methodName];
                 if (childDef.returnType) return childDef.returnType;
-                if (childDef.type && childDef.type !== "method" && childDef.type !== "namespace") return childDef.type;
             }
         }
 
@@ -141,12 +137,10 @@ export function marasiCompletionSource(context) {
 
         if (char === ')') balance++;
         else if (char === ']') balance++;
-        else if (char === '}') balance++;
         else if (char === '(') balance--;
         else if (char === '[') balance--;
-        else if (char === '{') balance--;
 
-        if (balance < 0 || (balance === 0 && (char === ',' || char === ' ' || char === '\t' || char === '\n' || char === '=' || char === '+' || char === '-'))) {
+        if (balance < 0 || (balance === 0 && (char === ',' || char === ' ' || char === '\t' || char === '\n'))) {
             cleanStartIndex = i + 1;
             break;
         }
@@ -157,22 +151,7 @@ export function marasiCompletionSource(context) {
 
     if (!text) return null;
 
-    let separatorIndex = -1;
-    inQuote = false;
-    balance = 0;
-
-    for (let i = text.length - 1; i >= 0; i--) {
-        const char = text[i];
-        if (char === '"' || char === "'") inQuote = !inQuote;
-        if (inQuote) continue;
-        if (char === ')') balance++;
-        if (char === '(') balance--;
-
-        if (balance === 0 && (char === ':' || char === '.')) {
-            separatorIndex = i;
-            break;
-        }
-    }
+    const separatorIndex = lastSeparator(text);
 
     if (separatorIndex === -1) {
         const snippets = GLOBAL_SNIPPETS.filter(s => s.label.startsWith(text));
@@ -229,51 +208,39 @@ export function marasiCompletionSource(context) {
     }
 
     if (prefix.startsWith("marasi")) {
-        const parts = prefix.split(/[\.:]/).filter(Boolean);
-        let currentDef = MARASI_API;
+        const children = getMarasiDefinition(prefix)?.children;
+        if (!children) return null;
 
-        for (const part of parts) {
-            if (currentDef[part] && currentDef[part].children) {
-                currentDef = currentDef[part].children;
-            } else if (currentDef.children && currentDef.children[part]) {
-                currentDef = currentDef.children[part].children;
-            } else {
-                return null;
-            }
-        }
+        const options = Object.keys(children)
+            .filter(key => key.startsWith(suffix))
+            .map((key) => {
+                const item = children[key];
+                const isMethod = item.type === "method";
 
-        if (currentDef) {
-            const options = Object.keys(currentDef)
-                .filter(key => key.startsWith(suffix))
-                .map((key) => {
-                    const item = currentDef[key];
-                    const isMethod = item.type === "method";
+                if (isPropertyAccess && isMethod) return null;
+                if (isMethodCall && !isMethod) return null;
 
-                    if (isPropertyAccess && isMethod) return null;
-                    if (isMethodCall && !isMethod) return null;
-
-                    if (isMethod) {
-                        return snippetCompletion(
-                            `${key}${item.args}`,
-                            {
-                                label: key,
-                                type: "function",
-                                detail: `${item.argLabel} -> ${item.returnType} | ${item.details}`,
-                                boost: 99
-                            }
-                        );
-                    } else {
-                        return {
+                if (isMethod) {
+                    return snippetCompletion(
+                        `${key}${item.args}`,
+                        {
                             label: key,
-                            type: "namespace",
-                            detail: item.details,
+                            type: "function",
+                            detail: `${item.argLabel} -> ${item.returnType} | ${item.details}`,
                             boost: 99
-                        };
-                    }
-                }).filter(Boolean);
+                        }
+                    );
+                } else {
+                    return {
+                        label: key,
+                        type: "namespace",
+                        detail: item.details,
+                        boost: 99
+                    };
+                }
+            }).filter(Boolean);
 
-            if (options.length > 0) return { from: propCompletionFrom, options };
-        }
+        if (options.length > 0) return { from: propCompletionFrom, options };
     }
 
     return null;

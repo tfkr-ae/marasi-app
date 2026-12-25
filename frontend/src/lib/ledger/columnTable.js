@@ -38,7 +38,7 @@ export function columnMenuItems(layout, squeezed, columns) {
 }
 
 /** How close two presses on one border are to count as a double-click, in ms. */
-export const DOUBLE_PRESS_MS = 350;
+const DOUBLE_PRESS_MS = 350;
 
 /** True when a press on border `border` at `at` ms follows `last` ({ border, at }) closely enough. */
 export function isDoublePress(last, border, at) {

@@ -18,7 +18,6 @@ test("parseSitemapNode parses origin, path, non-default port, IPv4, IPv6, and lo
     port: "",
     path: "",
     isOrigin: true,
-    isIP: false,
     parentDomain: "acme.test",
     hasPlaceholders: false,
     sampleUrl: "https://api.acme.test",
@@ -32,7 +31,6 @@ test("parseSitemapNode parses origin, path, non-default port, IPv4, IPv6, and lo
     port: "8443",
     path: "/v2/users/{int}",
     isOrigin: false,
-    isIP: false,
     parentDomain: "acme.test",
     hasPlaceholders: true,
     sampleUrl: "https://api.acme.test:8443/v2/users/1",
@@ -40,27 +38,23 @@ test("parseSitemapNode parses origin, path, non-default port, IPv4, IPv6, and lo
 
   const apex = parseSitemapNode("https://acme.test");
   assert.equal(apex.parentDomain, "acme.test");
-  assert.equal(apex.isIP, false);
 
   const local = parseSitemapNode("http://localhost:3000/health");
   assert.equal(local.host, "localhost");
   assert.equal(local.port, "3000");
   assert.equal(local.authority, "localhost:3000");
   assert.equal(local.parentDomain, null);
-  assert.equal(local.isIP, false);
 
   const ipv4 = parseSitemapNode("http://127.0.0.1:8080/api");
   assert.equal(ipv4.host, "127.0.0.1");
   assert.equal(ipv4.port, "8080");
   assert.equal(ipv4.authority, "127.0.0.1:8080");
-  assert.equal(ipv4.isIP, true);
   assert.equal(ipv4.parentDomain, null);
 
   const ipv6 = parseSitemapNode("http://[::1]:8080/api");
   assert.equal(ipv6.host, "::1");
   assert.equal(ipv6.port, "8080");
   assert.equal(ipv6.authority, "[::1]:8080");
-  assert.equal(ipv6.isIP, true);
   assert.equal(ipv6.parentDomain, null);
 
   const ipv6NoPort = parseSitemapNode("http://[::1]");
@@ -68,7 +62,7 @@ test("parseSitemapNode parses origin, path, non-default port, IPv4, IPv6, and lo
   assert.equal(ipv6NoPort.port, "");
   assert.equal(ipv6NoPort.authority, "[::1]");
   assert.equal(ipv6NoPort.isOrigin, true);
-  assert.equal(ipv6NoPort.isIP, true);
+  assert.equal(ipv6NoPort.parentDomain, null);
 });
 
 test("sampleUrlForNode substitutes {int}, {uuid}, and {hash} placeholders", () => {

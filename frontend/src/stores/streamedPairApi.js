@@ -2,6 +2,7 @@
 // Streamed pair, Stream message), and the mappers for the stream_message,
 // stream_message.progress and streamed_pair.* events. The API's snake_case
 // shapes become the PascalCase ones the store and the Messages modal read.
+import { headerOf } from "../lib/checkpoint/items.js";
 import { codecOf } from "../lib/messages/streamMessage.js";
 import { decodeBase64Text } from "../lib/service/bytes.js";
 import { readMatches } from "../lib/messages/messageSearch.js";
@@ -70,7 +71,7 @@ export const toStreamedPairEvent = (e) => ({
  */
 export const toHeldStreamItem = (item) =>
   item?.type === "stream"
-    ? { PairID: item.pair_id, Direction: item.direction, Injected: Boolean(item.metadata?.injected) }
+    ? { PairID: item.pair_id, Injected: Boolean(item.metadata?.injected) }
     : null;
 
 /** The single-message read: the text form (null when none) and the whole payload. */
@@ -79,24 +80,13 @@ export const toStreamMessageDetail = (m) => ({
   Payload: m.payload ?? "",
 });
 
-// The Content-Type of a stored head (an HTTP/2 head writes its
-// pseudo-header fields as lines too), or "".
-function headContentType(raw) {
-  const head = decodeBase64Text(raw ?? "").split(/\r?\n\r?\n/, 1)[0];
-  for (const line of head.split(/\r?\n/).slice(1)) {
-    const at = line.indexOf(":", 1);
-    if (at > 0 && line.slice(0, at).trim().toLowerCase() === "content-type") return line.slice(at + 1).trim();
-  }
-  return "";
-}
-
 /**
  * Each direction's codec (codecOf), as Marasi reads its messages: the
  * request's by its head's content type, the response's by the stored
  * response's, else the request's while it streams.
  */
 function codecsOf(p) {
-  const request = headContentType(p.request?.raw);
+  const request = headerOf(decodeBase64Text(p.request?.raw ?? ""), "content-type");
   return { request: codecOf(request), response: codecOf(p.response?.content_type || request) };
 }
 

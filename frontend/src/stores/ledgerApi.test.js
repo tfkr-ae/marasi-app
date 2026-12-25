@@ -80,9 +80,10 @@ test("queryTraffic reads a page in display order, as the table's rows", async ()
     RequestedAt: "2026-11-06T22:07:49.626213+04:00",
     RespondedAt: "2026-11-06T22:07:49.700000+04:00",
     Highlight: 3,
-    Route: { Name: "corp", Address: "http://10.0.0.1:3128" },
+    Route: { Name: "corp" },
     ClientProtocol: "h2",
     OriginProtocol: "http/1.1",
+    GrpcStatus: null,
     // A service before streamed state sends none: no streamed pair.
     Streamed: null,
     // A service before index_cut sends none: no body reads as cut.
@@ -408,7 +409,7 @@ test("bulk changes send the selection and resolve to the count", async () => {
   const ids = { ids: ["a", "b"] };
   const all = { query: "host = \"a\"", exclusion: ["image/*"], as_of: "0190" };
   assert.equal(await api.setHighlight(ids, 4), 3);
-  assert.equal(await api.clearHighlight(all), 3);
+  assert.equal(await api.setHighlight(all, null), 3);
   assert.equal(await api.appendNote(ids, "seen"), 2);
   assert.equal(await api.clearNotes(ids), 2);
   assert.equal(await api.linkTraffic(ids, { Kind: "launchpad", ID: "lp1" }), 4);

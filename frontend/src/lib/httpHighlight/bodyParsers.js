@@ -27,9 +27,8 @@ const formatSegment = (name) => (!name ? "*" : /[\/!* "]/.test(name) ? JSON.stri
  * subtrees highlight permissively and support native code folding without
  * injecting editing chrome.
  */
-export function stripBodyParser(parser) {
+function stripBodyParser(parser) {
   const invalidOverrides = Object.create(null);
-  let hasOverrides = false;
 
   for (const type of parser.nodeSet.types) {
     if (!type.name || type.isAnonymous) continue;
@@ -42,12 +41,10 @@ export function stripBodyParser(parser) {
       const suffix = cur.inherit ? "/..." : cur.opaque ? "!" : "";
       const key = `${prefix}${formatSegment(type.name)}${suffix}`;
       invalidOverrides[key] = clean;
-      hasOverrides = true;
     }
   }
 
-  const props = hasOverrides ? [...STRIP_CHROME_PROPS, styleTags(invalidOverrides)] : STRIP_CHROME_PROPS;
-  return parser.configure({ props });
+  return parser.configure({ props: [...STRIP_CHROME_PROPS, styleTags(invalidOverrides)] });
 }
 
 const strippedJs = stripBodyParser(javascriptLanguage.parser);

@@ -68,11 +68,7 @@ export const serviceLogDocked = writable(false);
  */
 export function toggleServiceLog(drawerStore, current, docked = get(serviceLogDocked)) {
   const showing = current?.open && current.id === SERVICE_LOG_DRAWER.id;
-  if (docked) {
-    if (showing) drawerStore.close();
-    return true;
-  }
   if (showing) drawerStore.close();
-  else drawerStore.open(SERVICE_LOG_DRAWER);
-  return false;
+  else if (!docked) drawerStore.open(SERVICE_LOG_DRAWER);
+  return docked;
 }

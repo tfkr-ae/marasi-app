@@ -9,6 +9,7 @@ import { isActiveRun, isPausedRun, toFailedAttempt, toRun, toTemplate, toWordlis
 
 /** How long cancelling the active runs waits for them to stop. */
 export const CANCEL_TIMEOUT_MS = 5000;
+const CANCEL_POLL_MS = 100;
 
 function defaultRunSettings() {
   return {
@@ -56,7 +57,7 @@ function sortTemplates(templates) {
 const activeEntry = (run) => ({ TemplateID: run.TemplateID, Paused: isPausedRun(run) });
 
 // The active set from GET /armory/run?status=in_progress,paused.
-const activeRunsMap = (runs) => Object.fromEntries((runs || []).map((run) => [run.ID, activeEntry(run)]));
+const activeRunsMap = (runs) => Object.fromEntries(runs.map((run) => [run.ID, activeEntry(run)]));
 
 /** The ids of the active runs, in progress or paused. */
 export const activeRunIdsOf = (state) => Object.keys(state.activeRuns);
@@ -225,15 +226,15 @@ export function createArmoryStore(api) {
     if (version !== projectStateVersion) return;
     set({
       ...initialState(version),
-      templates: sortTemplates(templates || []),
-      wordlists: wordlists || [],
+      templates: sortTemplates(templates),
+      wordlists,
       activeRuns: activeRunsMap(activeRuns),
     });
   }
 
   async function loadRuns(templateId) {
     const version = projectStateVersion;
-    const runs = (await GetArmoryRuns(templateId)) || [];
+    const runs = await GetArmoryRuns(templateId);
     if (version !== projectStateVersion) return [];
     update((state) => ({
       ...state,
@@ -267,7 +268,7 @@ export function createArmoryStore(api) {
       Promise.all(loadedTemplateIds.map((id) => GetArmoryRuns(id).catch(() => null))),
     ]);
     if (version !== projectStateVersion) return;
-    const known = new Set((templates || []).map((template) => template.ID));
+    const known = new Set(templates.map((template) => template.ID));
     update((state) => {
       const runsByTemplate = {};
       loadedTemplateIds.forEach((id, i) => {
@@ -275,8 +276,8 @@ export function createArmoryStore(api) {
       });
       return {
         ...state,
-        templates: sortTemplates(templates || []),
-        wordlists: wordlists || [],
+        templates: sortTemplates(templates),
+        wordlists,
         activeRuns: activeRunsMap(activeRuns),
         runsByTemplate,
       };
@@ -314,7 +315,6 @@ export function createArmoryStore(api) {
   // own before its cancel is fine.
   async function cancelActiveRuns({
     timeoutMs = CANCEL_TIMEOUT_MS,
-    pollMs = 100,
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now = Date.now,
   } = {}) {
@@ -332,7 +332,7 @@ export function createArmoryStore(api) {
       running = runs.filter(isActiveRun).map((run) => run.ID);
       if (running.length === 0) break;
       if (now() >= deadline) throw new Error("timed out cancelling active Armory runs");
-      await sleep(pollMs);
+      await sleep(CANCEL_POLL_MS);
     }
   }
 
@@ -347,8 +347,6 @@ export function createArmoryStore(api) {
   return {
     subscribe,
     runTraffic,
-    onRequest: (req) => runTraffic.onRequest(req),
-    onResponse: (res) => runTraffic.onResponse(res),
 
     clear: () => {
       runTraffic.clear();
@@ -438,19 +436,10 @@ export function createArmoryStore(api) {
     },
 
     updateTemplate: async (id, { name, description = "", rawTemplate }) => {
-      await UpdateArmoryTemplate(id, name, description, rawTemplate);
+      const updated = await UpdateArmoryTemplate(id, name, description, rawTemplate);
       update((state) => ({
         ...state,
-        templates: state.templates.map((template) =>
-          template.ID === id
-            ? {
-                ...template,
-                Name: name,
-                Description: description,
-                RawTemplate: rawTemplate,
-              }
-            : template,
-        ),
+        templates: state.templates.map((template) => (template.ID === id ? updated : template)),
       }));
     },
 
@@ -460,7 +449,6 @@ export function createArmoryStore(api) {
     },
 
     loadRuns,
-    refreshRun,
 
     // The service's armory.* and wordlist.* events, in the API's shapes.
     onTemplate: (template) => upsertTemplate(toTemplate(template)),
@@ -478,7 +466,6 @@ export function createArmoryStore(api) {
         maxConcurrent,
       ),
 
-    createRun,
     startRun,
 
     /**
@@ -516,11 +503,10 @@ export function createArmoryStore(api) {
       removeRun(id);
     },
 
-    refreshActiveRuns,
     cancelActiveRuns,
 
     loadWordlists: async () => {
-      const wordlists = (await GetArmoryWordlists()) || [];
+      const wordlists = await GetArmoryWordlists();
       update((state) => ({ ...state, wordlists }));
       return wordlists;
     },

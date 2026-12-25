@@ -8,12 +8,8 @@ export const RECORD_KINDS = {
   testCase: { label: "Test case", noun: "test case", list: "testCases" },
 };
 
-const LABELS = { pair: "Pair", finding: RECORD_KINDS.finding.label, testCase: RECORD_KINDS.testCase.label };
-
-export const isRecordKind = (kind) => Object.hasOwn(RECORD_KINDS, kind);
-
 /** "Pair", "Finding" or "Test case". */
-export const recordLabel = (kind) => LABELS[kind] ?? kind;
+export const recordLabel = (kind) => (kind === "pair" ? "Pair" : RECORD_KINDS[kind]?.label ?? kind);
 
 /** A finding's or test case's title, or "Untitled finding" / "Untitled test case". */
 export const recordName = (kind, record) => record?.Title || `Untitled ${RECORD_KINDS[kind]?.noun ?? kind}`;

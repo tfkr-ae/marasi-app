@@ -20,6 +20,7 @@
 // then the card shows no first lines but "No response yet".
 import { SEVERITY_BADGE } from "../logbook/severityColors.js";
 import { METHOD_CLASS, statusClass, tertiaryVariant } from "../launchpad/format.js";
+import { plural } from "../ledger/counts.js";
 import { formatSize, protocolText, shortType } from "../ledger/table.js";
 import { recordLabel, recordName } from "./recordKinds.js";
 import { DEFAULT_VIEW } from "./cards.js";
@@ -29,7 +30,6 @@ import { PART_NAMES, hasResponse as rowHasResponse, headerName, pairText, splitM
 export const CHIP = "bg-surface-200 dark:bg-surface-700";
 
 const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
-const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** How many lines an expanded card shows of each part before "+N more lines". */
 export const DETAIL_LINES = 14;
@@ -151,7 +151,7 @@ function findingContent(finding) {
     chips,
     title: { text: recordName("finding", finding), mono: false },
     lines: finding.WriteUp ? [{ text: oneLine(finding.WriteUp) }] : [],
-    footer: [count(finding.Requests?.length ?? 0, "pair"), count(finding.Artifacts?.length ?? 0, "artifact")].join(" · "),
+    footer: [plural(finding.Requests?.length ?? 0, "pair"), plural(finding.Artifacts?.length ?? 0, "artifact")].join(" · "),
   };
 }
 
@@ -165,9 +165,9 @@ function testCaseContent(testCase, light, findingCount) {
     title: { text: recordName("testCase", testCase), mono: false },
     lines: testCase.Description ? [{ text: oneLine(testCase.Description) }] : [],
     footer: [
-      count(testCase.Requests?.length ?? 0, "pair"),
-      count(findingCount ?? 0, "finding"),
-      count(testCase.Artifacts?.length ?? 0, "artifact"),
+      plural(testCase.Requests?.length ?? 0, "pair"),
+      plural(findingCount ?? 0, "finding"),
+      plural(testCase.Artifacts?.length ?? 0, "artifact"),
     ].join(" · "),
   };
 }

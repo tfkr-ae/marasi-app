@@ -16,8 +16,6 @@ export const TRAFFIC_COLUMNS = Object.freeze([
   { key: "size", label: "Length", width: "3.875rem", align: "right", sortable: true },
 ]);
 
-export const TRAFFIC_TEMPLATE = TRAFFIC_COLUMNS.map((column) => column.width).join(" ");
-
 /** The grpc-status column, after Status, for a run of gRPC calls. */
 const GRPC_COLUMN = Object.freeze({ key: "grpc", label: "gRPC status", width: "10rem" });
 

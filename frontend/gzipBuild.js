@@ -18,7 +18,7 @@ export const COMPRESSIBLE = /\.(html?|m?js|css|json|map|wasm|svg|txt|xml|md|ttf|
 // compressed already).
 const MAX_RATIO = 0.9;
 
-function* files(dir) {
+export function* files(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) yield* files(full);

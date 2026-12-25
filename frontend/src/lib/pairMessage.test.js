@@ -9,8 +9,8 @@ test("a pair's raw text takes LF line endings, as Send takes it from the Ledger"
 });
 
 test("a message splits at the blank line after its headers", () => {
-  assert.deepEqual(splitMessage("GET / HTTP/1.1\nHost: a\n\n{\"a\":1}\n"), { head: "GET / HTTP/1.1\nHost: a", body: '{"a":1}\n', hasBody: true });
-  assert.deepEqual(splitMessage("GET / HTTP/1.1\nHost: a"), { head: "GET / HTTP/1.1\nHost: a", body: "", hasBody: false });
+  assert.deepEqual(splitMessage("GET / HTTP/1.1\nHost: a\n\n{\"a\":1}\n"), { head: "GET / HTTP/1.1\nHost: a", body: '{"a":1}\n' });
+  assert.deepEqual(splitMessage("GET / HTTP/1.1\nHost: a"), { head: "GET / HTTP/1.1\nHost: a", body: "" });
 });
 
 test("a header line's name, HTTP/2 pseudo-headers included", () => {

@@ -7,6 +7,7 @@
 //
 // launch.<status> is published for the terminal statuses only (completed,
 // cancelled, failed); a pending launch is announced as launch.started.
+// stream.reset and stream.dropped are handled directly in client.js.
 export const SERVICE_EVENTS = [
   // Traffic and the sitemap
   "traffic.request",
@@ -124,8 +125,3 @@ export const SERVICE_EVENTS = [
   "update.installed",
   "update.failed",
 ];
-
-// The stream's own events, which the client handles itself rather than
-// through on(): `stream.reset` reaches openEvents' onReset, and the stream
-// closes after `stream.dropped`, which is a drop like any other.
-export const STREAM_EVENTS = ["stream.reset", "stream.dropped"];

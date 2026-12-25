@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import {
   createCheckpointStore,
-  isChecking,
   isDirty,
   parseErrorOf,
-  pickedIds,
   textOf,
 } from "./createCheckpointStore.js";
 
@@ -41,7 +39,7 @@ function fakeApi(held = []) {
       settle(id);
     },
     // The parse check: an error string, empty when the text parses.
-    checkParse: async (text, type) => {
+    checkParse: (text, type) => {
       calls.push(["checkParse", text, type]);
       return text.startsWith("BROKEN") ? `malformed HTTP ${type}` : "";
     },
@@ -158,26 +156,26 @@ test("abandoning an edited item reports the edit as lost", async () => {
 test("pick toggles picks and extends a range from the anchor", async () => {
   const { store } = await loaded(["a", "b", "c", "d", "e"].map((id) => request(id)));
   store.pick("b");
-  assert.deepEqual(pickedIds(get(store)), []);
+  assert.deepEqual(get(store).picked, []);
 
   store.pick("d", { toggle: true });
-  assert.deepEqual(pickedIds(get(store)), ["b", "d"]);
+  assert.deepEqual(get(store).picked, ["b", "d"]);
   assert.equal(get(store).selectedId, "d");
 
   store.pick("b", { toggle: true });
-  assert.deepEqual(pickedIds(get(store)), ["d"]);
+  assert.deepEqual(get(store).picked, ["d"]);
 
   // The ⌘-click on b moved the anchor there.
   store.pick("a", { range: true });
-  assert.deepEqual(pickedIds(get(store)), ["a", "b"]);
+  assert.deepEqual(get(store).picked, ["a", "b"]);
   assert.equal(get(store).selectedId, "a");
 
   // The dock lists items by host, so a range follows the order it is given.
   store.pick("e", { range: true, order: ["a", "c", "e", "b", "d"] });
-  assert.deepEqual(pickedIds(get(store)), ["b", "e"]);
+  assert.deepEqual(get(store).picked, ["e", "b"]);
 
   store.pick("c");
-  assert.deepEqual(pickedIds(get(store)), []);
+  assert.deepEqual(get(store).picked, []);
   assert.equal(get(store).selectedId, "c");
 });
 
@@ -194,51 +192,6 @@ test("an edit that doesn't parse has a parse error and is not forwarded", async 
   await store.edit("a", "GET /admin HTTP/1.1\r\nHost: x\r\n\r\n");
   assert.equal(parseErrorOf(get(store), "a"), "");
   assert.equal(await store.forward("a"), "forwarded");
-});
-
-// A checkParse whose replies the test releases, in order.
-function heldParses(api) {
-  const pending = [];
-  api.checkParse = (text, type) =>
-    new Promise((resolve) => {
-      api.calls.push(["checkParse", text, type]);
-      pending.push(() => resolve(text.startsWith("BROKEN") ? `malformed HTTP ${type}` : ""));
-    });
-  return () => pending.shift()();
-}
-
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-test("forward waits for the edit's parse check and doesn't send an edit that doesn't parse", async () => {
-  const { api, store } = await loaded([request("a")]);
-  const release = heldParses(api);
-  store.edit("a", "BROKEN /admin");
-  assert.equal(isChecking(get(store), "a"), true);
-
-  const forwarding = store.forward("a");
-  await tick();
-  assert.deepEqual(callsTo(api, "forward"), []);
-  release();
-
-  assert.equal(await forwarding, "unparsed");
-  assert.equal(isChecking(get(store), "a"), false);
-  assert.deepEqual(callsTo(api, "forward"), []);
-  assert.deepEqual(ids(get(store)), ["a"]);
-});
-
-test("bulk forward waits for pending parse checks before it sends", async () => {
-  const { api, store } = await loaded([request("a"), request("b")]);
-  const release = heldParses(api);
-  store.edit("b", "BROKEN");
-
-  const bulk = store.bulk("forward", ["a", "b"]);
-  await tick();
-  assert.deepEqual(callsTo(api, "forwardMany"), []);
-  release();
-
-  const result = await bulk;
-  assert.deepEqual(callsTo(api, "forwardMany"), [["forwardMany", [{ ID: "a", Type: "request", Body: "" }]]]);
-  assert.equal(result.text, "Forwarded 1 · 1 skipped");
 });
 
 test("a forward that fails reads the queue again and rethrows", async () => {
@@ -297,8 +250,8 @@ test("bulk keeps skipped items picked", async () => {
   await store.edit("b", "BROKEN");
   store.pick("a");
   store.pick("b", { toggle: true });
-  await store.bulk("forward", pickedIds(get(store)));
-  assert.deepEqual(pickedIds(get(store)), ["b"]);
+  await store.bulk("forward", get(store).picked);
+  assert.deepEqual(get(store).picked, ["b"]);
 });
 
 test("bulk drop drops edits that don't parse too", async () => {

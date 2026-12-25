@@ -40,12 +40,7 @@ export function parseReleaseVersion(tag) {
 }
 
 /** Compares two runs of digits as arbitrary-length integers. */
-function compareDigits(a, b) {
-  const na = a.replace(/^0+/, "");
-  const nb = b.replace(/^0+/, "");
-  if (na.length !== nb.length) return na.length < nb.length ? -1 : 1;
-  return na < nb ? -1 : na > nb ? 1 : 0;
-}
+const compareDigits = (a, b) => Number(BigInt(a) - BigInt(b));
 
 function nextChunk(s) {
   const digits = s[0] >= "0" && s[0] <= "9";
@@ -103,7 +98,6 @@ function sameCommit(a, b) {
 export function isCarriedNewer(carried, cli) {
   if (!carried?.available || !cli?.found) return false;
   if (!VALID_CHANNELS.has(carried.channel) || carried.channel !== cli.channel) return false;
-  if (!carried.version || carried.version === "dev" || !cli.version || cli.version === "dev") return false;
 
   if (carried.channel === "release") {
     const c = parseReleaseVersion(carried.version);
@@ -123,31 +117,19 @@ export function isCarriedNewer(carried, cli) {
 /** localStorage key recording the carried CLI version the user dismissed. */
 export const CARRIED_DISMISSED_KEY = "marasi.carriedCli.dismissedVersion";
 
-function safeLocalStorage() {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** Reads the dismissed carried-CLI version, or null when unset/unavailable. */
-export function readDismissedCarriedVersion(storage = safeLocalStorage()) {
-  if (!storage?.getItem) return null;
+export function readDismissedCarriedVersion(storage) {
   try {
-    const value = storage.getItem(CARRIED_DISMISSED_KEY);
-    return value ? String(value) : null;
+    return (storage === undefined ? globalThis.localStorage : storage).getItem(CARRIED_DISMISSED_KEY) || null;
   } catch {
     return null;
   }
 }
 
-/** Persists (or clears when empty) the dismissed carried-CLI version. */
-export function writeDismissedCarriedVersion(version, storage = safeLocalStorage()) {
-  if (!storage) return;
+/** Persists the dismissed carried-CLI version. */
+export function writeDismissedCarriedVersion(version, storage) {
   try {
-    if (version) storage.setItem?.(CARRIED_DISMISSED_KEY, String(version));
-    else storage.removeItem?.(CARRIED_DISMISSED_KEY);
+    (storage === undefined ? globalThis.localStorage : storage).setItem(CARRIED_DISMISSED_KEY, String(version));
   } catch {
     // Ignore storage errors (private mode, test environments).
   }
@@ -271,7 +253,7 @@ export async function applyCarriedCLI({
   const result = await installCarried();
   const text = cliResultText(result, { fromApp: true, reinstall });
   if (result.outcome === "failed") {
-    return { ok: false, text, method: "none" };
+    return { ok: false, text };
   }
   await refreshCLI?.(result.cli?.found ? result.cli : null);
 
@@ -279,22 +261,15 @@ export async function applyCarriedCLI({
     const targetId = connectionState.connection.id || connectionId;
     if (connectionState.phase === "connected" && connectionState.restartSupported !== false && restartService) {
       restartService();
-      return { ok: true, text, method: "service" };
-    }
-    if (connectionState.phase !== "stopped" && restartLocal) {
+    } else if (connectionState.phase !== "stopped" && restartLocal) {
       await restartLocal(targetId);
       retryConnection?.();
-      return { ok: true, text, method: "local" };
     }
-    return { ok: true, text, method: "none" };
-  }
-
-  if (!isActive && instanceRunning && restartLocal) {
+  } else if (!isActive && instanceRunning && restartLocal) {
     await restartLocal(connectionId);
-    return { ok: true, text, method: "local" };
   }
 
-  return { ok: true, text, method: "none" };
+  return { ok: true, text };
 }
 
 /**

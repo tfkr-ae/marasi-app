@@ -8,15 +8,13 @@
 // `{ID, Name, Enabled, …, UICode, Version}` (the web component, "" when
 // none; extension.updated rereads it), and `ui[name]` is
 // `{<target>: schema, state: {key: value}}`. `toast(schema)` shows a toast
-// an extension rendered. `workshop` is the writable Workshop's
-// code editor reads.
+// an extension rendered.
 import { get, writable } from "svelte/store";
 import { toExtension, toExtensionLog } from "./extensionsApi.js";
 import { boundAction } from "../lib/service/boundAction.js";
 
 export const WORKSHOP = "workshop";
 
-// The list item: the summary with the web component from its detail.
 // A summary with what its detail adds: the web component and the settings.
 const withWebComponent = (ext, { UICode, Version, Settings = {} }) => ({ ...ext, UICode, Version, Settings });
 
@@ -24,7 +22,6 @@ export function createExtensionsStore(
   api,
   { list = writable([]), ui = writable({}), workshop = writable(""), toast = () => {} } = {},
 ) {
-  const codeEditors = { [WORKSHOP]: workshop };
   // The keys of each extension's state the researcher changed and the
   // extension hasn't been sent yet: name -> Set of keys. A resync keeps them.
   const edited = new Map();
@@ -63,9 +60,7 @@ export function createExtensionsStore(
     edited.clear();
     const read_ = await read();
     if (!read_) return;
-    for (const [name, editor] of Object.entries(codeEditors)) {
-      editor.set(read_.find((r) => r.ext.Name === name)?.detail.LuaContent ?? "");
-    }
+    workshop.set(read_.find((r) => r.ext.Name === WORKSHOP)?.detail.LuaContent ?? "");
   }
 
   /**
@@ -81,7 +76,7 @@ export function createExtensionsStore(
     edited.clear();
     list.set([]);
     ui.set({});
-    for (const editor of Object.values(codeEditors)) editor.set("");
+    workshop.set("");
   }
 
   // The extension called `name`: from the list, or (before the first load)
@@ -194,25 +189,13 @@ export function createExtensionsStore(
     list.update((all) => all.filter((e) => (id ? e.ID !== id : e.Name !== name)));
     if (name) {
       forgetDrawing(name);
-      if (name in codeEditors) codeEditors[name].set("");
+      if (name === WORKSHOP) workshop.set("");
     }
-  }
-
-  async function setEnabled(name, enabled) {
-    await changed(await writeTo(name, (ext) => api.setEnabled(ext.ID, enabled)));
   }
 
   // Puts an extension's stored settings in its list entry.
   function setSettings(id, settings) {
     list.update((all) => all.map((e) => (e.ID === id ? { ...e, Settings: settings ?? {} } : e)));
-  }
-
-  /** Saves the extension's settings; resolves to them as stored. */
-  async function saveSettings(name, settings) {
-    let id;
-    const saved = await writeTo(name, (ext) => api.saveSettings((id = ext.ID), settings));
-    setSettings(id, saved);
-    return saved;
   }
 
   /** extension.settings.updated: { id, name, settings }, as stored. */
@@ -277,8 +260,6 @@ export function createExtensionsStore(
     edit,
     code,
     run,
-    setEnabled,
-    saveSettings,
     watchLogs,
     onRendered,
     onUpdated,

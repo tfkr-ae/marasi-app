@@ -11,9 +11,6 @@
 
 import { EditorView } from "@codemirror/view";
 
-/** The editors' root element (CodeMirror). */
-export const EDITOR_SELECTOR = ".cm-editor";
-
 /**
  * Whether an editor (anything with `hasFocus` and `state.selection.ranges`)
  * holds selected text the user is working with: focused, with at least one
@@ -22,14 +19,12 @@ export const EDITOR_SELECTOR = ".cm-editor";
  */
 export function holdsSelection(view) {
   if (!view?.hasFocus) return false;
-  return (view.state?.selection?.ranges ?? []).some((range) => !range.empty);
+  return view.state.selection.ranges.some((range) => !range.empty);
 }
 
-/** Whether an editor inside `within` (default: the page) holds a selection. */
-export function editorSelectionHeld(within = null) {
-  if (typeof document === "undefined") return false;
-  const root = within ?? document;
-  for (const el of root.querySelectorAll(EDITOR_SELECTOR)) {
+/** Whether an editor inside `within` holds a selection. */
+export function editorSelectionHeld(within) {
+  for (const el of within?.querySelectorAll?.(".cm-editor") ?? []) {
     if (holdsSelection(EditorView.findFromDOM(el))) return true;
   }
   return false;

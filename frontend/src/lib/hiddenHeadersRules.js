@@ -86,8 +86,7 @@ export function normalizeHeaderRules(list) {
 export function compileHeaderMatcher(rules) {
   const exact = new Set();
   const prefixes = [];
-  const normalized = normalizeHeaderRules(rules);
-  for (const rule of normalized) {
+  for (const rule of normalizeHeaderRules(rules)) {
     if (rule.endsWith("*")) {
       prefixes.push(rule.slice(0, -1));
     } else {
@@ -95,7 +94,6 @@ export function compileHeaderMatcher(rules) {
     }
   }
   return Object.freeze({
-    rules: Object.freeze(normalized),
     exact,
     prefixes: Object.freeze(prefixes),
     empty: exact.size === 0 && prefixes.length === 0,
@@ -187,20 +185,14 @@ export function scanHttpHeaderLines(doc) {
  */
 export function findHiddenHeaderRuns(doc, matcher) {
   if (!matcher || matcher.empty) {
-    return { headEnd: 0, runs: [], hiddenCount: 0 };
+    return { headEnd: 0, runs: [] };
   }
   const { headEnd, headers } = scanHttpHeaderLines(doc);
-  if (headers.length === 0) {
-    return { headEnd, runs: [], hiddenCount: 0 };
-  }
-
   const runs = [];
-  let hiddenCount = 0;
 
   for (let i = 0; i < headers.length; i++) {
     const header = headers[i];
     if (!matchesHeader(matcher, header.lowerName)) continue;
-    hiddenCount++;
     const prev = runs.length > 0 ? runs[runs.length - 1] : null;
     if (prev && header.startLine === prev.endLine + 1) {
       prev.to = header.to;
@@ -210,14 +202,13 @@ export function findHiddenHeaderRuns(doc, matcher) {
       runs.push({
         from: header.from,
         to: header.to,
-        startLine: header.startLine,
         endLine: header.endLine,
         headers: [header],
       });
     }
   }
 
-  return { headEnd, runs, hiddenCount };
+  return { headEnd, runs };
 }
 
 /**

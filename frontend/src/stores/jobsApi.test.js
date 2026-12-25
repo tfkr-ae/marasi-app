@@ -41,10 +41,6 @@ test("refresh shows the service's jobs and their progress", async () => {
   assert.equal(jobStatus(state.jobs[0]), `Building · ${(1200).toLocaleString()} of ${(5000).toLocaleString()}`);
   assert.equal(groupBuilding(state, "index"), true);
   assert.equal(groupBuilding(state, "sitemap"), false);
-  assert.deepEqual(
-    state.jobs.filter((job) => job.Rebuildable).map((job) => job.Name),
-    ["traffic_index", "annotation_index", "sitemap"],
-  );
 });
 
 test("rebuilding the index rebuilds both of its jobs on the service", async () => {

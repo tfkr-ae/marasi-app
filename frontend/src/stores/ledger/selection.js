@@ -7,7 +7,7 @@ import { isSelected } from "./selectors.js";
 // `knownCount(query, asOf)` is the Ledger's count of the results it shows,
 // when it is exact for that query and as_of; ⌘A uses it rather than
 // counting again.
-export function createSelection(core, api, { knownCount = () => null } = {}) {
+export function createSelection(core, api, { knownCount }) {
   const { update, track } = core;
 
   function setSelection(selection) {
@@ -183,8 +183,6 @@ export function createSelection(core, api, { knownCount = () => null } = {}) {
     sweepTo,
     endSweep,
     // A project switch ends a sweep under way.
-    reset: () => {
-      sweepFrom = null;
-    },
+    reset: endSweep,
   };
 }

@@ -4,7 +4,7 @@
 // (marasi docs/adr/2026-10-14-sitemap-is-stored-by-node-and-content-type.md), such as https://api.acme.test/v2/users/{int}.
 //
 // Plain module: no Svelte component dependencies.
-import { appendToQuery, hasQueryTerm, toggleQueryTerm } from "../ledgerQueryFields.js";
+import { appendToQuery, hasQueryTerm, queryWords, removeWords, toggleQueryTerm } from "../ledgerQueryFields.js";
 
 /** The segments Marasi collapses ids into; the dock shows them in italics. */
 const PLACEHOLDERS = new Set(["{uuid}", "{int}", "{hash}"]);
@@ -25,39 +25,6 @@ export function sitemapTerm(name) {
 /** The term that leaves a node and everything under it out of the query. */
 export function sitemapExcludeTerm(name) {
   return `sitemap != ${quote(name)}`;
-}
-
-// Splits query text into words with their offsets, as the query box's term
-// toggles do: whitespace separates words, a quoted string stays inside its
-// word, each parenthesis is a word of its own, and `depth` counts the open
-// parentheses around a word.
-function queryWords(text) {
-  const words = [];
-  let depth = 0;
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i];
-    if (/\s/.test(ch)) {
-      i++;
-    } else if (ch === "(" || ch === ")") {
-      if (ch === ")") depth = Math.max(depth - 1, 0);
-      words.push({ text: ch, start: i, end: i + 1, depth });
-      if (ch === "(") depth++;
-      i++;
-    } else {
-      const start = i;
-      while (i < text.length && !/[\s()]/.test(text[i])) {
-        if (text[i] === '"') {
-          i++;
-          while (i < text.length && text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
-        }
-        i++;
-      }
-      i = Math.min(i, text.length);
-      words.push({ text: text.slice(start, i), start, end: i, depth });
-    }
-  }
-  return words;
 }
 
 const TERM = /^sitemap="((?:[^"\\]|\\.)*)"$/;
@@ -85,17 +52,6 @@ function sitemapTerms(words) {
     }
   }
   return terms;
-}
-
-// Removes the words first..last from the text, with the AND that joined
-// them, leaving the rest as typed.
-function removeWords(text, words, first, last) {
-  if (words[first - 1]?.text === "AND") first--;
-  else if (words[last + 1]?.text === "AND") last++;
-  const next = words[last + 1];
-  const from = next ? words[first].start : (words[first - 1]?.end ?? 0);
-  const to = next ? next.start : text.length;
-  return (text.slice(0, from) + text.slice(to)).trim();
 }
 
 /** The node the query narrows to with its own `sitemap = "…"` term, or null. */

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RECORD_KINDS, isRecordKind, recordLabel, recordName, recordsOf } from "./recordKinds.js";
+import { recordName, recordsOf } from "./recordKinds.js";
 
 test("a record's name is its title, or Untitled and its kind", () => {
   assert.equal(recordName("finding", { Title: "SQL injection" }), "SQL injection");

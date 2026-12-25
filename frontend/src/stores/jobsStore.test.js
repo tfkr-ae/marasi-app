@@ -6,12 +6,11 @@ import { get } from "svelte/store";
 import { createJobsStore, jobLabel, jobStatus, groupBuilding } from "./createJobsStore.js";
 import { progressJob } from "./jobsApi.js";
 
-const job = (Name, Complete, Done = 0, Total = 0, Rebuildable = ["traffic_index", "annotation_index", "sitemap"].includes(Name)) => ({
+const job = (Name, Complete, Done = 0, Total = 0) => ({
   Name,
   Complete,
   Done,
   Total,
-  Rebuildable,
 });
 const allComplete = () => [
   job("traffic_index", true),
@@ -198,9 +197,7 @@ test("groupBuilding is false before jobs are loaded, and unknown jobs fall back 
   assert.equal(groupBuilding({ jobs: [] }, "index"), false);
 });
 
-test("the dashboard's intercepted count is counting while the intercepted_count job runs", () => {
-  assert.equal(groupBuilding({ jobs: [job("intercepted_count", false)] }, "intercepted"), true);
-  assert.equal(groupBuilding({ jobs: [job("intercepted_count", true)] }, "intercepted"), false);
+test("known jobs have display names", () => {
   assert.equal(jobLabel("intercepted_count"), "Intercepted count");
   assert.equal(jobLabel("index_body_cut"), "Body search cut");
   assert.equal(jobLabel("message_index"), "Search index: messages");

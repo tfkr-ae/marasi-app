@@ -7,7 +7,6 @@
  */
 export function matchesMenuSearch(option, input) {
   const words = String(input ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
   const text = [option.name, option.subtitle, option.label, option.keywords]
     .flat()
     .filter((part) => typeof part === "string")

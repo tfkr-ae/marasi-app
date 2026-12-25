@@ -30,8 +30,7 @@ import { MACOS } from "../../keybindings/platform.js";
 import { matchesMenuSearch } from "./menuSearch.js";
 
 // The modifier of menu letters: ⌥ on macOS, Alt on Windows/Linux.
-export const LETTER_MODIFIER = "alt";
-export const letterKey = (letter) => `${LETTER_MODIFIER}+${String(letter).toLowerCase()}`;
+const letterKey = (letter) => `alt+${String(letter).toLowerCase()}`;
 
 export function primaryModifier(platform) {
   return platform === MACOS ? "meta" : "ctrl";
@@ -118,7 +117,7 @@ function buildSection(scope, entries, catalog, letters) {
   const shown = [...groups.values()].filter((g) => g.items.length > 1).sort((a, b) => a.order - b.order);
   for (const g of shown) for (const item of g.items) item.group = g;
   const loose = actions.filter((row) => !row.group);
-  return { scope, groups: shown, loose, rows: [...shown, ...loose] };
+  return { scope, groups: shown, rows: [...shown, ...loose] };
 }
 
 /**
@@ -129,9 +128,9 @@ function buildSection(scope, entries, catalog, letters) {
  * - `bindingsFor(actionId)`: the live keymap's bindings (the dispatcher's).
  * - `letters`: the profile's menu-letter overrides, by group id
  *   ("<context>.<group>").
- * Returns { platform, primary, reserved, sections: [{ scope, groups, loose,
- * rows }] }, with only non-empty page sections. Every row has `menuKey` (or
- * null); `reserved` is the set isReservedKey reads.
+ * Returns { reserved, sections: [{ scope, groups, rows }] }, with only
+ * non-empty page sections. Every row has `menuKey` (or null); `reserved` is
+ * the set isReservedKey reads.
  */
 export function buildMenu({ catalog, pageEntries = [], globalEntries = [], bindingsFor, platform, letters = {} }) {
   const primary = primaryModifier(platform);
@@ -148,7 +147,7 @@ export function buildMenu({ catalog, pageEntries = [], globalEntries = [], bindi
     keys,
   );
   for (const g of sections.flatMap((s) => s.groups)) assignKeys(g.items, keys);
-  return { platform, primary, reserved, sections };
+  return { reserved, sections };
 }
 
 // Whether a key is never the menu's at any level: the menu shortcut, which

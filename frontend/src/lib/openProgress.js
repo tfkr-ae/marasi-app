@@ -19,8 +19,6 @@ const openSteps = [
   { id: "load", label: "Load", running: "Loading" },
 ];
 const stepIndex = Object.fromEntries(openSteps.map(({ id }, i) => [id, i]));
-// The step index past the last step: the open succeeded.
-const succeededStep = openSteps.length;
 
 /**
  * The load's signals (projectData.load), one per store in registration
@@ -102,7 +100,6 @@ export function withProjectEvent(state, name, data) {
   if (state.path ? project !== state.path : projectName(project) !== state.name) return state;
   const path = state.path ?? project;
   const logged = { ...state, path, log: [...state.log, eventLine(name, data)] };
-  if (state.step === succeededStep) return state;
   if (state.failure) return name === "project.opening_failed" ? logged : state;
 
   const at = (id) => Math.max(state.step, stepIndex[id]);
@@ -163,11 +160,6 @@ export function withSwitched(state) {
     step: Math.max(state.step, stepIndex.load),
     current: { name: state.name, path: state.path },
   };
-}
-
-/** Records that the open succeeded: the project is open and loaded. */
-export function withOpened(state) {
-  return { ...state, step: succeededStep };
 }
 
 /**
@@ -261,31 +253,27 @@ export function openingScreen(state) {
   });
   const loading = !failure && state.step === stepIndex.load;
   const part = loading ? loadParts[state.part].label : null;
-  let sentence = "Opened.";
+  let sentence;
   if (failure?.kind === "locked") {
     const project = state.scratchpad ? "The scratchpad" : "The project";
     sentence = `${project} is opened by another instance.`;
-  }
-  else if (failure) sentence = "Couldn't open the project.";
+  } else if (failure) sentence = "Couldn't open the project.";
   else if (loading) sentence = `Loading ${part.toLowerCase()}.`;
   else if (state.step === stepIndex.wait && state.waitingFor.length) {
     sentence = `Waiting for ${state.waitingFor.map(waitName).join(", ")}.`;
   } else if (state.step === 0 && state.after) sentence = `Waiting for ${state.after}.`;
-  else if (state.step < succeededStep) sentence = openSteps[state.step].sentence;
+  else sentence = openSteps[state.step].sentence;
   return {
     project: { name: state.name, path: state.path },
     // Another project can be chosen while this one opens; a failure lists
     // them instead.
-    switchable: !failure && state.step < succeededStep,
-    // The project that opened, once the open succeeded: what startup and
-    // the window title take the project's name from.
-    opened: state.step === succeededStep ? { name: state.name, path: state.path } : null,
+    switchable: !failure,
     steps,
     sentence,
     upgrade: !failure && state.step === stepIndex.upgrade ? state.upgrade : null,
     load: {
       part,
-      done: state.step === succeededStep ? loadParts.length : loading ? state.part : 0,
+      done: loading ? state.part : 0,
       total: loadParts.length,
     },
     failure,

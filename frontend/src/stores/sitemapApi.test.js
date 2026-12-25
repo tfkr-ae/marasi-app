@@ -1,14 +1,10 @@
 // The sitemap's api over the service client: POST /traffic/sitemap/levels
-// mapped to what createSitemapStore reads, with the app-side rules the Go
-// binding kept (the project's exclusion when none is given, a query's
-// selection needing its as_of, matching mode's counts).
+// mapped to what createSitemapStore reads, enforcing a query selection's
+// as_of and matching mode's counts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeServiceClient as fakeClient } from "./fakeServiceClient.js";
 import { createSitemapApi } from "./sitemapApi.js";
-import { createExclusion } from "./contentTypeExclusion.js";
-
-const notFound = { status: 404, body: { error: "not_found" } };
 
 const child = (name, extra = {}) => ({
   name,
@@ -23,11 +19,9 @@ const child = (name, extra = {}) => ({
 
 function setup(levels) {
   const client = fakeClient({
-    "GET /client-settings/marasi-app/ledger.exclusion": notFound,
     "POST /traffic/sitemap/levels": levels,
   });
-  const exclusion = createExclusion(client, { getDefaultExclusion: async () => ["image/*"], setDefaultExclusion: async () => {} });
-  return { client, api: createSitemapApi(client, { exclusion }) };
+  return { client, api: createSitemapApi(client) };
 }
 
 test("listSitemapLevels reads all traffic's levels in the store's shape", async () => {
@@ -69,9 +63,9 @@ test("listSitemapLevels reads all traffic's levels in the store's shape", async 
   });
 });
 
-test("without an exclusion the project's own applies, and no query sends no selection", async () => {
+test("no query sends no selection, and cursors pass through", async () => {
   const { api, client } = setup({ levels: [{ node: "", items: [], next_cursor: null, missing: false }], sitemap: { complete: true } });
-  await api.listSitemapLevels({ Nodes: [""], Cursors: { "": "c9" }, Limit: 0, Query: "", AsOf: "", Matching: false, Exclusion: null });
+  await api.listSitemapLevels({ Nodes: [""], Cursors: { "": "c9" }, Limit: 500, Query: "", AsOf: "", Matching: false, Exclusion: ["image/*"] });
   assert.deepEqual(client.calls.at(-1).body, { nodes: [""], scope: "all", exclusion: ["image/*"], cursors: { "": "c9" }, limit: 500 });
 });
 
@@ -101,26 +95,6 @@ test("an invalid query comes back as data", async () => {
   const { api } = setup({ status: 400, body: { error: "invalid_query", message: "bad", position: 2 } });
   const result = await api.listSitemapLevels({ Nodes: [""], Cursors: {}, Limit: 10, Query: "(", AsOf: "0190", Matching: false, Exclusion: [] });
   assert.deepEqual(result.QueryError, { Message: "bad", Position: 2 });
-});
-
-test("listSitemapChildren reads one node's page; a node that's gone is empty", async () => {
-  const { api, client } = setup((_, body) => ({
-    levels: [
-      body.nodes[0] === "https://gone.test"
-        ? { node: body.nodes[0], items: [], next_cursor: null, missing: true }
-        : { node: body.nodes[0], items: [child("https://a.test/v1")], next_cursor: "c2", missing: false },
-    ],
-    sitemap: { complete: false },
-  }));
-  const page = await api.listSitemapChildren({ Node: "https://a.test", Cursor: "c1", Limit: 25, Query: "", AsOf: "", Matching: false, Exclusion: [] });
-  assert.deepEqual(client.calls.at(-1).body.cursors, { "https://a.test": "c1" });
-  assert.equal(page.Children[0].Name, "https://a.test/v1");
-  assert.equal(page.NextCursor, "c2");
-  assert.equal(page.Complete, false);
-  assert.equal(page.Missing, false);
-
-  const gone = await api.listSitemapChildren({ Node: "https://gone.test", Cursor: "", Limit: 25, Query: "", AsOf: "", Matching: false, Exclusion: [] });
-  assert.deepEqual(gone, { Children: [], NextCursor: null, Complete: true, Missing: true, QueryError: null });
 });
 
 test("in_scope maps onto each child and defaults to true when an older service omits it", async () => {

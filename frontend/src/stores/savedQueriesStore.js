@@ -21,7 +21,6 @@ export {
   canSaveQuery,
   hiddenBuiltinCount,
   savedQueryGroups,
-  visibleSavedQueries,
 } from "./createSavedQueriesStore.js";
 
 export const savedQueriesStore = createSavedQueriesStore(

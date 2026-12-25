@@ -5,8 +5,8 @@
 // the map, and so do the waypoint.* events other clients cause.
 import { writable } from "svelte/store";
 
-/** The service's `{items:[{hostname, override}]}` as a host → override map. */
-export const toWaypointMap = (list) =>
+// The service's `{items:[{hostname, override}]}` as a host → override map.
+const toWaypointMap = (list) =>
   Object.fromEntries((list?.items ?? []).map((item) => [item.hostname, item.override]));
 
 export function createWaypointStore(client) {

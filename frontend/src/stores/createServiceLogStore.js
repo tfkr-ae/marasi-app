@@ -6,8 +6,8 @@
 //   extensionNames() -> {id: name}
 //   pairNumber(id) -> the pair's number, or null when it's gone
 //
-// serviceLogStore.js routes log.added to onLog. A part that fails to read
-// stays as it was and the other loads.
+// serviceLogStore.js routes log.added batches to onLogs. A part that fails
+// to read stays as it was and the other loads.
 import { writable } from "svelte/store";
 import { toLog } from "./serviceLogApi.js";
 
@@ -22,7 +22,6 @@ export function createServiceLogStore(api) {
   let generation = 0;
 
   function set(next) {
-    if (next === current) return;
     current = next;
     store.set(next);
   }
@@ -32,10 +31,9 @@ export function createServiceLogStore(api) {
       const value = await load();
       if (run !== generation) return;
       if (part === "logs") {
-        const list = value.length > MAX_LOGS ? value.slice(-MAX_LOGS) : value;
         seenIDs.clear();
-        for (const l of list) seenIDs.add(l.ID);
-        set({ ...current, logs: list });
+        for (const l of value) seenIDs.add(l.ID);
+        set({ ...current, logs: value });
       } else {
         set({ ...current, [part]: value });
       }
@@ -79,10 +77,6 @@ export function createServiceLogStore(api) {
       generation++;
       seenIDs.clear();
       set(empty());
-    },
-    /** A log.added event. */
-    onLog(event) {
-      onLogs([event]);
     },
     onLogs,
     /** The number of the pair `id`, or null when the project no longer holds it. */

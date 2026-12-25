@@ -75,19 +75,14 @@ export function installSwipeToClose(
 ) {
   let drag = null;
   let frame = 0;
-  let activeListeners = false;
 
   function attachActive() {
-    if (activeListeners) return;
-    activeListeners = true;
     root.addEventListener("touchmove", move, { passive: false });
     root.addEventListener("touchend", end);
     root.addEventListener("touchcancel", end);
   }
 
   function detachActive() {
-    if (!activeListeners) return;
-    activeListeners = false;
     root.removeEventListener("touchmove", move);
     root.removeEventListener("touchend", end);
     root.removeEventListener("touchcancel", end);

@@ -58,7 +58,7 @@ export function moveRefusal({ sourceId, ids, target, targetName, targetIds, pend
   return null;
 }
 
-// Codes the Go side puts in a refused move's error (launchpad_move.go): the
+// Codes a refused move's ServiceError carries (service/errors.js): the
 // app's view of the launchpads was stale.
 const STALE = [
   ["already_linked", ({ targetName }) => `An entry is already in ${targetName}`],
@@ -67,7 +67,7 @@ const STALE = [
 ];
 
 /**
- * Why Marasi refused a move, from the binding's error, or null for any
+ * Why Marasi refused a move, from the error, or null for any
  * other failure. `names` holds the launchpads' sourceName and targetName.
  */
 export function marasiMoveRefusal(error, names) {

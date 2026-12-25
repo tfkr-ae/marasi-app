@@ -93,7 +93,7 @@ export function metadataOf(source) {
 	return { goals, features: list("features"), invalid: /^negative:[^]*?phase:\s*parse/m.test(meta) };
 }
 
-const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+const walk = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath ?? e.path, e.name));
 
 /** Runs test262 in `dir` through `format`, a formatter without the app's whitespace check. */
 export function checkTest262(dir, format) {

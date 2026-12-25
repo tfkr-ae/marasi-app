@@ -7,9 +7,9 @@ import { derived, writable } from "svelte/store";
 import { WORKSPACE_AREAS, sameArea, savedFields } from "../lib/workspaceLayout.js";
 
 /** How long an area waits after its last change before it is saved, in ms. */
-export const SAVE_DELAY_MS = 300;
+const SAVE_DELAY_MS = 300;
 
-export function createWorkspaceLayout(api, { areas = WORKSPACE_AREAS, delay = SAVE_DELAY_MS } = {}) {
+export function createWorkspaceLayout(api, { delay = SAVE_DELAY_MS } = {}) {
   const pending = new Map();
   const customized = writable(new Set());
   const entries = {};
@@ -41,7 +41,7 @@ export function createWorkspaceLayout(api, { areas = WORKSPACE_AREAS, delay = SA
   }
 
   const stores = {};
-  for (const [id, { defaults, sanitize }] of Object.entries(areas)) {
+  for (const [id, { defaults, sanitize }] of Object.entries(WORKSPACE_AREAS)) {
     const inner = writable({ ...defaults });
     const entry = { defaults, value: { ...defaults } };
     entry.apply = (raw, persist) => {
@@ -58,7 +58,6 @@ export function createWorkspaceLayout(api, { areas = WORKSPACE_AREAS, delay = SA
       subscribe: inner.subscribe,
       /** Sets some or all of the area's fields; the rest keep their values. */
       set: (value) => entry.apply(value, true),
-      update: (fn) => entry.apply(fn(entry.value), true),
     };
   }
 

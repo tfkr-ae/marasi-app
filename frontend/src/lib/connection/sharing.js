@@ -6,7 +6,8 @@ import { isIP } from "../../stores/createConnectionStore.js";
 
 /** The address that listens on every interface. */
 export const ALL = "0.0.0.0";
-const loopback = (address) => address === "::1" || address.startsWith("127.");
+/** Whether `address` is loopback (127.0.0.0/8, ::1, or localhost). */
+export const isLoopback = (address) => address === "::1" || address === "localhost" || address.startsWith("127.");
 // Tailscale hands out addresses in 100.64.0.0/10.
 const tailscale = (address) => {
   const m = /^100\.(\d+)\./.exec(address);
@@ -17,15 +18,15 @@ const tailscale = (address) => {
 export function interfaceOptions(items = []) {
   const options = items.map((i) => ({ address: i.address, label: `${i.address} · ${i.interface}` }));
   return [
-    ...options.filter((o) => !loopback(o.address)),
+    ...options.filter((o) => !isLoopback(o.address)),
     { address: ALL, label: `${ALL} · all interfaces` },
-    ...options.filter((o) => loopback(o.address)),
+    ...options.filter((o) => isLoopback(o.address)),
   ];
 }
 
 /** The interface to offer first: Tailscale's, else the first IPv4 beyond loopback, else all. */
 export function defaultInterface(items = []) {
-  const ipv4 = items.filter((i) => i.family === "ipv4" && !loopback(i.address));
+  const ipv4 = items.filter((i) => i.family === "ipv4" && !isLoopback(i.address));
   return (ipv4.find((i) => tailscale(i.address)) ?? ipv4[0])?.address ?? ALL;
 }
 
@@ -34,7 +35,7 @@ export function isShared(control) {
   const address = control?.address;
   if (!address) return false;
   const host = address.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-  return !loopback(host) && host !== "localhost";
+  return !isLoopback(host);
 }
 
 /**

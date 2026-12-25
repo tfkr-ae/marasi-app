@@ -2,8 +2,7 @@
 export function parseMediaType(contentType) {
   if (!contentType || typeof contentType !== "string") return "";
   const semi = contentType.indexOf(";");
-  const raw = (semi >= 0 ? contentType.slice(0, semi) : contentType).trim().toLowerCase();
-  return raw;
+  return (semi >= 0 ? contentType.slice(0, semi) : contentType).trim().toLowerCase();
 }
 
 const NDJSON_TYPES = new Set([
@@ -119,8 +118,7 @@ const HTML_TAGS = new Set([
 
 const XML_ROOT_TAGS = new Set(["svg", "rss", "feed", "plist", "urlset", "sitemapindex"]);
 
-const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-const JSON_KEYWORD = /^(?:true|false|null)/;
+const JSON_SCALAR = /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/;
 const OPEN_TAG_START = /^<([A-Za-z][A-Za-z0-9:._-]*)(?=[\s/>])/;
 
 function hasBinaryPrefix(preview) {
@@ -197,55 +195,28 @@ function hasCleanJsonTail(trimmed, { requireClosed = false } = {}) {
 }
 
 function looksLikeJsonValueStart(str, idx, depth) {
-  idx = skipWs(str, idx);
-  if (idx >= str.length) return false;
-  const ch = str[idx];
-
-  if (ch === "{") {
-    const next = skipWs(str, idx + 1);
-    if (next >= str.length) return false;
+  const next = skipWs(str, idx + 1);
+  if (str[idx] === "{") {
     if (str[next] === "}") return true;
-    if (str[next] === '"') {
-      const endStr = scanJsonStringEnd(str, next);
-      if (endStr < 0) return true;
-      const afterKey = skipWs(str, endStr);
-      if (afterKey >= str.length) return false;
-      return str[afterKey] === ":";
-    }
-    return false;
+    if (str[next] !== '"') return false;
+    const endStr = scanJsonStringEnd(str, next);
+    return endStr < 0 || str[skipWs(str, endStr)] === ":";
   }
-
-  if (ch === "[") {
-    const next = skipWs(str, idx + 1);
-    if (next >= str.length) return false;
-    if (str[next] === "]") return true;
-    if (str[next] === "{" || str[next] === "[") {
-      return depth >= 4 ? true : looksLikeJsonValueStart(str, next, depth + 1);
-    }
-    if (str[next] === '"') {
-      const endStr = scanJsonStringEnd(str, next);
-      if (endStr < 0) return true;
-      const afterStr = skipWs(str, endStr);
-      if (afterStr >= str.length) return false;
-      return str[afterStr] === "," || str[afterStr] === "]";
-    }
-    const rest = str.slice(next);
-    const num = JSON_NUMBER.exec(rest);
-    if (num) {
-      const afterNum = skipWs(str, next + num[0].length);
-      if (afterNum >= str.length) return false;
-      return str[afterNum] === "," || str[afterNum] === "]";
-    }
-    const kw = JSON_KEYWORD.exec(rest);
-    if (kw) {
-      const afterKw = skipWs(str, next + kw[0].length);
-      if (afterKw >= str.length) return false;
-      return str[afterKw] === "," || str[afterKw] === "]";
-    }
-    return false;
+  if (str[next] === "]") return true;
+  if (str[next] === "{" || str[next] === "[") {
+    return depth >= 4 || looksLikeJsonValueStart(str, next, depth + 1);
   }
-
-  return false;
+  let end;
+  if (str[next] === '"') {
+    end = scanJsonStringEnd(str, next);
+    if (end < 0) return true;
+  } else {
+    const scalar = JSON_SCALAR.exec(str.slice(next));
+    if (!scalar) return false;
+    end = next + scalar[0].length;
+  }
+  const after = str[skipWs(str, end)];
+  return after === "," || after === "]";
 }
 
 function looksLikeJson(trimmed, { requireClosedArray = false } = {}) {

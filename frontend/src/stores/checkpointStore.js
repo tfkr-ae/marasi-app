@@ -12,7 +12,7 @@ import { createCheckpointStore } from "./createCheckpointStore.js";
 import { createCheckpointRules, RULES_EXTENSION } from "./checkpointRules.js";
 import { interceptFlag } from "./interceptFlag.js";
 import { projectData } from "./projectData.js";
-import { pairQuery } from "./trafficApi.js";
+import { NO_BODIES } from "./trafficApi.js";
 import { createWebSocketApi } from "./webSocketApi.js";
 
 export {
@@ -21,7 +21,6 @@ export {
   isDirty,
   parseErrorOf,
   refusalOf,
-  pickedIds,
   textOf,
 } from "./createCheckpointStore.js";
 
@@ -48,7 +47,7 @@ const webSocketApi = createWebSocketApi(service);
 // so the page and the abandon toast share it.
 export const checkpointItemContext = createItemContext({
   getRow: async (id, { raw = false } = {}) => {
-    const pair = await service.get(`/traffic/${id}`, pairQuery({ raw }));
+    const pair = await service.get(`/traffic/${id}`, raw ? undefined : NO_BODIES);
     const request = pair?.request ?? {};
     return { Request: { Number: pair.number, Method: request.method, Host: request.host, Path: request.path, Raw: decodeBase64Text(request.raw) } };
   },

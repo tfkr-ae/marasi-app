@@ -2,7 +2,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { SearchQuery, getSearchQuery, setSearchQuery } from "@codemirror/search";
-import { findMemory, forgetFinds, recallFind, rememberFind } from "./editorFindMemory.js";
+import { findMemory, forgetFinds, rememberFind } from "./editorFindMemory.js";
 
 beforeEach(forgetFinds);
 
@@ -39,5 +39,4 @@ test("a selection is searched with the remembered options", () => {
 
 test("an editor without a key remembers nothing", () => {
   assert.deepEqual(findMemory(undefined), []);
-  assert.equal(recallFind(undefined), undefined);
 });

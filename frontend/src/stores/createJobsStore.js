@@ -5,7 +5,7 @@
 // is done; jobsStore.js also reads them on the service's job.complete. Backend calls go
 // through the injected `api`, so tests run against a fake:
 //
-//   listJobs() -> [{ Name, Complete, Done, Total, Rebuildable }]
+//   listJobs() -> [{ Name, Complete, Done, Total }]
 //   rebuildJob(name)
 //
 // A view that read incomplete results calls watch(group); once the group's
@@ -20,7 +20,6 @@ export const POLL_MS = 2000;
 export const JOB_GROUPS = {
   index: ["traffic_index", "annotation_index"],
   sitemap: ["sitemap"],
-  intercepted: ["intercepted_count"],
 };
 
 const JOB_NAMES = {
@@ -47,7 +46,7 @@ export function jobStatus(job) {
 
 /** True when any of the group's jobs is known to be incomplete. */
 export function groupBuilding(state, group) {
-  const names = JOB_GROUPS[group] ?? [];
+  const names = JOB_GROUPS[group];
   return state.jobs.some((job) => names.includes(job.Name) && !job.Complete);
 }
 
@@ -80,7 +79,7 @@ export function createJobsStore(api, { timer = realTimer, onFinished = () => {} 
     const asked = generation;
     let jobs;
     try {
-      jobs = (await api.listJobs()) ?? [];
+      jobs = await api.listJobs();
     } catch (error) {
       if (asked !== generation) return;
       store.update((s) => ({ ...s, error: String(error?.message ?? error) }));

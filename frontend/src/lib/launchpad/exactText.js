@@ -6,7 +6,7 @@ import { decodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
 import { hexOf, readableByte } from "./hex.js";
 
 /** The bytes of each side that Raw and Hex cover. */
-export const EXACT_LIMIT = 256 * 1024;
+const EXACT_LIMIT = 256 * 1024;
 
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 const SHORT = { "\r": "\\r", "\n": "\\n\n", "\t": "\\t" };

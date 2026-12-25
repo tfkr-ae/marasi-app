@@ -204,32 +204,27 @@ const failureTitles = {
   team: "Developer team check failed",
   permissions: "Marasi cannot replace itself",
   install: "Install failed",
+  "no-build": "This release has no build for your platform",
 };
-
-const noBuildMessage = "This release has no build for your platform";
 
 /** A failed install's title (an UpdateFailure), without its reason. */
 function installFailureTitle(failure) {
-  if (failure?.Kind === "no-build") {
-    return noBuildMessage;
-  }
   return failureTitles[failure?.Kind] ?? "Install failed";
 }
 
 /** What the panel says about a failed install (an UpdateFailure). */
 export function installFailureMessage(failure) {
   if (failure?.Kind === "no-build") {
-    return noBuildMessage;
+    return installFailureTitle(failure);
   }
   return `${installFailureTitle(failure)}: ${failure?.Reason || "unknown error"}`;
 }
 
 /**
- * The update panel's steps for state: the step it is on (current) and the
- * heading it gives the right pane, whether the install failed there, and
- * each step's mark: done (ticked), current (outlined, with its -ing label),
- * failed (red, with its plain label), todo (dimmed) or skipped (passed over
- * without running).
+ * The update panel's steps for state: the step it is on (current), the
+ * heading it gives the right pane, and each step's mark: done (ticked),
+ * current (outlined, with its -ing label), failed (red, with its plain
+ * label), todo (dimmed) or skipped (passed over without running).
  */
 export function updatePanelSteps(state) {
   let current = UpdateStep.details;
@@ -252,7 +247,6 @@ export function updatePanelSteps(state) {
   return {
     current,
     heading: updateSteps[index]?.heading ?? "",
-    failed,
     steps: updateSteps.map(({ id, label, running }, i) => {
       let mark = "todo";
       if (i === index) {

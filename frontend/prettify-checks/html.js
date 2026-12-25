@@ -15,8 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "parse5";
-import { cssDifference } from "./css.js";
-import { changedGaps } from "./gaps.js";
+import { checkCuts, checkFormat, cssDifference } from "./css.js";
 import { jsDifference, readJs } from "./js.js";
 
 const names = (list) => new Set(list.split(" "));
@@ -44,7 +43,7 @@ function languageOf(node) {
  * The tree of `text` as a list of strings, without the whitespace that may
  * differ, and the code of its scripts and styles as `{ language, code }`.
  */
-export function readPage(text, scriptingEnabled = true) {
+function readPage(text, scriptingEnabled) {
 	const items = [];
 	const codes = [];
 	let atEdge = true;
@@ -196,11 +195,7 @@ export function htmlDifference(text, pretty) {
 	return null;
 }
 
-function check(text, format) {
-	const pretty = format(text);
-	if (!changedGaps(text, pretty)) return "more than whitespace changed";
-	return htmlDifference(text, pretty) ?? (format(pretty) === pretty ? null : "prettifying again changes it");
-}
+const check = (text, format) => checkFormat(text, format, htmlDifference);
 
 /** The inputs of html5lib-tests' tree construction and tokenizer tests, by file. */
 export function htmlInputs(dir) {
@@ -244,14 +239,8 @@ export function checkHtmlSuite(dir, format) {
 }
 
 /** Runs one page through `format`, whole and cut at `cuts` places spread over it. */
-export function checkPage(text, format, cuts) {
-	const failures = [];
-	for (let n = 0; n <= cuts; n++) {
-		const at = n ? Math.floor((text.length * n) / (cuts + 1)) : text.length;
-		const difference = check(text.slice(0, at), format);
-		if (difference) failures.push({ encoding: n ? `cut at ${at}` : "whole", difference });
-	}
-	return { lines: format(text).split("\n").length, failures };
+function checkPage(text, format, cuts) {
+	return checkCuts(text, format, cuts, htmlDifference);
 }
 
 /**

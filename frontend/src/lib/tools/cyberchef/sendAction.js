@@ -8,17 +8,16 @@ import { findEditorView, getEditorView, loadEditorView } from "../../lazyEditorV
 
 import { toastDone } from "../../toasts.js";
 
-const findView = findEditorView;
-const tracker = editorTracker(findView);
+const tracker = editorTracker(findEditorView);
 
 /** Starts tracking the last focused editor. Returns the stop function. */
-export function trackEditors(doc = document) {
+export function trackEditors() {
   const onFocusIn = (event) => {
     if (event.target?.closest?.(".cm-editor")) loadEditorView().catch(() => {});
     tracker.focused(event.target);
   };
-  doc.addEventListener("focusin", onFocusIn, true);
-  return () => doc.removeEventListener("focusin", onFocusIn, true);
+  document.addEventListener("focusin", onFocusIn, true);
+  return () => document.removeEventListener("focusin", onFocusIn, true);
 }
 
 const REFUSED = {
@@ -26,19 +25,15 @@ const REFUSED = {
   none: "Focus an editor first",
 };
 
-/**
- * Sends `result` (from textOfEditor) to CyberChef, or toasts why not.
- * Returns whether it was sent.
- */
+/** Sends `result` (from textOfEditor) to CyberChef, or toasts why not. */
 function send(result, toastStore, target = null) {
   if (result.refused) {
     toastDone(toastStore, REFUSED[result.refused]);
-    return false;
+    return;
   }
   openRecipe(target);
   chefInbox.update((list) => [...list, result.entry ?? result.text]);
   goToRoute("/cyberchef");
-  return true;
 }
 
 // Opens recipe `target` for a send: a recipe id, "new" for a new recipe,
@@ -68,9 +63,8 @@ export const sendFocusedToChef = (toastStore) => send(tracker.text(), toastStore
 export const sendPaneToChef = (pane, toastStore) => {
   const el = pane?.querySelector(".cm-editor");
   if (!el) return send({ refused: "none" }, toastStore);
-  if (getEditorView()) return send(textOfEditor(el, findView), toastStore);
+  if (getEditorView()) return send(textOfEditor(el, findEditorView), toastStore);
   loadEditorView()
-    .then(() => send(textOfEditor(el, findView), toastStore))
+    .then(() => send(textOfEditor(el, findEditorView), toastStore))
     .catch(() => send({ refused: "none" }, toastStore));
-  return true;
 };

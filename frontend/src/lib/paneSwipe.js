@@ -5,7 +5,7 @@
 // (`pullLeft`, dockSwipe.js). Plain JS for node --test; `swipePanes` is the
 // action that drives it from touch events.
 
-import { AXIS_LOCK, DISTANCE, FLICK_MIN, FLICK_V } from "./ledger/drawerSwipe.js";
+import { AXIS_LOCK, commitsLeft, commitsRight } from "./ledger/drawerSwipe.js";
 import { editorSelectionHeld } from "./editorSelection.js";
 
 /** How much a drag past the first or last pane still moves it (rubber band). */
@@ -46,8 +46,8 @@ export function movePager(gesture, { x, y, time = 0 }) {
 export function endPager(gesture, index, count) {
   if (!gesture || gesture.axis !== "x") return index;
   const { dx, velocityX: vx } = gesture;
-  if (-dx >= DISTANCE || (-dx >= FLICK_MIN && vx <= -FLICK_V)) return Math.min(count - 1, index + 1);
-  if (dx >= DISTANCE || (dx >= FLICK_MIN && vx >= FLICK_V)) return Math.max(0, index - 1);
+  if (commitsLeft(dx, vx)) return Math.min(count - 1, index + 1);
+  if (commitsRight(dx, vx)) return Math.max(0, index - 1);
   return index;
 }
 

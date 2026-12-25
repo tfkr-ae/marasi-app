@@ -37,7 +37,6 @@ const empty = () => ({
   // The researcher stopped the listener (Home's Pending reads it); a start clears it.
   listenerStopped: false,
   listenerBusy: false,
-  loading: false,
 });
 
 function withListener(state, next) {
@@ -105,7 +104,6 @@ export function createHomeStore(api) {
     const run = ++generation;
     dirtyWhileInactive = false;
     dashboardDirty = false;
-    store.update((s) => ({ ...s, loading: true }));
     const work = Promise.all([
       readCounts(run),
       read("scope", run, api.scope),
@@ -114,10 +112,7 @@ export function createHomeStore(api) {
     populating = work;
     await work;
     if (populating === work) populating = null;
-    if (run === generation) {
-      populatedAt = Date.now();
-      store.update((s) => ({ ...s, loading: false }));
-    }
+    if (run === generation) populatedAt = Date.now();
   }
 
   let countsTimer = null;

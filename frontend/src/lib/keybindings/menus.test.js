@@ -4,7 +4,7 @@ import { buildCatalog, createCatalog } from "./catalog.js";
 import { buildMenu } from "../components/MarasiMenu/menuModel.js";
 import { hiddenInMenu } from "../platform.js";
 import { projectBottomBar, resolveRailPages } from "../railOrder.js";
-import { CONTEXTS, contextsConflict, eligibleContextIds, stepWebSocketTab } from "./contexts.js";
+import { CONTEXTS, contextsConflict, eligibleContextIds } from "./contexts.js";
 import { createDispatcher } from "./dispatcher.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
 import { factoryKeybindings } from "./profiles.js";

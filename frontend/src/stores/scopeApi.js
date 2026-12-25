@@ -73,14 +73,6 @@ export function createScopeApi(client) {
       return toScope(await client.post("/scope/default", { default: policy }));
     },
 
-    /**
-     * POST /scope/rules/{id} with only `enabled`, which the project may
-     * change on any rule, whoever owns it; answers the rule.
-     */
-    async setRuleEnabled(id, enabled) {
-      return toScopeRule(await client.post(`/scope/rules/${id}`, { enabled }));
-    },
-
     /** POST /scope/rules: adds a project rule from `fields`; answers the rule. */
     async createRule(fields) {
       return toScopeRule(await client.post("/scope/rules", fields));

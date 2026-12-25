@@ -35,18 +35,15 @@ export function startResizeDrag({
 	startY = 0,
 	onFrame,
 	onEnd,
-	win = typeof window !== "undefined" ? window : null,
-	doc = typeof document !== "undefined" ? document : null,
-	raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb) => setTimeout(cb, 0),
-	caf = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout,
+	win = window,
+	doc = document,
+	raf = requestAnimationFrame,
+	caf = cancelAnimationFrame,
 } = {}) {
-	if (!win) return () => {};
-
 	let active = true;
 	let frameId = 0;
 	let latestX = startX;
 	let latestY = startY;
-	let moved = false;
 
 	const removeShield = mountDragShield(axis, doc);
 
@@ -59,7 +56,6 @@ export function startResizeDrag({
 	function onMove(event) {
 		latestX = event.clientX;
 		latestY = event.clientY;
-		moved = true;
 		if (!frameId) {
 			frameId = raf(flush);
 		}
@@ -78,7 +74,7 @@ export function startResizeDrag({
 		}
 		cleanupListeners();
 		removeShield();
-		onEnd?.(latestX, latestY, { moved });
+		onEnd?.(latestX, latestY);
 	}
 
 	function cleanupListeners() {

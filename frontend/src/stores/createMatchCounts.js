@@ -14,33 +14,28 @@ const CONCURRENCY = 4;
 // How long schedule waits, so a burst of traffic or edits counts once.
 export const COUNT_DELAY_MS = 1500;
 
-/**
- * A small async semaphore shared across background match-count preloaders so
- * closed toolbar menus never saturate Marasi's 4-connection SQLite reader pool.
- */
-export function createCountGate(limit = 2) {
-  let active = 0;
-  const queue = [];
-  return async function run(fn) {
-    if (active >= limit) {
-      await new Promise((resolve) => queue.push(resolve));
-    }
-    active++;
-    try {
-      return await fn();
-    } finally {
-      active--;
-      const next = queue.shift();
-      if (next) next();
-    }
-  };
-}
+// Shared async semaphore for closed-menu background count preloading across
+// Highlights, Marks and Saved queries (at most 2 background counts in flight
+// total) so closed toolbar menus never saturate Marasi's 4-connection SQLite
+// reader pool.
+const BACKGROUND_LIMIT = 2;
+let activeBackground = 0;
+const backgroundQueue = [];
 
-/**
- * Shared gate for closed-menu background count preloading across Highlights,
- * Marks and Saved queries (at most 2 background counts in flight total).
- */
-export const backgroundCountGate = createCountGate(2);
+/** Runs `fn` under the shared background match-count semaphore. */
+export async function backgroundCountGate(fn) {
+  if (activeBackground >= BACKGROUND_LIMIT) {
+    await new Promise((resolve) => backgroundQueue.push(resolve));
+  }
+  activeBackground++;
+  try {
+    return await fn();
+  } finally {
+    activeBackground--;
+    const next = backgroundQueue.shift();
+    if (next) next();
+  }
+}
 
 /**
  * `queries()` lists the queries to count at the start of each run;
@@ -57,12 +52,8 @@ export function createMatchCounts({
   let current = {};
   const { subscribe, set: setStore } = writable(current);
   function set(next) {
-    if (next === current) return;
     current = next;
     setStore(next);
-  }
-  function update(fn) {
-    set(fn(current));
   }
 
   let run = 0;
@@ -103,7 +94,7 @@ export function createMatchCounts({
           console.error(`counting ${query}:`, error);
         }
         if (thisRun !== run) return;
-        update((counts) => ({ ...counts, [query]: result }));
+        set({ ...current, [query]: result });
       }
     }
     await Promise.all(Array.from({ length: limit }, worker));

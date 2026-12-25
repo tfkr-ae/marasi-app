@@ -34,13 +34,12 @@ test("every phase has a label", () => {
   assert.equal(phaseLabel("auth-failed"), "Password refused");
 });
 
-test("the local connection is this machine and its instance", () => {
-  assert.equal(whereText({ kind: "local" }, "default"), "This machine · instance default");
-  assert.equal(whereText({ kind: "local" }, null), "This machine");
+test("the local connection is this machine", () => {
+  assert.equal(whereText({ kind: "local" }), "This machine");
 });
 
 test("a remote is its address", () => {
-  assert.equal(whereText({ kind: "remote", url: "http://10.0.0.5:9000" }, "default"), "10.0.0.5:9000");
+  assert.equal(whereText({ kind: "remote", url: "http://10.0.0.5:9000" }), "10.0.0.5:9000");
 });
 
 test("the native file picker shows only on the local connection", () => {

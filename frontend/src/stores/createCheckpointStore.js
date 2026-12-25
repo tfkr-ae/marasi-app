@@ -17,11 +17,10 @@ function initialState() {
   // stream message's text (see editableText) or its trailer block's lines,
   // and an HTTP item's `protocol`, "http/1.1" or "h2", read from its held
   // text. editsById: the edited text by item id; parseErrorsById: why an
-  // edited HTTP item's text doesn't parse, by item id; checking: ids whose
-  // parse check hasn't come back yet; refusalsById: why Marasi refused the
-  // item's last forward or drop, by item id, until it is edited again.
-  // picked: ids picked with ⌘-click or shift-click; anchor: where a
-  // shift-click range starts.
+  // edited HTTP item's text doesn't parse, by item id; refusalsById: why
+  // Marasi refused the item's last forward or drop, by item id, until it is
+  // edited again. picked: ids picked with ⌘-click or shift-click; anchor:
+  // where a shift-click range starts.
   // streamIntercept: Checkpoint's Stream intercept flag.
   return {
     items: [],
@@ -30,7 +29,6 @@ function initialState() {
     anchor: null,
     editsById: {},
     parseErrorsById: {},
-    checking: [],
     refusalsById: {},
     streamIntercept: false,
   };
@@ -68,16 +66,8 @@ export function heldOfPair(state, pairId) {
   return state.items.filter((item) => (item.Type === "stream" || item.Type === "trailer") && item.PairID === pairId);
 }
 
-/** True while the item's latest edit is being checked. */
-export function isChecking(state, id) {
-  return state.checking.includes(id);
-}
-
-/** The picked ids in hold order. */
-export function pickedIds(state) {
-  const picked = new Set(state.picked);
-  return state.items.map((item) => item.ID).filter((id) => picked.has(id));
-}
+// Parse checks are synchronous; kept until ItemWorkspace.svelte stops reading it.
+export const isChecking = () => false;
 
 // The selection after a click on `id`. A plain click selects only it. With
 // `toggle` (⌘-click) it joins or leaves the picks, which start from the
@@ -102,26 +92,22 @@ function picking(state, id, { toggle = false, range = false, order }) {
   return { ...state, selectedId: id, picked: [], anchor: id };
 }
 
-// Wails sends a Go []byte as base64.
-function decodeBytes(bytes) {
-  if (!bytes) return null;
-  if (typeof bytes !== "string") return Uint8Array.from(bytes);
+function decodeBytes(base64) {
+  if (!base64) return null;
   try {
-    return decodeBase64Bytes(bytes);
+    return decodeBase64Bytes(base64);
   } catch {
     return null;
   }
 }
 
-function decode(bytes) {
-  if (!bytes) return "";
-  const decoded = decodeBytes(bytes);
-  if (decoded) return decodeUtf8(decoded);
-  return typeof bytes === "string" ? bytes : "";
+function decode(base64) {
+  const decoded = decodeBytes(base64);
+  return decoded ? decodeUtf8(decoded) : (base64 ?? "");
 }
 
-/** True for a held HTTP request or response, whose edit is parsed. */
-export const isHttpItem = (item) => item?.Type === "request" || item?.Type === "response";
+// True for a held HTTP request or response, whose edit is parsed.
+const isHttpItem = (item) => item?.Type === "request" || item?.Type === "response";
 
 function withText(item) {
   if (item.Type === "websocket") {
@@ -135,11 +121,10 @@ function withText(item) {
     return { ...item, text, textForm, editable, language };
   }
   if (item.Type === "trailer") {
-    const text = decode(item.Raw);
-    return { ...item, text, editable: true };
+    return { ...item, text: decode(item.Raw), editable: true };
   }
   const rawBytes = decodeBytes(item.Raw);
-  const text = rawBytes ? decodeUtf8(rawBytes) : typeof item.Raw === "string" ? item.Raw : "";
+  const text = rawBytes ? decodeUtf8(rawBytes) : (item.Raw ?? "");
   return { ...item, text, rawBytes, protocol: heldProtocol(text, item.Type) };
 }
 
@@ -216,7 +201,6 @@ function withItems(state, items) {
     editsById: keptFor(state.editsById, state.items, items),
     parseErrorsById: keptFor(state.parseErrorsById, state.items, items),
     refusalsById: keptFor(state.refusalsById, state.items, items),
-    checking: state.checking.filter((id) => held.has(id)),
   };
 }
 
@@ -250,7 +234,7 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
 
   async function runRefresh() {
     const seq = ++readSeq;
-    const items = ((await api.getItems()) ?? []).map(withText);
+    const items = (await api.getItems()).map(withText);
     if (seq !== readSeq) return;
     store.update((state) => withItems(state, items));
   }
@@ -294,58 +278,20 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     );
   }
 
-  // The latest parse check by item id; an older reply is ignored.
-  const parseSeq = {};
-  // The latest parse check still on its way, by item id.
-  const parseChecks = {};
-
-  const setChecking = (id, on) =>
-    store.update((state) => ({
-      ...state,
-      checking: on ? [...state.checking.filter((c) => c !== id), id] : state.checking.filter((c) => c !== id),
-    }));
-
   /**
    * Keeps the researcher's text for the item until it leaves, and checks
-   * that an HTTP item's text parses as its protocol's edit. Resolves once
-   * the check is back.
+   * that an HTTP item's text parses as its protocol's edit.
    */
-  async function edit(id, text) {
+  function edit(id, text) {
     store.update((state) => {
       const { [id]: _, ...refusalsById } = state.refusalsById;
-      return { ...state, editsById: { ...state.editsById, [id]: text }, refusalsById };
+      const item = itemOf(state, id);
+      // Only an HTTP item's edit is checked here; Marasi checks the rest.
+      const parseErrorsById = isHttpItem(item)
+        ? { ...state.parseErrorsById, [id]: api.checkParse(text, item.Type, item.protocol) ?? "" }
+        : state.parseErrorsById;
+      return { ...state, editsById: { ...state.editsById, [id]: text }, parseErrorsById, refusalsById };
     });
-    const item = itemOf(get(store), id);
-    // Only an HTTP item's edit is checked here; Marasi checks the rest.
-    if (!isHttpItem(item)) return;
-    const seq = (parseSeq[id] = (parseSeq[id] ?? 0) + 1);
-    const check = (async () => {
-      try {
-        const error = (await api.checkParse(text, item.Type, item.protocol)) ?? "";
-        if (seq !== parseSeq[id] || itemOf(get(store), id)?.Type !== item.Type) return;
-        store.update((state) => ({
-          ...state,
-          parseErrorsById: { ...state.parseErrorsById, [id]: error },
-        }));
-      } finally {
-        if (seq === parseSeq[id]) {
-          delete parseChecks[id];
-          setChecking(id, false);
-        }
-      }
-    })();
-    parseChecks[id] = check;
-    setChecking(id, true);
-    await check;
-  }
-
-  // Waits until none of `ids` has a parse check on its way.
-  async function parsed(ids) {
-    for (;;) {
-      const pending = ids.map((id) => parseChecks[id]).filter(Boolean);
-      if (!pending.length) return;
-      await Promise.allSettled(pending);
-    }
   }
 
   // Runs a single forward or drop. An item that had already left is
@@ -373,13 +319,12 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
   }
 
   /**
-   * Forwards the item, edited if it is dirty, else as held, once its parse
-   * check is back. Resolves to "forwarded", "unparsed" (not forwarded,
-   * since its edit doesn't parse), "refused" (Marasi refused the edit; it
-   * stays held, see refusalOf) or "gone" (it had already left).
+   * Forwards the item, edited if it is dirty, else as held. Resolves to
+   * "forwarded", "unparsed" (not forwarded, since its edit doesn't parse),
+   * "refused" (Marasi refused the edit; it stays held, see refusalOf) or
+   * "gone" (it had already left).
    */
   async function forward(id, { interceptResponse = false } = {}) {
-    await parsed([id]);
     const state = get(store);
     if (parseErrorOf(state, id)) return "unparsed";
     const body = isDirty(state, id) ? state.editsById[id] : "";
@@ -396,15 +341,13 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
 
   /**
    * Forward n or Drop n over `ids`, frozen at the click: items held during
-   * it stay held. Forward waits for pending parse checks and skips items
-   * whose edit doesn't parse. Resolves to { done, skipped, gone, failed,
-   * text }, where gone counts items that had already left, failed those
-   * still held because their forward or drop failed, and text reads like
-   * "Forwarded 6 · 1 skipped · 1 gone · 1 failed".
+   * it stay held. Forward skips items whose edit doesn't parse. Resolves to
+   * { done, skipped, gone, failed, text }, where gone counts items that had
+   * already left, failed those still held because their forward or drop
+   * failed, and text reads like "Forwarded 6 · 1 skipped · 1 gone · 1 failed".
    */
   async function bulk(kind, ids) {
     const snapshot = [...ids];
-    if (kind === "forward") await parsed(snapshot);
     const state = get(store);
     const skipped = kind === "forward" ? snapshot.filter((id) => parseErrorOf(state, id)) : [];
     const sent = snapshot.filter((id) => !skipped.includes(id));
@@ -510,8 +453,6 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     readSeq++;
     refreshQueued = false;
     refreshInFlight = null;
-    for (const id of Object.keys(parseSeq)) parseSeq[id]++;
-    for (const id of Object.keys(parseChecks)) delete parseChecks[id];
     store.set(initialState());
   }
 

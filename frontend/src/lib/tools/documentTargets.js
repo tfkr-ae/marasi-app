@@ -14,7 +14,7 @@
  * sets the parent item's own click action (`{ ...action, target: defaultTarget }`),
  * as Send to Launchpad runs New launchpad when clicked directly.
  */
-export function documentTargetItem({ id, label, icon, noun, documents, action, actionId, off = null, defaultTarget = null }) {
+function documentTargetItem({ id, label, icon, noun, documents, action, actionId, off = null, defaultTarget = null }) {
   const items = documents?.items ?? [];
   const openId = documents?.openId ?? items[0]?.id;
   return {
@@ -35,3 +35,11 @@ export function documentTargetItem({ id, label, icon, noun, documents, action, a
     ],
   };
 }
+
+/** Add to Drawing submenu item over `documents` (drawings). */
+export const drawingTargetItem = (options) =>
+  documentTargetItem({ id: "drawing", label: "Add to Drawing", icon: "shapes", noun: "drawing", ...options });
+
+/** Send to CyberChef submenu item over `documents` (recipes); clicking the parent creates a new recipe. */
+export const chefTargetItem = (options) =>
+  documentTargetItem({ id: "chef", label: "Send to CyberChef", icon: "cooking-pot", noun: "recipe", defaultTarget: "new", ...options });

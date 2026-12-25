@@ -4,15 +4,10 @@
 import { statusKey } from "./treeRows.js";
 
 // IDs of every status folder holding at least one entry.
-function statusFolderIds(launchpads, entriesByLaunchpad, launchFor) {
-  const ids = new Set();
-  for (const launchpad of launchpads) {
-    for (const entry of (entriesByLaunchpad[launchpad.ID] || [])) {
-      ids.add(`${launchpad.ID}:${statusKey(entry, launchFor?.(entry))}`);
-    }
-  }
-  return [...ids];
-}
+const statusFolderIds = (launchpads, entriesByLaunchpad, launchFor) =>
+  launchpads.flatMap(({ ID }) =>
+    (entriesByLaunchpad[ID] || []).map((entry) => `${ID}:${statusKey(entry, launchFor?.(entry))}`),
+  );
 
 const allSet = (ids, value) => Object.fromEntries(ids.map((id) => [id, value]));
 

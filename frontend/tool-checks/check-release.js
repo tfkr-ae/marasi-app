@@ -10,7 +10,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { createReport } from "./report.js";
-import { COMPRESSIBLE } from "../gzipBuild.js";
+import { COMPRESSIBLE, files } from "../gzipBuild.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const build = path.join(frontend, "build");
@@ -21,14 +21,6 @@ const APACHE = /Apache License\s+Version 2\.0/;
 const MIT = /Permission is hereby granted, free of charge/;
 // The OFL's own text, not only its name.
 const OFL = /SIL OPEN FONT LICENSE Version 1\.1[\s\S]*PERMISSION & CONDITIONS/;
-
-function* files(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) yield* files(full);
-    else yield full;
-  }
-}
 
 const TEXT = /\.(html|js|mjs|css|json|txt|svg)$/;
 const report = createReport("release");

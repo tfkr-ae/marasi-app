@@ -21,12 +21,11 @@ export function pairText(raw) {
 
 /**
  * A message's text (LF line endings) split at the blank line after its
- * headers: { head, body }, body "" when there is none. `hasBody` says
- * whether the blank line is there at all.
+ * headers: { head, body }, body "" when there is none.
  */
 export function splitMessage(text) {
   const cut = text.indexOf("\n\n");
-  return cut < 0 ? { head: text, body: "", hasBody: false } : { head: text.slice(0, cut), body: text.slice(cut + 2), hasBody: true };
+  return cut < 0 ? { head: text, body: "" } : { head: text.slice(0, cut), body: text.slice(cut + 2) };
 }
 
 /** A header field line's name, before its first colon (HTTP/2 pseudo-headers keep their leading one), or "". */

@@ -1,8 +1,8 @@
 // Marasi refuses to delete a pending launch's pair, to remove it from the
 // launchpad it was launched from, and to delete that launchpad, and changes
-// nothing (marasi docs/adr/2026-10-18-a-pending-launchs-pair-stays-in-its-launchpad.md). The app's Go side reports it as
-// "launch_pending (<id>, <id>)" inside the error's text, which is all Wails
-// passes on (errorCodes.js). The ids are the pending launches' pairs.
+// nothing (marasi docs/adr/2026-10-18-a-pending-launchs-pair-stays-in-its-launchpad.md).
+// The service client's ServiceError reports it as "launch_pending (<id>, <id>)"
+// (service/errors.js, errorCodes.js). The ids are the pending launches' pairs.
 import { codeIDs } from "./errorCodes.js";
 
 import { toastWarning } from "./toasts.js";

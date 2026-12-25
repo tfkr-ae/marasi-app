@@ -4,7 +4,7 @@
 // action types are the Ledger's, run by the Armory page against the pairs'
 // IDs. Plain functions, so they load under node.
 
-import { addToLaunchpadItem, linkMenu, newLaunchpadItem, pairURL } from "../ledger/rowMenu.js";
+import { addToLaunchpadItem, newLaunchpadItem, pairURL, recordItems } from "../ledger/rowMenu.js";
 
 /**
  * The menu for `target`, what it acts on (see pairTarget). `context` holds
@@ -35,40 +35,7 @@ export function armoryMenuFor({ pairs, selection, count }, { launchpads = [], fi
       action: { type: "copy-url" },
     },
     "sep",
-    {
-      id: "finding",
-      label: "Finding",
-      icon: "finding",
-      ...linkMenu({
-        key: "f",
-        noun: "finding",
-        pairs,
-        one,
-        n,
-        partial,
-        targets: findings,
-        newType: "new-finding",
-        linkType: "link-finding",
-        unlinkType: "unlink-finding",
-      }),
-    },
-    {
-      id: "testcase",
-      label: "Test case",
-      icon: "testcase",
-      ...linkMenu({
-        key: "t",
-        noun: "test case",
-        pairs,
-        one,
-        n,
-        partial,
-        targets: testCases,
-        newType: "new-test-case",
-        linkType: "link-test-case",
-        unlinkType: "unlink-test-case",
-      }),
-    },
+    ...recordItems(pairs, { findings, testCases, one, n, partial }),
   ];
 }
 

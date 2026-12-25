@@ -26,7 +26,7 @@
 // keeps two worktrees from building in it at once. Changing any input
 // changes the stamp, and with it the key, so an old build is never reused.
 // Without git (say, a tarball checkout) there is no shared cache and
-// everything stays in this checkout, as before.
+// everything stays in this checkout.
 //
 // CYBERCHEF_WORK_DIR moves the download and its node_modules (default
 // .cache/cyberchef-<tag> in the main checkout, or in this one without git),
@@ -118,14 +118,13 @@ export function mainCheckout(dir) {
 }
 
 // Copies `from` to `to` through a sibling temporary directory and a rename,
-// so `to` is never seen half-written. Resolves to false when another process
+// so `to` is never seen half-written. Returns false when another process
 // put `to` in place first (its copy is as good).
-function copyAtomically(from, to, filter) {
+function copyAtomically(from, to) {
   const staging = `${to}.tmp-${process.pid}-${Date.now()}`;
-  fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(to), { recursive: true });
   try {
-    fs.cpSync(from, staging, { recursive: true, filter });
+    fs.cpSync(from, staging, { recursive: true });
     try {
       fs.renameSync(staging, to);
       return true;

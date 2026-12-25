@@ -1,5 +1,5 @@
-// Touch fixes for the iOS app, installed by the root layout only there, so
-// the desktop's mouse and keyboard handling is unchanged.
+// Touch fixes for the mobile apps (iOS and Android), installed by the root
+// layout only there, so the desktop's mouse and keyboard handling is unchanged.
 //
 // - A long press opens the menu a right-click opens: iOS sends no
 //   `contextmenu` for one, so the Ledger, Armory and Launchpad menus had no
@@ -113,7 +113,6 @@ export function installTwoFingerSwipeDown(root, onSwipe) {
 	// touchmove listener only while two+ fingers are actually down so
 	// normal single-finger scrolling stays 100% compositor-threaded.
 	let held = false;
-	let moveAttached = false;
 	const passive = { passive: true };
 	const active = { passive: false };
 	const centre = (touches) => ({
@@ -121,15 +120,11 @@ export function installTwoFingerSwipeDown(root, onSwipe) {
 		y: (touches[0].clientY + touches[1].clientY) / 2,
 	});
 	function attachMove() {
-		if (moveAttached) return;
-		moveAttached = true;
 		root.addEventListener("touchmove", onMove, active);
 		root.addEventListener("touchend", end, passive);
 		root.addEventListener("touchcancel", end, passive);
 	}
 	function detachMove() {
-		if (!moveAttached) return;
-		moveAttached = false;
 		root.removeEventListener("touchmove", onMove, active);
 		root.removeEventListener("touchend", end, passive);
 		root.removeEventListener("touchcancel", end, passive);

@@ -1,4 +1,4 @@
-// The iOS app's long press and modal keyboard fixes.
+// The mobile apps' (iOS and Android) long press and modal keyboard fixes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writable } from "svelte/store";

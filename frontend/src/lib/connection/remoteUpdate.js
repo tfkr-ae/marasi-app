@@ -5,6 +5,7 @@
 // the reconnect loads the project. The event stream is closed while the
 // first load waits, so the install's end is read by polling GET /update.
 
+const POLL_MS = 1500;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -18,7 +19,6 @@ export async function updateThenRestart({
   restart,
   onStep = () => {},
   wait = sleep,
-  pollMs = 1500,
   timeoutMs = 10 * 60_000,
   now = () => Date.now(),
 }) {
@@ -46,7 +46,7 @@ export async function updateThenRestart({
     const install = update.state().install;
     if (install?.state === "failed") return { ok: false, text: install.message || "Update failed" };
     if (now() > deadline) return { ok: false, text: "The update is taking too long" };
-    await wait(pollMs);
+    await wait(POLL_MS);
     const loaded = await update.load();
     if (loaded?.superseded) return { ok: false, text: "" };
   }

@@ -33,11 +33,9 @@ export const CVSS_GROUPS = [
  * scores null and reads as the defaults.
  */
 export function parseCvss(vector) {
-  if (!vector || !vector.includes("CVSS:3.1")) return { selections: { ...CVSS_DEFAULTS }, score: null };
   try {
-    const parsed = new CVSS31(vector);
-    const m = parsed._metrics ?? {};
-    const selections = Object.fromEntries(KEYS.map((k) => [k, m[k] || CVSS_DEFAULTS[k]]));
+    const parsed = new CVSS31(vector ?? "");
+    const selections = Object.fromEntries(KEYS.map((k) => [k, parsed._metrics[k] || CVSS_DEFAULTS[k]]));
     const score = parsed.BaseScore();
     return { selections, score: isNaN(score) ? null : score };
   } catch {

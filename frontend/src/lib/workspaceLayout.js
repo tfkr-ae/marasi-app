@@ -5,9 +5,9 @@
 // marasi_appconfig.yaml's `workspace_layout` (workspace_layout.go);
 // stores/createWorkspaceLayout.js loads, saves and resets them.
 import { ARMORY_DOCK, CHECKPOINT_DOCK, DOCK, DOCK_SNAP, LEDGER_DOCK } from "./dock/dock.js";
-import { DRAWER_SPLIT } from "../stores/ledger/state.js";
+import { clampDrawerSplit, DRAWER_SPLIT } from "../stores/ledger/state.js";
 
-const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isNumber = Number.isFinite;
 const bool = (value, fallback) => (typeof value === "boolean" ? value : fallback);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -29,7 +29,7 @@ function dockArea(limits, extra = {}) {
 
 /** A bottom drawer's share of its area's height; `null` lets the page choose. */
 function splitOf(raw, fallback) {
-  return isNumber(raw) ? clamp(raw, DRAWER_SPLIT.min, DRAWER_SPLIT.max) : fallback;
+  return isNumber(raw) ? clampDrawerSplit(raw) : fallback;
 }
 
 export const WORKSPACE_AREAS = {

@@ -108,10 +108,12 @@ export function appendToQuery(text, example) {
   return /\s$/.test(text) ? text + example : `${text} ${example}`;
 }
 
-// Splits query text into words with their offsets: whitespace separates
-// words, a quoted string stays inside its word, and each parenthesis is a
-// word of its own. `depth` is the number of open parentheses around a word.
-function queryWords(text) {
+/**
+ * Splits query text into words with their offsets: whitespace separates
+ * words, a quoted string stays inside its word, and each parenthesis is a
+ * word of its own. `depth` is the number of open parentheses around a word.
+ */
+export function queryWords(text) {
   const words = [];
   let depth = 0;
   let i = 0;
@@ -172,6 +174,19 @@ export function hasQueryTerm(text, term) {
 }
 
 /**
+ * Removes the words `first..last` from `text`, with the AND that joined
+ * them, leaving the rest as typed.
+ */
+export function removeWords(text, words, first, last) {
+  if (words[first - 1]?.text === "AND") first--;
+  else if (words[last + 1]?.text === "AND") last++;
+  const next = words[last + 1];
+  const from = next ? words[first].start : (words[first - 1]?.end ?? 0);
+  const to = next ? next.start : text.length;
+  return (text.slice(0, from) + text.slice(to)).trim();
+}
+
+/**
  * Returns the query text with `term` removed when it has it as a condition
  * of its own (with the AND that joined it), else with `term` appended. The
  * rest of the text stays as typed.
@@ -180,14 +195,7 @@ export function toggleQueryTerm(text, term) {
   const words = queryWords(text);
   const at = findTerm(words, term);
   if (at === -1) return appendToQuery(text.trimEnd(), term);
-  let first = at;
-  let last = at + queryWords(term).length - 1;
-  if (words[first - 1]?.text === "AND") first--;
-  else if (words[last + 1]?.text === "AND") last++;
-  const next = words[last + 1];
-  const from = next ? words[first].start : (words[first - 1]?.end ?? 0);
-  const to = next ? next.start : text.length;
-  return (text.slice(0, from) + text.slice(to)).trim();
+  return removeWords(text, words, at, at + queryWords(term).length - 1);
 }
 
 const COMPARISONS = new Set(["=", "!=", "<", "<=", ">", ">="]);
@@ -236,11 +244,12 @@ const MESSAGE_FIELDS = { websocket: "websocket_message", stream: "stream_message
  * as bare text and regex(payload, …), joined by OR, since the Ledger's terms
  * may each have matched another message. "" when the query has none.
  */
-export function messageSearchFrom(text, kind) {
-  const field = MESSAGE_FIELDS[kind];
-  if (!field) return "";
+// Yields positive terms from an AIP-160 query:
+//   { kind: "regex", field, pattern }
+//   { kind: "field", field, op, value }
+//   { kind: "bare", word }
+function* positiveTerms(text) {
   const words = queryWords(String(text ?? ""));
-  const terms = [];
   for (let i = 0; i < words.length; i++) {
     const word = words[i].text;
     if (word === "(" || word === ")" || BOOLEAN_WORDS.has(word)) continue;
@@ -250,19 +259,34 @@ export function messageSearchFrom(text, kind) {
       const end = words.findIndex((w, k) => k > i + 1 && w.text === ")" && w.depth === depth);
       const args = words.slice(i + 2, end === -1 ? words.length : end).map((w) => w.text).join(" ");
       const call = /^([\w.]+)\s*,\s*("(?:[^"\\]|\\.)*")$/.exec(args);
-      if (!negated && call?.[1] === field) terms.push(`regex(payload, ${call[2]})`);
+      if (!negated && call) yield { kind: "regex", field: call[1], pattern: call[2] };
       i = end === -1 ? words.length : end;
       continue;
     }
     if (negated) continue;
     if (BARE_FIELDS.has(word)) continue;
     if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
-    const named = /^([A-Za-z_][\w.]*)(?::|!=|<=|>=|=|<|>)(.*)$/.exec(word);
+    const named = /^([A-Za-z_][\w.]*)(:|!=|<=|>=|=|<|>)(.*)$/.exec(word);
     if (named) {
-      if (named[1] === field && named[2] && named[2] !== "*") terms.push(named[2]);
+      yield { kind: "field", field: named[1], op: named[2], value: named[3] };
       continue;
     }
-    terms.push(word.startsWith('"') ? word : JSON.stringify(word));
+    yield { kind: "bare", word };
+  }
+}
+
+export function messageSearchFrom(text, kind) {
+  const field = MESSAGE_FIELDS[kind];
+  if (!field) return "";
+  const terms = [];
+  for (const term of positiveTerms(text)) {
+    if (term.kind === "regex") {
+      if (term.field === field) terms.push(`regex(payload, ${term.pattern})`);
+    } else if (term.kind === "field") {
+      if (term.field === field && term.value && term.value !== "*") terms.push(term.value);
+    } else {
+      terms.push(term.word.startsWith('"') ? term.word : JSON.stringify(term.word));
+    }
   }
   return [...new Set(terms)].join(" OR ");
 }
@@ -328,35 +352,20 @@ const regexTerm = (quoted) => {
  */
 export function matchTerms(text, fields) {
   const wanted = new Set(fields);
-  const words = queryWords(String(text ?? ""));
   const terms = new Map();
   const add = (term) => {
     if (term) terms.set(term.text != null ? `t:${term.text.toLowerCase()}` : `r:${term.flags}:${term.regex}`, term);
   };
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i].text;
-    if (word === "(" || word === ")" || BOOLEAN_WORDS.has(word)) continue;
-    const negated = word.startsWith("-") || words[i - 1]?.text === "NOT";
-    if (word === "regex" && words[i + 1]?.text === "(") {
-      const depth = words[i + 1].depth;
-      const end = words.findIndex((w, k) => k > i + 1 && w.text === ")" && w.depth === depth);
-      const args = words.slice(i + 2, end === -1 ? words.length : end).map((w) => w.text).join(" ");
-      const call = /^([\w.]+)\s*,\s*("(?:[^"\\]|\\.)*")$/.exec(args);
-      if (!negated && wanted.has(call?.[1])) add(regexTerm(call[2]));
-      i = end === -1 ? words.length : end;
-      continue;
+  for (const term of positiveTerms(text)) {
+    if (term.kind === "regex") {
+      if (wanted.has(term.field)) add(regexTerm(term.pattern));
+    } else if (term.kind === "field") {
+      const value = unquote(term.value);
+      if (term.op === ":" && wanted.has(term.field) && value && term.value !== "*") add({ text: value });
+    } else {
+      const value = unquote(term.word);
+      if (value.length >= 3) add({ text: value });
     }
-    if (negated) continue;
-    if (BARE_FIELDS.has(word)) continue;
-    if (COMPARISONS.has(word) || COMPARISONS.has(words[i + 1]?.text) || COMPARISONS.has(words[i - 1]?.text)) continue;
-    const named = /^([A-Za-z_][\w.]*)(:|!=|<=|>=|=|<|>)(.*)$/.exec(word);
-    if (named) {
-      const value = unquote(named[3]);
-      if (named[2] === ":" && wanted.has(named[1]) && value && named[3] !== "*") add({ text: value });
-      continue;
-    }
-    const value = unquote(word);
-    if (value.length >= 3) add({ text: value });
   }
   return [...terms.values()];
 }

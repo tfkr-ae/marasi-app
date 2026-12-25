@@ -33,22 +33,13 @@ function matchThemeFor(color) {
   return cached;
 }
 
-// The folded long string around `pos`, or undefined.
-const foldAround = (state, pos) => {
-  try {
-    return foldedLongStrings(state).find((run) => pos >= run.from && pos < run.to);
-  } catch {
-    return undefined;
-  }
-};
-
 // Shows the first match: its hidden header run and folded long string open,
 // then scrolled to the middle of the pane.
 function reveal(view, pos) {
   if (!view.dom.isConnected || pos > view.state.doc.length) return;
   const effects = [EditorView.scrollIntoView(pos, { y: "center" })];
   if (view.state.field(hiddenHeadersField, false)?.runs?.length) effects.unshift(revealHeaderRun.of(pos));
-  const fold = foldAround(view.state, pos);
+  const fold = foldedLongStrings(view.state).find((run) => pos >= run.from && pos < run.to);
   if (fold) effects.unshift(prepareUnfold.of(fold.from));
   view.dispatch({ effects });
   if (!fold) return;

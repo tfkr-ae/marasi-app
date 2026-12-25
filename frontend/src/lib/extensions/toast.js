@@ -4,8 +4,6 @@
 // (lib/toasts.js); any other variant ("primary", "surface", none) is neutral.
 import { toastSettings } from "../toasts.js";
 
-const kinds = { success: "success", warning: "warning", error: "error" };
-
 export function extensionToast(schema = {}) {
-  return toastSettings(kinds[schema.variant] ?? "neutral", schema.message);
+  return toastSettings(schema.variant, schema.message);
 }

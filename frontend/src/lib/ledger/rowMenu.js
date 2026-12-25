@@ -18,13 +18,14 @@
 // The highlight item has `swatches` instead of `sub`: one action item per
 // highlight, then None, each with a `color` (null for None) and `checked`.
 import { canOpenRowMessages } from "../messages/open.js";
+import { pairText, splitMessage } from "../pairMessage.js";
 import { shortType } from "./table.js";
 import { effectivePalette } from "./highlights.js";
 import { LAUNCHPADS_EACH_MAX } from "./pairs.js";
 import { launchingIds, unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { browserViewRefusal } from "../browserView.js";
-import { documentTargetItem } from "../tools/documentTargets.js";
+import { chefTargetItem, drawingTargetItem } from "../tools/documentTargets.js";
 import { hasQueryTerm, hasTopLevelOr } from "../ledgerQueryFields.js";
 
 const unique = (values) => [...new Set(values)];
@@ -146,7 +147,7 @@ const QUERY_MENU_FIELDS = [
   { name: "test_case", presence: true },
 ];
 
-// The fields a right-clicked column (table.js LEDGER_COLUMNS's key) leads with.
+// The fields a right-clicked column (columnLayout.js COLUMNS's key) leads with.
 const COLUMN_FIELDS = {
   host: ["host"],
   path: ["path"],
@@ -398,10 +399,7 @@ const shellQuote = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
  * HTTP/2 and leaves out its pseudo-header fields, which curl writes itself.
  */
 export function curlCommand(pair, raw) {
-  const text = String(raw ?? "").replace(/\r\n/g, "\n");
-  const split = text.indexOf("\n\n");
-  const head = split < 0 ? text : text.slice(0, split);
-  const body = split < 0 ? "" : text.slice(split + 2);
+  const { head, body } = splitMessage(pairText(raw));
   const [requestLine = "", ...fieldLines] = head.split("\n");
   const http2 = / HTTP\/2$/.test(requestLine);
   const headers = fieldLines.filter(
@@ -424,14 +422,12 @@ function linkState(target, pairs, partial) {
   return count === 0 ? false : count === pairs.length ? true : "mixed";
 }
 
-/**
- * A Finding or Test case submenu's `badge` and `sub` over `pairs` and the
- * `targets` (each with the pair IDs it links as Requests). `one` and `n`
- * word the New item (one pair, else "with n requests"); `partial` marks a
- * selection holding pairs not loaded; `newActionId` names the New item's
- * keybinding. Armory's row menu (lib/armory/rowMenu.js) uses it too.
- */
-export function linkMenu({
+// A Finding or Test case submenu's `badge` and `sub` over `pairs` and the
+// `targets` (each with the pair IDs it links as Requests). `one` and `n`
+// word the New item (one pair, else "with n requests"); `partial` marks a
+// selection holding pairs not loaded; `newActionId` names the New item's
+// keybinding.
+function linkMenu({
   key,
   noun,
   pairs,
@@ -440,10 +436,8 @@ export function linkMenu({
   partial = false,
   targets,
   newActionId,
-  newType,
-  linkType,
-  unlinkType,
 }) {
+  const type = noun.replace(" ", "-");
   const states = targets.map((target) => [target, linkState(target, pairs, partial)]);
   // With the state unknown, any of them can be unlinked.
   const linked = partial ? states : states.filter(([, state]) => state);
@@ -458,7 +452,7 @@ export function linkMenu({
         actionId: newActionId,
         disabled: partial,
         hint: NOT_FOR_ALL,
-        action: { type: newType },
+        action: { type: `new-${type}` },
       },
       {
         id: `${key}-link`,
@@ -474,7 +468,7 @@ export function linkMenu({
           // Linking pairs that are all linked already changes nothing.
           disabled: checked === true,
           hint: "Already linked",
-          action: { type: linkType, id: target.ID, title: title(target) },
+          action: { type: `link-${type}`, id: target.ID, title: title(target) },
         })),
       },
       ...(linked.length
@@ -486,13 +480,40 @@ export function linkMenu({
               sub: linked.map(([target]) => ({
                 id: `${key}u-${target.ID}`,
                 label: title(target),
-                action: { type: unlinkType, id: target.ID, title: title(target) },
+                action: { type: `unlink-${type}`, id: target.ID, title: title(target) },
               })),
             },
           ]
         : []),
     ],
   };
+}
+
+/**
+ * The Finding and Test case menu items over `pairs`, shared by the Ledger,
+ * Armory, Launchpad and Logbook menus. `findings` and `testCases` each hold
+ * the pair IDs they link as Requests. `one`, `n` and `partial` come from the
+ * selection when it can hold unloaded pairs; `newActionIds` names the New
+ * items' keybindings, if any.
+ */
+export function recordItems(
+  pairs,
+  { findings = [], testCases = [], one = pairs.length === 1, n = pairs.length, partial = false, newActionIds = {} } = {},
+) {
+  return [
+    {
+      id: "finding",
+      label: "Finding",
+      icon: "finding",
+      ...linkMenu({ key: "f", noun: "finding", pairs, one, n, partial, targets: findings, newActionId: newActionIds.finding }),
+    },
+    {
+      id: "testcase",
+      label: "Test case",
+      icon: "testcase",
+      ...linkMenu({ key: "t", noun: "test case", pairs, one, n, partial, targets: testCases, newActionId: newActionIds.testCase }),
+    },
+  ];
 }
 
 /**
@@ -537,10 +558,6 @@ export function isPartialSelection(pairs, { all = false, count = null } = {}) {
   return all && !(count != null && count <= pairs.length);
 }
 
-// How many of `pairs` are still launching, from `launchpadId` when given.
-const launchingCount = (pairs, pendingLaunches, launchpadId = null) =>
-  launchingIds(pendingLaunches, pairs.map((pair) => pair.ID), launchpadId).length;
-
 /**
  * The menu for `pairs`, the selected pairs the table has loaded, in table
  * order. `context` holds what the app already knows: { launchpads,
@@ -549,7 +566,7 @@ const launchingCount = (pairs, pendingLaunches, launchpadId = null) =>
  * palette (the effective highlight palette), pendingLaunches (the launchpad store's, each { ID, LaunchpadID }
  * with its pair's ID), all, count, streamedRead (the pair whose full read
  * showed streamed metadata, lib/messages/open.js), column (the right-clicked
- * column's key in LEDGER_COLUMNS, null from the keyboard, ⌘K, the drawer, a
+ * column's key in COLUMNS, null from the keyboard, ⌘K, the drawer, a
  * shortcut or a long press), query (the query box's text) and clicked (the
  * right-clicked pair) }. Query's terms lead with `column`'s fields, leave
  * out what `query` already has, and come from `clicked` under a ⌘A
@@ -584,7 +601,8 @@ export function menuFor(
   // from the right-clicked pair.
   const queryMenu = queryItems(partial ? [clicked ?? pairs[0]] : pairs, { column, query });
   const n = partial ? count : pairs.length;
-  const launching = (launchpadId) => (partial ? 0 : launchingCount(pairs, pendingLaunches, launchpadId));
+  const launching = (launchpadId = null) =>
+    partial ? 0 : launchingIds(pendingLaunches, pairs.map((pair) => pair.ID), launchpadId).length;
   const many = n == null ? "all" : n.toLocaleString();
   const one = n === 1 ? pairs[0] : null;
   const hosts = unique(pairs.map((pair) => pair.Host));
@@ -592,32 +610,6 @@ export function menuFor(
   const statuses = unique(pairs.map((pair) => Number(pair.StatusCode) || 0));
   const highlights = unique(pairs.map(highlightOf).filter(Boolean)).sort((a, b) => a - b);
   const websocket = one && canOpenRowMessages(one, { streamedRead });
-  const finding = linkMenu({
-    key: "f",
-    noun: "finding",
-    pairs,
-    one,
-    n: many,
-    partial,
-    targets: findings,
-    newActionId: "ledger.drawer-open.create-finding",
-    newType: "new-finding",
-    linkType: "link-finding",
-    unlinkType: "unlink-finding",
-  });
-  const testCase = linkMenu({
-    key: "t",
-    noun: "test case",
-    pairs,
-    one,
-    n: many,
-    partial,
-    targets: testCases,
-    newActionId: "ledger.drawer-open.create-test-case",
-    newType: "new-test-case",
-    linkType: "link-test-case",
-    unlinkType: "unlink-test-case",
-  });
 
   // No "Open in drawer": a right-click focuses its row, so the drawer
   // already shows it.
@@ -682,11 +674,7 @@ export function menuFor(
       hint: NOT_FOR_ALL,
       action: { type: "armory" },
     },
-    documentTargetItem({
-      id: "drawing",
-      label: "Add to Drawing",
-      icon: "shapes",
-      noun: "drawing",
+    drawingTargetItem({
       documents: drawings,
       actionId: "global.add-to-drawing",
       off: one ? null : "One request at a time",
@@ -694,15 +682,10 @@ export function menuFor(
     }),
     ...(chef
       ? [
-          documentTargetItem({
-            id: "chef",
-            label: "Send to CyberChef",
-            icon: "cooking-pot",
-            noun: "recipe",
+          chefTargetItem({
             documents: recipes,
             off: one ? null : "One request at a time",
             action: { type: "send-to-chef", id: pairs[0].ID },
-            defaultTarget: "new",
           }),
         ]
       : []),
@@ -716,13 +699,22 @@ export function menuFor(
       action: { type: "browser-view", id: pairs[0].ID },
     },
     "sep",
-    { id: "finding", label: "Finding", icon: "finding", ...finding },
-    { id: "testcase", label: "Test case", icon: "testcase", ...testCase },
+    ...recordItems(pairs, {
+      findings,
+      testCases,
+      one,
+      n: many,
+      partial,
+      newActionIds: {
+        finding: "ledger.drawer-open.create-finding",
+        testCase: "ledger.drawer-open.create-test-case",
+      },
+    }),
     ...(one
       ? [
           {
             id: "note",
-            label: one.Metadata?.has_note == 1 || one.Note ? "Edit note…" : "Add note…",
+            label: hasNote(one) ? "Edit note…" : "Add note…",
             icon: "pen",
             actionId: "ledger.drawer-open.view-note",
             action: { type: "note", id: one.ID },
@@ -936,7 +928,7 @@ export function menuAction(items, actionId) {
   return found;
 }
 
-/** Leaves of `items` that can run: not separators, headings or disabled. */
+/** True for an item that can be chosen or opened: not a separator, a heading or disabled. */
 export function isRunnable(item) {
   return isAction(item) && !item.disabled;
 }

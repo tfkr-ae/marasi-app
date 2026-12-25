@@ -49,8 +49,6 @@ export function scheduleRoutePreloads({
 	stepDelayMs = 100,
 	scheduleIdle = defaultScheduleIdle,
 	cancelIdle = defaultCancelIdle,
-	setTimer = setTimeout,
-	clearTimer = clearTimeout,
 } = {}) {
 	let cancelled = false;
 	let idleHandle = null;
@@ -67,7 +65,7 @@ export function scheduleRoutePreloads({
 			idleHandle = scheduleIdle(next);
 		};
 		if (delayMs > 0) {
-			timerHandle = setTimer(runIdle, delayMs);
+			timerHandle = setTimeout(runIdle, delayMs);
 		} else {
 			runIdle();
 		}
@@ -89,7 +87,7 @@ export function scheduleRoutePreloads({
 	return () => {
 		cancelled = true;
 		if (timerHandle != null) {
-			clearTimer(timerHandle);
+			clearTimeout(timerHandle);
 			timerHandle = null;
 		}
 		if (idleHandle != null) {
@@ -107,7 +105,6 @@ function defaultScheduleIdle(cb) {
 }
 
 function defaultCancelIdle(handle) {
-	if (!handle) return;
 	if (handle.kind === "idle" && typeof cancelIdleCallback === "function") {
 		cancelIdleCallback(handle.id);
 	} else {

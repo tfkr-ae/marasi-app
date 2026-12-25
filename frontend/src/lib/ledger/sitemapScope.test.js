@@ -15,8 +15,6 @@ import {
   formatGlobalExcludeToast,
   formatScopeMutationToast,
   formatUnmatchedCapturedToast,
-  hasInScopeDescendantRule,
-  matchesIncludeRule,
   scopeWriteErrorText,
   sitemapCustomRuleMeta,
   sitemapDomainRuleDraft,
@@ -310,7 +308,7 @@ test("formatUnmatchedCapturedToast returns a sticky reminder only when adding/en
   );
 });
 
-test("hasInScopeDescendantRule detects partial scope for origins and parent paths, respecting port, disabled rules, and broad excludes", () => {
+test("hasIncludedDescendant detects partial scope for origins and parent paths, respecting port, disabled rules, and broad excludes", () => {
   const pathInclude = ruleBody({
     id: 1,
     action: "include",
@@ -319,28 +317,28 @@ test("hasInScopeDescendantRule detects partial scope for origins and parent path
     path: "/nitro/v1(/.*)?",
   });
   const scopeOn = { enabled: true, defaultPolicy: "out", rules: [pathInclude] };
+  const matcher = createScopeMatcher(scopeOn);
 
-  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082", HasChildren: true }, scopeOn), true);
-  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082/nitro", HasChildren: true }, scopeOn), true);
-  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082/other", HasChildren: true }, scopeOn), false);
-  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:22222", HasChildren: true }, scopeOn), false);
-  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082", HasChildren: false }, scopeOn), false);
-  assert.equal(hasInScopeDescendantRule({ Name: "http://127.0.0.1:19082", HasChildren: true }, { ...scopeOn, enabled: false }), false);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "http://127.0.0.1:19082", HasChildren: true }), true);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "http://127.0.0.1:19082/nitro", HasChildren: true }), true);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "http://127.0.0.1:19082/other", HasChildren: true }), false);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "http://127.0.0.1:22222", HasChildren: true }), false);
+  assert.equal(matcher.hasIncludedDescendant({ Name: "http://127.0.0.1:19082", HasChildren: false }), false);
   assert.equal(
-    hasInScopeDescendantRule(
-      { Name: "http://127.0.0.1:19082", HasChildren: true },
-      { ...scopeOn, rules: [{ ...pathInclude, enabled: false }] },
-    ),
+    createScopeMatcher({ ...scopeOn, rules: [{ ...pathInclude, enabled: false }] }).hasIncludedDescendant({
+      Name: "http://127.0.0.1:19082",
+      HasChildren: true,
+    }),
     false,
   );
 
   // Broad host-wide exclude overrides the path include, so nothing under the host is in scope.
   const hostExclude = ruleBody({ id: 2, action: "exclude", host: "127\\.0\\.0\\.1", port: "19082", path: "" });
   assert.equal(
-    hasInScopeDescendantRule(
-      { Name: "http://127.0.0.1:19082", HasChildren: true },
-      { ...scopeOn, rules: [pathInclude, hostExclude] },
-    ),
+    createScopeMatcher({ ...scopeOn, rules: [pathInclude, hostExclude] }).hasIncludedDescendant({
+      Name: "http://127.0.0.1:19082",
+      HasChildren: true,
+    }),
     false,
   );
 });
@@ -1009,19 +1007,15 @@ test("createScopeMatcher evaluates excludes before includes, respects ports and 
   // Explicit include matches regardless of defaultPolicy: "in"
   assert.equal(matcher.matchNode("https://www.google.com").decision, "include");
   assert.equal(matcher.matchNode("https://www.google.com/search").decision, "include");
-  assert.equal(matchesIncludeRule("https://www.google.com", scopeState), true);
 
   // Exclude takes precedence over wildcard include
   assert.equal(matcher.matchNode("https://analytics.google.com").decision, "exclude");
-  assert.equal(matchesIncludeRule("https://analytics.google.com", scopeState), false);
 
   // Unmatched hosts are NOT matched by include rules even when defaultPolicy is "in"
   assert.equal(matcher.matchNode("https://www.linkedin.com").decision, "unmatched");
-  assert.equal(matchesIncludeRule("https://www.linkedin.com", scopeState), false);
 
   // Disabled include rule does not match
   assert.equal(matcher.matchNode("https://disabled.test").decision, "unmatched");
-  assert.equal(matchesIncludeRule("https://disabled.test", scopeState), false);
 
   // Placeholder path rule matches sample URL and marks ancestor branches as having included descendants
   assert.equal(matcher.matchNode("https://api.acme.test:8443").decision, "unmatched");

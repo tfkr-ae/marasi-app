@@ -139,7 +139,6 @@ test("createLocalCLIStore installCarried updates located CLI and delegates resta
     retryConnection: () => calls.push("retry"),
   });
   assert.equal(outcome.ok, true);
-  assert.equal(outcome.method, "service");
   assert.equal(outcome.text, "Marasi CLI 24.11.2026 installed from app");
   assert.equal(get(store).cli?.version, "24.11.2026");
   assert.equal(get(store).installing, false);

@@ -13,11 +13,8 @@
 // not count) never runs while focus is in an editable target, on any route.
 // Modified shortcuts keep the per-route form-field rules below, and editors
 // such as CodeMirror keep the keys they handle themselves (Vim mode).
+import { MESSAGES_MODAL } from "../messages/kinds.js";
 import { bindingFromEvent, isModifiedBinding } from "./keys.js";
-
-// Modals whose own menu actions run through the dispatcher while they are
-// open (the WebSocket modal is an overlay menu context).
-export const NON_BLOCKING_MODALS = new Set(["WebsocketStream"]);
 
 // Routes where modified shortcuts also fire from inside form fields, such as
 // the Marasi menu from the Launchpad search, rename and create fields, or
@@ -97,7 +94,9 @@ function keptByEmbed(event) {
 export function shortcutGate(event, state) {
   // The keybindings settings modal is recording a shortcut.
   if (state.capturing) return "blocked";
-  if (state.modal && !NON_BLOCKING_MODALS.has(state.modal)) return "blocked";
+  // The Messages modal is an overlay menu context whose own menu actions run
+  // through the dispatcher while it is open.
+  if (state.modal && state.modal !== MESSAGES_MODAL) return "blocked";
   if (blockedByFormField(event, state)) return "blocked";
   if (unmodifiedKeyBelongsToPage(event)) return "blocked";
   if (keptByEmbed(event)) return "blocked";

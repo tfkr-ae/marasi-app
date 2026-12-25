@@ -25,12 +25,9 @@ export function createCardEmbed({ excalidraw, onOpen = () => {} }) {
     const elements = api.getSceneElementsIncludingDeleted();
     const fitted = fitCard(elements, id, height, { push });
     if (!fitted) return;
-    const next = fitted.map((element, i) => {
-      const before = elements[i];
-      return element === before || (element.y === before.y && element.height === before.height)
-        ? before
-        : lib.newElementWith(before, { y: element.y, height: element.height });
-    });
+    const next = fitted.map((element, i) =>
+      element === elements[i] ? element : lib.newElementWith(elements[i], { y: element.y, height: element.height }),
+    );
     api.updateScene({ elements: next, captureUpdate: lib.CaptureUpdateAction.NEVER });
   }
 

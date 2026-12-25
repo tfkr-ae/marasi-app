@@ -11,7 +11,8 @@ import { railSlotDefaultKey, resolveRailPages } from "../railOrder.js";
 // Handlers are not part of the catalog; components register them with the
 // dispatcher by action id. Icons stay in the Svelte layer.
 
-const ACTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
+// Same pattern as actionIDPattern in keybinding_validation.go.
+export const ACTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
 
 // Same key on both platforms except the primary modifier: ⌘ on macOS,
 // Ctrl on Windows/Linux.
@@ -20,11 +21,6 @@ function primary(...keys) {
     [MACOS]: keys.map((key) => `meta+${key}`),
     [WINDOWS_LINUX]: keys.map((key) => `ctrl+${key}`),
   };
-}
-
-// The same keys on every platform.
-function both(...keys) {
-  return { [MACOS]: keys, [WINDOWS_LINUX]: keys };
 }
 
 // `options` holds the action's context (global when absent) and flags such
@@ -49,6 +45,12 @@ function pageActions(context, rows, { idContext = context } = {}) {
   );
 }
 
+export function railSlotDefaultBinding(page, index, platform) {
+  const key = railSlotDefaultKey(page, index);
+  if (!key) return null;
+  return `${platform === MACOS ? "meta" : "ctrl"}+${key}`;
+}
+
 // The 10 reorderable built-in navigation actions below Home. Their metadata
 // (label, description, keywords) lives on BUILTIN_RAIL_PAGES in railOrder.js.
 // Their order and default keys follow the app rail order: slots 2–8 take
@@ -56,12 +58,6 @@ function pageActions(context, rows, { idContext = context } = {}) {
 // one is marked `positionalDefault: true` so explicit profile overrides stay
 // pinned to their action id and colliding positional defaults yield cleanly
 // (docs/adr/2026-11-27-rail-order-drives-positional-page-defaults.md).
-export function railSlotDefaultBinding(page, index, platform) {
-  const key = railSlotDefaultKey(page, index);
-  if (!key) return null;
-  return `${platform === MACOS ? "meta" : "ctrl"}+${key}`;
-}
-
 function railNavigationActions(railOrder = null) {
   return resolveRailPages(railOrder).map((page, index) => {
     const key = railSlotDefaultKey(page, index);
@@ -126,8 +122,6 @@ const TAIL_FACTORY_ACTIONS = [
     ["open-stream", "Open Messages", "Open the messages of a WebSocket connection or streamed pair", "open messages websocket upgrade stream streamed grpc sse", primary("shift+o")],
   ]),
   ...pageActions("ledger.drawer-open", [
-    // Search, Filter and Open request work with the drawer open too: it no
-    // longer covers the table.
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
     ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("o"), { group: "navigate" }],
@@ -486,7 +480,7 @@ export function extensionNavigationActions(extensions = []) {
 }
 
 // An extension menu item's `keys`: `[mac, windows/linux]`, or one string in
-// hotkeys-js notation ("⌘+⇧+V, ctrl+⇧+V") used on both platforms, as before.
+// hotkeys-js notation ("⌘+⇧+V, ctrl+⇧+V") used on both platforms.
 // Entries that do not parse are dropped: extension data never breaks the
 // catalog.
 function extensionItemDefaults(keys) {

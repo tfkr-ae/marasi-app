@@ -22,20 +22,15 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
   }
 
   /**
-   * Gives the pairs of `target` (a selection in Marasi's shape, or an array
-   * of pair IDs) highlight `number` (1-8), or clears their
-   * highlights when it is null, in one bulk call. Marasi emits no event for
-   * it, so the loaded rows are repainted here, in place: none move, even
-   * when they no longer match the query. Resolves to the number of pairs
-   * Marasi changed.
+   * Gives the pairs of `selection` (in Marasi's shape) highlight `number`
+   * (1-8), or clears their highlights when it is null, in one bulk call.
+   * Loaded rows are repainted here in place (none move, even when they no
+   * longer match the query), and the traffic.changed echo is suppressed when
+   * the active query doesn't filter on highlight. Resolves to the number of
+   * pairs Marasi changed.
    */
-  async function setHighlight(target, number) {
-    // A selection (selectionSpec), or the IDs of listed pairs.
-    const selection = Array.isArray(target) ? { ids: target.map(String) } : target;
-    const changed =
-      number == null
-        ? await api.clearHighlight(selection)
-        : await api.setHighlight(selection, number);
+  async function setHighlight(selection, number) {
+    const changed = await api.setHighlight(selection, number ?? null);
     // Only suppress the traffic.changed echo when the active query doesn't
     // filter on highlight (so rows don't need to enter/leave the results).
     if (!/\bhighlight\b/i.test(core.current.query.ranQuery)) noteOwnBulkChange?.();
@@ -195,8 +190,9 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
     setHighlight,
 
     // Bulk actions on a selection in Marasi's shape (selectionSpec): one
-    // call each, which resolves to how many pairs Marasi changed. Marasi
-    // emits no event for them, so the rows are read again in place.
+    // call each, which resolves to how many pairs Marasi changed.
+    // traffic.changed names the selection but not the new values, so the rows
+    // are read again in place and the echo is suppressed.
     sendToNewLaunchpad,
     sendToLaunchpadsEach,
     addToLaunchpad: (selection, id) => link(selection, "launchpad", id),

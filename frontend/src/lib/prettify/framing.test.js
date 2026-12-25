@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { messageBody } from "../httpHighlight.js";
 import { compact, prettify, prettifyToSend } from "./formatters.js";
-import { inChunks, inChunksAt } from "./framing.js";
 
 const BODIES = {
   "application/json": '{"a":1,"b":[2]}',
@@ -82,19 +81,5 @@ test("a text to send keeps a body with framing or another message in it as it is
   for (const guard of ["for(;;);", "while(1);", "while (true);", "throw 1; ", "{}&&"]) {
     const text = message("text/javascript", `${guard}{"a":1,"b":[2]}`);
     assert.equal(run(text, prettifyToSend), text);
-  }
-});
-
-test("inChunksAt matches inChunks for small and multi-KB bodies without copying the whole body", () => {
-  const filler = "x".repeat(16384);
-  const cases = [
-    message("application/json", `4000\r\n${filler}\r\n0\r\n\r\n`, "Transfer-Encoding: chunked"),
-    message("application/json", `${filler}\r\n0\r\n\r\n`, "Transfer-Encoding: chunked"),
-    message("application/json", `{"big":"${filler}"}`, "Transfer-Encoding: chunked"),
-    message("application/json", `4000\r\n${filler}\r\n0\r\n\r\n`),
-  ];
-  for (const text of cases) {
-    const from = text.indexOf("\r\n\r\n") + 4;
-    assert.equal(inChunksAt(text, from), inChunks(text.slice(0, from), text.slice(from)));
   }
 });

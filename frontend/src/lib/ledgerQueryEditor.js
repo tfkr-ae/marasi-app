@@ -74,21 +74,6 @@ export function queryErrorRange(doc, error) {
 }
 
 /**
- * Suggestions for the query text before the cursor, or null for none. A
- * suggestion is offered only when it adds to what is typed, so Enter runs a
- * finished query rather than re-inserting what is already there.
- *
- * Returns { from, to?, options }, where `from`/`to` are offsets into the
- * query that the chosen option replaces, and each option is
- * { label, insert, caret?, detail?, info?, kind, section?, next } with
- * `caret` the cursor's offset into `insert` when not at its end, and `next`
- * true when the next suggestions should open after inserting. `explicit` is
- * true
- * when the researcher asked for suggestions (Ctrl-Space); `length` is the
- * whole query's length. `readyMade` lists the { label, query } entries
- * offered in an empty box.
- */
-/**
  * Whether the suggestion list opens with its first option chosen, so Enter
  * takes it. In a blank box it opens with none chosen: the box was just
  * cleared or focused, and Enter runs it as it stands (back to live) rather
@@ -149,6 +134,20 @@ function insideOpenQuote(before) {
   return open;
 }
 
+/**
+ * Suggestions for the query text before the cursor, or null for none. A
+ * suggestion is offered only when it adds to what is typed, so Enter runs a
+ * finished query rather than re-inserting what is already there.
+ *
+ * Returns { from, to?, options }, where `from`/`to` are offsets into the
+ * query that the chosen option replaces, and each option is
+ * { label, insert, caret?, detail?, info?, kind, section?, next } with
+ * `caret` the cursor's offset into `insert` when not at its end, and `next`
+ * true when the next suggestions should open after inserting. `explicit` is
+ * true when the researcher asked for suggestions (Ctrl-Space); `length` is the
+ * whole query's length. `readyMade` lists the { label, query } entries
+ * offered in an empty box.
+ */
 export function querySuggestions(before, length, explicit = false, readyMade = []) {
   const pos = before.length;
   if (!before.trim() && readyMade.length) {

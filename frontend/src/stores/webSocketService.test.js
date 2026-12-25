@@ -119,8 +119,8 @@ test("populate reads every page of the connection's messages, oldest first, and 
   assert.deepEqual(state.messagesByRequestId.up1.map((m) => m.ID), ["m1", "m2", "m3"]);
   const [first] = state.messagesByRequestId.up1;
   assert.deepEqual(
-    [first.RequestID, first.ConnectionID, first.Direction, first.Payload, first.IsBinary, first.CreatedAt],
-    ["up1", "conn1", "client", b64("message 1"), false, "2026-11-06T22:00:01+04:00"],
+    [first.RequestID, first.Direction, first.Payload, first.IsBinary, first.CreatedAt],
+    ["up1", "client", b64("message 1"), false, "2026-11-06T22:00:01+04:00"],
   );
   const conn = state.connectionsByRequestId.up1;
   assert.deepEqual([conn.ID, conn.State, conn.Transport, conn.Host, conn.Path], ["conn1", "open", "wss", "example.com", "/socket"]);
@@ -211,7 +211,7 @@ test("stream events map to the store's shapes", () => {
   assert.equal(toMessage(message(1)).ID, "m1");
   assert.deepEqual(
     toProgress({ message_id: "m5", connection_id: "conn1", request_id: "up1", direction: "server", opcode: 2, bytes: 10, frames: 2 }),
-    { MessageID: "m5", ConnectionID: "conn1", RequestID: "up1", Direction: "server", Opcode: 2, Bytes: 10, Frames: 2 },
+    { MessageID: "m5", RequestID: "up1", Direction: "server", Opcode: 2, Bytes: 10, Frames: 2 },
   );
   assert.equal(toHeldMessage(heldMessage("h1")).CreatedAt, "2026-11-06T22:01:00+04:00");
 });

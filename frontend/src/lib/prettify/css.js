@@ -6,7 +6,7 @@
 // shows only at its end, so those places are filled in there, and not at all
 // in one that is cut short. An at-rule's prelude, a selector's brackets and
 // a custom property's value, which scripts can read, stay as they are.
-import { lineBreak } from "./lines.js";
+import { lineBreak, past } from "./lines.js";
 
 const isLineEnd = (c) => c === 10 || c === 12 || c === 13;
 const isSpace = (c) => c === 32 || c === 9 || isLineEnd(c);
@@ -55,10 +55,7 @@ function stringEnd(text, i) {
   return text.length;
 }
 
-function commentEnd(text, i) {
-  const at = text.indexOf("*/", i + 2);
-  return at < 0 ? text.length : at + 2;
-}
+const commentEnd = (text, i) => past(text, "*/", i + 2);
 
 const isComment = (text, i) => text.charCodeAt(i) === 47 && text.charCodeAt(i + 1) === 42;
 
@@ -117,7 +114,7 @@ function verbatimEnd(text, i, isValue, spaces, name = i) {
     if (char === "," && spaces && !opaque && !isSpace(text.charCodeAt(i)) && text[i] !== ")" && text[i] !== ",") spaces.push(i);
     if (!isSpace(char.charCodeAt(0))) solid = i;
   }
-  return Math.min(i, text.length);
+  return i;
 }
 
 // How much of a declaration has been read. A statement that can't be one is OTHER.
@@ -278,7 +275,7 @@ export function css(text) {
       }
       if (c === 44) after = COMMA;
       else if (joins || (starts && isCombinator(text, i))) after = COMBINATOR;
-      pass(Math.min(to, end));
+      pass(to);
       slot = after;
       string = c === 34 || c === 39;
     }

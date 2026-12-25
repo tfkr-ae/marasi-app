@@ -7,9 +7,9 @@ const vue = npm("vue", "3.5.13", "sha512-wmeiSMxkZCSc+PM2w2VRsOYAZC8GdipNFRTsLSf
 
 // `cuts`: how many places each is cut at. A large file takes long for each.
 export const JS_BUNDLES = [
-	{ label: "jQuery 3.7.1", ...PACKAGES.jquery, goal: "script", cuts: 2000 },
-	{ label: "ECharts 5.6.0", ...PACKAGES.echarts, goal: "script", cuts: 100 },
-	{ label: "Mermaid 11.4.1", ...PACKAGES.mermaid, goal: "script", cuts: 30 },
+	{ ...PACKAGES.jquery, goal: "script", cuts: 2000 },
+	{ ...PACKAGES.echarts, goal: "script", cuts: 100 },
+	{ ...PACKAGES.mermaid, goal: "script", cuts: 30 },
 	{
 		label: "React DOM 18.3.1",
 		...npm("react-dom", "18.3.1", "sha512-5m4nQKp+rZRb09LNH59GM4BxTh9251/ylbKIbpe7TpGxfJ+9kv6BLkLBXIjjspbgbnIBNqlI23tRnTWT0snUIw=="),

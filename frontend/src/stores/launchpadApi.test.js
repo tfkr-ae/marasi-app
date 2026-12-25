@@ -391,16 +391,7 @@ test("resync rereads a loaded pair that had no response yet", async () => {
   assert.equal(get(store).detailsById.b.Response.StatusCode, 200);
 });
 
-// ---- An entry's note and metadata (the entry menu's views) ----
-
-test("an entry's note reads as text, and as empty when it has none", async () => {
-  const api = createLaunchpadApi(fakeServiceClient({
-    "GET /notes/a": { id: "a", note: "check the token" },
-    "GET /notes/b": { status: 404, body: { error: "not_found" } },
-  }));
-  assert.equal(await api.getNote("a"), "check the token");
-  assert.equal(await api.getNote("b"), "");
-});
+// ---- An entry's metadata (the entry menu's views) ----
 
 test("an entry's metadata is the service's object", async () => {
   const api = createLaunchpadApi(fakeServiceClient({ "GET /traffic/a/metadata": { launch: { status: "completed" } } }));

@@ -100,9 +100,9 @@ test("loading stops at 5,000 messages and Load more reads the rest", async () =>
 test("live messages append to an open pair, in arrival order, without repeats", async () => {
   const { store, ids } = setup({ count: 2 });
   await store.open("p1");
-  store.onMessage(toStreamMessage(message(4)));
-  store.onMessage(toStreamMessage(message(3)));
-  store.onMessage(toStreamMessage(message(4)));
+  store.onEvents([{ message: toStreamMessage(message(4)) }]);
+  store.onEvents([{ message: toStreamMessage(message(3)) }]);
+  store.onEvents([{ message: toStreamMessage(message(4)) }]);
   assert.deepEqual(ids(), [idOf(1), idOf(2), idOf(3), idOf(4)]);
 });
 
@@ -111,20 +111,20 @@ test("a message that lands while the first page loads is kept once", async () =>
   const opened = store.open("p1");
   // Stored after the page was read, announced before it came back.
   service.messages.push(message(3));
-  store.onMessage(toStreamMessage(message(3)));
+  store.onEvents([{ message: toStreamMessage(message(3)) }]);
   await opened;
   assert.deepEqual(ids(), [idOf(1), idOf(2), idOf(3)]);
 });
 
 test("messages of a pair without an open modal are not kept, and closing releases them", async () => {
   const { store } = setup({ count: 2 });
-  store.onMessage(toStreamMessage(message(1)));
+  store.onEvents([{ message: toStreamMessage(message(1)) }]);
   assert.deepEqual(get(store).pairs, {});
 
   await store.open("p1");
   store.close("p1");
   assert.deepEqual(get(store).pairs, {});
-  store.onMessage(toStreamMessage(message(3)));
+  store.onEvents([{ message: toStreamMessage(message(3)) }]);
   assert.deepEqual(get(store).pairs, {});
 });
 
@@ -148,7 +148,7 @@ test("a message whose event left its payload out shows the payload read on selec
     routes: { [`GET /stream/p1/message/${idOf(1)}`]: { ...message(1), payload: whole, text: null } },
   });
   await store.open("p1");
-  store.onMessage(toStreamMessage({ ...message(1), payload: null, payload_truncated: true }));
+  store.onEvents([{ message: toStreamMessage({ ...message(1), payload: null, payload_truncated: true }) }]);
   assert.deepEqual(ids(), [idOf(1)]);
   assert.equal(view().messages[0].PayloadTruncated, true);
 
@@ -216,13 +216,18 @@ test("streamed_pair events drive a live pair's directions: framing as each start
     response: null,
   });
 
-  store.onStreamedPair(
-    toStreamedPairEvent({ pair_id: "p1", streamed: { request: { framing: "grpc", ending: null }, response: { framing: "grpc", ending: null } } }),
-  );
+  store.onEvents([
+    {
+      streamedPair: toStreamedPairEvent({
+        pair_id: "p1",
+        streamed: { request: { framing: "grpc", ending: null }, response: { framing: "grpc", ending: null } },
+      }),
+    },
+  ]);
   assert.equal(view().directions.response.Framing, "grpc");
   assert.equal(view().directions.response.Ending, null);
 
-  store.onStreamedPair(toStreamedPairEvent(ended()));
+  store.onEvents([{ streamedPair: toStreamedPairEvent(ended()) }]);
   assert.deepEqual(view().directions.response, {
     Framing: "grpc",
     Ending: "reset",
@@ -241,7 +246,7 @@ test("an event that lands while the head is read wins over the read", async () =
   });
   const opened = store.open("p1");
   await new Promise((resolve) => setImmediate(resolve));
-  store.onStreamedPair(toStreamedPairEvent(ended()));
+  store.onEvents([{ streamedPair: toStreamedPairEvent(ended()) }]);
   answer(pairRead());
   await opened;
   assert.equal(view().directions.response.Ending, "reset");
@@ -251,15 +256,15 @@ test("an event that lands while the head is read wins over the read", async () =
 test("progress shows per direction while a message arrives, and clears when it lands or the pair ends", async () => {
   const { store, view } = setup({ count: 0 });
   await store.open("p1");
-  store.onProgress(toStreamProgress({ pair_id: "p1", direction: "response", framing: "grpc", bytes: 40_000 }));
-  store.onProgress(toStreamProgress({ pair_id: "p2", direction: "response", framing: "grpc", bytes: 1 }));
+  store.onEvents([{ progress: toStreamProgress({ pair_id: "p1", direction: "response", framing: "grpc", bytes: 40_000 }) }]);
+  store.onEvents([{ progress: toStreamProgress({ pair_id: "p2", direction: "response", framing: "grpc", bytes: 1 }) }]);
   assert.deepEqual(view().progress, { response: { Bytes: 40_000, Framing: "grpc" } });
 
-  store.onMessage(toStreamMessage(message(2)));
+  store.onEvents([{ message: toStreamMessage(message(2)) }]);
   assert.deepEqual(view().progress, {});
 
-  store.onProgress(toStreamProgress({ pair_id: "p1", direction: "request", framing: "grpc", bytes: 10 }));
-  store.onStreamedPair(toStreamedPairEvent(ended()));
+  store.onEvents([{ progress: toStreamProgress({ pair_id: "p1", direction: "request", framing: "grpc", bytes: 10 }) }]);
+  store.onEvents([{ streamedPair: toStreamedPairEvent(ended()) }]);
   assert.deepEqual(view().progress, {});
   assert.equal(get(store).pairs.p2, undefined);
 });
@@ -310,7 +315,7 @@ test("live messages wait in the tail while the pages load, so the loaded list ne
   pages.get = async (path, query) => {
     const page = await stored.get(path, query);
     if (path === "/stream/p1/message" && query.cursor) {
-      store.onMessage(live);
+      store.onEvents([{ message: live }]);
       seen.push(get(store).pairs.p1.messages.some((m) => m.ID === live.ID));
     }
     return page;
@@ -350,7 +355,7 @@ test("while older messages are left to load, live ones gather in a tail after th
   await store.open("p1");
   const live = (n) => {
     service.messages.push(message(n));
-    store.onMessage(toStreamMessage(message(n)));
+    store.onEvents([{ message: toStreamMessage(message(n)) }]);
   };
   live(MESSAGE_CAP + 3);
   live(MESSAGE_CAP + 2);
@@ -375,7 +380,7 @@ test("a Load more that leaves older messages keeps the live tail after the gap",
   const { store, ids, view, service } = setup({ count: 2 * MESSAGE_CAP + 5 });
   await store.open("p1");
   service.messages.push(message(2 * MESSAGE_CAP + 6));
-  store.onMessage(toStreamMessage(message(2 * MESSAGE_CAP + 6)));
+  store.onEvents([{ message: toStreamMessage(message(2 * MESSAGE_CAP + 6)) }]);
   await store.loadMore("p1");
   assert.equal(ids().length, 2 * MESSAGE_CAP);
   assert.equal(view().hasMore, true);
@@ -386,7 +391,7 @@ test("a live message landing while a long stream's first pages load joins the ta
   const service = fakeService({ count: MESSAGE_CAP + 2 });
   const store = createStreamedPairStore(createStreamedPairApi(service.client));
   const opening = store.open("p1");
-  store.onMessage(toStreamMessage(message(MESSAGE_CAP + 3)));
+  store.onEvents([{ message: toStreamMessage(message(MESSAGE_CAP + 3)) }]);
   await opening;
   const view = get(store).pairs.p1;
   assert.equal(view.messages.length, MESSAGE_CAP);
@@ -447,7 +452,7 @@ test("an inject Checkpoint holds stays pending, marked held, until it is forward
   assert.deepEqual(view().inject, { pending: true, held: true });
 
   // The rest of the store keeps working while it is held.
-  store.onMessage(toStreamMessage(message(2)));
+  store.onEvents([{ message: toStreamMessage(message(2)) }]);
   assert.deepEqual(ids(), [idOf(2)]);
 
   forward(injected({ metadata: { injected: true, intercepted: true } }));
@@ -496,11 +501,11 @@ test("only streamed, open directions take an inject, and the choice follows as d
   assert.deepEqual(openDirections(view().directions), ["request"]);
 
   const streamed = (request, response) => toStreamedPairEvent({ pair_id: "p1", streamed: { request, response } });
-  store.onStreamedPair(streamed({ framing: "grpc", ending: null }, { framing: "grpc", ending: null }));
+  store.onEvents([{ streamedPair: streamed({ framing: "grpc", ending: null }, { framing: "grpc", ending: null }) }]);
   assert.deepEqual(openDirections(view().directions), ["request", "response"]);
-  store.onStreamedPair(streamed({ framing: "grpc", ending: "complete" }, { framing: "grpc", ending: null }));
+  store.onEvents([{ streamedPair: streamed({ framing: "grpc", ending: "complete" }, { framing: "grpc", ending: null }) }]);
   assert.deepEqual(openDirections(view().directions), ["response"]);
-  store.onStreamedPair(streamed({ framing: "grpc", ending: "complete" }, { framing: "grpc", ending: "complete" }));
+  store.onEvents([{ streamedPair: streamed({ framing: "grpc", ending: "complete" }, { framing: "grpc", ending: "complete" }) }]);
   assert.deepEqual(openDirections(view().directions), []);
 });
 
@@ -514,19 +519,23 @@ test("cancel posts once with no confirmation, and is offered only until both dir
   assert.deepEqual(await store.cancel("p1"), { ok: true });
   assert.equal(calls("/stream/p1/cancel").length, 1);
 
-  store.onStreamedPair(
-    toStreamedPairEvent({
-      pair_id: "p1",
-      streamed: { request: { framing: "grpc", ending: "cancelled" }, response: { framing: "grpc", ending: null } },
-    }),
-  );
+  store.onEvents([
+    {
+      streamedPair: toStreamedPairEvent({
+        pair_id: "p1",
+        streamed: { request: { framing: "grpc", ending: "cancelled" }, response: { framing: "grpc", ending: null } },
+      }),
+    },
+  ]);
   assert.equal(canCancel(view().directions), true);
-  store.onStreamedPair(
-    toStreamedPairEvent({
-      pair_id: "p1",
-      streamed: { request: { framing: "grpc", ending: "cancelled" }, response: { framing: "grpc", ending: "cancelled" } },
-    }),
-  );
+  store.onEvents([
+    {
+      streamedPair: toStreamedPairEvent({
+        pair_id: "p1",
+        streamed: { request: { framing: "grpc", ending: "cancelled" }, response: { framing: "grpc", ending: "cancelled" } },
+      }),
+    },
+  ]);
   assert.equal(canCancel(view().directions), false);
 });
 
@@ -603,7 +612,7 @@ test("live messages past a full first load gather in a tail of at most 5,000; ol
   assert.equal(view().hasMore, false);
   const live = (n) => {
     service.messages.push(message(n));
-    store.onMessage(toStreamMessage(message(n)));
+    store.onEvents([{ message: toStreamMessage(message(n)) }]);
   };
   // A live message after a full load shows after it: no gap yet.
   live(MESSAGE_CAP + 1);
@@ -630,7 +639,7 @@ test("a tail that overflows while older messages are left keeps its newest 5,000
   await store.open("p1");
   for (let n = MESSAGE_CAP + 4; n <= 2 * MESSAGE_CAP + 6; n++) {
     service.messages.push(message(n));
-    store.onMessage(toStreamMessage(message(n)));
+    store.onEvents([{ message: toStreamMessage(message(n)) }]);
   }
   assert.deepEqual(
     view().tail.map((m) => m.ID),
@@ -646,7 +655,7 @@ test("a tail that overflows while the first pages load leaves a gap when the rea
   const store = createStreamedPairStore(createStreamedPairApi(service.client));
   const opening = store.open("p1");
   // Stored after the page was read: the read never sees them.
-  for (let n = 4; n <= MESSAGE_CAP + 5; n++) store.onMessage(toStreamMessage(message(n)));
+  for (let n = 4; n <= MESSAGE_CAP + 5; n++) store.onEvents([{ message: toStreamMessage(message(n)) }]);
   await opening;
   const view = get(store).pairs.p1;
   assert.deepEqual(view.messages.map((m) => m.ID), idsFrom(1, 3));

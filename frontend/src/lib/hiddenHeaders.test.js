@@ -16,13 +16,14 @@ import {
 } from "./hiddenHeadersRules.js";
 import {
   collapsedHeaderRuns,
-  hiddenHeaderCount,
   hiddenHeaders,
   hiddenHeadersStyles,
   rehideAllHeaders,
   revealAllHeaders,
   revealHeaderRun,
 } from "./hiddenHeaders.js";
+
+const hiddenHeaderCount = (state) => collapsedHeaderRuns(state).reduce((sum, r) => sum + r.names.length, 0);
 
 const SAMPLE_REQUEST = [
   "POST /api/orders HTTP/1.1",

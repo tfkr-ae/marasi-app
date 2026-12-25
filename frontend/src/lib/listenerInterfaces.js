@@ -10,8 +10,8 @@ export async function listenerOptions(client) {
   return interfaceOptions(answer?.items ?? []);
 }
 
-// The service reports a listener on 0.0.0.0 as [::]:port.
-const unspecified = (address) => address === "::" || address === "[::]" || address === ALL;
+/** Whether `address` binds every interface (0.0.0.0, ::, or [::]). */
+export const unspecified = (address) => address === "::" || address === "[::]" || address === ALL;
 
 /** The index of `address` among `options`, or 0 when it isn't there. */
 export function startingInterface(options, address) {

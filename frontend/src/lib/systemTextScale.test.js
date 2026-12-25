@@ -23,11 +23,11 @@ test("anything but a positive number is 1", () => {
 });
 
 test("Android's scale comes from MarasiAndroid.textScale", () => {
-  assert.equal(readSystemTextScale("android", { MarasiAndroid: { textScale: () => 1.3 } }), 1.3);
-  assert.equal(readSystemTextScale("android", { MarasiAndroid: {} }), 1);
-  assert.equal(readSystemTextScale("android", {}), 1);
+  assert.equal(readSystemTextScale({ MarasiAndroid: { textScale: () => 1.3 } }), 1.3);
+  assert.equal(readSystemTextScale({ MarasiAndroid: {} }), 1);
+  assert.equal(readSystemTextScale({}), 1);
   const throwing = { MarasiAndroid: { textScale: () => { throw new Error("gone"); } } };
-  assert.equal(readSystemTextScale("android", throwing), 1);
+  assert.equal(readSystemTextScale(throwing), 1);
 });
 
 function iosWindow(bodyPx) {
@@ -66,16 +66,6 @@ function iosWindow(bodyPx) {
   return win;
 }
 
-test("iOS's scale is its body text size over 17px", () => {
-  assert.equal(readSystemTextScale("ios", iosWindow(17)), 1);
-  assert.equal(readSystemTextScale("ios", iosWindow(23)), 1.35);
-  assert.equal(readSystemTextScale("ios", iosWindow(14)), 0.82);
-});
-
-test("the desktop's scale is 1", () => {
-  assert.equal(readSystemTextScale("desktop", { MarasiAndroid: { textScale: () => 2 } }), 1);
-});
-
 test("on iOS the scale is read again when Text Size changes or the app comes back, until stopped", () => {
   const win = iosWindow(17);
   const seen = [];
@@ -89,12 +79,6 @@ test("on iOS the scale is read again when Text Size changes or the app comes bac
   stop();
   assert.deepEqual(Object.keys(win.listeners), []);
   assert.equal(win.observers.length, 0);
-  assert.equal(win.probes.size, 0);
-});
-
-test("a one-off iOS read leaves no probe behind", () => {
-  const win = iosWindow(19);
-  readSystemTextScale("ios", win);
   assert.equal(win.probes.size, 0);
 });
 

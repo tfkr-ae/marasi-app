@@ -3,6 +3,8 @@
 // call goes through the injected `api` (logbookApi.js maps the service's),
 // so this module loads under node --test.
 import { get, writable } from "svelte/store";
+import { plural } from "../lib/ledger/counts.js";
+import { sameID } from "../lib/ledger/pairs.js";
 import { severityFromScore } from "../lib/severity.js";
 import { boundAction } from "../lib/service/boundAction.js";
 import { isSuperseded } from "../lib/service/errors.js";
@@ -120,11 +122,11 @@ function initialState() {
 
 const contains = (q, values) => values.some((value) => (value ?? "").toLowerCase().includes(q));
 
-const findingMatches = (filters, q, severitySet) => (f) =>
+const findingMatches = (q, severitySet) => (f) =>
   (!q || contains(q, [f.Title, f.Severity, f.WriteUp, f.TreatmentPlan])) &&
   (!severitySet || severitySet.has(f.Severity));
 
-const testCaseMatches = (filters, q, categorySet, tagSet) => (t) =>
+const testCaseMatches = (q, categorySet, tagSet) => (t) =>
   (!q || contains(q, [t.Title, t.Description, t.Category, t.Note, ...tagsOf(t)])) &&
   (!categorySet || categorySet.has(categoryOf(t))) &&
   (!tagSet || tagsOf(t).some((tag) => tagSet.has(tag)));
@@ -145,14 +147,14 @@ function listed(state, filters) {
     filters.kind === "testCases"
       ? []
       : state.findings
-          .filter(findingMatches(filters, q, severitySet))
+          .filter(findingMatches(q, severitySet))
           .filter(byStatus("finding", filters.status))
           .sort(findingOrder);
   const testCases =
     filters.kind === "findings"
       ? []
       : state.testCases
-          .filter(testCaseMatches(filters, q, categorySet, tagSet))
+          .filter(testCaseMatches(q, categorySet, tagSet))
           .filter(byStatus("testCase", filters.status))
           .sort(testCaseOrder);
   return { findings, testCases };
@@ -166,26 +168,10 @@ const derivedCache = new WeakMap();
 function cacheFor(state) {
   const filters = state.filters;
   let entry = derivedCache.get(filters);
-  if (
-    !entry ||
-    entry.findings !== state.findings ||
-    entry.testCases !== state.testCases ||
-    entry.q !== filters.q ||
-    entry.kind !== filters.kind ||
-    entry.status !== filters.status ||
-    entry.severities !== filters.severities ||
-    entry.categories !== filters.categories ||
-    entry.tags !== filters.tags
-  ) {
+  if (!entry || entry.findings !== state.findings || entry.testCases !== state.testCases) {
     entry = {
       findings: state.findings,
       testCases: state.testCases,
-      q: filters.q,
-      kind: filters.kind,
-      status: filters.status,
-      severities: filters.severities,
-      categories: filters.categories,
-      tags: filters.tags,
       filtered: null,
       anyStatus: null,
       severityCounts: null,
@@ -240,20 +226,7 @@ const sortedSet = (values) => [...new Set(values)].sort((a, b) => a.localeCompar
 export function testCaseCountsOf(state) {
   const cache = cacheFor(state);
   if (cache.testCaseCounts) return cache.testCaseCounts;
-  const countSingle = (patch, valueOf) => {
-    const { testCases } = listed(state, { ...state.filters, kind: "all", ...patch });
-    const universe = new Set();
-    for (let i = 0; i < state.testCases.length; i++) universe.add(valueOf(state.testCases[i]));
-    const hits = new Map();
-    for (let i = 0; i < testCases.length; i++) {
-      const v = valueOf(testCases[i]);
-      hits.set(v, (hits.get(v) ?? 0) + 1);
-    }
-    return [...universe]
-      .sort((a, b) => a.localeCompare(b))
-      .map((value) => ({ value, count: hits.get(value) ?? 0 }));
-  };
-  const countMulti = (patch, valuesOf) => {
+  const count = (patch, valuesOf) => {
     const { testCases } = listed(state, { ...state.filters, kind: "all", ...patch });
     const universe = new Set();
     for (let i = 0; i < state.testCases.length; i++) {
@@ -269,8 +242,8 @@ export function testCaseCountsOf(state) {
       .map((value) => ({ value, count: hits.get(value) ?? 0 }));
   };
   cache.testCaseCounts = {
-    categories: countSingle({ categories: [] }, categoryOf),
-    tags: countMulti({ tags: [] }, tagsOf),
+    categories: count({ categories: [] }, (t) => [categoryOf(t)]),
+    tags: count({ tags: [] }, tagsOf),
   };
   return cache.testCaseCounts;
 }
@@ -368,8 +341,6 @@ export function openRecordOf(state) {
   const record = recordsOf(state, state.open.kind).find((r) => r.ID === state.open.id);
   return record ? { kind: state.open.kind, record, focus: state.open.focus ?? null } : null;
 }
-
-const sameID = (a, b) => a != null && b != null && String(a) === String(b);
 
 /**
  * The records linked to `record`, as [{ kind, record }], whatever the
@@ -520,7 +491,6 @@ const missingFrom = (list, other) => {
   return list.filter((x) => !otherSet.has(x));
 };
 const artifactIds = (record) => (record.Artifacts ?? []).map((a) => a.ID);
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * What the session's draft changed, as short phrases for the footer and
@@ -560,8 +530,8 @@ const FIX_FIELDS = {
   Requests: [],
 };
 
-/** The key of the record's first missing required item, or null when it is Done. */
-export const firstMissingOf = (kind, record) =>
+// The key of the record's first missing required item, or null when it is Done.
+const firstMissingOf = (kind, record) =>
   completenessOf(kind, record).items.find((item) => item.required && !item.done)?.key ?? null;
 
 // A record as a session copies it, its lists its own.
@@ -639,12 +609,10 @@ function removed(state, kind, id) {
   };
 }
 
-/**
- * How long the Logbook waits after another client's bulk change
- * (traffic.changed) before reading the records it touched, so a burst reads
- * each once.
- */
-export const TRAFFIC_SETTLE_MS = 300;
+// How long the Logbook waits after another client's bulk change
+// (traffic.changed) before reading the records it touched, so a burst reads
+// each once.
+const TRAFFIC_SETTLE_MS = 300;
 
 // The service's link target kinds as the store names them.
 const TARGET_KINDS = { finding: "finding", test_case: "testCase" };
@@ -689,8 +657,8 @@ export function createLogbookStore(api, timers = globalThis) {
     store.update((state) =>
       refreshFix({
         ...state,
-        findings: mergedRead("finding", at, findings ?? [], state.findings),
-        testCases: mergedRead("testCase", at, testCases ?? [], state.testCases),
+        findings: mergedRead("finding", at, findings, state.findings),
+        testCases: mergedRead("testCase", at, testCases, state.testCases),
       }),
     );
   }
@@ -736,43 +704,20 @@ export function createLogbookStore(api, timers = globalThis) {
     await reread(kind, id, (record) => keep(kind, record, { read: true }));
   }
 
-  // Changes one record's linked requests in its list.
-  const relink = (kind, id, change) =>
-    store.update((state) => {
-      touch(kind, id);
-      const list = kind === "finding" ? "findings" : "testCases";
-      return refreshFix({
-        ...state,
-        [list]: state[list].map((r) => (r.ID === id ? { ...r, Requests: change(r.Requests ?? []) } : r)),
-      });
-    });
-
   /**
    * Links the request to the "finding" or "testCase" at once, outside an
    * edit session, as the Ledger's finding and test case menus do.
    */
   async function linkNow(kind, id, request) {
     await BINDINGS[kind].link(id, request);
-    relink(kind, id, (requests) => (requests.includes(request) ? requests : [...requests, request]));
+    applyLink(kind, id, request, true);
   }
 
   /** Unlinks the request from the "finding" or "testCase" at once. */
   async function unlinkNow(kind, id, request) {
     await BINDINGS[kind].unlink(id, request);
-    relink(kind, id, (requests) => requests.filter((r) => r !== request));
+    applyLink(kind, id, request, false);
   }
-
-  /**
-   * Replaces the findings ("finding") or test cases ("testCase") with a
-   * list written elsewhere, keeping the filters.
-   */
-  const setRecords = (kind, records) =>
-    store.update((state) =>
-      refreshFix({
-        ...state,
-        [kind === "finding" ? "findings" : "testCases"]: records ?? [],
-      }),
-    );
 
   // Forgets the project's records and the Logbook's filters, and ignores
   // lists still on their way, before another project opens.
@@ -1059,8 +1004,6 @@ export function createLogbookStore(api, timers = globalThis) {
     );
   const updateSession = (change) => updateIn("session", change);
 
-  // On a finding, a new score with a vector sets the severity, as the old
-  // finding modal did.
   const patchDraft = (slot, patch) =>
     store.update((state) => {
       const session = state[slot];
@@ -1075,10 +1018,7 @@ export function createLogbookStore(api, timers = globalThis) {
     updateIn(slot, (draft) => (draft.Requests.includes(id) ? draft : { ...draft, Requests: [...draft.Requests, id] }));
   const unlinkIn = (slot, id) => updateIn(slot, (draft) => ({ ...draft, Requests: draft.Requests.filter((r) => r !== id) }));
 
-  /**
-   * Changes fields on the draft. On a finding, a new score with a vector
-   * sets the severity, as the old finding modal did.
-   */
+  /** Changes fields on the draft. On a finding, a new score with a vector sets the severity. */
   const updateDraft = (patch) => patchDraft("session", patch);
 
   /** Stages a link to the request with `id`. */
@@ -1149,7 +1089,7 @@ export function createLogbookStore(api, timers = globalThis) {
   const keep = (kind, record, { read = false } = {}) =>
     store.update((state) => {
       if (!read) touch(kind, record.ID);
-      const list = kind === "finding" ? "findings" : "testCases";
+      const list = listOf(kind);
       const others = state[list].filter((r) => r.ID !== record.ID);
       const exists = others.length < state[list].length;
       const next = exists ? state[list].map((r) => (r.ID === record.ID ? record : r)) : [record, ...others];
@@ -1200,15 +1140,15 @@ export function createLogbookStore(api, timers = globalThis) {
   const applyRecord = (kind, fields) =>
     patchRecord(kind, fields.ID, (old) => ({ Requests: [], Artifacts: [], ...old, ...fields }), { create: true });
 
+  const dropPending = ({ fix, requestsFix }, kind, id) => {
+    if ([fix, requestsFix].some((f) => f?.kind === kind && f.id === id)) pending = null;
+  };
+
   /** A "finding" or "testCase" deleted elsewhere leaves the lists, as Delete does. */
   function applyDeleted(kind, id) {
     const state = get(store);
     const before = recordsOf(state, kind).find((r) => sameID(r.ID, id));
-    if (
-      (state.fix?.kind === kind && state.fix?.id === id) ||
-      (state.requestsFix?.kind === kind && state.requestsFix?.id === id)
-    )
-      pending = null;
+    dropPending(state, kind, id);
     tombstone(kind, id);
     store.update((s) => removed(before ? followed(s, kind, id, before, null) : s, kind, id));
   }
@@ -1296,7 +1236,6 @@ export function createLogbookStore(api, timers = globalThis) {
     // Batch all affected records into a single store update with O(1) Set lookups.
     store.update((state) => {
       let nextState = state;
-      let changedAny = false;
       for (const kind of ["finding", "testCase"]) {
         const listKey = listOf(kind);
         const list = nextState[listKey];
@@ -1305,15 +1244,7 @@ export function createLogbookStore(api, timers = globalThis) {
         for (let i = 0; i < list.length; i++) {
           const r = list[i];
           const requests = r.Requests;
-          if (!requests?.length) continue;
-          let removedAny = false;
-          for (let j = 0; j < requests.length; j++) {
-            if (idSet.has(String(requests[j]))) {
-              removedAny = true;
-              break;
-            }
-          }
-          if (!removedAny) continue;
+          if (!requests?.length || !requests.some((x) => idSet.has(String(x)))) continue;
           if (!nextList) nextList = list.slice();
           touch(kind, r.ID);
           const after = { ...r, Requests: requests.filter((x) => !idSet.has(String(x))) };
@@ -1321,7 +1252,6 @@ export function createLogbookStore(api, timers = globalThis) {
           updates.push([r, after]);
         }
         if (nextList) {
-          changedAny = true;
           nextState = { ...nextState, [listKey]: nextList };
           for (let i = 0; i < updates.length; i++) {
             const [before, after] = updates[i];
@@ -1329,7 +1259,7 @@ export function createLogbookStore(api, timers = globalThis) {
           }
         }
       }
-      return changedAny ? refreshFix(nextState) : state;
+      return nextState === state ? state : refreshFix(nextState);
     });
   }
 
@@ -1385,19 +1315,14 @@ export function createLogbookStore(api, timers = globalThis) {
     } finally {
       deleting.delete(id);
     }
-    const cur = get(store);
-    if (
-      (cur.fix?.kind === kind && cur.fix?.id === id) ||
-      (cur.requestsFix?.kind === kind && cur.requestsFix?.id === id)
-    )
-      pending = null;
+    dropPending(get(store), kind, id);
     tombstone(kind, id);
     store.update((state) => removed(state, kind, id));
     return { ok: true };
   }
 
   /**
-   * Writes the draft with the existing bindings, in order. A new record:
+   * Writes the draft through the api, in order. A new record:
    * create (with its requests and test case), save the fields, upload the
    * artifacts. A record: save the fields, link and unlink each changed
    * request, upload and delete each changed artifact. Resolves to
@@ -1665,7 +1590,6 @@ export function createLogbookStore(api, timers = globalThis) {
     resync,
     populate,
     clear,
-    setRecords,
     setQuery,
     setStatus,
     setKind,

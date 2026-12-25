@@ -8,7 +8,7 @@ import { decodeResponseBody, MAX_DECODED_BYTES } from "./decodeBody.js";
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
 
-test("decodeResponseBody decodes gzip, x-gzip, zlib deflate, raw deflate, br, zstd, and identity", async () => {
+test("decodeResponseBody decodes gzip, x-gzip, zlib deflate, raw deflate, br, and zstd", async () => {
   const sample = enc("<!doctype html><html><body>Hello compressed world!</body></html>");
   const gz = new Uint8Array(zlib.gzipSync(sample));
   const cases = [
@@ -18,7 +18,6 @@ test("decodeResponseBody decodes gzip, x-gzip, zlib deflate, raw deflate, br, zs
     ["deflate", new Uint8Array(zlib.deflateRawSync(sample))],
     ["br", new Uint8Array(zlib.brotliCompressSync(sample))],
     ["zstd", new Uint8Array(zlib.zstdCompressSync(sample))],
-    ["identity", sample],
   ];
   for (const [coding, bytes] of cases) {
     const res = await decodeResponseBody(bytes, [coding]);
@@ -47,8 +46,7 @@ test("decodeResponseBody rejects decompression bombs exceeding maxBytes without 
   for (const [coding, bytes] of bombs) {
     const res = await decodeResponseBody(bytes, [coding], { maxBytes: cap });
     assert.equal(res.ok, false, coding);
-    assert.equal(res.reason, "too-large", coding);
-    assert.equal(res.coding, coding);
+    assert.match(res.message, /exceeds.*render limit/, coding);
   }
 
   // A 64 MiB Brotli bomb must abort at the cap before decompressing the whole payload.
@@ -59,8 +57,7 @@ test("decodeResponseBody rejects decompression bombs exceeding maxBytes without 
   );
   const resHugeBr = await decodeResponseBody(hugeBrBomb, ["br"], { maxBytes: cap });
   assert.equal(resHugeBr.ok, false);
-  assert.equal(resHugeBr.reason, "too-large");
-  assert.equal(resHugeBr.coding, "br");
+  assert.match(resHugeBr.message, /exceeds.*render limit/);
   const elapsedCpu = cpuMs(() => {
     assert.throws(() => decompressBounded(hugeBrBomb, cap), /Output buffer is not large enough/);
   });
@@ -80,12 +77,10 @@ test("decodeResponseBody returns structured errors for corrupt streams and unkno
   for (const [coding, garbage] of Object.entries(corruptByCoding)) {
     const res = await decodeResponseBody(garbage, [coding]);
     assert.equal(res.ok, false, coding);
-    assert.equal(res.reason, "corrupt", coding);
-    assert.equal(res.coding, coding);
+    assert.equal(res.message, `Failed to decode ${coding} response body`, coding);
   }
 
   const unknown = await decodeResponseBody(enc("hello"), ["lzma"]);
   assert.equal(unknown.ok, false);
-  assert.equal(unknown.reason, "unsupported-encoding");
-  assert.equal(unknown.coding, "lzma");
+  assert.equal(unknown.message, 'Cannot decode Content-Encoding "lzma"');
 });

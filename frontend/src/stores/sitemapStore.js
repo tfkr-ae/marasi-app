@@ -7,14 +7,14 @@ import { createSitemapStore, sitemapWindow } from "./createSitemapStore.js";
 import { mobile, phoneWidth } from "../lib/platform.js";
 import { createSitemapApi } from "./sitemapApi.js";
 import { FLUSH_INTERVAL_MS } from "./createLedgerStore.js";
-import { contentTypeExclusion, ledgerStore } from "./ledgerStore";
+import { ledgerStore } from "./ledgerStore";
 import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
 import { projectData } from "./projectData.js";
 import { loadSignals } from "../lib/openProgress.js";
 
 export { hostCountLabel, sitemapRows, sitemapScope, STEP } from "./createSitemapStore.js";
 
-export const sitemapStore = createSitemapStore(createSitemapApi(service, { exclusion: contentTypeExclusion }));
+export const sitemapStore = createSitemapStore(createSitemapApi(service));
 
 // The sitemap reads once the Ledger's context is ready (below), so a load
 // only clears it; a resync reads the open levels again in place.
@@ -54,28 +54,12 @@ service.on("scope.updated", sitemapStore.onChanged);
 
 // The running query, its results' as_of and the exclusion, which each read
 // passes along. The sitemap waits for the ledger's first rows, so it never
-// delays them, and for the project's exclusion. Guarded so unrelated ledger
-// updates (selection, layout, counts, scroll) never invoke setContext.
-let lastCtxQuery = null;
-let lastCtxAsOf = null;
-let lastCtxExclusion = null;
-let lastCtxReady = null;
+// delays them, and for the project's exclusion.
 ledgerStore.subscribe((state) => {
-  const query = state.query.ranQuery;
-  const asOf = state.results.asOf;
-  const exclusion = state.exclusion;
-  const ready = !state.results.loading && state.exclusionLoaded;
-  if (
-    query === lastCtxQuery &&
-    (!query || asOf === lastCtxAsOf) &&
-    exclusion === lastCtxExclusion &&
-    ready === lastCtxReady
-  ) {
-    return;
-  }
-  lastCtxQuery = query;
-  lastCtxAsOf = asOf;
-  lastCtxExclusion = exclusion;
-  lastCtxReady = ready;
-  sitemapStore.setContext({ query, asOf, exclusion, ready });
+  sitemapStore.setContext({
+    query: state.query.ranQuery,
+    asOf: state.results.asOf,
+    exclusion: state.exclusion,
+    ready: !state.results.loading && state.exclusionLoaded,
+  });
 });

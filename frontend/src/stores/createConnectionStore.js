@@ -20,6 +20,8 @@
 //   serviceStopped()                                 the stop took the proxy
 //                                                    listener with it
 //   confirmSwitch() -> bool                          the unsaved-work prompt (Go)
+//   confirmLeave() -> bool                           the prompt when leaving a
+//                                                    connection (Go)
 //   confirmFollow(project) -> bool                   the same prompt, for a project
 //                                                    another client opened (Go)
 //   loadDeclined()                                   the prompt kept the pages
@@ -33,6 +35,7 @@
 //   openEvents({onDrop, onReset, resume})             open GET /events; resume: from
 //                                                    the last event id (no replay when false)
 //   closeEvents()
+//   resync()                                         re-read every store in place
 //   loadProject(status, {current})                    load the service's project;
 //                                                    current() is false once
 //                                                    another attempt began
@@ -40,11 +43,14 @@
 //                                                    (the pages remount)
 //   markLoaded(path)                                  record `path` as loaded though
 //                                                    its first load failed
-//   cliMismatch(connection, status) -> mismatch|null  optional: the running local
-//                                                    service differs from the CLI the
-//                                                    app carries; the first load waits
+//   cliMismatch(connection, status) -> mismatch|null  optional: the running service
+//                                                    differs from the CLI the app
+//                                                    carries; the first load waits
 //   readControl(link) -> GET /service/control-listener/status
 //   updateControl(body, link) -> POST /service/control-listener/update
+//   restartService(link) -> POST /service/restart    restart the connected service
+//   claimOwnedRun(id, runId)                         keep local ownership across a
+//                                                    service-initiated restart (Go)
 //   forgetPassword(id, origins)                       a remote's password is off (Go)
 //   appOrigin() -> the app's own Origin
 //   holdWrites(on)                                    refuse project writes while
@@ -53,17 +59,16 @@
 // Sharing and password changes (SHARE_LOCAL, STOP_SHARING, ROTATE_PASSWORD,
 // SET_NO_PASSWORD) set `busy`, close /events, change the control listener,
 // save a remote's new password (instance first, then the keychain), then
-// `rejoin` quietly and resync; a drop while busy is expected, not a reconnect.
+// `rejoin` quietly and resume the stream; a drop while busy is expected, not a reconnect.
 //
-// Phases so far: idle → starting (the local instance) → connecting (its
-// status) → connected, or failed with `error` (Retry begins again). Stop
-// (asking first when the run isn't the app's) reaches `stopped`, which only
-// Start (a local connection: a new session that starts the instance on its
-// project and loads it in full) or Retry leaves. The mobile apps start
-// remote only (APP_STARTED's remoteOnly): with no remote saved they wait in
-// `unpaired`, without reaching for a local instance they can't run, until
-// one is paired and switched to. To add an
-// event (reconnecting, a refused password, switching connections): add its
+// Phases: idle → starting (the local instance) → connecting (its status) →
+// connected, reconnecting, auth-failed, project-changed, or failed with `error`
+// (Retry begins again). Stop (asking first when the run isn't the app's)
+// reaches `stopped`, which only Start (a local connection: a new session that
+// starts the instance on its project and loads it in full) or Retry leaves. The
+// mobile apps start remote only (APP_STARTED's remoteOnly): with no remote
+// saved they wait in `unpaired`, without reaching for a local instance they
+// can't run, until one is paired and switched to. To add an event: add its
 // phase or action to `reduce`, its step to `perform`, and a scenario test.
 // The password passes through steps and never lands in the state.
 //
@@ -90,6 +95,7 @@
 // if so, it goes the way of a reconnect that found another project. Only a
 // connected store follows, so a reconnect's own load is never doubled.
 import { get, writable } from "svelte/store";
+import { isIPv6 } from "../lib/launchpad/sending.js";
 import { apiWarning } from "../lib/service/apiLevel.js";
 
 /** The state before the app starts reaching a service. */
@@ -127,15 +133,14 @@ export function initialConnection() {
     restartRequired: false,
     // The service process's run ID: a new one on a reconnect is a restart.
     runId: null,
-    proxyListener: null,
     error: null,
     // This session's project has loaded (PROJECT_LOADED), and whether the
     // session failed loading it rather than reaching the service.
     loaded: false,
     loadFailed: false,
-    // The running local service's version differs from the CLI this app
-    // carries ({running, carried, channel}, lib/connection/carried.js): the
-    // first load waits for Install or Continue on the start screen.
+    // The running service's version differs from the CLI this app carries
+    // (serviceCLIMismatch in lib/connection/carried.js): the first load waits
+    // for Install, Update or Continue on the start screen.
     cliMismatch: null,
     // Reconnect attempts since the stream dropped, and whether one is
     // reaching the service now.
@@ -183,7 +188,7 @@ export function initialConnection() {
 const localConnection = { id: "local", kind: "local", name: "Local", url: "" };
 
 /** Whether `err` is the service refusing the password (401 unauthorized). */
-export const isAuthRefusal = (err) => err?.code === "unauthorized" || err?.status === 401;
+const isAuthRefusal = (err) => err?.code === "unauthorized" || err?.status === 401;
 
 // Whether POST /service/restart was refused over held Checkpoint items.
 const isRestartHeld = (err) => err?.code === "checkpoint_items_held";
@@ -193,7 +198,7 @@ const isRestartUnavailable = (err) =>
   err?.status === 404 || err?.status === 501 || err?.code === "restart_unavailable";
 
 /** The wait before reconnect attempt `attempt` (1, 2, …): 1s doubling to 30s. */
-export function backoff(attempt) {
+function backoff(attempt) {
   return Math.min(2 ** (attempt - 1), 30) * 1000;
 }
 
@@ -206,7 +211,6 @@ const fromStatus = (status) => ({
   channel: status.channel || null,
   restartRequired: Boolean(status.restart_required),
   runId: status.run_id ?? null,
-  proxyListener: status.proxy_listener ?? null,
 });
 
 /** Whether `text` is an IPv4 or IPv6 address (no port, no brackets). */
@@ -215,19 +219,14 @@ export function isIP(text) {
   if (/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(value)) {
     return value.split(".").every((part) => Number(part) <= 255);
   }
-  if (!value.includes(":") || !/^[0-9a-fA-F:.%a-zA-Z0-9]+$/.test(value)) return false;
-  try {
-    return new URL(`http://[${value}]/`).hostname !== "";
-  } catch {
-    return false;
-  }
+  return isIPv6(value);
 }
 
 /**
  * Whether `text` is an origin a browser sends: null, or SCHEME://HOST[:PORT]
  * with no path, query, credentials or wildcard (as Marasi checks it).
  */
-export function isOrigin(text) {
+function isOrigin(text) {
   return text === "null" || /^[a-z][a-z0-9+.-]*:\/\/(\[[0-9a-f:.]+\]|[^/?#@*\s:[\]]+)(:\d{1,5})?$/i.test(text);
 }
 
@@ -263,53 +262,26 @@ const refuse = (state, refusal) => ({ state, steps: [], refusal });
 // Reaches the active connection from scratch: the local instance through
 // the CLI, a remote with its saved password.
 function begin(state) {
-  const reset = {
-    url: null,
-    project: null,
-    startProject: null,
-    version: null,
-    api: null,
-    apiWarning: null,
-    os: null,
-    channel: null,
-    restartRequired: false,
-    runId: null,
-    proxyListener: null,
-    instance: null,
-    attempt: 0,
-    trying: false,
-    pendingProject: null,
-    authFrom: null,
-    control: null,
-    busy: null,
-    changeError: null,
-    shareHost: "",
-    restarting: false,
-    restartError: null,
-    restartAsk: false,
-    restartConfirming: false,
-    restartSupported: true,
-    restartHeld: 0,
-    appRestarting: false,
-    claimOwnedRun: false,
-    stopAsk: false,
-    stopError: null,
-    loaded: false,
-    loadFailed: false,
-    cliMismatch: null,
+  const { connections, connection, switching, owned, appOrigin } = state;
+  const fresh = {
+    ...initialConnection(),
+    session: state.session + 1,
+    connections,
+    connection,
+    switching,
+    owned,
+    appOrigin,
   };
-  const { connection } = state;
-  reset.session = state.session + 1;
   if (connection.kind === "local") {
-    return go(state, { phase: "starting", error: null, ...reset }, [{ type: "connect-local", id: connection.id }]);
+    return go(fresh, { phase: "starting" }, [{ type: "connect-local", id: connection.id }]);
   }
-  return go(state, { phase: "connecting", error: null, ...reset }, [
+  return go(fresh, { phase: "connecting" }, [
     { type: "connect-remote", id: connection.id, url: connection.url },
   ]);
 }
 
 // The control listener status the service answers, in the store's shape.
-export function controlFrom(status) {
+function controlFrom(status) {
   return {
     address: status?.control_listener ?? null,
     passwordSet: Boolean(status?.password_set),
@@ -333,7 +305,6 @@ function change(state, busy, body, patch = {}) {
 // An outcome for a connection the app has since switched away from.
 const stale = (state, action) => action.id !== undefined && action.id !== state.connection.id;
 
-/** The next state for `action`, the steps to perform, and any refusal. */
 // Whether the local instance is the app's after a start, attach or
 // reconnect: Go's latest answer (it matches the instance's run ID against the
 // one the app started), so an instance another client replaced stops being
@@ -342,6 +313,7 @@ function ownedAfter(state, action) {
   return state.connection.kind === "local" ? Boolean(action.startedByApp) : state.owned;
 }
 
+/** The next state for `action`, the steps to perform, and any refusal. */
 export function reduce(state, action) {
   switch (action.type) {
     case "APP_STARTED": {
@@ -777,7 +749,7 @@ export function reduce(state, action) {
 
     case "LOAD_CONFIRMED": {
       if (state.phase !== "project-changed") return refuse(state, "No project waits to load.");
-      const status = { project: state.pendingProject, version: state.version, proxy_listener: state.proxyListener };
+      const status = { project: state.pendingProject };
       return go(state, { phase: "connected", project: state.pendingProject, pendingProject: null }, [
         { type: "open-events", resume: false },
         { type: "reload-project", status },
@@ -823,8 +795,8 @@ export function reduce(state, action) {
       ]);
 
     case "CLI_MISMATCH":
-      // The running local service isn't the CLI this app carries: the first
-      // load waits while the start screen offers Install or Continue.
+      // The running service isn't the CLI this app carries: the first load
+      // waits while the start screen offers Install, Update or Continue.
       if (state.phase !== "connected" || state.loaded) return refuse(state, "No project is loading.");
       // The stream closes meanwhile, so an Install's restart isn't a drop.
       return go(state, { cliMismatch: action.mismatch }, [{ type: "close-events" }]);
@@ -914,7 +886,7 @@ const message = (err) => String(err?.message ?? err);
 // How long a status read waits for the service: a host that drops packets
 // (a blackhole, a sleeping VPN peer) fails the connect instead of keeping
 // it Connecting.
-export const STATUS_TIMEOUT_MS = 10_000;
+const STATUS_TIMEOUT_MS = 10_000;
 const statusWait = { timeout: STATUS_TIMEOUT_MS };
 
 export function createConnectionStore(api, timers = globalThis) {
@@ -943,6 +915,14 @@ export function createConnectionStore(api, timers = globalThis) {
   const settle = (session, action) => {
     if (current(session)) dispatch(action);
   };
+
+  async function logged(what, run) {
+    try {
+      return await run();
+    } catch (err) {
+      console.error(what, err);
+    }
+  }
 
   async function perform(step, session) {
     switch (step.type) {
@@ -993,35 +973,18 @@ export function createConnectionStore(api, timers = globalThis) {
       case "confirm-leave": {
         // The user's choice, not an attempt's outcome: a yes switches
         // whichever attempt is current (SWITCH_CONFIRMED checks the id).
-        let agreed = false;
-        try {
-          agreed = await (api.confirmLeave ?? api.confirmSwitch)();
-        } catch (err) {
-          console.error("Asking about unsaved work failed:", err);
-        }
+        const agreed = await logged("Asking about unsaved work failed:", () => (api.confirmLeave ?? api.confirmSwitch)());
         if (agreed) dispatch({ type: "SWITCH_CONFIRMED", id: step.id });
         return;
       }
       case "set-active":
-        try {
-          await api.setActive(step.id);
-        } catch (err) {
-          console.error("Saving the active connection failed:", err);
-        }
+        await logged("Saving the active connection failed:", () => api.setActive(step.id));
         return;
       case "service-stopped":
-        try {
-          await api.serviceStopped();
-        } catch (err) {
-          console.error("Showing the stopped listener failed:", err);
-        }
+        await logged("Showing the stopped listener failed:", () => api.serviceStopped());
         return;
       case "clear-stores":
-        try {
-          await api.clearStores();
-        } catch (err) {
-          console.error("Clearing the stores failed:", err);
-        }
+        await logged("Clearing the stores failed:", () => api.clearStores());
         return;
       case "use":
         api.use({ url: step.url, password: step.password });
@@ -1040,19 +1003,16 @@ export function createConnectionStore(api, timers = globalThis) {
       case "open-events":
         api.openEvents({
           resume: Boolean(step.resume),
-          onDrop: (drop) => settle(session, { type: "STREAM_DROPPED", status: drop?.status ?? null }),
+          onDrop: () => settle(session, { type: "STREAM_DROPPED" }),
           onReset: (reason) => settle(session, { type: "STREAM_RESET", reason }),
         });
         return;
-      case "refresh-status": {
-        let status;
-        try {
-          status = await api.readStatus(statusWait, api.bind?.());
-        } catch (err) {
-          console.error("Reading the service status failed:", err);
-          return;
+      case "refresh-status":
+      case "check-switch": {
+        const status = await logged("Reading the service status failed:", () => api.readStatus(statusWait, api.bind?.()));
+        if (status) {
+          settle(session, { type: step.type === "check-switch" ? "SWITCH_CHECKED" : "STATUS_REFRESHED", status });
         }
-        settle(session, { type: "STATUS_REFRESHED", status });
         return;
       }
       case "wait":
@@ -1082,13 +1042,7 @@ export function createConnectionStore(api, timers = globalThis) {
           api.use({ url: reached.url, password: reached.password });
           status = await api.readStatus(statusWait, api.bind?.());
           if (!current(session)) return;
-          if (
-            connection.kind === "local" &&
-            claimOwnedRun &&
-            status.run_id &&
-            status.run_id !== previousRunId &&
-            api.claimOwnedRun
-          ) {
+          if (claimOwnedRun && status.run_id && status.run_id !== previousRunId) {
             await api.claimOwnedRun(connection.id, status.run_id);
             if (!current(session)) return;
             reached = { ...reached, startedByApp: true };
@@ -1107,54 +1061,28 @@ export function createConnectionStore(api, timers = globalThis) {
         return;
       }
       case "resync":
-        try {
-          await api.resync();
-        } catch (err) {
-          console.error("Resyncing the stores failed:", err);
-        }
+        await logged("Resyncing the stores failed:", () => api.resync());
         return;
       case "confirm-load": {
-        let agreed = false;
-        try {
-          agreed = step.follow ? await api.confirmFollow(step.status.project) : await api.confirmSwitch();
-        } catch (err) {
-          console.error("Asking about unsaved work failed:", err);
-        }
+        const agreed = await logged("Asking about unsaved work failed:", () =>
+          step.follow ? api.confirmFollow(step.status.project) : api.confirmSwitch(),
+        );
         if (!current(session)) return;
         dispatch({ type: agreed ? "LOAD_CONFIRMED" : "LOAD_DECLINED" });
         if (!agreed) api.loadDeclined?.();
         return;
       }
-      case "check-switch": {
-        let status;
-        try {
-          status = await api.readStatus(statusWait, api.bind?.());
-        } catch (err) {
-          console.error("Reading the service status failed:", err);
-          return;
-        }
-        settle(session, { type: "SWITCH_CHECKED", status });
-        return;
-      }
       case "reload-project":
-        try {
-          await api.reloadProject(step.status, { current: () => current(session) });
-        } catch (err) {
-          console.error("Loading the service's project failed:", err);
-        }
+        await logged("Loading the service's project failed:", () =>
+          api.reloadProject(step.status, { current: () => current(session) }),
+        );
         return;
       case "close-events":
         api.closeEvents();
         return;
       case "read-control": {
-        let control;
-        try {
-          control = await api.readControl(api.bind?.());
-        } catch (err) {
-          console.error("Reading the control listener failed:", err);
-          return;
-        }
-        settle(session, { type: "CONTROL_LOADED", control });
+        const control = await logged("Reading the control listener failed:", () => api.readControl(api.bind?.()));
+        if (control) settle(session, { type: "CONTROL_LOADED", control });
         return;
       }
       case "update-control": {
@@ -1169,29 +1097,25 @@ export function createConnectionStore(api, timers = globalThis) {
         return;
       }
       case "store-password":
+      case "forget-password": {
+        const password = step.type === "store-password" ? step.password : "";
         try {
-          await api.savePassword(step.id, step.password);
+          await (step.type === "store-password"
+            ? api.savePassword(step.id, step.password)
+            : api.forgetPassword(step.id, step.origins));
         } catch (err) {
-          settle(session, { type: "KEYCHAIN_DONE", password: step.password, error: message(err) });
+          settle(session, { type: "KEYCHAIN_DONE", password, error: message(err) });
           return;
         }
-        settle(session, { type: "KEYCHAIN_DONE", password: step.password });
+        settle(session, { type: "KEYCHAIN_DONE", password });
         return;
-      case "forget-password":
-        try {
-          await api.forgetPassword(step.id, step.origins);
-        } catch (err) {
-          settle(session, { type: "KEYCHAIN_DONE", password: "", error: message(err) });
-          return;
-        }
-        settle(session, { type: "KEYCHAIN_DONE", password: "" });
-        return;
+      }
       case "rejoin": {
         // After a change the app reaches the service again on purpose: the
         // local instance through Go (its address or password moved), a
         // remote with the password the change set.
         const { connection } = get(store);
-        let reached, status, control;
+        let reached, control;
         try {
           reached =
             connection.kind === "local"
@@ -1200,22 +1124,17 @@ export function createConnectionStore(api, timers = globalThis) {
           if (!current(session)) return;
           api.use({ url: reached.url, password: reached.password });
           const link = api.bind?.();
-          status = await api.readStatus(statusWait, link);
+          await api.readStatus(statusWait, link);
           control = await api.readControl(link).catch(() => null);
         } catch (err) {
           settle(session, { type: "REJOIN_FAILED", auth: isAuthRefusal(err), error: message(err) });
           return;
         }
-        settle(session, { type: "REJOINED", url: reached.url, startedByApp: reached.startedByApp, status, control });
+        settle(session, { type: "REJOINED", url: reached.url, startedByApp: reached.startedByApp, control });
         return;
       }
       case "confirm-restart": {
-        let agreed = false;
-        try {
-          agreed = api.confirmSwitch ? await api.confirmSwitch() : true;
-        } catch (err) {
-          console.error("Asking about unsaved work failed:", err);
-        }
+        const agreed = await logged("Asking about unsaved work failed:", () => api.confirmSwitch());
         settle(session, { type: agreed ? "RESTART_CONFIRMED" : "RESTART_CANCELLED" });
         return;
       }
@@ -1245,19 +1164,11 @@ export function createConnectionStore(api, timers = globalThis) {
         return;
       }
       case "stop-instance":
-        try {
-          await api.stopLocal(step.id);
-        } catch (err) {
-          settle(session, { type: "STOP_FAILED", error: message(err) });
-          return;
-        }
-        settle(session, { type: "INSTANCE_STOPPED" });
-        return;
       case "stop-service":
-        // A remote: POST /service/stop. A refusal shows as the service's
-        // other refusals do, and the connection stays.
+        // A remote stops via POST /service/stop; a refusal shows as the
+        // service's other refusals do, and the connection stays.
         try {
-          await api.stopService(api.bind());
+          await (step.type === "stop-service" ? api.stopService(api.bind()) : api.stopLocal(step.id));
         } catch (err) {
           settle(session, { type: "STOP_FAILED", error: message(err) });
           return;

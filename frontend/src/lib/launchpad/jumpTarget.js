@@ -2,7 +2,7 @@
 // WebSocket table's "Jump to bottom". Pure, so it takes measured geometry.
 
 /** Height of the sticky launchpad row that covers the top of the tree. */
-export const STICKY_HEADER = 34;
+const STICKY_HEADER = 34;
 /** Sub-pixel tolerance when deciding the last entry is fully visible. */
 const FOLD_SLACK = 1;
 

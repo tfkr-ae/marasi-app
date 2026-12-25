@@ -96,7 +96,6 @@ test("hideHeader adds to the project override with working undo and enables hidi
 
   const res = await store.hideHeader("X-Noise-Id:");
   assert.equal(res.rule, "x-noise-id");
-  assert.equal(res.added, true);
   assert.equal(res.scope, "project");
   assert.equal(get(store.enabled), true);
   assert.equal(get(store.hasProjectOverride), true);
@@ -165,12 +164,14 @@ test("hideHeader undo after a project switch is a no-op and leaves the next proj
   store.clear();
   activeProject = "B";
   await store.loadProject();
-  assert.deepEqual(get(store.projectHeaders), ["b-own"]);
+  assert.equal(get(store.hasProjectOverride), true);
+  assert.deepEqual(get(store.effectiveHeaders), ["b-own"]);
 
   // Clicking Undo from project A's toast must not overwrite or delete project B's override.
   await res.undo();
   assert.deepEqual(projects.B, ["b-own"]);
-  assert.deepEqual(get(store.projectHeaders), ["b-own"]);
+  assert.equal(get(store.hasProjectOverride), true);
+  assert.deepEqual(get(store.effectiveHeaders), ["b-own"]);
   assert.equal(get(store.enabled), true);
 
   // Also test connection switch without clear(): stale bound link makes undo a no-op.

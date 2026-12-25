@@ -1,7 +1,7 @@
 // The Logbook's severity colours: a badge with the severity's name, and a
 // small square mark where a badge would crowd the row.
 
-/** Badge classes per severity, as the old Logbook cards drew them. */
+/** Badge classes per severity. */
 export const SEVERITY_BADGE = {
   Critical: "bg-red-600 text-white",
   High: "bg-orange-500 text-white",

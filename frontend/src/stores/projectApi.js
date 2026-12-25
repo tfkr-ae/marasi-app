@@ -5,6 +5,8 @@
 // `recentProjects` (the projects opened on the active connection, from app
 // config), `renameRecentProject` (moves one of them) and
 // `removeRecentProject` (drops one) too.
+import { folderOf } from "./projectNames.js";
+
 const projectEvents = [
   "project.opening",
   "project.upgrading",
@@ -136,9 +138,7 @@ export function projectMatches(projects, input) {
  */
 export function projectsFolder(named) {
   const path = named?.[0]?.path;
-  if (!path) return null;
-  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return cut > 0 ? path.slice(0, cut) : null;
+  return path ? folderOf(path) || null : null;
 }
 
 /**

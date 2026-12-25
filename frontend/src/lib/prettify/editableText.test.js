@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, redo, undo } from "@codemirror/commands";
 import { get } from "svelte/store";
-import { CHECKED, createEditableText, createPrettifiedMemory, followText, PAUSE_MS } from "./editableText.js";
+import { createEditableText, createPrettifiedMemory, followText, PAUSE_MS } from "./editableText.js";
 import * as formatters from "./formatters.js";
 import { wouldChange } from "./jobs.js";
 import { setupPrettifier } from "./testWorker.js";

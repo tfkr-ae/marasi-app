@@ -10,5 +10,3 @@ export const service = createServiceClient({
   fetch: browserFetch,
   EventSource: createFetchEventSource(browserFetch),
 });
-
-export { ServiceError } from "./errors.js";

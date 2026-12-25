@@ -1,5 +1,5 @@
 // The control API sends Go []byte fields (traffic raw, launch raw) as
-// standard base64. The app shows raw HTTP as text, as the Go bindings did:
+// standard base64. The app shows raw HTTP as text:
 // UTF-8, with invalid bytes as U+FFFD.
 
 const utf8Decoder = new TextDecoder();

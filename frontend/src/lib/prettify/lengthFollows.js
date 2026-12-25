@@ -9,9 +9,10 @@ import { EditorState, StateEffect, StateField } from "@codemirror/state";
 import { byteLength, declaredLength } from "./contentLength.js";
 import { endingsAfter, endingsIn } from "./lineEndings.js";
 
-// What the state holds: { from, to, digits, body, chars }: where the field's
-// digits are, where the body starts, and the body's bytes with each line break
-// as one. Null when no field could follow.
+// What the state holds: { from, to, digits, body, breaks, chars }: where the
+// field's digits are, where the body starts, the number of line breaks up to
+// the body, and the body's bytes with each line break as one. Null when no
+// field could follow.
 const setLength = StateEffect.define();
 
 /** The bytes of the line breaks past `skip` that go beyond one each. */

@@ -1,8 +1,6 @@
 // The Ledger table's columns, and how a pair's cells, badges and highlight
 // are shown. Plain functions over the store's rows, so they load under node.
 import { upgradeFromLedgerRow, upgradePresentation } from "../websocket/presentation.js";
-import { sameID } from "./pairs.js";
-import { COLUMNS, DEFAULT_ORDER } from "./columnLayout.js";
 
 /**
  * The header row's height in px for rows `rowHeight` px tall (ledgerRowHeight
@@ -12,13 +10,6 @@ import { COLUMNS, DEFAULT_ORDER } from "./columnLayout.js";
 export function headerHeight(rowHeight, { touch = false } = {}) {
   return touch ? Math.max(rowHeight + 2, 34) : rowHeight + 2;
 }
-
-/**
- * The table's columns, in their default order, each column layout entry
- * (columnLayout.js COLUMNS: label, name, align, `sort`, the Marasi order_by
- * field a click on the header sorts by) with its `key`.
- */
-export const LEDGER_COLUMNS = Object.freeze(DEFAULT_ORDER.map((key) => Object.freeze({ key, ...COLUMNS[key] })));
 
 // Newest first by Marasi's pair number (marasi docs/adr/2026-10-16-pairs-are-numbered-in-capture-order.md): unlike
 // requested_at, it reads strictly in order under concurrent capture.
@@ -54,9 +45,9 @@ export function sortTitle(sort, column) {
  * `anchorID` where it was (`offset` px scrolled into it) after the rows
  * changed around it, or null when it is gone.
  */
-export function keepRowInPlace({ anchorID, offset, rows, rowHeight, indexMap = null }) {
+export function keepRowInPlace({ anchorID, offset, rowHeight, indexMap }) {
   if (anchorID == null) return null;
-  const index = indexMap ? (indexMap.get(String(anchorID)) ?? -1) : rows.findIndex((row) => sameID(row.ID, anchorID));
+  const index = indexMap.get(String(anchorID)) ?? -1;
   return index < 0 ? null : index * rowHeight + offset;
 }
 
@@ -221,7 +212,7 @@ const ENDING_RANK = ["complete", "cut short", "reset", "cancelled"];
  * whether the pair is live, ended, cancelled, reset or cut short; live is
  * coloured, ended plain, and any other ending slashed.
  */
-export function streamedBadge(streamed) {
+function streamedBadge(streamed) {
   const directions = [
     ["request", streamed?.request],
     ["response", streamed?.response],

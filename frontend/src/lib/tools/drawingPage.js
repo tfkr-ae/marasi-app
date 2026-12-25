@@ -1,7 +1,7 @@
 // The Excalidraw page's logic over the canvas on screen: keeping the rows
 // of its pair cards live, adding a card where it belongs, and Open ↗ on a
 // card. Plain functions over what the page passes in, so node can test them;
-// routes/excalidraw/+page.svelte binds them to the app.
+// lib/tools/ExcalidrawView.svelte binds them to the app.
 import { cardSource, newCardElement, placeCard } from "./cards.js";
 import { FALLBACK_VIEWPORT, sceneView } from "./drawingCards.js";
 

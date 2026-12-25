@@ -9,6 +9,7 @@
 // meaningless hex literal, so they are labelled and show their payload as
 // text instead.
 import { resolveBodyFormat } from "../httpHighlight/resolveBody.js";
+import { decodeBase64Bytes, decodeUtf8 } from "../service/bytes.js";
 import { formatSize } from "../websocket/presentation.js";
 
 /**
@@ -23,14 +24,7 @@ const EVENT_PAYLOAD_LIMIT = "64 KB";
 
 const PREVIEW_CHARS = 160;
 
-function bytesOf(base64) {
-  if (!base64) return new Uint8Array();
-  try {
-    return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  } catch {
-    return new Uint8Array();
-  }
-}
+const bytesOf = (base64) => decodeBase64Bytes(base64) ?? new Uint8Array();
 
 // The bytes as text when they are valid UTF-8 with no control characters
 // but tab, line feed and carriage return; null otherwise.
@@ -48,7 +42,7 @@ function textOf(bytes) {
 const hexOf = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ");
 
 /** "Trailers" or "End of stream" for a message that ends its direction, else "". */
-export function endingKind(message) {
+function endingKind(message) {
   const flags = message?.Flags ?? 0;
   if (message?.Framing === "grpc-web" && flags & 0x80) return "Trailers";
   if (message?.Framing === "connect" && flags & 0x02) return "End of stream";
@@ -71,10 +65,10 @@ const clip = (text) => (text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_C
 export function messagePreview(message) {
   if (message.PayloadTruncated && !message.Payload) return "Select to load the payload";
   const bytes = bytesOf(message.Payload);
-  if (endingKind(message)) return clip(oneLine(new TextDecoder().decode(bytes)));
+  if (endingKind(message)) return clip(oneLine(decodeUtf8(bytes)));
   const text = textOf(bytes);
   if (text !== null) return clip(oneLine(text));
-  const strings = (new TextDecoder().decode(bytes).match(/[\x20-\x7e]{3,}/g) ?? []).map((s) => s.trim()).filter(Boolean);
+  const strings = (decodeUtf8(bytes).match(/[\x20-\x7e]{3,}/g) ?? []).map((s) => s.trim()).filter(Boolean);
   if (strings.length) return clip(strings.join(" · "));
   const head = bytes.slice(0, 24);
   return bytes.length > head.length ? `${hexOf(head)} …` : hexOf(head);
@@ -170,7 +164,7 @@ export function detailOf(message, detail, view, codec = null) {
   const waiting = message.PayloadTruncated && !detail?.Payload;
   const bytes = bytesOf(detail?.Payload || message.Payload);
   const shown = (() => {
-    if (endingKind(message)) return { text: new TextDecoder().decode(bytes), language: null, note: "" };
+    if (endingKind(message)) return { text: decodeUtf8(bytes), language: null, note: "" };
     if (view === "text" && detail?.Text != null) {
       const language = textLanguage(detail.Text, codec);
       return { text: detail.Text, language, note: "", format: language === "json" ? "json" : null };
@@ -194,20 +188,19 @@ export function injectDraftOf(message, detail) {
   const text =
     detail?.Text != null && !endingKind(message)
       ? detail.Text
-      : new TextDecoder().decode(bytesOf(detail?.Payload || message.Payload));
+      : decodeUtf8(bytesOf(detail?.Payload || message.Payload));
   return { direction: message.Direction, text };
 }
 
 /**
  * How a held stream message edits: its protobuf text form when Marasi gives
  * one (textForm), else its payload as UTF-8 text, else read-only hex.
- * `message` is { Payload, Text }; `codec` its direction's codec (codecOf),
- * null when unknown. Returns { text, textForm, editable, language }, where
- * language is "protobuf", "json" or null.
+ * `message` is { Payload, Text }. Returns { text, textForm, editable,
+ * language }, where language is "protobuf", "json" or null.
  */
-export function editableText(message, codec = null) {
+export function editableText(message) {
   if (message?.Text != null) {
-    const language = textLanguage(message.Text, codec);
+    const language = textLanguage(message.Text, null);
     return { text: message.Text, textForm: true, editable: true, language };
   }
   const bytes = bytesOf(message?.Payload);
@@ -238,7 +231,7 @@ function trailerLines(text) {
  */
 export function pairTrailers(messages, direction) {
   const last = [...messages].reverse().find((m) => m.Direction === direction && endingKind(m) === "Trailers");
-  return last ? trailerLines(new TextDecoder().decode(bytesOf(last.Payload))) : [];
+  return last ? trailerLines(decodeUtf8(bytesOf(last.Payload))) : [];
 }
 
 /** HH:MM:SS.mmm, local time. */

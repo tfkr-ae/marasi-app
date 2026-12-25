@@ -19,7 +19,7 @@ export const menuPalettes = createPaletteRegistry();
 // Marasi menu lists them in its Marasi section, after the page's own.
 export const globalMenuEntries = writable([]);
 
-// The WebSocket modal's open tab (one of WEBSOCKET_TABS), or null while the
+// The WebSocket modal's open tab (one of MESSAGE_KINDS.websocket.tabs), or null while the
 // modal is closed. The modal publishes it; its tab contexts read it as
 // `state.websocketTab`.
 export const websocketTab = writable(null);
@@ -80,7 +80,7 @@ export function listenForMenuShortcuts(target, getState) {
 }
 
 // Whether a keydown would run an app action in the current state, for an
-// editor that would otherwise take the key itself (editorVim.js).
+// editor that would otherwise take the key itself (editorVimApp.js).
 export function appClaimsKey(event) {
 	const state = installedState?.();
 	return Boolean(state && menuDispatcher.claims(event, state));

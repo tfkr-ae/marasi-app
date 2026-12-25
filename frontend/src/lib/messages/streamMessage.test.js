@@ -63,8 +63,6 @@ test("the codec a content type names decides the highlighting; the text decides 
   // Unknown codec: the text decides.
   assert.equal(detailOf(m, { Text: "[1]", Payload: m.Payload }, "text", null).language, "json");
 
-  assert.equal(editableText({ Text: "[1]" }, "proto").language, "protobuf");
-  assert.equal(editableText({ Text: '"hi"' }, "json").language, "json");
   assert.equal(editableText({ Text: "[1]" }).language, "json");
 });
 

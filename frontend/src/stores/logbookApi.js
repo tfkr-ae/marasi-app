@@ -9,7 +9,8 @@
 // the Go SaveFileAs binding: (title, defaultName, filterName, filterPattern,
 // contentBase64) -> saved path, or "" when cancelled.
 
-import { pairQuery, readTraffic, toDetails } from "./trafficApi.js";
+import { encodeBase64Bytes } from "../lib/service/bytes.js";
+import { readTraffic, toDetails } from "./trafficApi.js";
 
 /** An artifact's metadata, from the service's artifact. */
 export function toArtifact(a) {
@@ -59,13 +60,6 @@ export function toTestCase(t) {
   };
 }
 
-/** Bytes as standard base64. */
-export function bytesBase64(bytes) {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
-
 // The route each kind lives under.
 const ROUTE = { finding: "/finding", testCase: "/test-case" };
 
@@ -93,8 +87,8 @@ const testCaseFields = (t) => ({
   note: t.Note ?? "",
 });
 
-/** The report body POST /report takes, from the export's details. */
-export function reportBody(template, metadata) {
+// The report body POST /report takes, from the export's details.
+function reportBody(template, metadata) {
   const day = (value) => String(value ?? "").slice(0, 10);
   const custom = metadata.custom_properties ?? {};
   return {
@@ -114,8 +108,8 @@ export function reportBody(template, metadata) {
   };
 }
 
-/** The report's file name: its title, with the template's extension once. */
-export function reportFilename(template, title) {
+// The report's file name: its title, with the template's extension once.
+function reportFilename(template, title) {
   const at = template.lastIndexOf(".");
   const ext = at > 0 ? template.slice(at) : "";
   return ext && !title.endsWith(ext) ? `${title}${ext}` : title;
@@ -152,7 +146,7 @@ export function createLogbookApi(client, { saveFile }) {
     listTestCases: () => listFull(client, "testCase", toTestCase),
     getFinding: async (id) => toFinding(await client.get(`/finding/${id}`)),
     getTestCase: async (id) => toTestCase(await client.get(`/test-case/${id}`)),
-    getPair: async (id, parts) => toDetails(await client.get(`/traffic/${id}`, pairQuery(parts))),
+    getPair: async (id, parts) => toDetails(await client.get(`/traffic/${id}`, parts)),
     // A record's linked pairs as traffic rows, without their bodies: every
     // type, oldest first, `limit` of them at most.
     listLinkedRows: async (kind, id, limit) => {
@@ -168,9 +162,9 @@ export function createLogbookApi(client, { saveFile }) {
     getArtifact: artifactWithBytes,
     async downloadArtifact(id) {
       const artifact = await artifactWithBytes(id);
-      return !!(await saveFile("Save Artifact", artifact.Filename, "", "", bytesBase64(artifact.Data)));
+      return !!(await saveFile("Save Artifact", artifact.Filename, "", "", encodeBase64Bytes(artifact.Data)));
     },
-    // Drafts as the Go bindings made them; Save writes the real fields next.
+    // Placeholder fields: Save writes the real ones next.
     createDraftFinding: (requestIds, testCaseId) =>
       draft(
         "finding",
@@ -207,7 +201,7 @@ export function createLogbookApi(client, { saveFile }) {
     // Renders the report on the service and saves it; false when cancelled.
     async exportReport(template, metadata) {
       const bytes = await client.request("POST", "/report", { body: reportBody(template, metadata), as: "bytes" });
-      return !!(await saveFile("Save Report", reportFilename(template, metadata.title ?? "Report"), "", "", bytesBase64(bytes)));
+      return !!(await saveFile("Save Report", reportFilename(template, metadata.title ?? "Report"), "", "", encodeBase64Bytes(bytes)));
     },
   };
 }

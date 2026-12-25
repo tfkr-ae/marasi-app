@@ -25,10 +25,6 @@ function fakeApi({ traffic = [], queries = {}, changed = 0 } = {}) {
       calls.push(["setHighlight", selection, highlight]);
       return changed;
     },
-    clearHighlight: async (selection) => {
-      calls.push(["clearHighlight", selection]);
-      return changed;
-    },
   };
 }
 
@@ -42,7 +38,7 @@ test("highlighting the selection makes one bulk call and reports Marasi's count"
   const store = createLedgerStore(api);
   await store.populate();
 
-  const count = await store.setHighlight(ids, 3);
+  const count = await store.setHighlight({ ids }, 3);
 
   assert.equal(count, 9_998);
   assert.deepEqual(api.calls.filter(([name]) => name === "setHighlight"), [["setHighlight", { ids }, 3]]);
@@ -59,7 +55,7 @@ test("highlighting repaints loaded rows in place, even ones that stop matching",
   await store.populate();
   await store.runQuery("highlight = 2");
 
-  await store.setHighlight(["b"], 7);
+  await store.setHighlight({ ids: ["b"] }, 7);
 
   assert.deepEqual(highlights(store), { c: 2, b: 7 });
   assert.equal(api.calls.filter(([name]) => name === "queryTraffic").length, 2, "no reload");
@@ -70,10 +66,10 @@ test("None clears the selection's highlights", async () => {
   const store = createLedgerStore(api);
   await store.populate();
 
-  const count = await store.setHighlight(["a", "b"], null);
+  const count = await store.setHighlight({ ids: ["a", "b"] }, null);
 
   assert.equal(count, 2);
-  assert.deepEqual(api.calls.at(-1), ["clearHighlight", { ids: ["a", "b"] }]);
+  assert.deepEqual(api.calls.at(-1), ["setHighlight", { ids: ["a", "b"] }, null]);
   assert.deepEqual(highlights(store), { b: null, a: null });
 });
 
@@ -85,7 +81,7 @@ test("a failed highlight leaves the rows as they were", async () => {
   const store = createLedgerStore(api);
   await store.populate();
 
-  await assert.rejects(store.setHighlight(["a"], 2), /locked/);
+  await assert.rejects(store.setHighlight({ ids: ["a"] }, 2), /locked/);
   assert.deepEqual(highlights(store), { a: 4 });
 });
 
@@ -99,7 +95,7 @@ test("highlighting repaints the drawer's pair when a jump opened it outside the 
   await store.populate();
   await store.sortBy("host");
   await store.goToNumber(9);
-  await store.setHighlight(["z"], 4);
+  await store.setHighlight({ ids: ["z"] }, 4);
   assert.equal(get(store).focusRow.Highlight, 4);
 });
 

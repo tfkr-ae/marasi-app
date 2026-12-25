@@ -64,14 +64,10 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
     // and actions disabled on the current route (such as Send to CyberChef
     // on /cyberchef) stay out of the way of that route's own shortcuts.
     const editing = isEditable(event.target);
-    const bound = keymap
-      .actionsFor(binding)
-      .filter((id) => {
-        const action = keymap.catalog.get(id);
-        if (editing && action?.yieldsToEditors) return false;
-        if (action?.disabledOnRoutes?.includes(state.route)) return false;
-        return true;
-      });
+    const bound = keymap.actionsFor(binding).filter((id) => {
+      const action = keymap.catalog.get(id);
+      return !(editing && action.yieldsToEditors) && !action.disabledOnRoutes?.includes(state.route);
+    });
     if (!bound.length) return null;
     for (const contextId of eligibleContextIds(state, keymap.catalog.contexts)) {
       const winner = bound.find((id) => keymap.catalog.get(id).context === contextId);
@@ -95,8 +91,7 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
   // the event when an action ran.
   //
   // Editor-owned keys: a key pressed in a CodeMirror editor goes to the
-  // editor first, then to the menu action, as it did when shortcuts listened
-  // on document in the bubble phase. ⌘[ / ⌘] indent the line and still
+  // editor first, then to the menu action. ⌘[ / ⌘] indent the line and still
   // switch the Launchpad tab. The window capture listener therefore skips
   // editor events, and a window bubble listener passes `afterEditor: true`
   // to dispatch only those.
@@ -117,7 +112,7 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
 
   // Whether a keydown would run an action: it resolves to one with a live
   // handler. An editor that takes keys for itself (Vim) asks this first, so
-  // it leaves the app's shortcuts to the app (editorVim.js).
+  // it leaves the app's shortcuts to the app (editorVimApp.js).
   function claims(event, state) {
     const actionId = resolve(event, state);
     return Boolean(actionId && handlerFor(actionId));

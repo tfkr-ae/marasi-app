@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import { writable } from "svelte/store";
 import assert from "node:assert/strict";
-import { reportUnsavedDraftCount, reportUnsavedLogbookEdits } from "./draftGuards.js";
-import { createLaunchpadStore } from "./createLaunchpadStore.js";
+import { select } from "../lib/storeSelect.js";
+import { createLaunchpadStore, unsavedDraftCount } from "./createLaunchpadStore.js";
 
 function fakeApi() {
   return {
@@ -20,7 +20,7 @@ function fakeApi() {
 test("the unsaved draft count is reported each time it changes, and only then", async () => {
   const store = createLaunchpadStore(fakeApi());
   const reported = [];
-  const stop = reportUnsavedDraftCount(store, (count) => reported.push(count));
+  const stop = select(store, unsavedDraftCount).subscribe((count) => reported.push(count));
 
   await store.populate();
   store.updateDraft("a", "GET /edited");
@@ -38,7 +38,7 @@ test("the unsaved draft count is reported each time it changes, and only then", 
 test("a draft kept from a launchpad another client deleted still counts until discarded", async () => {
   const store = createLaunchpadStore(fakeApi());
   const reported = [];
-  const stop = reportUnsavedDraftCount(store, (count) => reported.push(count));
+  const stop = select(store, unsavedDraftCount).subscribe((count) => reported.push(count));
 
   await store.populate();
   store.updateDraft("a", "GET /edited");
@@ -59,7 +59,7 @@ test("the app's own delete discards its dirty draft even when launchpad.deleted 
   };
   store = createLaunchpadStore(api);
   const reported = [];
-  const stop = reportUnsavedDraftCount(store, (count) => reported.push(count));
+  const stop = select(store, unsavedDraftCount).subscribe((count) => reported.push(count));
 
   await store.populate();
   store.updateDraft("a", "GET /edited");
@@ -76,7 +76,7 @@ test("unsaved Logbook edits are reported as they start and end, and only then", 
   const store = writable({ fix: null, session: null });
   const unsaved = (state) => Boolean(state.fix?.dirty || state.session?.dirty);
   const reported = [];
-  const stop = reportUnsavedLogbookEdits(store, (value) => reported.push(value), unsaved);
+  const stop = select(store, (state) => Boolean(unsaved(state))).subscribe((value) => reported.push(value));
   store.set({ fix: null, session: { dirty: false } });
   store.set({ fix: null, session: { dirty: true } });
   store.set({ fix: { dirty: true }, session: { dirty: true } });

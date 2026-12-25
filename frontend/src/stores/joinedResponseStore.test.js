@@ -36,24 +36,19 @@ function makeApi(handlers = {}, { readPairStreamed } = {}) {
 const HEAD = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
 const SAMPLE = `${HEAD}id: 1\nevent: tick\ndata: hello-one\n\nid: 2\ndata: hello-two\n\n`;
 
-test("sseResponseState recognizes SSE framing and all ending kinds across shapes", () => {
+test("sseResponseState recognizes SSE framing and all ending kinds", () => {
   assert.deepEqual(sseResponseState({ response: { framing: "sse", ending: null } }), {
     isSSE: true,
     ended: false,
     ending: null,
   });
   for (const ending of ["complete", "cancelled", "reset", "cut short"]) {
-    assert.deepEqual(sseResponseState({ Streamed: { response: { framing: "sse", ending } } }), {
+    assert.deepEqual(sseResponseState({ response: { framing: "sse", ending } }), {
       isSSE: true,
       ended: true,
       ending,
     });
   }
-  assert.deepEqual(sseResponseState({ Metadata: { streamed: { response: { framing: "sse", ending: "complete" } } } }), {
-    isSSE: true,
-    ended: true,
-    ending: "complete",
-  });
   assert.deepEqual(sseResponseState({ response: { framing: "grpc", ending: "complete" } }), {
     isSSE: false,
     ended: false,

@@ -1,7 +1,7 @@
 // Proactive update indicators for the active connection:
 // - Connection tile primary indicator dot (desktop app rail + mobile bottom bar)
-// - Dismissible ConnectionBanner strips for pending restarts (and Ticket 06's
-//   desktop carried CLI upgrades).
+// - Dismissible ConnectionBanner strips for pending restarts and carried CLI
+//   upgrades.
 // Merely-available service updates surface only via the Connection tile dot,
 // the one-time toast, and Connection details — never a persistent page banner.
 import { restartConfirmCopy, supportsServiceUpdates } from "./detail.js";
@@ -9,12 +9,6 @@ import { restartConfirmCopy, supportsServiceUpdates } from "./detail.js";
 const installedVersionOf = (updateState) => {
   if (updateState?.install?.state !== "installed") return null;
   const v = String(updateState.install.version ?? "").trim();
-  return v || null;
-};
-
-const carriedVersionOf = (carriedUpgrade) => {
-  if (!carriedUpgrade || typeof carriedUpgrade !== "object") return null;
-  const v = String(carriedUpgrade.version ?? "").trim();
   return v || null;
 };
 
@@ -28,8 +22,8 @@ const isRestartPending = (connectionState, updateState) =>
 /**
  * Subtle primary indicator dot on the Connection tile (desktop app rail and
  * mobile bottom bar), or null when healthy, disconnected, or actively restarting.
- * Accepts an optional `carriedUpgrade` (boolean or `{ version }`) for desktop
- * local carried-CLI upgrades alongside `available` and `restartRequired`.
+ * Accepts an optional `carriedUpgrade` for desktop local carried-CLI upgrades
+ * alongside `available` and `restartRequired`.
  */
 export function connectionTileIndicator(connectionState, updateState, { carriedUpgrade = null } = {}) {
   if (connectionState?.phase !== "connected" || connectionState?.restarting) return null;
@@ -43,10 +37,9 @@ export function connectionTileIndicator(connectionState, updateState, { carriedU
   }
 
   if (carriedUpgrade) {
-    const version = carriedVersionOf(carriedUpgrade);
     return {
       kind: "carried-upgrade",
-      label: version ? `Marasi CLI ${version} included` : "Newer Marasi CLI included",
+      label: `Marasi CLI ${carriedUpgrade.version} included`,
     };
   }
 
@@ -81,7 +74,7 @@ export function restartBannerKey(connectionState, updateState) {
 export function connectionActionBanner(
   connectionState,
   updateState,
-  { dismissedRestartKey = null, carriedUpgrade = null, carriedDismissed = false } = {},
+  { dismissedRestartKey = null, carriedUpgrade = null } = {},
 ) {
   if (connectionState?.phase !== "connected" || connectionState?.restarting || connectionState?.apiWarning) {
     return null;
@@ -100,21 +93,15 @@ export function connectionActionBanner(
     if (dismissedRestartKey === key) return null;
     const name = connectionState.connection?.name ?? "Marasi";
     const version = installedVersionOf(updateState);
-    return {
-      kind: "restart-required",
-      key,
-      name,
-      version,
-      text: version ? `${name} updated to ${version}.` : `${name} needs a restart to finish updating.`,
-    };
+    return version
+      ? { kind: "restart-required", key, name, version }
+      : { kind: "restart-required", key, name, version, text: `${name} needs a restart to finish updating.` };
   }
 
-  if (carriedUpgrade && !carriedDismissed) {
-    const version = carriedVersionOf(carriedUpgrade);
+  if (carriedUpgrade) {
     return {
       kind: "carried-upgrade",
-      version,
-      text: version ? `Marasi CLI ${version} included.` : "Newer Marasi CLI included.",
+      version: carriedUpgrade.version,
     };
   }
 

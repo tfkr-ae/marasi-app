@@ -3,10 +3,10 @@
 // scope verdict formatting for the menu header.
 //
 // Plain module: no Svelte component dependencies.
-import { isIPHost, parentDomainOf, readableRule } from "../compass/scopeRules.js";
-import { activeSitemapNode, isSitemapExcluded, sitemapTerm } from "./sitemap.js";
+import { parentDomainOf } from "../compass/scopeRules.js";
+import { isSitemapExcluded, sitemapTerm } from "./sitemap.js";
 
-const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
+export const PLACEHOLDER_RE = /\{(int|uuid|hash)\}/g;
 
 const PLACEHOLDER_SAMPLES = {
   int: "1",
@@ -42,7 +42,6 @@ export function parseSitemapNode(nodeName) {
       port: "",
       path: "",
       isOrigin: true,
-      isIP: isIPHost(host),
       parentDomain: null,
       hasPlaceholders: false,
       sampleUrl,
@@ -67,7 +66,6 @@ export function parseSitemapNode(nodeName) {
     host = portMatch ? authority.slice(0, -portMatch[0].length) : authority;
   }
 
-  const isIP = isIPHost(host);
   const parentDomain = parentDomainOf(host);
 
   return {
@@ -78,9 +76,8 @@ export function parseSitemapNode(nodeName) {
     port,
     path,
     isOrigin,
-    isIP,
     parentDomain,
-    hasPlaceholders: /\{(int|uuid|hash)\}/.test(path),
+    hasPlaceholders: sampleUrlForNode(path) !== path,
     sampleUrl,
   };
 }
@@ -128,17 +125,16 @@ export function availableScopeActions({
  *   - `Copy` submenu (`URL`, `Host`, `Path` on path nodes, `Query term`)
  *   - Tree actions (`Expand` / `Collapse`, `Expand all below`) when `node.HasChildren`
  */
-export function sitemapMenuItems({ node, open = false, activeNode = undefined, queryText = "", scope = null }) {
+export function sitemapMenuItems({ node, open = false, activeNode = null, queryText = "", scope = null }) {
   if (!node?.Name) return [];
   const name = node.Name;
   const parsed = parseSitemapNode(name);
-  const resolvedActive = activeNode === undefined ? activeSitemapNode(queryText) : activeNode;
-  const active = name === resolvedActive;
+  const active = name === activeNode;
   const hidden = isSitemapExcluded(queryText, name);
   const scopeTarget = parsed.isOrigin ? parsed.authority : `${parsed.path}/**`;
 
   const moreScopeSub = [];
-  if (parsed.isOrigin && !parsed.isIP && parsed.parentDomain) {
+  if (parsed.isOrigin && parsed.parentDomain) {
     moreScopeSub.push(
       {
         id: "scope-domain-include",
@@ -307,11 +303,9 @@ export function formatScopeVerdict({ scopeEnabled, inScope, defaultPolicy, check
     if (checkResult.rule) {
       const excluded = checkResult.rule.action === "exclude";
       const verb = excluded ? "Excluded" : "Included";
-      const owner = checkResult.rule.ownerLabel || "Project";
-      const pattern = checkResult.rule.pattern?.text ?? readableRule(checkResult.rule).text;
       return {
         status: excluded ? "excluded" : "in",
-        text: `${verb} · ${owner}: ${pattern}`,
+        text: `${verb} · ${checkResult.rule.ownerLabel}: ${checkResult.rule.pattern.text}`,
       };
     }
     return {

@@ -26,8 +26,8 @@ const T_AMP = formNodeSet.types[5];
 class FormParse {
   constructor(input, ranges) {
     this.input = input;
-    this.start = ranges.length ? ranges[0].from : 0;
-    this.end = ranges.length ? ranges[ranges.length - 1].to : input.length;
+    this.start = ranges[0].from;
+    this.end = ranges.at(-1).to;
     this.parsedPos = this.start;
   }
 

@@ -3,8 +3,10 @@
 // The service publishes no event when one changes, so whoever writes one
 // updates its own store after the write.
 
+import { orNull } from "./trafficApi.js";
+
 /** The client name the app's project settings live under. */
-export const APP_CLIENT = "marasi-app";
+const APP_CLIENT = "marasi-app";
 
 const settingPath = (key) => `/client-settings/${APP_CLIENT}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
@@ -15,8 +17,7 @@ const settingPath = (key) => `/client-settings/${APP_CLIENT}/${key.split("/").ma
 const primed = new Map(); // client -> Promise<Array<setting>>
 
 export function clearClientSettingsCache(client) {
-  if (client) primed.delete(client);
-  else primed.clear();
+  primed.delete(client);
 }
 
 export function primeClientSettings(client) {
@@ -30,7 +31,6 @@ export function primeClientSettings(client) {
   // Prevent unhandled rejection if a caller clears before awaiting.
   pending.catch(() => {});
   primed.set(client, pending);
-  return pending;
 }
 
 /**
@@ -41,13 +41,13 @@ export function primeClientSettings(client) {
 export function createClientSettings(client) {
   return {
     /** The settings whose keys start with `prefix`, sorted by key. */
-    async list(prefix = "") {
+    async list(prefix) {
       const snapshot = primed.get(client);
       if (snapshot) {
         const items = await snapshot;
-        return prefix ? items.filter((item) => item.key.startsWith(prefix)) : [...items];
+        return items.filter((item) => item.key.startsWith(prefix));
       }
-      const answer = await client.get(`/client-settings/${APP_CLIENT}`, prefix ? { prefix } : undefined);
+      const answer = await client.get(`/client-settings/${APP_CLIENT}`, { prefix });
       return answer?.items ?? [];
     },
     async get(key) {
@@ -56,12 +56,7 @@ export function createClientSettings(client) {
         const items = await snapshot;
         return items.find((item) => item.key === key) ?? null;
       }
-      try {
-        return await client.get(settingPath(key));
-      } catch (err) {
-        if (err?.code === "not_found") return null;
-        throw err;
-      }
+      return orNull(client.get(settingPath(key)));
     },
     set: (key, value) => {
       primed.clear();

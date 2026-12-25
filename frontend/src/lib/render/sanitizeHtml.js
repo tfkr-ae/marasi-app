@@ -76,15 +76,10 @@ export function sanitizeCss(css) {
 
   // Neutralize url(...) unless it is a data: URI or empty/fragment (#id).
   out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s'"]*))\s*\)/gi, (match, dq, sq, bare) => {
-    const raw = dq ?? sq ?? bare ?? "";
-    const trimmed = raw.trim();
-    if (!trimmed || trimmed.startsWith("#") || isDataUri(trimmed)) return match;
+    if (!isExternalOrRelativeResource(dq ?? sq ?? bare)) return match;
     blockedResources += 1;
     return 'url("about:invalid")';
   });
-
-  // Neutralize legacy IE expression(...) / behavior:
-  out = out.replace(/expression\s*\(/gi, "blocked(");
 
   return { css: out, blockedResources };
 }
@@ -235,11 +230,7 @@ function hardenWithDomParser(html) {
       styleEl.textContent = css;
     }
 
-    let head = doc.head;
-    if (!head) {
-      head = doc.createElement("head");
-      doc.documentElement.insertBefore(head, doc.documentElement.firstChild);
-    }
+    const head = doc.head;
     const refMeta = doc.createElement("meta");
     refMeta.setAttribute("name", "referrer");
     refMeta.setAttribute("content", "no-referrer");

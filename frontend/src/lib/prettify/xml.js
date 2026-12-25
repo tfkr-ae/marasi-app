@@ -2,7 +2,7 @@
 // XML, so it changes only in an element that holds other elements and no
 // text of its own. Any other element, and one with xml:space="preserve",
 // stays as it is with all that is in it.
-import { countBreaks, lineBreak } from "./lines.js";
+import { countBreaks, lineBreak, past } from "./lines.js";
 
 const isSpace = (c) => c === 32 || c === 10 || c === 9 || c === 13;
 
@@ -16,12 +16,6 @@ const OTHER = 5; // an instruction, the XML declaration or the document type
 const NAME = /[^\s/>]+/y;
 const NAME_START = /[^\s!-9;-@[-^`{-\x7f]/;
 const KEEPS_SPACE = /\sxml:space\s*=\s*["']preserve["']/;
-
-/** Where the first `mark` from `i` ends; the end of the text when there is none. */
-function past(text, mark, i) {
-  const at = text.indexOf(mark, i);
-  return at < 0 ? text.length : at + mark.length;
-}
 
 /** Where the text at `i`, which can start with a `<`, ends. */
 function textEnd(text, i) {

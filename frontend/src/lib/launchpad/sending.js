@@ -24,7 +24,7 @@ export const tlsOf = (scheme) => TLS_BY_SCHEME[scheme];
 // Marasi refuses spaces and control characters in a host or a server name.
 const UNSAFE = /[\x00-\x20\x7f]/;
 
-function isIPv6(host) {
+export function isIPv6(host) {
   if (!host.includes(":") || !/^[0-9a-f:.]+$/i.test(host)) return false;
   try {
     new URL(`http://[${host}]/`);

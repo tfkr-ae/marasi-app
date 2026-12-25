@@ -24,9 +24,9 @@ export function createLocalCLIStore(api, storage = undefined) {
 
   async function load() {
     const [cli, carried, build] = await Promise.all([
-      api.locateCLI?.().catch(() => null) ?? null,
-      api.carriedCLI?.().catch(() => null) ?? null,
-      api.getBuildInfo?.().catch(() => null) ?? null,
+      api.locateCLI().catch(() => null),
+      api.carriedCLI().catch(() => null),
+      api.getBuildInfo().catch(() => null),
     ]);
     patch({
       loaded: true,
@@ -37,13 +37,10 @@ export function createLocalCLIStore(api, storage = undefined) {
   }
 
   async function refreshCLI() {
-    if (!api.locateCLI) return null;
     try {
-      const cli = await api.locateCLI();
-      patch({ cli });
-      return cli;
+      patch({ cli: await api.locateCLI() });
     } catch {
-      return null;
+      // ignore transient probe errors
     }
   }
 
@@ -52,26 +49,20 @@ export function createLocalCLIStore(api, storage = undefined) {
   }
 
   async function browseAndUsePath() {
-    if (!api.browseCLIPath || !api.useCLIPath) return null;
     patch({ changingPath: true });
     try {
       const chosen = await api.browseCLIPath();
-      if (!chosen) return null;
-      const info = await api.useCLIPath(chosen);
-      patch({ cli: info });
-      return info;
+      if (!chosen) return;
+      patch({ cli: await api.useCLIPath(chosen) });
     } finally {
       patch({ changingPath: false });
     }
   }
 
   async function clearPath() {
-    if (!api.clearCLIPath) return null;
     patch({ changingPath: true });
     try {
-      const info = await api.clearCLIPath();
-      patch({ cli: info });
-      return info;
+      patch({ cli: await api.clearCLIPath() });
     } finally {
       patch({ changingPath: false });
     }
@@ -89,7 +80,6 @@ export function createLocalCLIStore(api, storage = undefined) {
     isActive = true,
     instanceRunning = false,
     restartService = null,
-    restartLocal = null,
     retryConnection = null,
   } = {}) {
     const current = get(store);
@@ -108,7 +98,7 @@ export function createLocalCLIStore(api, storage = undefined) {
         instanceRunning,
         reinstall,
         restartService,
-        restartLocal: restartLocal ?? ((id) => api.restartLocalInstance(id)),
+        restartLocal: (id) => api.restartLocalInstance(id),
         retryConnection,
       });
     } finally {
@@ -116,9 +106,8 @@ export function createLocalCLIStore(api, storage = undefined) {
     }
   }
 
-  async function setWhenQuitting(value) {
-    if (!api.setWhenQuitting) return null;
-    return await api.setWhenQuitting(value);
+  function setWhenQuitting(value) {
+    return api.setWhenQuitting(value);
   }
 
   return {

@@ -4,9 +4,7 @@
 // end of another launchpad or to a new place in this one, a removal,
 // copying the entries' URLs or one entry's browser view URL, Add to Drawing or Send to
 // CyberChef with one entry, or a Finding or Test case item. A streamed or
-// WebSocket entry also opens its messages.
-// The launchpad menu (launchpadMenu.js) shares recordItems. Plain
-// functions, so they load under node.
+// WebSocket entry also opens its messages. Plain functions, so they load under node.
 //
 // Actions:
 //   { type: "move", targetId, name }   to the end of another launchpad
@@ -27,9 +25,9 @@ import { unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "./format.js";
 import { moveRefusal } from "./entryMove.js";
 import { browserViewRefusal } from "../browserView.js";
-import { linkMenu } from "../ledger/rowMenu.js";
+import { recordItems } from "../ledger/rowMenu.js";
 import { canOpenRowMessages } from "../messages/open.js";
-import { documentTargetItem } from "../tools/documentTargets.js";
+import { chefTargetItem, drawingTargetItem } from "../tools/documentTargets.js";
 
 const entriesLabel = (n) => (n === 1 ? "" : ` ${n.toLocaleString()}`);
 
@@ -50,48 +48,6 @@ function reorderBefore(order, picked) {
     down: below ? rest[rest.indexOf(below) + 1] ?? null : undefined,
     bottom: atBottom ? undefined : null,
   };
-}
-
-/**
- * The Finding and Test case items over `entries`, through the Ledger's
- * `linkMenu`: an entry's ID is its pair's. `findings` and `testCases` each
- * hold the pair IDs they link as Requests. A link only points a record at a
- * pair that already exists, so pending launches disable none of them.
- * `newActionIds` names the New items' keybindings, if any.
- */
-export function recordItems(entries, { findings = [], testCases = [], newActionIds = {} } = {}) {
-  return [
-    {
-      id: "finding",
-      label: "Finding",
-      icon: "finding",
-      ...linkMenu({
-        key: "f",
-        noun: "finding",
-        pairs: entries,
-        targets: findings,
-        newActionId: newActionIds.finding,
-        newType: "new-finding",
-        linkType: "link-finding",
-        unlinkType: "unlink-finding",
-      }),
-    },
-    {
-      id: "testcase",
-      label: "Test case",
-      icon: "testcase",
-      ...linkMenu({
-        key: "t",
-        noun: "test case",
-        pairs: entries,
-        targets: testCases,
-        newActionId: newActionIds.testCase,
-        newType: "new-test-case",
-        linkType: "link-test-case",
-        unlinkType: "unlink-test-case",
-      }),
-    },
-  ];
 }
 
 const ORDER_ITEMS = [
@@ -146,8 +102,6 @@ export function entryMenuFor({
         targetName: name,
         targetIds: entriesByLaunchpad[launchpad.ID]?.map((entry) => entry.ID) ?? null,
         pendingIds,
-        grouped,
-        searching,
       });
       return {
         id: `mv-${launchpad.ID}`,
@@ -197,26 +151,17 @@ export function entryMenuFor({
       ...(viewOff ? { disabled: true, hint: viewOff } : {}),
       action: { type: "browser-view", id: picked[0] },
     },
-    documentTargetItem({
-      id: "drawing",
-      label: "Add to Drawing",
-      icon: "shapes",
-      noun: "drawing",
+    drawingTargetItem({
       documents: drawings,
       off: one ? null : "One entry at a time",
       action: { type: "add-to-drawing", id: picked[0] },
     }),
     ...(chef
       ? [
-          documentTargetItem({
-            id: "chef",
-            label: "Send to CyberChef",
-            icon: "cooking-pot",
-            noun: "recipe",
+          chefTargetItem({
             documents: recipes,
             off: one ? null : "One entry at a time",
             action: { type: "send-to-chef", id: picked[0] },
-            defaultTarget: "new",
           }),
         ]
       : []),

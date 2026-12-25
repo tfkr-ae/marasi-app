@@ -67,9 +67,9 @@ const offline = (from) => {
   const outside = leftOrigin(from);
   if (outside.length) throw new Error(`requests left the app's origin: ${outside.map((r) => r.url).join(", ")}`);
 };
-const events = () => page.evaluate("harness.events().map((e) => e.name)");
+const events = () => page.evaluate("harness.events()");
 const waitEvent = (name, message) =>
-  page.waitFor(`harness.events().some((e) => e.name === ${JSON.stringify(name)})`, { timeoutMs: 5000, message });
+  page.waitFor(`harness.events().includes(${JSON.stringify(name)})`, { timeoutMs: 5000, message });
 const centre = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 
 // The rectangle of `selector` inside CyberChef's frame, in page coordinates.
@@ -96,7 +96,7 @@ await page.waitFor("window.harnessReady === true", { message: "the harness didn'
 
 await report.check("excalidraw mounts with no request outside the app, fonts from the app", async () => {
   const from = requests.length;
-  await page.evaluate(`harness.excalidraw({ skeletons: [{ type: "text", x: 240, y: 240, text: "Marasi harness", fontFamily: 5 }] })`);
+  await page.evaluate(`harness.excalidraw([{ type: "text", x: 240, y: 240, text: "Marasi harness", fontFamily: 5 }])`);
   await page.waitFor(`document.querySelector(".excalidraw canvas")`, { message: "Excalidraw didn't mount" });
   await page.waitFor(`document.fonts.check('20px "Excalifont"')`, { message: "Excalifont didn't load" });
   const fonts = requests.slice(from).filter(({ url }) => /\/excalidraw-assets\/fonts\/.+\.woff2/.test(url));
@@ -132,7 +132,7 @@ await report.check("⌘/ opens Excalidraw's help dialog", async () => {
   await page.evaluate("harness.clearEvents()");
   await page.press(KEYS.slash, [MOD]);
   await page.waitFor(`document.querySelector(".excalidraw .HelpDialog")`, { timeoutMs: 5000, message: "the help dialog didn't open" });
-  if (!(await page.evaluate(`harness.events().some((e) => e.name === "excalidraw.shortcuts")`))) {
+  if (!(await page.evaluate(`harness.events().includes("excalidraw.shortcuts")`))) {
     throw new Error("the dialog opened without Excalidraw Shortcuts");
   }
 });
@@ -199,7 +199,7 @@ await report.check("card embeddable renders, accepts an arrow binding, resizes w
   await page.waitFor(`${cardEl}?.innerText.includes("The login form passes")`, { timeoutMs: 3000, message: "the card didn't follow its finding" });
   await page.waitFor(`${cardElement(cardId)}.height > ${height + 5}`, { timeoutMs: 3000, message: `the card element stayed ${height}px high` });
   await page.waitFor(
-    `Math.abs(${cardEl}.getBoundingClientRect().height - ${cardElement(cardId)}.height * harness.cardZoom()) < 3`,
+    `Math.abs(${cardEl}.getBoundingClientRect().height - ${cardElement(cardId)}.height * harness.cardAppState().zoom) < 3`,
     { timeoutMs: 3000, message: "the card on screen didn't follow its element's new height" },
   );
   return `${Math.round(height)}px → ${Math.round(await page.evaluate(`${cardElement(cardId)}.height`))}px`;
@@ -419,6 +419,11 @@ await report.check("SVG export carries the scene and its light card images: an e
 
 const chefDoc = `document.querySelector("[data-testid=cyberchef-frame]").contentDocument`;
 const chefWin = `document.querySelector("[data-testid=cyberchef-frame]").contentWindow`;
+const setAutoBake = async (on) => {
+  const autoBake = `${chefDoc}.getElementById("auto-bake").checked`;
+  if ((await page.evaluate(autoBake)) !== on) await clickInFrame("#auto-bake-label");
+  await page.waitFor(on ? autoBake : `!${autoBake}`, { timeoutMs: 3000, message: `Auto Bake didn't turn ${on ? "on" : "off"}` });
+};
 // The app origin's localStorage, as entries, before CyberChef first loads.
 const appStorage = `JSON.stringify(Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)]))`;
 const storageBefore = await page.evaluate(appStorage);
@@ -471,10 +476,6 @@ await report.check("cyberchef adapter calls work on a known recipe", async () =>
       const got = await a.getInputs();
       if (!same(got, ["hello", "world"])) throw new Error("inputs " + JSON.stringify(got));
     });
-    await step("getInputs", async () => {
-      const got = await a.getInputs();
-      if (!same(got, ["hello", "world"])) throw new Error("inputs " + JSON.stringify(got));
-    });
     await step("bake/getOutput", async () => {
       if ((await a.getOutput()) === "d29ybGQ=") throw new Error("baked before bake()");
       const baked = await a.bake();
@@ -524,10 +525,8 @@ await report.check("Ctrl+Alt+Space still bakes in CyberChef", async () => {
 });
 
 await report.check("Insert bakes with Auto Bake on, in LF, and Attach's output is current", async () => {
-  const autoBake = `${chefDoc}.getElementById("auto-bake").checked`;
   await page.evaluate(`harness.chef().load({ operations: [{ op: "To Hex", args: ["None", 0] }], inputs: [""] })`);
-  if (!(await page.evaluate(autoBake))) await clickInFrame("#auto-bake-label");
-  await page.waitFor(autoBake, { timeoutMs: 3000, message: "Auto Bake didn't turn on" });
+  await setAutoBake(true);
   await page.evaluate(`harness.chef().settled()`);
   // A request as the service hands it over, in CRLF.
   await page.evaluate(`harness.insertPair("GET / HTTP/1.1\\r\\nHost: a\\r\\n\\r\\n")`);
@@ -541,18 +540,15 @@ await report.check("Insert bakes with Auto Bake on, in LF, and Attach's output i
   });
   // Auto Bake off: a second insert leaves the output stale, and Attach's
   // currentOutput bakes it before it reads.
-  await clickInFrame("#auto-bake-label");
-  if (await page.evaluate(autoBake)) throw new Error("Auto Bake didn't turn off");
+  await setAutoBake(false);
   await page.evaluate(`harness.insertPair("x")`);
   const out = await page.evaluate(`harness.chef().currentOutput()`);
   if (out !== "78") throw new Error(`currentOutput gave ${JSON.stringify(out)}`);
 });
 
 await report.check("replacing an open input tab's text rebakes, with the output current", async () => {
-  const autoBake = `${chefDoc}.getElementById("auto-bake").checked`;
   await page.evaluate(`harness.chef().load({ operations: [{ op: "To Hex", args: ["None", 0] }], inputs: ["ab", "cd"] })`);
-  if (!(await page.evaluate(autoBake))) await clickInFrame("#auto-bake-label");
-  await page.waitFor(autoBake, { timeoutMs: 3000, message: "Auto Bake didn't turn on" });
+  await setAutoBake(true);
   await page.evaluate(`harness.chef().settled()`);
   const tabs = await page.evaluate(`harness.chef().getInputTabs()`);
   if (JSON.stringify(tabs.map((t) => t.text)) !== JSON.stringify(["ab", "cd"])) throw new Error(`tabs ${JSON.stringify(tabs)}`);
@@ -565,8 +561,7 @@ await report.check("replacing an open input tab's text rebakes, with the output 
   // Auto Bake follows it, as it follows an insert.
   await page.waitFor(`harness.chef().getOutput().then((text) => text === "7879")`, { timeoutMs: 30000, message: "the replaced input didn't bake" });
   // Auto Bake off: the output is stale until Attach's currentOutput bakes it.
-  await clickInFrame("#auto-bake-label");
-  if (await page.evaluate(autoBake)) throw new Error("Auto Bake didn't turn off");
+  await setAutoBake(false);
   await page.evaluate(`harness.chef().replaceInput(${open}, "z")`);
   const out = await page.evaluate(`harness.chef().currentOutput()`);
   if (out !== "7a") throw new Error(`currentOutput gave ${JSON.stringify(out)}`);

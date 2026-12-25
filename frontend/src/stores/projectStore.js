@@ -11,9 +11,8 @@ import { createProjectStore } from "./createProjectStore.js";
 import { projectData } from "./projectData.js";
 import { clearClientSettingsCache, primeClientSettings } from "./clientSettingsApi.js";
 import { activeConnectionId } from "./activeConnection.js";
-// Each store registers itself with projectData when its module loads; these
-// stores aren't imported elsewhere before the first load.
-import "./homeStore.js";
+// serviceLogStore registers itself with projectData when its module loads,
+// and isn't imported elsewhere before the first load.
 import "./serviceLogStore.js";
 
 /**
@@ -38,7 +37,6 @@ export async function loadProject(path, part = () => {}, live = () => true) {
  * project: drafts, selection, scroll and open drawers stay.
  */
 export async function resyncProject() {
-  clearClientSettingsCache(service);
   primeClientSettings(service);
   try {
     return await projectData.resync();

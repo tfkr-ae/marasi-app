@@ -2,12 +2,12 @@
 // menu actions are eligible. Each context has a tier; when several eligible
 // contexts bind the same key, the most specific tier wins.
 import { canOpenDrawerMessages } from "../messages/open.js";
-import { kindContexts, MESSAGE_KINDS, MESSAGES_MODAL, stepTab } from "../messages/kinds.js";
+import { kindContexts, MESSAGE_KINDS } from "../messages/kinds.js";
 
 export const TIERS = ["overlay", "drawer", "page", "global"];
 
 // A page (and its drawers) is eligible on its route while no modal covers
-// it. Only the WebSocket modal lets menu actions through the gate; under it,
+// it. Only the Messages modal lets menu actions through the gate; under it,
 // its own overlay contexts and the global context are eligible, never the
 // page or drawer beneath.
 const onRoute = (route) => (state) => state.route === route && !state.modal;
@@ -17,15 +17,6 @@ const ledgerDrawerOpen = (state) => Boolean(state.ledgerDrawer?.open);
 // Armory's drawer is part of its page too; the layout reports it as
 // `state.armoryDrawer` ({ open }).
 const armoryDrawerOpen = (state) => Boolean(state.armoryDrawer?.open);
-
-// The Messages modal (lib/messages/kinds.js), and its WebSocket kind's tabs
-// in tab order. The modal publishes the open one as `state.websocketTab`.
-export const WEBSOCKET_MODAL = MESSAGES_MODAL;
-export const WEBSOCKET_TABS = MESSAGE_KINDS.websocket.tabs.map((tab) => tab.id);
-// The WebSocket tab `step` places after `tab`, wrapping around.
-export function stepWebSocketTab(tab, step) {
-  return stepTab(MESSAGE_KINDS.websocket, tab, step);
-}
 
 // `page` and `state` name the context for people (the keybinding settings
 // sidebar shows the page with the state beneath it); `label` is the short
@@ -191,11 +182,6 @@ export function tierRank(tier) {
 export function eligibleContextIds(state, contexts = CONTEXTS) {
   return contexts
     .filter((context) => context.isEligible(state))
-    .map((context, index) => ({ context, index }))
-    .sort(
-      (a, b) =>
-        tierRank(a.context.tier) - tierRank(b.context.tier) ||
-        a.index - b.index,
-    )
-    .map(({ context }) => context.id);
+    .sort((a, b) => tierRank(a.tier) - tierRank(b.tier))
+    .map((context) => context.id);
 }

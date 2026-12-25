@@ -163,7 +163,6 @@ const someFindings = [
 test("Findings counts every finding and the unfinished ones, and opens the Logbook's findings", () => {
   const findings = overviewOf({ ...project, findings: someFindings }).findings;
   assert.equal(findings.total, 7);
-  assert.equal(findings.unfinished, 3);
   assert.equal(findings.summary, "7 · 3 unfinished");
   assert.deepEqual(findings.destination, { page: "logbook", kind: "findings" });
 });
@@ -186,7 +185,6 @@ test("Findings counts each severity, in order, and each opens the Logbook filter
 test("a project without findings counts none in every severity", () => {
   const findings = overviewOf(project).findings;
   assert.equal(findings.total, 0);
-  assert.equal(findings.unfinished, 0);
   assert.ok(findings.bySeverity.every((s) => s.count === 0));
   assert.equal(findings.summary, "None");
 });

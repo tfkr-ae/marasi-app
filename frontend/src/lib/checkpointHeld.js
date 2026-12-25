@@ -1,13 +1,8 @@
 // The app refuses to switch projects while Checkpoint holds an item, since
 // Marasi would wait for a held item with nothing on screen to say so, or drop
 // one a launch holds (marasi docs/adr/2026-10-17-project-switch-waits-for-held-checkpoint-items.md).
-// The app's Go side reports it as "checkpoint_held (<id>, <id>)" inside the
-// error's text (errorCodes.js). The ids are the held items.
 import { codeIDs } from "./errorCodes.js";
 import { confirmModal } from "./modals.js";
-
-/** The held items a refusal names, or null for any other error. */
-export const heldCheckpointIDs = (error) => codeIDs(error, "checkpoint_held");
 
 /**
  * True when a forward or drop failed because the item had already left
@@ -32,23 +27,17 @@ export function checkpointHeldModal(open, { action = "switch projects" } = {}) {
 }
 
 /**
- * Subscribes to the connection store and opens the Checkpoint held-items
- * modal in front of any open modal (such as Connections) whenever a restart
- * is refused over held items.
+ * Returns a subscriber for the connection store that opens the Checkpoint
+ * held-items modal in front of any open modal (such as Connections) whenever
+ * a restart is refused over held items.
  */
 export function createRestartHeldHandler(modalStore, openCheckpoint) {
   let seen = null;
   return function update(state) {
     const count = state.restartHeld ?? 0;
-    if (seen === null) {
-      seen = count;
-      return;
-    }
-    if (count <= seen) {
-      seen = count;
-      return;
-    }
+    const raised = seen !== null && count > seen;
     seen = count;
+    if (!raised) return;
     const modal = checkpointHeldModal(openCheckpoint, { action: "restart" });
     modalStore.update((queue) => [modal, ...queue]);
   };

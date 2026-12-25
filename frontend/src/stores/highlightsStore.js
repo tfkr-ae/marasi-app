@@ -28,10 +28,6 @@ projectData.register("highlights", {
   resync: highlightsStore.resync,
 });
 
-/** The app config's 8 highlights ({ color, label }); null until loaded. */
-export const appHighlights = highlightsStore.appHighlights;
-/** The open project's highlight labels by number ({ 3: "IDOR candidate" }). */
-export const projectHighlightLabels = highlightsStore.projectLabels;
 /** The effective palette; see effectivePalette. */
 export const highlightPalette = highlightsStore.palette;
 

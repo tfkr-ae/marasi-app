@@ -109,7 +109,6 @@ test("entering connected fetches GET /update and populates available, install pa
   assert.deepEqual(state.available, {
     version: "24.11.2026",
     channel: "release",
-    published: "2026-11-24T00:00:00Z",
     notes: "Faster proxy",
     page: "https://example.com/releases/24.11.2026",
   });
@@ -264,7 +263,6 @@ test("POST /update/check reports up-to-date, available update, or check failure 
   assert.equal(upToDate.kind, "up-to-date");
   assert.equal(get(updateStore).checking, false);
   assert.equal(get(updateStore).error, null);
-  assert.equal(get(updateStore).checkResult?.kind, "up-to-date");
 
   // 2. Update found
   checkResp = {
@@ -505,7 +503,6 @@ test("409 already_installed transitions cleanly to restartRequired: true with no
   stopFollowing();
 
   assert.equal(res.ok, true);
-  assert.equal(res.alreadyInstalled, true);
   const state = get(updateStore);
   assert.equal(state.restartRequired, true);
   assert.equal(state.startingInstall, false);
@@ -665,7 +662,6 @@ test("DELETE /update/install returning 409 install_not_cancellable refreshes GET
   stopFollowing();
 
   assert.equal(res.ok, false);
-  assert.equal(res.notCancellable, true);
   const state = get(updateStore);
   assert.equal(state.cancelling, false);
   assert.equal(state.error, null);
@@ -979,11 +975,9 @@ test("serviceUpdateApi maps snake_case control API responses to camelCase", asyn
   const snap = await api.getUpdate();
   assert.equal(snap.installPath, "/opt/marasi/marasi");
   assert.equal(snap.restartRequired, true);
-  assert.equal(snap.autoCheck, true);
-  assert.deepEqual(snap.lastCheck, { at: "2026-11-24T00:00:00Z", latest: null, error: "dns failure" });
+  assert.equal(snap.checkError, "dns failure");
   assert.equal("install_path" in snap, false);
   assert.equal("restart_required" in snap, false);
-  assert.equal("auto_check" in snap, false);
   assert.equal("last_check" in snap, false);
 
   const start = await api.installUpdate();

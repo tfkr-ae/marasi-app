@@ -28,7 +28,7 @@ menuDispatcher.configure({ platform: params.get("platform") === "macos" ? MACOS 
 
 // What reached the app: menu toggles, actions and the frame's events.
 const events = [];
-const record = (name, detail = null) => events.push({ name, detail });
+const record = (name) => events.push(name);
 
 // The dispatcher state the root layout would report on the tool's route.
 let route = "/";
@@ -47,7 +47,6 @@ function reset(nextRoute) {
 	route = nextRoute;
 }
 
-const loadExcalidraw = () => import("@excalidraw/excalidraw");
 const realFetch = globalThis.fetch.bind(globalThis);
 
 let island = null;
@@ -88,28 +87,26 @@ async function lightShare(dataURL) {
 }
 
 window.harness = {
-	events: () => events.map((event) => ({ ...event })),
+	events: () => [...events],
 	clearEvents: () => {
 		events.length = 0;
 	},
 
 	/** Mounts the app's Excalidraw island with `skeletons` (convertToExcalidrawElements input). */
-	async excalidraw({ dark = false, skeletons = [] } = {}) {
+	async excalidraw(skeletons) {
 		reset("/excalidraw");
 		const mount = (elements) =>
 			new ExcalidrawIsland({
 				target: stage,
-				props: { drawing: { id: "harness", scene: { elements }, files: {} }, dark },
+				props: { drawing: { id: "harness", scene: { elements }, files: {} }, dark: false },
 			});
 		// The island loads Excalidraw first, as on the app's page: Excalidraw
 		// reads its asset path (the app's fonts) when its module loads.
 		island = mount([]);
-		if (skeletons.length) {
-			while (!stage.querySelector(".excalidraw")) await new Promise((resolve) => setTimeout(resolve, 50));
-			const elements = (await loadExcalidraw()).convertToExcalidrawElements(skeletons);
-			island.$destroy();
-			island = mount(elements);
-		}
+		await until(() => stage.querySelector(".excalidraw"), "Excalidraw didn't mount");
+		const elements = (await import("@excalidraw/excalidraw")).convertToExcalidrawElements(skeletons);
+		island.$destroy();
+		island = mount(elements);
 		// As the Excalidraw page registers it.
 		const stop = registerMenuActions([
 			{
@@ -137,18 +134,18 @@ window.harness = {
 	 * Excalidraw page does, over the Logbook's `findings` (as the service's
 	 * events deliver them). Resolves once Excalidraw is up.
 	 */
-	async cards({ dark = false, findings = [] } = {}) {
+	async cards({ findings = [] } = {}) {
 		reset("/excalidraw");
-		setMode(dark);
+		setMode(false);
 		up = null;
 		for (const finding of findings) logbookStore.applyRecord("finding", finding);
-		const cards = createCardEmbed({ excalidraw: () => up, onOpen: (source) => record("open", source) });
+		const cards = createCardEmbed({ excalidraw: () => up, onOpen: () => record("open") });
 		let stopChange = () => {};
 		island = new ExcalidrawIsland({
 			target: stage,
 			props: {
 				drawing: { id: "cards", scene: { elements: [] }, files: {} },
-				dark,
+				dark: false,
 				embed: cards.embed,
 				onReady: (api, lib) => {
 					up = { api, lib };
@@ -173,10 +170,9 @@ window.harness = {
 	servePairs(pairs) {
 		const base = "http://harness.invalid/";
 		const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-		const real = realFetch;
 		globalThis.fetch = async (input, init) => {
 			const url = String(input?.url ?? input);
-			if (!url.startsWith(base)) return real(input, init);
+			if (!url.startsWith(base)) return realFetch(input, init);
 			const id = /\/traffic\/([^/?]+)/.exec(url)?.[1];
 			const pair = id && pairs[decodeURIComponent(id)];
 			if (!pair) return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json" } });
@@ -226,11 +222,6 @@ window.harness = {
 		return { scrollX, scrollY, zoom: zoom.value };
 	},
 
-	/** The canvas zoom in the cards mode. */
-	cardZoom() {
-		return up.api.getAppState().zoom.value;
-	},
-
 	/** The cards mode's scene, as plain data. */
 	cardScene() {
 		return up.api.getSceneElements().map((element) => ({ ...element }));
@@ -273,7 +264,7 @@ window.harness = {
 	},
 
 	/** Mounts the app's CyberChef frame on `recipe`; resolves once it is ready. */
-	cyberchef(recipe = { id: "harness", operations: [], inputs: [""] }) {
+	cyberchef(recipe) {
 		reset("/cyberchef");
 		chef = { adapter: null };
 		const frame = new ChefFrame({ target: stage, props: { recipe } });
@@ -284,7 +275,7 @@ window.harness = {
 			});
 			frame.$on("error", (event) => reject(event.detail.error));
 		});
-		for (const name of ["saveRecipe", "loadRecipe", "error"]) frame.$on(name, (event) => record(name, event.detail ?? null));
+		for (const name of ["saveRecipe", "loadRecipe", "error"]) frame.$on(name, () => record(name));
 		teardown = () => {
 			frame.$destroy();
 			chef = null;

@@ -5,32 +5,24 @@ import { createRuntime } from "./runtime.js";
 import { codeIDs } from "./errorCodes.js";
 import { toastError } from "./toasts.js";
 
-// A fake of @wailsio/runtime: a listener gets a {name, data} event, data is
-// null when nothing was sent, and a listener with a maximum stops after that
-// many calls.
+// A fake of @wailsio/runtime: a listener gets a {name, data} event, and data
+// is null when nothing was sent.
 function fakeRuntime() {
   const listeners = new Map();
-  const subscribe = (name, callback, max) => {
-    const listener = { callback, left: max };
-    listeners.set(name, [...(listeners.get(name) ?? []), listener]);
-    return () => listeners.set(name, (listeners.get(name) ?? []).filter((l) => l !== listener));
-  };
   const fake = {
     titles: [],
     opened: [],
-    emitted: [],
     Events: {
-      On: (name, callback) => subscribe(name, callback, -1),
-      Once: (name, callback) => subscribe(name, callback, 1),
+      On(name, callback) {
+        listeners.set(name, [...(listeners.get(name) ?? []), callback]);
+        return () => listeners.set(name, (listeners.get(name) ?? []).filter((l) => l !== callback));
+      },
       Off(...names) {
         for (const name of names) listeners.delete(name);
       },
       Emit(name, data) {
-        fake.emitted.push([name, data]);
-        for (const listener of listeners.get(name) ?? []) {
-          if (listener.left === 0) continue;
-          listener.left -= 1;
-          listener.callback({ name, data: data ?? null });
+        for (const callback of listeners.get(name) ?? []) {
+          callback({ name, data: data ?? null });
         }
       },
     },
@@ -53,23 +45,12 @@ function setup() {
   return { fake, runtime: createRuntime(() => fake) };
 }
 
-test("a once subscriber fires on the first event only", () => {
-  const { fake, runtime } = setup();
-  const got = [];
-  runtime.once("project-opening", (payload) => got.push(payload));
-  fake.Events.Emit("project-opening", 1);
-  fake.Events.Emit("project-opening", 2);
-  assert.deepEqual(got, [1]);
-});
-
 test("an unsubscribe function removes only its own listener", () => {
   const { fake, runtime } = setup();
   const got = [];
   const stopA = runtime.on("log", (payload) => got.push(["a", payload]));
   runtime.on("log", (payload) => got.push(["b", payload]));
-  const stopOnce = runtime.once("log", (payload) => got.push(["once", payload]));
   stopA();
-  stopOnce();
   fake.Events.Emit("log", "x");
   assert.deepEqual(got, [["b", "x"]]);
 });
@@ -78,18 +59,12 @@ test("off removes every listener for the name and no other", () => {
   const { fake, runtime } = setup();
   const got = [];
   runtime.on("ws-open", (payload) => got.push(["a", payload]));
-  runtime.once("ws-open", (payload) => got.push(["b", payload]));
+  runtime.on("ws-open", (payload) => got.push(["b", payload]));
   runtime.on("ws-close", (payload) => got.push(["close", payload]));
   runtime.off("ws-open");
   fake.Events.Emit("ws-open", 1);
   fake.Events.Emit("ws-close", 2);
   assert.deepEqual(got, [["close", 2]]);
-});
-
-test("emit sends the name and one data value", () => {
-  const { fake, runtime } = setup();
-  runtime.emit("extension_sync_state", { extensionID: "e1", state: {} });
-  assert.deepEqual(fake.emitted, [["extension_sync_state", { extensionID: "e1", state: {} }]]);
 });
 
 test("the window title and browser links reach the runtime", () => {

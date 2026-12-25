@@ -93,7 +93,7 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     for (const listener of listeners) listener(data);
   };
 
-  // Every request any target makes: { url, type, status, failed }.
+  // Every request any target makes: { url, status }.
   const requests = [];
   const byId = new Map();
   const autoAttach = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
@@ -110,15 +110,12 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
       await send("Target.setAutoAttach", autoAttach, child).catch(() => {});
       await send("Runtime.runIfWaitingForDebugger", {}, child).catch(() => {});
     } else if (method === "Network.requestWillBeSent") {
-      const entry = { url: params.request.url, type: params.type ?? "", status: 0, failed: "" };
+      const entry = { url: params.request.url, status: 0 };
       byId.set(`${sessionId}:${params.requestId}`, entry);
       requests.push(entry);
     } else if (method === "Network.responseReceived") {
       const entry = byId.get(`${sessionId}:${params.requestId}`);
       if (entry) entry.status = params.response.status;
-    } else if (method === "Network.loadingFailed") {
-      const entry = byId.get(`${sessionId}:${params.requestId}`);
-      if (entry) entry.failed = params.errorText;
     }
   });
   await send("Target.setAutoAttach", autoAttach);

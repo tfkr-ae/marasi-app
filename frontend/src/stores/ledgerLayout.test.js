@@ -116,7 +116,7 @@ test("maximising toggles while a pair is selected, and clearing the selection re
 test("the dock starts open at 320px; its width and collapsed state are kept", () => {
   const store = createLedgerStore(fakeApi());
   assert.deepEqual(get(store).layout.dock, { width: 320, collapsed: false });
-  store.setDock({ width: 400, collapsed: true });
+  store.dockState.set({ width: 400, collapsed: true });
   assert.deepEqual(get(store).layout.dock, { width: 400, collapsed: true });
   // The dock component reads and writes it as a store of its own.
   store.dockState.set({ width: 300, collapsed: false });
@@ -128,7 +128,7 @@ test("the drawer and dock layout outlast a project switch; the selection doesn't
   store.selectPair("a");
   store.setDrawerSplit(0.3);
   store.toggleDrawerMaximised();
-  store.setDock({ width: 280, collapsed: true });
+  store.dockState.set({ width: 280, collapsed: true });
   store.clear();
   const state = get(store);
   assert.equal(isDrawerOpen(state), false);
@@ -158,26 +158,6 @@ test("the keybinding drawer state carries a streamed pair's streamed state", asy
   const store = await storeWith([pair("a", { Streamed: streamed })]);
   store.selectPair("a");
   assert.deepEqual(drawerKeybindingState(get(store)).meta.streamed, streamed);
-});
-
-test("from a service without streamed on rows, Open messages waits for the pair's full read to show its streamed metadata", async () => {
-  // An older service: the row carries no streamed state.
-  const store = await storeWith([pair("a"), pair("b")]);
-  store.selectPair("a");
-  assert.equal(canOpenDrawerMessages(drawerKeybindingState(get(store)).meta), false);
-
-  // A full read without streamed metadata changes nothing.
-  store.noteFullRead("a", { Metadata: {} });
-  assert.equal(canOpenDrawerMessages(drawerKeybindingState(get(store)).meta), false);
-
-  store.noteFullRead("a", { Metadata: { streamed: { response: { framing: "grpc", messages: 2, ending: "complete" } } } });
-  assert.equal(canOpenDrawerMessages(drawerKeybindingState(get(store)).meta), true);
-  assert.equal(canOpenRowMessages(focusedPair(get(store)), { streamedRead: get(store).streamedRead }), true);
-
-  // Another pair's read is its own.
-  store.selectPair("b");
-  assert.equal(canOpenDrawerMessages(drawerKeybindingState(get(store)).meta), false);
-  assert.equal(canOpenRowMessages(focusedPair(get(store)), { streamedRead: get(store).streamedRead }), false);
 });
 
 test("the drawer's left and right rails start collapsed, toggle independently, and outlast closing, reopening and project switches", async () => {

@@ -189,23 +189,10 @@ const longStringField = StateField.define({
         }
       }
       if (added.length) folds = folds.update({ add: added.map(fold), sort: true });
-      if (longRawLines.length || addedLongLines.length) {
-        const kept = [];
-        for (let i = 0; i < longRawLines.length; i++) {
-          const mFrom = tr.changes.mapPos(longRawLines[i].from, 1);
-          const mTo = tr.changes.mapPos(longRawLines[i].to, -1);
-          if (mTo - mFrom <= WRAP_LINE_LIMIT) continue;
-          let inTouched = false;
-          for (let s = 0; s < touchedSpans.length; s++) {
-            if (mFrom <= touchedSpans[s].to && mTo >= touchedSpans[s].from) {
-              inTouched = true;
-              break;
-            }
-          }
-          if (!inTouched) kept.push({ from: mFrom, to: mTo });
-        }
-        longRawLines = addedLongLines.length ? kept.concat(addedLongLines) : kept;
-      }
+      longRawLines = longRawLines
+        .map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }))
+        .filter(({ from, to }) => to - from > WRAP_LINE_LIMIT && !overlaps(touchedSpans, from, to))
+        .concat(addedLongLines);
     }
     for (const effect of tr.effects) {
       if (!effect.is(unfoldLongString)) continue;

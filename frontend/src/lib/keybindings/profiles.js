@@ -87,7 +87,6 @@ export function profileKeymap(catalog, profile, platform) {
 function problem(profile, platform, kind, actions, binding, message) {
   return {
     profileId: profile.id,
-    profileName: profile.name,
     platform,
     kind,
     actions,
@@ -100,7 +99,6 @@ function problem(profile, platform, kind, actions, binding, message) {
 function letterProblem(profile, kind, groups, letter, message) {
   return {
     profileId: profile.id,
-    profileName: profile.name,
     platform: null,
     kind,
     actions: [],
@@ -111,28 +109,11 @@ function letterProblem(profile, kind, groups, letter, message) {
   };
 }
 
-// The menu levels: the global groups, and for each other context the global
-// groups with the groups of every context it conflicts with
-// (contextsConflict: itself and the same-tier contexts it overlaps, such as
-// launchpad.tree beside launchpad), since one menu lists them all. Groups
-// keep catalog order. Mirrors menuLevels in keybinding_validation.go.
-function menuLevels(catalog) {
-  const global = catalog.groups.filter((group) => group.context === "global");
-  const contexts = [...new Set(catalog.groups.map((group) => group.context))].filter((id) => id !== "global");
-  return [
-    global,
-    ...contexts.map((id) => [
-      ...global,
-      ...catalog.groups.filter((group) => group.context !== "global" && contextsConflict(catalog.contexts, id, group.context)),
-    ]),
-  ];
-}
-
-// Each context's menu, for the letter-taken check: the groups of its top
-// level (as menuLevels) and every action a key can reach there, those of the
-// global context and of the contexts it conflicts with, grouped or not (with
-// the menu open, a key runs its action wherever it is listed). Mirrors
-// menuReach in keybinding_validation.go.
+// Each context's menu: the groups of its top level (the global groups plus
+// those of every context it conflicts with, in catalog order) and every
+// action a key can reach there, grouped or not (with the menu open, a key
+// runs its action wherever it is listed). Mirrors menuReach in
+// keybinding_validation.go.
 function menuReach(catalog) {
   const global = catalog.groups.filter((group) => group.context === "global");
   const inGlobal = catalog.actions.filter((action) => action.context === "global");
@@ -192,7 +173,7 @@ export function validateLetters(catalog, profile) {
     if (invalid) problems.push(letterProblem(profile, "letter-invalid", [id], letter, `${where}: ${invalid}`));
   }
   const reported = new Set();
-  for (const level of menuLevels(catalog)) {
+  for (const { groups: level } of menuReach(catalog)) {
     level.forEach((first, i) => {
       for (const second of level.slice(i + 1)) {
         const letter = letters[menuGroupId(first)];

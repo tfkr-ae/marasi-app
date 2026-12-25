@@ -6,6 +6,7 @@ import { service } from "../lib/service/index.js";
 import { createHomeApi } from "./homeApi.js";
 import { createHomeStore } from "./createHomeStore.js";
 import { loadSignals } from "../lib/openProgress.js";
+import { select } from "../lib/storeSelect.js";
 import { projectData } from "./projectData.js";
 
 // The listener modal reads this shared `listener` store (re-exported by
@@ -45,9 +46,4 @@ service.on("traffic.changed", (event) => {
 
 // The listener modal still reads the shared `listener` store; only publish
 // when the listener object actually changes (Svelte 4 treats objects as unequal).
-let lastListener = null;
-homeStore.subscribe((state) => {
-  if (state.listener === lastListener) return;
-  lastListener = state.listener;
-  listener.set(state.listener);
-});
+select(homeStore, (state) => state.listener).subscribe(listener.set);

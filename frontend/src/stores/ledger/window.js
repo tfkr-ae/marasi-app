@@ -21,7 +21,7 @@ export const PAGE_SIZE = 200;
 /** The most rows the window keeps; pages far from the rows in view go. */
 export const MAX_WINDOW_ROWS = PAGE_SIZE * 5;
 
-/** Marasi's largest page; a refresh in place reads at most this many. */
+/** The most rows a refresh in place reads (readTraffic splits it into the service's pages). */
 const MAX_PAGE_ROWS = 1000;
 
 /** How close to the window's edge the rows in view get before the next page loads. */
@@ -59,34 +59,28 @@ export function createWindow(core, api, { exclusionLoaded }) {
 
   // AbortControllers for in-flight reads so superseded queries, sorts, counts
   // and jumps cancel on Marasi's SQLite reader pool immediately.
-  let readAbort = null;
-  let countAbort = null;
-  let newMatchesAbort = null;
-
-  function startReadAbort() {
-    readAbort?.abort();
-    readAbort = new AbortController();
-    return readAbort.signal;
+  function aborter() {
+    let controller = null;
+    return {
+      start() {
+        controller?.abort();
+        controller = new AbortController();
+        return controller.signal;
+      },
+      abort() {
+        controller?.abort();
+        controller = null;
+      },
+    };
   }
-
-  function startCountAbort() {
-    countAbort?.abort();
-    countAbort = new AbortController();
-    return countAbort.signal;
-  }
-
-  function startNewMatchesAbort() {
-    newMatchesAbort?.abort();
-    newMatchesAbort = new AbortController();
-    return newMatchesAbort.signal;
-  }
-
-  function abortAll() {
-    readAbort?.abort();
-    countAbort?.abort();
-    newMatchesAbort?.abort();
-    readAbort = countAbort = newMatchesAbort = null;
-  }
+  const readAbort = aborter();
+  const countAbort = aborter();
+  const newMatchesAbort = aborter();
+  const abortAll = () => {
+    readAbort.abort();
+    countAbort.abort();
+    newMatchesAbort.abort();
+  };
 
   // The new-match count's debounce, and its max wait.
   let newMatchesTimer = null;
@@ -108,7 +102,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
   function resultsFromPage(page, cursor) {
     return {
       ...emptyResults(),
-      chunks: [{ items: page.Items ?? [], first: cursor ? page.PrevCursor ?? null : null, last: page.NextCursor ?? null }],
+      chunks: [{ items: page.Items, first: cursor ? page.PrevCursor ?? null : null, last: page.NextCursor ?? null }],
       hasBefore: Boolean(cursor),
       hasAfter: page.NextCursor != null,
       start: cursor ? null : 0,
@@ -173,7 +167,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
       show(lastCount.counted, lastCount.all);
       return;
     }
-    const signal = startCountAbort();
+    const signal = countAbort.start();
     try {
       const counted = await api.countTraffic(
         query.ranQuery,
@@ -208,8 +202,8 @@ export function createWindow(core, api, { exclusionLoaded }) {
     firstPageGen = gen;
     loadingForward = loadingBackward = false;
     reading = true;
-    const signal = startReadAbort();
-    countAbort?.abort();
+    const signal = readAbort.start();
+    countAbort.abort();
     if (!core.current.querying) update((state) => ({ ...state, querying: true }));
     // Another kind of read (a jump, rows read again in place) can take
     // over; `querying` still clears once no first-page read is left.
@@ -315,7 +309,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     loadingForward = false;
     updateResults((r) => {
       const loaded = tableRowIndexMap(core.current);
-      const items = (page.Items ?? []).filter((item) => !loaded.has(String(item.ID)));
+      const items = page.Items.filter((item) => !loaded.has(String(item.ID)));
       return trim({
         ...r,
         chunks: [...r.chunks, { items, first: page.PrevCursor ?? edge, last: page.NextCursor ?? null }],
@@ -358,7 +352,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     if (gen !== generation) return;
     loadingBackward = false;
     const loaded = tableRowIndexMap(core.current);
-    const items = (page.Items ?? []).filter((item) => !loaded.has(String(item.ID)));
+    const items = page.Items.filter((item) => !loaded.has(String(item.ID)));
     const hasBefore = page.PrevCursor != null;
     viewport = { ...viewport, first: viewport.first + items.length, last: viewport.last + items.length };
     updateResults((r) =>
@@ -403,7 +397,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     const gen = generation;
     const r = core.current.results;
     if (r.loading || reading) return;
-    const signal = startNewMatchesAbort();
+    const signal = newMatchesAbort.start();
     let counted;
     try {
       counted = await api.countTraffic(core.current.query.ranQuery, r.shownAsOf ?? "", undefined, { signal });
@@ -445,8 +439,8 @@ export function createWindow(core, api, { exclusionLoaded }) {
 
   /**
    * Reads the rows again in place up to the newest pair shown, as after a
-   * bulk change Marasi reports no event for: rows a change removed from the
-   * results go, and the view stays where it is. Falls back to a reload.
+   * bulk change: rows a change removed from the results go, and the view
+   * stays where it is. Falls back to a reload.
    */
   async function refresh() {
     const r = core.current.results;
@@ -477,8 +471,8 @@ export function createWindow(core, api, { exclusionLoaded }) {
     const gen = ++generation;
     loadingForward = loadingBackward = false;
     reading = true;
-    const signal = startReadAbort();
-    countAbort?.abort();
+    const signal = readAbort.start();
+    countAbort.abort();
     let page;
     try {
       page = await api.queryTraffic(
@@ -523,7 +517,6 @@ export function createWindow(core, api, { exclusionLoaded }) {
     trim,
     loadAround,
     countNewMatches,
-    cancelNewMatches,
     scheduleNewMatches,
     showNewMatches,
     refresh,
