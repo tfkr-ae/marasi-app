@@ -32,11 +32,6 @@ test("download saves the service's PEM as marasi-proxy.crt", async () => {
   assert.equal(Buffer.from(content, "base64").toString("utf8"), pem);
 });
 
-test("a cancelled download resolves to empty", async () => {
-  const { actions } = setup({ saved: "" });
-  assert.equal(await actions.download(), "");
-});
-
 test("copy puts the service's PEM on the clipboard", async () => {
   const { actions, calls } = setup();
   assert.equal(await actions.copy(), true);

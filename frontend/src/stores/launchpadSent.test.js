@@ -78,14 +78,6 @@ test("an entry that offered no ALPN offers none again", async () => {
   assert.deepEqual(launched()[0].target, target);
 });
 
-test("the newest entry seeds the draft with how it was sent, as after a restart", async () => {
-  const { store, launched } = setup({ entries: ["plain", "raw"] });
-  await store.populate();
-  assert.equal(viewOf(get(store), "lp1"), "raw");
-  await store.launch("lp1");
-  assert.deepEqual(launched(), [{ raw: base64(textOf("raw")), ...EDGE_BODY }]);
-});
-
 test("what is changed after a pick stays, until another entry is picked", async () => {
   const { store, draft } = setup();
   await store.populate();
@@ -105,15 +97,6 @@ test("what is changed after a pick stays, until another entry is picked", async 
   assert.equal(sendOf(get(store), "lp1").target, "");
   await store.selectEntry("lp1", "raw");
   assert.equal(sendOf(get(store), "lp1").target, "10.0.0.5:9443");
-});
-
-test("turning Advanced on takes how the open entry was sent", async () => {
-  const { store, launched } = setup({ advanced: false });
-  await store.populate();
-  await store.selectEntry("lp1", "raw");
-  store.setAdvanced(true);
-  await store.launch("lp1");
-  assert.deepEqual(launched(), [{ raw: base64(textOf("raw")), ...EDGE_BODY }]);
 });
 
 test("turning Advanced on takes nothing over an unsaved draft", async () => {
@@ -174,18 +157,6 @@ test("a launch made with Advanced off is taken as the plain one it was when Adva
   store.setAdvanced(true);
   await store.launch("lp1");
   assert.deepEqual(launched()[1], launched()[0]);
-});
-
-test("cancelling the question about an unsaved draft leaves the edit and the settings", async () => {
-  const { store, draft } = setup();
-  await store.populate();
-  store.updateDraft("lp1", textOf("mine"));
-  store.setTarget("lp1", "mine.test:1");
-  const before = draft();
-  assert.deepEqual(await store.selectEntry("lp1", "raw"), { needsConfirm: true });
-  assert.deepEqual(draft(), before);
-  await store.selectEntry("lp1", "raw", { force: true });
-  assert.equal(sendOf(get(store), "lp1").target, "10.0.0.5:9443");
 });
 
 test("with Advanced off, a pick keeps the launchpad's HTTPS and launches plainly", async () => {

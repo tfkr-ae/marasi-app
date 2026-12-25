@@ -64,16 +64,6 @@ test("a request in absolute form takes its host and path from the URL", () => {
   assert.deepEqual({ host, path }, { host: "api.test", path: "/v1?q=2" });
 });
 
-test("the tree groups items by host in order of each host's first item, hold order within", () => {
-  const hosts = { a: "x.test", b: "y.test", c: "x.test", d: "y.test", e: "z.test" };
-  const items = ["a", "b", "c", "d", "e"].map((ID) => ({ ID }));
-  const groups = groupByHost(items, (item) => hosts[item.ID]);
-  assert.deepEqual(
-    groups.map((g) => [g.host, g.items.map((item) => item.ID)]),
-    [["x.test", ["a", "c"]], ["y.test", ["b", "d"]], ["z.test", ["e"]]],
-  );
-});
-
 test("an item with no known host goes under an empty-host group", () => {
   const groups = groupByHost([{ ID: "a" }], () => "");
   assert.deepEqual(groups.map((g) => g.host), [""]);

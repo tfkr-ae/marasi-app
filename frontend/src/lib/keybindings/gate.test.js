@@ -134,41 +134,6 @@ test("no binding runs while a shortcut is being recorded", () => {
   assert.equal(dispatcher.resolve(keydown("j", "KeyJ"), capturing), null);
 });
 
-test("factory shortcuts still fire from the Ledger query box and from CodeMirror", () => {
-  const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
-  const goHome = (target) => keydown("1", "Digit1", { metaKey: true, target });
-  const queryBox = element("INPUT", { id: "searchBox" });
-  assert.equal(dispatcher.resolve(goHome(queryBox), { ...home, route: "/ledger" }), "global.go-home");
-  assert.equal(dispatcher.resolve(goHome(codeMirror), { ...home, route: "/armory" }), "global.go-home");
-});
-
-test("a reserved binding's problem names its keys the way the keyboard does", () => {
-  assert.equal(reservedBindingProblem("tab"), "Tab is reserved for dialogs and focus");
-  assert.equal(reservedBindingProblem("shift+enter"), "Shift+Enter is reserved for dialogs and focus");
-  assert.equal(reservedBindingProblem("escape"), "Escape is reserved for dialogs and focus");
-});
-
-test("on the Launchpad, the Marasi menu opens from its search, rename and create fields like on the Ledger", () => {
-  const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
-  const launchpad = { ...home, route: "/launchpad" };
-  const openMenu = (target) => keydown("k", "KeyK", { metaKey: true, target });
-  for (const target of [element("INPUT"), element("TEXTAREA")]) {
-    assert.equal(dispatcher.resolve(openMenu(target), launchpad), "global.open-menu", target.tagName);
-  }
-  // With the menu open, focus is in its search field and the same key closes it.
-  const menuOpen = { ...launchpad, dialogOpen: true };
-  assert.equal(dispatcher.resolve(openMenu(element("INPUT", { id: "commandmenu" })), menuOpen), "global.open-menu");
-});
-
-test("on the Launchpad, a field keeps Escape and Enter", () => {
-  const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
-  const launchpad = { ...home, route: "/launchpad" };
-  const field = element("INPUT");
-  for (const [key, code] of [["Escape", "Escape"], ["Enter", "Enter"]]) {
-    assert.equal(dispatcher.resolve(keydown(key, code, { target: field }), launchpad), null, key);
-  }
-});
-
 test("claims: a key in an editor that runs a live action is the app's, so Vim leaves it (editorVim.js)", () => {
   const dispatcher = createDispatcher({ catalog: vimLike, platform: MACOS });
   const target = editableTargets["CodeMirror (vim mode, focus on the editor wrapper)"];

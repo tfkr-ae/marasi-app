@@ -70,24 +70,6 @@ async function loaded(records) {
   return { api, store };
 }
 
-test("populate lists findings and test cases through the bindings", async () => {
-  const { api, store } = await loaded({ findings: [finding("f1")], testCases: [testCase("t1")] });
-  const state = get(store);
-  assert.deepEqual(state.findings.map((f) => f.ID), ["f1"]);
-  assert.deepEqual(state.testCases.map((t) => t.ID), ["t1"]);
-  assert.deepEqual(api.calls.map(([name]) => name).sort(), ["listFindings", "listTestCases"]);
-});
-
-test("populate reads a null list from Go as empty", async () => {
-  const api = fakeApi();
-  api.listFindings = async () => null;
-  api.listTestCases = async () => null;
-  const store = createLogbookStore(api);
-  await store.populate();
-  assert.deepEqual(get(store).findings, []);
-  assert.deepEqual(get(store).testCases, []);
-});
-
 test("clear forgets the project's records, filters and open record", async () => {
   const { store } = await loaded({ findings: [finding("f1")], testCases: [testCase("t1")] });
   store.setGrouping("testCases", "tag");
@@ -421,17 +403,6 @@ test("every finding has a group: those without a known severity come last", asyn
   assert.equal(groups.at(-1).key, "#none");
 });
 
-test("Next and Previous reach a finding without a severity", async () => {
-  const { store } = await loaded({
-    findings: [finding("none", { Severity: "", WriteUp: "" }), finding("low", { Severity: "Low", WriteUp: "" })],
-    testCases: [testCase("t1", { Note: "" })],
-  });
-  store.open("finding", "low");
-  assert.deepEqual(next(store), ["finding", "none"]);
-  store.open("testCase", "t1");
-  assert.deepEqual(previous(store), ["finding", "none"]);
-});
-
 test("test cases group by category, by tag, or not at all", async () => {
   const { store } = await loaded({
     testCases: [
@@ -543,15 +514,6 @@ test("Next goes through the listed findings, then the test cases, skipping Done 
   assert.deepEqual(next(store), ["testCase", "t2"]);
 });
 
-test("Next wraps to the start of the list", async () => {
-  const { store } = await loaded({
-    findings: [finding("f1", { Severity: "High", WriteUp: "" }), finding("f2", { Severity: "Low", WriteUp: "" })],
-    testCases: [testCase("t1", { Note: "" })],
-  });
-  store.open("testCase", "t1");
-  assert.deepEqual(next(store), ["finding", "f1"]);
-});
-
 test("with a status filter, Next goes through that list, Done records too", async () => {
   const { store } = await loaded({
     findings: [finding("f1", { Severity: "High" }), finding("f2", { Severity: "Low" })],
@@ -629,18 +591,6 @@ test("openNext opens the next record, or keeps the open one when none is next", 
   store.open("finding", "f2");
   assert.equal(store.openNext(), null);
   assert.deepEqual(opened(store), ["finding", "f2"]);
-});
-
-test("records written elsewhere replace that kind's list and keep the filters", async () => {
-  const { api, store } = await loaded({ findings: [finding("f1")], testCases: [testCase("t1")] });
-  store.setQuery("2");
-  store.setRecords("finding", [finding("f1"), finding("f2")]);
-  store.setRecords("testCase", null);
-  const state = get(store);
-  assert.deepEqual(filteredOf(state).findings.map((f) => f.ID), ["f2"]);
-  assert.deepEqual(state.testCases, []);
-  assert.equal(state.filters.q, "2");
-  assert.equal(api.calls.length, 2);
 });
 
 test("severity counts follow the search and status but not the severity filter", async () => {

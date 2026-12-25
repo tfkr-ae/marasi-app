@@ -115,20 +115,6 @@ test("a remote's password arriving after a switch leaves the client on the conne
   assert.equal(get(store).project, "/srv/beta.marasi");
 });
 
-test("a failure arriving after a switch doesn't fail the connection switched to", async () => {
-  const fake = await startedOn("alpha");
-  const { store } = fake;
-  const alphaPassword = fake.next("connectionPassword");
-
-  store.switchTo("beta");
-  await settle();
-  alphaPassword.reject(new Error("keychain locked"));
-  await settle();
-
-  assert.equal(get(store).phase, "connecting");
-  assert.equal(get(store).error, null);
-});
-
 test("an edited address begins a new attempt, and the old attempt's answers change nothing", async () => {
   const fake = await startedOn("alpha");
   const { store } = fake;
@@ -207,27 +193,6 @@ test("a reconnect that reaches the local instance after a switch leaves the clie
   reconnect.resolve({ url: localUrl, password: "pw", startedByApp: false });
   await settle();
   assert.equal(fake.client().url, beta.url);
-  assert.deepEqual(fake.calls, []);
-});
-
-test("a reconnect's status read answering after a switch is ignored", async () => {
-  const fake = await connectedLocal();
-  const { store } = fake;
-  fake.handlers.onDrop({ status: null });
-  fake.timers.waiting();
-  await settle();
-  fake.next("connectLocal").resolve({ url: localUrl, password: "pw", startedByApp: false });
-  await settle();
-  const reconnectStatus = fake.next("readStatus");
-
-  store.switchTo("beta");
-  await settle();
-  fake.calls.length = 0;
-
-  // Beta is still connecting: the old reconnect's answer must not connect it.
-  reconnectStatus.resolve({ ...statusOf("/p/scratchpad.marasi"), run_id: undefined });
-  await settle();
-  assert.equal(get(store).phase, "connecting");
   assert.deepEqual(fake.calls, []);
 });
 

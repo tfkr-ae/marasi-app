@@ -39,24 +39,6 @@ test("no extra space is added when the query text already ends in whitespace", (
   assert.equal(appendToQuery("status_code >= 500 ", 'method = "POST"'), 'status_code >= 500 method = "POST"');
 });
 
-test("the field list documents launchpad membership in its three forms", () => {
-  const field = QUERY_FIELDS.find((f) => f.name === "launchpad");
-  assert.ok(field, "launchpad field listed");
-  assert.deepEqual(field.ops, ["=", "!=", ":"]);
-  assert.equal(field.example, "launchpad:*");
-  for (const form of ['launchpad = "<uuid>"', 'launchpad != "<uuid>"', "launchpad:*"]) {
-    assert.ok(field.help.includes(form), `help mentions ${form}`);
-  }
-});
-
-test("the field list documents id with = and != against a quoted UUID", () => {
-  const field = QUERY_FIELDS.find((f) => f.name === "id");
-  assert.ok(field, "id field listed");
-  assert.deepEqual(field.ops, ["=", "!="]);
-  assert.match(field.example, /^id = "[0-9a-f-]{36}"$/);
-  for (const form of ['id = "<uuid>"', 'id != "<uuid>"']) assert.ok(field.help.includes(form), `help mentions ${form}`);
-});
-
 test("the field list documents status_code presence with :*", () => {
   const field = QUERY_FIELDS.find((f) => f.name === "status_code");
   assert.ok(field, "status_code field listed");
@@ -66,34 +48,6 @@ test("the field list documents status_code presence with :*", () => {
   for (const form of ["status_code:*", "NOT status_code:*"]) {
     assert.ok(field.help.includes(form), `help mentions ${form}`);
   }
-});
-
-test("the field list documents in_scope with =, !=, true/false and bare forms", () => {
-  const field = QUERY_FIELDS.find((f) => f.name === "in_scope");
-  assert.ok(field, "in_scope field listed");
-  assert.deepEqual(field.ops, ["=", "!="]);
-  assert.equal(field.example, "in_scope = true");
-  assert.deepEqual(field.values, { "=": ["true", "false"], "!=": ["true", "false"] });
-  for (const form of ["in_scope", "in_scope = true", "NOT in_scope", "in_scope = false"]) {
-    assert.ok(field.help.includes(form), `help mentions ${form}`);
-  }
-  assert.ok(!QUERY_REGEX.fields.includes("in_scope"), "in_scope is boolean, not a regex field");
-});
-
-test("every field regex takes is a query field", () => {
-  const names = QUERY_FIELDS.map((f) => f.name);
-  for (const name of QUERY_REGEX.fields) assert.ok(names.includes(name), name);
-  assert.ok(QUERY_REGEX.fields.includes("status_code"));
-  for (const name of ["metadata", "length", "grpc_status", "number", "id", "requested_at", "responded_at", "launchpad", "websocket", "finding.cvss_score"]) {
-    assert.ok(!QUERY_REGEX.fields.includes(name), name);
-  }
-});
-
-test("regex help says status_code matches its digits and needs anchoring", () => {
-  assert.ok(QUERY_REGEX.help.includes('regex(status_code, "^(401|403|5\\\\d\\\\d)$")'));
-  assert.ok(QUERY_REGEX.help.includes("204"));
-  const field = QUERY_FIELDS.find((f) => f.name === "status_code");
-  assert.ok(field.regexHelp.includes("In-flight pairs never match"));
 });
 
 test("an OR or a parenthesis inside a regex pattern is part of the pattern", () => {

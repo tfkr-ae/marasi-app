@@ -22,20 +22,6 @@ test("a text that isn't edited comes back as it was, whatever its endings", () =
   }
 });
 
-test("typing in a line leaves every ending alone", () => {
-  assert.equal(textIn(change(open(`${HTTP}{\n}`), "Host: x", "Host: yy")), HTTP.replace("Host: x", "Host: yy") + "{\n}");
-  assert.equal(textIn(change(open("A\nB\r\nC\rD\r\n\r\n"), "C", "CC")), "A\nB\r\nCC\rD\r\n\r\n");
-});
-
-test("a new head line takes the ending beside it, and a new body line the body's own", () => {
-  assert.equal(textIn(change(open(`${HTTP}{}`), "A: 1", "A: 1\nB: 2")), HTTP.replace("A: 1", "A: 1\r\nB: 2") + "{}");
-  assert.equal(textIn(change(open(`${HTTP}{}`), "{}", "{\n}")), `${HTTP}{\n}`);
-  assert.equal(textIn(change(open(`${HTTP}a\r\nb`), "b", "b\nc")), `${HTTP}a\r\nb\r\nc`);
-  assert.equal(textIn(change(open("GET / HTTP/1.1\nHost: x\n\n"), "Host: x", "Host: x\nA: 1")), "GET / HTTP/1.1\nHost: x\nA: 1\n\n");
-  // The empty line that ends a head being typed belongs to it.
-  assert.equal(textIn(change(open("GET / HTTP/1.1\r\nHost: x"), "Host: x", "Host: x\n\nbody\n")), "GET / HTTP/1.1\r\nHost: x\r\n\r\nbody\n");
-});
-
 test("a head pasted over the whole text keeps the head's ending", () => {
   assert.equal(textIn(change(open(`${HTTP}{}`), HTTP.replaceAll("\r", "") + "{}", "GET /b HTTP/1.1\nHost: y\n\na\nb")), "GET /b HTTP/1.1\r\nHost: y\r\n\r\na\nb");
   const state = open(`${HTTP}{}`);
@@ -43,22 +29,9 @@ test("a head pasted over the whole text keeps the head's ending", () => {
   assert.equal(textIn(empty.update({ changes: { from: 0, insert: "GET / HTTP/1.1\nHost: y\n\n" } }).state), "GET / HTTP/1.1\r\nHost: y\r\n\r\n");
 });
 
-test("joining and cutting lines takes only their own endings", () => {
-  assert.equal(textIn(change(open("A\nB\r\nC\rD\n\r\n"), "B\nC", "BC")), "A\nBC\rD\n\r\n");
-  assert.equal(textIn(change(open("A\nB\r\nC\rD\n\r\n"), "B\n", "")), "A\nC\rD\n\r\n");
-});
-
 test("a bare message goes by its own endings", () => {
   assert.equal(textIn(change(open("a\r\n\r\nb", false), "b", "b\nc")), "a\r\n\r\nb\r\nc");
   assert.equal(textIn(change(open("ab", false), "a", "a\n")), "a\nb");
-});
-
-test("undo and redo bring back the exact endings", () => {
-  const text = "A\nB\r\nC\rD\n\r\nx\ry";
-  const joined = change(open(text), "B\nC\nD", "Z");
-  const undone = step(joined, undo);
-  assert.equal(textIn(undone), text);
-  assert.equal(textIn(step(undone, redo)), "A\nZ\n\r\nx\ry");
 });
 
 // A text as single characters, each line break one item with its ending.

@@ -14,11 +14,12 @@ step() {
 
 check_go() {
 	step 'go vet'
-	GOWORK=off go vet ./...
+	# shellcheck disable=SC2086 # GO_BUILD_FLAGS holds several flags
+	GOWORK=off go vet ${GO_BUILD_FLAGS:-} ./...
 
 	step 'go test'
-	# shellcheck disable=SC2086 # GO_TEST_FLAGS holds several flags
-	GOWORK=off go test ${GO_TEST_FLAGS:-} ./...
+	# shellcheck disable=SC2086 # GO_BUILD_FLAGS and GO_TEST_FLAGS hold several flags
+	GOWORK=off go test ${GO_BUILD_FLAGS:-} ${GO_TEST_FLAGS:-} ./...
 }
 
 check_frontend() {

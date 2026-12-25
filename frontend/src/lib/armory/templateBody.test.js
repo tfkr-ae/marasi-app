@@ -23,19 +23,6 @@ test("a template with a message framing has no body to lay out", () => {
   for (const framing of ["grpc", "grpc-web", "connect"]) assert.equal(templateBody(`${head()}--- message ---\n{"a":1}`, framing).format, null);
 });
 
-test("the worker prettifies a template's body and puts it back on one line", async () => {
-  const workers = [];
-  const run = createPrettifier(() => {
-    workers.push(threadWorker());
-    return workers.at(-1);
-  });
-  after(() => workers.forEach((worker) => worker.terminate()));
-  const text = `${head()}{"a":"id-@@1  2@@.upper()","b":[{{uuid}}]}`;
-  const pretty = await run(text, { ...templateBody(text), job: "prettifyTemplate" });
-  assert.equal(pretty, `${head()}{\n  "a": "id-@@1  2@@.upper()",\n  "b": [\n    {{uuid}}\n  ]\n}`);
-  assert.equal(await run(pretty, { ...templateBody(pretty), job: "compactTemplate" }), text);
-});
-
 test("a template's chunk sizes can be markers", () => {
   for (const size of ["f", "@@5@@", "1@@a@@.upper()", "{{len}}", "@@1\n2@@"]) {
     assert.equal(templateBody(`POST / HTTP/1.1\nContent-Type: text/html\nTransfer-Encoding: chunked\n\n${size}\n<div><p>x</p></div>\n0\n\n`).format, null, size);

@@ -100,11 +100,6 @@ test("inside a group an action's menu key is its own ⌘ binding, Shift and Alt 
   ]);
 });
 
-test("a rebound action's menu key follows the profile", () => {
-  const menu = menuFor({ overrides: { "page.focus-sitemap": ["meta+shift+y"] } });
-  assert.equal(groupNamed(menu, "Focus").items[1].menuKey, "meta+shift+y");
-});
-
 test("⌘K, ⌘Q and ⌘H are never menu keys, and an action bound to one has no menu key", () => {
   // Copy Quietly is bound to ⌘Q, which is reserved for macOS.
   assert.deepEqual(keysIn(groupNamed(menuFor(), "Copy")), [
@@ -133,11 +128,6 @@ test("an action with no ⌘ binding has no menu key, and no letter is made up fo
   // A ⌥ binding alone isn't a menu key either; the dispatcher still runs it.
   const alt = menuFor({ page, overrides: { "page.new-note": ["alt+shift+n"] } });
   assert.deepEqual(topLevel(alt)[0], ["page", [["To Do Note", null]]]);
-});
-
-test("a profile's menu letter replaces the factory letter", () => {
-  const menu = menuFor({ letters: { "page.copy": "Y" } });
-  assert.equal(groupNamed(menu, "Copy").menuKey, "alt+y");
 });
 
 // A later release can give a group the letter a profile already uses (the

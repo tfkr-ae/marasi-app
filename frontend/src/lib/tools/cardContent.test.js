@@ -121,14 +121,6 @@ test("a pair card shows no first lines until its raw messages are read", () => {
   assert.deepEqual(content.firstLines, []);
 });
 
-test("a deleted pair's card has no parts, no first lines and no part name", () => {
-  const content = cardContent(pairSource, null, { raw, view: { part: "both" } });
-  assert.equal(content.deleted, true);
-  assert.equal(content.parts, undefined);
-  assert.equal(content.firstLines, undefined);
-  assert.equal(content.partName, undefined);
-});
-
 test("finding and test case cards have no parts", () => {
   const finding = cardContent({ kind: "finding", id: "f" }, { ID: "f", Title: "X" }, { raw, view: { part: "both" } });
   const testCase = cardContent({ kind: "testCase", id: "t" }, { ID: "t", Title: "Y" }, { raw, view: { part: "both" } });

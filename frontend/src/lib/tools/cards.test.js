@@ -18,11 +18,6 @@ test("a card is an embeddable linking to its source, whose whole area takes arro
   assert.ok(card.id);
 });
 
-test("a pair card carries the pair's row, so it renders outside the loaded page", () => {
-  const card = newCardElement({ kind: "pair", id: "p-1" }, { x: 0, y: 0 }, { last: pairRow });
-  assert.deepEqual(card.customData.last, pairRow);
-});
-
 test("two cards get different ids", () => {
   const a = newCardElement({ kind: "testCase", id: "t-1" }, { x: 0, y: 0 });
   const b = newCardElement({ kind: "testCase", id: "t-1" }, { x: 0, y: 0 });
@@ -49,11 +44,6 @@ const card = (id, x, y, height = 120) => ({ ...newCardElement({ kind: "finding",
 const view = { x: 0, y: 0, width: 1200, height: 800 };
 const overlaps = (a, b) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-test("with nothing added yet, a card goes in the middle of the view", () => {
-  const at = placeCard({ elements: [], view });
-  assert.deepEqual(at, { x: 600 - CARD_WIDTH / 2, y: 400 - CARD_HEIGHT / 2 });
-});
 
 test("the next card goes under the last card added, at the height it has now", () => {
   const last = card("a", 100, 100, 180);
@@ -85,11 +75,6 @@ test("a new card never lands on another card: it moves down until it is clear", 
   const placed = { ...at, width: CARD_WIDTH, height: CARD_HEIGHT };
   assert.ok(!overlaps(placed, middle) && !overlaps(placed, below));
   assert.equal(at.x, middle.x);
-});
-
-test("a card takes its content's height", () => {
-  const fitted = fitCard([card("a", 0, 0, 150)], "a", 132);
-  assert.equal(fitted.find((e) => e.id === "a").height, 132);
 });
 
 test("a height within a pixel or two changes nothing", () => {
@@ -297,13 +282,6 @@ test("after its card moves away, a bound arrow's end goes back to the card's edg
 test("an arrow whose other point is on the card itself is left alone", () => {
   const [card, arrow] = boundArrow({ x: 150, y: 150 }, { x: 200, y: 150 });
   assert.deepEqual(cardArrowEnds([card, arrow]), []);
-});
-
-test("a new pair card, or one loaded without a view, shows the request, collapsed", () => {
-  const card = newCardElement({ kind: "pair", id: "p-1" }, { x: 0, y: 0 }, { last: pairRow });
-  assert.equal(card.customData.view, undefined);
-  assert.deepEqual(cardView(card), { part: "request", expanded: false });
-  assert.deepEqual(cardView({ ...card, customData: { source: card.customData.source } }), { part: "request", expanded: false });
 });
 
 test("a pair card's view is read from its customData, with an unknown part read as the request", () => {

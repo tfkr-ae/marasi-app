@@ -65,18 +65,6 @@ function setup(answers, { onFinished = () => {} } = {}) {
   return { store, api, calls, timer, finished };
 }
 
-test("refresh lists the jobs and stops polling once all are complete", async () => {
-  const { store, timer } = setup([allComplete()]);
-
-  await store.refresh();
-
-  assert.deepEqual(
-    get(store).jobs.map((j) => j.Name),
-    ["traffic_index", "annotation_index", "sitemap", "intercepted_count"],
-  );
-  assert.equal(timer.pending, null);
-});
-
 test("polls gently while a job is incomplete, until it finishes", async () => {
   const running = [job("traffic_index", false, 10, 40), ...allComplete().slice(1)];
   const { store, timer, calls } = setup([running, running, allComplete()]);

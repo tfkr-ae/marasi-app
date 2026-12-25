@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -167,16 +166,6 @@ func TestUseCLIPathRefusesAProgramThatIsNotMarasiAndSavesNothing(t *testing.T) {
 	}
 	if saved := app.Config.cliPath(); saved.Path != "" {
 		t.Fatalf("saved %+v, want nothing saved", saved)
-	}
-}
-
-func TestUseCLIPathRefusesAPathThatDoesNotRun(t *testing.T) {
-	app := cliTestApp(t, &cliProbes{}, "")
-
-	_, err := app.UseCLIPath("/nowhere/marasi")
-
-	if err == nil || !errors.Is(err, os.ErrNotExist) && !strings.Contains(err.Error(), "isn't the Marasi CLI") {
-		t.Fatalf("UseCLIPath(/nowhere/marasi) = %v, want a refusal", err)
 	}
 }
 

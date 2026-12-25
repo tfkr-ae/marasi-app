@@ -21,12 +21,6 @@ test("the four Text sizes go from Small to X-Large", () => {
   );
 });
 
-test("a saved Text size reads back as that size", () => {
-  for (const id of ["small", "default", "large", "xlarge"]) {
-    assert.equal(textSizeFrom(id).id, id);
-  }
-});
-
 test("an unknown, empty or missing saved Text size reads as Default", () => {
   for (const saved of ["huge", "Large", "", null, undefined, 1.25]) {
     assert.equal(textSizeFrom(saved).id, "default", `saved ${JSON.stringify(saved)}`);

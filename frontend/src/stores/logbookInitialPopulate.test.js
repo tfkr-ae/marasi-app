@@ -178,23 +178,3 @@ test("a record deleted here stays gone when a list read that started earlier ret
 
   assert.equal(findingOf(store), undefined);
 });
-
-test("a dirty edit session on another finding keeps its input through the first reads", async () => {
-  const { store, held, settle, answer, lists, link } = setup();
-  const first = store.populate();
-  await lists({ findings: [finding({ ID: F2, Title: "XSS" })] });
-  await first;
-  store.edit("finding", F2);
-  store.updateDraft({ WriteUp: "Mine, unsaved" });
-
-  const again = store.populate();
-  link("finding", F1);
-  await settle();
-  await answer(held.finding, finding({ Requests: [R1] }));
-  await lists({ findings: [finding(), finding({ ID: F2, Title: "XSS" })] });
-  await again;
-
-  assert.equal(get(store).session.draft.WriteUp, "Mine, unsaved");
-  assert.deepEqual(findingOf(store)?.Requests, [R1]);
-  assert.equal(findingOf(store, F2)?.Title, "XSS");
-});

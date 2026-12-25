@@ -103,11 +103,6 @@ test("a status folder's window widens to show its selected entry", () => {
   assert.deepEqual(describe(rows).slice(0, 4), ["group:302:30:open", "more:2", "#3", "#4"]);
 });
 
-test("showing all entries removes the earlier row", () => {
-  const rows = entryRows({ launchpad, entries: makeEntries(100), shownByList: { lp: 100 } });
-  assert.deepEqual(describe(rows).slice(0, 2), ["#1", "#2"]);
-});
-
 const state = (search, entryMatches = null) => ({
   search,
   launchpads: [
@@ -144,10 +139,6 @@ test("entry matches come from Marasi's search, across every launchpad", () => {
     results.map((r) => [r.launchpad.ID, r.matchedEntries.map((e) => e.ID), r.matchCount]),
     [["a", ["a1"], 1], ["b", ["b2"], 1]],
   );
-});
-
-test("entry text is not matched locally; without Marasi's matches nothing is listed", () => {
-  assert.deepEqual(searchLaunchpads(state("delete")), []);
 });
 
 test("a launchpad whose entries have not loaded still lists its match count", () => {

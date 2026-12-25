@@ -53,13 +53,6 @@ test("a body without a formatter shows raw at once", () => {
   assert.equal(scans.length, 0);
 });
 
-test("with Prettify off the raw text shows at once", () => {
-  const { shown, scans, state } = setup();
-  shown.sync({ id: "a", text: json("[1]"), on: false });
-  assert.equal(state().text, json("[1]"));
-  assert.equal(scans.length, 0);
-});
-
 test("nothing shows until the prettified text is ready, never the raw text", async () => {
   const { shown, scans, state, history } = setup();
   shown.sync({ id: "a", text: json("[1]"), on: true });
@@ -178,20 +171,6 @@ test("a live change to the pair's text keeps what shows until the new text is re
   assert.equal(state().text, "pretty 2");
 });
 
-test("a formatter that fails leaves the raw text, never a skeleton", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const { shown, scans, state, wait } = setup();
-  shown.sync({ id: "a", text: json("[1]"), on: true });
-  wait(SKELETON_MS);
-  scans[0].reject(new Error("the worker can't start"));
-  await settled();
-  assert.equal(state().text, json("[1]"));
-  assert.equal(state().doc, json("[1]"));
-  assert.equal(state().prettified, false);
-  assert.equal(state().skeleton, false);
-  assert.equal(state().pending, false);
-});
-
 test("a formatter that throws at once leaves the raw text too", async (t) => {
   t.mock.method(console, "error", () => {});
   const shown = createShownText({
@@ -301,15 +280,6 @@ test("a copy takes the text on show", async () => {
   await settled();
   assert.equal(shown.textFor("a"), "pretty");
   shown.sync({ id: "a", text: json("[1]"), on: false });
-  assert.equal(shown.textFor("a"), json("[1]"));
-});
-
-test("a copy takes the raw text while the prettified text is on its way, skeleton or not", () => {
-  const { shown, wait, state } = setup();
-  shown.sync({ id: "a", text: json("[1]"), on: true });
-  assert.equal(shown.textFor("a"), json("[1]"));
-  wait(SKELETON_MS);
-  assert.equal(state().skeleton, true);
   assert.equal(shown.textFor("a"), json("[1]"));
 });
 

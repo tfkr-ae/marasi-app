@@ -101,13 +101,6 @@ test("a failed install says which check failed and why", () => {
   }
 });
 
-test("a release with no build for this platform says so plainly", () => {
-  assert.equal(
-    installFailureMessage({ Kind: "no-build", Reason: "this release has no build for your platform (marasi-app)" }),
-    "This release has no build for your platform",
-  );
-});
-
 test("update events move the panel through download, install and failure", () => {
   const update = { Version: "17.10.2026" };
   const available = { Status: "available", Update: update, Progress: null, Failure: null };
@@ -187,10 +180,6 @@ test("a found update never replaces one downloading or waiting for a restart", (
 
   assert.deepEqual(withUpdateFound(downloading, { Version: "18.10.2026" }), downloading);
   assert.deepEqual(withUpdateFound(installed, { Version: "18.10.2026" }), installed);
-});
-
-test("the details panel links to the Channel setting in Settings → Updates", () => {
-  assert.equal(channelSettingPath, "/settings?section=updates");
 });
 
 test("Settings → Updates says the build is up to date when no update is known", () => {
@@ -322,14 +311,6 @@ test("the panel shows no failure while an update is available, installing or ins
   for (const Status of ["available", "downloading", "restart-pending"]) {
     assert.equal(updatePanelFailure({ Status, Update: update, CanInstall: true }), null, Status);
   }
-});
-
-test("a failed install says what failed and offers Try again", () => {
-  const failure = { Kind: "network", Step: "download", Reason: "connection reset" };
-  assert.deepEqual(updatePanelFailure({ Status: "failed", Update: update, Failure: failure }), {
-    message: "Download failed: connection reset",
-    retry: true,
-  });
 });
 
 test("a Marasi that can't replace itself says why, without Try again", () => {

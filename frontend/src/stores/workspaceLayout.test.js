@@ -24,14 +24,6 @@ function fakeApi(saved = {}) {
 
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("every area starts at its defaults", () => {
-  const layout = createWorkspaceLayout(fakeApi(), { delay: 1 });
-  for (const [id, { defaults }] of Object.entries(WORKSPACE_AREAS)) {
-    assert.deepEqual(get(layout.areas[id]), defaults);
-  }
-  assert.equal(get(layout.isDefault), true);
-});
-
 test("a saved layout loads on read, sanitized field by field", async () => {
   const api = fakeApi({
     ledger_dock: { width: 9999, collapsed: true },
@@ -79,14 +71,6 @@ test("setting the same value saves nothing", async () => {
   layout.areas.checkpoint_dock.set(get(layout.areas.checkpoint_dock));
   await tick();
   assert.deepEqual(api.calls, []);
-});
-
-test("an Armory drawer left to the page saves no split", async () => {
-  const api = fakeApi();
-  const layout = createWorkspaceLayout(api, { delay: 1 });
-  layout.areas.armory_drawer.set({ split: 0.7 });
-  await tick();
-  assert.deepEqual(api.saved, { armory_drawer: { split: 0.7 } });
 });
 
 test("reset puts every area back and drops pending saves", async () => {

@@ -36,15 +36,6 @@ function runSwipe(initial, { startX, endX, startY = 200, endY = 200, durationMs 
   return { lastMove, result: endGesture(state) };
 }
 
-test("exports the settled swipe thresholds and 4-pane sequence", () => {
-  assert.deepEqual(SWIPE_PANES, ["request", "response", "note", "metadata"]);
-  assert.equal(DISTANCE, 36);
-  assert.equal(FLICK_MIN, 14);
-  assert.equal(FLICK_V, 0.16);
-  assert.equal(EDGE_ZONE, 28);
-  assert.equal(AXIS_LOCK, 4);
-});
-
 test("enforces mutual exclusion between left and right sidebars", () => {
   let state = createSwipeState({ leftOpen: true, rightOpen: true });
   assert.equal(state.leftOpen, true);

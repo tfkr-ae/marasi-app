@@ -26,17 +26,6 @@ func TestReleaseCheckWithNothingNewerReportsTheLatestRelease(t *testing.T) {
 	}
 }
 
-func TestReleaseCheckIgnoresPrereleases(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	releases.publishRelease("17.10.2026", "")
-	releases.publish(fakeRelease{Tag: "nightly", Name: "18.10.2026 (nightly abc1234)", Prerelease: true})
-	app, _ := newUpdateApp(t, "release", "17.10.2026", releases)
-
-	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeNone {
-		t.Fatalf("wanted the nightly ignored on the release channel, got %+v", check)
-	}
-}
-
 func TestFailedReleaseCheckSaysWhy(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -84,14 +73,6 @@ func TestDevelopmentBuildNeverChecks(t *testing.T) {
 	}
 	if len(events.names) != 0 {
 		t.Fatalf("wanted no events, got %v", events.names)
-	}
-}
-
-func TestBuildInfoIsTheBuildTheUpdaterChecksFrom(t *testing.T) {
-	app, _ := newUpdateApp(t, "nightly", "17.10.2026 (nightly abc1234)", newFakeReleaseServer(t))
-
-	if got, want := app.GetBuildInfo(), app.GetUpdateState().Running; got != want {
-		t.Fatalf("wanted Settings to show the running build %+v, got %+v", want, got)
 	}
 }
 

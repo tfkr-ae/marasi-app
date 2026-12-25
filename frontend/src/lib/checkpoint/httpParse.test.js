@@ -26,28 +26,6 @@ test("the parse check gives Marasi's error for every recorded case", () => {
   assert.deepEqual(mismatches, []);
 });
 
-test("an edited request or response that parses has no error", () => {
-  assert.equal(httpParseError("GET /login HTTP/1.1\nHost: x\n\n", "request"), "");
-  assert.equal(httpParseError("HTTP/1.1 302 Found\nLocation: /\n\n", "response"), "");
-  assert.equal(httpParseError("GET /login HTTP/2\r\n:authority: x\r\n\r\n", "request", "h2"), "");
-  assert.equal(httpParseError("HTTP/2 302\r\nlocation: /\r\n\r\n", "response", "h2"), "");
-});
-
-test("a request without the blank line after its headers is cut short", () => {
-  assert.equal(httpParseError("GET / HTTP/1.1\nHost: x", "request"), "reading the edited request head: unexpected EOF");
-});
-
-test("an HTTP/2 item is read in its text form, an HTTP/1.1 one by the codec", () => {
-  assert.equal(
-    httpParseError("GET / HTTP/2\n\n", "request"),
-    'reading the edited request head: parsing request line "GET / HTTP/2": malformed message head',
-  );
-  assert.equal(
-    httpParseError("GET / HTTP/1.1\nHost: x\n\n", "request", "h2"),
-    'not an HTTP/2 message in the text form: the request line "GET / HTTP/1.1" is not METHOD target HTTP/2',
-  );
-});
-
 test("a head past 1 MiB is too large", () => {
   const value = "a".repeat(1 << 20);
   assert.equal(

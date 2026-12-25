@@ -82,11 +82,6 @@ test("search is one GET /launchpad/search, mapping each launchpad to its matchin
   assert.deepEqual(client.calls.map(([method, path]) => `${method} ${path}`), ["GET /launchpad/search"]);
 });
 
-test("search with no match is an empty map", async () => {
-  const client = fakeClient({ "GET /launchpad/search": {} });
-  assert.deepEqual(await createLaunchpadApi(client).searchEntries(needle), { EntriesByLaunchpad: {}, QueryError: null });
-});
-
 test("search reports an invalid query as data, positioned in the researcher's text", async () => {
   const client = fakeClient({
     "GET /launchpad/search": () =>

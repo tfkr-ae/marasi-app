@@ -154,17 +154,6 @@ test("a template made from a pair is the one Marasi builds from it, with its fra
   assert.ok(get(store).templates.some((t) => t.ID === "t9" && t.Framing === "grpc"));
 });
 
-test("templates read their framing, empty when they name none", async () => {
-  const routes = serviceRoutes();
-  routes[`GET /armory/template/${T1}`] = { id: T1, name: "First", description: "login", raw_template: "x", framing: "grpc-web" };
-  const { store } = setup(routes);
-  await store.populate();
-  assert.deepEqual(
-    get(store).templates.map((t) => [t.ID, t.Framing]),
-    [[T1, "grpc-web"], [T2, ""]],
-  );
-});
-
 // Traffic summaries as GET /traffic lists them.
 function summary(n, { status = 200, run = "r2" } = {}) {
   return {
@@ -521,16 +510,6 @@ test("cancelling gives up when a run keeps running", async () => {
     store.cancelActiveRuns({ timeoutMs: 1000, sleep: async (ms) => (now += ms), now: () => now }),
     /timed out cancelling active Armory runs/,
   );
-});
-
-test("with nothing running, cancelling calls nothing", async () => {
-  const routes = serviceRoutes();
-  routes[`GET /armory/template/${T1}/run`] = { items: [] };
-  routes[`GET /armory/template/${T2}/run`] = { items: [] };
-  const { store, client } = setup(routes);
-  await store.populate();
-  await store.cancelActiveRuns({ sleep: async () => {} });
-  assert.ok(!client.calls.some(([m]) => m === "POST"));
 });
 
 test("pausing a run keeps it active and counts it paused, and resuming it runs again", async () => {

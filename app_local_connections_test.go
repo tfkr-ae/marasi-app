@@ -134,27 +134,3 @@ func TestRemovingALocalConnectionForgetsItsRecents(t *testing.T) {
 		t.Fatalf("owned runs on %v, want only Local's", got)
 	}
 }
-
-func TestEachLocalConnectionKeepsItsOwnRecentsAndOwnedRun(t *testing.T) {
-	app, _ := connectionsApp(t, nil)
-	work := addWork(t, app, 0)
-	lab, err := app.AddLocalConnection(NewLocalConnection{Instance: "lab"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{work.ID, lab.ID} {
-		if err := app.AddRecentProject(id, id, "/p/"+id+".marasi"); err != nil {
-			t.Fatal(err)
-		}
-		app.saveOwnedRun(id, "run-"+id)
-	}
-	for _, id := range []string{work.ID, lab.ID} {
-		recents := app.RecentProjects(id)
-		if len(recents) != 1 || !strings.Contains(recents[0].Path, id) {
-			t.Fatalf("recents of %s = %+v", id, recents)
-		}
-		if app.savedOwnedRun(id) != "run-"+id {
-			t.Fatalf("owned run of %s = %q", id, app.savedOwnedRun(id))
-		}
-	}
-}

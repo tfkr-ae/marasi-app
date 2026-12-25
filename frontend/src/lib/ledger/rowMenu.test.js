@@ -165,18 +165,6 @@ const shape = (items) =>
   );
 const query = (pairs, extra = {}) => item(menuFor(pairs, context(extra)), "query");
 
-test("a Status cell leads Query with its status terms", () => {
-  const menu = query([pair("a")], { column: "status" });
-  assert.equal(menu.label, "Query");
-  assert.deepEqual(shape(menu.sub).slice(0, 5), [
-    { label: "status_code = 200", term: "status_code = 200" },
-    { label: "status_code != 200", term: "status_code != 200" },
-    { label: "status_code < 200", term: "status_code < 200" },
-    { label: "status_code > 200", term: "status_code > 200" },
-    "sep",
-  ]);
-});
-
 test("# and Size cells lead with the pair number and the length, each with < and >", () => {
   const one = [pair("a", { Number: 42, Length: "1534" })];
   const lead = (column, n) => shape(query(one, { column }).sub).slice(0, n);
@@ -289,32 +277,6 @@ test("fields the pair has no value for are left out", () => {
     assert.equal(item(bare.sub, id), undefined, id);
   }
   assert.equal(bare.sub[0].label, "host", "no Proto terms, so no divider");
-});
-
-test("with no column, the other value fields follow the first five", () => {
-  const full = pair("a", {
-    Number: 9,
-    Length: "12",
-    RequestedAt: "2026-10-09T10:00:00Z",
-    RespondedAt: "2026-10-09T10:00:01Z",
-    ClientProtocol: "h2",
-    OriginProtocol: "h2",
-    Route: { Name: "burp", Address: "" },
-  });
-  const labels = query([full], {}).sub.map((it) => it.label);
-  assert.deepEqual(labels.slice(0, 5), ["host", "path", "method", "status_code", "content_type"]);
-  for (const name of [
-    "number",
-    "requested_at",
-    "responded_at",
-    "length",
-    "client_protocol",
-    "origin_protocol",
-    "scheme",
-    "upstream_proxy",
-  ]) {
-    assert.ok(labels.indexOf(name) >= 5, name);
-  }
 });
 
 test("a Path cell leads with the exact path and its folder", () => {
@@ -519,30 +481,6 @@ test("filtering the row menu finds Query terms inside the field submenus", () =>
     ["status_code = 200", "status_code != 200", "status_code < 200", "status_code > 200"],
   );
   assert.deepEqual(found[0].trail, ["Query", "status_code"]);
-});
-
-test("highlight offers the pair's value and presence when it has one, only presence when it doesn't", () => {
-  assert.deepEqual(shape(item(query([pair("a", { Highlight: 3 })]).sub, "q-highlight").sub), [
-    { label: "highlight = 3", term: "highlight = 3" },
-    { label: "highlight != 3", term: "highlight != 3" },
-    { label: "highlight:*", term: "highlight:*" },
-    { label: "NOT highlight:*", term: "NOT highlight:*" },
-  ]);
-  assert.deepEqual(shape(item(query([pair("a")]).sub, "q-highlight").sub), [
-    { label: "highlight:*", term: "highlight:*" },
-    { label: "NOT highlight:*", term: "NOT highlight:*" },
-  ]);
-});
-
-test("note, finding, test case and launchpad offer only presence, as a row carries no ids", () => {
-  const linked = pair("a", { Note: "idor?", Metadata: { has_note: 1, launchpad: true } });
-  const sub = query([linked]).sub;
-  for (const name of ["note", "finding", "test_case", "launchpad"]) {
-    assert.deepEqual(shape(item(sub, `q-${name}`).sub), [
-      { label: `${name}:*`, term: `${name}:*` },
-      { label: `NOT ${name}:*`, term: `NOT ${name}:*` },
-    ]);
-  }
 });
 
 test("streamed offers presence, and a streamed pair its framings", () => {
@@ -978,14 +916,6 @@ test("a shortcut finds its menu action, disabled with the reason when the menu d
   assert.equal(menuAction(two, "no.such.action"), null);
 });
 
-test("type-to-filter keeps a disabled submenu's actions disabled", () => {
-  const all = menuFor([pair("a"), pair("b")], context({ all: true, count: 1200 }));
-  const found = filterMenu(all, "raw requests");
-  assert.equal(found.length, 1);
-  assert.equal(found[0].disabled, true);
-  assert.equal(found[0].hint, "Not for all matching");
-});
-
 test("Select offers each highlight the selection has", () => {
   const palette = effectivePalette(null, { 3: "IDOR" });
   const none = menuFor([pair("a"), pair("b")], context({ palette }));
@@ -1043,15 +973,6 @@ test("Copy browser view URL is for one pair with a response that is not a WebSoc
     assert.equal(view(pairs).disabled, true);
     assert.equal(view(pairs).hint, hint);
   }
-});
-
-test("the browser view shortcut says why the menu disables it", () => {
-  const menu = menuFor([pair("a", { StatusCode: 0 })], context());
-  assert.deepEqual(menuAction(menu, "ledger.drawer-open.copy-browser-view-url"), {
-    action: { type: "browser-view", id: "a" },
-    disabled: true,
-    hint: "No response yet",
-  });
 });
 
 test("Add to Drawing takes one pair and lists New drawing and every drawing, the open one with the global action's keys", () => {

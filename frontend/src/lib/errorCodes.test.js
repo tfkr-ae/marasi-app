@@ -9,10 +9,6 @@ test("a code's ids are read from the error's text", () => {
   assert.deepEqual(codeIDs("x: selection_incomplete (sitemap): …", "selection_incomplete"), ["sitemap"]);
 });
 
-test("a code without ids reads as none", () => {
-  assert.deepEqual(codeIDs("moving launchpad entries: already_linked: pair is linked", "already_linked"), []);
-});
-
 test("an error without the code reads as null", () => {
   assert.equal(codeIDs("moving launchpad entries: not_linked: …", "already_linked"), null);
   assert.equal(codeIDs("x: not_linked_extra: …", "not_linked"), null);

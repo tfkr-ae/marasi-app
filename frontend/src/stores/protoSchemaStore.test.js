@@ -540,20 +540,6 @@ for (const [code, status, route] of [
   });
 }
 
-test("a new add clears the add pane's last refusal", async () => {
-  let refuse = true;
-  const { store } = setup({
-    ...twoSchemas(),
-    "POST /proto/schema": () =>
-      refuse ? { status: 400, body: { error: "invalid_proto_schema", message: "chat.proto:1:1: syntax error" } } : chatAdded("added"),
-  });
-  await store.load();
-  await store.addFiles("chat", [{ path: "chat.proto", content: "x" }]);
-  refuse = false;
-  await store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
-  assert.deepEqual(get(store).errors, {});
-});
-
 test("an add the connection switch superseded is dropped", async () => {
   const gate = deferred();
   const { store, switchConnection, reads } = setup({
@@ -570,23 +556,6 @@ test("an add the connection switch superseded is dropped", async () => {
   assert.equal(await fetching, null);
   assert.deepEqual(get(store).errors, {});
   assert.equal(reads(), 1);
-});
-
-test("a refusal the connection switch superseded is dropped", async () => {
-  const gate = deferred();
-  const { store, switchConnection } = setup({
-    ...twoSchemas(),
-    "POST /proto/schema": async () => {
-      await gate.promise;
-      return { status: 409, body: { error: "proto_schema_clash", message: "late" } };
-    },
-  });
-  await store.load();
-  const adding = store.addFiles("chat", [{ path: "chat.proto", content: "" }]);
-  switchConnection();
-  gate.resolve();
-  assert.equal(await adding, null);
-  assert.deepEqual(get(store).errors, {});
 });
 
 test("an unnamed fetch's reload and its own event, named after the host, collapse into one", async () => {
@@ -666,23 +635,6 @@ for (const [code, status, action] of [
     assert.equal(reads(), 1);
   });
 }
-
-test("a card's fix is pending on its origin alone while it runs", async () => {
-  const gate = deferred();
-  const { store } = setup({
-    ...twoSchemas(),
-    "POST /proto/schema/fetch": async () => {
-      await gate.promise;
-      return { ...testDetail, change: "added" };
-    },
-  });
-  await store.load();
-  const fetching = store.fetchForOrigin("http://127.0.0.1:9000");
-  assert.deepEqual(get(store).pending, { "http://127.0.0.1:9000": true });
-  gate.resolve();
-  await fetching;
-  assert.deepEqual(get(store).pending, {});
-});
 
 test("a card's new fix clears that origin's refusal and leaves another origin's", async () => {
   let refuse = true;

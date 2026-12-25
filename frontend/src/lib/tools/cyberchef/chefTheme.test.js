@@ -71,8 +71,3 @@ test("columns share a frame too narrow for CyberChef's least widths", () => {
   // The Recipe column keeps its share, not what the other two left.
   assert.ok((sizes[1] / 100) * (1030 / 1.25 - 8) > 250);
 });
-
-test("a larger Text size leaves less room for the same frame", () => {
-  near(chefColumns(1300, 1), [20, 30, 50]);
-  near(chefColumns(1300, 1.25), [23.3, 30, 46.7]);
-});

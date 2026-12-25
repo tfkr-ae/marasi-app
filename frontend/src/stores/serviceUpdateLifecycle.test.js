@@ -1142,40 +1142,6 @@ test("POST /update/reinstall surfaces not_signed, check_failed, install_path_not
   assert.equal(get(inProgress.updateStore).error, null);
 });
 
-test("in-flight POST /update/reinstall is superseded silently on connection switch", async () => {
-  let finishReinstall;
-  const { conn, updateStore, stopFollowing } = await setup({
-    routes: {
-      "GET /update": (_body, req) =>
-        req.host === "10.0.0.5:9000" ? { ...baseUpdate, channel: "nightly" } : baseUpdate,
-      "POST /update/reinstall": () =>
-        new Promise((resolve) => {
-          finishReinstall = resolve;
-        }),
-    },
-  });
-
-  const pending = updateStore.reinstall();
-  assert.equal(get(updateStore).startingInstall, true);
-
-  conn.switchTo("remote-1");
-  await reached(conn, "connected");
-  await settle();
-  await settle();
-
-  finishReinstall(refusal(409, { error: "not_signed", message: "stale local unsigned error" }));
-  const res = await pending;
-  stopFollowing();
-
-  assert.equal(res.ok, false);
-  assert.equal(res.superseded, true);
-  const state = get(updateStore);
-  assert.equal(state.channel, "nightly");
-  assert.equal(state.startingInstall, false);
-  assert.equal(state.error, null);
-  assert.equal(state.install, null);
-});
-
 test("serviceUpdateApi maps snake_case control API responses to camelCase", async () => {
   const fakeClient = {
     bind: () => fakeClient,

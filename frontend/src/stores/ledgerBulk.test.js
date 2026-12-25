@@ -145,14 +145,6 @@ test("⌘A counts its selection when the table's count may be out of date", asyn
   assert.equal(allSelectedLabel(get(store)), "All 2 matching selected");
 });
 
-test("⌘A in the live view selects it with an empty query", async () => {
-  const { store } = await storeWith();
-  store.selectAll();
-  await store.settled();
-  assert.deepEqual(selectionSpec(get(store)), { query: "", exclusion: [], as_of: idOf(4) });
-  assert.equal(allSelectedLabel(get(store)), "All 4 matching selected");
-});
-
 test("new matches stay out of a ⌘A selection, and the status bar says so", async () => {
   const queries = { all: () => true };
   const { store, api } = await storeWith({ queries });

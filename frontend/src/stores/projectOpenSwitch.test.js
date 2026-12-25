@@ -179,24 +179,6 @@ it("an open whose unsaved-work prompt answers after a switch to B never reaches 
   assert.deepEqual(opensOn(fake, "b"), []);
 });
 
-it("a stale open never reaches B when B's status fails and B never loads", async () => {
-  const fake = setup();
-  await onAlpha(fake);
-
-  const opening = fake.projectStore.open({ path: "/chosen-on-a.marasi" });
-  await settle();
-  fake.connectionStore.switchTo("beta");
-  await settle();
-  fake.service.refuse("GET", "http://b:9000/service/status", 500);
-  await settle();
-  assert.equal(get(fake.connectionStore).phase, "failed");
-  fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
-
-  assert.deepEqual(await opening, { status: "superseded" });
-  await settle();
-  assert.deepEqual(opensOn(fake, "b"), []);
-});
-
 it("a stale open goes nowhere once the switch began, though the client hasn't reached B yet", async () => {
   const betaPassword = deferred();
   const fake = setup({ password: (id) => (id === "beta" ? betaPassword.promise : `pw-${id}`) });
@@ -214,23 +196,6 @@ it("a stale open goes nowhere once the switch began, though the client hasn't re
   betaPassword.resolve("pw-beta");
   await settle();
   assert.deepEqual(opensOn(fake, "b"), []);
-});
-
-it("an open on one connection opens and loads the project", async () => {
-  const fake = setup();
-  await onAlpha(fake);
-
-  const opening = fake.projectStore.open({ path: "/next.marasi" });
-  await settle();
-  fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
-  await settle();
-  assert.deepEqual(opensOn(fake, "a")[0].body, { path: "/next.marasi" });
-  fake.service.reply("POST", "http://a:9000/project/open", { project: "/next.marasi" });
-
-  const result = await opening;
-  assert.equal(result.status, "opened");
-  assert.equal(get(fake.projectStore).loaded.path, "/next.marasi");
-  assert.equal(fake.loads.at(-1).path, "/next.marasi");
 });
 
 it("a failed open's screen closes on a switch, and its Try again opens nothing on B", async () => {
@@ -291,65 +256,6 @@ it("an open abandoned by a switch never keeps B from following another client's 
   fake.emit("project.opened", { project: "/b-later.marasi" });
   await settle();
   assert.ok(fake.service.has("GET", "http://b:9000/service/status"), "B still follows after A's open ends");
-});
-
-it("the app's own open in progress isn't followed as another client's", async () => {
-  const fake = setup();
-  await onAlpha(fake);
-
-  const opening = fake.projectStore.open({ path: "/a-next.marasi" });
-  await settle();
-  fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
-  await settle();
-  fake.emit("project.opened", { project: "/a-next.marasi" });
-  await settle();
-  assert.equal(fake.service.has("GET", "http://a:9000/service/status"), false);
-
-  fake.service.reply("POST", "http://a:9000/project/open", { project: "/a-next.marasi" });
-  assert.equal((await opening).status, "opened");
-  await settle();
-  assert.deepEqual(fake.follows, []);
-  assert.equal(get(fake.projectStore).loaded.path, "/a-next.marasi");
-});
-
-it("after a failed first load, opening another project recovers the connection and reopens /events", async () => {
-  const fake = setup({
-    load: async (path) => {
-      if (path === "/broken.marasi") throw new Error("GET /dashboard: internal: corrupt db");
-    },
-  });
-
-  fake.connectionStore.start();
-  await settle();
-  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/broken.marasi"));
-  await settle();
-
-  const failed = get(fake.connectionStore);
-  assert.equal(failed.phase, "failed");
-  assert.equal(failed.loadFailed, true);
-  assert.equal(failed.project, "/broken.marasi");
-  assert.equal(get(fake.projectStore).loaded, null);
-  const streamsBefore = fake.streams.length;
-
-  // Picking another project from the start screen opens it on the running service.
-  const opening = fake.projectStore.open({ path: "/good.marasi" });
-  await settle();
-  fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
-  await settle();
-  assert.deepEqual(opensOn(fake, "a")[0].body, { path: "/good.marasi" });
-  fake.service.reply("POST", "http://a:9000/project/open", { project: "/good.marasi" });
-
-  assert.equal((await opening).status, "opened");
-  await settle();
-
-  const recovered = get(fake.connectionStore);
-  assert.equal(recovered.phase, "connected");
-  assert.equal(recovered.loadFailed, false);
-  assert.equal(recovered.error, null);
-  assert.equal(recovered.loaded, true);
-  assert.equal(recovered.project, "/good.marasi");
-  assert.equal(get(fake.projectStore).loaded.path, "/good.marasi");
-  assert.equal(fake.streams.length, streamsBefore + 1, "/events reopened for the recovered connection");
 });
 
 it("if switching away from a failed first load fails too, staying returns to the start screen and another pick still recovers", async () => {

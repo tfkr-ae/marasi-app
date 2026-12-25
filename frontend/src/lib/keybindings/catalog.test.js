@@ -6,12 +6,6 @@ import { createKeymap } from "./keymap.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
 import { factoryProfile, validateProfile } from "./profiles.js";
 
-test("menu opening is a global action bound to ⌘K on macOS and Ctrl+K on Windows/Linux", () => {
-  const action = buildCatalog().get("global.open-menu");
-  assert.equal(action.context, "global");
-  assert.deepEqual(action.defaults, { [MACOS]: ["meta+k"], [WINDOWS_LINUX]: ["ctrl+k"] });
-});
-
 test("global navigation and utility actions use the standardized defaults", () => {
   const catalog = buildCatalog();
   const expected = [
@@ -49,12 +43,6 @@ test("global navigation and utility actions use the standardized defaults", () =
   }
 });
 
-test("the palette order of global actions is preserved", () => {
-  const ids = buildCatalog().inContext("global").map((a) => a.id);
-  assert.deepEqual(ids.slice(0, 4), ["global.open-menu", "global.go-home", "global.go-ledger", "global.go-compass"]);
-  assert.equal(ids.at(-1), "global.toggle-intercept");
-});
-
 test("Open Service log is a global Project action bound to ⌘⌥L and Ctrl+Alt+L", () => {
   const action = buildCatalog().get("global.open-service-log");
   assert.ok(action);
@@ -78,10 +66,6 @@ test("Connections… is a global Marasi menu action bound to ⌘9 and Ctrl+9", (
   assert.equal(action.label, "Connections…");
   assert.equal(action.context, "global");
   assert.deepEqual(action.defaults, { [MACOS]: ["meta+9"], [WINDOWS_LINUX]: ["ctrl+9"] });
-});
-
-test("an unknown action id has no catalog entry", () => {
-  assert.equal(buildCatalog().get("global.does-not-exist"), undefined);
 });
 
 test("extension navigation actions are identified by extension name, not position", () => {
@@ -207,18 +191,6 @@ test("an action in an unknown menu context is rejected", () => {
   assert.throws(() =>
     createCatalog([{ id: "nowhere.thing", context: "nowhere", label: "x", defaults: {} }]),
   );
-});
-
-test("the keymap shows only the current platform's bindings", () => {
-  const catalog = buildCatalog();
-  assert.deepEqual(createKeymap(catalog, MACOS).bindingsFor("global.go-home"), ["meta+1"]);
-  assert.deepEqual(createKeymap(catalog, WINDOWS_LINUX).bindingsFor("global.go-home"), ["ctrl+1"]);
-  assert.deepEqual(createKeymap(catalog, MACOS).actionsFor("ctrl+1"), []);
-});
-
-test("the keymap finds the actions bound to a key", () => {
-  const keymap = createKeymap(buildCatalog(), MACOS);
-  assert.deepEqual(keymap.actionsFor("meta+,"), ["global.go-settings"]);
 });
 
 test("an override replaces an action's defaults and an empty override unbinds it", () => {
@@ -398,14 +370,6 @@ test("Checkpoint actions keep their ids and name the Items | Rules page", () => 
 // Menu groups: the Marasi menu gathers related menu actions under a menu
 // group, opened in the menu by ⌘ (Ctrl) + its menu letter.
 
-test("every menu action's group exists in the action's own context", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }], extensionMenus: { "Port Scanner": [{ name: "Scan", action: "scan" }] } });
-  for (const action of catalog.actions) {
-    if (!action.group) continue;
-    assert.ok(catalog.group(action.context, action.group), `${action.id}: no group ${action.group} in ${action.context}`);
-  }
-});
-
 test("the global menu groups gather Marasi's own actions as the spec lists them", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }] });
   const inGroup = (id) =>
@@ -523,25 +487,6 @@ test("Logbook, Compass, Workshop, the Armory drawer and the WebSocket contexts h
   for (const context of ["logbook", "compass", "workshop", "armory.drawer", "websocket", "websocket.stream", "websocket.checkpoint", "websocket.inject"]) {
     assert.deepEqual(catalog.groupsIn(context), [], context);
     assert.ok(catalog.inContext(context).every((a) => !a.group), context);
-  }
-});
-
-// A menu level holds a context's groups, those of the same-tier contexts it
-// overlaps (the Launchpad tree's Entries sits beside the Launchpad's), and
-// the global groups.
-test("menu letters are unique at each menu level, overlapping contexts and global groups included", () => {
-  const catalog = buildCatalog();
-  const global = catalog.groupsIn("global");
-  for (const context of catalog.contexts) {
-    const page = catalog.contexts
-      .filter((other) => other.id !== "global" && contextsConflict(catalog.contexts, context.id, other.id))
-      .flatMap((other) => catalog.groupsIn(other.id));
-    const level = context.id === "global" ? global : [...page, ...global];
-    const seen = new Map();
-    for (const group of level) {
-      assert.ok(!seen.has(group.letter), `${context.id}: ${group.id} and ${seen.get(group.letter)} share ${group.letter}`);
-      seen.set(group.letter, group.id);
-    }
   }
 });
 

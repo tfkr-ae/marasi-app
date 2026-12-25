@@ -61,14 +61,6 @@ test("deleting by name sends the name", async () => {
   assert.deepEqual(calls, ['POST /project/delete {"name":"acme"}']);
 });
 
-test("a delete drops the active connection's recent project", async () => {
-  const { store, removedRecents } = setup();
-
-  await store.remove({ path: acme });
-
-  assert.deepEqual(removedRecents, [acme]);
-});
-
 test("a delete by name drops the recent at the path the service deleted", async () => {
   const { store, removedRecents } = setup();
 

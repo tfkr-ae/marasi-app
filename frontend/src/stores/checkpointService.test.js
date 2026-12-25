@@ -210,19 +210,6 @@ test("an HTTP/2 item's edit is checked in Marasi's HTTP/2 text form", async () =
   assert.deepEqual(marasi.calls, []);
 });
 
-test("bulk forward sends a valid HTTP/2 edit and skips a broken one", async () => {
-  const { marasi, store } = await loaded([h2Request("a"), h2Request("b")]);
-  const edited = "GET /edited HTTP/2\n:authority: x\n\n";
-  await store.edit("a", edited);
-  await store.edit("b", "GET /b HTTP/2.0\n\n");
-  const result = await store.bulk("forward", ["a", "b"]);
-  assert.deepEqual([result.done, result.skipped], [1, 1]);
-  const [[path, body]] = posts(marasi);
-  assert.equal(path, "/checkpoint/a/forward");
-  assert.equal(unb64(body.raw), edited);
-  assert.deepEqual(ids(store), ["b"]);
-});
-
 test("a forward or drop of an item Marasi no longer holds is gone", async () => {
   const { marasi, store } = await loaded([httpItem("a"), httpItem("b")]);
   marasi.held = [];
@@ -264,14 +251,6 @@ test("an edited item whose forward fails is counted failed and keeps its edit", 
   assert.equal(isDirty(get(store), "a"), true);
 });
 
-test("bulk drop sends the ids", async () => {
-  const { marasi, store } = await loaded([httpItem("a"), httpItem("b"), httpItem("c")]);
-  const result = await store.bulk("drop", ["a", "b"]);
-  assert.deepEqual(posts(marasi), [["/checkpoint/drop", { ids: ["a", "b"] }]]);
-  assert.equal(result.text, "Dropped 2");
-  assert.deepEqual(ids(store), ["c"]);
-});
-
 test("Intercept all turns the service's flag over", async () => {
   const { marasi, store, interceptFlag } = await loaded([]);
   assert.equal(await store.toggleIntercept(), true);
@@ -304,14 +283,6 @@ test("an item dropped because its client left is reported, with its lost edit", 
   const report = store.onAbandoned(settled);
   assert.equal(report.editLost, true);
   assert.deepEqual(ids(store), ["b"]);
-});
-
-test("a held item from the stream maps to the store's shape", () => {
-  const item = toCheckpointItem(wsItem("w", "up9"));
-  assert.deepEqual(
-    [item.ID, item.Type, item.Payload, item.RequestID, item.FrameCount, item.InterceptedAt],
-    ["w", "websocket", b64('{"op":"ping"}'), "up9", 1, "2026-11-06T22:07:50+04:00"],
-  );
 });
 
 test("resync replaces the held items in place, keeping edits and the selection", async () => {

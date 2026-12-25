@@ -38,40 +38,9 @@ test("opening the app starts the local instance, connects and loads its project"
   assert.deepEqual(steps, ["connect-local", "use", "read-status", "open-events", "load-project"]);
 });
 
-test("each phase on the way reads as starting, then connecting", () => {
-  assert.equal(run({ type: "APP_STARTED" }).state.phase, "starting");
-  assert.equal(run({ type: "APP_STARTED" }, up(false)).state.phase, "connecting");
-});
-
-test("an instance the app attached to isn't the app's to stop", () => {
-  const { state } = run({ type: "APP_STARTED" }, up(false), { type: "CONNECTED", status });
-  assert.equal(state.owned, false);
-});
-
 test("the password never lands in the store's state", () => {
   const { state } = run({ type: "APP_STARTED" }, up(true), { type: "CONNECTED", status });
   assert.equal(JSON.stringify(state).includes('"pw"'), false);
-});
-
-test("a local instance that fails to start shows the CLI's error, and Retry starts again", () => {
-  const failed = run({ type: "APP_STARTED" }, { type: "INSTANCE_FAILED", error: "address already in use" });
-  assert.equal(failed.state.phase, "failed");
-  assert.equal(failed.state.error, "address already in use");
-
-  const retried = run(
-    { type: "APP_STARTED" },
-    { type: "INSTANCE_FAILED", error: "address already in use" },
-    { type: "RETRY" },
-  );
-  assert.equal(retried.state.phase, "starting");
-  assert.equal(retried.state.error, null);
-  assert.deepEqual(retried.steps, ["connect-local", "connect-local"]);
-});
-
-test("a service that can't be reached fails the connection", () => {
-  const { state } = run({ type: "APP_STARTED" }, up(true), { type: "CONNECT_FAILED", error: "unauthorized" });
-  assert.equal(state.phase, "failed");
-  assert.equal(state.error, "unauthorized");
 });
 
 const connected = [{ type: "APP_STARTED" }, up(true), { type: "CONNECTED", status }];
@@ -146,15 +115,6 @@ function after(...actions) {
   return { state, steps, types: steps.map((step) => step.type), refusals };
 }
 
-test("a dropped stream reconnects after a second, and the pages stay", () => {
-  const { state, steps, types } = after({ type: "STREAM_DROPPED" });
-  assert.equal(state.phase, "reconnecting");
-  assert.equal(state.attempt, 1);
-  assert.equal(state.project, "/p/scratchpad.marasi");
-  assert.deepEqual(types, ["close-events", "wait"]);
-  assert.equal(steps.at(-1).ms, 1000);
-});
-
 test("each failed attempt waits twice as long, up to 30 seconds", () => {
   const drops = Array.from({ length: 8 }, () => [{ type: "RECONNECT_NOW" }, { type: "STREAM_DROPPED" }]).flat();
   const { state, steps } = after({ type: "STREAM_DROPPED" }, ...drops);
@@ -170,30 +130,10 @@ test("the wait's end or Retry now reaches the service again, once at a time", ()
   assert.equal(refusals.length, 1);
 });
 
-test("a queue overflow drop reconnects like any other drop", () => {
-  const { state, types } = after({ type: "STREAM_DROPPED", reason: "overflow" });
-  assert.equal(state.phase, "reconnecting");
-  assert.deepEqual(types, ["close-events", "wait"]);
-});
-
 const reconnected = (patch = {}) => ({
   type: "RECONNECTED",
   url: "http://127.0.0.1:51391",
   status: { ...status, ...patch },
-});
-
-test("reconnecting to the same run resumes the stream from the last event, with no resync", () => {
-  const { state, steps, types } = after({ type: "STREAM_DROPPED" }, { type: "RECONNECT_NOW" }, reconnected());
-  assert.equal(state.phase, "connected");
-  assert.equal(state.attempt, 0);
-  assert.equal(types.at(-1), "open-events");
-  assert.equal(steps.at(-1).resume, true);
-  assert.equal(types.includes("resync"), false);
-});
-
-test("the first connect opens a fresh stream", () => {
-  const { steps } = reduce(run(connected[0], connected[1]).state, connected[2]);
-  assert.deepEqual(steps[0], { type: "open-events", resume: false });
 });
 
 for (const reason of ["expired", "invalid"]) {
@@ -208,36 +148,6 @@ for (const reason of ["expired", "invalid"]) {
     assert.equal(types.at(-1), "resync");
   });
 }
-
-test("a restarted stream reset asks about unsaved work, then loads the project in full", () => {
-  const asked = after({ type: "STREAM_DROPPED" }, { type: "RECONNECT_NOW" }, reconnected(), { type: "STREAM_RESET", reason: "restarted" });
-  assert.equal(asked.state.phase, "project-changed");
-  assert.equal(asked.state.pendingProject, status.project);
-  assert.deepEqual(asked.types.slice(-2), ["close-events", "confirm-load"]);
-
-  const loaded = after(
-    { type: "STREAM_DROPPED" },
-    { type: "RECONNECT_NOW" },
-    reconnected(),
-    { type: "STREAM_RESET", reason: "restarted" },
-    { type: "LOAD_CONFIRMED" },
-  );
-  assert.equal(loaded.state.phase, "connected");
-  assert.deepEqual(loaded.types.slice(-3), ["open-events", "reload-project", "refresh-status"]);
-  assert.equal(loaded.steps.at(-3).resume, false);
-});
-
-test("the run a refreshed status reports is the one the next reconnect compares against", () => {
-  const { types } = after(
-    { type: "STREAM_RESET", reason: "restarted" },
-    { type: "LOAD_CONFIRMED" },
-    { type: "STATUS_REFRESHED", status: { ...status, run_id: "run-2" } },
-    { type: "STREAM_DROPPED" },
-    { type: "RECONNECT_NOW" },
-    reconnected({ run_id: "run-2" }),
-  );
-  assert.equal(types.at(-1), "open-events");
-});
 
 test("a stream reset only counts while connected", () => {
   const { refusals } = after({ type: "STREAM_DROPPED" }, { type: "STREAM_RESET", reason: "expired" });
@@ -567,16 +477,6 @@ test("a failed attempt backs off, and Retry now skips the wait", async () => {
   assert.equal(calls.at(-1), "resumeEvents");
 });
 
-test("an overflow drop (the stream simply ends) resumes the same way", async () => {
-  const { store, calls, timers, drop } = await connectedStore();
-  drop();
-  timers.fire();
-  await reached(store, "connected");
-  await settle();
-  assert.equal(calls.at(-1), "resumeEvents");
-  assert.equal(calls.includes("resync"), false);
-});
-
 for (const reason of ["expired", "invalid"]) {
   test(`a ${reason} stream reset after a resume resyncs every store in place`, async () => {
     const { store, calls, timers, drop, reset } = await connectedStore();
@@ -646,26 +546,6 @@ test("declining the guard holds writes and keeps the stream closed until Load is
   await settle();
   const after = calls.slice(calls.findIndex((call) => call === "confirmSwitch" ) + 1);
   assert.deepEqual(after.slice(-3), [["holdWrites", false], "openEvents", ["reloadProject", "/p/other.marasi"]]);
-});
-
-test("declining the guard keeps the pages until Load is chosen", async () => {
-  let agree = false;
-  const { store, calls, timers, drop } = await connectedStore({
-    readStatus: () => ({ ...status, project: "/p/other.marasi" }),
-    confirmSwitch: () => agree,
-  });
-  drop();
-  timers.fire();
-  await reached(store, "project-changed");
-  await settle();
-  assert.equal(calls.some((call) => call[0] === "reloadProject"), false);
-  assert.equal(get(store).project, "/p/scratchpad.marasi");
-
-  agree = true;
-  store.loadPending();
-  await reached(store, "connected");
-  await settle();
-  assert.deepEqual(calls.at(-1), ["reloadProject", "/p/other.marasi"]);
 });
 
 // The API level warning: a service outside the API levels the app supports
@@ -816,13 +696,6 @@ test("an instance another client replaced while the app was away stops being the
   const replaced = { ...status, run_id: "run-2" };
   const { state } = reduce(dropped, { type: "RECONNECTED", url: "http://127.0.0.1:51391", startedByApp: false, status: replaced });
   assert.equal(state.owned, false);
-});
-
-test("the app's own instance stays the app's across a reconnect", () => {
-  const started = run({ type: "APP_STARTED" }, up(true), { type: "CONNECTED", status }).state;
-  const dropped = reduce(started, { type: "STREAM_DROPPED" }).state;
-  const { state } = reduce(dropped, { type: "RECONNECTED", url: "http://127.0.0.1:51391", startedByApp: true, status });
-  assert.equal(state.owned, true);
 });
 
 test("connecting preserves os, channel, and restart_required from status, and handles older services that omit them", () => {

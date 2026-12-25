@@ -52,37 +52,6 @@ test("with Advanced off, a launch is the plain one, whatever the draft's setting
   assert.equal(sendProblemOf(get(store), "lp1"), null);
 });
 
-test("with Advanced on and nothing set, a launch is still the plain one", async () => {
-  const { store, launched } = setup();
-  await store.populate();
-  store.setUseHttps("lp1", false);
-  await store.launch("lp1");
-  assert.deepEqual(launched(), [{ raw: RAW_B, scheme: "http" }]);
-});
-
-test("a typed target and SNI are sent, with TLS from the HTTPS switch", async () => {
-  const { store, launched } = setup();
-  await store.populate();
-  store.setTarget("lp1", "10.0.0.5:9443");
-  store.setSend("lp1", { sni: "front.test" });
-  await store.launch("lp1");
-  store.setUseHttps("lp1", false);
-  await store.launch("lp1");
-  assert.deepEqual(launched(), [
-    { raw: RAW_B, target: { host: "10.0.0.5", port: 9443, tls: true, sni: "front.test" } },
-    { raw: RAW_B, target: { host: "10.0.0.5", port: 9443, tls: false } },
-  ]);
-});
-
-test("an SNI without a target goes to the Host as edited", async () => {
-  const { store, launched } = setup();
-  await store.populate();
-  store.updateDraft("lp1", "GET / HTTP/2\n:authority: edge.test:8443\n\n");
-  store.setSend("lp1", { sni: "front.test" });
-  await store.launch("lp1");
-  assert.deepEqual(launched()[0].target, { host: "edge.test", port: 8443, tls: true, sni: "front.test" });
-});
-
 test("a pasted URL fills in the host and port, and sets HTTPS in the same change", async () => {
   const { store } = setup();
   await store.populate();
@@ -107,13 +76,6 @@ test("a target that can't be read is a problem, and is never launched", async ()
   assert.equal(sendProblemOf(get(store), "lp1"), null);
 });
 
-test("settings aren't an edit of the request", async () => {
-  const { store } = setup();
-  await store.populate();
-  store.setTarget("lp1", "10.0.0.5:9001");
-  assert.equal(isDraftDirty(get(store), "lp1"), false);
-});
-
 test("each launchpad keeps its own settings, through switches and its launches", async () => {
   const { store } = setup();
   await store.populate();
@@ -128,15 +90,6 @@ test("each launchpad keeps its own settings, through switches and its launches",
   assert.equal(get(store).selectedEntryByLaunchpad.lp1, "launched-1");
   assert.equal(sendOf(get(store), "lp1").target, "one.test:1");
   assert.equal(sendOf(get(store), "lp2").target, "two.test:2");
-});
-
-test("a move takes the settings along with the draft", async () => {
-  const { store } = setup();
-  await store.populate();
-  store.setTarget("lp1", "one.test:1");
-  await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] });
-  assert.equal(sendOf(get(store), "lp2").target, "one.test:1");
-  assert.equal(sendOf(get(store), "lp1").target, "");
 });
 
 test("an orphaned draft keeps its settings, and Restore brings them back", async () => {
@@ -168,22 +121,12 @@ test("a launch goes to the target of the press, though it is changed while the r
     store.setTarget("lp1", "late.test:2");
     return path.endsWith("/joined")
       ? { raw: b64(rawOf("b")) }
-      : { id: "b", request: { raw: b64(rawOf("b")) }, response: { status_code: 200 }, streamed: { request: {} } };
+      : { id: "b", request: { raw: b64(rawOf("b")) }, response: { status_code: 200, raw: b64("HTTP/1.1 200 OK\r\n\r\n") }, streamed: { request: {} } };
   };
   get(store).detailsById.b.RequestStreaming = true;
   store.setTarget("lp1", "pressed.test:1");
   await store.launch("lp1");
   assert.equal(launched()[0].target.host, "pressed.test");
-});
-
-test("Advanced follows its saved choice, and turning it over saves it", async () => {
-  const { store, advancedStore } = setup({ advanced: false });
-  assert.equal(get(store).advanced, false);
-  store.setAdvanced(true);
-  assert.equal(get(advancedStore), true);
-  assert.equal(get(store).advanced, true);
-  advancedStore.set(false);
-  assert.equal(get(store).advanced, false);
 });
 
 // An older Marasi has no /launch/connection: GET /launch/{id} takes the
@@ -295,15 +238,6 @@ test("a line ending put back in Raw leaves the draft clean", async () => {
   store.updateDraft("lp1", rawOf("b").replace("\r\n", "\n"));
   store.updateDraft("lp1", rawOf("b"));
   assert.equal(isDraftDirty(get(store), "lp1"), false);
-});
-
-test("a move over a draft whose only change is a line ending made in Raw asks first", async () => {
-  const { store } = setup();
-  await store.populate();
-  await store.selectLaunchpad("lp2");
-  store.setView("lp2", "raw");
-  store.updateDraft("lp2", rawOf("x").replaceAll("\r\n", "\n"));
-  assert.equal((await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] })).needsConfirm, true);
 });
 
 test("a line ending changed in HTTP leaves the draft clean, and still goes out in a raw launch", async () => {

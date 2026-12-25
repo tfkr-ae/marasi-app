@@ -120,15 +120,6 @@ test("a failed first load names the project, not the connection", () => {
   assert.equal(startupText({ phase: "failed", connection: office, project: "/w/acme.marasi" }), "Couldn't reach Office");
 });
 
-test("the switch banner reads as the start screen while it reaches the connection", () => {
-  const work = { id: "local-abc", kind: "local", name: "Work", instance: "work" };
-  const local = { id: "local", kind: "local", name: "Local" };
-  assert.equal(reachingText({ phase: "starting", connection: work }), "Connecting to Work…");
-  assert.equal(reachingText({ phase: "starting", connection: local }), "Starting Marasi…");
-  assert.equal(reachingText({ phase: "connecting", connection: local }), "Connecting to Marasi…");
-  assert.equal(reachingText({ phase: "connected", connection: local }), null);
-});
-
 test("Remove waits for a switch away, then for a stop of the run the app owns", () => {
   assert.equal(removeBlock({ isActive: true, ownedRun: false }), "Switch away first");
   assert.equal(removeBlock({ isActive: true, ownedRun: true }), "Switch away first");

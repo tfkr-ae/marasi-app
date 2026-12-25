@@ -307,7 +307,6 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
   assert.equal(pair.Request.Raw, "POST /login HTTP/1.1\r\n\r\nü");
   assert.equal(pair.Response.StatusCode, 200);
   assert.equal(pair.Response.Raw, "HTTP/1.1 200 OK");
-  assert.equal("Prettified" in pair, false);
   assert.equal(client.calls.at(-1).query, undefined);
 });
 

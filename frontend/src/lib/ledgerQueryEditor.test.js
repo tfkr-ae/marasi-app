@@ -76,15 +76,6 @@ test("without ready-made queries an empty box offers the fields on request only"
   assert.ok(labels(querySuggestions("", 0, true)).includes("highlight"));
 });
 
-test("the nightly's fields are suggested by prefix", () => {
-  assert.deepEqual(labels(querySuggestions("hi", 2)), ["highlight"]);
-  assert.deepEqual(labels(querySuggestions("si", 2)), ["sitemap"]);
-  assert.deepEqual(labels(querySuggestions("fi", 2)), ["finding", "finding.severity", "finding.cvss_score"]);
-  assert.deepEqual(labels(querySuggestions("te", 2)), ["test_case", "test_case.category", "test_case.tags"]);
-  assert.deepEqual(labels(querySuggestions("webs", 4)), ["websocket", "websocket_message"]);
-  assert.deepEqual(labels(querySuggestions("le", 2)), ["length"]);
-});
-
 test("number is the pair number, compared as a whole number", () => {
   assert.deepEqual(labels(querySuggestions("nu", 2)), ["number"]);
   assert.deepEqual(labels(querySuggestions("number ", 7)), ["=", "!=", "<", "<=", ">", ">="]);

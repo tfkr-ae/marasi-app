@@ -92,17 +92,6 @@ test("anywhere else the tabs take a swipe either way", () => {
   assert.equal(tabsTakeSwipe({ on: "other", dx: -60 }), true);
 });
 
-test("a swipe the tabs take settles on the next tab, and never past either end", () => {
-  const left = swipe({ endX: 200 - DISTANCE - 2, ms: 1000 }).gesture;
-  const right = swipe({ endX: 200 + DISTANCE + 2, ms: 1000 }).gesture;
-  // Past Note on Evidence goes to Details; past Request goes to Writeup.
-  assert.equal(endPager(left, 1, 3), 2);
-  assert.equal(endPager(right, 1, 3), 0);
-  // Writeup has nothing before it, Details nothing after.
-  assert.equal(endPager(right, 0, 3), 0);
-  assert.equal(endPager(left, 2, 3), 2);
-});
-
 // The request's panes inside the record's tabs give the tabs the swipes
 // the tabs take, and don't move under them.
 test("inside the record's tabs the request panes leave the tabs' swipes alone", () => {

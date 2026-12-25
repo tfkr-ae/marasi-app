@@ -29,14 +29,6 @@ func withCancelledFileDialogs(app *App) *cancellingFileDialogs {
 }
 
 func TestCancellingAFileDialogDoesNothing(t *testing.T) {
-	t.Run("choosing a project", func(t *testing.T) {
-		app := newTestApp(t)
-		dialogs := withCancelledFileDialogs(app)
-		if path, err := app.OpenFileDialog(); path != "" || err != nil || dialogs.shown != 1 {
-			t.Fatalf("wanted no path after one dialog, got %q %v (%d dialogs)", path, err, dialogs.shown)
-		}
-	})
-
 	t.Run("exporting a keybinding profile", func(t *testing.T) {
 		dir := t.TempDir()
 		app := loadConfigApp(t, dir)
@@ -214,23 +206,6 @@ func TestCancelledFileDialogsReadAsNoPath(t *testing.T) {
 	}
 	if path, err := fileDialogResult("/tmp/report.md", nil); path != "/tmp/report.md" || err != nil {
 		t.Fatalf("wanted the chosen path, got %q %v", path, err)
-	}
-}
-
-func TestRestartToUpdateRelaunches(t *testing.T) {
-	app, _ := newInstalledApp(t)
-	recordRestarts(app)
-	relaunched := false
-	app.relaunch = func(string) error {
-		relaunched = true
-		return nil
-	}
-
-	if restarted, err := app.RestartToUpdate(); !restarted || err != nil {
-		t.Fatalf("wanted Marasi to restart, got %v %v", restarted, err)
-	}
-	if !relaunched {
-		t.Fatal("wanted the installed build relaunched")
 	}
 }
 

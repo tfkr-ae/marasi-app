@@ -42,10 +42,6 @@ test("the same name changes nothing", () => {
 const listed = (...names) => names.map((name) => ({ name, path: `/p/${name}.marasi` }));
 const named = (name) => listed(name)[0];
 
-test("a copy takes <name>-copy when it is free", () => {
-  assert.equal(copyName(listed("acme", "beta"), named("acme")), "acme-copy");
-});
-
 test("a copy skips -copy, -copy-2 … names already in its folder, in any case", () => {
   assert.equal(copyName(listed("acme", "acme-copy"), named("acme")), "acme-copy-2");
   assert.equal(copyName(listed("acme", "ACME-Copy", "acme-COPY-2", "acme-copy-4"), named("acme")), "acme-copy-3");

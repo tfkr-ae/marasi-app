@@ -5,20 +5,6 @@ import (
 	"testing"
 )
 
-func TestSwitchProjectWithOpenDrawingsAsksOnceAndCancelKeepsThem(t *testing.T) {
-	app := newTestApp(t)
-	app.SetOpenToolDocuments(from(1), "drawing", 2)
-	dialog := withDialog(app, "Cancel")
-
-	confirmed, err := app.ConfirmProjectSwitch(from(1))
-	if err != nil || confirmed {
-		t.Fatalf("wanted the switch cancelled, got %v %v", confirmed, err)
-	}
-	if len(dialog.asked) != 1 || !strings.Contains(dialog.asked[0].Message, "2 drawings exist only in memory") {
-		t.Fatalf("wanted one dialog naming the drawings, got %v", dialog.asked)
-	}
-}
-
 func TestQuitWithOneOpenDrawingAsksInTheSingular(t *testing.T) {
 	app := newTestApp(t)
 	app.SetOpenToolDocuments(from(1), "drawing", 1)

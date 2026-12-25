@@ -20,7 +20,7 @@ func TestRelaunchHelperProcess(t *testing.T) {
 
 func TestARelaunchWaitsForThePreviousCopyToExit(t *testing.T) {
 	old := exec.Command(os.Args[0], "-test.run=^TestRelaunchHelperProcess$")
-	old.Env = append(os.Environ(), "MARASI_RELAUNCH_HELPER=1")
+	old.Env = append(os.Environ(), "MARASI_RELAUNCH_HELPER=1", "GORACE=atexit_sleep_ms=0")
 	if err := old.Start(); err != nil {
 		t.Fatal(err)
 	}

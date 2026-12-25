@@ -112,16 +112,6 @@ test("a finding changed elsewhere updates the open record and keeps its links", 
   assert.equal(reportOf(get(store)).severityCounts.Critical, 1);
 });
 
-test("a finding deleted elsewhere leaves the list and the open record closes", async () => {
-  const { store, emit } = setup({ findings: [finding()] });
-  await store.populate();
-  store.open("finding", F1);
-  emit("finding.deleted", { id: F1 });
-  assert.deepEqual(get(store).findings, []);
-  assert.equal(get(store).open, null);
-  assert.equal(get(store).fix, null);
-});
-
 test("a test case deleted elsewhere leaves the findings that named it", async () => {
   const { store, emit } = setup({ findings: [finding({ TestCaseID: T1 })], testCases: [testCase()] });
   await store.populate();

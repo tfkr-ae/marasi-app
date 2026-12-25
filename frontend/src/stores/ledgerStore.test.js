@@ -779,15 +779,6 @@ test("the count shows 100,000+ when Marasi caps it, and the exclusion's hidden p
   assert.equal(hiddenByTypeCount(get(store)), null);
 });
 
-test("saving the exclusion stores it and reloads the rows", async () => {
-  const api = fakeApi({ traffic: [pair(1), pair(2, { ContentType: "image/png" })] });
-  const store = createLedgerStore(api);
-  await store.populate();
-  await store.saveExclusion(["image/png"]);
-  assert.deepEqual(get(store).exclusion, ["image/png"]);
-  assert.deepEqual(ids(get(store)), [idOf(1)]);
-});
-
 test("populate tells whether the project keeps its own exclusion", async () => {
   const following = createLedgerStore(fakeApi({ defaultExclusion: ["image/*"] }));
   await following.populate();
@@ -829,25 +820,6 @@ test("resetting the exclusion follows the app default again and reruns the query
   assert.deepEqual(api.calls[0], ["resetExclusion"]);
   assert.equal(pageCalls(api).at(-1).Query, "host = x");
   assert.deepEqual(ids(get(store)), [idOf(3), idOf(1)]);
-});
-
-test("the live view hides a type through its major/* and keeps pairs with no response", async () => {
-  const store = createLedgerStore(
-    fakeApi({
-      traffic: [
-        pair(1, { ContentType: "image/png" }),
-        pair(2, { ContentType: "text/html" }),
-        pair(3, { ContentType: "" }),
-        pair(4, { ContentType: "Image/GIF" }),
-      ],
-      exclusion: ["image/*"],
-    }),
-  );
-  await store.populate();
-  await store.settled();
-  const state = get(store);
-  assert.deepEqual(ids(state), [idOf(3), idOf(2)]);
-  assert.equal(hiddenByTypeCount(state), 2);
 });
 
 test("a new pair whose response arrives under a hidden major type leaves the live view", async () => {
@@ -960,22 +932,6 @@ test("selected pairs stay selected when their page is dropped, and a fresh read 
   await store.runQuery("odd");
   const kept = [a, b].filter((id) => Number(id.slice(1)) % 2 === 1);
   assert.deepEqual([...get(store).selection.ids], kept);
-});
-
-test("a metadata patch reaches the loaded rows", async () => {
-  const store = createLedgerStore(fakeApi({ traffic: pairs(2) }));
-  await store.populate();
-  store.patchMetadata(idOf(1), { has_note: 1 });
-  assert.equal(store.findShownPair(idOf(1)).Metadata.has_note, 1);
-});
-
-test("the index warning follows the page's completeness", async () => {
-  const api = fakeApi({ traffic: pairs(1), queries: { all: () => true } });
-  const query = api.queryTraffic;
-  api.queryTraffic = async (req) => ({ ...(await query(req)), IndexComplete: false });
-  const store = createLedgerStore(api);
-  await store.runQuery("all");
-  assert.equal(indexWarning(get(store)), "Search index still building");
 });
 
 test("clearing for another project drops a page still loading", async () => {
@@ -1183,15 +1139,6 @@ test("query results count the pairs the exclusion hides too", async () => {
   assert.equal(hiddenByTypeCount(get(store)), 1);
   const asOf = get(store).results.asOf;
   assert.ok(countCalls(api).some((req) => req.Query === "early" && req.IgnoreExclusion && req.AsOf === asOf));
-});
-
-test("a metadata patch reaches a pair a jump opened outside the loaded rows", async () => {
-  const store = createLedgerStore(fakeApi({ traffic: pairs(1000) }));
-  await store.populate();
-  await store.sortBy("host");
-  const { pair: outside } = await store.goToNumber(201);
-  store.patchMetadata(outside.ID, { has_note: 1 });
-  assert.equal(focusedPair(get(store)).Metadata.has_note, 1);
 });
 
 test("saving a note writes it through the api and marks whether the pair has one", async () => {

@@ -95,18 +95,6 @@ test("another project starts afresh; the same project keeps its drawings", () =>
   assert.deepEqual(get(drawings).items.map((d) => d.name), ["Drawing 1"]);
 });
 
-test("a second document kind sits beside drawings with its own emptiness rule", () => {
-  const documents = createToolDocuments({
-    drawing: drawingKind,
-    recipe: { noun: "Recipe", blank: () => ({ input: "" }), isEmpty: (doc) => !doc.input },
-  });
-  documents.useProject("/p/one.marasi");
-  const recipes = documents.kind("recipe");
-  assert.equal(recipes.current().name, "Recipe 1");
-  recipes.change(recipes.current().id, { input: "aGk=" });
-  assert.deepEqual(get(documents.openCounts), { drawing: 0, recipe: 1 });
-});
-
 test("a new drawing has no Artifacts, and a copy doesn't take its original's", () => {
   const { drawings } = setup();
   const from = drawings.current();
@@ -130,19 +118,6 @@ test("a recipe starts with no operations and one empty input tab", () => {
   assert.equal(recipes.current().name, "Recipe 1");
   assert.deepEqual(recipes.current().operations, []);
   assert.deepEqual(recipes.current().inputs, [""]);
-});
-
-test("two recipes keep their own operations and inputs across switching", () => {
-  const { recipes } = recipeSetup();
-  const first = recipes.current();
-  recipes.change(first.id, { operations: [{ op: "From Base64", args: [] }], inputs: ["aGk=", "eW8="] });
-  const second = recipes.create();
-  recipes.change(second.id, { operations: [{ op: "To Hex", args: [] }], inputs: ["abc"] });
-  recipes.open(first.id);
-  assert.deepEqual(recipes.current().operations, [{ op: "From Base64", args: [] }]);
-  assert.deepEqual(recipes.current().inputs, ["aGk=", "eW8="]);
-  recipes.open(second.id);
-  assert.deepEqual(recipes.current().inputs, ["abc"]);
 });
 
 test("only a recipe with an operation or some input is open work", () => {

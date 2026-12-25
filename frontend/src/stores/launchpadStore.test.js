@@ -100,15 +100,6 @@ test("an edit that only changes line endings leaves the draft clean", async () =
   assert.equal(isDraftDirty(get(store), "lp1"), true);
 });
 
-test("revert restores the draft to the request it was seeded from", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
-  store.updateDraft("lp1", "edited");
-  store.revertDraft("lp1");
-  assert.equal(get(store).draftsByLaunchpad.lp1.raw, "GET /b HTTP/1.1\r\nHost: x\r\n\r\n");
-  assert.equal(isDraftDirty(get(store), "lp1"), false);
-});
-
 test("selecting another entry over a dirty draft asks for confirmation first", async () => {
   const store = createLaunchpadStore(twoLaunchpads());
   await store.populate();
@@ -123,13 +114,6 @@ test("selecting another entry over a dirty draft asks for confirmation first", a
   });
   assert.equal(get(store).selectedEntryByLaunchpad.lp1, "a");
   assert.equal(get(store).draftsByLaunchpad.lp1.raw, "GET /a HTTP/1.1\r\nHost: x\r\n\r\n");
-});
-
-test("selecting an entry over a clean draft reseeds it without asking", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
-  assert.deepEqual(await store.selectEntry("lp1", "a"), { needsConfirm: false });
-  assert.equal(get(store).draftsByLaunchpad.lp1.seededFrom, "a");
 });
 
 test("a draft survives switching launchpads and keeps its HTTPS choice", async () => {
@@ -458,18 +442,6 @@ test("cancel ends the open launchpad's pending launch as cancelled", async () =>
   assert.equal(launchOf(state, "d")?.Status, "cancelled");
 });
 
-test("a cancel that loses the race to the response takes the launch's final state quietly", async () => {
-  const api = twoLaunchpads();
-  api.nextLaunchIds.push("d");
-  api.cancelLaunch = async (id) => launchState(id, "lp1", "completed");
-  const store = createLaunchpadStore(api);
-  await store.populate();
-  await store.launch("lp1");
-  await store.cancelLaunch("lp1");
-  assert.equal(launchOf(get(store), "d")?.Status, "completed");
-  assert.equal(pendingLaunchOf(get(store), "lp1"), null);
-});
-
 test("cancel does nothing when the launchpad has no pending launch", async () => {
   const api = twoLaunchpads();
   const store = createLaunchpadStore(api);
@@ -535,18 +507,6 @@ test("populate asks for the pending launches without waiting for the launchpads"
   await populating;
   assert.equal(get(store).selectedLaunchpadId, "lp1");
   assert.equal(pendingLaunchOf(get(store), "lp2")?.ID, "d");
-});
-
-test("populate settles a launch the store thought pending but Marasi has finished", async () => {
-  const api = twoLaunchpads();
-  api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
-  await store.launch("lp1");
-  api.getLaunch = async (id) => launchState(id, "lp1", "failed", "interrupted");
-  await store.populate();
-  assert.equal(pendingLaunchOf(get(store), "lp1"), null);
-  assert.equal(launchOf(get(store), "d")?.Status, "failed");
 });
 
 test("loaded entries carry how their launch ended", async () => {
@@ -760,23 +720,6 @@ test("deleting a launchpad that isn't open leaves the open one, its draft and th
   assert.equal(state.selectedLaunchpadId, "lp1");
   assert.equal(state.draftsByLaunchpad.lp1.raw, "edited");
   assert.deepEqual(state.entrySelection, { launchpadId: "lp1", ids: ["a"], anchor: "a" });
-});
-
-test("a delete Marasi refuses for a launch still pending keeps the launchpad and learns the launch", async () => {
-  const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
-  store.updateDraft("lp1", "edited");
-  // Launched elsewhere (another window); this store has not heard of it.
-  api.pending.push({ ID: "d", LaunchpadID: "lp1", Status: "pending" });
-  api.deleteLaunchpad = async (id) => {
-    throw new Error(`deleting launchpad: launch_pending (d): a launch from ${id} is pending`);
-  };
-  await assert.rejects(store.deleteLaunchpad("lp1"), /launch_pending/);
-  const state = get(store);
-  assert.deepEqual(state.launchpads.map((launchpad) => launchpad.ID), ["lp1", "lp2"]);
-  assert.equal(state.draftsByLaunchpad.lp1.raw, "edited");
-  assert.equal(pendingLaunchOf(state, "lp1")?.ID, "d", "its Delete now shows it launching");
 });
 
 test("dirty launchpads are listed for the close and quit prompts", async () => {

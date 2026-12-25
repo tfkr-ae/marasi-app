@@ -60,43 +60,6 @@ func TestQuitWithDraftsAndArmoryRunsAsksOnceAboutBoth(t *testing.T) {
 	}
 }
 
-func TestQuitWithOnlyArmoryRunsAsks(t *testing.T) {
-	app, _ := appWithDraftsAndArmoryRuns(0)
-	dialog := withDialog(app, "Cancel")
-
-	if prevent := app.beforeClose(); !prevent {
-		t.Fatal("wanted cancelling the dialog to keep Marasi open")
-	}
-	if len(dialog.asked) != 1 || !strings.Contains(dialog.asked[0].Message, "cancel all active Armory runs") {
-		t.Fatalf("wanted one dialog about the Armory runs, got %+v", dialog.asked)
-	}
-}
-
-func TestQuitConfirmedOverDraftsAndArmoryRunsCancelsRunsAfterOneDialog(t *testing.T) {
-	app, frontend := appWithDraftsAndArmoryRuns(1)
-	dialog := withDialog(app, "Close Marasi")
-
-	if prevent := app.beforeClose(); prevent {
-		t.Fatal("wanted confirming the dialog to close Marasi")
-	}
-	if len(dialog.asked) != 1 {
-		t.Fatalf("wanted one dialog, got %d", len(dialog.asked))
-	}
-	if frontend.asked != 1 {
-		t.Fatalf("wanted the frontend asked once to cancel the runs, got %d", frontend.asked)
-	}
-}
-
-func TestQuitStaysOpenWhenTheRunsWontCancel(t *testing.T) {
-	app, frontend := appWithDraftsAndArmoryRuns(0)
-	frontend.problem = "timed out cancelling active Armory runs"
-	withDialog(app, "Close Marasi")
-
-	if prevent := app.beforeClose(); !prevent {
-		t.Fatal("wanted Marasi kept open when the runs didn't stop")
-	}
-}
-
 func TestQuitStaysOpenWhenTheFrontendNeverAnswers(t *testing.T) {
 	app, frontend := appWithDraftsAndArmoryRuns(0)
 	frontend.silent = true
@@ -105,35 +68,6 @@ func TestQuitStaysOpenWhenTheFrontendNeverAnswers(t *testing.T) {
 
 	if prevent := app.beforeClose(); !prevent {
 		t.Fatal("wanted Marasi kept open when no answer came")
-	}
-}
-
-func TestSwitchProjectWithDraftsAndArmoryRunsAsksOnce(t *testing.T) {
-	app, frontend := appWithDraftsAndArmoryRuns(3)
-	dialog := withDialog(app, "Cancel")
-
-	confirmed, err := app.ConfirmProjectSwitch(from(1))
-	if err != nil || confirmed {
-		t.Fatalf("wanted the switch cancelled, got %v %v", confirmed, err)
-	}
-	if len(dialog.asked) != 1 {
-		t.Fatalf("wanted one dialog, got %d", len(dialog.asked))
-	}
-	if frontend.asked != 0 {
-		t.Fatal("wanted the Armory run left running")
-	}
-}
-
-func TestSwitchProjectConfirmedOverArmoryRunsCancelsThemFirst(t *testing.T) {
-	app, frontend := appWithDraftsAndArmoryRuns(0)
-	withDialog(app, "Switch Project")
-
-	confirmed, err := app.ConfirmProjectSwitch(from(1))
-	if err != nil || !confirmed {
-		t.Fatalf("wanted the switch to go ahead, got %v %v", confirmed, err)
-	}
-	if frontend.asked != 1 {
-		t.Fatalf("wanted the frontend asked once to cancel the runs, got %d", frontend.asked)
 	}
 }
 

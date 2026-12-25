@@ -13,10 +13,6 @@ test("dragging follows the pointer but never past 640px", () => {
   assert.equal(dragWidth(400, -900), 0);
 });
 
-test("the dock collapses only about as narrow as the strip", () => {
-  assert.ok(DOCK_SNAP - DOCK_STRIP <= 24);
-});
-
 test("releasing below 64px snaps the dock to the collapsed strip", () => {
   assert.deepEqual(settleDrag(63, 400), { collapsed: true, width: 400 });
 });

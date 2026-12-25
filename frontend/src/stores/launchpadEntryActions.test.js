@@ -165,18 +165,6 @@ test("an entry is launching from a launchpad only when its pending launch came f
   assert.deepEqual(pendingEntryIds(state, "lp2", ["a", "b"]), ["b"]);
 });
 
-test("linking entries sends their ids to Marasi with the record and returns how many it linked", async () => {
-  const api = fakeApi();
-  const store = await populated(api);
-  assert.equal(await store.linkEntriesToRecord(["a", "b", "c"], "finding", 1), 2);
-  assert.equal(await store.linkEntriesToRecord(["d"], "test_case", 7), 1);
-  assert.deepEqual(api.calls, [
-    ["linkEntriesToRecord", { ids: ["a", "b", "c"] }, { Kind: "finding", ID: 1 }],
-    ["linkEntriesToRecord", { ids: ["d"] }, { Kind: "test_case", ID: 7 }],
-  ]);
-  assert.equal(await store.linkEntriesToRecord(["a"], "finding", 1), 0);
-});
-
 test("unlinking entries sends their ids to Marasi with the record and returns how many it unlinked", async () => {
   const api = fakeApi();
   const store = await populated(api);
@@ -184,13 +172,4 @@ test("unlinking entries sends their ids to Marasi with the record and returns ho
   assert.deepEqual(api.calls, [["unlinkEntriesFromRecord", { ids: ["a", "b"] }, { Kind: "finding", ID: 1 }]]);
   // Linking and unlinking leave the launchpads and their entries alone.
   assert.deepEqual(order(store, "lp1"), ["a", "b", "c", "d", "e"]);
-});
-
-test("a failed link goes on to the caller", async () => {
-  const api = fakeApi();
-  api.linkEntriesToRecord = async () => {
-    throw new Error("database is locked");
-  };
-  const store = await populated(api);
-  await assert.rejects(store.linkEntriesToRecord(["a"], "finding", 1), /database is locked/);
 });

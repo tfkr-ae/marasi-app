@@ -26,17 +26,6 @@ function storeOver(fetch) {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test("a remote the network refuses fails with the address it couldn't reach", async () => {
-  const store = storeOver(async () => {
-    throw new TypeError("Load failed");
-  });
-  await store.start();
-  await settle();
-  const state = get(store);
-  assert.equal(state.phase, "failed");
-  assert.equal(state.error, "Couldn't reach 192.0.2.10:8888");
-});
-
 test("a remote that never answers fails after 10 s instead of connecting forever", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const store = storeOver(

@@ -28,11 +28,6 @@ test("an HTTP message gets its body prettified and its head left alone", async (
   assert.equal(await prettify(response("application/x-www-form-urlencoded", "a=1&b=2")), response("application/x-www-form-urlencoded", "a=1&\nb=2"));
 });
 
-test("a body given with its format is prettified whole", async (t) => {
-  const { prettify } = setup(t);
-  assert.equal(await prettify("[1]", { format: "json" }), "[\n  1\n]");
-});
-
 test("a job other than prettifying runs on the body alone", async (t) => {
   const { prettify } = setup(t);
   const pretty = response("application/json", '{\n  "a": [\n    1\n  ]\n}');

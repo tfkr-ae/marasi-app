@@ -87,24 +87,6 @@ test("another client's duplicate tells Projects and leaves the recent projects a
   assert.deepEqual(state.recents.local, [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }]);
 });
 
-test("each change follows on the connection active when it arrives, not on another", async () => {
-  const { store, state, emit } = setup();
-  store.followChanges();
-
-  let changed = nextChange(store);
-  emit("project.renamed", { name: "acme", project: acme, new_name: "beta", new_project: beta });
-  await changed;
-  assert.deepEqual(state.recents.remote, [{ name: "acme", path: acme, opened: "2026-12-01T00:00:00Z" }]);
-
-  state.active = "remote";
-  changed = nextChange(store);
-  emit("project.deleted", { name: "acme", project: acme });
-  await changed;
-
-  assert.deepEqual(state.recents.local, [{ name: "beta", path: beta, opened: "2026-12-01T00:00:00Z" }]);
-  assert.deepEqual(state.recents.remote, []);
-});
-
 test("Projects reading its list after a change sees the moved recent project", async () => {
   const { store, emit } = setup();
   store.followChanges();

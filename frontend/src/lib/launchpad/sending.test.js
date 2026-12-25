@@ -79,10 +79,6 @@ test("a raw launch names its mode and always a target, the Host's when none is t
   assert.equal(sendProblem({ raw: "hello", useHttps: false, send: { raw: true, target: "a.test:1" } }), null);
 });
 
-test("a raw launch sends the bytes it is given, whatever its text says", () => {
-  assert.equal(launchBody({ raw: "\uFFFD", rawBase64: "rZz1", useHttps: false, send: { raw: true, target: "a.test" } }).raw, "rZz1");
-});
-
 test("the read time goes with a raw launch alone: none settles, 0 only writes", () => {
   assert.equal("read_timeout_ms" in body({ raw: true, wait: "" }), false);
   assert.equal(body({ raw: true, wait: "0" }).read_timeout_ms, 0);

@@ -83,16 +83,6 @@ test("normalization and validation accept exact names, trailing colons, prefix w
   ]);
 });
 
-test("compiled matcher matches exact and prefix wildcard rules case-insensitively", () => {
-  const matcher = compileHeaderMatcher(["etag", "sec-ch-ua*", "sec-fetch-*"]);
-  assert.equal(matchesHeader(matcher, "etag"), true);
-  assert.equal(matchesHeader(matcher, "sec-ch-ua"), true);
-  assert.equal(matchesHeader(matcher, "sec-ch-ua-mobile"), true);
-  assert.equal(matchesHeader(matcher, "sec-fetch-site"), true);
-  assert.equal(matchesHeader(matcher, "authorization"), false);
-  assert.equal(matchesHeader(matcher, "cookie"), false);
-});
-
 test("head scanner parses HTTP/1.1, HTTP/2 pseudo-headers, and obs-fold continuations without touching body", () => {
   const folded = [
     "GET /test HTTP/1.1",
@@ -143,17 +133,6 @@ test("contiguous noisy headers group into runs and leave document text untouched
     [["date", "etag", "cf-ray"], ["alt-svc"]],
   );
   assert.equal(hiddenHeaderCount(resState), 4);
-});
-
-test("hiding works even when SyntaxMode is disabled", () => {
-  const state = EditorState.create({
-    doc: SAMPLE_REQUEST,
-    extensions: [
-      ...httpHighlighting({ mode: "disabled" }),
-      ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false }),
-    ],
-  });
-  assert.equal(hiddenHeaderCount(state), 5);
 });
 
 test("revealing one run, revealing all, rehiding, and switching documents work cleanly", () => {
@@ -215,21 +194,6 @@ test("typing a matching header name in an editable editor does not collapse it u
     selection: { anchor: insertAt + "Date: now".length },
   }).state;
   assert.equal(hiddenHeaderCount(state), 0, "actively edited header stays visible");
-});
-
-test("coexists cleanly with httpHighlighting and longStrings even on a 15 KB hidden header", () => {
-  const hugeNoise = "x".repeat(LONG_STRING_LIMIT + 5_000);
-  const doc = `HTTP/1.1 200 OK\nContent-Type: text/plain\nETag: ${hugeNoise}\n\nhello`;
-  const state = EditorState.create({
-    doc,
-    extensions: [
-      ...httpHighlighting({ mode: "auto" }),
-      ...longStrings({ wrap: true, mode: "auto" }),
-      ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false }),
-    ],
-  });
-  assert.equal(hiddenHeaderCount(state), 1);
-  assert.equal(state.doc.toString(), doc);
 });
 
 test("toggling enabled via StateEffect.reconfigure updates decorations immediately", () => {

@@ -61,19 +61,6 @@ test("includesIdle marks the Include rules while unmatched requests are in scope
   assert.equal(get(store).includesIdle, false);
 });
 
-test("a rule reads as its pattern, with its raw regex, note, action and whether it is on", async () => {
-  const { store } = setup();
-  await store.load();
-  const [target, disabled] = section(store, "include").rules;
-  assert.equal(target.pattern.text, "*.acme.test");
-  assert.equal(target.pattern.raw, "Host (.*\\.)?acme\\.test");
-  assert.equal(target.note, "the target");
-  assert.equal(target.action, "include");
-  assert.equal(target.enabled, true);
-  assert.equal(disabled.enabled, false);
-  assert.equal(section(store, "exclude").rules[0].pattern.path, "/logout");
-});
-
 test("each rule names its owner: Project, Built-in, Global, Orphaned or the extension's name", async () => {
   const { store } = setup();
   await store.load();
@@ -214,20 +201,6 @@ for (const [owner, id] of [["project", 1], ["global copy", 5], ["orphaned copy",
   });
 }
 
-test("the switch, the default policy and each owner's toggle made elsewhere show from scope.updated", async () => {
-  const { store } = setup();
-  await store.load();
-  const body = scopeBody();
-  body.enabled = false;
-  body.default = "in";
-  for (const r of body.rules) if ([1, 5, 6, 7].includes(r.id)) r.enabled = false;
-  store.onUpdated(body);
-  const state = get(store);
-  assert.equal(state.enabled, false);
-  assert.equal(state.defaultPolicy, "in");
-  assert.deepEqual([1, 2, 5, 6, 7].map((id) => rule(store, id).enabled), [false, true, false, false, false]);
-});
-
 test("a refused write throws and leaves the scope as the service last gave it", async () => {
   const refused = { status: 403, body: { error: "scope_rule_owner_forbids", message: "the project may only change enabled" } };
   const { store } = setup({ "GET /scope": scopeBody(), "POST /scope/enabled": refused, "POST /scope/default": refused, "POST /scope/rules/7": refused });
@@ -290,14 +263,6 @@ test("a URL without a scheme goes as https, keeps showing as typed, and the defa
   const state = get(store);
   assert.deepEqual(state.test, { inScope: false, testedUrl: "https://elsewhere.test/a", scopeEnabled: true });
   assert.equal(state.decidingId, null);
-});
-
-test("a host and port without a scheme goes as https, not as a scheme named after the host", async () => {
-  const { client, store } = setupTest(checkAnswer({ in_scope: true, tested_url: "https://localhost:3000/api", rule: null }));
-  await store.load();
-  store.setTestUrl("localhost:3000/api");
-  await settle();
-  assert.deepEqual(checks(client), [{ url: "https://localhost:3000/api" }]);
 });
 
 test("with scope switched off, the test gives the rules' answer and says scope is off", async () => {

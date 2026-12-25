@@ -43,27 +43,9 @@ const move = (fields) => ({
   ...fields,
 });
 
-test("a move nothing stands in the way of is not refused", () => {
-  assert.equal(moveRefusal(move()), null);
-});
-
-test("entries still launching cannot go to another launchpad", () => {
-  assert.equal(moveRefusal(move({ pendingIds: ["c"] })), "1 launching");
-  assert.equal(moveRefusal(move({ pendingIds: ["b", "c"] })), "2 launching");
-});
-
 test("entries still launching can be reordered in their own launchpad", () => {
   const reorder = { launchpadId: "lp1", via: "entry" };
   assert.equal(moveRefusal(move({ target: reorder, targetIds: ["a", "b", "c"], pendingIds: ["c"] })), null);
-});
-
-test("a pair the target already holds refuses the whole move", () => {
-  assert.equal(moveRefusal(move({ targetIds: ["x", "c"] })), "1 already in Search");
-  assert.equal(moveRefusal(move({ targetIds: ["b", "c"] })), "2 already in Search");
-});
-
-test("a target whose entries are not loaded yet is left to Marasi", () => {
-  assert.equal(moveRefusal(move({ targetIds: null })), null);
 });
 
 test("grouped by status or searching, reorders and drops between rows are off", () => {

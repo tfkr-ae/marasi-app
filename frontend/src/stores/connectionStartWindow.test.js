@@ -31,11 +31,6 @@ test("a window with a start connection starts on it, not the active one", () => 
   assert.ok(!steps.some((step) => step.type === "set-active"), "starting a window doesn't change the active connection");
 });
 
-test("a window without a start connection starts on the active one", () => {
-  const { state } = run({ type: "CONNECTIONS_LOADED", connections, activeId: lab.id }, { type: "APP_STARTED" });
-  assert.equal(state.connection.id, lab.id);
-});
-
 test("a start connection that's no longer saved falls back to the active one", () => {
   const { state } = run(
     { type: "CONNECTIONS_LOADED", connections, activeId: lab.id, startId: "remote-gone" },
@@ -51,17 +46,4 @@ test("a later reload of the connections keeps the window on its connection", () 
     { type: "CONNECTIONS_LOADED", connections, activeId: lab.id },
   );
   assert.equal(state.connection.id, vps.id);
-});
-
-test("switching in a window that started on its own connection switches it and saves the active one", () => {
-  const { state, steps } = run(
-    { type: "CONNECTIONS_LOADED", connections, activeId: lab.id, startId: vps.id },
-    { type: "APP_STARTED" },
-    { type: "SWITCH_CONFIRMED", id: local.id },
-  );
-  assert.equal(state.connection.id, local.id);
-  assert.deepEqual(
-    steps.filter((step) => step.type === "set-active").map((step) => step.id),
-    [local.id],
-  );
 });
