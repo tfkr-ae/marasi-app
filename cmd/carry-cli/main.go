@@ -63,8 +63,8 @@ type carryOptions struct {
 	out string
 	// versionOnly prints the verified version and writes nothing.
 	versionOnly bool
-	token  string
-	client *http.Client
+	token       string
+	client      *http.Client
 }
 
 func main() {
@@ -99,16 +99,6 @@ type record struct {
 	GOOS    string `json:"goos"`
 	GOARCH  string `json:"goarch"`
 	SHA256  string `json:"sha256"`
-}
-
-// releaseAsset is the download URL of the release's asset name.
-func releaseAsset(release marasicli.Release, name string) (string, error) {
-	for _, asset := range release.Assets {
-		if asset.Name == name {
-			return asset.URL, nil
-		}
-	}
-	return "", fmt.Errorf("the release has no %s", name)
 }
 
 // signedRelease is the channel's latest CLI release, whose checksums.txt
@@ -196,61 +186,57 @@ func carry(ctx context.Context, opts carryOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := write(opts.out, build, recorded); err != nil {
+	gzippedSize, err := write(opts.out, build, recorded)
+	if err != nil {
 		return err
 	}
-	fmt.Printf("Carrying Marasi CLI %s (%s) for %s, %d bytes gzipped from %d.\n", version, opts.channel, opts.platform, size(opts.out), len(build))
+	fmt.Printf("Carrying Marasi CLI %s (%s) for %s, %d bytes gzipped from %d.\n", version, opts.channel, opts.platform, gzippedSize, len(build))
 	return nil
 }
 
 // write writes marasi.gz and carried.json to a new folder, then renames it to
-// out, so a failure leaves no out.
-func write(out string, build, recorded []byte) error {
+// out, so a failure leaves no out. It returns the gzipped size in bytes.
+func write(out string, build, recorded []byte) (int, error) {
 	if _, err := os.Stat(out); err == nil {
-		return fmt.Errorf("%s already exists", out)
+		return 0, fmt.Errorf("%s already exists", out)
 	}
 	staged, err := os.MkdirTemp(filepath.Dir(out), ".carried-cli-")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer os.RemoveAll(staged)
 	var gzipped bytes.Buffer
 	gz, err := gzip.NewWriterLevel(&gzipped, gzip.BestCompression)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if _, err := gz.Write(build); err != nil {
-		return err
+		return 0, err
 	}
 	if err := gz.Close(); err != nil {
-		return err
+		return 0, err
 	}
 	if err := os.WriteFile(filepath.Join(staged, "marasi.gz"), gzipped.Bytes(), 0o644); err != nil {
-		return err
+		return 0, err
 	}
 	if err := os.WriteFile(filepath.Join(staged, "carried.json"), append(recorded, '\n'), 0o644); err != nil {
-		return err
+		return 0, err
 	}
 	if err := os.Chmod(staged, 0o755); err != nil {
-		return err
+		return 0, err
 	}
-	return os.Rename(staged, out)
-}
-
-func size(out string) int64 {
-	info, err := os.Stat(filepath.Join(out, "marasi.gz"))
-	if err != nil {
-		return 0
+	if err := os.Rename(staged, out); err != nil {
+		return 0, err
 	}
-	return info.Size()
+	return gzipped.Len(), nil
 }
 
 func (opts carryOptions) getAsset(ctx context.Context, release marasicli.Release, name string, limit int64) ([]byte, error) {
-	url, err := releaseAsset(release, name)
-	if err != nil {
-		return nil, err
+	asset, ok := release.Asset(name)
+	if !ok {
+		return nil, fmt.Errorf("the release has no %s", name)
 	}
-	data, err := opts.get(ctx, url, limit)
+	data, err := opts.get(ctx, asset.URL, limit)
 	if err != nil {
 		return nil, fmt.Errorf("downloading %s: %w", name, err)
 	}

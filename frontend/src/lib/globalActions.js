@@ -197,10 +197,8 @@ export async function downloadCertificate(toastStore) {
 
 export async function copyCertificate(toastStore) {
 	try {
-		const copied = await certificate.copy();
-		if (copied) {
-			toastDone(toastStore, "Certificate copied");
-		}
+		await certificate.copy();
+		toastDone(toastStore, "Certificate copied");
 	} catch (err) {
 		toastError(toastStore, "Failed to copy the certificate", err);
 	}

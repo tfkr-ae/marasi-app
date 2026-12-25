@@ -94,13 +94,13 @@ func TestCopyingTheCertificatePutsTheServicePEMOnTheClipboard(t *testing.T) {
 	}
 	pem := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
 
-	if ok, err := app.CopyCertToClipboard(pem); !ok || err != nil {
-		t.Fatalf("wanted the certificate copied, got %v %v", ok, err)
+	if err := app.CopyCertToClipboard(pem); err != nil {
+		t.Fatalf("wanted the certificate copied, got %v", err)
 	}
 	if len(copied) != 1 || copied[0] != pem {
 		t.Fatalf("wanted the PEM copied once, got %q", copied)
 	}
-	if ok, err := app.CopyCertToClipboard(""); ok || err == nil || len(copied) != 1 {
-		t.Fatalf("wanted an empty certificate refused, got %v %v", ok, err)
+	if err := app.CopyCertToClipboard(""); err == nil || len(copied) != 1 {
+		t.Fatalf("wanted an empty certificate refused, got %v", err)
 	}
 }

@@ -36,12 +36,12 @@ type CLIInfo struct {
 
 // LocateCLI finds the Marasi CLI: the path saved in app config, then marasi
 // on PATH. A candidate counts only when it answers like Marasi.
-func (a *App) LocateCLI() (CLIInfo, error) {
+func (a *App) LocateCLI() CLIInfo {
 	var problem string
 	if saved := a.savedCLIPath(); saved.Path != "" {
 		info, err := a.probeCLI(saved.Path, saved.Source)
 		if err == nil {
-			return info, nil
+			return info
 		}
 		problem = err.Error()
 	}
@@ -49,19 +49,16 @@ func (a *App) LocateCLI() (CLIInfo, error) {
 	if err == nil {
 		if info, err := a.probeCLI(path, cliSourcePath); err == nil {
 			info.Problem = problem
-			return info, nil
+			return info
 		}
 	}
-	return CLIInfo{Problem: problem}, nil
+	return CLIInfo{Problem: problem}
 }
 
 // locatedCLIPath is findCLI for the local instance: the located CLI's
 // path, or errNoCLI.
 func (a *App) locatedCLIPath() (string, error) {
-	info, err := a.LocateCLI()
-	if err != nil {
-		return "", err
-	}
+	info := a.LocateCLI()
 	if !info.Found {
 		return "", errNoCLI
 	}
@@ -92,7 +89,7 @@ func (a *App) ClearCLIPath() (CLIInfo, error) {
 	if err := a.Config.setCLIPath(savedCLIPath{}); err != nil {
 		return CLIInfo{}, err
 	}
-	return a.LocateCLI()
+	return a.LocateCLI(), nil
 }
 
 func (a *App) savedCLIPath() savedCLIPath {

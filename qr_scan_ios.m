@@ -44,12 +44,7 @@ static void fail(NSString *reason) {
 // The Wails view controller's view and its web view: the preview goes over
 // the web view, in its coordinates.
 static UIView *hostView(UIView **webView) {
-    UIWindow *window = nil;
-    id<UIApplicationDelegate> delegate = [UIApplication sharedApplication].delegate;
-    if ([delegate respondsToSelector:@selector(window)]) {
-        window = delegate.window;
-    }
-    UIViewController *root = window.rootViewController;
+    UIViewController *root = UIApplication.sharedApplication.delegate.window.rootViewController;
     if (root == nil) {
         return nil;
     }
@@ -143,10 +138,7 @@ static NSString *readQRCode(CVPixelBufferRef pixels) {
 }
 
 // Opens the camera and shows its preview. Main thread, access granted.
-- (void)open:(NSUInteger)generation {
-    if (generation != self.generation) {
-        return;
-    }
+- (void)open {
     AVCaptureDevice *device = [self camera];
     if (device == nil) {
         fail(@"no-camera");
@@ -248,7 +240,7 @@ void marasiQRStart(double x, double y, double width, double height) {
         NSUInteger generation = s.generation;
         switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]) {
             case AVAuthorizationStatusAuthorized:
-                [s open:generation];
+                [s open];
                 break;
             case AVAuthorizationStatusNotDetermined: {
                 [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {
@@ -257,7 +249,7 @@ void marasiQRStart(double x, double y, double width, double height) {
                             return;
                         }
                         if (granted) {
-                            [s open:generation];
+                            [s open];
                         } else {
                             fail(@"camera-denied");
                         }

@@ -37,7 +37,7 @@ func (a *App) findNightlyUpdate(ctx context.Context) (*Update, error) {
 	if !ok {
 		return nil, fmt.Errorf("the published nightly's title %q is not a nightly version", release.Name)
 	}
-	commit, ok := nightlyCommit(release.Notes)
+	commit, ok := nightlyCommit(release.Body)
 	if !ok {
 		return nil, errors.New("the published nightly's notes do not say which commit it was built from")
 	}
@@ -48,10 +48,10 @@ func (a *App) findNightlyUpdate(ctx context.Context) (*Update, error) {
 	return &Update{
 		Channel:     string(channelNightly),
 		Version:     release.Name,
-		Notes:       release.Notes,
-		ReleasePage: release.Page,
+		Notes:       release.Body,
+		ReleasePage: release.HTMLURL,
 		Commit:      commit,
-		CompareURL:  compareURL(release.Page, from, commit),
+		CompareURL:  compareURL(release.HTMLURL, from, commit),
 		release:     release,
 	}, nil
 }

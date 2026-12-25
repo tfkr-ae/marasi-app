@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/tfkr-ae/marasi-app/internal/marasicli"
 )
 
 // Updates (GLOSSARY "Updates"): the app checks its Channel for a build newer
@@ -34,11 +36,8 @@ const defaultReleaseSource = "https://api.github.com/repos/tfkr-ae/marasi-app"
 // check instead of hanging it.
 const updateCheckTimeout = 30 * time.Second
 
-// Events sent to the frontend.
-const (
-	// updateAvailableEvent carries the Update a check found.
-	updateAvailableEvent = "update-available"
-)
+// updateAvailableEvent carries the Update a check found.
+const updateAvailableEvent = "update-available"
 
 // errUpdatesUnavailable refuses what a development build never does: check,
 // install, or save an update setting.
@@ -99,7 +98,7 @@ type Update struct {
 
 	// release is the GitHub release the update came from, kept for the
 	// install pipeline (its assets). Never sent to the frontend.
-	release githubRelease
+	release marasicli.Release
 }
 
 // UpdateCheck is the result of one check for an update.
@@ -107,8 +106,6 @@ type UpdateCheck struct {
 	Outcome UpdateOutcome
 	// Channel that was checked; empty for a development build.
 	Channel string
-	// Running is the build the app is running.
-	Running BuildInfo
 	// Update is set when Outcome is available.
 	Update *Update
 	// Reason is set when Outcome is failed, in words a researcher can act on.
@@ -201,7 +198,7 @@ func (u *updater) fill(state *UpdateState) {
 func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
 	gen := a.updates.generation()
 	channel := a.updateChannel()
-	check := UpdateCheck{Channel: string(channel), Running: a.build}
+	check := UpdateCheck{Channel: string(channel)}
 	if channel == "" {
 		check.Outcome = UpdateOutcomeUnavailable
 		return check
@@ -209,7 +206,7 @@ func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
 	if kind == checkManual {
 		a.clearDismissal()
 	}
-	ctx, cancel := withUpdateCheckTimeout(ctx)
+	ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
 	defer cancel()
 
 	update, err := a.findUpdate(ctx, channel)
@@ -242,22 +239,13 @@ func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
 	return check
 }
 
-// withUpdateCheckTimeout bounds a request for release metadata.
-func withUpdateCheckTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, updateCheckTimeout)
-}
-
 // findUpdate returns the update on channel, or nil when the running build is
 // the newest.
 func (a *App) findUpdate(ctx context.Context, channel Channel) (*Update, error) {
-	switch channel {
-	case channelRelease:
-		return a.findReleaseUpdate(ctx)
-	case channelNightly:
+	if channel == channelNightly {
 		return a.findNightlyUpdate(ctx)
-	default:
-		return nil, fmt.Errorf("checking the %s channel is not supported", channel)
 	}
+	return a.findReleaseUpdate(ctx)
 }
 
 // findReleaseUpdate compares the latest release with the running build: a
@@ -283,28 +271,28 @@ func (a *App) findReleaseUpdate(ctx context.Context) (*Update, error) {
 }
 
 // latestRelease fetches the latest release and parses its tag.
-func (a *App) latestRelease(ctx context.Context) (githubRelease, releaseVersion, error) {
+func (a *App) latestRelease(ctx context.Context) (marasicli.Release, releaseVersion, error) {
 	release, err := a.releases().latestRelease(ctx)
 	if errors.Is(err, errReleaseNotFound) {
-		return githubRelease{}, releaseVersion{}, errors.New("no release is published on GitHub")
+		return marasicli.Release{}, releaseVersion{}, errors.New("no release is published on GitHub")
 	}
 	if err != nil {
-		return githubRelease{}, releaseVersion{}, err
+		return marasicli.Release{}, releaseVersion{}, err
 	}
-	latest, ok := parseReleaseVersion(release.Tag)
+	latest, ok := parseReleaseVersion(release.TagName)
 	if !ok {
-		return githubRelease{}, releaseVersion{}, fmt.Errorf("the latest release %q is not a release version", release.Tag)
+		return marasicli.Release{}, releaseVersion{}, fmt.Errorf("the latest release %q is not a release version", release.TagName)
 	}
 	return release, latest, nil
 }
 
 // releaseUpdate is release offered as an Update.
-func releaseUpdate(release githubRelease) *Update {
+func releaseUpdate(release marasicli.Release) *Update {
 	return &Update{
 		Channel:     string(channelRelease),
-		Version:     release.Tag,
-		Notes:       release.Notes,
-		ReleasePage: release.Page,
+		Version:     release.TagName,
+		Notes:       release.Body,
+		ReleasePage: release.HTMLURL,
 		release:     release,
 	}
 }
@@ -328,14 +316,9 @@ func (u *updater) switchChannel() {
 	u.setKnownLocked(nil)
 }
 
-// setKnownUpdate records the update the latest check found, or none. While
-// an install runs or waits for a restart, the update being installed stays
-// and setKnownUpdate reports false.
-func (a *App) setKnownUpdate(update *Update) bool {
-	return a.updates.setKnown(update)
-}
-
-// setKnown is setKnownUpdate on the updater.
+// setKnown records the update the latest check found, or none. While an
+// install runs or waits for a restart, the update being installed stays and
+// setKnown reports false.
 func (u *updater) setKnown(update *Update) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -374,11 +357,7 @@ func (u *updater) setKnownLocked(update *Update) {
 
 // releases is the release source update requests read from.
 func (a *App) releases() releaseSource {
-	base := a.releaseSource
-	if base == "" {
-		base = defaultReleaseSource
-	}
-	return releaseSource{base: base, client: a.updateHTTPClient()}
+	return releaseSource{base: a.releaseSource, client: a.updateHTTPClient()}
 }
 
 // updateContext is the context checks run under: the app's, once startup has

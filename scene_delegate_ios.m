@@ -17,9 +17,6 @@
 // and the frontend pads itself with env(safe-area-inset-*) (viewport-fit=cover
 // in app.html). Wails' native tab bar, which Marasi doesn't use, keeps the
 // stock layout.
-//
-// The page itself never scrolls (its panes do), so the web view's own
-// scroller doesn't bounce: a sideways drag moved the whole screen.
 static void (*wailsLayoutSubviews)(UIViewController *, SEL);
 
 static void marasiLayoutSubviews(UIViewController *self, SEL _cmd) {
@@ -28,17 +25,6 @@ static void marasiLayoutSubviews(UIViewController *self, SEL _cmd) {
     UIView *tabBar = [self valueForKey:@"tabBar"];
     if (webView != nil && (tabBar == nil || tabBar.isHidden)) {
         webView.frame = self.view.bounds;
-    }
-    UIScrollView *scroll = nil;
-    @try {
-        scroll = [webView valueForKey:@"scrollView"];
-    } @catch (NSException *e) {
-        scroll = nil;
-    }
-    if ([scroll isKindOfClass:UIScrollView.class]) {
-        scroll.bounces = NO;
-        scroll.alwaysBounceHorizontal = NO;
-        scroll.alwaysBounceVertical = NO;
     }
 }
 
@@ -77,7 +63,7 @@ static void fillWebViewEdgeToEdge(void) {
     // so it tracks the scene's size (an iPhone Duo fold resizes the scene),
     // and carry its root view controller and colour over. Wails looks up
     // appDelegate.window each time it needs it, so the swap is safe.
-    UIWindow *old = [appDelegate respondsToSelector:@selector(window)] ? appDelegate.window : nil;
+    UIWindow *old = appDelegate.window;
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:windowScene];
     if (old != nil) {
         window.backgroundColor = old.backgroundColor;
@@ -86,9 +72,7 @@ static void fillWebViewEdgeToEdge(void) {
         old.hidden = YES;
         window.rootViewController = root;
     }
-    if ([appDelegate respondsToSelector:@selector(setWindow:)]) {
-        appDelegate.window = window;
-    }
+    appDelegate.window = window;
     self.window = window;
     [window makeKeyAndVisible];
 }

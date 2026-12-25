@@ -116,7 +116,7 @@ func localApp(t *testing.T, cli *fakeCLI) *App {
 	app := newTestApp(t)
 	app.runCLI = cli.run
 	app.findCLI = func() (string, error) { return "/bin/marasi", nil }
-	app.newPassword = func() (string, error) { return "generated", nil }
+	app.newPassword = func() string { return "generated" }
 	return app
 }
 
@@ -151,7 +151,7 @@ func TestConnectLocalStartsTheInstanceWhenItIsNotRunning(t *testing.T) {
 	if slices.ContainsFunc(start.args, func(arg string) bool { return strings.Contains(arg, "generated") }) {
 		t.Fatalf("the password is in the arguments, where ps shows it: %v", start.args)
 	}
-	want := LocalConnection{URL: "http://127.0.0.1:52001", Password: "from-pair", Instance: "default", StartedByApp: true}
+	want := LocalConnection{URL: "http://127.0.0.1:52001", Password: "from-pair", StartedByApp: true}
 	if connection != want {
 		t.Fatalf("connection = %+v, want %+v", connection, want)
 	}
@@ -232,8 +232,8 @@ func TestConnectLocalReportsTheCLIsErrorWhenStartingFails(t *testing.T) {
 	app := localApp(t, cli)
 
 	_, err := app.ConnectLocal(localConnectionID)
-	if err == nil || !strings.Contains(err.Error(), "address already in use") || !strings.Contains(err.Error(), "instance_failed") {
-		t.Fatalf("err = %v, want the CLI's error with the instance_failed code", err)
+	if err == nil || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), codeInstanceOutdated) {
+		t.Fatalf("err = %v, want the CLI's error", err)
 	}
 }
 
@@ -360,7 +360,7 @@ func TestEveryCLICallUsesTheConfigDirOverrideAndNoInheritedMarasiVariables(t *te
 	app.useLocalInstanceRuntime()
 	app.runCLI = cli.run
 	app.findCLI = func() (string, error) { return "/bin/marasi", nil }
-	app.newPassword = func() (string, error) { return "generated", nil }
+	app.newPassword = func() string { return "generated" }
 
 	if _, err := app.ConnectLocal(localConnectionID); err != nil {
 		t.Fatal(err)
@@ -549,15 +549,15 @@ func TestConnectLocalSaysARunningInstanceWithoutPairingIsOutdated(t *testing.T) 
 	}
 }
 
-func TestConnectLocalReportsOtherPairingFailuresAsInstanceFailed(t *testing.T) {
+func TestConnectLocalReportsOtherPairingFailuresWithoutOutdatedCode(t *testing.T) {
 	cli := (&fakeCLI{}).
 		answer("service status", 0, runningWithCtl).
 		answer("service control pair", 1, `{"error":"connecting to instance socket: connection refused"}`)
 	app := localApp(t, cli)
 
 	_, err := app.ConnectLocal(localConnectionID)
-	if err == nil || !strings.Contains(err.Error(), "instance_failed") || strings.Contains(err.Error(), "instance_outdated") {
-		t.Fatalf("err = %v, want instance_failed", err)
+	if err == nil || !strings.Contains(err.Error(), "connection refused") || strings.Contains(err.Error(), codeInstanceOutdated) {
+		t.Fatalf("err = %v, want the pairing error without %s", err, codeInstanceOutdated)
 	}
 }
 
@@ -646,7 +646,7 @@ func relaunchedApp(t *testing.T, app *App, cli *fakeCLI) *App {
 	}
 	next.runCLI = cli.run
 	next.findCLI = func() (string, error) { return "/bin/marasi", nil }
-	next.newPassword = func() (string, error) { return "generated", nil }
+	next.newPassword = func() string { return "generated" }
 	return next
 }
 

@@ -23,7 +23,7 @@ const (
 var keybindingPlatforms = []string{platformMacOS, platformWindowsLinux}
 
 // KeybindingOverride is one action's complete binding list in a platform
-// variant. Action ids are values, not map keys, because Viper lowercases keys.
+// variant. Action ids are values, not map keys.
 type KeybindingOverride struct {
 	Action string   `json:"action" yaml:"action"`
 	Keys   []string `json:"keys" yaml:"keys"`
@@ -45,8 +45,7 @@ type KeybindingProfile struct {
 }
 
 // KeybindingLetter is one menu group's menu letter override. Group is the
-// group id "<context>.<group>"; like action ids, it is a value, not a map key,
-// because Viper lowercases keys and splits them at dots.
+// group id "<context>.<group>"; like action ids, it is a value, not a map key.
 type KeybindingLetter struct {
 	Group  string `json:"group" yaml:"group"`
 	Letter string `json:"letter" yaml:"letter"`
@@ -88,9 +87,6 @@ func factoryKeybindings() KeybindingConfig {
 // wrong types are errors rather than silently dropped data.
 func parseKeybindings(node *yaml.Node) (KeybindingConfig, error) {
 	var config KeybindingConfig
-	if node == nil {
-		return config, fmt.Errorf("keybindings section is missing")
-	}
 	// Check the version first: a future format may add fields this version
 	// does not know, which is "unsupported", not "invalid".
 	var versioned struct {
@@ -168,16 +164,13 @@ func (a *App) SaveKeybindings(config KeybindingConfig, catalog KeybindingCatalog
 	cfg := a.Config
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
-	current := KeybindingState{Config: cfg.keybindings, Problem: cfg.keybindingsProblem}
-	if err := validateKeybindings(config, catalog); err != nil {
-		return current, fmt.Errorf("invalid keybindings: %w", err)
-	}
-	config, err := settleKeybindings(config, catalog)
+	checked, err := validateKeybindings(config, catalog)
 	if err != nil {
-		return current, fmt.Errorf("invalid keybindings: %w", err)
+		return KeybindingState{}, fmt.Errorf("invalid keybindings: %w", err)
 	}
+	config = settleKeybindings(config, checked)
 	if err := writeConfigKeys(cfg.path(), map[string]any{keybindingsKey: config}); err != nil {
-		return current, fmt.Errorf("saving keybindings: %w", err)
+		return KeybindingState{}, fmt.Errorf("saving keybindings: %w", err)
 	}
 	cfg.keybindings = config
 	cfg.keybindingsProblem = ""

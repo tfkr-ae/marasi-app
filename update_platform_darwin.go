@@ -16,7 +16,7 @@ import (
 // developer team. A translocated Marasi.app is replaced where it was opened
 // from.
 func defaultInstaller() platformInstaller {
-	return bundleInstaller{assetName: "marasi-app.app.zip", teamOf: codesignTeam, original: translocationOriginal}
+	return bundleInstaller{teamOf: codesignTeam, original: translocationOriginal}
 }
 
 // codesignTeam is the Apple developer team the bundle is signed by, read

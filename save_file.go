@@ -23,14 +23,21 @@ func (a *App) SaveFileAs(title, defaultName, filterName, filterPattern, contentB
 	if err != nil {
 		return "", fmt.Errorf("saving %s: the content is not base64: %w", defaultName, err)
 	}
-	if a.shareFile != nil {
-		return a.shareFile(filepath.Base(defaultName), data)
-	}
 	var filters []fileFilter
 	if filterPattern != "" {
 		filters = append(filters, fileFilter{DisplayName: filterName, Pattern: filterPattern})
 	}
 	filters = append(filters, fileFilter{DisplayName: "All Files (*.*)", Pattern: "*.*"})
+	return a.saveBytes(title, defaultName, filters, data)
+}
+
+// saveBytes shares data on mobile, or asks where to save it in Downloads
+// (suggesting defaultName's base name) and writes it through writeSavedFile.
+// It returns the saved path or shared name, or "" when cancelled.
+func (a *App) saveBytes(title, defaultName string, filters []fileFilter, data []byte) (string, error) {
+	if a.shareFile != nil {
+		return a.shareFile(filepath.Base(defaultName), data)
+	}
 	home, _ := os.UserHomeDir()
 	path, err := a.saveFileDialog(saveDialogOptions{
 		DefaultDirectory: filepath.Join(home, "Downloads"),

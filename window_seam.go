@@ -2,42 +2,42 @@ package main
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// The windows seam (spec "Multi-connection windows"): App opens, focuses,
-// closes and lists connection windows, and sends an event to one of them,
-// only through a.windows. Production backs it with Wails' window manager
-// (window_seam_wails.go); tests fake it. Each window reports its own unsaved
-// work, kept here by window id.
+// The windows seam: App opens, focuses and lists connection windows,
+// and sends an event to one of them, only through a.windows. Production backs
+// it with Wails' window manager (window_seam_wails.go); tests fake it. Each
+// window reports its own unsaved work, kept here by window id.
 
 // WindowBounds is a window's position and size on screen.
 type WindowBounds struct {
-	X      int `json:"x"`
-	Y      int `json:"y"`
-	Width  int `json:"width"`
-	Height int `json:"height"`
+	X      int
+	Y      int
+	Width  int
+	Height int
 }
 
 // WindowSpec is what a window starts on: a connection id and page (both ""
 // for the active connection and the first page) and its bounds (nil for the
 // default size, centred).
 type WindowSpec struct {
-	ConnectionID string        `json:"connectionId,omitempty"`
-	Page         string        `json:"page,omitempty"`
-	Bounds       *WindowBounds `json:"bounds,omitempty"`
+	ConnectionID string
+	Page         string
+	Bounds       *WindowBounds
 }
 
 // WindowState is an open window: its id, what it started on, and its bounds
 // now.
 type WindowState struct {
-	ID           uint         `json:"id"`
-	ConnectionID string       `json:"connectionId,omitempty"`
-	Page         string       `json:"page,omitempty"`
-	Bounds       WindowBounds `json:"bounds"`
+	ID           uint
+	ConnectionID string
+	Page         string
+	Bounds       WindowBounds
 }
 
 // windowSeam is the desktop's connection windows. A window it opens calls
@@ -48,8 +48,6 @@ type windowSeam interface {
 	open(spec WindowSpec) uint
 	// focus brings window id to the front.
 	focus(id uint)
-	// close closes window id, as the researcher closing it would.
-	close(id uint)
 	// list returns the open windows, in the order they were opened.
 	list() []WindowState
 	// send sends the event name to window id only.
@@ -64,10 +62,7 @@ const noWindow uint = 0
 // callingWindow is the id of the window a binding call came from, read from
 // the Wails window the call's context carries.
 func callingWindow(ctx context.Context) uint {
-	if ctx == nil {
-		return noWindow
-	}
-	if window, ok := ctx.Value(application.WindowKey).(interface{ ID() uint }); ok && window != nil {
+	if window, ok := ctx.Value(application.WindowKey).(interface{ ID() uint }); ok {
 		return window.ID()
 	}
 	return noWindow
@@ -149,14 +144,10 @@ func (a *App) windowClosed(id uint) {
 func (w *windowsWork) window(id uint) windowWork {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	own := windowWork{toolDocs: map[string]int{}}
+	own := windowWork{}
 	if work := w.byWindow[id]; work != nil {
-		own.drafts = max(work.drafts, 0)
-		own.logbookEdits = work.logbookEdits
-		for kind, count := range work.toolDocs {
-			own.toolDocs[kind] = count
-		}
-		own.armoryRuns = max(work.armoryRuns, 0)
+		own = *work
+		own.toolDocs = maps.Clone(work.toolDocs)
 	}
 	return own
 }
@@ -197,9 +188,6 @@ func (a *App) windowUsedLast() uint {
 	a.use.mu.Lock()
 	lastUsed := a.use.lastUsed
 	a.use.mu.Unlock()
-	if a.windows == nil {
-		return lastUsed
-	}
 	open := a.windows.list()
 	if slices.ContainsFunc(open, func(w WindowState) bool { return w.ID == lastUsed }) {
 		return lastUsed
@@ -233,9 +221,6 @@ func (a *App) beginClosing(id uint) (others, ok bool) {
 		a.use.closing = map[uint]bool{}
 	}
 	a.use.closing[id] = true
-	if a.windows == nil {
-		return false, true
-	}
 	for _, w := range a.windows.list() {
 		if w.ID != id && !a.use.closing[w.ID] {
 			return true, true

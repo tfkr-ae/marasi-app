@@ -13,8 +13,8 @@ import (
 // The Marasi CLI's archive builds: the same CLI as the bare executable,
 // packed alone in a zip (macOS, Windows) or tar.gz (Linux). Some networks
 // block bare executables from GitHub but let archives through, so an
-// install or update downloads the archive whenever the release's signed
-// checksums list it (spec "The carried CLI").
+// install downloads the archive whenever the release's signed checksums
+// list it.
 
 // cliArchives is the archive of the CLI for each GOOS/GOARCH Marasi
 // publishes.

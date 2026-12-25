@@ -20,7 +20,6 @@ func main() {
 	// instance lock (relaunch_wait.go).
 	waitForPreviousCopy(os.Args[1:], previousCopyTimeout)
 
-	// Create an instance of the app structure
 	app := NewApp()
 
 	build, err := fs.Sub(assets, "frontend/build")

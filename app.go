@@ -19,7 +19,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// App struct
 type App struct {
 	// wails is the Wails application the desktop functions call
 	// (desktop.go). main sets it; tests leave it nil.
@@ -45,9 +44,10 @@ type App struct {
 	// return the chosen path, "" when the user cancelled. Tests replace them.
 	openFileDialog func(openDialogOptions) (string, error)
 	saveFileDialog func(saveDialogOptions) (string, error)
-	// shareFile, set on iOS only, replaces the save dialog and the write
-	// after it: it shows the share sheet for a file of these bytes and
-	// returns its name, "" when cancelled (share_file_ios.go).
+	// shareFile, set on iOS and Android (share_file_ios.go,
+	// share_file_android.go) and nil on desktop, replaces the save dialog
+	// and the write after it: it opens the platform share sheet for a file
+	// of these bytes and returns its name (or "" when cancelled on iOS).
 	shareFile func(name string, data []byte) (string, error)
 	// setClipboardText puts text on the system clipboard. Tests replace it.
 	setClipboardText func(text string) error
@@ -60,7 +60,7 @@ type App struct {
 	// passes, from MARASI_APP_CLI_CONFIG_DIR; "" uses the CLI's default.
 	runCLI      runCLIFunc
 	findCLI     func() (string, error)
-	newPassword func() (string, error)
+	newPassword func() string
 	// keychain keeps connection passwords on a release build; nil on a
 	// development build, which uses a 0600 file instead (keychain.go).
 	keychain     *keychain
@@ -107,7 +107,7 @@ type App struct {
 	// updateClient replaces the client update requests use; nil uses
 	// updateHTTPClient's.
 	updateClient *http.Client
-	// sharedUpdateClient pools connections when updateClient and systemProxy are nil.
+	// sharedUpdateClient pools connections when updateClient is nil.
 	updateClientMu     sync.Mutex
 	sharedUpdateClient *http.Client
 	// systemProxy finds the system proxy for an update request; nil reads
@@ -232,26 +232,13 @@ func (a *App) SetFlag(name string, value string) (*Config, error) {
 
 // OpenFileDialog shows a file selection dialog and returns the selected file path
 func (a *App) OpenFileDialog() (string, error) {
-	// Create simple file filters for project files
-	filters := []fileFilter{
-		{
-			DisplayName: "Project Files (*.marasi)",
-			Pattern:     "*.marasi",
+	return a.openFileDialog(openDialogOptions{
+		Title: "Select Project File",
+		Filters: []fileFilter{
+			{DisplayName: "Project Files (*.marasi)", Pattern: "*.marasi"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 		},
-		{
-			DisplayName: "All Files (*.*)",
-			Pattern:     "*.*",
-		},
-	}
-
-	// Create the dialog options
-	dialogOptions := openDialogOptions{
-		Title:   "Select Project File",
-		Filters: filters,
-	}
-
-	// Show the dialog and return the selected path
-	return a.openFileDialog(dialogOptions)
+	})
 }
 
 // projectFolderEnv, when set, is used as the chosen folder instead of
@@ -289,9 +276,9 @@ func (a *App) ConfirmConnectionSwitch(ctx context.Context) (bool, error) {
 	return confirmed, nil
 }
 
-// ConfirmProjectSwitch asks before a project switch discards unsaved
-// Launchpad drafts or cancels active Armory runs, and reports whether the
-// switch goes ahead. The frontend opens the project on the service once it
+// ConfirmProjectSwitch asks before a project switch loses the window's unsaved
+// work or cancels its active Armory runs (askLosingWork), and reports whether
+// the switch goes ahead. The frontend opens the project on the service once it
 // does.
 func (a *App) ConfirmProjectSwitch(ctx context.Context) (bool, error) {
 	return a.confirmLosingWindowWork(callingWindow(ctx), "Switch Project")
@@ -450,9 +437,10 @@ func (a *App) windowWork(id uint) (windowWork, []uint) {
 }
 
 // ConfirmFollowProject asks before loading project, which another client
-// (the Marasi CLI, another app) opened on the service, discards unsaved
-// Launchpad drafts or Logbook edits or cancels active Armory runs. Stay keeps the pages on the project they show. It returns true when
-// there is nothing to lose or the user chose to load it.
+// (the Marasi CLI, another app) opened on the service, loses the window's
+// unsaved work or cancels its active Armory runs (askLosingWork). Stay keeps
+// the pages on the project they show. It returns true when there is nothing to
+// lose or the user chose to load it.
 func (a *App) ConfirmFollowProject(ctx context.Context, project string) (bool, error) {
 	action := "Load " + project
 	work, runsIn := a.windowWork(callingWindow(ctx))
@@ -472,7 +460,6 @@ type lossPrompt struct {
 
 // askLosingWork asks prompt about work, and once the researcher goes ahead
 // cancels the Armory runs in the windows runsIn names.
-
 func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (bool, error) {
 	var losses []string
 	if prompt.lead != "" {
@@ -559,12 +546,9 @@ func (a *App) GetMarasiConfig() *Config {
 
 // CopyCertToClipboard puts the proxy certificate's PEM, which the frontend
 // read from the service's GET /certificate, on the clipboard.
-func (a *App) CopyCertToClipboard(certPEM string) (bool, error) {
+func (a *App) CopyCertToClipboard(certPEM string) error {
 	if certPEM == "" {
-		return false, fmt.Errorf("certificate is not available")
+		return fmt.Errorf("certificate is not available")
 	}
-	if err := a.setClipboardText(certPEM); err != nil {
-		return false, err
-	}
-	return true, nil
+	return a.setClipboardText(certPEM)
 }

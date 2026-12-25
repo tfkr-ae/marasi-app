@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"strings"
 	"time"
 )
@@ -39,14 +40,8 @@ func parseReleaseVersion(tag string) (releaseVersion, bool) {
 
 // parseReleaseDate parses exactly "DD.MM.YYYY".
 func parseReleaseDate(s string) (time.Time, bool) {
-	if len(s) != len(releaseDateLayout) {
-		return time.Time{}, false
-	}
 	date, err := time.Parse(releaseDateLayout, s)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return date, true
+	return date, err == nil
 }
 
 // newerThan reports whether v is a later release than other: a later date,
@@ -76,14 +71,7 @@ func compareNatural(a, b string) int {
 		}
 		a, b = aRest, bRest
 	}
-	switch {
-	case a == b:
-		return 0
-	case a == "":
-		return -1
-	default:
-		return 1
-	}
+	return strings.Compare(a, b)
 }
 
 // nextChunk splits off the leading run of digits or of non-digits.
@@ -100,13 +88,7 @@ func nextChunk(s string) (chunk, rest string, digits bool) {
 func compareDigits(a, b string) int {
 	a = strings.TrimLeft(a, "0")
 	b = strings.TrimLeft(b, "0")
-	if len(a) != len(b) {
-		if len(a) < len(b) {
-			return -1
-		}
-		return 1
-	}
-	return strings.Compare(a, b)
+	return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b))
 }
 
 func isDigit(c byte) bool { return '0' <= c && c <= '9' }

@@ -29,7 +29,6 @@ const (
 	ledgerFormFactorPhone   = "phone"
 )
 
-// ledgerFormFactors are the form factors that each keep a column layout.
 var ledgerFormFactors = []string{ledgerFormFactorDesktop, ledgerFormFactorPhone}
 
 var ledgerColumnID = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -133,10 +132,7 @@ func (a *App) SetLedgerColumnLayout(formFactor string, layout LedgerColumnLayout
 	cfg := a.Config
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
-	next := make(map[string]LedgerColumnLayout, len(ledgerFormFactors))
-	for key, saved := range cfg.ledgerColumnLayouts {
-		next[key] = saved.clone()
-	}
+	next := maps.Clone(cfg.ledgerColumnLayouts)
 	if len(layout.Order) == 0 {
 		delete(next, formFactor)
 	} else {

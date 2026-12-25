@@ -7,7 +7,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Switching Channel (spec "Channels", docs/adr/2026-10-17-switching-channel-never-downgrades.md). The Channel is an app-wide
+// Switching Channel (docs/adr/2026-10-17-switching-channel-never-downgrades.md). The Channel is an app-wide
 // key in the marasi-app config, never a project setting. When it is absent
 // the app follows the channel of the build that is running. Switching to
 // nightly checks at once; switching to release never downgrades: the running
@@ -59,13 +59,11 @@ func (a *App) updateChannel() Channel {
 	if !build.valid() {
 		return ""
 	}
-	if a.Config != nil {
-		a.Config.mu.Lock()
-		saved := a.Config.updateChannel
-		a.Config.mu.Unlock()
-		if saved != "" {
-			return saved
-		}
+	a.Config.mu.Lock()
+	saved := a.Config.updateChannel
+	a.Config.mu.Unlock()
+	if saved != "" {
+		return saved
 	}
 	return build
 }

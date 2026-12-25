@@ -59,7 +59,7 @@ func quitAnswering(t *testing.T, app *App, answer string, remember bool) bool {
 		t.Fatal("wanted the quit held for the question")
 	}
 	waitForQuestion(t, asked)
-	app.AnswerQuitQuestion(from(1), answer, remember)
+	app.AnswerQuitQuestion(answer, remember)
 	waitUntilAnswered(t, app)
 	select {
 	case <-quit:
@@ -201,7 +201,7 @@ func TestTheQuitQuestionComesAfterTheUnsavedWorkPrompt(t *testing.T) {
 
 	app.shouldQuit()
 	<-asked
-	app.AnswerQuitQuestion(from(1), quitAnswerKeep, false)
+	app.AnswerQuitQuestion(quitAnswerKeep, false)
 	waitForQuit(t, quit)
 
 	if !slices.Equal(order, []string{"unsaved work", "quit question"}) {
@@ -233,7 +233,7 @@ func TestClosingTheWindowAsksAboutAnOwnedRun(t *testing.T) {
 	quit := recordQuits(app)
 	go func() {
 		waitForQuestion(t, asked)
-		app.AnswerQuitQuestion(from(1), quitAnswerStop, false)
+		app.AnswerQuitQuestion(quitAnswerStop, false)
 	}()
 
 	app.windowClosing(1, func() {})
@@ -258,7 +258,7 @@ func TestRestartNowNeverAsksAndNeverStops(t *testing.T) {
 				answer("service stop", 0, stopped)
 			app.runCLI = cli.run
 			app.findCLI = func() (string, error) { return "/bin/marasi", nil }
-			app.newPassword = func() (string, error) { return "generated", nil }
+			app.newPassword = func() string { return "generated" }
 			if _, err := app.ConnectLocal(localConnectionID); err != nil {
 				t.Fatal(err)
 			}
@@ -295,7 +295,7 @@ func TestTheQuitQuestionNamesEveryOwnedLocalConnectionAndNoRemote(t *testing.T) 
 
 	app.shouldQuit()
 	question := waitForQuestion(t, asked)
-	app.AnswerQuitQuestion(from(1), quitAnswerStop, false)
+	app.AnswerQuitQuestion(quitAnswerStop, false)
 	waitUntilAnswered(t, app)
 	app.ServiceShutdown()
 
@@ -322,7 +322,7 @@ func TestTheQuitQuestionNamesAnOwnedNamedLocalConnection(t *testing.T) {
 
 	app.shouldQuit()
 	question := waitForQuestion(t, asked)
-	app.AnswerQuitQuestion(from(1), quitAnswerStop, false)
+	app.AnswerQuitQuestion(quitAnswerStop, false)
 	waitUntilAnswered(t, app)
 	app.ServiceShutdown()
 

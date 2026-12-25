@@ -51,7 +51,7 @@ type progressReporter struct {
 }
 
 func newProgressReporter(total int64, report func(UpdateProgress)) *progressReporter {
-	p := &progressReporter{total: total, reported: -1, report: report}
+	p := &progressReporter{total: total, report: report}
 	p.send()
 	return p
 }
@@ -77,9 +77,6 @@ func (p *progressReporter) send() {
 }
 
 func (p *progressReporter) step(n int64) int64 {
-	if n < 0 {
-		return -1
-	}
 	if p.total > 0 {
 		return n * 100 / p.total
 	}

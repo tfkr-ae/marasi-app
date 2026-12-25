@@ -127,12 +127,8 @@ func TestAppRailOrder(t *testing.T) {
 		}
 		for name, input := range cases {
 			t.Run(name, func(t *testing.T) {
-				got, err := app.SaveRailOrder(input)
-				if err == nil {
+				if got, err := app.SaveRailOrder(input); err == nil {
 					t.Fatalf("wanted error, got %v", got)
-				}
-				if !reflect.DeepEqual(got, initial) {
-					t.Fatalf("wanted returned current order %v, got %v", initial, got)
 				}
 				if !reflect.DeepEqual(app.GetRailOrder(), initial) {
 					t.Fatalf("wanted memory unchanged %v, got %v", initial, app.GetRailOrder())

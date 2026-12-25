@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/tfkr-ae/marasi-app/internal/marasicli"
 )
 
 // Installing an update (spec "Trust", "Replacement", "Relaunch"). The
@@ -173,8 +174,6 @@ type UpdateFailure struct {
 	Step InstallStep
 	// Reason is in words a researcher can act on.
 	Reason string
-	// ReleasePage is where the build can be installed by hand.
-	ReleasePage string
 	// BeforeDownload: the check that this build can install updates at all
 	// (a signing key, a platform installer, a writable install location)
 	// stopped the install before anything downloaded, as CanInstall reports
@@ -230,21 +229,16 @@ func (a *App) InstallUpdate() (UpdateInstall, error) {
 		return UpdateInstall{}, err
 	}
 	err = a.install(ctx, update)
-	return a.finishInstall(ctx, update, err), nil
+	return a.finishInstall(update, err), nil
 }
 
 // CancelUpdateDownload aborts a running download. The known update stays
 // available. It does nothing when no download is running, or once the
 // download is done and the build is being verified or swapped in.
 func (a *App) CancelUpdateDownload() {
-	a.updates.cancel()
-}
-
-// cancel aborts the running download, if any.
-func (u *updater) cancel() {
-	u.mu.Lock()
-	cancel := u.cancelDownload
-	u.mu.Unlock()
+	a.updates.mu.Lock()
+	cancel := a.updates.cancelDownload
+	a.updates.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
@@ -331,9 +325,6 @@ func (a *App) startInstall(target *Update) (*Update, context.Context, error) {
 		a.updates.reinstall = true
 		a.updates.update = target
 	}
-	if a.updates.update == nil {
-		return nil, nil, errors.New("there is no update to install")
-	}
 	ctx, cancel := context.WithCancel(a.updateContext())
 	a.updates.status = UpdateStatusDownloading
 	a.updates.cancelDownload = cancel
@@ -343,17 +334,12 @@ func (a *App) startInstall(target *Update) (*Update, context.Context, error) {
 }
 
 // finishInstall records how the install of update ended and emits it.
-func (a *App) finishInstall(ctx context.Context, update *Update, err error) UpdateInstall {
+func (a *App) finishInstall(update *Update, err error) UpdateInstall {
 	result := UpdateInstall{Update: update}
 	a.updates.mu.Lock()
-	if a.updates.cancelDownload != nil {
-		a.updates.cancelDownload()
-		a.updates.cancelDownload = nil
-	}
-	running := InstallStepDownload
-	if a.updates.progress != nil {
-		running = a.updates.progress.Step
-	}
+	a.updates.cancelDownload()
+	a.updates.cancelDownload = nil
+	running := a.updates.progress.Step
 	a.updates.progress = nil
 	isReinstall := a.updates.reinstall
 	switch {
@@ -382,7 +368,7 @@ func (a *App) finishInstall(ctx context.Context, update *Update, err error) Upda
 		}
 	default:
 		result.Outcome = InstallOutcomeFailed
-		failure := UpdateFailure{Kind: UpdateFailureInstall, Reason: err.Error(), ReleasePage: update.ReleasePage}
+		failure := UpdateFailure{Kind: UpdateFailureInstall, Reason: err.Error()}
 		var stepErr *installError
 		if errors.As(err, &stepErr) {
 			failure.Kind = stepErr.kind
@@ -423,15 +409,15 @@ func (a *App) install(ctx context.Context, update *Update) error {
 		return err
 	}
 	release := update.release
-	checksumsURL, ok := release.asset(checksumsAsset)
+	checksumsURL, ok := release.Asset(checksumsAsset)
 	if !ok {
 		return failed(UpdateFailureSignature, "the release has no %s to verify the build with", checksumsAsset)
 	}
-	signatureURL, ok := release.asset(signatureAsset)
+	signatureURL, ok := release.Asset(signatureAsset)
 	if !ok {
 		return failed(UpdateFailureSignature, "the release has no signature (%s)", signatureAsset)
 	}
-	build, ok := release.asset(installer.asset())
+	build, ok := release.Asset(installer.asset())
 	if !ok {
 		return failed(UpdateFailureNoBuild, "this release has no build for your platform (%s)", installer.asset())
 	}
@@ -528,13 +514,13 @@ func asInstallError(err error, doing string) error {
 }
 
 // downloadSmall fetches a small release asset, such as checksums.txt.
-func (a *App) downloadSmall(ctx context.Context, asset releaseAsset) ([]byte, error) {
-	res, err := a.getAsset(ctx, asset)
+func (a *App) downloadSmall(ctx context.Context, asset marasicli.Asset) ([]byte, error) {
+	body, _, err := a.downloadURL(ctx, asset.URL)
 	if err != nil {
-		return nil, err
+		return nil, downloadError(ctx, asset, err)
 	}
-	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxChecksumsSize+1))
+	defer body.Close()
+	data, err := io.ReadAll(io.LimitReader(body, maxChecksumsSize+1))
 	if err != nil {
 		return nil, downloadError(ctx, asset, err)
 	}
@@ -546,13 +532,12 @@ func (a *App) downloadSmall(ctx context.Context, asset releaseAsset) ([]byte, er
 
 // downloadBuild fetches the build into path, emitting progress, and returns
 // its SHA-256 in hex.
-func (a *App) downloadBuild(ctx context.Context, asset releaseAsset, path string) (string, error) {
-	res, err := a.getAsset(ctx, asset)
+func (a *App) downloadBuild(ctx context.Context, asset marasicli.Asset, path string) (string, error) {
+	body, total, err := a.downloadURL(ctx, asset.URL)
 	if err != nil {
-		return "", err
+		return "", downloadError(ctx, asset, err)
 	}
-	defer res.Body.Close()
-	total := res.ContentLength
+	defer body.Close()
 	if total < 0 {
 		total = asset.Size
 	}
@@ -566,7 +551,7 @@ func (a *App) downloadBuild(ctx context.Context, asset releaseAsset, path string
 	defer file.Close()
 
 	progress := newProgressReporter(total, a.reportProgress)
-	sum, err := copyHashing(file, io.LimitReader(res.Body, maxBuildSize), progress)
+	sum, err := copyHashing(file, io.LimitReader(body, maxBuildSize), progress)
 	if err != nil {
 		return "", downloadError(ctx, asset, err)
 	}
@@ -574,27 +559,9 @@ func (a *App) downloadBuild(ctx context.Context, asset releaseAsset, path string
 	return sum, nil
 }
 
-// getAsset starts the download of asset through the update client.
-func (a *App) getAsset(ctx context.Context, asset releaseAsset) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return nil, failed(UpdateFailureNetwork, "the release lists a bad address for %s", asset.Name)
-	}
-	req.Header.Set("User-Agent", "marasi-app")
-	res, err := a.updateHTTPClient().Do(req)
-	if err != nil {
-		return nil, downloadError(ctx, asset, unwrapURLError(err))
-	}
-	if res.StatusCode != http.StatusOK {
-		res.Body.Close()
-		return nil, failed(UpdateFailureNetwork, "downloading %s: GitHub answered %s", asset.Name, res.Status)
-	}
-	return res, nil
-}
-
 // downloadError is a failed download of asset, or errCancelled when the
 // researcher cancelled it.
-func downloadError(ctx context.Context, asset releaseAsset, err error) error {
+func downloadError(ctx context.Context, asset marasicli.Asset, err error) error {
 	if ctx.Err() != nil {
 		return errCancelled
 	}
@@ -608,14 +575,9 @@ func (a *App) reportProgress(progress UpdateProgress) {
 	a.emitEvent(updateProgressEvent, progress)
 }
 
-// enterStep records and emits that the install has moved on to step. It
-// does nothing when the install is already on step.
+// enterStep records and emits that the install has moved on to step.
 func (a *App) enterStep(step InstallStep) {
 	a.updates.mu.Lock()
-	if a.updates.status != UpdateStatusDownloading || a.updates.progress == nil || a.updates.progress.Step == step {
-		a.updates.mu.Unlock()
-		return
-	}
 	progress := *a.updates.progress
 	progress.Step = step
 	a.updates.progress = &progress
@@ -623,13 +585,11 @@ func (a *App) enterStep(step InstallStep) {
 	a.emitEvent(updateProgressEvent, progress)
 }
 
-// setProgress records how far the download has got, while one runs.
+// setProgress records how far the download has got.
 func (u *updater) setProgress(progress UpdateProgress) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.status == UpdateStatusDownloading {
-		u.progress = &progress
-	}
+	u.progress = &progress
+	u.mu.Unlock()
 }
 
 // installability reports whether the panel can offer Install, and why not.

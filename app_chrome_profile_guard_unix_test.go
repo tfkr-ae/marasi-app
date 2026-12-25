@@ -13,9 +13,8 @@ import (
 )
 
 // A Chrome profile running for one connection is refused to another, since
-// Chrome would reuse the running browser and its proxy (spec "Chrome
-// profiles"). Chrome on unix marks a running profile with a SingletonLock
-// symlink, "<host>-<pid>", in its user-data directory; the fake launcher
+// Chrome would reuse the running browser and its proxy. Chrome on unix marks
+// a running profile with a SingletonLock symlink, "<host>-<pid>", in its
 // writes one for this test process, and removing it is Chrome exiting.
 func TestAppChromeProfileGuard(t *testing.T) {
 	local := ChromeStart{ConnectionID: "local", ConnectionName: "Local", ConnectionKind: "local", ProxyListener: "127.0.0.1:8080", SPKIHash: "h"}
@@ -160,7 +159,7 @@ func codeCauseOf(err error, code string) string {
 	if err == nil {
 		return ""
 	}
-	match := regexp.MustCompile(`\b` + regexp.QuoteMeta(code) + ` \([^)]*\): (.*)$`).FindStringSubmatch(err.Error())
+	match := regexp.MustCompile(`\b` + regexp.QuoteMeta(code) + `: (.*)$`).FindStringSubmatch(err.Error())
 	if match == nil {
 		return ""
 	}

@@ -12,23 +12,16 @@ const testSigningPublicKey = "RWR2MnQ7OgeiRIR+LXFXyxjovzMjwhQ4prFrQdxLVGm00oJVrc
 func TestDevelopmentBuildCarriesNoSigningKey(t *testing.T) {
 	setSigningPublicKey(t, "")
 
-	_, ok, err := embeddedSigningPublicKey()
-	if err != nil {
-		t.Fatalf("embeddedSigningPublicKey() error = %v", err)
-	}
-	if ok {
-		t.Fatal("a development build reported a signing key")
+	if key := loadSigningKey(); key != nil {
+		t.Fatalf("a development build reported a signing key: %v", key)
 	}
 }
 
 func TestBuildWithSigningKeyParsesIt(t *testing.T) {
 	setSigningPublicKey(t, testSigningPublicKey)
 
-	key, ok, err := embeddedSigningPublicKey()
-	if err != nil {
-		t.Fatalf("embeddedSigningPublicKey() error = %v", err)
-	}
-	if !ok {
+	key := loadSigningKey()
+	if key == nil {
 		t.Fatal("a build with a signing key reported none")
 	}
 	var want minisign.PublicKey
@@ -36,15 +29,15 @@ func TestBuildWithSigningKeyParsesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !key.Equal(want) {
-		t.Fatalf("key = %v, want %v", key, want)
+		t.Fatalf("key = %v, want %v", *key, want)
 	}
 }
 
 func TestBuildWithMalformedSigningKeyFails(t *testing.T) {
 	setSigningPublicKey(t, "not-a-minisign-key")
 
-	if _, _, err := embeddedSigningPublicKey(); err == nil {
-		t.Fatal("a malformed signing key parsed without error")
+	if key := loadSigningKey(); key != nil {
+		t.Fatalf("a malformed signing key parsed as %v, want nil", key)
 	}
 }
 

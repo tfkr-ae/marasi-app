@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"aead.dev/minisign"
+
+	"github.com/tfkr-ae/marasi-app/internal/marasicli"
 )
 
 // Installing the Marasi CLI from a fake Marasi release server, signed with a
@@ -480,7 +482,7 @@ func TestTheBuiltInCLIKeyVerifiesAPublishedMarasiRelease(t *testing.T) {
 		"RUTKYt9SjZnVCB7Hj4GNxusgpDJkJrxE7HqaS6QGpyYzgTweK9GyYGjooE/evKf4+g0VGd4drO4dS4LNYV3iJEdSP/3U2a6iogw=\n" +
 		"trusted comment: marasi release 30.10.2026\n" +
 		"+eNj+VPBQV0N+kXJUHFhEs73ttFV61hXZ/f1G59K2OPUuedN7c+TQNDmIQ82F6hcSQ/SSDs+MTvpGStiB3FzAQ==\n"
-	key, err := parseMinisignKey(marasiCLIPublicKey)
+	key, err := parseMinisignKey(marasicli.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}

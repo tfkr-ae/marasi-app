@@ -7,12 +7,7 @@
 
 // The view controller on top, which presents the sheet.
 static UIViewController *topController(void) {
-    UIWindow *window = nil;
-    id<UIApplicationDelegate> delegate = [UIApplication sharedApplication].delegate;
-    if ([delegate respondsToSelector:@selector(window)]) {
-        window = delegate.window;
-    }
-    UIViewController *top = window.rootViewController;
+    UIViewController *top = UIApplication.sharedApplication.delegate.window.rootViewController;
     while (top.presentedViewController != nil) {
         top = top.presentedViewController;
     }

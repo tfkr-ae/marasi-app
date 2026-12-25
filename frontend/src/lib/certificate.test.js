@@ -18,7 +18,7 @@ function setup({ saved = "/Users/r/Downloads/marasi-proxy.crt", certificate = { 
   const actions = createCertificateActions({
     client,
     saveFileAs: async (...args) => (calls.push(["saveFileAs", ...args]), saved),
-    copyCertToClipboard: async (text) => (calls.push(["copy", text]), true),
+    copyCertToClipboard: async (text) => { calls.push(["copy", text]); },
   });
   return { actions, calls };
 }
@@ -34,7 +34,7 @@ test("download saves the service's PEM as marasi-proxy.crt", async () => {
 
 test("copy puts the service's PEM on the clipboard", async () => {
   const { actions, calls } = setup();
-  assert.equal(await actions.copy(), true);
+  await actions.copy();
   assert.deepEqual(calls, [["GET", "/certificate"], ["copy", pem]]);
 });
 

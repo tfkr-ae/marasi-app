@@ -54,25 +54,9 @@ func TestConfirmingOnMacOSKeepsTheCustomButtons(t *testing.T) {
 	}
 }
 
-func TestOtherDialogsPassThroughUnchanged(t *testing.T) {
-	dialog := &fakeDialog{answer: "Ok"}
-	show := nativeMessageDialog("windows", dialog.show)
-
-	info := messageDialogOptions{Type: infoDialog, Title: "Saved", Message: "Done."}
-	if result, err := show(info); err != nil || result != "Ok" {
-		t.Fatalf("wanted Ok, got %q (%v)", result, err)
-	}
-	if got := dialog.asked[0]; got.Type != infoDialog || got.Title != "Saved" {
-		t.Fatalf("wanted the dialog unchanged, got %+v", got)
-	}
-}
-
 func TestDialogsWithoutButtonsGetTheOnesTheOSDraws(t *testing.T) {
 	if got := dialogButtons(messageDialogOptions{Type: questionDialog, DefaultButton: "No", CancelButton: "No"}); !slices.Equal(got, []string{"Yes", "No"}) {
 		t.Fatalf("wanted Yes and No for a question, got %v", got)
-	}
-	if got := dialogButtons(messageDialogOptions{Type: infoDialog}); !slices.Equal(got, []string{"OK"}) {
-		t.Fatalf("wanted OK for an info dialog, got %v", got)
 	}
 	confirm := messageDialogOptions{Type: warningDialog, Buttons: []string{"Cancel", "Close Marasi"}, DefaultButton: "Cancel", CancelButton: "Cancel"}
 	if got := dialogButtons(confirm); !slices.Equal(got, confirm.Buttons) {

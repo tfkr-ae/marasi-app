@@ -24,7 +24,7 @@ export function createCertificateActions({ client, saveFileAs, copyCertToClipboa
         base64Text(pem),
       );
     },
-    /** Resolves to true once the PEM is on the clipboard. */
+    /** Puts the PEM on the clipboard. */
     async copy() {
       return copyCertToClipboard(await certificatePEM());
     },

@@ -71,13 +71,10 @@ func (a *App) showMessageDialog(options messageDialogOptions) (string, error) {
 		return serverDialogAnswer(options, os.Getenv(dialogAnswerEnv)), nil
 	}
 	var dialog *application.MessageDialog
-	switch options.Type {
-	case questionDialog:
+	if options.Type == questionDialog {
 		dialog = a.wails.Dialog.Question()
-	case warningDialog:
+	} else {
 		dialog = a.wails.Dialog.Warning()
-	default:
-		dialog = a.wails.Dialog.Info()
 	}
 	dialog.SetTitle(options.Title).SetMessage(options.Message)
 	labels := dialogButtons(options)

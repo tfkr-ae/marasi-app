@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	goruntime "runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,24 +34,14 @@ import (
 //   - cli_locate.go: finding the CLI (custom path, then PATH) and checking
 //     a candidate is Marasi;
 //   - cli_install.go: first-time installation, verified against
-//     marasiCLIPublicKey;
+//     marasicli.PublicKey;
 //   - cli_archive.go: extracting a release's archive build;
 //   - cli_carried.go: the CLI a release or nightly build carries.
 //
 // Running the CLI goes through App.runCLI (local_instance.go).
 
-// defaultCLIReleaseSource is the GitHub releases API of the Marasi
-// repository, which publishes the CLI builds.
-const defaultCLIReleaseSource = marasicli.ReleaseSource
-
-// marasiCLIPublicKey is the minisign public key Marasi signs its releases'
-// checksums.txt with. It is built into the app whatever the build, so a
-// development build can install a CLI too, and cmd/carry-cli verifies the
-// carried CLI with it.
-const marasiCLIPublicKey = marasicli.PublicKey
-
-// cliRuntime holds the replaceable functions the CLI's locate, install and
-// update go through. useCLIRuntime sets the real ones; tests replace them.
+// cliRuntime holds the replaceable functions the CLI's locate and install
+// go through. useCLIRuntime sets the real ones; tests replace them.
 type cliRuntime struct {
 	// lookPath finds a program on PATH.
 	lookPath func(name string) (string, error)
@@ -80,7 +71,7 @@ type cliRuntime struct {
 	// homeDir and getenv find the default install folder.
 	homeDir func() (string, error)
 	getenv  func(name string) string
-	// sleep waits between attempts to remove a CLI an update moved aside.
+	// sleep waits between attempts to remove a CLI a Windows install moved aside.
 	sleep func(d time.Duration)
 	// carried is the CLI this build carries (cli_carried.go), nil for none.
 	carried *carriedCLI
@@ -90,8 +81,10 @@ type cliRuntime struct {
 }
 
 // useCLIRuntime points the CLI's replaceable functions at the real ones.
+// marasicli.PublicKey is built in whatever the build, so a development build
+// can install a CLI too.
 func (a *App) useCLIRuntime() {
-	key, err := parseMinisignKey(marasiCLIPublicKey)
+	key, err := parseMinisignKey(marasicli.PublicKey)
 	if err != nil {
 		panic(fmt.Sprintf("the built-in Marasi CLI key is malformed: %v", err))
 	}
@@ -99,7 +92,7 @@ func (a *App) useCLIRuntime() {
 	r.lookPath = exec.LookPath
 	r.readBuild = readCLIBuild
 	r.goos, r.goarch = goruntime.GOOS, goruntime.GOARCH
-	r.releaseSource = defaultCLIReleaseSource
+	r.releaseSource = marasicli.ReleaseSource
 	r.key = key
 	r.download = a.downloadURL
 	r.tempDir = func() (string, error) { return os.MkdirTemp("", "marasi-cli-") }
@@ -111,7 +104,7 @@ func (a *App) useCLIRuntime() {
 	r.homeDir = os.UserHomeDir
 	r.getenv = os.Getenv
 	r.sleep = time.Sleep
-	r.carried = buildCarriedCLI()
+	r.carried = loadCarriedCLI(carriedCLIRecord, carriedCLIGzipped)
 }
 
 func parseMinisignKey(text string) (minisign.PublicKey, error) {
@@ -188,7 +181,7 @@ func parseCLILdflags(ldflags string) cliBuild {
 	build := cliBuild{Version: "dev"}
 	for _, match := range ldflagsX.FindAllStringSubmatch(ldflags, -1) {
 		flag := match[1] + match[2] + match[3]
-		name, value, ok := cutAssignment(flag)
+		name, value, ok := strings.Cut(flag, "=")
 		if !ok {
 			continue
 		}
@@ -204,15 +197,6 @@ func parseCLILdflags(ldflags string) cliBuild {
 		}
 	}
 	return build
-}
-
-func cutAssignment(flag string) (name, value string, ok bool) {
-	for i := 0; i < len(flag); i++ {
-		if flag[i] == '=' {
-			return flag[:i], flag[i+1:], true
-		}
-	}
-	return "", "", false
 }
 
 // cliFileName is the CLI's file name on goos.

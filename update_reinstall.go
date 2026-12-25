@@ -1,10 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 )
 
-// Reinstalling the latest release (spec "Channels", docs/adr/2026-10-17-switching-channel-never-downgrades.md): the one way
+// Reinstalling the latest release (docs/adr/2026-10-17-switching-channel-never-downgrades.md): the one way
 // back to the latest release on purpose, whatever the version ordering says.
 // It warns first, because Marasi only migrates project files forward, then
 // runs the same download, verification, replacement and restart prompt as an
@@ -26,7 +27,7 @@ func (a *App) ReinstallLatestRelease() (UpdateInstall, error) {
 	if err := a.installBusy(); err != nil {
 		return UpdateInstall{}, err
 	}
-	ctx, cancel := withUpdateCheckTimeout(a.updateContext())
+	ctx, cancel := context.WithTimeout(a.updateContext(), updateCheckTimeout)
 	release, _, err := a.latestRelease(ctx)
 	cancel()
 	if err != nil {
@@ -46,5 +47,5 @@ func (a *App) ReinstallLatestRelease() (UpdateInstall, error) {
 		return UpdateInstall{}, err
 	}
 	err = a.install(installCtx, update)
-	return a.finishInstall(installCtx, update, err), nil
+	return a.finishInstall(update, err), nil
 }

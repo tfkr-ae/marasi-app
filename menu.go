@@ -13,7 +13,7 @@ import (
 // (TabbingMode Automatic), Merge All Windows. Wails' default also has View
 // and Help, whose shortcuts (⌘R reload, ⌘= zoom) would fire over Marasi's
 // own, and a File menu with ⌘W close.
-// New Window carries no key: ⌘⌥N is the keybinding profile's
+// New Window carries no key: ⌘⌥⇧N is the keybinding profile's
 // (global.new-window), which a researcher can move, and a menu key would
 // take it first. Other OSes show no menu bar, so it is nil there.
 func applicationMenu(newWindow func()) *application.Menu {

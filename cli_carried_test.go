@@ -181,13 +181,13 @@ func TestInstallCLIRefusesACarriedCopyThatDoesNotMatchItsChecksum(t *testing.T) 
 }
 
 func TestLoadCarriedCLIReadsItsRecord(t *testing.T) {
-	carried, ok := loadCarriedCLI(
+	carried := loadCarriedCLI(
 		[]byte(`{"version":"06.11.2026 (nightly 7d411bd)","channel":"nightly","goos":"darwin","goarch":"arm64","sha256":"ab"}`),
 		[]byte("gz"),
 	)
-	if !ok || carried.Version != "06.11.2026 (nightly 7d411bd)" || carried.Channel != "nightly" ||
+	if carried == nil || carried.Version != "06.11.2026 (nightly 7d411bd)" || carried.Channel != "nightly" ||
 		carried.GOOS != "darwin" || carried.GOARCH != "arm64" || carried.SHA256 != "ab" || string(carried.gzipped) != "gz" {
-		t.Fatalf("loadCarriedCLI = %+v, %v", carried, ok)
+		t.Fatalf("loadCarriedCLI = %+v", carried)
 	}
 	for name, tc := range map[string]struct{ record, gzipped string }{
 		"no copy":          {"", ""},
@@ -196,7 +196,7 @@ func TestLoadCarriedCLIReadsItsRecord(t *testing.T) {
 		"no version":       {`{"channel":"release","goos":"linux","goarch":"amd64","sha256":"ab"}`, "gz"},
 		"no checksum":      {`{"version":"1","channel":"release","goos":"linux","goarch":"amd64"}`, "gz"},
 	} {
-		if _, ok := loadCarriedCLI([]byte(tc.record), []byte(tc.gzipped)); ok {
+		if loadCarriedCLI([]byte(tc.record), []byte(tc.gzipped)) != nil {
 			t.Errorf("%s: loadCarriedCLI reports a carried copy", name)
 		}
 	}

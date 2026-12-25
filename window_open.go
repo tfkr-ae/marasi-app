@@ -9,11 +9,11 @@ import (
 )
 
 // Opening connection windows: Open in New Window on a connection's menu
-// (OpenConnectionWindow), and New Window (OpenNewWindow, ⌘⌥N / Ctrl+Alt+N,
-// and the macOS menu bar's File ▸ New Window) on the calling window's
-// connection. A new window's start spec rides in its URL (windowURL), and
-// the frontend's connection store starts on it instead of active_connection
-// (frontend/src/lib/startSpec.js). Each window reports where it is now
+// (OpenConnectionWindow), and New Window (OpenNewWindow, ⌘⌥⇧N /
+// Ctrl+Alt+Shift+N, and the macOS menu bar's File ▸ New Window) on the
+// calling window's connection. A new window's start spec rides in its URL
+// (windowURL), and the frontend's connection store starts on it instead of
+// active_connection (frontend/src/lib/startSpec.js). Each window reports
 // (ReportWindowState), so New Window follows a window that switched.
 
 // The start spec's query parameters in a window's URL. The frontend reads

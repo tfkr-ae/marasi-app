@@ -74,9 +74,6 @@ var namedKeys = func() map[string]bool {
 // text is not exactly one key plus known modifiers.
 func canonicalBinding(text string) string {
 	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
-		return ""
-	}
 	var tokens []string
 	switch {
 	case strings.HasSuffix(trimmed, "++"):
@@ -94,9 +91,6 @@ func canonicalBinding(text string) string {
 			return ""
 		}
 		held[modifier] = true
-	}
-	if keyToken == "" {
-		return ""
 	}
 	if _, isModifier := modifierAliases[strings.ToLower(keyToken)]; isModifier {
 		return ""
@@ -116,9 +110,6 @@ func canonicalBinding(text string) string {
 
 func canonicalKey(token string) string {
 	lower := strings.ToLower(token)
-	if alias, ok := keyAliases[token]; ok {
-		return alias
-	}
 	if alias, ok := keyAliases[lower]; ok {
 		return alias
 	}
@@ -341,11 +332,7 @@ func collides(catalog keybindingCatalog, action KeybindingAction, bindings []str
 // the catalog stay known (dormant extension actions keep their history). A
 // yielded positional default is not recorded; it is decided on every
 // resolution. Mirrors settleProfile in profiles.js.
-func settleKeybindings(config KeybindingConfig, actions KeybindingCatalog) (KeybindingConfig, error) {
-	catalog, err := newKeybindingCatalog(actions)
-	if err != nil {
-		return KeybindingConfig{}, err
-	}
+func settleKeybindings(config KeybindingConfig, catalog keybindingCatalog) KeybindingConfig {
 	settled := config
 	settled.Profiles = make([]KeybindingProfile, len(config.Profiles))
 	for i, profile := range config.Profiles {
@@ -373,7 +360,7 @@ func settleKeybindings(config KeybindingConfig, actions KeybindingCatalog) (Keyb
 		next.KnownActions = slices.Compact(known)
 		settled.Profiles[i] = next
 	}
-	return settled, nil
+	return settled
 }
 
 func canonicalBindings(keys []string) []string {
@@ -390,13 +377,13 @@ func canonicalBindings(keys []string) []string {
 
 // validateKeybindings checks the whole section: its structure, then every
 // profile and platform variant against the catalog.
-func validateKeybindings(config KeybindingConfig, actions KeybindingCatalog) error {
+func validateKeybindings(config KeybindingConfig, actions KeybindingCatalog) (keybindingCatalog, error) {
 	if err := checkKeybindingStructure(config); err != nil {
-		return err
+		return keybindingCatalog{}, err
 	}
 	catalog, err := newKeybindingCatalog(actions)
 	if err != nil {
-		return err
+		return keybindingCatalog{}, err
 	}
 	var problems []error
 	for _, profile := range config.Profiles {
@@ -412,7 +399,7 @@ func validateKeybindings(config KeybindingConfig, actions KeybindingCatalog) err
 			}
 		}
 	}
-	return errors.Join(problems...)
+	return catalog, errors.Join(problems...)
 }
 
 // variantProblems: the menu opening must be bound, no other action may share
@@ -492,11 +479,10 @@ func menuLevels(catalog keybindingCatalog, groups []KeybindingGroup) [][]Keybind
 // catalog lacks are dormant.
 func letterProblems(catalog keybindingCatalog, groups []KeybindingGroup, profile KeybindingProfile) []string {
 	byID := map[string]KeybindingGroup{}
-	letters := map[string]string{}
 	for _, group := range groups {
 		byID[group.ID] = group
-		letters[group.ID] = group.Letter
 	}
+	letters := profileLetters(groups, profile)
 	name := func(id string) string {
 		if group, ok := byID[id]; ok {
 			return fmt.Sprintf("%s (%s)", group.Label, group.Context)
@@ -512,8 +498,6 @@ func letterProblems(catalog keybindingCatalog, groups []KeybindingGroup, profile
 		given[override.Group] = true
 		if problem := menuLetterProblem(override.Letter); problem != "" {
 			problems = append(problems, fmt.Sprintf("%s: %s", name(override.Group), problem))
-		} else if _, ok := letters[override.Group]; ok {
-			letters[override.Group] = override.Letter
 		}
 	}
 	reported := map[[2]string]bool{}
@@ -548,14 +532,14 @@ func profileLetters(groups []KeybindingGroup, profile KeybindingProfile) map[str
 	return letters
 }
 
-// menuReach mirrors menuReach in profiles.js: for each context's menu, the
-// groups of its top level and every action a key reaches there, those of
-// the global context and of the contexts it conflicts with.
 type menuReachLevel struct {
 	groups  []KeybindingGroup
 	actions []KeybindingAction
 }
 
+// menuReach mirrors menuReach in profiles.js: for each context's menu, the
+// groups of its top level and every action a key reaches there, those of
+// the global context and of the contexts it conflicts with.
 func menuReach(catalog keybindingCatalog, described KeybindingCatalog) []menuReachLevel {
 	near := func(context, other string) bool {
 		return other == "global" || (context != "global" && catalog.conflicting(context, other))
