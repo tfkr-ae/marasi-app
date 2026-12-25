@@ -23,12 +23,19 @@ check_go() {
 
 check_frontend() {
 	cd frontend
+	types_log=$(mktemp)
+	trap 'rm -f "$types_log"' EXIT
+	npm run check >"$types_log" 2>&1 &
+	types_pid=$!
+	failed=0
 
 	step 'npm test'
-	npm test
+	npm test || failed=1
 
 	step 'npm run check'
-	npm run check
+	wait "$types_pid" || failed=1
+	cat "$types_log"
+	[ "$failed" = 0 ]
 }
 
 case "${1:-all}" in
