@@ -682,3 +682,16 @@ test("a batch of live events lands in one store update, applied in order", async
   // that goes; the response's progress came after its message 4.
   assert.deepEqual(view().progress, { response: { Bytes: 7, Framing: "grpc" } });
 });
+
+test("resync on the same project keeps the Inject tab's draft, while clear resets it", async () => {
+  const { store, view } = setup({ count: 2 });
+  await store.open("p1");
+  store.setDraft("p1", { direction: "request", text: "1:VARINT 42", neverCompress: true });
+
+  await store.resync();
+  assert.deepEqual(view().draft, { direction: "request", text: "1:VARINT 42", neverCompress: true });
+
+  store.clear();
+  await store.resync();
+  assert.deepEqual(view().draft, { direction: null, text: "", neverCompress: false });
+});

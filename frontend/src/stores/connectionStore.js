@@ -8,6 +8,7 @@ import {
   BuiltWithMarasi,
   CarriedCLI,
   ClaimOwnedRun,
+  ConfirmConnectionSwitch,
   ConfirmFollowProject,
   ConfirmProjectSwitch,
   ConnectLocal,
@@ -56,6 +57,9 @@ export const connectionStore = createConnectionStore({
   // After a reconnect that found another project or a restarted service:
   // the unsaved-work prompt, then the full load (the pages remount).
   confirmSwitch: () => ConfirmProjectSwitch(),
+  // Leaving the current connection for another: asks about unsaved work and,
+  // if cancelling Armory runs fails (e.g. dead service), offers Switch Anyway.
+  confirmLeave: () => ConfirmConnectionSwitch(),
   // Another client opened `project`: the same prompt, naming it.
   confirmFollow: (project) => ConfirmFollowProject(projectName(project)),
   // Before the first load: a service other than the Marasi release this

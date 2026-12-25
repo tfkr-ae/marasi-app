@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -155,5 +158,42 @@ func TestSwitchingANightlyToReleaseKeepsTheNightlyUntilALaterRelease(t *testing.
 				t.Fatalf("wanted release %s offered, got %q", c.latest, check.Update.Version)
 			}
 		})
+	}
+}
+
+func TestCheckFinishedAfterChannelSwitchDoesNotRecordOldChannelUpdate(t *testing.T) {
+	started := make(chan struct{})
+	releaseResponse := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-releaseResponse
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"tag_name":"nightly","name":"18.10.2026 (nightly def5678)","body":"Commit: def5678aaaabbbbccccdddd","html_url":"https://github.com/tfkr-ae/marasi-app/releases/tag/nightly","prerelease":true,"assets":[]}`))
+	}))
+	defer server.Close()
+
+	app, events := newUpdateApp(t, "nightly", "17.10.2026 (nightly abc1234)", newFakeReleaseServer(t))
+	app.releaseSource = server.URL
+
+	done := make(chan UpdateCheck, 1)
+	go func() {
+		done <- app.checkForUpdate(context.Background(), checkAutomatic)
+	}()
+	<-started
+
+	if _, err := app.SetUpdateChannel("release"); err != nil {
+		t.Fatalf("switching to release: %v", err)
+	}
+	close(releaseResponse)
+
+	check := <-done
+	if check.Outcome != UpdateOutcomeNone || check.Update != nil {
+		t.Fatalf("wanted stale nightly check ignored, got %+v", check)
+	}
+	if state := app.GetUpdateState(); state.Status != UpdateStatusIdle || state.Update != nil {
+		t.Fatalf("wanted no update recorded after channel switch, got %q %+v", state.Status, state.Update)
+	}
+	if events.has(updateAvailableEvent) {
+		t.Fatalf("wanted no %s emitted for old channel, got %v", updateAvailableEvent, events.names)
 	}
 }

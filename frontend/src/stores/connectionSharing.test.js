@@ -211,6 +211,17 @@ test("without a password, the host in the code must be an IP", () => {
   assert.deepEqual(after(noPassword, { type: "SET_SHARE_HOST", host: "mac.tail" }).refusals, ["Without a password, share by IP."]);
 });
 
+test("invalid share hosts are refused even when a password is set", () => {
+  for (const bad of ["http://mac.tail", "mac.tail:9000", "mac.tail/path", "mac tail"]) {
+    assert.deepEqual(after(onLocal, { type: "SET_SHARE_HOST", host: bad }).refusals, [`${bad} isn't a host.`]);
+    assert.deepEqual(
+      after(onLocal, { type: "SHARE_LOCAL", address: "100.64.1.2", port: 9000, host: bad }).refusals,
+      [`${bad} isn't a host.`],
+    );
+  }
+  assert.deepEqual(after(onLocal, { type: "SET_SHARE_HOST", host: "mac.tail" }).refusals, []);
+});
+
 test("a remote's password turns off on the instance, then in the saved connection, then rejoins without one", () => {
   const { types, steps } = after(
     onRemote(lab),

@@ -5,6 +5,7 @@
 // service by the connection's own id, which GET /traffic/{id}/websocket
 // gives. The mappers for stream events live here too.
 import { encodeText } from "./checkpointApi.js";
+import { encodeInjectPayload } from "../lib/websocket/payload.js";
 import { readMatches } from "../lib/messages/messageSearch.js";
 
 /** The most messages a page of GET /websocket/{id}/message holds. */
@@ -167,14 +168,15 @@ export function createWebSocketApi(client) {
     // Inject and close look the connection up, then write: both requests
     // go through one binding, so a switch in between sends nothing to the
     // next connection.
-    async InjectWebSocketMessage(requestId, direction, opcode, payload, neverCompress) {
+    async InjectWebSocketMessage(requestId, direction, opcode, payload, neverCompress, options = {}) {
+      const encoded = encodeInjectPayload(opcode, payload, options);
       const link = client.bind?.() ?? client;
       const id = await connectionIdOf(requestId, link);
       return toMessage(
         await link.post(`/websocket/${id}/inject`, {
           direction,
           opcode,
-          payload: encodeText(payload),
+          payload: encoded,
           compress: neverCompress ? "never" : "auto",
         }),
       );

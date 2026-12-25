@@ -20,6 +20,21 @@ const PLACEHOLDER_PATTERNS = {
 };
 
 /**
+ * Decodes valid percent-escape sequences in a Sitemap path segment to match
+ * Go's decoded `URL.Path`, which Marasi's scope matcher evaluates rules against.
+ * Leaves malformed percent sequences intact.
+ */
+function decodeSitemapPath(raw) {
+  return String(raw ?? "").replace(/(?:%[0-9a-fA-F]{2})+/g, (seq) => {
+    try {
+      return decodeURIComponent(seq);
+    } catch {
+      return seq;
+    }
+  });
+}
+
+/**
  * Translates a Sitemap path (including collapsed `{int}`, `{uuid}`, and
  * `{hash}` placeholders) into an RE2 path pattern covering that path and
  * everything below it (`(/.*)?`). Returns `""` for empty or root paths.
@@ -30,11 +45,11 @@ export function sitemapPathToPattern(path) {
   let out = "";
   let last = 0;
   for (const match of trimmed.matchAll(PLACEHOLDER_RE)) {
-    out += quoteMeta(trimmed.slice(last, match.index));
+    out += quoteMeta(decodeSitemapPath(trimmed.slice(last, match.index)));
     out += PLACEHOLDER_PATTERNS[match[1]];
     last = match.index + match[0].length;
   }
-  out += quoteMeta(trimmed.slice(last));
+  out += quoteMeta(decodeSitemapPath(trimmed.slice(last)));
   return `${out}(/.*)?`;
 }
 
@@ -157,8 +172,9 @@ function compiledMatchesParts(entry, parts) {
 function ruleTargetsDescendantPath(rulePath, nodePath, hasPlaceholders = false) {
   if (!rulePath) return false;
   if (!nodePath) return true;
+  const decoded = decodeSitemapPath(nodePath);
   const readable = readablePattern(rulePath).replace(/\/\*\*$/, "");
-  if (readable.startsWith(`${nodePath}/`)) return true;
+  if (readable.startsWith(`${decoded}/`)) return true;
   if (hasPlaceholders) {
     const prefix = sitemapPathToPattern(nodePath).replace(/\(\/\.\*\)\?$/, "");
     if (prefix && rulePath.startsWith(`${prefix}/`)) return true;
@@ -205,7 +221,7 @@ export function createScopeMatcher(scopeState) {
     const parsed = toParsed(node);
     const parts = {
       ...originPartsOf(parsed),
-      path: parsed.isOrigin ? "/" : sampleUrlForNode(parsed.path),
+      path: parsed.isOrigin ? "/" : decodeSitemapPath(sampleUrlForNode(parsed.path)),
     };
     for (const entry of excludes) {
       if (compiledMatchesParts(entry, parts)) return { decision: "exclude", rule: entry.rule };
@@ -225,7 +241,7 @@ export function createScopeMatcher(scopeState) {
     if (!includes.length) return false;
     const parsed = toParsed(node);
     const nodePath = parsed.isOrigin ? "" : parsed.path.replace(/\/+$/, "");
-    const sampleNodePath = nodePath ? sampleUrlForNode(nodePath) : "";
+    const sampleNodePath = nodePath ? decodeSitemapPath(sampleUrlForNode(nodePath)) : "";
     const originParts = originPartsOf(parsed);
 
     const hasMatchingInclude = includes.some(

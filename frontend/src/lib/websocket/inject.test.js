@@ -6,6 +6,8 @@ import {
   nextInjectOpcode,
   offersSendUncompressed,
 } from "./inject.js";
+import { editableWsPayload, encodeInjectPayload, parseHexBytes } from "./payload.js";
+import { decodeBase64Bytes, encodeBase64Bytes } from "../service/bytes.js";
 
 const TEXT = 1;
 const BINARY = 2;
@@ -70,4 +72,30 @@ test("Send uncompressed is hidden on a connection without deflate", () => {
   assert.equal(offersSendUncompressed({ Deflate: null }, TEXT), false);
   assert.equal(offersSendUncompressed({}, BINARY), false);
   assert.equal(offersSendUncompressed(undefined, TEXT), false);
+});
+
+test("editableWsPayload shows non-UTF-8 binary frames as read-only hex and UTF-8 frames as editable text", () => {
+  const binary = encodeBase64Bytes(Uint8Array.from([0xde, 0xad, 0xbe, 0xef]));
+  assert.deepEqual(editableWsPayload(binary), { text: "de ad be ef", editable: false });
+
+  const utf8 = encodeBase64Bytes(new TextEncoder().encode("hello 世界"));
+  assert.deepEqual(editableWsPayload(utf8), { text: "hello 世界", editable: true });
+});
+
+test("encodeInjectPayload encodes hex binary payloads and RFC 6455 close frames as wire bytes", () => {
+  const binaryB64 = encodeInjectPayload(BINARY, "de ad be ef", { encoding: "hex" });
+  assert.deepEqual([...decodeBase64Bytes(binaryB64)], [0xde, 0xad, 0xbe, 0xef]);
+  assert.throws(() => parseHexBytes("zz"), /hexadecimal/i);
+
+  const closeWithReason = encodeInjectPayload(CLOSE, "close 1000: bye");
+  assert.deepEqual([...decodeBase64Bytes(closeWithReason)], [0x03, 0xe8, 0x62, 0x79, 0x65]);
+
+  const closeCodeOnly = encodeInjectPayload(CLOSE, "close 1001");
+  assert.deepEqual([...decodeBase64Bytes(closeCodeOnly)], [0x03, 0xe9]);
+
+  const emptyClose = encodeInjectPayload(CLOSE, "close");
+  assert.equal(emptyClose, "");
+  assert.equal(decodeBase64Bytes(emptyClose), null);
+
+  assert.throws(() => encodeInjectPayload(CLOSE, "not a code"), /status code/i);
 });

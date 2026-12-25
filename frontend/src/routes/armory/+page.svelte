@@ -793,7 +793,7 @@
 			actionId: "armory.page.open-first-request",
 			icon: SquareArrowUpRight,
 			handler: () => {
-				if (requests.length > 0) openRequest(requests[0]);
+				if (requests.length > 0) runTraffic.openPair(requests[0].ID);
 			},
 		},
 		{

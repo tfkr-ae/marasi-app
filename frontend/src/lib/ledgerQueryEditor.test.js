@@ -314,3 +314,13 @@ test("the underline covers a whole quoted pattern and stops at a comma", () => {
   assert.equal(doc.slice(12, 18), '"(a b"');
   assert.deepEqual(queryErrorRange("regex(bogus, \"x\")", { position: 7, message: "unknown field" }), { from: 6, to: 11 });
 });
+
+test("nothing is suggested inside an unclosed quoted value with spaces", () => {
+  assert.equal(querySuggestions('note:"log in', 12), null);
+  assert.equal(querySuggestions('note:"login ho', 14), null);
+  assert.equal(querySuggestions('note:"check host ', 17), null);
+  assert.equal(querySuggestions('"hello ho', 9), null);
+  assert.equal(querySuggestions('note:"a \\"quoted\\" ho', 21), null);
+  // Once the quote closes, normal suggestions resume.
+  assert.deepEqual(labels(querySuggestions('note:"log in" AN', 16)), ["AND"]);
+});

@@ -535,14 +535,16 @@ export function createStreamedPairStore(api) {
     onProgress,
     onStreamedPair,
     /**
-     * A project or connection switch: every open pair starts again empty
-     * and reloads, and an answer from before the switch is dropped.
+     * Reloads every open pair's messages. Keeps each open pair's Inject draft
+     * so a same-project resync preserves what the researcher typed; a project
+     * switch runs clear() first, which resets drafts.
      */
     async resync() {
-      const ids = Object.keys(get(store).pairs);
+      const before = get(store).pairs;
+      const ids = Object.keys(before);
       update((state) => ({
         ...state,
-        pairs: Object.fromEntries(ids.map((id) => [id, emptyPair()])),
+        pairs: Object.fromEntries(ids.map((id) => [id, { ...emptyPair(), draft: before[id].draft }])),
       }));
       await Promise.all(ids.map((id) => load(id)));
     },

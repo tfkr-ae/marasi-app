@@ -59,6 +59,10 @@
 	}
 
 	function onError(event) {
+		if (event.detail?.kind === "recipe") {
+			toastError(toastStore, "Recipe didn't load", event.detail.error);
+			return;
+		}
 		failed = true;
 		toastError(toastStore, "CyberChef didn't load", event.detail.error);
 	}
@@ -197,8 +201,14 @@
 						bind:this={frame}
 						recipe={current}
 						{active}
-						on:ready={(event) => (adapter = event.detail.adapter)}
-						on:loading={(event) => (loading = event.detail)}
+						on:ready={(event) => {
+							failed = false;
+							adapter = event.detail.adapter;
+						}}
+						on:loading={(event) => {
+							loading = event.detail;
+							if (event.detail && adapter) failed = false;
+						}}
 						on:change={(event) =>
 							recipes.change(event.detail.id, {
 								operations: event.detail.operations,

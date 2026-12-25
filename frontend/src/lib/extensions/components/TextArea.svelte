@@ -1,6 +1,7 @@
 <script>
-    import { tick } from "svelte";
+    import { onDestroy, tick } from "svelte";
     import { extensions_ui } from "../../../stores";
+    import { extensionEdits } from "./flush.js";
     import { resolveBind, updateBind } from "./utils";
 
     export let extensionData;
@@ -15,7 +16,7 @@
 
     const DEBOUNCE_MS = 300;
 
-    let timer;
+    let timer = null;
     let isTyping = false;
 
     $: effectiveValue = resolveBind($extensions_ui, extensionData, value) ?? "";
@@ -26,12 +27,31 @@
         localValue = effectiveValue;
     }
 
+    function flushPending() {
+        if (timer === null) return;
+        clearTimeout(timer);
+        timer = null;
+        updateBind(extensionData, value, localValue);
+        isTyping = false;
+    }
+
+    let unregisterFlush = () => {};
+    $: {
+        unregisterFlush();
+        unregisterFlush = extensionEdits.register(extensionData?.Name, flushPending);
+    }
+    onDestroy(() => {
+        flushPending();
+        unregisterFlush();
+    });
+
     async function handleInput(e) {
         isTyping = true;
         localValue = e.target.value;
 
         clearTimeout(timer);
         timer = setTimeout(async () => {
+            timer = null;
             updateBind(extensionData, value, localValue);
 
             await tick();
@@ -49,4 +69,5 @@
     class={classes}
     value={localValue}
     on:input={handleInput}
+    on:blur={flushPending}
 />

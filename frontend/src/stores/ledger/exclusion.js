@@ -137,8 +137,16 @@ export function createExclusion(core, api, win) {
     saveExclusion: async (types) => {
       if (core.current.exclusionFailed) throw new Error("Couldn't read hidden content types");
       const exclusion = [...new Set(types.map(normalizeContentType))];
+      const before = core.current.exclusion;
+      const beforeOwn = core.current.ownExclusion;
+      const version = projectVersion;
       applyExclusion(exclusion, true);
-      await api.setExclusion(exclusion);
+      try {
+        await api.setExclusion(exclusion);
+      } catch (err) {
+        if (version === projectVersion) applyExclusion(before, beforeOwn);
+        throw err;
+      }
       await rerunQuery();
     },
     // Drops the project's own exclusion so it follows the app default again.
@@ -159,10 +167,20 @@ export function createExclusion(core, api, win) {
     // the new list at once.
     saveDefaultExclusion: async (types) => {
       const defaultExclusion = [...new Set(types.map(normalizeContentType))];
+      const beforeDefault = core.current.defaultExclusion;
+      const beforeExclusion = core.current.exclusion;
+      const beforeOwn = core.current.ownExclusion;
+      const version = projectVersion;
       update((state) => ({ ...state, defaultExclusion }));
       const follows = core.current.ownExclusion === false;
       if (follows) applyExclusion(defaultExclusion, false);
-      await api.setDefaultExclusion(defaultExclusion);
+      try {
+        await api.setDefaultExclusion(defaultExclusion);
+      } catch (err) {
+        update((state) => ({ ...state, defaultExclusion: beforeDefault }));
+        if (follows && version === projectVersion) applyExclusion(beforeExclusion, beforeOwn);
+        throw err;
+      }
       if (follows) await rerunQuery();
     },
 

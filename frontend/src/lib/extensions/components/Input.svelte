@@ -3,8 +3,9 @@
 </script>
 
 <script>
-    import { tick } from "svelte";
+    import { onDestroy, tick } from "svelte";
     import { extensions_ui } from "../../../stores";
+    import { extensionEdits } from "./flush.js";
     import { resolveBind, updateBind } from "./utils";
     const DEBOUNCE_MS = 250;
     const inputId = `ext-input-${++nextInputId}`;
@@ -17,7 +18,7 @@
     export let classes = "flex flex-col w-full";
     export let disabled = false;
 
-    let timer;
+    let timer = null;
     let errorMessage = "";
     let isTyping = false;
 
@@ -27,6 +28,32 @@
     $: if (!isTyping && effectiveValue !== localValue) {
         localValue = effectiveValue;
     }
+
+    function parsedValue() {
+        return validation.type === "number"
+            ? localValue === ""
+                ? null
+                : parseFloat(localValue)
+            : localValue;
+    }
+
+    function flushPending() {
+        if (timer === null) return;
+        clearTimeout(timer);
+        timer = null;
+        updateBind(extensionData, value, parsedValue());
+        isTyping = false;
+    }
+
+    let unregisterFlush = () => {};
+    $: {
+        unregisterFlush();
+        unregisterFlush = extensionEdits.register(extensionData?.Name, flushPending);
+    }
+    onDestroy(() => {
+        flushPending();
+        unregisterFlush();
+    });
 
     async function handleInput(e) {
         const node = e.target;
@@ -39,14 +66,8 @@
 
         clearTimeout(timer);
         timer = setTimeout(async () => {
-            const val =
-                validation.type === "number"
-                    ? localValue === ""
-                        ? null
-                        : parseFloat(localValue)
-                    : localValue;
-
-            updateBind(extensionData, value, val);
+            timer = null;
+            updateBind(extensionData, value, parsedValue());
 
             await tick();
             isTyping = false;
@@ -68,6 +89,7 @@
         class="input w-full bg-white dark:bg-surface-700 border-0 ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 {errorMessage ? 'input-error' : ''}"
         value={localValue}
         on:input={handleInput}
+        on:blur={flushPending}
         {...validation}
     />
 

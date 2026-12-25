@@ -30,6 +30,7 @@
 
 	let direction = "client";
 	let opcode = 1;
+	let encoding = "text";
 	let payloadText = "";
 	let appliedDraft = null;
 	let injecting = false;
@@ -39,6 +40,7 @@
 	$: connection = $webSocketStore.connectionsByRequestId[requestId];
 	$: connectionOpen = connection?.State === "open";
 	$: showSendUncompressed = offersSendUncompressed(connection, opcode);
+	$: isBinaryOpcode = Number(opcode) === 2;
 
 	$: if (
 		$wsInjectDraft &&
@@ -48,6 +50,7 @@
 		appliedDraft = $wsInjectDraft;
 		direction = $wsInjectDraft.direction || "client";
 		opcode = draftOpcode($wsInjectDraft.opcode);
+		encoding = $wsInjectDraft.encoding === "hex" ? "hex" : "text";
 		payloadText = $wsInjectDraft.payload || "";
 	}
 
@@ -91,6 +94,7 @@
 				Number(opcode),
 				payloadText,
 				showSendUncompressed && neverCompress,
+				{ encoding: isBinaryOpcode ? encoding : "text" },
 			);
 			toastDone(toastStore, "WebSocket message injected");
 		} catch (err) {
@@ -135,6 +139,19 @@
 					{/each}
 				</select>
 			</label>
+
+			{#if isBinaryOpcode}
+				<label class="flex items-center gap-1.5 text-xs">
+					<span class="opacity-60">Payload</span>
+					<select
+						class="select select-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+						bind:value={encoding}
+					>
+						<option value="text">UTF-8</option>
+						<option value="hex">Hex</option>
+					</select>
+				</label>
+			{/if}
 		</div>
 
 		<div class="flex items-center gap-1">

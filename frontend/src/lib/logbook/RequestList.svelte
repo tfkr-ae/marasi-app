@@ -23,10 +23,12 @@
 	const dispatch = createEventDispatcher();
 	function pick(id) {
 		selected = id;
+		if (rows[id]?.failed) load(id);
 		dispatch("pick", id);
 	}
 
-	// Each row's pair once read: undefined while it loads, null if it is gone.
+	// Each row's pair once read: undefined while it loads, null if it is gone,
+	// or { failed: true } on a transient read error.
 	// Coalesce concurrent resolutions in a microtask so loading N linked
 	// requests does not trigger N full object spreads and re-renders.
 	let rows = {};
@@ -34,7 +36,12 @@
 	$: for (const id of ids) if (!(id in rows)) load(id);
 	async function load(id) {
 		rows[id] = undefined;
-		const row = await read(id).catch(() => null);
+		let row;
+		try {
+			row = await read(id);
+		} catch {
+			row = { failed: true };
+		}
 		if (!pendingRows) {
 			pendingRows = {};
 			queueMicrotask(() => {
@@ -66,15 +73,21 @@
 					? 'bg-primary-500/20'
 					: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
 				aria-current={on ? "true" : undefined}
-				title={pair ? requestTip(pair) : pair === null ? "Request not found" : undefined}
+				title={pair && !pair.failed
+					? requestTip(pair)
+					: pair?.failed
+						? "Couldn't read this request"
+						: pair === null
+							? "Request not found"
+							: undefined}
 				on:click={() => pick(id)}
 			>
 				{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
-				{#if pair}
+				{#if pair && !pair.failed}
 					<span class="opacity-60">#{pair.Request?.Number}</span>
 					<span class={statusClass(pair.Response?.StatusCode)}>{pair.Response?.StatusCode || ""}</span>
 				{:else}
-					<span class="opacity-50">{pair === null ? "?" : "…"}</span>
+					<span class="opacity-50">{pair?.failed ? "!" : pair === null ? "?" : "…"}</span>
 				{/if}
 			</button>
 		{:else if roomy}
@@ -87,7 +100,7 @@
 				on:click={() => pick(id)}
 			>
 				{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
-				{#if pair}
+				{#if pair && !pair.failed}
 					<span class="flex items-baseline gap-2">
 						<span class="opacity-60">#{pair.Request?.Number}</span>
 						<span class="font-bold {METHOD_CLASS[pair.Request?.Method] ?? ''}">{pair.Request?.Method}</span>
@@ -95,7 +108,7 @@
 					</span>
 					<span class="mt-0.5 block break-all opacity-80">{pair.Request?.Host}{pair.Request?.Path}</span>
 				{:else}
-					<span class="opacity-50">{pair === null ? "Request not found" : "Loading…"}</span>
+					<span class="opacity-50">{pair?.failed ? "Couldn't read this request" : pair === null ? "Request not found" : "Loading…"}</span>
 				{/if}
 			</button>
 		{:else}
@@ -108,7 +121,7 @@
 				on:click={() => pick(id)}
 			>
 				{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
-				{#if pair}
+				{#if pair && !pair.failed}
 					<span class="w-9 flex-none text-right opacity-60">#{pair.Request?.Number}</span>
 					<span class="w-12 flex-none {METHOD_CLASS[pair.Request?.Method] ?? ''}">{pair.Request?.Method}</span>
 					<span class="min-w-0 flex-1 truncate" title="{pair.Request?.Host}{pair.Request?.Path}"
@@ -116,7 +129,7 @@
 					>
 					<span class="flex-none {statusClass(pair.Response?.StatusCode)}">{pair.Response?.StatusCode || ""}</span>
 				{:else}
-					<span class="min-w-0 flex-1 truncate opacity-50">{pair === null ? "Request not found" : "Loading…"}</span>
+					<span class="min-w-0 flex-1 truncate opacity-50">{pair?.failed ? "Couldn't read this request" : pair === null ? "Request not found" : "Loading…"}</span>
 				{/if}
 			</button>
 		{/if}

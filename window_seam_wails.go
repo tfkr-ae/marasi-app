@@ -27,8 +27,33 @@ type wailsWindows struct {
 }
 
 type openedWindow struct {
-	window *application.WebviewWindow
-	spec   WindowSpec
+	window     *application.WebviewWindow
+	spec       WindowSpec
+	lastBounds WindowBounds
+}
+
+// normalBoundsWindow is the subset of application.WebviewWindow needed to read
+// a window's normal frame without letting a minimised Windows window clobber it.
+type normalBoundsWindow interface {
+	IsMinimised() bool
+	Position() (int, int)
+	Size() (int, int)
+}
+
+// readNormalBounds returns win's current frame unless it is minimised: on
+// Windows, GetWindowRect returns the parked minimised caption rectangle
+// (around (-32000, -32000) and ~160x28), so a minimised window keeps its last
+// known normal bounds instead.
+func readNormalBounds(win normalBoundsWindow, last WindowBounds) WindowBounds {
+	if win.IsMinimised() {
+		return last
+	}
+	x, y := win.Position()
+	width, height := win.Size()
+	if width > 0 && height > 0 {
+		return WindowBounds{X: x, Y: y, Width: width, Height: height}
+	}
+	return last
 }
 
 func (w *wailsWindows) open(spec WindowSpec) uint {
@@ -48,6 +73,14 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		options.Width, options.Height = spec.Bounds.Width, spec.Bounds.Height
 	}
 	window := w.app.wails.Window.NewWithOptions(options)
+	var initialBounds WindowBounds
+	if spec.Bounds != nil {
+		initialBounds = *spec.Bounds
+	}
+	id := window.ID()
+	w.mu.Lock()
+	w.opened = append(w.opened, openedWindow{window: window, spec: spec, lastBounds: initialBounds})
+	w.mu.Unlock()
 	if bounds := spec.Bounds; bounds != nil {
 		// The options size the window's content, but list() reads its
 		// frame (title bar included), so the frame is set to the bounds
@@ -61,13 +94,20 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 				window.SetSize(bounds.Width, bounds.Height)
 				window.SetPosition(bounds.X, bounds.Y)
 				w.bringOnScreen(window)
+				w.recordBounds(id)
 			})
 		})
+	} else {
+		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+			w.recordBounds(id)
+		})
 	}
-	id := window.ID()
-	w.mu.Lock()
-	w.opened = append(w.opened, openedWindow{window: window, spec: spec})
-	w.mu.Unlock()
+	window.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) {
+		w.recordBounds(id)
+	})
+	window.OnWindowEvent(events.Common.WindowDidResize, func(*application.WindowEvent) {
+		w.recordBounds(id)
+	})
 	// A hook runs before the window closes and can cancel it; a listener
 	// runs only once nothing cancelled it, as the window goes.
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
@@ -129,19 +169,51 @@ func (w *wailsWindows) close(id uint) {
 	}
 }
 
+// recordBounds updates window id's last known normal bounds when it is not
+// minimised.
+func (w *wailsWindows) recordBounds(id uint) {
+	window := w.find(id)
+	if window == nil || window.IsMinimised() {
+		return
+	}
+	x, y := window.Position()
+	width, height := window.Size()
+	if width <= 0 || height <= 0 {
+		return
+	}
+	bounds := WindowBounds{X: x, Y: y, Width: width, Height: height}
+	w.mu.Lock()
+	for i := range w.opened {
+		if w.opened[i].window.ID() == id {
+			w.opened[i].lastBounds = bounds
+			break
+		}
+	}
+	w.mu.Unlock()
+}
+
 func (w *wailsWindows) list() []WindowState {
 	w.mu.Lock()
 	opened := slices.Clone(w.opened)
 	w.mu.Unlock()
 	states := make([]WindowState, len(opened))
 	for i, o := range opened {
-		x, y := o.window.Position()
-		width, height := o.window.Size()
+		bounds := readNormalBounds(o.window, o.lastBounds)
+		if !o.window.IsMinimised() && bounds.Width > 0 && bounds.Height > 0 {
+			w.mu.Lock()
+			for j := range w.opened {
+				if w.opened[j].window.ID() == o.window.ID() {
+					w.opened[j].lastBounds = bounds
+					break
+				}
+			}
+			w.mu.Unlock()
+		}
 		states[i] = WindowState{
 			ID:           o.window.ID(),
 			ConnectionID: o.spec.ConnectionID,
 			Page:         o.spec.Page,
-			Bounds:       WindowBounds{X: x, Y: y, Width: width, Height: height},
+			Bounds:       bounds,
 		}
 	}
 	return states

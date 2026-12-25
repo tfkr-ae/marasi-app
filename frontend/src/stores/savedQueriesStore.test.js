@@ -621,3 +621,26 @@ test("over the service, saved-query counts leave out the exclusion and report a 
   const count = client.calls.find((call) => call.path === "/traffic/count" && call.query.q === 'host = "a"');
   assert.deepEqual(count.query.exclude, ["image/*"]);
 });
+
+test("a failed project-query write after switching projects does not overwrite the new project's queries", async () => {
+  let rejectWrite;
+  let projectSettings = projectSetting("a1", "Project A", 'host = "a"', 0);
+  const api = fakeApi({ settings: projectSettings });
+  api.listClientSettings = async () => Object.entries(projectSettings).map(([key, value]) => ({ key, value }));
+  api.setClientSetting = () =>
+    new Promise((_resolve, reject) => {
+      rejectWrite = reject;
+    });
+
+  const store = await loadedStore(api);
+  assert.deepEqual(names(group(store, "project").items), ["Project A"]);
+
+  const pendingSave = store.save("New A", 'host = "new-a"', "project");
+  projectSettings = projectSetting("b1", "Project B", 'host = "b"', 0);
+  await store.loadProject();
+  assert.deepEqual(names(group(store, "project").items), ["Project B"]);
+
+  rejectWrite(new Error("timeout"));
+  await assert.rejects(pendingSave, /timeout/);
+  assert.deepEqual(names(group(store, "project").items), ["Project B"]);
+});

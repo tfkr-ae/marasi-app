@@ -180,3 +180,59 @@ test("hideHeader undo after a project switch is a no-op and leaves the next proj
   await resB.undo();
   assert.deepEqual(projects.B, ["b-own", "x-b"]);
 });
+
+test("a failed project read on resync keeps the loaded project list instead of overwriting it", async () => {
+  let failRead = false;
+  let stored = ["b-own"];
+  const store = createHiddenHeadersStore({
+    getAppConfig: async () => ({ Enabled: true, Headers: ["etag"] }),
+    setEnabled: async (on) => ({ Enabled: on, Headers: ["etag"] }),
+    saveDefaultHeaders: async (h) => ({ Enabled: true, Headers: h }),
+    resetDefaultHeaders: async () => ({ Enabled: true, Headers: ["etag"] }),
+    getClientSetting: async () => {
+      if (failRead) throw new Error("network error");
+      return { key: HIDDEN_HEADERS_KEY, value: stored };
+    },
+    setClientSetting: async (_k, v) => {
+      stored = v;
+    },
+    deleteClientSetting: async () => {
+      stored = null;
+    },
+  });
+  await store.readApp();
+  await store.loadProject();
+  assert.deepEqual(get(store.effectiveHeaders), ["b-own"]);
+
+  failRead = true;
+  await store.resync();
+  assert.deepEqual(get(store.effectiveHeaders), ["b-own"]);
+  assert.equal(get(store.hasProjectOverride), true);
+
+  await store.hideHeader("x-a");
+  assert.deepEqual(stored, ["b-own", "x-a"]);
+});
+
+test("a failed initial project read refuses hideHeader for the project rather than overwriting", async () => {
+  let wrote = false;
+  const store = createHiddenHeadersStore({
+    getAppConfig: async () => ({ Enabled: true, Headers: ["etag"] }),
+    setEnabled: async (on) => ({ Enabled: on, Headers: ["etag"] }),
+    saveDefaultHeaders: async (h) => {
+      wrote = true;
+      return { Enabled: true, Headers: h };
+    },
+    resetDefaultHeaders: async () => ({ Enabled: true, Headers: ["etag"] }),
+    getClientSetting: async () => {
+      throw new Error("500");
+    },
+    setClientSetting: async () => {
+      wrote = true;
+    },
+    deleteClientSetting: async () => {},
+  });
+  await store.readApp();
+  await store.loadProject();
+  await assert.rejects(() => store.hideHeader("x-a"), /Could not read this project's hidden headers/);
+  assert.equal(wrote, false);
+});

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AXIS_LOCK, DISTANCE, FLICK_MIN } from "./ledger/drawerSwipe.js";
-import { EDGE_RESISTANCE, beginPager, dragOffset, endPager, movePager, tabsTakeSwipe, panesTakeSwipe } from "./paneSwipe.js";
+import { EDGE_RESISTANCE, beginPager, dragOffset, endPager, movePager, swipePanes, tabsTakeSwipe, panesTakeSwipe } from "./paneSwipe.js";
 
 /** Moves from startX to endX in `steps` even steps over `ms`. */
 function swipe({ startX = 200, endX, startY = 300, endY = 300, ms = 200, steps = 4 }) {
@@ -106,4 +106,51 @@ test("inside the record's tabs the request panes leave the tabs' swipes alone", 
 test("outside the record's tabs the request panes take every swipe, damped at the ends", () => {
   assert.equal(panesTakeSwipe({ dx: 60, paneIndex: 0, paneCount: 3, inTabs: false }), true);
   assert.equal(panesTakeSwipe({ dx: -60, paneIndex: 2, paneCount: 3, inTabs: false }), true);
+});
+
+test("a second finger or destroy during a pullLeft handoff cancels the handoff cleanly", () => {
+  const listeners = new Map();
+  const node = {
+    dataset: {},
+    style: { setProperty() {}, removeProperty() {} },
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type) {
+      listeners.delete(type);
+    },
+  };
+  let moved = 0;
+  let ended = 0;
+  let cancelled = 0;
+  const pullLeft = {
+    move() {
+      moved++;
+      return true;
+    },
+    end() {
+      ended++;
+    },
+    cancel() {
+      cancelled++;
+    },
+  };
+  const action = swipePanes(node, { index: 0, count: 3, pullLeft });
+
+  // Start 1-finger drag right past AXIS_LOCK so pullLeft takes over.
+  listeners.get("touchstart")({ touches: [{ clientX: 20, clientY: 100 }], target: node });
+  listeners.get("touchmove")({ touches: [{ clientX: 60, clientY: 100 }], cancelable: true, preventDefault() {} });
+  assert.equal(moved, 1);
+
+  // Second finger arrives: must cancel pullLeft so the dock isn't left stuck.
+  listeners.get("touchstart")({ touches: [{ clientX: 60, clientY: 100 }, { clientX: 120, clientY: 100 }], target: node });
+  listeners.get("touchend")({ touches: [] });
+  assert.equal(cancelled, 1);
+  assert.equal(ended, 0);
+
+  // Destroy mid-handoff also cancels pullLeft.
+  listeners.get("touchstart")({ touches: [{ clientX: 20, clientY: 100 }], target: node });
+  listeners.get("touchmove")({ touches: [{ clientX: 60, clientY: 100 }], cancelable: true, preventDefault() {} });
+  action.destroy();
+  assert.equal(cancelled, 2);
 });

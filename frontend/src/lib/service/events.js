@@ -40,6 +40,8 @@ export const SERVICE_EVENTS = [
   "launch.completed",
   "launch.cancelled",
   "launch.failed",
+  "launch.connection.opened",
+  "launch.connection.closed",
   // Checkpoint
   "checkpoint.held",
   "checkpoint.forwarded",
@@ -48,6 +50,9 @@ export const SERVICE_EVENTS = [
   // Scope, extensions and their UI
   "scope.updated",
   "scope.globals.updated",
+  "proto.schema.changed",
+  "extension.added",
+  "extension.removed",
   "extension.enabled",
   "extension.updated",
   "extension.settings.updated",

@@ -172,16 +172,23 @@ export function createSavedQueriesStore(
     setSource("app", saved ?? []);
   }
 
+  let projectRun = 0;
+
   // Settings writes are optimistic: the menu changes at once, then the
   // backend is written. A failed write puts the source's list back and
-  // rejects, so the caller can say so.
+  // rejects, so the caller can say so — unless a project or connection switch
+  // moved on while the project write was in flight.
   async function change(source, entries, write) {
     const before = current.queries[source];
+    const run = source === "project" ? projectRun : null;
+    const action = source === "project" ? boundAction(api.bind?.()) : null;
     setSource(source, entries);
     try {
-      await write(entries);
+      await (action ? action.step(() => write(entries)) : write(entries));
     } catch (error) {
-      setSource(source, before);
+      if (source !== "project" || (run === projectRun && action.live())) {
+        setSource(source, before);
+      }
       throw error;
     }
   }
@@ -205,7 +212,6 @@ export function createSavedQueriesStore(
     );
   }
 
-  let projectRun = 0;
   /**
    * Reads the open project's saved queries, replacing the last project's.
    * A newer read wins; a failed read leaves the project with none.
@@ -272,10 +278,11 @@ export function createSavedQueriesStore(
     // The project's queries are the connection's: each write to them is a
     // step of one action (boundAction.js), and once a switch stops it the
     // project's list is the next connection's, so it stays as it is.
+    const run = projectRun;
     const action = boundAction(api.bind?.());
     const step = (source, write) => (source === "project" ? action.step(write) : write());
     const putBack = () => {
-      if (from === "project" && !action.live()) return;
+      if (from === "project" && (run !== projectRun || !action.live())) return;
       setSource(from, byOrder([...without(current.queries[from], stored), stored]));
     };
     setSource(from, without(current.queries[from], stored));

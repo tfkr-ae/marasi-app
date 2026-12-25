@@ -93,6 +93,7 @@
 
 	// Traffic search for linking requests.
 	const picker = createRequestPicker(ledgerStore.searchRequests);
+	const pickerError = picker.error;
 	let q = "";
 	$: picker.search(q);
 	$: hits = $picker.filter((option) => !draft.Requests.includes(option.value)).slice(0, 12);
@@ -213,7 +214,11 @@
 						</button>
 					{/if}
 				{:else}
-					<p class="px-2 py-1.5 text-2xs opacity-60">No matching traffic</p>
+					{#if $pickerError}
+						<p role="alert" class="px-2 py-1.5 text-2xs text-error-600 dark:text-error-400">Couldn't search traffic</p>
+					{:else}
+						<p class="px-2 py-1.5 text-2xs opacity-60">No matching traffic</p>
+					{/if}
 				{/each}
 			</div>
 		{/if}

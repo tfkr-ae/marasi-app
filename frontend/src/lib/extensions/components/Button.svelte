@@ -1,11 +1,17 @@
 <script>
     import { getContext } from "svelte";
+    import { getToastStore } from "@skeletonlabs/skeleton";
     import { getCachedLucideIcon, loadLucideIcons } from "../lucideDynamic.js";
+    import { luaErrorText } from "../luaError.js";
+    import { isSuperseded } from "../../service/errors.js";
+    import { toastError } from "../../toasts.js";
     import { extensionsStore } from "../../../stores/extensionsStore.js";
     import { extensions_ui } from "../../../stores";
+    import { extensionEdits } from "./flush.js";
     import { resolveBind } from "./utils";
 
     const inGroup = getContext("ButtonGroup");
+    const toastStore = getToastStore();
     export let extensionData;
     export let value;
     export let classes = "";
@@ -36,9 +42,14 @@
 
     function handleClick() {
         if (on_click) {
+            extensionEdits.flush(extensionData.Name);
             extensionsStore
                 .call(extensionData.Name, on_click)
-                .catch((err) => console.error(`Calling ${on_click} on ${extensionData.Name} failed:`, err));
+                .catch((err) => {
+                    if (isSuperseded(err)) return;
+                    console.error(`Calling ${on_click} on ${extensionData.Name} failed:`, err);
+                    toastError(toastStore, luaErrorText(err), undefined, { sticky: true });
+                });
         }
     }
 </script>

@@ -1405,3 +1405,70 @@ test("when a count hits the cap with an active exclusion, the redundant unfilter
   assert.equal(ignoreExclusionCalls.length, 0, "capped live count skips the second IgnoreExclusion scan");
   assert.equal(hiddenByTypeCount(get(store)), null);
 });
+
+test("failed saveExclusion and saveDefaultExclusion roll back optimistic state", async () => {
+  const api = fakeApi({ traffic: pairs(2), defaultExclusion: ["image/*"] });
+  api.setExclusion = async () => {
+    throw new Error("service refused");
+  };
+  api.setDefaultExclusion = async () => {
+    throw new Error("disk full");
+  };
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.loadDefaultExclusion();
+
+  await assert.rejects(store.saveExclusion(["image/*", "text/css"]), /service refused/);
+  assert.deepEqual(get(store).exclusion, ["image/*"]);
+  assert.equal(get(store).ownExclusion, false);
+
+  await assert.rejects(store.saveDefaultExclusion(["font/*"]), /disk full/);
+  assert.deepEqual(get(store).defaultExclusion, ["image/*"]);
+  assert.deepEqual(get(store).exclusion, ["image/*"]);
+});
+
+test("goToNumber reports reason failed rather than missing when the traffic read rejects", async () => {
+  const api = fakeApi({ traffic: pairs(2) });
+  const store = createLedgerStore(api);
+  await store.populate();
+  api.queryTraffic = async () => {
+    throw new Error("connection lost");
+  };
+  api.countTraffic = async () => {
+    throw new Error("connection lost");
+  };
+  const res = await store.goToNumber(512);
+  assert.equal(res.pair, undefined);
+  assert.equal(res.reason, "failed");
+});
+
+test("live pairs that joined the top return when their page is trimmed and scrolled back up", async () => {
+  const total = PAGE_SIZE * 10;
+  const traffic = pairs(total);
+  const api = fakeApi({ traffic });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await scrollTo(store, 0);
+
+  // Add 10 live pairs at the top; they also live in the service's traffic list.
+  for (let n = total + 1; n <= total + 10; n++) {
+    const p = pair(n);
+    api.capture(p);
+    store.onRequest(p);
+  }
+  store.flush();
+  assert.equal(tableRows(get(store))[0].Number, total + 10);
+
+  // Scroll down until trim drops the top chunk holding the live pairs.
+  for (let step = 0; step < 9; step++) {
+    await scrollTo(store, tableRows(get(store)).length - 40);
+  }
+  assert.equal(get(store).results.hasBefore, true);
+
+  // Scroll all the way back up to the top: the live pairs must come back.
+  while (get(store).results.hasBefore) {
+    await scrollTo(store, 0);
+  }
+  assert.equal(tableRows(get(store))[0].Number, total + 10);
+  assert.equal(get(store).results.start, 0);
+});

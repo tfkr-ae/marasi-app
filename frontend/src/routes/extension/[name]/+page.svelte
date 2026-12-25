@@ -4,9 +4,13 @@
     import { extensions, extensions_ui } from "../../../stores.js";
     import ExtensionUI from "../../../lib/extensions/ExtensionUI.svelte";
     import WebComponent from "../../../lib/extensions/WebComponent.svelte";
-    import { Accordion, AccordionItem } from "@skeletonlabs/skeleton";
+    import { Accordion, AccordionItem, getToastStore } from "@skeletonlabs/skeleton";
     import { HelpCircle, SettingsIcon, ToggleLeftIcon } from "lucide-svelte";
     import { loadLucideIcons } from "../../../lib/extensions/lucideDynamic.js";
+    import { luaErrorText } from "../../../lib/extensions/luaError.js";
+    import { extensionEdits } from "../../../lib/extensions/components/flush.js";
+    import { isSuperseded } from "../../../lib/service/errors.js";
+    import { toastError } from "../../../lib/toasts.js";
     import MarasiMenu from "../../../lib/components/MarasiMenu/MarasiMenu.svelte";
     import { registerMenuActions } from "../../../lib/keybindings/app.js";
     import {
@@ -14,6 +18,7 @@
         extensionPageActionId,
     } from "../../../lib/keybindings/catalog.js";
     import { extensionsStore } from "../../../stores/extensionsStore.js";
+    const toastStore = getToastStore();
     let accOpened = false;
 
     $: extensionName = $page.params.name;
@@ -24,9 +29,14 @@
     $: panelSchema = $extensions_ui[extensionName]?.panel;
 
     function callExtension(action) {
+        extensionEdits.flush(extensionName);
         extensionsStore
             .call(extensionName, action)
-            .catch((err) => console.error(`Calling ${action} on ${extensionName} failed:`, err));
+            .catch((err) => {
+                if (isSuperseded(err)) return;
+                console.error(`Calling ${action} on ${extensionName} failed:`, err);
+                toastError(toastStore, luaErrorText(err), undefined, { sticky: true });
+            });
     }
 
     let loadedIcons = null;
@@ -93,11 +103,13 @@
         >
         <svelte:fragment slot="content">
             {#if panelSchema}
-                <ExtensionUI
-                    {extensionData}
-                    schema={panelSchema}
-                    classes="w-full"
-                />
+                {#key extensionName}
+                    <ExtensionUI
+                        {extensionData}
+                        schema={panelSchema}
+                        classes="w-full"
+                    />
+                {/key}
             {:else}
                 <div class="flex items-center justify-center text-surface-400">
                     <div class="text-center">
@@ -121,12 +133,14 @@
     />
 {/if}
 {#if mainSchema}
-    <ExtensionUI
-        {extensionData}
-        schema={mainSchema}
-        classes="w-full"
-        enableSync={true}
-    />
+    {#key extensionName}
+        <ExtensionUI
+            {extensionData}
+            schema={mainSchema}
+            classes="w-full"
+            enableSync={true}
+        />
+    {/key}
 {:else if !extensionData?.UICode}
     <div class="flex items-center justify-center text-surface-400">
         <div class="text-center">

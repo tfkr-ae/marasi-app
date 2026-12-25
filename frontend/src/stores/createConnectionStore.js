@@ -110,6 +110,8 @@ export function initialConnection() {
     owned: false,
     url: null,
     project: null,
+    // The project a Start should reopen if it fails and is retried.
+    startProject: null,
     // The instance the service runs as ("default" for the local one).
     instance: null,
     // The service's version, its API level, and the warning when the app
@@ -229,6 +231,21 @@ export function isOrigin(text) {
   return text === "null" || /^[a-z][a-z0-9+.-]*:\/\/(\[[0-9a-f:.]+\]|[^/?#@*\s:[\]]+)(:\d{1,5})?$/i.test(text);
 }
 
+// Valid host for a pairing code: either an IP or a hostname without scheme,
+// port, path, query, fragment, brackets, percent-escapes or whitespace.
+export function isShareHost(value) {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed) return true;
+  if (isIP(trimmed)) return true;
+  if (/[:/?#@[\]%\s]/.test(trimmed)) return false;
+  try {
+    new URL(`http://${trimmed}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Without a password the service accepts only an IP (or localhost) as the
 // Host, so a remote reached by hostname would lock the app out.
 function reachableWithoutPassword(url) {
@@ -249,6 +266,7 @@ function begin(state) {
   const reset = {
     url: null,
     project: null,
+    startProject: null,
     version: null,
     api: null,
     apiWarning: null,
@@ -359,6 +377,7 @@ export function reduce(state, action) {
           url: action.url ?? state.url,
           switching: false,
           project: status.project,
+          startProject: null,
           ...fromStatus(status),
           instance: status.instance ?? null,
           error: null,
@@ -464,6 +483,7 @@ export function reduce(state, action) {
       const port = Number(action.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535) return refuse(state, "Enter a port from 0 to 65535.");
       const host = String(action.host ?? "").trim();
+      if (host && !isShareHost(host)) return refuse(state, `${host} isn't a host.`);
       if (host && !isIP(host) && passwordOff(state)) return refuse(state, "Without a password, share by IP.");
       // Beyond loopback with no password, the service wants the consent.
       const body = { address: action.address, port, ...(passwordOff(state) ? { no_password: true } : {}) };
@@ -476,6 +496,7 @@ export function reduce(state, action) {
 
     case "SET_SHARE_HOST": {
       const host = String(action.host ?? "").trim();
+      if (host && !isShareHost(host)) return refuse(state, `${host} isn't a host.`);
       if (host && !isIP(host) && passwordOff(state)) return refuse(state, "Without a password, share by IP.");
       return go(state, { shareHost: host });
     }
@@ -818,12 +839,22 @@ export function reduce(state, action) {
         { type: "load-project", status: { project: state.project }, skipCLICheck: true },
       ]);
 
-    case "RETRY":
+    case "RETRY": {
       // A first load that hasn't finished can start over too: one read
       // may never answer.
       if (state.phase === "connected" && !state.loaded) return begin(state);
       if (!["failed", "auth-failed", "stopped"].includes(state.phase)) return refuse(state, "Nothing to retry.");
+      if (state.connection.kind === "local" && state.startProject) {
+        const project = state.startProject;
+        const next = begin({ ...state, switching: true });
+        return {
+          ...next,
+          state: { ...next.state, startProject: project },
+          steps: [{ type: "start-local", id: state.connection.id, project }],
+        };
+      }
       return begin(state);
+    }
 
     case "STOP": {
       // Stop the active connection's instance. A run the app doesn't own
@@ -866,7 +897,11 @@ export function reduce(state, action) {
       if (state.connection.kind !== "local") return refuse(state, "The app can't start a remote.");
       const { project } = state;
       const next = begin({ ...state, switching: true });
-      return { ...next, steps: [{ type: "start-local", id: state.connection.id, project }] };
+      return {
+        ...next,
+        state: { ...next.state, startProject: project },
+        steps: [{ type: "start-local", id: state.connection.id, project }],
+      };
     }
 
     default:
@@ -960,7 +995,7 @@ export function createConnectionStore(api, timers = globalThis) {
         // whichever attempt is current (SWITCH_CONFIRMED checks the id).
         let agreed = false;
         try {
-          agreed = await api.confirmSwitch();
+          agreed = await (api.confirmLeave ?? api.confirmSwitch)();
         } catch (err) {
           console.error("Asking about unsaved work failed:", err);
         }

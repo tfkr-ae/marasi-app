@@ -30,7 +30,7 @@
 	import { mobile } from "../platform.js";
 	import { LEVEL_FILTERS, canOpenPair, filterByLevel, openPair } from "../serviceLog.js";
 
-	import { toastWarning } from "../toasts.js";
+	import { toastError, toastWarning } from "../toasts.js";
 	/** Docked on Home: a card, inset like Home's other cards, with no drawer. */
 	export let embedded = false;
 
@@ -57,6 +57,7 @@
 				return goToRoute(url);
 			},
 			ledger: ledgerStore,
+			onError: (message) => toastError(toastStore, message),
 		});
 		if (!opened) toastWarning(toastStore, "Pair not found");
 	}

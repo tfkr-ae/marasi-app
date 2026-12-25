@@ -1125,3 +1125,20 @@ test("createScopeMatcher evaluates excludes before includes, respects ports and 
   });
   assert.equal(unsupportedMatcher.hasUnsupportedRules, true);
 });
+
+test("sitemap rules decode percent-escapes to match Marasi's decoded URL.Path", () => {
+  const draft = sitemapRuleDraft("https://a.test/my%20files/{int}", "exclude");
+  assert.equal(draft.path, "/my files/[0-9]+(/.*)?");
+  assert.equal(new RegExp(`^(?:${draft.path})$`).test("/my files/42"), true);
+
+  const literalBrace = sitemapRuleDraft("https://a.test/api/%7Bid%7D/doc", "exclude");
+  assert.equal(literalBrace.path, "/api/\\{id\\}/doc(/.*)?");
+  assert.equal(new RegExp(`^(?:${literalBrace.path})$`).test("/api/{id}/doc"), true);
+
+  const matcher = createScopeMatcher({
+    enabled: true,
+    defaultPolicy: "in",
+    rules: [ruleBody({ id: 20, action: "exclude", host: draft.host, path: draft.path })],
+  });
+  assert.equal(matcher.matchNode("https://a.test/my%20files/{int}").decision, "exclude");
+});

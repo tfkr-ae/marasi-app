@@ -50,11 +50,18 @@
 
 	// The viewer reads the picked pair in full, once; the list reads only
 	// rows (pairRows.js), so a record with many links never reads every
-	// body.
+	// body. Transient read errors are evicted so selecting the request again
+	// or clicking Retry can recover.
 	const pairs = new Map();
 	const read = (id) => {
 		const key = String(id);
-		if (!pairs.has(key)) pairs.set(key, store.readPair(id).catch(() => null));
+		if (!pairs.has(key)) {
+			const pending = store.readPair(id).catch((err) => {
+				if (pairs.get(key) === pending) pairs.delete(key);
+				throw err;
+			});
+			pairs.set(key, pending);
+		}
 		return pairs.get(key);
 	};
 	const readRow = createPairRows({

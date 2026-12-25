@@ -31,9 +31,51 @@ test("a search reads the newest matching pairs of every content type as options"
   assert.equal(options[0].label, "#7 POST https://a.test/login");
 });
 
-test("a failed search offers nothing", async () => {
-  const options = await searchRequests(async () => ({ QueryError: { Message: "bad" } }), "x");
-  assert.deepEqual(options, []);
+test("a failed search rejects and createRequestPicker exposes an error instead of empty matches", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await assert.rejects(
+      () => searchRequests(async () => ({ QueryError: { Message: "bad" } }), "x"),
+      /bad/,
+    );
+    await assert.rejects(
+      () =>
+        searchRequests(async () => {
+          throw new Error("timeout");
+        }, "x"),
+      /timeout/,
+    );
+
+    let fail = true;
+    const picker = createRequestPicker(async () => {
+      if (fail) throw new Error("timeout");
+      return [{ value: "p1" }];
+    });
+    let options;
+    let error;
+    picker.subscribe((v) => (options = v));
+    picker.error.subscribe((v) => (error = v));
+
+    picker.search("api");
+    t.mock.timers.tick(PICKER_DELAY_MS);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(options, []);
+    assert.equal(error, "timeout");
+
+    fail = false;
+    picker.search("api2");
+    t.mock.timers.tick(PICKER_DELAY_MS);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(options, [{ value: "p1" }]);
+    assert.equal(error, "");
+    picker.cancel();
+  } finally {
+    console.error = quiet;
+  }
 });
 
 test("a picker searches once typing pauses, and only the latest search lands", async (t) => {

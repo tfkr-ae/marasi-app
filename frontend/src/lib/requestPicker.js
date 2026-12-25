@@ -17,6 +17,7 @@ export const PICKER_DELAY_MS = 200;
  */
 export function createRequestPicker(searchText) {
   const options = writable([]);
+  const error = writable("");
   let timer = null;
   let latest = 0;
   function cancel() {
@@ -27,15 +28,28 @@ export function createRequestPicker(searchText) {
     cancel();
     if (!String(text ?? "").trim()) {
       options.set([]);
+      error.set("");
       return;
     }
     const run = latest;
+    error.set("");
     timer = setTimeout(async () => {
-      const found = await searchText(text);
-      if (run === latest) options.set(found);
+      try {
+        const found = await searchText(text);
+        if (run === latest) {
+          options.set(found);
+          error.set("");
+        }
+      } catch (err) {
+        if (run === latest) {
+          console.error("Searching requests failed:", err);
+          options.set([]);
+          error.set(err?.message || "Couldn't search traffic");
+        }
+      }
     }, PICKER_DELAY_MS);
   }
-  return { subscribe: options.subscribe, search, cancel };
+  return { subscribe: options.subscribe, error: { subscribe: error.subscribe }, search, cancel };
 }
 
 /**
@@ -61,20 +75,17 @@ export function requestOption(pair) {
 
 /**
  * The newest pairs of any content type that match the picker's text, as
- * options. `queryTraffic` is the QueryTraffic binding.
+ * options. `queryTraffic` is the QueryTraffic binding. Rejects on query or
+ * transport failure so callers can report it instead of saying "No matching
+ * traffic".
  */
 export async function searchRequests(queryTraffic, text) {
-  try {
-    const page = await queryTraffic({
-      Query: requestPickerQuery(text),
-      OrderBy: "number desc",
-      Limit: PICKER_LIMIT,
-      IgnoreExclusion: true,
-    });
-    if (page.QueryError) return [];
-    return (page.Items ?? []).map(requestOption);
-  } catch (err) {
-    console.error("Searching requests failed:", err);
-    return [];
-  }
+  const page = await queryTraffic({
+    Query: requestPickerQuery(text),
+    OrderBy: "number desc",
+    Limit: PICKER_LIMIT,
+    IgnoreExclusion: true,
+  });
+  if (page?.QueryError) throw new Error(page.QueryError.Message || "Invalid query");
+  return (page?.Items ?? []).map(requestOption);
 }

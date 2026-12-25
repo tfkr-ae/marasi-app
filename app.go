@@ -276,6 +276,19 @@ func (a *App) ProjectFileExists(path string) bool {
 	return err == nil
 }
 
+// ConfirmConnectionSwitch asks before leaving the current connection discards
+// unsaved work or cancels active Armory runs. If the runs cannot be cancelled
+// (for example because the service is unreachable), it tells the researcher
+// why and offers to switch anyway.
+func (a *App) ConfirmConnectionSwitch(ctx context.Context) (bool, error) {
+	confirmed, err := a.confirmLosingWindowWork(callingWindow(ctx), "Switch Connection")
+	if err != nil {
+		log.Printf("cancelling active Armory runs before switching connection: %v", err)
+		return a.confirmArmoryCancelFailed("Switch Anyway", "Switch connection", err), nil
+	}
+	return confirmed, nil
+}
+
 // ConfirmProjectSwitch asks before a project switch discards unsaved
 // Launchpad drafts or cancels active Armory runs, and reports whether the
 // switch goes ahead. The frontend opens the project on the service once it
@@ -346,8 +359,13 @@ func (a *App) windowClosing(id uint, cancel func()) {
 	confirmed, err := a.confirmLosingWindowWork(id, "Close Window")
 	if err != nil {
 		log.Printf("cancelling the window's active Armory runs: %v", err)
+		if !a.confirmArmoryCancelFailed("Close Anyway", "Close window", err) {
+			a.endClosing(id)
+			cancel()
+		}
+		return
 	}
-	if err != nil || !confirmed {
+	if !confirmed {
 		a.endClosing(id)
 		cancel()
 	}
@@ -373,8 +391,10 @@ func (a *App) beforeClose() bool {
 	confirmed, err := a.confirmLosingWork("Close Marasi")
 	if err != nil {
 		log.Printf("cancelling active Armory runs: %v", err)
-	}
-	if err != nil || !confirmed {
+		if !a.confirmArmoryCancelFailed("Quit Anyway", "Close Marasi", err) {
+			return true
+		}
+	} else if !confirmed {
 		return true
 	}
 	if a.askAboutOwnedRuns() {
@@ -482,6 +502,13 @@ func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (
 		return true, nil
 	}
 	return a.cancelArmoryRuns(runsIn)
+}
+
+// confirmArmoryCancelFailed tells the researcher why active Armory runs
+// could not be cancelled and asks whether to go ahead anyway.
+func (a *App) confirmArmoryCancelFailed(forceAction, action string, err error) bool {
+	message := fmt.Sprintf("Couldn't cancel active Armory runs: %v. %s anyway?", err, action)
+	return a.confirmWith(forceAction, message, "Cancel")
 }
 
 // hasWorkToLose reports whether closing Marasi now would discard unsaved

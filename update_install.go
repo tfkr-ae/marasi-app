@@ -323,6 +323,12 @@ func (a *App) startInstall(target *Update) (*Update, context.Context, error) {
 		return nil, nil, errors.New("there is no update to install")
 	}
 	if target != nil {
+		if !a.updates.reinstall {
+			a.updates.priorStatus = a.updates.status
+			a.updates.priorUpdate = a.updates.update
+			a.updates.priorFailure = a.updates.failure
+		}
+		a.updates.reinstall = true
 		a.updates.update = target
 	}
 	if a.updates.update == nil {
@@ -349,13 +355,31 @@ func (a *App) finishInstall(ctx context.Context, update *Update, err error) Upda
 		running = a.updates.progress.Step
 	}
 	a.updates.progress = nil
+	isReinstall := a.updates.reinstall
 	switch {
 	case err == nil:
 		result.Outcome = InstallOutcomeInstalled
 		a.updates.status = UpdateStatusRestartPending
+		a.updates.reinstall = false
+		a.updates.priorStatus = ""
+		a.updates.priorUpdate = nil
+		a.updates.priorFailure = nil
 	case errors.Is(err, errCancelled):
 		result.Outcome = InstallOutcomeCancelled
-		a.updates.status = UpdateStatusAvailable
+		if isReinstall {
+			a.updates.status = a.updates.priorStatus
+			if a.updates.status == "" {
+				a.updates.status = UpdateStatusIdle
+			}
+			a.updates.update = a.updates.priorUpdate
+			a.updates.failure = a.updates.priorFailure
+			a.updates.reinstall = false
+			a.updates.priorStatus = ""
+			a.updates.priorUpdate = nil
+			a.updates.priorFailure = nil
+		} else {
+			a.updates.status = UpdateStatusAvailable
+		}
 	default:
 		result.Outcome = InstallOutcomeFailed
 		failure := UpdateFailure{Kind: UpdateFailureInstall, Reason: err.Error(), ReleasePage: update.ReleasePage}
@@ -370,6 +394,16 @@ func (a *App) finishInstall(ctx context.Context, update *Update, err error) Upda
 		a.updates.failure = result.Failure
 	}
 	a.updates.mu.Unlock()
+
+	if result.Outcome == InstallOutcomeInstalled && isReinstall {
+		// The release now installed follows the release channel, so a
+		// nightly is not offered again after the restart (docs/adr/2026-10-17-switching-channel-never-downgrades.md).
+		// Done in finishInstall so retrying a failed reinstall through
+		// InstallUpdate switches the channel too.
+		if err := a.Config.setUpdateChannel(channelRelease); err != nil {
+			log.Printf("[!] saving the release channel after reinstalling: %v", err)
+		}
+	}
 
 	switch result.Outcome {
 	case InstallOutcomeInstalled:

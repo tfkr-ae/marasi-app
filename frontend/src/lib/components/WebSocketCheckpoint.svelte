@@ -5,6 +5,7 @@
 	import EditableText from "../prettify/EditableText.svelte";
 	import PaneToggles from "./PaneToggles.svelte";
 	import { payloadFormat } from "../websocket/presentation.js";
+	import { editableWsPayload } from "../websocket/payload.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { findMemory } from "../editorFindMemory.js";
@@ -26,6 +27,7 @@
 
 	let payloadText = "";
 	let heldText = "";
+	let editable = true;
 	let editorMessageId = null;
 
 	$: queue = $webSocketStore.interceptionsByRequestId[requestId] || [];
@@ -46,26 +48,6 @@
 		9: "ping",
 		10: "pong",
 	};
-
-	function decodePayload(payload) {
-		if (!payload) return "";
-		let bytes = payload;
-		if (typeof bytes === "string") {
-			try {
-				const binary = atob(bytes);
-				bytes = Uint8Array.from(binary, (char) =>
-					char.charCodeAt(0),
-				);
-			} catch {
-				return bytes;
-			}
-		} else if (Array.isArray(bytes)) {
-			bytes = Uint8Array.from(bytes);
-		}
-		return bytes instanceof Uint8Array
-			? new TextDecoder().decode(bytes)
-			: String(payload);
-	}
 
 	function formatTime(value) {
 		if (!value) return "";
@@ -104,8 +86,8 @@
 	export function forward() {
 		if (intercepted && !processing) {
 			editor?.cancelPrettify();
-			// An unedited message goes on as its own bytes, which its text may not carry whole.
-			webSocketStore.forwardInterception(requestId, payloadText === heldText ? null : payloadText);
+			// An unedited or non-UTF-8 binary message goes on as its own bytes.
+			webSocketStore.forwardInterception(requestId, !editable || payloadText === heldText ? null : payloadText);
 		}
 	}
 
@@ -121,7 +103,9 @@
 
 	$: if ((intercepted?.ID ?? null) !== editorMessageId) {
 		editorMessageId = intercepted?.ID ?? null;
-		payloadText = heldText = intercepted ? decodePayload(intercepted.Payload) : "";
+		const view = intercepted ? editableWsPayload(intercepted.Payload) : { text: "", editable: true };
+		payloadText = heldText = view.text;
+		editable = view.editable;
 	}
 </script>
 
@@ -207,13 +191,20 @@
 
 		<WebSocketMessageProperties message={intercepted} />
 
+		{#if !editable}
+			<div class="shrink-0 border-b border-surface-500/30 px-3 py-1 text-2xs opacity-70">
+				Binary payload isn't valid UTF-8; shown as hex, read-only (Forward keeps original bytes)
+			</div>
+		{/if}
+
 		<div class="min-h-0 flex-1 overflow-auto">
 			<EditableText
 				bind:this={editor}
 				bind:status={prettify}
 				id="modal:{intercepted.ID}"
 				value={payloadText}
-				format={payloadFormat(intercepted, payloadText)}
+				format={editable ? payloadFormat(intercepted, payloadText) : null}
+				readonly={!editable}
 				on:change={(event) => (payloadText = event.detail)}
 				class="h-full w-full text-xs"
 				{theme}

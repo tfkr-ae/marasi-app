@@ -88,7 +88,7 @@ func (a *App) SetUpdateChannel(name string) (ChannelChange, error) {
 
 	change := ChannelChange{Settings: a.GetUpdateSettings()}
 	if channel != current {
-		a.setKnownUpdate(nil)
+		a.updates.switchChannel()
 	}
 	if channel == channelNightly {
 		check := a.checkForUpdate(a.updateContext(), checkManual)

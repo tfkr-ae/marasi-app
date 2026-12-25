@@ -210,15 +210,27 @@ test("start() from stopped starts the instance on its project and loads it in fu
   assert.equal(connected.owned, true);
 });
 
-test("a failed Start shows the error, and Retry tries to reach the instance again", async () => {
-  const { store, api } = await connectedStore();
+test("a failed Start shows the error, and Retry starts the instance on the same project", async () => {
+  const { store, api, calls } = await connectedStore();
   store.stop();
   await reached(store, "stopped");
-  api.startLocal = async () => {
-    throw new Error("starting the local instance: instance_failed (): no such file");
+  let failOnce = true;
+  const startLocal = api.startLocal;
+  api.startLocal = async (id, project) => {
+    calls.push(["startLocal", id, project]);
+    if (failOnce) {
+      failOnce = false;
+      throw new Error("starting the local instance: instance_failed (): no such file");
+    }
+    return startLocal(id, project);
   };
 
   store.startInstance();
   const failed = await reached(store, "failed");
   assert.match(failed.error, /no such file/);
+
+  calls.length = 0;
+  store.retry();
+  await reached(store, "connected");
+  assert.deepEqual(calls[0], ["startLocal", "local", "/p/engagement.marasi"]);
 });

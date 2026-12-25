@@ -3,6 +3,7 @@
 	// Attached to <records>." with an unchecked "Also remove from them".
 	// Unticked, the Artifacts stay on their records. Opened by
 	// documentPrompts.deleteDocument.
+	import { onDestroy } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastError } from "../toasts.js";
@@ -18,6 +19,15 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
+	const ownModal = $modalStore[0];
+	let mounted = true;
+	onDestroy(() => {
+		mounted = false;
+	});
+	const close = () => {
+		if (!mounted || !ownModal) return;
+		modalStore.update((queue) => queue.filter((m) => m !== ownModal));
+	};
 	let alsoRemove = false;
 	let busy = false;
 
@@ -32,7 +42,7 @@
 		try {
 			if (alsoRemove) await documentArtifacts.detachAll(target);
 			if (project.live()) documents.remove(target.id);
-			modalStore.close();
+			close();
 		} catch (err) {
 			toastError(toastStore, "Couldn't remove the Artifacts", err);
 		} finally {
@@ -50,7 +60,7 @@
 			Also remove from {records.length === 1 ? "it" : "them"}
 		</label>
 		<div class="flex justify-end gap-2">
-			<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={() => modalStore.close()}>Cancel</button>
+			<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={close}>Cancel</button>
 			<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" data-testid="delete-confirm" disabled={busy} on:click={confirm}
 				>Delete</button
 			>

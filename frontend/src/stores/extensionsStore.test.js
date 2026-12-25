@@ -336,3 +336,20 @@ test("a load the project switch superseded changes nothing when its answer comes
   assert.deepEqual(get(list), []);
   assert.deepEqual(get(ui), {});
 });
+
+test("extension.added adds the extension and extension.removed drops it and its UI", async () => {
+  const routes = serviceRoutes();
+  const { store, list, ui } = setup(routes);
+  await store.populate();
+
+  const addedId = "01900000-0000-7000-8000-000000000099";
+  routes[`GET /extension/${addedId}`] = { ...summary(addedId, "added", { enabled: true }), lua_content: "", ui_code: "", version: "1", settings: {} };
+  routes[`GET /extension/${addedId}/ui`] = { id: addedId, name: "added", renders: { main: { type: "text", value: "hi" } }, state: {} };
+  await store.onChanged(summary(addedId, "added", { enabled: true }));
+  assert.ok(get(list).some((e) => e.ID === addedId && e.Name === "added"));
+  assert.ok(get(ui).added);
+
+  store.onRemoved({ id: addedId, name: "added" });
+  assert.equal(get(list).some((e) => e.ID === addedId), false);
+  assert.equal(get(ui).added, undefined);
+});

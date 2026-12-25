@@ -116,12 +116,26 @@ func TestAWindowStaysOpenWhenItsRunsWontCancel(t *testing.T) {
 	windows.onSend = func(e sentEvent) {
 		go app.ArmoryRunsCancelled(from(e.window), "a run would not stop")
 	}
-	withDialog(app, "Close Window")
+	dialog := withDialog(app, "Close Window")
 
 	windows.close(first)
 
 	if got := openWindows(windows); !slices.Equal(got, []uint{first, second}) {
-		t.Fatalf("wanted both windows open, got %v", got)
+		t.Fatalf("wanted both windows open when Close Anyway is not chosen, got %v", got)
+	}
+	if len(dialog.asked) != 2 || !strings.Contains(dialog.asked[1].Message, "a run would not stop") {
+		t.Fatalf("wanted a second dialog naming the failure, got %+v", dialog.asked)
+	}
+
+	answers := []string{"Close Window", "Close Anyway"}
+	app.messageDialog = func(o messageDialogOptions) (string, error) {
+		a := answers[0]
+		answers = answers[1:]
+		return a, nil
+	}
+	windows.close(first)
+	if got := openWindows(windows); !slices.Equal(got, []uint{second}) {
+		t.Fatalf("wanted Close Anyway to close the window, got %v", got)
 	}
 }
 

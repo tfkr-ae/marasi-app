@@ -89,8 +89,11 @@ export function sanitizeCss(css) {
   return { css: out, blockedResources };
 }
 
+// Attribute values come straight from raw HTML source (parseAttrs does not
+// decode character references), so only double quotes need escaping when
+// re-serializing inside `"..."` to avoid double-escaping entities like &amp;.
 function escapeAttr(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return String(value ?? "").replace(/"/g, "&quot;");
 }
 
 // Parse attributes from the raw attribute substring of an opening tag.

@@ -96,6 +96,7 @@ export function createHomeStore(api) {
   // background GET /traffic/count/by-field scans every 500 ms.
   let active = true;
   let dirtyWhileInactive = false;
+  let dashboardDirty = false;
   let populating = null;
   let populatedAt = 0;
 
@@ -103,6 +104,7 @@ export function createHomeStore(api) {
   async function populate() {
     const run = ++generation;
     dirtyWhileInactive = false;
+    dashboardDirty = false;
     store.update((s) => ({ ...s, loading: true }));
     const work = Promise.all([
       readCounts(run),
@@ -151,6 +153,7 @@ export function createHomeStore(api) {
   function countsChanged(parts = COUNTS) {
     if (!active) {
       dirtyWhileInactive = true;
+      if (parts.includes("dashboard")) dashboardDirty = true;
       return;
     }
     for (const part of parts) due.add(part);
@@ -166,9 +169,24 @@ export function createHomeStore(api) {
     setActive(value) {
       active = Boolean(value);
       if (!active) {
+        if (due.has("dashboard")) {
+          dirtyWhileInactive = true;
+          dashboardDirty = true;
+        }
         clearTimeout(countsTimer);
         countsTimer = null;
         due = new Set();
+      }
+    },
+    /** True when traffic changed while Home was hidden or a dashboard read is pending. */
+    isDashboardStale: () => dashboardDirty || due.has("dashboard"),
+    /** Refreshes only the O(1) dashboard counts (e.g. for Ledger's Marks menu while Home is hidden). */
+    async refreshIntercepted() {
+      const run = generation;
+      const value = await api.dashboard();
+      if (run === generation) {
+        dashboardDirty = false;
+        store.update((s) => ({ ...s, dashboard: value }));
       }
     },
     /** A scope.updated event: the scope list, as GET /scope answers it. */
@@ -205,6 +223,7 @@ export function createHomeStore(api) {
         }
       }
       dirtyWhileInactive = false;
+      dashboardDirty = false;
       const run = generation;
       await Promise.all([readCounts(run), read("scope", run, api.scope)]);
     },
@@ -213,6 +232,7 @@ export function createHomeStore(api) {
       countsTimer = null;
       due = new Set();
       dirtyWhileInactive = false;
+      dashboardDirty = false;
       populatedAt = 0;
       generation++;
       store.set(empty());

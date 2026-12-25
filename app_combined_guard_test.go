@@ -90,3 +90,41 @@ func TestALateCancelAnswerIsIgnored(t *testing.T) {
 		t.Fatal("wanted nothing to lose")
 	}
 }
+
+func TestQuitAndConnectionSwitchOfferForceProceedWhenArmoryCancelFails(t *testing.T) {
+	app, frontend := appWithDraftsAndArmoryRuns(0)
+	frontend.problem = "service unreachable"
+	answers := []string{"Close Marasi", "Quit Anyway"}
+	var asked []messageDialogOptions
+	app.messageDialog = func(o messageDialogOptions) (string, error) {
+		asked = append(asked, o)
+		a := answers[0]
+		answers = answers[1:]
+		return a, nil
+	}
+
+	if prevent := app.beforeClose(); prevent {
+		t.Fatal("wanted Quit Anyway to let Marasi quit when Armory cancel fails")
+	}
+	if len(asked) != 2 || !strings.Contains(asked[1].Message, "service unreachable") {
+		t.Fatalf("wanted a second dialog naming the cancel failure, got %+v", asked)
+	}
+
+	app2, frontend2 := appWithDraftsAndArmoryRuns(0)
+	frontend2.problem = "service unreachable"
+	answers2 := []string{"Switch Connection", "Switch Anyway"}
+	var asked2 []messageDialogOptions
+	app2.messageDialog = func(o messageDialogOptions) (string, error) {
+		asked2 = append(asked2, o)
+		a := answers2[0]
+		answers2 = answers2[1:]
+		return a, nil
+	}
+	confirmed, err := app2.ConfirmConnectionSwitch(from(1))
+	if !confirmed || err != nil {
+		t.Fatalf("wanted Switch Anyway to let connection switch proceed, got %v %v", confirmed, err)
+	}
+	if len(asked2) != 2 || !strings.Contains(asked2[1].Message, "service unreachable") {
+		t.Fatalf("wanted a second dialog naming the cancel failure, got %+v", asked2)
+	}
+}

@@ -201,8 +201,9 @@ export function createNavigation(core, api, win, sel) {
   // The one pair of the current results that `condition` picks first under
   // `orderBy`, or null.
   async function onePair(condition, orderBy) {
+    const r = core.current.results;
     const page = await api.queryTraffic({
-      ...pageRequest(withinQuery(condition), core.current.sort, { AsOf: core.current.results.asOf ?? "", Limit: 1 }),
+      ...pageRequest(withinQuery(condition), core.current.sort, { AsOf: r.shownAsOf ?? r.asOf ?? "", Limit: 1 }),
       OrderBy: orderBy,
     });
     return page.QueryError ? null : (page.Items?.[0] ?? null);
@@ -227,11 +228,12 @@ export function createNavigation(core, api, win, sel) {
    * same results); else the pair alone, selected and in the drawer while
    * the table stays as it is. A pair the results don't hold (the query or
    * the type filter leaves it out) opens on its own the same way. Returns
-   * { pair }, or { reason: "missing" } when the project has no pair N.
+   * { pair }, { reason: "missing" } when the project has no pair N,
+   * { reason: "failed", error } when reading failed, or { reason: "superseded" }.
    */
   async function goToNumber(number) {
     const found = await jumpWithin(number);
-    if (found.pair) return found;
+    if (found.pair || found.reason === "failed" || found.reason === "superseded") return found;
     // Not in these results (the query, the type filter, or newer than them):
     // it opens on its own, and the table stays as it is.
     let pair = null;
@@ -239,6 +241,7 @@ export function createNavigation(core, api, win, sel) {
       pair = await anyPair(number);
     } catch (err) {
       console.error("Reading traffic failed:", err);
+      return { reason: "failed", error: err };
     }
     if (!pair) return { reason: "missing" };
     focusOutside(pair);
@@ -246,7 +249,7 @@ export function createNavigation(core, api, win, sel) {
   }
 
   // The jump within the current results; { reason: "missing" } when they
-  // don't hold the pair.
+  // don't hold the pair, { reason: "failed", error } on a read failure.
   async function jumpWithin(number) {
     const shown = shownPairAtNumber(number);
     if (shown) return { pair: shown };
@@ -256,6 +259,7 @@ export function createNavigation(core, api, win, sel) {
         pair = await onePair(`number = ${number}`, "number");
       } catch (err) {
         console.error("Reading traffic failed:", err);
+        return { reason: "failed", error: err };
       }
       if (!pair) return { reason: "missing" };
       focusOutside(pair);
@@ -264,7 +268,7 @@ export function createNavigation(core, api, win, sel) {
     const { desc } = core.current.sort;
     const text = core.current.query.ranQuery;
     const within = (condition) => (text ? `(${text}) AND ${condition}` : condition);
-    const asOf = core.current.results.asOf ?? "";
+    const asOf = core.current.results.shownAsOf ?? core.current.results.asOf ?? "";
     // From N on (N first), and up to N (N last), read backward. These are
     // two walks joined at N, which Marasi's cursors don't promise to line
     // up in general (a pair can keep its pre-response place within one
@@ -283,9 +287,9 @@ export function createNavigation(core, api, win, sel) {
     } catch (err) {
       console.error("Reading traffic failed:", err);
       if (win.isLatest(gen)) win.endRead();
-      return { reason: "missing" };
+      return { reason: "failed", error: err };
     }
-    if (!win.isLatest(gen)) return { reason: "missing" };
+    if (!win.isLatest(gen)) return { reason: "superseded" };
     win.endRead();
     const pair = after.Items?.[0];
     if (after.QueryError || before.QueryError || pair?.Number !== number) return { reason: "missing" };
@@ -296,7 +300,7 @@ export function createNavigation(core, api, win, sel) {
       chunks: [{ items, first: before.PrevCursor ?? null, last: after.NextCursor ?? null }],
       hasBefore: before.PrevCursor != null,
       start: above.Capped || above.QueryError ? null : above.Count - (items.length - (after.Items ?? []).length),
-      asOf: r.asOf ?? after.AsOf ?? null,
+      asOf: r.shownAsOf ?? r.asOf ?? after.AsOf ?? null,
       shownAsOf: r.shownAsOf ?? after.AsOf ?? null,
       count: r.count,
       hidden: r.hidden,

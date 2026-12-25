@@ -33,6 +33,7 @@
 	// Artifact this document made. Opened through modalStore with
 	// `component: { ref: AttachDialog, props: { documents, docId, noun,
 	// formats, makeFile } }`; `makeFile(format)` builds the File to upload.
+	import { onDestroy } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { primaryVariant, neutralVariant } from "../launchpad/format.js";
@@ -54,6 +55,11 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
+	const ownModal = $modalStore[0];
+	let mounted = true;
+	onDestroy(() => {
+		mounted = false;
+	});
 	const format = formats.length ? lastFormat(noun, formats[0].value) : writable(null);
 	if (formats.length && !formats.some((f) => f.value === $format)) format.set(formats[0].value);
 
@@ -69,7 +75,10 @@
 		.filter(({ record }) => (record.Title ?? "").toLowerCase().includes(needle));
 	$: if (!rows.some((row) => row.kind === chosen?.kind && String(row.record.ID) === String(chosen?.id))) chosen = null;
 
-	const close = () => modalStore.close();
+	const close = () => {
+		if (!mounted || !ownModal) return;
+		modalStore.update((queue) => queue.filter((m) => m !== ownModal));
+	};
 
 	async function submit() {
 		if (!chosen || !doc || busy) return;

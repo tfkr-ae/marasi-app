@@ -8,14 +8,17 @@
 	// which Settings edits.
 	import { onMount, tick } from "svelte";
 	import { ChevronDown, FileType, Plus, Search } from "lucide-svelte";
-	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { select } from "../storeSelect.js";
 	import { confirmModal } from "../modals.js";
+	import { toastError } from "../toasts.js";
 	import {
 		CONTENT_TYPE_GROUPS,
+		groupBlockedBy,
 		groupState,
+		normalizeContentType,
 		toggleGroup,
 		toggleType,
 		typeLabel,
@@ -23,6 +26,7 @@
 	} from "./contentTypes.js";
 
 	const modalStore = getModalStore();
+	const toastStore = getToastStore();
 	const exclusion = select(ledgerStore, (state) => state.exclusion);
 	const exclusionFailed = select(ledgerStore, (state) => state.exclusionFailed);
 	const ownExclusion = select(ledgerStore, (state) => state.ownExclusion);
@@ -68,8 +72,18 @@
 		findBox?.focus();
 	}
 
+	function sameExclusion(a, b) {
+		const normA = [...new Set(a.map(normalizeContentType))];
+		const normB = [...new Set(b.map(normalizeContentType))];
+		return normA.length === normB.length && normA.every((v, i) => v === normB[i]);
+	}
+
 	function change(next) {
-		ledgerStore.saveExclusion(next).catch((err) => console.error("Saving the content-type exclusion failed:", err));
+		if (sameExclusion(next, $exclusion)) return;
+		ledgerStore.saveExclusion(next).catch((err) => {
+			console.error("Saving the content-type exclusion failed:", err);
+			toastError(toastStore, "Failed to save hidden content types");
+		});
 	}
 
 	function addFound() {
@@ -85,9 +99,10 @@
 				body: "This project drops its own list of hidden content types and follows the app default from Settings.",
 				response: (ok) => {
 					if (!ok) return;
-					ledgerStore
-						.resetExclusion()
-						.catch((err) => console.error("Resetting the content-type exclusion failed:", err));
+					ledgerStore.resetExclusion().catch((err) => {
+						console.error("Resetting the content-type exclusion failed:", err);
+						toastError(toastStore, "Failed to reset hidden content types");
+					});
 				},
 			}),
 		);
@@ -105,8 +120,9 @@
 		}
 	}
 
-	function chipTitle(group, state) {
-		if (state === "partial") return `Partly hidden; click to show all of ${group.types.join(", ")}`;
+	function chipTitle(group, state, blockedBy) {
+		if (blockedBy) return `Hidden by ${blockedBy.join(", ")}`;
+		if (state === "partial") return `Partly hidden; click to toggle ${group.types.join(", ")}`;
 		return `${state === "shown" ? "Hide" : "Show"} ${group.types.join(", ")}`;
 	}
 </script>
@@ -179,6 +195,7 @@
 				<div class="flex flex-wrap gap-1">
 					{#each CONTENT_TYPE_GROUPS as group (group.label)}
 						{@const state = groupState(group, $exclusion, seenTypes)}
+						{@const blockedBy = groupBlockedBy(group, $exclusion, seenTypes)}
 						<button
 							type="button"
 							class="ledger-types-group btn btn-sm rounded-none px-2 py-1 text-xs shadow-none {state === 'shown'
@@ -186,7 +203,8 @@
 								: 'variant-soft'}"
 							data-state={state}
 							aria-pressed={state === "shown"}
-							title={chipTitle(group, state)}
+							disabled={Boolean(blockedBy)}
+							title={chipTitle(group, state, blockedBy)}
 							on:click={() => change(toggleGroup(group, $exclusion, seenTypes))}>{group.label}</button
 						>
 					{/each}

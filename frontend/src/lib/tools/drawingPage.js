@@ -11,7 +11,7 @@ import { FALLBACK_VIEWPORT, sceneView } from "./drawingCards.js";
  * size for Add to Drawing; `goto(path)`, `ledger.goToNumber(n)` with
  * `ledger.selectPair(id)`, and `logbook.open(kind, id)` go to a card's source.
  */
-export function createDrawingPage({ pairRows, drawingCards, setCanvasSize, goto, ledger, logbook }) {
+export function createDrawingPage({ pairRows, drawingCards, setCanvasSize, goto, ledger, logbook, onOpenError } = {}) {
   let trackedKey = null;
   let stop = () => {};
 
@@ -65,8 +65,9 @@ export function createDrawingPage({ pairRows, drawingCards, setCanvasSize, goto,
         if (number == null) return;
         // goToNumber selects a pair it reads in, but only finds one the
         // table already shows; select it, so its drawer opens.
-        const { pair } = await ledger.goToNumber(number);
+        const { pair, reason } = await ledger.goToNumber(number);
         if (pair) ledger.selectPair(pair.ID);
+        else if (reason === "failed") onOpenError?.(`Failed to read request ${number}`);
         return;
       }
       logbook.open(source.kind, source.id);

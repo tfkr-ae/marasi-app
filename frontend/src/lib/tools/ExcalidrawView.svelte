@@ -4,7 +4,7 @@
 	// without tearing down and remounting the React/Excalidraw tree.
 	import { onDestroy } from "svelte";
 	import { get } from "svelte/store";
-	import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { Copy, FilePlus, Keyboard, Paperclip, PanelRight, Pencil, Replace, Trash2 } from "lucide-svelte";
 	import MarasiMenu from "../components/MarasiMenu/MarasiMenu.svelte";
 	import { registerMenuActions } from "../keybindings/app.js";
@@ -24,10 +24,12 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { ledgerStore } from "../../stores/ledgerStore.js";
+	import { toastError } from "../toasts.js";
 
 	export let active = true;
 
 	const modalStore = getModalStore();
+	const toastStore = getToastStore();
 	let island;
 	let host;
 	let api = null;
@@ -61,6 +63,7 @@
 		goto: goToRoute,
 		ledger: ledgerStore,
 		logbook: logbookStore,
+		onOpenError: (message) => toastError(toastStore, message),
 	});
 	const openSource = drawingPage.openSource;
 
