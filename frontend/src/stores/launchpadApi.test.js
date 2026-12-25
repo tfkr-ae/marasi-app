@@ -8,33 +8,10 @@ import { get } from "svelte/store";
 import { createLaunchpadApi, launchpadsChangedBy, toLaunch as toLaunchEvent, toLaunchpadSummary } from "./launchpadApi.js";
 import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
 import { createLaunchpadStore, isDraftDirty } from "./createLaunchpadStore.js";
-import { serviceError } from "../lib/service/errors.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import { pendingLaunchIDs } from "../lib/launchPending.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
-import { marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { timed } from "../lib/testTime.js";
-
-// A fake service client: `routes` maps "METHOD /path" to a body, or to a
-// function of (query or body) that returns one or throws. A missing route
-// is the service's text 404. Calls are recorded as [method, path, arg].
-function fakeClient(routes) {
-  const calls = [];
-  const call = (method) => async (path, arg) => {
-    calls.push([method, path, arg]);
-    const answer = routes[`${method} ${path}`];
-    if (answer === undefined) {
-      throw serviceError({ method, path, status: 404, body: null, text: "404 page not found" });
-    }
-    return typeof answer === "function" ? answer(arg) : answer;
-  };
-  return { calls, get: call("GET"), post: call("POST"), del: call("DELETE") };
-}
-
-// What the service answers a refused call with.
-const refusal = (method, path, status, body) => {
-  throw serviceError({ method, path, status, body });
-};
 
 const b64 = (text) => Buffer.from(text, "utf8").toString("base64");
 
@@ -71,7 +48,7 @@ test("an entry carries its name, blank when Marasi gives none", async () => {
 const needle = entrySearchQuery("needle-7f").query;
 
 test("search is one GET /launchpad/search, mapping each launchpad to its matching entries", async () => {
-  const client = fakeClient({
+  const client = fakeServiceClient({
     "GET /launchpad/search": (query) => {
       assert.equal(query.q, needle);
       return { lp1: ["orig", "shared"], lp2: ["shared"] };
@@ -79,21 +56,20 @@ test("search is one GET /launchpad/search, mapping each launchpad to its matchin
   });
   const result = await createLaunchpadApi(client).searchEntries(needle);
   assert.deepEqual(result, { EntriesByLaunchpad: { lp1: ["orig", "shared"], lp2: ["shared"] }, QueryError: null });
-  assert.deepEqual(client.calls.map(([method, path]) => `${method} ${path}`), ["GET /launchpad/search"]);
+  assert.deepEqual(client.calls.map(({ method, path }) => `${method} ${path}`), ["GET /launchpad/search"]);
 });
 
 test("search reports an invalid query as data, positioned in the researcher's text", async () => {
-  const client = fakeClient({
-    "GET /launchpad/search": () =>
-      refusal("GET", "/launchpad/search", 400, { error: "invalid_query", message: "unbalanced parenthesis", position: 4 }),
+  const client = fakeServiceClient({
+    "GET /launchpad/search": { status: 400, body: { error: "invalid_query", message: "unbalanced parenthesis", position: 4 } },
   });
   const result = await createLaunchpadApi(client).searchEntries(needle);
   assert.deepEqual(result, { EntriesByLaunchpad: {}, QueryError: { Message: "unbalanced parenthesis", Position: 4 } });
 });
 
 test("search passes on a failure that isn't a query error", async () => {
-  const client = fakeClient({
-    "GET /launchpad/search": () => refusal("GET", "/launchpad/search", 500, { error: "internal_server_error" }),
+  const client = fakeServiceClient({
+    "GET /launchpad/search": { status: 500, body: { error: "internal_server_error" } },
   });
   await assert.rejects(createLaunchpadApi(client).searchEntries(needle), /internal_server_error/);
 });
@@ -128,7 +104,7 @@ function loginRoutes(extra = {}) {
 }
 
 function setup(routes = loginRoutes()) {
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   const store = createLaunchpadStore(createLaunchpadApi(client));
   return { client, store };
 }
@@ -152,7 +128,7 @@ test("launch sends the draft as base64 over the draft's scheme and records it pe
   store.updateDraft("lp1", "GET /é HTTP/1.1\nHost: a.test\n\n");
   const id = await store.launch("lp1");
   assert.equal(id, "c");
-  const [, , body] = client.calls.find(([method, path]) => method === "POST" && path === "/launchpad/lp1/launch");
+  const { body } = client.calls.find(({ method, path }) => method === "POST" && path === "/launchpad/lp1/launch");
   assert.deepEqual(body, { raw: b64("GET /é HTTP/1.1\nHost: a.test\n\n"), scheme: "https" });
   assert.equal(get(store).launchesById.c.Status, "pending");
 });
@@ -168,8 +144,7 @@ test("launch events from the stream end a pending launch", async () => {
 test("cancelling a launch that already ended records its final state without an error", async () => {
   const routes = loginRoutes({
     "GET /launch": { items: [{ launch_id: "c", launchpad_id: "lp1", status: "pending" }] },
-    "POST /launch/c/cancel": () =>
-      refusal("POST", "/launch/c/cancel", 409, { error: "launch_finished", launch_id: "c", launchpad_id: "lp1", status: "completed" }),
+    "POST /launch/c/cancel": { status: 409, body: { error: "launch_finished", launch_id: "c", launchpad_id: "lp1", status: "completed" } },
   });
   const { store } = setup(routes);
   await store.populate();
@@ -183,7 +158,7 @@ test("deleting a launchpad with a pending launch keeps the launch_pending code a
     "GET /launch": () => ({ items: pending }),
     "DELETE /launchpad/lp1": () => {
       pending = [{ launch_id: "c", launchpad_id: "lp1", status: "pending" }];
-      refusal("DELETE", "/launchpad/lp1", 409, { error: "launch_pending", request_ids: ["c"] });
+      return { status: 409, body: { error: "launch_pending", request_ids: ["c"] } };
     },
   });
   const { store } = setup(routes);
@@ -203,7 +178,7 @@ test("a move the service refuses because an entry left the source reads as stale
       ],
     },
     "GET /launchpad/lp2": { id: "lp2", items: [] },
-    "POST /launchpad/lp1/move": () => refusal("POST", "/launchpad/lp1/move", 404, { error: "not_found" }),
+    "POST /launchpad/lp1/move": { status: 404, body: { error: "not_found" } },
   });
   const { store } = setup(routes);
   await store.populate();
@@ -218,7 +193,7 @@ test("a move sends the target and the entry to go before, and selects the moved 
   await store.populate();
   const result = await store.moveEntries({ sourceId: "lp1", targetId: "lp1", ids: ["b"], before: "a" });
   assert.deepEqual(result, { moved: ["b"], refused: null });
-  const [, , body] = client.calls.find(([, path]) => path === "/launchpad/lp1/move");
+  const { body } = client.calls.find(({ path }) => path === "/launchpad/lp1/move");
   assert.deepEqual(body, { request_ids: ["b"], target_launchpad_id: "lp1", before_request_id: "a" });
 });
 
@@ -227,7 +202,7 @@ test("removing entries unlinks them from the launchpad in bulk and reports the c
   await store.populate();
   const result = await store.removeEntries("lp1", ["a"]);
   assert.equal(result.removed, 1);
-  const [, , body] = client.calls.find(([, path]) => path === "/traffic/bulk/unlink");
+  const { body } = client.calls.find(({ path }) => path === "/traffic/bulk/unlink");
   assert.deepEqual(body, { selection: { ids: ["a"] }, launchpad_id: "lp1" });
 });
 
@@ -235,7 +210,7 @@ test("linking entries to a test case names it by its keyed id", async () => {
   const { client, store } = setup(loginRoutes({ "POST /traffic/bulk/link": { count: 2 } }));
   await store.populate();
   assert.equal(await store.linkEntriesToRecord(["a", "b"], "test_case", "t1"), 2);
-  const [, , body] = client.calls.find(([, path]) => path === "/traffic/bulk/link");
+  const { body } = client.calls.find(({ path }) => path === "/traffic/bulk/link");
   assert.deepEqual(body, { selection: { ids: ["a", "b"] }, test_case_id: "t1" });
 });
 
@@ -419,16 +394,16 @@ test("resync rereads a loaded pair that had no response yet", async () => {
 // ---- An entry's note and metadata (the entry menu's views) ----
 
 test("an entry's note reads as text, and as empty when it has none", async () => {
-  const api = createLaunchpadApi(fakeClient({
+  const api = createLaunchpadApi(fakeServiceClient({
     "GET /notes/a": { id: "a", note: "check the token" },
-    "GET /notes/b": () => refusal("GET", "/notes/b", 404, { error: "not_found" }),
+    "GET /notes/b": { status: 404, body: { error: "not_found" } },
   }));
   assert.equal(await api.getNote("a"), "check the token");
   assert.equal(await api.getNote("b"), "");
 });
 
 test("an entry's metadata is the service's object", async () => {
-  const api = createLaunchpadApi(fakeClient({ "GET /traffic/a/metadata": { launch: { status: "completed" } } }));
+  const api = createLaunchpadApi(fakeServiceClient({ "GET /traffic/a/metadata": { launch: { status: "completed" } } }));
   assert.deepEqual(await api.getMetadata("a"), { launch: { status: "completed" } });
 });
 
@@ -519,7 +494,7 @@ test("getRawDetails reads no joined request for an ordinary pair, or one whose o
   assert.ok(client.calls.every((call) => !call.path.endsWith("/request/joined")));
 });
 
-test("getRawDetails reads raw text without sending a prettified query parameter", async () => {
+test("getRawDetails asks for the full pair, with its raw text", async () => {
   const client = fakeServiceClient({
     "GET /traffic/0190a": { id: "0190a", number: 1, request: { method: "GET", raw: "R0VUIC8=" }, response: { status_code: 200, raw: null } },
   });

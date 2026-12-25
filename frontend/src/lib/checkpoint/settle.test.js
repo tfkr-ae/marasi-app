@@ -22,23 +22,18 @@ test("a Forward or Drop toasts the outcomes the researcher must know about, and 
   }
 });
 
-test("a failed call toasts what failed, never the service's text; a superseded one shows nothing", async () => {
-  const logged = console.error;
-  console.error = () => {};
-  try {
-    const { toasts, toast } = recorder();
-    await settleItem("Drop", async () => {
-      throw new Error("POST /checkpoint/x/drop: internal_server_error: boom");
-    }, toast);
-    await settleItem("Drop", async () => {
-      throw superseded("POST /checkpoint/x/drop");
-    }, toast);
-    reportFailure("Stream intercept", new Error("refused"), toast);
-    assert.deepEqual(toasts, [
-      ["Drop failed", "error"],
-      ["Stream intercept failed", "error"],
-    ]);
-  } finally {
-    console.error = logged;
-  }
+test("a failed call toasts what failed, never the service's text; a superseded one shows nothing", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { toasts, toast } = recorder();
+  await settleItem("Drop", async () => {
+    throw new Error("POST /checkpoint/x/drop: internal_server_error: boom");
+  }, toast);
+  await settleItem("Drop", async () => {
+    throw superseded("POST /checkpoint/x/drop");
+  }, toast);
+  reportFailure("Stream intercept", new Error("refused"), toast);
+  assert.deepEqual(toasts, [
+    ["Drop failed", "error"],
+    ["Stream intercept failed", "error"],
+  ]);
 });

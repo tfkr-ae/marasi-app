@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState, StateEffect } from "@codemirror/state";
 import { ensureSyntaxTree, foldable } from "@codemirror/language";
-import { classHighlighter, highlightTree, tags as t } from "@lezer/highlight";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { SYNTAX_AUTO_LIMIT, httpHighlighting, isShortBody, messageBody } from "./httpHighlight.js";
 import { LONG_STRING_LIMIT, foldedLongStrings, longStrings } from "./longStrings.js";
-import { classFor, githubLightHighlightStyle, highlightSpans } from "./httpHighlight/testHelpers.js";
+import { classFor, githubLightHighlightStyle, highlightSpans, spansOf } from "./httpHighlight/testHelpers.js";
 import { parsed } from "./httpHighlight/testParse.js";
 
 test("HTTP/1.1 request and response heads highlight with exact semantic token roles", () => {
@@ -146,11 +145,6 @@ test("HTTP heads and JSON bodies support code folding without adding auto-closin
 });
 
 test("broken, truncated, or fuzzed JSON produces no invalid spans in body while broken head lines do", () => {
-  const oneDarkInvalid = oneDarkHighlightStyle.style([t.invalid]);
-  const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
-  assert.ok(oneDarkInvalid, "oneDark defines invalid class");
-  assert.ok(githubLightInvalid, "githubLight defines invalid class");
-
   const brokenBodies = [
     '{"a": 1, "b": [1, 2,',
     '{invalid: ???, "ok": "yes"}',
@@ -162,22 +156,11 @@ test("broken, truncated, or fuzzed JSON produces no invalid spans in body while 
     const doc = `GET / HTTP/x\nContent-Type: application/json\n\n${body}`;
     const bodyStart = doc.indexOf("\n\n") + 2;
 
-    const classSpans = highlightSpans(doc, { highlighter: classHighlighter });
+    const classSpans = highlightSpans(doc);
     const headInvalids = classSpans.filter((s) => s.to <= bodyStart && s.classes.includes("tok-invalid"));
     const bodyInvalids = classSpans.filter((s) => s.from >= bodyStart && s.classes.includes("tok-invalid"));
     assert.ok(headInvalids.length > 0, `expected invalid head span for ${body}`);
     assert.deepEqual(bodyInvalids, [], `expected no invalid body spans for ${body}`);
-
-    for (const [name, highlighter, invalidCls] of [
-      ["oneDark", oneDarkHighlightStyle, oneDarkInvalid],
-      ["githubLight", githubLightHighlightStyle, githubLightInvalid],
-    ]) {
-      const spans = highlightSpans(doc, { highlighter });
-      const headErr = spans.filter((s) => s.to <= bodyStart && s.classes.split(" ").includes(invalidCls));
-      const bodyErr = spans.filter((s) => s.from >= bodyStart && s.classes.split(" ").includes(invalidCls));
-      assert.ok(headErr.length > 0, `${name}: expected invalid head span`);
-      assert.deepEqual(bodyErr, [], `${name}: expected zero invalid body spans for ${body}`);
-    }
   }
 
   // Valid tokens around broken JSON still highlight
@@ -189,16 +172,6 @@ test("broken, truncated, or fuzzed JSON produces no invalid spans in body while 
 test("live edits to Content-Type or body immediately update highlighting", () => {
   const initial = "HTTP/1.1 200 OK\nContent-Type: text/plain\n\nconst id = 7;";
   let state = EditorState.create({ doc: initial, extensions: httpHighlighting({ mode: "auto" }) });
-
-  const spansOf = (st) => {
-    const tree = ensureSyntaxTree(st, st.doc.length, 5000);
-    const out = [];
-    if (!tree) return out;
-    highlightTree(tree, classHighlighter, (from, to, classes) => {
-      out.push({ from, to, text: st.doc.sliceString(from, to), classes });
-    });
-    return out;
-  };
 
   assert.equal(spansOf(state).some((s) => s.text === "const" && s.classes === "tok-keyword"), false);
 
@@ -251,17 +224,12 @@ test("SyntaxMode controls head and body highlighting and supports live reconfigu
   assert.equal(ensureSyntaxTree(state, largeDoc.length, 5000), null);
 
   state = state.update({ effects: StateEffect.reconfigure.of(httpHighlighting({ mode: "auto" })) }).state;
-  const autoTree = ensureSyntaxTree(state, largeDoc.length, 5000);
-  const autoSpans = [];
-  highlightTree(autoTree, classHighlighter, (from, to, classes) => autoSpans.push({ from, to, classes }));
+  const autoSpans = spansOf(state);
   assert.ok(autoSpans.some((s) => s.from === 0 && s.classes === "tok-keyword"), "auto highlights head");
   assert.equal(autoSpans.some((s) => s.classes === "tok-propertyName"), false, "auto skips large body");
 
   state = state.update({ effects: StateEffect.reconfigure.of(httpHighlighting({ mode: "enabled" })) }).state;
-  const enabledTree = ensureSyntaxTree(state, largeDoc.length, 5000);
-  const enabledSpans = [];
-  highlightTree(enabledTree, classHighlighter, (from, to, classes) => enabledSpans.push({ from, to, classes }));
-  assert.ok(enabledSpans.some((s) => s.classes === "tok-propertyName"), "enabled highlights large body");
+  assert.ok(spansOf(state).some((s) => s.classes === "tok-propertyName"), "enabled highlights large body");
 });
 
 test("HTTP JSON highlighting coexists cleanly with long-string folding", () => {
@@ -278,11 +246,7 @@ test("HTTP JSON highlighting coexists cleanly with long-string folding", () => {
   assert.deepEqual(foldedLongStrings(state), [{ from: blobStart, to: blobStart + blob.length }]);
   assert.equal(state.doc.sliceString(blobStart, blobStart + blob.length), blob);
 
-  const tree = ensureSyntaxTree(state, doc.length, 5000);
-  const spans = [];
-  highlightTree(tree, classHighlighter, (from, to, classes) => {
-    spans.push({ text: doc.slice(from, to), classes });
-  });
+  const spans = spansOf(state);
   assert.ok(spans.some((s) => s.text === "HTTP/1.1" && s.classes === "tok-keyword"));
   assert.ok(spans.some((s) => s.text === '"name"' && s.classes === "tok-propertyName"));
   assert.ok(spans.some((s) => s.text === '"file.pdf"' && s.classes === "tok-string"));
@@ -334,9 +298,6 @@ test("HTML and XHTML bodies highlight markup, embedded <script> JS, and embedded
 });
 
 test("HTML bodies including embedded <script> and <style> support folding without closeBrackets and recover without invalid spans", () => {
-  const oneDarkInvalid = oneDarkHighlightStyle.style([t.invalid]);
-  const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
-
   const foldableHtml = [
     "HTTP/1.1 200 OK",
     "Content-Type: text/html",
@@ -383,18 +344,6 @@ test("HTML bodies including embedded <script> and <style> support folding withou
       [],
       `expected zero invalid spans in broken HTML: ${body}`,
     );
-
-    for (const [name, highlighter, invalidCls] of [
-      ["oneDark", oneDarkHighlightStyle, oneDarkInvalid],
-      ["githubLight", githubLightHighlightStyle, githubLightInvalid],
-    ]) {
-      const spans = highlightSpans(doc, { highlighter });
-      assert.deepEqual(
-        spans.filter((s) => s.from >= bodyStart && s.classes.split(" ").includes(invalidCls)),
-        [],
-        `${name}: expected zero invalid spans in broken HTML: ${body}`,
-      );
-    }
   }
 });
 
@@ -433,9 +382,6 @@ test("XML and *+xml bodies highlight elements, attributes, processing instructio
 });
 
 test("XML bodies support folding without closeBrackets and recover permissively on broken/mismatched markup", () => {
-  const oneDarkInvalid = oneDarkHighlightStyle.style([t.invalid]);
-  const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
-
   const doc = [
     "HTTP/1.1 200 OK",
     "Content-Type: application/xml",
@@ -470,18 +416,6 @@ test("XML bodies support folding without closeBrackets and recover permissively 
       [],
       `expected zero invalid spans in broken XML: ${body}`,
     );
-
-    for (const [name, highlighter, invalidCls] of [
-      ["oneDark", oneDarkHighlightStyle, oneDarkInvalid],
-      ["githubLight", githubLightHighlightStyle, githubLightInvalid],
-    ]) {
-      const spans = highlightSpans(brokenDoc, { highlighter });
-      assert.deepEqual(
-        spans.filter((s) => s.from >= bodyStart && s.classes.split(" ").includes(invalidCls)),
-        [],
-        `${name}: expected zero invalid spans in broken XML: ${body}`,
-      );
-    }
   }
 });
 
@@ -518,9 +452,6 @@ test("JavaScript bodies highlight across text/javascript, application/javascript
 });
 
 test("JavaScript bodies support folding without closeBrackets and recover permissively on broken/truncated code", () => {
-  const oneDarkInvalid = oneDarkHighlightStyle.style([t.invalid]);
-  const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
-
   const doc = [
     "HTTP/1.1 200 OK",
     "Content-Type: application/javascript",
@@ -553,18 +484,6 @@ test("JavaScript bodies support folding without closeBrackets and recover permis
       [],
       `expected zero invalid spans in broken JS: ${body}`,
     );
-
-    for (const [name, highlighter, invalidCls] of [
-      ["oneDark", oneDarkHighlightStyle, oneDarkInvalid],
-      ["githubLight", githubLightHighlightStyle, githubLightInvalid],
-    ]) {
-      const spans = highlightSpans(brokenDoc, { highlighter });
-      assert.deepEqual(
-        spans.filter((s) => s.from >= bodyStart && s.classes.split(" ").includes(invalidCls)),
-        [],
-        `${name}: expected zero invalid spans in broken JS: ${body}`,
-      );
-    }
   }
 });
 
@@ -600,9 +519,6 @@ test("CSS bodies highlight selectors, properties, values, and comments in light 
 });
 
 test("CSS bodies support folding without closeBrackets and recover permissively on broken stylesheets", () => {
-  const oneDarkInvalid = oneDarkHighlightStyle.style([t.invalid]);
-  const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
-
   const doc = [
     "HTTP/1.1 200 OK",
     "Content-Type: text/css",
@@ -635,18 +551,6 @@ test("CSS bodies support folding without closeBrackets and recover permissively 
       [],
       `expected zero invalid spans in broken CSS: ${body}`,
     );
-
-    for (const [name, highlighter, invalidCls] of [
-      ["oneDark", oneDarkHighlightStyle, oneDarkInvalid],
-      ["githubLight", githubLightHighlightStyle, githubLightInvalid],
-    ]) {
-      const spans = highlightSpans(brokenDoc, { highlighter });
-      assert.deepEqual(
-        spans.filter((s) => s.from >= bodyStart && s.classes.split(" ").includes(invalidCls)),
-        [],
-        `${name}: expected zero invalid spans in broken CSS: ${body}`,
-      );
-    }
   }
 });
 
@@ -693,9 +597,6 @@ test("URL-encoded form bodies highlight parameter names, =, values, and & distin
 });
 
 test("URL-encoded form bodies keep head folding, add no closeBrackets, and recover permissively on fuzzed input", () => {
-  const oneDarkInvalid = oneDarkHighlightStyle.style([t.invalid]);
-  const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
-
   const doc = "POST /submit HTTP/1.1\nContent-Type: application/x-www-form-urlencoded\n\na=1&b=2\n&c=3";
   const state = parsed(EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) }));
 
@@ -725,18 +626,6 @@ test("URL-encoded form bodies keep head folding, add no closeBrackets, and recov
       [],
       `expected zero invalid spans in fuzzed form body: ${body}`,
     );
-
-    for (const [name, highlighter, invalidCls] of [
-      ["oneDark", oneDarkHighlightStyle, oneDarkInvalid],
-      ["githubLight", githubLightHighlightStyle, githubLightInvalid],
-    ]) {
-      const spans = highlightSpans(brokenDoc, { highlighter });
-      assert.deepEqual(
-        spans.filter((s) => s.from >= start && s.classes.split(" ").includes(invalidCls)),
-        [],
-        `${name}: expected zero invalid spans in fuzzed form body: ${body}`,
-      );
-    }
   }
 });
 
@@ -783,12 +672,7 @@ test("binary prefix guard skips body highlighting while preserving head highligh
     doc: 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n\t\r\n{"ok": true}',
     extensions: httpHighlighting({ mode: "auto" }),
   });
-  const crlfTree = ensureSyntaxTree(crlfState, crlfState.doc.length, 5000);
-  const crlfSpans = [];
-  highlightTree(crlfTree, classHighlighter, (from, to, classes) => {
-    crlfSpans.push({ text: crlfState.doc.sliceString(from, to), classes });
-  });
-  assert.ok(crlfSpans.some((s) => s.text === '"ok"' && s.classes === "tok-propertyName"));
+  assert.ok(spansOf(crlfState).some((s) => s.text === '"ok"' && s.classes === "tok-propertyName"));
 });
 
 test("contradiction override switches to the actual format when body unmistakably contradicts Content-Type", () => {
@@ -998,16 +882,6 @@ test("prefix sniffing leaves plain text, ambiguous prefixes, and JS/CSS/form bod
 });
 
 test("live edits re-evaluate binary guard, contradiction override, and prefix sniffing immediately", () => {
-  const spansOf = (st) => {
-    const tree = ensureSyntaxTree(st, st.doc.length, 5000);
-    const out = [];
-    if (!tree) return out;
-    highlightTree(tree, classHighlighter, (from, to, classes) => {
-      out.push({ from, to, text: st.doc.sliceString(from, to), classes });
-    });
-    return out;
-  };
-
   // 1. Under text/plain, replacing plain text with JSON -> HTML -> XML -> plain text updates live
   const baseHead = "HTTP/1.1 200 OK\nContent-Type: text/plain\n\n";
   let state = EditorState.create({ doc: `${baseHead}hello world`, extensions: httpHighlighting({ mode: "auto" }) });

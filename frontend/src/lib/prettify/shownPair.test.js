@@ -6,6 +6,7 @@ import { messageBody } from "../httpHighlight.js";
 import { lineDiff } from "../launchpad/lineDiff.js";
 import { createShownPair } from "./shownPair.js";
 import { SKELETON_MS } from "./shownText.js";
+import { handTimer } from "./testHelpers.js";
 
 const json = (body) => `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n${body}`;
 const plain = (body) => `HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n${body}`;
@@ -19,23 +20,7 @@ function setup({ limit, compare = async (a, b) => `${a} | ${b}` } = {}) {
       signal.addEventListener("abort", () => reject(signal.reason));
       scans.push({ text, resolve, reject, signal });
     });
-  const timers = new Set();
-  const timer = {
-    set: (run, ms) => {
-      const entry = { run, ms };
-      timers.add(entry);
-      return entry;
-    },
-    clear: (entry) => timers.delete(entry),
-  };
-  const wait = (ms) => {
-    for (const entry of [...timers]) {
-      entry.ms -= ms;
-      if (entry.ms > 0) continue;
-      timers.delete(entry);
-      entry.run();
-    }
-  };
+  const { timer, wait } = handTimer();
   const shown = createShownPair({ prettify, timer, limit, compare });
   const history = [];
   shown.subscribe((state) => history.push(state));

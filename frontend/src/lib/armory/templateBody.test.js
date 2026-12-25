@@ -1,8 +1,6 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { templateBody } from "./templateBody.js";
-import { createPrettifier } from "../prettify/client.js";
-import { threadWorker } from "../prettify/testWorker.js";
 
 const head = (rest = "") => `POST /orders/@@7@@ HTTP/1.1\nHost: shop.example\nContent-Type: application/json${rest}\n\n`;
 

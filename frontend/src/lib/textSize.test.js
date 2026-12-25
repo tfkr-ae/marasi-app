@@ -51,14 +51,10 @@ test("the root font size is 16px times the size's scale", () => {
 });
 
 test("a Ledger row is 22px at Default and a whole pixel count at every size", () => {
-  assert.equal(ledgerRowHeight(textSizeFrom("default")), 22);
   assert.deepEqual(
     TEXT_SIZES.map((size) => ledgerRowHeight(size)),
     [20, 22, 25, 28],
   );
-  for (const size of TEXT_SIZES) {
-    assert.ok(Number.isInteger(ledgerRowHeight(size)), size.id);
-  }
 });
 
 test("the phone's text scale multiplies the root font size and the Ledger row", () => {

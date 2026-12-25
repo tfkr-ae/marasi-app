@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"os/exec"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -67,7 +66,7 @@ func TestARelaunchStopsWaitingAfterTheTimeout(t *testing.T) {
 
 func TestRelaunchArgsNameThePreviousCopy(t *testing.T) {
 	args := relaunchArgsFor(4242)
-	if len(args) != 1 || args[0] != "--relaunch-after="+strconv.Itoa(4242) {
+	if len(args) != 1 || args[0] != "--relaunch-after=4242" {
 		t.Fatalf("got %q", args)
 	}
 }

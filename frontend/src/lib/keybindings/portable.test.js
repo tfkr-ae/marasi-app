@@ -1,35 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCatalog, createCatalog } from "./catalog.js";
+import { buildCatalog } from "./catalog.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
 import { factoryProfile, menuLetters, profileKeymap, settleProfile } from "./profiles.js";
 import { saveProblems, setGroupLetter } from "./settings.js";
 import { exportBlocker, exportFileName, exportProfile, importProfile } from "./portable.js";
+import { actions, allIds, catalog, contexts, makeLetterCatalog, profile } from "./testing.js";
 
 // Exporting a keybinding profile to a portable file and importing it back
 // into the settings draft (docs/keybinding-profile-format.md).
-
-const contexts = [
-  { id: "global", tier: "global", label: "Global", page: "Global", state: "Every page", isEligible: () => true },
-  { id: "ledger.drawer-open", tier: "drawer", label: "Ledger drawer", page: "Ledger", state: "Drawer open", isEligible: () => false },
-];
-
-function both(mac, other) {
-  return { [MACOS]: [mac], [WINDOWS_LINUX]: [other] };
-}
-
-const actions = [
-  { id: "global.open-menu", context: "global", label: "Open Marasi Menu", defaults: both("meta+k", "ctrl+k") },
-  { id: "global.go-home", context: "global", label: "Marasi", defaults: both("meta+1", "ctrl+1") },
-  { id: "global.go-ledger", context: "global", label: "Ledger", defaults: both("meta+2", "ctrl+2") },
-  { id: "ledger.drawer-open.close", context: "ledger.drawer-open", label: "Close", defaults: both("meta+e", "ctrl+e") },
-];
-const catalog = createCatalog(actions, { contexts });
-const allIds = actions.map((a) => a.id).sort();
-
-function profile(id, name, overrides = {}, knownActions = allIds) {
-  return { id, name, overrides: { [MACOS]: [], [WINDOWS_LINUX]: [], ...overrides }, knownActions };
-}
 
 // "Work": Home also on ⌘H on macOS, Ledger explicitly unbound on
 // Windows/Linux, a dormant override for an extension this build lacks, and
@@ -126,15 +105,6 @@ const rejected = [
   ],
 ];
 
-for (const [what, text, message] of rejected) {
-  test(`importing ${what} is rejected without touching the draft`, () => {
-    const draft = draftOf(profile("default", "Default"), work);
-    const before = structuredClone(draft);
-    assert.throws(() => importProfile(catalog, draft, text), message);
-    assert.deepEqual(draft, before);
-  });
-}
-
 test("an imported profile keeps its customizations over this build's colliding new defaults", () => {
   // Exported by a build without the Ledger drawer action, whose default ⌘E
   // the file's menu opening now holds: the new action stays unbound.
@@ -172,17 +142,7 @@ test("the factory profile of the real catalog exports and imports", () => {
   assert.equal(exportFileName({ name: "Vim-ish Work" }), "vim-ish-work.marasi-keys.json");
 });
 
-// Menu letters, against fixture groups so the tests hold whatever groups the
-// factory catalog has: four global groups.
-const letterCatalog = createCatalog(actions, {
-  contexts,
-  groups: [
-    ["go", "Go to", "G"],
-    ["project", "Project", "P"],
-    ["browser", "Browser & proxy", "B"],
-    ["appearance", "Appearance", "A"],
-  ].map(([id, label, letter]) => ({ context: "global", id, label, letter, icon: "Eye", tone: "sky", description: label })),
-});
+const letterCatalog = makeLetterCatalog(actions, contexts);
 const lettered = { ...work, letters: [{ group: "global.go", letter: "X" }, { group: "compass.filters", letter: "F" }] };
 
 function letteredFileWith(edit) {
@@ -216,9 +176,9 @@ const rejectedLetters = [
   ["two groups on one letter", letteredFileWith((f) => (f.profile.letters[0].letter = "B")), /^Go to \(global\) and Browser & proxy \(global\) both use menu letter B$/],
 ];
 
-for (const [what, text, message] of rejectedLetters) {
+for (const [what, text, message] of [...rejected, ...rejectedLetters]) {
   test(`importing ${what} is rejected without touching the draft`, () => {
-    const draft = draftOf(profile("default", "Default"));
+    const draft = draftOf(profile("default", "Default"), work);
     const before = structuredClone(draft);
     assert.throws(() => importProfile(letterCatalog, draft, text), { message });
     assert.deepEqual(draft, before);

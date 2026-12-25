@@ -36,6 +36,17 @@ function fakeFetch(respond = () => ({ status: 200, body: {} })) {
   return { fetch, requests };
 }
 
+// A fake fetch that hangs until its signal aborts, recording the signal it got.
+function hangingFetch() {
+  const seen = { signal: null };
+  const fetch = (_url, init) =>
+    new Promise((_, reject) => {
+      seen.signal = init.signal;
+      seen.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    });
+  return { fetch, seen };
+}
+
 // A fake EventSource-like constructor: each instance is kept in `sources`,
 // and the test plays the service with emit(), open() and drop().
 function fakeEventSource() {
@@ -228,22 +239,17 @@ test("an unsubscribed handler gets no more events", () => {
   assert.deepEqual(got, ["a"]);
 });
 
-test("a handler that throws doesn't keep the event from the others", () => {
+test("a handler that throws doesn't keep the event from the others", (t) => {
   const { client, events } = setup();
   client.use({ url: "http://127.0.0.1:51391", password: "pw" });
   const got = [];
-  const quiet = console.error;
-  console.error = () => {};
-  try {
-    client.on("log.added", () => {
-      throw new Error("broken store");
-    });
-    client.on("log.added", (log) => got.push(log.id));
-    client.openEvents();
-    events.sources[0].emit("log.added", { id: "a" });
-  } finally {
-    console.error = quiet;
-  }
+  t.mock.method(console, "error", () => {});
+  client.on("log.added", () => {
+    throw new Error("broken store");
+  });
+  client.on("log.added", (log) => got.push(log.id));
+  client.openEvents();
+  events.sources[0].emit("log.added", { id: "a" });
   assert.deepEqual(got, ["a"]);
 });
 
@@ -418,20 +424,12 @@ test("a service the network can't reach is an unreachable error naming its addre
 
 test("a call with a timeout that gets no answer gives up, naming the address", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  let signal = null;
-  const client = createServiceClient({
-    // A real fetch rejects with an AbortError once its signal aborts.
-    fetch: (url, init) =>
-      new Promise((_, reject) => {
-        signal = init.signal;
-        signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-      }),
-    EventSource: fakeEventSource().EventSource,
-  });
+  const { fetch, seen } = hangingFetch();
+  const client = createServiceClient({ fetch, EventSource: fakeEventSource().EventSource });
   client.use({ url: "http://10.255.255.1:8888", password: "pw" });
   const pending = client.request("GET", "/service/status", { timeout: 10_000 });
   t.mock.timers.tick(9_999);
-  assert.equal(signal?.aborted, false);
+  assert.equal(seen.signal?.aborted, false);
   t.mock.timers.tick(1);
   await assert.rejects(pending, (err) => {
     assert.equal(err.code, "timeout");
@@ -515,21 +513,14 @@ test("an unbound request follows the client to the next connection", async () =>
 });
 
 test("a request aborted via caller signal rejects with an aborted error and cancels fetch", async () => {
-  let fetchSignal = null;
-  const client = createServiceClient({
-    fetch: (_url, init) =>
-      new Promise((_, reject) => {
-        fetchSignal = init.signal;
-        fetchSignal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-      }),
-    EventSource: fakeEventSource().EventSource,
-  });
+  const { fetch, seen } = hangingFetch();
+  const client = createServiceClient({ fetch, EventSource: fakeEventSource().EventSource });
   client.use({ url: "http://127.0.0.1:9000", password: "pw" });
   const ac = new AbortController();
   const pending = client.get("/traffic/count", undefined, { signal: ac.signal });
-  assert.equal(fetchSignal?.aborted, false);
+  assert.equal(seen.signal?.aborted, false);
   ac.abort();
-  assert.equal(fetchSignal?.aborted, true);
+  assert.equal(seen.signal?.aborted, true);
   await assert.rejects(pending, (err) => {
     assert.equal(isAborted(err), true);
     return true;
@@ -537,20 +528,13 @@ test("a request aborted via caller signal rejects with an aborted error and canc
 });
 
 test("switching connections with use() aborts in-flight fetch requests from the previous generation", async () => {
-  let fetchSignal = null;
-  const client = createServiceClient({
-    fetch: (_url, init) =>
-      new Promise((_, reject) => {
-        fetchSignal = init.signal;
-        fetchSignal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-      }),
-    EventSource: fakeEventSource().EventSource,
-  });
+  const { fetch, seen } = hangingFetch();
+  const client = createServiceClient({ fetch, EventSource: fakeEventSource().EventSource });
   client.use({ url: "http://a:9000", password: "pa" });
   const pending = client.bind().get("/traffic");
-  assert.equal(fetchSignal?.aborted, false);
+  assert.equal(seen.signal?.aborted, false);
   client.use({ url: "http://b:9000", password: "pb" });
-  assert.equal(fetchSignal?.aborted, true);
+  assert.equal(seen.signal?.aborted, true);
   await assert.rejects(pending, (err) => {
     assert.equal(isSuperseded(err), true);
     return true;

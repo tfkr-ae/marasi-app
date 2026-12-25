@@ -7,30 +7,10 @@ import { get, writable } from "svelte/store";
 import { countInterceptedMark } from "./interceptedMarkCount.js";
 import { createHomeApi } from "./homeApi.js";
 import { createHomeStore, DASHBOARD_SETTLE_MS } from "./createHomeStore.js";
-
-// A fake service client answering GETs from `routes` (path → body or a
-// function of the query), recording each call.
-function fakeClient(routes) {
-  const calls = [];
-  return {
-    calls,
-    post: async (path, body) => {
-      calls.push([path, body]);
-      const answer = routes[`POST ${path}`];
-      if (answer === undefined) throw new Error(`POST ${path}: not_found: HTTP 404`);
-      return typeof answer === "function" ? answer(body) : answer;
-    },
-    get: async (path, query) => {
-      calls.push([path, query]);
-      const answer = routes[path];
-      if (answer === undefined) throw new Error(`GET ${path}: not_found: HTTP 404`);
-      return typeof answer === "function" ? answer(query) : answer;
-    },
-  };
-}
+import { fakeServiceClient } from "./fakeServiceClient.js";
 
 const serviceRoutes = () => ({
-  "/dashboard": {
+  "GET /dashboard": {
     pairs: 1200,
     notes: 3,
     launchpads: 2,
@@ -38,7 +18,7 @@ const serviceRoutes = () => ({
     intercepted_count: { complete: false },
     project_bytes: 1468006,
   },
-  "/scope": {
+  "GET /scope": {
     enabled: true,
     default: "out",
     rules: [
@@ -48,8 +28,8 @@ const serviceRoutes = () => ({
       { id: 4, action: "include", host: "off\\.test", enabled: false, owner: "project" },
     ],
   },
-  "/listener/status": { status: "active", proxy_listener: "127.0.0.1:52062" },
-  "/traffic/count/by-field": (query) =>
+  "GET /listener/status": { status: "active", proxy_listener: "127.0.0.1:52062" },
+  "GET /traffic/count/by-field": (query) =>
     query?.field === "status_code"
       ? {
           items: [
@@ -67,7 +47,7 @@ const serviceRoutes = () => ({
 });
 
 function setup(routes = serviceRoutes()) {
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   const store = createHomeStore(createHomeApi(client));
   return { client, store };
 }
@@ -89,7 +69,7 @@ test("the project's size is null when the service sends null or, being older, no
   for (const projectBytes of [null, undefined]) {
     const { store } = setup({
       ...serviceRoutes(),
-      "/dashboard": { pairs: 1, notes: 0, launchpads: 0, intercepted: 0, project_bytes: projectBytes },
+      "GET /dashboard": { pairs: 1, notes: 0, launchpads: 0, intercepted: 0, project_bytes: projectBytes },
     });
     await store.populate();
     assert.equal(get(store).dashboard.projectBytes, null);
@@ -115,7 +95,7 @@ test("a stopped service shows its listener off, not the last port", async () => 
 test("the intercepted count is read again once its job completes", async () => {
   let reads = 0;
   const routes = serviceRoutes();
-  routes["/dashboard"] = () => {
+  routes["GET /dashboard"] = () => {
     reads++;
     return { pairs: 1, notes: 0, launchpads: 0, intercepted: reads === 1 ? 5 : 9, intercepted_count: { complete: reads > 1 } };
   };
@@ -131,17 +111,12 @@ test("the intercepted count is read again once its job completes", async () => {
   );
 });
 
-test("a part that fails to load leaves the others", async () => {
+test("a part that fails to load leaves the others", async (t) => {
   const routes = serviceRoutes();
-  delete routes["/scope"];
+  delete routes["GET /scope"];
   const { store } = setup(routes);
-  const quiet = console.error;
-  console.error = () => {};
-  try {
-    await store.populate();
-  } finally {
-    console.error = quiet;
-  }
+  t.mock.method(console, "error", () => {});
+  await store.populate();
   assert.equal(get(store).dashboard.requests, 1200);
   assert.equal(get(store).scope, null);
 });
@@ -150,7 +125,7 @@ test("a newer populate wins over a slower older one", async () => {
   let release;
   let first = true;
   const routes = serviceRoutes();
-  routes["/dashboard"] = () => {
+  routes["GET /dashboard"] = () => {
     if (first) {
       first = false;
       return new Promise((resolve) => {
@@ -167,61 +142,64 @@ test("a newer populate wins over a slower older one", async () => {
   assert.equal(get(store).dashboard.requests, 2);
 });
 
-test("refreshDashboard reads the counts, status classes and scope again, not the log", async () => {
+test("refreshDashboard reads the counts, status classes and scope again", async () => {
   const { store, client } = setup();
   await store.populate();
   const before = client.calls.length;
   await store.refreshDashboard();
   assert.deepEqual(
-    client.calls.slice(before).map(([path]) => path).sort(),
+    client.calls.slice(before).map((call) => call.path).sort(),
     ["/dashboard", "/scope", "/traffic/count/by-field"],
   );
 });
 
 test("setListener moves an active listener on the service and shows the new address", async () => {
   const routes = serviceRoutes();
-  routes["POST /listener/update"] = (body) => ({ status: "active", proxy_listener: `${body.address}:${body.port}` });
+  routes["POST /listener/update"] = (_q, body) => ({ status: "active", proxy_listener: `${body.address}:${body.port}` });
   const { store, client } = setup(routes);
   await store.populate();
 
   await store.setListener("0.0.0.0", "9090");
 
-  assert.deepEqual(client.calls.at(-1), ["/listener/update", { address: "0.0.0.0", port: 9090 }]);
+  assert.deepEqual(client.calls.at(-1), { method: "POST", path: "/listener/update", query: undefined, body: { address: "0.0.0.0", port: 9090 } });
   assert.deepEqual(get(store).listener, { status: true, address: "0.0.0.0", port: "9090" });
 });
 
 // A start the service refuses because the port is taken.
-const portTaken = (body) => {
-  if (body.port !== 0) throw new Error("POST /listener/start: listener_unavailable: listener_unavailable");
+const portTaken = (_q, body) => {
+  if (body.port !== 0) return { status: 409, body: { error: "listener_unavailable", message: "listener_unavailable" } };
   return { status: "active", proxy_listener: `${body.address}:61234` };
 };
 
 test("starting on the default port falls back to a free port when it is taken", async () => {
   const routes = serviceRoutes();
-  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
+  routes["GET /listener/status"] = { status: "inactive", proxy_listener: null };
   routes["POST /listener/start"] = portTaken;
   const { store, client } = setup(routes);
   await store.populate();
 
   const listener = await store.setListener("127.0.0.1", "8080", { fallback: true });
 
-  assert.deepEqual(client.calls.slice(-2), [
-    ["/listener/start", { address: "127.0.0.1", port: 8080 }],
-    ["/listener/start", { address: "127.0.0.1", port: 0 }],
-  ]);
+  assert.deepEqual(
+    client.calls.slice(-2).map(({ path, body }) => [path, body]),
+    [
+      ["/listener/start", { address: "127.0.0.1", port: 8080 }],
+      ["/listener/start", { address: "127.0.0.1", port: 0 }],
+    ],
+  );
   assert.deepEqual(listener, { status: true, address: "127.0.0.1", port: "61234" });
   assert.deepEqual(get(store).listener, listener);
 });
 
 test("a port the researcher chose that is taken is refused, not moved", async () => {
   const routes = serviceRoutes();
-  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
+  routes["GET /listener/status"] = { status: "inactive", proxy_listener: null };
   routes["POST /listener/start"] = portTaken;
   const { store, client } = setup(routes);
   await store.populate();
 
   await assert.rejects(store.setListener("127.0.0.1", "9090"), /listener_unavailable/);
-  assert.equal(client.calls.filter(([path]) => path === "/listener/start").length, 1);
+  assert.equal(client.calls.filter((call) => call.path === "/listener/start").length, 1);
 });
 
 test("a refused listener change rejects and leaves the listener as it was", async () => {
@@ -241,7 +219,7 @@ test("stopListener stops the proxy listener with an empty body and remembers its
 
   const stopped = await store.stopListener();
 
-  assert.deepEqual(client.calls.at(-1), ["/listener/stop", undefined]);
+  assert.deepEqual(client.calls.at(-1), { method: "POST", path: "/listener/stop", query: undefined, body: undefined });
   assert.deepEqual(stopped, { status: false, address: "", port: "" });
   assert.deepEqual(get(store).listener, { status: false, address: "", port: "" });
   assert.deepEqual(get(store).lastListener, { address: "127.0.0.1", port: "52062" });
@@ -302,7 +280,7 @@ test("resync replaces the counts in place, keeping the old ones until the new ar
   await store.populate();
 
   let answer;
-  routes["/dashboard"] = () => new Promise((resolve) => (answer = resolve));
+  routes["GET /dashboard"] = () => new Promise((resolve) => (answer = resolve));
   const resynced = store.resync();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(get(store).dashboard.requests, 1200, "nothing blanks while the service answers");
@@ -325,8 +303,8 @@ test("another client's notes, launchpads and deletes read the dashboard counts a
   const routes = serviceRoutes();
   const { store, client } = setup(routes);
   await store.populate();
-  routes["/dashboard"] = { ...routes["/dashboard"], notes: 4, launchpads: 3 };
-  const dashboardReads = () => client.calls.filter(([path]) => path === "/dashboard").length;
+  routes["GET /dashboard"] = { ...routes["GET /dashboard"], notes: 4, launchpads: 3 };
+  const dashboardReads = () => client.calls.filter((call) => call.path === "/dashboard").length;
   const before = dashboardReads();
 
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -346,17 +324,17 @@ async function tickBy(t, total, step, each = () => {}) {
   for (let at = 0; at < total; at += step) {
     each();
     t.mock.timers.tick(step);
-    await Promise.resolve();
+    await new Promise((r) => setImmediate(r));
   }
 }
 
 test("a steady stream of captured requests reads the counts once per settle window while it lasts", async (t) => {
   const routes = serviceRoutes();
   let pairs = 1200;
-  routes["/dashboard"] = () => ({ pairs: ++pairs, notes: 3, launchpads: 2, intercepted: 7, intercepted_count: { complete: true } });
+  routes["GET /dashboard"] = () => ({ pairs: ++pairs, notes: 3, launchpads: 2, intercepted: 7, intercepted_count: { complete: true } });
   const { store, client } = setup(routes);
   await store.populate();
-  const dashboardReads = () => client.calls.filter(([path]) => path === "/dashboard").length;
+  const dashboardReads = () => client.calls.filter((call) => call.path === "/dashboard").length;
   const before = dashboardReads();
   const request = { id: "t1", number: 1, scheme: "https", method: "GET", host: "example.com", path: "/", metadata: {} };
 
@@ -377,8 +355,8 @@ test("an intercepted response reads the counts again; one that wasn't intercepte
   const routes = serviceRoutes();
   const { store, client } = setup(routes);
   await store.populate();
-  routes["/dashboard"] = { ...routes["/dashboard"], intercepted: 8 };
-  const dashboardReads = () => client.calls.filter(([path]) => path === "/dashboard").length;
+  routes["GET /dashboard"] = { ...routes["GET /dashboard"], intercepted: 8 };
+  const dashboardReads = () => client.calls.filter((call) => call.path === "/dashboard").length;
   const before = dashboardReads();
   const response = (metadata) => ({ id: "t1", status: "200 OK", status_code: 200, metadata });
 
@@ -405,7 +383,7 @@ test("populate groups the responses by status class, ignoring other values", asy
 
 test("a failed status class read counts no responses rather than failing", async () => {
   const routes = serviceRoutes();
-  delete routes["/traffic/count/by-field"];
+  delete routes["GET /traffic/count/by-field"];
   const { store } = setup(routes);
   await store.populate();
   assert.deepEqual(get(store).statusClasses, { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 });
@@ -416,8 +394,8 @@ test("new pairs read the status classes again, on the dashboard's settle", async
   const routes = serviceRoutes();
   const { store, client } = setup(routes);
   await store.populate();
-  routes["/traffic/count/by-field"] = { items: [{ value: "200", count: 43 }, { value: "500", count: 2 }] };
-  const classReads = () => client.calls.filter(([path]) => path === "/traffic/count/by-field").length;
+  routes["GET /traffic/count/by-field"] = { items: [{ value: "200", count: 43 }, { value: "500", count: 2 }] };
+  const classReads = () => client.calls.filter((call) => call.path === "/traffic/count/by-field").length;
   const before = classReads();
   const request = { id: "t2", number: 2, scheme: "https", method: "GET", host: "example.com", path: "/", metadata: {} };
 
@@ -437,8 +415,8 @@ test("a response that wasn't intercepted reads the status classes again, not the
   const routes = serviceRoutes();
   const { store, client } = setup(routes);
   await store.populate();
-  routes["/traffic/count/by-field"] = { items: [{ value: "200", count: 40 }, { value: "404", count: 4 }] };
-  const reads = (route) => client.calls.filter(([path]) => path === route).length;
+  routes["GET /traffic/count/by-field"] = { items: [{ value: "200", count: 40 }, { value: "404", count: 4 }] };
+  const reads = (route) => client.calls.filter((call) => call.path === route).length;
   const before = { dashboard: reads("/dashboard"), classes: reads("/traffic/count/by-field") };
 
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -455,7 +433,7 @@ test("a response that wasn't intercepted reads the status classes again, not the
 test("stopping the listener records that the researcher stopped it, and starting it clears that", async () => {
   const routes = serviceRoutes();
   routes["POST /listener/stop"] = { status: "inactive", proxy_listener: null };
-  routes["POST /listener/start"] = (body) => ({ status: "active", proxy_listener: `${body.address}:${body.port}` });
+  routes["POST /listener/start"] = (_q, body) => ({ status: "active", proxy_listener: `${body.address}:${body.port}` });
   const { store } = setup(routes);
   await store.populate();
   assert.equal(get(store).listenerStopped, false);
@@ -481,7 +459,7 @@ test("a listener that starts elsewhere clears the stopped record", async () => {
 
 test("a listener that is off without the researcher stopping it isn't recorded as stopped", async () => {
   const routes = serviceRoutes();
-  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
+  routes["GET /listener/status"] = { status: "inactive", proxy_listener: null };
   const { store } = setup(routes);
   await store.populate();
   store.onListener({ status: "inactive", proxy_listener: null, reason: "error" });
@@ -495,7 +473,7 @@ test("a listener the researcher stopped stays recorded as stopped across a resyn
   await store.populate();
   await store.stopListener();
 
-  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
+  routes["GET /listener/status"] = { status: "inactive", proxy_listener: null };
   await store.resync();
 
   assert.equal(get(store).listenerStopped, true);
@@ -503,7 +481,7 @@ test("a listener the researcher stopped stays recorded as stopped across a resyn
 
 test("the listener counts as read once the service answers, on or off", async () => {
   const routes = serviceRoutes();
-  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
+  routes["GET /listener/status"] = { status: "inactive", proxy_listener: null };
   const { store } = setup(routes);
   assert.equal(get(store).listenerRead, false);
   await store.populate();
@@ -515,7 +493,7 @@ test("the listener counts as read once the service answers, on or off", async ()
 test("countInterceptedMark refreshes Home's O(1) dashboard when traffic arrived while Home was hidden", async () => {
   let intercepted = 2;
   const routes = serviceRoutes();
-  routes["/dashboard"] = () => ({
+  routes["GET /dashboard"] = () => ({
     pairs: 1200,
     notes: 3,
     launchpads: 2,

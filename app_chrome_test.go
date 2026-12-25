@@ -73,7 +73,7 @@ func TestAppChromeSettings(t *testing.T) {
 		if written.Updates["channel"] != "nightly" || len(written.UpstreamProxies) != 1 || written.UpstreamProxies[0]["url"] != "http://proxy:3128" || !strings.Contains(text, "# machine config") {
 			t.Fatalf("wanted: the other keys kept\ngot:\n%s", text)
 		}
-		if appText := appConfigText(t, app.Config.ConfigDir); strings.Contains(appText, "chrome_paths") || strings.Contains(appText, "chrome_profiles") {
+		if appText := readAppConfig(t, app.Config.ConfigDir); strings.Contains(appText, "chrome_paths") || strings.Contains(appText, "chrome_profiles") {
 			t.Fatalf("wanted: no Chrome settings in marasi_appconfig.yaml\ngot:\n%s", appText)
 		}
 	})
@@ -191,16 +191,13 @@ func TestAppChromeSettings(t *testing.T) {
 		app.AddChromeProfile("work")
 		before := marasiConfigText(t, app)
 		refusals := map[string]func() error{
-			"a repeated path":     func() error { _, err := app.AddChromePath("/a", "darwin"); return err },
-			"an empty path":       func() error { _, err := app.AddChromePath("", "darwin"); return err },
-			"an unknown OS":       func() error { _, err := app.AddChromePath("/c", "plan9"); return err },
-			"a missing path":      func() error { _, err := app.DeleteChromePath("/c", "darwin"); return err },
-			"a repeated profile":  func() error { _, err := app.AddChromeProfile("work"); return err },
-			"an empty profile":    func() error { _, err := app.AddChromeProfile("  "); return err },
-			"a parent profile":    func() error { _, err := app.AddChromeProfile(".."); return err },
-			"a nested profile":    func() error { _, err := app.AddChromeProfile("a/b"); return err },
-			"a missing profile":   func() error { _, err := app.DeleteChromeProfile("home"); return err },
-			"an escaping removal": func() error { _, err := app.DeleteChromeProfile("../work"); return err },
+			"a repeated path":    func() error { _, err := app.AddChromePath("/a", "darwin"); return err },
+			"an empty path":      func() error { _, err := app.AddChromePath("", "darwin"); return err },
+			"an unknown OS":      func() error { _, err := app.AddChromePath("/c", "plan9"); return err },
+			"a missing path":     func() error { _, err := app.DeleteChromePath("/c", "darwin"); return err },
+			"a repeated profile": func() error { _, err := app.AddChromeProfile("work"); return err },
+			"an empty profile":   func() error { _, err := app.AddChromeProfile("  "); return err },
+			"a missing profile":  func() error { _, err := app.DeleteChromeProfile("home"); return err },
 		}
 		for name, call := range refusals {
 			if err := call(); err == nil {

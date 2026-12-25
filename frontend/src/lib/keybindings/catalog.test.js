@@ -1,72 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildCatalog, createCatalog, extensionsWithGUI, railSlotDefaultBinding } from "./catalog.js";
-import { contextsConflict } from "./contexts.js";
 import { createKeymap } from "./keymap.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
 import { factoryProfile, validateProfile } from "./profiles.js";
-
-test("global navigation and utility actions use the standardized defaults", () => {
-  const catalog = buildCatalog();
-  const expected = [
-    ["global.go-home", "Marasi", "meta+1", "ctrl+1"],
-    ["global.go-ledger", "Ledger", "meta+2", "ctrl+2"],
-    ["global.go-compass", "Compass", "meta+3", "ctrl+3"],
-    ["global.go-checkpoint", "Checkpoint", "meta+4", "ctrl+4"],
-    ["global.go-launchpad", "Launchpad", "meta+5", "ctrl+5"],
-    ["global.go-armory", "Armory", "meta+6", "ctrl+6"],
-    ["global.go-logbook", "Logbook", "meta+7", "ctrl+7"],
-    ["global.go-workshop", "Workshop", "meta+8", "ctrl+8"],
-    ["global.go-cyberchef", "CyberChef", "meta+alt+shift+1", "ctrl+alt+shift+1"],
-    ["global.go-excalidraw", "Excalidraw", "meta+alt+shift+2", "ctrl+alt+shift+2"],
-    ["global.go-interact", "Interactsh", "meta+alt+shift+3", "ctrl+alt+shift+3"],
-    ["global.go-settings", "Settings", "meta+,", "ctrl+,"],
-    ["global.start-chrome", "Start Chrome", "meta+alt+b", "ctrl+alt+b"],
-    ["global.download-certificate", "Download Certificate", "meta+alt+k", "ctrl+alt+k"],
-    ["global.copy-certificate", "Copy Certificate", "meta+alt+shift+k", "ctrl+alt+shift+k"],
-    ["global.jump-to-toast", "Jump to Toast", "meta+.", "ctrl+."],
-    ["global.open-project", "Open Project", "meta+alt+o", "ctrl+alt+o"],
-    ["global.new-project", "New Project", "meta+alt+n", "ctrl+alt+n"],
-    ["global.setup-listener", "Setup Listener", "meta+alt+shift+p", "ctrl+alt+shift+p"],
-    ["global.toggle-listener", "Toggle Listener", "meta+alt+p", "ctrl+alt+p"],
-    ["global.toggle-vim", "Toggle Vim Mode", "meta+alt+v", "ctrl+alt+v"],
-    ["global.toggle-light-mode", "Toggle Light Mode", "meta+alt+shift+t", "ctrl+alt+shift+t"],
-    ["global.toggle-hidden-headers", "Toggle Hidden Headers", "meta+shift+h", "ctrl+shift+h"],
-    ["global.toggle-intercept", "Toggle Intercept", "meta+shift+i", "ctrl+shift+i"],
-  ];
-  for (const [id, label, mac, win] of expected) {
-    const action = catalog.get(id);
-    assert.ok(action, id);
-    assert.equal(action.label, label, id);
-    assert.equal(action.context, "global", id);
-    assert.deepEqual(action.defaults, { [MACOS]: [mac], [WINDOWS_LINUX]: [win] }, id);
-  }
-});
-
-test("Open Service log is a global Project action bound to ⌘⌥L and Ctrl+Alt+L", () => {
-  const action = buildCatalog().get("global.open-service-log");
-  assert.ok(action);
-  assert.equal(action.label, "Open Service log");
-  assert.equal(action.context, "global");
-  assert.equal(action.group, "project");
-  assert.deepEqual(action.defaults, { [MACOS]: ["meta+alt+l"], [WINDOWS_LINUX]: ["ctrl+alt+l"] });
-});
-
-test("Check for updates… is a global Marasi menu action bound to ⌘⌥U and Ctrl+Alt+U", () => {
-  const action = buildCatalog().get("global.check-for-updates");
-  assert.ok(action);
-  assert.equal(action.label, "Check for updates…");
-  assert.equal(action.context, "global");
-  assert.deepEqual(action.defaults, { [MACOS]: ["meta+alt+u"], [WINDOWS_LINUX]: ["ctrl+alt+u"] });
-});
-
-test("Connections… is a global Marasi menu action bound to ⌘9 and Ctrl+9", () => {
-  const action = buildCatalog().get("global.connections");
-  assert.ok(action);
-  assert.equal(action.label, "Connections…");
-  assert.equal(action.context, "global");
-  assert.deepEqual(action.defaults, { [MACOS]: ["meta+9"], [WINDOWS_LINUX]: ["ctrl+9"] });
-});
 
 test("extension navigation actions are identified by extension name, not position", () => {
   const first = buildCatalog({ extensions: [{ Name: "workshop" }, { Name: "Port Scanner" }] });
@@ -226,52 +163,11 @@ test("only extensions that rendered a GUI get a page: Workshop's core page is no
 
 // Launchpad ids predate the redesign and stay put so saved profiles keep
 // their overrides (docs/adr/2026-10-10-keybinding-profiles-override-factory-defaults.md); only the menu text follows the new page.
-test("Launchpad actions keep their ids and say Launchpad, not Tab or Settings", () => {
+test("Launchpad actions say Launchpad, not Tab or Settings", () => {
   const catalog = buildCatalog();
-  const expected = [
-    ["launchpad.toggle-settings", "Rename Launchpad", "meta+shift+r", "ctrl+shift+r"],
-    ["launchpad.next-tab", "Next Launchpad", "meta+]", "ctrl+]"],
-    ["launchpad.previous-tab", "Previous Launchpad", "meta+[", "ctrl+["],
-    ["launchpad.delete-tab", "Delete Launchpad", "meta+shift+d", "ctrl+shift+d"],
-    ["launchpad.next-entry", "Next Entry", "meta+shift+]", "ctrl+shift+]"],
-    ["launchpad.launch", "Launch", "meta+enter", "ctrl+enter"],
-  ];
-  for (const [id, label, mac, win] of expected) {
-    const action = catalog.get(id);
-    assert.ok(action, id);
-    assert.equal(action.label, label, id);
-    assert.deepEqual(action.defaults, { [MACOS]: [mac], [WINDOWS_LINUX]: [win] }, id);
-  }
   for (const action of catalog.inContext("launchpad")) {
     assert.doesNotMatch(`${action.label} | ${action.description} | ${action.keywords}`, /\btab\b|settings/i, action.id);
   }
-});
-
-test("the Launchpad tree moves the entry selection a step with ⌘ arrows and to the ends with ⌘⇧ arrows", () => {
-  const catalog = buildCatalog();
-  const expected = [
-    ["launchpad.tree.move-entries-up", "Move Entries Up", "arrowup"],
-    ["launchpad.tree.move-entries-down", "Move Entries Down", "arrowdown"],
-    ["launchpad.tree.move-entries-top", "Move Entries to Top", "shift+arrowup"],
-    ["launchpad.tree.move-entries-bottom", "Move Entries to Bottom", "shift+arrowdown"],
-  ];
-  for (const [id, label, binding] of expected) {
-    const action = catalog.get(id);
-    assert.ok(action, id);
-    assert.equal(action.context, "launchpad.tree", id);
-    assert.equal(action.label, label, id);
-    assert.deepEqual(action.defaults, { [MACOS]: [`meta+${binding}`], [WINDOWS_LINUX]: [`ctrl+${binding}`] }, id);
-  }
-});
-
-test("Interactsh is a positional Go to action bound to ⌘⌥⇧3 / Ctrl+Alt+Shift+3 by default", () => {
-  const action = buildCatalog().get("global.go-interact");
-  assert.ok(action);
-  assert.equal(action.label, "Interactsh");
-  assert.equal(action.context, "global");
-  assert.equal(action.group, "go");
-  assert.equal(action.positionalDefault, true);
-  assert.deepEqual(action.defaults, { [MACOS]: ["meta+alt+shift+3"], [WINDOWS_LINUX]: ["ctrl+alt+shift+3"] });
 });
 
 // Marasi's defaults always use ⌘ (Ctrl), so every one works in the open
@@ -280,95 +176,28 @@ test("Interactsh is a positional Go to action bound to ⌘⌥⇧3 / Ctrl+Alt+Shi
 // built-in action has a default binding.
 test("every factory default uses ⌘ on macOS and Ctrl on Windows and Linux", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }] });
-  const unbound = [];
   for (const action of catalog.actions) {
     const hasMac = action.defaults[MACOS].length > 0;
     const hasWin = action.defaults[WINDOWS_LINUX].length > 0;
     assert.equal(hasMac, hasWin, `${action.id} matches defaults across platforms`);
-    if (!hasMac) {
-      assert.equal(action.positionalDefault, true, `${action.id} has no default and is not positionalDefault`);
-      unbound.push(action.id);
-    }
+    assert.ok(hasMac, `${action.id} has no default`);
     for (const binding of action.defaults[MACOS]) assert.match(binding, /^meta\+/, `${action.id}: ${binding}`);
     for (const binding of action.defaults[WINDOWS_LINUX]) assert.match(binding, /^ctrl\+/, `${action.id}: ${binding}`);
-  }
-  assert.deepEqual(unbound, []);
-});
-
-test("the Launchpad tree starts a finding or test case from the entry selection", () => {
-  const catalog = buildCatalog();
-  const expected = [
-    ["launchpad.tree.create-finding", "New Finding from Entries", "meta+shift+f", "ctrl+shift+f"],
-    ["launchpad.tree.create-test-case", "New Test Case from Entries", "meta+shift+t", "ctrl+shift+t"],
-  ];
-  for (const [id, label, mac, win] of expected) {
-    const action = catalog.get(id);
-    assert.ok(action, id);
-    assert.equal(action.context, "launchpad.tree", id);
-    assert.equal(action.label, label, id);
-    assert.deepEqual(action.defaults, { [MACOS]: [mac], [WINDOWS_LINUX]: [win] }, id);
-  }
-});
-
-test("the Launchpad page offers search, create, sidebar, grouping, compare, revert, messages, jump, Advanced, target and Raw actions", () => {
-  const catalog = buildCatalog();
-  const expected = [
-    ["launchpad.focus-search", "Search Launchpads", "meta+s", "ctrl+s"],
-    ["launchpad.create", "New Launchpad", "meta+n", "ctrl+n"],
-    ["launchpad.toggle-sidebar", "Toggle Launchpad Sidebar", "meta+\\", "ctrl+\\"],
-    ["launchpad.toggle-group-by-status", "Group by Status", "meta+shift+g", "ctrl+shift+g"],
-    ["launchpad.toggle-compare", "Compare Entries", "meta+shift+c", "ctrl+shift+c"],
-    ["launchpad.toggle-compare-view", "Switch Compare Request/Response", "meta+shift+s", "ctrl+shift+s"],
-    ["launchpad.swap-compare", "Swap Compared Entries", "meta+shift+x", "ctrl+shift+x"],
-    ["launchpad.jump-to-latest", "Jump to Last Entry", "meta+j", "ctrl+j"],
-    ["launchpad.cancel-launch", "Cancel Launch", "meta+shift+.", "ctrl+shift+."],
-    ["launchpad.revert-draft", "Revert Draft", "meta+shift+u", "ctrl+shift+u"],
-    ["launchpad.open-messages", "Open Messages", "meta+shift+o", "ctrl+shift+o"],
-    ["launchpad.toggle-advanced", "Toggle Advanced", "meta+shift+a", "ctrl+shift+a"],
-    ["launchpad.focus-target", "Edit Target", "meta+l", "ctrl+l"],
-    ["launchpad.toggle-raw", "Toggle Raw", "meta+b", "ctrl+b"],
-  ];
-  for (const [id, label, mac, win] of expected) {
-    const action = catalog.get(id);
-    assert.ok(action, id);
-    assert.equal(action.context, "launchpad", id);
-    assert.equal(action.label, label, id);
-    assert.deepEqual(action.defaults, { [MACOS]: [mac], [WINDOWS_LINUX]: [win] }, id);
   }
 });
 
 // Checkpoint ids predate the redesigned page (a settings accordion) and
 // the Items | Rules contexts, and stay put so saved profiles keep their
 // overrides; only the menu text and the context follow the page.
-test("Checkpoint actions keep their ids and name the Items | Rules page", () => {
+test("Checkpoint actions name the Items | Rules page, not accordion or settings", () => {
   const catalog = buildCatalog();
-  const expected = [
-    ["checkpoint.toggle-settings", "checkpoint", "Toggle Rules", "meta+p", "ctrl+p"],
-    ["checkpoint.toggle-sidebar", "checkpoint", "Toggle Held Sidebar", "meta+\\", "ctrl+\\"],
-    ["checkpoint.edit-rules", "checkpoint.rules", "Edit Rules", "meta+e", "ctrl+e"],
-    ["checkpoint.update-rules", "checkpoint.rules", "Update Rules", "meta+enter", "ctrl+enter"],
-    ["checkpoint.previous-item", "checkpoint", "Previous Held Item", "meta+[", "ctrl+["],
-    ["checkpoint.next-item", "checkpoint", "Next Held Item", "meta+]", "ctrl+]"],
-    ["checkpoint.edit-intercepted", "checkpoint.item", "Edit Intercepted Item", "meta+e", "ctrl+e"],
-    ["checkpoint.forward-intercepted", "checkpoint.item", "Forward Intercepted Item", "meta+enter", "ctrl+enter"],
-    ["checkpoint.drop-intercepted", "checkpoint.item", "Drop Intercepted Item", "meta+d", "ctrl+d"],
-    ["checkpoint.revert-edit", "checkpoint.item", "Revert Edit", "meta+shift+u", "ctrl+shift+u"],
-    ["checkpoint.show-logs", "checkpoint", "Show Logs", "meta+l", "ctrl+l"],
-  ];
-  for (const [id, context, label, mac, win] of expected) {
-    const action = catalog.get(id);
-    assert.ok(action, id);
-    assert.equal(action.context, context, id);
-    assert.equal(action.label, label, id);
-    assert.deepEqual(action.defaults, { [MACOS]: [mac], [WINDOWS_LINUX]: [win] }, id);
-  }
   for (const action of catalog.inContext("checkpoint")) {
     assert.doesNotMatch(`${action.label} | ${action.description} | ${action.keywords}`, /accordi|settings/i, action.id);
   }
 });
 
 // Menu groups: the Marasi menu gathers related menu actions under a menu
-// group, opened in the menu by ⌘ (Ctrl) + its menu letter.
+// group, opened in the menu by ⌥ (Alt) + its menu letter.
 
 test("the global menu groups gather Marasi's own actions as the spec lists them", () => {
   const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }] });

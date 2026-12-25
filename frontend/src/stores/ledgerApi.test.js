@@ -352,7 +352,6 @@ test("getRawDetails reads the full pair with its bodies as text", async () => {
   assert.equal(details.Response.Raw, "HTTP/1.1 200 OK\r\n\r\nok");
   assert.equal(details.Response.StatusCode, 200);
   assert.equal(details.Response.RespondedAt, "t2");
-  assert.equal("Prettified" in details, false);
   assert.equal(details.Note, "check this");
   assert.equal(details.Highlight, 2);
   assert.equal(details.Route, null);

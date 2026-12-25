@@ -157,20 +157,3 @@ test("createLocalCLIStore installCarried updates located CLI and delegates resta
   assert.equal(reinstallOutcome.text, "Marasi CLI 24.11.2026 reinstalled from app");
   assert.deepEqual(calls, ["restart-service", "restart-service-reinstall"]);
 });
-
-test("createLocalCLIStore saves when_quitting through its injected API", async () => {
-  const saved = [];
-  const store = createLocalCLIStore(
-    {
-      setWhenQuitting: async (value) => {
-        saved.push(value);
-        return { WhenQuitting: value };
-      },
-    },
-    memoryStorage(),
-  );
-
-  const config = await store.setWhenQuitting("keep");
-  assert.deepEqual(saved, ["keep"]);
-  assert.deepEqual(config, { WhenQuitting: "keep" });
-});

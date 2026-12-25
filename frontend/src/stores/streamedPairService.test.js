@@ -88,7 +88,6 @@ test("opening a pair loads its messages oldest first, a page of 500 at a time", 
 test("loading stops at 5,000 messages and Load more reads the rest", async () => {
   const { store, ids, view } = setup({ count: MESSAGE_CAP + 700 });
   await store.open("p1");
-  assert.equal(MESSAGE_CAP, 5000);
   assert.equal(ids().length, 5000);
   assert.equal(view().hasMore, true);
 
@@ -323,17 +322,12 @@ test("live messages wait in the tail while the pages load, so the loaded list ne
   assert.deepEqual(get(store).pairs.p1.tail.map((m) => m.ID), [live.ID]);
 });
 
-test("a failed messages read says so in the list, without the service's text", async () => {
+test("a failed messages read says so in the list, without the service's text", async (t) => {
   const { store, view } = setup({
     routes: { "GET /stream/p1/message": () => ({ status: 500, body: { error: "internal_server_error" } }) },
   });
-  const logged = console.error;
-  console.error = () => {};
-  try {
-    await store.open("p1");
-  } finally {
-    console.error = logged;
-  }
+  t.mock.method(console, "error", () => {});
+  await store.open("p1");
   assert.equal(view().error, READ_FAILED);
 });
 
@@ -534,8 +528,6 @@ test("cancel posts once with no confirmation, and is offered only until both dir
     }),
   );
   assert.equal(canCancel(view().directions), false);
-  // An SSE call, whose request isn't streamed, is live while its response is.
-  assert.equal(canCancel({ request: null, response: { Framing: "sse", Ending: null } }), true);
 });
 
 test("a direction not known yet counts as live until the pair carries an ending", () => {

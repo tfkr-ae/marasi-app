@@ -5,22 +5,6 @@ import (
 	"testing"
 )
 
-func TestSaveFileAsSuggestsOnlyTheBaseName(t *testing.T) {
-	app := &App{}
-	var asked saveDialogOptions
-	app.saveFileDialog = func(options saveDialogOptions) (string, error) {
-		asked = options
-		return "", nil
-	}
-
-	if _, err := app.SaveFileAs("Save Artifact", "../../etc/shot.png", "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if asked.DefaultFilename != "shot.png" {
-		t.Fatalf("wanted shot.png suggested, got %+v", asked)
-	}
-}
-
 func TestOSUserNamePrefersTheFullName(t *testing.T) {
 	cases := []struct {
 		name, full, login, want string

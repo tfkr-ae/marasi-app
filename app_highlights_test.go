@@ -5,8 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v3"
 )
 
 var specHighlightColors = []string{"#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#a855f7", "#ec4899"}
@@ -30,20 +28,6 @@ func specDefaultHighlights() []Highlight {
 	return out
 }
 
-// highlightsSection is the parsed highlights value of an app config file.
-func highlightsSection(t *testing.T, dir string) any {
-	t.Helper()
-	data, err := os.ReadFile(appConfigPath(dir))
-	if err != nil {
-		t.Fatalf("reading app config: %v", err)
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
-		t.Fatalf("parsing app config: %v", err)
-	}
-	return parsed["highlights"]
-}
-
 func TestAppHighlights(t *testing.T) {
 	t.Run("should seed the spec's colours with no labels in a new config", func(t *testing.T) {
 		dir := t.TempDir()
@@ -52,9 +36,10 @@ func TestAppHighlights(t *testing.T) {
 		if got := app.GetHighlights(); !reflect.DeepEqual(got, specDefaultHighlights()) {
 			t.Fatalf("wanted: %+v\ngot: %+v", specDefaultHighlights(), got)
 		}
-		section, ok := highlightsSection(t, dir).([]any)
+		rawSection := parsedAppConfig(t, readAppConfig(t, dir))["highlights"]
+		section, ok := rawSection.([]any)
 		if !ok || len(section) != 8 {
-			t.Fatalf("wanted: 8 highlights in the YAML\ngot: %#v", highlightsSection(t, dir))
+			t.Fatalf("wanted: 8 highlights in the YAML\ngot: %#v", rawSection)
 		}
 		if first := section[0].(map[string]any); first["color"] != "#ef4444" || first["label"] != nil {
 			t.Fatalf("wanted: color #ef4444 and no label\ngot: %#v", first)
@@ -165,7 +150,7 @@ func TestAppHighlights(t *testing.T) {
 		if !reflect.DeepEqual(app.GetHighlights(), specDefaultHighlights()) {
 			t.Fatalf("wanted defaults\ngot: %+v", app.GetHighlights())
 		}
-		if section := highlightsSection(t, dir); section != "not a list" {
+		if section := parsedAppConfig(t, readAppConfig(t, dir))["highlights"]; section != "not a list" {
 			t.Fatalf("wanted: section untouched\ngot: %#v", section)
 		}
 	})

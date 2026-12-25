@@ -40,32 +40,27 @@ test("a pair the listing doesn't hold is read on its own, a few at a time", asyn
   assert.deepEqual((await all).map((p) => p.Request.Number), ["x", "y", "z"]);
 });
 
-test("a failed listing falls back to reading each pair, and transient read failures are evicted so retrying succeeds", async () => {
-  const quiet = console.error;
-  console.error = () => {};
-  try {
-    let flakyCalls = 0;
-    const row = createPairRows({
-      listLinked: async () => {
-        throw new Error("offline");
-      },
-      readPair: async (id) => {
-        if (id === "missing") return null;
-        if (id === "flaky") {
-          flakyCalls++;
-          if (flakyCalls === 1) throw new Error("timeout");
-          return { Request: { Number: 9 } };
-        }
-        return { Request: { Number: 7 } };
-      },
-    });
-    assert.deepEqual(await row("p"), { Request: { Number: 7 } });
-    assert.equal(await row("missing"), null);
-    await assert.rejects(() => row("flaky"), /timeout/);
-    // Retrying after a transient failure must call readPair again and succeed.
-    assert.deepEqual(await row("flaky"), { Request: { Number: 9 } });
-    assert.equal(flakyCalls, 2);
-  } finally {
-    console.error = quiet;
-  }
+test("a failed listing falls back to reading each pair, and transient read failures are evicted so retrying succeeds", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let flakyCalls = 0;
+  const row = createPairRows({
+    listLinked: async () => {
+      throw new Error("offline");
+    },
+    readPair: async (id) => {
+      if (id === "missing") return null;
+      if (id === "flaky") {
+        flakyCalls++;
+        if (flakyCalls === 1) throw new Error("timeout");
+        return { Request: { Number: 9 } };
+      }
+      return { Request: { Number: 7 } };
+    },
+  });
+  assert.deepEqual(await row("p"), { Request: { Number: 7 } });
+  assert.equal(await row("missing"), null);
+  await assert.rejects(() => row("flaky"), /timeout/);
+  // Retrying after a transient failure must call readPair again and succeed.
+  assert.deepEqual(await row("flaky"), { Request: { Number: 9 } });
+  assert.equal(flakyCalls, 2);
 });

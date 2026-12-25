@@ -4,39 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createLaunchpadStore } from "./createLaunchpadStore.js";
-
-const entry = (id) => ({ ID: id, Method: "GET", Path: `/${id}`, StatusCode: 200 });
-
-// lp1 holds a to e, lp2 holds x. moveEntries moves like Marasi, or throws
-// `refuse` when set. `calls` records every move.
-function fakeMarasi() {
-  const lists = { lp1: ["a", "b", "c", "d", "e"], lp2: ["x"] };
-  const fake = {
-    calls: [],
-    refuse: null,
-    lists,
-    api: {
-      getLaunchpads: async () => [
-        { ID: "lp1", Name: "Login", Description: "", EntryCount: lists.lp1.length },
-        { ID: "lp2", Name: "Search", Description: "", EntryCount: lists.lp2.length },
-      ],
-      getEntries: async (id) => (lists[id] || []).map(entry),
-      getRawDetails: async (id) => ({ Request: { ID: id, Raw: `GET /${id} HTTP/1.1\n\n` }, Response: null }),
-      pendingLaunches: async () => [],
-      launchConnections: async () => [],
-      moveEntries: async (sourceId, targetId, ids, before) => {
-        fake.calls.push([sourceId, targetId, ids, before]);
-        if (fake.refuse) throw fake.refuse;
-        lists[sourceId] = lists[sourceId].filter((id) => !ids.includes(id));
-        const rest = lists[targetId];
-        const at = before ? rest.indexOf(before) : rest.length;
-        lists[targetId] = [...rest.slice(0, at), ...ids, ...rest.slice(at)];
-        return ids;
-      },
-    },
-  };
-  return fake;
-}
+import { fakeMarasi } from "./launchpadMoveFixtures.js";
 
 async function populated(fake = fakeMarasi()) {
   const store = createLaunchpadStore(fake.api);

@@ -1,33 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { armoryMenuFor, pairTarget, runArmoryAction } from "./rowMenu.js";
+import { context, ids, item } from "../ledger/rowMenuTestHelpers.js";
 
 const pair = (id) => ({ ID: id, Method: "GET", Host: "api.acme.test", Path: `/v1/users/${id}`, StatusCode: 200 });
 
 // A target of these pairs, by their IDs.
 const targetOf = (...pairs) => ({ pairs, selection: { ids: pairs.map((p) => String(p.ID)) }, count: pairs.length });
-
-const context = (extra = {}) => ({
-  launchpads: [{ ID: "L1", Name: "Login" }],
-  findings: [
-    { ID: "F1", Title: "IDOR", Severity: "High", Requests: ["a", "b"] },
-    { ID: "F2", Title: "XSS", Severity: "Low", Requests: ["a"] },
-    { ID: "F3", Title: "CSRF", Severity: "Medium", Requests: [] },
-  ],
-  testCases: [{ ID: "T1", Title: "Auth", Requests: [] }],
-  ...extra,
-});
-
-const item = (items, id) => {
-  for (const it of items) {
-    if (it?.id === id) return it;
-    // ("sep".sub is String.prototype.sub.)
-    const found = Array.isArray(it?.sub) && item(it.sub, id);
-    if (found) return found;
-  }
-  return undefined;
-};
-const ids = (items) => items.filter((it) => it?.id).map((it) => it.id);
 
 test("the menu offers only Send to Launchpad, Copy URL, Finding and Test case", () => {
   const menu = armoryMenuFor(targetOf(pair("a")), context());

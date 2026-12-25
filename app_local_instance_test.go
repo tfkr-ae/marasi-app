@@ -272,10 +272,7 @@ func (f *fakeCLI) stops() int {
 // run without asking; the quit question has its own tests.
 func quittingApp(t *testing.T, cli *fakeCLI) *App {
 	t.Helper()
-	app := newTestApp(t)
-	app.runCLI = cli.run
-	app.findCLI = func() (string, error) { return "/bin/marasi", nil }
-	app.newPassword = func() (string, error) { return "generated", nil }
+	app := localApp(t, cli)
 	if err := app.Config.SetFlag(whenQuittingKey, whenQuittingStop); err != nil {
 		t.Fatal(err)
 	}
@@ -497,10 +494,7 @@ func TestConnectLocalStartsTheProxyOnTheConfiguredDefaultListener(t *testing.T) 
 		answer("service status", 1, notRunning).
 		answer("service start", 0, started).
 		answer("service control pair", 0, paired)
-	app := newTestApp(t)
-	app.runCLI = cli.run
-	app.findCLI = func() (string, error) { return "/bin/marasi", nil }
-	app.newPassword = func() (string, error) { return "generated", nil }
+	app := localApp(t, cli)
 	if _, err := app.SetFlag("default_port", "9090"); err != nil {
 		t.Fatal(err)
 	}
@@ -573,8 +567,7 @@ func TestRestartLocalInstanceStopsTheRunningOneAndStartsItsProjectWithTheAppsCLI
 		answer("service status", 0, runOf("run-restarted")).
 		answer("service stop", 0, stopped).
 		answer("service start", 0, started).
-		answer("service control pair", 0, paired).
-		answer("service stop", 0, stopped)
+		answer("service control pair", 0, paired)
 	app := quittingApp(t, cli)
 
 	if err := app.RestartLocalInstance(localConnectionID); err != nil {
@@ -658,15 +651,7 @@ func relaunchedApp(t *testing.T, app *App, cli *fakeCLI) *App {
 }
 
 func TestAChangedRunClearsTheSavedOwnership(t *testing.T) {
-	first := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired)
-	app := quittingApp(t, first)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
+	app := ownerApp(t, &fakeCLI{})
 
 	// Between launches another client restarts the instance.
 	second := (&fakeCLI{}).
@@ -700,15 +685,7 @@ func TestAChangedRunClearsTheSavedOwnership(t *testing.T) {
 }
 
 func TestQuitAfterARelaunchLeavesAnotherClientsReplacementRunning(t *testing.T) {
-	first := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired)
-	app := quittingApp(t, first)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
+	app := ownerApp(t, &fakeCLI{})
 
 	// The relaunched app never connects locally (it is on a remote) while
 	// another client replaces the run.
@@ -725,15 +702,7 @@ func TestQuitAfterARelaunchLeavesAnotherClientsReplacementRunning(t *testing.T) 
 }
 
 func TestQuitStopsARunAnEarlierLaunchStartedWithoutConnectingFirst(t *testing.T) {
-	first := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired)
-	app := quittingApp(t, first)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
+	app := ownerApp(t, &fakeCLI{})
 
 	cli := (&fakeCLI{}).
 		answer("service status", 0, runOf("run-app")).
@@ -769,19 +738,9 @@ func TestLocalInstanceOperationsRefuseAConnectionThatIsNotLocal(t *testing.T) {
 }
 
 func TestClaimOwnedRunKeepsLocalOwnershipAcrossControlAPIRestart(t *testing.T) {
-	first := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-1")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired)
-	app := quittingApp(t, first)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
+	app := ownerApp(t, &fakeCLI{})
 
-	// Simulate an app-initiated POST /service/restart handing over to run-2:
-	// ConnectLocal sees the new run_id before ClaimOwnedRun records it, then
-	// ClaimOwnedRun saves run-2 so relaunch and quit still treat it as owned.
+	// An app-initiated POST /service/restart hands over to run-2.
 	if err := app.ClaimOwnedRun(localConnectionID, "run-2"); err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +748,6 @@ func TestClaimOwnedRunKeepsLocalOwnershipAcrossControlAPIRestart(t *testing.T) {
 	cli := (&fakeCLI{}).
 		answer("service status", 0, runOf("run-2")).
 		answer("service control pair", 0, paired).
-		answer("service status", 0, runOf("run-2")).
 		answer("service stop", 0, stopped)
 	relaunched := relaunchedApp(t, app, cli)
 	connection, err := relaunched.ConnectLocal(localConnectionID)
@@ -802,5 +760,16 @@ func TestClaimOwnedRunKeepsLocalOwnershipAcrossControlAPIRestart(t *testing.T) {
 	relaunched.ServiceShutdown()
 	if cli.stops() != 1 {
 		t.Fatalf("stopped the claimed successor %d times on quit, want once (calls %v)", cli.stops(), cli.subcommands())
+	}
+}
+
+func TestClaimOwnedRunIgnoresEmptyRunID(t *testing.T) {
+	app := localApp(t, &fakeCLI{})
+	app.saveOwnedRun(localConnectionID, "run-1")
+	if err := app.ClaimOwnedRun(localConnectionID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.savedOwnedRun(localConnectionID); got != "run-1" {
+		t.Fatalf("savedOwnedRun = %q, want run-1 kept", got)
 	}
 }

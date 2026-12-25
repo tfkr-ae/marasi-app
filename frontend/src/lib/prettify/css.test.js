@@ -1,13 +1,7 @@
 import test from "node:test";
-import assert from "node:assert/strict";
-import { FORMATTERS } from "./formatters.js";
+import { laysOutAs } from "./testHelpers.js";
 
-/** Checks how `source` is laid out, and that prettifying it again changes nothing. */
-function laysOut(source, ...expected) {
-  const pretty = FORMATTERS.css(source);
-  assert.equal(pretty, expected.join("\n"));
-  assert.equal(FORMATTERS.css(pretty), pretty);
-}
+const laysOut = laysOutAs("css");
 
 test("minified CSS gets a line per rule and declaration", () => {
   laysOut('@charset "a";a{color:red;margin:0 auto}@media (min-width:1px){b{top:0}}c{}', '@charset "a";', "a {", "  color: red;", "  margin: 0 auto", "}", "@media (min-width:1px) {", "  b {", "    top: 0", "  }", "}", "c {}");

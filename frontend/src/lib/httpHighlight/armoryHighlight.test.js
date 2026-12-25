@@ -2,8 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { ensureSyntaxTree, foldable } from "@codemirror/language";
-import { classHighlighter, highlightTree, tags as t } from "@lezer/highlight";
+import { foldable } from "@codemirror/language";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { SYNTAX_AUTO_LIMIT, httpHighlighting } from "../httpHighlight.js";
 import {
@@ -11,6 +10,7 @@ import {
   createHttpState,
   githubLightHighlightStyle,
   highlightSpans as baseHighlightSpans,
+  spansOf,
 } from "./testHelpers.js";
 import { parsed } from "./testParse.js";
 
@@ -529,15 +529,6 @@ test("framed bodies support message and JSON folding without closeBrackets, emit
 
   // Live reconfiguration switching framing on and off
   let reconf = armoryState(nonArmoryDoc, { mode: "auto", armory: true, framing: "" });
-  const spansOf = (st) => {
-    const tree = ensureSyntaxTree(st, st.doc.length, 5000);
-    const out = [];
-    if (!tree) return out;
-    highlightTree(tree, classHighlighter, (from, to, classes) => {
-      out.push({ text: st.doc.sliceString(from, to), classes });
-    });
-    return out;
-  };
   assert.equal(spansOf(reconf).some((s) => s.text === "--- message ---" && s.classes === "tok-heading"), false);
   reconf = reconf.update({ effects: StateEffect.reconfigure.of(httpHighlighting({ mode: "auto", armory: true, framing: "grpc" })) }).state;
   assert.equal(spansOf(reconf).some((s) => s.text === "--- message ---" && s.classes === "tok-heading"), true);
@@ -566,5 +557,4 @@ test("Armory actions and markers containing spaces in the request target keep HT
   // Non-Armory mode still flags unescaped spaces in the request target as invalid
   assert.equal(classFor(templateTarget, "HTTP/1.1", { armory: false }), "tok-invalid");
 });
-
 

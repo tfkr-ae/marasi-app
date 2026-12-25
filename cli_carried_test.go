@@ -38,12 +38,10 @@ func carriedCopy(t *testing.T, binary []byte, version, channel, goos, goarch str
 	}
 }
 
-// countedTransport answers every request with err, or passes it to next
-// when err is nil, and counts them.
+// countedTransport passes every request to next and counts them.
 type countedTransport struct {
 	mu    sync.Mutex
 	count int
-	err   error
 	next  http.RoundTripper
 }
 
@@ -51,9 +49,6 @@ func (c *countedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	c.mu.Lock()
 	c.count++
 	c.mu.Unlock()
-	if c.err != nil {
-		return nil, c.err
-	}
 	return c.next.RoundTrip(req)
 }
 
@@ -118,10 +113,6 @@ func TestInstallCLIPlacesTheCarriedCopyWithoutTheNetwork(t *testing.T) {
 	}
 	if steps := cliProgressSteps(c.events); !slices.Equal(steps, []string{"extract"}) {
 		t.Fatalf("progress steps = %v, want [extract]", steps)
-	}
-	// No post-install Go CLI update check runs; the started service checks its own channel.
-	if n := eventCount(c.events, "cli-update-checked"); n != 0 {
-		t.Fatalf("cli-update-checked events = %d, want none", n)
 	}
 }
 
@@ -227,18 +218,6 @@ func cliProgressSteps(events *recordedEvents) []string {
 		}
 	}
 	return steps
-}
-
-func eventCount(events *recordedEvents, want string) int {
-	events.mu.Lock()
-	defer events.mu.Unlock()
-	n := 0
-	for _, name := range events.names {
-		if name == want {
-			n++
-		}
-	}
-	return n
 }
 
 func TestCarriedCLIReportsTheCopyForThisPlatform(t *testing.T) {

@@ -4,70 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createLogbookStore, hasUnsavedEdits, isDirty } from "./createLogbookStore.js";
-
-const finding = (id, fields = {}) => ({
-  ID: id,
-  Title: `Finding ${id}`,
-  Severity: "Medium",
-  CVSSScore: 0,
-  CVSSVector: "",
-  WriteUp: "",
-  TreatmentPlan: "",
-  Requests: [],
-  TestCaseID: null,
-  Artifacts: [],
-  ...fields,
-});
-
-const testCase = (id, fields = {}) => ({
-  ID: id,
-  Title: `Test case ${id}`,
-  Description: "",
-  Category: "",
-  Tags: [],
-  Note: "",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
-
-// Records every binding call; `fail` names one that rejects.
-function fakeApi({ findings = [], testCases = [], fail = null } = {}) {
-  const calls = [];
-  const call =
-    (name, result = () => undefined) =>
-    async (...args) => {
-      calls.push([name, ...args]);
-      if (name === fail) throw new Error(`${name}: reporting_failed: disk full`);
-      return result(...args);
-    };
-  return {
-    calls,
-    names: () => calls.map(([name]) => name),
-    listFindings: call("listFindings", () => findings.map((f) => ({ ...f }))),
-    listTestCases: call("listTestCases", () => testCases.map((t) => ({ ...t }))),
-    createDraftFinding: call("createDraftFinding"),
-    createDraftTestCase: call("createDraftTestCase"),
-    saveFinding: call("saveFinding"),
-    saveTestCase: call("saveTestCase"),
-    linkRequestToFinding: call("linkRequestToFinding"),
-    unlinkRequestFromFinding: call("unlinkRequestFromFinding"),
-    linkRequestToTestCase: call("linkRequestToTestCase"),
-    unlinkRequestFromTestCase: call("unlinkRequestFromTestCase"),
-    saveArtifactToFinding: call("saveArtifactToFinding"),
-    saveArtifactToTestCase: call("saveArtifactToTestCase"),
-    deleteArtifact: call("deleteArtifact"),
-  };
-}
-
-async function loaded(records = {}) {
-  const api = fakeApi(records);
-  const store = createLogbookStore(api);
-  await store.populate();
-  api.calls.length = 0;
-  return { api, store };
-}
+import { hasUnsavedEdits, isDirty } from "./createLogbookStore.js";
+import { finding, loadedLogbook as loaded, testCase } from "./logbookFixtures.js";
 
 const fix = (store) => get(store).fix;
 const requestsFix = (store) => get(store).requestsFix;
@@ -356,10 +294,8 @@ test("navigation guards protect unsaved staged requests", async () => {
 
 test("an inline fix save finishing after discardFix never closes or replaces the next fix", async () => {
   let releaseSave;
-  const api = fakeApi({ findings: [finding("f1")] });
+  const { api, store } = await loaded({ findings: [finding("f1")] });
   api.saveFinding = () => new Promise((resolve) => (releaseSave = resolve));
-  const store = createLogbookStore(api);
-  await store.populate();
 
   store.open("finding", "f1");
   assert.equal(fix(store).item, "WriteUp");

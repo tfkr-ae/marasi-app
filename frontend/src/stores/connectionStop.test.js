@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createConnectionStore, initialConnection, reduce } from "./createConnectionStore.js";
+import { makeTimers, reached, run, runFrom, settle } from "./connectionTestKit.js";
 
 const status = {
   version: "dev",
@@ -24,8 +25,7 @@ const remote = {
 // (`owned` says whether the run is the app's) and returns the last state,
 // the step types and the refusals.
 function from(owned, ...actions) {
-  let state = initialConnection();
-  const all = [
+  const { state } = run(
     { type: "APP_STARTED" },
     {
       type: "INSTANCE_UP",
@@ -34,17 +34,8 @@ function from(owned, ...actions) {
       startedByApp: owned,
     },
     { type: "CONNECTED", status },
-  ];
-  for (const action of all) state = reduce(state, action).state;
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps);
-  }
-  return { state, steps, types: steps.map((step) => step.type), refusals };
+  );
+  return runFrom(state, ...actions);
 }
 
 test("Stop of an owned run closes the stream and stops the instance, then the store is stopped", () => {
@@ -118,15 +109,13 @@ test("Start is only for a stopped local connection; a stopped remote offers Retr
 });
 
 // A fake api over the Go bindings and the service client, recording calls.
-function fakeApi({ connectLocal } = {}) {
+function fakeApi() {
   const calls = [];
   let onDrop = null;
-  const pending = new Map();
-  let nextTimer = 0;
   const api = {
     connectLocal: async (id) => {
       calls.push(["connectLocal", id]);
-      return connectLocal ? connectLocal() : { url: "http://127.0.0.1:51391", password: "pw", startedByApp: true };
+      return { url: "http://127.0.0.1:51391", password: "pw", startedByApp: true };
     },
     stopLocal: async (id) => calls.push(["stopLocal", id]),
     serviceStopped: async () => calls.push("serviceStopped"),
@@ -144,30 +133,11 @@ function fakeApi({ connectLocal } = {}) {
     loadProject: async (loaded) => calls.push(["loadProject", loaded.project]),
     reloadProject: async (loaded) => calls.push(["reloadProject", loaded.project]),
   };
-  const timers = {
-    setTimeout: (fn, ms) => {
-      pending.set(++nextTimer, { fn, ms });
-      return nextTimer;
-    },
-    clearTimeout: (id) => pending.delete(id),
-    waits: () => [...pending.values()].map((timer) => timer.ms),
-  };
-  return { api, calls, timers, drop: () => onDrop?.({ status: null }) };
+  return { api, calls, timers: makeTimers(), drop: () => onDrop?.({ status: null }) };
 }
 
-function reached(store, phase) {
-  return new Promise((resolve) => {
-    const stop = store.subscribe((state) => {
-      if (state.phase !== phase) return;
-      queueMicrotask(() => stop());
-      resolve(state);
-    });
-  });
-}
-const settle = () => new Promise((r) => setTimeout(r, 0));
-
-async function connectedStore(options) {
-  const fake = fakeApi(options);
+async function connectedStore() {
+  const fake = fakeApi();
   const store = createConnectionStore(fake.api, fake.timers);
   store.start();
   await reached(store, "connected");

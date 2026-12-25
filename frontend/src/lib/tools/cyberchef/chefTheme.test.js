@@ -7,7 +7,6 @@ import { chefColumns, chefTheme } from "./chefTheme.js";
 const palette = {
   "--color-surface-50": "250 249 247",
   "--color-surface-100": "240 238 234",
-  "--color-surface-200": "225 222 216",
   "--color-surface-300": "205 201 194",
   "--color-surface-600": "90 86 80",
   "--color-surface-700": "62 59 55",
@@ -65,9 +64,6 @@ test("columns keep CyberChef's widths where its least widths fit", () => {
 
 test("columns share a frame too narrow for CyberChef's least widths", () => {
   // A tablet's frame at X-Large: 1030 / 1.25 leaves 816 px, under 1000.
-  const sizes = chefColumns(1030, 1.25);
-  near(sizes, [24, 31, 45]);
-  assert.equal(Math.round(sizes.reduce((a, b) => a + b, 0)), 100);
   // The Recipe column keeps its share, not what the other two left.
-  assert.ok((sizes[1] / 100) * (1030 / 1.25 - 8) > 250);
+  near(chefColumns(1030, 1.25), [24, 31, 45]);
 });

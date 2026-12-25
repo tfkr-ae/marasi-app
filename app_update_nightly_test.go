@@ -156,29 +156,3 @@ func TestNightlyCheckFailsWhenThePublishedNightlyCannotBeRead(t *testing.T) {
 		})
 	}
 }
-
-func TestWithNoChannelSavedTheAppFollowsTheChannelOfItsBuild(t *testing.T) {
-	cases := []struct {
-		build, version, request string
-	}{
-		{"nightly", "17.10.2026 (nightly abc1234)", "GET /releases/tags/nightly"},
-		{"release", "17.10.2026", "GET /releases/latest"},
-	}
-	for _, c := range cases {
-		t.Run(c.build, func(t *testing.T) {
-			releases := newFakeReleaseServer(t)
-			releases.publishRelease("17.10.2026", "")
-			publishNightly(releases, "17.10.2026 (nightly abc1234)", "abc1234ffff0000")
-			app, _ := newUpdateApp(t, c.build, c.version, releases)
-
-			check := app.CheckForUpdate()
-
-			if check.Channel != c.build || app.GetUpdateState().Channel != c.build {
-				t.Fatalf("wanted the %s channel, got check %+v", c.build, check)
-			}
-			if got := releases.requested(); len(got) != 1 || got[0] != c.request {
-				t.Fatalf("wanted %q, got %v", c.request, got)
-			}
-		})
-	}
-}

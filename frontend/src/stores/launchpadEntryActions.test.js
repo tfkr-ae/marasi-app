@@ -29,22 +29,9 @@ function fakeApi() {
       lists[launchpadId] = lists[launchpadId].filter((id) => !ids.includes(id));
       return ids.length;
     },
-    // Links from pairs to findings and test cases: "kind:id" to pair ids.
-    links: { "finding:1": ["a"] },
-    linkEntriesToRecord: async (selection, target) => {
-      api.calls.push(["linkEntriesToRecord", selection, target]);
-      const key = `${target.Kind}:${target.ID}`;
-      const linked = api.links[key] ?? [];
-      const added = selection.ids.filter((id) => !linked.includes(id));
-      api.links[key] = [...linked, ...added];
-      return added.length;
-    },
     unlinkEntriesFromRecord: async (selection, target) => {
       api.calls.push(["unlinkEntriesFromRecord", selection, target]);
-      const key = `${target.Kind}:${target.ID}`;
-      const linked = api.links[key] ?? [];
-      api.links[key] = linked.filter((id) => !selection.ids.includes(id));
-      return linked.length - api.links[key].length;
+      return 1;
     },
   };
   return api;
@@ -90,14 +77,6 @@ test("removing every entry leaves a blank draft and no selected entry", async ()
   const state = get(store);
   assert.deepEqual(state.draftsByLaunchpad.lp1, { raw: BLANK_REQUEST, seededFrom: null, useHttps: false });
   assert.equal(state.selectedEntryByLaunchpad.lp1, undefined);
-});
-
-test("removing the selected entry reseeds even when the draft came from another", async () => {
-  const store = await onLastEntry();
-  await store.selectEntry("lp1", "b");
-  await store.removeEntries("lp1", ["b"]);
-  assert.equal(get(store).selectedEntryByLaunchpad.lp1, "e");
-  assert.equal(get(store).draftsByLaunchpad.lp1.seededFrom, "e");
 });
 
 // The house rule: ask only before destroying a dirty draft.

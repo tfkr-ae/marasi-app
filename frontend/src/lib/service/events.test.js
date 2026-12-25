@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SERVICE_EVENTS, STREAM_EVENTS } from "./events.js";
+import { SERVICE_EVENTS } from "./events.js";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -35,7 +35,7 @@ const EVENT_NAME = String.raw`[a-z][a-z_-]*(?:\.[a-z_-]+)+`;
 const ON_NAME = String.raw`[a-z][a-z_-]*(?:\.[a-z_-]+)*`;
 
 /** The event names a source text subscribes to. */
-export function subscribedNames(text) {
+function subscribedNames(text) {
   const code = withoutComments(text);
   const names = new Set();
   for (const [, name] of code.matchAll(new RegExp(String.raw`\.on\(\s*["'\`](${ON_NAME})["'\`]`, "g"))) {
@@ -56,7 +56,7 @@ export function subscribedNames(text) {
 const subscribesByVariable = (code) => /\bon\(\s*[A-Za-z_$]/.test(code);
 
 /** The quoted event names in a source's arrays and object keys. */
-export function listedNames(text) {
+function listedNames(text) {
   const code = withoutComments(text);
   const names = new Set();
   for (const [, name] of code.matchAll(new RegExp(String.raw`["'](${EVENT_NAME})["']\s*[:,\]]`, "g"))) names.add(name);

@@ -25,7 +25,6 @@ function fakeClient(routes) {
     request,
     get: (path, query) => request("GET", path, { query }),
     post: (path, body, query) => request("POST", path, { body, query }),
-    put: (path, body, query) => request("PUT", path, { body, query }),
     del: (path, body, query) => request("DELETE", path, { body, query }),
   };
 }

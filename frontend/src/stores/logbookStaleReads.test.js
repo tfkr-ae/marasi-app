@@ -6,26 +6,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { completenessOf, createLogbookStore } from "./createLogbookStore.js";
+import { finding as makeFinding, settleTimers } from "./logbookFixtures.js";
 
 const F1 = "11111111-1111-1111-1111-111111111111";
 const R1 = "33333333-3333-3333-3333-333333333333";
 const R2 = "44444444-4444-4444-4444-444444444444";
 const A1 = "55555555-5555-5555-5555-555555555555";
 
-const finding = (fields = {}) => ({
-  ID: F1,
-  TestCaseID: null,
-  Title: "SQL injection",
-  Severity: "High",
-  CVSSVector: "",
-  CVSSScore: 0,
-  WriteUp: "Before",
-  TreatmentPlan: "",
-  CreatedAt: "2026-11-07T10:00:00Z",
-  Requests: [],
-  Artifacts: [],
-  ...fields,
-});
+const finding = (fields) =>
+  makeFinding(F1, { Title: "SQL injection", Severity: "High", WriteUp: "Before", CreatedAt: "2026-11-07T10:00:00Z", ...fields });
 
 // A finding.updated event's fields: no links or artifacts.
 const fieldsOf = (fields) => {
@@ -33,7 +22,7 @@ const fieldsOf = (fields) => {
   return rest;
 };
 
-const artifact = (fields = {}) => ({ ID: A1, FindingID: F1, TestCaseID: null, Name: "shot.png", ContentType: "image/png", ...fields });
+const artifact = (fields = {}) => ({ ID: A1, FindingID: F1, TestCaseID: null, Filename: "shot.png", MimeType: "image/png", ...fields });
 
 // Every getFinding waits in `held` until the test answers it with a
 // snapshot (`answer(i, record)`), so reads can overlap with changes.
@@ -42,38 +31,18 @@ function setup(findings) {
   const api = {
     listFindings: async () => findings.map((f) => structuredClone(f)),
     listTestCases: async () => [],
-    getFinding: (id) =>
-      new Promise((resolve, reject) => {
-        held.push({ id, resolve, reject });
-      }),
-    getTestCase: () => new Promise(() => {}),
+    getFinding: () => new Promise((resolve) => held.push(resolve)),
     unlinkRequestFromFinding: async () => {},
   };
-  let due = [];
-  const timers = {
-    setTimeout: (fn) => {
-      const timer = { fn };
-      due.push(timer);
-      return timer;
-    },
-    clearTimeout: (timer) => (due = due.filter((t) => t !== timer)),
-  };
+  const { timers, flush, settle } = settleTimers();
   const store = createLogbookStore(api, timers);
-  const flush = () => new Promise((resolve) => setImmediate(resolve));
-  // Lets the settle delay pass, starting the reads it holds.
-  const settle = async () => {
-    const run = due;
-    due = [];
-    run.forEach((t) => t.fn());
-    await flush();
-  };
   const answer = async (i, record) => {
-    held[i].resolve(structuredClone(record));
+    held[i](structuredClone(record));
     await flush();
   };
   const link = () => store.applyTrafficChanged({ change: "link", count: 1, selection: { ids: [R1] }, target: { kind: "finding", id: F1 } });
   const listed = () => get(store).findings.find((f) => f.ID === F1);
-  return { store, held, settle, answer, link, listed, pendingTimers: () => due.length };
+  return { store, held, settle, answer, link, listed };
 }
 
 test("a pair deleted by id while its finding's reread is on the way stays gone", async () => {
@@ -127,7 +96,7 @@ test("a link and an unlink event while a reread is on the way survive the older 
 });
 
 test("artifacts added and removed while a reread is on the way survive the older snapshot", async () => {
-  const kept = artifact({ ID: "66666666-6666-6666-6666-666666666666", Name: "old.png" });
+  const kept = artifact({ ID: "66666666-6666-6666-6666-666666666666", Filename: "old.png" });
   const { store, held, settle, answer, link, listed } = setup([finding({ Artifacts: [kept] })]);
   await store.populate();
 

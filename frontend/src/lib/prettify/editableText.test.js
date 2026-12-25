@@ -5,10 +5,9 @@ import { EditorView } from "@codemirror/view";
 import { history, redo, undo } from "@codemirror/commands";
 import { get } from "svelte/store";
 import { CHECKED, createEditableText, createPrettifiedMemory, followText, PAUSE_MS } from "./editableText.js";
-import { createPrettifier } from "./client.js";
 import * as formatters from "./formatters.js";
 import { wouldChange } from "./jobs.js";
-import { threadWorker } from "./testWorker.js";
+import { setupPrettifier } from "./testWorker.js";
 import { compactTemplate, prettifyTemplate } from "./template.js";
 import { cycleEnding } from "./lineEndings.js";
 import { templateBody } from "../armory/templateBody.js";
@@ -370,27 +369,17 @@ test("a position in the head, on whitespace or past the end is followed too", ()
   assert.equal(followText(pretty, raw, 3, pretty.length), raw.length);
 });
 
-test("a formatter that fails leaves the text, and the next press tries again", async () => {
-  const error = console.error;
-  console.error = () => {};
-  try {
-    const pane = setup(json("[1]"), { prettify: () => Promise.reject(new Error("broken")) });
-    await pane.edit.toggle();
-    assert.equal(pane.sent, json("[1]"));
-    assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
-  } finally {
-    console.error = error;
-  }
+test("a formatter that fails leaves the text, and the next press tries again", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const pane = setup(json("[1]"), { prettify: () => Promise.reject(new Error("broken")) });
+  await pane.edit.toggle();
+  assert.equal(pane.sent, json("[1]"));
+  assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
 });
 
 // A pane whose scans run in the real worker.
 function realPane(t, text) {
-  const workers = [];
-  const run = createPrettifier(() => {
-    workers.push(threadWorker());
-    return workers.at(-1);
-  });
-  t.after(() => workers.forEach((worker) => worker.terminate()));
+  const { prettify: run } = setupPrettifier(t);
   const as = (job) => (given, options) => run(given, { ...options, job });
   return setup(text, { prettify: as("prettifyToSend"), compact: as("compact") });
 }
@@ -630,9 +619,7 @@ test("Prettify isn't offered for a text it would leave as it is, for any reason"
 });
 
 test("the worker's answer is the same as the one given at once", async (t) => {
-  const workers = [];
-  const run = createPrettifier(() => (workers.push(threadWorker()), workers.at(-1)));
-  t.after(() => workers.forEach((worker) => worker.terminate()));
+  const { prettify: run } = setupPrettifier(t);
   for (const [body, answer] of [['{"a":1}', true], ["1\n2", false], ["{{if .X}}[1]{{end}}", false]]) {
     assert.equal(await run(body, { from: 0, format: "json", job: "prettifyTemplate", ask: true }), answer, body);
     assert.equal(wouldChange("prettifyTemplate", body, "json"), answer, body);

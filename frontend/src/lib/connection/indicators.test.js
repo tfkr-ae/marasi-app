@@ -8,8 +8,6 @@ import { createConnectionStore } from "../../stores/createConnectionStore.js";
 import { connectionServiceApi } from "../../stores/connectionServiceApi.js";
 import { createServiceUpdateApi } from "../../stores/serviceUpdateApi.js";
 import { createServiceUpdateStore, followConnection, SERVICE_UPDATE_EVENTS } from "../../stores/serviceUpdate.js";
-import { createLocalCLIStore, followLocalConnection } from "../../stores/createLocalCLIStore.js";
-import { localChannelMismatch, proactiveCarriedUpgrade } from "./carried.js";
 import { connectionActionBanner, connectionTileIndicator, restartBannerKey } from "./indicators.js";
 
 const conn = (overrides = {}) => ({

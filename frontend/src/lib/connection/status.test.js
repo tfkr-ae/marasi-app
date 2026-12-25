@@ -6,7 +6,6 @@ import {
   pagesHeld,
   phaseLabel,
   phaseTone,
-  reachingText,
   removeBlock,
   startupOffersConnections,
   startupOffersContinue,
@@ -27,8 +26,8 @@ test("the dot is green when connected, amber on the way, red when it failed", ()
 });
 
 test("every phase has a label", () => {
-  for (const phase of ["idle", "starting", "connecting", "connected", "reconnecting", "project-changed", "failed"]) {
-    assert.equal(typeof phaseLabel(phase), "string", phase);
+  for (const phase of ["idle", "starting", "connecting", "connected", "reconnecting", "project-changed", "failed", "auth-failed", "stopped", "unpaired"]) {
+    assert.notEqual(phaseLabel(phase), phase, phase);
   }
   assert.equal(phaseLabel("reconnecting"), "Reconnecting");
   assert.equal(phaseLabel("failed"), "Couldn't connect");

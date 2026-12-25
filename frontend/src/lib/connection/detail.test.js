@@ -19,7 +19,6 @@ import {
   serviceUpdateProgress,
   setupDisclosure,
   stopConfirmCopy,
-  supportsServiceUpdates,
 } from "./detail.js";
 
 test("detailWhereText formats host, instance, and OS for local and remote connections", () => {
@@ -532,14 +531,6 @@ test("resolvedServiceChannel never leaks the active connection's channel onto in
   );
   assert.equal(
     resolvedServiceChannel({
-      isActive: false,
-      connectionState: { channel: "release" },
-      updateState: { channel: null },
-    }),
-    null,
-  );
-  assert.equal(
-    resolvedServiceChannel({
       isActive: true,
       connectionState: { channel: "release" },
       updateState: { channel: "nightly" },
@@ -633,8 +624,4 @@ test("contextualSlotErrors surfaces update.error (with page and installPath) and
     updateError: null,
     restartError: null,
   });
-
-  // supportsServiceUpdates is exported from detail.js
-  assert.equal(supportsServiceUpdates(connBase, updBase), true);
-  assert.equal(supportsServiceUpdates({ ...connBase, version: "dev" }, updBase), false);
 });

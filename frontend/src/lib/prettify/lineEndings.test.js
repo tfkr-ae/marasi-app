@@ -3,16 +3,12 @@ import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { history, isolateHistory, redo, undo } from "@codemirror/commands";
 import { cycleEnding, endingOf, endingsIn, endingsOf, lineEndings, textIn } from "./lineEndings.js";
+import { step } from "./testHelpers.js";
 
 const open = (text, message = true) => EditorState.create({ doc: text, extensions: [history(), lineEndings(() => ({ text, message }))] });
 const change = (state, find, insert, message) => {
   const from = state.doc.toString().indexOf(find);
   return state.update({ changes: { from, to: from + find.length, insert }, userEvent: message }).state;
-};
-const step = (state, command) => {
-  let next = state;
-  command({ state, dispatch: (tr) => (next = tr.state) });
-  return next;
 };
 const HTTP = "POST / HTTP/1.1\r\nHost: x\r\nA: 1\r\n\r\n";
 

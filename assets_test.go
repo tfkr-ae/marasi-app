@@ -65,6 +65,9 @@ func TestAssetsDecompressWhenTheClientDoesNotAcceptGzip(t *testing.T) {
 	if got := rec.Header().Get("Content-Type"); got != "text/javascript; charset=utf-8" {
 		t.Fatalf("Content-Type %q", got)
 	}
+	if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
+		t.Fatalf("Vary %q on the decompressed answer, want Accept-Encoding", got)
+	}
 }
 
 func gunzipBody(t *testing.T, body []byte) string {
@@ -209,16 +212,6 @@ func TestAssetsAnswerHeadAndRangeOnTheDecompressedFile(t *testing.T) {
 	part := serveAsset(h, http.MethodGet, "/tools/cyberchef/main.js", http.Header{"Range": {"bytes=7-10"}})
 	if part.Code != http.StatusPartialContent || part.Body.String() != "chef" {
 		t.Fatalf("Range: status %d body %q, want 206 \"chef\"", part.Code, part.Body.String())
-	}
-}
-
-func TestAssetsVaryOnAcceptEncodingWithPassthrough(t *testing.T) {
-	h := newAssetHandler(testAssets(t), true)
-
-	rec := serveAsset(h, http.MethodGet, "/tools/cyberchef/main.js", nil)
-
-	if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
-		t.Fatalf("Vary %q on the decompressed answer, want Accept-Encoding", got)
 	}
 }
 

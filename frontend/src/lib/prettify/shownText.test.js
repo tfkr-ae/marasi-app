@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createShownText, PRETTIFY_LIMIT, SKELETON_MS } from "./shownText.js";
+import { createShownText, SKELETON_MS } from "./shownText.js";
+import { handTimer } from "./testHelpers.js";
 import { SLICE } from "../editorText.js";
 
 const json = (body) => `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n${body}`;
@@ -20,23 +21,7 @@ function setup({ limit } = {}) {
       });
       scans.push(scan);
     });
-  const timers = new Set();
-  const timer = {
-    set: (run, ms) => {
-      const entry = { run, ms };
-      timers.add(entry);
-      return entry;
-    },
-    clear: (entry) => timers.delete(entry),
-  };
-  const wait = (ms) => {
-    for (const entry of [...timers]) {
-      entry.ms -= ms;
-      if (entry.ms > 0) continue;
-      timers.delete(entry);
-      entry.run();
-    }
-  };
+  const { timers, timer, wait } = handTimer();
   const shown = createShownText({ prettify, timer, limit });
   const history = [];
   shown.subscribe((state) => history.push(state));
@@ -171,18 +156,6 @@ test("a live change to the pair's text keeps what shows until the new text is re
   assert.equal(state().text, "pretty 2");
 });
 
-test("a formatter that throws at once leaves the raw text too", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const shown = createShownText({
-    prettify: () => {
-      throw new Error("no workers here");
-    },
-  });
-  shown.sync({ id: "a", text: json("[1]"), on: true });
-  await settled();
-  assert.equal(get(shown).text, json("[1]"));
-});
-
 test("a body the formatter leaves as it is isn't prettified", async () => {
   const { shown, scans, state } = setup();
   shown.sync({ id: "a", text: json("1"), on: true });
@@ -219,7 +192,6 @@ test("the limit counts the body alone, and only when Prettify is on and could do
   assert.equal(state().tooLarge, 0);
   shown.sync({ id: "c", text: plain("12345"), on: true });
   assert.equal(state().tooLarge, 0);
-  assert.equal(PRETTIFY_LIMIT, 10 * 1024 * 1024);
 });
 
 test("the state has the raw body's length, which highlighting counts", async () => {
@@ -315,15 +287,19 @@ test("a copy before the pair's text is read takes the raw text given; numeric an
 
 test("a prettifier that fails leaves the raw text, says so, and nothing is kept of it", async (t) => {
   t.mock.method(console, "error", () => {});
-  const { shown, scans, state } = setup();
+  const { shown, scans, state, wait } = setup();
   const cache = new Map();
   const kept = { get: (raw) => cache.get(raw), set: (raw, value) => cache.set(raw, value) };
   const text = json("[1]");
   shown.sync({ id: "a", text, on: true, kept });
+  wait(SKELETON_MS);
   scans[0].reject(new Error("the worker failed"));
   await settled();
   assert.equal(state().text, text);
+  assert.equal(state().doc, text);
   assert.equal(state().prettified, false);
+  assert.equal(state().skeleton, false);
+  assert.equal(state().pending, false);
   assert.equal(state().failed, true);
   assert.equal(cache.size, 0);
 

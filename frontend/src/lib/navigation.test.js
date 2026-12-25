@@ -19,7 +19,7 @@ test("navigateKeepingFocus blurs focused non-body element and passes keepFocus: 
 	assert.deepEqual(calls, [["/ledger", { keepFocus: true, replaceState: true }]]);
 });
 
-test("createRoutePreloader deduplicates successful preloads and retries after failure", async () => {
+test("createRoutePreloader deduplicates successful preloads and retries after failure", async (t) => {
 	const seen = [];
 	let shouldFail = true;
 	const preload = createRoutePreloader(async (route) => {
@@ -29,15 +29,10 @@ test("createRoutePreloader deduplicates successful preloads and retries after fa
 			throw new Error("boom");
 		}
 	});
-	const origError = console.error;
-	console.error = () => {};
-	try {
-		await preload("/armory");
-		await preload("/armory");
-		await preload("/armory");
-	} finally {
-		console.error = origError;
-	}
+	t.mock.method(console, "error", () => {});
+	await preload("/armory");
+	await preload("/armory");
+	await preload("/armory");
 	assert.deepEqual(seen, ["/armory", "/armory"]);
 });
 

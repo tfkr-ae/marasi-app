@@ -267,7 +267,6 @@ test("a new launchpad takes the caller's number for a pair the Ledger hasn't loa
   assert.deepEqual(api.calls.filter(([name]) => name === "createLaunchpad"), [
     ["createLaunchpad", "Request 42", "Launchpad for Request 42"],
   ]);
-  assert.equal(api.calls.filter(([name]) => name === "updateLaunchpad").length, 0, "one write names it");
 });
 
 test("one launchpad each links each pair on its own", async () => {

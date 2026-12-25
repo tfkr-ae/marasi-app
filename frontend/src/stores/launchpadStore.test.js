@@ -73,9 +73,14 @@ function twoLaunchpads() {
   });
 }
 
-test("populate selects the first launchpad and seeds its draft from its last entry", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
+async function populated(api) {
+  const store = createLaunchpadStore(api);
   await store.populate();
+  return store;
+}
+
+test("populate selects the first launchpad and seeds its draft from its last entry", async () => {
+  const store = await populated(twoLaunchpads());
   const state = get(store);
   assert.deepEqual(
     state.launchpads.map((launchpad) => launchpad.ID),
@@ -92,8 +97,7 @@ test("populate selects the first launchpad and seeds its draft from its last ent
 });
 
 test("an edit that only changes line endings leaves the draft clean", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   store.updateDraft("lp1", "GET /b HTTP/1.1\nHost: x\n\n");
   assert.equal(isDraftDirty(get(store), "lp1"), false);
   store.updateDraft("lp1", "GET /b?q=1 HTTP/1.1\nHost: x\n\n");
@@ -101,8 +105,7 @@ test("an edit that only changes line endings leaves the draft clean", async () =
 });
 
 test("selecting another entry over a dirty draft asks for confirmation first", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   store.updateDraft("lp1", "edited");
 
   assert.deepEqual(await store.selectEntry("lp1", "a"), { needsConfirm: true });
@@ -117,8 +120,7 @@ test("selecting another entry over a dirty draft asks for confirmation first", a
 });
 
 test("a draft survives switching launchpads and keeps its HTTPS choice", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   store.updateDraft("lp1", "edited");
   store.setUseHttps("lp1", false);
   await store.selectLaunchpad("lp2");
@@ -132,10 +134,9 @@ test("a draft survives switching launchpads and keeps its HTTPS choice", async (
 });
 
 test("an empty launchpad starts from a blank request", async () => {
-  const store = createLaunchpadStore(
+  const store = await populated(
     fakeApi({ launchpads: [{ ID: "lp1", Name: "Empty", Description: "" }] }),
   );
-  await store.populate();
   const state = get(store);
   assert.deepEqual(state.draftsByLaunchpad.lp1, {
     raw: "GET / HTTP/1.1\r\nHost: \r\n\r\n",
@@ -147,8 +148,7 @@ test("an empty launchpad starts from a blank request", async () => {
 
 test("populating again keeps drafts and the selection, and drops deleted launchpads", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.selectLaunchpad("lp2");
   store.updateDraft("lp2", "edited");
   await api.deleteLaunchpad("lp1");
@@ -206,8 +206,7 @@ function arrive(store, id, launchpadId, raw) {
 test("launch sends the draft, stays pending under its launch id, and the arriving entry is selected", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "GET /b?q=1 HTTP/1.1\nHost: x\n\n");
   store.setUseHttps("lp1", false);
   assert.equal(await store.launch("lp1"), "d");
@@ -262,8 +261,7 @@ function streamedLaunchpad() {
 
 test("launching a request that is still streaming is refused with stream_request_open, sending nothing", async () => {
   const { api } = streamedLaunchpad();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await assert.rejects(store.launch("lp1"), (err) => err.code === "stream_request_open");
   assert.ok(!api.calls.some((call) => call[0] === "launch"));
   assert.equal(pendingLaunchOf(get(store), "lp1"), null);
@@ -272,8 +270,7 @@ test("launching a request that is still streaming is refused with stream_request
 test("once its request ended, a streamed entry launches its joined request", async () => {
   const { api, joined } = streamedLaunchpad();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   api.ended();
   assert.equal(await store.launch("lp1"), "d");
   // Unedited, it launches the bytes Marasi joined, which the text may not
@@ -288,8 +285,7 @@ test("an edited draft of a streamed entry launches its text", async () => {
   const { api } = streamedLaunchpad();
   api.ended();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "POST /svc/Other HTTP/2\r\n\r\n");
   await store.launch("lp1");
   assert.deepEqual(api.calls.find((call) => call[0] === "launch"), ["launch", "POST /svc/Other HTTP/2\r\n\r\n", "lp1", true, undefined]);
@@ -299,8 +295,7 @@ test("an edited draft of a streamed entry launches its text as it was at the pre
   const { api } = streamedLaunchpad();
   api.ended();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "POST /raw HTTP/2\r\n\r\n");
   const launching = store.launch("lp1");
   store.updateDraft("lp1", "POST /late HTTP/2\r\n\r\n");
@@ -310,8 +305,7 @@ test("an edited draft of a streamed entry launches its text as it was at the pre
 
 test("an entry that arrives before the launch binding returns is still selected", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   api.launch = async () => {
     store.onLaunchStarted(launchState("d", "lp1", "pending"));
     store.onRequest(launched("d", "GET /b HTTP/1.1\r\nHost: x\r\n\r\n"));
@@ -326,8 +320,7 @@ test("an entry that arrives before the launch binding returns is still selected"
 test("edits typed after Launch survive the arrival as a dirty draft", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "first");
   await store.launch("lp1");
   store.updateDraft("lp1", "second");
@@ -341,8 +334,7 @@ test("edits typed after Launch survive the arrival as a dirty draft", async () =
 test("an arrival for a launchpad that is not open counts as unseen until it is opened", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.selectLaunchpad("lp2");
   await store.launch("lp2");
   await store.selectLaunchpad("lp1");
@@ -356,8 +348,7 @@ test("an arrival for a launchpad that is not open counts as unseen until it is o
 });
 
 test("traffic without a known launch is ignored, whatever its metadata says", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   const before = get(store);
   store.onRequest(launched("p", "x"));
   store.onRequest({ ...launched("q", "x"), Metadata: { launchpad_id: "lp1" } });
@@ -366,8 +357,7 @@ test("traffic without a known launch is ignored, whatever its metadata says", as
 });
 
 test("a launch into an unknown launchpad is ignored", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   store.onLaunchStarted(launchState("q", "elsewhere", "pending"));
   const before = get(store);
   store.onRequest(launched("q", "x"));
@@ -376,8 +366,7 @@ test("a launch into an unknown launchpad is ignored", async () => {
 });
 
 test("a launched request lands in its launch's launchpad, not the one its stale metadata names", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   await store.loadEntries("lp2");
   store.onLaunchStarted(launchState("d", "lp2", "pending"));
   store.onRequest({ ...launched("d", "GET /d HTTP/1.1\r\n\r\n"), Metadata: { launchpad_id: "lp1" } });
@@ -391,8 +380,7 @@ test("a launched request lands in its launch's launchpad, not the one its stale 
 test("the response fills in the arrived entry's status and length", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.launch("lp1");
   store.onRequest(launched("d", "GET /b HTTP/1.1\r\nHost: x\r\n\r\n"));
   store.onResponse({
@@ -416,8 +404,7 @@ test("a failed launch is not left pending", async () => {
   api.launch = async () => {
     throw new Error("listener offline");
   };
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await assert.rejects(store.launch("lp1"), /listener offline/);
   assert.equal(pendingLaunchOf(get(store), "lp1"), null);
 });
@@ -425,8 +412,7 @@ test("a failed launch is not left pending", async () => {
 test("cancel ends the open launchpad's pending launch as cancelled", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.launch("lp1");
   api.pending.push(launchState("d", "lp1", "pending"));
   store.onRequest(launched("d", "GET /b HTTP/1.1\r\nHost: x\r\n\r\n"));
@@ -444,8 +430,7 @@ test("cancel ends the open launchpad's pending launch as cancelled", async () =>
 
 test("cancel does nothing when the launchpad has no pending launch", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.cancelLaunch("lp1");
   assert.equal(api.calls.length, 0);
 });
@@ -453,8 +438,7 @@ test("cancel does nothing when the launchpad has no pending launch", async () =>
 test("a failed launch keeps its reason on the entry", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.launch("lp1");
   store.onRequest(launched("d", "GET /b HTTP/1.1\r\nHost: x\r\n\r\n"));
   store.onLaunchFinished(launchState("d", "lp1", "failed", "upstream_error"));
@@ -464,8 +448,7 @@ test("a failed launch keeps its reason on the entry", async () => {
 test("a launch that ends before its entry arrived loads the entry and selects it", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.launch("lp1");
   // Marasi stores the cancelled request without a request event.
   api.getEntries = async () => [entry("a"), entry("b"), entry("d")];
@@ -479,8 +462,7 @@ test("a launch that ends before its entry arrived loads the entry and selects it
 test("populate picks up launches still pending, so a page opened mid-launch shows them", async () => {
   const api = twoLaunchpads();
   api.pending.push(launchState("d", "lp2", "pending"));
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   assert.equal(pendingLaunchOf(get(store), "lp2")?.ID, "d");
   assert.equal(pendingLaunchOf(get(store), "lp1"), null);
 });
@@ -515,8 +497,7 @@ test("loaded entries carry how their launch ended", async () => {
     entry("a"),
     { ...entry("b"), Metadata: { launch: { status: "failed", reason: "network_error" } } },
   ];
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   const state = get(store);
   assert.equal(launchOf(state, "a"), null);
   assert.deepEqual(launchOf(state, "b"), { Status: "failed", Reason: "network_error" });
@@ -525,8 +506,7 @@ test("loaded entries carry how their launch ended", async () => {
 test("clearing the store for another project forgets its launches", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds.push("d");
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.launch("lp1");
   store.clear();
   assert.equal(pendingLaunchOf(get(store), "lp1"), null);
@@ -545,8 +525,7 @@ function threeEntries() {
 }
 
 test("compare starts from the current entry as A and the next pick sets B", async () => {
-  const store = createLaunchpadStore(threeEntries());
-  await store.populate();
+  const store = await populated(threeEntries());
   await store.startCompare("c");
   assert.deepEqual(get(store).compare, {
     launchpadId: "lp1",
@@ -567,8 +546,7 @@ test("compare starts from the current entry as A and the next pick sets B", asyn
 });
 
 test("a compare chip re-picks its side and swap exchanges A and B", async () => {
-  const store = createLaunchpadStore(threeEntries());
-  await store.populate();
+  const store = await populated(threeEntries());
   await store.startCompare("c");
   await store.setCompareSide("right", "a");
   store.pickCompareSide("left");
@@ -586,8 +564,7 @@ test("a compare chip re-picks its side and swap exchanges A and B", async () => 
 });
 
 test("Compare keeps Raw or Hex over a swap and another pick, and opens on HTTP the next time", async () => {
-  const store = createLaunchpadStore(threeEntries());
-  await store.populate();
+  const store = await populated(threeEntries());
   store.setCompareForm("raw");
   assert.equal(get(store).compare, null);
   await store.startCompare("c");
@@ -602,8 +579,7 @@ test("Compare keeps Raw or Hex over a swap and another pick, and opens on HTTP t
 });
 
 test("selecting an entry in another launchpad ends the comparison", async () => {
-  const store = createLaunchpadStore(threeEntries());
-  await store.populate();
+  const store = await populated(threeEntries());
   await store.startCompare("c");
   await store.selectEntry("lp2", "z");
   assert.equal(get(store).selectedLaunchpadId, "lp2");
@@ -611,8 +587,7 @@ test("selecting an entry in another launchpad ends the comparison", async () => 
 });
 
 test("a side picked after compare closed does not reopen it", async () => {
-  const store = createLaunchpadStore(threeEntries());
-  await store.populate();
+  const store = await populated(threeEntries());
   await store.startCompare("c");
   const picked = store.setCompareSide("right", "a");
   store.closeCompare();
@@ -621,8 +596,7 @@ test("a side picked after compare closed does not reopen it", async () => {
 });
 
 test("closing compare or switching launchpads ends the comparison", async () => {
-  const store = createLaunchpadStore(threeEntries());
-  await store.populate();
+  const store = await populated(threeEntries());
   await store.startCompare("c");
   store.closeCompare();
   assert.equal(get(store).compare, null);
@@ -633,8 +607,7 @@ test("closing compare or switching launchpads ends the comparison", async () => 
 
 test("a created launchpad opens empty with a blank draft", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   const id = await store.createLaunchpad({ name: "Scratch", description: "notes" });
   assert.deepEqual(api.calls.at(-1), ["createLaunchpad", "Scratch", "notes"]);
   const state = get(store);
@@ -652,8 +625,7 @@ test("a created launchpad opens empty with a blank draft", async () => {
 
 test("renaming a launchpad saves its name and description", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.updateLaunchpad("lp2", { name: "Search v2", description: "q param" });
   assert.deepEqual(api.calls.at(-1), ["updateLaunchpad", "lp2", "Search v2", "q param"]);
   assert.deepEqual(get(store).launchpads[1], {
@@ -665,8 +637,7 @@ test("renaming a launchpad saves its name and description", async () => {
 
 test("renaming a launchpad from its menu keeps its description and what is open", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "edited");
   store.selectOnlyEntry("lp1", "b");
   const before = get(store);
@@ -682,8 +653,7 @@ test("renaming a launchpad from its menu keeps its description and what is open"
 
 test("renaming a launchpad to a blank or unchanged name does nothing", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   const calls = api.calls.length;
   const before = get(store).launchpads;
   for (const name of ["", "   ", "Login", " Login "]) await store.renameLaunchpad("lp1", name);
@@ -693,8 +663,7 @@ test("renaming a launchpad to a blank or unchanged name does nothing", async () 
 
 test("deleting the open launchpad drops its draft and opens its neighbour", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "edited");
   await store.deleteLaunchpad("lp1");
   assert.deepEqual(api.calls.at(-1), ["deleteLaunchpad", "lp1"]);
@@ -707,8 +676,7 @@ test("deleting the open launchpad drops its draft and opens its neighbour", asyn
 
 test("deleting a launchpad that isn't open leaves the open one, its draft and the Entry selection", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.selectEntry("lp1", "a");
   store.updateDraft("lp1", "edited");
   await store.loadEntries("lp2");
@@ -723,8 +691,7 @@ test("deleting a launchpad that isn't open leaves the open one, its draft and th
 });
 
 test("dirty launchpads are listed for the close and quit prompts", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   await store.selectLaunchpad("lp2");
   assert.deepEqual(dirtyLaunchpadIds(get(store)), []);
   store.updateDraft("lp2", "edited");
@@ -732,8 +699,7 @@ test("dirty launchpads are listed for the close and quit prompts", async () => {
 });
 
 test("re-selecting the entry a dirty draft came from keeps the draft", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   store.updateDraft("lp1", "edited");
   assert.deepEqual(await store.selectEntry("lp1", "b"), { needsConfirm: false });
   assert.equal(get(store).selectedEntryByLaunchpad.lp1, "b");
@@ -741,8 +707,7 @@ test("re-selecting the entry a dirty draft came from keeps the draft", async () 
 });
 
 test("selecting an entry in another launchpad clears its unseen count", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   await store.loadEntries("lp2");
   arrive(store, "d", "lp2", "GET /d HTTP/1.1\r\nHost: x\r\n\r\n");
   assert.equal(get(store).unseenByLaunchpad.lp2, 1);
@@ -763,8 +728,7 @@ async function sendFromLedger(api, entries, entryId) {
 test("jumpTo opens a launchpad created since the last visit on its newest entry", async () => {
   const entries = { lp1: [entry("a"), entry("b")], lp2: [entry("c")] };
   const api = fakeApi({ launchpads: [{ ID: "lp1", Name: "Login" }, { ID: "lp2", Name: "Search" }], entries });
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.selectLaunchpad("lp2");
   const id = await sendFromLedger(api, entries, "r7");
 
@@ -788,8 +752,7 @@ test("jumpTo on a fresh visit opens only the target, not the previous selection"
 test("jumpTo selects an entry linked after the launchpad's entries loaded", async () => {
   const entries = { lp1: [entry("a")], lp2: [entry("c")] };
   const api = fakeApi({ launchpads: [{ ID: "lp1", Name: "Login" }, { ID: "lp2", Name: "Search" }], entries });
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.selectLaunchpad("lp2");
   entries.lp1 = [entry("a"), entry("z")];
   assert.deepEqual(await store.jumpTo("lp1"), { found: true, entryId: "z", needsConfirm: false });
@@ -797,16 +760,14 @@ test("jumpTo selects an entry linked after the launchpad's entries loaded", asyn
 });
 
 test("jumpTo an unknown launchpad reports it missing and keeps the selection", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   await store.selectLaunchpad("lp2");
   assert.deepEqual(await store.jumpTo("gone"), { found: false, entryId: null, needsConfirm: false });
   assert.equal(get(store).selectedLaunchpadId, "lp2");
 });
 
 test("jumpTo asks before replacing a dirty draft with the newest entry", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   await store.selectEntry("lp1", "a");
   store.updateDraft("lp1", "edited");
   await store.selectLaunchpad("lp2");
@@ -818,8 +779,7 @@ test("jumpTo asks before replacing a dirty draft with the newest entry", async (
 
 test("jumpTo an empty launchpad opens it with no entry to select", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   const id = await api.createLaunchpad("Empty", "");
   assert.deepEqual(await store.jumpTo(id), { found: true, entryId: null, needsConfirm: false });
   assert.equal(get(store).selectedLaunchpadId, id);
@@ -850,15 +810,13 @@ test("opening the page loads only the open launchpad's entries", async () => {
   const calls = [];
   const getEntries = api.getEntries;
   api.getEntries = (id) => (calls.push(id), getEntries(id));
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   assert.deepEqual(calls, ["lp1"]);
   assert.deepEqual(summaryOf(store, "lp2"), { EntryCount: 1, LastStatusCode: 404 });
 });
 
 test("a launch arriving in an unexpanded launchpad updates its count and last status live", async () => {
-  const store = createLaunchpadStore(summarised());
-  await store.populate();
+  const store = await populated(summarised());
   arrive(store, "d", "lp2", "GET /d HTTP/1.1\r\n\r\n");
   assert.deepEqual(summaryOf(store, "lp2"), { EntryCount: 2, LastStatusCode: null });
   store.onResponse({ ID: "d", StatusCode: 201 });
@@ -866,8 +824,7 @@ test("a launch arriving in an unexpanded launchpad updates its count and last st
 });
 
 test("a response to an older entry leaves the last status to the newest", async () => {
-  const store = createLaunchpadStore(summarised());
-  await store.populate();
+  const store = await populated(summarised());
   arrive(store, "d", "lp2", "GET /d HTTP/1.1\r\n\r\n");
   arrive(store, "e", "lp2", "GET /e HTTP/1.1\r\n\r\n");
   store.onResponse({ ID: "d", StatusCode: 201 });
@@ -878,8 +835,7 @@ test("a response to an older entry leaves the last status to the newest", async 
 
 test("a launched entry keeps its pair number and is the newest by capture", async () => {
   const api = summarised();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   api.getEntries = async () => [{ ...entry("c"), Number: 7, StatusCode: 404 }];
   await store.loadEntries("lp2");
   store.onLaunchStarted(launchState("d", "lp2", "pending"));
@@ -890,8 +846,7 @@ test("a launched entry keeps its pair number and is the newest by capture", asyn
 });
 
 test("a repeated request event does not count twice", async () => {
-  const store = createLaunchpadStore(summarised());
-  await store.populate();
+  const store = await populated(summarised());
   arrive(store, "d", "lp2", "GET /d HTTP/1.1\r\n\r\n");
   arrive(store, "d", "lp2", "GET /d HTTP/1.1\r\n\r\n");
   assert.equal(summaryOf(store, "lp2").EntryCount, 2);
@@ -899,8 +854,7 @@ test("a repeated request event does not count twice", async () => {
 
 test("loading a launchpad's entries refreshes its summary", async () => {
   const api = summarised();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   api.getEntries = async () => [entry("c"), { ...entry("x"), StatusCode: 302 }];
   await store.loadEntries("lp2");
   assert.deepEqual(summaryOf(store, "lp2"), { EntryCount: 2, LastStatusCode: 302 });
@@ -908,8 +862,7 @@ test("loading a launchpad's entries refreshes its summary", async () => {
 
 test("the summary follows the newest entry by capture, not the last in entry order", async () => {
   const api = summarised();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   // Entry order: the newest pair (Number 3) was moved to the top.
   api.getEntries = async () => [
     { ...entry("n"), Number: 3, StatusCode: 404 },
@@ -923,8 +876,7 @@ test("the summary follows the newest entry by capture, not the last in entry ord
 
 test("a pending or cancelled newest entry leaves the last status empty", async () => {
   const api = summarised();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   api.getEntries = async () => [
     { ...entry("c"), Number: 1, StatusCode: 200 },
     { ...entry("n"), Number: 3, StatusCode: 0 },
@@ -944,8 +896,7 @@ test("a pending or cancelled newest entry leaves the last status empty", async (
 
 test("a response after a page revisit still updates the last status", async () => {
   const api = summarised();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   arrive(store, "d", "lp2", "GET /d HTTP/1.1\r\n\r\n");
   // Marasi now reports the in-flight entry as the newest, still launching.
   api.pending.push(launchState("d", "lp2", "pending"));
@@ -972,16 +923,14 @@ function searchable() {
   return api;
 }
 
-function withTimers(t) {
+async function searching(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  return t.mock.timers;
+  const api = searchable();
+  return { timers: t.mock.timers, api, store: await populated(api) };
 }
 
 test("typing searches Marasi once, 250 ms after the last keystroke", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("tok");
   timers.tick(100);
   store.setSearch("toke");
@@ -995,10 +944,7 @@ test("typing searches Marasi once, 250 ms after the last keystroke", async (t) =
 });
 
 test("terms shorter than three characters never query Marasi", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("to");
   timers.tick(1000);
   assert.equal(api.searches.length, 0);
@@ -1006,10 +952,7 @@ test("terms shorter than three characters never query Marasi", async (t) => {
 });
 
 test("matches are stored by launchpad and their entry lists load", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   assert.equal(get(store).entriesByLaunchpad.lp2, undefined);
   store.setSearch("secret");
   timers.tick(250);
@@ -1023,10 +966,7 @@ test("matches are stored by launchpad and their entry lists load", async (t) => 
 });
 
 test("a stale response never replaces a newer term's matches", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("first");
   timers.tick(250);
   store.setSearch("second");
@@ -1039,10 +979,7 @@ test("a stale response never replaces a newer term's matches", async (t) => {
 });
 
 test("a response arriving after the search was cleared is ignored", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("secret");
   timers.tick(250);
   store.setSearch("");
@@ -1052,10 +989,7 @@ test("a response arriving after the search was cleared is ignored", async (t) =>
 });
 
 test("an invalid query is reported as the search error", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("secret");
   timers.tick(250);
   api.searches[0].resolve({ EntriesByLaunchpad: null, QueryError: { Message: "bad term", Position: 4 } });
@@ -1064,10 +998,7 @@ test("an invalid query is reported as the search error", async (t) => {
 });
 
 test("a failing search binding is reported, not thrown", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("secret");
   timers.tick(250);
   api.searches[0].reject("database is locked");
@@ -1077,10 +1008,7 @@ test("a failing search binding is reported, not thrown", async (t) => {
 });
 
 test("text too long to search is an error without a query", async (t) => {
-  const timers = withTimers(t);
-  const api = searchable();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const { timers, api, store } = await searching(t);
   store.setSearch("x".repeat(5000));
   timers.tick(1000);
   assert.equal(api.searches.length, 0);
@@ -1093,8 +1021,7 @@ test("text too long to search is an error without a query", async (t) => {
 
 test("another client's new launchpad joins the tree, and the app's own create lists it once", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
 
   store.onLaunchpadCreated({ ID: "lp3", Name: "Upload", Description: "" });
   let state = get(store);
@@ -1115,8 +1042,7 @@ test("another client's new launchpad joins the tree, and the app's own create li
 });
 
 test("another client's rename shows in the tree, keeping the draft", async () => {
-  const store = createLaunchpadStore(twoLaunchpads());
-  await store.populate();
+  const store = await populated(twoLaunchpads());
   store.updateDraft("lp1", "edited");
 
   store.onLaunchpadUpdated({ ID: "lp1", Name: "Sign in", Description: "renamed" });
@@ -1132,8 +1058,7 @@ test("another client's rename shows in the tree, keeping the draft", async () =>
 
 test("another client's delete opens a neighbour, and a dirty draft is kept to restore", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   store.updateDraft("lp1", "GET /unsaved HTTP/1.1\nHost: x\n\n");
   await api.deleteLaunchpad("lp1");
 
@@ -1158,8 +1083,7 @@ test("another client's delete opens a neighbour, and a dirty draft is kept to re
 
 test("a deleted launchpad with a clean draft leaves nothing behind, and a discarded orphan goes", async () => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.selectLaunchpad("lp2");
   await store.onLaunchpadDeleted({ ID: "lp1" });
   assert.deepEqual(get(store).orphanedDrafts, []);
@@ -1175,8 +1099,7 @@ test("a deleted launchpad with a clean draft leaves nothing behind, and a discar
 
 test("links, unlinks and moves elsewhere reread the launchpads they touch once, keeping the draft", async (t) => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   await store.loadEntries("lp2");
   store.updateDraft("lp1", "edited");
   store.selectOnlyEntry("lp1", "a");
@@ -1184,10 +1107,6 @@ test("links, unlinks and moves elsewhere reread the launchpads they touch once, 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let entries = 0;
   const getEntries = api.getEntries;
-  api.getEntries = async (id) => {
-    entries += 1;
-    return getEntries(id);
-  };
   // Another client moved "a" from Login to Search, then linked "d" to Search.
   const source = await getEntries("lp1");
   api.getEntries = async (id) => {
@@ -1213,8 +1132,7 @@ test("links, unlinks and moves elsewhere reread the launchpads they touch once, 
 
 test("a change to launchpads whose entries aren't loaded rereads their summaries", async (t) => {
   const api = twoLaunchpads();
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   assert.equal(get(store).entriesByLaunchpad.lp2, undefined);
 
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -1231,8 +1149,7 @@ test("a change to launchpads whose entries aren't loaded rereads their summaries
 test("streamed_pair events and response events update Streamed on loaded entries and details", async () => {
   const api = twoLaunchpads();
   api.nextLaunchIds = ["live-sse"];
-  const store = createLaunchpadStore(api);
-  await store.populate();
+  const store = await populated(api);
   const launchId = await store.launch("lp1");
   await store.onRequest({ ID: launchId, Method: "GET", Path: "/sse/live", Raw: "GET /sse/live HTTP/1.1\r\nHost: x\r\n\r\n" });
 

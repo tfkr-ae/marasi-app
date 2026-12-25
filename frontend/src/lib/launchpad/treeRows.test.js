@@ -117,7 +117,6 @@ const state = (search, entryMatches = null) => ({
       { ID: "b2", Method: "DELETE", Host: "x.test", Path: "/orders/2" },
     ],
   },
-  selectedLaunchpadId: "b",
   entrySearch: { matches: entryMatches },
 });
 

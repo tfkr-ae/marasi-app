@@ -11,15 +11,6 @@ import {
 
 const enc = (text) => new TextEncoder().encode(text);
 
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 function makeApi(handlers = {}, { readPairStreamed } = {}) {
   const calls = [];
   let generation = 0;
@@ -103,7 +94,7 @@ test("reuses cache across views, deduplicates concurrent reads, and refetches af
   const aBytes = enc(a);
   const bBytes = enc(b);
   const cBytes = enc(c);
-  const gate = deferred();
+  const gate = Promise.withResolvers();
 
   const api = makeApi({
     a: async () => gate.promise,
@@ -223,7 +214,7 @@ test("live SSE makes no GET while live, updates open preview on end, and handles
 
   // Case 2: traffic.response arrives DURING the first GET before 409 settles -> retries ONCE immediately.
   let attempts2 = 0;
-  const firstGate = deferred();
+  const firstGate = Promise.withResolvers();
   const api2 = makeApi({
     p2: async () => {
       attempts2++;
@@ -312,8 +303,8 @@ test("404 falls back quietly without looping, while 409 and transient failures r
 });
 
 test("switching pairs mid-fetch keeps each response with its own pair", async () => {
-  const gateA = deferred();
-  const gateB = deferred();
+  const gateA = Promise.withResolvers();
+  const gateB = Promise.withResolvers();
   const respA = `${HEAD}data: from-A\n\n`;
   const respB = `${HEAD}data: from-B\n\n`;
   const api = makeApi({
@@ -344,7 +335,7 @@ test("switching pairs mid-fetch keeps each response with its own pair", async ()
 });
 
 test("clearing on project or connection change clears cache and discards late results from old scope", async () => {
-  const gate = deferred();
+  const gate = Promise.withResolvers();
   const api = makeApi({
     p1: () => gate.promise,
     p2: enc(`${HEAD}data: fresh\n\n`),
@@ -371,7 +362,7 @@ test("clearing on project or connection change clears cache and discards late re
   assert.equal(store.stats().cachedCount, 0);
 
   // Connection change via client.use() clears cache and supersedes in-flight bytes read.
-  const connGate = deferred();
+  const connGate = Promise.withResolvers();
   const fetchCalls = [];
   const client = createServiceClient({
     fetch: async (url) => {

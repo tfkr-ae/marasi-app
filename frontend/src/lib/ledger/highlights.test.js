@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   activeHighlightCount,
-  ANY_HIGHLIGHT_TERM,
   DEFAULT_HIGHLIGHTS,
   effectivePalette,
   highlightTerm,
@@ -62,8 +61,7 @@ test("before the app config loads, the palette is the defaults", () => {
   );
 });
 
-test("the menu's query terms: any highlight, then one per number", () => {
-  assert.equal(ANY_HIGHLIGHT_TERM, "highlight:*");
+test("highlightTerm builds a query term for a highlight number", () => {
   assert.equal(highlightTerm(3), "highlight = 3");
 });
 

@@ -4,20 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { createConnectionStore, initialConnection, reduce } from "./createConnectionStore.js";
-
-function run(...actions) {
-  let state = initialConnection();
-  const steps = [];
-  const refusals = [];
-  for (const action of actions) {
-    const next = reduce(state, action);
-    if (next.refusal) refusals.push(next.refusal);
-    state = next.state;
-    steps.push(...next.steps);
-  }
-  return { state, steps, refusals };
-}
+import { createConnectionStore, reduce } from "./createConnectionStore.js";
+import { run, settle } from "./connectionTestKit.js";
 
 const status = { version: "01.11.2026", channel: "release", api: 1, run_id: "run-1", project: "/p/work.marasi" };
 const up = { type: "INSTANCE_UP", url: "http://127.0.0.1:51391", password: "pw", startedByApp: true };
@@ -87,8 +75,6 @@ function fakeApi(found) {
   };
   return { api, calls };
 }
-
-const settle = () => new Promise((r) => setTimeout(r, 0));
 
 test("the store loads at once when the running service matches the carried CLI", async () => {
   const { api, calls } = fakeApi(null);

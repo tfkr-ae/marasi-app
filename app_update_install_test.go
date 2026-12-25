@@ -57,11 +57,20 @@ func signChecksums(private minisign.PrivateKey, checksums []byte, channel, versi
 	return minisign.SignWithComments(private, checksums, appTrustedComment(channel, version), "")
 }
 
+// publishSignedAsset publishes tag with asset, its checksums.txt and a
+// signature over the checksums made with keys.
+func publishSignedAsset(releases *fakeReleaseServer, keys signingKeys, tag, asset string, data []byte) {
+	releases.publishRelease(tag, "Notes.")
+	releases.addAsset(tag, asset, data)
+	checksums := checksumsFor(map[string][]byte{asset: data})
+	releases.addAsset(tag, "checksums.txt", checksums)
+	releases.addAsset(tag, "checksums.txt.minisig", signChecksums(keys.private, checksums, "release", tag))
+}
+
 // publishSignedRelease publishes tag with a Linux binary, its checksums.txt
 // and a signature over the checksums made with keys, as the publish job does.
 func publishSignedRelease(releases *fakeReleaseServer, keys signingKeys, tag string, binary []byte) {
-	checksums := checksumsFor(map[string][]byte{"marasi-app": binary})
-	publishRelease(releases, tag, binary, checksums, signChecksums(keys.private, checksums, "release", tag))
+	publishSignedAsset(releases, keys, tag, "marasi-app", binary)
 }
 
 // publishRelease publishes tag with the given Linux binary, checksums.txt
@@ -98,16 +107,21 @@ func newInstallApp(t *testing.T, releases *fakeReleaseServer, keys signingKeys) 
 	return app, events
 }
 
+// newInstallableApp returns an App ready to install a signed 17.10.2026
+// updateBinary release from the returned release server.
+func newInstallableApp(t *testing.T) (*App, *recordedEvents, *fakeReleaseServer) {
+	t.Helper()
+	releases := newFakeReleaseServer(t)
+	keys := newSigningKeys(t)
+	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
+	app, events := newInstallApp(t, releases, keys)
+	return app, events, releases
+}
+
 // assertInstalled fails unless the install location holds want, executable.
 func assertInstalled(t *testing.T, location string, want []byte) {
 	t.Helper()
-	got, err := os.ReadFile(location)
-	if err != nil {
-		t.Fatalf("reading the install location: %v", err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Fatalf("wanted the install location to hold %q, got %q", want, got)
-	}
+	assertFileHolds(t, location, want)
 	info, err := os.Stat(location)
 	if err != nil {
 		t.Fatalf("checking the install location: %v", err)
@@ -121,24 +135,13 @@ func assertInstalled(t *testing.T, location string, want []byte) {
 // location, so nothing staged or downloaded is left behind.
 func assertOnlyFile(t *testing.T, location string) {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Dir(location))
-	if err != nil {
-		t.Fatalf("listing the install directory: %v", err)
-	}
-	if len(entries) != 1 || entries[0].Name() != filepath.Base(location) {
-		var names []string
-		for _, entry := range entries {
-			names = append(names, entry.Name())
-		}
+	if names := dirFiles(t, filepath.Dir(location)); len(names) != 1 || names[0] != filepath.Base(location) {
 		t.Fatalf("wanted only %s in the install directory, got %v", filepath.Base(location), names)
 	}
 }
 
 func TestInstallingAnUpdateReplacesTheBuildOnDiskAndKeepsItExecutable(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, _ := newInstallableApp(t)
 
 	result, err := app.InstallUpdate()
 
@@ -163,10 +166,7 @@ func TestInstallingAnUpdateReplacesTheBuildOnDiskAndKeepsItExecutable(t *testing
 }
 
 func TestNothingDownloadsUntilInstallIsChosen(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, _ := newInstallApp(t, releases, keys)
+	app, _, releases := newInstallableApp(t)
 	app.GetUpdateState()
 
 	for _, request := range releases.requested() {
@@ -209,10 +209,7 @@ func TestInstallReportsDownloadProgress(t *testing.T) {
 }
 
 func TestInstallReportsEachStepAsItStartsInTheEventsAndTheState(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, _ := newInstallableApp(t)
 	// What a frontend reloaded at each progress event would read.
 	var stateSteps []InstallStep
 	app.emitEvent = func(name string, data ...any) {
@@ -317,10 +314,7 @@ func TestUnwritableInstallLocationOffersOnlyTheReleasePage(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write to a read-only directory")
 	}
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, releases := newInstallableApp(t)
 	dir := filepath.Dir(app.installLocation)
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatalf("making the install directory read-only: %v", err)
@@ -345,10 +339,7 @@ func TestUnwritableInstallLocationOffersOnlyTheReleasePage(t *testing.T) {
 }
 
 func TestWritableInstallLocationOffersInstall(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, _ := newInstallApp(t, releases, keys)
+	app, _, _ := newInstallableApp(t)
 
 	state := app.GetUpdateState()
 
@@ -359,10 +350,7 @@ func TestWritableInstallLocationOffersInstall(t *testing.T) {
 }
 
 func TestBuildWithoutASigningKeyCannotInstall(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, _ := newInstallableApp(t)
 	app.signingKey = nil
 
 	if state := app.GetUpdateState(); state.CanInstall || !strings.Contains(state.CannotInstallReason, "no Marasi signing key") {
@@ -392,10 +380,7 @@ func TestInstallWithoutAnUpdateIsRefused(t *testing.T) {
 }
 
 func TestFailedInstallCanBeRetried(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, _ := newInstallApp(t, releases, keys)
+	app, _, releases := newInstallableApp(t)
 	releases.fail(http.StatusBadGateway)
 	if result, _ := app.InstallUpdate(); result.Outcome != InstallOutcomeFailed {
 		t.Fatalf("wanted the first install to fail, got %+v", result)
@@ -443,10 +428,7 @@ func recordRestarts(app *App) *restartRecorder {
 // a restart.
 func newInstalledApp(t *testing.T) (*App, *recordedEvents) {
 	t.Helper()
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, _ := newInstallableApp(t)
 	if result, err := app.InstallUpdate(); err != nil || result.Outcome != InstallOutcomeInstalled {
 		t.Fatalf("wanted the update installed, got %+v (%v)", result, err)
 	}
@@ -524,10 +506,7 @@ func TestCancellingTheRestartWarningKeepsTheRestartPending(t *testing.T) {
 }
 
 func TestRestartWithoutAnInstalledUpdateIsRefused(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, _ := newInstallApp(t, releases, keys)
+	app, _, _ := newInstallableApp(t)
 	restarts := recordRestarts(app)
 
 	if _, err := app.RestartToUpdate(); err == nil {
@@ -612,10 +591,7 @@ func TestFailedInstallLeavesTheInstallUnchangedAndSaysWhatFailed(t *testing.T) {
 }
 
 func TestInstallThatCannotDownloadIsANetworkFailure(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, releases := newInstallableApp(t)
 	releases.fail(http.StatusBadGateway)
 
 	result, err := app.InstallUpdate()
@@ -626,35 +602,44 @@ func TestInstallThatCannotDownloadIsANetworkFailure(t *testing.T) {
 	assertFailed(t, app, events, result, UpdateFailureNetwork, InstallStepDownload, "502")
 }
 
-// unswappableInstaller is the Linux installer with a swap that always
-// fails, as when the install location is replaced by something else mid
-// install.
-type unswappableInstaller struct{ binaryInstaller }
-
-func (unswappableInstaller) swap(staged, location string) error {
-	return fmt.Errorf("moving the new build into place: %w", os.ErrExist)
+// failingSwap is the Linux installer with a swap that returns err.
+type failingSwap struct {
+	binaryInstaller
+	err error
 }
 
-func TestAFailedReplacementStopsAtTheInstallStep(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
-	app.installer = unswappableInstaller{binaryInstaller{assetName: "marasi-app"}}
+func (f failingSwap) swap(string, string) error { return f.err }
 
-	result, err := app.InstallUpdate()
-
-	if err != nil {
-		t.Fatalf("installing: %v", err)
+func TestAFailedSwapStopsAtTheInstallStepAfterDownloading(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		kind   UpdateFailureKind
+		reason string
+	}{
+		{"replacement fails", fmt.Errorf("moving the new build into place: %w", os.ErrExist), UpdateFailureInstall, "moving the new build into place"},
+		{"permission denied", fmt.Errorf("renaming staged build: %w", os.ErrPermission), UpdateFailurePermissions, "could not replace Marasi"},
 	}
-	assertFailed(t, app, events, result, UpdateFailureInstall, InstallStepInstall, "moving the new build into place")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			app, events, _ := newInstallableApp(t)
+			app.installer = failingSwap{binaryInstaller: binaryInstaller{assetName: "marasi-app"}, err: c.err}
+
+			result, err := app.InstallUpdate()
+
+			if err != nil {
+				t.Fatalf("installing: %v", err)
+			}
+			assertFailed(t, app, events, result, c.kind, InstallStepInstall, c.reason)
+			if result.Failure.BeforeDownload {
+				t.Fatalf("wanted a failure after the download not marked as found before it, got %+v", result.Failure)
+			}
+		})
+	}
 }
 
 func TestAPlatformThatCannotReplaceItselfStopsAtTheInstallStepWithoutDownloading(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
+	app, events, releases := newInstallableApp(t)
 	app.installer = nil
 	requests := releases.requestCount()
 
@@ -682,36 +667,10 @@ func assertFoundBeforeDownloading(t *testing.T, result UpdateInstall) {
 	}
 }
 
-// lockedOutInstaller is the Linux installer with a swap refused for lack of
-// rights, as when the install directory turns read-only during the download.
-type lockedOutInstaller struct{ binaryInstaller }
-
-func (lockedOutInstaller) swap(staged, location string) error {
-	return fmt.Errorf("renaming %s: %w", staged, os.ErrPermission)
-}
-
-func TestAPermissionErrorAfterTheDownloadStopsAtTheInstallStepAfterDownloading(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	keys := newSigningKeys(t)
-	publishSignedRelease(releases, keys, "17.10.2026", updateBinary)
-	app, events := newInstallApp(t, releases, keys)
-	app.installer = lockedOutInstaller{binaryInstaller{assetName: "marasi-app"}}
-
-	result, err := app.InstallUpdate()
-
-	if err != nil {
-		t.Fatalf("installing: %v", err)
-	}
-	assertFailed(t, app, events, result, UpdateFailurePermissions, InstallStepInstall, "could not replace Marasi")
-	if result.Failure.BeforeDownload {
-		t.Fatalf("wanted a failure after the download not marked as found before it, got %+v", result.Failure)
-	}
-}
-
-// assertFailed fails unless the install failed with kind at step, a reason
-// containing reason and the release page, emitted it, and left the running
-// build alone.
-func assertFailed(t *testing.T, app *App, events *recordedEvents, result UpdateInstall, kind UpdateFailureKind, step InstallStep, reason string) {
+// assertInstallFailed fails unless the install failed with kind at step, a
+// reason containing reason and the release page, emitted it, left nothing
+// staged beside the install location, and recorded the failed state.
+func assertInstallFailed(t *testing.T, app *App, events *recordedEvents, result UpdateInstall, kind UpdateFailureKind, step InstallStep, reason string) {
 	t.Helper()
 	if result.Outcome != InstallOutcomeFailed || result.Failure == nil {
 		t.Fatalf("wanted a failed install, got %+v", result)
@@ -726,7 +685,6 @@ func assertFailed(t *testing.T, app *App, events *recordedEvents, result UpdateI
 	if failure.ReleasePage != "https://github.com/tfkr-ae/marasi-app/releases/tag/17.10.2026" {
 		t.Fatalf("wanted the failure to link the release page, got %q", failure.ReleasePage)
 	}
-	assertInstalled(t, app.installLocation, runningBinary)
 	assertOnlyFile(t, app.installLocation)
 	data, ok := events.first(updateFailedEvent)
 	if !ok || len(data) != 1 || data[0] != failure {
@@ -739,6 +697,15 @@ func assertFailed(t *testing.T, app *App, events *recordedEvents, result UpdateI
 	if state.Status != UpdateStatusFailed || state.Failure == nil || *state.Failure != failure || state.Update == nil {
 		t.Fatalf("wanted the failed state to keep the update and the failure, got %+v", state)
 	}
+}
+
+// assertFailed fails unless the install failed with kind at step, a reason
+// containing reason and the release page, emitted it, and left the running
+// build alone.
+func assertFailed(t *testing.T, app *App, events *recordedEvents, result UpdateInstall, kind UpdateFailureKind, step InstallStep, reason string) {
+	t.Helper()
+	assertInstallFailed(t, app, events, result, kind, step, reason)
+	assertInstalled(t, app.installLocation, runningBinary)
 }
 
 func TestCheckFindingANewerBuildWhileARestartIsPendingKeepsTheInstalledUpdate(t *testing.T) {

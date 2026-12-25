@@ -6,29 +6,9 @@ import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
+import { fakeServiceClient } from "./fakeServiceClient.js";
 
-// A fake service client answering from `routes` ("METHOD path" → body, or a
-// function of the body or query; an Error is thrown), recording each call.
-function fakeClient(routes) {
-  const calls = [];
-  async function answer(method, path, arg) {
-    calls.push([method, path, arg]);
-    const route = routes[`${method} ${path}`];
-    if (route === undefined) throw Object.assign(new Error(`${method} ${path}: not_found: HTTP 404`), { code: "not_found" });
-    const value = typeof route === "function" ? route(arg) : route;
-    if (value instanceof Error) throw value;
-    return value;
-  }
-  return {
-    calls,
-    get: (path, query) => answer("GET", path, query),
-    post: (path, body) => answer("POST", path, body),
-  };
-}
-
-function refusal(code, message) {
-  return Object.assign(new Error(`POST /x: ${code}: ${message}`), { code, body: { error: code, message } });
-}
+const refusal = (code, message) => ({ status: 400, body: { error: code, message } });
 
 const CHECKPOINT = "0190-checkpoint";
 const WORKSHOP = "0190-workshop";
@@ -74,7 +54,7 @@ const serviceRoutes = () => ({
 });
 
 function setup(routes = serviceRoutes()) {
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   const list = writable([]);
   const ui = writable({});
   const toasts = [];
@@ -82,7 +62,8 @@ function setup(routes = serviceRoutes()) {
   return { client, store, list, ui, toasts };
 }
 
-const callsTo = (client, method, path) => client.calls.filter(([m, p]) => m === method && p === path);
+const callsTo = (client, method, path) =>
+  client.calls.filter((c) => c.method === method && c.path === path).map((c) => c.body);
 
 test("populate lists the extensions in the fields the pages read", async () => {
   const { store, list } = setup();
@@ -124,7 +105,7 @@ test("a UI call posts the function with the extension's state to its call route"
   await store.populate();
   await store.call("panel", "refresh");
   assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/call`), [
-    ["POST", `/extension/${PANEL}/call`, { function: "refresh", args: [{ count: 3, query: "server" }] }],
+    { function: "refresh", args: [{ count: 3, query: "server" }] },
   ]);
 });
 
@@ -132,7 +113,7 @@ test("a call finds the extension by name in the service's list before the first 
   const routes = { ...serviceRoutes(), [`POST /extension/${PANEL}/call`]: { status: "called" } };
   const { store, client } = setup(routes);
   await store.call("panel", "refresh");
-  assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/call`)[0][2], { function: "refresh", args: [{}] });
+  assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/call`)[0], { function: "refresh", args: [{}] });
 });
 
 test("leaving an extension's page syncs its state through the sync function", async () => {
@@ -142,7 +123,7 @@ test("leaving an extension's page syncs its state through the sync function", as
   store.edit("panel", "query", "admin");
   await store.sync("panel");
   assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/call`), [
-    ["POST", `/extension/${PANEL}/call`, { function: "sync", args: [{ count: 3, query: "admin" }] }],
+    { function: "sync", args: [{ count: 3, query: "admin" }] },
   ]);
 });
 
@@ -193,7 +174,7 @@ test("extension.gui.updated sets one key of the extension's state", async () => 
 test("disabling an extension takes its drawing away; enabling draws it again", async () => {
   const routes = {
     ...serviceRoutes(),
-    [`POST /extension/${PANEL}/enable`]: ({ enabled }) => summary(PANEL, "panel", enabled),
+    [`POST /extension/${PANEL}/enable`]: (_, { enabled }) => summary(PANEL, "panel", enabled),
   };
   const { store, list, ui } = setup(routes);
   await store.populate();
@@ -206,11 +187,11 @@ test("disabling an extension takes its drawing away; enabling draws it again", a
 });
 
 test("settings save through the service and come back as stored", async () => {
-  const routes = { ...serviceRoutes(), [`POST /extension/${PANEL}/settings`]: ({ settings }) => ({ settings }) };
+  const routes = { ...serviceRoutes(), [`POST /extension/${PANEL}/settings`]: (_, { settings }) => ({ settings }) };
   const { store, client } = setup(routes);
   await store.populate();
   assert.deepEqual(await store.saveSettings("panel", { depth: 3 }), { depth: 3 });
-  assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/settings`)[0][2], { settings: { depth: 3 } });
+  assert.deepEqual(callsTo(client, "POST", `/extension/${PANEL}/settings`)[0], { settings: { depth: 3 } });
 });
 
 test("an extension's logs read its stored lines, then follow extension.log", async () => {
@@ -234,7 +215,7 @@ test("an extension's logs read its stored lines, then follow extension.log", asy
 
 function workshopSetup(routes) {
   const workshop = writable("");
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   const store = createExtensionsStore(createExtensionsApi(client), { workshop });
   return { client, store, workshop };
 }
@@ -248,14 +229,12 @@ test("populate opens Workshop on its stored code", async () => {
 test("Workshop runs its Lua through the service, which stores it when it runs", async () => {
   const routes = {
     ...serviceRoutes(),
-    [`POST /extension/${WORKSHOP}`]: ({ lua_content }) => ({ ...summary(WORKSHOP, "workshop"), lua_content, settings: {} }),
+    [`POST /extension/${WORKSHOP}`]: (_, { lua_content }) => ({ ...summary(WORKSHOP, "workshop"), lua_content, settings: {} }),
   };
   const { store, client } = workshopSetup(routes);
   await store.populate();
   await store.run("workshop", "print('scan')");
-  assert.deepEqual(callsTo(client, "POST", `/extension/${WORKSHOP}`), [
-    ["POST", `/extension/${WORKSHOP}`, { lua_content: "print('scan')" }],
-  ]);
+  assert.deepEqual(callsTo(client, "POST", `/extension/${WORKSHOP}`), [{ lua_content: "print('scan')" }]);
 });
 
 test("code reads an extension's stored Lua by name", async () => {
@@ -277,7 +256,7 @@ test("resync replaces the drawings and keeps the Workshop draft and unsent input
   const routes = serviceRoutes();
   const workshop = writable("");
   const ui = writable({});
-  const client = fakeClient(routes);
+  const client = fakeServiceClient(routes);
   const store = createExtensionsStore(createExtensionsApi(client), { workshop, ui });
   await store.populate();
   workshop.set("-- my draft");
@@ -303,7 +282,7 @@ test("clear forgets the last project's extensions", async () => {
 
 test("extension.settings.updated replaces that extension's settings in the list, without a read", async () => {
   const routes = serviceRoutes();
-  routes[`POST /extension/${PANEL}/settings`] = ({ settings }) => ({ id: PANEL, name: "panel", settings });
+  routes[`POST /extension/${PANEL}/settings`] = (_, { settings }) => ({ id: PANEL, name: "panel", settings });
   const { store, list, client } = setup(routes);
   await store.populate();
   assert.deepEqual(get(list)[2].Settings, { depth: 2 });

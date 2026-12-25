@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get, writable } from "svelte/store";
+import { get } from "svelte/store";
 import {
   createCheckpointStore,
   isChecking,
@@ -88,9 +88,7 @@ function abandon(api, store, id) {
 }
 
 test("the oldest item takes the selection when nothing is selected", async () => {
-  const api = fakeApi();
-  const store = createCheckpointStore(api);
-  await store.populate();
+  const { api, store } = await loaded();
   assert.equal(get(store).selectedId, null);
 
   api.held.push(request("a"), request("b"));
@@ -99,9 +97,7 @@ test("the oldest item takes the selection when nothing is selected", async () =>
 });
 
 test("a newly held item does not take the selection", async () => {
-  const api = fakeApi([request("a"), request("b")]);
-  const store = createCheckpointStore(api);
-  await store.populate();
+  const { api, store } = await loaded([request("a"), request("b")]);
   store.pick("b");
 
   api.held.push(request("c"));
@@ -271,7 +267,7 @@ test("bulk forward acts on the ids at the click, skipping parse errors and count
   await store.edit("a", edited);
   await store.edit("c", "BROKEN");
   store.pick("b");
-  // d's client left, and its checkpoint-abandoned event hasn't arrived.
+  // d's client left, and its checkpoint.dropped event hasn't arrived.
   api.held = api.held.filter((item) => item.ID !== "d");
   // e is held while the bulk forward runs.
   api.onBulk = () => api.held.push(request("e"));

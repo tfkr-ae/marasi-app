@@ -13,30 +13,7 @@ import {
 } from "./createLedgerStore.js";
 import { canOpenDrawerMessages, canOpenRowMessages } from "../lib/messages/open.js";
 import { timed } from "../lib/testTime.js";
-
-// One page of the live view (oldest first in `liveView`, listed newest
-// first without the excluded types), or of a query's `results`.
-function fakeApi({ liveView = [], exclusion = [], results = {} } = {}) {
-  const listed = () =>
-    [...liveView].reverse().filter((pair) => !exclusion.includes(pair.ContentType));
-  return {
-    getExclusion: async () => [...exclusion],
-    hasOwnExclusion: async () => true,
-    setExclusion: async (types) => {
-      exclusion = [...types];
-    },
-    queryTraffic: async ({ Query }) =>
-      Query === ""
-        ? { Items: listed().map((pair) => ({ ...pair })), NextCursor: null, AsOf: "z" }
-        : results[Query] ?? { Items: [], NextCursor: null, IndexComplete: true },
-    countTraffic: async (query, after, { IgnoreExclusion } = {}) => ({
-      Count: query === "" ? (IgnoreExclusion ? liveView.length : listed().length) : 0,
-      Capped: false,
-    }),
-  };
-}
-
-const pair = (id, extra = {}) => ({ ID: id, Method: "GET", Path: `/${id}`, ...extra });
+import { fakeApi, pair } from "./ledgerTestFixtures.js";
 
 async function storeWith(liveView, options = {}) {
   const store = createLedgerStore(fakeApi({ liveView, ...options }));
@@ -211,7 +188,6 @@ test("the drawer's left and right rails start collapsed, toggle independently, a
   store.selectPair("a");
   store.setDrawerLeftExpanded(true);
   assert.equal(get(store).layout.drawer.leftExpanded, true);
-  assert.equal(get(store).layout.drawer.expanded, true);
   assert.equal(get(store).layout.drawer.rightExpanded, false, "expanding left leaves right collapsed");
 
   store.setDrawerRightExpanded(true);
@@ -220,7 +196,6 @@ test("the drawer's left and right rails start collapsed, toggle independently, a
 
   store.setDrawerLeftExpanded(false);
   assert.equal(get(store).layout.drawer.leftExpanded, false);
-  assert.equal(get(store).layout.drawer.expanded, false);
   assert.equal(get(store).layout.drawer.rightExpanded, true, "collapsing left leaves right open");
 
   // Both open survive closing/reopening the drawer and switching projects.

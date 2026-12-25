@@ -99,6 +99,9 @@ function setup({ held, events, refuse, listed, confirm = true, load = async () =
   return { client, store, loads, prompts, timers, confirm: prompt };
 }
 
+const locked = () =>
+  serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
+
 const steps = (state) => openingScreen(state.opening).steps.map((step) => `${step.label}:${step.mark}`);
 
 test("loading the service's project names the part it waits on now, and clears it after", async () => {
@@ -243,13 +246,12 @@ test("a quick switch never shows the screen; a slow one shows it once the delay 
 });
 
 test("a locked project fails the Lock step, keeps the open project loaded, and lists the service's projects", async () => {
-  const locked = serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
   const { store, loads } = setup({
     events: [
       ["project.opening", {}],
       ["project.opening_failed", { error: `project already open: ${acme}` }],
     ],
-    refuse: locked,
+    refuse: locked(),
   });
 
   const result = await store.open({ name: "acme" });
@@ -272,8 +274,7 @@ test("a locked project fails the Lock step, keeps the open project loaded, and l
 });
 
 test("Try again re-runs the failed open", async () => {
-  const refuse = serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
-  const { client, store } = setup({ refuse });
+  const { client, store } = setup({ refuse: locked() });
   await store.open({ name: "acme" });
 
   await store.retry();
@@ -531,8 +532,7 @@ test("staying at the prompt closes the followed screen, and the full load replac
 });
 
 test("closing the followed screen leaves a failed open of the app's own alone", async () => {
-  const refuse = serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
-  const { store } = following({ refuse });
+  const { store } = following({ refuse: locked() });
   await store.open({ name: "acme" });
 
   store.closeFollowed();
@@ -541,8 +541,7 @@ test("closing the followed screen leaves a failed open of the app's own alone", 
 });
 
 test("a late event of the app's own failed open isn't another client's", async () => {
-  const refuse = serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
-  const { client, store, failed } = following({ refuse });
+  const { client, store, failed } = following({ refuse: locked() });
   await store.open({ name: "acme" });
 
   client.emit("project.opening", { project: acme });
@@ -565,8 +564,7 @@ test("another client's open waiting on held Checkpoint items leaves the pages re
 });
 
 test("another client opening the project the app's own open failed on is still followed", async () => {
-  const refuse = serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
-  const { client, store, opened } = following({ refuse });
+  const { client, store, opened } = following({ refuse: locked() });
   await store.open({ name: "acme" });
 
   client.emit("project.opened", { project: acme });
@@ -630,8 +628,6 @@ function opening({ load, held = [], confirm = async () => true } = {}) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const beta = `${projects}/beta.marasi`;
-const locked = () =>
-  serviceError({ method: "POST", path: "/project/open", status: 409, body: { error: "project_already_open" } });
 
 test("a project chosen while another opens cancels that open and is the one loaded", async () => {
   const { client, store, opens, loads, opened, failed, timers } = opening();

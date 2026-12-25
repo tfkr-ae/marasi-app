@@ -368,14 +368,16 @@ test("localChannelMismatch detects desktop app vs connected non-dev local servic
 });
 
 test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST /service/restart when connected & supported or falls back to RestartLocalInstance", async () => {
-  // 1. Connected local service with restartSupported -> uses service restart flow
-  {
+  const defaultCLI = { found: true, path: "/usr/local/bin/marasi", source: "path", version: "24.11.2026", channel: "release" };
+  const run = async ({
+    installResult = { outcome: "installed", version: "24.11.2026", channel: "release", cli: defaultCLI },
+    ...overrides
+  } = {}) => {
     const calls = [];
-    const newCLI = { found: true, path: "/usr/local/bin/marasi", source: "path", version: "24.11.2026", channel: "release" };
     const outcome = await applyCarriedCLI({
       installCarried: async () => {
         calls.push("install");
-        return { outcome: "installed", version: "24.11.2026", channel: "release", cli: newCLI };
+        return installResult;
       },
       refreshCLI: async (cli) => calls.push(["refresh", cli?.version]),
       connectionState: localConn({ phase: "connected", restartSupported: true }),
@@ -384,125 +386,68 @@ test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST
       restartService: () => calls.push("restart-service"),
       restartLocal: async (id) => calls.push(["restart-local", id]),
       retryConnection: () => calls.push("retry"),
+      ...overrides,
     });
+    return { calls, outcome };
+  };
+
+  // 1. Connected local service with restartSupported -> uses service restart flow
+  {
+    const { calls, outcome } = await run();
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], "restart-service"]);
     assert.deepEqual(outcome, { ok: true, text: "Marasi CLI 24.11.2026 installed from app", method: "service" });
   }
 
   // 1b. Reinstalling same version from carried CLI reports "reinstalled from app"
   {
-    const calls = [];
-    const sameCLI = { found: true, path: "/usr/local/bin/marasi", source: "path", version: "24.11.2026", channel: "release" };
-    const outcome = await applyCarriedCLI({
-      installCarried: async () => {
-        calls.push("install");
-        return { outcome: "installed", version: "24.11.2026", channel: "release", cli: sameCLI };
-      },
-      refreshCLI: async (cli) => calls.push(["refresh", cli?.version]),
-      connectionState: localConn({ phase: "connected", restartSupported: true }),
-      connectionId: "local",
-      isActive: true,
-      reinstall: true,
-      restartService: () => calls.push("restart-service"),
-      restartLocal: async (id) => calls.push(["restart-local", id]),
-      retryConnection: () => calls.push("retry"),
-    });
+    const { calls, outcome } = await run({ reinstall: true });
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], "restart-service"]);
     assert.deepEqual(outcome, { ok: true, text: "Marasi CLI 24.11.2026 reinstalled from app", method: "service" });
   }
 
   // 2. Connected local service without /service/restart support -> falls back to RestartLocalInstance + retryNow
   {
-    const calls = [];
-    const outcome = await applyCarriedCLI({
-      installCarried: async () => {
-        calls.push("install");
-        return { outcome: "installed", version: "24.11.2026", channel: "release", cli: { found: true, version: "24.11.2026" } };
-      },
-      refreshCLI: async () => calls.push("refresh"),
-      connectionState: localConn({ phase: "connected", restartSupported: false }),
-      connectionId: "local",
-      isActive: true,
-      restartService: () => calls.push("restart-service"),
-      restartLocal: async (id) => calls.push(["restart-local", id]),
-      retryConnection: () => calls.push("retry"),
-    });
-    assert.deepEqual(calls, ["install", "refresh", ["restart-local", "local"], "retry"]);
+    const { calls, outcome } = await run({ connectionState: localConn({ phase: "connected", restartSupported: false }) });
+    assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], ["restart-local", "local"], "retry"]);
     assert.equal(outcome.ok, true);
     assert.equal(outcome.method, "local");
   }
 
   // 3. Disconnected/failed local connection -> falls back to RestartLocalInstance + retry
   {
-    const calls = [];
-    const outcome = await applyCarriedCLI({
-      installCarried: async () => ({ outcome: "installed", version: "24.11.2026", cli: { found: true, version: "24.11.2026" } }),
-      refreshCLI: async () => calls.push("refresh"),
-      connectionState: localConn({ phase: "failed" }),
-      connectionId: "local",
-      isActive: true,
-      restartService: () => calls.push("restart-service"),
-      restartLocal: async (id) => calls.push(["restart-local", id]),
-      retryConnection: () => calls.push("retry"),
-    });
-    assert.deepEqual(calls, ["refresh", ["restart-local", "local"], "retry"]);
+    const { calls, outcome } = await run({ connectionState: localConn({ phase: "failed" }) });
+    assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], ["restart-local", "local"], "retry"]);
     assert.equal(outcome.method, "local");
   }
 
   // 4. Stopped local connection -> installs without restarting
   {
-    const calls = [];
-    const outcome = await applyCarriedCLI({
-      installCarried: async () => ({ outcome: "installed", version: "24.11.2026", cli: { found: true, version: "24.11.2026" } }),
-      refreshCLI: async () => calls.push("refresh"),
-      connectionState: localConn({ phase: "stopped" }),
-      connectionId: "local",
-      isActive: true,
-      restartService: () => calls.push("restart-service"),
-      restartLocal: async (id) => calls.push(["restart-local", id]),
-      retryConnection: () => calls.push("retry"),
-    });
-    assert.deepEqual(calls, ["refresh"]);
+    const { calls, outcome } = await run({ connectionState: localConn({ phase: "stopped" }) });
+    assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"]]);
     assert.equal(outcome.method, "none");
   }
 
   // 5. Inactive running local connection -> restarts via RestartLocalInstance
   {
-    const calls = [];
-    const outcome = await applyCarriedCLI({
-      installCarried: async () => ({ outcome: "installed", version: "24.11.2026", cli: { found: true, version: "24.11.2026" } }),
-      refreshCLI: async () => calls.push("refresh"),
+    const { calls, outcome } = await run({
       connectionState: localConn({ phase: "connected" }),
       connectionId: "local-work",
       isActive: false,
       instanceRunning: true,
-      restartService: () => calls.push("restart-service"),
-      restartLocal: async (id) => calls.push(["restart-local", id]),
-      retryConnection: () => calls.push("retry"),
     });
-    assert.deepEqual(calls, ["refresh", ["restart-local", "local-work"]]);
+    assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], ["restart-local", "local-work"]]);
     assert.equal(outcome.method, "local");
   }
 
   // 6. Failed install -> refreshes nothing and restarts nothing
   {
-    const calls = [];
-    const outcome = await applyCarriedCLI({
-      installCarried: async () => ({ outcome: "failed", failure: { kind: "checksum", reason: "Checksum mismatch" } }),
-      refreshCLI: async () => calls.push("refresh"),
-      connectionState: localConn({ phase: "connected", restartSupported: true }),
-      connectionId: "local",
-      isActive: true,
-      restartService: () => calls.push("restart-service"),
-      restartLocal: async () => calls.push("restart-local"),
-      retryConnection: () => calls.push("retry"),
+    const { calls, outcome } = await run({
+      installResult: { outcome: "failed", failure: { kind: "checksum", reason: "Checksum mismatch" } },
     });
-    assert.deepEqual(calls, []);
+    assert.deepEqual(calls, ["install"]);
     assert.deepEqual(outcome, { ok: false, text: "Checksum mismatch", method: "none" });
   }
 });
-
-
 
 test("serviceCLIMismatch flags a service other than the carried CLI, never a newer same-channel one or dev", () => {
   const local = { kind: "local" };

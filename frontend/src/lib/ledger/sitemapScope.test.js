@@ -24,7 +24,6 @@ import {
   sitemapPathToPattern,
   sitemapRuleDraft,
   sitemapTargetLabel,
-  UNMATCHED_SKIPPED_MESSAGE,
   undoSitemapGlobalExclude,
   undoSitemapScopeResult,
 } from "./sitemapScope.js";
@@ -107,7 +106,6 @@ test("formatScopeMutationToast formats normal mutations with Undo", () => {
       status: "in",
       result: { added: rule("include"), deleted: null, enabled: null, blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     { kind: "neutral", message: "Included api.acme.test", action: { label: "Undo", type: "undo" } },
   );
@@ -118,7 +116,6 @@ test("formatScopeMutationToast formats normal mutations with Undo", () => {
       status: "out",
       result: { added: rule("exclude"), deleted: null, enabled: null, blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     { kind: "neutral", message: "Excluded api.acme.test/v2/health", action: { label: "Undo", type: "undo" } },
   );
@@ -129,7 +126,6 @@ test("formatScopeMutationToast formats normal mutations with Undo", () => {
       status: "in",
       result: { added: null, deleted: rule("exclude"), enabled: null, blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "in",
     }),
     { kind: "neutral", message: "Removed exclude rule for api.acme.test/v2/health", action: { label: "Undo", type: "undo" } },
   );
@@ -140,7 +136,6 @@ test("formatScopeMutationToast formats normal mutations with Undo", () => {
       status: "out",
       result: { added: null, deleted: rule("include"), enabled: null, blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     { kind: "neutral", message: "Removed include rule for api.acme.test", action: { label: "Undo", type: "undo" } },
   );
@@ -151,7 +146,6 @@ test("formatScopeMutationToast formats normal mutations with Undo", () => {
       status: "in",
       result: { added: null, deleted: null, enabled: rule("include"), blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     { kind: "neutral", message: "Re-enabled include rule for api.acme.test", action: { label: "Undo", type: "undo" } },
   );
@@ -162,13 +156,12 @@ test("formatScopeMutationToast formats normal mutations with Undo", () => {
       status: "out",
       result: { added: null, deleted: null, enabled: rule("exclude"), blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     { kind: "neutral", message: "Re-enabled exclude rule for api.acme.test", action: { label: "Undo", type: "undo" } },
   );
 });
 
-test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Includes-idle hints, and no-ops", () => {
+test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, and no-ops", () => {
   const addedInclude = { id: 10, action: "include", owner: "project", host: "analytics\\.google\\.com", path: "" };
 
   // blocked_by warning takes priority
@@ -190,7 +183,6 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
         },
       },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     {
       kind: "warning",
@@ -206,7 +198,6 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
       status: "out",
       result: { added: { id: 11, action: "exclude" }, deleted: null, enabled: null, blockedBy: null },
       scopeEnabled: false,
-      defaultPolicy: "out",
     }),
     {
       kind: "neutral",
@@ -215,30 +206,13 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
     },
   );
 
-  // Primary toast stays simple (Included … + Undo) even when defaultPolicy is "in"
-  assert.deepEqual(
-    formatScopeMutationToast({
-      targetLabel: "api.acme.test",
-      status: "in",
-      result: { added: addedInclude, deleted: null, enabled: null, blockedBy: null },
-      scopeEnabled: true,
-      defaultPolicy: "in",
-    }),
-    {
-      kind: "neutral",
-      message: "Included api.acme.test",
-      action: { label: "Undo", type: "undo" },
-    },
-  );
-
-  // No-op when scope on & default out
+  // No-op when scope on
   assert.deepEqual(
     formatScopeMutationToast({
       targetLabel: "api.acme.test",
       status: "in",
       result: { added: null, deleted: null, enabled: null, blockedBy: null },
       scopeEnabled: true,
-      defaultPolicy: "out",
     }),
     { kind: "neutral", message: "Already in scope: api.acme.test", action: null },
   );
@@ -250,25 +224,12 @@ test("formatScopeMutationToast formats blocked_by warnings, Scope-off hints, Inc
       status: "in",
       result: { added: null, deleted: null, enabled: null, blockedBy: null },
       scopeEnabled: false,
-      defaultPolicy: "out",
     }),
     {
       kind: "neutral",
       message: "Already in scope: api.acme.test · scope is off",
       action: { label: "Turn scope on", type: "enable-scope" },
     },
-  );
-
-  // No-op when status "in" and defaultPolicy "in" stays simple
-  assert.deepEqual(
-    formatScopeMutationToast({
-      targetLabel: "api.acme.test",
-      status: "in",
-      result: { added: null, deleted: null, enabled: null, blockedBy: null },
-      scopeEnabled: true,
-      defaultPolicy: "in",
-    }),
-    { kind: "neutral", message: "Already in scope: api.acme.test", action: null },
   );
 });
 
@@ -347,8 +308,6 @@ test("formatUnmatchedCapturedToast returns a sticky reminder only when adding/en
     }),
     null,
   );
-
-  assert.equal(UNMATCHED_SKIPPED_MESSAGE, "Unmatched traffic is now skipped");
 });
 
 test("hasInScopeDescendantRule detects partial scope for origins and parent paths, respecting port, disabled rules, and broad excludes", () => {
@@ -400,6 +359,15 @@ const ruleBody = (fields) => ({
   ...fields,
 });
 
+const builtinExclude = ruleBody({
+  id: 4,
+  action: "exclude",
+  host: "(.*\\.)?analytics\\.google\\.com",
+  owner: "global",
+  owner_id: "g-builtin",
+  builtin: true,
+});
+
 function createFakeScopeHarness({ rules = [], enabled = true, defaultPolicy = "out", extensions = [] } = {}) {
   let nextId = 100;
   let currentRules = rules.map((r) => ({ ...r }));
@@ -447,10 +415,6 @@ function createFakeScopeHarness({ rules = [], enabled = true, defaultPolicy = "o
       const created = ruleBody({ id: nextId++, ...body });
       currentRules.push(created);
       return created;
-    },
-    "POST /scope/rules/:id": (_q, body) => {
-      // handled dynamically below
-      return body;
     },
     "POST /scope/check": (_q, body) => evalCheck(body.url),
   });
@@ -506,14 +470,6 @@ test("applySitemapScopeAction uses POST /scope/url for ordinary nodes and undoSi
 });
 
 test("applySitemapScopeAction translates placeholder paths into RE2 via POST /scope/rules, checks sample URL for blocked_by, deduplicates, and undoes cleanly", async () => {
-  const builtinExclude = ruleBody({
-    id: 4,
-    action: "exclude",
-    host: "(.*\\.)?analytics\\.google\\.com",
-    owner: "global",
-    owner_id: "g-builtin",
-    builtin: true,
-  });
   const disabledExclude = ruleBody({
     id: 5,
     action: "exclude",
@@ -615,17 +571,7 @@ test("undoSitemapScopeResult reverses combined deleted + added mutations and pre
 
   // Simulate a PutURL result that deleted a disabled exclude rule and added a new include rule
   const added = get(scopeStore).rules.find((r) => r.id === 50);
-  const deletedDisabled = {
-    id: 49,
-    action: "exclude",
-    scheme: "",
-    host: "api\\.acme\\.test",
-    port: "",
-    path: "",
-    note: "old exclude",
-    enabled: false,
-    owner: "project",
-  };
+  const deletedDisabled = ruleBody({ id: 49, action: "exclude", host: "api\\.acme\\.test", note: "old exclude", enabled: false });
   await undoSitemapScopeResult({
     scopeStore,
     result: { added, enabled: null, deleted: deletedDisabled },
@@ -721,14 +667,6 @@ test("sitemapCustomRuleMeta produces RuleModal meta with concrete sample URL and
 });
 
 test("applySitemapDomainScopeAction creates, deduplicates, re-enables, removes opposite, detects blockedBy, and undoes domain wildcard rules", async () => {
-  const builtinExclude = ruleBody({
-    id: 4,
-    action: "exclude",
-    host: "(.*\\.)?analytics\\.google\\.com",
-    owner: "global",
-    owner_id: "g-builtin",
-    builtin: true,
-  });
   const disabledWildcard = ruleBody({
     id: 6,
     action: "exclude",
@@ -1000,17 +938,7 @@ test("undoSitemapScopeResult aborts subsequent steps as superseded when the conn
   await scopeStore.load();
   const added = get(scopeStore).rules.find((r) => r.id === 50);
   const enabled = get(scopeStore).rules.find((r) => r.id === 51);
-  const deletedDisabled = {
-    id: 49,
-    action: "exclude",
-    scheme: "",
-    host: "api\\.acme\\.test",
-    port: "",
-    path: "",
-    note: "old exclude",
-    enabled: false,
-    owner: "project",
-  };
+  const deletedDisabled = ruleBody({ id: 49, action: "exclude", host: "api\\.acme\\.test", note: "old exclude", enabled: false });
 
   // 1. Switch connection during DELETE of added rule: setRuleEnabled and saveRule must not run
   client.calls.length = 0;

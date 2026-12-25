@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { choosesFirstSuggestion, explicitCompletion, placeQueryInfo, queryErrorRange, querySuggestions } from "./ledgerQueryEditor.js";
 
-// Ticket 06 supplies the real list; any list works here.
 const READY_MADE_QUERIES = [
   { label: "Server errors", query: "status_code >= 500" },
   { label: "In any launchpad", query: "launchpad:*" },

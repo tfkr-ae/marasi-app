@@ -5,18 +5,14 @@ import { history, redo, undo } from "@codemirror/commands";
 import { byteLength, declaredLength } from "./contentLength.js";
 import { lengthFollows } from "./lengthFollows.js";
 import { cycleEnding, lineEndings, textIn } from "./lineEndings.js";
+import { step } from "./testHelpers.js";
 
-const open = (text, follows = true) =>
-  EditorState.create({ doc: text, extensions: [history(), lineEndings(() => ({ text, message: true })), lengthFollows(() => follows)] });
+const open = (text, follows = true, active) =>
+  EditorState.create({ doc: text, extensions: [history(), lineEndings(() => ({ text, message: true })), lengthFollows(() => follows, active)] });
 const change = (state, find, insert, spec = {}) => {
   const from = state.doc.toString().indexOf(find);
   assert.ok(from >= 0, `no ${find}`);
   return state.update({ changes: { from, to: from + find.length, insert }, userEvent: "input.type", ...spec }).state;
-};
-const step = (state, command) => {
-  let next = state;
-  command({ state, dispatch: (tr) => (next = tr.state) });
-  return next;
 };
 const request = (length, body, version = "HTTP/2") => `POST / ${version}\r\nhost: x\r\ncontent-length: ${length}\r\na: 1\r\n\r\n${body}`;
 
@@ -116,10 +112,7 @@ test("whatever is edited, a right length stays right and any other as it was", (
 test("paused, the length stays as typed; resumed, only a right one follows again", () => {
   let active = false;
   const text = request(2, "Al");
-  let state = EditorState.create({
-    doc: text,
-    extensions: [history(), lineEndings(() => ({ text, message: true })), lengthFollows(() => true, () => active)],
-  });
+  let state = open(text, true, () => active);
   state = change(state, "Al", "Alex");
   assert.equal(textIn(state), request(2, "Alex"));
   active = true;

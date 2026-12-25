@@ -1,12 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AXIS_LOCK,
-  DISTANCE,
-  EDGE_ZONE,
   FLICK_MIN,
   FLICK_V,
-  SWIPE_PANES,
   SWIPE_PANEL_WIDTH,
   applyExternalPane,
   beginGesture,

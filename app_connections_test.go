@@ -55,13 +55,11 @@ func connectionsApp(t *testing.T, kc *fakeKeychain) (*App, string) {
 	return app, dir
 }
 
-func appConfigText(t *testing.T, dir string) string {
+func must(t *testing.T, err error) {
 	t.Helper()
-	data, err := os.ReadFile(appConfigPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
 }
 
 func addLab(t *testing.T, app *App) SavedConnection {
@@ -92,7 +90,7 @@ func TestARemoteOnAReleaseBuildKeepsItsPasswordInTheKeychain(t *testing.T) {
 	if got := kc.items[keychainService+"/"+saved.ID]; got != "s3cret-pw" {
 		t.Fatalf("keychain holds %q", got)
 	}
-	if text := appConfigText(t, dir); strings.Contains(text, "s3cret-pw") || !strings.Contains(text, "keychain:"+saved.ID) {
+	if text := readAppConfig(t, dir); strings.Contains(text, "s3cret-pw") || !strings.Contains(text, "keychain:"+saved.ID) {
 		t.Fatalf("app config:\n%s", text)
 	}
 	if _, err := os.Stat(filepath.Join(dir, passwordFileName)); !errors.Is(err, os.ErrNotExist) {
@@ -119,7 +117,7 @@ func TestADevelopmentBuildKeepsPasswordsInAFileOnlyTheUserReads(t *testing.T) {
 	if info.Mode().Perm() != 0600 {
 		t.Fatalf("mode %v", info.Mode().Perm())
 	}
-	if text := appConfigText(t, dir); strings.Contains(text, "s3cret-pw") || !strings.Contains(text, "file:"+saved.ID) {
+	if text := readAppConfig(t, dir); strings.Contains(text, "s3cret-pw") || !strings.Contains(text, "file:"+saved.ID) {
 		t.Fatalf("app config:\n%s", text)
 	}
 	// A fresh start reads it back.
@@ -136,7 +134,7 @@ func TestAKeychainThatRefusesFallsBackToTheFile(t *testing.T) {
 	app, dir := connectionsApp(t, kc)
 
 	saved := addLab(t, app)
-	if text := appConfigText(t, dir); !strings.Contains(text, "file:"+saved.ID) {
+	if text := readAppConfig(t, dir); !strings.Contains(text, "file:"+saved.ID) {
 		t.Fatalf("app config:\n%s", text)
 	}
 	password, err := app.ConnectionPassword(saved.ID)
@@ -214,7 +212,7 @@ func TestEditingARemotesAddressKeepsItsPassword(t *testing.T) {
 	if _, err := app.SetConnectionAddress("local", "http://10.0.0.7:9100"); err == nil {
 		t.Fatal("the local connection's address changed")
 	}
-	if !strings.Contains(appConfigText(t, dir), "10.0.0.7:9100") {
+	if !strings.Contains(readAppConfig(t, dir), "10.0.0.7:9100") {
 		t.Fatal("the address wasn't saved")
 	}
 	if password, _ := app.ConnectionPassword(saved.ID); password != "s3cret-pw" {
@@ -235,7 +233,7 @@ func TestRemovingARemoteForgetsItsPasswordAndRecents(t *testing.T) {
 	if len(kc.items) != 0 || len(app.ListConnections().Connections) != 1 {
 		t.Fatalf("keychain %v, list %+v", kc.items, app.ListConnections())
 	}
-	if text := appConfigText(t, dir); strings.Contains(text, saved.ID) {
+	if text := readAppConfig(t, dir); strings.Contains(text, saved.ID) {
 		t.Fatalf("app config still names it:\n%s", text)
 	}
 }
@@ -272,17 +270,11 @@ func TestTheActiveConnectionIsSavedAcrossStarts(t *testing.T) {
 func TestRecentProjectsAreKeptPerConnection(t *testing.T) {
 	app, dir := connectionsApp(t, nil)
 	saved := addLab(t, app)
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
-	must(app.AddRecentProject("local", "beta", "/me/beta.marasi"))
-	must(app.AddRecentProject(saved.ID, "acme", "/srv/acme.marasi"))
+	must(t, app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
+	must(t, app.AddRecentProject("local", "beta", "/me/beta.marasi"))
+	must(t, app.AddRecentProject(saved.ID, "acme", "/srv/acme.marasi"))
 	// Opening alpha again brings it to the top, once.
-	must(app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
+	must(t, app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
 
 	again := loadConfigApp(t, dir)
 	local := again.RecentProjects("local")
@@ -336,18 +328,12 @@ func TestPlatformKeychainIsUsedInEveryBuild(t *testing.T) {
 func TestRenamingARecentProjectKeepsItsPlace(t *testing.T) {
 	app, dir := connectionsApp(t, nil)
 	saved := addLab(t, app)
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
-	must(app.AddRecentProject("local", "beta", "/me/beta.marasi"))
-	must(app.AddRecentProject(saved.ID, "alpha", "/me/alpha.marasi"))
+	must(t, app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
+	must(t, app.AddRecentProject("local", "beta", "/me/beta.marasi"))
+	must(t, app.AddRecentProject(saved.ID, "alpha", "/me/alpha.marasi"))
 	opened := app.RecentProjects("local")[1].Opened
 
-	must(app.RenameRecentProject("local", "/me/alpha.marasi", "gamma", "/me/gamma.marasi"))
+	must(t, app.RenameRecentProject("local", "/me/alpha.marasi", "gamma", "/me/gamma.marasi"))
 
 	local := loadConfigApp(t, dir).RecentProjects("local")
 	if len(local) != 2 || local[0].Path != "/me/beta.marasi" || local[1].Name != "gamma" || local[1].Path != "/me/gamma.marasi" || local[1].Opened != opened {
@@ -378,17 +364,11 @@ func TestRenamingARecentProjectNotInTheListChangesNothing(t *testing.T) {
 func TestRemovingARecentProjectDropsOnlyThatEntry(t *testing.T) {
 	app, dir := connectionsApp(t, nil)
 	saved := addLab(t, app)
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
-	must(app.AddRecentProject("local", "beta", "/me/beta.marasi"))
-	must(app.AddRecentProject(saved.ID, "alpha", "/me/alpha.marasi"))
+	must(t, app.AddRecentProject("local", "alpha", "/me/alpha.marasi"))
+	must(t, app.AddRecentProject("local", "beta", "/me/beta.marasi"))
+	must(t, app.AddRecentProject(saved.ID, "alpha", "/me/alpha.marasi"))
 
-	must(app.RemoveRecentProject("local", "/me/alpha.marasi"))
+	must(t, app.RemoveRecentProject("local", "/me/alpha.marasi"))
 
 	local := loadConfigApp(t, dir).RecentProjects("local")
 	if len(local) != 1 || local[0].Path != "/me/beta.marasi" {

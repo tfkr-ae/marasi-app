@@ -122,10 +122,9 @@ func TestLedgerColumnLayout(t *testing.T) {
 		}, app.GetLedgerColumnLayout(ledgerFormFactorPhone))
 	})
 
-	t.Run("a section that isn't a mapping reads as no layout", func(t *testing.T) {
+	t.Run("a non-mapping section or partly decoded layout reads as no layout", func(t *testing.T) {
 		for _, content := range []string{
 			"ledger_column_layout: wide\n",
-			"ledger_column_layout: [1, 2]\n",
 			"ledger_column_layout:\n  desktop:\n    order: [path]\n    shares:\n      path: wide\n",
 		} {
 			dir := t.TempDir()

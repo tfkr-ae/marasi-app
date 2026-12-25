@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"runtime/debug"
 	"testing"
 )
 
@@ -14,29 +13,14 @@ import (
 // records from the pinned marasi module. This test keeps that recording at
 // the version go.mod pins.
 func TestHTTPParseCasesRecordedAtPinnedMarasi(t *testing.T) {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		t.Fatal("no build info")
-	}
-	pinned := ""
-	for _, dep := range info.Deps {
-		if dep.Path == "github.com/tfkr-ae/marasi" {
-			pinned = dep.Version
-		}
-	}
-	if pinned == "" {
-		t.Fatal("github.com/tfkr-ae/marasi is not in the build")
-	}
+	pinned := pinnedMarasi(t)
 	data, err := os.ReadFile("frontend/src/lib/checkpoint/httpParse.cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var recorded struct {
-		Marasi string `json:"marasi"`
-		Cases  []struct {
-			Type     string `json:"type"`
-			Protocol string `json:"protocol"`
-		} `json:"cases"`
+		Marasi string            `json:"marasi"`
+		Cases  []json.RawMessage `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)

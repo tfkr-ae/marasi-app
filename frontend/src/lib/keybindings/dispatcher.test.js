@@ -3,28 +3,7 @@ import assert from "node:assert/strict";
 import { buildCatalog, createCatalog } from "./catalog.js";
 import { createDispatcher } from "./dispatcher.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
-
-function keydown(key, code, mods = {}, target = { tagName: "BODY" }) {
-  const event = {
-    key,
-    code,
-    metaKey: false,
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    target,
-    defaultPrevented: false,
-    propagationStopped: false,
-    preventDefault() {
-      this.defaultPrevented = true;
-    },
-    stopImmediatePropagation() {
-      this.propagationStopped = true;
-    },
-    ...mods,
-  };
-  return event;
-}
+import { keydown } from "./testing.js";
 
 const home = { route: "/", modal: null, dialogOpen: false };
 const cmd = (key, code, extra = {}) => keydown(key, code, { metaKey: true, ...extra });
@@ -140,7 +119,7 @@ test("with the menu open, a shortcut closes the menu and runs its action, as wit
   assert.equal(closed, 2);
 });
 
-// The researcher added a bare O to the Ledger's Open (⌘⇧O by default).
+// The profile rebinds the Ledger's Open to ⌘⇧O and a bare O.
 test("with the menu open, an added bare key types into the search while the ⌘ key still runs the action", () => {
   const catalog = buildCatalog();
   const dispatcher = createDispatcher({ catalog, platform: MACOS });
@@ -173,16 +152,6 @@ test("with the menu open, an added bare key types into the search while the ⌘ 
   const chord = cmd("O", "KeyO", { shiftKey: true, target: searchInput });
   assert.equal(dispatcher.dispatch(chord, menuOpen, { closeMenu: () => calls.push("closed") }), true);
   assert.deepEqual(calls, ["closed", "open-request"]);
-});
-
-test("form fields block shortcuts except on Ledger, Logbook, Launchpad and Settings", () => {
-  const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
-  const input = { tagName: "INPUT" };
-  const press = () => keydown("1", "Digit1", { metaKey: true }, input);
-  assert.equal(dispatcher.resolve(press(), { ...home, route: "/armory" }), null);
-  assert.equal(dispatcher.resolve(press(), { ...home, route: "/settings" }), "global.go-home");
-  assert.equal(dispatcher.resolve(press(), { ...home, route: "/ledger" }), "global.go-home");
-  assert.equal(dispatcher.resolve(press(), { ...home, route: "/logbook" }), "global.go-home");
 });
 
 test("running an action from the menu uses the live handler", () => {

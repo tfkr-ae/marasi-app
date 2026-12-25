@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeRunsText, armoryBadge } from "./armoryBadge.js";
+import { armoryBadge } from "./armoryBadge.js";
 
 test("with no active run there is no badge", () => {
   assert.deepEqual(armoryBadge(0), { label: null, text: "", title: "Armory" });

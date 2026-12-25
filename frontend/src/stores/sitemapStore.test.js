@@ -415,24 +415,12 @@ test("a reload reads only the open levels; a closed one reads again when it next
   assert.deepEqual(nodeRows(get(store)), [API, "  v2"]);
 });
 
-// Holds each read until the test releases it, recording the most reads in
-// flight at once.
+// Holds each read until the test releases it.
 function gatedApi(base) {
   const waiting = [];
-  let inFlight = 0;
-  const gate = (read) => (request) =>
-    new Promise((resolve) => {
-      inFlight++;
-      api.maxInFlight = Math.max(api.maxInFlight, inFlight);
-      waiting.push(() => {
-        inFlight--;
-        resolve(read(request));
-      });
-    });
-  const api = {
-    calls: base.calls,
+  const gate = (read) => (request) => new Promise((resolve) => waiting.push(() => resolve(read(request))));
+  return {
     levelCalls: base.levelCalls,
-    maxInFlight: 0,
     waiting,
     listSitemapChildren: gate(base.listSitemapChildren),
     listSitemapLevels: gate(base.listSitemapLevels),
@@ -443,7 +431,6 @@ function gatedApi(base) {
       }
     },
   };
-  return api;
 }
 
 const TREE = {

@@ -200,22 +200,11 @@ test("the active saved query is the one whose query is the box's text, hidden bu
   assert.equal(canSaveQuery(state, "status_code >= 500", true), false);
 });
 
-// A write that waits until `release()`, or fails with `fail(error)`.
-function heldWrite() {
-  let release;
-  let fail;
-  const promise = new Promise((resolve, reject) => {
-    release = resolve;
-    fail = reject;
-  });
-  return { promise, release: (value) => release(value), fail: (error) => fail(error) };
-}
-
 test("saving, renaming and deleting show in the menu before the write lands", async () => {
   const api = fakeApi({ queries: [noise], settings: projectSetting("p1", "Login", 'path = "/login"', 0) });
   const store = await loadedStore(api);
   const save = api.saveAppSavedQueries;
-  let held = heldWrite();
+  let held = Promise.withResolvers();
   api.saveAppSavedQueries = async (list) => {
     await held.promise;
     return save(list);
@@ -223,25 +212,25 @@ test("saving, renaming and deleting show in the menu before the write lands", as
 
   const saving = store.save("Notes", "note:*", "app");
   assert.deepEqual(names(group(store, "app").items), ["Third-party noise", "Notes"]);
-  held.release();
+  held.resolve();
   await saving;
   assert.deepEqual(names(group(store, "app").items), ["Third-party noise", "Notes"]);
 
-  held = heldWrite();
+  held = Promise.withResolvers();
   const renaming = store.rename(group(store, "app").items[0], "Noise");
   assert.deepEqual(names(group(store, "app").items), ["Noise", "Notes"]);
-  held.release();
+  held.resolve();
   await renaming;
 
   const setSetting = api.setClientSetting;
-  const projectHeld = heldWrite();
+  const projectHeld = Promise.withResolvers();
   api.setClientSetting = async (key, value) => {
     await projectHeld.promise;
     return setSetting(key, value);
   };
   const renamingProject = store.rename(group(store, "project").items[0], "Sign in");
   assert.deepEqual(names(group(store, "project").items), ["Sign in"]);
-  projectHeld.release();
+  projectHeld.resolve();
   await renamingProject;
   assert.equal(api.settings["ledger.saved_query.p1"].name, "Sign in");
 });
@@ -249,12 +238,12 @@ test("saving, renaming and deleting show in the menu before the write lands", as
 test("a failed write puts the menu back after showing the change at once", async () => {
   const api = fakeApi({ queries: [noise], settings: projectSetting("p1", "Login", 'path = "/login"', 0) });
   const store = await loadedStore(api);
-  const held = heldWrite();
+  const held = Promise.withResolvers();
   api.deleteClientSetting = () => held.promise;
 
   const removing = store.remove(group(store, "project").items[0]);
   assert.equal(group(store, "project"), undefined, "gone at once");
-  held.fail(new Error("locked"));
+  held.reject(new Error("locked"));
   await assert.rejects(removing, /locked/);
   assert.deepEqual(names(group(store, "project").items), ["Login"]);
 });
@@ -262,12 +251,12 @@ test("a failed write puts the menu back after showing the change at once", async
 test("hiding a built-in shows at once and comes back when the write fails", async () => {
   const api = fakeApi();
   const store = await loadedStore(api);
-  const held = heldWrite();
+  const held = Promise.withResolvers();
   api.setHiddenBuiltins = () => held.promise;
 
   const hiding = store.setBuiltinHidden("server-errors", true);
   assert.equal(hiddenBuiltinCount(get(store)), 1);
-  held.fail(new Error("disk full"));
+  held.reject(new Error("disk full"));
   await assert.rejects(hiding, /disk full/);
   assert.equal(hiddenBuiltinCount(get(store)), 0);
 });
@@ -275,7 +264,7 @@ test("hiding a built-in shows at once and comes back when the write fails", asyn
 test("a move shows one copy at once, in its new place", async () => {
   const api = fakeApi({ queries: [noise, marked] });
   const store = await loadedStore(api);
-  const held = heldWrite();
+  const held = Promise.withResolvers();
   const setSetting = api.setClientSetting;
   api.setClientSetting = async (key, value) => {
     await held.promise;
@@ -285,7 +274,7 @@ test("a move shows one copy at once, in its new place", async () => {
   const moving = store.move(group(store, "app").items[0], "project");
   assert.deepEqual(names(group(store, "project").items), ["Third-party noise"]);
   assert.deepEqual(names(group(store, "app").items), ["Highlighted"]);
-  held.release();
+  held.resolve();
   await moving;
   assert.deepEqual(names(group(store, "project").items), ["Third-party noise"]);
   assert.deepEqual(names(group(store, "app").items), ["Highlighted"]);
@@ -325,19 +314,6 @@ test("loadCounts fills in each query's count, keyed by query", async () => {
     "the app-wide query and the six built-ins",
   );
 });
-
-// A count that answers only when `gates[query]` is released, with `value`.
-function gatedCounts(queries) {
-  const gates = {};
-  const counts = {};
-  for (const [query, value] of Object.entries(queries)) {
-    let release;
-    const gate = new Promise((resolve) => (release = resolve));
-    gates[query] = release;
-    counts[query] = () => gate.then(() => value);
-  }
-  return { gates, counts };
-}
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 

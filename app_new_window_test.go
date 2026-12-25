@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Opening connection windows (ticket 02): Open in New Window on a
-// connection's menu, and New Window on the calling window's connection.
+// Opening connection windows: Open in New Window on a connection's menu,
+// and New Window on the calling window's connection.
 
 func TestOpenInNewWindowOpensAWindowOnThatConnection(t *testing.T) {
 	app, _ := connectionsApp(t, nil)

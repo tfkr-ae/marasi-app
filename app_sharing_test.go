@@ -52,7 +52,7 @@ func TestTurningARemotesPasswordOffForgetsItAndKeepsTheOrigins(t *testing.T) {
 	if !got.NoPassword || !slices.Equal(got.AllowedOrigins, []string{"http://localhost:5173", "wails://wails"}) || got.PasswordRef != "" {
 		t.Fatalf("saved = %+v", got)
 	}
-	if text := appConfigText(t, dir); !strings.Contains(text, "wails://wails") || strings.Contains(text, "password_ref") {
+	if text := readAppConfig(t, dir); !strings.Contains(text, "wails://wails") || strings.Contains(text, "password_ref") {
 		t.Fatalf("config:\n%s", text)
 	}
 	if len(kc.items) != 0 || !slices.Contains(kc.removed, keychainService+"/"+saved.ID) {

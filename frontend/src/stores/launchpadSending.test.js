@@ -147,20 +147,15 @@ for (const [what, answer] of [
   });
 }
 
-test("a check that fails for another reason says nothing about the Marasi, and is asked again on resync", async () => {
-  const error = console.error;
-  console.error = () => {};
+test("a check that fails for another reason says nothing about the Marasi, and is asked again on resync", async (t) => {
+  t.mock.method(console, "error", () => {});
   const answers = [{ status: 500, body: { error: "internal_server_error" } }, { status: 400, body: { error: "bad_request" } }];
   const { store } = setup({ routes: { "GET /launch/connection": () => answers.shift() } });
-  try {
-    await store.populate();
-    assert.equal(needsMarasiUpdate(get(store)), false);
-    assert.equal(get(store).launchpads.length, 2, "the page still loads");
-    await store.resync();
-    assert.equal(needsMarasiUpdate(get(store)), true);
-  } finally {
-    console.error = error;
-  }
+  await store.populate();
+  assert.equal(needsMarasiUpdate(get(store)), false);
+  assert.equal(get(store).launchpads.length, 2, "the page still loads");
+  await store.resync();
+  assert.equal(needsMarasiUpdate(get(store)), true);
 });
 
 // ---- Raw launches ----

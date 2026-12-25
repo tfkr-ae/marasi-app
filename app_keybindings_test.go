@@ -183,20 +183,7 @@ func TestAppKeybindings(t *testing.T) {
 		}
 		for name, update := range cases {
 			t.Run(name, func(t *testing.T) {
-				dir := t.TempDir()
-				app := loadConfigApp(t, dir)
-				before := readAppConfig(t, dir)
-				live := app.GetKeybindings()
-
-				if _, err := app.SaveKeybindings(update, testKeybindingCatalog()); err == nil {
-					t.Fatalf("wanted: an error\ngot: nil")
-				}
-				if after := readAppConfig(t, dir); after != before {
-					t.Fatalf("wanted disk unchanged:\n%s\ngot:\n%s", before, after)
-				}
-				if got := app.GetKeybindings(); !reflect.DeepEqual(got, live) {
-					t.Fatalf("wanted live config unchanged: %+v\ngot: %+v", live, got)
-				}
+				assertSaveRefused(t, update, testKeybindingCatalog(), "")
 			})
 		}
 	})
@@ -292,17 +279,14 @@ func TestAppKeybindings(t *testing.T) {
 	t.Run("should keep an unavailable extension's customizations through saves and restarts and apply them when it returns", func(t *testing.T) {
 		// Two extensions; navigation defaults are positional (⌘⌥1, ⌘⌥2).
 		withExtensions := func(names ...string) KeybindingCatalog {
-			catalog := testKeybindingCatalog()
-			for i, name := range names {
+			catalog := positionalExtensionCatalog(names...)
+			for _, name := range names {
 				catalog.Contexts = append(catalog.Contexts, KeybindingContext{ID: "extension-page." + name})
-				catalog.Actions = append(catalog.Actions,
-					KeybindingAction{ID: "global.open-extension." + name, Context: "global", Defaults: map[string][]string{
-						"macos": {fmt.Sprintf("meta+alt+%d", i+1)}, "windows-linux": {fmt.Sprintf("ctrl+alt+%d", i+1)},
-					}},
-					KeybindingAction{ID: "extension." + name + ".send", Context: "extension-page." + name, Defaults: map[string][]string{
+				catalog.Actions = append(catalog.Actions, KeybindingAction{
+					ID: "extension." + name + ".send", Context: "extension-page." + name, Defaults: map[string][]string{
 						"macos": {"meta+shift+y"}, "windows-linux": {"ctrl+shift+y"},
-					}},
-				)
+					},
+				})
 			}
 			return catalog
 		}
@@ -451,7 +435,7 @@ func TestAppKeybindings(t *testing.T) {
 				if restarted.GetMarasiConfig().VimEnabled {
 					t.Fatalf("wanted: the flag write applied\ngot: vim still enabled")
 				}
-				want, got := keybindingsSection(t, original), keybindingsSection(t, readAppConfig(t, dir))
+				want, got := parsedAppConfig(t, original)["keybindings"], parsedAppConfig(t, readAppConfig(t, dir))["keybindings"]
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("wanted section kept after a flag write: %v\ngot: %v", want, got)
 				}
@@ -570,15 +554,39 @@ func writeAppConfig(t *testing.T, dir, content string) {
 	}
 }
 
-// keybindingsSection is the parsed keybindings value of an app config file,
-// compared as data so the test does not depend on YAML whitespace.
-func keybindingsSection(t *testing.T, content string) any {
+// assertSaveRefused verifies that SaveKeybindings rejects config against
+// catalog (matching wantErr when non-empty) and leaves disk and memory intact.
+func assertSaveRefused(t *testing.T, config KeybindingConfig, catalog KeybindingCatalog, wantErr string) {
+	t.Helper()
+	dir := t.TempDir()
+	app := loadConfigApp(t, dir)
+	before := readAppConfig(t, dir)
+	live := app.GetKeybindings()
+
+	_, err := app.SaveKeybindings(config, catalog)
+	if err == nil || (wantErr != "" && !strings.Contains(err.Error(), wantErr)) {
+		if wantErr == "" {
+			t.Fatalf("wanted: an error\ngot: nil")
+		}
+		t.Fatalf("wanted an error containing: %q\ngot: %v", wantErr, err)
+	}
+	if after := readAppConfig(t, dir); after != before {
+		t.Fatalf("wanted disk unchanged:\n%s\ngot:\n%s", before, after)
+	}
+	if got := app.GetKeybindings(); !reflect.DeepEqual(got, live) {
+		t.Fatalf("wanted live config unchanged: %+v\ngot: %+v", live, got)
+	}
+}
+
+// parsedAppConfig unmarshals an app config YAML document into a map so tests
+// can inspect sections as data without depending on YAML whitespace.
+func parsedAppConfig(t *testing.T, content string) map[string]any {
 	t.Helper()
 	var parsed map[string]any
 	if err := yaml.Unmarshal([]byte(content), &parsed); err != nil {
 		t.Fatalf("parsing app config: %v", err)
 	}
-	return parsed["keybindings"]
+	return parsed
 }
 
 func readAppConfig(t *testing.T, dir string) string {
@@ -693,21 +701,7 @@ func TestAppKeybindingMenuLetters(t *testing.T) {
 		}
 		for name, c := range cases {
 			t.Run(name, func(t *testing.T) {
-				dir := t.TempDir()
-				app := loadConfigApp(t, dir)
-				before := readAppConfig(t, dir)
-				live := app.GetKeybindings()
-
-				_, err := app.SaveKeybindings(c.config, letterKeybindingCatalog())
-				if err == nil || !strings.Contains(err.Error(), c.want) {
-					t.Fatalf("wanted an error containing: %q\ngot: %v", c.want, err)
-				}
-				if after := readAppConfig(t, dir); after != before {
-					t.Fatalf("wanted disk unchanged:\n%s\ngot:\n%s", before, after)
-				}
-				if got := app.GetKeybindings(); !reflect.DeepEqual(got, live) {
-					t.Fatalf("wanted live config unchanged: %+v\ngot: %+v", live, got)
-				}
+				assertSaveRefused(t, c.config, letterKeybindingCatalog(), c.want)
 			})
 		}
 	})

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ARMORY_DOCK, CHECKPOINT_DOCK, DOCK, DOCK_DEFAULT, DOCK_SNAP, DOCK_STRIP, LEDGER_DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
+import { ARMORY_DOCK, CHECKPOINT_DOCK, DOCK, DOCK_DEFAULT, LEDGER_DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
 
 test("every dock opens 320px wide", () => {
   assert.equal(DOCK_DEFAULT, 320);

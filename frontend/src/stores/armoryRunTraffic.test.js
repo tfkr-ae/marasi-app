@@ -377,9 +377,7 @@ test("the open pair stays open when a sort's first page doesn't reach it, and ta
 });
 
 test("a sort keeps the rows shown until the sorted ones are read", async () => {
-  const api = fakeApi(mixed());
-  const view = createRunTrafficView(api);
-  await view.open(RUN);
+  const { view } = await opened(mixed());
   const sorting = view.sortBy("size");
   assert.deepEqual(numbers(view), [1, 2, 3, 4]);
   await sorting;
@@ -485,11 +483,10 @@ test("the top bar counts the Selection, and Clear empties it", async () => {
 });
 
 test("another run starts with no Selection", async () => {
-  const { api, view } = await opened([...many(3), pair(4, { run: "run-2" })]);
+  const { view } = await opened([...many(3), pair(4, { run: "run-2" })]);
   view.clickPair(id(2), { toggle: true });
   await view.open("run-2");
   assert.deepEqual(selected(view), []);
-  assert.ok(api.calls.length >= 2);
 });
 
 // A fake Ledger store's bulk methods, recording what each is sent.
@@ -1090,33 +1087,33 @@ test("grouped, stepping past a group's last row read reads its next page", async
   assert.equal(api.calls.at(-1).Cursor, String(RUN_TRAFFIC_PAGE_SIZE));
 });
 
+const canStep = (view) => [runCanStep(get(view), -1), runCanStep(get(view), 1)];
+
 test("Previous and Next request are unavailable at the ends of the open pair's group", async () => {
   const { view } = await opened(fuzzRun());
   await view.groupBy("status");
   await view.expandAll();
-  const can = () => [runCanStep(get(view), -1), runCanStep(get(view), 1)];
 
   view.openPair(id(3));
-  assert.deepEqual(can(), [false, true]);
+  assert.deepEqual(canStep(view), [false, true]);
   view.openPair(id(9));
-  assert.deepEqual(can(), [true, false]);
+  assert.deepEqual(canStep(view), [true, false]);
   // A group of one pair has nowhere to step.
   view.openPair(id(4));
-  assert.deepEqual(can(), [false, false]);
+  assert.deepEqual(canStep(view), [false, false]);
 });
 
 test("ungrouped, Previous and Next request are unavailable only at the run's ends", async () => {
   const { view } = await opened(many(RUN_TRAFFIC_PAGE_SIZE + 1));
-  const can = () => [runCanStep(get(view), -1), runCanStep(get(view), 1)];
-  assert.deepEqual(can(), [false, false]);
+  assert.deepEqual(canStep(view), [false, false]);
 
   view.openPair(id(1));
-  assert.deepEqual(can(), [false, true]);
+  assert.deepEqual(canStep(view), [false, true]);
   // The last row read, with a page still unread.
   view.openPair(id(RUN_TRAFFIC_PAGE_SIZE));
-  assert.deepEqual(can(), [true, true]);
+  assert.deepEqual(canStep(view), [true, true]);
   await view.step(1);
-  assert.deepEqual(can(), [true, false]);
+  assert.deepEqual(canStep(view), [true, false]);
 });
 
 // A gRPC run: pair 4's payload never got an answer, the others ended with

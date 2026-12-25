@@ -70,7 +70,7 @@ test("a recount keeps the last counts, marked stale, until each new one arrives"
   assert.deepEqual(get(counts), { a: { count: 5, capped: false } });
 });
 
-test("a count that fails shows as not counted and the others still load", async () => {
+test("a count that fails shows as not counted and the others still load", async (t) => {
   const counts = createMatchCounts({
     queries: () => ["bad", "good"],
     count: async (q) => {
@@ -78,13 +78,8 @@ test("a count that fails shows as not counted and the others still load", async 
       return { count: 1, capped: false };
     },
   });
-  const quiet = console.error;
-  console.error = () => {};
-  try {
-    await counts.load();
-  } finally {
-    console.error = quiet;
-  }
+  t.mock.method(console, "error", () => {});
+  await counts.load();
   assert.deepEqual(get(counts), { bad: null, good: { count: 1, capped: false } });
 });
 
