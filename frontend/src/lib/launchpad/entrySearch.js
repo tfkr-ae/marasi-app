@@ -4,7 +4,7 @@
 // and FTS characters in it are matched literally.
 
 /** Marasi's trigram index cannot find shorter terms; it rejects them. */
-export const MIN_ENTRY_SEARCH = 3;
+const MIN_ENTRY_SEARCH = 3;
 
 // Marasi rejects queries longer than this many bytes. GET /launchpad/search
 // wraps the query in `launchpad:* AND (…)`.
@@ -15,7 +15,7 @@ const WRAPPER_BYTES = "launchpad:* AND ()".length;
 const PARTS = ["request_head", "request_body", "response_head", "response_body"];
 
 /** `text` as an AIP-160 string literal: only \ and " need escaping. */
-export const aipString = (text) => `"${text.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+const aipString = (text) => `"${text.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
 
 /**
  * The query matching entries whose request or response head or body contains

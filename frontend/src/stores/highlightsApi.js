@@ -8,9 +8,7 @@ export function createHighlightsApi(client, appConfig) {
   return {
     /** The client bound to its connection now, for a multi-step action (boundAction.js). */
     bind: () => client.bind?.(),
-    getHighlights: () => appConfig.getHighlights(),
-    saveHighlights: (list) => appConfig.saveHighlights(list),
-    resetHighlights: () => appConfig.resetHighlights(),
+    ...appConfig,
     listClientSettings: (prefix) => settings.list(prefix),
     setClientSetting: (key, value) => settings.set(key, value),
     deleteClientSetting: (key) => settings.delete(key),

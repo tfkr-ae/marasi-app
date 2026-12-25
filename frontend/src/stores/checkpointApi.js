@@ -4,17 +4,10 @@
 // file knows the API's shapes.
 import { isCheckpointGone } from "../lib/checkpointHeld.js";
 import { httpParseError } from "../lib/checkpoint/httpParse.js";
+import { encodeBase64Text } from "../lib/service/bytes.js";
 import { isSuperseded } from "../lib/service/errors.js";
 
-/** The text's UTF-8 bytes in base64, as the API takes a Go []byte. */
-export function encodeText(text) {
-  const bytes = new TextEncoder().encode(text ?? "");
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(binary);
-}
-
-/** A held item, from GET /checkpoint or checkpoint.held. */
+/** A held item, from GET /checkpoint. */
 export function toCheckpointItem(item) {
   const common = { ID: item.id, Type: item.type, InterceptedAt: item.intercepted_at };
   // A stream message or trailer block belongs to a streamed pair.
@@ -74,7 +67,7 @@ export const toCheckpointFlags = (event) => ({
 function forwardBody({ Type: type, TextForm: textForm } = {}, body, interceptResponse) {
   const out = {};
   if (body && type === "stream" && textForm) out.text = body;
-  else if (body) out[type === "websocket" || type === "stream" ? "payload" : "raw"] = encodeText(body);
+  else if (body) out[type === "websocket" || type === "stream" ? "payload" : "raw"] = encodeBase64Text(body);
   if (interceptResponse && type === "request") out.intercept_response = true;
   return out;
 }

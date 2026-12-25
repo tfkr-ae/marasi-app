@@ -40,7 +40,7 @@
 // the add pane's addFiles(), addDescriptor() and fetch(), and the origin for
 // an origin card's fetchForOrigin() and addFilesForOrigin().
 import { writable } from "svelte/store";
-import { isSuperseded } from "../lib/service/errors.js";
+import { isSuperseded, serviceErrorMessage } from "../lib/service/errors.js";
 import { GRPC_FRAMINGS } from "./protoSchemaApi.js";
 
 const NO_PROJECT = "no project is open";
@@ -53,7 +53,7 @@ const OWN_EVENT_WINDOW_MS = 5000;
 const RECOUNT_DELAY_MS = 1000;
 
 /** A protobuf schema's detail as the store keeps it. */
-export function schemaOf(detail) {
+function schemaOf(detail) {
   return {
     name: detail.name,
     source: detail.source,
@@ -120,7 +120,7 @@ function isMethod({ origin, path }) {
  * the order Marasi counted them, each method with its calls and the schema
  * whose method path equals it exactly (or null).
  */
-export function coverageOf(schemas, items) {
+function coverageOf(schemas, items) {
   const owners = new Map();
   for (const schema of schemas) {
     for (const service of schema.services) {
@@ -145,7 +145,7 @@ export function coverageOf(schemas, items) {
 }
 
 /** The names of the schemas no method in `coverage` matches, in list order. */
-export function unusedOf(schemas, coverage) {
+function unusedOf(schemas, coverage) {
   const used = new Set(coverage.origins.flatMap((card) => card.methods.map((m) => m.schema)));
   return schemas.filter((schema) => !used.has(schema.name)).map((schema) => schema.name);
 }
@@ -160,9 +160,7 @@ const refusal = (err) => {
   const code = err?.code ?? "error";
   return {
     code,
-    message:
-      REFUSAL_TEXT[code] ??
-      ((typeof err?.body?.message === "string" && err.body.message) || String(err?.message ?? err)),
+    message: REFUSAL_TEXT[code] ?? serviceErrorMessage(err, String(err?.message ?? err)),
   };
 };
 
@@ -182,7 +180,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
 
   // Bumped by clear(), so a read from the last project drops its answer.
   let scope = 0;
-  // Whether Settings has asked for the list since the last clear().
+  // Whether Settings shows the section: from load() until leave() or clear().
   let shown = false;
   // The read under way, and whether another was asked for while it ran.
   let running = null;
@@ -253,7 +251,6 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
     }
   }
 
-  // Reads the by-path counts, and derives coverage from them.
   // Bumped by each count, so an older answer doesn't overwrite a newer one.
   let countSeq = 0;
   // The count under way, for settled().
@@ -270,6 +267,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
     return run;
   }
 
+  // Reads the by-path counts, and derives coverage from them.
   async function countOnce(link, live) {
     try {
       const items = await api.countByPath(link);
@@ -370,7 +368,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
       return reload();
     },
 
-    /** Reads the list again if Settings has shown it, as after a stream reset. */
+    /** Reads the list again while the section shows, as after a stream reset. */
     refresh() {
       return shown ? reload() : Promise.resolve();
     },
@@ -382,7 +380,7 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
       recountTimer = null;
     },
 
-    /** proto.schema.changed `{ name, change }`: reads the list again once it has been shown. */
+    /** proto.schema.changed `{ name, change }`: reads the list again while the section shows. */
     onSchemaChanged({ name } = {}) {
       if (!shown) return Promise.resolve();
       const mark = own.get(name);

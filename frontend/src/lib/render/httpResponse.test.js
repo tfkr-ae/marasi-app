@@ -52,7 +52,6 @@ test("parseRawResponse handles empty bodies (204 / 304) and headerless payloads 
     fallbackContentType: "text/html; charset=utf-8",
     fallbackStatusCode: 200,
   });
-  assert.equal(headerless.hasHead, false);
   assert.equal(headerless.statusCode, 200);
   assert.equal(headerless.contentType, "text/html");
   assert.equal(new TextDecoder().decode(headerless.bodyBytes), "<html><body>Raw</body></html>");

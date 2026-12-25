@@ -13,7 +13,7 @@
 // On a line, spaces are added around what joins two operands and after what
 // introduces one, and none are taken away. Where the scanner can't tell the
 // two kinds of operator apart, the spacing stays as it was written.
-import { isSpace, lineBreak } from "./lines.js";
+import { isSpace, lineBreak, past } from "./lines.js";
 
 // What a frame of the stack holds. BLOCK (the text itself, too) and SWITCH
 // hold statements.
@@ -407,10 +407,7 @@ export function js(text) {
       blockNest = -1;
     }
     else if (closed.after === SWITCH_HEAD) prev = SWITCH_HEAD_END;
-    else {
-      start = operand = bodyNext = true;
-      wantSpace = false;
-    }
+    else start = operand = bodyNext = true;
   }
 
   /** Reads a template's text from `from`, up to its end or its next `${`. */
@@ -663,8 +660,7 @@ export function js(text) {
         plain(i + 1, NEVER, true);
         if (names) f.key = false;
         else if (holdsStatements()) {
-          const { inCase } = f;
-          const { nest } = f;
+          const { inCase, nest } = f;
           startStatement();
           if (!inCase) f.nest = nest;
           else {
@@ -705,8 +701,7 @@ export function js(text) {
           break;
         }
         if (next === 42) {
-          const at = text.indexOf("*/", i + 2);
-          passComment(at < 0 ? end : at + 2);
+          passComment(past(text, "*/", i + 2));
           break;
         }
         endLine(EITHER);

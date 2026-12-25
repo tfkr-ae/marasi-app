@@ -297,10 +297,6 @@ test("carried-CLI dismissal persists per version and degrades gracefully without
   writeDismissedCarriedVersion("25.11.2026", storage);
   assert.equal(readDismissedCarriedVersion(storage), "25.11.2026");
 
-  // Clearing removes key
-  writeDismissedCarriedVersion(null, storage);
-  assert.equal(readDismissedCarriedVersion(storage), null);
-
   // Missing or throwing storage never throws
   assert.equal(readDismissedCarriedVersion(null), null);
   assert.doesNotThrow(() => writeDismissedCarriedVersion("24.11.2026", null));
@@ -395,14 +391,14 @@ test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST
   {
     const { calls, outcome } = await run();
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], "restart-service"]);
-    assert.deepEqual(outcome, { ok: true, text: "Marasi CLI 24.11.2026 installed from app", method: "service" });
+    assert.deepEqual(outcome, { ok: true, text: "Marasi CLI 24.11.2026 installed from app" });
   }
 
   // 1b. Reinstalling same version from carried CLI reports "reinstalled from app"
   {
     const { calls, outcome } = await run({ reinstall: true });
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], "restart-service"]);
-    assert.deepEqual(outcome, { ok: true, text: "Marasi CLI 24.11.2026 reinstalled from app", method: "service" });
+    assert.deepEqual(outcome, { ok: true, text: "Marasi CLI 24.11.2026 reinstalled from app" });
   }
 
   // 2. Connected local service without /service/restart support -> falls back to RestartLocalInstance + retryNow
@@ -410,21 +406,20 @@ test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST
     const { calls, outcome } = await run({ connectionState: localConn({ phase: "connected", restartSupported: false }) });
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], ["restart-local", "local"], "retry"]);
     assert.equal(outcome.ok, true);
-    assert.equal(outcome.method, "local");
   }
 
   // 3. Disconnected/failed local connection -> falls back to RestartLocalInstance + retry
   {
     const { calls, outcome } = await run({ connectionState: localConn({ phase: "failed" }) });
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], ["restart-local", "local"], "retry"]);
-    assert.equal(outcome.method, "local");
+    assert.equal(outcome.ok, true);
   }
 
   // 4. Stopped local connection -> installs without restarting
   {
     const { calls, outcome } = await run({ connectionState: localConn({ phase: "stopped" }) });
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"]]);
-    assert.equal(outcome.method, "none");
+    assert.equal(outcome.ok, true);
   }
 
   // 5. Inactive running local connection -> restarts via RestartLocalInstance
@@ -436,7 +431,7 @@ test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST
       instanceRunning: true,
     });
     assert.deepEqual(calls, ["install", ["refresh", "24.11.2026"], ["restart-local", "local-work"]]);
-    assert.equal(outcome.method, "local");
+    assert.equal(outcome.ok, true);
   }
 
   // 6. Failed install -> refreshes nothing and restarts nothing
@@ -445,7 +440,7 @@ test("applyCarriedCLI installs offline, refreshes local CLI state, and uses POST
       installResult: { outcome: "failed", failure: { kind: "checksum", reason: "Checksum mismatch" } },
     });
     assert.deepEqual(calls, ["install"]);
-    assert.deepEqual(outcome, { ok: false, text: "Checksum mismatch", method: "none" });
+    assert.deepEqual(outcome, { ok: false, text: "Checksum mismatch" });
   }
 });
 

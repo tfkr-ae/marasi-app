@@ -33,10 +33,9 @@ export function pairHasResponse(pair, { incomingResponse = null, responseBody = 
 }
 
 /** Command strip summary for the focused pair. */
-export function pairSummary(pair, { number = "", incomingResponse = null, responseBody = "" } = {}) {
+export function pairSummary(pair, { number = "", incomingResponse = null } = {}) {
   const statusCode =
     Number(incomingResponse?.StatusCode) > 0 ? Number(incomingResponse.StatusCode) : Number(pair?.StatusCode) || 0;
-  const hasResponse = pairHasResponse(pair, { incomingResponse, responseBody });
   const host = pair?.Host ?? "";
   const path = pair?.Path ?? "";
   const fullUrl = pair?.Scheme && host ? `${pair.Scheme}://${host}${path}` : `${host}${path}`;
@@ -45,7 +44,6 @@ export function pairSummary(pair, { number = "", incomingResponse = null, respon
     number: number != null && number !== "" ? String(number) : "",
     method: pair?.Method ?? "",
     methodClass: METHOD_CLASS[pair?.Method] ?? "",
-    hasResponse,
     statusCode,
     status: statusCode > 0 ? statusText(statusCode) : "pending",
     statusClass: statusClass(statusCode),
@@ -64,7 +62,6 @@ export function drawerCopyActions({ hasResponse = false } = {}) {
     {
       id: "copy-request",
       label: "Copy request",
-      shortLabel: "Req",
       icon: "copy",
       actionId: `${DRAWER_CONTEXT}.copy-raw-request`,
       disabled: false,
@@ -72,7 +69,6 @@ export function drawerCopyActions({ hasResponse = false } = {}) {
     {
       id: "copy-response",
       label: "Copy response",
-      shortLabel: "Res",
       icon: "file-output",
       actionId: `${DRAWER_CONTEXT}.copy-raw-response`,
       disabled: !hasResponse,
@@ -100,41 +96,27 @@ export function drawerCopyActions({ hasResponse = false } = {}) {
 // The panes' own copy buttons already copy the request and response.
 const PANE_COPY_IDS = new Set(["copy-request", "copy-response"]);
 
+const OPEN_MESSAGES = {
+  id: "open-messages",
+  label: "Open messages",
+  icon: "radio",
+  actionId: `${DRAWER_CONTEXT}.websocket.open-stream`,
+  group: "stream",
+  accent: true,
+};
+
 /** Quick-copy (URL and browser view) and stream actions shown in the widescreen command strip. */
-export function commandStripCopyActions({ hasResponse = false, canOpenStream = false } = {}) {
+export function commandStripCopyActions({ canOpenStream = false } = {}) {
   return [
-    ...(canOpenStream
-      ? [
-          {
-            id: "open-messages",
-            label: "Open messages",
-            shortLabel: "Messages",
-            icon: "radio",
-            actionId: `${DRAWER_CONTEXT}.websocket.open-stream`,
-            disabled: false,
-            accent: true,
-          },
-        ]
-      : []),
-    ...drawerCopyActions({ hasResponse }).filter((action) => !PANE_COPY_IDS.has(action.id)),
+    ...(canOpenStream ? [{ ...OPEN_MESSAGES, shortLabel: "Messages", disabled: false }] : []),
+    ...drawerCopyActions().filter((action) => !PANE_COPY_IDS.has(action.id)),
   ];
 }
 
 /** Outbound workflow actions shown in the right rail and expanded right actions column. */
 export function rightRailWorkflowActions({ canOpenStream = false, showChef = true } = {}) {
   return [
-    ...(canOpenStream
-      ? [
-          {
-            id: "open-messages",
-            label: "Open messages",
-            icon: "radio",
-            actionId: `${DRAWER_CONTEXT}.websocket.open-stream`,
-            group: "stream",
-            accent: true,
-          },
-        ]
-      : []),
+    ...(canOpenStream ? [OPEN_MESSAGES] : []),
     {
       id: "send-to-launchpad",
       label: "Send to Launchpad",
@@ -189,51 +171,45 @@ export function highlightSwatchTitle(swatch, currentHighlight) {
   return currentHighlight === swatch.number ? `${swatch.label} (click to clear)` : swatch.label;
 }
 
+const NOTE_STATES = {
+  failed: {
+    dot: "bg-error-500",
+    title: "Note not saved: close it or keep typing to try again",
+    statusText: "Not saved",
+    statusTone: "text-error-500",
+  },
+  saving: {
+    dot: "bg-warning-500",
+    title: "Saving the note…",
+    statusText: "Saving…",
+    statusTone: "text-warning-500",
+  },
+  unsaved: {
+    dot: "bg-warning-500",
+    title: "Note edited",
+    statusText: "Edited",
+    statusTone: "text-warning-500",
+  },
+};
+
 /**
  * Note status dot, tooltip, compact save-state label, and details-column
  * heading tint/label. Neutral grey when saved with a note (primary is red,
  * which reads as failure), amber while edited or saving, red when saving failed.
  */
 export function noteIndicator(noteStatus = "saved", hasNote = false, { active = false } = {}) {
-  const dot =
-    noteStatus === "failed"
-      ? "bg-error-500"
-      : noteStatus !== "saved"
-        ? "bg-warning-500"
-        : hasNote
-          ? "bg-surface-500 dark:bg-surface-300"
-          : "";
-  const title =
-    noteStatus === "failed"
-      ? "Note not saved: close it or keep typing to try again"
-      : noteStatus === "saving"
-        ? "Saving the note…"
-        : noteStatus === "unsaved"
-          ? "Note edited"
-          : hasNote
-            ? "Note"
-            : "Add a note";
-  const statusText =
-    noteStatus === "failed"
-      ? "Not saved"
-      : noteStatus === "saving"
-        ? "Saving…"
-        : noteStatus === "unsaved"
-          ? "Edited"
-          : hasNote
-            ? "Saved"
-            : "";
-  const statusTone =
-    noteStatus === "failed" ? "text-error-500" : noteStatus !== "saved" ? "text-warning-500" : "opacity-50";
-  const headingText = active && noteStatus !== "saved" ? statusText : "";
-  const headingTint = !active
-    ? ""
-    : noteStatus === "failed"
-      ? "text-error-500 !opacity-100"
-      : noteStatus !== "saved"
-        ? "text-warning-500 !opacity-100"
-        : "text-surface-900 dark:text-surface-50 !opacity-100";
-  return { dot, title, statusText, statusTone, headingText, headingTint };
+  const pending = noteStatus in NOTE_STATES;
+  const state = NOTE_STATES[noteStatus] ?? {
+    dot: hasNote ? "bg-surface-500 dark:bg-surface-300" : "",
+    title: hasNote ? "Note" : "Add a note",
+    statusText: hasNote ? "Saved" : "",
+    statusTone: "opacity-50",
+  };
+  return {
+    ...state,
+    headingText: active && pending ? state.statusText : "",
+    headingTint: !active ? "" : `${pending ? state.statusTone : "text-surface-900 dark:text-surface-50"} !opacity-100`,
+  };
 }
 
 /** Presentation state for the 50/50 pane identifier bar directly above the editors. */

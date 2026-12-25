@@ -34,10 +34,6 @@ export function createFetchEventSource(fetch) {
       this.listeners.get(type).add(listener);
     }
 
-    removeEventListener(type, listener) {
-      this.listeners.get(type)?.delete(listener);
-    }
-
     close() {
       if (this.closed) return;
       this.closed = true;

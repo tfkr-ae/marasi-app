@@ -1,6 +1,5 @@
 // How the tool contract checks report: one line per check, named, then a
-// summary. A failing check fails the run; a pending one says what it waits
-// for and doesn't.
+// summary. A failing check fails the run.
 
 export function createReport(group) {
   const results = [];
@@ -11,7 +10,6 @@ export function createReport(group) {
   return {
     pass: (name, detail) => line("PASS", name, detail),
     fail: (name, detail) => line("FAIL", name, detail),
-    pending: (name, reason) => line("PENDING", name, reason),
     /** Runs `fn`; a throw fails the check with its message. */
     async check(name, fn) {
       try {
@@ -25,7 +23,7 @@ export function createReport(group) {
     finish() {
       const count = (status) => results.filter((r) => r.status === status).length;
       const failed = results.filter((r) => r.status === "FAIL");
-      console.log(`\n${group}: ${count("PASS")} passed, ${failed.length} failed, ${count("PENDING")} pending`);
+      console.log(`\n${group}: ${count("PASS")} passed, ${failed.length} failed`);
       for (const r of failed) console.log(`  failed: ${r.name}`);
       return failed.length ? 1 : 0;
     },

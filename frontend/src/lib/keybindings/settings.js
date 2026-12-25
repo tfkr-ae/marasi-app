@@ -1,6 +1,6 @@
 import { slugify } from "./catalog.js";
 import { contextsConflict } from "./contexts.js";
-import { isReservedBinding, reservedBindingProblem } from "./gate.js";
+import { isReservedBinding } from "./gate.js";
 import { bindingFromEvent, bindingLabelParts, formatBinding, normalizeBinding } from "./keys.js";
 import { OPEN_MENU } from "./keymap.js";
 import { PLATFORM_NAMES } from "./platform.js";
@@ -10,7 +10,6 @@ import {
   factoryProfile,
   menuGroupId,
   menuLetterProblem,
-  menuLetters,
   profileKeymap,
   settleProfile,
   validateLetters,
@@ -45,14 +44,10 @@ export function actionBindings(catalog, profile, platform, actionId) {
 //   { profileId, platform, actionId }
 
 function updateVariant(draft, { profileId, platform }, update) {
-  return {
-    ...draft,
-    profiles: draft.profiles.map((profile) =>
-      profile.id === profileId
-        ? { ...profile, overrides: { ...profile.overrides, [platform]: update(profile.overrides?.[platform] ?? []) } }
-        : profile,
-    ),
-  };
+  return updateProfile(draft, profileId, (profile) => ({
+    ...profile,
+    overrides: { ...profile.overrides, [platform]: update(profile.overrides?.[platform] ?? []) },
+  }));
 }
 
 function sameSet(a, b) {
@@ -68,11 +63,7 @@ function setBindings(catalog, draft, target, keys) {
   const inherit = defaults && sameSet(unique, defaults);
   return updateVariant(draft, target, (list) => {
     const rest = list.filter((o) => o.action !== target.actionId);
-    if (inherit) return rest;
-    const index = list.findIndex((o) => o.action === target.actionId);
-    const next = { action: target.actionId, keys: unique };
-    if (index === -1) return [...rest, next];
-    return list.map((o, i) => (i === index ? next : o));
+    return inherit ? rest : [...rest, { action: target.actionId, keys: unique }];
   });
 }
 
@@ -126,10 +117,7 @@ export function resetPlatform(catalog, draft, variant) {
 // Letters hold on both platforms, so a target names no platform.
 
 function updateLetters(draft, profileId, update) {
-  return {
-    ...draft,
-    profiles: draft.profiles.map((profile) => (profile.id === profileId ? { ...profile, letters: update(profile.letters ?? []) } : profile)),
-  };
+  return updateProfile(draft, profileId, (profile) => ({ ...profile, letters: update(profile.letters ?? []) }));
 }
 
 // Sets the group's menu letter. The factory letter becomes inheritance
@@ -139,10 +127,7 @@ export function setGroupLetter(catalog, draft, { profileId, groupId }, letter) {
   const factory = catalog.groups.find((group) => menuGroupId(group) === groupId)?.letter;
   return updateLetters(draft, profileId, (list) => {
     const rest = list.filter((l) => l.group !== groupId);
-    if (letter === factory) return rest;
-    const index = list.findIndex((l) => l.group === groupId);
-    const next = { group: groupId, letter };
-    return index === -1 ? [...rest, next] : list.map((l, i) => (i === index ? next : l));
+    return letter === factory ? rest : [...rest, { group: groupId, letter }];
   });
 }
 
@@ -490,8 +475,6 @@ function explain(catalog, problem) {
   switch (problem.kind) {
     case "menu-unbound":
       return [[first, "The Marasi menu must have a binding"]];
-    case "reserved":
-      return [[first, reservedBindingProblem(problem.binding)]];
     case "duplicate":
       return [
         [first, `${binding} is also bound to ${other(rest[0], first)}`],
@@ -554,46 +537,17 @@ function rowProblems(catalog, profile, platform) {
   return { conflicts, shadows };
 }
 
-// The profile-level rules SaveKeybindings checks before any binding
-// (checkKeybindingStructure in keybinding_validation.go): valid unique ids,
-// unique nonempty names (trimmed, case-insensitive) and an active profile
-// that exists. Bindings in a draft come from capture, so they are always
-// canonical and never reserved here.
-const PROFILE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-function profileProblems(draft) {
-  const problems = [];
-  const at = (profile, message) => ({ profileId: profile?.id ?? null, platform: null, groupId: null, actionId: null, message });
-  const ids = new Set();
-  const names = new Set();
-  for (const profile of draft.profiles) {
-    if (!PROFILE_ID.test(profile.id)) problems.push(at(profile, `Profile id "${profile.id}" is invalid`));
-    else if (ids.has(profile.id)) problems.push(at(profile, `Profile id "${profile.id}" is used twice`));
-    ids.add(profile.id);
-    const name = (profile.name ?? "").trim();
-    if (!name) problems.push(at(profile, "A profile has no name"));
-    else if (names.has(name.toLowerCase())) problems.push(at(profile, `Profile name "${name}" is used twice`));
-    names.add(name.toLowerCase());
-  }
-  if (!draft.profiles.some((profile) => profile.id === draft.activeProfile)) {
-    problems.push(at(null, "The active profile does not exist"));
-  }
-  return problems;
-}
-
 // Everything that blocks saving `draft`: every profile and both platform
 // variants, not only the one on screen. Each problem says where it is, so
 // one on a hidden profile or platform can still be found and shown:
 //   { profileId, platform, groupId, actionId, message }
 // `message` reads "Profile · Platform · Page · State · Action: explanation".
-// Profile-level problems have null platform, groupId and actionId. A menu
-// letter problem holds on both platforms (null platform, null actionId): it
-// has `menuGroupId`, the first group it names, its sidebar `groupId` is that
-// group's context (null for a group the catalog lacks), and its message reads
-// "Profile · explanation". With `current` ({ profileId, platform }) that
-// variant's problems come first.
-export function saveProblems(catalog, draft, current = {}) {
-  const variant = draft.profiles.flatMap((profile) =>
+// A menu letter problem holds on both platforms (null platform, null
+// actionId): it has `menuGroupId`, the first group it names, its sidebar
+// `groupId` is that group's context (null for a group the catalog lacks),
+// and its message reads "Profile · explanation".
+export function saveProblems(catalog, draft) {
+  return draft.profiles.flatMap((profile) =>
     validateProfile(catalog, profile).map((problem) => {
       if (problem.platform === null) {
         const [first] = problem.groups;
@@ -619,8 +573,6 @@ export function saveProblems(catalog, draft, current = {}) {
       };
     }),
   );
-  const onScreen = (p) => p.profileId === current.profileId && (p.platform === current.platform || p.platform === null);
-  return [...profileProblems(draft), ...variant.filter(onScreen), ...variant.filter((p) => !onScreen(p))];
 }
 
 // The profile's menu letter problems (validateLetters), per group id and
@@ -665,14 +617,13 @@ function letterRowProblems(catalog, profile, platform) {
 // letter, `resettable` whether the profile overrides it, and `status`
 // "conflict" (with `problem` explaining it) or "".
 function menuGroupRows(catalog, profile, entryId, problems) {
-  const letters = menuLetters(catalog, profile);
   const overridden = new Set((profile.letters ?? []).map((l) => l.group));
   return (catalog.groupsIn?.(entryId) ?? []).map((group) => {
     const id = menuGroupId(group);
     return {
       id,
       group,
-      letter: (profile.letters ?? []).find((l) => l.group === id)?.letter ?? letters[id],
+      letter: (profile.letters ?? []).find((l) => l.group === id)?.letter ?? group.letter,
       factoryLetter: group.letter,
       resettable: overridden.has(id),
       status: problems.has(id) ? "conflict" : "",
@@ -696,13 +647,13 @@ function resetChanges(catalog, profile, platform, actionId, bindings) {
 
 // The modal's view of one profile's platform variant:
 //   { groups: [group], actionCount, unboundCount, conflictCount }
-//   group = { id, page, state, all: [row], items: [row], menuGroups: [groupRow],
+//   group = { id, page, state, all: [row], items: [row],
 //             menuItems: [groupRow], actionCount, unboundCount, conflictCount }
 // `all` is every row of the entry, `items` those matching `query` and
 // `filter` ("all" | "unbound" | "conflict"), and `actionCount` the available
-// actions (the sidebar's plain count). `menuGroups` are the entry's menu
-// groups (menuGroupRows) and `menuItems` those matching the search and
-// filter; a group's letter conflict counts in `conflictCount`. A row is
+// actions (the sidebar's plain count). `menuItems` are the entry's menu
+// groups (menuGroupRows) matching the search and filter; a group's letter
+// conflict counts in `conflictCount`. A row is
 //   { action, bindings, display, resettable, status, problem }
 // with `display` the palette notation of each binding, `resettable` whether
 // Reset would change its bindings, `status` "conflict"
@@ -760,7 +711,6 @@ export function browse({ catalog, profile, platform, query = "", filter = "all" 
       state: group.state,
       all,
       items,
-      menuGroups,
       menuItems,
       actionCount: all.filter((row) => row.available).length,
       unboundCount: count(all, "unbound"),

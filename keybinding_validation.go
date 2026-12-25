@@ -387,7 +387,7 @@ func validateKeybindings(config KeybindingConfig, actions KeybindingCatalog) (ke
 	}
 	var problems []error
 	for _, profile := range config.Profiles {
-		for _, problem := range letterProblems(catalog, actions.Groups, profile) {
+		for _, problem := range letterProblems(catalog, actions, profile) {
 			problems = append(problems, fmt.Errorf("profile %q: %s", profile.Name, problem))
 		}
 		letters := profileLetters(actions.Groups, profile)
@@ -442,47 +442,19 @@ func nonMenu(a, b KeybindingAction) KeybindingAction {
 	return a
 }
 
-// menuLevels mirrors menuLevels in profiles.js: the global groups, and for
-// each other context the global groups with the groups of every context it
-// conflicts with (itself and the same-tier contexts it overlaps, such as
-// launchpad.tree beside launchpad), since one menu lists them all. Groups
-// keep catalog order.
-func menuLevels(catalog keybindingCatalog, groups []KeybindingGroup) [][]KeybindingGroup {
-	var global []KeybindingGroup
-	var contexts []string
-	for _, group := range groups {
-		if group.Context == "global" {
-			global = append(global, group)
-		} else if !slices.Contains(contexts, group.Context) {
-			contexts = append(contexts, group.Context)
-		}
-	}
-	levels := [][]KeybindingGroup{global}
-	for _, context := range contexts {
-		level := slices.Clone(global)
-		for _, group := range groups {
-			if group.Context != "global" && catalog.conflicting(context, group.Context) {
-				level = append(level, group)
-			}
-		}
-		levels = append(levels, level)
-	}
-	return levels
-}
-
 // letterProblems mirrors validateLetters in profiles.js, with the same
 // explanations. An override must be a usable letter (menuLetterProblem),
 // for dormant groups too, and given once per group; then two groups at one
-// menu level (menuLevels) may not share a letter. A group is named
+// menu level (menuReach) may not share a letter. A group is named
 // "Label (context)", or by its id when the catalog lacks it. A group with
 // no usable override keeps its factory letter, and overrides for groups the
 // catalog lacks are dormant.
-func letterProblems(catalog keybindingCatalog, groups []KeybindingGroup, profile KeybindingProfile) []string {
+func letterProblems(catalog keybindingCatalog, described KeybindingCatalog, profile KeybindingProfile) []string {
 	byID := map[string]KeybindingGroup{}
-	for _, group := range groups {
+	for _, group := range described.Groups {
 		byID[group.ID] = group
 	}
-	letters := profileLetters(groups, profile)
+	letters := profileLetters(described.Groups, profile)
 	name := func(id string) string {
 		if group, ok := byID[id]; ok {
 			return fmt.Sprintf("%s (%s)", group.Label, group.Context)
@@ -501,7 +473,8 @@ func letterProblems(catalog keybindingCatalog, groups []KeybindingGroup, profile
 		}
 	}
 	reported := map[[2]string]bool{}
-	for _, level := range menuLevels(catalog, groups) {
+	for _, reach := range menuReach(catalog, described) {
+		level := reach.groups
 		for i, first := range level {
 			for _, second := range level[i+1:] {
 				pair := [2]string{min(first.ID, second.ID), max(first.ID, second.ID)}

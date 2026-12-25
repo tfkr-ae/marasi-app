@@ -161,7 +161,14 @@ export const includesIdle = ({ enabled, defaultPolicy, rules = [] }) =>
 export const byPattern = (a, b) => (a.pattern.text < b.pattern.text ? -1 : a.pattern.text > b.pattern.text ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** What the rule modal saves of a draft: its action, patterns and note, never its on/off. */
-export const ruleFields = ({ action, scheme, host, port, path, note }) => ({ action, scheme, host, port, path, note });
+export const ruleFields = ({ action = "include", scheme = "", host = "", port = "", path = "", note = "" }) => ({
+  action,
+  scheme,
+  host,
+  port,
+  path,
+  note,
+});
 
 /**
  * Initial `{ draft, preset }` state for the Compass rule modal (`RuleModal`):
@@ -173,36 +180,12 @@ export const ruleFields = ({ action, scheme, host, port, path, note }) => ({ act
  * - A new rule with only `url` starts on its narrowest directory preset.
  */
 export function initialRuleDraft({ rule = null, url = "", draft = null } = {}) {
-  const lead = rule?.action ?? draft?.action ?? "include";
-  const base = { scheme: "", host: "", port: "", path: "", note: "", action: lead };
-  if (rule) {
-    return {
-      draft: { ...base, scheme: rule.scheme, host: rule.host, port: rule.port, path: rule.path, note: rule.note },
-      preset: null,
-    };
-  }
-  if (draft) {
-    return {
-      draft: {
-        ...base,
-        scheme: draft.scheme ?? "",
-        host: draft.host ?? "",
-        port: draft.port ?? "",
-        path: draft.path ?? "",
-        note: draft.note ?? "",
-        action: draft.action ?? lead,
-      },
-      preset: null,
-    };
-  }
-  if (url) {
-    const start = urlPresets(url).find((p) => p.key === "path") ?? urlPresets(url)[0];
-    if (start) {
-      return {
-        draft: { ...base, ...start.rule },
-        preset: start.key,
-      };
-    }
-  }
-  return { draft: base, preset: null };
+  const given = rule ?? draft;
+  if (given) return { draft: ruleFields(given), preset: null };
+  const presets = urlPresets(url);
+  const start = presets.find((p) => p.key === "path") ?? presets[0];
+  return {
+    draft: { action: "include", scheme: "", host: "", port: "", path: "", note: "", ...start?.rule },
+    preset: start?.key ?? null,
+  };
 }

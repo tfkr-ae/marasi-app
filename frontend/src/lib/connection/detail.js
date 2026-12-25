@@ -3,13 +3,13 @@
 // actions/progress/contextual-slot precedence, and collapsed setup disclosure header.
 import { nightlyNotes } from "../updates.js";
 import { toastSettings } from "../toasts.js";
+import { downloadPercent, versionWithChannel } from "./cli.js";
+import { whereText } from "./status.js";
 
 /** Host, instance, and OS metadata line under the connection name. */
 export function detailWhereText(connection, { instance = null, os = null } = {}) {
-  const host =
-    connection.kind === "local" ? "This machine" : (connection.url?.replace(/^https?:\/\//, "") ?? "");
   const inst = instance || (connection.kind === "local" ? connection.instance : null) || null;
-  return [host, inst ? `instance ${inst}` : null, os || null].filter(Boolean).join(" · ");
+  return [whereText(connection), inst ? `instance ${inst}` : null, os || null].filter(Boolean).join(" · ");
 }
 
 /**
@@ -25,10 +25,7 @@ export function resolvedServiceChannel({ isActive = true, connectionState = null
 /** Service version, build channel, and API level line, or null before reaching a service. */
 export function serviceMetaText({ version = null, channel = null, api = null } = {}, updateState = null) {
   if (!version) return null;
-  const effectiveChannel = updateState?.channel || channel;
-  const hasChannel = effectiveChannel && version.toLowerCase().includes(`(${effectiveChannel.toLowerCase()}`);
-  const ch = effectiveChannel && !hasChannel ? ` (${effectiveChannel})` : "";
-  return `Marasi ${version}${ch} · API ${api ?? "none"}`;
+  return `Marasi ${versionWithChannel(version, updateState?.channel || channel)} · API ${api ?? "none"}`;
 }
 
 /** Concise inline Stop confirmation copy for the contextual slot. */
@@ -107,7 +104,6 @@ export function serviceChannelControls(connectionState, updateState) {
     channel,
     reinstallLabel: `Reinstall latest ${channel}`,
     disabled,
-    switchingChannel: Boolean(updateState?.switchingChannel),
   };
 }
 
@@ -197,14 +193,12 @@ export function serviceUpdateProgress(updateState, connectionName) {
   const install = updateState?.install ?? null;
   const restartRequired = Boolean(updateState?.restartRequired || install?.state === "installed");
   const step = install?.step || "download";
-  const swapping = step === "install" || step === "swap";
+  const swapping = step === "install";
 
   const stepIndex = restartRequired ? 3 : swapping ? 2 : step === "verify" ? 1 : 0;
 
-  let percent;
-  if (!restartRequired && step === "download" && install?.total > 0) {
-    percent = Math.min(100, Math.max(0, Math.floor((install.received * 100) / install.total)));
-  }
+  const percent =
+    !restartRequired && step === "download" ? downloadPercent(install?.received, install?.total) : undefined;
 
   let heading;
   if (restartRequired) {
@@ -232,15 +226,8 @@ export function serviceUpdateProgress(updateState, connectionName) {
 }
 
 /**
- * Strict 7-tier precedence for the single contextual slot below the action bar
- * (at most one card renders at a time):
- * 1. restartConfirm / stopConfirm
- * 2. installing (download/verify/swap)
- * 3. restartRequired
- * 4. carriedUpgrade (desktop local)
- * 5. available
- * 6. channelMismatch (desktop local)
- * 7. installError / restartError (plus stopError / apiWarning)
+ * Picks the card for the single contextual slot below the action bar: the
+ * first match wins, so at most one card renders at a time.
  */
 export function contextualSlotKind({
   isActive,

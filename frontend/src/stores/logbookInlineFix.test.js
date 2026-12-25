@@ -24,7 +24,7 @@ test("Save on a fix writes only that item, over the record as it is now, then op
   store.open("finding", "f1");
   store.updateFix({ WriteUp: "Reflected XSS in q" });
   // The modal saved another field meanwhile.
-  store.setRecords("finding", [finding("f1", { Title: "Renamed", TreatmentPlan: "Encode output" })]);
+  store.applyRecord("finding", finding("f1", { Title: "Renamed", TreatmentPlan: "Encode output" }));
   const result = await store.saveFix();
 
   assert.equal(result.ok, true);
@@ -64,7 +64,7 @@ test("a requests fix links and unlinks only what it changed", async () => {
   store.linkFixRequest("r2");
   store.unlinkFixRequest("r1");
   // Linked elsewhere meanwhile.
-  store.setRecords("testCase", [testCase("t1", { Note: "Tried", Requests: ["r1", "r9"] })]);
+  store.applyRecord("testCase", testCase("t1", { Note: "Tried", Requests: ["r1", "r9"] }));
   await store.saveRequestsFix();
   assert.deepEqual(api.calls, [
     ["linkRequestToTestCase", "t1", "r2"],
@@ -174,7 +174,7 @@ test("a fix and the modal's session stage apart", async () => {
 test("a fix with no input follows the record when it is saved elsewhere", async () => {
   const { store } = await loaded({ findings: [finding("f1")] });
   store.open("finding", "f1");
-  store.setRecords("finding", [finding("f1", { WriteUp: "From the modal" })]);
+  store.applyRecord("finding", finding("f1", { WriteUp: "From the modal" }));
   assert.equal(fix(store).item, "CVSSVector");
 });
 

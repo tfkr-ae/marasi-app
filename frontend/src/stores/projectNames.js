@@ -16,8 +16,8 @@ export function folderOf(path) {
 }
 
 // The names, lower-cased, the listed projects in `folder` hold.
-function namesIn(projects, folder, except = null) {
-  return new Set(projects.filter((p) => p.path !== except && folderOf(p.path) === folder).map((p) => p.name.toLowerCase()));
+function namesIn(projects, folder) {
+  return new Set(projects.filter((p) => folderOf(p.path) === folder).map((p) => p.name.toLowerCase()));
 }
 
 /**
@@ -39,7 +39,7 @@ export function renameCheck({ projects, project, name }) {
   if (clean === project.name) return result(null, true);
   const lower = clean.toLowerCase();
   if (lower === project.name.toLowerCase()) return result("Case-only rename not supported");
-  if (namesIn(projects, folderOf(project.path), project.path).has(lower)) return result(`${clean} already exists`);
+  if (namesIn(projects, folderOf(project.path)).has(lower)) return result(`${clean} already exists`);
   return result(null);
 }
 

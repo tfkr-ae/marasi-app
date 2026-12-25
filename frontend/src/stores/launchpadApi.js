@@ -1,15 +1,14 @@
 // Launchpad's api over the service client: each call reads or writes a
 // control API route and maps its snake_case answer to the PascalCase shape
 // createLaunchpadStore keeps, which the Launchpad page and its helpers read.
-// What the Go bindings did on top of Marasi lives here too: a cancel that
-// lost the race to the launch's end, which is no error.
+// A cancel that lost the race to the launch's end is no error.
 // The mapper for launch stream events (toLaunch; traffic events use
 // trafficApi.js's toRequestEvent and toResponseEvent) is
 // exported for launchpadStore.js.
 import { decodeBase64Text } from "../lib/service/bytes.js";
 import { launchBody } from "../lib/launchpad/sending.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
-import { pairQuery, toDetails } from "./trafficApi.js";
+import { orNull, queryErrorOf, toDetails } from "./trafficApi.js";
 
 /** A launchpad from GET /launchpad, in the store's fields. */
 export function toLaunchpad(launchpad) {
@@ -105,13 +104,6 @@ function toLaunchpadDetails(pair) {
   return answered ? details : { ...details, Response: null };
 }
 
-// An invalid_query refusal as the QueryError data the store reads, or null
-// for any other error. The position is in the researcher's text.
-function queryErrorOf(err) {
-  if (err?.code !== "invalid_query") return null;
-  return { Message: err.body?.message ?? String(err), Position: err.body?.position ?? 0 };
-}
-
 const isNotFound = (err) => err?.code === "not_found";
 
 // The target of a bulk link or unlink to a finding or test case.
@@ -129,22 +121,16 @@ export function createLaunchpadApi(client) {
       const launchpad = await client.get(`/launchpad/${id}`);
       return (launchpad.items ?? []).map(toEntry);
     },
-    // Null for a pair the service can't find, as the binding gave. A
-    // streamed request is stored with an empty body, so its request is the
-    // one Marasi joins from its messages, ready to launch. While the
-    // request is still streaming Marasi refuses to join it
-    // (stream_request_open): the stored request stays, marked
-    // RequestStreaming, and the store refuses to launch it. Through `link`,
-    // a bind(), when given.
+    // Null for a pair the service can't find. A streamed request is stored
+    // with an empty body, so its request is the one Marasi joins from its
+    // messages, ready to launch. While the request is still streaming Marasi
+    // refuses to join it (stream_request_open): the stored request stays,
+    // marked RequestStreaming, and the store refuses to launch it. Through
+    // `link`, a bind(), when given.
     async getRawDetails(id, { link } = {}) {
       const from = link ?? client;
-      let pair;
-      try {
-        pair = await from.get(`/traffic/${id}`, pairQuery());
-      } catch (err) {
-        if (isNotFound(err)) return null;
-        throw err;
-      }
+      const pair = await orNull(from.get(`/traffic/${id}`));
+      if (!pair) return null;
       const details = { ...toLaunchpadDetails(pair), RequestStreaming: false };
       if (!pair.streamed?.request) return details;
       try {
@@ -156,15 +142,6 @@ export function createLaunchpadApi(client) {
       } catch (err) {
         if (isStreamRequestOpen(err)) return { ...details, RequestStreaming: true };
         if (isNotFound(err)) return null;
-        throw err;
-      }
-    },
-    // An entry's note, "" when it has none.
-    async getNote(id) {
-      try {
-        return (await client.get(`/notes/${id}`)).note ?? "";
-      } catch (err) {
-        if (isNotFound(err)) return "";
         throw err;
       }
     },
@@ -206,12 +183,8 @@ export function createLaunchpadApi(client) {
     },
     // An open connection or one Marasi closed lately, null for any other.
     async getConnection(id) {
-      try {
-        return toConnection(await client.get(`/launch/connection/${id}`));
-      } catch (err) {
-        if (isNotFound(err)) return null;
-        throw err;
-      }
+      const conn = await orNull(client.get(`/launch/connection/${id}`));
+      return conn ? toConnection(conn) : null;
     },
     // `body` is { host, port, tls, sni, alpn, protocol, name }. Through
     // `link`, a bind(), when given, as closeConnection.

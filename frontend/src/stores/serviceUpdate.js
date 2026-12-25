@@ -18,6 +18,20 @@ const isUpdatesUnavailable = (err) =>
 
 const isDevBuildError = (err) => err?.code === "development_build";
 
+function failedInstall({ version = "", kind = "", step = "", message = "", page = "" }, installPath = "") {
+  if (kind === "cancelled") return { install: null, error: null };
+  const isPermissions = kind === "permissions";
+  return {
+    install: { state: "failed", version, step, message },
+    error: {
+      code: isPermissions ? "install_path_not_writable" : (kind || "install_failed"),
+      message: message || "Update failed",
+      page,
+      installPath: isPermissions ? installPath : "",
+    },
+  };
+}
+
 function parseSnapshotInstall(raw, installPath) {
   if (!raw || !raw.state || raw.state === "idle") return { install: null, error: null };
   if (raw.state === "running") {
@@ -45,27 +59,16 @@ function parseSnapshotInstall(raw, installPath) {
   }
   if (raw.state === "failed") {
     const err = raw.error ?? {};
-    if (err.kind === "cancelled") return { install: null, error: null };
-    const failed = {
-      state: "failed",
-      version: raw.version ?? "",
-      kind: err.kind ?? "",
-      step: err.step ?? raw.step ?? "",
-      message: err.message ?? "",
-      page: err.page ?? "",
-      installPath: err.kind === "permissions" ? (installPath ?? "") : "",
-    };
-    return {
-      install: failed,
-      error: {
-        code: err.kind === "permissions" ? "install_path_not_writable" : (err.kind || "install_failed"),
-        kind: failed.kind,
-        step: failed.step,
-        message: failed.message || "Update failed",
-        page: failed.page,
-        installPath: failed.installPath,
+    return failedInstall(
+      {
+        version: raw.version ?? "",
+        kind: err.kind ?? "",
+        step: err.step ?? raw.step ?? "",
+        message: err.message ?? "",
+        page: err.page ?? "",
       },
-    };
+      installPath ?? "",
+    );
   }
   return { install: null, error: null };
 }
@@ -80,16 +83,15 @@ const initial = () => ({
   restartRequired: false,
   // Bumped whenever a live install completes so a dismissed restart banner resurfaces.
   installedSeq: 0,
-  // The newest build the service found: {version, channel, published, notes, page}, or null.
+  // The newest build the service found: {version, channel, notes, page}, or null.
   available: null,
   // The running or last install: {state: "running", version, step, received, total, joined},
-  // {state: "installed", version, installPath} or {state: "failed", version, kind, step, message, page, installPath}, or null.
+  // {state: "installed", version, installPath} or {state: "failed", version, step, message}, or null.
   install: null,
   checking: false,
   switchingChannel: false,
   startingInstall: false,
   cancelling: false,
-  checkResult: null,
   error: null,
 });
 
@@ -139,6 +141,19 @@ export function createServiceUpdateStore(api = null) {
     return { link, live };
   }
 
+  function quietRefusal(err, live, idle = {}) {
+    if (isSuperseded(err) || !live()) return { ok: false, superseded: true };
+    if (isUpdatesUnavailable(err)) {
+      set({ loaded: true, supported: false, error: null, ...idle });
+      return { ok: false, unsupported: true };
+    }
+    if (isDevBuildError(err)) {
+      set({ loaded: true, development: true, error: null, ...idle });
+      return { ok: false, development: true };
+    }
+    return null;
+  }
+
   const handlers = {
     "update.available": (available) =>
       store.update((s) => ({
@@ -177,143 +192,83 @@ export function createServiceUpdateStore(api = null) {
         },
       })),
     "update.failed": (e) =>
-      store.update((s) => {
-        if (e.kind === "cancelled") {
-          return {
-            ...s,
-            startingInstall: false,
-            cancelling: false,
-            install: null,
-            error: null,
-          };
-        }
-        const installPath = e.installPath || (e.kind === "permissions" ? s.installPath : "") || "";
-        const page = e.page || s.available?.page || "";
-        const failed = {
-          state: "failed",
-          version: e.version ?? s.install?.version ?? s.available?.version ?? "",
-          kind: e.kind ?? "",
-          step: e.step ?? "",
-          message: e.message ?? "",
-          page,
-          installPath,
-        };
-        return {
-          ...s,
-          startingInstall: false,
-          cancelling: false,
-          install: failed,
-          error: {
-            code: e.kind === "permissions" ? "install_path_not_writable" : (e.kind || "install_failed"),
-            kind: failed.kind,
-            step: failed.step,
-            message: failed.message || "Update failed",
-            page,
-            installPath,
+      store.update((s) => ({
+        ...s,
+        startingInstall: false,
+        cancelling: false,
+        ...failedInstall(
+          {
+            version: e.version ?? s.install?.version ?? s.available?.version ?? "",
+            kind: e.kind ?? "",
+            step: e.step ?? "",
+            message: e.message ?? "",
+            page: e.page || s.available?.page || "",
           },
-        };
-      }),
+          s.installPath ?? "",
+        ),
+      })),
   };
 
   async function load() {
-    if (!api?.getUpdate) return { ok: false };
     const { link, live } = boundCall();
     try {
       const body = await api.getUpdate(link);
       if (!live()) return { ok: false, superseded: true };
       applySnapshot(body);
-      return { ok: true, body };
+      return { ok: true };
     } catch (err) {
-      if (isSuperseded(err) || !live()) return { ok: false, superseded: true };
-      if (isUpdatesUnavailable(err)) {
-        set({ loaded: true, supported: false, error: null });
-        return { ok: false, unsupported: true };
-      }
-      if (isDevBuildError(err)) {
-        set({ loaded: true, development: true, error: null });
-        return { ok: false, development: true };
-      }
+      const quiet = quietRefusal(err, live);
+      if (quiet) return quiet;
       return { ok: false, error: err };
     }
   }
 
   async function check() {
-    if (!api?.checkUpdate) return { ok: false };
     const { link, live } = boundCall();
-    set({ checking: true, checkResult: null, error: null });
+    set({ checking: true, error: null });
     try {
       const body = await api.checkUpdate(link);
       if (!live()) return { ok: false, superseded: true };
       applySnapshot(body, { preserveRunning: true });
-      const checkError = body?.lastCheck?.error || "";
+      const checkError = body?.checkError || "";
       if (body?.development) {
-        set({ checking: false, checkResult: null, error: null });
+        set({ checking: false, error: null });
         return { ok: true, kind: "development" };
       }
       if (checkError) {
-        const error = {
-          code: "check_failed",
-          kind: "network",
-          step: "",
-          message: checkError,
-          page: "",
-          installPath: "",
-        };
-        set({ checking: false, checkResult: { kind: "error", message: checkError }, error });
+        const error = { code: "check_failed", message: checkError, page: "", installPath: "" };
+        set({ checking: false, error });
         return { ok: false, kind: "error", error };
       }
       const next = get(store);
+      set({ checking: false });
       if (next.restartRequired) {
-        const checkResult = { kind: "restart-required", version: next.install?.version ?? "" };
-        set({ checking: false, checkResult });
-        return { ok: true, ...checkResult };
+        return { ok: true, kind: "restart-required", version: next.install?.version ?? "" };
       }
       if (next.available) {
-        const checkResult = {
-          kind: "available",
-          version: next.available.version,
-          channel: next.available.channel,
-        };
-        set({ checking: false, checkResult });
-        return { ok: true, ...checkResult };
+        return { ok: true, kind: "available", version: next.available.version, channel: next.available.channel };
       }
-      const checkResult = {
-        kind: "up-to-date",
-        version: next.installed?.version ?? "",
-        channel: next.channel ?? null,
-      };
-      set({ checking: false, checkResult });
-      return { ok: true, ...checkResult };
+      return { ok: true, kind: "up-to-date", version: next.installed?.version ?? "", channel: next.channel ?? null };
     } catch (err) {
-      if (isSuperseded(err) || !live()) return { ok: false, superseded: true };
-      if (isUpdatesUnavailable(err)) {
-        set({ loaded: true, supported: false, checking: false, checkResult: null, error: null });
-        return { ok: false, unsupported: true };
-      }
-      if (isDevBuildError(err)) {
-        set({ loaded: true, development: true, checking: false, checkResult: null, error: null });
-        return { ok: false, development: true };
-      }
+      const quiet = quietRefusal(err, live, { checking: false });
+      if (quiet) return quiet;
       const message = serviceErrorMessage(err, "Update check failed");
       const error = {
         code: err?.code || "check_failed",
-        kind: "",
-        step: "",
         message,
         page: err?.details?.page ?? "",
         installPath: err?.details?.installPath ?? "",
       };
-      set({ checking: false, checkResult: { kind: "error", message }, error });
+      set({ checking: false, error });
       return { ok: false, kind: "error", error };
     }
   }
 
-  const stepRank = { download: 0, verify: 1, install: 2, swap: 2 };
+  const stepRank = { download: 0, verify: 1, install: 2 };
 
   async function startInstall(run, { reinstall: isReinstall = false } = {}) {
-    if (!run) return { ok: false };
     const { link, live } = boundCall();
-    set({ startingInstall: true, checkResult: null, error: null });
+    set({ startingInstall: true, error: null });
     try {
       const body = await run(link);
       if (!live()) return { ok: false, superseded: true };
@@ -356,17 +311,10 @@ export function createServiceUpdateStore(api = null) {
           install: nextInstall,
         };
       });
-      return { ok: true, joined, body };
+      return { ok: true, joined };
     } catch (err) {
-      if (isSuperseded(err) || !live()) return { ok: false, superseded: true };
-      if (isUpdatesUnavailable(err)) {
-        set({ loaded: true, supported: false, startingInstall: false, error: null });
-        return { ok: false, unsupported: true };
-      }
-      if (isDevBuildError(err)) {
-        set({ loaded: true, development: true, startingInstall: false, error: null });
-        return { ok: false, development: true };
-      }
+      const quiet = quietRefusal(err, live, { startingInstall: false });
+      if (quiet) return quiet;
       if (!isReinstall && err?.code === "already_installed") {
         store.update((s) => ({
           ...s,
@@ -379,26 +327,24 @@ export function createServiceUpdateStore(api = null) {
               ? s.install
               : { state: "installed", version: s.available?.version ?? "", installPath: s.installPath },
         }));
-        return { ok: true, alreadyInstalled: true };
+        return { ok: true };
       }
       if (err?.code === "update_in_progress") {
-        if (api.getUpdate) {
-          try {
-            const snap = await api.getUpdate(link);
-            if (!live()) return { ok: false, superseded: true };
-            if (snap?.install?.state === "running" || snap?.restartRequired) {
-              applySnapshot(snap);
-              set({ startingInstall: false });
-              return { ok: true, joined: true };
-            }
-          } catch (snapErr) {
-            if (isSuperseded(snapErr) || !live()) return { ok: false, superseded: true };
+        try {
+          const snap = await api.getUpdate(link);
+          if (!live()) return { ok: false, superseded: true };
+          if (snap?.install?.state === "running" || snap?.restartRequired) {
+            applySnapshot(snap);
+            set({ startingInstall: false });
+            return { ok: true, joined: true };
           }
+        } catch (snapErr) {
+          if (isSuperseded(snapErr) || !live()) return { ok: false, superseded: true };
         }
         const instance = err?.details?.instance;
         if (instance) {
           const message = serviceErrorMessage(err, `Another instance (${instance}) is installing an update`);
-          const error = { code: "update_in_progress", kind: "", step: "", message, page: "", installPath: "" };
+          const error = { code: "update_in_progress", message, page: "", installPath: "" };
           set({ startingInstall: false, error });
           return { ok: false, error };
         }
@@ -424,7 +370,6 @@ export function createServiceUpdateStore(api = null) {
           startingInstall: false,
           available: null,
           error: null,
-          checkResult: { kind: "up-to-date", version: s.installed?.version ?? "", channel: s.channel },
         }));
         return { ok: true, upToDate: true };
       }
@@ -440,14 +385,7 @@ export function createServiceUpdateStore(api = null) {
             ? "Reinstall failed"
             : "Update failed";
       const message = serviceErrorMessage(err, fallback);
-      const error = {
-        code: err?.code || "install_failed",
-        kind: isPermissions ? "permissions" : "",
-        step: isPermissions ? "install" : "",
-        message,
-        page,
-        installPath,
-      };
+      const error = { code: err?.code || "install_failed", message, page, installPath };
       if (isReinstall) {
         set({ startingInstall: false, error });
       } else {
@@ -456,11 +394,8 @@ export function createServiceUpdateStore(api = null) {
           install: {
             state: "failed",
             version: prev.available?.version ?? "",
-            kind: error.kind,
-            step: error.step,
+            step: isPermissions ? "install" : "",
             message,
-            page,
-            installPath,
           },
           error,
         });
@@ -469,11 +404,10 @@ export function createServiceUpdateStore(api = null) {
     }
   }
 
-  const install = () => startInstall(api?.installUpdate, { reinstall: false });
-  const reinstall = () => startInstall(api?.reinstallUpdate, { reinstall: true });
+  const install = () => startInstall(api.installUpdate, { reinstall: false });
+  const reinstall = () => startInstall(api.reinstallUpdate, { reinstall: true });
 
   async function cancel() {
-    if (!api?.cancelInstall) return { ok: false };
     const { link, live } = boundCall();
     set({ cancelling: true });
     try {
@@ -482,61 +416,42 @@ export function createServiceUpdateStore(api = null) {
       set({ cancelling: false, startingInstall: false, install: null, error: null });
       return { ok: true };
     } catch (err) {
-      if (isSuperseded(err) || !live()) return { ok: false, superseded: true };
-      if (isUpdatesUnavailable(err)) {
-        set({ loaded: true, supported: false, cancelling: false, error: null });
-        return { ok: false, unsupported: true };
-      }
+      const quiet = quietRefusal(err, live, { cancelling: false });
+      if (quiet) return quiet;
       if (err?.code === "install_not_cancellable" || err?.code === "no_install") {
         set({ cancelling: false });
-        if (api.getUpdate) {
-          try {
-            const snap = await api.getUpdate(link);
-            if (!live()) return { ok: false, superseded: true };
-            applySnapshot(snap);
-          } catch (snapErr) {
-            if (isSuperseded(snapErr) || !live()) return { ok: false, superseded: true };
-          }
+        try {
+          const snap = await api.getUpdate(link);
+          if (!live()) return { ok: false, superseded: true };
+          applySnapshot(snap);
+        } catch (snapErr) {
+          if (isSuperseded(snapErr) || !live()) return { ok: false, superseded: true };
         }
-        return {
-          ok: false,
-          notCancellable: err?.code === "install_not_cancellable",
-          noInstall: err?.code === "no_install",
-        };
+        return { ok: false };
       }
       const message = serviceErrorMessage(err, "Could not cancel update");
-      const error = { code: err?.code || "cancel_failed", kind: "", step: "", message, page: "", installPath: "" };
+      const error = { code: err?.code || "cancel_failed", message, page: "", installPath: "" };
       set({ cancelling: false, error });
       return { ok: false, error };
     }
   }
 
   async function setChannel(channel) {
-    if (!api?.setChannel) return { ok: false };
     const { link, live } = boundCall();
-    set({ switchingChannel: true, checkResult: null, error: null });
+    set({ switchingChannel: true, error: null });
     try {
       const body = await api.setChannel(channel, link);
       if (!live()) return { ok: false, superseded: true };
       applySnapshot(body, { preserveRunning: true });
       const next = get(store);
       set({ switchingChannel: false });
-      return { ok: true, channel: next.channel, available: next.available, body };
+      return { ok: true, channel: next.channel };
     } catch (err) {
-      if (isSuperseded(err) || !live()) return { ok: false, superseded: true };
-      if (isUpdatesUnavailable(err)) {
-        set({ loaded: true, supported: false, switchingChannel: false, error: null });
-        return { ok: false, unsupported: true };
-      }
-      if (isDevBuildError(err)) {
-        set({ loaded: true, development: true, switchingChannel: false, error: null });
-        return { ok: false, development: true };
-      }
+      const quiet = quietRefusal(err, live, { switchingChannel: false });
+      if (quiet) return quiet;
       const message = serviceErrorMessage(err, "Could not change update channel");
       const error = {
         code: err?.code || "channel_failed",
-        kind: "",
-        step: "",
         message,
         page: err?.details?.page ?? "",
         installPath: err?.details?.installPath ?? "",

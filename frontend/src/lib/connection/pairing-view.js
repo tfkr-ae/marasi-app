@@ -1,5 +1,5 @@
 // What the Connections modal shows, and the pairing scanner's messages. The
-// iOS app can't run the Marasi CLI, so it offers no Local connection: adding
+// mobile app can't run the Marasi CLI, so it offers no Local connection: adding
 // one is scanning a pairing QR code (or entering it by hand), and with no
 // remote saved yet the modal is only that.
 
@@ -7,7 +7,7 @@
  * The modal's contents for `picked` (a connection id, or "add"):
  * `{listed, showList, pane, connection}`. `pane` is "detail" (the picked
  * connection, `connection`), "add" (the desktop add form) or "pair" (the
- * iOS scanner with its manual form).
+ * mobile app's scanner with its manual form).
  */
 export function connectionsView({ mobile, connections, picked }) {
   const listed = mobile ? connections.filter((c) => c.kind !== "local") : connections;

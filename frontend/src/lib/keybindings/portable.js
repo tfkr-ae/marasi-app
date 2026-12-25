@@ -1,4 +1,4 @@
-import { slugify } from "./catalog.js";
+import { ACTION_ID, slugify } from "./catalog.js";
 import { isReservedBinding, reservedBindingProblem } from "./gate.js";
 import { normalizeBinding } from "./keys.js";
 import { PLATFORM_NAMES, PLATFORMS } from "./platform.js";
@@ -21,10 +21,6 @@ import { newProfileId, suggestProfileName } from "./settings.js";
 
 export const PROFILE_FILE_FORMAT = "marasi-keybinding-profile";
 export const PROFILE_FILE_VERSION = 1;
-
-// Same patterns as actionIDPattern in keybinding_validation.go and the
-// catalog's id check.
-const ACTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
 
 // The file text for one profile.
 export function exportProfile(profile) {
@@ -106,7 +102,7 @@ function readLetters(list) {
 }
 
 // Parses and checks a profile file without a catalog: format, version and
-// structure. Returns { name, overrides, knownActions } or throws.
+// structure. Returns { name, overrides, knownActions, letters } or throws.
 function readProfileFile(text) {
   let file;
   try {

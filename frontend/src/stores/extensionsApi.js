@@ -10,10 +10,6 @@ export function toExtension(ext) {
     ID: ext.id,
     Name: ext.name,
     Enabled: ext.enabled,
-    Author: ext.author ?? "",
-    Description: ext.description ?? "",
-    SourceURL: ext.source_url ?? "",
-    UpdatedAt: ext.updated_at ?? "",
   };
 }
 
@@ -59,15 +55,7 @@ export function createExtensionsApi(client) {
     },
     // Runs `code` as the extension's Lua and stores it when the run succeeds.
     async run(id, code) {
-      const ext = await client.post(path(id), { lua_content: code });
-      return { ...toExtension(ext), LuaContent: ext.lua_content ?? code, Settings: ext.settings ?? {} };
-    },
-    async setEnabled(id, enabled) {
-      return toExtension(await client.post(path(id, "/enable"), { enabled }));
-    },
-    async saveSettings(id, settings) {
-      const saved = await client.post(path(id, "/settings"), { settings });
-      return saved.settings ?? {};
+      await client.post(path(id), { lua_content: code });
     },
   };
 }

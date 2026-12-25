@@ -31,14 +31,14 @@ export const GLOBAL_SNIPPETS = [
     snippetCompletion("{\n\ttype = 'button',\n\tvalue = { bind = '${1:bind_path}', default = '${2:label}' },\n\tclasses = '${3:btn variant-filled-primary}', --optional\n\ticon = { name = '${4:Activity}', size = ${5:20} }, --optional\n\ton_click = '${6:function_name}' --optional\n}", {
         label: "guibutton",
         type: "namespace",
-        info: "Button GUI component with Wails event binding and Lucide icon support."
+        info: "Button GUI component that calls an extension function, with Lucide icon support."
     }),
     snippetCompletion("{\n\ttype = 'button-group',\n\tclasses = '${1:btn-group horizontal variant-filled-primary}', --optional\n\tchildren = {\n\t\t${0}\n\t}\n}", {
         label: "guibuttongroup",
         type: "namespace",
         info: "Container component that provides context for grouped buttons"
     }),
-    snippetCompletion("{\n\ttype = 'checkbox',\n\tvalue = { bind = '${1:bind_variable}', default = ${2:false} },\n\tclasses = '${3:checkbox checkbox-primary}', --optional\n\tdisabled = ${4:false} --optional\n}", {
+    snippetCompletion("{\n\ttype = 'checkbox',\n\tvalue = { bind = '${1:bind_variable}', default = ${2:false} },\n\tclasses = '${3:checkbox}', --optional\n\tdisabled = ${4:false} --optional\n}", {
         label: "guicheckbox",
         type: "namespace",
         info: "Checkbox component with two-way data binding"
@@ -48,7 +48,7 @@ export const GLOBAL_SNIPPETS = [
         type: "namespace",
         info: "General purpose container wrapper"
     }),
-    snippetCompletion("{\n\ttype = 'drawer',\n\tlabel = '${1:Open Drawer}', --optional\n\ttriggerClasses = '${2:btn btn-primary}', --optional\n\ticon = { name = '${3:Activity}', size = ${4:18} }, --optional\n\ttitle = '${5:Drawer}', --optional\n\tbodySchema = {\n\t\t${6:}\n\t}, --optional\n\tposition = '${7:right}', --optional\n\twidth = '${8:w-[280px] md:w-[480px]}', --optional\n\theight = '${9:h-full}', --optional\n\tpadding = '${10:p-4}', --optional\n\trounded = '${11:rounded-none}' --optional\n}", {
+    snippetCompletion("{\n\ttype = 'drawer',\n\tlabel = '${1:Open Drawer}', --optional\n\ttriggerClasses = '${2:btn variant-filled-primary}', --optional\n\ticon = { name = '${3:Activity}', size = ${4:18} }, --optional\n\ttitle = '${5:Drawer}', --optional\n\tbodySchema = {\n\t\t${6:}\n\t}, --optional\n\tposition = '${7:right}', --optional\n\twidth = '${8:w-[280px] md:w-[480px]}', --optional\n\theight = '${9:h-full}', --optional\n\tpadding = '${10:p-4}', --optional\n\trounded = '${11:rounded-none}' --optional\n}", {
         label: "guidrawer",
         type: "namespace",
         info: "Trigger button that opens a configured side drawer"
@@ -78,7 +78,7 @@ export const GLOBAL_SNIPPETS = [
         type: "namespace",
         info: "Text label component with reactive data binding"
     }),
-    snippetCompletion("{\n\ttype = 'modal',\n\tlabel = '${1:Open Modal}', --optional\n\ttriggerClasses = '${2:btn btn-primary}', --optional\n\ticon = '${3:}', --optional\n\ttitle = '${4:Modal Title}', --optional\n\tbodySchema = {\n\t\t${5:}\n\t}, --optional\n\tbackdropClasses = '${6:}' --optional\n}", {
+    snippetCompletion("{\n\ttype = 'modal',\n\tlabel = '${1:Open Modal}', --optional\n\ttriggerClasses = '${2:btn variant-filled-primary}', --optional\n\ticon = '${3:}', --optional\n\ttitle = '${4:Modal Title}', --optional\n\tbodySchema = {\n\t\t${5:}\n\t}, --optional\n\tbackdropClasses = '${6:}' --optional\n}", {
         label: "guimodal",
         type: "namespace",
         info: "Trigger button that opens a Skeleton modal with a custom schema body"
@@ -88,17 +88,17 @@ export const GLOBAL_SNIPPETS = [
         type: "namespace",
         info: "Indeterminate radial progress indicator with visibility binding"
     }),
-    snippetCompletion("{\n\ttype = 'radio',\n\tvalue = { bind = '${1:group_variable}' },\n\tchoiceValue = '${2:option_value}',\n\tname = '${3:radio_group_name}',\n\tclasses = '${4:radio radio-primary}', --optional\n\tdisabled = ${5:false} --optional\n}", {
+    snippetCompletion("{\n\ttype = 'radio',\n\tvalue = { bind = '${1:group_variable}' },\n\tchoiceValue = '${2:option_value}',\n\tname = '${3:radio_group_name}',\n\tclasses = '${4:radio}', --optional\n\tdisabled = ${5:false} --optional\n}", {
         label: "guiradio",
         type: "namespace",
         info: "Radio input component for selecting a single value from a group"
     }),
-    snippetCompletion("{\n\ttype = 'select',\n\tvalue = { bind = '${1:bind_variable}' },\n\toptions = {\n\t\t{ label = '${2:Option 1}', value = '${3:val1}' },\n\t\t${4:}\n\t},\n\tclasses = '${5:select select-bordered w-full p-2}', --optional\n\tdisabled = ${6:false}, --optional\n\tmultiple = ${7:false}, --optional\n\tsize = ${8:1} --optional\n}", {
+    snippetCompletion("{\n\ttype = 'select',\n\tvalue = { bind = '${1:bind_variable}' },\n\toptions = {\n\t\t{ label = '${2:Option 1}', value = '${3:val1}' },\n\t\t${4:}\n\t},\n\tclasses = '${5:select w-full p-2 bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0}', --optional\n\tdisabled = ${6:false}, --optional\n\tmultiple = ${7:false}, --optional\n\tsize = ${8:1} --optional\n}", {
         label: "guiselect",
         type: "namespace",
         info: "Select dropdown component supporting single or multiple selection and object-based options"
     }),
-    snippetCompletion("{\n\ttype = 'table',\n\tvalue = { bind = '${1:data_variable}' },\n\tcolumns = {\n\t\t{ header = '${2:ID}', accessorKey = '${3:id}', sortable = ${4:true} },\n\t\t{ header = '${5:Name}', accessorKey = '${6:name}', sortable = ${7:true} },\n\t\t${8:}\n\t},\n\temptyMessage = '${9:No records found.}', --optional\n\ttableClass = '${10:table max-w-full border-collapse}', --optional\n\theaderClass = '${11:bg-base-200}', --optional\n\trowClass = '${12:hover:bg-base-100 border-t border-base-200}' --optional\n}", {
+    snippetCompletion("{\n\ttype = 'table',\n\tvalue = { bind = '${1:data_variable}' },\n\tcolumns = {\n\t\t{ header = '${2:ID}', accessorKey = '${3:id}', sortable = ${4:true} },\n\t\t{ header = '${5:Name}', accessorKey = '${6:name}', sortable = ${7:true} },\n\t\t${8:}\n\t},\n\temptyMessage = '${9:No records found.}', --optional\n\ttableClass = '${10:table max-w-full border-collapse}', --optional\n\theaderClass = '${11:bg-surface-200 dark:bg-surface-700}', --optional\n\trowClass = '${12:hover:bg-surface-100 dark:hover:bg-surface-800 border-t border-surface-200 dark:border-surface-700}' --optional\n}", {
         label: "guitable",
         type: "namespace",
         info: "TanStack data table with sorting and reactive data binding"
@@ -113,7 +113,7 @@ export const GLOBAL_SNIPPETS = [
         type: "namespace",
         info: "Reactive text component that renders a specific HTML element based on a bind value"
     }),
-    snippetCompletion("{\n\ttype = 'textarea',\n\tvalue = { bind = '${1:bind_variable}' },\n\tplaceholder = '${2:Enter text...}', --optional\n\trows = ${3:5}, --optional\n\tcols = ${4:10}, --optional\n\tclasses = '${5:textarea textarea-bordered w-full p-2 focus:outline-none focus:ring-2 focus:ring-primary-500}', --optional\n\tdisabled = ${6:false}, --optional\n\treadonly = ${7:false} --optional\n}", {
+    snippetCompletion("{\n\ttype = 'textarea',\n\tvalue = { bind = '${1:bind_variable}' },\n\tplaceholder = '${2:Enter text...}', --optional\n\trows = ${3:5}, --optional\n\tcols = ${4:10}, --optional\n\tclasses = '${5:textarea w-full p-2 bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0}', --optional\n\tdisabled = ${6:false}, --optional\n\treadonly = ${7:false} --optional\n}", {
         label: "guitextarea",
         type: "namespace",
         info: "Multi-line text input with debounced data binding"

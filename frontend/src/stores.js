@@ -7,9 +7,7 @@ import {
 // Each registers with projectData as it loads.
 import "./stores/logbookStore";
 import "./stores/webSocketStore";
-// Registers the Armory with projectData before the first load.
 import "./stores/armoryStore";
-// Registers the Launchpad with projectData before the first load.
 import "./stores/launchpadStore";
 import "./stores/checkpointStore";
 import "./stores/scopeStore.js";
@@ -18,7 +16,6 @@ import { readHiddenHeaders } from "./stores/hiddenHeadersStore";
 import { readRailOrder } from "./stores/railOrderStore";
 import { readWorkspaceLayout } from "./stores/workspaceLayoutStore.js";
 import { readColumnLayouts } from "./stores/columnLayoutStore.js";
-// The Ledger's stores register with projectData as they load.
 import "./stores/ledgerStore";
 import "./stores/sitemapStore";
 import "./stores/savedQueriesStore";
@@ -33,11 +30,9 @@ import { textSizeFrom } from "./lib/textSize.js";
 import { textSize } from "./stores/textSizeStore.js";
 
 // Startup. `started` turns true once the first project has loaded, and the
-// app's pages stay mounted from then on; `isReady` is false while a project
-// opens or loads.
+// app's pages stay mounted from then on.
 export const appState = writable({
   started: false,
-  isReady: false,
   message: "Starting...",
   details: "",
 });
@@ -46,14 +41,13 @@ export const appState = writable({
 export const extensions = writable([]);
 export const extensions_ui = writable({});
 
-// Logbook Stores
-export const reportMetadata = writable({
-  title: "Report Title",
+const newReport = (title, assessor) => ({
+  title,
   client: "Client Name",
   type: "Assessment Type",
   is_draft: true,
   scope: "Assessment Scope",
-  assessor: "Assessor",
+  assessor,
   start: new Date(
     new Date().setDate(new Date().getDate() - 14),
   ).toLocaleDateString("en-CA"),
@@ -64,10 +58,10 @@ export const reportMetadata = writable({
   custom_properties: { include_test_cases: true },
 });
 
-// Waypoint
+export const reportMetadata = writable(newReport("Report Title", "Assessor"));
+
 export { waypoints } from "./stores/waypointStore.js";
 
-// Checkpont
 // The rules in the editor, and the rules Checkpoint runs.
 export { checkpointCode, checkpointCodeApplied } from "./stores/checkpointStore";
 export { interceptFlag } from "./stores/interceptFlag.js";
@@ -81,7 +75,6 @@ export const prettify = createPaneToggle(true);
 export const paneWrap = createPaneToggle(true);
 export const lineWrap = paneWrap.shared;
 
-export let drawerHeight = writable("h-[60%]");
 export let marasiConfig = writable({});
 export async function readConfig() {
   const config = await GetMarasiConfig();
@@ -114,19 +107,5 @@ export let activeProject = writable("Marasi");
 export async function resetProject(name, live = () => true) {
   const assessor = await OSUserName();
   if (!live()) return;
-  reportMetadata.set({
-    title: name + " Report",
-    client: "Client Name",
-    type: "Assessment Type",
-    is_draft: true,
-    scope: "Assessment Scope",
-    assessor,
-    start: new Date(
-      new Date().setDate(new Date().getDate() - 14),
-    ).toLocaleDateString("en-CA"),
-    end: new Date().toLocaleDateString("en-CA"),
-    created_at: new Date().toISOString(),
-    truncate_length: 1000,
-    custom_properties: { include_test_cases: true },
-  });
+  reportMetadata.set(newReport(name + " Report", assessor));
 }

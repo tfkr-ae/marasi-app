@@ -9,9 +9,9 @@ import { decodeBase64Bytes, decodeBase64Text, decodeUtf8 } from "../lib/service/
 /** The service's largest GET /traffic page. */
 export const SERVICE_PAGE_ROWS = 500;
 
-/** A route snapshot ({name, address}), or null. */
+/** A route snapshot ({name}), or null. */
 export function toRoute(route) {
-  return route ? { Name: route.name ?? "", Address: route.address ?? "" } : null;
+  return route ? { Name: route.name ?? "" } : null;
 }
 
 /**
@@ -43,6 +43,8 @@ export function toRow(item) {
     Route: toRoute(item.upstream_proxy),
     ClientProtocol: item.client_protocol ?? "",
     OriginProtocol: item.origin_protocol ?? "",
+    // The grpc-status a gRPC call's response ended with; null for any other pair.
+    GrpcStatus: item.grpc_status ?? null,
     // The streamed state (GLOSSARY Streamed pair): null for an ordinary
     // pair, and from a Marasi before 3cf721d, which sends none.
     Streamed: item.streamed ?? null,
@@ -107,20 +109,14 @@ export function toStreamedEvent(data) {
 }
 
 /**
- * The query for GET /traffic/{id}. Full reads take no query parameters;
- * `raw: false` leaves out the raw request and response (base64), which then
- * read as "" in toDetails.
+ * The GET /traffic/{id} query for a reader that shows only number, method,
+ * host, path and status; raw request and response bodies then read as "" in
+ * toDetails. Full reads pass no query parameters.
  */
-export function pairQuery({ raw = true } = {}) {
-  return raw ? undefined : { raw: false };
-}
-
-/** What a reader that shows only number, method, host, path and status asks for. */
 export const NO_BODIES = Object.freeze({ raw: false });
 
 /**
- * GET /traffic/{id} as the full pair the drawer reads (the binding's
- * RequestResponseRow), its raw bodies as text.
+ * GET /traffic/{id} as the full pair the drawer reads, its raw bodies as text.
  */
 export function toDetails(pair) {
   const route = toRoute(pair.upstream_proxy);
@@ -171,6 +167,16 @@ export function queryErrorOf(err) {
   return { Message: err.body?.message ?? String(err), Position: err.body?.position ?? 0 };
 }
 
+/** A 404 not_found refusal as null; any other error still rejects. */
+export async function orNull(promise) {
+  try {
+    return await promise;
+  } catch (err) {
+    if (err?.code === "not_found") return null;
+    throw err;
+  }
+}
+
 // The query parameters shared by traffic reads; empty values are left out.
 function trafficQuery({ query, exclusion, asOf }) {
   const params = {};
@@ -185,7 +191,7 @@ function emptyPage(queryError = null) {
 }
 
 /**
- * Reads one page of traffic, as the binding's QueryTraffic did:
+ * Reads one page of traffic:
  * `{ Query, OrderBy, Cursor, Direction, AsOf, Limit }` →
  * `{ Items (display order), NextCursor, PrevCursor, AsOf, IndexComplete,
  * QueryError }`. `exclusion` is the list to leave out (null for none).
@@ -198,16 +204,15 @@ export async function readTraffic(client, request, exclusion, { signal } = {}) {
   let cursor = request.Cursor || "";
   let asOf = request.AsOf || "";
   const pages = [];
-  const callOptions = signal ? { signal } : undefined;
   try {
     for (;;) {
       const limit = Math.min(left, SERVICE_PAGE_ROWS);
-      const params = { ...trafficQuery({ query: request.Query, exclusion, asOf }) };
+      const params = trafficQuery({ query: request.Query, exclusion, asOf });
       if (request.OrderBy) params.order_by = request.OrderBy;
       if (cursor) params.cursor = cursor;
       params.direction = backward ? "backward" : "forward";
       params.limit = limit;
-      const page = callOptions ? await client.get("/traffic", params, callOptions) : await client.get("/traffic", params);
+      const page = await client.get("/traffic", params, { signal });
       // The service lists a page in reverse display order.
       const items = [...(page.items ?? [])].reverse().map(toRow);
       pages.push({ items, next: page.next_cursor ?? null, prev: page.prev_cursor ?? null, asOf: page.as_of ?? "", index: page.index?.complete ?? true });
@@ -228,14 +233,14 @@ export async function readTraffic(client, request, exclusion, { signal } = {}) {
     Items: ordered.flatMap((page) => page.items),
     NextCursor: ordered.at(-1).next,
     PrevCursor: ordered[0].prev,
-    AsOf: pages[0].asOf || "",
+    AsOf: pages[0].asOf,
     IndexComplete: pages.every((page) => page.index),
     QueryError: null,
   };
 }
 
 /**
- * Counts traffic, as the binding's CountTraffic did:
+ * Counts traffic:
  * `{ Count, Capped, IndexComplete, QueryError, MatchedIn }`. `after` counts
  * only pairs captured after that id, `asOf` only those up to it.
  * `matchedIn` lists groups of matched_in sources (marasi aa578d5): Marasi
@@ -249,7 +254,7 @@ export async function countTraffic(client, { query, after, asOf, matchedIn = [] 
   if (after) params.after = after;
   if (matchedIn.length) params.matched_in = matchedIn.map((group) => group.join(","));
   try {
-    const counted = signal ? await client.get("/traffic/count", params, { signal }) : await client.get("/traffic/count", params);
+    const counted = await client.get("/traffic/count", params, { signal });
     return {
       Count: counted.count,
       Capped: counted.capped,

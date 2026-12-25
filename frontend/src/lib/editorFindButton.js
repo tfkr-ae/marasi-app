@@ -45,7 +45,6 @@ export const showsFindButton = (root = globalThis.document?.documentElement) =>
 const plugin = ViewPlugin.fromClass(
   class {
     constructor(view) {
-      this.button = null;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "cm-find-button";
@@ -68,7 +67,7 @@ const plugin = ViewPlugin.fromClass(
     }
 
     update(update) {
-      if (this.button) this.sync(update.state);
+      this.sync(update.state);
     }
 
     sync(state) {
@@ -76,7 +75,7 @@ const plugin = ViewPlugin.fromClass(
     }
 
     destroy() {
-      this.button?.remove();
+      this.button.remove();
     }
   },
 );

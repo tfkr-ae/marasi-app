@@ -192,12 +192,12 @@ test("clear forgets the last project's rows, and a read still under way writes n
   stop();
 });
 
-test("load and resync read every tracked pair again, keeping the trackers", async () => {
+test("load reads every tracked pair again, keeping the trackers", async () => {
   const { service, store } = setup({ a: { highlight: 1 } });
   const stop = store.track(["a"]);
   await settle();
   service.pairs.a = { highlight: 4 };
-  await store.resync();
+  await store.load();
   assert.equal(get(store).a.Highlight, 4);
   store.clear();
   await store.load();

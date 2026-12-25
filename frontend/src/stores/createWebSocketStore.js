@@ -9,12 +9,11 @@ import {
 	applyProgress,
 	clearProgress,
 	finishMessage,
-	holdMessage,
 } from "../lib/websocket/progress.js";
 
 
 export function createWebSocketStore(api) {
-	const store = writable({
+	const initial = () => ({
 		messagesByRequestId: {},
 		connectionsByRequestId: {},
 		interceptionsByRequestId: {},
@@ -24,6 +23,7 @@ export function createWebSocketStore(api) {
 		wsInterceptEnabled: false,
 		progressByRequestId: {},
 	});
+	const store = writable(initial());
 	const { subscribe, set, update } = store;
 
 	// How many open WebSocket modals show each connection: live frame and
@@ -98,7 +98,7 @@ export function createWebSocketStore(api) {
 					...state.interceptionsByRequestId,
 					[msg.RequestID]: next,
 				},
-				progressByRequestId: holdMessage(
+				progressByRequestId: finishMessage(
 					state.progressByRequestId,
 					msg,
 				),
@@ -204,14 +204,7 @@ export function createWebSocketStore(api) {
 		]);
 
 		update((state) => {
-			const existing = state.messagesByRequestId[requestId] || [];
-			const byId = new Map();
-			for (const m of history || []) byId.set(m.ID, m);
-			for (const m of existing) byId.set(m.ID, m);
-			const merged = Array.from(byId.values());
-			const map = new Map();
-			for (let i = 0; i < merged.length; i++) map.set(merged[i].ID, i);
-			listIndexes.set(merged, map);
+			const merged = mergeMessagesInto(history, state.messagesByRequestId[requestId] || []);
 
 			return {
 				...state,
@@ -264,16 +257,7 @@ export function createWebSocketStore(api) {
 
 		clear: () => {
 			run++;
-			set({
-				messagesByRequestId: {},
-				connectionsByRequestId: {},
-				interceptionsByRequestId: {},
-				interceptionLoadingByRequestId: {},
-				interceptionProcessingByRequestId: {},
-				interceptionErrorsByRequestId: {},
-				wsInterceptEnabled: false,
-				progressByRequestId: {},
-			});
+			set(initial());
 		},
 
 		upsertInterception,
@@ -305,11 +289,7 @@ export function createWebSocketStore(api) {
 
 		toggleIntercept: async () => {
 			try {
-				const enabled = await api.ToggleWSIntercept();
-				update((state) => ({
-					...state,
-					wsInterceptEnabled: enabled,
-				}));
+				setInterceptFlag(await api.ToggleWSIntercept());
 			} catch (err) {
 				// A connection switch stopped it: nothing to report.
 				if (!isSuperseded(err)) console.error("Toggling WebSocket intercept", err);
@@ -322,25 +302,6 @@ export function createWebSocketStore(api) {
 
 		dropInterception: (requestId) =>
 			resolveInterception(requestId, "drop"),
-
-		upsertMessage: (msg) => {
-			if (!msg?.RequestID) return;
-			update((state) => {
-				const list = state.messagesByRequestId[msg.RequestID] || [];
-				const next = mergeMessagesInto(list, [msg]);
-				return {
-					...state,
-					messagesByRequestId: {
-						...state.messagesByRequestId,
-						[msg.RequestID]: next,
-					},
-					progressByRequestId: finishMessage(
-						state.progressByRequestId,
-						msg,
-					),
-				};
-			});
-		},
 
 		/** Marks a connection's modal as open so live frames are retained. */
 		open: (requestId) => {
@@ -386,35 +347,26 @@ export function createWebSocketStore(api) {
 		 */
 		onLiveEvents: (events) => {
 			if (!events?.length) return;
-			const current = get(store);
-			let anyRelevant = false;
-			for (let i = 0; i < events.length; i++) {
-				const ev = events[i];
+			const shown = get(store).messagesByRequestId;
+			const relevant = events.filter((ev) => {
 				const reqId = ev.message?.RequestID ?? ev.progress?.RequestID;
-				if (reqId && (isOpen(reqId) || reqId in current.messagesByRequestId)) {
-					anyRelevant = true;
-					break;
-				}
-			}
-			if (!anyRelevant) return;
+				return reqId && (isOpen(reqId) || reqId in shown);
+			});
+			if (!relevant.length) return;
 			update((state) => {
 				let messagesByRequestId = state.messagesByRequestId;
 				let progressByRequestId = state.progressByRequestId;
 				const byReq = new Map();
-				const orderedEvents = [];
-				for (let i = 0; i < events.length; i++) {
-					const ev = events[i];
-					const reqId = ev.message?.RequestID ?? ev.progress?.RequestID;
-					if (!reqId || (!isOpen(reqId) && !(reqId in state.messagesByRequestId))) continue;
-					if (ev.message) {
-						let bucket = byReq.get(reqId);
-						if (!bucket) {
-							bucket = [];
-							byReq.set(reqId, bucket);
-						}
-						bucket.push(ev.message);
+				for (let i = 0; i < relevant.length; i++) {
+					const msg = relevant[i].message;
+					if (!msg) continue;
+					const reqId = msg.RequestID;
+					let bucket = byReq.get(reqId);
+					if (!bucket) {
+						bucket = [];
+						byReq.set(reqId, bucket);
 					}
-					orderedEvents.push(ev);
+					bucket.push(msg);
 				}
 				if (byReq.size > 0) {
 					messagesByRequestId = { ...messagesByRequestId };
@@ -425,8 +377,8 @@ export function createWebSocketStore(api) {
 						);
 					}
 				}
-				for (let i = 0; i < orderedEvents.length; i++) {
-					const ev = orderedEvents[i];
+				for (let i = 0; i < relevant.length; i++) {
+					const ev = relevant[i];
 					if (ev.message) {
 						progressByRequestId = finishMessage(progressByRequestId, ev.message);
 					} else if (ev.progress) {
@@ -447,23 +399,6 @@ export function createWebSocketStore(api) {
 		},
 
 		upsertConnection,
-
-		upsertProgress: (record) => {
-			if (!record?.RequestID) return;
-			update((state) => ({
-				...state,
-				progressByRequestId: applyProgress(
-					state.progressByRequestId,
-					record,
-					{
-						messages: state.messagesByRequestId[record.RequestID],
-						held: state.interceptionsByRequestId[record.RequestID],
-						connection:
-							state.connectionsByRequestId[record.RequestID],
-					},
-				),
-			}));
-		},
 
 		populate,
 

@@ -60,17 +60,7 @@ function parseCharset(contentTypeHeader) {
  * Marasi's HTTP/2 text form (`HTTP/2 200` + `:pseudo-headers`).
  */
 export function parseRawResponse(rawBytes, { fallbackContentType = "", fallbackStatusCode = 0 } = {}) {
-  if (!(rawBytes instanceof Uint8Array) || rawBytes.length === 0) {
-    return {
-      statusCode: Number(fallbackStatusCode) || 0,
-      contentType: parseMediaType(fallbackContentType),
-      charset: parseCharset(fallbackContentType),
-      contentEncodings: [],
-      headers: [],
-      bodyBytes: new Uint8Array(0),
-      hasHead: false,
-    };
-  }
+  if (!(rawBytes instanceof Uint8Array)) rawBytes = new Uint8Array(0);
 
   // Verify the first line is an HTTP response status line before scanning the
   // full payload, so multi-megabyte headerless binary responses skip scanning.
@@ -82,9 +72,7 @@ export function parseRawResponse(rawBytes, { fallbackContentType = "", fallbackS
       contentType: parseMediaType(fallbackContentType),
       charset: parseCharset(fallbackContentType),
       contentEncodings: [],
-      headers: [],
       bodyBytes: rawBytes,
-      hasHead: false,
     };
   }
 
@@ -92,26 +80,17 @@ export function parseRawResponse(rawBytes, { fallbackContentType = "", fallbackS
   const headText = latin1Decoder.decode(rawBytes.subarray(0, headEnd));
   const lines = headText.split(/\r?\n/);
 
-  let statusCode = Number(statusMatch[1]) || Number(fallbackStatusCode) || 0;
+  const statusCode = Number(statusMatch[1]) || Number(fallbackStatusCode) || 0;
   let contentTypeHeader = "";
   const contentEncodings = [];
-  const headers = [];
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
-    // Skip HTTP/2 pseudo-headers (`:status: 200`, etc.) except reading :status if needed.
-    if (line.startsWith(":")) {
-      const pseudoMatch = /^:status\s*:\s*(\d{3})/i.exec(line);
-      if (pseudoMatch && !statusCode) statusCode = Number(pseudoMatch[1]);
-      continue;
-    }
     const colon = line.indexOf(":");
     if (colon <= 0) continue;
-    const name = line.slice(0, colon).trim();
-    const lower = name.toLowerCase();
+    const lower = line.slice(0, colon).trim().toLowerCase();
     const value = line.slice(colon + 1).trim();
-    headers.push([lower, value]);
 
     if (lower === "content-type" && !contentTypeHeader) {
       contentTypeHeader = value;
@@ -133,9 +112,7 @@ export function parseRawResponse(rawBytes, { fallbackContentType = "", fallbackS
     contentType: parseMediaType(effectiveContentType),
     charset: parseCharset(effectiveContentType),
     contentEncodings,
-    headers,
     bodyBytes,
-    hasHead: true,
   };
 }
 
@@ -155,9 +132,6 @@ function sniffHtmlMetaCharset(bytes) {
 export function decodeHtmlText(bytes, { charset = "" } = {}) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0) return "";
   const label = (charset || sniffHtmlMetaCharset(bytes) || "utf-8").trim();
-  if (label.toLowerCase() === "utf-8" || label.toLowerCase() === "utf8") {
-    return utf8Decoder.decode(bytes);
-  }
   try {
     return new TextDecoder(label, { fatal: false }).decode(bytes);
   } catch {

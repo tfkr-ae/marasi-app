@@ -4,37 +4,14 @@
 // (matching marasi/db/traffic_index_decode.go).
 // Pure-JS brotli (69 KB base64 dict) and fzstd are loaded lazily on first use
 // so they never bloat the startup bundle.
-let brotliDecompressFn = null;
-let ZstdDecompressCtor = null;
-
-async function getBrotliDecompress() {
-  if (!brotliDecompressFn) {
-    const mod = await import("./brotli/decode.js");
-    brotliDecompressFn = mod.decompressBounded;
-  }
-  return brotliDecompressFn;
-}
-
-async function getZstdDecompress() {
-  if (!ZstdDecompressCtor) {
-    const mod = await import("fzstd");
-    ZstdDecompressCtor = mod.Decompress;
-  }
-  return ZstdDecompressCtor;
-}
 
 export const MAX_DECODED_BYTES = 10 * 1024 * 1024; // 10 MiB
 
 class TooLargeError extends Error {
   constructor(limit) {
-    super(`Decoded response exceeds the ${formatLimit(limit)} render limit`);
+    super(`Decoded response exceeds the ${limit / (1024 * 1024)} MiB render limit`);
     this.code = "too-large";
   }
-}
-
-function formatLimit(bytes) {
-  const mib = bytes / (1024 * 1024);
-  return Number.isInteger(mib) ? `${mib} MiB` : `${mib.toFixed(1)} MiB`;
 }
 
 function concatChunks(chunks, totalLength) {
@@ -49,9 +26,6 @@ function concatChunks(chunks, totalLength) {
 }
 
 async function decompressWithStream(bytes, format, maxBytes) {
-  if (typeof DecompressionStream === "undefined") {
-    throw new Error(`DecompressionStream(${format}) is not available`);
-  }
   const ds = new DecompressionStream(format);
   const writer = ds.writable.getWriter();
   const reader = ds.readable.getReader();
@@ -89,9 +63,9 @@ async function decompressWithStream(bytes, format, maxBytes) {
 }
 
 async function decompressBrotliBounded(bytes, maxBytes) {
-  const brotliDecompress = await getBrotliDecompress();
+  const { decompressBounded } = await import("./brotli/decode.js");
   try {
-    const decoded = brotliDecompress(bytes, maxBytes);
+    const decoded = decompressBounded(bytes, maxBytes);
     if (decoded.length > maxBytes) throw new TooLargeError(maxBytes);
     return decoded;
   } catch (err) {
@@ -105,7 +79,7 @@ async function decompressBrotliBounded(bytes, maxBytes) {
 }
 
 async function decompressZstdBounded(bytes, maxBytes) {
-  const ZstdDecompress = await getZstdDecompress();
+  const { Decompress: ZstdDecompress } = await import("fzstd");
   const chunks = [];
   let total = 0;
   const dec = new ZstdDecompress((chunk) => {
@@ -132,8 +106,6 @@ async function decompressZstdBounded(bytes, maxBytes) {
 }
 
 async function decodeOne(bytes, coding, maxBytes) {
-  if (coding === "identity") return bytes;
-
   if (coding === "gzip" || coding === "x-gzip") {
     return decompressWithStream(bytes, "gzip", maxBytes);
   }
@@ -163,47 +135,28 @@ async function decodeOne(bytes, coding, maxBytes) {
 
 /**
  * Decodes `bodyBytes` through `contentEncodings` in reverse application order.
- * Always resolves to `{ ok: true, bytes }` or `{ ok: false, reason, coding, message }`.
+ * Always resolves to `{ ok: true, bytes }` or `{ ok: false, message }`.
  */
 export async function decodeResponseBody(bodyBytes, contentEncodings = [], { maxBytes = MAX_DECODED_BYTES } = {}) {
   const input = bodyBytes instanceof Uint8Array ? bodyBytes : new Uint8Array(0);
-  const codings = (contentEncodings ?? [])
-    .map((c) => String(c ?? "").trim().toLowerCase())
-    .filter((c) => c && c !== "identity");
-
-  if (codings.length === 0 || input.length === 0) {
+  if (contentEncodings.length === 0 || input.length === 0) {
     return { ok: true, bytes: input };
   }
 
   let current = input;
   // Unwrap in reverse order of Content-Encoding application.
-  for (let i = codings.length - 1; i >= 0; i--) {
-    const coding = codings[i];
+  for (let i = contentEncodings.length - 1; i >= 0; i--) {
+    const coding = contentEncodings[i];
     try {
       current = await decodeOne(current, coding, maxBytes);
     } catch (err) {
       if (err?.code === "too-large") {
-        return {
-          ok: false,
-          reason: "too-large",
-          coding,
-          message: err.message,
-        };
+        return { ok: false, message: err.message };
       }
       if (err?.code === "unsupported-encoding") {
-        return {
-          ok: false,
-          reason: "unsupported-encoding",
-          coding,
-          message: `Cannot decode Content-Encoding "${coding}"`,
-        };
+        return { ok: false, message: `Cannot decode Content-Encoding "${coding}"` };
       }
-      return {
-        ok: false,
-        reason: "corrupt",
-        coding,
-        message: `Failed to decode ${coding} response body`,
-      };
+      return { ok: false, message: `Failed to decode ${coding} response body` };
     }
   }
 

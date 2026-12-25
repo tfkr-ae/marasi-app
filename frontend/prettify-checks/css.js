@@ -114,10 +114,20 @@ export function cssDifference(text, pretty) {
 	return after.length > before.length ? "there are more tokens" : null;
 }
 
-function check(text, format) {
+export function checkFormat(text, format, differenceOf) {
 	const pretty = format(text);
 	if (!changedGaps(text, pretty)) return "more than whitespace changed";
-	return cssDifference(text, pretty) ?? (format(pretty) === pretty ? null : "prettifying again changes it");
+	return differenceOf(text, pretty) ?? (format(pretty) === pretty ? null : "prettifying again changes it");
+}
+
+export function checkCuts(text, format, cuts, differenceOf) {
+	const failures = [];
+	for (let n = 0; n <= cuts; n++) {
+		const at = n ? Math.floor((text.length * n) / (cuts + 1)) : text.length;
+		const difference = checkFormat(text.slice(0, at), format, differenceOf);
+		if (difference) failures.push({ encoding: n ? `cut at ${at}` : "whole", difference });
+	}
+	return { lines: format(text).split("\n").length, failures };
 }
 
 /**
@@ -133,12 +143,12 @@ export function checkCssSuite(dir, format) {
 			for (const text of [input, `a{${input}}b{c:d}`, `a{b:${input}}c{d:e}`]) {
 				result.files++;
 				let invalid = false;
-				tokenize({ css: text }, { onParseError: () => (invalid = true) }).length;
+				tokenize({ css: text }, { onParseError: () => (invalid = true) });
 				if (invalid) result.unread++;
 				let difference;
 				try {
 					if (format(text) === text) result.unchanged++;
-					difference = check(text, format);
+					difference = checkFormat(text, format, cssDifference);
 				} catch (error) {
 					difference = `the formatter failed: ${error.message}`;
 				}
@@ -151,11 +161,5 @@ export function checkCssSuite(dir, format) {
 
 /** Runs one style sheet through `format`, whole and cut at `cuts` places spread over it. */
 export function checkStyleSheet(text, format, cuts) {
-	const failures = [];
-	for (let n = 0; n <= cuts; n++) {
-		const at = n ? Math.floor((text.length * n) / (cuts + 1)) : text.length;
-		const difference = check(text.slice(0, at), format);
-		if (difference) failures.push({ encoding: n ? `cut at ${at}` : "whole", difference });
-	}
-	return { lines: format(text).split("\n").length, failures };
+	return checkCuts(text, format, cuts, cssDifference);
 }

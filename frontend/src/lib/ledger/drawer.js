@@ -36,9 +36,5 @@ export function linkedTo(id, records) {
 export function metadataText(metadata) {
   if (metadata == null) return "";
   if (typeof metadata === "string") return metadata;
-  try {
-    return JSON.stringify(metadata, null, 2);
-  } catch {
-    return String(metadata);
-  }
+  return JSON.stringify(metadata, null, 2);
 }

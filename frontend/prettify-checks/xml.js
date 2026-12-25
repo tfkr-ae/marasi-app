@@ -142,7 +142,7 @@ function check(text, format) {
 	return { failures, read: !!before, reason, unchanged: pretty === text };
 }
 
-const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+const walk = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath ?? e.path, e.name));
 
 /** The files the suite's descriptions say aren't well formed, or that aren't documents of their own. */
 function notDocuments(files) {

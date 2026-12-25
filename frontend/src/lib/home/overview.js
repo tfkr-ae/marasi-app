@@ -36,6 +36,12 @@ export function formatBytes(n) {
 // A count that is null until it has been read, so the page draws a ghost.
 const readCount = (read, n) => (read ? count(n) : null);
 
+// The Findings heading's count: "None", "N · all done" or "N · M unfinished".
+function findingsSummary(total, unfinished) {
+  if (!total) return "None";
+  return `${count(total)} · ${unfinished ? `${count(unfinished)} unfinished` : "all done"}`;
+}
+
 /**
  * The Overview of `state`:
  * - dashboard: { requests, intercepted, interceptedComplete, notes, launchpads, projectBytes }, null until read
@@ -60,16 +66,10 @@ const readCount = (read, n) => (read ? count(n) : null);
  * `statusClasses` maps each class, in order, to { count, colour,
  * destination }: `count` is a number, or null until read; `colour` the
  * theme colour of its bar. `findings` is
- * { total, unfinished, summary, bySeverity, destination }, `summary` the
+ * { total, summary, bySeverity, destination }, `summary` the
  * heading's text, `bySeverity` listing
  * { severity, count, destination } for each severity, most severe first.
  */
-// The Findings heading's count: "None", "N · all done" or "N · M unfinished".
-function findingsSummary(total, unfinished) {
-  if (!total) return "None";
-  return `${count(total)} · ${unfinished ? `${count(unfinished)} unfinished` : "all done"}`;
-}
-
 export function overviewOf(state) {
   const { dashboard: d, scope } = state;
   // The intercepted figure is a floor while Marasi's intercepted_count job
@@ -79,7 +79,6 @@ export function overviewOf(state) {
   const findingsTotal = state.findings.length;
   const unfinished = state.findings.filter((finding) => !finding.done).length;
   return {
-    // The open project's size on disk, or null without one from the service.
     projectSize: typeof d?.projectBytes === "number" ? formatBytes(d.projectBytes) : null,
     pending: pendingOf(state),
     statusClasses: Object.fromEntries(
@@ -94,7 +93,6 @@ export function overviewOf(state) {
     ),
     findings: {
       total: findingsTotal,
-      unfinished,
       summary: findingsSummary(findingsTotal, unfinished),
       bySeverity: SEVERITIES.map((severity) => ({
         severity,

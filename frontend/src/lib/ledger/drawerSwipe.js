@@ -38,14 +38,7 @@ export function paneIndexFor(paneId) {
 
 /** Creates a normalized narrow-drawer state with mutually exclusive sidebars. */
 export function createSwipeState({ paneIndex = 0, leftOpen = false, rightOpen = false } = {}) {
-  const left = Boolean(leftOpen);
-  const right = left ? false : Boolean(rightOpen);
-  return {
-    paneIndex: clampPaneIndex(paneIndex),
-    leftOpen: left,
-    rightOpen: right,
-    gesture: null,
-  };
+  return setSidebars({ paneIndex: clampPaneIndex(paneIndex) }, { leftOpen, rightOpen });
 }
 
 export function setSidebars(state, { leftOpen = false, rightOpen = false } = {}) {
@@ -177,11 +170,11 @@ export function moveGesture(state, { x, y, time = 0 }) {
   };
 }
 
-function commitsRight(dx, vx) {
+export function commitsRight(dx, vx) {
   return dx >= DISTANCE || (dx >= FLICK_MIN && vx >= FLICK_V);
 }
 
-function commitsLeft(dx, vx) {
+export function commitsLeft(dx, vx) {
   return -dx >= DISTANCE || (-dx >= FLICK_MIN && vx <= -FLICK_V);
 }
 
@@ -189,7 +182,7 @@ export function endGesture(state) {
   const gesture = state.gesture;
   const cleared = { ...state, gesture: null };
   if (!gesture || !gesture.mode) {
-    return { state: cleared, committed: false, mode: null };
+    return { state: cleared, mode: null };
   }
 
   const { mode, currentDx: dx, velocityX: vx } = gesture;
@@ -203,48 +196,15 @@ export function endGesture(state) {
     }
     return {
       state: { ...cleared, paneIndex: nextIdx, leftOpen: false, rightOpen: false },
-      committed: nextIdx !== state.paneIndex,
       mode,
     };
   }
 
-  if (mode === "open-left") {
-    const committed = commitsRight(dx, vx);
-    return {
-      state: committed ? { ...cleared, leftOpen: true, rightOpen: false } : cleared,
-      committed,
-      mode,
-    };
-  }
-
-  if (mode === "open-right") {
-    const committed = commitsLeft(dx, vx);
-    return {
-      state: committed ? { ...cleared, leftOpen: false, rightOpen: true } : cleared,
-      committed,
-      mode,
-    };
-  }
-
-  if (mode === "close-left") {
-    const committed = commitsLeft(dx, vx);
-    return {
-      state: committed ? { ...cleared, leftOpen: false, rightOpen: false } : cleared,
-      committed,
-      mode,
-    };
-  }
-
-  if (mode === "close-right") {
-    const committed = commitsRight(dx, vx);
-    return {
-      state: committed ? { ...cleared, leftOpen: false, rightOpen: false } : cleared,
-      committed,
-      mode,
-    };
-  }
-
-  return { state: cleared, committed: false, mode: null };
+  const committed = (mode === "open-left" || mode === "close-right" ? commitsRight : commitsLeft)(dx, vx);
+  return {
+    state: committed ? { ...cleared, leftOpen: mode === "open-left", rightOpen: mode === "open-right" } : cleared,
+    mode,
+  };
 }
 
 export function cancelGesture(state) {
@@ -259,47 +219,41 @@ export function computeLivePatch(state, { stageWidth = 390, panelWidth = SWIPE_P
   const gesture = state.gesture;
   if (!gesture || !gesture.mode) return null;
 
-  const width = stageWidth > 0 ? stageWidth : 390;
-  const panel = panelWidth > 0 ? panelWidth : SWIPE_PANEL_WIDTH;
   const dx = gesture.currentDx;
 
   if (gesture.mode === "pager") {
-    const restingTrackX = state.paneIndex === 0 ? 0 : -state.paneIndex * width;
-    const minX = -(SWIPE_PANES.length - 1) * width;
+    const restingTrackX = state.paneIndex === 0 ? 0 : -state.paneIndex * stageWidth;
+    const minX = -(SWIPE_PANES.length - 1) * stageWidth;
     return { trackX: clamp(restingTrackX + dx, minX, 0) };
   }
   if (gesture.mode === "open-left") {
-    const off = clamp(dx, 0, panel);
-    return { leftX: off - panel, scrimOpacity: off / panel };
+    const off = clamp(dx, 0, panelWidth);
+    return { leftX: off - panelWidth, scrimOpacity: off / panelWidth };
   }
   if (gesture.mode === "open-right") {
-    const off = clamp(-dx, 0, panel);
-    return { rightX: panel - off, scrimOpacity: off / panel };
+    const off = clamp(-dx, 0, panelWidth);
+    return { rightX: panelWidth - off, scrimOpacity: off / panelWidth };
   }
   if (gesture.mode === "close-left") {
-    const off = clamp(panel + dx, 0, panel);
-    return { leftX: off - panel, scrimOpacity: off / panel };
+    const off = clamp(panelWidth + dx, 0, panelWidth);
+    return { leftX: off - panelWidth, scrimOpacity: off / panelWidth };
   }
   if (gesture.mode === "close-right") {
-    const off = clamp(panel - dx, 0, panel);
-    return { rightX: panel - off, scrimOpacity: off / panel };
+    const off = clamp(panelWidth - dx, 0, panelWidth);
+    return { rightX: panelWidth - off, scrimOpacity: off / panelWidth };
   }
   return null;
 }
 
 /**
- * Computes the GPU translate3d X offsets (px) and scrim opacity (0..1) for the
- * 4-pane track and both slide-over sidebars, whether resting or mid-drag.
+ * Computes the resting GPU translate3d X offsets (px) and scrim opacity (0..1)
+ * for the 4-pane track and both slide-over sidebars.
  */
 export function computeTransforms(state, { stageWidth = 390, panelWidth = SWIPE_PANEL_WIDTH } = {}) {
-  const width = stageWidth > 0 ? stageWidth : 390;
-  const panel = panelWidth > 0 ? panelWidth : SWIPE_PANEL_WIDTH;
-  const resting = {
-    trackX: state.paneIndex === 0 ? 0 : -state.paneIndex * width,
-    leftX: state.leftOpen ? 0 : -panel,
-    rightX: state.rightOpen ? 0 : panel,
+  return {
+    trackX: state.paneIndex === 0 ? 0 : -state.paneIndex * stageWidth,
+    leftX: state.leftOpen ? 0 : -panelWidth,
+    rightX: state.rightOpen ? 0 : panelWidth,
     scrimOpacity: state.leftOpen || state.rightOpen ? 1 : 0,
   };
-  const patch = computeLivePatch(state, { stageWidth: width, panelWidth: panel });
-  return patch ? { ...resting, ...patch } : resting;
 }

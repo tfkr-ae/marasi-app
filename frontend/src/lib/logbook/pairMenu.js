@@ -13,9 +13,9 @@
 //   { type: "send-to-chef", target }        the request into a recipe
 //   { type: "new-finding" }, { type: "new-test-case" },
 //   { type: "link-finding", id, title } and the other link types
-import { addToLaunchpadItem, curlCommand, linkMenu, newLaunchpadItem, pairURL } from "../ledger/rowMenu.js";
+import { addToLaunchpadItem, curlCommand, newLaunchpadItem, pairURL, recordItems } from "../ledger/rowMenu.js";
 import { browserViewRefusal } from "../browserView.js";
-import { documentTargetItem } from "../tools/documentTargets.js";
+import { chefTargetItem, drawingTargetItem } from "../tools/documentTargets.js";
 
 /**
  * A pair row in the Ledger's shape (trafficApi.js toRow) from a full read
@@ -70,19 +70,6 @@ export function pairMenuFor(
   if (!pair) return [];
   const hasResponse = Number(pair.StatusCode) > 0;
   const viewOff = browserViewRefusal(pair);
-  const link = (key, noun, type) =>
-    linkMenu({
-      key,
-      noun,
-      pairs: [pair],
-      one: true,
-      n: "1",
-      partial: false,
-      targets: type === "finding" ? findings : testCases,
-      newType: `new-${type}`,
-      linkType: `link-${type}`,
-      unlinkType: `unlink-${type}`,
-    });
   return [
     ...(messages ? [{ id: "messages", label: "Open messages", icon: "radio", action: { type: "messages" } }, "sep"] : []),
     {
@@ -116,33 +103,20 @@ export function pairMenuFor(
       ...(viewOff ? { disabled: true, hint: viewOff } : {}),
       action: { type: "browser-view" },
     },
-    documentTargetItem({
-      id: "drawing",
-      label: "Add to Drawing",
-      icon: "shapes",
-      noun: "drawing",
+    drawingTargetItem({
       documents: drawings,
       action: { type: "add-to-drawing" },
     }),
     ...(chef
       ? [
-          documentTargetItem({
-            id: "chef",
-            label: "Send to CyberChef",
-            icon: "cooking-pot",
-            noun: "recipe",
+          chefTargetItem({
             documents: recipes,
             action: { type: "send-to-chef" },
-            defaultTarget: "new",
           }),
         ]
       : []),
     ...(records
-      ? [
-          "sep",
-          { id: "finding", label: "Finding", icon: "finding", ...link("f", "finding", "finding") },
-          { id: "testcase", label: "Test case", icon: "testcase", ...link("t", "test case", "test-case") },
-        ]
+      ? ["sep", ...recordItems([pair], { findings, testCases, one: true, n: "1", partial: false })]
       : []),
   ];
 }

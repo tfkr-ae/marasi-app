@@ -92,7 +92,6 @@ test("axis lock lets vertical scrolling pass through untouched", () => {
   assert.equal(step.state.gesture.axis, "y");
 
   const ended = endGesture(step.state);
-  assert.equal(ended.committed, false);
   assert.equal(ended.state.paneIndex, 1);
   assert.equal(ended.state.gesture, null);
 });
@@ -103,38 +102,32 @@ test("steps across all four panes Request <-> Response <-> Note <-> Meta and cla
   // Request -> Response (swipe left from center)
   let { result } = runSwipe(state, { startX: 220, endX: 140, durationMs: 400 });
   assert.equal(result.mode, "pager");
-  assert.equal(result.committed, true);
   assert.equal(result.state.paneIndex, 1);
   state = result.state;
 
   // Response -> Note
   ({ result } = runSwipe(state, { startX: 220, endX: 140, durationMs: 400 }));
-  assert.equal(result.committed, true);
   assert.equal(result.state.paneIndex, 2);
   state = result.state;
 
   // Note -> Meta
   ({ result } = runSwipe(state, { startX: 220, endX: 140, durationMs: 400 }));
-  assert.equal(result.committed, true);
   assert.equal(result.state.paneIndex, 3);
   state = result.state;
 
   // Meta -> Note (swipe right from center)
   ({ result } = runSwipe(state, { startX: 160, endX: 240, durationMs: 400 }));
   assert.equal(result.mode, "pager");
-  assert.equal(result.committed, true);
   assert.equal(result.state.paneIndex, 2);
   state = result.state;
 
   // Note -> Response
   ({ result } = runSwipe(state, { startX: 160, endX: 240, durationMs: 400 }));
-  assert.equal(result.committed, true);
   assert.equal(result.state.paneIndex, 1);
   state = result.state;
 
   // Response -> Request
   ({ result } = runSwipe(state, { startX: 160, endX: 240, durationMs: 400 }));
-  assert.equal(result.committed, true);
   assert.equal(result.state.paneIndex, 0);
 });
 
@@ -143,7 +136,6 @@ test("opens left sidebar in one swipe from Request and right sidebar in one swip
   const left = runSwipe(createSwipeState({ paneIndex: 0 }), { startX: 180, endX: 260, durationMs: 400 });
   assert.equal(left.lastMove.preventDefault, true);
   assert.equal(left.result.mode, "open-left");
-  assert.equal(left.result.committed, true);
   assert.equal(left.result.state.leftOpen, true);
   assert.equal(left.result.state.rightOpen, false);
   assert.equal(left.result.state.paneIndex, 0);
@@ -152,7 +144,6 @@ test("opens left sidebar in one swipe from Request and right sidebar in one swip
   const right = runSwipe(createSwipeState({ paneIndex: 3 }), { startX: 200, endX: 120, durationMs: 400 });
   assert.equal(right.lastMove.preventDefault, true);
   assert.equal(right.result.mode, "open-right");
-  assert.equal(right.result.committed, true);
   assert.equal(right.result.state.rightOpen, true);
   assert.equal(right.result.state.leftOpen, false);
   assert.equal(right.result.state.paneIndex, 3);
@@ -162,7 +153,6 @@ test("opens sidebars from EDGE_ZONE on interior panes while center swipes page",
   // Left edge (x <= 28) on Response (pane 1) pulls open left sidebar instead of paging to Request.
   const fromLeftEdge = runSwipe(createSwipeState({ paneIndex: 1 }), { startX: 20, endX: 100, durationMs: 400 });
   assert.equal(fromLeftEdge.result.mode, "open-left");
-  assert.equal(fromLeftEdge.result.committed, true);
   assert.equal(fromLeftEdge.result.state.leftOpen, true);
   assert.equal(fromLeftEdge.result.state.paneIndex, 1);
 
@@ -174,7 +164,6 @@ test("opens sidebars from EDGE_ZONE on interior panes while center swipes page",
     stageWidth: 390,
   });
   assert.equal(fromRightEdge.result.mode, "open-right");
-  assert.equal(fromRightEdge.result.committed, true);
   assert.equal(fromRightEdge.result.state.rightOpen, true);
   assert.equal(fromRightEdge.result.state.paneIndex, 2);
 
@@ -202,13 +191,11 @@ test("swiping closed dismisses open sidebars while wrong-direction drags are ign
   const wrongLeft = runSwipe(openLeft, { startX: 100, endX: 200, durationMs: 200 });
   assert.equal(wrongLeft.lastMove.active, false);
   assert.equal(wrongLeft.lastMove.preventDefault, false);
-  assert.equal(wrongLeft.result.committed, false);
   assert.equal(wrongLeft.result.state.leftOpen, true);
 
   // Swiping left closes the left sidebar.
   const closeLeft = runSwipe(openLeft, { startX: 200, endX: 120, durationMs: 300 });
   assert.equal(closeLeft.result.mode, "close-left");
-  assert.equal(closeLeft.result.committed, true);
   assert.equal(closeLeft.result.state.leftOpen, false);
   assert.equal(closeLeft.result.state.rightOpen, false);
   assert.equal(closeLeft.result.state.paneIndex, 1);
@@ -219,13 +206,11 @@ test("swiping closed dismisses open sidebars while wrong-direction drags are ign
   const wrongRight = runSwipe(openRight, { startX: 260, endX: 160, durationMs: 200 });
   assert.equal(wrongRight.lastMove.active, false);
   assert.equal(wrongRight.lastMove.preventDefault, false);
-  assert.equal(wrongRight.result.committed, false);
   assert.equal(wrongRight.result.state.rightOpen, true);
 
   // Swiping right closes the right sidebar.
   const closeRight = runSwipe(openRight, { startX: 160, endX: 240, durationMs: 300 });
   assert.equal(closeRight.result.mode, "close-right");
-  assert.equal(closeRight.result.committed, true);
   assert.equal(closeRight.result.state.rightOpen, false);
   assert.equal(closeRight.result.state.leftOpen, false);
   assert.equal(closeRight.result.state.paneIndex, 2);
@@ -242,32 +227,26 @@ test("enforces exact DISTANCE (36px) vs FLICK_MIN (14px) + FLICK_V (0.16 px/ms) 
 
   // Slow drag of 35px (< DISTANCE) does not commit.
   let res = twoStep(createSwipeState({ paneIndex: 0 }), 5, 35, 1000);
-  assert.equal(res.committed, false);
   assert.equal(res.state.leftOpen, false);
 
   // Slow drag of exactly 36px (== DISTANCE) commits even at near-zero velocity.
   res = twoStep(createSwipeState({ paneIndex: 0 }), 5, 36, 1000);
-  assert.equal(res.committed, true);
   assert.equal(res.state.leftOpen, true);
 
   // Fast flick of 13px (< FLICK_MIN) does not commit even at high velocity.
   res = twoStep(createSwipeState({ paneIndex: 0 }), 5, 13, 10);
-  assert.equal(res.committed, false);
   assert.equal(res.state.leftOpen, false);
 
   // Slow drag of 20px (>= FLICK_MIN, velocity ~0.02 < FLICK_V) does not commit.
   res = twoStep(createSwipeState({ paneIndex: 0 }), 5, 20, 1000);
-  assert.equal(res.committed, false);
   assert.equal(res.state.leftOpen, false);
 
   // Fast flick of 14px (== FLICK_MIN, velocity >= FLICK_V) commits for both sidebar and pager.
   res = twoStep(createSwipeState({ paneIndex: 0 }), 5, 14, 20);
-  assert.equal(res.committed, true);
   assert.equal(res.state.leftOpen, true);
 
   res = twoStep(createSwipeState({ paneIndex: 1 }), -5, -14, 20);
   assert.equal(res.mode, "pager");
-  assert.equal(res.committed, true);
   assert.equal(res.state.paneIndex, 2);
 });
 
@@ -280,7 +259,6 @@ test("single-move fast flick preserves full startX displacement and commits clea
   assert.equal(step.state.gesture.currentDx, 40);
   let res = endGesture(step.state);
   assert.equal(res.mode, "open-left");
-  assert.equal(res.committed, true);
   assert.equal(res.state.leftOpen, true);
 
   // Single touchmove flick of -18px in 20ms on Request pages to Response.
@@ -289,7 +267,6 @@ test("single-move fast flick preserves full startX displacement and commits clea
   assert.equal(step.state.gesture.currentDx, -18);
   res = endGesture(step.state);
   assert.equal(res.mode, "pager");
-  assert.equal(res.committed, true);
   assert.equal(res.state.paneIndex, 1);
 
   // Single touchmove flick of -20px in 20ms on open left sidebar closes it.
@@ -298,7 +275,6 @@ test("single-move fast flick preserves full startX displacement and commits clea
   assert.equal(step.state.gesture.currentDx, -20);
   res = endGesture(step.state);
   assert.equal(res.mode, "close-left");
-  assert.equal(res.committed, true);
   assert.equal(res.state.leftOpen, false);
 });
 
@@ -310,7 +286,6 @@ test("commits at exact boundary velocity v === 0.16 px/ms and -0.16 px/ms at FLI
   };
   let res = endGesture(rightBoundary);
   assert.equal(res.mode, "open-left");
-  assert.equal(res.committed, true);
   assert.equal(res.state.leftOpen, true);
 
   // Just below FLICK_V at FLICK_MIN does not commit.
@@ -319,7 +294,6 @@ test("commits at exact boundary velocity v === 0.16 px/ms and -0.16 px/ms at FLI
     gesture: { axis: "x", mode: "open-left", currentDx: FLICK_MIN, velocityX: FLICK_V - 0.001 },
   };
   res = endGesture(tooSlowRight);
-  assert.equal(res.committed, false);
   assert.equal(res.state.leftOpen, false);
 
   // Leftward exact boundary: dx = -FLICK_MIN (-14px), v === -FLICK_V (-0.16 px/ms) commits.
@@ -329,7 +303,6 @@ test("commits at exact boundary velocity v === 0.16 px/ms and -0.16 px/ms at FLI
   };
   res = endGesture(leftBoundary);
   assert.equal(res.mode, "pager");
-  assert.equal(res.committed, true);
   assert.equal(res.state.paneIndex, 2);
 
   // Just slower than -FLICK_V does not commit.
@@ -338,7 +311,6 @@ test("commits at exact boundary velocity v === 0.16 px/ms and -0.16 px/ms at FLI
     gesture: { axis: "x", mode: "pager", currentDx: -FLICK_MIN, velocityX: -(FLICK_V - 0.001) },
   };
   res = endGesture(tooSlowLeft);
-  assert.equal(res.committed, false);
   assert.equal(res.state.paneIndex, 1);
 });
 
@@ -403,7 +375,7 @@ test("computeLivePatch returns only the active drag target properties, and null 
   });
 });
 
-test("computeTransforms calculates resting and live-drag GPU coordinates", () => {
+test("computeTransforms calculates resting GPU coordinates", () => {
   // Resting on Response (pane 1) with both sidebars closed.
   assert.deepEqual(computeTransforms(createSwipeState({ paneIndex: 1 }), { stageWidth: 390 }), {
     trackX: -390,
@@ -418,27 +390,5 @@ test("computeTransforms calculates resting and live-drag GPU coordinates", () =>
     leftX: 0,
     rightX: SWIPE_PANEL_WIDTH,
     scrimOpacity: 1,
-  });
-
-  // Mid-drag open-left halfway (132px of 264px).
-  let state = beginGesture(createSwipeState({ paneIndex: 0 }), { x: 50, y: 200, time: 0, stageWidth: 390 });
-  state = moveGesture(state, { x: 56, y: 200, time: 16 }).state;
-  state = moveGesture(state, { x: 182, y: 200, time: 32 }).state; // currentDx = 132 from startX = 50
-  assert.deepEqual(computeTransforms(state, { stageWidth: 390 }), {
-    trackX: 0,
-    leftX: -132,
-    rightX: SWIPE_PANEL_WIDTH,
-    scrimOpacity: 0.5,
-  });
-
-  // Mid-drag pager clamped cleanly at stage bounds.
-  let pager = beginGesture(createSwipeState({ paneIndex: 1 }), { x: 200, y: 200, time: 0, stageWidth: 390 });
-  pager = moveGesture(pager, { x: 194, y: 200, time: 16 }).state;
-  pager = moveGesture(pager, { x: 150, y: 200, time: 32 }).state; // currentDx = -50 from startX = 200
-  assert.deepEqual(computeTransforms(pager, { stageWidth: 390 }), {
-    trackX: -440,
-    leftX: -SWIPE_PANEL_WIDTH,
-    rightX: SWIPE_PANEL_WIDTH,
-    scrimOpacity: 0,
   });
 });

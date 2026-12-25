@@ -2,13 +2,7 @@
 // comes from GET /certificate; Go saves it through the native dialog
 // (SaveFileAs) or puts it on the clipboard (CopyCertToClipboard). The
 // bindings are passed in, so tests run with fakes.
-
-/** Standard base64 of a string's UTF-8 bytes, as SaveFileAs takes them. */
-export function base64Text(text) {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
+import { encodeBase64Text } from "./service/bytes.js";
 
 export function createCertificateActions({ client, saveFileAs, copyCertToClipboard }) {
   const certificatePEM = async () => (await client.get("/certificate")).pem;
@@ -21,7 +15,7 @@ export function createCertificateActions({ client, saveFileAs, copyCertToClipboa
         "marasi-proxy.crt",
         "Certificate Files (*.crt)",
         "*.crt",
-        base64Text(pem),
+        encodeBase64Text(pem),
       );
     },
     /** Puts the PEM on the clipboard. */

@@ -92,28 +92,26 @@ export function createLedgerMenus({
 	const openRequest = (toggleAction) => ({
 		icon: SquareArrowUpRightIcon,
 		handler: () => {
-			new Promise((resolve) => {
-				toggleModal("MenuInput", {
-					type: "component",
-					component: "MenuInput",
-					toggleAction,
-					title: "Open request",
-					response: resolve,
-				});
-			}).then((requestIndex) => {
-				if (!requestIndex) return;
-				const number = parseInt(requestIndex);
-				ledgerStore.goToNumber(number).then(({ pair, reason }) => {
-					if (pair) return selectAndReveal(pair.ID);
-					if (reason === "superseded") return;
-					if (reason === "failed") return toastError(toastStore, `Failed to read request ${number}`);
-					toastWarning(toastStore, `No request ${number} in this project`);
-				});
+			toggleModal("MenuInput", {
+				type: "component",
+				component: "MenuInput",
+				toggleAction,
+				title: "Open request",
+				response: (requestIndex) => {
+					if (!requestIndex) return;
+					const number = parseInt(requestIndex);
+					ledgerStore.goToNumber(number).then(({ pair, reason }) => {
+						if (pair) return selectAndReveal(pair.ID);
+						if (reason === "superseded") return;
+						if (reason === "failed") return toastError(toastStore, `Failed to read request ${number}`);
+						toastWarning(toastStore, `No request ${number} in this project`);
+					});
+				},
 			});
 		},
 	});
 
-	// ⌘] / ⌘[: back to the results' highest- or lowest-numbered request,
+	// last-result / first-result: back to the results' highest- or lowest-numbered request,
 	// with the table scrolled to it.
 	function goToNumberEnd(highest) {
 		modalStore.close();
@@ -148,6 +146,23 @@ export function createLedgerMenus({
 	const whenOpen = (fn) => () => {
 		if (isDrawerOpen()) fn(focusedPair(get(ledgerStore)).ID);
 	};
+
+	const recordPicker = (actionId, icon, component, mode, nothingToPick) => ({
+		actionId,
+		icon,
+		handler: whenOpen((id) => {
+			if (!get(modalStore)[0]) {
+				const empty = nothingToPick(id);
+				if (empty) return toastDone(toastStore, empty);
+			}
+			toggleModal(component, {
+				type: "component",
+				component,
+				toggleAction: actionId,
+				meta: { requestID: id, mode },
+			});
+		}),
+	});
 
 	const drawerMenu = [
 		{ actionId: "ledger.drawer-open.focus-query", ...focusQuery },
@@ -196,46 +211,12 @@ export function createLedgerMenus({
 				if (!get(modalStore)[0]) runShortcut("ledger.drawer-open.create-test-case");
 			}),
 		},
-		{
-			actionId: "ledger.drawer-open.link-test-case",
-			icon: LinkIcon,
-			handler: whenOpen((id) => {
-				if (get(modalStore)[0]) {
-					if (get(modalStore)[0].component === "SelectTestCase") modalStore.close();
-					return;
-				}
-				if (get(testCaseStore).length === 0) {
-					toastDone(toastStore, "No test cases yet");
-					return;
-				}
-				modalStore.trigger({
-					type: "component",
-					component: "SelectTestCase",
-					toggleAction: "ledger.drawer-open.link-test-case",
-					meta: { requestID: id, mode: "link" },
-				});
-			}),
-		},
-		{
-			actionId: "ledger.drawer-open.unlink-test-case",
-			icon: Unlink,
-			handler: whenOpen((id) => {
-				if (get(modalStore)[0]) {
-					if (get(modalStore)[0].component === "SelectTestCase") modalStore.close();
-					return;
-				}
-				if (!get(testCaseStore).some((tc) => tc.Requests?.includes(id))) {
-					toastDone(toastStore, "No test cases linked");
-					return;
-				}
-				modalStore.trigger({
-					type: "component",
-					component: "SelectTestCase",
-					toggleAction: "ledger.drawer-open.unlink-test-case",
-					meta: { requestID: id, mode: "unlink" },
-				});
-			}),
-		},
+		recordPicker("ledger.drawer-open.link-test-case", LinkIcon, "SelectTestCase", "link", () =>
+			get(testCaseStore).length === 0 ? "No test cases yet" : null,
+		),
+		recordPicker("ledger.drawer-open.unlink-test-case", Unlink, "SelectTestCase", "unlink", (id) =>
+			get(testCaseStore).some((tc) => tc.Requests?.includes(id)) ? null : "No test cases linked",
+		),
 		{
 			actionId: "ledger.drawer-open.create-finding",
 			icon: ShieldAlertIcon,
@@ -243,46 +224,12 @@ export function createLedgerMenus({
 				if (!get(modalStore)[0]) runShortcut("ledger.drawer-open.create-finding");
 			}),
 		},
-		{
-			actionId: "ledger.drawer-open.link-finding",
-			icon: LinkIcon,
-			handler: whenOpen((id) => {
-				if (get(modalStore)[0]) {
-					if (get(modalStore)[0].component === "SelectFinding") modalStore.close();
-					return;
-				}
-				if (get(findingStore).length === 0) {
-					toastDone(toastStore, "No findings yet");
-					return;
-				}
-				modalStore.trigger({
-					type: "component",
-					component: "SelectFinding",
-					toggleAction: "ledger.drawer-open.link-finding",
-					meta: { requestID: id, mode: "link" },
-				});
-			}),
-		},
-		{
-			actionId: "ledger.drawer-open.unlink-finding",
-			icon: Unlink,
-			handler: whenOpen((id) => {
-				if (get(modalStore)[0]) {
-					if (get(modalStore)[0].component === "SelectFinding") modalStore.close();
-					return;
-				}
-				if (!get(findingStore).some((fnd) => fnd.Requests?.includes(id))) {
-					toastDone(toastStore, "No findings linked");
-					return;
-				}
-				modalStore.trigger({
-					type: "component",
-					component: "SelectFinding",
-					toggleAction: "ledger.drawer-open.unlink-finding",
-					meta: { requestID: id, mode: "unlink" },
-				});
-			}),
-		},
+		recordPicker("ledger.drawer-open.link-finding", LinkIcon, "SelectFinding", "link", () =>
+			get(findingStore).length === 0 ? "No findings yet" : null,
+		),
+		recordPicker("ledger.drawer-open.unlink-finding", Unlink, "SelectFinding", "unlink", (id) =>
+			get(findingStore).some((fnd) => fnd.Requests?.includes(id)) ? null : "No findings linked",
+		),
 		{
 			actionId: "ledger.drawer-open.view-note",
 			icon: PenIcon,

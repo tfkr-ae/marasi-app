@@ -1,9 +1,10 @@
 // The Ledger metadata a WebSocket event changes on its upgrade row.
 
 /**
- * Returns the websocket.* metadata patch for a ws-open, ws-close or ws-state
- * event. ws-state carries only the state, so fields the event lacks are
- * left out rather than overwriting the row's values with undefined.
+ * Returns the websocket.* metadata patch for a websocket.opened,
+ * websocket.closed or websocket.handshake_ended event. Events that carry only
+ * the state omit the other fields so they do not overwrite the row's values
+ * with undefined.
  */
 export function webSocketMetadataPatch(conn) {
 	const patch = { protocol: "websocket", "websocket.state": conn.State || "closed" };

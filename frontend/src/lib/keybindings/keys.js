@@ -110,9 +110,7 @@ function hasCase(char) {
 
 function canonicalKey(token) {
   const lower = token.toLowerCase();
-  if (KEY_ALIASES[token] || KEY_ALIASES[lower]) {
-    return KEY_ALIASES[token] || KEY_ALIASES[lower];
-  }
+  if (KEY_ALIASES[lower]) return KEY_ALIASES[lower];
   if (isSingleCharacter(token)) return lower;
   if (NAMED_KEYS.has(lower)) return lower;
   return null;

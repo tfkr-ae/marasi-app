@@ -193,12 +193,9 @@ async function main() {
 			}
 		}
 	}
-	return { userAgent: navigator.userAgent, idle, visibility: document.visibilityState, samples };
+	return { userAgent: navigator.userAgent, idle, samples };
 }
 
 main()
-	.then(
-		(result) => result,
-		(error) => ({ error: String(error?.stack ?? error) }),
-	)
+	.catch((error) => ({ error: String(error?.stack ?? error) }))
 	.then((result) => fetch("result", { method: "POST", body: JSON.stringify(result) }));

@@ -24,15 +24,12 @@ import { isSuperseded } from "../lib/service/errors.js";
 
 export {
   allSelectedLabel,
-  isAllSelected,
   selectionSize,
-  selectionSpec,
   countLabel,
   drawerKeybindingState,
   focusedPair,
   hiddenByTypeCount,
   indexWarning,
-  selectedPairs,
   isLiveNewestFirst,
   isQueryActive,
   newMatchesKind,
@@ -69,21 +66,14 @@ export const ledgerStore = createLedgerStore({
 
 // The dock's and drawer's sizes outlast a restart (lib/workspaceLayout.js):
 // the saved areas set the store's layout, and the store's layout changes
-// save them. `syncing` keeps one direction from echoing the other.
-let syncing = false;
+// save them. Setting an area to equal values does nothing, which ends the echo.
 let lastLayout = null;
-const syncLayout = () => {
-  syncing = true;
-  try {
-    ledgerStore.applyLayout({ dock: get(layoutAreas.ledger_dock), drawer: get(layoutAreas.ledger_drawer) });
-  } finally {
-    syncing = false;
-  }
-};
+const syncLayout = () =>
+  ledgerStore.applyLayout({ dock: get(layoutAreas.ledger_dock), drawer: get(layoutAreas.ledger_drawer) });
 layoutAreas.ledger_dock.subscribe(syncLayout);
 layoutAreas.ledger_drawer.subscribe(syncLayout);
 ledgerStore.subscribe(({ layout }) => {
-  if (syncing || layout === lastLayout) return;
+  if (layout === lastLayout) return;
   lastLayout = layout;
   layoutAreas.ledger_dock.set(layout.dock);
   layoutAreas.ledger_drawer.set({
@@ -111,7 +101,7 @@ projectData.register("ledger", {
 
 let flushTimer = null;
 function scheduleFlush() {
-  if (flushTimer !== null || typeof window === "undefined") return;
+  if (flushTimer !== null) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     if (ledgerStore.flush()) scheduleFlush();

@@ -90,6 +90,5 @@ export function createTrafficListStore(api, { settleMs = 300, maxWaitMs = 1000 }
     },
     /** Reads the list afresh while it is shown. */
     load,
-    resync: load,
   };
 }

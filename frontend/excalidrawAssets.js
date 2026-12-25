@@ -1,17 +1,17 @@
 // Excalidraw's fonts, copied from its npm package into the app's static
 // assets when the dev server or a build starts, so the canvas loads them
 // from the app's own origin and never from a CDN. The copy is not
-// committed (static/excalidraw-assets is ignored); the Excalidraw page sets
-// EXCALIDRAW_ASSET_PATH to EXCALIDRAW_ASSET_URL. The fonts' OFL and MIT
+// committed (static/excalidraw-assets is ignored); ExcalidrawIsland.svelte sets
+// EXCALIDRAW_ASSET_PATH to /excalidraw-assets/. The fonts' OFL and MIT
 // text (licences/excalidraw-fonts-LICENSE.txt) goes with them as LICENSE.txt.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The fonts' licence text, committed because the npm package leaves it out. */
-export const FONTS_LICENCE = fileURLToPath(new URL("./licences/excalidraw-fonts-LICENSE.txt", import.meta.url));
+const FONTS_LICENCE = fileURLToPath(new URL("./licences/excalidraw-fonts-LICENSE.txt", import.meta.url));
 
-export const EXCALIDRAW_ASSET_DIR = "excalidraw-assets";
+const EXCALIDRAW_ASSET_DIR = "excalidraw-assets";
 
 /** Copies `<packageDir>/dist/prod/fonts` to `<staticDir>/excalidraw-assets/fonts`, replacing an older copy, with the fonts' LICENSE.txt. */
 export function copyExcalidrawFonts({ packageDir, staticDir }) {

@@ -9,7 +9,7 @@ import { service } from "./service/index.js";
 import { isSuperseded } from "./service/errors.js";
 import { setWindowTitle } from "./runtime.js";
 import { checkpointHeldModal } from "./checkpointHeld.js";
-import { appState, marasiConfig } from "../stores.js";
+import { marasiConfig } from "../stores.js";
 import { homeStore } from "../stores/homeStore.js";
 import { projectStore } from "../stores/projectStore.js";
 import { projectTarget } from "../stores/projectApi.js";
@@ -93,23 +93,20 @@ export function stayInProject(toastStore, modalStore) {
 
 // Shows what an open ended in.
 async function settle(opening, toastStore, modalStore, verb = "Opened") {
-	appState.update((s) => ({ ...s, isReady: false }));
 	try {
 		const result = await opening;
-		if (result?.status === "held") modalStore?.trigger(heldModal());
+		if (result?.status === "held") modalStore.trigger(heldModal());
 		if (result?.status !== "opened") return null;
 		setWindowTitle(result.project.name);
 		goToRoute("/");
-		if (toastStore) toastDone(toastStore, verb + " " + result.project.name + " project");
+		toastDone(toastStore, verb + " " + result.project.name + " project");
 		return result.project;
 	} catch (err) {
 		if (!isSuperseded(err)) {
 			console.error("Opening project failed:", err);
-			if (toastStore) toastError(toastStore, "Couldn't open the project", err?.message ?? err);
+			toastError(toastStore, "Couldn't open the project", err?.message ?? err);
 		}
 		return null;
-	} finally {
-		appState.update((s) => ({ ...s, isReady: true }));
 	}
 }
 
@@ -130,7 +127,7 @@ const heldModal = () => ({
 export async function openProjectPicker(toastStore, modalStore) {
 	const held = await projectStore.held().catch(() => []);
 	if (get(modalStore)[0]) return;
-	modalStore.trigger(held?.length ? heldModal() : projectModal(toastStore, modalStore));
+	modalStore.trigger(held.length ? heldModal() : projectModal(toastStore, modalStore));
 }
 
 export function projectModal(toastStore, modalStore) {
@@ -150,7 +147,7 @@ export async function openNewProject(toastStore, modalStore) {
 	const held = await projectStore.held().catch(() => []);
 	if (get(modalStore)[0]) return;
 	modalStore.trigger(
-		held?.length
+		held.length
 			? { ...heldModal(), toggleAction: "global.new-project" }
 			: {
 					type: "component",

@@ -1,6 +1,6 @@
 // Waypoints over the service: createWaypointStore (over a fake service
 // client) keeps the host → override map Settings shows, and saves a
-// waypoint as add-or-update, as the Go binding did.
+// waypoint as add-or-update.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";

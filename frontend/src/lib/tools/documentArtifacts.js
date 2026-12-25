@@ -10,8 +10,7 @@
 // the connection it began on, and one the connection moved past rejects as
 // superseded (boundAction.js). `documentArtifacts` (toolItems.js)
 // binds it to the Logbook's artifact API. The document's `attached` map is
-// its persisted shape: { "<kind>:<id>": { kind, recordId, artifactId,
-// filename } }.
+// { "<kind>:<id>": { kind, recordId, artifactId, filename } }.
 import { boundAction } from "../service/boundAction.js";
 import { recordLabel } from "./recordKinds.js";
 

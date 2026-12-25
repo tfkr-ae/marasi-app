@@ -1,7 +1,7 @@
 // The tool pages' documents (GLOSSARY: Drawing, Recipe), held per project
 // and in memory only. This module is the only code a Marasi document store
-// replaces later (.scratch/integrated-tools/spec.md, "Later"); pages use the
-// collections it hands out and never keep documents themselves.
+// replaces later; pages use the collections it hands out and never keep
+// documents themselves.
 //
 // A kind describes one document type:
 //   { noun, blank() → the kind's own fields, isEmpty(doc) }
@@ -47,9 +47,8 @@ function createCollection(kindName, kind, newId) {
   // Bumped by reset(), when another project's documents replace these.
   let epoch = 0;
 
-  const update = (fn) => store.update((state) => fn(state) ?? state);
   const replace = (id, fn) =>
-    update((state) => ({ ...state, items: state.items.map((doc) => (doc.id === id ? fn(doc) : doc)) }));
+    store.update((state) => ({ ...state, items: state.items.map((doc) => (doc.id === id ? fn(doc) : doc)) }));
 
   return {
     subscribe: (run) => store.subscribe(({ items, openId }) => run({ items, openId })),
@@ -67,14 +66,14 @@ function createCollection(kindName, kind, newId) {
     },
     create() {
       let made;
-      update((state) => {
+      store.update((state) => {
         made = blankDocument(state.made + 1);
         return { items: [...state.items, made], openId: made.id, made: state.made + 1 };
       });
       return made;
     },
     open(id) {
-      update((state) => (state.items.some((doc) => doc.id === id) ? { ...state, openId: id } : state));
+      store.update((state) => (state.items.some((doc) => doc.id === id) ? { ...state, openId: id } : state));
     },
     rename(id, name) {
       const trimmed = name?.trim();
@@ -82,7 +81,7 @@ function createCollection(kindName, kind, newId) {
     },
     duplicate(id) {
       let made;
-      update((state) => {
+      store.update((state) => {
         const index = state.items.findIndex((doc) => doc.id === id);
         if (index === -1) return state;
         const from = state.items[index];
@@ -95,7 +94,7 @@ function createCollection(kindName, kind, newId) {
       return made;
     },
     remove(id) {
-      update((state) => {
+      store.update((state) => {
         const index = state.items.findIndex((doc) => doc.id === id);
         if (index === -1) return state;
         const items = state.items.filter((doc) => doc.id !== id);

@@ -29,7 +29,7 @@ function readInitialSize(node, box) {
 }
 
 /**
- * Svelte action: `use:observeSize={{ onWidth, onHeight, onResize, box: "content-box" | "border-box" }}`.
+ * Svelte action: `use:observeSize={{ onWidth, onHeight, box: "content-box" | "border-box" }}`.
  */
 export function observeSize(node, options = {}) {
 	let opts = options;
@@ -44,7 +44,6 @@ export function observeSize(node, options = {}) {
 		lastHeight = height;
 		if (wChanged) opts.onWidth?.(width);
 		if (hChanged) opts.onHeight?.(height);
-		opts.onResize?.({ width, height });
 	}
 
 	const box = opts.box === "border-box" ? "border-box" : "content-box";

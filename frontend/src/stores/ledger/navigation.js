@@ -37,22 +37,33 @@ export function createNavigation(core, api, win, sel) {
     else selectPair(id);
   }
 
-  async function stepOutside(step) {
-    const number = core.current.focusRow.Number;
-    let pair = null;
-    try {
-      pair = step > 0 ? await onePair(`number < ${number}`, "number desc") : await onePair(`number > ${number}`, "number");
-    } catch (err) {
-      console.error("Reading traffic failed:", err);
-    }
-    if (!pair) return;
-    const shown = tableRows(core.current).find((row) => sameID(row.ID, pair.ID));
+  function show(pair) {
+    const shown = findShownPair(pair.ID);
     if (shown) selectPair(shown.ID);
     else focusOutside(pair);
+    return shown ?? pair;
+  }
+
+  async function readOnePair(condition, orderBy) {
+    try {
+      return await onePair(condition, orderBy);
+    } catch (err) {
+      console.error("Reading traffic failed:", err);
+      return null;
+    }
+  }
+
+  async function stepOutside(step) {
+    const number = core.current.focusRow.Number;
+    const pair = await readOnePair(
+      `number ${step > 0 ? "<" : ">"} ${number}`,
+      step > 0 ? "number desc" : "number",
+    );
+    if (pair) show(pair);
   }
 
   /**
-   * ⌘⇧] / ⌘⇧[: the results' pair with the next higher (`step` > 0) or lower
+   * ⌘] / ⌘[: the results' pair with the next higher (`step` > 0) or lower
    * number, under the query, the type exclusion and the as_of the table
    * shows, so a step never lands on a pair the filtered list leaves out. It
    * goes on from a pair opened outside the results too. A loaded pair is
@@ -65,29 +76,16 @@ export function createNavigation(core, api, win, sel) {
     if (from == null) return { pair: null };
     const number = pairNumber(from);
     if (number === "?") return { pair: null };
-    const r = core.current.results;
-    let pair = null;
-    try {
-      const page = await api.queryTraffic({
-        ...pageRequest(withinQuery(`number ${step > 0 ? ">" : "<"} ${number}`), core.current.sort, {
-          AsOf: r.shownAsOf ?? r.asOf ?? "",
-          Limit: 1,
-        }),
-        OrderBy: step > 0 ? "number" : "number desc",
-      });
-      pair = page.QueryError ? null : (page.Items?.[0] ?? null);
-    } catch (err) {
-      console.error("Reading traffic failed:", err);
-    }
+    const pair = await readOnePair(
+      `number ${step > 0 ? ">" : "<"} ${number}`,
+      step > 0 ? "number" : "number desc",
+    );
     if (!pair || !sameID(core.current.selection.focus, from)) return { pair: null };
-    const shown = findShownPair(pair.ID);
-    if (shown) selectPair(shown.ID);
-    else focusOutside(pair);
-    return { pair: shown ?? pair };
+    return { pair: show(pair) };
   }
 
   /**
-   * ⌘] / ⌘[: the results' highest- or lowest-numbered pair, selected alone.
+   * ⌘⇧] / ⌘⇧[: the results' highest- or lowest-numbered pair, selected alone.
    * Under a # sort it is the table's top or bottom row (see goToEdge);
    * under another sort it is read alone, selected where the table holds it
    * and opened on its own otherwise. Returns { pair }, null when the results
@@ -96,22 +94,8 @@ export function createNavigation(core, api, win, sel) {
   async function goToNumberEnd(highest) {
     const { field, desc } = core.current.sort;
     if (field === "number") return goToEdge(highest !== desc);
-    const r = core.current.results;
-    let pair = null;
-    try {
-      const page = await api.queryTraffic({
-        ...pageRequest(core.current.query.ranQuery, core.current.sort, { AsOf: r.shownAsOf ?? r.asOf ?? "", Limit: 1 }),
-        OrderBy: highest ? "number desc" : "number",
-      });
-      pair = page.QueryError ? null : (page.Items?.[0] ?? null);
-    } catch (err) {
-      console.error("Reading traffic failed:", err);
-    }
-    if (!pair) return { pair: null };
-    const shown = findShownPair(pair.ID);
-    if (shown) selectPair(shown.ID);
-    else focusOutside(pair);
-    return { pair: shown ?? pair };
+    const pair = await readOnePair("", highest ? "number desc" : "number");
+    return { pair: pair ? show(pair) : null };
   }
 
   /**
@@ -145,7 +129,7 @@ export function createNavigation(core, api, win, sel) {
     }
     if (!win.isLatest(gen)) return { pair: null };
     win.endRead();
-    const items = page.Items ?? [];
+    const items = page.Items;
     win.viewport = { first: 0, last: 0, atTop: !end };
     updateResults((prev) => {
       const total = prev.count && !prev.count.capped ? prev.count.count : null;
@@ -187,14 +171,10 @@ export function createNavigation(core, api, win, sel) {
     return (findShownPair(id) ?? outside)?.Number || "?";
   }
 
-  /** The loaded pair whose pair number is `number`, or undefined. */
-  function shownPairAtNumber(number) {
-    return findRowByNumber(core.current, number);
-  }
-
-  // The current query with `condition` too.
+  // The current query with `condition` too (or just the query when empty).
   function withinQuery(condition) {
     const text = core.current.query.ranQuery;
+    if (!condition) return text;
     return text ? `(${text}) AND ${condition}` : condition;
   }
 
@@ -251,7 +231,7 @@ export function createNavigation(core, api, win, sel) {
   // The jump within the current results; { reason: "missing" } when they
   // don't hold the pair, { reason: "failed", error } on a read failure.
   async function jumpWithin(number) {
-    const shown = shownPairAtNumber(number);
+    const shown = findRowByNumber(core.current, number);
     if (shown) return { pair: shown };
     if (core.current.sort.field !== "number") {
       let pair = null;
@@ -266,23 +246,21 @@ export function createNavigation(core, api, win, sel) {
       return { pair };
     }
     const { desc } = core.current.sort;
-    const text = core.current.query.ranQuery;
-    const within = (condition) => (text ? `(${text}) AND ${condition}` : condition);
     const asOf = core.current.results.shownAsOf ?? core.current.results.asOf ?? "";
     // From N on (N first), and up to N (N last), read backward. These are
     // two walks joined at N, which Marasi's cursors don't promise to line
     // up in general (a pair can keep its pre-response place within one
     // walk); under a # sort no pair ever moves, so the joined window is
     // exact and each side pages on with its own walk's cursors.
-    const from = within(`number ${desc ? "<=" : ">="} ${number}`);
-    const upTo = within(`number ${desc ? ">=" : "<="} ${number}`);
+    const from = withinQuery(`number ${desc ? "<=" : ">="} ${number}`);
+    const upTo = withinQuery(`number ${desc ? ">=" : "<="} ${number}`);
     const gen = win.beginRead();
     let after, before, above;
     try {
       [after, before, above] = await Promise.all([
         api.queryTraffic(pageRequest(from, core.current.sort, { AsOf: asOf })),
         api.queryTraffic(pageRequest(upTo, core.current.sort, { AsOf: asOf, Direction: "backward" })),
-        api.countTraffic(within(`number ${desc ? ">" : "<"} ${number}`), "", { AsOf: asOf }),
+        api.countTraffic(withinQuery(`number ${desc ? ">" : "<"} ${number}`), "", { AsOf: asOf }),
       ]);
     } catch (err) {
       console.error("Reading traffic failed:", err);
@@ -293,13 +271,13 @@ export function createNavigation(core, api, win, sel) {
     win.endRead();
     const pair = after.Items?.[0];
     if (after.QueryError || before.QueryError || pair?.Number !== number) return { reason: "missing" };
-    const items = [...(before.Items ?? []).slice(0, -1), ...(after.Items ?? [])];
+    const items = [...before.Items.slice(0, -1), ...after.Items];
     win.viewport = { first: 0, last: 0, atTop: false };
     updateResults((r) => ({
       ...resultsFromPage(after, "x"),
       chunks: [{ items, first: before.PrevCursor ?? null, last: after.NextCursor ?? null }],
       hasBefore: before.PrevCursor != null,
-      start: above.Capped || above.QueryError ? null : above.Count - (items.length - (after.Items ?? []).length),
+      start: above.Capped || above.QueryError ? null : above.Count - (items.length - after.Items.length),
       asOf: r.shownAsOf ?? r.asOf ?? after.AsOf ?? null,
       shownAsOf: r.shownAsOf ?? after.AsOf ?? null,
       count: r.count,
@@ -312,11 +290,8 @@ export function createNavigation(core, api, win, sel) {
   return {
     stepSelection,
     stepNumber,
-    goToEdge,
     goToNumberEnd,
     goToNumber,
-    findShownPair,
     pairNumber,
-    shownPairAtNumber,
   };
 }

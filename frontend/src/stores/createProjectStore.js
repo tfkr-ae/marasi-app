@@ -55,15 +55,12 @@
 // them, then `onChanged` watchers (an open Projects) hear.
 import { get, writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
-import { boundAction } from "../lib/service/boundAction.js";
 import {
   loadPart,
   openingFor,
-  openingScreen,
   projectName,
   withFailed,
   withLoadPart,
-  withOpened,
   withProjectEvent,
   withRecents,
   withSwitched,
@@ -347,8 +344,7 @@ export function createProjectStore(api, timers = globalThis) {
     if (!live()) return superseded;
     loadEnded();
     remount();
-    const { opening } = get(store);
-    const project = (opening && openingScreen(withOpened(opening)).opened) ?? projectAt(path);
+    const project = projectAt(path);
     screenOf = 0;
     patch({ opening: null, shown: false, loaded: project });
     return { status: "opened", project };
@@ -407,14 +403,11 @@ export function createProjectStore(api, timers = globalThis) {
     return project;
   }
 
-  // Runs `steps(action)`, an action bound to the connection now
-  // (boundAction.js, with its `link` for the calls); resolves to null once
-  // the client left that connection.
+  // Runs `steps(link)` bound to the connection now (`api.bind()`); resolves
+  // to null once the client left that connection.
   async function bound(steps) {
-    const link = api.bind();
-    const action = { ...boundAction(link), link };
     try {
-      return await steps(action);
+      return await steps(api.bind());
     } catch (error) {
       if (isSuperseded(error)) return null;
       throw error;
@@ -522,7 +515,7 @@ export function createProjectStore(api, timers = globalThis) {
      * refusal.
      */
     async rename(target, newName) {
-      const renamed = await bound((action) => action.step(() => api.renameProject(target, newName, action.link)));
+      const renamed = await bound((link) => api.renameProject(target, newName, link));
       if (!renamed) return superseded;
       const from = target.path ?? null;
       if (from) {
@@ -539,7 +532,7 @@ export function createProjectStore(api, timers = globalThis) {
      * rejects with the service's coded refusal.
      */
     async duplicate(target, newName) {
-      const copy = await bound((action) => action.step(() => api.duplicateProject(target, newName, action.link)));
+      const copy = await bound((link) => api.duplicateProject(target, newName, link));
       if (!copy) return superseded;
       return { status: "duplicated", name: copy.name, path: copy.project };
     },
@@ -551,7 +544,7 @@ export function createProjectStore(api, timers = globalThis) {
      * doesn't ask, so the caller confirms first.
      */
     async remove(target) {
-      const deleted = await bound((action) => action.step(() => api.deleteProject(target, action.link)));
+      const deleted = await bound((link) => api.deleteProject(target, link));
       if (!deleted) return superseded;
       const path = deleted.project ?? target.path ?? null;
       if (path) {

@@ -4,7 +4,7 @@ import { hiddenBy } from "../../lib/ledger/contentTypes.js";
 import { isSuperseded } from "../../lib/service/errors.js";
 import { sameID } from "../../lib/ledger/pairs.js";
 import { readAnswered } from "../answeredRead.js";
-import { mapChunks, tableRowIndexMap, tableRows, withoutBodies } from "./state.js";
+import { mapChunks, tableRowIndexMap, tableRows } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
 import { MAX_WINDOW_ROWS } from "./window.js";
 
@@ -63,7 +63,7 @@ export function createLive(core, api, win, { setSelection }) {
         chunks = mapChunks(chunks, (item) => {
           const res = responses.get(item.ID);
           if (!res) return item;
-          const next = withoutBodies({ ...item, ...res });
+          const next = { ...item, ...res };
           // The live view drops a pair once its response shows the
           // exclusion hides it.
           return live && hiddenBy(next.ContentType, exclusion) ? null : next;
@@ -81,7 +81,7 @@ export function createLive(core, api, win, { setSelection }) {
         fresh.push(req);
       }
       const arrived = fresh
-        .map((req) => withoutBodies(responses.has(req.ID) ? { ...req, ...responses.get(req.ID) } : req))
+        .map((req) => (responses.has(req.ID) ? { ...req, ...responses.get(req.ID) } : req))
         .filter((pair) => !hiddenBy(pair.ContentType, exclusion))
         .sort((a, b) => (String(a.ID) < String(b.ID) ? 1 : -1));
       if (arrived.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
@@ -226,11 +226,11 @@ export function createLive(core, api, win, { setSelection }) {
       requestBuffer = requestBuffer.map((req) => (sameID(req.ID, ID) ? { ...req, Streamed } : req));
       patchPairs([String(ID)], (item) => ({ ...item, Streamed }));
     },
-    // A ws-open, ws-close or ws-state event changes its upgrade row.
+    // A websocket.opened, websocket.closed or websocket.handshake_ended event changes its upgrade row.
     patchWebSocketMetadata: (conn) => {
       if (!conn?.RequestID) return;
       // The upgrade request may still be waiting in the buffer; a failed
-      // handshake's ws-state arrives right behind it.
+      // handshake's websocket.handshake_ended arrives right behind it.
       flush();
       patchMetadata(conn.RequestID, webSocketMetadataPatch(conn));
     },

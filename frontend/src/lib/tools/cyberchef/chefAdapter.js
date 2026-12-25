@@ -1,6 +1,6 @@
 // The only code that touches CyberChef's internal `window.app` (v11.6.0).
 // GCHQ can change it in any release; the pin and the tool contract checks
-// (issue 05, scripts/check-tools.sh) turn such a change into a failed bump.
+// (scripts/check-tools.sh) turn such a change into a failed bump.
 // Everything else drives CyberChef through this adapter.
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -237,9 +237,7 @@ export function chefAdapter(win) {
 
     /** Every input tab's text, in tab order. */
     async getInputs() {
-      const out = [];
-      for (const num of await inputNums()) out.push(asText(await inputs().getInputValue(num)));
-      return out;
+      return (await this.getInputTabs()).map((tab) => tab.text);
     },
 
     /**
@@ -286,9 +284,9 @@ export function chefAdapter(win) {
      * when CyberChef's last bake doesn't cover them (its own stale test, or
      * the tab has no finished output), it bakes first and waits.
      */
-    async currentOutput(timeoutMs = 60000) {
-      await settled(timeoutMs);
-      return current() ? getOutput() : bake(timeoutMs);
+    async currentOutput() {
+      await settled();
+      return current() ? getOutput() : bake();
     },
 
     /** Shows a recipe: its operations, then each input in its own tab. */
@@ -306,7 +304,5 @@ export function chefAdapter(win) {
       if ((await activeInput()) === "") setInput(text);
       else await addInputTab(text);
     },
-
-    addInputTab,
   };
 }

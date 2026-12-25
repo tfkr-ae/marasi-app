@@ -19,7 +19,6 @@ import {
   runSelectionSpec,
   runTrafficGroups,
   runTrafficRows,
-  sortedColumn,
 } from "./createArmoryRunTraffic.js";
 
 const RUN = "run-1";
@@ -142,7 +141,7 @@ test("opening a run reads its first page in # order, oldest first", async () => 
   assert.equal(api.calls[0].OrderBy, "requested_at");
   assert.equal(api.calls[0].Limit, RUN_TRAFFIC_PAGE_SIZE);
   assert.equal(get(view).list.hasMore, false);
-  assert.equal(sortedColumn(get(view)), null);
+  assert.equal(get(view).sort.column, null);
 });
 
 const many = (n, opts) => Array.from({ length: n }, (_, i) => pair(i + 1, opts));
@@ -197,7 +196,7 @@ test("a column header sorts ascending, then descending, then back to # order", a
 
   await view.sortBy("size");
   assert.deepEqual(numbers(view), [1, 2, 3, 4]);
-  assert.equal(sortedColumn(get(view)), null);
+  assert.equal(get(view).sort.column, null);
   assert.equal(api.calls.at(-1).OrderBy, "requested_at");
 });
 
@@ -206,7 +205,7 @@ test("each column sorts by its own field, a pending pair last", async () => {
   await view.sortBy("status");
   assert.deepEqual(numbers(view), [2, 1, 4, 3]);
   await view.sortBy("time");
-  assert.equal(sortedColumn(get(view)), "time");
+  assert.equal(get(view).sort.column, "time");
   assert.deepEqual(numbers(view), [1, 2, 3, 4]);
   await view.sortBy("time");
   assert.deepEqual(numbers(view), [4, 3, 2, 1]);
@@ -239,11 +238,11 @@ function sends(api, view, n, { status = 200, length = 100, run = RUN, respond = 
   const sent = pair(n, { status, length, run });
   if (!api.pairs.some((p) => p.ID === sent.ID)) api.pairs.push(sent);
   const { StatusCode, Length, ...request } = sent;
-  view.onRequest({ ...request, Raw: "GET / HTTP/1.1" });
-  if (respond) view.onResponse({ ID: sent.ID, StatusCode, Length, Raw: "HTTP/1.1 200 OK" });
+  view.onRequest(request);
+  if (respond) view.onResponse({ ID: sent.ID, StatusCode, Length });
 }
 
-test("in # order a pair the run sends joins at the end, without its bodies", async () => {
+test("in # order a pair the run sends joins at the end", async () => {
   const { api, view } = await opened(many(2));
   sends(api, view, 3, { status: 403, length: 7 });
   sends(api, view, 4, { run: "other" });
@@ -251,7 +250,6 @@ test("in # order a pair the run sends joins at the end, without its bodies", asy
   assert.deepEqual(numbers(view), [1, 2, 3]);
   const joined = runTrafficRows(get(view)).at(-1);
   assert.equal(joined.StatusCode, 403);
-  assert.equal("Raw" in joined, false);
   assert.equal(runTrafficNewLabel(get(view)), "");
 });
 
@@ -356,7 +354,7 @@ test("clearing forgets the run, its rows and the sort", async () => {
   view.clear();
   assert.equal(get(view).runId, null);
   assert.deepEqual(numbers(view), []);
-  assert.equal(sortedColumn(get(view)), null);
+  assert.equal(get(view).sort.column, null);
   sends(api, view, 5);
   view.flush();
   assert.deepEqual(numbers(view), []);
@@ -668,7 +666,7 @@ test("grouped by status, Status doesn't sort and Length sorts within each group"
   await view.expandAll();
 
   await view.sortBy("status");
-  assert.equal(sortedColumn(get(view)), null);
+  assert.equal(get(view).sort.column, null);
   assert.equal(isColumnSortable(get(view), "status"), false);
 
   await view.sortBy("size");
@@ -705,15 +703,15 @@ test("grouping by the sorted column's field puts the sort back to # order, and o
   const { view } = await opened(fuzzRun());
   await view.sortBy("status");
   await view.groupBy("status");
-  assert.equal(sortedColumn(get(view)), null);
+  assert.equal(get(view).sort.column, null);
 
   await view.sortBy("size");
   await view.groupBy("length");
-  assert.equal(sortedColumn(get(view)), null);
+  assert.equal(get(view).sort.column, null);
 
   await view.sortBy("time");
   await view.groupBy("status");
-  assert.equal(sortedColumn(get(view)), "time");
+  assert.equal(get(view).sort.column, "time");
 });
 
 test("the grouping stays for the next run opened, with that run's folds", async () => {

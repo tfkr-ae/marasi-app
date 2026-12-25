@@ -4,6 +4,7 @@
 // request/response view and the WebSocket modal.
 
 import { resolveBodyFormat } from "../httpHighlight/resolveBody.js";
+import { decodeBase64Bytes } from "../service/bytes.js";
 
 // --- Upgrade state ---------------------------------------------------------
 //
@@ -202,10 +203,9 @@ const EDGE_CLASSES = {
 // warning for a close Marasi sent, and none otherwise.
 export function messageRow(message) {
   const flags = messageFlags(message);
-  const keys = new Set(flags.map((flag) => flag.key));
   let edge = null;
   if (flags.some((flag) => flag.tone === "error" && flag.key !== "dropped")) edge = "error";
-  else if (keys.has("generated")) edge = "warning";
+  else if (message?.Metadata?.generated) edge = "warning";
 
   let tooltip = flags.map((flag) => `${flag.label}: ${flag.title}`).join("\n");
   if (!tooltip && message?.Metadata?.intercepted) tooltip = "Forwarded intercepted message";
@@ -213,16 +213,12 @@ export function messageRow(message) {
   return { edge, edgeClass: EDGE_CLASSES[edge || "none"], tooltip };
 }
 
-// The message's payload bytes. Wails sends Go's []byte as base64.
-export function payloadBytes(message) {
-  const payload = message?.Payload;
-  if (!payload) return new Uint8Array();
-  if (payload instanceof Uint8Array) return payload;
-  if (Array.isArray(payload)) return Uint8Array.from(payload);
+// The message's payload bytes. The control API sends Go's []byte as base64.
+function payloadBytes(message) {
   try {
-    return Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
+    return decodeBase64Bytes(message?.Payload) ?? new Uint8Array();
   } catch {
-    return new TextEncoder().encode(String(payload));
+    return new TextEncoder().encode(message.Payload);
   }
 }
 

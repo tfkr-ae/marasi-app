@@ -18,3 +18,9 @@ export const lineBreak = (depth) => BREAKS[depth < MAX_INDENT ? depth : MAX_INDE
 
 /** How many line breaks a run of whitespace has. */
 export const countBreaks = (space) => space.match(/\r\n?|\n/g)?.length ?? 0;
+
+/** Where the first `mark` from `i` ends; the end of the text when there is none. */
+export function past(text, mark, i) {
+  const at = text.indexOf(mark, i);
+  return at < 0 ? text.length : at + mark.length;
+}

@@ -4,7 +4,7 @@ import { HttpParser, bodyMetaProp, createHeadNodeSet } from "./httpHighlight/hea
 import { bodyParserFor } from "./httpHighlight/bodyParsers.js";
 import { BODY_PREVIEW_BYTES, parseMediaType, resolveBodyFormat } from "./httpHighlight/resolveBody.js";
 import { armoryOverlay } from "./httpHighlight/armoryOverlay.js";
-import { inChunksAt } from "./prettify/framing.js";
+import { inChunks } from "./prettify/framing.js";
 import { framedBodyParserFor, isMessageFraming } from "./httpHighlight/framedBodyParser.js";
 
 /** Bodies at least this long skip body highlighting under the "auto" syntax mode. */
@@ -65,7 +65,7 @@ export function messageBody(text) {
   const body = headParser.parse(text).topNode.getChild("Body");
   if (!body) return { from: text.length, format: null };
   const { from } = body;
-  if (inChunksAt(text, from)) return { from, format: null, chunked: true };
+  if (inChunks(text.slice(0, from), text.slice(from))) return { from, format: null, chunked: true };
   const { contentType } = body.tree.prop(bodyMetaProp);
   if (parseMediaType(contentType).startsWith("multipart/")) return { from, format: null };
   const bodyPreview = text.slice(from, from + BODY_PREVIEW_BYTES);

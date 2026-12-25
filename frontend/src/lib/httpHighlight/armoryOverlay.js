@@ -41,32 +41,16 @@ function computeScanEnd(doc, bodyLimit) {
 function buildArmoryDecorations(doc, bodyLimit) {
   const { scanEnd, skippedBody } = computeScanEnd(doc, bodyLimit);
   const text = scanEnd === doc.length ? doc.toString() : doc.sliceString(0, scanEnd);
-  const len = text.length;
   const ranges = [];
-  let noMoreMarkers = false;
-  let noMoreActions = false;
 
   // Jump directly between `@@` and `{{` using native indexOf instead of
   // stepping char-by-char across multi-megabyte bodies with no markers.
   let i = 0;
   let nextMarker = text.indexOf("@@", 0);
   let nextAction = text.indexOf("{{", 0);
-  if (nextMarker < 0) noMoreMarkers = true;
-  if (nextAction < 0) noMoreActions = true;
 
-  while (i < len && (!noMoreMarkers || !noMoreActions)) {
-    if (!noMoreMarkers && nextMarker < i) {
-      nextMarker = text.indexOf("@@", i);
-      if (nextMarker < 0) noMoreMarkers = true;
-    }
-    if (!noMoreActions && nextAction < i) {
-      nextAction = text.indexOf("{{", i);
-      if (nextAction < 0) noMoreActions = true;
-    }
-    if (noMoreMarkers && noMoreActions) break;
-
-    const takeMarker = !noMoreMarkers && (noMoreActions || nextMarker <= nextAction);
-    if (takeMarker) {
+  while (nextMarker >= 0 || nextAction >= 0) {
+    if (nextMarker >= 0 && (nextAction < 0 || nextMarker <= nextAction)) {
       const pos = nextMarker;
       // Count consecutive backslashes immediately before pos (since `\` only
       // escapes `\` and `@`, an odd run means the first `@` was escaped).
@@ -74,28 +58,29 @@ function buildArmoryDecorations(doc, bodyLimit) {
       while (pos - 1 - bs >= i && text.charCodeAt(pos - 1 - bs) === 92 /* \ */) bs++;
       if ((bs & 1) === 1) {
         i = pos + 1;
-        continue;
+      } else {
+        const closeEnd = findClosingMarker(text, pos + 2);
+        if (closeEnd > 0) {
+          ranges.push(markerMark.range(pos, closeEnd));
+          i = scanFunctionChain(text, closeEnd, ranges);
+        } else {
+          nextMarker = -1;
+          i = pos + 2;
+        }
       }
-      const closeEnd = findClosingMarker(text, pos + 2);
+    } else {
+      const pos = nextAction;
+      const closeEnd = findClosingTemplateAction(text, pos + 2);
       if (closeEnd > 0) {
-        ranges.push(markerMark.range(pos, closeEnd));
-        i = scanFunctionChain(text, closeEnd, ranges);
-        continue;
+        ranges.push(templateMark.range(pos, closeEnd));
+        i = closeEnd;
+      } else {
+        if (text.indexOf("}}", pos + 2) < 0) nextAction = -1;
+        i = pos + 2;
       }
-      noMoreMarkers = true;
-      i = pos + 2;
-      continue;
     }
-
-    const pos = nextAction;
-    const closeEnd = findClosingTemplateAction(text, pos + 2);
-    if (closeEnd > 0) {
-      ranges.push(templateMark.range(pos, closeEnd));
-      i = closeEnd;
-      continue;
-    }
-    if (text.indexOf("}}", pos + 2) < 0) noMoreActions = true;
-    i = pos + 2;
+    if (nextMarker >= 0 && nextMarker < i) nextMarker = text.indexOf("@@", i);
+    if (nextAction >= 0 && nextAction < i) nextAction = text.indexOf("{{", i);
   }
 
   return { decorations: Decoration.set(ranges), scanEnd, skippedBody };

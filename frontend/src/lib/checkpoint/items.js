@@ -14,7 +14,7 @@ const firstLine = (text) => (text ?? "").split(/\r?\n/, 1)[0];
 // A field's value from the head. The name is everything before the first
 // colon after its first character, so an HTTP/2 pseudo-header field such
 // as ":authority" reads as itself, as Marasi's HTTP/2 text form writes it.
-function headerOf(text, name) {
+export function headerOf(text, name) {
   const head = (text ?? "").split(/\r?\n\r?\n/, 1)[0];
   const wanted = name.toLowerCase();
   for (const line of head.split(/\r?\n/).slice(1)) {
@@ -47,25 +47,10 @@ function requestLine(text) {
  */
 export function summarize(item, text, context = {}) {
   const kind = KIND_LABELS[item.Type] ?? "";
-  if (item.Type === "websocket") {
-    const connection = context.connection ?? {};
-    return {
-      kind,
-      method: item.Direction === "client" ? "C→S" : "S→C",
-      path: connection.Path ?? "",
-      host: connection.Host ?? "",
-      status: 0,
-    };
-  }
-  if (item.Type === "stream" || item.Type === "trailer") {
-    const request = context.request ?? {};
-    return {
-      kind,
-      method: item.Direction === "request" ? "C→S" : "S→C",
-      path: request.Path ?? "",
-      host: request.Host ?? "",
-      status: 0,
-    };
+  if (MESSAGE_KINDS.has(kind)) {
+    const pair = (item.Type === "websocket" ? context.connection : context.request) ?? {};
+    const method = item.Direction === "client" || item.Direction === "request" ? "C→S" : "S→C";
+    return { kind, method, path: pair.Path ?? "", host: pair.Host ?? "", status: 0 };
   }
   if (item.Type === "response") {
     const request = context.request ?? {};

@@ -51,7 +51,7 @@ test("populate names extensions by id for a line's source", async () => {
 test("a log line from the stream is added after the others", async () => {
   const { store } = setup();
   await store.populate();
-  store.onLog({ id: "l3", timestamp: "2026-11-06T22:15:00+04:00", level: "ERROR", message: "live", context: {}, request_id: null, extension_id: null });
+  store.onLogs([{ id: "l3", timestamp: "2026-11-06T22:15:00+04:00", level: "ERROR", message: "live", context: {}, request_id: null, extension_id: null }]);
   assert.deepEqual(
     get(store).logs.map((log) => log.ID),
     ["l1", "l2", "l3"],
@@ -62,7 +62,7 @@ test("a log line from the stream is added after the others", async () => {
 test("a log line already read isn't added twice", async () => {
   const { store } = setup();
   await store.populate();
-  store.onLog({ id: "l2", timestamp: "2026-11-06T22:14:34+04:00", level: "WARN", message: "second", context: {} });
+  store.onLogs([{ id: "l2", timestamp: "2026-11-06T22:14:34+04:00", level: "WARN", message: "second", context: {} }]);
   assert.equal(get(store).logs.length, 2);
 });
 
@@ -146,7 +146,7 @@ test("onLogs applies a batch of live logs in one store update and respects the c
   assert.equal(logs[0].ID, "c3");
   assert.equal(logs.at(-1).ID, "c2002");
 
-  store.onLog({ id: "b1", timestamp: "2026-10-07T09:00:04Z", level: "INFO", message: "reused after eviction" });
+  store.onLogs([{ id: "b1", timestamp: "2026-10-07T09:00:04Z", level: "INFO", message: "reused after eviction" }]);
   logs = get(store).logs;
   assert.equal(logs.length, 2000);
   assert.equal(logs[0].ID, "c4");

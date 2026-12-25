@@ -110,49 +110,31 @@ const PAGES_BY_ID = Object.freeze(
  */
 export function resolveRailOrder(savedIds, canonical = BUILTIN_RAIL_PAGES) {
   const canonicalIds = canonical.map((page) => page.id);
-  if (!Array.isArray(savedIds) || savedIds.length === 0) {
-    return [...canonicalIds];
-  }
   const known = new Set(canonicalIds);
   const seen = new Set();
   const resolved = [];
-  for (const raw of savedIds) {
+  for (const raw of Array.isArray(savedIds) ? savedIds : []) {
     if (typeof raw !== "string") continue;
     const id = raw.trim().toLowerCase();
     if (!known.has(id) || seen.has(id)) continue;
     seen.add(id);
     resolved.push(id);
   }
-  if (resolved.length === 0) {
-    return [...canonicalIds];
-  }
   for (let i = 0; i < canonicalIds.length; i++) {
     const id = canonicalIds[i];
-    if (seen.has(id)) continue;
-    const insertAt = Math.min(i, resolved.length);
-    resolved.splice(insertAt, 0, id);
-    seen.add(id);
+    if (!seen.has(id)) resolved.splice(i, 0, id);
   }
   return resolved;
 }
 
 /** Resolves a saved list of ids into the ordered built-in page definitions. */
-export function resolveRailPages(savedIds, canonical = BUILTIN_RAIL_PAGES) {
-  const byId = canonical === BUILTIN_RAIL_PAGES
-    ? PAGES_BY_ID
-    : Object.fromEntries(canonical.map((page) => [page.id, page]));
-  return resolveRailOrder(savedIds, canonical).map((id) => byId[id]);
+export function resolveRailPages(savedIds) {
+  return resolveRailOrder(savedIds).map((id) => PAGES_BY_ID[id]);
 }
 
 /** Reports whether the resolved rail order matches the canonical default order. */
-export function isDefaultRailOrder(ids, canonical = BUILTIN_RAIL_PAGES) {
-  const canonicalIds = canonical.map((page) => page.id);
-  const resolved = resolveRailOrder(ids, canonical);
-  if (resolved.length !== canonicalIds.length) return false;
-  for (let i = 0; i < canonicalIds.length; i++) {
-    if (resolved[i] !== canonicalIds[i]) return false;
-  }
-  return true;
+export function isDefaultRailOrder(ids) {
+  return resolveRailOrder(ids).every((id, i) => id === DEFAULT_RAIL_ORDER[i]);
 }
 
 /** Returns a new array with the item at `fromIndex` moved to `toIndex`. */

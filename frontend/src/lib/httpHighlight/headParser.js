@@ -106,8 +106,8 @@ class HttpHeadParse {
     this.nodeSet = nodeSet;
     this.input = input;
     this.armory = armory;
-    this.start = ranges.length ? ranges[0].from : 0;
-    this.end = ranges.length ? ranges[ranges.length - 1].to : input.length;
+    this.start = ranges[0].from;
+    this.end = ranges.at(-1).to;
     this.parsedPos = this.start;
   }
 
@@ -198,7 +198,6 @@ class HttpHeadParse {
 
     while (bodyStart < 0 && pos < end) {
       const lineInfo = readLine(this.input, pos, end);
-      if (!lineInfo) break;
       const line = lineInfo.content;
       if (line.length === 0) {
         bodyStart = lineInfo.nextPos;
@@ -213,11 +212,7 @@ class HttpHeadParse {
         const colon = line[0] === ":" ? line.indexOf(":", 1) : line.indexOf(":");
         if (colon > 0) {
           pushToken(T_HEADER_NAME, pos, pos + colon + 1);
-          const valueStart = pos + colon + 1;
-          const valueEnd = pos + line.length;
-          if (valueEnd > valueStart) {
-            pushToken(T_HEADER_VALUE, valueStart, valueEnd);
-          }
+          pushToken(T_HEADER_VALUE, pos + colon + 1, pos + line.length);
           const rawName = line.slice(0, colon);
           if (!rawName.startsWith(":")) {
             lastHeaderName = rawName.toLowerCase();

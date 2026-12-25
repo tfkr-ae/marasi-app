@@ -529,17 +529,18 @@ test("a pair keeps its number under any query or sort, gaps included", async () 
   const store = createLedgerStore(api);
   await store.runQuery("even");
   await store.sortBy("host");
-  assert.deepEqual(tableRows(get(store)).map((row) => row.Number).sort(), [2, 4]);
+  const rows = tableRows(get(store));
+  assert.deepEqual(rows.map((row) => row.Number).sort(), [2, 4]);
   assert.equal(store.pairNumber(idOf(4)), 4);
-  assert.equal(store.shownPairAtNumber(4)?.ID, idOf(4));
-  assert.equal(store.shownPairAtNumber(3), undefined, "a deleted number finds nothing");
+  assert.equal(rows.find((row) => row.Number === 4)?.ID, idOf(4));
+  assert.equal(rows.find((row) => row.Number === 3), undefined, "a deleted number finds nothing");
 });
 
 test("jumping to a request that isn't loaded reads the rows around it, under the same query and sort", async () => {
   const api = fakeApi({ traffic: pairs(1000) });
   const store = createLedgerStore(api);
   await store.populate();
-  assert.equal(store.shownPairAtNumber(300), undefined, "only the newest page is loaded");
+  assert.equal(tableRows(get(store)).find((row) => row.Number === 300), undefined, "only the newest page is loaded");
 
   const { pair } = await store.goToNumber(300);
   assert.equal(pair.ID, idOf(300));
@@ -607,7 +608,7 @@ test("under another sort a jump opens a request that isn't loaded, without touch
   assert.equal((await store.goToNumber(rows[5].Number)).pair.ID, rows[5].ID, "a loaded one opens in place");
 
   // Host ties sort by id, oldest first: 1 to 200 are loaded.
-  assert.equal(store.shownPairAtNumber(201), undefined);
+  assert.equal(rows.find((row) => row.Number === 201), undefined);
   const { pair } = await store.goToNumber(201);
   assert.equal(pair.Number, 201);
   const state = get(store);
@@ -638,7 +639,7 @@ test("next and previous go on from a request that isn't loaded, by #, back into 
   assert.equal(focusedPair(get(store))?.Number, 199, "and steps by the table's order from there");
 });
 
-test("⌘⇧] and ⌘⇧[ step by # through the results, skipping what the query and the type filter leave out", async () => {
+test("⌘] and ⌘[ step by # through the results, skipping what the query and the type filter leave out", async () => {
   const api = fakeApi({
     traffic: pairs(50, (n) => (n === 13 ? { ContentType: "image/png" } : {})),
     exclusion: ["image/png"],
@@ -666,7 +667,7 @@ test("⌘⇧] and ⌘⇧[ step by # through the results, skipping what the query
   assert.deepEqual(await store.stepNumber(-1), { pair: null }, "nothing below the lowest");
 });
 
-test("⌘⇧] from a request opened outside the results goes on to the next result", async () => {
+test("⌘] from a request opened outside the results goes on to the next result", async () => {
   const api = fakeApi({ traffic: pairs(50), queries: { odd: (p) => p.Number % 2 === 1 } });
   const store = createLedgerStore(api);
   await store.populate();
@@ -681,12 +682,12 @@ test("⌘⇧] from a request opened outside the results goes on to the next resu
   assert.equal(focusedPair(get(store))?.Number, 19);
 });
 
-test("⌘[ and ⌘] open the results' first and last pairs, reading their page when it isn't loaded", async () => {
+test("⌘⇧[ and ⌘⇧] open the results' first and last pairs, reading their page when it isn't loaded", async () => {
   const api = fakeApi({ traffic: pairs(1000) });
   const store = createLedgerStore(api);
   await store.populate();
   store.selectPair(idOf(990));
-  assert.equal((await store.goToEdge(true)).pair.Number, 1);
+  assert.equal((await store.goToNumberEnd(false)).pair.Number, 1);
   let state = get(store);
   assert.equal(focusedPair(state)?.Number, 1, "the last pair of the newest-first results");
   assert.equal(tableRows(state).at(-1).Number, 1, "the table ends with it");
@@ -694,16 +695,16 @@ test("⌘[ and ⌘] open the results' first and last pairs, reading their page w
   assert.equal(state.results.start, 1000 - tableRows(state).length, "its rows' place in the results is known");
   await scrollTo(store, 0, 30);
   assert.ok(tableRows(get(store))[0].Number > tableRows(state)[0].Number, "pages above it load as the table scrolls up");
-  assert.equal((await store.goToEdge(false)).pair.Number, 1000);
+  assert.equal((await store.goToNumberEnd(true)).pair.Number, 1000);
   state = get(store);
   assert.equal(tableRows(state)[0].Number, 1000, "back at the top");
   assert.equal(state.results.start, 0);
   const reads = pageCalls(api).length;
-  assert.equal((await store.goToEdge(false)).pair.Number, 1000);
+  assert.equal((await store.goToNumberEnd(true)).pair.Number, 1000);
   assert.equal(pageCalls(api).length, reads, "an edge the window holds needs no read");
 });
 
-test("⌘] opens the results' highest-numbered pair and ⌘[ the lowest, under any sort", async () => {
+test("⌘⇧] opens the results' highest-numbered pair and ⌘⇧[ the lowest, under any sort", async () => {
   const api = fakeApi({ traffic: pairs(1000), queries: { even: (p) => p.Number % 2 === 0 } });
   const store = createLedgerStore(api);
   await store.populate();
@@ -1036,7 +1037,7 @@ test("the live view stays within the window as pairs pour in at the top", async 
     for (let k = 0; k < PAGE_SIZE; k++) {
       n += 1;
       api.capture(pair(n));
-      store.onRequest(pair(n, { Raw: "GET / HTTP/1.1\r\n\r\nbody" }));
+      store.onRequest(pair(n));
     }
     store.flush();
     await store.settled();
@@ -1047,10 +1048,6 @@ test("the live view stays within the window as pairs pour in at the top", async 
   let state = get(store);
   assert.ok(tableRows(state).length <= MAX_WINDOW_ROWS, "the window stays bounded");
   assert.equal(ids(state)[0], idOf(n), "the newest pair is at the top");
-  assert.ok(
-    tableRows(state).every((row) => row.Raw === undefined),
-    "no bodies held",
-  );
   assert.equal(state.results.hasAfter, true);
   assert.equal(focusedPair(state)?.ID, focus, "the drawer keeps its pair");
 
@@ -1169,10 +1166,10 @@ test("saving a note writes it through the api and marks whether the pair has one
 
   await store.saveNote(idOf(1), "token leaks here");
   assert.deepEqual(saved, [[idOf(1), "token leaks here"]]);
-  assert.equal(store.findShownPair(idOf(1)).Metadata.has_note, 1);
+  assert.equal(tableRows(get(store)).find((row) => row.ID === idOf(1)).Metadata.has_note, 1);
 
   await store.saveNote(idOf(1), "");
-  assert.equal(store.findShownPair(idOf(1)).Metadata.has_note, 0, "an empty note is no note");
+  assert.equal(tableRows(get(store)).find((row) => row.ID === idOf(1)).Metadata.has_note, 0, "an empty note is no note");
 });
 
 test("a failed note save leaves the pair's note mark as it was and rejects", async () => {
@@ -1183,7 +1180,7 @@ test("a failed note save leaves the pair's note mark as it was and rejects", asy
   const store = createLedgerStore(api);
   await store.populate();
   await assert.rejects(store.saveNote(idOf(1), "x"), /disk full/);
-  assert.equal(store.findShownPair(idOf(1)).Metadata?.has_note, undefined);
+  assert.equal(tableRows(get(store)).find((row) => row.ID === idOf(1)).Metadata?.has_note, undefined);
 });
 
 test("resync brings the rows up to date in place, keeping the view, selection and drawer", async () => {

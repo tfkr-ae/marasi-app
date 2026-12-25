@@ -8,10 +8,7 @@ export function createHiddenHeadersApi(client, appConfig) {
   const settings = createClientSettings(client);
   return {
     bind: () => client.bind?.(),
-    getAppConfig: () => appConfig.getAppConfig(),
-    setEnabled: (enabled) => appConfig.setEnabled(enabled),
-    saveDefaultHeaders: (headers) => appConfig.saveDefaultHeaders(headers),
-    resetDefaultHeaders: () => appConfig.resetDefaultHeaders(),
+    ...appConfig,
     getClientSetting: (key) => settings.get(key),
     setClientSetting: (key, value) => settings.set(key, value),
     deleteClientSetting: (key) => settings.delete(key),

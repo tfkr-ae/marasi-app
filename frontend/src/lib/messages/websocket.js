@@ -90,7 +90,7 @@ export const websocketKind = {
 	// `toastStore` the app's, and `openTab(id)` switches the modal's tab.
 	session({ meta, toastStore, openTab }) {
 		const request = meta?.upgradeRequest;
-		const requestId = request?.Request?.ID || request?.ID || meta?.requestId;
+		const requestId = request?.Request?.ID;
 		if (requestId) webSocketStore.open(requestId);
 		const view = derived(webSocketStore, ($ws) => {
 			const connection = $ws.connectionsByRequestId[requestId];

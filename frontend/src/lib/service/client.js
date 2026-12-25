@@ -70,6 +70,11 @@ export function createServiceClient({ fetch, EventSource }) {
     return url.toString();
   }
 
+  // In-flight GET deduplication within the same connection generation:
+  // collapses concurrent identical reads on startup/resync (e.g. 3x
+  // GET /checkpoint, 3x GET /extension, 2x GET /scope) into one HTTP call.
+  const inflightGets = new Map();
+
   /**
    * Calls `method path` and resolves to the parsed JSON answer, or null for
    * an empty one. `body` is sent as JSON; `query` values may be arrays,
@@ -82,11 +87,6 @@ export function createServiceClient({ fetch, EventSource }) {
    * ServiceError coded `unreachable` or `timeout` whose text names the
    * address.
    */
-  // In-flight GET deduplication within the same connection generation:
-  // collapses concurrent identical reads on startup/resync (e.g. 3x
-  // GET /checkpoint, 3x GET /extension, 2x GET /scope) into one HTTP call.
-  const inflightGets = new Map();
-
   async function request(method, path, { query, body, raw, contentType, as, timeout, bound, boundSignal, signal } = {}) {
     const stale = () => bound !== undefined && bound !== generation;
     if (stale()) throw superseded(`${method} ${path}`);
@@ -115,7 +115,6 @@ export function createServiceClient({ fetch, EventSource }) {
       return typeof structuredClone === "function" ? structuredClone(result) : result;
     }
 
-    const genSignal = boundSignal;
     let promise;
     const exec = async () => {
       try {
@@ -131,7 +130,7 @@ export function createServiceClient({ fetch, EventSource }) {
         // `timeout` (ms) bounds the wait for the answer's headers: a host that
         // drops packets would otherwise keep the call open for minutes. Combine
         // with any caller `signal` and bound-generation cancellation cleanly.
-        const needsController = Boolean(timeout || (signal && genSignal));
+        const needsController = Boolean(timeout || (signal && boundSignal));
         const controller = needsController ? new AbortController() : null;
         let timedOut = false;
         const cleanups = [];
@@ -147,12 +146,12 @@ export function createServiceClient({ fetch, EventSource }) {
             cleanups.push(() => src.removeEventListener("abort", onAbort));
           };
           forward(signal);
-          forward(genSignal);
+          forward(boundSignal);
           init.signal = controller.signal;
         } else if (signal) {
           init.signal = signal;
-        } else if (genSignal) {
-          init.signal = genSignal;
+        } else if (boundSignal) {
+          init.signal = boundSignal;
         }
         const timer =
           timeout && controller
@@ -183,9 +182,7 @@ export function createServiceClient({ fetch, EventSource }) {
         if (text && isJSON) {
           try {
             parsed = JSON.parse(text);
-          } catch {
-            parsed = null;
-          }
+          } catch {}
         }
         if (!response.ok) throw serviceError({ method, path, status: response.status, body: parsed, text });
         return parsed;
@@ -269,8 +266,6 @@ export function createServiceClient({ fetch, EventSource }) {
     holdWrites(on) {
       writesHeld = Boolean(on);
     },
-    /** The active connection's `{url, password}`, or null. */
-    connection: () => connection,
     request,
     get: (path, query, options) => request("GET", path, { ...options, query }),
     post: (path, body, query, options) => request("POST", path, { ...options, body, query }),
@@ -300,7 +295,7 @@ export function createServiceClient({ fetch, EventSource }) {
       const query = lastEventId ? { last_event_id: lastEventId } : undefined;
       const unresumable = resume && !lastEventId;
       const source = new EventSource(urlFor("/events", query), { headers: authHeaders() });
-      const current = { source, names: new Set(), dropped: false };
+      const current = { source, names: new Set() };
       stream = current;
       source.onopen = () => {
         if (stream !== current) return;
@@ -308,8 +303,7 @@ export function createServiceClient({ fetch, EventSource }) {
         if (unresumable) onReset("none");
       };
       source.onerror = (event) => {
-        if (stream !== current || current.dropped) return;
-        current.dropped = true;
+        if (stream !== current) return;
         keepLastEventId(source);
         stream = null;
         source.close();

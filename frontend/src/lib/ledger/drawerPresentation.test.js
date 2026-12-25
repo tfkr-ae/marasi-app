@@ -54,7 +54,6 @@ test("pairSummary presents pair number, method, status, host/path, full URL tool
   assert.equal(summary.number, "42");
   assert.equal(summary.method, "POST");
   assert.equal(summary.methodClass, "text-tertiary-700 dark:text-tertiary-500");
-  assert.equal(summary.hasResponse, true);
   assert.equal(summary.statusCode, 201);
   assert.equal(summary.status, "201");
   assert.equal(summary.statusClass, "text-success-500");
@@ -75,19 +74,17 @@ test("pairSummary presents pair number, method, status, host/path, full URL tool
     RequestedAt: at(0),
   };
   const pendingSummary = pairSummary(pending, { number: 43 });
-  assert.equal(pendingSummary.hasResponse, false);
   assert.equal(pendingSummary.status, "pending");
   assert.equal(pendingSummary.statusClass, "opacity-50");
   assert.equal(pendingSummary.fullUrl, "example.com/stream");
   assert.equal(pendingSummary.timing, "");
   assert.equal(pendingSummary.protocol, "");
 
-  // Live incoming response updates status, hasResponse, and timing.
+  // Live incoming response updates status and timing.
   const liveSummary = pairSummary(pending, {
     number: 43,
     incomingResponse: { StatusCode: 404, Raw: "HTTP/1.1 404 Not Found\r\n\r\n", RespondedAt: at(1250) },
   });
-  assert.equal(liveSummary.hasResponse, true);
   assert.equal(liveSummary.status, "404");
   assert.equal(liveSummary.statusClass, "text-error-500");
   assert.equal(liveSummary.timing, "1.25 s");
@@ -103,16 +100,16 @@ test("pairHasResponse detects responded, pending, incoming, and body-present pai
 });
 
 test("commandStripCopyActions leaves request and response copy to the panes and gates Open messages", () => {
-  const pending = commandStripCopyActions({ hasResponse: false, canOpenStream: false });
+  const plain = commandStripCopyActions({ canOpenStream: false });
   assert.deepEqual(
-    pending.map((a) => [a.id, a.shortLabel, a.actionId, a.disabled]),
+    plain.map((a) => [a.id, a.shortLabel, a.actionId, a.disabled]),
     [
       ["copy-url", "URL", "ledger.drawer-open.copy-url", false],
       ["copy-browser-view-url", "Browser", "ledger.drawer-open.copy-browser-view-url", false],
     ],
   );
 
-  const streamed = commandStripCopyActions({ hasResponse: true, canOpenStream: true });
+  const streamed = commandStripCopyActions({ canOpenStream: true });
   assert.deepEqual(
     streamed.map((a) => [a.id, a.actionId, a.disabled]),
     [

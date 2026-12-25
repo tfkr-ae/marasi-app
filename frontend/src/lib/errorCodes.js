@@ -7,14 +7,12 @@
 // the service client's ServiceError uses the same text for the service's
 // refusals (lib/service/errors.js).
 
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
  * The ids `code` names in `error`'s text, [] for a code without ids, or
  * null when the error does not carry `code`.
  */
 export function codeIDs(error, code) {
-  const match = new RegExp(`\\b${escape(code)}(?: \\(([^)]*)\\)|:)`).exec(String(error ?? ""));
+  const match = new RegExp(`\\b${code}(?: \\(([^)]*)\\)|:)`).exec(String(error ?? ""));
   if (!match) return null;
   return (match[1] ?? "")
     .split(",")
@@ -27,6 +25,6 @@ export function codeIDs(error, code) {
  * <cause>"), or null when the error does not carry `code`.
  */
 export function codeCause(error, code) {
-  const match = new RegExp(`\\b${escape(code)}(?: \\([^)]*\\))?: ([\\s\\S]*)$`).exec(String(error ?? ""));
+  const match = new RegExp(`\\b${code}(?: \\([^)]*\\))?: ([\\s\\S]*)$`).exec(String(error ?? ""));
   return match ? match[1] : null;
 }

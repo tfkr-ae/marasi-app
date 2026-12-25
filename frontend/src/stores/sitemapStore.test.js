@@ -25,44 +25,32 @@ function child(name, pairs, { errors = 0, hasChildren = false, matching, inScope
 
 // A Marasi sitemap held in memory: children by node name ("" for the
 // origins), busiest first, paged by offset. `matching` holds the children
-// query mode returns instead. Calls are recorded in `api.calls`.
+// query mode returns instead. Calls are recorded in `api.levelCalls`.
 function fakeApi({ tree = {}, matching = {}, complete = true } = {}) {
-  const calls = [];
   const api = {
-    calls,
     levelCalls: [],
     tree,
     complete,
     // One call for several nodes: each node's first page, or its cursor's.
     listSitemapLevels: async (request) => {
       api.levelCalls.push(request);
-      const levels = [];
-      let done = true;
-      for (const node of request.Nodes) {
-        const page = await api.listSitemapChildren(
-          { ...request, Node: node, Cursor: request.Cursors?.[node] ?? "" },
-          { record: false },
-        );
-        done &&= page.Complete;
-        levels.push({ Node: node, Children: page.Children, NextCursor: page.NextCursor, Missing: page.Missing });
-      }
-      return { Levels: levels, Complete: done };
-    },
-    listSitemapChildren: async (request, { record = true } = {}) => {
-      if (record) calls.push(request);
       const source = request.Matching ? matching : api.tree;
-      if (!(request.Node in source) && request.Node !== "") {
-        return { Children: [], NextCursor: null, Complete: true, Missing: true };
-      }
-      const all = source[request.Node] ?? [];
-      const from = request.Cursor ? Number(request.Cursor) : 0;
-      const to = from + request.Limit;
-      return {
-        Children: all.slice(from, to).map((c) => ({ ...c })),
-        NextCursor: to < all.length ? String(to) : null,
-        Complete: api.complete,
-        Missing: false,
-      };
+      const levels = request.Nodes.map((node) => {
+        if (!(node in source) && node !== "") {
+          return { Node: node, Children: [], NextCursor: null, Missing: true };
+        }
+        const all = source[node] ?? [];
+        const cursor = request.Cursors?.[node] ?? "";
+        const from = cursor ? Number(cursor) : 0;
+        const to = from + request.Limit;
+        return {
+          Node: node,
+          Children: all.slice(from, to).map((c) => ({ ...c })),
+          NextCursor: to < all.length ? String(to) : null,
+          Missing: false,
+        };
+      });
+      return { Levels: levels, Complete: api.complete };
     },
   };
   return api;
@@ -174,9 +162,9 @@ test("showing more past the loaded children reads the next page by cursor", asyn
   for (let shown = WINDOWS.desktop; shown <= FETCH_SIZE; shown += STEP) store.showMore(API);
   await store.settled();
 
-  const last = api.calls.at(-1);
-  assert.equal(last.Node, API);
-  assert.equal(last.Cursor, String(FETCH_SIZE));
+  const last = api.levelCalls.at(-1);
+  assert.deepEqual(last.Nodes, [API]);
+  assert.equal(last.Cursors[API], String(FETCH_SIZE));
   const rows = sitemapRows(get(store));
   assert.equal(rows.filter((row) => row.kind === "node" && row.depth === 1).length, FETCH_SIZE + 3);
 });
@@ -200,7 +188,7 @@ test("a node's children load when it is first opened, and Collapse all closes ev
   store.toggle(V2);
   store.toggle(V2);
   await store.settled();
-  assert.equal(api.calls.filter((call) => call.Node === V2).length, 1);
+  assert.equal(api.levelCalls.filter((call) => call.Nodes.includes(V2)).length, 1);
 
   store.collapseAll();
   assert.deepEqual(nodeRows(get(store)), [API]);
@@ -270,7 +258,6 @@ test("the open levels reload when the query, its as_of or the exclusion changes,
   const store = await loadedStore(api, { ...LIVE, query: "note:*", asOf: "pair-3" });
   store.toggle(API);
   await store.settled();
-  const before = api.calls.length;
 
   // Live traffic moves the live view's as_of; that alone reloads nothing.
   store.setContext({ ...LIVE, asOf: "pair-4" });
@@ -296,7 +283,6 @@ test("the open levels reload when the query, its as_of or the exclusion changes,
     [[["", API], "pair-7"]],
     "the newest reload's answer is the one shown",
   );
-  assert.equal(api.calls.length, before, "no single-level reads");
 });
 
 test("the header warns while Marasi's sitemap is still building", async () => {
@@ -411,7 +397,7 @@ test("a reload reads only the open levels; a closed one reads again when it next
 
   store.toggle(API);
   await store.settled();
-  assert.equal(api.calls.at(-1).Node, API);
+  assert.deepEqual(api.levelCalls.at(-1).Nodes, [API]);
   assert.deepEqual(nodeRows(get(store)), [API, "  v2"]);
 });
 
@@ -422,7 +408,6 @@ function gatedApi(base) {
   return {
     levelCalls: base.levelCalls,
     waiting,
-    listSitemapChildren: gate(base.listSitemapChildren),
     listSitemapLevels: gate(base.listSitemapLevels),
     async releaseAll() {
       while (waiting.length) {

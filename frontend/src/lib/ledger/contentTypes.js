@@ -106,10 +106,9 @@ function covers(value, contentType) {
  */
 export function groupOf(contentType) {
   const type = normalizeContentType(contentType);
-  if (type === "") return undefined;
   return (
     CONTENT_TYPE_GROUPS.find((g) => g.types.some((value) => covers(value, type))) ??
-    (isWildcard(type) ? undefined : CONTENT_TYPE_GROUPS.find((g) => g.suffixes?.some((sfx) => type.endsWith(sfx))))
+    CONTENT_TYPE_GROUPS.find((g) => g.suffixes?.some((sfx) => type.endsWith(sfx)))
   );
 }
 
@@ -119,7 +118,7 @@ export function groupOf(contentType) {
  */
 function membersOf(group, seen) {
   const extra = seen.map(normalizeContentType).filter(
-    (type) => type !== "" && !group.types.some((g) => covers(g, type)) && groupOf(type) === group,
+    (type) => !group.types.some((g) => covers(g, type)) && groupOf(type) === group,
   );
   return [...group.types, ...new Set(extra)];
 }

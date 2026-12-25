@@ -141,7 +141,7 @@ if (!options.dry && fs.existsSync(resultsJson)) {
 	// Another machine's figures don't belong beside this one's.
 	if (recorded.machine === machine) {
 		for (const [name, engine] of Object.entries(recorded.engines)) {
-			report.engines[name] = { ...engine, date: engine.date ?? recorded.date, samples: engine.samples.map((sample) => JSON.parse(sample)) };
+			report.engines[name] = { ...engine, samples: engine.samples.map((sample) => JSON.parse(sample)) };
 		}
 	}
 }

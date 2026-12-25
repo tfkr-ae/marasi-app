@@ -29,9 +29,6 @@ class EndingMark extends WidgetType {
     });
     return mark;
   }
-  ignoreEvent() {
-    return true;
-  }
 }
 const MARKS = Object.fromEntries(
   Object.keys(SHOWN).map((ending) => [ending, Decoration.widget({ widget: new EndingMark(ending), side: 1 })]),

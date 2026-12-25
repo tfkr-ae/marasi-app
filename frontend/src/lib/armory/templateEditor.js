@@ -26,30 +26,14 @@ function matchedSelectionInsert(tr) {
   const ranges = tr.startState.selection.ranges;
   if (ranges.length === 0 || ranges.some((r) => r.empty)) return null;
 
-  let text = null;
-  let index = 0;
-  let valid = true;
-
-  tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    if (!valid || index >= ranges.length) {
-      valid = false;
-      return;
-    }
-    const range = ranges[index++];
-    const insertText = inserted.toString();
-    if (fromA !== range.from || toA !== range.to) {
-      valid = false;
-      return;
-    }
-    if (text === null) {
-      text = insertText;
-    } else if (text !== insertText) {
-      valid = false;
-    }
+  const changes = [];
+  tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+    changes.push({ from, to, text: inserted.toString() });
   });
+  if (changes.length !== ranges.length) return null;
 
-  if (!valid || index !== ranges.length) return null;
-  return text;
+  const text = changes[0].text;
+  return changes.every((c, i) => c.from === ranges[i].from && c.to === ranges[i].to && c.text === text) ? text : null;
 }
 
 function isPendingMatch(state) {
@@ -79,50 +63,27 @@ const markerWrapFilter = Prec.low(
 
   const insert = matchedSelectionInsert(tr);
   if (insert !== "@" && insert !== "@@") return tr;
+  // Single `@` only starts or finishes the two-keystroke wrap on typing (not paste).
+  if (insert === "@" && !isType) return tr;
 
   const state = tr.startState;
   const userEvent = tr.annotation(Transaction.userEvent);
-
-  if (insert === "@@") {
-    const next = state.changeByRange((range) => ({
-      changes: [
-        { from: range.from, insert: "@@" },
-        { from: range.to, insert: "@@" },
-      ],
-      range: EditorSelection.cursor(range.to + 4),
-    }));
-    return {
-      ...next,
-      effects: setPendingWrap.of(null),
-      userEvent,
-      scrollIntoView: tr.scrollIntoView,
-    };
-  }
-
-  // Single `@` only starts or finishes the two-keystroke wrap on typing (not paste).
-  if (!isType) return tr;
-
-  if (isPendingMatch(state)) {
-    const next = state.changeByRange((range) => ({
-      changes: [
-        { from: range.from, insert: "@" },
-        { from: range.to, insert: "@@" },
-      ],
-      range: EditorSelection.cursor(range.to + 3),
-    }));
-    return {
-      ...next,
-      effects: setPendingWrap.of(null),
-      userEvent,
-      scrollIntoView: tr.scrollIntoView,
-    };
-  }
-
-  const next = state.changeByRange((range) => ({
-    changes: { from: range.from, insert: "@" },
-    range: EditorSelection.range(range.anchor + 1, range.head + 1),
-  }));
-  const pending = next.selection.ranges.map((r) => ({ from: r.from, to: r.to }));
+  const wraps = insert === "@@" || isPendingMatch(state);
+  const next = state.changeByRange((range) =>
+    wraps
+      ? {
+          changes: [
+            { from: range.from, insert },
+            { from: range.to, insert: "@@" },
+          ],
+          range: EditorSelection.cursor(range.to + insert.length + 2),
+        }
+      : {
+          changes: { from: range.from, insert: "@" },
+          range: EditorSelection.range(range.anchor + 1, range.head + 1),
+        },
+  );
+  const pending = wraps ? null : next.selection.ranges.map((r) => ({ from: r.from, to: r.to }));
   return {
     ...next,
     effects: setPendingWrap.of(pending),

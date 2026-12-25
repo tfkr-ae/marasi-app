@@ -11,7 +11,7 @@
 // roundness, so arrows bind anywhere over its area, not only its outline.
 import { PART_NAMES } from "../pairMessage.js";
 
-export const CARD_KINDS = ["pair", "finding", "testCase"];
+const CARD_KINDS = ["pair", "finding", "testCase"];
 /** The drag data type of an Insert panel row: JSON { source, last }. */
 export const DRAG_TYPE = "application/x-marasi-source";
 export const CARD_WIDTH = 380;
@@ -23,7 +23,7 @@ export const CARD_GAP = 16;
 /** A pair card's view when its element has none. */
 export const DEFAULT_VIEW = Object.freeze({ part: "request", expanded: false });
 
-export const linkOf = (source) => `marasi://${source.kind}/${source.id}`;
+const linkOf = (source) => `marasi://${source.kind}/${source.id}`;
 
 /** The { kind, id } a marasi:// link names, or null. */
 export function sourceOfLink(link) {
@@ -125,32 +125,32 @@ function clearOfCards(box, elements) {
  * that spot is still in view, else in the middle of the view. It never lands
  * on another card.
  */
-export function placeCard({ elements, view, lastId = null, drop = null, width = CARD_WIDTH, height = CARD_HEIGHT }) {
-  const box = (x, y) => clearOfCards({ x, y, width, height }, elements);
-  if (drop) return box(drop.x - width / 2, drop.y - height / 2);
+export function placeCard({ elements, view, lastId = null, drop = null }) {
+  const box = (x, y) => clearOfCards({ x, y, width: CARD_WIDTH, height: CARD_HEIGHT }, elements);
+  if (drop) return box(drop.x - CARD_WIDTH / 2, drop.y - CARD_HEIGHT / 2);
   const last = lastId ? elements.find((element) => element.id === lastId && isCard(element)) : null;
   if (last) {
     const spot = { x: last.x, y: last.y + last.height + CARD_GAP };
     const inView =
       spot.x >= view.x &&
-      spot.x + Math.min(width, view.width) <= view.x + view.width &&
+      spot.x + Math.min(CARD_WIDTH, view.width) <= view.x + view.width &&
       spot.y >= view.y &&
-      spot.y + Math.min(height, view.height) <= view.y + view.height;
+      spot.y + Math.min(CARD_HEIGHT, view.height) <= view.y + view.height;
     if (inView) return box(spot.x, spot.y);
   }
   // The middle; when cards push it down out of view, the nearest column
   // beside it that has room in view.
-  const x = view.x + view.width / 2 - width / 2;
-  const y = view.y + view.height / 2 - height / 2;
+  const x = view.x + view.width / 2 - CARD_WIDTH / 2;
+  const y = view.y + view.height / 2 - CARD_HEIGHT / 2;
   const first = box(x, y);
-  if (first.y + height <= view.y + view.height) return first;
-  const step = width + CARD_GAP;
+  if (first.y + CARD_HEIGHT <= view.y + view.height) return first;
+  const step = CARD_WIDTH + CARD_GAP;
   for (let i = 1; i * step < view.width; i++) {
     for (const dx of [i * step, -i * step]) {
       const left = x + dx;
-      if (left < view.x || left + width > view.x + view.width) continue;
+      if (left < view.x || left + CARD_WIDTH > view.x + view.width) continue;
       const at = box(left, y);
-      if (at.y + height <= view.y + view.height) return at;
+      if (at.y + CARD_HEIGHT <= view.y + view.height) return at;
     }
   }
   return first;

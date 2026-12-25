@@ -41,22 +41,13 @@ function iosScale(doc, probe) {
 	return systemTextScaleFrom(parseFloat(doc.defaultView.getComputedStyle(probe).fontSize) / IOS_BODY_PX);
 }
 
-/** The phone's text scale on `platform` ("ios", "android" or "desktop"). */
-export function readSystemTextScale(platform, win = window) {
+/** Android's text scale from MarasiAndroid.textScale(), or 1 when absent or throwing. */
+export function readSystemTextScale(win = window) {
 	try {
-		if (platform === "android") return systemTextScaleFrom(win.MarasiAndroid?.textScale?.());
-		if (platform === "ios" && win.document?.body) {
-			const probe = bodyProbe(win.document);
-			try {
-				return iosScale(win.document, probe);
-			} finally {
-				probe.remove();
-			}
-		}
+		return systemTextScaleFrom(win.MarasiAndroid?.textScale?.());
 	} catch {
-		// Fall through to 1.
+		return 1;
 	}
-	return 1;
 }
 
 /**
@@ -68,7 +59,7 @@ export function readSystemTextScale(platform, win = window) {
  */
 export function watchSystemTextScale(platform, onScale, win = window) {
 	if (platform === "android") {
-		onScale(readSystemTextScale(platform, win));
+		onScale(readSystemTextScale(win));
 		return () => {};
 	}
 	if (platform !== "ios" || !win.document?.body) {
@@ -77,13 +68,7 @@ export function watchSystemTextScale(platform, onScale, win = window) {
 	}
 	const doc = win.document;
 	const probe = bodyProbe(doc);
-	const read = () => {
-		try {
-			onScale(iosScale(doc, probe));
-		} catch {
-			onScale(1);
-		}
-	};
+	const read = () => onScale(iosScale(doc, probe));
 	read();
 	const resizes = win.ResizeObserver ? new win.ResizeObserver(read) : null;
 	resizes?.observe(probe);

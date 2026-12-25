@@ -4,7 +4,7 @@
 // it replaces the editor's text in one undo step and reports it through
 // `onChange`, as typing does, so what is sent is always what shows, with the
 // line endings the editor itself doesn't keep (lineEndings.js). Nothing
-// here changes a text but `toggle`, `set` and `prettifyAnyway`.
+// here changes a text but `toggle`, `set`, `replaceText` and `prettifyAnyway`.
 // EditableText.svelte is the editor that goes with it.
 import { EditorSelection, StateEffect, StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -23,7 +23,7 @@ import { PRETTIFY_LIMIT, realTimer } from "./shownText.js";
 const LINES_MATTER = new Set(["form", "ndjson"]);
 
 /** A body up to this long is checked on every keystroke, a longer one in a worker. It takes up to 1.5 ms. */
-export const CHECKED = 16 * 1024;
+const CHECKED = 16 * 1024;
 /** Milliseconds without typing before a longer one is checked again. */
 export const PAUSE_MS = 300;
 

@@ -495,7 +495,7 @@ test("an unavailable action's binding is not a conflict and never blocks Save", 
   assert.equal(result.conflictCount, 0);
   assert.equal(rowsById(result)[openRepeater].row.status, "unavailable");
   assert.deepEqual(browse({ catalog: missing, profile: draft.profiles[0], platform: MACOS, filter: "conflict" }).groups.flatMap(ids), []);
-  assert.deepEqual(saveProblems(missing, draft, { profileId: "default", platform: MACOS }), []);
+  assert.deepEqual(saveProblems(missing, draft), []);
 });
 
 const rowOf = (result, id) => result.groups.flatMap((g) => g.all).find((r) => r.action.id === id);
@@ -566,26 +566,14 @@ test("save problems cover every profile and platform and say where each one is",
   ]);
 
   const menuless = removeBinding(catalog, hidden, { ...home, actionId: "global.open-menu" }, 0);
-  const problems = saveProblems(catalog, menuless, { profileId: "other", platform: WINDOWS_LINUX });
+  const problems = saveProblems(catalog, menuless);
   assert.deepEqual(
     problems.map((p) => p.message),
     [
-      "Other · Windows / Linux · Global · Marasi: ⌃2 is also bound to Ledger",
       "Default · macOS · Global · Open Marasi Menu: The Marasi menu must have a binding",
+      "Other · Windows / Linux · Global · Marasi: ⌃2 is also bound to Ledger",
     ],
-    "the variant on screen comes first",
   );
-});
-
-test("save problems include profile names and the active profile, as the backend checks them", () => {
-  const draft = factoryDraft();
-  const renamed = { ...draft, profiles: draft.profiles.map((p) => (p.id === "other" ? { ...p, name: " default " } : p)) };
-  assert.deepEqual(saveProblems(catalog, renamed), [
-    { profileId: "other", platform: null, groupId: null, actionId: null, message: "Profile name \"default\" is used twice" },
-  ]);
-  const blank = { ...draft, profiles: draft.profiles.map((p) => (p.id === "other" ? { ...p, name: "  " } : p)) };
-  assert.deepEqual(saveProblems(catalog, blank).map((p) => p.message), ["A profile has no name"]);
-  assert.deepEqual(saveProblems(catalog, { ...draft, activeProfile: "gone" }).map((p) => p.message), ["The active profile does not exist"]);
 });
 
 test("pagesOf groups page/state entries under one page, in order, with summed counts", () => {
@@ -637,7 +625,7 @@ test("reset restores the factory letters: one group, or every group of the profi
 
 test("a letter clash blocks saving, names both groups, and points at the first one", () => {
   const draft = setGroupLetter(letterCatalog, factoryDraft(), goTo, "P");
-  assert.deepEqual(saveProblems(letterCatalog, draft, { profileId: "default", platform: MACOS }), [
+  assert.deepEqual(saveProblems(letterCatalog, draft), [
     {
       profileId: "default",
       platform: null,
@@ -663,7 +651,7 @@ const pageLetterCatalog = createCatalog(actions, {
 });
 const copyGroup = { profileId: "default", groupId: "ledger.drawer-open.copy" };
 const menuGroupsOf = (draft, entryId) =>
-  browse({ catalog: pageLetterCatalog, profile: draft.profiles[0], platform: MACOS }).groups.find((g) => g.id === entryId).menuGroups;
+  browse({ catalog: pageLetterCatalog, profile: draft.profiles[0], platform: MACOS }).groups.find((g) => g.id === entryId).menuItems;
 const lettersShown = (rows) => rows.map((row) => [row.id, row.group.label, row.group.icon, row.letter, row.resettable, row.status]);
 
 test("each sidebar entry lists its context's menu groups with their letters, and the global entry the global groups", () => {
@@ -687,18 +675,18 @@ test("an action bound to a group's ⌥ letter is a conflict on the action's row 
   const draft = addBinding(pageLetterCatalog, factoryDraft(), close, "alt+c");
   const view = browse({ catalog: pageLetterCatalog, profile: draft.profiles[0], platform: MACOS });
   const entry = view.groups.find((g) => g.id === "ledger.drawer-open");
-  const copy = entry.menuGroups.find((row) => row.id === "ledger.drawer-open.copy");
+  const copy = entry.menuItems.find((row) => row.id === "ledger.drawer-open.copy");
   const row = entry.all.find((r) => r.action.id === "ledger.drawer-open.close");
   assert.deepEqual([copy.status, copy.problem], ["conflict", "⌥C is Close's shortcut"]);
   assert.deepEqual([row.status, row.problem], ["conflict", "⌥C opens the Copy menu group; change one of them"]);
   assert.equal(entry.conflictCount, 2);
   assert.deepEqual(
-    saveProblems(pageLetterCatalog, draft, { profileId: "default", platform: MACOS }).map((p) => p.message),
+    saveProblems(pageLetterCatalog, draft).map((p) => p.message),
     ["Default · macOS · Ledger · Drawer open · Close: ⌥C opens the Copy menu group; change one of them"],
   );
   // The other platform's view of the group is clean.
   const windows = browse({ catalog: pageLetterCatalog, profile: draft.profiles[0], platform: WINDOWS_LINUX });
-  assert.equal(windows.groups.find((g) => g.id === "ledger.drawer-open").menuGroups[0].status, "");
+  assert.equal(windows.groups.find((g) => g.id === "ledger.drawer-open").menuItems[0].status, "");
 });
 
 test("a global group's ⌥ letter names the page on the group's row and Marasi on the action's", () => {
@@ -706,7 +694,7 @@ test("a global group's ⌥ letter names the page on the group's row and Marasi o
   const close = { profileId: "default", platform: MACOS, actionId: "ledger.drawer-open.close" };
   const taken = addBinding(pageLetterCatalog, draft, close, "alt+e");
   const view = browse({ catalog: pageLetterCatalog, profile: taken.profiles[0], platform: MACOS });
-  const project = view.groups.find((g) => g.id === "global").menuGroups.find((r) => r.id === "global.project");
+  const project = view.groups.find((g) => g.id === "global").menuItems.find((r) => r.id === "global.project");
   const row = view.groups.find((g) => g.id === "ledger.drawer-open").all.find((r) => r.action.id === "ledger.drawer-open.close");
   assert.equal(project.problem, "⌥E is Close's shortcut in Ledger · Drawer open");
   assert.equal(row.problem, "⌥E opens the Project menu group in Marasi; change one of them");

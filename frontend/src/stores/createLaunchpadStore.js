@@ -1,6 +1,6 @@
 // The Launchpad store: launchpads, their entries, and one Launchpad draft per
 // launchpad. Every backend call goes through the injected `api` (see
-// launchpadStore.js for the Wails one), so this module loads under node --test.
+// launchpadStore.js for the service client one), so this module loads under node --test.
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 import { readAnswered } from "./answeredRead.js";
@@ -325,16 +325,7 @@ export function launchOf(state, entryId, entry = undefined) {
   if (live) return { Status: live.Status, Reason: live.Reason || "" };
   const detailLaunch = state.detailsById[entryId]?.Metadata?.launch;
   if (detailLaunch?.status) return { Status: detailLaunch.status, Reason: detailLaunch.reason || "" };
-  let found = entry;
-  if (!found) {
-    for (const list of Object.values(state.entriesByLaunchpad)) {
-      const hit = list.find((item) => item.ID === entryId);
-      if (hit) {
-        found = hit;
-        break;
-      }
-    }
-  }
+  const found = entry ?? Object.values(state.entriesByLaunchpad).flat().find((item) => item.ID === entryId);
   const stored = found?.Metadata?.launch;
   if (!stored?.status) return null;
   return { Status: stored.status, Reason: stored.reason || "" };
@@ -359,7 +350,7 @@ export function pendingLaunchOf(state, launchpadId) {
 }
 
 // Records a launch. A late "pending" never overrides a terminal state, since
-// the binding's reply can arrive after the launch-finished event.
+// the launch call's reply can arrive after the launch's end event.
 function recordLaunch(state, launch) {
   if (!launch?.ID) return state;
   const known = state.launchesById[launch.ID];
@@ -388,6 +379,14 @@ function recordLaunch(state, launch) {
 // The bytes, as base64, of a draft or of { raw, base64 }. Null for hex that isn't whole.
 const bytesOf = (from) => (from?.hex ? from.hex.base64 : (from?.base64 ?? encodeBase64Text(from?.raw)));
 
+function withDraft(state, launchpadId, entryId, draft) {
+  return {
+    ...state,
+    selectedEntryByLaunchpad: { ...state.selectedEntryByLaunchpad, [launchpadId]: entryId },
+    draftsByLaunchpad: { ...state.draftsByLaunchpad, [launchpadId]: draft },
+  };
+}
+
 // Selects a launched entry and reseeds the draft from the request as sent,
 // unless the researcher edited the draft after launching.
 // `sent` and `launched` are { raw, base64 }: the request as stored, and the
@@ -401,14 +400,7 @@ function selectLaunched(state, launchpadId, entryId, sent, launched) {
   if (edited && draft?.hex) next.hex = draft.hex;
   // Sent with the draft's settings, which stay, changed since or not.
   if (launched.advanced) next.tookFrom = entryId;
-  return {
-    ...state,
-    selectedEntryByLaunchpad: {
-      ...state.selectedEntryByLaunchpad,
-      [launchpadId]: entryId,
-    },
-    draftsByLaunchpad: { ...state.draftsByLaunchpad, [launchpadId]: next },
-  };
+  return withDraft(state, launchpadId, entryId, next);
 }
 
 // The launchpad's entry ids in entry order.
@@ -550,20 +542,11 @@ function arriveResponse(state, response) {
   };
 }
 
-// Puts the response's status, type and size on its entry in every loaded list
-// that has it.
-function answerEntries(entriesByLaunchpad, response, streamed = response.Streamed) {
-  const id = response.ID;
+// Patches one entry in every loaded list that holds it; returns the same
+// object when none does.
+function patchEntries(entriesByLaunchpad, id, patch) {
   const lists = Object.entries(entriesByLaunchpad).filter(([, entries]) => entries.some((entry) => entry.ID === id));
   if (!lists.length) return entriesByLaunchpad;
-  const patch = {
-    Status: response.Status,
-    StatusCode: response.StatusCode,
-    ContentType: response.ContentType,
-    Length: response.Length,
-    RespondedAt: response.RespondedAt,
-    ...(streamed ? { Streamed: streamed } : {}),
-  };
   return {
     ...entriesByLaunchpad,
     ...Object.fromEntries(
@@ -575,28 +558,26 @@ function answerEntries(entriesByLaunchpad, response, streamed = response.Streame
   };
 }
 
+// Puts the response's status, type and size on its entry in every loaded list
+// that has it.
+function answerEntries(entriesByLaunchpad, response, streamed = response.Streamed) {
+  return patchEntries(entriesByLaunchpad, response.ID, {
+    Status: response.Status,
+    StatusCode: response.StatusCode,
+    ContentType: response.ContentType,
+    Length: response.Length,
+    RespondedAt: response.RespondedAt,
+    ...(streamed ? { Streamed: streamed } : {}),
+  });
+}
+
 // Patches a streamed pair's Streamed state on loaded entries and details.
-// Fast-paths when the pair isn't in any loaded launchpad or details cache,
-// avoiding object/array allocations on unrelated streamed_pair.* events.
+// Fast-paths when the pair isn't in any loaded launchpad or details cache.
 function patchStreamedPair(state, { ID, Streamed } = {}) {
-  if (ID == null) return state;
-  const id = String(ID);
-  let entriesByLaunchpad = state.entriesByLaunchpad;
-  let changed = false;
-  for (const launchpadId in state.entriesByLaunchpad) {
-    const entries = state.entriesByLaunchpad[launchpadId];
-    const idx = entries.findIndex((entry) => String(entry.ID) === id);
-    if (idx === -1) continue;
-    if (entriesByLaunchpad === state.entriesByLaunchpad) entriesByLaunchpad = { ...state.entriesByLaunchpad };
-    const nextEntries = entries.slice();
-    nextEntries[idx] = { ...entries[idx], Streamed };
-    entriesByLaunchpad[launchpadId] = nextEntries;
-    changed = true;
-  }
-  const existing = state.detailsById[id];
-  const detailsById = existing ? { ...state.detailsById, [id]: { ...existing, Streamed } } : state.detailsById;
-  if (existing) changed = true;
-  if (!changed) return state;
+  const entriesByLaunchpad = patchEntries(state.entriesByLaunchpad, ID, { Streamed });
+  const existing = state.detailsById[ID];
+  if (entriesByLaunchpad === state.entriesByLaunchpad && !existing) return state;
+  const detailsById = existing ? { ...state.detailsById, [ID]: { ...existing, Streamed } } : state.detailsById;
   return { ...state, entriesByLaunchpad, detailsById };
 }
 
@@ -731,7 +712,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   // still thinks pending but Marasi no longer lists ended unseen; read it.
   async function loadPendingLaunches() {
     const version = projectStateVersion;
-    const pending = (await api.pendingLaunches()) || [];
+    const pending = await api.pendingLaunches();
     if (version !== projectStateVersion) return;
     const listed = new Set(pending.map((launch) => launch.ID));
     const stale = Object.values(current.launchesById).filter(
@@ -964,7 +945,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
 
   async function loadEntries(launchpadId) {
     const version = projectStateVersion;
-    const entries = (await api.getEntries(launchpadId)) || [];
+    const entries = await api.getEntries(launchpadId);
     if (version !== projectStateVersion) return [];
     update((state) => ({
       ...state,
@@ -989,17 +970,9 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     // Another entry was chosen while this one's request was read.
     if (version !== projectStateVersion || latestSeed.get(launchpadId) !== seed) return;
     latestSeed.delete(launchpadId);
-    update((state) => ({
-      ...state,
-      selectedEntryByLaunchpad: {
-        ...state.selectedEntryByLaunchpad,
-        [launchpadId]: entryId,
-      },
-      draftsByLaunchpad: {
-        ...state.draftsByLaunchpad,
-        [launchpadId]: takeSent(state, seededDraft(state, sentRequest(entryId, row), entryId, previous)),
-      },
-    }));
+    update((state) =>
+      withDraft(state, launchpadId, entryId, takeSent(state, seededDraft(state, sentRequest(entryId, row), entryId, previous))),
+    );
   }
 
   // Opens the launchpad without seeding: its unseen arrivals count as seen.
@@ -1140,7 +1113,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   // Reads the launchpad list and opens the preferred or current launchpad.
   async function populateList(prefer) {
     const version = projectStateVersion;
-    const launchpads = (await api.getLaunchpads()) || [];
+    const launchpads = await api.getLaunchpads();
     if (version !== projectStateVersion) return;
     populatedVersion = version;
     update((state) => {
@@ -1247,7 +1220,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       Promise.all([...new Set([sourceId, targetId])].map((id) => loadEntries(id)));
     let moved;
     try {
-      moved = (await api.moveEntries(sourceId, targetId, ids, before ?? "")) || [];
+      moved = await api.moveEntries(sourceId, targetId, ids, before ?? "");
     } catch (err) {
       const nameOf = (id) => current.launchpads.find((launchpad) => launchpad.ID === id)?.Name ?? "";
       const refused = marasiMoveRefusal(err, { sourceName: nameOf(sourceId), targetName: nameOf(targetId) });
@@ -1331,7 +1304,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   // entries aren't loaded (a loaded list keeps its own).
   async function readSummaries() {
     const version = projectStateVersion;
-    const launchpads = (await api.getLaunchpads()) || [];
+    const launchpads = await api.getLaunchpads();
     if (version !== projectStateVersion) return;
     const byId = new Map(launchpads.map((launchpad) => [launchpad.ID, launchpad]));
     update((state) => ({
@@ -1371,11 +1344,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     await api.updateLaunchpad(id, name, description);
     update((state) => ({
       ...state,
-      launchpads: state.launchpads.map((launchpad) =>
-        launchpad.ID === id
-          ? { ...launchpad, Name: name, Description: description }
-          : launchpad,
-      ),
+      launchpads: updateSummary(state.launchpads, id, { Name: name, Description: description }),
     }));
   }
 
@@ -1548,10 +1517,11 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       return target;
     },
 
-    // Launches are tracked (marasi docs/adr/2026-10-13-launches-are-tracked-and-cancellable.md): the binding returns the launch
-    // id, which is the new entry's UUID, or throws when the launch could not
-    // start. The launch stays pending until onLaunchFinished; its entry is
-    // selected when it arrives. Returns the launch id.
+    // Launches are tracked (marasi docs/adr/2026-10-13-launches-are-tracked-and-cancellable.md):
+    // Marasi returns the launch id, which is the new entry's UUID, or throws
+    // when the launch could not start. The launch stays pending until
+    // onLaunchFinished; its entry is selected when it arrives. Returns the
+    // launch id.
     // A draft seeded from a streamed request that was still streaming reads
     // it again first: still streaming refuses with stream_request_open;
     // ended, an unedited draft takes the request Marasi joined. The send

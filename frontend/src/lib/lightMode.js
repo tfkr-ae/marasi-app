@@ -2,7 +2,7 @@ import { get } from "svelte/store";
 import { modeUserPrefers, setModeCurrent, setModeUserPrefers } from "@skeletonlabs/skeleton";
 import { lightAtStartup } from "./colourScheme.js";
 
-/** Switches light or dark mode, as ⌘U and the Settings switch do. */
+/** Switches light or dark mode, as the Toggle Light Mode action and the Settings switch do. */
 export function setLightMode(light) {
   setModeUserPrefers(light);
   setModeCurrent(light);

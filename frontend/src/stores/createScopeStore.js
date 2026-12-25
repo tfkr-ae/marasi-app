@@ -251,7 +251,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
     setRuleEnabled: (id, enabled) =>
       settle(async () => {
         const thisRun = generation;
-        const answered = await api.setRuleEnabled(id, enabled);
+        const answered = await api.updateRule(id, { enabled });
         if (thisRun === generation) replaceRule(answered);
       }),
 

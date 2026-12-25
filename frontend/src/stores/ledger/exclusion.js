@@ -1,11 +1,10 @@
 // The content-type exclusion: loading it with the project (populate, resync), saving it, the app default, and the Types menu's counts.
-import { normalizeContentType } from "../../lib/ledger/contentTypes.js";
+import { normalizeExclusion } from "../contentTypeExclusion.js";
 
 /** The exclusion over the window `win`, which reads the results again after a change. */
 export function createExclusion(core, api, win) {
   const { update, track } = core;
   const { reload, refresh, countNewMatches } = win;
-  const rerunQuery = reload;
 
   // Bumped on a project switch, so the old project's exclusion is dropped.
   let projectVersion = 0;
@@ -136,7 +135,7 @@ export function createExclusion(core, api, win) {
     // with one built from `[]`.
     saveExclusion: async (types) => {
       if (core.current.exclusionFailed) throw new Error("Couldn't read hidden content types");
-      const exclusion = [...new Set(types.map(normalizeContentType))];
+      const exclusion = normalizeExclusion(types);
       const before = core.current.exclusion;
       const beforeOwn = core.current.ownExclusion;
       const version = projectVersion;
@@ -147,14 +146,14 @@ export function createExclusion(core, api, win) {
         if (version === projectVersion) applyExclusion(before, beforeOwn);
         throw err;
       }
-      await rerunQuery();
+      await reload();
     },
     // Drops the project's own exclusion so it follows the app default again.
     resetExclusion: async () => {
       await api.resetExclusion();
       const next = (await api.getExclusion()) ?? [];
       update((state) => ({ ...state, exclusion: next, ownExclusion: false, exclusionLoaded: true, exclusionFailed: false }));
-      await rerunQuery();
+      await reload();
     },
     loadTypeCounts,
     // Reads the app default exclusion into `defaultExclusion` and returns it.
@@ -166,7 +165,7 @@ export function createExclusion(core, api, win) {
     // Replaces the app default exclusion. A project that follows it hides
     // the new list at once.
     saveDefaultExclusion: async (types) => {
-      const defaultExclusion = [...new Set(types.map(normalizeContentType))];
+      const defaultExclusion = normalizeExclusion(types);
       const beforeDefault = core.current.defaultExclusion;
       const beforeExclusion = core.current.exclusion;
       const beforeOwn = core.current.ownExclusion;
@@ -181,7 +180,7 @@ export function createExclusion(core, api, win) {
         if (follows && version === projectVersion) applyExclusion(beforeExclusion, beforeOwn);
         throw err;
       }
-      if (follows) await rerunQuery();
+      if (follows) await reload();
     },
 
     // A project switch: the old project's exclusion is dropped.

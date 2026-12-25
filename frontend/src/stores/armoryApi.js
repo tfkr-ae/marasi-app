@@ -1,17 +1,12 @@
 // The Armory's api over the service client: each call reads a control API
 // route and maps its snake_case answer to the shapes createArmoryStore and
 // the Armory's components read (the old bindings' PascalCase). The keys keep
-// the old binding names, so the store's logic is unchanged. The mappers for
-// stream events (toTemplate, toRun, toWordlists) live here too; traffic
-// events use trafficApi.js's toRequestEvent and toResponseEvent.
-//
-// Calls with no single route are composed: the run's traffic and group
-// counts (GET /traffic narrowed to the run's metadata).
+// the old binding names. The mappers for stream events (toTemplate, toRun,
+// toWordlists) live here too; traffic events use trafficApi.js's
+// toRequestEvent and toResponseEvent.
 
 import { runQuery } from "./createArmoryRunTraffic.js";
-
-/** The most pairs one GET /traffic page holds. */
-export const TRAFFIC_PAGE_LIMIT = 500;
+import { readTraffic } from "./trafficApi.js";
 
 /** A template, from a template route or armory.template.* events. */
 export function toTemplate(template) {
@@ -31,20 +26,14 @@ export function toRun(run) {
   return {
     ID: run.id,
     TemplateID: run.template_id,
-    TemplateSnapshot: run.template_snapshot,
     // The template's framing when the run was made; "" for none.
     TemplateFraming: run.template_framing ?? "",
-    UseHTTPS: run.use_https,
-    Wordlists: run.wordlists ?? [],
     Status: run.status,
     AttackType: run.attack_type,
     MaxConcurrent: run.max_concurrent,
     CreatedAt: run.created_at,
-    StartedAt: run.started_at ?? null,
-    FinishedAt: run.finished_at ?? null,
-    // The requests it stored as pairs and the ones it built but didn't send.
+    // Requests the run built from its payloads but didn't send.
     Progress: {
-      Entries: run.progress?.entries ?? 0,
       FailedAttempts: run.progress?.failed_attempts ?? 0,
     },
   };
@@ -78,34 +67,6 @@ export const isActiveRun = (run) => ACTIVE_RUN_STATUSES.includes(run.Status);
 /** Whether a run is paused: it sends nothing until it is resumed. */
 export const isPausedRun = (run) => run.Status === "paused";
 
-/** A pair in a traffic page, in the row fields the run table reads. */
-export function toPairSummary(pair) {
-  return {
-    ID: pair.id,
-    Number: pair.number,
-    Scheme: pair.scheme,
-    Method: pair.method,
-    Host: pair.host,
-    Path: pair.path,
-    Status: pair.status,
-    StatusCode: pair.status_code,
-    ContentType: pair.content_type,
-    Length: pair.length,
-    Metadata: pair.metadata ?? {},
-    RequestedAt: pair.requested_at,
-    RespondedAt: pair.responded_at ?? null,
-    Highlight: pair.highlight ?? null,
-    UpstreamProxy: pair.upstream_proxy ?? null,
-    ClientProtocol: pair.client_protocol ?? "",
-    OriginProtocol: pair.origin_protocol ?? "",
-    // The grpc-status a gRPC call's response ended with; null for any other pair.
-    GrpcStatus: pair.grpc_status ?? null,
-    // The streamed state (GLOSSARY Streamed pair), as on Ledger rows.
-    Streamed: pair.streamed ?? null,
-  };
-}
-
-
 const templatePath = (id) => `/armory/template/${encodeURIComponent(id)}`;
 const runPath = (id) => `/armory/run/${encodeURIComponent(id)}`;
 
@@ -120,36 +81,15 @@ export function createArmoryApi(client) {
     return (list?.items ?? []).map(toRun);
   }
 
-  async function createTemplate(name, description, rawTemplate) {
-    return toTemplate(await client.post("/armory/template", { name, description, raw_template: rawTemplate }));
-  }
-
   // One GET /traffic page; Limit over the service's cap reads several.
   async function queryPage(query, req) {
-    const want = req.Limit > 0 ? req.Limit : TRAFFIC_PAGE_LIMIT;
-    const items = [];
-    let cursor = req.Cursor || undefined;
-    let asOf = req.AsOf || undefined;
-    let page;
-    do {
-      page = await client.get("/traffic", {
-        q: query,
-        order_by: req.OrderBy || "requested_at",
-        cursor,
-        direction: req.Direction || undefined,
-        as_of: asOf,
-        limit: Math.min(want - items.length, TRAFFIC_PAGE_LIMIT),
-      });
-      // Each page comes in reverse display order.
-      items.push(...[...(page.items ?? [])].reverse().map(toPairSummary));
-      cursor = page.next_cursor ?? undefined;
-      asOf = asOf ?? page.as_of ?? undefined;
-    } while (cursor && items.length < want);
+    const page = await readTraffic(client, { ...req, Query: query, OrderBy: req.OrderBy || "requested_at" }, null);
+    if (page.QueryError) throw new Error(page.QueryError.Message);
     return {
-      Items: items,
-      NextCursor: page.next_cursor ?? null,
-      AsOf: asOf ?? "",
-      IndexComplete: page.index?.complete !== false,
+      Items: page.Items,
+      NextCursor: page.NextCursor,
+      AsOf: page.AsOf,
+      IndexComplete: page.IndexComplete,
     };
   }
 
@@ -160,7 +100,8 @@ export function createArmoryApi(client) {
     },
     /** The client bound to its connection now, for a multi-step action (boundAction.js). */
     bind: () => client.bind?.(),
-    CreateArmoryTemplate: (name, description, rawTemplate) => createTemplate(name, description, rawTemplate),
+    CreateArmoryTemplate: async (name, description, rawTemplate) =>
+      toTemplate(await client.post("/armory/template", { name, description, raw_template: rawTemplate })),
     // The template Marasi builds from the pair's request, as the CLI's
     // --from-pair does: escaped so it renders back to the capture, and a
     // gRPC, gRPC-Web or Connect call as a message-form body.

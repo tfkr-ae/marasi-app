@@ -2,8 +2,8 @@
 //
 // A menu group is a Marasi-defined, named set of related menu actions that
 // the Marasi menu shows as one entry. A menu action joins a group through
-// its `group` field in the catalog (catalog.js). With the menu open, ⌘
-// (Ctrl on Windows/Linux) + the group's menu letter opens it.
+// its `group` field in the catalog (catalog.js). With the menu open, ⌥
+// (Alt on Windows/Linux) + the group's menu letter opens it.
 //
 // Group order is catalog order. Never rename a group id: saved profiles key
 // their menu-letter overrides by it. `icon` is a lucide icon name and `tone`

@@ -107,12 +107,7 @@ export function canSaveQuery(state, text, valid) {
 function parseProjectQueries(settings) {
   const out = [];
   for (const setting of settings ?? []) {
-    let value = setting?.value;
-    try {
-      if (typeof value === "string") value = JSON.parse(value);
-    } catch {
-      value = null;
-    }
+    const value = setting?.value;
     const id = String(setting?.key ?? "").slice(PROJECT_QUERY_PREFIX.length);
     const name = typeof value?.name === "string" ? value.name.trim() : "";
     const query = typeof value?.query === "string" ? value.query.trim() : "";
@@ -272,9 +267,8 @@ export function createSavedQueriesStore(
    */
   async function move(entry, target) {
     if (entry.source === target || !backends[target]) return;
-    const { hidden, ...stored } = entry;
-    const from = stored.source;
-    const moved = { ...stored, order: nextOrder(target), source: target };
+    const from = entry.source;
+    const moved = { ...entry, order: nextOrder(target), source: target };
     // The project's queries are the connection's: each write to them is a
     // step of one action (boundAction.js), and once a switch stops it the
     // project's list is the next connection's, so it stays as it is.
@@ -283,9 +277,9 @@ export function createSavedQueriesStore(
     const step = (source, write) => (source === "project" ? action.step(write) : write());
     const putBack = () => {
       if (from === "project" && (run !== projectRun || !action.live())) return;
-      setSource(from, byOrder([...without(current.queries[from], stored), stored]));
+      setSource(from, byOrder([...without(current.queries[from], entry), entry]));
     };
-    setSource(from, without(current.queries[from], stored));
+    setSource(from, without(current.queries[from], entry));
     try {
       await step(target, () => addEntry(moved));
     } catch (error) {
@@ -293,7 +287,7 @@ export function createSavedQueriesStore(
       throw error;
     }
     try {
-      await step(from, () => backends[from].remove(stored, current.queries[from]));
+      await step(from, () => backends[from].remove(entry, current.queries[from]));
     } catch (error) {
       putBack();
       await step(target, () => removeEntry(moved)).catch((undo) => console.error("taking back a moved query:", undo));
@@ -305,13 +299,11 @@ export function createSavedQueriesStore(
   async function rename(entry, name) {
     const trimmed = name.trim();
     if (!trimmed || trimmed === entry.name) return;
-    const { hidden, ...stored } = entry;
-    await updateEntry({ ...stored, name: trimmed });
+    await updateEntry({ ...entry, name: trimmed });
   }
 
   async function remove(entry) {
-    const { hidden, ...stored } = entry;
-    await removeEntry(stored);
+    await removeEntry(entry);
   }
 
   /** Hides a built-in, or shows it again; at once, put back if the write fails. */
@@ -335,7 +327,7 @@ export function createSavedQueriesStore(
   // are counted so hidden built-ins (such as full-text searches) don't scan
   // massive projects unnecessarily.
   const counts = createMatchCounts({
-    queries: () => savedQueryGroups(current, { showHidden: false }).flatMap((g) => g.items.map((q) => q.query)),
+    queries: () => visibleSavedQueries(current).map((q) => q.query),
     count: async (query, options) => {
       const result = await api.countMatches(query, options);
       return result.QueryError ? { error: result.QueryError.Message } : { count: result.Count, capped: result.Capped };
@@ -347,15 +339,6 @@ export function createSavedQueriesStore(
   counts.subscribe((value) => {
     if (value !== current.counts) update((state) => ({ ...state, counts: value }));
   });
-  const loadCounts = counts.load;
-  // Counts after a project load or a resync, once for a burst.
-  const scheduleCounts = counts.schedule;
-  // New traffic or another client's change: marks the counts stale, and
-  // recounts only while the menu is open (setCountsOpen).
-  const countsChanged = counts.changed;
-  const setCountsOpen = counts.setOpen;
-  // Forgets every count and stops counting, as a project switch does.
-  const clearCounts = counts.clear;
 
   return {
     subscribe,
@@ -366,10 +349,10 @@ export function createSavedQueriesStore(
     remove,
     move,
     setBuiltinHidden,
-    loadCounts,
-    scheduleCounts,
-    countsChanged,
-    setCountsOpen,
-    clearCounts,
+    loadCounts: counts.load,
+    scheduleCounts: counts.schedule,
+    countsChanged: counts.changed,
+    setCountsOpen: counts.setOpen,
+    clearCounts: counts.clear,
   };
 }

@@ -143,26 +143,6 @@ function splitAtCursor(view) {
   };
 }
 
-// A live message in a pair's view. It appends to the loaded messages while
-// they hold the whole call and fewer than MESSAGE_CAP; otherwise it goes to
-// the tail (while pages load, too, so the loaded list holds only what was
-// read). A tail past MESSAGE_CAP drops its oldest into the gap. The message
-// has arrived, so its direction's progress goes.
-function withMessage(view, message) {
-  const { [message.Direction]: _arrived, ...progress } = view.progress;
-  const reading = view.loading || view.loadingMore;
-  if (!view.hasMore && !reading && view.tail.length === 0 && view.messages.length < MESSAGE_CAP) {
-    return { ...view, progress, messages: merge(view.messages, [message]) };
-  }
-  const next = { ...view, progress, ...capTail(merge(view.tail, [message])) };
-  // Outside a read, the dropped messages open a gap after the loaded ones.
-  if (next.trimmed && !reading && !next.hasMore) {
-    next.hasMore = true;
-    next.cursor = view.messages[view.messages.length - 1]?.ID ?? null;
-  }
-  return next;
-}
-
 function clearProgressFor(progress, batch) {
   let next = progress;
   for (let i = 0; i < batch.length; i++) {
@@ -175,9 +155,13 @@ function clearProgressFor(progress, batch) {
   return next;
 }
 
-// Applies a batch of live messages in one pass: O(M + B) instead of O(M * B).
+// Live messages in a pair's view, applied in one O(M + B) pass. They append to
+// the loaded messages while they hold the whole call and fewer than
+// MESSAGE_CAP; otherwise they go to the tail (while pages load, too, so the
+// loaded list holds only what was read). A tail past MESSAGE_CAP drops its
+// oldest into the gap. Each message has arrived, so its direction's progress
+// goes.
 function withMessages(view, batch) {
-  if (batch.length === 1) return withMessage(view, batch[0]);
   const reading = view.loading || view.loadingMore;
   if (!view.hasMore && !reading && view.tail.length === 0 && view.messages.length < MESSAGE_CAP) {
     if (view.messages.length + batch.length <= MESSAGE_CAP) {
@@ -190,11 +174,12 @@ function withMessages(view, batch) {
     // Straddling MESSAGE_CAP happens at most once per pair; fall back to
     // per-message placement so the exact split between messages and tail matches.
     let next = view;
-    for (let i = 0; i < batch.length; i++) next = withMessage(next, batch[i]);
+    for (let i = 0; i < batch.length; i++) next = withMessages(next, [batch[i]]);
     return next;
   }
   const progress = clearProgressFor(view.progress, batch);
   const next = { ...view, progress, ...capTail(merge(view.tail, batch)) };
+  // Outside a read, the dropped messages open a gap after the loaded ones.
   if (next.trimmed && !reading && !next.hasMore) {
     next.hasMore = true;
     next.cursor = view.messages[view.messages.length - 1]?.ID ?? null;
@@ -394,13 +379,7 @@ export function createStreamedPairStore(api) {
           // merge + capTail pass instead of cloning the full array per message.
           let j = i + 1;
           while (j < events.length && events[j].message && events[j].message.PairID === pairId) j++;
-          if (j === i + 1) {
-            pairs[pairId] = withMessage(view, message);
-          } else {
-            const batch = new Array(j - i);
-            for (let k = i; k < j; k++) batch[k - i] = events[k].message;
-            pairs[pairId] = withMessages(view, batch);
-          }
+          pairs[pairId] = withMessages(view, events.slice(i, j).map((e) => e.message));
           i = j;
         } else if (progress) {
           pairs[pairId] = withProgress(view, progress);
@@ -414,14 +393,8 @@ export function createStreamedPairStore(api) {
     });
   }
 
-  /** stream_message, for an open pair (withMessage). */
+  // stream_message, for an open pair (withMessages).
   const onMessage = (message) => onEvents([{ message }]);
-
-  /** stream_message.progress: a message is arriving in a direction. */
-  const onProgress = (progress) => onEvents([{ progress }]);
-
-  /** streamed_pair.started, .updated or .ended (toStreamedPairEvent). */
-  const onStreamedPair = (streamedPair) => onEvents([{ streamedPair }]);
 
   // Each message's single read, by id: { Text, Payload, Full } once read,
   // { Loading } on its way, { Error: true } when it failed (a later select
@@ -531,9 +504,6 @@ export function createStreamedPairStore(api) {
     select,
     inject,
     onEvents,
-    onMessage,
-    onProgress,
-    onStreamedPair,
     /**
      * Reloads every open pair's messages. Keeps each open pair's Inject draft
      * so a same-project resync preserves what the researcher typed; a project

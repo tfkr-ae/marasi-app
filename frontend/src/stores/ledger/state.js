@@ -1,6 +1,6 @@
 // The Ledger store's state: its shape, the pure helpers over rows and the window, and the selection's invariants.
 import { LEDGER_DOCK } from "../../lib/dock/dock.js";
-import { pairIDSet, sameID } from "../../lib/ledger/pairs.js";
+import { sameID } from "../../lib/ledger/pairs.js";
 import { DEFAULT_SORT } from "../../lib/ledger/table.js";
 
 /** The drawer's share of the table area's height: default and limits. */
@@ -47,12 +47,10 @@ export function emptyResults() {
   };
 }
 
-export function emptyQueryState(runID = 0) {
+export function emptyQueryState() {
   return {
     // The last query that ran successfully; "" in the live view.
     ranQuery: "",
-    // Increases each time a query runs successfully.
-    runID,
     // The last failed query: { query, message, position }, where position is
     // marasi's 1-based character offset into `query`, or null when the failure
     // wasn't in the query text. null when the last query that ran was valid.
@@ -67,13 +65,12 @@ export function initialLayout() {
     dock: { width: LEDGER_DOCK.default, collapsed: false },
     // The drawer's share of the table area's height, whether it covers the
     // table, and whether its left details column or right actions column is
-    // expanded from its rail (`expanded` mirrors `leftExpanded`).
+    // expanded from its rail.
     drawer: {
       split: DRAWER_SPLIT.default,
       maximised: false,
       leftExpanded: false,
       rightExpanded: false,
-      expanded: false,
     },
   };
 }
@@ -98,7 +95,7 @@ export function emptySelection() {
   };
 }
 
-export function initialState(runID = 0, layout = initialLayout(), sort = DEFAULT_SORT) {
+export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
   return {
     layout,
     selection: emptySelection(),
@@ -128,12 +125,8 @@ export function initialState(runID = 0, layout = initialLayout(), sort = DEFAULT
     // True while Marasi reads fresh results from the top (a query, a sort,
     // the live view again); the table shows ghost rows meanwhile.
     querying: false,
-    query: emptyQueryState(runID),
+    query: emptyQueryState(),
     results: emptyResults(),
-    // The last pair whose full read (the drawer's) showed streamed metadata,
-    // as a string id: from a service without `streamed` on rows, it opens
-    // its messages all the same (lib/messages/open.js).
-    streamedRead: null,
   };
 }
 
@@ -154,31 +147,22 @@ let tableRowsCache = {
 
 function ensureTableRowsCache(chunks) {
   if (tableRowsCache.chunks === chunks) return tableRowsCache;
-  let total = 0;
-  for (let c = 0; c < chunks.length; c++) total += chunks[c].items.length;
-  const rows = new Array(total);
+  const rows = chunks.flatMap((chunk) => chunk.items);
   const byID = new Map();
   const indexByID = new Map();
   const byNumber = new Map();
   let maxNumber = 0;
   let hasMatches = false;
-  let pos = 0;
-  for (let c = 0; c < chunks.length; c++) {
-    const items = chunks[c].items;
-    for (let i = 0; i < items.length; i++) {
-      const row = items[i];
-      rows[pos] = row;
-      const id = String(row.ID);
-      byID.set(id, row);
-      indexByID.set(id, pos);
-      if (row.Number) {
-        byNumber.set(row.Number, row);
-        if (row.Number > maxNumber) maxNumber = row.Number;
-      }
-      if (!hasMatches && row.MatchedIn?.length > 0) hasMatches = true;
-      pos++;
+  rows.forEach((row, pos) => {
+    const id = String(row.ID);
+    byID.set(id, row);
+    indexByID.set(id, pos);
+    if (row.Number) {
+      byNumber.set(row.Number, row);
+      if (row.Number > maxNumber) maxNumber = row.Number;
     }
-  }
+    if (!hasMatches && row.MatchedIn?.length > 0) hasMatches = true;
+  });
   tableRowsCache = { chunks, rows, byID, indexByID, byNumber, maxNumber, hasMatches };
   return tableRowsCache;
 }
@@ -222,24 +206,12 @@ export function rowRange(rows, a, b, indexMap = null) {
   const i = indexMap ? (indexMap.get(String(a)) ?? -1) : rows.findIndex((row) => sameID(row.ID, a));
   const j = indexMap ? (indexMap.get(String(b)) ?? -1) : rows.findIndex((row) => sameID(row.ID, b));
   if (i < 0 || j < 0) return [String(b)];
-  const lo = Math.min(i, j);
-  const hi = Math.max(i, j);
-  const out = new Array(hi - lo + 1);
-  for (let k = lo; k <= hi; k++) out[k - lo] = String(rows[k].ID);
-  return out;
+  return rows.slice(Math.min(i, j), Math.max(i, j) + 1).map((row) => String(row.ID));
 }
 
 /** `split` within the drawer's limits. */
 export function clampDrawerSplit(split) {
   return Math.min(DRAWER_SPLIT.max, Math.max(DRAWER_SPLIT.min, split));
-}
-
-// A live event's pair as a table row: without the raw body, which the drawer
-// reads itself.
-export function withoutBodies(pair) {
-  if (!("Raw" in pair)) return pair;
-  const { Raw, ...row } = pair;
-  return row;
 }
 
 // Applies `fn` to every row of `chunks`; returns `chunks` itself when `fn`
@@ -289,21 +261,10 @@ export function prunedSelection(state) {
   }
   if (selection.ids.size === 0) return selection;
   const shown = tableRowIndexMap(state);
-  let dropped = false;
-  for (const id of selection.ids) {
-    if (!shown.has(id)) {
-      dropped = true;
-      break;
-    }
-  }
-  if (!dropped) return selection;
-  const ids = new Set();
-  for (const id of selection.ids) if (shown.has(id)) ids.add(id);
+  const ids = new Set([...selection.ids].filter((id) => shown.has(id)));
+  if (ids.size === selection.ids.size) return selection;
   if (ids.size === 0) return emptySelection();
-  let focus = selection.focus;
-  if (!ids.has(focus)) {
-    for (const id of ids) focus = id;
-  }
+  const focus = ids.has(selection.focus) ? selection.focus : [...ids].at(-1);
   return {
     ids,
     anchor: ids.has(selection.anchor) ? selection.anchor : focus,

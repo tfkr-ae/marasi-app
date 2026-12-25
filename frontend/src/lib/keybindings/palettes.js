@@ -7,10 +7,9 @@ import { tierRank } from "./contexts.js";
 // tiers, because parents (the layout's global menu) mount after children.
 export function createPaletteRegistry() {
   const entries = [];
-  let sequence = 0;
 
   function register(tier, palette) {
-    const entry = { rank: tierRank(tier), order: sequence++, palette };
+    const entry = { rank: tierRank(tier), palette };
     entries.push(entry);
     return () => {
       const index = entries.indexOf(entry);
@@ -21,9 +20,7 @@ export function createPaletteRegistry() {
   function active() {
     let best = null;
     for (const entry of entries) {
-      if (!best || entry.rank < best.rank || (entry.rank === best.rank && entry.order > best.order)) {
-        best = entry;
-      }
+      if (!best || entry.rank <= best.rank) best = entry;
     }
     return best?.palette ?? null;
   }

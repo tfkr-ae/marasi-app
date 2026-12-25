@@ -45,7 +45,7 @@ const present = (label) => (typeof label === "string" && label.trim() ? label.tr
  * @param {Record<number, string>} [projectLabels]
  *   The open project's labels by number (client setting `ledger.highlight.<n>`).
  * @returns {{number: number, name: string, color: string, label: string,
- *   appLabel: string|null, projectLabel: string|null,
+ *   appLabel: string|null,
  *   scope: "project"|"app"|null}[]}
  *   `scope` says where the label came from; null means the colour's name.
  */
@@ -60,7 +60,6 @@ export function effectivePalette(appHighlights, projectLabels = {}) {
       color: app?.color || fallback.color,
       label: projectLabel ?? appLabel ?? fallback.name,
       appLabel,
-      projectLabel,
       scope: projectLabel ? "project" : appLabel ? "app" : null,
     };
   });

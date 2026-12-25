@@ -32,5 +32,4 @@ test("an extension's page is named after the extension", () => {
 
 test("a route the app doesn't name leaves the page out", () => {
   assert.equal(pageName("/nowhere"), null);
-  assert.equal(pageName(undefined), null);
 });

@@ -39,7 +39,6 @@ test("each outcome reads as a short message", () => {
     cliResultText({ outcome: "installed", version: "06.11.2026" }, { fromApp: true, reinstall: true }),
     "Marasi CLI 06.11.2026 reinstalled from app",
   );
-  assert.equal(cliResultText({ outcome: "up-to-date", version: "06.11.2026" }), "Marasi CLI is up to date");
   assert.equal(
     cliResultText({ outcome: "failed", failure: { kind: "no-build", reason: "No Marasi CLI build for this platform" } }),
     "No Marasi CLI build for this platform",
@@ -94,14 +93,12 @@ test("Connections offers the carried CLI whenever available and a CLI is found, 
 
   assert.deepEqual(carriedCLIRow(carried, cli("30.10.2026")), {
     reinstall: true,
-    versionLabel: "30.10.2026 (release)",
     detail: "30.10.2026 (release) · included in app, offline",
     label: "Reinstall & restart",
     busyLabel: "Reinstalling…",
   });
   assert.deepEqual(carriedCLIRow(carried, cli("06.11.2026")), {
     reinstall: false,
-    versionLabel: "30.10.2026 (release)",
     detail: "30.10.2026 (release) · included in app, offline",
     label: "Install & restart",
     busyLabel: "Installing…",
@@ -114,7 +111,6 @@ test("Connections offers the carried CLI whenever available and a CLI is found, 
     ),
     {
       reinstall: true,
-      versionLabel: "26.11.2026 (nightly 43eeb4f)",
       detail: "26.11.2026 (nightly 43eeb4f) · included in app, offline",
       label: "Reinstall & restart",
       busyLabel: "Reinstalling…",

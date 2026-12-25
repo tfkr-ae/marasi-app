@@ -1,13 +1,14 @@
 // Collapses noisy HTTP headers in CodeMirror editors without altering the
 // underlying request or response text. Contiguous matched header lines fold
-// into a single clickable square-edged bar ("⋯ 6 headers hidden · show", or
-// "(still sent)" in editable panes); clicking reveals that block in place.
+// into a single clickable square-edged bar ("⋯ 6 headers hidden (date, etag,
+// vary, +3) · still sent · show", with "still sent" only in editable panes);
+// clicking reveals that block in place.
 //
 // Performance: scans only the HTTP head lines via `doc.line(n)` and stops at
 // the first blank line (never calls `doc.toString()`). Edits inside the body
 // return the existing field state untouched in O(1).
 import { EditorState, Facet, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { EMPTY_HEADER_MATCHER, findHiddenHeaderRuns } from "./hiddenHeadersRules.js";
 
 /** Reveals the collapsed header run at the given document position. */
@@ -23,7 +24,6 @@ const DEFAULT_CONFIG = Object.freeze({
   enabled: false,
   matcher: EMPTY_HEADER_MATCHER,
   editable: false,
-  onCount: null,
 });
 
 const hiddenHeadersConfig = Facet.define({
@@ -124,7 +124,6 @@ function buildFieldState(doc, cfg, revealed) {
       headEnd: 0,
       runs: [],
       decorations: Decoration.none,
-      hiddenCount: 0,
       revealed: [],
       enabled: false,
       matcher: cfg.matcher,
@@ -133,22 +132,8 @@ function buildFieldState(doc, cfg, revealed) {
   }
 
   const { headEnd, runs } = findHiddenHeaderRuns(doc, cfg.matcher);
-  if (runs.length === 0) {
-    return {
-      headEnd,
-      runs: [],
-      decorations: Decoration.none,
-      hiddenCount: 0,
-      revealed,
-      enabled: true,
-      matcher: cfg.matcher,
-      editable: cfg.editable,
-    };
-  }
-
   const ranges = [];
   const activeRuns = [];
-  let hiddenCount = 0;
 
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i];
@@ -161,14 +146,12 @@ function buildFieldState(doc, cfg, revealed) {
       }).range(run.from, run.to),
     );
     activeRuns.push(run);
-    hiddenCount += run.headers.length;
   }
 
   return {
     headEnd,
     runs: activeRuns,
     decorations: ranges.length > 0 ? Decoration.set(ranges, true) : Decoration.none,
-    hiddenCount,
     revealed,
     enabled: true,
     matcher: cfg.matcher,
@@ -311,24 +294,6 @@ const safeDeleteGuard = EditorState.transactionFilter.of((tr) => {
   return tr;
 });
 
-const countReport = ViewPlugin.fromClass(
-  class {
-    constructor(view) {
-      this.count = -1;
-      this.report(view.state);
-    }
-    update(update) {
-      this.report(update.state);
-    }
-    report(state) {
-      const count = state.field(hiddenHeadersField, false)?.hiddenCount ?? 0;
-      if (count === this.count) return;
-      this.count = count;
-      state.facet(hiddenHeadersConfig).onCount?.(count);
-    }
-  },
-);
-
 // The bar's styles. CodeMirror sizes a block widget's row in the line-number
 // gutter from the widget's border box (getBoundingClientRect), which leaves
 // out margins, so a vertical margin on the bar would lift every line number
@@ -397,22 +362,16 @@ export function collapsedHeaderRuns(state) {
   return field ? field.runs.map((r) => ({ from: r.from, to: r.to, names: r.headers.map((h) => h.name) })) : [];
 }
 
-/** Returns the number of currently hidden header lines in `state`. */
-export function hiddenHeaderCount(state) {
-  return state.field(hiddenHeadersField, false)?.hiddenCount ?? 0;
-}
-
 /**
  * CodeMirror extension that collapses noisy HTTP headers without mutating the
  * document. Pass a precompiled `matcher` from `compileHeaderMatcher` so config
  * updates don't recompile rules per editor.
  */
-export function hiddenHeaders({ enabled = false, matcher = EMPTY_HEADER_MATCHER, editable = false, onCount = null } = {}) {
+export function hiddenHeaders({ enabled = false, matcher = EMPTY_HEADER_MATCHER, editable = false } = {}) {
   return [
-    hiddenHeadersConfig.of({ enabled: Boolean(enabled), matcher, editable: Boolean(editable), onCount }),
+    hiddenHeadersConfig.of({ enabled: Boolean(enabled), matcher, editable: Boolean(editable) }),
     hiddenHeadersField,
     safeDeleteGuard,
-    countReport,
     theme,
   ];
 }

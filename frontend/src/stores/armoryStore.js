@@ -9,6 +9,7 @@ import {
 import { on } from "../lib/runtime.js";
 import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
+import { select } from "../lib/storeSelect.js";
 import { createArmoryApi } from "./armoryApi.js";
 import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
 import { activeRunIdsOf, createArmoryStore } from "./createArmoryStore.js";
@@ -52,23 +53,19 @@ service.on("wordlist.added", armoryStore.onWordlists);
 service.on("wordlist.removed", armoryStore.onWordlists);
 service.on("traffic.request", (req) => {
   if (!hasOpenRun) return;
-  armoryStore.onRequest(toRequestEvent(req));
+  armoryStore.runTraffic.onRequest(toRequestEvent(req));
   scheduleRunTrafficFlush();
 });
 service.on("traffic.response", (res) => {
   if (!hasOpenRun) return;
-  armoryStore.onResponse(toResponseEvent(res));
+  armoryStore.runTraffic.onResponse(toResponseEvent(res));
   scheduleRunTrafficFlush();
 });
 
 // Go asks before quitting or switching the project while runs are active,
 // so it needs their number; once the researcher goes ahead, it asks here
 // for them to be cancelled (armory_guard.go).
-let reportedRuns;
-armoryStore.subscribe((state) => {
-  const count = activeRunIdsOf(state).length;
-  if (count === reportedRuns) return;
-  reportedRuns = count;
+select(armoryStore, (state) => activeRunIdsOf(state).length).subscribe((count) => {
   SetActiveArmoryRunCount(count).catch((err) => console.error("Reporting active Armory runs failed:", err));
 });
 on("armory-cancel-runs", () => {

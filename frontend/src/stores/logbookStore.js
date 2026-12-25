@@ -5,9 +5,9 @@
 import { SaveFileAs, SetUnsavedLogbookEdits } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
+import { select } from "../lib/storeSelect.js";
 import { createLogbookApi } from "./logbookApi.js";
 import { createLogbookStore, hasUnsavedEdits } from "./createLogbookStore.js";
-import { reportUnsavedLogbookEdits } from "./draftGuards.js";
 import { logbookEvents } from "./logbookEvents.js";
 import { projectData } from "./projectData.js";
 
@@ -24,7 +24,6 @@ export {
   linkedOf,
   nextOf,
   openRecordOf,
-  previousOf,
   reportOf,
   severityCountsOf,
   testCaseCountsOf,
@@ -38,11 +37,8 @@ for (const [name, handler] of Object.entries(logbookEvents(logbookStore))) servi
 // switching the project or following another client's switch can ask first.
 // Returns the unsubscribe function.
 export function reportLogbookEdits() {
-  return reportUnsavedLogbookEdits(
-    logbookStore,
-    (unsaved) =>
-      SetUnsavedLogbookEdits(unsaved).catch((err) => console.error("reporting unsaved Logbook edits:", err)),
-    hasUnsavedEdits,
+  return select(logbookStore, (state) => Boolean(hasUnsavedEdits(state))).subscribe((unsaved) =>
+    SetUnsavedLogbookEdits(unsaved).catch((err) => console.error("reporting unsaved Logbook edits:", err)),
   );
 }
 

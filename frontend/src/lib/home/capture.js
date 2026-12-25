@@ -2,10 +2,8 @@
 // figures until the project's first pair, from plain values, so it can be
 // tested without the stores. The Ledger's empty table reads the same facts.
 
-import { listenerEndpoint } from "../listenerInterfaces.js";
-
-const WILDCARDS = ["", "0.0.0.0", "::"];
-const isLoopback = (address) => address === "::1" || address === "localhost" || address.startsWith("127.");
+import { isLoopback } from "../connection/sharing.js";
+import { listenerEndpoint, unspecified } from "../listenerInterfaces.js";
 
 /**
  * The address a client sets as its proxy, or null while the listener is off.
@@ -14,7 +12,7 @@ const isLoopback = (address) => address === "::1" || address === "localhost" || 
  */
 export function proxyAddress(listener, connection) {
   if (!listener?.status) return null;
-  if (!WILDCARDS.includes(listener.address)) return listenerEndpoint(listener);
+  if (listener.address && !unspecified(listener.address)) return listenerEndpoint(listener);
   let address = "127.0.0.1";
   if (connection?.kind === "remote") {
     try {

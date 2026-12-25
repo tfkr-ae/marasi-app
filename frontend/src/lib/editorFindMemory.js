@@ -18,9 +18,6 @@ import { SearchQuery, getSearchQuery, search, searchPanelOpen, setSearchQuery } 
 
 const memory = new Map();
 
-/** The query remembered under `key`, as a SearchQuery's spec, or undefined. */
-export const recallFind = (key) => memory.get(key);
-
 /** Remembers `spec` (a SearchQuery's fields) under `key`. */
 export function rememberFind(key, spec) {
   const { search: text, caseSensitive, literal, regexp, wholeWord, replace } = spec;

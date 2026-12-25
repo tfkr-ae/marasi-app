@@ -11,7 +11,7 @@
 //                                       adds an HTTP header to the hidden list
 import { hiddenHeadersField } from "../hiddenHeaders.js";
 import { headerAtLine } from "../hiddenHeadersRules.js";
-import { documentTargetItem } from "./documentTargets.js";
+import { chefTargetItem } from "./documentTargets.js";
 
 /**
  * The menu for an editor right-click. `recipes` is the recipe collection's
@@ -25,15 +25,10 @@ export function editorMenuFor({ recipes = null, chef = true, header = null, hasS
     items.push({ id: "copy", label: "Copy", icon: "copy", action: { type: "copy" } });
     if (chef) {
       items.push(
-        documentTargetItem({
-          id: "chef",
-          label: "Send to CyberChef",
-          icon: "cooking-pot",
-          noun: "recipe",
+        chefTargetItem({
           documents: recipes,
           actionId: "global.send-to-cyberchef",
           action: { type: "send-to-chef" },
-          defaultTarget: "new",
         }),
       );
     }
@@ -69,7 +64,6 @@ const elementOf = (target) => (target?.nodeType === 3 ? target.parentElement : t
  * platform, or Ctrl+primary button on macOS.
  */
 export function isContextPress(event, { mac = false } = {}) {
-  if (!event) return false;
   return event.button === 2 || Boolean(mac && event.button === 0 && event.ctrlKey);
 }
 
@@ -79,13 +73,8 @@ export function isContextPress(event, { mac = false } = {}) {
  * same editor, so a right-click or Ctrl+click that collapses or shrinks the
  * selection before `contextmenu` never loses it.
  */
-export function resolveContextSelection(liveSelection, pendingSelection, { editor, now = Date.now(), maxAgeMs = 2000 } = {}) {
-  if (
-    pendingSelection?.selection &&
-    editor &&
-    pendingSelection.editor === editor &&
-    now - pendingSelection.at <= maxAgeMs
-  ) {
+export function resolveContextSelection(liveSelection, pendingSelection, { editor, now = Date.now() } = {}) {
+  if (pendingSelection && pendingSelection.editor === editor && now - pendingSelection.at <= 2000) {
     return pendingSelection.selection;
   }
   return liveSelection ?? null;

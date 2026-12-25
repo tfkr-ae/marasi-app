@@ -20,14 +20,7 @@ import {
 /** The project client-setting key holding the project's own hidden headers list. */
 export const HIDDEN_HEADERS_KEY = "editor.hidden_headers";
 
-function sameList(a, b) {
-  if (a === b) return true;
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
+const sameList = (a, b) => a?.length === b.length && b.every((rule, i) => rule === a[i]);
 
 function readAppShape(raw) {
   const enabled = typeof raw?.Enabled === "boolean" ? raw.Enabled : true;
@@ -46,8 +39,7 @@ export function createHiddenHeadersStore(api) {
   // list's contents actually change, avoiding needless editor reconfigures.
   let cachedList = [...SEEDED_HIDDEN_HEADERS];
   let cachedMatcher = compileHeaderMatcher(cachedList);
-  let cachedEnabled = true;
-  let cachedState = Object.freeze({ enabled: cachedEnabled, headers: cachedList, matcher: cachedMatcher });
+  let cachedState = Object.freeze({ enabled: true, headers: cachedList, matcher: cachedMatcher });
 
   const effectiveHeaders = derived([appHeaders, projectHeaders], ([$app, $project]) => {
     const next = $project ?? $app;
@@ -59,8 +51,7 @@ export function createHiddenHeadersStore(api) {
   });
 
   const editorState = derived([enabled, effectiveHeaders], ([$enabled, $headers]) => {
-    if ($enabled !== cachedEnabled || $headers !== cachedState.headers || cachedMatcher !== cachedState.matcher) {
-      cachedEnabled = $enabled;
+    if ($enabled !== cachedState.enabled || $headers !== cachedState.headers) {
       cachedState = Object.freeze({ enabled: $enabled, headers: $headers, matcher: cachedMatcher });
     }
     return cachedState;
@@ -71,11 +62,28 @@ export function createHiddenHeadersStore(api) {
   let generation = 0;
   let projectReadFailed = false;
 
+  function takeApp(raw) {
+    const cfg = readAppShape(raw);
+    enabled.set(cfg.enabled);
+    if (!sameList(get(appHeaders), cfg.headers)) appHeaders.set(cfg.headers);
+    return cfg;
+  }
+
+  async function optimistic(store, value, write) {
+    const before = get(store);
+    const at = generation;
+    store.set(value);
+    try {
+      return await write();
+    } catch (error) {
+      if (store !== projectHeaders || at === generation) store.set(before);
+      throw error;
+    }
+  }
+
   async function readApp() {
     try {
-      const cfg = readAppShape(await api.getAppConfig());
-      enabled.set(cfg.enabled);
-      if (!sameList(get(appHeaders), cfg.headers)) appHeaders.set(cfg.headers);
+      takeApp(await api.getAppConfig());
     } catch (error) {
       console.error("reading hidden headers config, using defaults:", error);
     }
@@ -83,18 +91,8 @@ export function createHiddenHeadersStore(api) {
 
   async function setEnabled(next) {
     const value = Boolean(next);
-    const before = get(enabled);
-    if (value === before) return value;
-    enabled.set(value);
-    try {
-      const saved = readAppShape(await api.setEnabled(value));
-      enabled.set(saved.enabled);
-      if (!sameList(get(appHeaders), saved.headers)) appHeaders.set(saved.headers);
-      return saved.enabled;
-    } catch (error) {
-      enabled.set(before);
-      throw error;
-    }
+    if (value === get(enabled)) return value;
+    return (await optimistic(enabled, value, async () => takeApp(await api.setEnabled(value)))).enabled;
   }
 
   async function toggleEnabled() {
@@ -103,76 +101,41 @@ export function createHiddenHeadersStore(api) {
 
   async function saveDefault(headers) {
     const next = normalizeHeaderRules(headers);
-    const before = get(appHeaders);
-    appHeaders.set(next);
-    try {
-      const saved = readAppShape(await api.saveDefaultHeaders(next));
-      enabled.set(saved.enabled);
-      appHeaders.set(saved.headers);
-      return saved.headers;
-    } catch (error) {
-      appHeaders.set(before);
-      throw error;
-    }
+    return (await optimistic(appHeaders, next, async () => takeApp(await api.saveDefaultHeaders(next)))).headers;
   }
 
   async function resetDefault() {
-    const before = get(appHeaders);
-    appHeaders.set([...SEEDED_HIDDEN_HEADERS]);
-    try {
-      const saved = readAppShape(await api.resetDefaultHeaders());
-      enabled.set(saved.enabled);
-      appHeaders.set(saved.headers);
-      return saved.headers;
-    } catch (error) {
-      appHeaders.set(before);
-      throw error;
-    }
+    return (
+      await optimistic(appHeaders, [...SEEDED_HIDDEN_HEADERS], async () => takeApp(await api.resetDefaultHeaders()))
+    ).headers;
   }
 
   async function saveProject(headers) {
     const next = normalizeHeaderRules(headers);
-    const before = get(projectHeaders);
-    const at = generation;
     const action = boundAction(api.bind?.());
-    projectHeaders.set(next);
-    try {
-      await action.step(() => api.setClientSetting(HIDDEN_HEADERS_KEY, next));
-      return next;
-    } catch (error) {
-      if (at === generation) projectHeaders.set(before);
-      throw error;
-    }
+    await optimistic(projectHeaders, next, () => action.step(() => api.setClientSetting(HIDDEN_HEADERS_KEY, next)));
+    return next;
   }
 
   async function resetProject() {
-    const before = get(projectHeaders);
-    const at = generation;
     const action = boundAction(api.bind?.());
-    projectHeaders.set(null);
-    try {
-      await action.step(() => api.deleteClientSetting(HIDDEN_HEADERS_KEY));
-    } catch (error) {
-      if (at === generation) projectHeaders.set(before);
-      throw error;
-    }
+    await optimistic(projectHeaders, null, () => action.step(() => api.deleteClientSetting(HIDDEN_HEADERS_KEY)));
   }
 
   /**
    * Adds one header name to the project's override (or the app default when
-   * `allProjects` is true or no project is loaded). Ensures hiding is enabled
-   * so the researcher sees the header fold immediately. Returns `{ rule, added,
-   * scope, undo }`.
+   * no project is loaded). Ensures hiding is enabled so the researcher sees
+   * the header fold immediately. Returns `{ rule, scope, undo }`.
    */
-  async function hideHeader(rawName, { allProjects = false } = {}) {
+  async function hideHeader(rawName) {
     const rule = normalizeHeaderRule(rawName);
     if (!isValidHeaderRule(rule)) {
       throw new Error(`Invalid header name: ${rawName}`);
     }
-    if (!allProjects && projectReadFailed) {
+    if (projectReadFailed) {
       throw new Error("Could not read this project's hidden headers");
     }
-    const useProject = !allProjects && get(projectLoaded);
+    const useProject = get(projectLoaded);
     const wasEnabled = get(enabled);
 
     if (useProject) {
@@ -184,12 +147,11 @@ export function createHiddenHeadersStore(api) {
       const already = current.includes(rule);
       if (!already) await saveProject([...current, rule]);
       if (!stillHere()) {
-        return { rule, added: !already, scope: "project", async undo() {} };
+        return { rule, scope: "project", async undo() {} };
       }
       if (!wasEnabled) await setEnabled(true);
       return {
         rule,
-        added: !already,
         scope: "project",
         async undo() {
           if (!stillHere()) return;
@@ -213,7 +175,6 @@ export function createHiddenHeadersStore(api) {
     if (!wasEnabled) await setEnabled(true);
     return {
       rule,
-      added: !already,
       scope: "app",
       async undo() {
         if (!already) await saveDefault(beforeApp);
@@ -255,7 +216,6 @@ export function createHiddenHeadersStore(api) {
   return {
     enabled,
     appHeaders,
-    projectHeaders,
     projectLoaded,
     hasProjectOverride,
     effectiveHeaders,

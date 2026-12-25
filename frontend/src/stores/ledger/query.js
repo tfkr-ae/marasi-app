@@ -1,4 +1,5 @@
 // The query box and the sort: running, delaying and clearing queries, back to live, and counting a query's matches.
+import { isAborted } from "../../lib/service/errors.js";
 import { toggleQueryTerm } from "../../lib/ledgerQueryFields.js";
 import { DEFAULT_SORT, emptyQueryState } from "./state.js";
 import { isLiveNewestFirst, isQueryActive } from "./selectors.js";
@@ -38,7 +39,7 @@ export function createQuery(core, api, win) {
       readFirstPage(text, {
         onSuccess: (state) => ({
           ...state,
-          query: { ...state.query, ranQuery: text, runID: state.query.runID + 1, error: null },
+          query: { ...state.query, ranQuery: text, error: null },
         }),
       }),
     );
@@ -57,11 +58,6 @@ export function createQuery(core, api, win) {
     delayTimer = setTimeout(() => runQuery(text), QUERY_DELAY_MS);
   }
 
-  /** Reads the active results again, for example after the exclusion changed. */
-  function rerunQuery() {
-    return reload();
-  }
-
   /**
    * Returns to the live view: empties the query box (unless `keepText`),
    * ignores any query still in flight and reads the live view from the top.
@@ -73,7 +69,7 @@ export function createQuery(core, api, win) {
     update((state) => ({
       ...state,
       queryText: keepText ? state.queryText : "",
-      query: { ...emptyQueryState(state.query.runID) },
+      query: emptyQueryState(),
     }));
     if (wasActive || core.current.results.loading) return reload();
     return Promise.resolve();
@@ -94,7 +90,7 @@ export function createQuery(core, api, win) {
     update((state) => ({
       ...state,
       queryText: "",
-      query: { ...emptyQueryState(state.query.runID) },
+      query: emptyQueryState(),
       sort: DEFAULT_SORT,
     }));
     return reload();
@@ -121,7 +117,6 @@ export function createQuery(core, api, win) {
   return {
     runQuery,
     scheduleQuery,
-    rerunQuery,
     clearQuery,
     backToLive,
     sortBy,
@@ -147,8 +142,7 @@ export function createQuery(core, api, win) {
         const result = await api.countTraffic(query, "", undefined, callOptions);
         return result.QueryError ? null : { count: result.Count, capped: result.Capped };
       } catch (err) {
-        if (err?.code === "aborted" || err?.name === "AbortError") return null;
-        console.error(`Counting matches for ${query} failed:`, err);
+        if (!isAborted(err)) console.error(`Counting matches for ${query} failed:`, err);
         return null;
       }
     },

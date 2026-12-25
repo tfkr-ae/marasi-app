@@ -269,7 +269,6 @@ test("a failed install stops the steps, in red with its plain label, at the step
   ]);
   const signature = updatePanelSteps(failedAt("signature", "verify"));
   assert.equal(signature.current, "verify");
-  assert.equal(signature.failed, true);
 });
 
 test("a Marasi that can't replace itself stops at Install, with Download and Verify skipped", () => {

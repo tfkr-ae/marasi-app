@@ -175,9 +175,8 @@ test("reconfiguring the keymap changes dispatch and notifies subscribers", () =>
   assert.equal(dispatcher.resolve(keydown("1", "Digit1", { ctrlKey: true }), home), "global.go-home");
 });
 
-// Keys pressed in a CodeMirror editor reach the editor first, as they did
-// when shortcuts listened on document in the bubble phase: ⌘] indents the
-// line, then Launchpad's Next Tab runs.
+// Keys pressed in a CodeMirror editor reach the editor first, then the menu
+// action: ⌘] indents the line, then Launchpad's Next Tab runs.
 const codeMirror = {
   tagName: "DIV",
   isContentEditable: true,

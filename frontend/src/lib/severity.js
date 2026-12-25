@@ -6,7 +6,6 @@
  * so the bands meet: 0, 0.1–3.9, 4.0–6.9, 7.0–8.9, 9.0 and up.
  */
 export function severityFromScore(score) {
-  if (score === null || score === undefined || score === "") return null;
   const s = parseFloat(score);
   if (isNaN(s)) return null;
   if (s === 0) return "Informational";

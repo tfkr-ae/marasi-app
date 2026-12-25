@@ -67,14 +67,10 @@ test("connectionTileIndicator shows for available update, restartRequired (from 
     { kind: "restart-required", label: "Restart to finish updating" },
   );
 
-  // Ticket 06 hook: carriedUpgrade plugs in cleanly alongside available and restartRequired
+  // carriedUpgrade plugs in cleanly alongside available and restartRequired
   assert.deepEqual(
     connectionTileIndicator(conn(), upd(), { carriedUpgrade: { version: "25.11.2026" } }),
     { kind: "carried-upgrade", label: "Marasi CLI 25.11.2026 included" },
-  );
-  assert.deepEqual(
-    connectionTileIndicator(conn(), upd(), { carriedUpgrade: true }),
-    { kind: "carried-upgrade", label: "Newer Marasi CLI included" },
   );
   // restartRequired beats carriedUpgrade
   assert.equal(
@@ -162,7 +158,6 @@ test("connectionActionBanner renders restart-required copy with known version or
   assert.equal(withVersion?.kind, "restart-required");
   assert.equal(withVersion?.name, "Lab");
   assert.equal(withVersion?.version, "24.11.2026");
-  assert.equal(withVersion?.text, "Lab updated to 24.11.2026.");
 
   // restartRequired discovered from GET /service/status without a known installed version -> fallback copy
   const unknownVersion = connectionActionBanner(
@@ -236,7 +231,8 @@ test("connectionActionBanner dismissal hides the banner for the session/install 
   });
   const afterNewInstall = connectionActionBanner(localConn, newInstallUpd, { dismissedRestartKey });
   assert.equal(afterNewInstall?.kind, "restart-required");
-  assert.equal(afterNewInstall?.text, "Local updated to 25.11.2026.");
+  assert.equal(afterNewInstall?.name, "Local");
+  assert.equal(afterNewInstall?.version, "25.11.2026");
 
   // Switching to another connection resets dismissal
   const remoteConn = conn({
@@ -247,7 +243,8 @@ test("connectionActionBanner dismissal hides the banner for the session/install 
   });
   const onRemote = connectionActionBanner(remoteConn, settledUpd, { dismissedRestartKey });
   assert.equal(onRemote?.kind, "restart-required");
-  assert.equal(onRemote?.text, "Lab updated to 24.11.2026.");
+  assert.equal(onRemote?.name, "Lab");
+  assert.equal(onRemote?.version, "24.11.2026");
 
   // Switching back to Local (new session) resets dismissal too
   const backOnLocal = conn({ session: 3, runId: "run-1", restartRequired: true });
@@ -257,7 +254,7 @@ test("connectionActionBanner dismissal hides the banner for the session/install 
   );
 });
 
-test("connectionActionBanner supports inline restart confirmation and Ticket 06 carriedUpgrade hook", () => {
+test("connectionActionBanner supports inline restart confirmation and carriedUpgrade", () => {
   const remote = { id: "remote-1", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000" };
 
   // Inline restart confirmation when restartAsk is active on a remote or unowned local connection
@@ -270,18 +267,13 @@ test("connectionActionBanner supports inline restart confirmation and Ticket 06 
     },
   );
 
-  // Ticket 06 carriedUpgrade hook: renders when not dismissed and no restart is pending
+  // carriedUpgrade renders when no restart is pending
   assert.deepEqual(
     connectionActionBanner(conn(), upd(), { carriedUpgrade: { version: "25.11.2026" } }),
     {
       kind: "carried-upgrade",
       version: "25.11.2026",
-      text: "Marasi CLI 25.11.2026 included.",
     },
-  );
-  assert.equal(
-    connectionActionBanner(conn(), upd(), { carriedUpgrade: { version: "25.11.2026" }, carriedDismissed: true }),
-    null,
   );
   // restartRequired takes precedence over carriedUpgrade
   assert.equal(
@@ -445,7 +437,8 @@ test("serviceUpdateStore + connectionStore lifecycle drives tile dot, banner dis
   });
   const afterNewInstall = connectionActionBanner(get(connStore), get(updateStore), { dismissedRestartKey });
   assert.equal(afterNewInstall?.kind, "restart-required");
-  assert.equal(afterNewInstall?.text, "Local updated to 25.11.2026.");
+  assert.equal(afterNewInstall?.name, "Local");
+  assert.equal(afterNewInstall?.version, "25.11.2026");
   assert.notEqual(afterNewInstall.key, dismissedRestartKey);
 
   // 3. Switching to a remote with only an available update shows tile dot ONLY (no banner)

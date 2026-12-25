@@ -74,7 +74,6 @@ function contentFormat(tag) {
 const ENDS_CONTENT = /<\/(?:script|style)/i;
 
 const solid = (text) => text.replace(/[\t-\r ]+/g, "");
-const trimmed = (text) => text.replace(/^[\t-\r ]+|[\t-\r ]+$/g, "");
 
 /**
  * `code` laid out by `format` at `level`. Only the formatter knows which line
@@ -163,7 +162,7 @@ export function html(text) {
     if (!format) continue;
     const code = text.slice(...inside);
     // Where these are, a script's end depends on every character of it.
-    if (!trimmed(code) || (code.includes("<!--") && /<script/i.test(code))) continue;
+    if (!/[^\t-\r ]/.test(code) || (code.includes("<!--") && /<script/i.test(code))) continue;
     // The page is also laid out to be sent.
     if (format[0] === json && spaceMatters(code)) continue;
     const isCut = inside[1] === text.length;

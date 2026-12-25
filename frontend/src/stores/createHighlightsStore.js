@@ -11,8 +11,6 @@ import { derived, get, writable } from "svelte/store";
 import { DEFAULT_HIGHLIGHTS, effectivePalette } from "../lib/ledger/highlights.js";
 import { boundAction } from "../lib/service/boundAction.js";
 
-/** The project setting that holds highlight `number`'s label. */
-export const projectLabelKey = (number) => `ledger.highlight.${number}`;
 const LABEL_PREFIX = "ledger.highlight.";
 
 // Reads ledger.highlight.<n> settings into { n: label }.
@@ -37,10 +35,6 @@ export function createHighlightsStore(api) {
     effectivePalette($app, $project),
   );
 
-  let app = null;
-  appHighlights.subscribe((value) => (app = value));
-  let labels = {};
-  projectLabels.subscribe((value) => (labels = value));
   // Increases on every load and clear, so late results for an earlier
   // project are dropped.
   let generation = 0;
@@ -86,7 +80,7 @@ export function createHighlightsStore(api) {
   }
 
   const withoutLabel = (number) => {
-    const { [number]: _, ...rest } = labels;
+    const { [number]: _, ...rest } = get(projectLabels);
     return rest;
   };
 
@@ -97,8 +91,10 @@ export function createHighlightsStore(api) {
    */
   async function rename(number, label, { allProjects = false } = {}) {
     const text = String(label ?? "").trim();
-    const key = projectLabelKey(number);
+    const key = LABEL_PREFIX + number;
+    const labels = get(projectLabels);
     if (allProjects) {
+      const app = get(appHighlights);
       const next = DEFAULT_HIGHLIGHTS.map((fallback, i) => ({
         color: app?.[i]?.color || fallback.color,
         label: app?.[i]?.label ?? "",
@@ -131,7 +127,7 @@ export function createHighlightsStore(api) {
     }
   }
 
-  const store = {
+  return {
     appHighlights,
     projectLabels,
     palette,
@@ -150,5 +146,4 @@ export function createHighlightsStore(api) {
       projectLabels.set({});
     },
   };
-  return store;
 }

@@ -1,6 +1,7 @@
 // Reads HTML into tokens, with as much of the standard's tree building as it
 // takes to know which element each is in and where whitespace would change
 // the tree. Where that is too much to follow, the whitespace is fixed.
+import { past } from "./lines.js";
 
 export const TEXT = 0;
 export const COMMENT = 1; // or a doctype or an instruction
@@ -46,7 +47,7 @@ for (const [name, flag] of [
 ]) {
   FLAGS.set(name, (FLAGS.get(name) ?? 0) | flag);
 }
-export const flagsOf = (name) => FLAGS.get(name) ?? 0;
+const flagsOf = (name) => FLAGS.get(name) ?? 0;
 
 const NAMES = (names) => new Set(names.split(" "));
 const HEADINGS = NAMES("h1 h2 h3 h4 h5 h6");
@@ -68,12 +69,6 @@ const MAX_OPEN = 1000;
 const isSpace = (c) => c === 32 || c === 10 || c === 9 || c === 13 || c === 12;
 const isLetter = (c) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
 const TAG_NAME = /[^\s/>]*/y;
-
-/** Where the first `mark` from `i` ends; the end of the text when there is none. */
-function past(text, mark, i) {
-  const at = text.indexOf(mark, i);
-  return at < 0 ? text.length : at + mark.length;
-}
 
 /** Whether a tag, a comment or the like starts at `i`. */
 function startsTag(text, i) {

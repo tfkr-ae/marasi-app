@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { COLUMNS, DEFAULT_ORDER } from "./columnLayout.js";
 import {
-  LEDGER_COLUMNS,
   badgeSlots,
   formatSize,
   indexCutLabel,
@@ -28,6 +28,8 @@ import {
   visibleRange,
 } from "./table.js";
 import { effectivePalette } from "./highlights.js";
+
+const LEDGER_COLUMNS = DEFAULT_ORDER.map((key) => ({ key, ...COLUMNS[key] }));
 
 test("the table's columns are # · badges · Time · Method · Host · Path · Status · Type · Size · Proto", () => {
   assert.deepEqual(
@@ -119,14 +121,14 @@ test("the status bar says which rows of the results are in view", () => {
 });
 
 test("when rows change around it, the top row in view keeps its place", () => {
-  const rows = (...ids) => ids.map((ID) => ({ ID }));
+  const indexOf = (...ids) => new Map(ids.map((id, index) => [String(id), index]));
   // Two pages were prepended above row c, which sat at the top, 5px in.
-  assert.equal(keepRowInPlace({ anchorID: "c", offset: 5, rows: rows("x", "y", "a", "b", "c"), rowHeight: 22 }), 4 * 22 + 5);
+  assert.equal(keepRowInPlace({ anchorID: "c", offset: 5, indexMap: indexOf("x", "y", "a", "b", "c"), rowHeight: 22 }), 4 * 22 + 5);
   // A row that's gone leaves the scroll where it was.
-  assert.equal(keepRowInPlace({ anchorID: "z", offset: 5, rows: rows("a"), rowHeight: 22 }), null);
-  assert.equal(keepRowInPlace({ anchorID: null, offset: 0, rows: rows("a"), rowHeight: 22 }), null);
+  assert.equal(keepRowInPlace({ anchorID: "z", offset: 5, indexMap: indexOf("a"), rowHeight: 22 }), null);
+  assert.equal(keepRowInPlace({ anchorID: null, offset: 0, indexMap: indexOf("a"), rowHeight: 22 }), null);
   // The same at X-Large, with 28px rows.
-  assert.equal(keepRowInPlace({ anchorID: "c", offset: 5, rows: rows("x", "y", "a", "b", "c"), rowHeight: 28 }), 117);
+  assert.equal(keepRowInPlace({ anchorID: "c", offset: 5, indexMap: indexOf("x", "y", "a", "b", "c"), rowHeight: 28 }), 117);
 });
 
 test("the top row in view is the one the scroll position falls in, at any row height", () => {

@@ -8,8 +8,3 @@ export const LAUNCHPADS_EACH_MAX = 25;
 export function sameID(a, b) {
   return a != null && b != null && String(a) === String(b);
 }
-
-/** The IDs of `items`, as strings. */
-export function pairIDSet(items) {
-  return new Set(items.map((item) => String(item.ID)));
-}

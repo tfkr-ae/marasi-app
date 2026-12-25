@@ -1,19 +1,15 @@
-// Bulk link changes through the Wails backend reread the Logbook lists they
-// touch, so a menu's checkmarks are right the next time it opens. The Ledger
-// and Launchpad stores' API mappings share it.
-import { findingStore } from "./findingStore";
-import { testCaseStore } from "./testCaseStore";
+// Bulk link changes reread the Logbook lists immediately, so a menu's
+// checkmarks are right the next time it opens without waiting for the
+// traffic.changed settle timer. The Ledger and Launchpad stores' API mappings
+// share it.
+import { logbookStore } from "./logbookStore.js";
 
 /**
- * Waits for a bulk call, then rereads the finding or test case lists whose
- * links it changed (`kind` "finding", "test_case", or "all" for both).
- * Resolves to the call's count.
+ * Waits for a bulk call, then rereads the Logbook's lists. Resolves to the
+ * call's count.
  */
-export async function relinked(call, kind) {
+export async function relinked(call) {
   const count = await call;
-  const stores = { finding: [findingStore], test_case: [testCaseStore], all: [findingStore, testCaseStore] };
-  for (const store of stores[kind] ?? []) {
-    store.populate().catch((err) => console.error("Rereading links failed:", err));
-  }
+  logbookStore.populate().catch((err) => console.error("Rereading links failed:", err));
   return count;
 }

@@ -3,8 +3,9 @@
 // grouped by status or length, the pair open in the drawer, and the
 // Selection the row menu acts on. Backend calls go through the injected
 // `api` ({ queryRunTraffic(runId, TrafficPageRequest), countRunTraffic(runId,
-// field) }); createArmoryStore.js binds them to QueryArmoryRunTraffic and
-// CountArmoryRunTraffic.
+// field, asOf, filter), failedAttempts(runId) }); createArmoryStore.js binds
+// them to QueryArmoryRunTraffic, CountArmoryRunTraffic and
+// GetArmoryFailedAttempts.
 //
 // The rows are a list: a narrowing of the run's query ("" for the whole
 // run) read page by page with Marasi's cursor under one AsOf, so sorted
@@ -14,6 +15,7 @@ import { writable } from "svelte/store";
 import { sameID } from "../lib/ledger/pairs.js";
 import { stepRequest } from "../lib/armory/traffic.js";
 import { pairTarget } from "../lib/armory/rowMenu.js";
+import { rowRange } from "./ledger/state.js";
 
 /** How many pairs one read asks for. */
 export const RUN_TRAFFIC_PAGE_SIZE = 200;
@@ -211,11 +213,6 @@ export function runTrafficTotal(state) {
   return state.grouping.counts.reduce((sum, c) => sum + c.count, 0);
 }
 
-/** The column the table is sorted by, or null in # order. */
-export function sortedColumn(state) {
-  return state.sort.column;
-}
-
 /**
  * The rows the table shows, in its order: grouped, the rows read in each
  * open group, group by group.
@@ -234,15 +231,6 @@ function readRows(state) {
 
 function findRow(state, id) {
   return readRows(state).find((row) => sameID(row.ID, id)) ?? null;
-}
-
-// The IDs of the rows shown from `a` to `b`, both included, in the table's
-// order; just [b] when `a` is not shown.
-function rowRange(rows, a, b) {
-  const i = rows.findIndex((row) => sameID(row.ID, a));
-  const j = rows.findIndex((row) => sameID(row.ID, b));
-  if (i < 0 || j < 0) return [String(b)];
-  return rows.slice(Math.min(i, j), Math.max(i, j) + 1).map((row) => String(row.ID));
 }
 
 // A row's value under a grouping: "" while it has no response, and by
@@ -374,12 +362,6 @@ function joinsAtEnd(sort, grpcStatus = "") {
   return orderBy(sort) === "requested_at";
 }
 
-function withoutBodies(pair) {
-  if (!("Raw" in pair)) return pair;
-  const { Raw, ...row } = pair;
-  return row;
-}
-
 /** The pair open in the drawer, or null. */
 export function openRunPair(state) {
   if (state.openId == null) return null;
@@ -485,7 +467,7 @@ export function createRunTrafficView(api) {
     if (gen !== generation) return;
     updateList(key, (l) => ({
       ...emptyList(l.narrowing),
-      rows: page.Items ?? [],
+      rows: page.Items,
       next: page.NextCursor ?? null,
       hasMore: page.NextCursor != null,
       asOf: page.AsOf || null,
@@ -516,7 +498,7 @@ export function createRunTrafficView(api) {
     if (gen !== generation) return;
     updateList(key, (l) => {
       const hasMore = page.NextCursor != null;
-      const read = [...(page.Items ?? []), ...(hasMore ? [] : l.tail)];
+      const read = [...page.Items, ...(hasMore ? [] : l.tail)];
       return {
         ...l,
         rows: appendNew(l.rows, read),
@@ -533,8 +515,8 @@ export function createRunTrafficView(api) {
   async function countGroups(field = GROUP_FIELDS[current.groupBy], asOf = "") {
     const result = await api.countRunTraffic(String(current.runId), field, asOf, grpcStatusNarrowing(current.grpcStatus));
     return {
-      counts: (result?.Counts ?? []).map((c) => ({ value: c.Value, count: c.Count })),
-      asOf: result?.AsOf || null,
+      counts: result.Counts.map((c) => ({ value: c.Value, count: c.Count })),
+      asOf: result.AsOf || null,
     };
   }
 
@@ -697,13 +679,13 @@ export function createRunTrafficView(api) {
     responseBuffer = new Map();
     const answered = (pair) => {
       const res = responses.get(String(pair.ID));
-      return res ? withoutBodies({ ...pair, ...res }) : pair;
+      return res ? { ...pair, ...res } : pair;
     };
     const runKey = String(runId);
     const sent = [];
     for (let i = 0; i < requests.length; i++) {
       const req = requests[i];
-      if (String(req?.Metadata?.armory_run_id) === runKey) sent.push(answered(withoutBodies(req)));
+      if (String(req?.Metadata?.armory_run_id) === runKey) sent.push(answered(req));
     }
     const fill = (l) => {
       let rows = l.rows;
@@ -725,54 +707,36 @@ export function createRunTrafficView(api) {
     if (groupBy) {
       // A response moves its pair out of the pending group, so the run's
       // own responses count again too.
-      let answeredHere = false;
-      if (responses.size > 0) {
-        for (const l of current.grouping.lists.values()) {
-          if (hasMatchingResponse(l.rows, responses) || hasMatchingResponse(l.tail, responses)) {
-            answeredHere = true;
-            break;
+      const answeredHere =
+        [...current.grouping.lists.values()].some(
+          (l) => hasMatchingResponse(l.rows, responses) || hasMatchingResponse(l.tail, responses),
+        ) || current.grouping.newIds.some((id) => responses.has(id));
+      if (sent.length > 0 || answeredHere) {
+        // With no rows shown yet, nothing can move under the cursor, so the
+        // groups are read in their place. The events go back in the buffer:
+        // the next flush counts any pair the read missed.
+        if (sent.length && runTrafficRows(current).length === 0) {
+          requestBuffer = [...requests, ...requestBuffer];
+          responseBuffer = new Map([...responses, ...responseBuffer]);
+          reading = readGroups({ keepRows: true }).catch((err) => console.error("Reading run traffic failed:", err));
+          return;
+        }
+        update((state) => {
+          const lists = new Map([...state.grouping.lists].map(([key, l]) => [key, fill(l)]));
+          let newIds = state.grouping.newIds;
+          if (sent.length > 0) {
+            const waiting = new Set(newIds);
+            for (const pair of sent) waiting.add(String(pair.ID));
+            for (const row of readRows(state)) waiting.delete(String(row.ID));
+            newIds = [...waiting];
           }
-        }
-        if (!answeredHere && current.grouping.newIds.length > 0) {
-          for (const id of current.grouping.newIds) {
-            if (responses.has(id)) {
-              answeredHere = true;
-              break;
-            }
-          }
-        }
+          return {
+            ...state,
+            grouping: { ...state.grouping, lists, newIds },
+          };
+        });
+        reading = recount();
       }
-      if (sent.length === 0 && !answeredHere) {
-        const open = current.openRow;
-        if (open && responses.has(String(open.ID))) {
-          update((state) => ({ ...state, openRow: answered(state.openRow) }));
-        }
-        return;
-      }
-      // With no rows shown yet, nothing can move under the cursor, so the
-      // groups are read in their place. The events go back in the buffer:
-      // the next flush counts any pair the read missed.
-      if (sent.length && runTrafficRows(current).length === 0) {
-        requestBuffer = [...requests, ...requestBuffer];
-        responseBuffer = new Map([...responses, ...responseBuffer]);
-        reading = readGroups({ keepRows: true }).catch((err) => console.error("Reading run traffic failed:", err));
-        return;
-      }
-      update((state) => {
-        const lists = new Map([...state.grouping.lists].map(([key, l]) => [key, fill(l)]));
-        let newIds = state.grouping.newIds;
-        if (sent.length > 0) {
-          const waiting = new Set(newIds);
-          for (const pair of sent) waiting.add(String(pair.ID));
-          for (const row of readRows(state)) waiting.delete(String(row.ID));
-          newIds = [...waiting];
-        }
-        return {
-          ...state,
-          grouping: { ...state.grouping, lists, newIds },
-        };
-      });
-      if (sent.length || answeredHere) reading = recount();
     } else {
       const touchesList =
         sent.length > 0 || hasMatchingResponse(list.rows, responses) || hasMatchingResponse(list.tail, responses);

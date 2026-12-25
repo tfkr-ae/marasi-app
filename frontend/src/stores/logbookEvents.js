@@ -33,15 +33,12 @@ export function logbookEvents(store) {
   };
 }
 
-/** Template names from GET /report/template or a report.template.* event. */
-export const templateNames = (list) => (list?.items ?? []).map((t) => t.name);
-
 /**
  * The handlers for the report template events, which carry the whole list
  * after an add, remove or restore anywhere: each hands `onChange` the names.
  */
 export function reportTemplateEvents(onChange) {
-  const changed = (list) => onChange(templateNames(list));
+  const changed = (list) => onChange((list?.items ?? []).map((t) => t.name));
   return {
     "report.template.added": changed,
     "report.template.removed": changed,

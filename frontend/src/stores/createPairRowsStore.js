@@ -26,10 +26,7 @@ export function createPairRowsStore(api, { settleMs = 150 } = {}) {
   let generation = 0;
 
   const tracked = () => new Set([...trackers].flatMap((ids) => [...ids]));
-  const isTracked = (key) => {
-    for (const ids of trackers) if (ids.has(key)) return true;
-    return false;
-  };
+  const isTracked = (key) => [...trackers].some((ids) => ids.has(key));
 
   async function readRows(ids) {
     const mine = generation;
@@ -69,8 +66,6 @@ export function createPairRowsStore(api, { settleMs = 150 } = {}) {
     }, settleMs);
   }
 
-  const readTracked = () => readRows([...tracked()]);
-
   return {
     subscribe: store.subscribe,
 
@@ -97,7 +92,7 @@ export function createPairRowsStore(api, { settleMs = 150 } = {}) {
     onPairEvent({ id } = {}) {
       if (id == null) return;
       const key = String(id);
-      if (trackers.size && isTracked(key)) refresh([id]);
+      if (isTracked(key)) refresh([id]);
       else if (key in rows) stale.add(key);
     },
 
@@ -125,7 +120,6 @@ export function createPairRowsStore(api, { settleMs = 150 } = {}) {
     },
 
     /** Reads every tracked pair afresh; the trackers stay. */
-    load: readTracked,
-    resync: readTracked,
+    load: () => readRows([...tracked()]),
   };
 }

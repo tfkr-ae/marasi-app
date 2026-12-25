@@ -7,42 +7,42 @@ const enc = (s) => new TextEncoder().encode(s);
 test("specific Content-Type wins with nosniff semantics", () => {
   assert.deepEqual(
     classifyResponse({ contentType: "text/html; charset=utf-8", bodyBytes: enc("hello") }),
-    { kind: "html", mime: "text/html", sniffed: false },
+    { kind: "html", mime: "text/html" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "application/xhtml+xml", bodyBytes: enc("<html/>") }),
-    { kind: "html", mime: "application/xhtml+xml", sniffed: false },
+    { kind: "html", mime: "application/xhtml+xml" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "image/svg+xml", bodyBytes: enc("<svg/>") }),
-    { kind: "svg", mime: "image/svg+xml", sniffed: false },
+    { kind: "svg", mime: "image/svg+xml" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "image/png", bodyBytes: Uint8Array.from([1, 2, 3]) }),
-    { kind: "image", mime: "image/png", sniffed: false },
+    { kind: "image", mime: "image/png" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "video/mp4", bodyBytes: Uint8Array.from([1, 2, 3]) }),
-    { kind: "video", mime: "video/mp4", sniffed: false },
+    { kind: "video", mime: "video/mp4" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "audio/mpeg", bodyBytes: Uint8Array.from([1, 2, 3]) }),
-    { kind: "audio", mime: "audio/mpeg", sniffed: false },
+    { kind: "audio", mime: "audio/mpeg" },
   );
 });
 
 test("text/plain containing HTML markup stays unsupported (nosniff)", () => {
   assert.deepEqual(
     classifyResponse({ contentType: "text/plain; charset=utf-8", bodyBytes: enc("<html><script>alert(1)</script></html>") }),
-    { kind: "unsupported", mime: "text/plain", sniffed: false },
+    { kind: "unsupported", mime: "text/plain" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "application/json", bodyBytes: enc('{"a":1}') }),
-    { kind: "unsupported", mime: "application/json", sniffed: false },
+    { kind: "unsupported", mime: "application/json" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "application/pdf", bodyBytes: enc("%PDF-1.7") }),
-    { kind: "unsupported", mime: "application/pdf", sniffed: false },
+    { kind: "unsupported", mime: "application/pdf" },
   );
 });
 
@@ -65,12 +65,12 @@ test("missing or generic Content-Type sniffs binary image, video, and audio magi
   for (const [label, bytes, kind, mime] of cases) {
     assert.deepEqual(
       classifyResponse({ contentType: "application/octet-stream", bodyBytes: bytes }),
-      { kind, mime, sniffed: true },
+      { kind, mime },
       label,
     );
     assert.deepEqual(
       classifyResponse({ contentType: "", bodyBytes: bytes }),
-      { kind, mime, sniffed: true },
+      { kind, mime },
       `${label} (no header)`,
     );
   }
@@ -79,22 +79,22 @@ test("missing or generic Content-Type sniffs binary image, video, and audio magi
 test("missing or generic Content-Type sniffs SVG and HTML markup, but rejects plain text and JSON", () => {
   assert.deepEqual(
     classifyResponse({ contentType: "", bodyBytes: enc('<svg xmlns="http://www.w3.org/2000/svg"></svg>') }),
-    { kind: "svg", mime: "image/svg+xml", sniffed: true },
+    { kind: "svg", mime: "image/svg+xml" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "application/octet-stream", bodyBytes: enc('<?xml version="1.0"?><svg></svg>') }),
-    { kind: "svg", mime: "image/svg+xml", sniffed: true },
+    { kind: "svg", mime: "image/svg+xml" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "", bodyBytes: enc("<!doctype html><html><body>Hi</body></html>") }),
-    { kind: "html", mime: "text/html", sniffed: true },
+    { kind: "html", mime: "text/html" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "", bodyBytes: enc('{"hello":"world"}') }),
-    { kind: "unsupported", mime: "", sniffed: false },
+    { kind: "unsupported", mime: "" },
   );
   assert.deepEqual(
     classifyResponse({ contentType: "application/octet-stream", bodyBytes: enc("plain text") }),
-    { kind: "unsupported", mime: "application/octet-stream", sniffed: false },
+    { kind: "unsupported", mime: "application/octet-stream" },
   );
 });

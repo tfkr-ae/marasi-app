@@ -29,7 +29,6 @@ projectData.register("hiddenHeaders", {
 
 export const hiddenHeadersEnabled = hiddenHeadersStore.enabled;
 export const defaultHiddenHeaders = hiddenHeadersStore.appHeaders;
-export const projectHiddenHeaders = hiddenHeadersStore.projectHeaders;
 export const hasProjectHiddenHeaders = hiddenHeadersStore.hasProjectOverride;
 export const effectiveHiddenHeaders = hiddenHeadersStore.effectiveHeaders;
 export const hiddenHeadersState = hiddenHeadersStore.editorState;

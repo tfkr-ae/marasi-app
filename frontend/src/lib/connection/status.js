@@ -36,10 +36,8 @@ export function phaseTone(phase, error = null) {
 }
 
 /** Where a connection's service runs, under its name. */
-export function whereText(connection, instance) {
-  if (connection.kind === "local") return instance ? `This machine · instance ${instance}` : "This machine";
-  return connection.url?.replace(/^https?:\/\//, "") ?? "";
-}
+export const whereText = (connection) =>
+  connection.kind === "local" ? "This machine" : (connection.url?.replace(/^https?:\/\//, "") ?? "");
 
 /**
  * Whether the native file picker shows: a remote's projects live on its
@@ -72,7 +70,6 @@ export function startupText({ phase, connection, project = null, error = null, l
   return text[phase] ?? null;
 }
 
-// A remote or a named local connection by its name, Local as Marasi.
 const isNamed = (connection) => connection.kind === "remote" || connection.id !== "local";
 const startupName = (connection) => (isNamed(connection) ? connection.name : "Marasi");
 

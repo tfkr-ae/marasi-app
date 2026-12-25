@@ -70,7 +70,6 @@ function fakeApi({ traffic = [], exclusion = [], queries = {}, changed, refuse =
       calls.push(["deleteLaunchpad", id]);
     },
     setHighlight: bulk("setHighlight"),
-    clearHighlight: bulk("clearHighlight"),
     linkTraffic: bulk("linkTraffic"),
     unlinkTraffic: bulk("unlinkTraffic"),
     appendNote: bulk("appendNote"),
@@ -342,7 +341,7 @@ test("a highlight on a ⌘A selection goes to Marasi as the query and paints the
   assert.deepEqual(highlights, { [idOf(5)]: null, [idOf(4)]: 3, [idOf(3)]: 3, [idOf(2)]: 3, [idOf(1)]: 3 });
 
   await store.setHighlight(sel, null);
-  assert.deepEqual(bulkCalls(api).at(-1), ["clearHighlight", { query: "", exclusion: [], as_of: idOf(4) }]);
+  assert.deepEqual(bulkCalls(api).at(-1), ["setHighlight", { query: "", exclusion: [], as_of: idOf(4) }, null]);
   assert.ok(tableRows(get(store)).every((row) => (row.Highlight ?? null) === null));
 });
 

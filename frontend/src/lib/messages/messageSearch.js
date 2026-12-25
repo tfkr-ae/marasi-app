@@ -5,6 +5,7 @@
 // store takes its `search(text)` function, which answers
 // { items, complete, capped } or throws.
 import { writable } from "svelte/store";
+import { formatCount, matchNoun } from "../ledger/counts.js";
 import { isSuperseded } from "../service/errors.js";
 import { queryErrorOf } from "../../stores/trafficApi.js";
 
@@ -12,10 +13,10 @@ import { queryErrorOf } from "../../stores/trafficApi.js";
 export const SEARCH_CAP = 5000;
 
 /** How long typing settles before a search runs. */
-export const SEARCH_DELAY_MS = 300;
+const SEARCH_DELAY_MS = 300;
 
 /** How long live messages settle before a running search reads its matches again. */
-export const SEARCH_REFRESH_MS = 1000;
+const SEARCH_REFRESH_MS = 1000;
 
 /**
  * Reads every page of a message search, up to SEARCH_CAP matches:
@@ -114,7 +115,7 @@ export function searchStatus(state) {
   }
   if (!state.ran) return "Searching…";
   const count = state.items.length;
-  let line = `${count.toLocaleString()}${state.capped ? "+" : ""} ${count === 1 ? "match" : "matches"}`;
+  let line = `${formatCount(count, state.capped)} ${matchNoun(count)}`;
   if (!state.complete) line += " · index catching up";
   return line;
 }

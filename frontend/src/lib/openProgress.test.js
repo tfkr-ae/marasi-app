@@ -5,7 +5,6 @@ import {
   openingScreen,
   withFailed,
   withLoadPart,
-  withOpened,
   withProjectEvent,
   withRecents,
   withSwitched,
@@ -102,18 +101,6 @@ test("a part signalled before the project is open doesn't skip ahead, and parts 
   assert.equal(openingScreen(["scope", "traffic"].reduce(withLoadPart, ready)).load.part, "Scope & checkpoint");
 });
 
-test("a quick open ends with every step ticked and the sentence Opened.", () => {
-  const state = withOpened(replay(acme(), upToDate));
-
-  assert.deepEqual(marks(state), ["Lock:done", "Open:done", "Upgrade:done", "Wait:done", "Load:done"]);
-  assert.equal(openingScreen(state).sentence, "Opened.");
-  assert.deepEqual(openingScreen(state).load, { part: null, done: 5, total: 5 });
-});
-
-test("an open that succeeds before any event still ends with every step ticked", () => {
-  assert.deepEqual(marks(withOpened(acme())), ["Lock:done", "Open:done", "Upgrade:done", "Wait:done", "Load:done"]);
-});
-
 test("events arriving after the service answered never move a step back", () => {
   const state = replay(withSwitched(acme()), [opening(), upgrading("00022_pair_number.sql", 1, 1)]);
 
@@ -121,14 +108,10 @@ test("events arriving after the service answered never move a step back", () => 
   assert.equal(openingScreen(state).upgrade, null);
 });
 
-test("events for another project, and events after the open succeeded, aren't part of it", () => {
+test("events for another project aren't part of it", () => {
   const other = replay(acme(), [opening("/Users/r/other.marasi"), upgrading("00022_pair_number.sql", 1, 1, "/Users/r/other.marasi")]);
   assert.deepEqual(marks(other), ["Locking:current", "Open:todo", "Upgrade:todo", "Wait:todo", "Load:todo"]);
   assert.deepEqual(openingScreen(other).log, []);
-
-  const done = withOpened(replay(acme(), upToDate));
-  const later = replay(done, [opening()]);
-  assert.equal(openingScreen(later).log.length, 2);
 });
 
 test("Details lists the open's events in order, with their fields", () => {
@@ -311,19 +294,6 @@ test("any other scratchpad failure at startup says it couldn't open, with the sa
   assert.equal(screen.sentence, "Couldn't open the project.");
   assert.deepEqual(screen.actions, { stayIn: null, tryAgain: false });
   assert.equal(screen.choicesLabel, "Open a project instead");
-});
-
-test("at startup, a project picked after a locked scratchpad is the one reported as opened, not the scratchpad", () => {
-  const failed = withRecents(withFailed(scratchpad(), lockedError), recentProjects);
-  const picked = openingScreen(failed).choices[0];
-  assert.equal(openingScreen(failed).opened, null);
-
-  // The picked project opens like any other, with nothing open before it.
-  const opening = openingFor({ name: picked.name, path: picked.path });
-  assert.equal(openingScreen(opening).opened, null);
-  const state = withOpened(withSwitched(replay(opening, upToDate)));
-
-  assert.deepEqual(openingScreen(state).opened, { name: "acme-portal", path: `${cfg}/acme-portal.marasi` });
 });
 
 test("with a project open, the list offers another project", () => {

@@ -6,7 +6,7 @@
 // Response and Note. It commits with the Ledger drawer's thresholds
 // (drawerSwipe.js). Plain JS for node --test.
 
-import { DISTANCE, FLICK_MIN, FLICK_V } from "../ledger/drawerSwipe.js";
+import { commitsLeft, commitsRight } from "../ledger/drawerSwipe.js";
 
 /**
  * The pull a locked horizontal gesture (paneSwipe.js's movePager) starts:
@@ -23,8 +23,8 @@ export function pullMode(gesture, collapsed) {
 export function pullCommits(mode, gesture) {
   if (!gesture || gesture.axis !== "x") return false;
   const { dx, velocityX: vx } = gesture;
-  if (mode === "open") return dx >= DISTANCE || (dx >= FLICK_MIN && vx >= FLICK_V);
-  if (mode === "close") return -dx >= DISTANCE || (-dx >= FLICK_MIN && vx <= -FLICK_V);
+  if (mode === "open") return commitsRight(dx, vx);
+  if (mode === "close") return commitsLeft(dx, vx);
   return false;
 }
 

@@ -19,9 +19,8 @@
 // query, rows never move and the store counts the new matches after `as_of`
 // until the researcher asks for them.
 //
-// A pair's number ("Request N", the # column) is its position in the
-// current results, counted from the top; it is unknown ("?") while the
-// window's position is.
+// A pair's number ("Request N", the # column) is Marasi's pair number: it
+// follows capture order and never changes.
 //
 // The store is split by area under ledger/; this file holds the state's
 // core (`set` and its invariants), the layout, and the public API:
@@ -38,7 +37,6 @@ import { writable } from "svelte/store";
 import { searchRequests } from "../lib/requestPicker.js";
 import { select } from "../lib/storeSelect.js";
 import { sameID } from "../lib/ledger/pairs.js";
-import { fullReadStreamed } from "../lib/messages/open.js";
 import {
   clampDrawerSplit,
   emptySelection,
@@ -58,7 +56,7 @@ import { createSelection } from "./ledger/selection.js";
 import { createNavigation } from "./ledger/navigation.js";
 import { createBulk } from "./ledger/bulk.js";
 
-export { DRAWER_SPLIT, DEFAULT_SORT, clampDrawerSplit, tableRows, tableRowsMeta, tableRowIndexMap } from "./ledger/state.js";
+export { clampDrawerSplit, tableRows, tableRowsMeta, tableRowIndexMap } from "./ledger/state.js";
 export {
   allSelectedLabel,
   countLabel,
@@ -70,10 +68,8 @@ export {
   isDrawerOpen,
   isLiveNewestFirst,
   isQueryActive,
-  isSelected,
   newMatchesKind,
   newMatchesLabel,
-  newMatchesNotSelected,
   rowMenuTarget,
   selectedPairs,
   selectionSize,
@@ -81,15 +77,12 @@ export {
   selectionTarget,
 } from "./ledger/selectors.js";
 export {
-  EDGE_ROWS,
   MAX_WINDOW_ROWS,
   NEW_MATCHES_DELAY_MS,
   NEW_MATCHES_MAX_WAIT_MS,
   PAGE_SIZE,
-  orderBy,
 } from "./ledger/window.js";
 export { EVENT_SETTLE_MS, FLUSH_INTERVAL_MS } from "./ledger/live.js";
-export { QUERY_DELAY_MS } from "./ledger/query.js";
 
 export function createLedgerStore(api) {
   let current = initialState();
@@ -184,14 +177,6 @@ export function createLedgerStore(api) {
     updateLayout((layout) => ({ ...layout, dock: { ...layout.dock, ...dock } }));
   }
 
-  function setDrawerLeftExpanded(expanded) {
-    const value = Boolean(expanded);
-    updateLayout((layout) => ({
-      ...layout,
-      drawer: { ...layout.drawer, leftExpanded: value, expanded: value },
-    }));
-  }
-
   return {
     subscribe,
     selectPair: sel.selectPair,
@@ -199,7 +184,6 @@ export function createLedgerStore(api) {
     clearSelection: sel.clearSelection,
     stepSelection: nav.stepSelection,
     stepNumber: nav.stepNumber,
-    goToEdge: nav.goToEdge,
     goToNumberEnd: nav.goToNumberEnd,
     selectAll: sel.selectAll,
     selectIDs: sel.selectListed,
@@ -215,15 +199,17 @@ export function createLedgerStore(api) {
         drawer: { ...layout.drawer, split: clampDrawerSplit(split) },
       })),
     /** Expands the drawer's left details column from its rail, or collapses it. */
-    setDrawerLeftExpanded,
+    setDrawerLeftExpanded: (expanded) =>
+      updateLayout((layout) => ({
+        ...layout,
+        drawer: { ...layout.drawer, leftExpanded: Boolean(expanded) },
+      })),
     /** Expands the drawer's right actions column from its rail, or collapses it. */
     setDrawerRightExpanded: (expanded) =>
       updateLayout((layout) => ({
         ...layout,
         drawer: { ...layout.drawer, rightExpanded: Boolean(expanded) },
       })),
-    /** Alias for setDrawerLeftExpanded. */
-    setDrawerExpanded: setDrawerLeftExpanded,
     /** Maximises the open drawer over the table, or restores it. */
     toggleDrawerMaximised: () => {
       if (!isDrawerOpen(current)) return;
@@ -232,8 +218,6 @@ export function createLedgerStore(api) {
         drawer: { ...layout.drawer, maximised: !layout.drawer.maximised },
       }));
     },
-    /** Sets the dock's { width, collapsed }. */
-    setDock,
     /**
      * Sets the saved parts of the layout at once: the dock's { width,
      * collapsed } and the drawer's { split, leftExpanded, rightExpanded }.
@@ -242,13 +226,7 @@ export function createLedgerStore(api) {
       updateLayout((layout) => ({
         ...layout,
         dock: { ...layout.dock, ...dock },
-        drawer: {
-          ...layout.drawer,
-          split: clampDrawerSplit(drawer.split),
-          leftExpanded: Boolean(drawer.leftExpanded),
-          expanded: Boolean(drawer.leftExpanded),
-          rightExpanded: Boolean(drawer.rightExpanded),
-        },
+        drawer: { ...layout.drawer, ...drawer },
       })),
     /** The dock's { width, collapsed } as a store with `set`, for Dock.svelte. */
     dockState: {
@@ -263,7 +241,7 @@ export function createLedgerStore(api) {
       sel.reset();
       // The app default exclusion isn't the project's, so it stays.
       set({
-        ...initialState(current.query.runID, current.layout, current.sort),
+        ...initialState(current.layout, current.sort),
         defaultExclusion: current.defaultExclusion,
       });
     },
@@ -301,12 +279,10 @@ export function createLedgerStore(api) {
     flush: live.flush,
     patchWebSocketMetadata: live.patchWebSocketMetadata,
     onStreamedPair: live.onStreamedPair,
-    patchMetadata: live.patchMetadata,
 
     setQueryText: query.setQueryText,
     runQuery: query.runQuery,
     scheduleQuery: query.scheduleQuery,
-    rerunQuery: query.rerunQuery,
     clearQuery: query.clearQuery,
     toggleQueryTerm: query.toggleQueryTerm,
     countQuery: query.countQuery,
@@ -318,23 +294,12 @@ export function createLedgerStore(api) {
     loadDefaultExclusion: exclusion.loadDefaultExclusion,
     saveDefaultExclusion: exclusion.saveDefaultExclusion,
 
-    findShownPair: nav.findShownPair,
     pairNumber: nav.pairNumber,
     goToNumber: nav.goToNumber,
-    shownPairAtNumber: nav.shownPairAtNumber,
 
     /** The request pickers' options: the newest pairs matching `text`. */
     searchRequests: (text) => searchRequests(api.queryTraffic, text),
     getDetails: (id, options) => api.getRawDetails(id, options),
-    /**
-     * The drawer read pair `id` in full (`details`, toDetails): streamed
-     * metadata there lets it open its messages from a service without
-     * `streamed` on rows.
-     */
-    noteFullRead(id, details) {
-      if (!fullReadStreamed(details) || sameID(current.streamedRead, id)) return;
-      update((state) => ({ ...state, streamedRead: String(id) }));
-    },
     getMetadata: (id) => api.getMetadata(id),
     getNote: (id) => api.getNote(id),
     saveNote: bulk.saveNote,

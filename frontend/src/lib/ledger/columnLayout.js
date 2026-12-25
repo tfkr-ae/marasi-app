@@ -91,7 +91,7 @@ export const COLUMNS = Object.freeze({
 export const DEFAULT_ORDER = Object.freeze(Object.keys(COLUMNS));
 
 /** Which shown column hides first when their minimums don't fit. Path never does. */
-export const HIDE_RANK = Object.freeze([
+const HIDE_RANK = Object.freeze([
   "protocol",
   "size",
   "type",
@@ -195,14 +195,14 @@ export function move(order, key, before) {
 /** How narrow a drag can make any column, in rem: 28px at the default text size. */
 export const FLOOR = 1.75;
 
-export const shareOf = (layout, key, columns = COLUMNS) =>
+const shareOf = (layout, key, columns) =>
   layout.shares[key] ?? columns[key].share;
 
 /**
  * The narrowest a drag can leave `key`: FLOOR, or its minimum for an
  * `exact` column, whose value must never be cut off.
  */
-export const dragFloor = (key, columns = COLUMNS) =>
+const dragFloor = (key, columns) =>
   columns[key].exact ? columns[key].min : FLOOR;
 
 /**
@@ -210,7 +210,7 @@ export const dragFloor = (key, columns = COLUMNS) =>
  * its comfortable minimum, or less when the researcher dragged it narrower
  * (its share is then its width), never below FLOOR.
  */
-export const floorOf = (layout, key, columns = COLUMNS) =>
+const floorOf = (layout, key, columns) =>
   columns[key].exact
     ? columns[key].min
     : Math.max(
@@ -225,7 +225,7 @@ export const floorOf = (layout, key, columns = COLUMNS) =>
  */
 function split(layout, shown, available, columns) {
   const pinned = new Map();
-  for (let round = 0; round <= shown.length; round++) {
+  for (;;) {
     const loose = shown.filter((key) => !pinned.has(key));
     const free =
       available - [...pinned.values()].reduce((sum, width) => sum + width, 0);
@@ -250,11 +250,8 @@ function split(layout, shown, available, columns) {
       else continue;
       changed = true;
     }
-    if (!changed || !loose.length) return widths;
+    if (!changed) return widths;
   }
-  return Object.fromEntries(
-    shown.map((key) => [key, pinned.get(key) ?? floorOf(layout, key, columns)]),
-  );
 }
 
 /**
@@ -303,7 +300,6 @@ export function fitNumber(columns, largest) {
 export function withCaps(columns, caps) {
   const out = { ...columns };
   for (const [key, max] of Object.entries(caps)) {
-    if (!out[key]) continue;
     out[key] = { ...out[key], max: Math.max(max, out[key].min) };
   }
   return out;
@@ -322,7 +318,7 @@ export const LANES_PX = 7 * 5 + 6 * 2 + 6;
  * own room rather than the badges'.
  */
 export function withLanes(columns, lanes, remPx) {
-  if (!lanes || !columns.badges) return columns;
+  if (!lanes) return columns;
   const extra = LANES_PX / remPx;
   return { ...columns, badges: { ...columns.badges, min: columns.badges.min + extra, share: columns.badges.share + extra } };
 }
@@ -402,7 +398,7 @@ export function trade(
   for (const key of givers)
     if (want > 0) take(key, Math.min(columns[key].min, start[key]));
   for (const key of HIDE_RANK) {
-    if (want <= 0 || !givers.includes(key) || columns[key].required) continue;
+    if (want <= 0 || !givers.includes(key)) continue;
     if (!columns[key].exact) take(key, 0);
     else if (want >= widths[key] / 2) {
       want -= widths[key];
@@ -467,7 +463,6 @@ export function fitTo(layout, fitted, i, target, columns = COLUMNS) {
     ...fitted.shown.slice(0, i).reverse(),
   ];
   const to = others.find((k) => columns[k].max == null) ?? fitted.shown[i + 1];
-  if (to == null) return { layout, hid: [] };
   widths[to] += start[key] - widths[key];
   return {
     layout: { ...layout, shares: { ...layout.shares, ...widths } },

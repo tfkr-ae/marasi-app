@@ -2,7 +2,7 @@
 import { goToRoute } from "../navigation.js";
 import { tick } from "svelte";
 import { get } from "svelte/store";
-import { canOpenDrawerMessages } from "../messages/open.js";
+import { canOpenDrawerMessages, messagesModal } from "../messages/open.js";
 import { messageSearchFrom } from "../ledgerQueryFields.js";
 import { curlCommand, markdownTable, narrowQuery, pairURL, similarIDs } from "./rowMenu.js";
 import { linkedText, plural, requestCount, unchangedText } from "./counts.js";
@@ -121,8 +121,6 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		return focused ? ledgerStore.getDetails(focused.ID) : Promise.reject(new Error("no pair"));
 	}
 
-	// Opens the focused pair's messages: a streamed pair's stream messages,
-	// or a WebSocket upgrade's connection.
 	// The Messages modal's opening search: the Ledger query's message terms
 	// when the pair matched in its messages of `kind`.
 	function openingSearch(kind) {
@@ -132,37 +130,28 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		return messageSearchFrom(state.query.ranQuery, kind);
 	}
 
+	// Opens the focused pair's messages: a streamed pair's stream messages,
+	// or a WebSocket upgrade's connection.
 	async function openWebSocketStream() {
-		const meta = drawerKeybindingState(get(ledgerStore)).meta;
+		const state = get(ledgerStore);
+		const meta = drawerKeybindingState(state).meta;
 		if (!isDrawerOpen() || !canOpenDrawerMessages(meta) || get(modalStore)[0]) return;
-		if (meta.streamed) {
-			modalStore.trigger({
-				type: "component",
-				component: "WebsocketStream",
-				toggleAction: "ledger.drawer-open.websocket.open-stream",
-				meta: { kind: "stream", pairId: focusedPair(get(ledgerStore)).ID, search: openingSearch("stream") },
-			});
-			return;
-		}
-		const details = await focusedDetails();
+		const details = meta.streamed ? null : await focusedDetails();
+		const incoming = get(ledgerStore).selection.incomingResponse;
+		const modal = messagesModal(focusedPair(state).ID, {
+			streamed: meta.streamed,
+			details: details && { ...details, Response: incoming || details.Response },
+		});
 		modalStore.trigger({
-			type: "component",
-			component: "WebsocketStream",
+			...modal,
 			toggleAction: "ledger.drawer-open.websocket.open-stream",
-			meta: {
-				upgradeRequest: structuredClone({
-					Metadata: details.Metadata,
-					Request: details.Request,
-					Response: get(ledgerStore).selection.incomingResponse || details.Response,
-				}),
-				search: openingSearch("websocket"),
-			},
+			meta: { ...modal.meta, search: openingSearch(modal.meta.kind === "stream" ? "stream" : "websocket") },
 		});
 	}
 
-	// Each action below works on the pairs it is given: the selection, from
-	// the row menu or a shortcut. They make one call per pair and report
-	// through a toast.
+	// Each action below works on the target it is given, from the row menu or a
+	// shortcut. Armory and one-launchpad-each go pair by pair; the rest are one
+	// bulk call.
 
 	async function sendToArmory(pairs) {
 		let result;
@@ -512,5 +501,5 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	const createTestCase = (ids) => newRecord(modalStore, "testCase", { requestIds: ids });
 	const createFinding = (ids) => newRecord(modalStore, "finding", { requestIds: ids });
 
-	return { runMenuAction, highlightPairs, openWebSocketStream, toastError };
+	return { runMenuAction, highlightPairs, openWebSocketStream };
 }

@@ -2,7 +2,7 @@
 // takes, each call a control API route (or a few) mapped to the shapes the
 // store reads. The content-type exclusion is the app's: `exclusion`
 // (contentTypeExclusion.js) passes it on every traffic read.
-import { countTraffic, pairQuery, readTraffic, toDetails } from "./trafficApi.js";
+import { countTraffic, orNull, readTraffic, toDetails } from "./trafficApi.js";
 
 // The body key that names a link target, by the store's target kind.
 const TARGET_KEYS = { launchpad: "launchpad_id", finding: "finding_id", test_case: "test_case_id" };
@@ -11,16 +11,6 @@ function targetBody(target) {
   const key = TARGET_KEYS[target.Kind];
   if (!key) throw new Error(`Unknown link target: ${target.Kind}`);
   return { [key]: target.ID };
-}
-
-// Resolves to null when the service answers not_found.
-async function orNull(promise) {
-  try {
-    return await promise;
-  } catch (err) {
-    if (err?.code === "not_found") return null;
-    throw err;
-  }
 }
 
 /**
@@ -55,7 +45,7 @@ export function createLedgerApi(client, { exclusion }) {
         client,
         { query, after, asOf: options.AsOf, matchedIn: options.MatchedIn ?? [] },
         await excluded(options.IgnoreExclusion),
-        callOptions?.signal ? { signal: callOptions.signal } : options.signal ? { signal: options.signal } : undefined,
+        callOptions,
       ),
     /** Reads the project's exclusion afresh on the next read. */
     forgetExclusion: () => exclusion.forget(),
@@ -78,7 +68,7 @@ export function createLedgerApi(client, { exclusion }) {
     // The full pair, or null when it's gone. Through `link`, a bind(), when given.
     getRawDetails: async (id, { signal, link } = {}) => {
       const from = link ?? client;
-      const pair = await orNull(from.get(`/traffic/${id}`, pairQuery(), ...(signal ? [{ signal }] : [])));
+      const pair = await orNull(from.get(`/traffic/${id}`, undefined, ...(signal ? [{ signal }] : [])));
       return pair && toDetails(pair);
     },
     getMetadata: (id) => client.get(`/traffic/${id}/metadata`),
@@ -93,7 +83,6 @@ export function createLedgerApi(client, { exclusion }) {
     // A selection is Marasi's: { ids }, or { query, exclusion, as_of } after
     // ⌘A. Each bulk call resolves to how many pairs changed.
     setHighlight: (selection, highlight) => bulk("highlight", { selection, highlight }),
-    clearHighlight: (selection) => bulk("highlight", { selection, highlight: null }),
     // target: { Kind: "launchpad" | "finding" | "test_case", ID }.
     linkTraffic: (selection, target) => bulk("link", { selection, ...targetBody(target) }),
     unlinkTraffic: (selection, target) => bulk("unlink", { selection, ...targetBody(target) }),

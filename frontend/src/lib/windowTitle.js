@@ -18,7 +18,6 @@ const EXTENSION_PREFIX = "/extension/";
 // The page part of the title for a route: the name the rail gives it, an
 // extension's name for its page, or null for a route the app doesn't name.
 export function pageName(pathname) {
-  if (typeof pathname !== "string") return null;
   if (pathname.startsWith(EXTENSION_PREFIX)) {
     const name = pathname.slice(EXTENSION_PREFIX.length);
     try {

@@ -164,7 +164,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		else count("broken JSON left as it is");
 	}
 	// 4. More than one value stays.
-	const several = [...Array(2 + random(3))].map(() => JSON.stringify(parses(value(0, 0), JSON.parse) ?? 1)).map((v) => JSON.parse(v)).join(pick(["\n", "\r\n", " ", "\n\n"]));
+	const several = Array.from({ length: 2 + random(3) }, () => parses(value(0, 0), JSON.parse)).join(pick(["\n", "\r\n", " ", "\n\n"]));
 	check("several JSON values stay", prettifyToSend(several, "json") === several && compact(several, "json") === several, several);
 
 	for (const format of Object.keys(FRAGMENTS)) {

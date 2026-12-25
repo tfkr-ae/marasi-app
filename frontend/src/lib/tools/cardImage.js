@@ -271,7 +271,7 @@ export function cardSvg(element) {
   }
 
   const accent = content.accent.color ?? lightColours(content.accent.classes).bg;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * SCALE}" height="${H * SCALE}" viewBox="0 0 ${W} ${H}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W * SCALE}" height="${H * SCALE}" viewBox="0 0 ${W} ${H}">
 <clipPath id="c"><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}"/></clipPath>
 <g clip-path="url(#c)">
 <rect x="0" y="0" width="${W}" height="${H}" fill="${surface.bg}"/>
@@ -280,7 +280,6 @@ ${parts.join("\n")}
 </g>
 <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="${border}"${content.deleted ? ' stroke-dasharray="5 4"' : ""}/>
 </svg>`;
-  return svg;
 }
 
 /** A PNG data URL of card `element`, light, at its size on screen. */

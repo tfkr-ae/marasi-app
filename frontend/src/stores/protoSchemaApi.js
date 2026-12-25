@@ -23,17 +23,17 @@ const entry = (name) => `/proto/schema/${encodeURIComponent(name)}`;
 export const GRPC_FRAMINGS = ["grpc", "grpc-web", "connect"];
 
 /** The query that finds the pairs coverage counts. */
-export const GRPC_FRAMING_QUERY = GRPC_FRAMINGS.map((framing) => `request_framing = "${framing}"`).join(" OR ");
+const GRPC_FRAMING_QUERY = GRPC_FRAMINGS.map((framing) => `request_framing = "${framing}"`).join(" OR ");
 
 export function createProtoSchemaApi(client, { exclusion = null } = {}) {
   return {
     bind: () => client.bind(),
-    list: async (link = client) => (await link.get("/proto/schema"))?.items ?? [],
-    read: (name, link = client) => link.get(entry(name)),
-    remove: (name, link = client) => link.del(entry(name)),
-    add: (body, link = client) => link.post("/proto/schema", body),
-    fetch: (body, link = client) => link.post("/proto/schema/fetch", body),
-    async countByPath(link = client) {
+    list: async (link) => (await link.get("/proto/schema"))?.items ?? [],
+    read: (name, link) => link.get(entry(name)),
+    remove: (name, link) => link.del(entry(name)),
+    add: (body, link) => link.post("/proto/schema", body),
+    fetch: (body, link) => link.post("/proto/schema/fetch", body),
+    async countByPath(link) {
       const query = { q: GRPC_FRAMING_QUERY };
       const exclude = (await exclusion?.effective()) ?? [];
       if (exclude.length) query.exclude = exclude;

@@ -425,7 +425,6 @@ test("serviceChannelControls shows channel & reinstall on supported non-dev serv
       channel: "release",
       reinstallLabel: "Reinstall latest release",
       disabled: false,
-      switchingChannel: false,
     },
   );
 
@@ -439,7 +438,6 @@ test("serviceChannelControls shows channel & reinstall on supported non-dev serv
       channel: "release",
       reinstallLabel: "Reinstall latest release",
       disabled: false,
-      switchingChannel: false,
     },
   );
 

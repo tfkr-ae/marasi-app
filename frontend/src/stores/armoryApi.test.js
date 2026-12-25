@@ -268,11 +268,11 @@ test("a run reads its template's framing and its progress", async () => {
   const api = createArmoryApi(fakeServiceClient(routes));
   const read = await api.GetArmoryRun("r9");
   assert.equal(read.TemplateFraming, "grpc");
-  assert.deepEqual(read.Progress, { Entries: 6, FailedAttempts: 1 });
+  assert.deepEqual(read.Progress, { FailedAttempts: 1 });
   routes["GET /armory/run/r1"] = run("r1", T1, "draft");
   const plain = await api.GetArmoryRun("r1");
   assert.equal(plain.TemplateFraming, "");
-  assert.deepEqual(plain.Progress, { Entries: 0, FailedAttempts: 0 });
+  assert.deepEqual(plain.Progress, { FailedAttempts: 0 });
 });
 
 const attempt = (id, runId, value, error) => ({

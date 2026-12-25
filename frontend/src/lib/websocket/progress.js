@@ -18,21 +18,13 @@ export function applyProgress(progressByRequestId, record, { messages = [], held
 
 /**
  * Returns progressByRequestId without the record for message, once message
- * has arrived. Progress for another message on the connection stays.
+ * has arrived or Checkpoint holds it. Progress for another message stays.
  */
 export function finishMessage(progressByRequestId, message) {
   if (progressByRequestId[message.RequestID]?.MessageID !== message.ID) {
     return progressByRequestId;
   }
   return clearProgress(progressByRequestId, message.RequestID);
-}
-
-/**
- * Returns progressByRequestId without the record for message, once
- * Checkpoint holds it: a held message has been received in full.
- */
-export function holdMessage(progressByRequestId, message) {
-  return finishMessage(progressByRequestId, message);
 }
 
 /**

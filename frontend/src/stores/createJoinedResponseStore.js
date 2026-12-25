@@ -21,18 +21,6 @@ export const DEFAULT_MAX_CACHE_BYTES = 16 * 1024 * 1024;
 // long session never grows without bound.
 const MAX_KNOWN_STREAMED = 1000;
 
-function extractResponseDirection(source) {
-  if (!source || typeof source !== "object") return null;
-  if (source.response && typeof source.response === "object") return source.response;
-  if (source.Streamed?.response) return source.Streamed.response;
-  if (source.streamed?.response) return source.streamed.response;
-  if (source.Metadata?.streamed?.response) return source.Metadata.streamed.response;
-  if (source.metadata?.streamed?.response) return source.metadata.streamed.response;
-  if (source.directions?.response) return source.directions.response;
-  if (source.Directions?.response) return source.Directions.response;
-  return null;
-}
-
 /**
  * Inspects one or more pair/event/streamed sources and reports whether the
  * pair's response framing is `sse` and whether its response direction has
@@ -48,13 +36,10 @@ export function sseResponseState(...sources) {
       if (source.ending) ending = ending ?? String(source.ending);
       continue;
     }
-    const dir = extractResponseDirection(source);
-    if (!dir) continue;
-    const framing = dir.framing ?? dir.Framing ?? "";
-    if (framing !== "sse") continue;
+    const dir = source.response;
+    if (!dir || typeof dir !== "object" || dir.framing !== "sse") continue;
     isSSE = true;
-    const end = dir.ending ?? dir.Ending ?? null;
-    if (end) ending = ending ?? String(end);
+    if (dir.ending) ending = ending ?? String(dir.ending);
   }
   return { isSSE, ended: Boolean(ending), ending };
 }
@@ -87,7 +72,7 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
   // LRU cache: id -> { text, bytes }, insertion order = oldest -> newest.
   const cache = new Map();
   let cachedBytes = 0;
-  // Deduplicated in-flight reads: id -> { scope, promise, responseArrivedDuringFetch, retriedAfterConflict }.
+  // Deduplicated in-flight reads: id -> { promise, responseArrivedDuringFetch, retriedAfterConflict }.
   const inflight = new Map();
   // Pair ids that returned 404 in this scope (older service or non-SSE/missing).
   const unavailable = new Set();
@@ -99,7 +84,6 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
   const previews = new Set();
 
   function rememberStreamed(id, next) {
-    if (!next.isSSE) return;
     const prev = knownStreamed.get(id);
     const merged = {
       isSSE: true,
@@ -122,11 +106,7 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
   }
 
   function cachePut(id, text, bytes) {
-    if (cache.has(id)) {
-      cachedBytes -= cache.get(id).bytes;
-      cache.delete(id);
-    }
-    if (bytes > maxBytes) return false;
+    if (bytes > maxBytes) return;
     while (cachedBytes + bytes > maxBytes && cache.size > 0) {
       const oldest = cache.keys().next().value;
       cachedBytes -= cache.get(oldest).bytes;
@@ -134,41 +114,23 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
     }
     cache.set(id, { text, bytes });
     cachedBytes += bytes;
-    return true;
   }
+
+  const activeHandlesFor = (id) => [...previews].filter((handle) => handle.id === id);
 
   function deliver(id, text) {
-    for (const handle of previews) {
-      if (handle.id === id) {
-        handle.failedInAttachment = false;
-        handle.setText(text);
-      }
+    for (const handle of activeHandlesFor(id)) {
+      handle.failedInAttachment = false;
+      handle.setText(text);
     }
   }
 
-  function markAttemptFailed(id) {
-    for (const handle of previews) {
-      if (handle.id === id) handle.failedInAttachment = true;
-    }
-  }
-
-  function clearAttemptFailed(id) {
-    for (const handle of previews) {
-      if (handle.id === id) handle.failedInAttachment = false;
-    }
-  }
-
-  function activeHandlesFor(id) {
-    const list = [];
-    for (const handle of previews) {
-      if (handle.id === id) list.push(handle);
-    }
-    return list;
+  function setAttemptFailed(id, failed) {
+    for (const handle of activeHandlesFor(id)) handle.failedInAttachment = failed;
   }
 
   function ensureScope() {
     if (scopeLink && !scopeLink.live()) clear();
-    if (!scopeLink && api.bind) scopeLink = api.bind();
   }
 
   function fetchJoined(id, { isConflictRetry = false } = {}) {
@@ -184,7 +146,6 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
     const mine = scope;
     const link = api.bind?.() ?? null;
     const entry = {
-      scope: mine,
       responseArrivedDuringFetch: false,
       retriedAfterConflict: isConflictRetry,
       promise: null,
@@ -208,14 +169,14 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
             return fetchJoined(id, { isConflictRetry: true });
           }
           awaitingFinalResponse.add(id);
-          markAttemptFailed(id);
+          setAttemptFailed(id, true);
           return null;
         }
         if (isNotFound(err)) {
           unavailable.add(id);
           return null;
         }
-        markAttemptFailed(id);
+        setAttemptFailed(id, true);
         console.error("Reading the joined SSE response failed:", err);
         return null;
       } finally {
@@ -251,7 +212,7 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
     return {
       subscribe: store.subscribe,
 
-      sync({ id = null, active = true, hasResponse = false, streamed = null, sources = [] } = {}) {
+      sync({ id = null, active = true, hasResponse = false, sources = [] } = {}) {
         ensureScope();
         const nextId = active && id != null ? String(id) : null;
         const changed = nextId !== handle.id;
@@ -265,7 +226,7 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
           handle.sse = { isSSE: false, ended: false, ending: null };
           return;
         }
-        const combined = sseResponseState(...sources, streamed, knownStreamed.get(nextId));
+        const combined = sseResponseState(...sources, knownStreamed.get(nextId));
         handle.sse = combined;
         if (combined.isSSE) rememberStreamed(nextId, combined);
 
@@ -292,24 +253,18 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
   /** Handles `streamed_pair.started`, `.updated` and `.ended` events. */
   function onStreamedPair(event) {
     ensureScope();
-    const rawId = event?.pair_id ?? event?.PairID ?? event?.ID;
-    if (rawId == null) return;
-    const id = String(rawId);
-    const state = sseResponseState(event?.streamed, event?.Streamed, event?.directions, event?.Directions);
+    if (event?.pair_id == null) return;
+    const id = String(event.pair_id);
+    const state = sseResponseState(event.streamed, event.directions);
     if (!state.isSSE) return;
     rememberStreamed(id, state);
     const handles = activeHandlesFor(id);
     if (!handles.length) return;
     for (const h of handles) h.sse = sseResponseState(h.sse, state);
     if (!state.ended) return;
-    const cached = cacheGet(id);
-    if (cached !== undefined) {
-      deliver(id, cached);
-      return;
-    }
     if (unavailable.has(id)) return;
     if (handles.every((h) => h.text !== null)) return;
-    clearAttemptFailed(id);
+    setAttemptFailed(id, false);
     fetchJoined(id);
   }
 
@@ -321,15 +276,9 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
    */
   function onTrafficResponse(event) {
     ensureScope();
-    const rawId = event?.id ?? event?.ID;
-    if (rawId == null) return;
-    const id = String(rawId);
-    const state = sseResponseState(
-      event?.streamed,
-      event?.Streamed,
-      event?.metadata?.streamed,
-      event?.Metadata?.streamed,
-    );
+    if (event?.id == null) return;
+    const id = String(event.id);
+    const state = sseResponseState(event.streamed, event.metadata?.streamed);
     if (state.isSSE) rememberStreamed(id, state);
     unavailable.delete(id);
 
@@ -348,20 +297,10 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
     }
     if (handles.every((h) => h.text !== null)) return;
 
-    const cached = cacheGet(id);
-    if (cached !== undefined) {
-      deliver(id, cached);
-      return;
-    }
-
     const known = knownStreamed.get(id);
-    const shouldFetch =
-      wasAwaiting ||
-      (state.isSSE && state.ended) ||
-      (known?.isSSE && known?.ended) ||
-      handles.some((h) => h.sse.isSSE && h.sse.ended);
+    const shouldFetch = wasAwaiting || known?.ended || handles.some((h) => h.sse.ended);
     if (!shouldFetch) return;
-    clearAttemptFailed(id);
+    setAttemptFailed(id, false);
     fetchJoined(id);
   }
 
@@ -383,21 +322,12 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
     }
     await Promise.all(
       [...visible.entries()].map(async ([id, handles]) => {
-        if (mine !== scope || (link && !link.live())) return;
-        const cached = cacheGet(id);
-        if (cached !== undefined) {
-          deliver(id, cached);
-          return;
-        }
         const known = knownStreamed.get(id);
-        const ended =
-          awaitingFinalResponse.has(id) ||
-          (known?.isSSE && known?.ended) ||
-          handles.some((h) => h.sse.isSSE && h.sse.ended);
+        const ended = awaitingFinalResponse.has(id) || known?.ended || handles.some((h) => h.sse.ended);
         if (ended) {
           if (unavailable.has(id)) return;
           awaitingFinalResponse.delete(id);
-          clearAttemptFailed(id);
+          setAttemptFailed(id, false);
           await fetchJoined(id);
           return;
         }
@@ -418,7 +348,7 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
         const currentHandles = activeHandlesFor(id);
         for (const h of currentHandles) h.sse = sseResponseState(h.sse, state);
         if (!state.ended || !currentHandles.length || unavailable.has(id)) return;
-        clearAttemptFailed(id);
+        setAttemptFailed(id, false);
         await fetchJoined(id);
       }),
     );
@@ -447,13 +377,11 @@ export function createJoinedResponseStore(api, { maxBytes = DEFAULT_MAX_CACHE_BY
     }
   }
 
-  /** Cache and lifecycle counters for tests. */
+  /** Cache counters for tests. */
   function stats() {
     return {
       cachedCount: cache.size,
       cachedBytes,
-      inflightCount: inflight.size,
-      previewCount: previews.size,
     };
   }
 

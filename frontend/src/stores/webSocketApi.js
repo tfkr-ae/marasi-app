@@ -4,12 +4,12 @@
 // read. The modal knows a connection by its upgrade request's id; the
 // service by the connection's own id, which GET /traffic/{id}/websocket
 // gives. The mappers for stream events live here too.
-import { encodeText } from "./checkpointApi.js";
+import { encodeBase64Text } from "../lib/service/bytes.js";
 import { encodeInjectPayload } from "../lib/websocket/payload.js";
 import { readMatches } from "../lib/messages/messageSearch.js";
 
-/** The most messages a page of GET /websocket/{id}/message holds. */
-export const MESSAGE_PAGE = 500;
+// The most messages a page of GET /websocket/{id}/message holds.
+const MESSAGE_PAGE = 500;
 
 /** A connection, from GET /traffic/{id}/websocket or websocket.opened/closed. */
 export function toConnection(c) {
@@ -20,8 +20,6 @@ export function toConnection(c) {
     Transport: c.transport,
     Host: c.host,
     Path: c.path,
-    StartedAt: c.started_at,
-    ClosedAt: c.closed_at ?? null,
     CloseCode: c.close_code,
     CloseReason: c.close_reason,
     Deflate: c.deflate
@@ -40,7 +38,6 @@ export function toConnection(c) {
 export function toMessage(m) {
   return {
     ID: m.id,
-    ConnectionID: m.connection_id,
     RequestID: m.request_id,
     Direction: m.direction,
     Opcode: m.opcode,
@@ -56,7 +53,6 @@ export function toMessage(m) {
 /** websocket.progress. */
 export const toProgress = (p) => ({
   MessageID: p.message_id,
-  ConnectionID: p.connection_id,
   RequestID: p.request_id,
   Direction: p.direction,
   Opcode: p.opcode,
@@ -70,7 +66,6 @@ export const toProgress = (p) => ({
  */
 export const toHeldMessage = (item) => ({
   ID: item.id,
-  ConnectionID: item.connection_id,
   RequestID: item.request_id,
   Direction: item.direction,
   Opcode: item.opcode,
@@ -163,7 +158,7 @@ export function createWebSocketApi(client) {
     },
     // Without a `payload` (null) the message goes on as it was held.
     ForwardWSIntercepted: (id, opcode, payload) =>
-      client.post(`/checkpoint/${id}/forward`, payload == null ? {} : { payload: encodeText(payload), opcode }),
+      client.post(`/checkpoint/${id}/forward`, payload == null ? {} : { payload: encodeBase64Text(payload), opcode }),
     DropWSIntercepted: (id) => client.post(`/checkpoint/${id}/drop`, {}),
     // Inject and close look the connection up, then write: both requests
     // go through one binding, so a switch in between sends nothing to the
