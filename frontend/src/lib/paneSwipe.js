@@ -115,6 +115,7 @@ export function swipePanes(node, params) {
     node.style.setProperty("--swipe-dx", `${dragOffset(gesture, options.index, options.count)}px`);
   };
   const reset = () => {
+    if (handoff) options.pullLeft?.cancel();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     gesture = null;
@@ -153,7 +154,9 @@ export function swipePanes(node, params) {
   function onEnd() {
     if (!gesture) return;
     if (handoff) {
-      options.pullLeft.end(gesture);
+      const finished = gesture;
+      handoff = null;
+      options.pullLeft.end(finished);
       return reset();
     }
     const next = endPager(gesture, options.index, options.count);
@@ -167,10 +170,7 @@ export function swipePanes(node, params) {
   node.addEventListener("touchstart", onStart, passive);
   node.addEventListener("touchmove", onMove, active);
   node.addEventListener("touchend", onEnd, passive);
-  const cancel = () => {
-    if (handoff) options.pullLeft?.cancel();
-    reset();
-  };
+  const cancel = () => reset();
   node.addEventListener("touchcancel", cancel, passive);
   return {
     update(next) {

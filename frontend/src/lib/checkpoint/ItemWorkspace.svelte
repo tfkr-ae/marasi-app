@@ -314,6 +314,7 @@
 								bind:this={editor}
 								bind:status={heldPrettify}
 								id={textId}
+								readonly={item.editable === false}
 								value={text}
 								{format}
 								on:change={edit}
@@ -379,6 +380,8 @@
 						<div class="cp-streamed-note border-b border-surface-500/30 px-3 py-1 text-2xs text-dim-70">Body arrives as messages · {framing}</div>
 					{:else if item.Type === "stream" && !item.editable}
 						<div class="cp-hex-note border-b border-surface-500/30 px-3 py-1 text-2xs text-dim-70">No text form; shown as hex, read-only</div>
+					{:else if item.Type === "websocket" && item.editable === false}
+						<div class="cp-hex-note border-b border-surface-500/30 px-3 py-1 text-2xs text-dim-70">Binary payload isn't valid UTF-8; shown as hex, read-only</div>
 					{/if}
 					<div class="cp-response flex min-h-0 flex-1 flex-col {renderingResponse ? 'overflow-hidden' : 'overflow-auto'} dark:bg-[#282c34]">
 						{#if isStream}
@@ -408,6 +411,7 @@
 								bind:this={editor}
 								bind:status={heldPrettify}
 								id={textId}
+								readonly={item.editable === false}
 								value={text}
 								{format}
 								on:change={edit}

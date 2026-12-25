@@ -471,13 +471,14 @@ export function createWebSocketStore(api) {
 		 * Injects a message on the upgrade's connection. Rejects with the
 		 * service's refusal (websocket_not_open on a closed one).
 		 */
-		inject: (requestId, direction, opcode, payload, neverCompress) =>
+		inject: (requestId, direction, opcode, payload, neverCompress, options) =>
 			api.InjectWebSocketMessage(
 				requestId,
 				direction,
 				opcode,
 				payload,
 				neverCompress,
+				options,
 			),
 
 		/** Closes the upgrade's connection and keeps it as it closed. Closing its modal is `close`. */

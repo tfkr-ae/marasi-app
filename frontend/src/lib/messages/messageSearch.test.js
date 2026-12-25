@@ -103,3 +103,51 @@ test("the stream search asks the pair's message list with q", async () => {
   assert.equal(found.complete, false);
   assert.equal(searchStatus({ text: "x", ran: "x", items: found.items, complete: false, capped: false }), "1 match · index catching up");
 });
+
+test("debounce keeps a trailing space in state.text while searching the trimmed query", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked = [];
+  const search = createMessageSearch(
+    async (q) => {
+      asked.push(q);
+      return { items: [{ ID: q }], complete: true, capped: false };
+    },
+    { delay: 300 },
+  );
+  search.set("foo ");
+  t.mock.timers.tick(300);
+  await Promise.resolve();
+  assert.deepEqual(asked, ["foo"]);
+  assert.equal(get(search).text, "foo ");
+  assert.equal(get(search).ran, "foo");
+});
+
+test("a live refresh during a newer search never brings back the previous query", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked = [];
+  const resolvers = {};
+  const search = createMessageSearch(
+    (q) => {
+      asked.push(q);
+      return new Promise((resolve) => (resolvers[asked.length] = resolve));
+    },
+    { delay: 100, refreshDelay: 500 },
+  );
+
+  search.set("a", { now: true });
+  resolvers[1]({ items: [{ ID: "1" }], complete: true, capped: false });
+  await Promise.resolve();
+
+  search.set("b", { now: true });
+  // Live message arrives while "b" is in flight.
+  search.refresh();
+  resolvers[2]({ items: [{ ID: "2" }], complete: true, capped: false });
+  await Promise.resolve();
+
+  t.mock.timers.tick(500);
+  assert.deepEqual(asked, ["a", "b", "b"]);
+  assert.equal(get(search).text, "b");
+  resolvers[3]({ items: [{ ID: "2" }, { ID: "3" }], complete: true, capped: false });
+  await Promise.resolve();
+  assert.equal(get(search).ran, "b");
+});

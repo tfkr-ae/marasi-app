@@ -58,19 +58,19 @@ export function createMessageSearch(search, { delay = SEARCH_DELAY_MS, refreshDe
     store.set(state);
   };
 
-  async function start(text) {
+  async function start(query) {
     clearTimeout(timer);
     timer = null;
     const mine = ++run;
-    put({ ...state, text, loading: true });
+    put({ ...state, loading: true });
     try {
-      const { items, complete, capped } = await search(text);
+      const { items, complete, capped } = await search(query);
       if (mine !== run) return;
-      put({ ...state, ran: text, items, complete, capped, loading: false, error: null });
+      put({ ...state, ran: query, items, complete, capped, loading: false, error: null });
     } catch (err) {
       if (mine !== run || isSuperseded(err)) return;
       const error = queryErrorOf(err) ?? { Message: err?.message || String(err), Position: 0 };
-      put({ ...state, ran: text, items: [], complete: true, capped: false, loading: false, error });
+      put({ ...state, ran: query, items: [], complete: true, capped: false, loading: false, error });
     }
   }
 
@@ -89,9 +89,13 @@ export function createMessageSearch(search, { delay = SEARCH_DELAY_MS, refreshDe
       else timer = setTimeout(() => start(trimmed), delay);
     },
     refresh() {
-      if (!state.ran || state.error || timer) return;
-      const text = state.ran;
-      timer = setTimeout(() => start(text), refreshDelay);
+      if (!state.text.trim() || state.error || timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const current = state.text.trim();
+        if (!current || state.error) return;
+        start(current);
+      }, refreshDelay);
     },
     clear() {
       clearTimeout(timer);

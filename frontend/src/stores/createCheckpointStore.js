@@ -7,6 +7,7 @@ import { get, writable } from "svelte/store";
 import { heldProtocol } from "../lib/checkpoint/httpParse.js";
 import { isCheckpointGone } from "../lib/checkpointHeld.js";
 import { editableText } from "../lib/messages/streamMessage.js";
+import { editableWsPayload } from "../lib/websocket/payload.js";
 import { sameLines } from "../lib/sameLines.js";
 import { decodeBase64Bytes, decodeUtf8 } from "../lib/service/bytes.js";
 
@@ -124,8 +125,8 @@ export const isHttpItem = (item) => item?.Type === "request" || item?.Type === "
 
 function withText(item) {
   if (item.Type === "websocket") {
-    const text = decode(item.Payload);
-    return { ...item, text };
+    const { text, editable } = editableWsPayload(item.Payload);
+    return { ...item, text, editable };
   }
   // A stream message edits as its text form, its UTF-8 payload, or not at
   // all (hex); a trailer block as its "name: value" lines.

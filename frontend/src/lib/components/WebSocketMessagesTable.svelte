@@ -182,6 +182,7 @@
 			direction: selected.Direction || "client",
 			opcode: selected.Opcode ?? 1,
 			payload: formatPayload(selected),
+			encoding: selected.Opcode === 2 || selected.IsBinary ? "hex" : "text",
 		});
 		onOpenInject();
 		toastDone(toastStore, "Copied to Inject");

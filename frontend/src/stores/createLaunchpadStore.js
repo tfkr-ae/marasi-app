@@ -610,6 +610,9 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   // Launches from this store whose entry has not arrived yet, by launch id:
   // { launchpadId, raw, base64, advanced }, the last three what it sent (selectLaunched). Their entry is selected when it arrives.
   const awaitingEntry = new Map();
+  // Launchpad ids this store is deleting right now, so our own launchpad.deleted
+  // SSE echo isn't mistaken for another client's delete.
+  const deletingIds = new Set();
   let current = initialState();
   const { subscribe, set: setStore } = writable(current);
 
@@ -1380,6 +1383,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     subscribe,
     clear: () => {
       awaitingEntry.clear();
+      deletingIds.clear();
       goneConnections.clear();
       earlyConnections.clear();
       clearTimeout(changedTimer);
@@ -1642,13 +1646,19 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     // Marasi refuses while a launch from it is pending (marasi docs/adr/2026-10-18-a-pending-launchs-pair-stays-in-its-launchpad.md);
     // the store then learns that launch, so Delete shows it launching.
     deleteLaunchpad: async (id) => {
+      deletingIds.add(id);
       try {
         await api.deleteLaunchpad(id);
       } catch (err) {
+        deletingIds.delete(id);
         if (pendingLaunchIDs(err)) await loadPendingLaunches();
         throw err;
       }
-      await forgetLaunchpad(id);
+      try {
+        await forgetLaunchpad(id);
+      } finally {
+        deletingIds.delete(id);
+      }
     },
 
     // Another client's launchpad changes, from the stream (launchpadStore.js).
@@ -1662,7 +1672,14 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       })),
     // launchpad.deleted: a dirty draft is kept in orphanedDrafts, which the
     // page offers to restore, so the researcher's work never goes with it.
+    // If this app initiated the delete, discard the draft as confirmed instead
+    // of treating our own SSE event (which can arrive before the HTTP answer)
+    // as another client's delete.
     onLaunchpadDeleted: async ({ ID }) => {
+      if (deletingIds.has(ID)) {
+        await forgetLaunchpad(ID);
+        return;
+      }
       const launchpad = current.launchpads.find((item) => item.ID === ID);
       if (!launchpad) return;
       let orphan = null;

@@ -108,3 +108,13 @@ test("prepareOfflineHtml strips non-fragment navigation URLs while preserving in
   assert.ok(srcdoc.includes('<use href="#icon">'));
   assert.ok(srcdoc.includes('href="data:text/css,a{color:blue}"'));
 });
+
+test("prepareOfflineHtml does not double-escape HTML entities in kept attributes", () => {
+  const { srcdoc } = prepareOfflineHtml(
+    `<input value="Tom &amp; Jerry" placeholder="caf&eacute;" style="font-family:&quot;Segoe UI&quot;" title='say "hi"'>`,
+  );
+  assert.ok(srcdoc.includes('value="Tom &amp; Jerry"'));
+  assert.ok(srcdoc.includes('placeholder="caf&eacute;"'));
+  assert.ok(srcdoc.includes('style="font-family:&quot;Segoe UI&quot;"'));
+  assert.ok(srcdoc.includes('title="say &quot;hi&quot;"'));
+});
