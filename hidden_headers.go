@@ -68,14 +68,8 @@ func defaultHiddenHeadersConfig() HiddenHeadersConfig {
 }
 
 func cloneHiddenHeadersConfig(cfg HiddenHeadersConfig) HiddenHeadersConfig {
-	headers := slices.Clone(cfg.Headers)
-	if headers == nil {
-		headers = []string{}
-	}
-	return HiddenHeadersConfig{
-		Enabled: cfg.Enabled,
-		Headers: headers,
-	}
+	cfg.Headers = slices.Clone(cfg.Headers)
+	return cfg
 }
 
 // isHeaderTokenChar reports whether c is an RFC 9110 tchar (lowercased) other
@@ -101,14 +95,7 @@ func normalizeHiddenHeader(raw string) (string, error) {
 	if value == "" {
 		return "", fmt.Errorf("invalid hidden header %q: header name cannot be empty", raw)
 	}
-	body := value
-	if strings.HasPrefix(body, ":") {
-		body = body[1:]
-	}
-	hasWildcard := strings.HasSuffix(body, "*")
-	if hasWildcard {
-		body = body[:len(body)-1]
-	}
+	body := strings.TrimSuffix(strings.TrimPrefix(value, ":"), "*")
 	if body == "" {
 		return "", fmt.Errorf("invalid hidden header %q: need at least one character before *", raw)
 	}
@@ -251,13 +238,5 @@ func (a *App) SetDefaultHiddenHeaders(headers []string) (HiddenHeadersConfig, er
 // ResetDefaultHiddenHeaders restores the app-wide default hidden header list
 // back to the seeded list while preserving the enabled toggle.
 func (a *App) ResetDefaultHiddenHeaders() (HiddenHeadersConfig, error) {
-	cfg := a.Config
-	cfg.mu.Lock()
-	defer cfg.mu.Unlock()
-	next := cloneHiddenHeadersConfig(cfg.hiddenHeaders)
-	next.Headers = slices.Clone(seededHiddenHeaders)
-	if err := cfg.persistHiddenHeaders(next); err != nil {
-		return cloneHiddenHeadersConfig(cfg.hiddenHeaders), fmt.Errorf("resetting default hidden headers: %w", err)
-	}
-	return cloneHiddenHeadersConfig(cfg.hiddenHeaders), nil
+	return a.SetDefaultHiddenHeaders(seededHiddenHeaders)
 }

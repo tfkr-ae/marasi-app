@@ -52,6 +52,16 @@ type Asset struct {
 	URL  string `json:"browser_download_url"`
 }
 
+// Asset returns the release's asset called name.
+func (r Release) Asset(name string) (Asset, bool) {
+	for _, asset := range r.Assets {
+		if asset.Name == name {
+			return asset, true
+		}
+	}
+	return Asset{}, false
+}
+
 // SignatureComment is the trusted comment of a minisign signature file, ""
 // when it has none.
 func SignatureComment(signature []byte) string {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"maps"
 	"slices"
@@ -64,7 +63,7 @@ func (a *App) saveOwnedRun(id, runID string) {
 	}
 	if err := writeConfigKeys(a.Config.path(), map[string]any{ownedRunsKey: next}); err != nil {
 		// The record still holds for this launch; only a relaunch loses it.
-		log.Printf("[!] %v", fmt.Errorf("saving the owned run of %s: %w", id, err))
+		log.Printf("[!] saving the owned run of %s: %v", id, err)
 	}
 	a.Config.ownedRuns = next
 }

@@ -393,10 +393,11 @@ func TestAppKeybindings(t *testing.T) {
 		}
 	})
 
-	t.Run("should report a catalog error from settling instead of returning the profiles unsettled", func(t *testing.T) {
+	t.Run("should reject a catalog with a duplicate action", func(t *testing.T) {
+		app := loadConfigApp(t, t.TempDir())
 		catalog := testKeybindingCatalog()
 		catalog.Actions = append(catalog.Actions, catalog.Actions[0])
-		if _, err := settleKeybindings(knownKeybindings(), catalog); err == nil {
+		if _, err := app.SaveKeybindings(knownKeybindings(), catalog); err == nil {
 			t.Fatalf("wanted: duplicate catalog action error\ngot: nil")
 		}
 	})

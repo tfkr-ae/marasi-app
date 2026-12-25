@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Stop and Start of a local connection's instance from inside the app. The
 // frontend asks before stopping a run the app doesn't own, and connects
@@ -20,7 +23,7 @@ func (a *App) StopLocalInstance(id string) error {
 		return err
 	}
 	if err := a.cli(l, nil, nil, "service", "stop"); err != nil && !strings.Contains(err.Error(), "is not running") {
-		return codedError("stopping the local instance", codeInstanceFailed, nil, err)
+		return fmt.Errorf("stopping the local instance: %w", err)
 	}
 	a.clearProbeStatus()
 	a.saveOwnedRun(id, "")
@@ -54,7 +57,7 @@ func (a *App) StartLocalInstance(id, project string) error {
 		extra = []string{"--project", project}
 	}
 	if err := a.startLocal(l, extra...); err != nil && !strings.Contains(err.Error(), "already running") {
-		return codedError("starting the local instance", codeInstanceFailed, nil, err)
+		return fmt.Errorf("starting the local instance: %w", err)
 	}
 	return nil
 }
@@ -75,13 +78,13 @@ type LocalInstance struct {
 func (a *App) LocalInstances() ([]LocalInstance, error) {
 	path, err := a.findCLI()
 	if err != nil {
-		return nil, codedError("finding the Marasi CLI", codeCLIMissing, nil, err)
+		return nil, codedError("finding the Marasi CLI", codeCLIMissing, err)
 	}
 	var list struct {
 		Items []LocalInstance `json:"items"` // a null proxy_listener reads as ""
 	}
 	if err := a.cli(&localInstance{cliPath: path}, nil, &list, "service", "list"); err != nil {
-		return nil, codedError("listing the local instances", codeInstanceFailed, nil, err)
+		return nil, fmt.Errorf("listing the local instances: %w", err)
 	}
 	instances := make([]LocalInstance, 0, len(list.Items))
 	for _, item := range list.Items {

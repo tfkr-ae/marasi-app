@@ -29,9 +29,6 @@ func macTabbingMode(setting string) application.MacWindowTabbingMode {
 
 // windowTabbingMode is the tabbing mode a connection window opens with.
 func (a *App) windowTabbingMode() application.MacWindowTabbingMode {
-	if a.Config == nil {
-		return macTabbingMode(windowTabsSystem)
-	}
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
 	return macTabbingMode(a.Config.WindowTabs)

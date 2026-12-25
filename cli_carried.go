@@ -38,32 +38,23 @@ type carriedCLI struct {
 	gzipped []byte
 }
 
-// loadCarriedCLI reads the embedded copy and its record; ok is false when
+// loadCarriedCLI reads the embedded copy and its record, or returns nil when
 // there is no copy or its record is incomplete.
-func loadCarriedCLI(record, gzipped []byte) (*carriedCLI, bool) {
+func loadCarriedCLI(record, gzipped []byte) *carriedCLI {
 	if len(gzipped) == 0 {
-		return nil, false
+		return nil
 	}
 	var carried carriedCLI
 	if err := json.Unmarshal(record, &carried); err != nil {
 		log.Printf("the carried Marasi CLI's record is malformed, so Install downloads: %v", err)
-		return nil, false
+		return nil
 	}
 	if carried.Version == "" || carried.Channel == "" || carried.GOOS == "" || carried.GOARCH == "" || carried.SHA256 == "" {
 		log.Printf("the carried Marasi CLI's record is incomplete, so Install downloads: %s", record)
-		return nil, false
-	}
-	carried.gzipped = gzipped
-	return &carried, true
-}
-
-// buildCarriedCLI is the copy this build carries, or nil.
-func buildCarriedCLI() *carriedCLI {
-	carried, ok := loadCarriedCLI(carriedCLIRecord, carriedCLIGzipped)
-	if !ok {
 		return nil
 	}
-	return carried
+	carried.gzipped = gzipped
+	return &carried
 }
 
 // usableCarriedCLI is the carried copy Install may place: one for this
@@ -74,7 +65,7 @@ func (a *App) usableCarriedCLI() (*carriedCLI, bool) {
 	if !ok {
 		return nil, false
 	}
-	if current, err := a.LocateCLI(); err != nil || current.Found {
+	if a.LocateCLI().Found {
 		return nil, false
 	}
 	return carried, true
@@ -144,10 +135,7 @@ func (a *App) BuiltWithMarasi() BuiltMarasi {
 // the same version and channel. It returns an error when there is no CLI
 // (Install covers that) and a failed result when the build carries none.
 func (a *App) InstallCarriedCLI() (CLIInstall, error) {
-	current, err := a.LocateCLI()
-	if err != nil {
-		return CLIInstall{}, err
-	}
+	current := a.LocateCLI()
 	if !current.Found {
 		return CLIInstall{}, errNoCLI
 	}
@@ -164,12 +152,9 @@ func (a *App) InstallCarriedCLI() (CLIInstall, error) {
 		return a.cliFailed(result, err), nil
 	}
 	result.Outcome = cliOutcomeInstalled
-	result.CLI, _ = a.LocateCLI()
+	result.CLI = a.LocateCLI()
 	return result, nil
 }
-
-// errCarriedChecksum: the extracted copy isn't the executable CI verified.
-var errCarriedChecksum = errors.New("the carried Marasi CLI doesn't match its checksum")
 
 // installCarriedCLI extracts the carried copy straight into placeCLI, which
 // writes it beside target and renames it in. The copy's checksum is checked
@@ -190,8 +175,8 @@ func (a *App) installCarriedCLI(carried *carriedCLI, target string) error {
 	return err
 }
 
-// checkedReader reads r and, at its end, fails with errCarriedChecksum
-// unless what it read has the SHA-256 want.
+// checkedReader reads r and, at its end, fails unless what it read has the
+// SHA-256 want.
 type checkedReader struct {
 	r        io.Reader
 	hash     hash.Hash
@@ -204,7 +189,7 @@ func (c *checkedReader) Read(p []byte) (int, error) {
 	c.hash.Write(p[:n])
 	if err == io.EOF && hex.EncodeToString(c.hash.Sum(nil)) != c.want {
 		c.mismatch = true
-		return n, errCarriedChecksum
+		return n, errors.New("the carried Marasi CLI doesn't match its checksum")
 	}
 	return n, err
 }

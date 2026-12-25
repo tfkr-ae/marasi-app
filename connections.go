@@ -14,13 +14,13 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Saved connections (spec "App config"): Local, the local connection for
-// the `default` instance, which is always there and never saved, and the
-// connections the researcher added: local connections for other named
-// instances (instance and optional proxy port) and remotes. App config keeps
-// each remote's id, name, URL, no-password flag, allowed origins and a
-// password reference (keychain.go), never the password; the active
-// connection's id; and the recent projects per connection.
+// Saved connections: Local, the local connection for the `default` instance,
+// which is always there and never saved, and the connections the researcher
+// added: local connections for other named instances (instance and optional
+// proxy port) and remotes. App config keeps each remote's id, name, URL,
+// no-password flag, allowed origins and a password reference (keychain.go),
+// never the password; the active connection's id; and the recent projects
+// per connection.
 
 const (
 	connectionsKey      = "connections"
@@ -142,8 +142,8 @@ func (a *App) connectionsLocked() Connections {
 	return Connections{Connections: list, ActiveID: active}
 }
 
-// findConnection is the index of the remote `id` in Config.connections, or
-// -1. Callers hold Config.mu.
+// findConnection is the index of the added connection `id` in
+// Config.connections, or -1. Callers hold Config.mu.
 func (a *App) findConnection(id string) int {
 	return slices.IndexFunc(a.Config.connections, func(c SavedConnection) bool { return c.ID == id })
 }
@@ -164,12 +164,10 @@ func (a *App) savedConnection(id, kind string) (int, error) {
 	return i, nil
 }
 
-func newConnectionID(kind string) (string, error) {
+func newConnectionID(kind string) string {
 	b := make([]byte, 6)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return kind + "-" + hex.EncodeToString(b), nil
+	rand.Read(b)
+	return kind + "-" + hex.EncodeToString(b)
 }
 
 // instanceName checks a typed instance name as the Marasi CLI does
@@ -204,10 +202,7 @@ func (a *App) AddLocalConnection(in NewLocalConnection) (SavedConnection, error)
 	if err := checkPort(in.Port); err != nil {
 		return SavedConnection{}, err
 	}
-	id, err := newConnectionID(connectionKindLocal)
-	if err != nil {
-		return SavedConnection{}, err
-	}
+	id := newConnectionID(connectionKindLocal)
 	label := strings.TrimSpace(in.Name)
 	if label == "" {
 		label = name
@@ -257,10 +252,7 @@ func (a *App) AddConnection(in NewConnection) (SavedConnection, error) {
 	if in.Password == "" && !in.NoPassword {
 		return SavedConnection{}, errors.New("enter the service's password, or say it has none")
 	}
-	id, err := newConnectionID(connectionKindRemote)
-	if err != nil {
-		return SavedConnection{}, err
-	}
+	id := newConnectionID(connectionKindRemote)
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		name = strings.TrimPrefix(strings.TrimPrefix(address, "https://"), "http://")
@@ -464,13 +456,7 @@ func (a *App) AddRecentProject(id, name, path string) error {
 	if len(list) > recentProjectsLimit {
 		list = list[:recentProjectsLimit]
 	}
-	recents := cloneRecents(a.Config.recentProjects)
-	recents[id] = list
-	if err := writeConfigKeys(a.Config.path(), map[string]any{recentProjectsKey: recents}); err != nil {
-		return fmt.Errorf("saving recent projects: %w", err)
-	}
-	a.Config.recentProjects = recents
-	return nil
+	return a.writeRecentProjects(id, list)
 }
 
 // RenameRecentProject moves connection `id`'s recent project at `path` to
@@ -495,13 +481,7 @@ func (a *App) RenameRecentProject(id, path, newName, newPath string) error {
 		next[at:at+1],
 		slices.DeleteFunc(next[at+1:], func(r RecentProject) bool { return r.Path == newPath }),
 	)
-	recents := cloneRecents(a.Config.recentProjects)
-	recents[id] = next
-	if err := writeConfigKeys(a.Config.path(), map[string]any{recentProjectsKey: recents}); err != nil {
-		return fmt.Errorf("saving recent projects: %w", err)
-	}
-	a.Config.recentProjects = recents
-	return nil
+	return a.writeRecentProjects(id, next)
 }
 
 // RemoveRecentProject drops connection `id`'s recent project at `path`, for
@@ -517,13 +497,7 @@ func (a *App) RemoveRecentProject(id, path string) error {
 	if !slices.ContainsFunc(list, func(r RecentProject) bool { return r.Path == path }) {
 		return nil
 	}
-	recents := cloneRecents(a.Config.recentProjects)
-	recents[id] = slices.DeleteFunc(slices.Clone(list), func(r RecentProject) bool { return r.Path == path })
-	if err := writeConfigKeys(a.Config.path(), map[string]any{recentProjectsKey: recents}); err != nil {
-		return fmt.Errorf("saving recent projects: %w", err)
-	}
-	a.Config.recentProjects = recents
-	return nil
+	return a.writeRecentProjects(id, slices.DeleteFunc(slices.Clone(list), func(r RecentProject) bool { return r.Path == path }))
 }
 
 func cloneRecents(recents map[string][]RecentProject) map[string][]RecentProject {
@@ -532,6 +506,17 @@ func cloneRecents(recents map[string][]RecentProject) map[string][]RecentProject
 		next[id] = slices.Clone(list)
 	}
 	return next
+}
+
+// writeRecentProjects saves connection `id`'s recent projects. Callers hold Config.mu.
+func (a *App) writeRecentProjects(id string, list []RecentProject) error {
+	recents := cloneRecents(a.Config.recentProjects)
+	recents[id] = list
+	if err := writeConfigKeys(a.Config.path(), map[string]any{recentProjectsKey: recents}); err != nil {
+		return fmt.Errorf("saving recent projects: %w", err)
+	}
+	a.Config.recentProjects = recents
+	return nil
 }
 
 // writeConnections saves the added connections. Callers hold Config.mu.

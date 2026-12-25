@@ -1,18 +1,17 @@
 package main
 
 import (
-	"context"
 	"log"
 	"slices"
 	"sync"
 	"time"
 )
 
-// The quit question (spec "Owned runs and quitting"): when the app owns a
-// run, quitting asks whether to stop Marasi too, after any unsaved-work
-// prompt. The When quitting setting answers it ahead of time. Only owned
-// runs (GLOSSARY "Owned run") are ever stopped, never another client's run
-// or a remote, and "Restart now" never asks and never stops.
+// The quit question: when the app owns a run, quitting asks whether to stop
+// Marasi too, after any unsaved-work prompt. The When quitting setting
+// answers it ahead of time. Only owned runs (GLOSSARY "Owned run") are ever
+// stopped, never another client's run or a remote, and "Restart now" never
+// asks and never stops.
 
 // whenQuittingKey is the When quitting setting in app config: ask (the
 // default), keep or stop.
@@ -54,9 +53,8 @@ type quitAnswer struct {
 // quitQuestion holds the wait for the frontend's answer and the answer
 // this quit got.
 type quitQuestion struct {
-	mu      sync.Mutex
-	reply   chan quitAnswer
-	timeout time.Duration
+	mu    sync.Mutex
+	reply chan quitAnswer
 	// stop is set when this quit's answer was Stop.
 	stop bool
 	// answered is set once this quit has an answer, so ServiceShutdown
@@ -66,7 +64,7 @@ type quitQuestion struct {
 
 // AnswerQuitQuestion is the frontend's answer to quitQuestionEvent: keep,
 // stop or cancel, and whether to save keep or stop as When quitting.
-func (a *App) AnswerQuitQuestion(ctx context.Context, answer string, remember bool) {
+func (a *App) AnswerQuitQuestion(answer string, remember bool) {
 	a.quitQuestion.mu.Lock()
 	reply := a.quitQuestion.reply
 	a.quitQuestion.reply = nil
@@ -78,9 +76,6 @@ func (a *App) AnswerQuitQuestion(ctx context.Context, answer string, remember bo
 
 // whenQuitting is the When quitting setting; anything unknown reads as ask.
 func (a *App) whenQuitting() string {
-	if a.Config == nil {
-		return whenQuittingAsk
-	}
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
 	switch a.Config.WhenQuitting {
@@ -93,9 +88,6 @@ func (a *App) whenQuitting() string {
 // ownedRunNames is the saved name of each local connection with an owned
 // run, in the order the connections are listed.
 func (a *App) ownedRunNames() []string {
-	if a.Config == nil {
-		return nil
-	}
 	owned := a.ownedRunConnections()
 	var names []string
 	for _, c := range a.ListConnections().Connections {
@@ -131,7 +123,6 @@ func (a *App) askAboutOwnedRuns() bool {
 	q := &a.quitQuestion
 	q.mu.Lock()
 	q.reply = reply
-	timeout := q.timeout
 	q.mu.Unlock()
 	defer func() {
 		q.mu.Lock()
@@ -140,16 +131,13 @@ func (a *App) askAboutOwnedRuns() bool {
 		}
 		q.mu.Unlock()
 	}()
-	if timeout <= 0 {
-		timeout = defaultQuitQuestionTimeout
-	}
 
 	// One window asks: the one the researcher used last.
 	a.sendTo(a.windowUsedLast(), quitQuestionEvent, QuitQuestion{Connections: names})
 	var answer quitAnswer
 	select {
 	case answer = <-reply:
-	case <-time.After(timeout):
+	case <-time.After(defaultQuitQuestionTimeout):
 		log.Printf("[!] no answer to the quit question, keeping Marasi running")
 		answer = quitAnswer{answer: quitAnswerKeep}
 	}

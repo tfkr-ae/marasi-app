@@ -19,8 +19,6 @@ import (
 // any Unix can install into a temp directory with it and a fake team
 // verifier.
 type bundleInstaller struct {
-	// assetName is the release asset to install, "marasi-app.app.zip".
-	assetName string
 	// teamOf returns the Apple developer team the bundle at a path is
 	// signed by, or "" when it has none. The real one runs codesign
 	// (codesignTeam); tests read a file.
@@ -32,7 +30,7 @@ type bundleInstaller struct {
 	original func(translocated string) (string, error)
 }
 
-func (b bundleInstaller) asset() string { return b.assetName }
+func (b bundleInstaller) asset() string { return "marasi-app.app.zip" }
 
 // locate walks up from the executable (Marasi.app/Contents/MacOS/marasi-app)
 // to the .app bundle that encloses it. A translocated bundle's location is
@@ -75,14 +73,7 @@ func (b bundleInstaller) checkReplaceable(location string) error {
 	if translocated(location) {
 		return failed(UpdateFailurePermissions, translocatedReason)
 	}
-	dir := filepath.Dir(location)
-	probe, err := os.CreateTemp(dir, ".marasi-app-write-check-*")
-	if err != nil {
-		return failed(UpdateFailurePermissions, "Marasi cannot write to %s, where it is installed", dir)
-	}
-	probe.Close()
-	_ = os.Remove(probe.Name())
-	return nil
+	return binaryInstaller{}.checkReplaceable(location)
 }
 
 // translocated reports whether location is a copy Gatekeeper's App

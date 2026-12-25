@@ -5,8 +5,7 @@ package main
 type dialogType int
 
 const (
-	infoDialog dialogType = iota
-	warningDialog
+	warningDialog dialogType = iota
 	questionDialog
 )
 
@@ -55,54 +54,29 @@ func nativeMessageDialog(goos string, show func(messageDialogOptions) (string, e
 		return show
 	}
 	return func(options messageDialogOptions) (string, error) {
-		action, ok := confirmAction(options)
-		if !ok {
-			return show(options)
-		}
 		question := options
 		question.Type = questionDialog
 		question.Buttons = nil
-		question.DefaultButton = "Yes"
+		question.DefaultButton = "No"
 		question.CancelButton = "No"
-		if options.DefaultButton == options.CancelButton {
-			question.DefaultButton = "No"
-		}
 		result, err := show(question)
 		if err != nil {
 			return "", err
 		}
 		if result == "Yes" {
-			return action, nil
+			return options.Buttons[1], nil
 		}
 		return options.CancelButton, nil
 	}
 }
 
-// confirmAction returns the button that is not the cancel button of a
-// Cancel-and-action confirmation, or false for any other dialog.
-func confirmAction(options messageDialogOptions) (string, bool) {
-	if len(options.Buttons) != 2 || options.CancelButton == "" {
-		return "", false
-	}
-	for i, button := range options.Buttons {
-		if button == options.CancelButton {
-			return options.Buttons[1-i], true
-		}
-	}
-	return "", false
-}
-
 // dialogButtons is the buttons a dialog shows. Wails answers only through a
-// button's callback, so a dialog without buttons gets the ones the OS would
-// draw: Yes and No for a question, OK otherwise.
+// button's callback, so a question without custom buttons gets Yes and No.
 func dialogButtons(options messageDialogOptions) []string {
 	if len(options.Buttons) > 0 {
 		return options.Buttons
 	}
-	if options.Type == questionDialog {
-		return []string{"Yes", "No"}
-	}
-	return []string{"OK"}
+	return []string{"Yes", "No"}
 }
 
 // dialogAnswerEnv, when set in a -tags server build, names the button every

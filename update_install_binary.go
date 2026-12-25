@@ -12,12 +12,9 @@ import (
 // symlinks resolved so a link in a PATH directory is left pointing at the
 // new build. It is not tied to Linux by a build tag, so tests on any
 // platform can install into a temp directory with it.
-type binaryInstaller struct {
-	// assetName is the release asset to install, "marasi-app" on Linux.
-	assetName string
-}
+type binaryInstaller struct{}
 
-func (b binaryInstaller) asset() string { return b.assetName }
+func (b binaryInstaller) asset() string { return "marasi-app" }
 
 func (b binaryInstaller) locate(executable string) (string, error) {
 	return filepath.EvalSymlinks(executable)

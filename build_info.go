@@ -30,27 +30,16 @@ func (a *App) GetBuildInfo() BuildInfo {
 	return a.build
 }
 
-// embeddedSigningPublicKey returns the Marasi signing key built into the app.
-// ok is false for a build made without one, such as a development build.
-func embeddedSigningPublicKey() (key minisign.PublicKey, ok bool, err error) {
-	if signingPublicKey == "" {
-		return key, false, nil
-	}
-	if err := key.UnmarshalText([]byte(signingPublicKey)); err != nil {
-		return key, false, err
-	}
-	return key, true, nil
-}
-
 // loadSigningKey is the key App.signingKey starts with: the embedded key, or
 // nil when the build has none or it is malformed, so the build cannot
 // install updates.
 func loadSigningKey() *minisign.PublicKey {
-	key, ok, err := embeddedSigningPublicKey()
+	if signingPublicKey == "" {
+		return nil
+	}
+	key, err := parseMinisignKey(signingPublicKey)
 	if err != nil {
 		log.Printf("the Marasi signing key built into this app is malformed, so it cannot install updates: %v", err)
-	}
-	if !ok {
 		return nil
 	}
 	return &key

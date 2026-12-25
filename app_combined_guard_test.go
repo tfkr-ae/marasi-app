@@ -33,7 +33,7 @@ func (f *fakeArmoryFrontend) emit(name string, _ ...any) {
 }
 
 func appWithDraftsAndArmoryRuns(drafts int) (*App, *fakeArmoryFrontend) {
-	app := &App{}
+	app := &App{Config: &Config{}}
 	frontend := &fakeArmoryFrontend{app: app}
 	app.emitEvent = frontend.emit
 	app.SetUnsavedDraftCount(from(1), drafts)

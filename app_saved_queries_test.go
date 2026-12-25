@@ -75,9 +75,6 @@ func TestAppSavedQueries(t *testing.T) {
 				if err == nil {
 					t.Fatalf("wanted: error\ngot: %+v", got)
 				}
-				if !reflect.DeepEqual(got, kept) {
-					t.Fatalf("wanted: the current queries returned\ngot: %+v", got)
-				}
 				if after, _ := os.ReadFile(appConfigPath(dir)); string(after) != string(before) {
 					t.Fatalf("wanted: file unchanged\ngot:\n%s", after)
 				}

@@ -101,7 +101,7 @@ func newBundleApp(t *testing.T, releases *fakeReleaseServer, keys signingKeys, r
 	app, events := newUpdateApp(t, "release", "16.10.2026", releases)
 	app.installLocation = filepath.Join(t.TempDir(), rel)
 	writeBundle(t, app.installLocation, runningBundle)
-	app.installer = bundleInstaller{assetName: "marasi-app.app.zip", teamOf: teamFile}
+	app.installer = bundleInstaller{teamOf: teamFile}
 	app.signingKey = &keys.public
 	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeAvailable {
 		t.Fatalf("wanted an update to install, got %q (%s)", check.Outcome, check.Reason)
@@ -219,8 +219,7 @@ func TestAnAppOpenedFromDownloadsUpdatesInDownloads(t *testing.T) {
 	translocated := filepath.Join(t.TempDir(), "T", "AppTranslocation", "6A1E4E1B-6B5C-4C1E-9F6A-2B7E7E0A4C11", "d", "Marasi.app")
 	writeBundle(t, translocated, runningBundle)
 	installer := bundleInstaller{
-		assetName: "marasi-app.app.zip",
-		teamOf:    teamFile,
+		teamOf: teamFile,
 		original: func(location string) (string, error) {
 			if location != mustEvalSymlinks(t, translocated) {
 				return "", fmt.Errorf("%s was not translocated", location)
@@ -239,9 +238,8 @@ func TestATranslocatedAppWhoseOriginalIsUnknownStaysWhereItRuns(t *testing.T) {
 	translocated := filepath.Join(t.TempDir(), "T", "AppTranslocation", "6A1E4E1B-6B5C-4C1E-9F6A-2B7E7E0A4C11", "d", "Marasi.app")
 	writeBundle(t, translocated, runningBundle)
 	installer := bundleInstaller{
-		assetName: "marasi-app.app.zip",
-		teamOf:    teamFile,
-		original:  func(string) (string, error) { return "", errors.New("not translocated") },
+		teamOf:   teamFile,
+		original: func(string) (string, error) { return "", errors.New("not translocated") },
 	}
 
 	got, err := installer.locate(filepath.Join(translocated, "Contents", "MacOS", "marasi-app"))

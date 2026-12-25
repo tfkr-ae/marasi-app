@@ -68,10 +68,7 @@ func TestLocateCLIPrefersTheCustomPathOverPATH(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	info, err := app.LocateCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
+	info := app.LocateCLI()
 
 	if !info.Found || info.Path != "/opt/custom/marasi" || info.Source != "custom" {
 		t.Fatalf("located %+v, want the custom path", info)
@@ -87,10 +84,7 @@ func TestLocateCLIFindsMarasiOnPATH(t *testing.T) {
 	}}
 	app := cliTestApp(t, probes, "/usr/local/bin/marasi")
 
-	info, err := app.LocateCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
+	info := app.LocateCLI()
 
 	if !info.Found || info.Path != "/usr/local/bin/marasi" || info.Source != "path" {
 		t.Fatalf("located %+v, want marasi on PATH", info)
@@ -108,10 +102,7 @@ func TestLocateCLIFallsBackToPATHWhenTheCustomPathStoppedBeingMarasi(t *testing.
 	}
 	probes.answers["/opt/custom/marasi"] = cliAnswer{exit: 2, stdout: notMarasiUsage}
 
-	info, err := app.LocateCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
+	info := app.LocateCLI()
 
 	if info.Path != "/usr/local/bin/marasi" || info.Source != "path" {
 		t.Fatalf("located %+v, want PATH after the custom path failed", info)
@@ -124,10 +115,7 @@ func TestLocateCLIFallsBackToPATHWhenTheCustomPathStoppedBeingMarasi(t *testing.
 func TestLocateCLIReportsNoCLIWhenThereIsNone(t *testing.T) {
 	app := cliTestApp(t, &cliProbes{}, "")
 
-	info, err := app.LocateCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
+	info := app.LocateCLI()
 
 	if info.Found || info.Path != "" {
 		t.Fatalf("located %+v, want nothing", info)
@@ -143,10 +131,7 @@ func TestLocateCLIRejectsAProgramOnPATHThatIsNotMarasi(t *testing.T) {
 	}}
 	app := cliTestApp(t, probes, "/usr/bin/marasi")
 
-	info, err := app.LocateCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
+	info := app.LocateCLI()
 
 	if info.Found {
 		t.Fatalf("located %+v, want a non-Marasi program refused", info)
@@ -227,9 +212,7 @@ func TestLocateCLIProbesWithTheIsolatedConfigDir(t *testing.T) {
 		return []byte(notRunning), 1, nil
 	}
 
-	if _, err := app.LocateCLI(); err != nil {
-		t.Fatal(err)
-	}
+	app.LocateCLI()
 
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "--config-dir /tmp/isolated") || !strings.Contains(joined, "service status") || !strings.Contains(joined, "--json") {
@@ -263,9 +246,7 @@ func TestConsumeProbeStatusIsSingleUseAndClearable(t *testing.T) {
 		"/usr/local/bin/marasi": {exit: 1, stdout: notRunning},
 	}}, "/usr/local/bin/marasi")
 
-	if _, err := app.LocateCLI(); err != nil {
-		t.Fatal(err)
-	}
+	app.LocateCLI()
 	if stdout, exit, ok := app.consumeProbeStatus("/usr/local/bin/marasi", localInstanceName); !ok || exit != 1 || string(stdout) != notRunning {
 		t.Fatalf("first consumeProbeStatus = (%q, %d, %v), want cached probe", string(stdout), exit, ok)
 	}
@@ -273,9 +254,7 @@ func TestConsumeProbeStatusIsSingleUseAndClearable(t *testing.T) {
 		t.Fatal("second consumeProbeStatus should miss after single use")
 	}
 
-	if _, err := app.LocateCLI(); err != nil {
-		t.Fatal(err)
-	}
+	app.LocateCLI()
 	app.clearProbeStatus()
 	if _, _, ok := app.consumeProbeStatus("/usr/local/bin/marasi", localInstanceName); ok {
 		t.Fatal("consumeProbeStatus should miss after clearProbeStatus")

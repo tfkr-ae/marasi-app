@@ -119,29 +119,27 @@ func (a *App) GetAppSavedQueries() AppSavedQueries {
 
 // SaveAppSavedQueries validates and persists the whole list of app-wide saved
 // queries, then makes it the live config and returns it in order. On error
-// the file and the in-memory config are unchanged and the current list is
-// returned.
+// the file and the in-memory config are unchanged.
 func (a *App) SaveAppSavedQueries(queries []SavedQuery) ([]SavedQuery, error) {
 	cfg := a.Config
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
-	current := slices.Clone(cfg.savedQueries)
 	next := make([]SavedQuery, 0, len(queries))
 	seen := map[string]bool{}
 	for _, q := range queries {
 		normalized, err := normalizeSavedQuery(q)
 		if err != nil {
-			return current, err
+			return nil, err
 		}
 		if seen[normalized.ID] {
-			return current, fmt.Errorf("saved query id %s is used twice", normalized.ID)
+			return nil, fmt.Errorf("saved query id %s is used twice", normalized.ID)
 		}
 		seen[normalized.ID] = true
 		next = append(next, normalized)
 	}
 	sortSavedQueries(next)
 	if err := writeConfigKeys(cfg.path(), map[string]any{savedQueriesKey: next}); err != nil {
-		return current, fmt.Errorf("saving saved queries: %w", err)
+		return nil, fmt.Errorf("saving saved queries: %w", err)
 	}
 	cfg.savedQueries = next
 	return slices.Clone(next), nil

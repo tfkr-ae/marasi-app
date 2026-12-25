@@ -225,7 +225,7 @@ func ownerAppWithTwoWindows(t *testing.T, cli *fakeCLI, answer string) (*App, *f
 				app.ArmoryRunsCancelled(from(e.window), "")
 			}()
 		case quitQuestionEvent:
-			go app.AnswerQuitQuestion(from(e.window), answer, false)
+			go app.AnswerQuitQuestion(answer, false)
 		}
 	}
 	return app, windows, first, second

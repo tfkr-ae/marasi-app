@@ -156,9 +156,6 @@ func TestReleaseCheckFindsANewerReleaseWithItsNotes(t *testing.T) {
 	if update.ReleasePage != "https://github.com/tfkr-ae/marasi-app/releases/tag/17.10.2026" {
 		t.Fatalf("wanted the release page, got %q", update.ReleasePage)
 	}
-	if check.Running.Version != "01.10.2026" {
-		t.Fatalf("wanted the running version, got %+v", check.Running)
-	}
 	data, ok := events.first(updateAvailableEvent)
 	if !ok || len(data) != 1 {
 		t.Fatalf("wanted one %s event, got %v", updateAvailableEvent, events.names)

@@ -2,9 +2,9 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,7 +48,6 @@ type LocalConnection struct {
 	URL string `json:"url"`
 	// Password is the control password, "" when the instance has none.
 	Password string `json:"password"`
-	Instance string `json:"instance"`
 	// StartedByApp is true when the instance's current run is the one the
 	// app started, so it stops it on quit.
 	StartedByApp bool `json:"startedByApp"`
@@ -76,9 +75,6 @@ type localInstance struct {
 func (a *App) localInstanceFor(id string) (name, port string, err error) {
 	if id == localConnectionID {
 		return localInstanceName, "", nil
-	}
-	if a.Config == nil {
-		return "", "", fmt.Errorf("no local connection %s", id)
 	}
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
@@ -116,7 +112,7 @@ func (a *App) localFor(id string) (*localInstance, error) {
 func (a *App) findCLIFor(l *localInstance) error {
 	path, err := a.findCLI()
 	if err != nil {
-		return codedError("finding the Marasi CLI", codeCLIMissing, nil, err)
+		return codedError("finding the Marasi CLI", codeCLIMissing, err)
 	}
 	l.cliPath = path
 	return nil
@@ -129,7 +125,9 @@ func (a *App) useLocalInstanceRuntime() {
 	a.useCLIRuntime()
 	a.runCLI = runCLI
 	a.findCLI = a.locatedCLIPath
-	a.newPassword = generatePassword
+	// rand.Text is base32, so it has no whitespace or control characters,
+	// which the service refuses.
+	a.newPassword = rand.Text
 	a.cliConfigDir = os.Getenv(cliConfigDirEnv)
 	a.localProxyListener = a.readLocalProxyListener
 }
@@ -155,13 +153,11 @@ func (a *App) ConnectLocal(id string) (LocalConnection, error) {
 	if err != nil {
 		return LocalConnection{}, err
 	}
-	owned := running && a.ownsRun(id, status.RunID)
+	owned := a.ownsRun(id, status.RunID)
 	if !running {
-		// The run the app may have owned is gone.
-		a.ownsRun(id, "")
 		startErr := a.startLocal(l)
 		if startErr != nil && !strings.Contains(startErr.Error(), "already running") {
-			return LocalConnection{}, codedError("starting the local instance", codeInstanceFailed, nil, startErr)
+			return LocalConnection{}, fmt.Errorf("starting the local instance: %w", startErr)
 		}
 		if startErr != nil {
 			// Someone else started it since the status: attach to theirs.
@@ -172,10 +168,7 @@ func (a *App) ConnectLocal(id string) (LocalConnection, error) {
 		owned = startErr == nil && a.savedOwnedRun(id) != ""
 	}
 	if running && status.ControlListener == nil {
-		password, err := a.newPassword()
-		if err != nil {
-			return LocalConnection{}, err
-		}
+		password := a.newPassword()
 		if err := a.cli(l, []string{"MARASI_PASSWORD=" + password}, nil,
 			"service", "control", "start", "--address", "127.0.0.1", "--port", "0"); err != nil {
 			return LocalConnection{}, instanceError("turning on the local instance's control listener", status, err)
@@ -186,7 +179,7 @@ func (a *App) ConnectLocal(id string) (LocalConnection, error) {
 	if err := a.cli(l, nil, &pair, "service", "control", "pair"); err != nil {
 		return LocalConnection{}, instanceError("reading the local instance's address", status, err)
 	}
-	return LocalConnection{URL: pair.URL, Password: pair.Password, Instance: pair.Instance, StartedByApp: owned}, nil
+	return LocalConnection{URL: pair.URL, Password: pair.Password, StartedByApp: owned}, nil
 }
 
 // Pairing is what another client needs to reach the local instance's control
@@ -221,16 +214,16 @@ func (a *App) LocalPairing(id string) (Pairing, error) {
 
 // instanceError is err from a control route of the running instance: an
 // instance_outdated error naming its version when the instance is too old
-// to serve the route (it answers 404), else instance_failed.
+// to serve the route (it answers 404), else a plain wrapped error.
 func instanceError(what string, status localInstanceStatus, err error) error {
 	if !strings.Contains(err.Error(), "404 Not Found") {
-		return codedError(what, codeInstanceFailed, nil, err)
+		return fmt.Errorf("%s: %w", what, err)
 	}
 	version := status.Version
 	if version == "" {
 		version = "unknown"
 	}
-	return codedError(what, codeInstanceOutdated, nil,
+	return codedError(what, codeInstanceOutdated,
 		fmt.Errorf("Marasi %s is running, older than this app needs: %w", version, err))
 }
 
@@ -255,7 +248,7 @@ func (a *App) RestartLocalInstance(id string) error {
 	var extra []string
 	if running {
 		if err := a.cli(l, nil, nil, "service", "stop"); err != nil {
-			return codedError("stopping the local instance", codeInstanceFailed, nil, err)
+			return fmt.Errorf("stopping the local instance: %w", err)
 		}
 		if status.Project != "" {
 			extra = []string{"--project", status.Project}
@@ -263,7 +256,7 @@ func (a *App) RestartLocalInstance(id string) error {
 	}
 	a.saveOwnedRun(id, "")
 	if err := a.startLocal(l, extra...); err != nil {
-		return codedError("starting the local instance", codeInstanceFailed, nil, err)
+		return fmt.Errorf("starting the local instance: %w", err)
 	}
 	return nil
 }
@@ -294,7 +287,7 @@ func (a *App) localStatus(l *localInstance) (status localInstanceStatus, running
 		if strings.Contains(err.Error(), "is not running") {
 			return status, false, nil
 		}
-		return status, false, codedError("reading the local instance", codeInstanceFailed, nil, err)
+		return status, false, fmt.Errorf("reading the local instance: %w", err)
 	}
 	return status, true, nil
 }
@@ -310,10 +303,7 @@ func (a *App) localStatus(l *localInstance) (status localInstanceStatus, running
 // instance (--project-name), not the scratchpad. extra are more
 // `service start` flags, such as --project.
 func (a *App) startLocal(l *localInstance, extra ...string) error {
-	password, err := a.newPassword()
-	if err != nil {
-		return err
-	}
+	password := a.newPassword()
 	address, port := a.listenerDefaults()
 	fixed := l.port != ""
 	if fixed {
@@ -331,7 +321,7 @@ func (a *App) startLocal(l *localInstance, extra ...string) error {
 		args := append([]string{"service", "start", "--address", address, "--port", port, "--control-address", "127.0.0.1:0"}, extra...)
 		return a.cli(l, []string{"MARASI_PASSWORD=" + password}, &started, args...)
 	}
-	err = start(port)
+	err := start(port)
 	if err != nil && address != loopback && addressMissing(err) {
 		// The default address belongs to another network or machine (an app
 		// config copied from an old laptop): start on loopback this time and
@@ -367,16 +357,7 @@ func (a *App) startLocal(l *localInstance, extra ...string) error {
 // listenerDefaults is the proxy listener the app starts the local instance
 // on: default_address and default_port in app config, else 127.0.0.1:8080.
 func (a *App) listenerDefaults() (address, port string) {
-	address, port = loopback, "8080"
-	if a.Config != nil {
-		if a.Config.DefaultAddress != "" {
-			address = a.Config.DefaultAddress
-		}
-		if a.Config.DefaultPort != "" {
-			port = a.Config.DefaultPort
-		}
-	}
-	return address, port
+	return cmp.Or(a.Config.DefaultAddress, loopback), cmp.Or(a.Config.DefaultPort, "8080")
 }
 
 // loopback is where the proxy starts when the default address isn't there.
@@ -404,9 +385,7 @@ func portTaken(err error) bool {
 func (a *App) stopOwnedRuns() error {
 	var errs []error
 	for _, id := range a.ownedRunConnections() {
-		if err := a.stopOwnedRun(id); err != nil {
-			errs = append(errs, err)
-		}
+		errs = append(errs, a.stopOwnedRun(id))
 	}
 	return errors.Join(errs...)
 }
@@ -430,11 +409,11 @@ func (a *App) stopOwnedRun(id string) error {
 			return fmt.Errorf("stopping local instance %s: %w", l.name, err)
 		}
 	}
-	status, running, err := a.localStatus(l)
+	status, _, err := a.localStatus(l)
 	if err != nil {
 		return fmt.Errorf("checking local instance %s before stopping it: %w", l.name, err)
 	}
-	if !a.ownsRun(id, runIDIf(running, status)) {
+	if !a.ownsRun(id, status.RunID) {
 		return nil
 	}
 	if err := a.cli(l, nil, nil, "service", "stop"); err != nil {
@@ -442,14 +421,6 @@ func (a *App) stopOwnedRun(id string) error {
 	}
 	a.saveOwnedRun(id, "")
 	return nil
-}
-
-// runIDIf is status's run_id when the instance is running, else "".
-func runIDIf(running bool, status localInstanceStatus) string {
-	if !running {
-		return ""
-	}
-	return status.RunID
 }
 
 // cli runs a CLI command with --json for instance l, through the CLI at
@@ -524,16 +495,6 @@ func runCLI(ctx context.Context, path string, args, env []string) ([]byte, int, 
 		return nil, 0, err
 	}
 	return stdout.Bytes(), 0, nil
-}
-
-// generatePassword is a random control password: URL-safe base64, so it has
-// no whitespace or control characters, which the service refuses.
-func generatePassword() (string, error) {
-	buf := make([]byte, 24)
-	if _, err := rand.Read(buf); err != nil {
-		return "", fmt.Errorf("generating the control password: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
 // readLocalProxyListener returns the Local connection's proxy listener

@@ -68,7 +68,7 @@ func validChromePath(path chrome.PathConfig) bool {
 func validProfileName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if !ownDirName(name) {
-		return "", codedError("checking Chrome profile", codeChromeProfileInvalid, nil,
+		return "", codedError("checking Chrome profile", codeChromeProfileInvalid,
 			fmt.Errorf("%q: %w name", name, errChromeInvalid))
 	}
 	return name, nil

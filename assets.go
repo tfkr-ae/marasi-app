@@ -35,10 +35,10 @@ func newAssetHandler(build fs.FS, gzipPassthrough bool) http.Handler {
 	if !gzipPassthrough {
 		return decoded
 	}
-	// Pre-index stored files once at startup and share a single
+	// Pre-index stored .gz files once at startup and share a single
 	// AssetFileServerFS handler across all gzip requests instead of
 	// constructing one per HTTP request.
-	allPaths, gzPaths := indexAssetPaths(build)
+	gzPaths := indexGzipPaths(build)
 	rawGzip := application.AssetFileServerFS(&gzipFS{base: build})
 	return http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 		rw.Header().Add("Vary", "Accept-Encoding")
@@ -47,49 +47,25 @@ func newAssetHandler(build fs.FS, gzipPassthrough bool) http.Handler {
 			return
 		}
 		clean := strings.TrimPrefix(path.Clean("/"+req.URL.Path), "/")
-		encoded := isEncodedPath(clean, allPaths, gzPaths)
+		encoded := gzPaths[clean] || gzPaths[clean+".html"] || gzPaths[path.Join(clean, "index.html")]
 		rawGzip.ServeHTTP(&encodingWriter{ResponseWriter: rw, encoded: encoded}, req)
 	})
 }
 
-func indexAssetPaths(build fs.FS) (allPaths map[string]bool, gzPaths map[string]bool) {
-	allPaths = make(map[string]bool)
-	gzPaths = make(map[string]bool)
+func indexGzipPaths(build fs.FS) map[string]bool {
+	gzPaths := make(map[string]bool)
 	_ = fs.WalkDir(build, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
-		allPaths[p] = true
-		if strings.HasSuffix(p, ".gz") {
-			orig := strings.TrimSuffix(p, ".gz")
-			allPaths[orig] = true
+		if orig, ok := strings.CutSuffix(p, ".gz"); ok {
 			if _, statErr := fs.Stat(build, orig); statErr != nil {
 				gzPaths[orig] = true
 			}
 		}
 		return nil
 	})
-	return allPaths, gzPaths
-}
-
-// isEncodedPath mirrors Wails AssetFileServerFS path resolution (direct file,
-// extensionless <path>.html, directory index.html, or SPA fallback to root
-// index.html) to determine whether the served file comes from a stored .gz.
-func isEncodedPath(clean string, allPaths, gzPaths map[string]bool) bool {
-	if clean == "" || clean == "." {
-		return gzPaths["index.html"]
-	}
-	if allPaths[clean] {
-		return gzPaths[clean]
-	}
-	if !strings.HasSuffix(clean, "/") && allPaths[clean+".html"] {
-		return gzPaths[clean+".html"]
-	}
-	dirIndex := strings.TrimSuffix(clean, "/") + "/index.html"
-	if allPaths[dirIndex] {
-		return gzPaths[dirIndex]
-	}
-	return gzPaths["index.html"]
+	return gzPaths
 }
 
 // acceptsGzip reports whether an Accept-Encoding value allows gzip.
@@ -155,8 +131,6 @@ func (w *encodingWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-func (w *encodingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
 type cachedAsset struct {
 	name string
 	data []byte
@@ -190,9 +164,6 @@ func newGunzipFS(base fs.FS) *gunzipFS {
 func (g *gunzipFS) get(name string) (cachedAsset, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.entries == nil {
-		return cachedAsset{}, false
-	}
 	if elem, ok := g.entries[name]; ok {
 		g.order.MoveToFront(elem)
 		return elem.Value.(cachedAsset), true
@@ -207,10 +178,6 @@ func (g *gunzipFS) put(entry cachedAsset) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.entries == nil {
-		g.entries = make(map[string]*list.Element)
-		g.order = list.New()
-	}
 	if elem, ok := g.entries[entry.name]; ok {
 		old := elem.Value.(cachedAsset)
 		g.totalBytes -= len(old.data)
@@ -224,9 +191,6 @@ func (g *gunzipFS) put(entry cachedAsset) {
 	}
 	for g.totalBytes > maxGunzipCacheBytes {
 		back := g.order.Back()
-		if back == nil {
-			break
-		}
 		evicted := back.Value.(cachedAsset)
 		g.order.Remove(back)
 		delete(g.entries, evicted.name)

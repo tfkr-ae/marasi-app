@@ -37,24 +37,15 @@ func (a *App) updateHTTPClient() *http.Client {
 	if a.updateClient != nil {
 		return a.updateClient
 	}
-	if a.systemProxy != nil {
-		systemProxy := a.systemProxy
-		return &http.Client{
-			Transport: &http.Transport{
-				Proxy: func(request *http.Request) (*url.URL, error) {
-					return a.updateProxy(systemProxy, request)
-				},
-				TLSHandshakeTimeout:   10 * time.Second,
-				ResponseHeaderTimeout: 30 * time.Second,
-			},
-		}
-	}
 	a.updateClientMu.Lock()
 	defer a.updateClientMu.Unlock()
 	if a.sharedUpdateClient == nil {
 		a.sharedUpdateClient = &http.Client{
 			Transport: &http.Transport{
 				Proxy: func(request *http.Request) (*url.URL, error) {
+					if a.systemProxy != nil {
+						return a.updateProxy(a.systemProxy, request)
+					}
 					return a.updateProxy(cachedSystemProxy(), request)
 				},
 				MaxIdleConns:          10,

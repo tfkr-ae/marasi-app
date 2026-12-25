@@ -163,12 +163,6 @@ func (w *wailsWindows) focus(id uint) {
 	}
 }
 
-func (w *wailsWindows) close(id uint) {
-	if window := w.find(id); window != nil {
-		window.Close()
-	}
-}
-
 // recordBounds updates window id's last known normal bounds when it is not
 // minimised.
 func (w *wailsWindows) recordBounds(id uint) {

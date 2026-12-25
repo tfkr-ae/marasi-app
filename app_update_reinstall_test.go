@@ -19,7 +19,7 @@ func newNightlyInstallApp(t *testing.T, releases *fakeReleaseServer, keys signin
 	if err := os.WriteFile(app.installLocation, runningBinary, 0o755); err != nil {
 		t.Fatalf("writing the running build: %v", err)
 	}
-	app.installer = binaryInstaller{assetName: "marasi-app"}
+	app.installer = binaryInstaller{}
 	app.signingKey = &keys.public
 	return app, events
 }

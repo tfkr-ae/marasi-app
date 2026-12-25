@@ -22,11 +22,6 @@ const (
 	listenerLoopback = "listener_loopback"
 )
 
-var (
-	errListenerInactive = errors.New("the proxy listener is stopped")
-	errListenerLoopback = errors.New("the remote proxy listener binds loopback only")
-)
-
 // ChromeStart is what Start Chrome needs from the frontend: the profile, the
 // active connection, and what the frontend read through its service client,
 // the proxy listener ("host:port" from GET /listener/status, "" when it is
@@ -101,7 +96,7 @@ func (a *App) StartBrowser(start ChromeStart) error {
 	defer a.chromeOwnersMu.Unlock()
 	if owner, ok := a.chromeOwners[profile]; ok && owner.id != start.ConnectionID &&
 		chromeProfileRunning(filepath.Join(a.marasiConfigDir, "chrome_profiles", profile)) {
-		return codedError("starting Chrome", codeChromeProfileInUse, nil,
+		return codedError("starting Chrome", codeChromeProfileInUse,
 			fmt.Errorf("%s is open for %s", chromeProfileName(profile), owner.name))
 	}
 	launch := ChromeLaunch{
@@ -113,7 +108,7 @@ func (a *App) StartBrowser(start ChromeStart) error {
 		Paths:     settings.paths,
 	}
 	if err := a.launchChrome(launch); err != nil {
-		return codedError("starting Chrome", codeChromeLaunchFailed, nil, err)
+		return codedError("starting Chrome", codeChromeLaunchFailed, err)
 	}
 	if a.chromeOwners == nil {
 		a.chromeOwners = map[string]chromeOwner{}
@@ -137,7 +132,7 @@ func chromeProfileName(profile string) string {
 // listener on loopback only is refused.
 func chromeProxy(start ChromeStart) (address, port string, err error) {
 	if start.ProxyListener == "" {
-		return "", "", fmt.Errorf("starting Chrome: %s: %w", listenerInactive, errListenerInactive)
+		return "", "", codedError("starting Chrome", listenerInactive, errors.New("the proxy listener is stopped"))
 	}
 	host, port, err := net.SplitHostPort(start.ProxyListener)
 	if err != nil {
@@ -156,7 +151,7 @@ func chromeProxy(start ChromeStart) (address, port string, err error) {
 		}
 		return serviceURL.Hostname(), port, nil
 	case remote && (strings.EqualFold(host, "localhost") || (parseErr == nil && ip.IsLoopback())):
-		return "", "", fmt.Errorf("starting Chrome: %s: %w", listenerLoopback, errListenerLoopback)
+		return "", "", codedError("starting Chrome", listenerLoopback, errors.New("the remote proxy listener binds loopback only"))
 	}
 	return host, port, nil
 }

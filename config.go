@@ -25,18 +25,15 @@ type TestCase struct {
 
 // TestCaseProfile represents the entire test_cases.yml structure.
 type TestCaseProfile struct {
-	Title       string     `mapstructure:"title"`
-	Description string     `mapstructure:"description"`
-	Version     string     `mapstructure:"version"`
-	TestCases   []TestCase `mapstructure:"test_cases"`
+	TestCases []TestCase `mapstructure:"test_cases"`
 }
 
 // Config represents the application configuration stored in YAML format.
 // It contains settings for the proxy server and user preferences.
 type Config struct {
-	ConfigDir      string `mapstructure:"config_dir"`      // Current config dir
-	DesktopOS      string `mapstructure:"desktop_os"`      // Operating system identifier
-	VimEnabled     bool   `mapstructure:"vim_enabled"`     // Whether vim-style keybindings are enabled
+	ConfigDir      string `mapstructure:"config_dir"`
+	DesktopOS      string `mapstructure:"desktop_os"`
+	VimEnabled     bool   `mapstructure:"vim_enabled"`
 	DefaultAddress string `mapstructure:"default_address"` // Default proxy server address
 	DefaultPort    string `mapstructure:"default_port"`    // Default proxy server port
 	SyntaxMode     string `mapstructure:"syntax_mode"`
@@ -126,35 +123,20 @@ func (cfg *Config) path() string {
 }
 
 // ToggleFlag toggles a boolean configuration flag and saves the configuration to disk.
-//
-// Parameters:
-//   - name: The name of the configuration flag to toggle
-//
-// Returns:
-//   - error: Configuration error if the flag doesn't exist or save fails
 func (cfg *Config) ToggleFlag(name string) error {
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
 	if !cfg.v.IsSet(name) {
-		// Key doesn't exist
 		return fmt.Errorf("checking if %s exists", name)
 	}
 	return cfg.writeFlag(name, !cfg.v.GetBool(name))
 }
 
 // SetFlag sets a configuration flag to a specific value and saves the configuration to disk.
-//
-// Parameters:
-//   - name: The name of the configuration flag to set
-//   - value: The string value to set
-//
-// Returns:
-//   - error: Configuration error if the flag doesn't exist or save fails
 func (cfg *Config) SetFlag(name string, value string) error {
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
 	if !cfg.v.IsSet(name) {
-		// Key doesn't exist
 		return fmt.Errorf("checking if %s exists", name)
 	}
 	return cfg.writeFlag(name, value)
@@ -174,17 +156,8 @@ func (cfg *Config) writeFlag(name string, value any) error {
 }
 
 func LoadConfig(appConfigDir string) (*Config, error) {
-	_, err := os.ReadDir(appConfigDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			log.Println("[*] creating config dir")
-			err := os.MkdirAll(appConfigDir, 0700)
-			if err != nil {
-				return nil, fmt.Errorf("creating config dir %s: %w", appConfigDir, err)
-			}
-		} else {
-			return nil, fmt.Errorf("checking if directory exists %s: %w", appConfigDir, err)
-		}
+	if err := os.MkdirAll(appConfigDir, 0700); err != nil {
+		return nil, fmt.Errorf("creating config dir %s: %w", appConfigDir, err)
 	}
 	config := &Config{ConfigDir: appConfigDir}
 
@@ -296,14 +269,8 @@ func loadTestCases(dir string, cfg *Config) error {
 		return fmt.Errorf("reading test_cases.yml: %w", err)
 	}
 
-	var profile TestCaseProfile
-	if err := tcViper.Unmarshal(&profile); err != nil {
+	if err := tcViper.Unmarshal(&cfg.TestCaseProfile); err != nil {
 		return fmt.Errorf("unmarshalling test cases profile: %w", err)
 	}
-
-	// Assign the parsed profile to the main config struct
-	cfg.TestCaseProfile = profile
-
-	// tcViper is naturally garbage collected here since we don't need to save with it
 	return nil
 }

@@ -33,7 +33,7 @@ func (a *App) DismissUpdate() (UpdateState, error) {
 	if err := a.Config.setDismissedUpdate(update.identity()); err != nil {
 		return a.GetUpdateState(), fmt.Errorf("dismissing the update: %w", err)
 	}
-	a.setKnownUpdate(nil)
+	a.updates.setKnown(nil)
 	return a.GetUpdateState(), nil
 }
 

@@ -99,7 +99,7 @@ func newInstallApp(t *testing.T, releases *fakeReleaseServer, keys signingKeys) 
 	if err := os.WriteFile(app.installLocation, runningBinary, 0o755); err != nil {
 		t.Fatalf("writing the running build: %v", err)
 	}
-	app.installer = binaryInstaller{assetName: "marasi-app"}
+	app.installer = binaryInstaller{}
 	app.signingKey = &keys.public
 	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeAvailable {
 		t.Fatalf("wanted an update to install, got %q (%s)", check.Outcome, check.Reason)
@@ -623,7 +623,7 @@ func TestAFailedSwapStopsAtTheInstallStepAfterDownloading(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			app, events, _ := newInstallableApp(t)
-			app.installer = failingSwap{binaryInstaller: binaryInstaller{assetName: "marasi-app"}, err: c.err}
+			app.installer = failingSwap{err: c.err}
 
 			result, err := app.InstallUpdate()
 
@@ -667,9 +667,9 @@ func assertFoundBeforeDownloading(t *testing.T, result UpdateInstall) {
 	}
 }
 
-// assertInstallFailed fails unless the install failed with kind at step, a
-// reason containing reason and the release page, emitted it, left nothing
-// staged beside the install location, and recorded the failed state.
+// assertInstallFailed fails unless the install failed with kind at step and a
+// reason containing reason, emitted it, left nothing staged beside the install
+// location, and recorded the failed state.
 func assertInstallFailed(t *testing.T, app *App, events *recordedEvents, result UpdateInstall, kind UpdateFailureKind, step InstallStep, reason string) {
 	t.Helper()
 	if result.Outcome != InstallOutcomeFailed || result.Failure == nil {
@@ -681,9 +681,6 @@ func assertInstallFailed(t *testing.T, app *App, events *recordedEvents, result 
 	}
 	if failure.Step != step {
 		t.Fatalf("wanted the %s failure to stop at the %s step, got %q", kind, step, failure.Step)
-	}
-	if failure.ReleasePage != "https://github.com/tfkr-ae/marasi-app/releases/tag/17.10.2026" {
-		t.Fatalf("wanted the failure to link the release page, got %q", failure.ReleasePage)
 	}
 	assertOnlyFile(t, app.installLocation)
 	data, ok := events.first(updateFailedEvent)
@@ -699,9 +696,8 @@ func assertInstallFailed(t *testing.T, app *App, events *recordedEvents, result 
 	}
 }
 
-// assertFailed fails unless the install failed with kind at step, a reason
-// containing reason and the release page, emitted it, and left the running
-// build alone.
+// assertFailed fails unless the install failed with kind at step and a reason
+// containing reason, emitted it, and left the running build alone.
 func assertFailed(t *testing.T, app *App, events *recordedEvents, result UpdateInstall, kind UpdateFailureKind, step InstallStep, reason string) {
 	t.Helper()
 	assertInstallFailed(t, app, events, result, kind, step, reason)
@@ -766,9 +762,6 @@ func TestNightlyReplacedBeforeInstallIsRefusedWhenSignatureNamesTheNewerNightly(
 		result.Failure.Kind != UpdateFailureSignature || result.Failure.Step != InstallStepVerify ||
 		!strings.Contains(result.Failure.Reason, "signature is for another release") {
 		t.Fatalf("wanted signature mismatch failure at verify step, got %+v", result)
-	}
-	if !strings.HasSuffix(result.Failure.ReleasePage, "/releases/tag/nightly") {
-		t.Fatalf("wanted nightly release page link, got %q", result.Failure.ReleasePage)
 	}
 	assertInstalled(t, app.installLocation, runningBinary)
 	if !events.has(updateFailedEvent) || events.has(updateInstalledEvent) {

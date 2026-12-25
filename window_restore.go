@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
 
@@ -75,10 +74,9 @@ func (a *App) openStartWindows() {
 }
 
 // openWindow opens a window on spec and saves the open windows.
-func (a *App) openWindow(spec WindowSpec) uint {
-	id := a.windows.open(spec)
+func (a *App) openWindow(spec WindowSpec) {
+	a.windows.open(spec)
 	a.windowsChanged()
-	return id
 }
 
 // windowsChanged saves the open windows after one opened, closed or
@@ -118,7 +116,7 @@ func (a *App) saveOpenWindows() {
 	}
 	if err := writeConfigKeys(a.Config.path(), map[string]any{openWindowsKey: saved}); err != nil {
 		// The windows still open; only a relaunch misses them.
-		log.Printf("[!] %v", fmt.Errorf("saving the open windows: %w", err))
+		log.Printf("[!] saving the open windows: %v", err)
 		return
 	}
 	a.Config.openWindows = saved

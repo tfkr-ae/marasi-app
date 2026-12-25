@@ -3,7 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -29,24 +30,19 @@ func (a *App) SetOpenToolDocuments(ctx context.Context, kind string, count int) 
 // as "2 drawings and 1 recipe exist only in memory. Switch Project will
 // discard them.", or is empty. Kinds are named in alphabetical order.
 func toolDocumentsMessage(counts map[string]int, action string) string {
-	kinds := make([]string, 0, len(counts))
 	total := 0
-	for kind, count := range counts {
-		kinds = append(kinds, kind)
-		total += count
-	}
-	if total == 0 {
-		return ""
-	}
-	sort.Strings(kinds)
-	parts := make([]string, len(kinds))
-	for i, kind := range kinds {
+	parts := make([]string, 0, len(counts))
+	for _, kind := range slices.Sorted(maps.Keys(counts)) {
 		count := counts[kind]
+		total += count
 		noun := kind
 		if count != 1 {
 			noun += "s"
 		}
-		parts[i] = fmt.Sprintf("%d %s", count, noun)
+		parts = append(parts, fmt.Sprintf("%d %s", count, noun))
+	}
+	if total == 0 {
+		return ""
 	}
 	if total == 1 {
 		return parts[0] + " exists only in memory. " + action + " will discard it."

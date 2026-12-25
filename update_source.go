@@ -20,51 +20,24 @@ type releaseSource struct {
 	client *http.Client
 }
 
-// githubRelease is the part of a GitHub release the app reads.
-type githubRelease struct {
-	Tag        string
-	Name       string
-	Notes      string
-	Page       string
-	Prerelease bool
-	Assets     []releaseAsset
-}
-
-// releaseAsset is a file attached to a release.
-type releaseAsset struct {
-	Name string
-	Size int64
-	URL  string
-}
-
-// asset returns the release's asset called name.
-func (r githubRelease) asset(name string) (releaseAsset, bool) {
-	for _, asset := range r.Assets {
-		if asset.Name == name {
-			return asset, true
-		}
-	}
-	return releaseAsset{}, false
-}
-
 // errReleaseNotFound: GitHub has no such release (no release published yet,
 // or the nightly is being republished).
 var errReleaseNotFound = errors.New("release not found")
 
 // latestRelease returns the latest release that is not a prerelease.
-func (s releaseSource) latestRelease(ctx context.Context) (githubRelease, error) {
+func (s releaseSource) latestRelease(ctx context.Context) (marasicli.Release, error) {
 	return s.get(ctx, "/releases/latest")
 }
 
 // releaseByTag returns the release tagged tag, such as "nightly".
-func (s releaseSource) releaseByTag(ctx context.Context, tag string) (githubRelease, error) {
+func (s releaseSource) releaseByTag(ctx context.Context, tag string) (marasicli.Release, error) {
 	return s.get(ctx, "/releases/tags/"+url.PathEscape(tag))
 }
 
-func (s releaseSource) get(ctx context.Context, path string) (githubRelease, error) {
+func (s releaseSource) get(ctx context.Context, path string) (marasicli.Release, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(s.base, "/")+path, nil)
 	if err != nil {
-		return githubRelease{}, fmt.Errorf("building the GitHub request: %w", err)
+		return marasicli.Release{}, fmt.Errorf("building the GitHub request: %w", err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -72,33 +45,23 @@ func (s releaseSource) get(ctx context.Context, path string) (githubRelease, err
 
 	res, err := s.client.Do(req)
 	if err != nil {
-		return githubRelease{}, fmt.Errorf("could not reach GitHub: %w", unwrapURLError(err))
+		return marasicli.Release{}, fmt.Errorf("could not reach GitHub: %w", unwrapURLError(err))
 	}
 	defer res.Body.Close()
 
 	switch {
 	case res.StatusCode == http.StatusNotFound:
-		return githubRelease{}, errReleaseNotFound
+		return marasicli.Release{}, errReleaseNotFound
 	case res.StatusCode == http.StatusForbidden && res.Header.Get("X-RateLimit-Remaining") == "0",
 		res.StatusCode == http.StatusTooManyRequests:
-		return githubRelease{}, errors.New("GitHub's rate limit for update checks is used up; try again in an hour")
+		return marasicli.Release{}, errors.New("GitHub's rate limit for update checks is used up; try again in an hour")
 	case res.StatusCode != http.StatusOK:
-		return githubRelease{}, fmt.Errorf("GitHub answered %s", res.Status)
+		return marasicli.Release{}, fmt.Errorf("GitHub answered %s", res.Status)
 	}
 
-	var body marasicli.Release
-	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&body); err != nil {
-		return githubRelease{}, fmt.Errorf("reading GitHub's answer: %w", err)
-	}
-	release := githubRelease{
-		Tag:        body.TagName,
-		Name:       body.Name,
-		Notes:      body.Body,
-		Page:       body.HTMLURL,
-		Prerelease: body.Prerelease,
-	}
-	for _, asset := range body.Assets {
-		release.Assets = append(release.Assets, releaseAsset{Name: asset.Name, Size: asset.Size, URL: asset.URL})
+	var release marasicli.Release
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&release); err != nil {
+		return marasicli.Release{}, fmt.Errorf("reading GitHub's answer: %w", err)
 	}
 	return release, nil
 }

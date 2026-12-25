@@ -52,8 +52,8 @@ func TestStopLocalInstanceReportsTheCLIsError(t *testing.T) {
 
 	err := app.StopLocalInstance(localConnectionID)
 
-	if err == nil || !strings.Contains(err.Error(), "permission denied") || !strings.Contains(err.Error(), codeInstanceFailed) {
-		t.Fatalf("err = %v, want the CLI's error as instance_failed", err)
+	if err == nil || !strings.Contains(err.Error(), "permission denied") || strings.Contains(err.Error(), codeInstanceOutdated) {
+		t.Fatalf("err = %v, want the CLI's error", err)
 	}
 	if run := app.savedOwnedRun(localConnectionID); run != "run-app" {
 		t.Fatalf("owned run %q, want it kept while the run may still be there", run)
@@ -136,8 +136,8 @@ func TestStartLocalInstanceReportsAFailedStart(t *testing.T) {
 
 	err := app.StartLocalInstance(localConnectionID, "/p/gone.marasi")
 
-	if err == nil || !strings.Contains(err.Error(), "no such file") || !strings.Contains(err.Error(), codeInstanceFailed) {
-		t.Fatalf("err = %v, want the CLI's error as instance_failed", err)
+	if err == nil || !strings.Contains(err.Error(), "no such file") || strings.Contains(err.Error(), codeInstanceOutdated) {
+		t.Fatalf("err = %v, want the CLI's error", err)
 	}
 }
 

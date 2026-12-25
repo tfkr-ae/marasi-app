@@ -1,10 +1,11 @@
 // An error the frontend acts on carries a code in its text, since the text
-// is all Wails passes on: "<what>: <code> (<id>, <id>): <cause>" when it
-// names ids, "<what>: <code>: <cause>" when it does not. The Go side builds
-// them with codedError (coded_error.go: cli_missing, instance_failed,
-// chrome_launch_failed) and by hand (chrome.go: listener_inactive,
-// listener_loopback); the service client's ServiceError uses the same text
-// for the service's refusals (lib/service/errors.js).
+// is all Wails passes on: "<what>: <code>: <cause>", or
+// "<what>: <code> (<id>, <id>): <cause>" when the service names ids. The Go
+// side builds them with codedError (coded_error.go: cli_missing,
+// instance_outdated, chrome_launch_failed, chrome_profile_in_use,
+// chrome_profile_invalid; chrome.go: listener_inactive, listener_loopback);
+// the service client's ServiceError uses the same text for the service's
+// refusals (lib/service/errors.js).
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -55,13 +56,8 @@ func writeConfigKeys(path string, values map[string]any) error {
 	if err != nil {
 		return err
 	}
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
 	mapping := doc.Content[0]
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(values)) {
 		var value yaml.Node
 		if err := value.Encode(values[key]); err != nil {
 			return fmt.Errorf("encoding %s: %w", key, err)
@@ -75,36 +71,22 @@ func writeConfigKeys(path string, values map[string]any) error {
 	return writeConfigDocument(path, doc)
 }
 
-// deleteConfigKeys removes the given top-level keys from the app config,
-// leaving every other key as parsed, and writes the file atomically. If none
-// of the keys are present, the file is left untouched.
-func deleteConfigKeys(path string, keys ...string) error {
-	if len(keys) == 0 {
-		return nil
-	}
+// deleteConfigKeys removes the given top-level key from the app config,
+// leaving every other key as parsed, and writes the file atomically. If the
+// key is absent, the file is left untouched.
+func deleteConfigKeys(path, key string) error {
 	doc, err := readConfigDocument(path)
 	if err != nil {
 		return err
 	}
-	drop := make(map[string]struct{}, len(keys))
-	for _, key := range keys {
-		drop[key] = struct{}{}
-	}
 	mapping := doc.Content[0]
-	kept := make([]*yaml.Node, 0, len(mapping.Content))
-	removed := false
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if _, ok := drop[mapping.Content[i].Value]; ok {
-			removed = true
-			continue
+		if mapping.Content[i].Value == key {
+			mapping.Content = slices.Delete(mapping.Content, i, i+2)
+			return writeConfigDocument(path, doc)
 		}
-		kept = append(kept, mapping.Content[i], mapping.Content[i+1])
 	}
-	if !removed {
-		return nil
-	}
-	mapping.Content = kept
-	return writeConfigDocument(path, doc)
+	return nil
 }
 
 func writeConfigDocument(path string, doc *yaml.Node) error {

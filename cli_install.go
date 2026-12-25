@@ -19,22 +19,17 @@ import (
 	"github.com/tfkr-ae/marasi-app/internal/marasicli"
 )
 
-// Installing the Marasi CLI from Marasi's GitHub releases when no CLI is
-// installed and no carried copy is embedded. checksums.txt.minisig must
-// verify with marasiCLIPublicKey and its trusted comment must name the Marasi
-// CLI, the channel and the release's version; the build must match its signed
-// checksum. Anything else fails closed: nothing is written to the install
-// folder and nothing is saved.
+// Installing the Marasi CLI from Marasi's GitHub releases when no carried copy
+// is usable. checksums.txt.minisig must verify with marasicli.PublicKey and its
+// trusted comment must name the Marasi CLI, the channel and the release's
+// version; the build must match its signed checksum. Anything else fails
+// closed: nothing is written to the install folder and nothing is saved.
 
 // cliInstallTimeout bounds a whole install.
 const cliInstallTimeout = 10 * time.Minute
 
 // cliSmallAssetLimit caps checksums.txt and its signature.
 const cliSmallAssetLimit = 64 << 10
-
-// cliAssets is the release asset of the CLI for each GOOS/GOARCH Marasi
-// publishes.
-var cliAssets = marasicli.Assets
 
 // Outcomes of InstallCLI and InstallCarriedCLI.
 const (
@@ -111,15 +106,18 @@ func (a *App) InstallCLI(dir string) (CLIInstall, error) {
 	defer cancel()
 
 	target := filepath.Join(dir, cliFileName(r.goos))
+	var result CLIInstall
 	if carried, ok := a.usableCarriedCLI(); ok {
-		return a.installCarried(carried, target), nil
-	}
-	channel := a.cliChannel()
-	result := CLIInstall{Channel: string(channel)}
-	release, version, err := a.findCLIRelease(ctx, channel)
-	if err == nil {
-		result.Version = version
-		err = a.installCLIRelease(ctx, release, channel, version, target)
+		result = CLIInstall{Version: carried.Version, Channel: carried.Channel}
+		err = a.installCarriedCLI(carried, target)
+	} else {
+		channel := a.cliChannel()
+		result = CLIInstall{Channel: string(channel)}
+		var release marasicli.Release
+		release, result.Version, err = a.findCLIRelease(ctx, channel)
+		if err == nil {
+			err = a.installCLIRelease(ctx, release, channel, result.Version, target)
+		}
 	}
 	if err == nil {
 		err = a.Config.setCLIPath(savedCLIPath{Path: target, Source: cliSourceInstalled})
@@ -128,24 +126,8 @@ func (a *App) InstallCLI(dir string) (CLIInstall, error) {
 		return a.cliFailed(result, err), nil
 	}
 	result.Outcome = cliOutcomeInstalled
-	result.CLI, _ = a.LocateCLI()
+	result.CLI = a.LocateCLI()
 	return result, nil
-}
-
-// installCarried places the carried CLI at target without the network and
-// saves it as the app's CLI.
-func (a *App) installCarried(carried *carriedCLI, target string) CLIInstall {
-	result := CLIInstall{Version: carried.Version, Channel: carried.Channel}
-	err := a.installCarriedCLI(carried, target)
-	if err == nil {
-		err = a.Config.setCLIPath(savedCLIPath{Path: target, Source: cliSourceInstalled})
-	}
-	if err != nil {
-		return a.cliFailed(result, err)
-	}
-	result.Outcome = cliOutcomeInstalled
-	result.CLI, _ = a.LocateCLI()
-	return result
 }
 
 func (a *App) cliFailed(result CLIInstall, err error) CLIInstall {
@@ -177,20 +159,20 @@ func (a *App) expandCLIDir(dir string) (string, error) {
 
 // cliAsset is the release asset for this platform.
 func (a *App) cliAsset() (string, bool) {
-	asset, ok := cliAssets[a.cliRuntime.goos+"/"+a.cliRuntime.goarch]
+	asset, ok := marasicli.Assets[a.cliRuntime.goos+"/"+a.cliRuntime.goarch]
 	return asset, ok
 }
 
 // findCLIRelease reads the release on channel and its version: the tag of
 // the latest release, or the name of the nightly. It checks this platform
 // has a build first, so a platform without one asks GitHub nothing.
-func (a *App) findCLIRelease(ctx context.Context, channel Channel) (githubRelease, string, error) {
+func (a *App) findCLIRelease(ctx context.Context, channel Channel) (marasicli.Release, string, error) {
 	asset, ok := a.cliAsset()
 	if !ok {
-		return githubRelease{}, "", failed(UpdateFailureNoBuild, cliNoBuildReason)
+		return marasicli.Release{}, "", failed(UpdateFailureNoBuild, cliNoBuildReason)
 	}
 	source := releaseSource{base: a.cliRuntime.releaseSource, client: a.updateHTTPClient()}
-	var release githubRelease
+	var release marasicli.Release
 	var err error
 	if channel == channelNightly {
 		release, err = source.releaseByTag(ctx, "nightly")
@@ -200,23 +182,23 @@ func (a *App) findCLIRelease(ctx context.Context, channel Channel) (githubReleas
 	nightly := channel == channelNightly
 	switch {
 	case errors.Is(err, errReleaseNotFound) && nightly:
-		return githubRelease{}, "", failed(UpdateFailureNetwork, cliNightlyMissingReason)
+		return marasicli.Release{}, "", failed(UpdateFailureNetwork, cliNightlyMissingReason)
 	case errors.Is(err, errReleaseNotFound):
-		return githubRelease{}, "", failed(UpdateFailureNetwork, "No Marasi release published")
+		return marasicli.Release{}, "", failed(UpdateFailureNetwork, "No Marasi release published")
 	case err != nil:
-		return githubRelease{}, "", failed(UpdateFailureNetwork, "%v", err)
+		return marasicli.Release{}, "", failed(UpdateFailureNetwork, "%v", err)
 	}
-	_, bare := release.asset(asset)
+	_, bare := release.Asset(asset)
 	archiveAsset, archived := a.cliArchive()
-	if _, ok := release.asset(archiveAsset); !bare && !(archived && ok) {
+	if _, ok := release.Asset(archiveAsset); !bare && !(archived && ok) {
 		if nightly {
 			// The nightly is recreated on each run; its assets may still be
 			// uploading.
-			return githubRelease{}, "", failed(UpdateFailureNetwork, cliNightlyMissingReason)
+			return marasicli.Release{}, "", failed(UpdateFailureNetwork, cliNightlyMissingReason)
 		}
-		return githubRelease{}, "", failed(UpdateFailureNoBuild, cliNoBuildReason)
+		return marasicli.Release{}, "", failed(UpdateFailureNoBuild, cliNoBuildReason)
 	}
-	version := release.Tag
+	version := release.TagName
 	if nightly {
 		version = release.Name
 	}
@@ -227,13 +209,13 @@ func (a *App) findCLIRelease(ctx context.Context, channel Channel) (githubReleas
 // and moves it to target. It takes the platform's archive when the signed
 // checksums list it and the bare executable otherwise. Nothing touches
 // target's folder until the build is verified and extracted.
-func (a *App) installCLIRelease(ctx context.Context, release githubRelease, channel Channel, version, target string) error {
+func (a *App) installCLIRelease(ctx context.Context, release marasicli.Release, channel Channel, version, target string) error {
 	r := &a.cliRuntime
-	checksumsURL, ok := release.asset(checksumsAsset)
+	checksumsURL, ok := release.Asset(checksumsAsset)
 	if !ok {
 		return failed(UpdateFailureSignature, "The release has no %s", checksumsAsset)
 	}
-	signatureURL, ok := release.asset(signatureAsset)
+	signatureURL, ok := release.Asset(signatureAsset)
 	if !ok {
 		return failed(UpdateFailureSignature, "The release isn't signed")
 	}
@@ -256,12 +238,12 @@ func (a *App) installCLIRelease(ctx context.Context, release githubRelease, chan
 	sums := marasicli.ParseChecksums(checksums)
 	asset, archived := a.cliArchive()
 	want, listed := sums[asset]
-	build, published := release.asset(asset)
+	build, published := release.Asset(asset)
 	if !archived || !listed || !published {
 		asset, _ = a.cliAsset()
 		archived = false
 		want, listed = sums[asset]
-		build, published = release.asset(asset)
+		build, published = release.Asset(asset)
 	}
 	if !listed {
 		return failed(UpdateFailureChecksum, "Signed checksums don't list %s, nothing installed", asset)

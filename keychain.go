@@ -12,11 +12,10 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-// Connection passwords (spec "Keychain"). A release build keeps them in the
-// OS keychain; a development build, and a keychain that refuses (Linux
-// without Secret Service), keeps them in passwordFileName, a 0600 file in
-// the app config dir. App config holds only a reference: "keychain:<id>" or
-// "file:<id>".
+// Connection passwords: a release build keeps them in the OS keychain; a
+// development build, and a keychain that refuses (Linux without Secret
+// Service), keeps them in passwordFileName, a 0600 file in the app config
+// dir. App config holds only a reference: "keychain:<id>" or "file:<id>".
 
 // keychainService is the keychain item's service name; the account is the
 // connection id.
@@ -159,27 +158,7 @@ func (a *App) writePasswordFile(passwords map[string]string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(a.Config.ConfigDir, passwordFileName+".*")
-	if err != nil {
-		return fmt.Errorf("writing %s: %w", passwordFileName, err)
-	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("writing %s: %w", passwordFileName, err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("writing %s: %w", passwordFileName, err)
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return fmt.Errorf("writing %s: %w", passwordFileName, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("writing %s: %w", passwordFileName, err)
-	}
-	if err := os.Rename(tmp.Name(), a.passwordFilePath()); err != nil {
+	if err := writeFileAtomic(a.passwordFilePath(), data); err != nil {
 		return fmt.Errorf("writing %s: %w", passwordFileName, err)
 	}
 	return nil

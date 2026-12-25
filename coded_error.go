@@ -1,9 +1,6 @@
 package main
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // Codes the frontend reads from a refused call. Wails passes on only the
 // error text, so an error the frontend acts on carries one of these
@@ -12,9 +9,6 @@ const (
 	// codeCLIMissing: there is no Marasi CLI at the custom path or on PATH,
 	// so the frontend offers to install one.
 	codeCLIMissing = "cli_missing"
-	// codeInstanceFailed: the CLI ran but couldn't start, attach to or read
-	// the local instance.
-	codeInstanceFailed = "instance_failed"
 	// codeInstanceOutdated: the running local instance is an older Marasi
 	// than the app needs (it lacks a control route, such as pairing), so
 	// the frontend offers to restart it with the app's CLI
@@ -32,8 +26,8 @@ const (
 	codeChromeProfileInvalid = "chrome_profile_invalid"
 )
 
-// codedError wraps err with what, code and the ids the refusal names:
-// "<what>: <code> (<id>, <id>): <err>". The frontend's codeIDs reads it.
-func codedError(what, code string, ids []string, err error) error {
-	return fmt.Errorf("%s: %s (%s): %w", what, code, strings.Join(ids, ", "), err)
+// codedError wraps err with what and code: "<what>: <code>: <err>". The
+// frontend's codeIDs and codeCause read it.
+func codedError(what, code string, err error) error {
+	return fmt.Errorf("%s: %s: %w", what, code, err)
 }

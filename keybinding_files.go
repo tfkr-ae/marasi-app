@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-
 )
 
 // Keybinding profile files (docs/keybinding-profile-format.md). The
@@ -39,27 +38,13 @@ type KeybindingProfileFile struct {
 // defaultName, and writes contents there. It returns the path written, or
 // "" when the user cancelled.
 func (a *App) ExportKeybindingProfile(defaultName string, contents string) (string, error) {
-	path := os.Getenv(keybindingProfileFileEnv)
-	if path == "" && a.shareFile != nil {
-		return a.shareFile(filepath.Base(defaultName), []byte(contents))
-	}
-	if path == "" {
-		home, _ := os.UserHomeDir()
-		var err error
-		path, err = a.saveFileDialog(saveDialogOptions{
-			DefaultDirectory: filepath.Join(home, "Downloads"),
-			DefaultFilename:  filepath.Base(defaultName),
-			Title:            "Export Keybinding Profile",
-			Filters:          keybindingProfileFilters,
-		})
-		if err != nil || path == "" {
-			return "", err
+	if path := os.Getenv(keybindingProfileFileEnv); path != "" {
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			return "", fmt.Errorf("writing %s: %w", path, err)
 		}
+		return path, nil
 	}
-	if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
-		return "", fmt.Errorf("writing %s: %w", path, err)
-	}
-	return path, nil
+	return a.saveBytes("Export Keybinding Profile", defaultName, keybindingProfileFilters, []byte(contents))
 }
 
 // ImportKeybindingProfile asks for a profile file and returns its text
