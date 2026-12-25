@@ -49,7 +49,7 @@
     import { entryMenuFor } from "../../lib/launchpad/entryMenu.js";
     import { pairMenu } from "../../lib/pairEditorMenu.js";
     import { pairURL } from "../../lib/ledger/rowMenu.js";
-    import { canOpenRowMessages, fullReadStreamed, messagesModal } from "../../lib/messages/open.js";
+    import { canOpenRowMessages, messagesModal } from "../../lib/messages/open.js";
     import { addPairToDrawing } from "../../lib/tools/addToDrawing.js";
     import { sendPairToChef } from "../../lib/tools/cyberchef/sendAction.js";
     import { chefShown } from "../../lib/platform.js";
@@ -59,7 +59,7 @@
     import { lastEntry } from "../../lib/launchpad/jumpTarget.js";
     import RowMenu from "../../lib/ledger/RowMenu.svelte";
     import { menuAction } from "../../lib/ledger/rowMenu.js";
-    import { listener } from "../../stores";
+    import { listenerActive } from "../../stores";
     import { findingStore } from "../../stores/findingStore";
     import { testCaseStore } from "../../stores/testCaseStore";
     import { newRecord } from "../../lib/logbook/recordEditor.js";
@@ -78,14 +78,13 @@
         DELETE_LAUNCHPAD_PENDING_HINT,
         pendingLaunchIDs,
         toastLaunchingRefusal,
-        warnLaunching,
     } from "../../lib/launchPending.js";
     import { isStreamRequestOpen, STREAM_REQUEST_OPEN_TEXT } from "../../lib/launchpad/streamRequestOpen.js";
     import { connectionRefusal } from "../../lib/launchpad/connections.js";
     import { isSuperseded, serviceErrorMessage } from "../../lib/service/errors.js";
     import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
-    import { toastError, toastDone, toastWarning } from "../../lib/toasts.js";
+    import { copyWithToast, toastError, toastDone, toastWarning } from "../../lib/toasts.js";
     import { confirmModal, promptModal } from "../../lib/modals.js";
     import { BROWSER_VIEW_COPIED, browserViewRefusal, browserViewURL } from "../../lib/browserView.js";
 
@@ -218,13 +217,14 @@
     // Entry selection. Its Order items are also the tree's ⌥-arrow actions.
     let entryMenu = { open: false, x: 0, y: 0 };
 
-    function entryMenuInput(state) {
-        const { launchpadId } = state.entrySelection;
-        const entries = state.entriesByLaunchpad[launchpadId] || [];
-        const ids = selectedEntryIds(state);
+    function entryMenuInput(
+        state,
+        launchpadId = state.entrySelection.launchpadId,
+        ids = selectedEntryIds(state),
+    ) {
         return {
             launchpadId,
-            entries,
+            entries: state.entriesByLaunchpad[launchpadId] || [],
             ids,
             launchpads: state.launchpads,
             entriesByLaunchpad: state.entriesByLaunchpad,
@@ -236,7 +236,6 @@
             chef: $chefShown,
             drawings: $drawings,
             recipes: $recipes,
-            streamedIds: ids.filter((id) => fullReadStreamed(state.detailsById[id])),
         };
     }
 
@@ -250,14 +249,7 @@
         if (!launchpadId || !selected || state.compare?.launchpadId === launchpadId) return null;
         const ids = [selected.entry.ID];
         return {
-            items: entryMenuFor({
-                ...entryMenuInput(state),
-                launchpadId,
-                entries: state.entriesByLaunchpad[launchpadId] || [],
-                ids,
-                pendingIds: pendingEntryIds(state, launchpadId, ids),
-                streamedIds: ids.filter((id) => fullReadStreamed(state.detailsById[id])),
-            }),
+            items: entryMenuFor(entryMenuInput(state, launchpadId, ids)),
             run: (action) => runEntryAction(action, { sourceId: launchpadId, ids }),
             title: `Entry ${selected.number}`,
             detail: `${selected.entry.Method ?? ""} ${pairURL(selected.entry)}`.trim(),
@@ -349,11 +341,9 @@
         );
     }
 
-    // Runs a menu item's action on the Entry selection, or on `on`'s
-    // entries ({ sourceId, ids }) when given. Any type other than
-    // remove, messages, copy-url, browser-view and the Finding and Test case ones is taken as a
-    // move or reorder (entryMenuFor), so a new type needs its own branch
-    // above that.
+    // Runs a menu item's action (entryMenu.js) on the Entry selection, or on
+    // `on`'s entries ({ sourceId, ids }). A type without a branch here is
+    // taken as a move or reorder, so a new type needs its own.
     async function runEntryAction(action, on = null) {
         const state = get(launchpadStore);
         const sourceId = on?.sourceId ?? state.entrySelection.launchpadId;
@@ -396,8 +386,7 @@
         const selected = selectedEntry();
         if (!launchpadId || !selected) return;
         const entry = selected.entry;
-        const streamedRead = fullReadStreamed(state.detailsById[entry.ID]) ? entry.ID : null;
-        if (!canOpenRowMessages(entry, { streamedRead })) return;
+        if (!canOpenRowMessages(entry)) return;
         openEntryMessages(launchpadId, entry.ID);
     }
 
@@ -488,7 +477,7 @@
         toastDone(toastStore, message);
     }
 
-    // ⌘⇧↑ ⌘⇧↓ ⌘↑ ⌘↓, ⌘⇧F and ⌘⇧B in the tree: the menu's Order or New
+    // ⌘⇧↑ ⌘⇧↓ ⌘↑ ⌘↓, ⌘⇧F and ⌘⇧T in the tree: the menu's Order or New
     // item, run as choosing it would; when the menu greys it, its reason
     // instead.
     function runEntryShortcut(actionId) {
@@ -543,17 +532,17 @@
                 launchpadStore.deleteLaunchpad(launchpad.ID).catch((err) => {
                     if (pendingLaunchIDs(err)) return warnDeleteLaunching();
                     console.error("Deleting the launchpad failed:", err);
-                    toastError(toastStore, "Failed to delete the launchpad");
+                    toastError(toastStore, "Failed to delete the launchpad", err);
                 }),
         );
     }
 
     const deleteOpenLaunchpad = () => deleteLaunchpad(get(launchpadStore).selectedLaunchpadId);
 
-    const warnDeleteLaunching = () => warnLaunching(toastStore, DELETE_LAUNCHPAD_PENDING_HINT);
+    const warnDeleteLaunching = () => toastWarning(toastStore, DELETE_LAUNCHPAD_PENDING_HINT);
 
     // A raw launch dials its target itself, so it needs no proxy listener.
-    $: listenerOff = !$listener.status && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) === "http";
+    $: listenerOff = !$listenerActive && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) === "http";
 
     async function launch() {
         const state = get(launchpadStore);
@@ -572,7 +561,7 @@
         workspace?.cancelPrettify();
         try {
             // The launched entry arrives through the layout's request event
-            // and the store selects it; launch-finished ends it.
+            // and the store selects it; the launch's end event ends it.
             await launchpadStore.launch(id);
             toastDone(toastStore, "Request launched");
         } catch (err) {
@@ -586,7 +575,7 @@
                 return;
             }
             console.error("Launchpad error:", err);
-            toastError(toastStore, "Failed to launch the request");
+            toastError(toastStore, "Failed to launch the request", err);
         }
     }
 
@@ -607,7 +596,7 @@
     };
 
     // A launch that finished before the cancel reached it comes back in its
-    // final state from the binding, so only real failures show a toast.
+    // final state from the service, so only real failures show a toast.
     async function cancelLaunch() {
         const id = get(launchpadStore).selectedLaunchpadId;
         if (!id) return;
@@ -615,7 +604,7 @@
             await launchpadStore.cancelLaunch(id);
         } catch (err) {
             console.error("Launchpad cancel error:", err);
-            toastError(toastStore, "Failed to cancel the launch");
+            toastError(toastStore, "Failed to cancel the launch", err);
         }
     }
 
@@ -652,17 +641,16 @@
     function copyEntryURLs(launchpadId, ids) {
         const entries = (get(launchpadStore).entriesByLaunchpad[launchpadId] || []).filter((e) => ids.includes(e.ID));
         if (!entries.length) return;
-        navigator.clipboard
-            .writeText(entries.map(pairURL).join("\n"))
-            .then(() => toastDone(toastStore, entries.length === 1 ? "Copied URL" : `Copied ${entries.length} URLs`))
-            .catch((err) => toastError(toastStore, "Failed to copy URLs", err));
+        copyWithToast(
+            toastStore,
+            entries.map(pairURL).join("\n"),
+            entries.length === 1 ? "Copied URL" : `Copied ${entries.length} URLs`,
+            "Failed to copy URLs",
+        );
     }
 
     function copyBrowserView(entryId) {
-        navigator.clipboard
-            .writeText(browserViewURL(entryId))
-            .then(() => toastDone(toastStore, BROWSER_VIEW_COPIED))
-            .catch((err) => toastError(toastStore, "Failed to copy the browser view URL", err));
+        copyWithToast(toastStore, browserViewURL(entryId), BROWSER_VIEW_COPIED, "Failed to copy the browser view URL");
     }
 
     // The open entry's browser view URL; when it has none, the reason.
@@ -677,23 +665,28 @@
         copyBrowserView(selected.entry.ID);
     }
 
-    function toggleEntryModal(component, actionId, fetch, title) {
+    function toggleMetadata() {
         const selected = selectedEntry();
         if (!selected) return;
-        fetch(selected.entry.ID).then((content) => {
-            if (!$modalStore[0]) {
-                modalStore.trigger({
-                    type: "component",
-                    component,
-                    toggleAction: actionId,
-                    title: `Entry ${selected.number} ${title}`,
-                    content,
-                    requestID: selected.entry.ID,
-                });
-            } else if ($modalStore[0].component === component) {
-                modalStore.close();
-            }
-        });
+        entryMetadata(selected.entry.ID)
+            .then((content) => {
+                if (!$modalStore[0]) {
+                    modalStore.trigger({
+                        type: "component",
+                        component: "Metadata",
+                        toggleAction: "launchpad.view-metadata",
+                        title: `Entry ${selected.number} Metadata`,
+                        content,
+                        requestID: selected.entry.ID,
+                    });
+                } else if ($modalStore[0].component === "Metadata") {
+                    modalStore.close();
+                }
+            })
+            .catch((err) => {
+                console.error("Launchpad metadata error:", err);
+                toastError(toastStore, "Failed to read the metadata", err);
+            });
     }
 
     // The sidebar opens first so the tree's search box and new-launchpad
@@ -786,7 +779,7 @@
         {
             actionId: "launchpad.view-metadata",
             icon: BracesIcon,
-            handler: () => toggleEntryModal("Metadata", "launchpad.view-metadata", entryMetadata, "Metadata"),
+            handler: toggleMetadata,
         },
         { actionId: "launchpad.toggle-render", icon: EyeIcon, handler: () => workspace?.toggleRender() },
         ...paneToggleMenu("launchpad", {
@@ -809,7 +802,6 @@
             bind:this={tree}
             bind:groupByStatus
             store={launchpadStore}
-            pickLaunchpad={(id) => launchpadStore.selectLaunchpad(id)}
             {pickEntry}
             {moveEntries}
             {openEntryMenu}

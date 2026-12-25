@@ -14,7 +14,7 @@ import {
 
 const recipes = { items: [{ id: "recipe-1", name: "Recipe 1" }, { id: "recipe-2", name: "JWT" }], openId: "recipe-2" };
 
-test("the menu offers Copy and Send to CyberChef's New recipe and recipes, the open one with ⌘E's action", () => {
+test("the menu offers Copy and Send to CyberChef's New recipe and recipes, the open one with ⌘⌥C's action", () => {
   const items = editorMenuFor({ recipes });
   assert.deepEqual(items.map((item) => item.id), ["copy", "chef"]);
   const chef = items[1];

@@ -251,7 +251,7 @@ export function payloadNote(message) {
 }
 
 // Message type by opcode. A stored data message has its first frame's opcode.
-const MESSAGE_TYPES = {
+export const MESSAGE_TYPES = {
   0: "continuation",
   1: "text",
   2: "binary",

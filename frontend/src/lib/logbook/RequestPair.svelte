@@ -1,6 +1,6 @@
 <script>
 	// A linked request and its response in the Ledger drawer's CodeMirror
-	// editor, side by side or stacked. Prettify and wrapping
+	// editor, side by side. Prettify and wrapping
 	// are each side's own, shared with the Ledger's panes (PaneToggles). Expand (the edit
 	// modal's; the record view expands its whole evidence section instead)
 	// opens the pair nearly full screen; Esc or a click outside closes only that, even over
@@ -14,7 +14,7 @@
 	// actions (pairMenu.js) after the selection's, as every pair editor does.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { Code2, Eye, Maximize2, Radio, X } from "lucide-svelte";
-	import { getModalStore } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { canOpenPairMessages, messagesModal } from "../messages/open.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
 	import ShownText from "../prettify/ShownText.svelte";
@@ -31,14 +31,12 @@
 	import PairNote from "../components/PairNote.svelte";
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
 	import { noteIndicator } from "../ledger/drawerPresentation.js";
-	import { phoneWidth } from "../platform.js";
+	import { chefShown, phoneWidth } from "../platform.js";
 	import { panesTakeSwipe, swipePanes } from "../paneSwipe.js";
-	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { pairMenu } from "../pairEditorMenu.js";
 	import { pairMenuFor, pairOfDetails } from "./pairMenu.js";
 	import { runPairAction } from "./pairActions.js";
 	import { pairURL } from "../ledger/rowMenu.js";
-	import { chefShown } from "../platform.js";
 	import { drawings, recipes } from "../tools/documents.js";
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
@@ -48,8 +46,6 @@
 	export let id;
 	/** Reads a pair in full (GetRawDetails), id -> Promise<row>. */
 	export let read;
-	/** The request above the response instead of beside it. */
-	export let stack = false;
 	/** Inside the expanded view, so no Expand of its own. */
 	export let expanded = false;
 	/** Offers its own Expand; off in the record view, whose evidence section expands whole. */
@@ -164,7 +160,7 @@
 		id,
 		active: id != null,
 		hasResponse: Boolean(pairDetails?.Response?.Raw || Number(pairDetails?.Response?.StatusCode) > 0),
-		sources: [pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
+		sources: [pairDetails?.Streamed],
 	});
 
 	// The raw text of each side, and what its pane shows of it.
@@ -236,9 +232,7 @@
 		{#if phonePane < 2 || noteStatus !== "saved" || canOpenMessages}
 			<div class="flex h-7 flex-none items-center gap-3 border-b border-surface-500/30 px-2 text-3xs">
 				{#if phonePane === 2 && noteStatus !== "saved"}
-					<span class={noteStatus === "failed" ? "text-error-500" : "text-warning-500"} role="status"
-						>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
-					>
+					<span class={note.statusTone} role="status">{note.statusText}</span>
 				{/if}
 				<span class="flex-1"></span>
 				{#if canOpenMessages}<button
@@ -307,7 +301,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="logbook-pair grid h-full min-h-0 gap-px bg-surface-500/30 {stack ? 'grid-rows-2' : 'grid-cols-2'}" use:pairMenu={editorMenu}>
+	<div class="logbook-pair grid h-full min-h-0 grid-cols-2 gap-px bg-surface-500/30" use:pairMenu={editorMenu}>
 		{#each ["Request", "Response"] as label, i (label)}
 			<div class="flex min-h-0 min-w-0 flex-col bg-surface-50 dark:bg-surface-900" data-chef-pane data-pane-side={i === 0 ? "request" : side === "note" ? null : "response"}>
 				<div
@@ -320,13 +314,8 @@
 					{:else}
 						<span class="flex-1 opacity-60">{label}</span>
 					{/if}
-					{#if i === 1 && side === "note"}
-						{#if noteStatus !== "saved"}
-							<span
-								class="font-normal normal-case tracking-normal {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}"
-								role="status">{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
-							>
-						{/if}
+					{#if i === 1 && side === "note" && noteStatus !== "saved"}
+						<span class="font-normal normal-case tracking-normal {note.statusTone}" role="status">{note.statusText}</span>
 					{/if}
 					{#if i === 1 && response && side !== "note"}
 						<ResponseModeToggle bind:mode={responseMode} actionId="logbook.toggle-render" />
@@ -412,7 +401,7 @@
 		class="logbook-pair-expanded fixed inset-0 z-[1000] flex items-center justify-center bg-surface-backdrop-token p-4"
 		on:mousedown|self|stopPropagation={() => (big = false)}
 	>
-		<div class="card flex h-[92vh] w-[96vw] flex-col overflow-hidden rounded-none text-xs shadow-2xl bg-surface-50-800-token">
+		<div class="card flex h-[92vh] w-[96vw] flex-col overflow-hidden rounded-none text-xs shadow-2xl">
 			<header class="flex h-10 flex-none items-center gap-2 border-b border-surface-500/30 px-3 font-mono text-2xs">
 				{#if request}
 					<span class="opacity-60">#{request.Number}</span>

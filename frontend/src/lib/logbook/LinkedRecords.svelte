@@ -14,8 +14,6 @@
 	export let links = [];
 	/** Two columns when there is room. */
 	export let wide = false;
-	/** Leaves the heading to a tab that already names it. */
-	export let bare = false;
 	/**
 	 * The phone's Details: each a tall row whose title wraps once open, and
 	 * the status and Open inside the fold.
@@ -48,15 +46,8 @@
 </script>
 
 <div class="logbook-linked">
-	{#if !bare || kind === "testCase"}
-	<div class="flex items-start gap-2">
-		<h2 class="{heading} flex flex-1 gap-2">
-			{#if !bare}
-				<span>{kind === "finding" ? "Test case" : "Findings"}</span>
-				{#if kind === "testCase"}<span class="font-normal">{links.length}</span>{/if}
-			{/if}
-		</h2>
-		{#if kind === "testCase"}
+	{#if kind === "testCase"}
+		<div class="flex justify-end">
 			<button
 				type="button"
 				class="-mt-0.5 flex flex-none items-center gap-1 px-1 text-xs opacity-70 hover:opacity-100"
@@ -64,8 +55,7 @@
 				data-new-finding
 				on:click={newFinding}><Plus size={13} />Finding</button
 			>
-		{/if}
-	</div>
+		</div>
 	{/if}
 	{#each links as link (link.record.ID)}
 		{@const open = unfolded.has(link.record.ID)}

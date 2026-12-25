@@ -46,18 +46,18 @@
 		lastAnyRef = any;
 		let progress = 0;
 		let done = 0;
-		for (const r of any.findings) {
-			if (completenessOf("finding", r).status === "done") done++;
-			else progress++;
-		}
-		for (const r of any.testCases) {
-			if (completenessOf("testCase", r).status === "done") done++;
-			else progress++;
+		for (const [kind, list] of [
+			["finding", any.findings],
+			["testCase", any.testCases],
+		]) {
+			for (const r of list) {
+				if (completenessOf(kind, r).status === "done") done++;
+				else progress++;
+			}
 		}
 		statusCounts = { all: progress + done, progress, done };
 	}
-	$: shown =
-		state.filters.status === "all" ? statusCounts.all : statusCounts[state.filters.status];
+	$: shown = statusCounts[state.filters.status];
 	$: total = state.findings.length + state.testCases.length;
 	let lastSectionDeps = null;
 	let sections = [];

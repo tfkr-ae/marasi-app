@@ -377,12 +377,6 @@ export async function applySitemapGlobalExclude({ globalScopeStore, node }) {
   return { rule, targetLabel: sitemapTargetLabel(parsed) };
 }
 
-/** Reverses `applySitemapGlobalExclude` by deleting the created global rule. */
-export async function undoSitemapGlobalExclude({ globalScopeStore, rule }) {
-  if (!rule) return;
-  await globalScopeStore.deleteRule(rule);
-}
-
 /**
  * Reverses the exact rule changes reported by `applySitemapScopeAction` or
  * `scopeStore.putURL`: deletes `added`, disables `enabled`, and re-creates
@@ -465,9 +459,6 @@ export function formatScopeMutationToast({ targetLabel, status, result, scopeEna
     action: mutated ? { label: "Undo", type: "undo" } : null,
   };
 }
-
-/** Confirmation message shown after toggling Unmatched traffic to out of scope. */
-export const UNMATCHED_SKIPPED_MESSAGE = "Unmatched traffic is now skipped";
 
 /**
  * Formats a separate sticky reminder toast when the user adds something to

@@ -21,7 +21,7 @@ import {
 /** Runs a simple linear horizontal touch gesture from startX to endX across steps. */
 function runSwipe(initial, { startX, endX, startY = 200, endY = 200, durationMs = 200, steps = 4, stageWidth = 390 }) {
   let state = beginGesture(initial, { x: startX, y: startY, time: 0, stageLeft: 0, stageWidth });
-  let lastMove = { state, preventDefault: false, active: false };
+  let lastMove = { state, preventDefault: false };
   for (let i = 1; i <= steps; i++) {
     const t = (durationMs * i) / steps;
     const x = startX + ((endX - startX) * i) / steps;
@@ -76,19 +76,16 @@ test("axis lock lets vertical scrolling pass through untouched", () => {
   // Under AXIS_LOCK (4px), nothing locks yet.
   let step = moveGesture(state, { x: 202, y: 303, time: 16 });
   assert.equal(step.preventDefault, false);
-  assert.equal(step.active, false);
   assert.equal(step.state.gesture.axis, null);
 
   // Moving vertically (>= horizontal delta) locks to "y" and never intercepts.
   step = moveGesture(step.state, { x: 203, y: 306, time: 32 });
   assert.equal(step.preventDefault, false);
-  assert.equal(step.active, false);
   assert.equal(step.state.gesture.axis, "y");
 
   // Even large horizontal drift later stays locked to vertical scroll.
   step = moveGesture(step.state, { x: 280, y: 320, time: 48 });
   assert.equal(step.preventDefault, false);
-  assert.equal(step.active, false);
   assert.equal(step.state.gesture.axis, "y");
 
   const ended = endGesture(step.state);
@@ -189,7 +186,6 @@ test("swiping closed dismisses open sidebars while wrong-direction drags are ign
 
   // Dragging right while left is already open does not intercept or change state.
   const wrongLeft = runSwipe(openLeft, { startX: 100, endX: 200, durationMs: 200 });
-  assert.equal(wrongLeft.lastMove.active, false);
   assert.equal(wrongLeft.lastMove.preventDefault, false);
   assert.equal(wrongLeft.result.state.leftOpen, true);
 
@@ -204,7 +200,6 @@ test("swiping closed dismisses open sidebars while wrong-direction drags are ign
 
   // Dragging left while right is already open does not intercept or change state.
   const wrongRight = runSwipe(openRight, { startX: 260, endX: 160, durationMs: 200 });
-  assert.equal(wrongRight.lastMove.active, false);
   assert.equal(wrongRight.lastMove.preventDefault, false);
   assert.equal(wrongRight.result.state.rightOpen, true);
 
@@ -254,7 +249,6 @@ test("single-move fast flick preserves full startX displacement and commits clea
   // Single touchmove of +40px on Request opens the left sidebar.
   let s = beginGesture(createSwipeState({ paneIndex: 0 }), { x: 100, y: 200, time: 0, stageWidth: 390 });
   let step = moveGesture(s, { x: 140, y: 200, time: 25 });
-  assert.equal(step.active, true);
   assert.equal(step.preventDefault, true);
   assert.equal(step.state.gesture.currentDx, 40);
   let res = endGesture(step.state);

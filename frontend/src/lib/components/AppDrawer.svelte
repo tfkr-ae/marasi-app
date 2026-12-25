@@ -2,14 +2,12 @@
 	import { tick } from "svelte";
 	import { Drawer, getDrawerStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { mobile } from "../platform.js";
+	import { focusableSelector } from "../overlayIsolation.js";
 	import { toastError } from "../toasts.js";
 	const drawerStore = getDrawerStore();
 	const toastStore = getToastStore();
 	import ServiceLog from "./ServiceLog.svelte";
 	import { SERVICE_LOG_DRAWER } from "../serviceLog.js";
-
-	const FOCUSABLE =
-		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 	async function focusDrawerContent() {
 		await tick();
@@ -18,7 +16,7 @@
 		if (!backdrop) return;
 		const active = document.activeElement;
 		if (active && backdrop.contains(active) && active !== backdrop) return;
-		backdrop.querySelector(FOCUSABLE)?.focus?.({ preventScroll: true });
+		backdrop.querySelector(focusableSelector)?.focus?.({ preventScroll: true });
 	}
 
 	// Lazy-load extension drawer & logs components so AppDrawer doesn't pull
@@ -55,19 +53,13 @@
 			})
 			.finally(() => (loadingDrawer = false));
 	}
-
-	$: drawerPosition = $drawerStore?.position || "bottom";
-	$: drawerHeight = $drawerStore?.height || "h-3/5";
-	$: drawerWidth = $drawerStore?.width || "w-full";
-	$: drawerRounded = $drawerStore?.rounded || "0";
 </script>
 
 <Drawer
-	position={drawerPosition}
-	rounded={drawerRounded}
-	height={drawerHeight}
-	width={drawerWidth}
-	bgDrawer="bg-surface-100-800-token"
+	position={$drawerStore.position || "bottom"}
+	rounded={$drawerStore.rounded || "0"}
+	height={$drawerStore.height || "h-3/5"}
+	width={$drawerStore.width || "w-full"}
 >
 	{#if $drawerStore.id === "extension-logs" && ExtensionLogs}
 		<svelte:component this={ExtensionLogs} extensionName={$drawerStore.meta.extensionName} />

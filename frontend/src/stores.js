@@ -97,7 +97,7 @@ export async function readKeybindings() {
   }
 }
 
-export { listener } from "./stores/homeStore.js";
+export { listenerActive } from "./stores/homeStore.js";
 export let activeProject = writable("Marasi");
 /**
  * Resets what the app holds for the project, before the project at `name`

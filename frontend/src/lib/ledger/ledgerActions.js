@@ -10,6 +10,7 @@ import { LAUNCHPADS_EACH_MAX, sameID } from "./pairs.js";
 import { pairsText } from "./copiedText.js";
 import { confirmModal, promptModal } from "../modals.js";
 import {
+	copyWithToast,
 	toastDone,
 	toastError as showError,
 	toastJump as showJump,
@@ -42,12 +43,7 @@ import {
  * of pair `id`'s "request" or "response", "" when it has none of it.
  */
 export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, showInDrawer, openText }) {
-	function copyText(text, done, failed) {
-		navigator.clipboard
-			.writeText(text ?? "")
-			.then(() => toastDone(toastStore, done))
-			.catch(() => toastError(failed));
-	}
+	const copyText = (text, done, failed) => copyWithToast(toastStore, text, done, failed);
 
 	const toastError = (message, error) => showError(toastStore, message, error);
 

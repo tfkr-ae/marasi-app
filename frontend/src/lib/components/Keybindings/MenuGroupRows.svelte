@@ -10,6 +10,7 @@
 	import { primaryVariant } from "../../launchpad/format.js";
 	import { formatBinding } from "../../keybindings/keys.js";
 	import { groupIcon, groupTone } from "../MarasiMenu/groupStyle.js";
+	import { letterKey } from "../MarasiMenu/menuModel.js";
 	import IconButton from "./IconButton.svelte";
 
 	export let rows; // browse() menuItems
@@ -38,7 +39,7 @@
 						<div class="kb-text flex min-w-0 flex-col">
 							<span>{row.group.label}</span>
 							{#if row.group.description}
-								<span class="kb-desc text-xs opacity-70"
+								<span class="text-xs opacity-70"
 									>{($mobile && MOBILE_GROUP_DESCRIPTIONS[row.id]) || row.group.description}</span
 								>
 							{/if}
@@ -53,7 +54,7 @@
 							class="btn h-8 min-w-[2rem] rounded-none px-2 text-xs font-semibold {primaryVariant($modeCurrent)}"
 							title="Record a letter"
 							aria-label="Record a letter for {row.group.label}"
-							on:click={() => onRecord(row.id)}>{formatBinding(`alt+${row.letter.toLowerCase()}`, platform)}</button
+							on:click={() => onRecord(row.id)}>{formatBinding(letterKey(row.letter), platform)}</button
 						>
 						<span class="kb-spacer h-8 w-8 shrink-0" aria-hidden="true"></span>
 						<IconButton

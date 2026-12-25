@@ -29,7 +29,9 @@
     } from "lucide-svelte";
     import { workshopCode, marasiConfig } from "../../stores";
     import { isSuperseded } from "../../lib/service/errors.js";
+    import { primaryVariant } from "../../lib/launchpad/format.js";
 
+    import { toggleExtensionLogs } from "../../lib/globalActions.js";
     import { toastDone, toastError } from "../../lib/toasts.js";
     let accOpened = false;
     const toastStore = getToastStore();
@@ -74,23 +76,7 @@
         {
             actionId: "workshop.show-logs",
             icon: FileCode,
-            handler: () => {
-                console.log($drawerStore);
-                if ($drawerStore.open) {
-                    drawerStore.close();
-                } else {
-                    const drawerSettings = {
-                        id: "extension-logs",
-                        meta: {
-                            extensionName: "workshop",
-                        },
-                        height: "h-full",
-                        width: "w-3/5",
-                        position: "right",
-                    };
-                    drawerStore.open(drawerSettings);
-                }
-            },
+            handler: () => toggleExtensionLogs(drawerStore, "workshop"),
         },
     ];
     useMenuActions(workshopMenu);
@@ -113,7 +99,7 @@
             <div class="flex justify-center mt-2 p-2 text-sm">
                 <button
                     type="button"
-                    class="btn btn-sm {$modeCurrent ? 'variant-ghost-primary ring-0 shadow-none' : 'variant-filled-primary'}"
+                    class="btn btn-sm {primaryVariant($modeCurrent)}"
                     on:click={runWorkshop}>Execute</button
                 >
             </div>

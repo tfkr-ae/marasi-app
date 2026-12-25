@@ -16,7 +16,8 @@ import { get, writable } from "svelte/store";
 
 const idle = () => ({ running: null, owned: false, stopAsk: false, busy: null, error: "" });
 
-const message = (err) => String(err?.message ?? err);
+/** An error's display text, for inline error lines. */
+export const errorText = (err) => String(err?.message ?? err);
 
 export function createInstanceControl(api) {
   const store = writable(idle());
@@ -43,7 +44,7 @@ export function createInstanceControl(api) {
     try {
       await call();
     } catch (err) {
-      error = message(err);
+      error = errorText(err);
     }
     await refresh();
     store.update((s) => ({ ...s, busy: null, error }));

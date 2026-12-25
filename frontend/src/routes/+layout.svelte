@@ -27,26 +27,26 @@
 		flip,
 		arrow,
 	} from "@floating-ui/dom";
-	import { getDrawerStore, storePopup } from "@skeletonlabs/skeleton";
 	import {
 		initializeStores,
 		Toast,
 		Modal,
+		AppRail,
+		AppRailAnchor,
+		getDrawerStore,
 		getToastStore,
 		getModalStore,
 		modeCurrent,
+		storePopup,
 	} from "@skeletonlabs/skeleton";
 	initializeStores();
 	import { onDestroy, onMount, tick } from "svelte";
 
-	import { AppRail, AppRailAnchor } from "@skeletonlabs/skeleton";
 	import { SettingsIcon } from "svelte-feather-icons";
 	import { goToRoute, preloadRoute, scheduleRoutePreloads } from "../lib/navigation.js";
 	import "../app.css";
-	let currentTile = 0;
 	import { page } from "$app/stores";
 	import {
-		activeProject,
 		readConfig,
 		extensions,
 		extensions_ui,
@@ -69,6 +69,8 @@
 		shouldOfferCLISetup,
 	} from "../lib/connection/cli.js";
 	import { connectionsModal } from "../lib/connection/modal.js";
+	import { findingStore } from "../stores/findingStore.js";
+	import { testCaseStore } from "../stores/testCaseStore.js";
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
 	import { reportOpenToolDocuments } from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
@@ -91,7 +93,7 @@
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
 	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platformCheck } from "../lib/platform.js";
-	import { applyColourScheme } from "../lib/lightMode.js";
+	import { applyColourScheme, setLightMode } from "../lib/lightMode.js";
 	import { androidBack } from "../lib/androidBack.js";
 	import { installSwipeToClose } from "../lib/swipeToClose.js";
 	import { installLongPress, keepKeyboardDown } from "../lib/touch.js";
@@ -104,7 +106,6 @@
 	} from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { startSpec } from "../lib/startSpec.js";
 	import { Moon, PuzzleIcon, Sun } from "lucide-svelte";
-	import { setLightMode } from "../lib/lightMode.js";
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
@@ -140,7 +141,6 @@
 		keybindingCapture,
 	} from "../lib/keybindings/app.js";
 	import { interactActivator } from "../lib/interact.js";
-	let appRailIndex = 0;
 	let showInteract = false;
 
 	// Lazy-loaded persistent tool components (stay mounted inside {#key $pagesKey}
@@ -150,8 +150,6 @@
 	let ExcalidrawView;
 	let cyberchefVisitedKey = null;
 	let excalidrawVisitedKey = null;
-	let loadingCyberChef = null;
-	let loadingExcalidraw = null;
 
 	const loadInteract = async () => {
 		if (!Interact) {
@@ -162,35 +160,32 @@
 		}
 	};
 
-	const loadCyberChef = () => {
-		if (CyberChefView) return Promise.resolve();
-		if (!loadingCyberChef) {
-			loadingCyberChef = import("../lib/tools/cyberchef/CyberChefView.svelte")
-				.then((module) => {
-					CyberChefView = module.default;
-				})
-				.catch((err) => {
-					loadingCyberChef = null;
-					console.error("Loading CyberChef failed:", err);
-				});
-		}
-		return loadingCyberChef;
-	};
+	function lazyView(label, load, set) {
+		let pending = null;
+		return () => {
+			if (!pending) {
+				pending = load()
+					.then((module) => set(module.default))
+					.catch((err) => {
+						pending = null;
+						console.error(`Loading ${label} failed:`, err);
+					});
+			}
+			return pending;
+		};
+	}
 
-	const loadExcalidraw = () => {
-		if (ExcalidrawView) return Promise.resolve();
-		if (!loadingExcalidraw) {
-			loadingExcalidraw = import("../lib/tools/ExcalidrawView.svelte")
-				.then((module) => {
-					ExcalidrawView = module.default;
-				})
-				.catch((err) => {
-					loadingExcalidraw = null;
-					console.error("Loading Excalidraw failed:", err);
-				});
-		}
-		return loadingExcalidraw;
-	};
+	const loadCyberChef = lazyView(
+		"CyberChef",
+		() => import("../lib/tools/cyberchef/CyberChefView.svelte"),
+		(view) => (CyberChefView = view),
+	);
+
+	const loadExcalidraw = lazyView(
+		"Excalidraw",
+		() => import("../lib/tools/ExcalidrawView.svelte"),
+		(view) => (ExcalidrawView = view),
+	);
 
 	$: cyberchefActive = $page.url.pathname === "/cyberchef";
 	$: excalidrawActive = $page.url.pathname === "/excalidraw";
@@ -312,12 +307,11 @@
 		event.stopPropagation();
 		return true;
 	}
-	function startRailTileDrag(event, item, index) {
+	function startRailTileDrag(event, index) {
 		detachRailDragListeners();
 		clearTimeout(clearSuppressedClickTimer);
 		clearSuppressedClickTimer = null;
 		const { started, state } = railDragController.pointerDown({
-			pageId: item.id,
 			fromIndex: index,
 			pointerId: event.pointerId,
 			clientX: event.clientX,
@@ -347,7 +341,6 @@
 			const result = railDragController.pointerUp({
 				pointerId: upEvent.pointerId,
 				fullOrder: get(railOrder),
-				visibleIds: shownRailPages.map((entry) => entry.id),
 			});
 			detachRailDragListeners();
 			railDrag = null;
@@ -470,7 +463,7 @@
 			.finally(() => (loadingExtensionUI = false));
 	}
 
-	const lazyModal = (load) => ({ ref: LazyModal, props: { load } });
+	const lazyModal = (load, props = {}) => ({ ref: LazyModal, props: { load, ...props } });
 	const modalRegistery = {
 		Interface: lazyModal(() => import("../lib/components/InterfaceModal.svelte")),
 		Project: lazyModal(() => import("../lib/components/ProjectModal.svelte")),
@@ -479,9 +472,17 @@
 		Metadata: lazyModal(() => import("../lib/components/MetadataModal.svelte")),
 		// The finding and test case modal (lib/logbook/recordEditor.js).
 		LogbookRecord: lazyModal(() => import("../lib/logbook/RecordModal.svelte")),
-		SelectTestCase: lazyModal(() => import("../lib/components/SelectTestCaseModal.svelte")),
+		SelectTestCase: lazyModal(() => import("../lib/components/LinkRecordModal.svelte"), {
+			recordStore: testCaseStore,
+			noun: "test case",
+			emptyText: "No test cases found.",
+		}),
 		WebsocketStream: lazyModal(() => import("../lib/messages/MessagesModal.svelte")),
-		SelectFinding: lazyModal(() => import("../lib/components/SelectFindingModal.svelte")),
+		SelectFinding: lazyModal(() => import("../lib/components/LinkRecordModal.svelte"), {
+			recordStore: findingStore,
+			noun: "finding",
+			emptyText: "No findings found",
+		}),
 		SelectWordlist: lazyModal(() => import("../lib/components/SelectWordlistModal.svelte")),
 		"extension-modal": lazyModal(() => import("../lib/extensions/components/ExtensionModalWrapper.svelte")),
 		Keybindings: lazyModal(() => import("../lib/components/Keybindings/KeybindingsModal.svelte")),
@@ -679,7 +680,7 @@
 	});
 	// Android: the system bars' icons follow the app's colour scheme
 	// (MainActivity's MarasiAndroid.setLightBars); $modeCurrent is true in light.
-	$: if (typeof window !== "undefined") window.MarasiAndroid?.setLightBars?.(Boolean($modeCurrent));
+	$: window.MarasiAndroid?.setLightBars?.(Boolean($modeCurrent));
 	// Android: Back asks the page first (MainActivity.handleBack).
 	onMount(() => {
 		platformCheck.then((name) => {
@@ -721,12 +722,9 @@
 		refreshUpdateState();
 		applyColourScheme();
 		let stopPreloads = () => {};
-		StartupRoutine2.then((project) => {
+		StartupRoutine2.then(() => {
 			stopWaitingForProject();
-			// The project that opened, which may not be the scratchpad, names
-			// the app's project, as a switch does.
-			activeProject.set(project.name);
-			appState.update((s) => ({ ...s, started: true, isReady: true }));
+			appState.update((s) => ({ ...s, started: true }));
 			removeMenuShortcuts = installMenuShortcuts(shortcutState);
 			// Warm /ledger immediately and remaining built-in route chunks in idle
 			// slices so cold first visits render without waiting on chunk loads.
@@ -753,7 +751,7 @@
 				},
 			);
 		});
-		// Touch fixes, on iOS only (lib/touch.js); desktop loads local CLI & carried-CLI info.
+		// Touch fixes, on mobile only (lib/touch.js); desktop loads local CLI & carried-CLI info.
 		let stopTouch = () => {};
 		mobileCheck.then((onMobile) => {
 			if (!onMobile) {
@@ -788,14 +786,8 @@
 			stopExtensionToasts();
 		};
 	});
-	$: if (typeof document !== "undefined") {
-		document.documentElement.classList.toggle("has-nav-rail", Boolean($appState.started));
-	}
-	onDestroy(() => {
-		if (typeof document !== "undefined") {
-			document.documentElement.classList.remove("has-nav-rail");
-		}
-	});
+	$: document.documentElement.classList.toggle("has-nav-rail", Boolean($appState.started));
+	onDestroy(() => document.documentElement.classList.remove("has-nav-rail"));
 </script>
 
 <div
@@ -810,7 +802,7 @@
 			{#if $mobile && $chefShown}<SelectionChefButton />{:else if !$mobile}<EditorSelectionMenu />{/if}
 			<AppRail
 				class="no-select h-full nav-rail border-r border-surface-300-600-token"
-				background="bg-surface-50-800-token"
+				background=""
 				aspectRatio="py-2.5 px-1.5"
 				width={$mobile ? "w-[var(--mobile-rail-width)]" : "w-[4.75rem]"}
 				spacing="space-y-0.5"
@@ -824,9 +816,7 @@
 						event.preventDefault();
 						goToRoute("/");
 					}}
-					bind:group={currentTile}
 					name="Home"
-					value={0}
 					title="Home"
 				>
 					<svelte:fragment slot="lead">
@@ -855,7 +845,7 @@
 						data-rail-dragging={railDrag?.active && railDrag.fromIndex === index ? "true" : undefined}
 						on:pointerenter={() => warmRoute(item.route)}
 						on:focusin={() => warmRoute(item.route)}
-						on:pointerdown={(event) => startRailTileDrag(event, item, index)}
+						on:pointerdown={(event) => startRailTileDrag(event, index)}
 						on:dragstart|preventDefault
 					>
 						{#if railDrag?.active && railDrag.dropSlot === index}
@@ -873,9 +863,7 @@
 								event.preventDefault();
 								openRailPage(item);
 							}}
-							bind:group={currentTile}
 							name={item.label}
-							value={index + 1}
 							title={railTileTitles[item.id] ?? item.label}
 							draggable="false"
 						>
@@ -914,44 +902,7 @@
 					{@const iconSchema =
 						$extensions_ui[extension.Name]
 							?.icon}
-					{#if iconSchema}
-						<AppRailAnchor
-							regionLabel="!text-2xs !font-semibold leading-tight"
-							selected={$page.url
-								.pathname ===
-								"/extension/" +
-									extension.Name}
-							href={encodeURI("/extension/" + extension.Name)}
-							on:click={(event) => {
-								event.preventDefault();
-								goToRoute(
-									"/extension/" +
-										extension.Name,
-								);
-							}}
-							bind:group={currentTile}
-							name={extension.Name}
-							value={appRailIndex++}
-							title={extension.Name}
-						>
-							<svelte:fragment
-								slot="lead"
-							>
-								<div class="flex min-h-[20px] min-w-[20px] items-center justify-center">
-									{#if ExtensionUI}
-										<svelte:component
-											this={ExtensionUI}
-											extensionData={extension}
-											schema={iconSchema}
-										/>
-									{/if}
-								</div>
-							</svelte:fragment>
-							<span
-								>{extension.Name}</span
-							>
-						</AppRailAnchor>
-					{:else if extension.UICode}
+					{#if iconSchema || extension.UICode}
 						<AppRailAnchor
 							regionLabel="!text-2xs !font-semibold leading-tight"
 							selected={$page.url.pathname ===
@@ -961,25 +912,35 @@
 								event.preventDefault();
 								goToRoute("/extension/" + extension.Name);
 							}}
-							bind:group={currentTile}
 							name={extension.Name}
-							value={appRailIndex++}
 							title={extension.Name}
 						>
 							<svelte:fragment slot="lead">
-								<div
-									class="flex justify-center items-center w-full"
-									data-testid="extension-web-ui-tile"
-								>
-									<WebComponent
-										name={extension.Name}
-										target="icon"
-										code={extension.UICode}
-										version={extension.Version}
+								{#if iconSchema}
+									<div class="flex min-h-[20px] min-w-[20px] items-center justify-center">
+										{#if ExtensionUI}
+											<svelte:component
+												this={ExtensionUI}
+												extensionData={extension}
+												schema={iconSchema}
+											/>
+										{/if}
+									</div>
+								{:else}
+									<div
+										class="flex justify-center items-center w-full"
+										data-testid="extension-web-ui-tile"
 									>
-										<PuzzleIcon size="20" />
-									</WebComponent>
-								</div>
+										<WebComponent
+											name={extension.Name}
+											target="icon"
+											code={extension.UICode}
+											version={extension.Version}
+										>
+											<PuzzleIcon size="20" />
+										</WebComponent>
+									</div>
+								{/if}
 							</svelte:fragment>
 							<span>{extension.Name}</span>
 						</AppRailAnchor>
@@ -1016,9 +977,7 @@
 							event.preventDefault();
 							goToRoute(settingsPath($updateState));
 						}}
-						bind:group={currentTile}
 						name="Settings"
-						value={appRailIndex++}
 						title={settingsIndicator
 							? `Settings · ${updateIndicatorLabel($updateState)}`
 							: "Settings"}
@@ -1114,10 +1073,7 @@
 					{/key}
 				</div>
 				{#if Interact && showInteract}
-					<svelte:component
-						this={Interact}
-						isVisible={showInteract}
-					/>
+					<svelte:component this={Interact} />
 				{/if}
 			</div>
 			{#if $mobile}
@@ -1260,16 +1216,6 @@
 	}
 	:global(html:not(.dark) .modal-backdrop) {
 		background-color: rgb(15 23 42 / 0.12) !important;
-	}
-	:global(html:not(.dark) .modal-backdrop .modal) {
-		background-color: rgb(var(--color-surface-50)) !important;
-		opacity: 1 !important;
-	}
-	:global(html:not(.dark) .modal-footer .variant-ghost),
-	:global(html:not(.dark) .modal-footer .variant-ghost-primary) {
-		border: 0 !important;
-		box-shadow: none !important;
-		--tw-ring-shadow: 0 0 #0000;
 	}
 	:global(html:not(.dark) .modal-prompt-input) {
 		background-color: #ffffff !important;

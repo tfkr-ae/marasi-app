@@ -102,11 +102,9 @@
 	});
 	onDestroy(() => {
 		releaseEscape();
-		if (typeof window !== "undefined") {
-			window.removeEventListener("mousedown", onBackdropPointer, true);
-			window.removeEventListener("mouseup", onBackdropPointer, true);
-			window.removeEventListener("keydown", onKeydown, true);
-		}
+		window.removeEventListener("mousedown", onBackdropPointer, true);
+		window.removeEventListener("mouseup", onBackdropPointer, true);
+		window.removeEventListener("keydown", onKeydown, true);
 		// The modal went some other way (another page took over): drop it.
 		if ($logbookStore.session) logbookStore.discard();
 	});
@@ -114,7 +112,7 @@
 
 {#if session}
 	<div
-		class="card relative flex h-[92vh] w-[96vw] flex-col overflow-hidden rounded-none border-t-4 text-xs shadow-2xl bg-surface-50-800-token text-surface-900-50-token {finding
+		class="card relative flex h-[92vh] w-[96vw] flex-col overflow-hidden rounded-none border-t-4 text-xs shadow-2xl text-surface-900-50-token {finding
 			? 'border-primary-500'
 			: 'border-tertiary-500'}"
 		data-record-modal={session.kind}
@@ -176,7 +174,7 @@
 		{#if session.confirming}
 			<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 			<div class="absolute inset-0 z-50 flex items-center justify-center bg-black/30" on:mousedown|self={() => logbookStore.keepEditing()}>
-				<div class="card w-[25rem] space-y-3 p-4 text-xs shadow-2xl bg-surface-50-800-token" role="alertdialog" aria-label="Unsaved changes" data-close-prompt>
+				<div class="card w-[25rem] space-y-3 p-4 text-xs shadow-2xl" role="alertdialog" aria-label="Unsaved changes" data-close-prompt>
 					<h3 class="text-base font-bold">Unsaved changes</h3>
 					<p>
 						{#if session.isNew}

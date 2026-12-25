@@ -101,7 +101,7 @@ Compare shows its two entries as HTTP, Raw or Hex. `compare.form` in the store h
 
 ## Open messages
 
-A streamed entry (its row's `Streamed`, mapped by `toEntry`, or a full read in `detailsById` that shows it, passed as `streamedIds`) or a WebSocket upgrade offers Open messages at the top of the entry menu for one entry (`{ type: "messages", id }`, `canOpenRowMessages` in `lib/messages/open.js`). The page's `openEntryMessages` opens the Messages modal through `messagesModal`: the stream kind for a streamed entry, else the WebSocket kind with the entry's details (`ensureDetails`).
+A streamed entry (its row's `Streamed`, mapped by `toEntry`) or a WebSocket upgrade offers Open messages at the top of the entry menu for one entry (`{ type: "messages", id }`, `canOpenRowMessages` in `lib/messages/open.js`). The page's `openEntryMessages` opens the Messages modal through `messagesModal`: the stream kind for a streamed entry, else the WebSocket kind with the entry's details (`ensureDetails`).
 
 ## Findings and test cases
 

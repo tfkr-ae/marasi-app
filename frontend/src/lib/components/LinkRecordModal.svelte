@@ -5,37 +5,33 @@
 		getToastStore,
 	} from "@skeletonlabs/skeleton";
 	import { X } from "lucide-svelte";
-	import { testCaseStore } from "../../stores/testCaseStore";
 	import { toastDone, toastError } from "../toasts.js";
 	import { filterRecordOptions, recordOptions } from "./selectRecordOptions.js";
-	const modalStore = getModalStore();
-	const toastStore = getToastStore();
-	const placeholder = "Search for existing test case...";
 
 	export let parent;
+	export let recordStore;
+	export let noun;
+	export let emptyText;
+
+	const modalStore = getModalStore();
+	const toastStore = getToastStore();
+	$: placeholder = `Search for existing ${noun}...`;
+
 	let input = "";
 	let requestID = $modalStore[0]?.meta?.requestID ?? "";
 	let mode = $modalStore[0]?.meta?.mode ?? "link";
 
-	$: autocompleteOptions = recordOptions($testCaseStore, requestID, mode);
+	$: autocompleteOptions = recordOptions($recordStore, requestID, mode);
 	const filter = () => filterRecordOptions(autocompleteOptions, input);
 </script>
 
 {#if $modalStore[0]}
-	<!-- svelte-ignore a11y-no-static-element-interactions -->
 	<div
-		class="card p-4 space-y-3 text-sm w-[65%] max-w-[95vw] shadow-xl rounded-0 flex flex-col max-h-[90vh] bg-surface-50-800-token text-surface-900-50-token"
-		on:keydown={(event) => {
-			if (event.key === "Escape") {
-				event.stopImmediatePropagation();
-				modalStore.close();
-			}
-		}}
+		class="card p-4 space-y-3 text-sm w-[65%] max-w-[95vw] shadow-xl rounded-0 flex flex-col max-h-[90vh] text-surface-900-50-token"
 	>
 		<header class="flex justify-between items-center p-2">
 			<h2 class="text-base font-bold">
-				{mode === "link" ? "Link to" : "Unlink from"} test
-				case
+				{mode === "link" ? "Link to" : "Unlink from"} {noun}
 			</h2>
 			<button
 				class="text-base leading-none"
@@ -64,39 +60,23 @@
 					{filter}
 					regionButton="w-full justify-start text-left truncate"
 					on:selection={async (e) => {
-						const selectedTestCase =
-							e.detail;
-						const selectedID =
-							selectedTestCase.ID;
+						const selected = e.detail;
+						const selectedID = selected.ID;
 						input = "";
 
 						try {
 							if (mode === "link") {
-								if (
-									selectedTestCase.Requests?.includes(
-										requestID,
-									)
-								) {
+								if (selected.Requests?.includes(requestID)) {
 									toastDone(toastStore, "Already linked");
 								} else {
-									await testCaseStore.linkRequest(
-										selectedID,
-										requestID,
-									);
+									await recordStore.linkRequest(selectedID, requestID);
 									toastDone(toastStore, "Linked");
 								}
 							} else {
-								if (
-									!selectedTestCase.Requests?.includes(
-										requestID,
-									)
-								) {
+								if (!selected.Requests?.includes(requestID)) {
 									toastDone(toastStore, "Not linked");
 								} else {
-									await testCaseStore.unlinkRequest(
-										selectedID,
-										requestID,
-									);
+									await recordStore.unlinkRequest(selectedID, requestID);
 									toastDone(toastStore, "Unlinked");
 								}
 							}
@@ -110,7 +90,7 @@
 			</div>
 		{:else}
 			<div class="p-4 text-center text-xs opacity-50 italic">
-				No test cases found.
+				{emptyText}
 			</div>
 		{/if}
 	</div>

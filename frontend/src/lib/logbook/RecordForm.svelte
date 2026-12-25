@@ -4,7 +4,7 @@
 	// findings; then the long text (writeup and treatment plan, or note),
 	// each with Expand. Every change goes to the edit session's draft.
 	import { Maximize2 } from "lucide-svelte";
-	import { SEVERITIES, categoryOf, logbookStore } from "../../stores/logbookStore.js";
+	import { SEVERITIES, linkedOf, logbookStore } from "../../stores/logbookStore.js";
 	import CVSSCalculator from "../components/CVSSCalculator.svelte";
 	import TestCasePicker from "./TestCasePicker.svelte";
 	import TemplatePicker from "./TemplatePicker.svelte";
@@ -29,11 +29,7 @@
 	let cvssOpen = false;
 
 	$: categories = [...new Set($logbookStore.testCases.map((t) => t.Category?.trim()).filter(Boolean))].sort();
-	$: findings = finding
-		? []
-		: $logbookStore.findings
-				.filter((f) => String(f.TestCaseID ?? "") === String(draft.ID ?? "-"))
-				.sort((a, b) => SEVERITIES.indexOf(a.Severity) - SEVERITIES.indexOf(b.Severity));
+	$: findings = finding ? [] : linkedOf($logbookStore, "testCase", draft).map((l) => l.record);
 
 	const update = (patch) => logbookStore.updateDraft(patch);
 	const label = "mb-1 block text-2xs font-semibold opacity-70";

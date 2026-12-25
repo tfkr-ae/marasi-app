@@ -161,15 +161,9 @@
 
 		{#if screen.actions}
 			<footer class="mt-4 flex flex-wrap justify-end gap-2">
-				{#if screen.actions.stayIn}
-					<button class={neutral} on:click={() => dispatch("stay")}>
-						Stay in {screen.actions.stayIn}
-					</button>
-				{:else}
-					<button class={neutral} on:click={() => dispatch("stay")}>
-						Back
-					</button>
-				{/if}
+				<button class={neutral} on:click={() => dispatch("stay")}>
+					{screen.actions.stayIn ? `Stay in ${screen.actions.stayIn}` : "Back"}
+				</button>
 				{#if screen.actions.tryAgain}
 					<button class={neutral} on:click={() => dispatch("retry")}>
 						<RotateCw size={14} /><span>Try again</span>

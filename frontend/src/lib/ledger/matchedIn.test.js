@@ -1,7 +1,7 @@
 import { Text } from "@codemirror/state";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LANES, LANE_GROUPS, facetCounts, findMatches, findMatchesInSlices, hasMatches, laneCounts, laneTerms, lanesOf, linkedMatch, matchedLane, pickedLane, snippetOf, togglePicked } from "./matchedIn.js";
+import { LANES, LANE_GROUPS, facetCounts, findMatches, findMatchesInSlices, hasMatches, laneCounts, laneTerms, lanesOf, linkedMatch, pickedLane, snippetOf, togglePicked } from "./matchedIn.js";
 import { COLUMNS, LANES_PX, capsFor, withLanes } from "./columnLayout.js";
 
 const row = (...sources) => ({ MatchedIn: sources });
@@ -76,12 +76,6 @@ test("laneTerms gives each lane the query's bare text and its own fields' terms"
   assert.deepEqual(terms.finding, [{ text: "admin" }, { text: "IDOR" }]);
   assert.deepEqual(terms.test_case, [{ text: "admin" }, { text: "owasp" }], "a tag term marks test cases");
   assert.deepEqual(laneTerms("").request, []);
-});
-
-test("matchedLane follows the row's matched_in", () => {
-  assert.equal(matchedLane(row("request_body"), "request"), true);
-  assert.equal(matchedLane(row("request_body"), "response"), false);
-  assert.equal(matchedLane({}, "finding"), false);
 });
 
 test("findMatches finds text terms in any case and regex terms as written, merged and in order", () => {

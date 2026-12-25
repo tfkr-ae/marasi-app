@@ -22,7 +22,6 @@ import {
   sitemapPathToPattern,
   sitemapRuleDraft,
   sitemapTargetLabel,
-  undoSitemapGlobalExclude,
   undoSitemapScopeResult,
 } from "./sitemapScope.js";
 
@@ -825,17 +824,6 @@ test("applySitemapGlobalExclude creates global rules via POST /scope/globals for
     path: "/v2/users/[0-9]+(/.*)?",
     note: "",
   });
-
-  // Undo deletes the created global rule
-  await undoSitemapGlobalExclude({ globalScopeStore, rule: pathCreated.rule });
-  assert.deepEqual(client.calls.at(-1), {
-    method: "DELETE",
-    path: "/scope/globals/g-0002",
-    query: undefined,
-    body: undefined,
-  });
-  assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0002"), false);
-  assert.equal(get(globalScopeStore).rules.some((r) => r.id === "g-0001"), true);
 });
 
 test("formatGlobalExcludeToast offers Undo when Scope is on and Turn scope on when Scope is off", () => {

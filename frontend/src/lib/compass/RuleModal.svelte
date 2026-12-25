@@ -38,8 +38,6 @@
 	const rules = meta.global ? globalScopeStore : scopeStore;
 	const access = rule?.access ?? { edit: true, remove: false, locked: "", note: "" };
 	const locked = !access.edit;
-	// A new rule's Enter adds an include; an edited rule saves with the chosen action.
-	const lead = rule?.action ?? meta.draft?.action ?? "include";
 	const editing = Boolean(rule) && !locked;
 
 	let url = meta.url ?? "";
@@ -143,7 +141,7 @@
 {#if $modalStore[0]}
 	<!-- svelte-ignore a11y-no-static-element-interactions -->
 	<div
-		class="card w-modal space-y-3 rounded-0 bg-surface-50-800-token p-4 text-sm shadow-xl text-surface-900-50-token"
+		class="card w-modal space-y-3 rounded-0 p-4 text-sm shadow-xl text-surface-900-50-token"
 		data-testid="rule-modal"
 		on:keydown={(event) => {
 			if (event.key === "Escape") {
@@ -196,7 +194,7 @@
 				{#each parts as [key, label, hint] (key)}
 					<div class="min-w-0 space-y-1">
 						<span class="text-xs">{label}</span>
-						<PatternField bind:value={draft[key]} error={result.errors[key] ?? null} {label} {hint} readonly={locked} boxClass={box} onEnter={() => save(editing ? draft.action : lead)} />
+						<PatternField bind:value={draft[key]} error={result.errors[key] ?? null} {label} {hint} readonly={locked} boxClass={box} onEnter={() => save(draft.action)} />
 					</div>
 				{/each}
 			</div>

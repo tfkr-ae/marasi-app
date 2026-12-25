@@ -88,7 +88,7 @@
 					<span class="col-start-1 row-start-1 text-center">{held.length ? `${held.length} intercepted` : "Nothing intercepted"}</span>
 				</span>
 			</span>
-			<StreamInterceptToggle class="stream-intercept" checked={state.streamIntercept} onToggle={toggleIntercept} />
+			<StreamInterceptToggle checked={state.streamIntercept} onToggle={toggleIntercept} />
 		</div>
 		<div class="flex shrink-0 items-center gap-1">
 			<button class="btn btn-sm {primary}" disabled={!selected || busy} on:click={forward}>

@@ -12,7 +12,7 @@
 	<p class="opacity-80">{QUERY_PREAMBLE}</p>
 	<table class="query-fields w-full">
 		<tbody>
-			{#each QUERY_FIELDS as field}
+			{#each [...QUERY_FIELDS, { ...QUERY_REGEX, ops: ["()"] }] as field}
 				<tr class="border-t border-surface-500/20 align-top">
 					<td class="whitespace-nowrap py-1 pr-2 font-mono font-bold"
 						>{field.name}</td
@@ -29,30 +29,14 @@
 							>{field.example}</button
 						>
 						<div class="opacity-60">{field.help}</div>
+						{#if field.fields}
+							<div class="opacity-60">
+								Fields: {field.fields.join(", ")}.
+							</div>
+						{/if}
 					</td>
 				</tr>
 			{/each}
-			<tr class="border-t border-surface-500/20 align-top">
-				<td class="whitespace-nowrap py-1 pr-2 font-mono font-bold"
-					>{QUERY_REGEX.name}</td
-				>
-				<td class="whitespace-nowrap py-1 pr-2 font-mono opacity-70"
-					>()</td
-				>
-				<td class="py-1">
-					<button
-						type="button"
-						class="break-all text-left font-mono text-primary-500 hover:underline"
-						title="Insert into the query"
-						on:click={() => dispatch("insert", QUERY_REGEX.example)}
-						>{QUERY_REGEX.example}</button
-					>
-					<div class="opacity-60">{QUERY_REGEX.help}</div>
-					<div class="opacity-60">
-						Fields: {QUERY_REGEX.fields.join(", ")}.
-					</div>
-				</td>
-			</tr>
 		</tbody>
 	</table>
 </div>
@@ -61,12 +45,7 @@
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
-	/* ---- Narrow mobile toolbars (the Ledger's and the Logbook's) ----
-	   The Ledger's search takes its own row, so the query box has room to tap
-	   and type in, and the menus share the row under it, equal widths. A
-	   toolbar menu's panel spans the toolbar, under it, instead of hanging
-	   off its button past the screen's edge; so does the query fields list,
-	   whose field, operators and example stack. */
+	/* On a narrow phone the field and its operators share a row and the example goes under them. */
 	@media (max-width: 40rem) {
 		:global(html.mobile .query-fields tr) {
 			display: grid;

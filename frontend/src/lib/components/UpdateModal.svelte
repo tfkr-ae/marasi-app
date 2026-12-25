@@ -81,7 +81,7 @@
 
 {#if $modalStore[0] && update}
 	<div
-		class="card w-modal-wide shadow-xl bg-surface-50-800-token text-surface-900-50-token flex overflow-hidden"
+		class="card w-modal-wide shadow-xl text-surface-900-50-token flex overflow-hidden"
 		style="min-height: 24rem"
 	>
 		<aside class="w-72 shrink-0 border-r border-surface-300 dark:border-surface-600 p-4 flex flex-col">
@@ -184,8 +184,6 @@
 						<p class="text-xl font-bold font-mono">{progressPercent(progress) ?? 0}%</p>
 						<ProgressBar
 							value={progressPercent(progress) ?? undefined}
-							max={100}
-							height="h-2"
 							meter="bg-primary-500"
 						/>
 						<p class="opacity-60 font-mono text-xs">{downloadedAmount(progress)}</p>
@@ -193,12 +191,12 @@
 				{:else if panel.current === UpdateStep.verify}
 					<div class="flex h-full flex-col justify-center gap-3">
 						<p>Checking the signature and checksum.</p>
-						<ProgressBar height="h-2" meter="bg-primary-500" />
+						<ProgressBar meter="bg-primary-500" />
 					</div>
 				{:else if panel.current === UpdateStep.install}
 					<div class="flex h-full flex-col justify-center gap-3">
 						<p>Replacing Marasi.</p>
-						<ProgressBar height="h-2" meter="bg-primary-500" />
+						<ProgressBar meter="bg-primary-500" />
 					</div>
 				{:else}
 					<div class="flex h-full flex-col justify-center gap-1">

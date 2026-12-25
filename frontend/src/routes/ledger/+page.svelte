@@ -24,7 +24,7 @@
 	import { homeStore } from "../../stores/homeStore.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import MatchedFacets from "../../lib/ledger/MatchedFacets.svelte";
-	import { hasMatches, togglePicked } from "../../lib/ledger/matchedIn.js";
+	import { togglePicked } from "../../lib/ledger/matchedIn.js";
 	import LedgerSitemap from "../../lib/ledger/LedgerSitemap.svelte";
 	import LedgerSitemapMenu from "../../lib/ledger/LedgerSitemapMenu.svelte";
 	import { toggleQueryTerm } from "../../lib/ledgerQueryFields.js";
@@ -44,8 +44,8 @@
 	import { findingStore } from "../../stores/findingStore";
 	import { mobile } from "../../lib/platform.js";
 	import { pairMenu } from "../../lib/pairEditorMenu.js";
-	import { openPageSheet } from "../../lib/overlayIsolation.js";
-	import { startResizeDrag } from "../../lib/resizeDrag.js";
+	import { pageSheet } from "../../lib/overlayIsolation.js";
+	import { startSplitDrag } from "../../lib/resizeDrag.js";
 	import { clampDrawerSplit, DRAWER_SPLIT } from "../../stores/ledger/state.js";
 	import {
 		ledgerStore,
@@ -181,13 +181,6 @@
 		if ($drawerLayout.maximised) ledgerStore.toggleDrawerMaximised();
 		else closeDrawer();
 	}
-	let releaseDrawerSheet = null;
-	$: if ($mobile && drawerOpen && !releaseDrawerSheet) releaseDrawerSheet = openPageSheet(stepBackDrawer);
-	$: if (!($mobile && drawerOpen) && releaseDrawerSheet) {
-		releaseDrawerSheet();
-		releaseDrawerSheet = null;
-	}
-	onDestroy(() => releaseDrawerSheet?.());
 
 	// Esc closes the drawer, unless a modal or a text field has the key.
 	function onWindowKeydown(event) {
@@ -206,56 +199,33 @@
 	let drawerResizing = false;
 	let stopDrawerDrag = null;
 	$: mobileDrawerFullscreen = Boolean(drawerOpen && $mobile && $drawerLayout.maximised);
-	$: if (typeof document !== "undefined") {
-		document.documentElement.classList.toggle("has-mobile-fullscreen", mobileDrawerFullscreen);
-	}
+	$: document.documentElement.classList.toggle("has-mobile-fullscreen", mobileDrawerFullscreen);
 	onDestroy(() => {
 		stopDrawerDrag?.();
-		if (typeof document !== "undefined") {
-			document.documentElement.classList.remove("has-mobile-fullscreen");
-		}
+		document.documentElement.classList.remove("has-mobile-fullscreen");
 	});
 	function startDrawerResize(event) {
-		event.preventDefault();
-		const rect = tableArea.getBoundingClientRect();
-		const areaHeight = rect.height;
-		if (!areaHeight || !drawerBoxEl) return;
-
-		drawerResizing = true;
-		let liveSplit = $drawerLayout.split;
-		const maxH = Math.round(areaHeight * DRAWER_SPLIT.max);
-		const startH = Math.round(areaHeight * liveSplit);
-
-		// Pin the table to full height behind the drawer (keeping exact scrollTop
-		// and revealing rows immediately when dragging downward) and slide the
-		// drawer via compositor transform.
-		if (tableBoxEl) tableBoxEl.style.flex = "1 1 0";
-		drawerBoxEl.style.position = "absolute";
-		drawerBoxEl.style.left = "0";
-		drawerBoxEl.style.right = "0";
-		drawerBoxEl.style.bottom = "0";
-		drawerBoxEl.style.height = `${maxH}px`;
-		drawerBoxEl.style.zIndex = "30";
-		drawerBoxEl.style.willChange = "transform";
-		drawerBoxEl.style.transform = `translate3d(0, ${maxH - startH}px, 0)`;
-
-		const applySplit = (clientY) => {
-			const next = clampDrawerSplit((rect.bottom - clientY) / areaHeight);
-			if (next === liveSplit) return;
-			liveSplit = next;
-			const nextH = Math.round(areaHeight * next);
-			drawerBoxEl.style.transform = `translate3d(0, ${maxH - nextH}px, 0)`;
-		};
-
 		stopDrawerDrag?.();
-		stopDrawerDrag = startResizeDrag({
-			axis: "row",
-			startX: event.clientX,
-			startY: event.clientY,
-			onFrame: (_x, y) => applySplit(y),
-			onEnd: (_x, y) => {
+		stopDrawerDrag = startSplitDrag({
+			event,
+			areaEl: tableArea,
+			drawerEl: drawerBoxEl,
+			initialSplit: $drawerLayout.split,
+			maxSplit: DRAWER_SPLIT.max,
+			clamp: clampDrawerSplit,
+			onStart: () => {
+				drawerResizing = true;
+				// Pin the table to full height behind the drawer (keeping exact scrollTop
+				// and revealing rows immediately when dragging downward).
+				if (tableBoxEl) tableBoxEl.style.flex = "1 1 0";
+				drawerBoxEl.style.position = "absolute";
+				drawerBoxEl.style.left = "0";
+				drawerBoxEl.style.right = "0";
+				drawerBoxEl.style.bottom = "0";
+				drawerBoxEl.style.zIndex = "30";
+			},
+			onCommit: (liveSplit) => {
 				stopDrawerDrag = null;
-				liveSplit = clampDrawerSplit((rect.bottom - y) / areaHeight);
 				if (drawerBoxEl) {
 					drawerBoxEl.style.position = "";
 					drawerBoxEl.style.left = "";
@@ -263,8 +233,6 @@
 					drawerBoxEl.style.bottom = "";
 					drawerBoxEl.style.height = "";
 					drawerBoxEl.style.zIndex = "";
-					drawerBoxEl.style.willChange = "";
-					drawerBoxEl.style.transform = "";
 					drawerBoxEl.style.flex = `${liveSplit} 1 0`;
 				}
 				if (tableBoxEl) tableBoxEl.style.flex = `${1 - liveSplit} 1 0`;
@@ -281,13 +249,13 @@
 		drawerPane = pane;
 	}
 
-	// ⌘⇧N and ⌘⇧M: the note or metadata pane, or back to the response.
+	// ⌘N and ⌘⇧M: the note or metadata pane, or back to the response.
 	function toggleDrawerPane(pane) {
 		if ($modalStore[0]) return;
 		drawerPane = drawerPane === pane ? null : pane;
 	}
 
-	// ⌘⌥R: toggle the response pane between Raw HTTP and Rendered preview.
+	// ⌘R: toggle the response pane between Raw HTTP and Rendered preview.
 	// If Note or Metadata is currently shown, switch back to Response in Render mode.
 	function toggleDrawerRender() {
 		if ($modalStore[0] || !drawerOpen) return;
@@ -360,7 +328,6 @@
 	// The matched_in lanes picked in the facets above the table; a new query starts with none.
 	let pickedLanes = new Set();
 	$: $ranQuery, (pickedLanes = new Set());
-	$: matchedResults = $rowsMeta.hasMatches;
 </script>
 
 <svelte:window on:keydown={onWindowKeydown} />
@@ -392,7 +359,7 @@
 	<div class="flex min-w-0 flex-1 flex-col">
 		<LedgerToolbar bind:this={toolbar} {ghostRows} {columnsSqueezed} on:apply={(e) => applyQuery(e.detail)} />
 
-		{#if matchedResults}
+		{#if $rowsMeta.hasMatches}
 			<MatchedFacets
 				rows={$rows}
 				picked={pickedLanes}
@@ -478,6 +445,7 @@
 					class:mobile-fullscreen={$mobile && $drawerLayout.maximised}
 					class:mobile-fullscreen-ledger={$mobile && $drawerLayout.maximised}
 					style="flex: {$drawerLayout.maximised ? 1 : $drawerLayout.split} 1 0"
+					use:pageSheet={$mobile ? stepBackDrawer : null}
 					use:pairMenu={() => rowMenu?.editorMenu()}
 				>
 					{#if !$drawerLayout.maximised}
@@ -530,27 +498,15 @@
 					     primary variant readable over the rows. A flex box, so it is
 					     exactly the button's size (a block took the 24px line height). -->
 					<div class="pointer-events-auto flex bg-surface-50 shadow-lg dark:bg-surface-900">
-						{#if $newKind === "top"}
-							<button
-								id="ledgerNewMatches"
-								type="button"
-								class="btn btn-sm rounded-none py-0.5 text-xs {primary}"
-								title="Back to the top"
-								on:click={showNewAtTop}
-							>
-								{$newLabel}
-							</button>
-						{:else}
-							<button
-								id="ledgerNewMatches"
-								type="button"
-								class="btn btn-sm rounded-none py-0.5 text-xs {primary}"
-								title="Show them, keeping your place"
-								on:click={() => ledgerStore.showNewMatches()}
-							>
-								{$newLabel} · Show
-							</button>
-						{/if}
+						<button
+							id="ledgerNewMatches"
+							type="button"
+							class="btn btn-sm rounded-none py-0.5 text-xs {primary}"
+							title={$newKind === "top" ? "Back to the top" : "Show them, keeping your place"}
+							on:click={() => ($newKind === "top" ? showNewAtTop() : ledgerStore.showNewMatches())}
+						>
+							{$newLabel}{$newKind === "top" ? "" : " · Show"}
+						</button>
 					</div>
 				</div>
 			{/if}

@@ -43,15 +43,8 @@
 </script>
 
 {#if $modalStore[0]}
-	<!-- svelte-ignore a11y-no-static-element-interactions -->
 	<div
-		class="card w-modal space-y-3 rounded-0 bg-surface-50-800-token p-4 text-sm shadow-xl text-surface-900-50-token"
-		on:keydown={(event) => {
-			if (event.key === "Escape") {
-				event.stopImmediatePropagation();
-				modalStore.close();
-			}
-		}}
+		class="card w-modal space-y-3 rounded-0 p-4 text-sm shadow-xl text-surface-900-50-token"
 	>
 		<header class="flex items-center justify-between">
 			<h2 class="text-base font-bold">Edit {meta.name}</h2>

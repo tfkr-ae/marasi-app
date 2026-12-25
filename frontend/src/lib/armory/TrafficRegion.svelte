@@ -9,7 +9,7 @@
 	// open; the header toggles it. A gRPC run adds a grpc-status column and
 	// filter, and a run with failed attempts a toggle that lists them in the
 	// table's place.
-	import { afterUpdate, onDestroy, onMount, tick } from "svelte";
+	import { afterUpdate, onDestroy, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { textScale } from "../../stores/textSizeStore.js";
 	import {
@@ -163,9 +163,6 @@
 	$: visibleItems = groupedItems
 		? groupedItems
 		: (requests ?? []).slice(range.start, range.end).map((row) => ({ kind: "row", key: String(row.ID), row }));
-	// Keep `items` as a real array when non-virtualized (grouped/failed) and
-	// avoid wrapping 10k+ ungrouped rows when virtualized.
-	$: items = groupedItems ?? visibleItems;
 
 	// Asks for the next page when the end is near, or when the rows don't
 	// fill the list yet.
@@ -200,10 +197,8 @@
 				if (list) viewHeight = list.clientHeight || 400;
 			};
 			readHeight();
-			if (typeof ResizeObserver !== "undefined") {
-				listObserver = new ResizeObserver(readHeight);
-				listObserver.observe(list);
-			}
+			listObserver = new ResizeObserver(readHeight);
+			listObserver.observe(list);
 		}
 	}
 	onDestroy(() => {
@@ -394,7 +389,6 @@
 					<div
 						class="fa-row min-h-[1.375rem] border-b border-surface-300/50 dark:border-surface-700/60"
 						role="row"
-						data-failed-attempt={attempt.ID}
 					>
 						<span class={dim}>{shortTime(attempt.CreatedAt)}</span>
 						<span class="fa-payloads">
@@ -407,7 +401,7 @@
 						<span class="fa-error text-error-500">{attempt.Error}</span>
 					</div>
 				{/each}
-			{:else if groups ? groups.length === 0 : !groupBy && items.length === 0}
+			{:else if groups ? groups.length === 0 : !groupBy && totalItemCount === 0}
 				<p class="p-4 text-center font-sans text-xs opacity-60">
 					{grpcStatus ? "No requests with this gRPC status" : "No requests captured yet"}
 				</p>
@@ -439,20 +433,69 @@
 						{/if}
 					{/each}
 				</div>
-				{#if virtualized}
-					<div style="height: {totalItemCount * rowPx}px; position: relative">
-						<div style="position: absolute; left: 0; right: 0; top: {range.start * rowPx}px">
-							{#each visibleItems as item, localIndex (item.key)}
+				<div style={virtualized ? `height: ${totalItemCount * rowPx}px; position: relative` : undefined}>
+					<div style={virtualized ? `position: absolute; left: 0; right: 0; top: ${range.start * rowPx}px` : undefined}>
+						{#each visibleItems as item, localIndex (item.key)}
+							{#if item.kind === "group"}
+								{@const group = item.group}
+								{@const selection = groupSelected(group)}
+								<button
+									type="button"
+									class="relative flex h-6 w-full items-center gap-2 border-b border-surface-500/30 bg-surface-100/70 px-2 text-left font-sans text-2xs hover:bg-surface-200 dark:bg-surface-800/60 dark:hover:bg-surface-700 {selection ===
+									'all'
+										? 'shadow-[inset_2px_0_0] shadow-primary-500'
+										: ''}"
+									aria-expanded={!group.folded}
+									title="Click to {group.folded ? 'expand' : 'fold'}, ⌘-click to select the group, right-click to act on it"
+									on:click={(event) => onGroupClick(group, { toggle: event.metaKey || event.ctrlKey })}
+									on:contextmenu|preventDefault={(event) => onGroupMenu(group, event)}
+								>
+									<!-- The tint fills to the group's share of the run, with a sliver for the smallest. -->
+									<span
+										class="pointer-events-none absolute inset-y-0 left-0 bg-primary-500/15 dark:bg-primary-400/25"
+										style="width: {Math.max(group.share, 0.6)}%"
+										aria-hidden="true"
+									></span>
+									<span class="relative flex-none opacity-60"
+										>{#if group.folded}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}</span
+									>
+									<span class="trim relative flex-none font-mono font-semibold">{groupLabel(groupBy, group.value)}</span>
+									<!-- The count; amber for a lone pair, the outlier. -->
+									<span
+										class="relative flex-none px-1.5 py-[3px] text-3xs tabular-nums {group.count === 1
+											? 'variant-soft-warning'
+											: 'bg-surface-200 dark:bg-surface-700'}"
+										title={group.count === 1 ? "Outlier: the only pair with this value" : undefined}
+										><span class="trim block">{group.count.toLocaleString()}</span></span
+									>
+									<span class="flex-1"></span>
+									{#if selection}
+										<span class="trim relative flex-none whitespace-nowrap text-primary-500"
+											>{selection} selected</span
+										>
+									{/if}
+									<span class="trim relative w-12 flex-none whitespace-nowrap text-right tabular-nums opacity-60"
+										>{shareText(group.share)}</span
+									>
+								</button>
+							{:else if item.kind === "more"}
+								<button
+									type="button"
+									class="block h-[1.375rem] w-full border-b border-surface-300/50 text-center font-sans text-2xs opacity-60 hover:opacity-100 dark:border-surface-700/60"
+									use:nearView={item.group.value}
+									on:click={() => onLoadMore(item.group.value)}><span class="trim">Load more</span></button
+								>
+							{:else}
 								{@const index = range.start + localIndex}
 								{@const row = item.row}
 								{@const focused = sameID(row.ID, openId)}
 								{@const selected = isSelected(row)}
 								<button
 									type="button"
-									class="tr-row relative w-full border-b border-surface-300/50 text-left dark:border-surface-700/60 {selected
+									class="tr-row relative {virtualized ? '' : 'h-[1.375rem] '}w-full border-b border-surface-300/50 text-left dark:border-surface-700/60 {selected
 										? 'bg-primary-500/25'
 										: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
-									style="height: {rowPx}px; grid-template-columns: {template}"
+									style="{virtualized ? `height: ${rowPx}px; ` : ''}grid-template-columns: {template}"
 									role="row"
 									aria-selected={selected}
 									aria-current={focused || undefined}
@@ -463,6 +506,7 @@
 									on:contextmenu|preventDefault={(event) => onMenu(row, index, event)}
 								>
 									{#if focused}
+										<!-- The focus frame, as in the Ledger: over the row's bottom border. -->
 										<span
 											class="tr-focus pointer-events-none absolute inset-x-0 -bottom-px top-0 border border-primary-500"
 											aria-hidden="true"
@@ -482,103 +526,10 @@
 									{/if}
 									<span class="text-right {dim}">{formatSize(row.Length)}</span>
 								</button>
-							{/each}
-						</div>
+							{/if}
+						{/each}
 					</div>
-				{:else}
-					{#each items as item, index (item.key)}
-						{#if item.kind === "group"}
-							{@const group = item.group}
-							{@const selection = groupSelected(group)}
-							<button
-								type="button"
-								class="tr-group relative flex h-6 w-full items-center gap-2 border-b border-surface-500/30 bg-surface-100/70 px-2 text-left font-sans text-2xs hover:bg-surface-200 dark:bg-surface-800/60 dark:hover:bg-surface-700 {selection ===
-								'all'
-									? 'shadow-[inset_2px_0_0] shadow-primary-500'
-									: ''}"
-								aria-expanded={!group.folded}
-								title="Click to {group.folded ? 'expand' : 'fold'}, ⌘-click to select the group, right-click to act on it"
-								on:click={(event) => onGroupClick(group, { toggle: event.metaKey || event.ctrlKey })}
-								on:contextmenu|preventDefault={(event) => onGroupMenu(group, event)}
-							>
-								<!-- The tint fills to the group's share of the run, with a sliver for the smallest. -->
-								<span
-									class="pointer-events-none absolute inset-y-0 left-0 bg-primary-500/15 dark:bg-primary-400/25"
-									style="width: {Math.max(group.share, 0.6)}%"
-									aria-hidden="true"
-								></span>
-								<span class="relative flex-none opacity-60"
-									>{#if group.folded}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}</span
-								>
-								<span class="trim relative flex-none font-mono font-semibold">{groupLabel(groupBy, group.value)}</span>
-								<!-- The count; amber for a lone pair, the outlier. -->
-								<span
-									class="relative flex-none px-1.5 py-[3px] text-3xs tabular-nums {group.count === 1
-										? 'variant-soft-warning'
-										: 'bg-surface-200 dark:bg-surface-700'}"
-									title={group.count === 1 ? "Outlier: the only pair with this value" : undefined}
-									><span class="trim block">{group.count.toLocaleString()}</span></span
-								>
-								<span class="flex-1"></span>
-								{#if selection}
-									<span class="trim relative flex-none whitespace-nowrap text-primary-500"
-										>{selection} selected</span
-									>
-								{/if}
-								<span class="trim relative w-12 flex-none whitespace-nowrap text-right tabular-nums opacity-60"
-									>{shareText(group.share)}</span
-								>
-							</button>
-						{:else if item.kind === "more"}
-							<button
-								type="button"
-								class="block h-[1.375rem] w-full border-b border-surface-300/50 text-center font-sans text-2xs opacity-60 hover:opacity-100 dark:border-surface-700/60"
-								use:nearView={item.group.value}
-								on:click={() => onLoadMore(item.group.value)}><span class="trim">Load more</span></button
-							>
-						{:else}
-							{@const row = item.row}
-							{@const focused = sameID(row.ID, openId)}
-							{@const selected = isSelected(row)}
-							<button
-								type="button"
-								class="tr-row relative h-[1.375rem] w-full border-b border-surface-300/50 text-left dark:border-surface-700/60 {selected
-									? 'bg-primary-500/25'
-									: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
-								style="grid-template-columns: {template}"
-								role="row"
-								aria-selected={selected}
-								aria-current={focused || undefined}
-								data-pair-id={String(row.ID)}
-								on:mousedown={(event) => event.shiftKey && event.preventDefault()}
-								on:click={(event) =>
-									onClick(row, { toggle: event.metaKey || event.ctrlKey, range: event.shiftKey })}
-								on:contextmenu|preventDefault={(event) => onMenu(row, index, event)}
-							>
-								{#if focused}
-									<!-- The focus frame, as in the Ledger: over the row's bottom border. -->
-									<span
-										class="tr-focus pointer-events-none absolute inset-x-0 -bottom-px top-0 border border-primary-500"
-										aria-hidden="true"
-									></span>
-								{/if}
-								<span class="text-right tabular-nums {dim}">{row.Number || ""}</span>
-								<span class={dim}>{shortTime(row.RequestedAt)}</span>
-								<span class={METHOD_CLASS[row.Method] ?? ""}>{row.Method ?? ""}</span>
-								<span class="tr-url" title="{row.Host ?? ''}{row.Path ?? ''}"
-									><span class="tr-host {dim}">{oneLine(row.Host)}</span><span class="tr-path">{oneLine(row.Path)}</span></span
-								>
-								<span class="text-right {statusClass(row.StatusCode)}">{statusText(row.StatusCode)}</span>
-								{#if grpc}
-									<span class={grpcClass(row.GrpcStatus)} title={row.GrpcStatus == null ? undefined : `grpc-status ${row.GrpcStatus}`}
-										>{grpcStatusText(row.GrpcStatus)}</span
-									>
-								{/if}
-								<span class="text-right {dim}">{formatSize(row.Length)}</span>
-							</button>
-						{/if}
-					{/each}
-				{/if}
+				</div>
 			{/if}
 		</div>
 	{/if}

@@ -15,7 +15,7 @@
 // first, and the next swipe closes it).
 
 export const SHEETS =
-  "dialog[open], .logbook-pair-expanded, .logbook-evidence-sheet, .ledger-drawer-sheet, .modal-backdrop, .drawer-backdrop";
+  "dialog[open], .logbook-pair-expanded, .logbook-evidence-sheet, .ledger-drawer-sheet, .project-sheet, .modal-backdrop, .drawer-backdrop";
 const NO_SWIPE =
   "input, textarea, select, [contenteditable=''], [contenteditable='true'], .cm-editor, .monaco-editor, [data-no-swipe]";
 export const HEADER_PX = 72; // from the sheet's top, where a swipe always starts

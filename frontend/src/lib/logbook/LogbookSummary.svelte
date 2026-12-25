@@ -6,9 +6,9 @@
 	// cases group as the outline groups them.
 	import { AlertTriangle, BookCheck, ShieldAlert } from "lucide-svelte";
 	import { SEVERITY_BADGE, SEVERITY_MARK } from "./severityColors.js";
+	import { readinessOf } from "./recordPlaces.js";
 	import {
 		SEVERITIES,
-		completenessOf,
 		filteredOf,
 		groupsOf,
 		severityCountsOf,
@@ -43,10 +43,7 @@
 		return byId;
 	})();
 
-	const missingOf = (kind, record) =>
-		completenessOf(kind, record)
-			.items.filter((item) => item.required && !item.done)
-			.map((item) => item.label.toLowerCase());
+	const missingOf = (kind, record) => readinessOf(kind, record).missing.map((label) => label.toLowerCase());
 	const rank = (f) => SEVERITIES.indexOf(f.Severity);
 
 	function toggleSeverity(severity) {
@@ -218,9 +215,6 @@
 		}
 	}
 
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
 	@container (max-width: 40rem) {
 		:global(html.mobile .logbook-cards) {
 			display: grid;

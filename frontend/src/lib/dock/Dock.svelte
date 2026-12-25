@@ -16,11 +16,10 @@
 	// the collapse button this dock hands it (the "dock" context).
 	import { onDestroy, onMount, setContext, tick } from "svelte";
 	import { PanelLeftOpen, Search } from "lucide-svelte";
-	import { DOCK, dragWidth, settleDrag, toggleDock } from "./dock.js";
-	import { COMPACT_QUERY, mobileCheck, phoneWidth } from "../platform.js";
+	import { DOCK, DOCK_STRIP, dragWidth, settleDrag, toggleDock } from "./dock.js";
+	import { mobileCheck, phoneWidth } from "../platform.js";
 	import { beginPager, movePager } from "../paneSwipe.js";
 	import { pullCommits, pullMode, pullTransform, pushReveal, pushStyles } from "./dockSwipe.js";
-	import { DOCK_STRIP } from "./dock.js";
 	import { startResizeDrag } from "../resizeDrag.js";
 
 	export let state;
@@ -63,8 +62,7 @@
 	// shows the choice. A tap with Shift or ⌘ picks more and stays.
 	let onMobile = false;
 	function closeOnPick(event) {
-		if (!onMobile || event.shiftKey || event.metaKey || event.ctrlKey) return;
-		if (!matchMedia(COMPACT_QUERY).matches) return;
+		if (!$phoneWidth || event.shiftKey || event.metaKey || event.ctrlKey) return;
 		if (event.target.closest?.("[data-dock-pick]")) collapse();
 	}
 	mobileCheck.then((isMobile) => {
@@ -346,8 +344,7 @@
 				if (next === currentWidth) return;
 				currentWidth = next;
 				applyVisual(next);
-				const shouldSnap = next < limits.snap;
-				if (shouldSnap !== snapCollapse) snapCollapse = shouldSnap;
+				snapCollapse = next < limits.snap;
 			},
 			onEnd: (clientX) => {
 				stopResizeDrag = null;
@@ -463,9 +460,8 @@
 {/if}
 
 <style>
-	/* Resizing never reflows the dock: white-space: nowrap inherits to all
-	   descendants in O(1) without universal :not(:has(*)) matching. Row labels
-	   already set truncate, and icons keep their size. */
+	/* Text stays on one line while the dock resizes; row labels already set
+	   truncate, and icons keep their size. */
 	.dock-content {
 		white-space: nowrap;
 	}
@@ -488,8 +484,7 @@
 		z-index: 40;
 	}
 	/* Narrow mobile screens: an open sidebar (Dock) covers the page beside it
-	   instead of squeezing it to a sliver, and a modal's fixed-width parts
-	   fit the screen. */
+	   instead of squeezing it to a sliver. */
 	@media (max-width: 40rem) {
 		:global(html.mobile .dock-host) {
 			position: relative;
@@ -498,9 +493,6 @@
 			position: absolute;
 			inset: 0 auto 0 0;
 			z-index: 35;
-			width: 100% !important;
-		}
-		:global(html.mobile .lp-dock:not(.absolute) > div:first-child) {
 			width: 100% !important;
 		}
 		:global(html.mobile .lp-resize) {

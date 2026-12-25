@@ -32,7 +32,7 @@
 
 {#if $modalStore[0]}
 	<div
-		class="licences-modal card w-[44rem] max-w-full rounded-none bg-surface-50-800-token text-sm shadow-xl text-surface-900-50-token"
+		class="licences-modal card w-[44rem] max-w-full rounded-none text-sm shadow-xl text-surface-900-50-token"
 		data-testid="licences-modal"
 	>
 		<header class="flex items-center justify-between border-b border-surface-300 px-4 py-3 dark:border-surface-600">

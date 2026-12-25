@@ -130,13 +130,10 @@
 	function takes(dx, target) {
 		const at = target?.closest ? target : target?.parentElement;
 		if (!at) return true;
-		if (at.closest(".logbook-evidence-expanded")) return tabsTakeSwipe({ on: "sheet", dx });
-		if (at.closest(".logbook-stepper, .logbook-stepper-list")) return tabsTakeSwipe({ on: "stepper", dx });
-		if (at.closest(".logbook-evidence-fix, textarea, input, select")) return tabsTakeSwipe({ on: "field", dx });
+		if (at.closest(".logbook-evidence-expanded, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, textarea, input, select")) return false;
 		const stage = at.closest(".logbook-pair-stage");
-		if (!stage) return tabsTakeSwipe({ on: "other", dx });
+		if (!stage) return true;
 		return tabsTakeSwipe({
-			on: "panes",
 			dx,
 			paneIndex: Number(stage.style.getPropertyValue("--pane-index")) || 0,
 			paneCount: stage.querySelectorAll(":scope > section").length,
@@ -312,7 +309,7 @@
 	{#if leaving}
 		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 		<div class="absolute inset-0 z-40 flex items-center justify-center bg-black/30" on:mousedown|self={() => store.keepFix()}>
-			<div class="card w-[22.5rem] space-y-3 p-4 text-xs shadow-2xl bg-surface-50-800-token" role="alertdialog" aria-label="Unsaved changes" data-leave-prompt>
+			<div class="card w-[22.5rem] space-y-3 p-4 text-xs shadow-2xl" role="alertdialog" aria-label="Unsaved changes" data-leave-prompt>
 				<h3 class="text-base font-bold">Unsaved changes</h3>
 				<p>
 					{#if leavingBoth}
@@ -384,10 +381,8 @@
 		:global(html.mobile .logbook-record-head svg.mr-1) {
 			margin: 0;
 		}
-	}
-	/* The Logbook record's actions, narrow mobile: Next, Edit and Delete are
-	   icon tiles of one size, as tall as Back. */
-	@media (max-width: 40rem) {
+		/* The Logbook record's actions, narrow mobile: Next, Edit and Delete are
+		   icon tiles of one size, as tall as Back. */
 		:global(html.mobile .logbook-record-head > .btn) {
 			height: 2.25rem;
 		}

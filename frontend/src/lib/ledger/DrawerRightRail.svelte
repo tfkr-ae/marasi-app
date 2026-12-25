@@ -12,8 +12,8 @@
 
 	/** Whether the actions column shows instead of the collapsed rail. */
 	export let expanded = false;
-	/** A swipe moving between the two on a wide screen: both show, with these
-	    styles (dockSwipe.js's pushStyles: { panel, strip }). */
+	/** A swipe moving the column on a wide touch screen: styles from
+	    dockSwipe.js's overlayStyles ({ panel }). */
 	export let pullStyles = null;
 	/** Whether the column draws over the editors (a wide touch screen), the
 	    rail staying in its place beneath it, instead of beside them. */
@@ -45,7 +45,6 @@
 {/if}
 {#if overlay || !expanded || pullStyles}
 	<nav
-		style={overlay ? "" : (pullStyles?.strip ?? "")}
 		class="ledger-drawer-rail ledger-drawer-right-rail flex w-9 flex-none flex-col items-center border-l border-surface-300-600-token bg-surface-50 py-1 dark:bg-surface-900"
 		aria-label="Pair workflow actions"
 	>

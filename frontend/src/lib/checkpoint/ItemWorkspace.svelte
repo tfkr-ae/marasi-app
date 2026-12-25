@@ -28,7 +28,7 @@
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
-	import { isChecking, isDirty, parseErrorOf, refusalOf, textOf } from "../../stores/checkpointStore";
+	import { isDirty, parseErrorOf, refusalOf, textOf } from "../../stores/checkpointStore";
 	import { focusedSide } from "../focusedSide.js";
 	import { prettifyStep } from "../paneToggles.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
@@ -59,7 +59,7 @@
 	/** Puts `url`, the item's, on the clipboard. */
 	export let onCopyURL = (url) => {};
 	/** "raw" | "render" for held HTTP responses; sticky across held responses. */
-	export let responseMode = "raw";
+	let responseMode = "raw";
 
 	$: state = $store;
 	$: item = entry.item;
@@ -75,8 +75,6 @@
 	$: problem = error || refusal?.message || "";
 	$: isStream = item.Type === "stream" || item.Type === "trailer";
 	$: framing = streamedHead(item, item.text);
-	// Forward waits for the edit's parse check, so it greys out meanwhile.
-	$: checking = isChecking(state, item.ID);
 	$: primary = primaryVariant($modeCurrent);
 	$: theme = editorTheme($modeCurrent);
 	$: httpExtensions = httpHighlighting({ mode: $marasiConfig.SyntaxMode });
@@ -114,7 +112,7 @@
 	$: format = isWebsocket ? payloadFormat(item, text) : isStream ? sentFormat(item.Framing, item.language) : undefined;
 	// Whose text it is. A response is held under its request's id.
 	$: textId = `held:${item.Type}:${item.ID}`;
-	// Narrow iOS screens show one side at a time (PaneTabs): the held one first.
+	// Narrow mobile screens show one side at a time (PaneTabs): the held one first.
 	let narrowPane = "left";
 	// By value: `item` counts as changed on every tick of the page's clock.
 	$: showHeldPane(item.Type, item.ID);
@@ -194,7 +192,7 @@
 	// The item's menu for the editors (pairEditorMenu.js and itemMenu.js).
 	function editorMenu() {
 		return {
-			items: checkpointMenuFor(item, { blocked: Boolean(error) || checking, dirty, url: itemURL(item, text, entry.context ?? {}) }),
+			items: checkpointMenuFor(item, { blocked: Boolean(error), dirty, url: itemURL(item, text, entry.context ?? {}) }),
 			run: (action) => {
 				if (action.type === "forward") onForward(item.ID, action.interceptResponse ? { interceptResponse: true } : undefined);
 				else if (action.type === "drop") onDrop(item.ID);
@@ -217,13 +215,13 @@
 			</p>
 		</div>
 		<div class="cp-actions flex flex-none items-center gap-2">
-			<button class="cp-forward btn btn-sm {primary}" disabled={!!error || checking} title="Forward" on:click={() => onForward(item.ID)}>
+			<button class="cp-forward btn btn-sm {primary}" disabled={!!error} title="Forward" on:click={() => onForward(item.ID)}>
 				<Forward size={14} class="mr-1" />Forward
 			</button>
 			{#if offersInterceptResponse(item)}
 				<button
 					class="cp-forward-intercept btn btn-sm {primary}"
-					disabled={!!error || checking}
+					disabled={!!error}
 					title="Forward and intercept its response"
 					on:click={() => onForward(item.ID, { interceptResponse: true })}
 				>

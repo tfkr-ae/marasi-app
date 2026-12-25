@@ -18,7 +18,7 @@
 
 	import { toastError } from "../toasts.js";
 	export let session;
-	export let tab = "requests";
+	let tab = "requests";
 	const toastStore = getToastStore();
 
 	$: draft = session.draft;
@@ -33,6 +33,7 @@
 		const key = String(id);
 		if (!pairs.has(key)) {
 			const pending = logbookStore.readPair(id).catch((err) => {
+				console.error("Reading the request failed:", err);
 				if (pairs.get(key) === pending) pairs.delete(key);
 				throw err;
 			});

@@ -1,7 +1,7 @@
 // Under an overlay the app goes inert, but for the mobile app's navigation.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeTopOverlay, modalClosed, openPageSheet, setAppInert } from "./overlayIsolation.js";
+import { closeTopOverlay, modalClosed, openPageSheet, pageSheet, setAppInert } from "./overlayIsolation.js";
 
 // A tiny element tree: el("name", ...children).
 function el(name, ...children) {
@@ -88,4 +88,18 @@ test("a page's own sheet (the Logbook's expanded evidence) closes as the top ove
   release();
   assert.equal(closeTopOverlay(), false);
   assert.deepEqual(closed, ["evidence"]);
+});
+
+test("pageSheet registers while active, updates its handler, and releases on falsy or destroy", () => {
+  const closed = [];
+  const action = pageSheet({}, () => closed.push("first"));
+  assert.equal(closeTopOverlay(), true);
+  action.update(() => closed.push("second"));
+  assert.equal(closeTopOverlay(), true);
+  action.update(null);
+  assert.equal(closeTopOverlay(), false);
+  action.update(() => closed.push("third"));
+  action.destroy();
+  assert.equal(closeTopOverlay(), false);
+  assert.deepEqual(closed, ["first", "second"]);
 });

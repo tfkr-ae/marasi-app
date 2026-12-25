@@ -125,7 +125,6 @@
 				props: {
 					documents: recipes,
 					docId: id,
-					noun: "recipe",
 					formats: [],
 					makeFile: async () => {
 						await flush();
@@ -157,10 +156,7 @@
 		unregisterMenu = null;
 		showInsert = false;
 	}
-	onDestroy(() => {
-		unregisterMenu?.();
-		unregisterMenu = null;
-	});
+	onDestroy(() => unregisterMenu?.());
 </script>
 
 {#if active}

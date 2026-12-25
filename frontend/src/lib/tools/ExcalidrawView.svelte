@@ -114,7 +114,6 @@
 				props: {
 					documents: drawings,
 					docId: drawing.id,
-					noun: "drawing",
 					formats: DRAWING_FORMATS,
 					makeFile: (format) => drawingFile(readyLib, readyApi, drawing.name, format),
 				},
@@ -168,7 +167,6 @@
 
 	onDestroy(() => {
 		unregisterMenu?.();
-		unregisterMenu = null;
 		const size = canvasSize();
 		if (size) setCanvasSize(size);
 		stopApiChange?.();

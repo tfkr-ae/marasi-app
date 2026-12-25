@@ -65,7 +65,6 @@
 	import { toastDone, toastError } from "../../lib/toasts.js";
 	import { confirmModal } from "../../lib/modals.js";
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
-	import { connectionsModal } from "../../lib/connection/modal.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth, windowsShown } from "../../lib/platform.js";
 	import { swipePanes } from "../../lib/paneSwipe.js";
@@ -201,23 +200,14 @@
 	// ?section=<id> opens a section, as the update panel's link to the
 	// Channel setting does. Choosing a section puts it in the URL, so that
 	// link switches section even after the researcher moved to another one.
-	// Legacy ?section=connection, ?section=cli, and ?section=updates#cli links
-	// open the Connections modal cleanly without landing on a broken section
-	// (lib/settingsSection.js).
 	$: requested = settingsSection(
 		$page.url.searchParams.get("section"),
-		$page.url.hash,
 		sections.map((entry) => entry.id),
 	);
 	let openedHref = null;
 	$: if (requested && $page.url.href !== openedHref) openRequested(requested, $page.url.href);
-	async function openRequested({ section: id, part, openConnections }, href) {
+	function openRequested(id, href) {
 		openedHref = href;
-		if (openConnections) {
-			if ($modalStore[0]?.component !== "Connections") modalStore.trigger(connectionsModal());
-			goto("/settings", { replaceState: true, noScroll: true, keepFocus: true });
-			return;
-		}
 		if (id !== section) {
 			protoSchemaOpen = null;
 			protoSchemaAdding = false;
@@ -227,9 +217,6 @@
 		sectionBackTo = null;
 		listing = false;
 		opened = true;
-		if (!part) return;
-		await tick();
-		document.getElementById(part)?.scrollIntoView({ block: "start" });
 	}
 	function selectSection(id) {
 		// Reopening the section last opened from the phone's list keeps it as
@@ -464,11 +451,10 @@
 		});
 	}
 
-	function startRailRowDrag(event, item, index) {
+	function startRailRowDrag(event, index) {
 		if (event.target?.closest?.("button, a, input, select, textarea")) return;
 		detachRailDragListeners();
 		const { started, state } = railDragController.pointerDown({
-			pageId: item.id,
 			fromIndex: index,
 			pointerId: event.pointerId,
 			clientX: event.clientX,
@@ -495,11 +481,9 @@
 		};
 		const onUp = (upEvent) => {
 			if (upEvent.pointerId !== activePointerId) return;
-			const order = get(railOrder);
 			const result = railDragController.pointerUp({
 				pointerId: upEvent.pointerId,
-				fullOrder: order,
-				visibleIds: order,
+				fullOrder: get(railOrder),
 			});
 			detachRailDragListeners();
 			railDragController.clearSuppressedClick();
@@ -853,7 +837,7 @@
 					<svelte:component this={entry.icon} size={16} class="shrink-0 opacity-80" />
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span>{entry.name}</span>
-						<span class="settings-hint text-xs opacity-70">{entry.hint}</span>
+						<span class="text-xs opacity-70">{entry.hint}</span>
 					</span>
 					<ChevronRight size={16} class="settings-chevron shrink-0 opacity-50" />
 				</button>
@@ -968,7 +952,7 @@
 								class="relative flex items-center justify-between gap-4 border-b border-surface-300 py-2 dark:border-surface-600 {railDrag?.active && railDrag.fromIndex === index
 									? 'opacity-50'
 									: ''} {railDrag?.active ? 'cursor-grabbing' : !$mobile ? 'cursor-grab' : ''}"
-								on:pointerdown={(event) => startRailRowDrag(event, item, index)}
+								on:pointerdown={(event) => startRailRowDrag(event, index)}
 								on:dragstart|preventDefault
 							>
 								{#if railDrag?.active && railDrag.dropSlot === index}
@@ -1811,7 +1795,6 @@
 				{#if updateSettings?.Channel}
 					<div class={row}>
 						<p>Channel</p>
-						<!-- Styled as the Ledger sitemap's All / Matching toggle. -->
 						<div class="{control} text-sm" role="radiogroup" aria-label="Channel">
 							{#each channels as [value, label]}
 								<button

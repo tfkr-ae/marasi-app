@@ -99,61 +99,39 @@
 	</div>
 {/if}
 
-{#if kind === "request"}
-	{#if details === null}
-		<p class={message}>Couldn't read this request.</p>
-	{:else}
-		<div class="relative flex h-full min-h-0 flex-1 flex-col">
-			<ShownText
-				findButton={false}
-				findKey="ledger:request"
-				shown={details === undefined ? { doc: null, skeleton: false, bodyLength: 0, tooLarge: 0 } : shown}
-				{onAnyway}
-				{syntaxMode}
-				{wrap}
-				matchTerms={terms}
-				matchColor={color}
-				on:matches={onMatches}
-				on:suspend
-			/>
-			{#if details === undefined}
-				<p role="status" aria-live="polite" class="pointer-events-none absolute inset-0 z-10 bg-surface-50 p-3 text-2xs text-dim-50 dark:bg-surface-900">Loading…</p>
-			{/if}
-		</div>
-	{/if}
-{:else if kind === "response"}
-	{#if details !== undefined && responseMode === "render" && (hasResponseBody || hasResponse)}
-		<ResponseRenderPane
-			rawBytes={rawResponseBytes}
-			rawText={responseText}
-			contentType={responseContentType}
-			statusCode={responseStatusCode}
-			truncated={responseTruncated}
-			{canBrowserView}
-			{onBrowserView}
-			{onShowRaw}
+{#if kind === "request" && details === null}
+	<p class={message}>Couldn't read this request.</p>
+{:else if kind === "response" && details !== undefined && responseMode === "render" && (hasResponseBody || hasResponse)}
+	<ResponseRenderPane
+		rawBytes={rawResponseBytes}
+		rawText={responseText}
+		contentType={responseContentType}
+		statusCode={responseStatusCode}
+		truncated={responseTruncated}
+		{canBrowserView}
+		{onBrowserView}
+		{onShowRaw}
+	/>
+{:else if kind === "request" || (kind === "response" && (details === undefined || hasResponseBody))}
+	<div class="relative flex h-full min-h-0 flex-1 flex-col">
+		<ShownText
+			findButton={false}
+			findKey="ledger:{kind}"
+			shown={details === undefined ? { doc: null, skeleton: false, bodyLength: 0, tooLarge: 0 } : shown}
+			{onAnyway}
+			{syntaxMode}
+			{wrap}
+			matchTerms={terms}
+			matchColor={color}
+			on:matches={onMatches}
+			on:suspend
 		/>
-	{:else if details === undefined || hasResponseBody}
-		<div class="relative flex h-full min-h-0 flex-1 flex-col">
-			<ShownText
-				findButton={false}
-				findKey="ledger:response"
-				shown={details === undefined ? { doc: null, skeleton: false, bodyLength: 0, tooLarge: 0 } : shown}
-				{onAnyway}
-				{syntaxMode}
-				{wrap}
-				matchTerms={terms}
-				matchColor={color}
-				on:matches={onMatches}
-				on:suspend
-			/>
-			{#if details === undefined}
-				<p role="status" aria-live="polite" class="pointer-events-none absolute inset-0 z-10 bg-surface-50 p-3 text-2xs text-dim-50 dark:bg-surface-900">Loading…</p>
-			{/if}
-		</div>
-	{:else if details !== null}
-		<p class={message}>Waiting for the response…</p>
-	{/if}
+		{#if details === undefined}
+			<p role="status" aria-live="polite" class="pointer-events-none absolute inset-0 z-10 bg-surface-50 p-3 text-2xs text-dim-50 dark:bg-surface-900">Loading…</p>
+		{/if}
+	</div>
+{:else if kind === "response" && details !== null}
+	<p class={message}>Waiting for the response…</p>
 {:else if kind === "note"}
 	{#if note === undefined}
 		<p class={message}>Loading the note…</p>

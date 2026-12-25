@@ -40,7 +40,7 @@
 </script>
 
 <div class={compact ? "w-full space-y-2" : "flex min-w-0 flex-wrap items-center gap-2"} data-testid="home-capture">
-	<div class="btn-group btn-group-sm [&>button]:!text-xs [&>button]:!px-3 [&>button]:!py-1.5 {full} {$modeCurrent ? 'light-ghost-group' : 'variant-filled'}">
+	<div class="btn-group [&>button]:!text-xs [&>button]:!px-3 [&>button]:!py-1.5 {full} {$modeCurrent ? 'light-ghost-group' : 'variant-filled'}">
 		<button type="button" class="{neutral} {compact ? 'flex-1 min-w-0 !justify-start' : ''}" title="Change listener" on:click={() => dispatch("editListener")}>
 			<span class="truncate font-mono text-2xs" data-testid="home-listener"
 				>{listener.status ? listenerEndpoint(listener) : "Listener off"}</span
@@ -68,7 +68,7 @@
 		{/if}
 	</div>
 	{#if compact}
-		<div class="btn-group btn-group-sm w-full [&>button]:!text-xs [&>button]:!px-3 [&>button]:!py-1.5 {$modeCurrent ? 'light-ghost-group' : 'variant-filled'}">
+		<div class="btn-group w-full [&>button]:!text-xs [&>button]:!px-3 [&>button]:!py-1.5 {$modeCurrent ? 'light-ghost-group' : 'variant-filled'}">
 			<button type="button" class="{neutral} flex-1 min-w-0 !justify-start" title="Open Project" on:click={() => dispatch("openProject")}>
 				<FolderOpen size={14} /><span>Open Project</span>
 			</button>

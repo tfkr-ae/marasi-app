@@ -130,7 +130,7 @@
 <!-- Escape closes the open menu wherever focus is, before other handlers see it. -->
 <svelte:window on:pointerdown={onWindowPointerDown} on:keydown|capture={onKeydown} />
 
-<div class="ledger-types relative flex items-stretch border-l border-surface-300-600-token" bind:this={root}>
+<div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token" bind:this={root}>
 	<button
 		id="ledgerTypesButton"
 		type="button"

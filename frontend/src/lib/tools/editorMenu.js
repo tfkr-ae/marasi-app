@@ -58,6 +58,10 @@ export function selectionHeader(text) {
 }
 
 const elementOf = (target) => (target?.nodeType === 3 ? target.parentElement : target);
+const editorOf = (target) => {
+  const editor = elementOf(target)?.closest?.(".cm-editor");
+  return editor && !editor.closest(".ledger-query") ? editor : null;
+};
 
 /**
  * True for a mousedown that opens a context menu: secondary button on any
@@ -89,8 +93,8 @@ export function resolveContextSelection(liveSelection, pendingSelection, { edito
  * Returns { editor, view, text }.
  */
 export function selectionAt(target, findView, domSelection = null) {
-  const editor = elementOf(target)?.closest?.(".cm-editor");
-  if (!editor || editor.closest(".ledger-query")) return null;
+  const editor = editorOf(target);
+  if (!editor) return null;
   const view = findView(editor);
   const main = view?.state.selection.main;
   let text = main && !main.empty ? view.state.sliceDoc(main.from, main.to) : "";
@@ -106,8 +110,8 @@ export function selectionAt(target, findView, domSelection = null) {
  * the body. Returns `{ editor, view, header }`.
  */
 export function headerAtContext(target, findView, coords) {
-  const editor = elementOf(target)?.closest?.(".cm-editor");
-  if (!editor || editor.closest(".ledger-query")) return null;
+  const editor = editorOf(target);
+  if (!editor) return null;
   const view = findView(editor);
   if (!view?.state?.field?.(hiddenHeadersField, false)) return null;
   const pos = view.posAtCoords?.(coords);

@@ -22,6 +22,7 @@
 	import { bulkTargets, dropTitle, filterGroups, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
+	import { toggleExtensionLogs } from "../../lib/globalActions.js";
 	import { showToast } from "../../lib/toasts.js";
 	import { confirmModal } from "../../lib/modals.js";
 	const toastStore = getToastStore();
@@ -283,16 +284,7 @@
 		{
 			actionId: "checkpoint.show-logs",
 			icon: FileCode,
-			handler: () => {
-				if ($drawerStore.open) return drawerStore.close();
-				drawerStore.open({
-					id: "extension-logs",
-					meta: { extensionName: "checkpoint" },
-					height: "h-full",
-					width: "w-3/5",
-					position: "right",
-				});
-			},
+			handler: () => toggleExtensionLogs(drawerStore, "checkpoint"),
 		},
 	];
 	useMenuActions(checkpointMenu);
@@ -302,7 +294,6 @@
 	const contextOf = new Map(FACTORY_ACTIONS.map((action) => [action.id, action.context]));
 	$: menuEntries = checkpointMenu.filter((entry) => [`checkpoint`, `checkpoint.${view}`].includes(contextOf.get(entry.actionId)));
 
-	// As the Launchpad's Request | Response switch.
 	// Reactive, so the tabs take the new variant when the theme changes.
 	$: tab = (on) => `btn btn-sm gap-1 px-3 py-0.5 text-xs ${on ? primary : "variant-soft"}`;
 </script>

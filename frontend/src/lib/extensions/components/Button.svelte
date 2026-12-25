@@ -18,11 +18,7 @@
     export let icon;
     export let on_click;
 
-    $: finalClasses = inGroup
-        ? ""
-        : classes && classes !== ""
-          ? classes
-          : "btn variant-filled-primary";
+    $: finalClasses = inGroup ? "" : classes || "btn variant-filled-primary";
     let IconComponent = null;
     $: if (icon?.name) {
         const name = icon.name;

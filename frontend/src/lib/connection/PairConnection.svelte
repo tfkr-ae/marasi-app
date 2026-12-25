@@ -27,7 +27,7 @@
 			const text = await scanOnAndroid();
 			if (text !== null) await scanned(text);
 		} catch (err) {
-			error = scanErrorText(String(err?.message ?? err));
+			error = scanErrorText(errorText(err));
 		}
 	}
 	let error = "";

@@ -4,11 +4,13 @@
 	// preview + Add/Edit, linked records, and the view checkboxes. Prettify and
 	// Wrap are among them only on a phone, whose panes have no header for them.
 	import { createEventDispatcher } from "svelte";
+	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { EyeOff, Pencil, Sparkles, WrapText } from "lucide-svelte";
 	import { paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersEnabled, setHiddenHeadersEnabled } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { shortcutLabel } from "../keybindings/keys.js";
+	import { toastError } from "../toasts.js";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
 	import DrawerFacts from "./DrawerFacts.svelte";
 	import DrawerHighlightSwatches from "./DrawerHighlightSwatches.svelte";
@@ -38,6 +40,7 @@
 	export let touch = false;
 
 	const dispatch = createEventDispatcher();
+	const toastStore = getToastStore();
 
 	$: keymap = $menuDispatcher;
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
@@ -159,6 +162,9 @@
 		type="checkbox"
 		class={checkboxClass}
 		checked={$hiddenHeadersEnabled}
-		on:change={(event) => setHiddenHeadersEnabled(event.currentTarget.checked).catch(() => {})}
+		on:change={(event) =>
+			setHiddenHeadersEnabled(event.currentTarget.checked).catch((error) =>
+				toastError(toastStore, "Failed to save hidden headers setting", error),
+			)}
 	/>
 </label>

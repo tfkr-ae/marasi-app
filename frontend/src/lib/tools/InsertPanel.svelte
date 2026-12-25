@@ -21,9 +21,8 @@
 
 	export let kinds = ["pair", "finding", "testCase"];
 	export let title = "Insert";
-	export let hint = kinds.length > 1 ? "click to add · drag to place" : "click for the request";
 	export let onPick = (_source, _row) => {};
-	export let onClose = null;
+	export let onClose;
 
 	const stop = trafficList.start();
 	onDestroy(stop);
@@ -70,13 +69,11 @@
 	<header class="flex-none space-y-2 border-b border-surface-500/30 p-3">
 		<div class="flex items-baseline gap-2">
 			<h2 class="text-sm font-bold">{title}</h2>
-			<span class="text-2xs opacity-50">{hint}</span>
+			<span class="text-2xs opacity-50">{kinds.length > 1 ? "click to add · drag to place" : "click for the request"}</span>
 			<div class="flex-1"></div>
-			{#if onClose}
-				<button type="button" class="opacity-60" title="Close" aria-label="Close" on:click={onClose}
-					><X size={14} /></button
-				>
-			{/if}
+			<button type="button" class="opacity-60" title="Close" aria-label="Close" on:click={onClose}
+				><X size={14} /></button
+			>
 		</div>
 		{#if tabs.length > 1}
 			<div class="flex text-2xs" role="tablist" aria-label="Kind">

@@ -6,7 +6,7 @@
     export let value = "";
     export let choiceValue = "";
     export let name = "";
-    export let classes = "radio radio-primary";
+    export let classes = "radio";
     export let disabled = false;
 
     $: groupValue = resolveBind($extensions_ui, extensionData, value);

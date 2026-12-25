@@ -564,8 +564,7 @@ export function isPartialSelection(pairs, { all = false, count = null } = {}) {
  * findings, testCases, drawings and recipes (the tool document
  * collections' { items, openId }), chef (whether the app offers CyberChef),
  * palette (the effective highlight palette), pendingLaunches (the launchpad store's, each { ID, LaunchpadID }
- * with its pair's ID), all, count, streamedRead (the pair whose full read
- * showed streamed metadata, lib/messages/open.js), column (the right-clicked
+ * with its pair's ID), all, count, column (the right-clicked
  * column's key in COLUMNS, null from the keyboard, ⌘K, the drawer, a
  * shortcut or a long press), query (the query box's text) and clicked (the
  * right-clicked pair) }. Query's terms lead with `column`'s fields, leave
@@ -588,7 +587,6 @@ export function menuFor(
     pendingLaunches = [],
     all = false,
     count = null,
-    streamedRead = null,
     column = null,
     query = "",
     clicked = null,
@@ -609,7 +607,7 @@ export function menuFor(
   const types = unique(pairs.map((pair) => pair.ContentType).filter(Boolean));
   const statuses = unique(pairs.map((pair) => Number(pair.StatusCode) || 0));
   const highlights = unique(pairs.map(highlightOf).filter(Boolean)).sort((a, b) => a - b);
-  const websocket = one && canOpenRowMessages(one, { streamedRead });
+  const websocket = one && canOpenRowMessages(one);
 
   // No "Open in drawer": a right-click focuses its row, so the drawer
   // already shows it.

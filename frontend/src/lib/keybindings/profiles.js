@@ -48,8 +48,6 @@ export function variantOverrides(profile, platform) {
   return Object.fromEntries((profile?.overrides?.[platform] ?? []).map(({ action, keys }) => [action, keys]));
 }
 
-export { menuGroupId };
-
 // The profile's menu letter overrides as { [groupId]: letter }, the shape
 // the menu model takes.
 export function letterOverrides(profile) {

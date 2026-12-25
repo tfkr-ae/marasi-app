@@ -55,8 +55,6 @@
 	export let error = null;
 	/** Queries ({ label, query }) offered when the box is empty. */
 	export let readyMade = [];
-	/** The editable element's id, so focus shortcuts and recipes can reach it. */
-	export let id = "searchBox";
 	/** Whether the whole query shows, wrapped, rather than one line. */
 	export let expanded = false;
 
@@ -213,7 +211,7 @@
 					syntaxHighlighting(highlight),
 					errorField,
 					placeholder("Search traffic…"),
-					EditorView.contentAttributes.of({ id, "aria-label": "Query", spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
+					EditorView.contentAttributes.of({ id: "searchBox", "aria-label": "Query", spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
 					// Ahead of the suggestion keymap's own Ctrl-Space, so the
 					// request is recorded as explicit (see explicitCompletion).
 					Prec.highest(keymap.of([

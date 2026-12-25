@@ -12,6 +12,7 @@
 	import ShownText from "../prettify/ShownText.svelte";
 	import { createShownText } from "../prettify/shownText.js";
 	import { drawerBodies, pairTiming } from "../ledger/drawer.js";
+	import { noteIndicator } from "../ledger/drawerPresentation.js";
 	import { sameID } from "../ledger/pairs.js";
 	import { pairURL } from "../ledger/rowMenu.js";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
@@ -78,7 +79,7 @@
 		id: pair?.ID,
 		active: pair?.ID != null,
 		hasResponse: Boolean(hasResponse || pairDetails?.Response?.Raw),
-		sources: [pair?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
+		sources: [pair?.Streamed, pairDetails?.Streamed],
 	});
 
 	/** Copies the pair's URL, or what its request or response pane shows. */
@@ -142,6 +143,7 @@
 	}
 	let noteStatus = "saved";
 	let hasNote = false;
+	$: note = noteIndicator(noteStatus, hasNote);
 </script>
 
 <div class="armory-drawer flex h-full min-h-0 bg-surface-50 text-2xs dark:bg-surface-900">
@@ -212,9 +214,7 @@
 				<ResponseNoteSwitch active={sidePane} {hasNote} {noteStatus} on:change={(event) => showSide(event.detail)} />
 				{#if sidePane === "note"}
 					{#if noteStatus !== "saved"}
-						<span class="pr-2.5 text-3xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
-							>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
-						>
+						<span class="pr-2.5 text-3xs {note.statusTone}" role="status">{note.statusText}</span>
 					{/if}
 				{:else}
 					<div class="flex flex-none items-center gap-1.5 self-stretch">

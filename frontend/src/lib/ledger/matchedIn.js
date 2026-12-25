@@ -81,13 +81,6 @@ export function togglePicked(picked, i) {
 /** The lane with `key`. */
 export const laneOf = (key) => LANES.find((lane) => lane.key === key);
 
-/** Whether the row matched in the lane with `key`. */
-export function matchedLane(row, key) {
-  const lane = laneOf(key);
-  const have = new Set(row?.MatchedIn ?? []);
-  return Boolean(lane?.sources.some((source) => have.has(source)));
-}
-
 // The fields whose terms each lane's text answers to: its sources, and for
 // test cases their tags too.
 const LANE_FIELDS = { test_case: ["test_case", "test_case.tags"] };

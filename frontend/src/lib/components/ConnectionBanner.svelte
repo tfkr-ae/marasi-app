@@ -182,11 +182,7 @@
 	>
 		<span class="h-2 w-2 rounded-full bg-primary-500"></span>
 		<span class="min-w-0 flex-1" data-testid="connection-banner-text">
-			{#if actionBanner.version}
-				Marasi CLI <span class="font-mono">{actionBanner.version}</span> included.
-			{:else}
-				{actionBanner.text}
-			{/if}
+			Marasi CLI <span class="font-mono">{actionBanner.version}</span> included.
 		</span>
 		<button
 			type="button"

@@ -62,6 +62,7 @@
 	import { plural } from "./counts.js";
 	import { statusText } from "./table.js";
 	import { oneLine } from "../oneLine.js";
+	import { SEVERITY_BADGE } from "../logbook/severityColors.js";
 	import { swallowNextClick } from "../touch.js";
 
 	/** Whether the menu shows. The menu closes itself by setting it false. */
@@ -128,13 +129,7 @@
 		undo: RotateCcw,
 		x: X,
 	};
-	const SEVERITY_CLASS = {
-		Critical: "bg-red-600 text-white",
-		High: "bg-orange-500 text-white",
-		Medium: "bg-yellow-500 text-black",
-		Low: "bg-blue-500 text-white",
-		Informational: "bg-surface-500 text-white",
-	};
+	const SEVERITY_CLASS = { ...SEVERITY_BADGE, Informational: "bg-surface-500 text-white" };
 
 	let root;
 	let filterBox;
@@ -294,8 +289,7 @@
 	}
 
 	// A submenu panel's exact size, unrounded and unclipped by an earlier
-	// max-height, and how far its items sit inside its edges. The padding is
-	// in rem, so it changes with the Text size.
+	// max-height, and how far its items sit inside its edges.
 	function panelBox(panel) {
 		const style = getComputedStyle(panel);
 		const inset = {

@@ -8,7 +8,7 @@
 	// The kind supplies its columns and formatting through props and slots.
 	// Rows are keyed MessageRow components, so a live message adds a row
 	// rather than redrawing the list.
-	import { onDestroy, onMount, tick } from "svelte";
+	import { onDestroy, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { ArrowDown } from "lucide-svelte";
@@ -44,7 +44,7 @@
 	export let context;
 	/** The selected message (bindable). */
 	export let selected = null;
-	/** The kind's detail view name (bindable); detail reads it. */
+	/** The kind's detail view name; detail reads it. */
 	export let view = "";
 	/** A row's number in the # column; by default its place in the list. */
 	export let numberOf = (_message, index) => index + 1;
@@ -92,16 +92,12 @@
 		resizeObserver?.disconnect();
 		resizeObserver = null;
 		observedScroller = tableScroller;
-		if (typeof ResizeObserver !== "undefined" && tableScroller) {
+		if (tableScroller) {
 			resizeObserver = new ResizeObserver(() => syncViewport());
 			resizeObserver.observe(tableScroller);
 			syncViewport();
 		}
 	}
-
-	onMount(() => {
-		syncViewport();
-	});
 
 	onDestroy(() => {
 		if (scrollRaf) cancelAnimationFrame(scrollRaf);
@@ -198,11 +194,7 @@
 	];
 
 	$: rows = sortMessages(messages, sorting, directionOf);
-	$: rowIndexById = (() => {
-		const map = new Map();
-		for (let i = 0; i < rows.length; i++) map.set(rows[i].ID, i);
-		return map;
-	})();
+	$: rowIndexById = new Map(rows.map((row, i) => [row.ID, i]));
 	$: virtualized = rows.length > VIRTUAL_THRESHOLD;
 	$: visibleStart = virtualized ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN) : 0;
 	$: visibleEnd = virtualized
@@ -270,7 +262,7 @@
 					<!-- Wraps when its controls don't fit (the search keeps a minimum
 					     width), and the list below takes what height is left. -->
 					<div
-						class="msg-list-bar flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-surface-500/30 bg-surface-100-800-token px-2 py-1 font-sans"
+						class="msg-bar flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-surface-500/30 bg-surface-100-800-token px-2 py-1 font-sans"
 					>
 						<slot name="listBar" />
 					</div>
@@ -345,7 +337,6 @@
 					{#if gap && gapBefore == null}
 						<div class="font-sans"><slot name="gap" /></div>
 					{/if}
-					<slot name="listEnd" />
 				</div>
 				{#if !autoScroll && messages.length > 0}
 					<!-- An opaque backing: the light theme's ghost button would let
@@ -362,7 +353,7 @@
 			<!-- right: header-aligned toolbar + editor aligned to first row -->
 			<div class="flex min-h-0 w-1/2 min-w-0 flex-col" class:pane-off={narrowPane !== "detail"}>
 				<div
-					class="msg-detail-bar flex h-10 shrink-0 items-center justify-between gap-2 border-b border-surface-500/30 bg-surface-100-800-token px-2 text-xs"
+					class="msg-bar flex h-10 shrink-0 items-center justify-between gap-2 border-b border-surface-500/30 bg-surface-100-800-token px-2 text-xs"
 				>
 					<div class="flex min-w-0 items-center gap-2 opacity-80">
 						{#if selected}
@@ -434,15 +425,6 @@
 		:global(html.mobile .msg-panes > div) {
 			width: 100%;
 			border-right-width: 0;
-		}
-		:global(html.mobile .msg-list-bar),
-		:global(html.mobile .msg-detail-bar) {
-			flex-wrap: wrap;
-			height: auto;
-			min-height: 2.5rem;
-			padding-top: 0.25rem;
-			padding-bottom: 0.25rem;
-			row-gap: 0.25rem;
 		}
 	}
 </style>

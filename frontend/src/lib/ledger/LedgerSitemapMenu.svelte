@@ -29,13 +29,11 @@
 		sitemapCustomRuleMeta,
 		sitemapParentOrigin,
 		sitemapTargetLabel,
-		UNMATCHED_SKIPPED_MESSAGE,
-		undoSitemapGlobalExclude,
 		undoSitemapScopeResult,
 	} from "./sitemapScope.js";
 	import { goToRoute } from "../navigation.js";
 	import { isSuperseded } from "../service/errors.js";
-	import { toastDone, toastError, toastUndo, toastWarning } from "../toasts.js";
+	import { copyWithToast, showToast, toastDone, toastError } from "../toasts.js";
 	import { ruleErrorText } from "../../stores/createScopeStore.js";
 	import { oneLine } from "../oneLine.js";
 	import { globalScopeStore, scopeStore } from "../../stores/scopeStore.js";
@@ -69,16 +67,6 @@
 			.catch(() => {
 				// Keep the immediate known scope status if the live check fails.
 			});
-	}
-
-	function onClose() {
-		checkToken++;
-		checkResult = null;
-	}
-
-	$: if (!menu.open && checkResult !== null) {
-		checkToken++;
-		checkResult = null;
 	}
 
 	$: scopeState = $scopeStore;
@@ -132,12 +120,7 @@
 		return "bg-surface-400/50";
 	}
 
-	function copyText(text, label) {
-		navigator.clipboard
-			.writeText(text ?? "")
-			.then(() => toastDone(toastStore, `Copied ${label}`))
-			.catch(() => toastError(toastStore, `Failed to copy ${label}`));
-	}
+	const copyText = (text, label) => copyWithToast(toastStore, text, `Copied ${label}`, `Failed to copy ${label}`);
 
 	function showScopeToast(toast, { result = null, sampleUrl = "", onUndo = null, callback = undefined } = {}) {
 		const runToastAction = (type) => {
@@ -164,34 +147,13 @@
 			} else if (type === "set-policy-out") {
 				scopeStore
 					.setDefaultPolicy("out")
-					.then(() => toastDone(toastStore, UNMATCHED_SKIPPED_MESSAGE))
+					.then(() => toastDone(toastStore, "Unmatched traffic is now skipped"))
 					.catch((err) => toastError(toastStore, "Failed to set the default policy", err));
 			}
 		};
 
-		const extra = {
-			...(toast.sticky ? { sticky: true } : {}),
-			...(callback ? { callback } : {}),
-		};
-		const hasExtra = Object.keys(extra).length > 0;
-
-		if (toast.kind === "warning") {
-			const options = toast.action
-				? { ...extra, action: { label: toast.action.label, response: () => runToastAction(toast.action.type) } }
-				: hasExtra
-					? extra
-					: undefined;
-			return toastWarning(toastStore, toast.message, options);
-		} else if (toast.action?.type === "undo" && !hasExtra) {
-			return toastUndo(toastStore, toast.message, () => runToastAction("undo"));
-		} else if (toast.action) {
-			return toastDone(toastStore, toast.message, {
-				...extra,
-				action: { label: toast.action.label, response: () => runToastAction(toast.action.type) },
-			});
-		} else {
-			return toastDone(toastStore, toast.message, hasExtra ? extra : undefined);
-		}
+		const action = toast.action && { label: toast.action.label, response: () => runToastAction(toast.action.type) };
+		return showToast(toastStore, toast.kind, toast.message, { action, sticky: toast.sticky, callback });
 	}
 
 	async function runScopeMutation({ targetLabel, sampleUrl, status, mutate }) {
@@ -251,7 +213,9 @@
 		});
 		showScopeToast(toast, {
 			onUndo: () => {
-				undoSitemapGlobalExclude({ globalScopeStore, rule: created.rule })
+				if (!created.rule) return;
+				globalScopeStore
+					.deleteRule(created.rule)
 					.then(() => toastDone(toastStore, "Undone"))
 					.catch((err) => {
 						if (isSuperseded(err)) return;
@@ -277,7 +241,6 @@
 			}
 			case "scope-domain": {
 				const node = parseSitemapNode(action.node);
-				if (!node.parentDomain) break;
 				runScopeMutation({
 					targetLabel: `*.${node.parentDomain}`,
 					sampleUrl: node.sampleUrl,
@@ -340,7 +303,6 @@
 	extendHint={false}
 	label={menu.row ? `Actions for ${menu.row.node.Name}` : "Sitemap actions"}
 	on:action={(e) => runAction(e.detail)}
-	on:close={onClose}
 >
 	<svelte:fragment slot="header">
 		{#if menu.row && parsed}
@@ -352,12 +314,10 @@
 					{plural(menu.row.node.Pairs, "pair")}
 				</span>
 			</div>
-			{#if verdict}
-				<div class="mt-1 flex items-center gap-1.5 text-3xs" data-testid="sitemap-menu-verdict">
-					<span class="h-1.5 w-1.5 flex-none rounded-full {verdictDot(verdict.status)}" data-scope-verdict={verdict.status}></span>
-					<span class="truncate text-dim-80" title={verdict.text}>{verdict.text}</span>
-				</div>
-			{/if}
+			<div class="mt-1 flex items-center gap-1.5 text-3xs" data-testid="sitemap-menu-verdict">
+				<span class="h-1.5 w-1.5 flex-none rounded-full {verdictDot(verdict.status)}" data-scope-verdict={verdict.status}></span>
+				<span class="truncate text-dim-80" title={verdict.text}>{verdict.text}</span>
+			</div>
 		{/if}
 	</svelte:fragment>
 </RowMenu>

@@ -93,3 +93,13 @@ export function toastJump(toastStore, message, label, go) {
 export function toastUndo(toastStore, message, undo) {
   return toastDone(toastStore, message, { action: { label: "Undo", response: undo } });
 }
+
+/**
+ * Copies `text` to the clipboard and toasts `done`, or `failed` on error.
+ */
+export function copyWithToast(toastStore, text, done, failed = "Failed to copy") {
+  return navigator.clipboard
+    .writeText(text ?? "")
+    .then(() => toastDone(toastStore, done))
+    .catch((error) => toastError(toastStore, failed, error));
+}

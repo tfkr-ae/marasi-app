@@ -27,39 +27,29 @@
 	$: iconSize = touch ? 14 : 13;
 </script>
 
-<div class={heading}>Actions</div>
-{#each workflow as action, idx (action.id)}
-	{#if idx > 0 && workflow[idx - 1].group !== action.group}
-		<div class="mx-3 my-1 flex-none border-t border-surface-300-600-token" aria-hidden="true"></div>
-	{/if}
-	{@const key = shortcutLabel(keymap, action.actionId)}
-	<button
-		type="button"
-		class="{rowClass} {action.accent ? 'text-success-500' : ''}"
-		on:click={() => dispatch("action", action.actionId)}
-	>
-		<svelte:component this={DRAWER_ICONS[action.icon]} size={iconSize} class="flex-none opacity-75" />
-		<span class="flex-1">{action.label}</span>
-		{#if key}
-			<kbd class="text-3xs opacity-50">{key}</kbd>
+{#each [["Actions", workflow], ["Copy", copyActions]] as [title, list] (title)}
+	<div class={heading}>{title}</div>
+	{#each list as action, idx (action.id)}
+		{#if idx > 0 && list[idx - 1].group !== action.group}
+			<div class="mx-3 my-1 flex-none border-t border-surface-300-600-token" aria-hidden="true"></div>
 		{/if}
-	</button>
-{/each}
-
-<div class={heading}>Copy</div>
-{#each copyActions as action, idx (action.id)}
-	{@const key = shortcutLabel(keymap, action.actionId)}
-	<button
-		type="button"
-		class="{rowClass} {idx === copyActions.length - 1 ? (touch ? 'mb-3' : 'mb-2') : ''}"
-		disabled={action.disabled}
-		title={action.disabled && action.disabledHint ? action.disabledHint : null}
-		on:click={() => dispatch("action", action.actionId)}
-	>
-		<svelte:component this={DRAWER_ICONS[action.icon]} size={iconSize} class="flex-none opacity-75" />
-		<span class="flex-1">{action.label}</span>
-		{#if key}
-			<kbd class="text-3xs opacity-50">{key}</kbd>
-		{/if}
-	</button>
+		{@const key = shortcutLabel(keymap, action.actionId)}
+		<button
+			type="button"
+			class="{rowClass} {action.accent ? 'text-success-500' : ''} {title === 'Copy' && idx === list.length - 1
+				? touch
+					? 'mb-3'
+					: 'mb-2'
+				: ''}"
+			disabled={action.disabled}
+			title={action.disabled ? action.disabledHint : null}
+			on:click={() => dispatch("action", action.actionId)}
+		>
+			<svelte:component this={DRAWER_ICONS[action.icon]} size={iconSize} class="flex-none opacity-75" />
+			<span class="flex-1">{action.label}</span>
+			{#if key}
+				<kbd class="text-3xs opacity-50">{key}</kbd>
+			{/if}
+		</button>
+	{/each}
 {/each}

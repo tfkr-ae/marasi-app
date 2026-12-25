@@ -1,5 +1,5 @@
 <script>
-	// The Armory drawer's left edge, shaped like the Ledger's DrawerRail: a
+	// The Armory drawer's left edge, shaped like the Ledger's DrawerLeftRail: a
 	// thin icon rail that expands into a details column with the pair's facts
 	// and the labelled actions. The `details` slot, below the facts, is for
 	// what the pair is linked to. Actions opens the row menu, anchored at the
@@ -18,7 +18,7 @@
 		X,
 	} from "lucide-svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
-	import { shortcutLabel } from "../keybindings/keys.js";
+	import { shortcutTooltip } from "../ledger/drawerPresentation.js";
 	import DrawerFacts from "../ledger/DrawerFacts.svelte";
 
 	/** The open pair's table row, and its request number. */
@@ -49,14 +49,8 @@
 		{ label: "Copy URL", icon: Link, what: "url", actionId: `${DRAWER}.copy-url` },
 	];
 
-	// "Label (⌘⇧])", or the label alone when the action has no shortcut.
-	function tip(label, actionId, keymap) {
-		const key = actionId && shortcutLabel(keymap, actionId);
-		return key ? `${label} (${key})` : label;
-	}
 	$: keymap = $menuDispatcher;
 	$: maximiseLabel = maximised ? "Restore the workspace" : "Maximise the drawer";
-	$: ExpandIcon = expanded ? PanelLeftClose : PanelLeftOpen;
 
 	const railButton =
 		"flex h-7 w-8 flex-none items-center justify-center hover:bg-surface-200-700-token disabled:pointer-events-none disabled:opacity-40";
@@ -78,26 +72,26 @@
 				title="Collapse the details to the rail"
 				aria-label="Collapse the details"
 				aria-expanded="true"
-				on:click={() => onExpand(false)}><svelte:component this={ExpandIcon} size={14} /></button
+				on:click={() => onExpand(false)}><PanelLeftClose size={14} /></button
 			>
 			<span class="min-w-0 flex-1 truncate pl-1 font-mono text-2xs opacity-60">#{number}</span>
 			<button
 				class={headerButton}
-				title={tip("Previous request", `${DRAWER}.previous-request`, keymap)}
+				title={shortcutTooltip("Previous request", `${DRAWER}.previous-request`, keymap)}
 				aria-label="Previous request"
 				disabled={!canPrevious}
 				on:click={() => onStep(-1)}><ChevronUp size={14} /></button
 			>
 			<button
 				class={headerButton}
-				title={tip("Next request", `${DRAWER}.next-request`, keymap)}
+				title={shortcutTooltip("Next request", `${DRAWER}.next-request`, keymap)}
 				aria-label="Next request"
 				disabled={!canNext}
 				on:click={() => onStep(1)}><ChevronDown size={14} /></button
 			>
 			<button
 				class={headerButton}
-				title={tip(maximiseLabel, `${DRAWER}.toggle-fullscreen`, keymap)}
+				title={shortcutTooltip(maximiseLabel, `${DRAWER}.toggle-fullscreen`, keymap)}
 				aria-label={maximiseLabel}
 				aria-pressed={maximised}
 				on:click={onMaximise}
@@ -137,14 +131,14 @@
 			title="Show the details"
 			aria-label="Show the details"
 			aria-expanded="false"
-			on:click={() => onExpand(true)}><svelte:component this={ExpandIcon} size={14} /></button
+			on:click={() => onExpand(true)}><PanelLeftOpen size={14} /></button
 		>
 		<button class={railButton} title="Close (Esc)" aria-label="Close the drawer" on:click={onClose}
 			><X size={14} /></button
 		>
 		<button
 			class={railButton}
-			title={tip(maximiseLabel, `${DRAWER}.toggle-fullscreen`, keymap)}
+			title={shortcutTooltip(maximiseLabel, `${DRAWER}.toggle-fullscreen`, keymap)}
 			aria-label={maximiseLabel}
 			aria-pressed={maximised}
 			on:click={onMaximise}
@@ -153,14 +147,14 @@
 		</button>
 		<button
 			class={railButton}
-			title={tip("Previous request", `${DRAWER}.previous-request`, keymap)}
+			title={shortcutTooltip("Previous request", `${DRAWER}.previous-request`, keymap)}
 			aria-label="Previous request"
 			disabled={!canPrevious}
 			on:click={() => onStep(-1)}><ChevronUp size={14} /></button
 		>
 		<button
 			class={railButton}
-			title={tip("Next request", `${DRAWER}.next-request`, keymap)}
+			title={shortcutTooltip("Next request", `${DRAWER}.next-request`, keymap)}
 			aria-label="Next request"
 			disabled={!canNext}
 			on:click={() => onStep(1)}><ChevronDown size={14} /></button
@@ -169,7 +163,7 @@
 		{#each copies as copy (copy.what)}
 			<button
 				class={railButton}
-				title={tip(copy.label, copy.actionId, keymap)}
+				title={shortcutTooltip(copy.label, copy.actionId, keymap)}
 				aria-label={copy.label}
 				disabled={copy.disabled}
 				on:click={() => onCopy(copy.what)}><svelte:component this={copy.icon} size={14} /></button
@@ -178,7 +172,7 @@
 		<div class={divider}></div>
 		<button
 			class="armory-drawer-actions {railButton}"
-			title={tip("Actions", `${DRAWER}.open-row-menu`, keymap)}
+			title={shortcutTooltip("Actions", `${DRAWER}.open-row-menu`, keymap)}
 			aria-label="Actions"
 			aria-haspopup="menu"
 			on:click={onActions}><ListChecks size={14} /></button

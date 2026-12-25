@@ -1,6 +1,6 @@
 <script>
-	// Narrow-mobile (<= 40rem) body of the Ledger drawer: a clean 100%-width
-	// Request | Response | Note | Meta tab bar above one unified 120fps
+	// Narrow-mobile (<= 40rem) body of the Ledger drawer: a 100%-width
+	// Request | Response | Note | Meta tab bar above one unified
 	// GPU-composited (translate3d) horizontal gesture stage driving both the
 	// 4-pane carousel and the mutually exclusive left Details and right Actions
 	// slide-over sidebars. Vertical scrolling inside CodeMirror editors and
@@ -30,16 +30,6 @@
 	} from "./drawerSwipe.js";
 	import { paneWrap, prettify } from "../../stores";
 	import { editorSelectionHeld } from "../editorSelection.js";
-
-	// Keeps off-screen slide-over sidebars out of keyboard Tab order.
-	function toggleInert(node, value) {
-		node.inert = Boolean(value);
-		return {
-			update(next) {
-				node.inert = Boolean(next);
-			},
-		};
-	}
 
 	export let store;
 	export let pair;
@@ -105,7 +95,6 @@
 	let lastExternalPane = pane;
 	let lastExternalLeft = leftOpen;
 	let lastExternalRight = rightOpen;
-	let mounted = false;
 
 	let stageEl;
 	let trackEl;
@@ -144,11 +133,10 @@
 	}
 
 	function applyResting(immediate) {
-		const s = live.state;
-		const resting = computeTransforms(
-			s.gesture ? { ...s, gesture: null } : s,
-			{ stageWidth: live.stageWidth, panelWidth: live.panelWidth },
-		);
+		const resting = computeTransforms(live.state, {
+			stageWidth: live.stageWidth,
+			panelWidth: live.panelWidth,
+		});
 		const t = immediate ? "none" : `transform ${EASE}`;
 		const o = immediate ? "none" : `opacity ${EASE}`;
 		setTransform(trackEl, t, resting.trackX);
@@ -216,7 +204,7 @@
 		if (normalized.leftOpen === live.state.leftOpen && normalized.rightOpen === live.state.rightOpen) return;
 		live.state = normalized;
 		syncUi();
-		if (mounted) applyResting(false);
+		applyResting(false);
 	}
 	$: if (leftOpen !== lastExternalLeft || rightOpen !== lastExternalRight) {
 		syncExternalSidebars(leftOpen, rightOpen);
@@ -231,7 +219,7 @@
 		cancelActiveRaf();
 		live.state = res.state;
 		syncUi();
-		if (mounted) applyResting(false);
+		applyResting(false);
 		if (res.sidebarClosed || leftOpen || rightOpen) {
 			dispatch("sidebars", { leftOpen: false, rightOpen: false });
 		}
@@ -256,7 +244,6 @@
 	}
 
 	onMount(() => {
-		mounted = true;
 		measureStage();
 		applyResting(true);
 		if (typeof ResizeObserver !== "undefined" && stageEl) {
@@ -274,7 +261,6 @@
 	});
 
 	function onStageTouchStart(event) {
-		if (!stageEl) return;
 		// Text selected in an editor keeps the touch, so its handles can move.
 		if (event.touches.length !== 1 || editorSelectionHeld(stageEl)) {
 			if (live.state.gesture) {
@@ -311,9 +297,9 @@
 			time: performance.now(),
 		});
 		live.state = step.state;
-		if (step.preventDefault) event.preventDefault();
-		if (step.active && !rafId) {
-			rafId = requestAnimationFrame(renderLiveFrame);
+		if (step.preventDefault) {
+			event.preventDefault();
+			if (!rafId) rafId = requestAnimationFrame(renderLiveFrame);
 		}
 	}
 
@@ -353,7 +339,6 @@
 	const slidePane = "relative flex h-full min-h-0 w-full flex-none flex-col overflow-hidden bg-white dark:bg-[#282c34]";
 </script>
 
-<!-- Full-width narrow pane bar: Request | Response | Note | Meta (no Copy button) -->
 <div
 	class="ledger-drawer-mobile-pane-bar flex h-7 flex-none items-stretch border-b border-surface-300-600-token bg-surface-50 dark:bg-surface-900"
 	role="tablist"
@@ -399,7 +384,6 @@
 	on:touchend={onStageTouchEnd}
 	on:touchcancel={onStageTouchCancel}
 >
-	<!-- 4-Pane GPU Carousel Track -->
 	<div bind:this={trackEl} class="ledger-drawer-mobile-track gpu-layer flex h-full w-full flex-none">
 		<div class="ledger-drawer-request {slidePane}" data-pane-side="request">
 			<DrawerEditorPane
@@ -472,10 +456,10 @@
 		on:click={() => commitSidebars(false, false)}
 	></div>
 
-	<!-- Always-mounted Left Details Sidebar -->
+	<!-- Off-screen sidebars stay inert so keyboard Tab skips them. -->
 	<aside
 		bind:this={leftEl}
-		use:toggleInert={!uiLeft}
+		inert={!uiLeft}
 		class="ledger-drawer-mobile-sidebar ledger-drawer-mobile-left gpu-layer sidebar-contain absolute inset-y-0 left-0 z-30 flex w-[264px] max-w-[84%] flex-col overflow-y-auto overscroll-contain border-r border-surface-300-600-token bg-surface-50 text-2xs shadow-xl dark:bg-surface-900 {uiLeft
 			? 'pointer-events-auto'
 			: 'pointer-events-none'}"
@@ -503,10 +487,9 @@
 		/>
 	</aside>
 
-	<!-- Always-mounted Right Actions Sidebar -->
 	<aside
 		bind:this={rightEl}
-		use:toggleInert={!uiRight}
+		inert={!uiRight}
 		class="ledger-drawer-mobile-sidebar ledger-drawer-mobile-right gpu-layer sidebar-contain absolute inset-y-0 right-0 z-30 flex w-[264px] max-w-[84%] flex-col overflow-y-auto overscroll-contain border-l border-surface-300-600-token bg-surface-50 text-2xs shadow-xl dark:bg-surface-900 {uiRight
 			? 'pointer-events-auto'
 			: 'pointer-events-none'}"

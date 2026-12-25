@@ -13,8 +13,6 @@
 	export let size = "default";
 	/** "column" for surface-900 dark panels, "popover" for surface-800 popovers. */
 	export let surface = "column";
-	/** Whether to append a clear-highlight button when a highlight is active. */
-	export let showClear = false;
 	/** Resolved active highlight colour (controls clear button visibility). */
 	export let hasHighlight = false;
 	let className = "";
@@ -44,7 +42,7 @@
 			on:click={() => dispatch("highlight", selected === h.number ? null : h.number)}
 		></button>
 	{/each}
-	{#if showClear && hasHighlight}
+	{#if hasHighlight}
 		<div class="h-3.5 w-px bg-surface-300-600-token" aria-hidden="true"></div>
 		<button
 			type="button"

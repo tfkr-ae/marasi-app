@@ -67,29 +67,27 @@
 	const rowClass = (active) =>
 		active ? "border-primary-500 bg-primary-500/20" : "border-transparent hover:bg-surface-200-700-token";
 	const SCOPE_TITLE = { project: "Label set for this project", app: "Label set for all projects" };
+	$: anyActive = hasQueryTerm(queryText, ANY_HIGHLIGHT_TERM);
 </script>
 
 <div class="py-1 text-xs" role="menu">
-	{#each [ANY_HIGHLIGHT_TERM] as term}
-		{@const active = hasQueryTerm(queryText, term)}
-		<button
-			type="button"
-			class="ledger-highlight flex w-full items-center gap-2 border-l-4 py-1 pl-2 pr-3 {rowClass(active)}"
-			role="menuitemcheckbox"
-			aria-checked={active}
-			data-term={term}
-			title={term}
-			on:click={() => dispatch("toggle", term)}
+	<button
+		type="button"
+		class="ledger-highlight flex w-full items-center gap-2 border-l-4 py-1 pl-2 pr-3 {rowClass(anyActive)}"
+		role="menuitemcheckbox"
+		aria-checked={anyActive}
+		data-term={ANY_HIGHLIGHT_TERM}
+		title={ANY_HIGHLIGHT_TERM}
+		on:click={() => dispatch("toggle", ANY_HIGHLIGHT_TERM)}
+	>
+		<span class="flex h-3 w-3 flex-none overflow-hidden rounded-full">
+			{#each palette.slice(0, 4) as h}<span class="h-full flex-1" style="background: {h.color}"></span>{/each}
+		</span>
+		<span class="flex-1 text-left">Any highlight</span>
+		<span class="ledger-highlight-count min-w-[3rem] text-right tabular-nums {counts[ANY_HIGHLIGHT_TERM]?.stale ? 'opacity-30' : 'opacity-60'}"
+			>{matchCountText(counts[ANY_HIGHLIGHT_TERM])}</span
 		>
-			<span class="flex h-3 w-3 flex-none overflow-hidden rounded-full">
-				{#each palette.slice(0, 4) as h}<span class="h-full flex-1" style="background: {h.color}"></span>{/each}
-			</span>
-			<span class="flex-1 text-left">Any highlight</span>
-			<span class="ledger-highlight-count min-w-[3rem] text-right tabular-nums {counts[term]?.stale ? 'opacity-30' : 'opacity-60'}"
-				>{matchCountText(counts[term])}</span
-			>
-		</button>
-	{/each}
+	</button>
 	{#each palette as h (h.number)}
 		{@const term = highlightTerm(h.number)}
 		{@const active = hasQueryTerm(queryText, term)}

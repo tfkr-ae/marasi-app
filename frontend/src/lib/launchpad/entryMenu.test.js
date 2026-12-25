@@ -249,6 +249,4 @@ test("Open messages leads the menu for one streamed or WebSocket entry", () => {
   assert.deepEqual(at(["w"])[0].action, { type: "messages", id: "w" });
   assert.equal(item(at(["p"]), "messages"), null);
   assert.equal(item(at(["s", "w"]), "messages"), null, "one entry at a time");
-  // A service without `streamed` on rows: the full read showed it.
-  assert.deepEqual(at(["p"], { streamedIds: ["p"] })[0].action, { type: "messages", id: "p" });
 });

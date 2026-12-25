@@ -7,6 +7,7 @@
 	import { createEventDispatcher, onDestroy, onMount } from "svelte";
 	import { MoveQRScan, StartQRScan, StopQRScan } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { on } from "../runtime.js";
+	import { errorText } from "./manage.js";
 	import { rectMoved, scanRect } from "./pairing-view.js";
 
 	const dispatch = createEventDispatcher();
@@ -31,7 +32,7 @@
 		placed = scanRect(box.getBoundingClientRect());
 		StartQRScan(placed)
 			.then(() => (frame = requestAnimationFrame(follow)))
-			.catch((err) => dispatch("failed", String(err?.message ?? err)));
+			.catch((err) => dispatch("failed", errorText(err)));
 	});
 
 	onDestroy(() => {

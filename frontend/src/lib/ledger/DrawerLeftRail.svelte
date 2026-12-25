@@ -4,9 +4,11 @@
 	// command strip's left corner toggle into the details column (pair facts,
 	// highlight swatches, note preview, linked records, and Hide noisy headers).
 	import { createEventDispatcher } from "svelte";
+	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { Braces, EyeOff, StickyNote } from "lucide-svelte";
 	import { hiddenHeadersEnabled, toggleHiddenHeaders } from "../../stores/hiddenHeadersStore.js";
 	import { menuDispatcher } from "../keybindings/app.js";
+	import { toastError } from "../toasts.js";
 	import DrawerDetailsContent from "./DrawerDetailsContent.svelte";
 	import { DRAWER_CONTEXT, noteIndicator, shortcutTooltip } from "./drawerPresentation.js";
 
@@ -14,8 +16,8 @@
 	export let pair;
 	/** Whether the details column shows instead of the collapsed rail. */
 	export let expanded = false;
-	/** A swipe moving between the two on a wide screen: both show, with these
-	    styles (dockSwipe.js's pushStyles: { panel, strip }). */
+	/** A swipe moving the column on a wide touch screen: styles from
+	    dockSwipe.js's overlayStyles ({ panel }). */
 	export let pullStyles = null;
 	/** Whether the column draws over the editors (a wide touch screen), the
 	    rail staying in its place beneath it, instead of beside them. */
@@ -36,7 +38,7 @@
 	export let timing = "";
 
 	const dispatch = createEventDispatcher();
-	const DRAWER = DRAWER_CONTEXT;
+	const toastStore = getToastStore();
 
 	$: keymap = $menuDispatcher;
 	$: hasNote = note != null ? note.length > 0 : pair.Metadata?.has_note == 1;
@@ -50,7 +52,6 @@
 
 {#if overlay || !expanded || pullStyles}
 	<nav
-		style={overlay ? "" : (pullStyles?.strip ?? "")}
 		class="ledger-drawer-rail ledger-drawer-left-rail flex w-9 flex-none flex-col items-center border-r border-surface-300-600-token bg-surface-50 py-1 dark:bg-surface-900"
 		aria-label="Panes and view"
 	>
@@ -59,7 +60,7 @@
 			class="ledger-drawer-note-toggle relative {railButton} {pane === 'note'
 				? 'bg-surface-200-700-token text-primary-500'
 				: ''}"
-			title={shortcutTooltip(noteInfo.title, `${DRAWER}.view-note`, keymap)}
+			title={shortcutTooltip(noteInfo.title, `${DRAWER_CONTEXT}.view-note`, keymap)}
 			aria-label="Note"
 			data-status={noteStatus}
 			aria-pressed={pane === "note"}
@@ -73,7 +74,7 @@
 		<button
 			type="button"
 			class="{railButton} {pane === 'metadata' ? 'bg-surface-200-700-token text-primary-500' : ''}"
-			title={shortcutTooltip("Metadata", `${DRAWER}.view-metadata`, keymap)}
+			title={shortcutTooltip("Metadata", `${DRAWER_CONTEXT}.view-metadata`, keymap)}
 			aria-label="Metadata"
 			aria-pressed={pane === "metadata"}
 			on:click={() => togglePane("metadata")}
@@ -87,7 +88,10 @@
 			title={shortcutTooltip("Hide noisy headers", "global.toggle-hidden-headers", keymap)}
 			aria-label="Hide noisy headers"
 			aria-pressed={$hiddenHeadersEnabled}
-			on:click={() => toggleHiddenHeaders().catch(() => {})}
+			on:click={() =>
+				toggleHiddenHeaders().catch((error) =>
+					toastError(toastStore, "Failed to save hidden headers setting", error),
+				)}
 		>
 			<EyeOff size={14} />
 		</button>

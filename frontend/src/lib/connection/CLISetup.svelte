@@ -14,6 +14,7 @@
 	import { neutralButton, primaryButton } from "../launchpad/format.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { cliResultText } from "./cli.js";
+	import { errorText } from "./manage.js";
 	import { toastDone, toastSuccess } from "../toasts.js";
 	import CLIProgress from "./CLIProgress.svelte";
 
@@ -38,7 +39,7 @@
 		try {
 			await action();
 		} catch (err) {
-			problem = String(err?.message ?? err);
+			problem = errorText(err);
 		} finally {
 			busy = false;
 		}

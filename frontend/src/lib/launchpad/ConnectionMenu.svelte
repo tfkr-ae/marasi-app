@@ -2,10 +2,10 @@
 	// The Target strip's menu, at its right end: the other open connections,
 	// and a new one for each launch. It keeps its place, disabled, while
 	// there is nothing to pick.
-	import { onDestroy, onMount } from "svelte";
+	import { onMount } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { ChevronDown } from "lucide-svelte";
-	import { openPageSheet } from "../overlayIsolation.js";
+	import { pageSheet } from "../overlayIsolation.js";
 	import ConnectionDot from "./ConnectionDot.svelte";
 	import { isOpen, kindText } from "./connections.js";
 	import { toggleVariant } from "./format.js";
@@ -23,14 +23,6 @@
 	let open = false;
 	let root;
 	$: if (empty) open = false;
-	// Android's Back closes the menu before it goes back a page.
-	let releaseSheet = null;
-	$: if (open && !releaseSheet) releaseSheet = openPageSheet(() => (open = false));
-	$: if (!open && releaseSheet) {
-		releaseSheet();
-		releaseSheet = null;
-	}
-	onDestroy(() => releaseSheet?.());
 	onMount(() => {
 		const close = (event) => open && !root?.contains(event.target) && (open = false);
 		window.addEventListener("pointerdown", close, true);
@@ -61,7 +53,7 @@
 		on:click={() => (open = !open)}><ChevronDown size={13} /></button
 	>
 	{#if open}
-		<div class="absolute right-0 top-full z-50 max-h-72 w-72 overflow-y-auto border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800" role="dialog" aria-label="Launch connections">
+		<div class="absolute right-0 top-full z-50 max-h-72 w-72 overflow-y-auto border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800" role="dialog" aria-label="Launch connections" use:pageSheet={() => (open = false)}>
 			{#if current}
 				<button type="button" class={row} on:click={() => pick(null)}><span class="w-2 flex-none"></span>New for each launch</button>
 			{/if}

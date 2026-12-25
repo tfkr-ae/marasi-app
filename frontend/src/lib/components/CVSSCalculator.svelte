@@ -1,7 +1,7 @@
 <script>
 	// The CVSS 3.1 calculator: a score row over the eight base metrics.
-	// The logic is in lib/cvss.js; callers bind the vector and score, and
-	// set the severity from on:change (or severityFromScore) as they need.
+	// The logic is in lib/cvss.js; callers pass the vector and read vector
+	// and score from on:change.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { ChevronDown, ChevronRight, ClipboardPaste, Copy, X } from "lucide-svelte";
@@ -12,8 +12,6 @@
 
 	/** The CVSS 3.1 vector, or "" when unscored. */
 	export let vector = "";
-	/** The base score the vector gives, or null. Set here; bind to read it. */
-	export let score = null;
 	/** Whether the metrics show under the score row. */
 	export let open = true;
 	/** One group above the other, for a narrow host such as the modal form. */
@@ -44,12 +42,7 @@
 
 	function set(next) {
 		vector = next;
-		const nextScore = parseCvss(next).score;
-		dispatch("change", {
-			vector: next,
-			score: nextScore,
-			severity: next ? severityFromScore(nextScore) : null,
-		});
+		dispatch("change", { vector: next, score: parseCvss(next).score });
 	}
 
 	function openPaste() {
@@ -68,8 +61,6 @@
 		}
 		set(result.vector);
 		pasting = false;
-		pasted = "";
-		pasteError = "";
 	}
 
 	const iconButton = "btn-icon btn-icon-sm h-6 w-6 flex-none rounded-none opacity-60 hover:opacity-100 hover:bg-surface-500/15";

@@ -5,7 +5,7 @@
     export let extensionData;
 
     export let label = "Open Drawer";
-    export let triggerClasses = "btn btn-primary";
+    export let triggerClasses = "btn variant-filled-primary";
     export let icon = null;
 
     export let title = "Drawer";
@@ -29,12 +29,11 @@
                 extensionData,
                 classes: `${width} ${height} ${padding} ${rounded} bg-surface-100-800-token`,
             },
-            position: position,
-            width: width,
-            height: height,
-            padding: padding,
-            rounded: rounded,
-            bgDrawer: "bg-surface-100-800-token",
+            position,
+            width,
+            height,
+            padding,
+            rounded,
         };
         drawerStore.open(drawerSettings);
     }

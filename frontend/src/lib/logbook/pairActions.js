@@ -10,7 +10,7 @@ import { BROWSER_VIEW_COPIED, browserViewURL } from "../browserView.js";
 import { addPairToDrawing } from "../tools/addToDrawing.js";
 import { sendPairToChef } from "../tools/cyberchef/sendAction.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
-import { toastDone, toastError, toastJump } from "../toasts.js";
+import { copyWithToast, toastDone, toastError, toastJump } from "../toasts.js";
 import { newRecord } from "./recordEditor.js";
 import { copyText } from "./pairMenu.js";
 
@@ -48,10 +48,7 @@ export async function runPairAction(action, { pair, details, textFor, toastStore
   if (!action || !pair) return;
   const copy = (text, message) => {
     if (!text) return toastError(toastStore, "Failed to copy");
-    return navigator.clipboard
-      .writeText(text)
-      .then(() => toastDone(toastStore, message))
-      .catch((error) => toastError(toastStore, "Failed to copy", error));
+    return copyWithToast(toastStore, text, message);
   };
   switch (action.type) {
     case "messages":

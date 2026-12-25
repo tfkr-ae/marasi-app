@@ -1,5 +1,5 @@
 <script>
-	// The iOS app's bottom bar, in place of the app rail on a narrow screen
+	// The mobile app's bottom bar, in place of the app rail on a narrow screen
 	// (the iPhone Duo folded, an iPhone): app.css shows it, and hides the
 	// rail, under 40rem; wider, the rail is back and this stays hidden. It
 	// holds the main pages, Connections, and More, which opens a sheet
@@ -9,12 +9,13 @@
 	import { page } from "$app/stores";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { setLightMode } from "../lightMode.js";
-	import { ChevronDown, ChevronUp, Laptop, Moon, Server, Sun } from "lucide-svelte";
+	import { ChevronDown, ChevronUp, Moon, Sun } from "lucide-svelte";
+	import ConnectionTileIcon from "./ConnectionTileIcon.svelte";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { serviceUpdateStore } from "../../stores/serviceUpdateStore.js";
 	import { connectionTileIndicator } from "../connection/indicators.js";
 	import { phaseLabel, phaseTone } from "../connection/status.js";
-	import { openPageSheet } from "../overlayIsolation.js";
+	import { pageSheet } from "../overlayIsolation.js";
 	import { observeSize } from "../observeSize.js";
 
 	/** The bar's pages: { id, label, icon, path, go, badge? }. */
@@ -25,27 +26,14 @@
 
 	let open = false;
 	let keyboard = false;
-	// While open, the sheet is the top page sheet: closeTopOverlay (Android's
-	// Back) closes it before going back a page.
-	let releaseSheet = null;
-	$: if (open && !releaseSheet) releaseSheet = openPageSheet(() => (open = false));
-	$: if (!open && releaseSheet) {
-		releaseSheet();
-		releaseSheet = null;
-	}
-	onDestroy(() => releaseSheet?.());
 	// The bar's height while in view, as
 	// --bottom-bar-height: modals, drawers and toasts stop above it (app.css).
 	let height = 0;
-	$: if (typeof document !== "undefined") {
+	$: {
 		document.documentElement.style.setProperty("--bottom-bar-height", `${height}px`);
 		document.documentElement.classList.toggle("has-bottom-bar", !keyboard);
 	}
-	onDestroy(() => {
-		if (typeof document !== "undefined") {
-			document.documentElement.classList.remove("has-bottom-bar");
-		}
-	});
+	onDestroy(() => document.documentElement.classList.remove("has-bottom-bar"));
 
 	$: path = $page.url.pathname;
 	$: connection = $connectionStore.connection;
@@ -110,6 +98,7 @@
 			class="bottom-bar-sheet absolute bottom-full left-0 right-0 overscroll-contain border-t border-surface-500/30 shadow-2xl"
 			role="dialog"
 			aria-label="More pages"
+			use:pageSheet={() => (open = false)}
 		>
 			<div class="grid grid-cols-4">
 				{#each more as item (item.id)}
@@ -185,20 +174,13 @@
 			data-update-indicator={connectionIndicator?.kind ?? ""}
 			on:click={connections}
 		>
-			<span class="relative">
-				{#if connection.kind === "local"}<Laptop size="20" aria-hidden="true" />{:else}<Server size="20" aria-hidden="true" />{/if}
-				<span
-					class="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {connectionTone}"
-					class:animate-pulse={phase === "reconnecting" || restarting}
-				></span>
-				{#if connectionIndicator}
-					<span
-						class="absolute -left-1.5 -top-1 h-2 w-2 rounded-full bg-primary-500 ring-2 ring-surface-50 dark:ring-surface-800"
-						data-testid="bottom-bar-connections-update-dot"
-						aria-hidden="true"
-					></span>
-				{/if}
-			</span>
+			<ConnectionTileIcon
+				kind={connection.kind}
+				tone={connectionTone}
+				pulse={phase === "reconnecting" || restarting}
+				indicator={connectionIndicator}
+				updateTestId="bottom-bar-connections-update-dot"
+			/>
 		</button>
 		<button
 			type="button"
@@ -218,12 +200,9 @@
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
-	/* ---- The narrow mobile bottom bar (BottomBar.svelte) ----
-	   Under 40rem the app rail gives way to a bar along the bottom, under the
-	   page. Its tiles run to the screen's bottom edge, so a selected one fills
-	   to it, with the home indicator inside them, just below the icons (as
-	   the rail's first tile holds the top inset). Wider, the rail is back
-	   and the bar hides. While the keyboard is up the bar hides too. */
+	/* Its tiles run to the screen's bottom edge, so a selected one fills to
+	   it, with the home indicator inside them, just below the icons (as the
+	   rail's first tile holds the top inset). */
 	:global(.bottom-bar) {
 		display: none;
 	}
@@ -256,7 +235,7 @@
 		z-index: 30;
 		background-color: rgb(var(--color-surface-50));
 		/* Its background runs edge to edge, under the side insets too (the
-		frame drops its side padding and the page takes it, below); its
+		frame drops its side padding and the page takes it, in app.css); its
 		tiles stay inside them, in line with the page. Only the last tile,
 		More, reaches into the right inset, so filled it meets the edge. */
 		padding-left: var(--safe-left);
@@ -269,12 +248,10 @@
 	:global(.bottom-bar-sheet) {
 		padding-left: var(--safe-left);
 		padding-right: var(--safe-right);
+		background-color: rgb(var(--color-surface-50));
 	}
 	:global(.bottom-bar.bottom-bar-open) {
 		z-index: 1001;
-	}
-	:global(.bottom-bar-sheet) {
-		background-color: rgb(var(--color-surface-50));
 	}
 	:global(html.dark .bottom-bar),
 	:global(html.dark .bottom-bar-sheet) {

@@ -48,9 +48,9 @@
         };
     });
 </script>
-<!-- On iOS the drawer is a full-screen sheet (app.css) with no backdrop
+<!-- On mobile the drawer is a full-screen sheet (app.css) with no backdrop
      to tap, so its title row carries a close button. -->
-<div class="extension-logs-head relative p-1 text-center text-sm font-bold" class:mobile-logs-head={$mobile}>
+<div class="relative p-1 text-center text-sm font-bold" class:mobile-logs-head={$mobile}>
     {extensionName} Logs
     {#if $mobile}
         <button
@@ -61,8 +61,8 @@
         >
     {/if}
 </div>
-{#if logs?.length > 0}
-    {#each logs as log, i (log.ID ?? `${log.Time}:${i}`)}
+{#if logs.length}
+    {#each logs as log, i (`${log.Time}:${i}`)}
         <pre class="ext-log-row pre text-xs p-0 bg-surface-50 text-surface-900 dark:bg-surface-900 dark:text-surface-50">[{formatExtLogTime(log.Time)}] - {log.Text.trim()}</pre>
     {/each}
 {:else if $mobile}

@@ -257,8 +257,10 @@ test("with no header, a drag in an editor at the sheet's top is left to the edit
   assert.deepEqual(plain.calls, ["close"]);
 });
 
-test("the Ledger drawer is a sheet", () => {
-  assert.ok(SHEETS.split(", ").includes(".ledger-drawer-sheet"));
+test("the Ledger drawer and Project action sheet are sheets", () => {
+  const selectors = SHEETS.split(", ");
+  assert.ok(selectors.includes(".ledger-drawer-sheet"));
+  assert.ok(selectors.includes(".project-sheet"));
 });
 
 test("a step sheet (the maximised Ledger drawer) springs back in place as it steps back", () => {

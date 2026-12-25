@@ -33,7 +33,7 @@
 	import CaptureControls from "../lib/home/CaptureControls.svelte";
 	import CaptureChecklist from "../lib/home/CaptureChecklist.svelte";
 	import { captureChecklist } from "../lib/home/capture.js";
-	import { toastDone, toastError } from "../lib/toasts.js";
+	import { copyWithToast } from "../lib/toasts.js";
 	import FigureGrid from "../lib/home/FigureGrid.svelte";
 	import Breakdowns from "../lib/home/Breakdowns.svelte";
 	import PendingItems from "../lib/home/PendingItems.svelte";
@@ -58,7 +58,7 @@
 		// counts and scope again unless startup populate() just loaded them.
 		homeStore.setActive(true);
 		homeStore.refreshDashboard({ ifStale: true });
-		// The iOS app has no Chrome to start.
+		// The mobile app has no Chrome to start.
 		mobileCheck.then((onMobile) => onMobile || readChromeProfiles());
 		const stopChrome = followChromeConfig(service.on, {
 			connectionKind: () => get(connectionStore).connection.kind,
@@ -71,16 +71,16 @@
 		};
 	});
 	// The window decides whether the Service log docks; a phone never docks it.
-	const dockedQuery = typeof window !== "undefined" ? window.matchMedia(DOCKED_QUERY) : null;
-	let dockFits = dockedQuery?.matches ?? false;
+	const dockedQuery = window.matchMedia(DOCKED_QUERY);
+	let dockFits = dockedQuery.matches;
 	const followDockFits = (e) => (dockFits = e.matches);
-	dockedQuery?.addEventListener("change", followDockFits);
+	dockedQuery.addEventListener("change", followDockFits);
 	$: docked = dockFits && !$mobile;
 	$: serviceLogDocked.set(docked);
 	// Docking it shuts the drawer's copy, so the log never shows twice.
 	$: if (docked && $drawerStore.open && $drawerStore.id === SERVICE_LOG_DRAWER.id) drawerStore.close();
 	onDestroy(() => {
-		dockedQuery?.removeEventListener("change", followDockFits);
+		dockedQuery.removeEventListener("change", followDockFits);
 		serviceLogDocked.set(false);
 	});
 
@@ -111,11 +111,7 @@
 	// The checklist's first step is the listener, so Pending leaves it out.
 	$: pending = checklist ? $overview.pending.filter((item) => item.id !== "listener") : $overview.pending;
 
-	const copy = (text, done) =>
-		navigator.clipboard
-			.writeText(text)
-			.then(() => toastDone(toastStore, done))
-			.catch((err) => toastError(toastStore, "Failed to copy", err));
+	const copy = (text, done) => copyWithToast(toastStore, text, done);
 
 	const startChrome = (profile) =>
 		startChromeOn(profile).catch(chromeError(toastStore, "Error starting Chrome"));

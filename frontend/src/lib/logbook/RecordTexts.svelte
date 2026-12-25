@@ -68,7 +68,7 @@
 				data-text-panel={tab.key}
 			>
 				{#if tab.key === "Findings"}
-					<LinkedRecords {kind} {links} {wide} {onOpen} bare />
+					<LinkedRecords {kind} {links} {wide} {onOpen} />
 				{:else}
 					<RecordText
 						{store}

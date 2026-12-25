@@ -77,7 +77,7 @@
 
 <div class={classes}>
     {#if label}
-        <label for={inputId} class="label-text mb-1 ml-1 text-sm font-medium opacity-80">
+        <label for={inputId} class="mb-1 ml-1 text-sm font-medium opacity-80">
             {label}
         </label>
     {/if}

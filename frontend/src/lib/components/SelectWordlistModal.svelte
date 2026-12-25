@@ -49,7 +49,7 @@
 </script>
 
 {#if $modalStore[0]}
-	<div class="card flex max-h-[90vh] w-[65%] max-w-[95vw] flex-col rounded-0 p-4 text-sm shadow-xl bg-surface-50-800-token text-surface-900-50-token">
+	<div class="card flex max-h-[90vh] w-[65%] max-w-[95vw] flex-col rounded-0 p-4 text-sm shadow-xl text-surface-900-50-token">
 		<header class="flex items-center justify-between p-2">
 			<h2 class="text-base font-bold">Add Wordlist</h2>
 			<div class="flex items-center gap-2">

@@ -83,18 +83,12 @@
 		if (tab === "reflection") {
 			answer = await protoSchemaStore.fetch(origin, name, headers.split("\n"));
 		} else if (protoTab) {
-			const read = await readProtoFiles(files);
-			if (!read.length) {
-				readError = "No .proto files";
-				return;
-			}
-			answer = await protoSchemaStore.addFiles(name.trim(), read);
+			answer = await protoSchemaStore.addFiles(name.trim(), await readProtoFiles(files));
 		} else {
 			answer = await protoSchemaStore.addDescriptor(name.trim(), await readBase64(files[0]));
 		}
 		if (answer) dispatch("added", answer);
 	}
-
 </script>
 
 <div data-testid="proto-schema-add">

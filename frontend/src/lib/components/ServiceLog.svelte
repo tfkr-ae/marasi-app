@@ -67,7 +67,7 @@
 </script>
 
 <div
-	class="flex h-full flex-col {embedded ? 'card bg-surface-100-500-token text-surface-900-50-token' : ''}"
+	class="flex h-full flex-col {embedded ? 'card text-surface-900-50-token' : ''}"
 	data-testid={embedded ? "home-service-log-panel" : "service-log"}
 >
 	<div

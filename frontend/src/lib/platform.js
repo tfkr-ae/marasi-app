@@ -11,7 +11,7 @@
 //   (the share sheet, the QR scanner). The root element gets its name as a
 //   class too (`ios`, `android`).
 // Nothing changes on the desktop.
-import { derived, writable } from "svelte/store";
+import { derived, readable, writable } from "svelte/store";
 import { platformOS } from "./runtime.js";
 import { OpensWindows } from "./bindings/github.com/tfkr-ae/marasi-app/app.js";
 
@@ -63,12 +63,14 @@ export const MOBILE_HIDDEN_SECTIONS = new Set(["browser", "updates"]);
  */
 export const COMPACT_QUERY = "(max-width: 40rem)";
 
-const narrow = writable(false);
-if (typeof window !== "undefined" && window.matchMedia) {
+const narrow = readable(false, (set) => {
+	if (typeof window === "undefined" || !window.matchMedia) return;
 	const query = window.matchMedia(COMPACT_QUERY);
-	narrow.set(query.matches);
-	query.addEventListener?.("change", (event) => narrow.set(event.matches));
-}
+	set(query.matches);
+	const onChange = (event) => set(event.matches);
+	query.addEventListener?.("change", onChange);
+	return () => query.removeEventListener?.("change", onChange);
+});
 
 /** Whether the app is a phone-width mobile layout (`mobile` under COMPACT_QUERY). */
 export const phoneWidth = derived([mobile, narrow], ([$mobile, $narrow]) => $mobile && $narrow);

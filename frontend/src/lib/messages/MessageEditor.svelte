@@ -15,8 +15,8 @@
 	// An editor for one message's text: a held stream message (protobuf text
 	// form, JSON, or UTF-8 text), a trailer block's "name: value" lines, or
 	// read-only hex. It marks the line and column of a text error Marasi
-	// named. Used by the Checkpoint page and the Messages modal's Inject tab,
-	// and meant for its Checkpoint tab too; it knows nothing of any of them.
+	// named. Used by the Checkpoint page and the Messages modal's Checkpoint
+	// and Inject tabs; it knows nothing of any of them.
 	import EditableText from "../prettify/EditableText.svelte";
 	import { Decoration } from "@codemirror/view";
 	import { editorTheme } from "../editorTheme.js";
@@ -27,7 +27,7 @@
 	import { marasiConfig } from "../../stores";
 	import { appKeys } from "../editorKeys.js";
 	import { longStrings } from "../longStrings.js";
-	import { languageExtensions } from "./protobufText.js";
+	import { languageOf } from "./protobufText.js";
 	import { markerOffset } from "./messageEditor.js";
 
 	/** Whose text it is (EditableText). */
@@ -71,7 +71,7 @@
 			EditorView.decorations.compute(["doc"], (state) => {
 				if (at.line > state.doc.lines) return Decoration.none;
 				const line = state.doc.line(at.line);
-				const from = line.from + markerOffset(line.text, 1, at.column || 1);
+				const from = line.from + markerOffset(line.text, at.column || 1);
 				const ranges = [Decoration.line({ class: "cm-message-error-line" }).range(line.from)];
 				if (from < line.to) ranges.push(Decoration.mark({ class: "cm-message-error" }).range(from, from + 1));
 				return Decoration.set(ranges, true);
@@ -80,11 +80,12 @@
 	}
 
 	$: theme = editorTheme($modeCurrent);
+	$: lang = languageOf(language);
 	$: extensions = [
 		COMPACT_EDITOR_THEME,
 		appKeys,
 		...($marasiConfig.VimEnabled && !readonly ? editorVim() : []),
-		...languageExtensions(language),
+		...(lang ? [lang] : []),
 		longStrings({ wrap, mode: $marasiConfig.WrapMode, onSuspend: (on) => (wrapSuspended = on) }),
 		...errorMark(errorAt),
 		...findMemory(findKey),

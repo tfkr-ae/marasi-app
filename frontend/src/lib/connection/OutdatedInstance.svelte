@@ -9,6 +9,7 @@
 	import { neutralButton, primaryButton } from "../launchpad/format.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { outdatedVersion } from "./cli.js";
+	import { errorText } from "./manage.js";
 
 	export let error;
 	/** Centre the text and buttons, as the startup screen does. */
@@ -30,7 +31,7 @@
 			confirming = false;
 			connectionStore.retry();
 		} catch (err) {
-			problem = String(err?.message ?? err);
+			problem = errorText(err);
 		} finally {
 			busy = false;
 		}

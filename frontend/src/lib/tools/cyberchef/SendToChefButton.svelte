@@ -1,7 +1,7 @@
 <script>
 	// An editor pane's Send to CyberChef button: sends the selection, or the
 	// whole editor, of the editor in its pane, the nearest element marked
-	// `data-chef-pane`. The global action (⌘E) sends from the last focused
+	// `data-chef-pane`. The global action (global.send-to-cyberchef) sends from the last focused
 	// editor instead. Hidden where the app has no CyberChef (chefShown).
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { CookingPot } from "lucide-svelte";

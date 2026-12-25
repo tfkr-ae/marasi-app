@@ -105,7 +105,7 @@
 
 	<div class="flex-none space-y-2 border-t border-surface-500/30 bg-surface-50 p-3 dark:bg-surface-900">
 		<p
-			class="min-h-4 text-xs {String(validationError).includes('requires exactly one wordlist')
+			class="min-h-4 text-xs {validationError.includes('requires exactly one wordlist')
 				? 'text-primary-500'
 				: 'text-error-500'}"
 			class:hidden={!validationError}

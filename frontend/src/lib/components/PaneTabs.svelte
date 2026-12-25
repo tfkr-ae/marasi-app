@@ -1,7 +1,7 @@
 <script>
 	// Tabs for two side-by-side panes (a request and its response) on a
-	// narrow iOS screen, the iPhone Duo folded: only the active pane shows
-	// there (app.css, .pane-tabs and .pane-off). Elsewhere the tabs are
+	// narrow mobile screen, the iPhone Duo folded: only the active pane shows
+	// there (.pane-tabs and .pane-off below). Elsewhere the tabs are
 	// hidden and both panes show side by side as before.
 	// A tab is { id, label, invalid }; `invalid` marks one with a mistake to fix.
 	// Four don't fit on one line at a large text size, so their labels may wrap.

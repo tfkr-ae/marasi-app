@@ -14,12 +14,12 @@
 	/** The id of the rule that decided the last test, if any. */
 	export let decidingId = null;
 	/**
-	 * (rule, enabled) => Promise; until given, the On checkboxes only show.
-	 * When it rejects, the box goes back to the rule's state.
+	 * (rule, enabled) => Promise. When it rejects, the box goes back to the
+	 * rule's state.
 	 */
-	export let onToggle = null;
-	/** (rule) => void, a row's click; until given, rows only show. */
-	export let onOpen = null;
+	export let onToggle;
+	/** (rule) => void, called when a row is clicked. */
+	export let onOpen;
 	/** (rule) => the On box's tooltip and label. */
 	export let toggleTitle = (rule) => (rule.enabled ? "On" : "Off");
 	/** Sections folded at first. */
@@ -68,7 +68,7 @@
 						<div
 							class="relative flex min-h-[3.25rem] items-center gap-3 border-b border-surface-300/50 px-3 dark:border-surface-700/60 {decides ? 'bg-primary-500/20' : 'active:bg-surface-100 dark:active:bg-surface-800'}"
 							data-rule-id={rule.id}
-							on:click={() => onOpen?.(rule)}
+							on:click={() => onOpen(rule)}
 						>
 							{#if decides}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 							<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
@@ -77,7 +77,6 @@
 									type="checkbox"
 									class="checkbox h-5 w-5 rounded-none"
 									checked={rule.enabled}
-									disabled={!onToggle}
 									title={toggleTitle(rule)}
 									aria-label={toggleTitle(rule)}
 									on:change={(e) => toggle(rule, e.currentTarget)}
@@ -92,7 +91,7 @@
 								</p>
 							</div>
 							{#if decides}<span class="flex-none text-3xs font-semibold text-primary-500">decides</span>{/if}
-							{#if onOpen}<ChevronRight size={14} class="flex-none text-dim-40" />{/if}
+							<ChevronRight size={14} class="flex-none text-dim-40" />
 						</div>
 					{/each}
 					{#if !section.rules.length}<p class="px-10 py-3 text-2xs text-dim-50">None</p>{/if}
@@ -127,7 +126,7 @@
 				{#if open}
 					{#each section.rules as rule (rule.id)}
 						{@const decides = decidingId === rule.id}
-						<tr class="h-[22px] {onOpen ? 'cursor-pointer' : 'cursor-default'} border-b border-surface-300/50 dark:border-surface-700/60 {rule.enabled ? '' : 'text-dim-40'} {decides ? 'bg-primary-500/20' : 'hover:bg-surface-100 dark:hover:bg-surface-800'}" data-rule-id={rule.id} on:click={() => onOpen?.(rule)}>
+						<tr class="h-[22px] cursor-pointer border-b border-surface-300/50 dark:border-surface-700/60 {rule.enabled ? '' : 'text-dim-40'} {decides ? 'bg-primary-500/20' : 'hover:bg-surface-100 dark:hover:bg-surface-800'}" data-rule-id={rule.id} on:click={() => onOpen(rule)}>
 							<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 							<td class="relative px-2" on:click|stopPropagation>
 								{#if decides}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
@@ -135,7 +134,6 @@
 									type="checkbox"
 									class="checkbox h-3.5 w-3.5 rounded-none"
 									checked={rule.enabled}
-									disabled={!onToggle}
 									title={toggleTitle(rule)}
 									aria-label={toggleTitle(rule)}
 									on:change={(e) => toggle(rule, e.currentTarget)}
