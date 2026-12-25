@@ -139,3 +139,21 @@ test("Open on a pair the Ledger already shows selects it, so its drawer opens", 
   await page.openSource({ kind: "pair", id: "p" }, { ID: "p", Number: 4 });
   assert.equal(ledger.selected, "p");
 });
+
+test("Open reports read failure via onOpenError instead of dropping it silently", async () => {
+  const errors = [];
+  const page = createDrawingPage({
+    pairRows: { track: () => () => {}, rows: () => ({}) },
+    drawingCards: {},
+    setCanvasSize: () => {},
+    goto: async () => {},
+    ledger: {
+      goToNumber: async () => ({ reason: "failed", error: new Error("timeout") }),
+      selectPair: () => {},
+    },
+    logbook: {},
+    onOpenError: (msg) => errors.push(msg),
+  });
+  await page.openSource({ kind: "pair", id: "p" }, { ID: "p", Number: 42 });
+  assert.deepEqual(errors, ["Failed to read request 42"]);
+});

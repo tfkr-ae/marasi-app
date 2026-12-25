@@ -33,7 +33,7 @@ import { testCaseStore } from "../../stores/testCaseStore";
 import { findingStore } from "../../stores/findingStore";
 import { ledgerStore, focusedPair } from "../../stores/ledgerStore";
 
-import { toastDone, toastWarning } from "../toasts.js";
+import { toastDone, toastError, toastWarning } from "../toasts.js";
 /**
  * The menus over the page. `table()`, `dock()`, `sitemapFind()` and
  * `toolbar()` return the page's bound components; `isDrawerOpen()` is its
@@ -103,8 +103,10 @@ export function createLedgerMenus({
 			}).then((requestIndex) => {
 				if (!requestIndex) return;
 				const number = parseInt(requestIndex);
-				ledgerStore.goToNumber(number).then(({ pair }) => {
+				ledgerStore.goToNumber(number).then(({ pair, reason }) => {
 					if (pair) return selectAndReveal(pair.ID);
+					if (reason === "superseded") return;
+					if (reason === "failed") return toastError(toastStore, `Failed to read request ${number}`);
 					toastWarning(toastStore, `No request ${number} in this project`);
 				});
 			});

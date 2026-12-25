@@ -19,6 +19,8 @@ import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent 
 import { createLedgerStore, FLUSH_INTERVAL_MS } from "./createLedgerStore.js";
 import { projectData } from "./projectData.js";
 import { followCountChanges } from "./countChanges.js";
+import { migrateOldHighlights } from "./ledger/highlightMigration.js";
+import { isSuperseded } from "../lib/service/errors.js";
 
 export {
   allSelectedLabel,
@@ -94,7 +96,16 @@ ledgerStore.subscribe(({ layout }) => {
 projectData.register("ledger", {
   signal: loadSignals.traffic,
   clear: ledgerStore.clear,
-  load: ledgerStore.populate,
+  load: async () => {
+    await ledgerStore.populate();
+    migrateOldHighlights(service)
+      .then((result) => {
+        if (result?.highlighted > 0) ledgerStore.refresh();
+      })
+      .catch((err) => {
+        if (!isSuperseded(err)) console.error("Migrating old highlights failed:", err);
+      });
+  },
   resync: ledgerStore.resync,
 });
 

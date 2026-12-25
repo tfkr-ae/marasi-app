@@ -135,6 +135,20 @@ export function explicitCompletion() {
   };
 }
 
+/** True when the cursor at the end of `before` sits inside an unclosed `"..."` literal. */
+function insideOpenQuote(before) {
+  let open = false;
+  for (let i = 0; i < before.length; i++) {
+    const ch = before[i];
+    if (open && ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === '"') open = !open;
+  }
+  return open;
+}
+
 export function querySuggestions(before, length, explicit = false, readyMade = []) {
   const pos = before.length;
   if (!before.trim() && readyMade.length) {
@@ -156,15 +170,19 @@ export function querySuggestions(before, length, explicit = false, readyMade = [
     return options.length ? { from: pos - m[1].length, options } : null;
   }
 
-  m = before.match(/(\w[\w.]*)\s+$/);
-  const afterField = m && !KEYWORDS.includes(m[1]) ? fieldNamed(m[1]) : undefined;
-  if (afterField) {
-    return {
-      from: pos,
-      options: afterField.ops.map((op) => ({
-        label: op, insert: op === ":" ? ":" : `${op} `, detail: `${m[1]} ${op} …`, info: afterField.help, kind: "operator", next: true,
-      })),
-    };
+  const inQuote = insideOpenQuote(before);
+
+  if (!inQuote) {
+    m = before.match(/(\w[\w.]*)\s+$/);
+    const afterField = m && !KEYWORDS.includes(m[1]) ? fieldNamed(m[1]) : undefined;
+    if (afterField) {
+      return {
+        from: pos,
+        options: afterField.ops.map((op) => ({
+          label: op, insert: op === ":" ? ":" : `${op} `, detail: `${m[1]} ${op} …`, info: afterField.help, kind: "operator", next: true,
+        })),
+      };
+    }
   }
 
   m = before.match(new RegExp(`(\\w[\\w.]*)\\s*${OPERATOR.source}\\s*("?[^"\\s]*)$`));
@@ -182,6 +200,10 @@ export function querySuggestions(before, length, explicit = false, readyMade = [
       })),
     };
   }
+
+  // Inside an unclosed quoted string (e.g. `note:"log in` or `"hello ho`),
+  // never offer field names, operators or keywords.
+  if (inQuote) return null;
 
   const word = before.match(/[\w.]+$/)?.[0] ?? "";
   if (!word && !explicit) return null;

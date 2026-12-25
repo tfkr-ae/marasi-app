@@ -145,18 +145,54 @@ export function groupState(group, exclusion, seen = []) {
   return hidden > 0 || someSubtypes ? "partial" : "shown";
 }
 
+/** True when `value` is hidden only by a broader `major/*` not owned by `group`. */
+function broadWildcardFor(group, value, exclusion) {
+  if (isWildcard(value)) return null;
+  const wildcard = majorOf(value) + "/*";
+  if (group.types.includes(wildcard)) return null;
+  return exclusion.includes(wildcard) ? wildcard : null;
+}
+
+/**
+ * If every member of `group` is covered by a broader `major/*` wildcard in
+ * `exclusion` (not owned by `group`), returns the unique wildcard(s) hiding it;
+ * otherwise returns null. When non-null, toggling the group cannot reveal any
+ * of its types.
+ */
+export function groupBlockedBy(group, exclusion, seen = []) {
+  const members = membersOf(group, seen);
+  const wildcards = new Set();
+  for (const value of members) {
+    const w = broadWildcardFor(group, value, exclusion);
+    if (!w) return null;
+    wildcards.add(w);
+  }
+  return wildcards.size ? [...wildcards] : null;
+}
+
 /**
  * Returns the exclusion with the group toggled: a fully shown group is
  * hidden, and a partly or fully hidden group is shown, dropping its values,
  * the subtypes its major/* values cover and the `seen` types it claims by
- * suffix.
+ * suffix. If every member is hidden by a broader `major/*` wildcard not owned
+ * by the group, returns `exclusion` unchanged; if only some members are
+ * covered by such a wildcard, toggles the remaining controllable members.
  */
 export function toggleGroup(group, exclusion, seen = []) {
   const members = membersOf(group, seen);
+  if (groupBlockedBy(group, exclusion, seen)) return exclusion;
   if (groupState(group, exclusion, seen) === "shown") {
     return [...exclusion, ...members.filter((value) => !exclusion.includes(value))];
   }
-  return exclusion.filter((value) => !members.some((g) => covers(g, value)) && groupOf(value) !== group);
+  const shown = exclusion.filter((value) => !members.some((g) => covers(g, value)) && groupOf(value) !== group);
+  // If nothing owned by the group could be removed (e.g. HTML has text/html
+  // covered by text/* while application/xhtml+xml is still shown), hide the
+  // remaining unhidden members so the chip still has a clear action.
+  if (shown.length === exclusion.length) {
+    const toAdd = members.filter((value) => !valueHidden(value, exclusion));
+    return toAdd.length ? [...exclusion, ...toAdd] : exclusion;
+  }
+  return shown;
 }
 
 /**

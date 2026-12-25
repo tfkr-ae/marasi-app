@@ -196,17 +196,19 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 
 	async function sendToLaunchpadsEach(pairs) {
 		if (pairs.length > LAUNCHPADS_EACH_MAX) return;
+		let result;
 		try {
-			const result = await ledgerStore.sendToLaunchpadsEach(idsOf(pairs));
-			refreshLaunchpads();
-			toastJump(
-				`Created ${plural(result.done, "launchpad")}${failures(result)}`,
-				"Jump to Launchpad",
-				"/launchpad?id=" + (result.launchpadIds[0] ?? ""),
-			);
+			result = await ledgerStore.sendToLaunchpadsEach(idsOf(pairs));
 		} catch (error) {
-			toastError("Failed to create launchpads", error);
+			return toastError("Failed to create launchpads", error);
 		}
+		if (result.done === 0) return toastError("Failed to create launchpads");
+		refreshLaunchpads();
+		toastJump(
+			`Created ${plural(result.done, "launchpad")}${failures(result)}`,
+			"Jump to Launchpad",
+			"/launchpad?id=" + (result.launchpadIds[0] ?? ""),
+		);
 	}
 
 	async function addToLaunchpad(target, launchpadId, name) {
@@ -415,8 +417,14 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		const exclusion = get(ledgerStore).exclusion;
 		if (exclusion.includes(contentType)) return;
 		const before = [...exclusion];
-		await ledgerStore.saveExclusion([...before, contentType]);
-		toastUndo(toastStore, `Hid ${contentType}`, () => ledgerStore.saveExclusion(before));
+		try {
+			await ledgerStore.saveExclusion([...before, contentType]);
+		} catch (error) {
+			return toastError("Failed to hide content type", error);
+		}
+		toastUndo(toastStore, `Hid ${contentType}`, () =>
+			ledgerStore.saveExclusion(before).catch((error) => toastError("Failed to restore hidden content types", error)),
+		);
 	}
 
 	function selectSimilar(pairs, kind, number) {

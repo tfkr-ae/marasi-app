@@ -341,7 +341,9 @@ export function createWindow(core, api, { exclusionLoaded }) {
         pageRequest(core.current.query.ranQuery, core.current.sort, {
           Cursor: edge,
           Direction: "backward",
-          AsOf: r.asOf ?? "",
+          // Use shownAsOf so live pairs that joined the top and were later
+          // trimmed are read back when scrolling up.
+          AsOf: r.shownAsOf ?? r.asOf ?? "",
         }),
       );
       if (page.QueryError) throw new Error(page.QueryError.Message);

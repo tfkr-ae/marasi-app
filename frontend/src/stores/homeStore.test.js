@@ -3,7 +3,8 @@
 // by createHomeStore.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
+import { countInterceptedMark } from "./interceptedMarkCount.js";
 import { createHomeApi } from "./homeApi.js";
 import { createHomeStore, DASHBOARD_SETTLE_MS } from "./createHomeStore.js";
 
@@ -509,4 +510,37 @@ test("the listener counts as read once the service answers, on or off", async ()
   assert.equal(get(store).listenerRead, true);
   store.clear();
   assert.equal(get(store).listenerRead, false);
+});
+
+test("countInterceptedMark refreshes Home's O(1) dashboard when traffic arrived while Home was hidden", async () => {
+  let intercepted = 2;
+  const routes = serviceRoutes();
+  routes["/dashboard"] = () => ({
+    pairs: 1200,
+    notes: 3,
+    launchpads: 2,
+    intercepted,
+    intercepted_count: { complete: true },
+  });
+  const { store: home } = setup(routes);
+  await home.populate();
+  home.setActive(false);
+
+  // Traffic is intercepted while Home is hidden.
+  intercepted = 5;
+  home.onResponse({ metadata: { intercepted: true } });
+  assert.equal(home.isDashboardStale(), true);
+
+  let fallbackCalls = 0;
+  const ledger = {
+    subscribe: writable({ exclusionLoaded: true, exclusion: [] }).subscribe,
+    countQuery: async () => {
+      fallbackCalls++;
+      return { count: 99, capped: false };
+    },
+  };
+  const counted = await countInterceptedMark("metadata.intercepted = true", {}, { ledger, home });
+  assert.deepEqual(counted, { count: 5, capped: false });
+  assert.equal(fallbackCalls, 0);
+  assert.equal(home.isDashboardStale(), false);
 });

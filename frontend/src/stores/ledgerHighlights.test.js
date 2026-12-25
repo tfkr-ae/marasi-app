@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createLedgerStore, tableRows } from "./createLedgerStore.js";
+import { HIGHLIGHTS_MIGRATED_KEY, OLD_HIGHLIGHTS, migrateOldHighlights } from "./ledger/highlightMigration.js";
+import { fakeServiceClient } from "./fakeServiceClient.js";
 
 // One page of results per query text, newest first; "" is the live view.
 function fakeApi({ traffic = [], queries = {}, changed = 0 } = {}) {
@@ -99,4 +101,44 @@ test("highlighting repaints the drawer's pair when a jump opened it outside the 
   await store.goToNumber(9);
   await store.setHighlight(["z"], 4);
   assert.equal(get(store).focusRow.Highlight, 4);
+});
+
+test("migrateOldHighlights converts legacy hex metadata.highlight once per project", async () => {
+  const settings = new Map();
+  let hasLegacy = true;
+  const client = fakeServiceClient({
+    [`GET /client-settings/marasi-app/${HIGHLIGHTS_MIGRATED_KEY}`]: () =>
+      settings.has(HIGHLIGHTS_MIGRATED_KEY)
+        ? { key: HIGHLIGHTS_MIGRATED_KEY, value: settings.get(HIGHLIGHTS_MIGRATED_KEY) }
+        : { status: 404, body: { error: "not_found" } },
+    [`PUT /client-settings/marasi-app/${HIGHLIGHTS_MIGRATED_KEY}`]: (_q, body) => {
+      settings.set(HIGHLIGHTS_MIGRATED_KEY, body.value);
+      return { key: HIGHLIGHTS_MIGRATED_KEY, value: body.value };
+    },
+    "GET /traffic": () => ({ items: hasLegacy ? [{ id: "p1" }] : [], as_of: "p9" }),
+    "POST /traffic/bulk/highlight": (_q, body) => ({ count: body.highlight === 1 ? 2 : 0 }),
+    "POST /traffic/bulk/metadata": () => ({ count: 2 }),
+  });
+
+  const first = await migrateOldHighlights(client);
+  assert.deepEqual(first, { ran: true, highlighted: 2, cleared: 2 });
+  assert.equal(settings.get(HIGHLIGHTS_MIGRATED_KEY), true);
+  const highlightPosts = client.calls.filter((c) => c.path === "/traffic/bulk/highlight");
+  assert.equal(highlightPosts.length, OLD_HIGHLIGHTS.length);
+  assert.deepEqual(highlightPosts[0].body, {
+    selection: { query: 'metadata.highlight = "#EF4444" AND NOT highlight:*', as_of: "p9" },
+    highlight: 1,
+  });
+  const clearPost = client.calls.find((c) => c.path === "/traffic/bulk/metadata");
+  assert.deepEqual(clearPost.body, {
+    selection: { query: "metadata.highlight:*", as_of: "p9" },
+    key: "highlight",
+    clear: true,
+  });
+
+  // Running again on an already-migrated project is a no-op.
+  const callsBefore = client.calls.length;
+  const second = await migrateOldHighlights(client);
+  assert.deepEqual(second, { ran: false, highlighted: 0, cleared: 0 });
+  assert.equal(client.calls.length, callsBefore + 1);
 });

@@ -31,14 +31,21 @@ export const canOpenPair = (line) => Boolean(line?.RequestID);
  * as Drawings' Open ↗ does. `pairNumber(id)` reads the pair's number, null
  * when the project no longer holds it. Returns whether it opened one.
  */
-export async function openPair(line, { pairNumber, goto, ledger }) {
+export async function openPair(line, { pairNumber, goto, ledger, onError } = {}) {
   if (!canOpenPair(line)) return false;
   const number = await pairNumber(line.RequestID);
   if (number == null) return false;
   await goto("/ledger");
-  const { pair } = await ledger.goToNumber(number);
-  if (pair) ledger.selectPair(pair.ID);
-  return true;
+  const { pair, reason } = await ledger.goToNumber(number);
+  if (pair) {
+    ledger.selectPair(pair.ID);
+    return true;
+  }
+  if (reason === "failed") {
+    onError?.(`Failed to read request ${number}`);
+    return true;
+  }
+  return false;
 }
 
 /** The app drawer's settings for the Service log (AppDrawer.svelte). */

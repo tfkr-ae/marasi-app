@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTENT_TYPE_GROUPS,
+  groupBlockedBy,
   groupOf,
   groupState,
   hiddenBy,
@@ -106,8 +107,16 @@ test("an exact group is shown, partial or hidden by how many of its types are ex
   assert.equal(groupState(scripts, scripts.types), "hidden");
 });
 
-test("an exact group hidden through a major/* reads as hidden", () => {
+test("an exact group hidden through a major/* reads as hidden and reports its blocking wildcard", () => {
   assert.equal(groupState(group("Styles"), ["text/*"]), "hidden");
+  assert.deepEqual(groupBlockedBy(group("Styles"), ["text/*"]), ["text/*"]);
+  assert.deepEqual(groupBlockedBy(group("Text"), ["text/*"]), ["text/*"]);
+  assert.deepEqual(toggleGroup(group("Styles"), ["text/*"]), ["text/*"]);
+  assert.deepEqual(toggleGroup(group("Text"), ["text/*"]), ["text/*"]);
+  assert.equal(groupBlockedBy(group("Images"), ["image/*"]), null);
+  assert.equal(groupBlockedBy(group("HTML"), ["text/*"]), null);
+  assert.deepEqual(toggleGroup(group("HTML"), ["text/*"]), ["text/*", "application/xhtml+xml"]);
+  assert.deepEqual(toggleGroup(group("HTML"), ["text/*", "application/xhtml+xml"]), ["text/*"]);
 });
 
 test("hiding a shown major-type group stores its major/*", () => {
