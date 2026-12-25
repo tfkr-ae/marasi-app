@@ -6,7 +6,18 @@ Run Go commands as `GOWORK=off go …`. Agent worktrees can sit inside a checkou
 
 Run `scripts/check.sh` before you commit; CI runs the same script. It runs `go vet`, the Go tests, `npm test` and `npm run check` (svelte-check, errors only). The Go and frontend halves run at once; `scripts/check.sh go` or `scripts/check.sh frontend` runs one.
 
-`npm test` runs every test file in one process, so a test that changes a global (`globalThis`, `process.env`) must restore it. A test that a function reads its input once measures CPU time with `cpuMs`, never wall time, and one of code that waits runs on mock time with `timed` (both in `frontend/src/lib/testTime.js`).
+`npm test` runs every test file in one process, so a test that changes a global (`globalThis`, `process.env`) must restore it. A test that a function reads its input once measures CPU time with `cpuMs`, never wall time, and one of code that waits runs on mock time with `timed` (both in `frontend/src/lib/testTime.js`). CodeMirror tests that read `foldable()` or `syntaxTree()` parse the whole document with `parsed()` (`frontend/src/lib/httpHighlight/testParse.js`).
+
+## Testing
+
+Keep the suite fast and free of junk:
+
+- Extend an existing test before adding a new one. Don't add a second test that exercises the same branch through a thin wrapper or a different mock shape.
+- When you remove a feature, delete its tests. Don't add tombstone assertions that a removed field, config key, or menu item is still absent unless an active migration depends on it.
+- Don't test third-party libraries, the Go stdlib, or invariants the Go compiler already proves.
+- Every test must fail if the behavior it guards is broken.
+- Don't let Go tests fall back to `PATH` or host state; stub external commands (`runCLI`, `localProxyListener`).
+- `frontend/src/lib/testHygiene.test.js` enforces the timing/sleep/parse rules above, and CI fails any JS test over 1500 ms (`scripts/js-test-budget.mjs`).
 
 `scripts/check-tools.sh` is separate: the tool contract checks for the pinned CyberChef and Excalidraw, in headless Chrome through a test-only harness (`frontend/tool-harness`), plus their licences. Run it before bumping either pin and after changing the adapter, the tool pages or the cards; CI runs it on such pull requests and nightly (`.github/workflows/tools.yml`).
 

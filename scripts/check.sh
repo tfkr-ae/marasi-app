@@ -31,7 +31,13 @@ check_frontend() {
 	failed=0
 
 	step 'npm test'
-	npm test || failed=1
+	if [ -n "${CI:-}" ]; then
+		npm test -- \
+			--test-reporter=spec --test-reporter-destination=stdout \
+			--test-reporter=../scripts/js-test-budget.mjs --test-reporter-destination=stderr || failed=1
+	else
+		npm test || failed=1
+	fi
 
 	step 'npm run check'
 	wait "$types_pid" || failed=1
