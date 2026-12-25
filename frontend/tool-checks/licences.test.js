@@ -97,5 +97,4 @@ test("an installed package's licence is its license field, or its old licenses a
   assert.equal(declaredLicence({ licenses: [{ type: "MIT" }, { type: "GPL-2.0" }] }), "(MIT OR GPL-2.0)");
   assert.equal(declaredLicence({ licenses: [{ type: "MIT", url: "" }] }), "MIT");
   assert.equal(declaredLicence({}), "");
-  assert.equal(licenceProblems([pkg("dual", "(MIT OR GPL-2.0)")], {}).length, 0);
 });

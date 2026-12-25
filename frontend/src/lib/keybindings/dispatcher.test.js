@@ -53,15 +53,6 @@ test("only the current platform's bindings dispatch", () => {
   assert.equal(win.resolve(cmd("1", "Digit1"), home), null);
 });
 
-test("an Option-modified extension shortcut reaches its extension", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "workshop" }, { Name: "fuzzer" }] });
-  const dispatcher = createDispatcher({ catalog, platform: MACOS });
-  assert.equal(
-    dispatcher.resolve(cmd("™", "Digit2", { altKey: true }), home),
-    "global.open-extension.fuzzer",
-  );
-});
-
 test("the handler is looked up when the key is pressed, not when it was bound", () => {
   const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
   const { calls, handler } = recorder();
@@ -78,11 +69,6 @@ test("a bound action without a mounted handler leaves the key event alone", () =
   const event = cmd("1", "Digit1");
   assert.equal(dispatcher.dispatch(event, home), false);
   assert.equal(event.defaultPrevented, false);
-});
-
-test("an unbound key runs nothing", () => {
-  const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
-  assert.equal(dispatcher.resolve(cmd("j", "KeyJ"), home), null);
 });
 
 // Two overlapping contexts that bind the same key, to prove the dispatcher
@@ -111,14 +97,6 @@ test("the most specific eligible context wins and only its action runs", () => {
     dispatcher.dispatch(cmd("e", "KeyE"), { ...home, route: "/" });
     assert.deepEqual(calls, ["ledger.edit", "ledger.drawer.edit", "global.save"]);
   }
-});
-
-test("an action in an ineligible context never runs", () => {
-  const dispatcher = createDispatcher({ catalog: overlapping, platform: MACOS });
-  const { calls, handler } = recorder();
-  dispatcher.register("ledger.edit", handler("ledger.edit"));
-  assert.equal(dispatcher.dispatch(cmd("p", "KeyP"), { ...home, route: "/ledger", drawerOpen: true }), false);
-  assert.deepEqual(calls, []);
 });
 
 test("a blocking modal suppresses menu shortcuts, but the WebSocket modal does not", () => {

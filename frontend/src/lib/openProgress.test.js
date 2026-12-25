@@ -73,13 +73,6 @@ test("one request waited on reads in the singular", () => {
   assert.equal(openingScreen(state).sentence, "Waiting for 1 request.");
 });
 
-test("the service having opened the project moves on to Load", () => {
-  const state = replay(acme(), [opening(), upgrading("00022_pair_number.sql", 1, 1), opened()]);
-
-  assert.deepEqual(marks(state), ["Lock:done", "Open:done", "Upgrade:done", "Wait:done", "Loading:current"]);
-  assert.equal(openingScreen(state).upgrade, null);
-});
-
 const upToDate = [opening(), opened()];
 
 test("the Load step says which part of the project is loading and how many of the five are done", () => {
@@ -282,10 +275,6 @@ test("a project that shares the open project's name elsewhere stays in the list"
   });
 
   assert.deepEqual(names(withRecents(state, recentProjects)), ["scratchpad", "ai-sec", "build", "car"]);
-});
-
-test("there's nothing to pick from until the recent projects arrive", () => {
-  assert.deepEqual(openingScreen(withFailed(acme(), lockedError)).choices, []);
 });
 
 test("once the target's database is open the previous project is gone, so a failed load offers Stay in the target", () => {

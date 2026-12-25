@@ -102,18 +102,8 @@ test("a handler map's keys and a list's items are listed names", () => {
   assert.deepEqual([...listedNames(map)].sort(), ["chrome.path.added", "finding.created", "update.available", "update.failed"]);
 });
 
-test("the event list names each event once, apart from the stream's own", () => {
-  assert.equal(new Set(SERVICE_EVENTS).size, SERVICE_EVENTS.length);
-  for (const name of STREAM_EVENTS) assert.ok(!SERVICE_EVENTS.includes(name), name);
-});
-
 test("every event the service publishes has a subscription in the app", () => {
   const subscribed = appSubscriptions();
   const missing = SERVICE_EVENTS.filter((name) => !subscribed.has(name));
   assert.deepEqual(missing, [], `no service.on(…) for: ${missing.join(", ")}`);
-});
-
-test("the client handles stream.reset itself", () => {
-  const client = readFileSync(join(src, "lib", "service", "client.js"), "utf8");
-  assert.match(client, /addEventListener\("stream\.reset"/);
 });

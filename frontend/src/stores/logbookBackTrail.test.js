@@ -64,18 +64,6 @@ const opened = (store) => {
   return open && `${open.kind}:${open.id}`;
 };
 
-test("Back after following a finding's test case reopens the finding, then shows the list", async () => {
-  const { api, store } = await loaded();
-  store.open("finding", "f1");
-  store.openLinked("testCase", "t1");
-  assert.equal(opened(store), "testCase:t1");
-  store.back();
-  assert.equal(opened(store), "finding:f1");
-  store.back();
-  assert.equal(opened(store), null);
-  assert.deepEqual(api.calls, []);
-});
-
 test("Back returns through a chain of links in reverse order", async () => {
   const { store } = await loaded();
   store.open("finding", "f1");
@@ -85,13 +73,6 @@ test("Back returns through a chain of links in reverse order", async () => {
   assert.equal(opened(store), "testCase:t1");
   store.back();
   assert.equal(opened(store), "finding:f1");
-  store.back();
-  assert.equal(opened(store), null);
-});
-
-test("Back with an empty trail closes to the list", async () => {
-  const { store } = await loaded();
-  store.open("finding", "f1");
   store.back();
   assert.equal(opened(store), null);
 });

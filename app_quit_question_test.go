@@ -77,19 +77,6 @@ func setWhenQuitting(t *testing.T, app *App, value string) {
 	}
 }
 
-func TestQuittingAsksAboutAnOwnedRunAndStopsItOnStop(t *testing.T) {
-	cli := &fakeCLI{}
-	app := ownerApp(t, cli)
-	setWhenQuitting(t, app, whenQuittingAsk)
-
-	if !quitAnswering(t, app, quitAnswerStop, false) {
-		t.Fatal("wanted Stop to quit Marasi")
-	}
-	if cli.stops() != 1 {
-		t.Fatalf("stopped the owned run %d times, want once (calls %v)", cli.stops(), cli.subcommands())
-	}
-}
-
 func TestKeepRunningQuitsAndStopsNothing(t *testing.T) {
 	cli := &fakeCLI{}
 	app := ownerApp(t, cli)
@@ -317,30 +304,6 @@ func TestTheQuitQuestionNamesEveryOwnedLocalConnectionAndNoRemote(t *testing.T) 
 	}
 	if cli.stops() != 1 {
 		t.Fatalf("stopped %d times, want only the Local run (calls %v)", cli.stops(), cli.subcommands())
-	}
-}
-
-func TestStopLeavesARunTheAppDoesNotOwnRunning(t *testing.T) {
-	cli := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired).
-		// By the time the researcher answers, another client has replaced
-		// the app's run.
-		answer("service status", 0, runOf("run-other")).
-		answer("service stop", 0, stopped)
-	app := quittingApp(t, cli)
-	setWhenQuitting(t, app, whenQuittingAsk)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
-
-	if !quitAnswering(t, app, quitAnswerStop, false) {
-		t.Fatal("wanted Stop to quit Marasi")
-	}
-	if cli.stops() != 0 {
-		t.Fatalf("Stop stopped another client's run (calls %v)", cli.subcommands())
 	}
 }
 

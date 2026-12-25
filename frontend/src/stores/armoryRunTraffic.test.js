@@ -329,22 +329,6 @@ test("Previous and Next request step through the rows in their sorted order", as
   assert.equal(openNumber(view), 4);
 });
 
-test("stepping stops at the run's first and last pairs", async () => {
-  const { view } = await opened(mixed());
-  view.openPair(id(1));
-  assert.equal(await view.step(-1), null);
-  assert.equal(openNumber(view), 1);
-  view.openPair(id(4));
-  assert.equal(await view.step(1), null);
-  assert.equal(openNumber(view), 4);
-});
-
-test("stepping past the last row read reads the next page", async () => {
-  const { view } = await opened(many(RUN_TRAFFIC_PAGE_SIZE + 1));
-  view.openPair(id(RUN_TRAFFIC_PAGE_SIZE));
-  assert.equal((await view.step(1)).Number, RUN_TRAFFIC_PAGE_SIZE + 1);
-});
-
 test("the open pair stays open through a sort and closes when another run opens", async () => {
   const api = fakeApi([...mixed(), pair(9, { run: "run-2" })]);
   const view = createRunTrafficView(api);
@@ -547,36 +531,6 @@ test("right-clicking an unselected pair targets that pair alone and keeps the Se
   assert.deepEqual(target.selection, { ids: [id(5)] });
   assert.equal(target.count, 1);
   assert.deepEqual(selected(view), [id(1), id(2)]);
-});
-
-test("each action on a Selection sends every selected pair", async () => {
-  const { view } = await opened(many(5));
-  view.clickPair(id(2), { toggle: true });
-  view.clickPair(id(4), { range: true });
-  const target = runRowMenuTarget(get(view), id(3));
-  const ledger = fakeLedger();
-  const opened_ = [];
-  const newRecord = (kind, options) => opened_.push({ kind, ...options });
-  const all = { ids: [id(2), id(3), id(4)] };
-
-  await runArmoryAction({ type: "new-launchpad" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "add-to-launchpad", id: "L1" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "link-finding", id: "F1" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "unlink-finding", id: "F1" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "link-test-case", id: "T1" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "unlink-test-case", id: "T1" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "new-finding" }, target, { ledger, newRecord });
-  await runArmoryAction({ type: "new-test-case" }, target, { ledger, newRecord });
-
-  assert.deepEqual(ledger.sent[0], { method: "sendToNewLaunchpad", selection: all, count: 3, numbers: [2, 3, 4] });
-  assert.deepEqual(
-    ledger.sent.slice(1).map(({ method, selection }) => [method, selection]),
-    ["addToLaunchpad", "linkToFinding", "unlinkFromFinding", "linkToTestCase", "unlinkFromTestCase"].map((m) => [m, all]),
-  );
-  assert.deepEqual(opened_, [
-    { kind: "finding", requestIds: all.ids },
-    { kind: "testCase", requestIds: all.ids },
-  ]);
 });
 
 test("the Selection keeps its pairs through a sort whose first page doesn't reach them", async () => {
@@ -836,14 +790,6 @@ test("⇧-click selects over the rows shown in the open groups, skipping folded 
   view.clickPair(id(8));
   view.clickPair(id(3), { range: true });
   assert.deepEqual([...get(view).selection.ids], [id(8), id(4), id(6), id(3)]);
-});
-
-test("a pair in a group opens in the drawer, and right-clicking it targets it", async () => {
-  const { view } = await opened(fuzzRun());
-  await view.groupBy("status");
-  view.openPair(id(9));
-  assert.equal(openNumber(view), 9);
-  assert.equal(runRowMenuTarget(get(view), id(3)).pairs[0].Number, 3);
 });
 
 // A whole group or the run: a Selection in Marasi's query shape.

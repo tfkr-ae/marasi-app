@@ -6,7 +6,7 @@
 		"dev": "vite dev",
 		"build": "vite build && node gzipBuild.js",
 		"preview": "vite preview",
-		"test": "node --test",
+		"test": "node --test --test-isolation=none --test-force-exit",
 		"check": "svelte-kit sync && svelte-check --threshold error --output human"
 	},
 	"devDependencies": {

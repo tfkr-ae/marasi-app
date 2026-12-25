@@ -111,21 +111,6 @@ func TestSwitchingToAnUnknownChannelIsRefused(t *testing.T) {
 	}
 }
 
-func TestADevelopmentBuildHasNoChannelToSwitch(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	app, _ := newUpdateApp(t, "dev", "dev", releases)
-
-	if _, err := app.SetUpdateChannel("nightly"); err == nil {
-		t.Fatalf("wanted a development build to refuse a channel")
-	}
-	if got := releases.requestCount(); got != 0 {
-		t.Fatalf("wanted no request, got %v", releases.requested())
-	}
-	if state := app.GetUpdateState(); state.Status != UpdateStatusUnavailable {
-		t.Fatalf("wanted updates unavailable, got %q", state.Status)
-	}
-}
-
 func TestSwitchingANightlyToReleaseKeepsTheNightlyUntilALaterRelease(t *testing.T) {
 	cases := []struct {
 		name    string

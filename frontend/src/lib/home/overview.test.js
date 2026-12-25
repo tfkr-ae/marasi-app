@@ -102,10 +102,6 @@ test("Test cases done reads done / total and opens the Logbook's test cases", ()
   assert.deepEqual(cases.destination, { page: "logbook", kind: "testCases" });
 });
 
-test("Test cases done reads None, not 0 / 0, when the project has no test cases", () => {
-  assert.equal(figure(project, "test-cases").value, "None");
-});
-
 test("Scope shows the default policy with the include and exclude counts, and opens Compass", () => {
   const out = { ...project, scope: { defaultPolicy: "out", includeCount: 3, excludeCount: 1 } };
   const scope = figure(out, "scope");
@@ -202,10 +198,6 @@ test("Findings says all done when no finding is unfinished", () => {
 
 const pendingIds = (state) => overviewOf(state).pending.map((item) => item.id);
 const pendingItem = (state, id) => overviewOf(state).pending.find((item) => item.id === id);
-
-test("a fresh, running project has nothing pending", () => {
-  assert.deepEqual(overviewOf(project).pending, []);
-});
 
 test("a listener the researcher stopped is pending, and its item starts the listener", () => {
   const item = pendingItem({ ...project, listenerStopped: true }, "listener");

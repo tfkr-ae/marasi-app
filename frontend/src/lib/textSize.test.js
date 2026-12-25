@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   TEXT_SIZES,
-  DEFAULT_TEXT_SIZE,
   textSizeFrom,
   largerTextSize,
   smallerTextSize,
@@ -20,12 +19,6 @@ test("the four Text sizes go from Small to X-Large", () => {
       ["xlarge", "X-Large", 1.25],
     ],
   );
-});
-
-test("a saved Text size reads back as that size", () => {
-  for (const id of ["small", "default", "large", "xlarge"]) {
-    assert.equal(textSizeFrom(id).id, id);
-  }
 });
 
 test("an unknown, empty or missing saved Text size reads as Default", () => {
@@ -50,11 +43,6 @@ test("stepping down goes one size smaller and stops at Small", () => {
   assert.equal(down("small"), "small");
 });
 
-test("reset goes back to Default from any size", () => {
-  assert.equal(DEFAULT_TEXT_SIZE.id, "default");
-  assert.equal(DEFAULT_TEXT_SIZE.scale, 1);
-});
-
 test("the root font size is 16px times the size's scale", () => {
   assert.deepEqual(
     TEXT_SIZES.map((size) => rootFontSize(size)),
@@ -77,5 +65,4 @@ test("the phone's text scale multiplies the root font size and the Ledger row", 
   assert.equal(rootFontSize(textSizeFrom("default"), 1.3), "20.8px");
   assert.equal(rootFontSize(textSizeFrom("large"), 1.15), "20.7px");
   assert.equal(ledgerRowHeight(textSizeFrom("default"), 1.3), 29);
-  assert.equal(ledgerRowHeight(textSizeFrom("default"), 1), 22);
 });

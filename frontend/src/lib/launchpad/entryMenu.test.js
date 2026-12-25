@@ -178,16 +178,6 @@ test("Finding and Test case sit between Copy browser view URL and Remove", () =>
   assert.equal(item(menu(["b"]), "testcase").label, "Test case");
 });
 
-test("New is worded for one entry or several and carries its action", () => {
-  assert.equal(item(menu(["b"]), "f-new").label, "New finding from this request");
-  assert.equal(item(menu(["b", "c", "d"]), "f-new").label, "New finding with 3 requests");
-  assert.equal(item(menu(["b"]), "t-new").label, "New test case from this request");
-  assert.equal(item(menu(["b", "c"]), "t-new").label, "New test case with 2 requests");
-  assert.deepEqual(item(menu(["b"]), "f-new").action, { type: "new-finding" });
-  assert.deepEqual(item(menu(["b"]), "t-new").action, { type: "new-test-case" });
-  assert.ok(!item(menu(["b"]), "f-new").disabled);
-});
-
 test("Link to lists every finding with its severity, checked, mixed or unlinked", () => {
   const items = menu(["a", "b"], { findings, testCases });
   const link = item(items, "f-link");

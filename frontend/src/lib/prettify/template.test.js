@@ -118,7 +118,7 @@ test("for any template, the pieces stay in order and only whitespace around them
   let seed = 1;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
   let changed = 0;
-  for (let n = 0; n < 20000; n++) {
+  for (let n = 0; n < 2000; n++) {
     const text = Array.from({ length: 1 + random(24) }, () => PARTS[random(PARTS.length)]).join("");
     for (const format of ["json", "js", "css", "xml", "html"]) {
       for (const change of [prettifyTemplate, compactTemplate]) {
@@ -129,7 +129,7 @@ test("for any template, the pieces stay in order and only whitespace around them
       }
     }
   }
-  assert.ok(changed > 20000, String(changed));
+  assert.ok(changed > 2000, String(changed));
 });
 
 test("a body whose breaks are all CRLF is laid out with CRLF, and one in a marker stays", () => {

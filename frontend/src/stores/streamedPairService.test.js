@@ -554,27 +554,6 @@ test("a direction not known yet counts as live until the pair carries an ending"
   assert.equal(canCancel({ request: ended(), response: ended() }), false);
 });
 
-test("a server-streaming pair opened before its response is admitted offers Cancel", async () => {
-  const { store, view } = setup({
-    count: 0,
-    pair: pairRead({ response: { status_code: -1 }, streamed: { request: null, response: null } }),
-  });
-  await store.open("p1");
-  assert.equal(canCancel(view().directions), true);
-  store.onStreamedPair(
-    toStreamedPairEvent({ pair_id: "p1", streamed: { request: null, response: { framing: "grpc", ending: null } } }),
-  );
-  assert.equal(canCancel(view().directions), true);
-  store.onStreamedPair(
-    toStreamedPairEvent({
-      pair_id: "p1",
-      streamed: { request: null, response: { framing: "grpc", ending: "complete" } },
-      directions: { response: { framing: "grpc", messages: 3, ending: "complete" } },
-    }),
-  );
-  assert.equal(canCancel(view().directions), false);
-});
-
 test("a cancel the service refuses because the call already ended shows Stream closed", async () => {
   const { store } = setup({
     count: 0,

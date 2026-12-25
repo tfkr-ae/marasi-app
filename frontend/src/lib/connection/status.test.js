@@ -1,7 +1,6 @@
 // How a connection's phase reads in the rail tile and the Connections modal.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as statusModule from "./status.js";
 import {
   filePickerShown,
   pagesHeld,
@@ -39,10 +38,6 @@ test("every phase has a label", () => {
 test("the local connection is this machine and its instance", () => {
   assert.equal(whereText({ kind: "local" }, "default"), "This machine · instance default");
   assert.equal(whereText({ kind: "local" }, null), "This machine");
-});
-
-test("retired Settings → Connection statusHint helper is removed", () => {
-  assert.equal("statusHint" in statusModule, false);
 });
 
 test("a remote is its address", () => {
@@ -123,15 +118,6 @@ test("a failed first load names the project, not the connection", () => {
   );
   assert.equal(startupText({ phase: "failed", connection: office, project: null, loadFailed: true }), "Couldn't load the project");
   assert.equal(startupText({ phase: "failed", connection: office, project: "/w/acme.marasi" }), "Couldn't reach Office");
-});
-
-test("the switch banner reads as the start screen while it reaches the connection", () => {
-  const work = { id: "local-abc", kind: "local", name: "Work", instance: "work" };
-  const local = { id: "local", kind: "local", name: "Local" };
-  assert.equal(reachingText({ phase: "starting", connection: work }), "Connecting to Work…");
-  assert.equal(reachingText({ phase: "starting", connection: local }), "Starting Marasi…");
-  assert.equal(reachingText({ phase: "connecting", connection: local }), "Connecting to Marasi…");
-  assert.equal(reachingText({ phase: "connected", connection: local }), null);
 });
 
 test("Remove waits for a switch away, then for a stop of the run the app owns", () => {

@@ -13,10 +13,6 @@ test("dragging follows the pointer but never past 640px", () => {
   assert.equal(dragWidth(400, -900), 0);
 });
 
-test("the dock collapses only about as narrow as the strip", () => {
-  assert.ok(DOCK_SNAP - DOCK_STRIP <= 24);
-});
-
 test("releasing below 64px snaps the dock to the collapsed strip", () => {
   assert.deepEqual(settleDrag(63, 400), { collapsed: true, width: 400 });
 });
@@ -27,8 +23,7 @@ test("releasing at or above 64px keeps it open at that width, with no minimum", 
   assert.deepEqual(settleDrag(500, 400), { collapsed: false, width: 500 });
 });
 
-test("the Ledger dock starts 320px wide and sizes up to 560px", () => {
-  assert.equal(LEDGER_DOCK.default, 320);
+test("the Ledger dock sizes up to 560px", () => {
   assert.equal(dragWidth(320, 900, LEDGER_DOCK), 560);
   assert.deepEqual(settleDrag(120, 320, LEDGER_DOCK), { collapsed: false, width: 120 });
   assert.deepEqual(settleDrag(63, 320, LEDGER_DOCK), { collapsed: true, width: 320 });

@@ -251,14 +251,14 @@ func TestAssetsCacheDecompressedGzipFiles(t *testing.T) {
 
 func TestGunzipFSBoundsCacheAndSkipsOversizedEntries(t *testing.T) {
 	// Put 5 entries of 3 MiB each (total 15 MiB > 12 MiB cap) and 1 entry > 4 MiB.
-	chunk := string(bytes.Repeat([]byte("a"), 3*1024*1024))
+	chunk := gzipped(t, string(bytes.Repeat([]byte("a"), 3*1024*1024)))
 	huge := string(bytes.Repeat([]byte("b"), maxGunzipEntryBytes+1))
 	g := newGunzipFS(fstest.MapFS{
-		"a.js.gz":    {Data: gzipped(t, chunk)},
-		"b.js.gz":    {Data: gzipped(t, chunk)},
-		"c.js.gz":    {Data: gzipped(t, chunk)},
-		"d.js.gz":    {Data: gzipped(t, chunk)},
-		"e.js.gz":    {Data: gzipped(t, chunk)},
+		"a.js.gz":    {Data: chunk},
+		"b.js.gz":    {Data: chunk},
+		"c.js.gz":    {Data: chunk},
+		"d.js.gz":    {Data: chunk},
+		"e.js.gz":    {Data: chunk},
 		"huge.js.gz": {Data: gzipped(t, huge)},
 	})
 	for _, name := range []string{"a.js", "b.js", "c.js", "d.js", "e.js", "huge.js"} {

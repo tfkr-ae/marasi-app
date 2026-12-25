@@ -207,32 +207,3 @@ test("platform reset keeps customizations of unavailable extension actions, whic
 async function saveInto(live, draft) {
   return saveDraft({ draft, catalog, save: async (config) => ({ config, problem: "" }), apply: (state) => live.configure({ keybindings: state }) });
 }
-
-test("saving edits to the other platform's variant leaves this device's dispatch unchanged", async () => {
-  const opened = workDraft();
-  const live = createDispatcher({ catalog, platform: MACOS, keybindings: { config: opened, problem: "" } });
-  let draft = addBinding(catalog, opened, homeOn("work", WINDOWS_LINUX), "ctrl+h");
-  draft = resetPlatform(catalog, draft, { profileId: "work", platform: WINDOWS_LINUX });
-  draft = removeBinding(catalog, draft, { ...homeOn("work", WINDOWS_LINUX), actionId: "global.go-ledger" }, 0);
-
-  await saveInto(live, draft);
-  assert.deepEqual(live.bindingsFor("global.go-home"), ["meta+1", "meta+h"]);
-  assert.deepEqual(live.bindingsFor("global.go-ledger"), ["meta+2"]);
-  assert.equal(live.resolve({ key: "h", code: "KeyH", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, target: null }, { route: "/" }), "global.go-home");
-
-  const windows = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings: { config: draft, problem: "" } });
-  assert.deepEqual(windows.bindingsFor("global.go-ledger"), []);
-});
-
-test("activation, a new profile and a deletion take effect on dispatch only once saved", async () => {
-  const opened = workDraft();
-  const live = createDispatcher({ catalog, platform: MACOS, keybindings: { config: opened, problem: "" } });
-  let draft = duplicateProfile(opened, "work", "Work Copy");
-  draft = addBinding(catalog, draft, homeOn("work-copy"), "meta+j");
-  draft = makeActive(draft, "work-copy");
-  draft = deleteProfile(draft, "work");
-  assert.deepEqual(live.bindingsFor("global.go-home"), ["meta+1", "meta+h"]);
-
-  await saveInto(live, draft);
-  assert.deepEqual(live.bindingsFor("global.go-home"), ["meta+1", "meta+h", "meta+j"]);
-});

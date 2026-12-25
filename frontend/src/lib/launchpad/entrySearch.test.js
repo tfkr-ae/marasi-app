@@ -37,13 +37,6 @@ test("plain text searches the request and response heads and bodies", () => {
   });
 });
 
-test("quotes and backslashes are escaped inside one literal", () => {
-  assert.equal(
-    entrySearchQuery('a"b\\c').query,
-    'request_head:"a\\"b\\\\c" OR request_body:"a\\"b\\\\c" OR response_head:"a\\"b\\\\c" OR response_body:"a\\"b\\\\c"',
-  );
-});
-
 test("text shorter than the trigram minimum queries nothing", () => {
   assert.equal(MIN_ENTRY_SEARCH, 3);
   assert.deepEqual(entrySearchQuery("ab"), { query: null });

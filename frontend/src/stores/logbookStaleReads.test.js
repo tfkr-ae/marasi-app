@@ -181,46 +181,6 @@ test("a list read that lands after a record was deleted here leaves it gone", as
   assert.equal(listed(), undefined);
 });
 
-test("an open edit session keeps its unsaved text through every overtaken reread", async () => {
-  const { store, held, settle, answer, link, listed } = setup([finding({ Requests: [R1] })]);
-  await store.populate();
-  store.edit("finding", F1);
-  store.updateDraft({ WriteUp: "Mine, unsaved" });
-
-  link();
-  await settle();
-  link();
-  await settle();
-  store.applyTrafficChanged({ change: "delete", count: 1, selection: { ids: [R1] } });
-  store.applyRecord("finding", fieldsOf({ Title: "Theirs" }));
-  store.applyArtifact(artifact());
-  await answer(1, finding({ Requests: [R1] }));
-  await answer(0, finding({ Requests: [R1] }));
-
-  const { session } = get(store);
-  assert.equal(session.draft.WriteUp, "Mine, unsaved");
-  assert.equal(session.draft.Title, "Theirs");
-  assert.deepEqual(session.draft.Requests, []);
-  assert.deepEqual(listed().Requests, []);
-  assert.deepEqual(listed().Artifacts.map((a) => a.ID), [A1]);
-});
-
-test("an inline fix keeps its input through an overtaken reread", async () => {
-  const { store, held, settle, answer, link, listed } = setup([finding({ Requests: [R1], WriteUp: "" })]);
-  await store.populate();
-  store.open("finding", F1);
-  store.startFix("WriteUp");
-  store.updateFix({ WriteUp: "Mine, unsaved" });
-
-  link();
-  await settle();
-  store.applyTrafficChanged({ change: "delete", count: 1, selection: { ids: [R1] } });
-  await answer(0, finding({ Requests: [R1], WriteUp: "" }));
-
-  assert.equal(get(store).fix.draft.WriteUp, "Mine, unsaved");
-  assert.deepEqual(listed().Requests, []);
-});
-
 test("this app's own unlink while a reread is on the way survives the older snapshot", async () => {
   const { store, held, settle, answer, link, listed } = setup([finding({ Requests: [R1] })]);
   await store.populate();

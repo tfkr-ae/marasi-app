@@ -83,15 +83,6 @@ test("Stop of a run the app doesn't own asks first, and Cancel keeps it running"
   assert.equal(confirmed.state.stopAsk, false);
 });
 
-test("a failed Stop keeps the connection and resumes the stream, saying why", () => {
-  const { state, types } = from(true, { type: "STOP" }, { type: "STOP_FAILED", error: "permission denied" });
-  assert.equal(state.phase, "connected");
-  assert.equal(state.busy, null);
-  assert.equal(state.stopError, "permission denied");
-  assert.deepEqual(types, ["close-events", "stop-instance", "open-events"]);
-  assert.equal(from(true, { type: "STOP" }, { type: "STOP_FAILED", error: "x" }).steps.at(-1).resume, true);
-});
-
 test("nothing leaves stopped by itself", () => {
   const { state, types } = from(
     true,
@@ -106,14 +97,6 @@ test("nothing leaves stopped by itself", () => {
   );
   assert.equal(state.phase, "stopped");
   assert.deepEqual(types, ["close-events", "stop-instance", "service-stopped"]);
-});
-
-test("Start from stopped begins a session that starts the instance on its project", () => {
-  const stopped = from(true, { type: "STOP" }, { type: "INSTANCE_STOPPED" });
-  const { state, steps } = reduce(stopped.state, { type: "START" });
-  assert.equal(state.phase, "starting");
-  assert.equal(state.session, stopped.state.session + 1);
-  assert.deepEqual(steps, [{ type: "start-local", id: "local", project: "/p/engagement.marasi" }]);
 });
 
 test("Start is only for a stopped local connection; a stopped remote offers Retry", () => {

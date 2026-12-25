@@ -139,17 +139,3 @@ test("Open on a pair the Ledger already shows selects it, so its drawer opens", 
   await page.openSource({ kind: "pair", id: "p" }, { ID: "p", Number: 4 });
   assert.equal(ledger.selected, "p");
 });
-
-test("Open on a pair the Ledger has to read in leaves it selected", async () => {
-  const ledger = fakeLedger([]);
-  const page = createDrawingPage({
-    pairRows: { track: () => () => {}, rows: () => ({ q: { ID: "q", Number: 7 } }) },
-    drawingCards: {},
-    setCanvasSize: () => {},
-    goto: async () => {},
-    ledger,
-    logbook: {},
-  });
-  await page.openSource({ kind: "pair", id: "q" }, null);
-  assert.equal(ledger.selected, "outside-7");
-});

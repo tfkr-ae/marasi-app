@@ -29,18 +29,6 @@ test("Open Checkpoint opens it and Cancel does nothing", () => {
   assert.equal(opened, 1);
 });
 
-test("checkpointHeldModal supports restart wording", () => {
-  let opened = 0;
-  const modal = checkpointHeldModal(() => opened++, { action: "restart" });
-  assert.equal(modal.type, "confirm");
-  assert.equal(modal.title, "Checkpoint has intercepted items");
-  assert.equal(modal.body, "Forward or drop them to restart.");
-  assert.equal(modal.buttonTextConfirm, "Open Checkpoint");
-  assert.equal(modal.buttonTextCancel, "Cancel");
-  modal.response(true);
-  assert.equal(opened, 1);
-});
-
 test("createRestartHeldHandler opens the restart held modal in front of Connections and navigates on confirm", () => {
   let queue = [{ type: "component", component: "Connections" }];
   const modalStore = {

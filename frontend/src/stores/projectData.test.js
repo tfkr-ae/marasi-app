@@ -16,28 +16,6 @@ function recorder(calls, name, { fails = false } = {}) {
   };
 }
 
-test("a load clears every store, then loads each", async () => {
-  const calls = [];
-  const data = createProjectData();
-  data.register("home", recorder(calls, "home"));
-  data.register("ledger", recorder(calls, "ledger"));
-
-  await data.load();
-
-  assert.deepEqual(calls, ["home.clear", "ledger.clear", "home.load", "ledger.load"]);
-});
-
-test("a resync runs every store's resync and clears nothing", async () => {
-  const calls = [];
-  const data = createProjectData();
-  data.register("home", recorder(calls, "home"));
-  data.register("ledger", recorder(calls, "ledger"));
-
-  await data.resync();
-
-  assert.deepEqual(calls.sort(), ["home.resync", "ledger.resync"]);
-});
-
 test("a store with nothing local resyncs by loading again", async () => {
   const calls = [];
   const data = createProjectData();

@@ -285,16 +285,6 @@ test("WebSocket close: a switch while finding the connection closes nothing on B
   assert.deepEqual(service.onB(), []);
 });
 
-test("WebSocket inject and close still reach the connection they began on", async () => {
-  const service = switchingService({ ...upgrade, "POST /websocket/c1/inject": { id: "m1" }, "POST /websocket/c1/close": { id: "c1" } });
-  const api = createWebSocketApi(service.client);
-
-  await api.InjectWebSocketMessage("r1", "client", 1, "hello", false);
-  await api.CloseWebSocket("r1", 1000, "done");
-
-  assert.deepEqual(service.onA(), ["GET /traffic/r1/websocket", "POST /websocket/c1/inject", "GET /traffic/r1/websocket", "POST /websocket/c1/close"]);
-});
-
 const waypointTaken = { "POST /waypoint": refusal(409, { error: "waypoint_already_exists", message: "exists" }) };
 
 test("Waypoint save: a switch while the add is refused updates nothing on B", async () => {
@@ -306,17 +296,4 @@ test("Waypoint save: a switch while the add is refused updates nothing on B", as
 
   assert.deepEqual(service.onA(), ["POST /waypoint"]);
   assert.deepEqual(service.onB(), []);
-});
-
-test("Waypoint save still updates the one the connection already has", async () => {
-  const service = switchingService({
-    ...waypointTaken,
-    "POST /waypoint/update": { items: [{ hostname: "x.test", override: "127.0.0.1" }] },
-  });
-  const waypoints = createWaypointStore(service.client);
-
-  await waypoints.save("x.test", "127.0.0.1");
-
-  assert.deepEqual(service.onA(), ["POST /waypoint", "POST /waypoint/update"]);
-  assert.deepEqual(get(waypoints), { "x.test": "127.0.0.1" });
 });

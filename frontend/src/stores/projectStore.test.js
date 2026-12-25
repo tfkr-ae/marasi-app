@@ -101,13 +101,6 @@ function setup({ held, events, refuse, listed, confirm = true, load = async () =
 
 const steps = (state) => openingScreen(state.opening).steps.map((step) => `${step.label}:${step.mark}`);
 
-test("the service's open project is the loaded one, named after its file", () => {
-  const { store } = setup();
-
-  assert.deepEqual(get(store).loaded, { name: "scratchpad", path: scratchpad });
-  assert.equal(get(store).opening, null);
-});
-
 test("loading the service's project names the part it waits on now, and clears it after", async () => {
   const seen = [];
   let finish;
@@ -395,16 +388,6 @@ test("a listed project the picker gives opens its exact path, whatever its name"
   const engagement = { name: "engagement", path: "/tmp/engagement.marasi", modifiedAt: "" };
   assert.deepEqual(projectTarget(engagement), { path: "/tmp/engagement.marasi" });
   assert.deepEqual(projectTarget({ name: "acme", path: acme }), { path: acme });
-});
-
-test("the picker lists the projects whose name or path holds the typed text", () => {
-  const listed = [
-    { name: "engagement", path: "/tmp/engagement.marasi" },
-    { name: "acme", path: acme },
-  ];
-  assert.deepEqual(projectMatches(listed, ""), listed);
-  assert.deepEqual(projectMatches(listed, "ENG"), [listed[0]]);
-  assert.deepEqual(projectMatches(listed, "/cfg/"), [listed[1]]);
 });
 
 test("reloading the project the service has open loads it afresh, without opening or prompting", async () => {

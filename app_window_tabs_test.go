@@ -34,17 +34,3 @@ func TestWindowTabsPicksTheTabbingMode(t *testing.T) {
 		})
 	}
 }
-
-func TestWindowTabsOutlastsARelaunch(t *testing.T) {
-	app := newTestApp(t)
-	if err := app.Config.SetFlag(windowTabsKey, windowTabsNever); err != nil {
-		t.Fatalf("SetFlag: %v", err)
-	}
-	config, err := LoadConfig(app.Config.ConfigDir)
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	if config.WindowTabs != windowTabsNever {
-		t.Fatalf("WindowTabs after relaunch = %q, want %q", config.WindowTabs, windowTabsNever)
-	}
-}

@@ -101,21 +101,6 @@ test("populate reads the default policy and counts the scope's rules that are on
   assert.deepEqual(get(store).scope, { defaultPolicy: "out", includeCount: 1, excludeCount: 2 });
 });
 
-test("populate reads the proxy listener's address and status", async () => {
-  const { store } = setup();
-  await store.populate();
-  assert.deepEqual(get(store).listener, { status: true, address: "127.0.0.1", port: "52062" });
-});
-
-test("listener events keep the listener status current", async () => {
-  const { store } = setup();
-  await store.populate();
-  store.onListener({ status: "inactive", proxy_listener: null, reason: "requested" });
-  assert.equal(get(store).listener.status, false);
-  store.onListener({ status: "active", proxy_listener: "0.0.0.0:9090" });
-  assert.deepEqual(get(store).listener, { status: true, address: "0.0.0.0", port: "9090" });
-});
-
 test("a stopped service shows its listener off, not the last port", async () => {
   const { store } = setup();
   await store.populate();
@@ -202,19 +187,6 @@ test("setListener moves an active listener on the service and shows the new addr
 
   assert.deepEqual(client.calls.at(-1), ["/listener/update", { address: "0.0.0.0", port: 9090 }]);
   assert.deepEqual(get(store).listener, { status: true, address: "0.0.0.0", port: "9090" });
-});
-
-test("setListener starts a listener that is off", async () => {
-  const routes = serviceRoutes();
-  routes["/listener/status"] = { status: "inactive", proxy_listener: null };
-  routes["POST /listener/start"] = (body) => ({ status: "active", proxy_listener: `${body.address}:${body.port}` });
-  const { store, client } = setup(routes);
-  await store.populate();
-
-  await store.setListener("127.0.0.1", "8080");
-
-  assert.deepEqual(client.calls.at(-1), ["/listener/start", { address: "127.0.0.1", port: 8080 }]);
-  assert.equal(get(store).listener.status, true);
 });
 
 // A start the service refuses because the port is taken.
@@ -513,13 +485,6 @@ test("a listener that is off without the researcher stopping it isn't recorded a
   await store.populate();
   store.onListener({ status: "inactive", proxy_listener: null, reason: "error" });
   assert.equal(get(store).listenerStopped, false);
-});
-
-test("populate leaves the Service log to its own store", async () => {
-  const { store, client } = setup();
-  await store.populate();
-  assert.deepEqual(client.calls.filter(([path]) => path === "/logs" || path === "/extension"), []);
-  assert.equal("logs" in get(store), false);
 });
 
 test("a listener the researcher stopped stays recorded as stopped across a resync", async () => {

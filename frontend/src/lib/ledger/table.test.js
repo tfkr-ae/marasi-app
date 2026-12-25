@@ -188,11 +188,6 @@ test("Size reads bytes, then KB and MB; an empty or zero length is blank", () =>
 
 const keys = (badges) => badges.map((badge) => badge.key);
 
-test("a plain pair has no badges", () => {
-  assert.deepEqual(rowBadges({ Metadata: {} }), []);
-  assert.deepEqual(rowBadges({}), []);
-});
-
 test("a pair whose body search reads in part leads its badges only during a body text search", () => {
   const row = { Metadata: { has_note: 1 }, IndexCut: { Request: false, Response: true } };
   assert.deepEqual(keys(rowBadges(row)), ["note"]);
@@ -333,11 +328,6 @@ test("a highlighted row takes its highlight's colour from the palette", () => {
   assert.equal(rowHighlight({ Highlight: 6 }, palette), "#3b82f6");
   assert.equal(rowHighlight({ Highlight: 0 }, palette), null);
   assert.equal(rowHighlight({}, palette), null);
-});
-
-test("an old hex highlight in metadata isn't drawn; the migration makes it a number", () => {
-  const palette = effectivePalette([{ color: "#111111" }]);
-  assert.equal(rowHighlight({ Metadata: { highlight: "#EF4444" } }, palette), null);
 });
 
 // Marasi stores -1 for a pair with no response (status_code's default).

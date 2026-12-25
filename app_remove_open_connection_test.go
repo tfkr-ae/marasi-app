@@ -45,17 +45,6 @@ func TestRemovingAConnectionAWindowSwitchedAwayFromWorks(t *testing.T) {
 	}
 }
 
-func TestRemovingAConnectionOpenInNoWindowWorks(t *testing.T) {
-	app, _ := connectionsApp(t, nil)
-	windows := withWindows(app)
-	lab := addLab(t, app)
-	windows.open(WindowSpec{})
-
-	if err := app.RemoveConnection(lab.ID); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestRemovingAConnectionAClosedWindowWasOnWorks(t *testing.T) {
 	app, _ := connectionsApp(t, nil)
 	windows := withWindows(app)

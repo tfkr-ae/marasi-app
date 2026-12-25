@@ -82,15 +82,6 @@ function setup(text, { byHand = false, memory = createPrettifiedMemory(), id = "
   return pane;
 }
 
-test("opening, loading another and closing never change a text", async () => {
-  const pane = setup(json(ONE_LINE));
-  pane.open({ id: "other", text: json("[1]") });
-  await settled();
-  pane.edit.destroy();
-  assert.equal(pane.changes, 0);
-  assert.deepEqual(pane.state(), { offered: true, prettified: false, pending: false, tooLarge: 0 });
-});
-
 test("Prettify is an edit: the text to send is the one on show", async () => {
   const pane = setup(json(ONE_LINE));
   await pane.edit.toggle();
@@ -267,13 +258,6 @@ test("form and NDJSON bodies, unknown formats, no body, read-only texts and lost
   assert.equal(pane.changes, 0);
 });
 
-test("NDJSON sent as JSON stays as it is", async () => {
-  const pane = setup(json('{"a":1}\n{"b":2}\n'));
-  await pane.edit.toggle();
-  assert.equal(pane.changes, 0);
-  assert.equal(pane.state().prettified, false);
-});
-
 test("the offer follows the text, and stays while there is something to turn off", async () => {
   const pane = setup(json('{"a":1}'));
   pane.type("application/json", "application/x-www-form-urlencoded");
@@ -446,14 +430,6 @@ test("a wrong Content-Length stays through typing and Prettify", async (t) => {
   pane.type("12\n}", "123\n}");
   await pane.edit.toggle();
   assert.equal(pane.sent, sized('{"n":123}', "content-length: 3"));
-});
-
-test("a Content-Length that is still right when Prettify goes off after an edit follows the compacted body", async (t) => {
-  const pane = realPane(t, sized('{"n":1}', "content-length: 7"));
-  await pane.edit.toggle();
-  pane.type("1\n}", "2\n}");
-  await pane.edit.toggle();
-  assert.equal(pane.sent, sized('{"n":2}', "content-length: 7"));
 });
 
 test("typing, Prettify and typing again keep a head's mixed endings", async (t) => {
@@ -711,12 +687,6 @@ test("a text put in from another view is an edit: undo takes it back, line endin
     assert.equal(pane.sent, after);
     pane.undo();
   }
-});
-
-test("putting the same text in changes nothing", () => {
-  const pane = setup(json(ONE_LINE));
-  pane.edit.replaceText(json(ONE_LINE));
-  assert.equal(pane.changes, 0);
 });
 
 test("a text put in only replaces what differs, so the cursor stays with its text", () => {

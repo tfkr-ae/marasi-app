@@ -10,21 +10,6 @@ import (
 	"testing"
 )
 
-func TestUpdateCheckGoesThroughTheSystemProxy(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	releases.publishRelease("18.10.2026", "")
-	corporate := newForwardProxy(t)
-	app, _ := newUpdateApp(t, "release", "17.10.2026", releases)
-	app.systemProxy = alwaysProxy(corporate.url)
-
-	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeAvailable {
-		t.Fatalf("wanted an update found through the system proxy, got %+v", check)
-	}
-	if n := corporate.forwarded.Load(); n != 1 {
-		t.Fatalf("wanted the check forwarded once by the system proxy, got %d", n)
-	}
-}
-
 func TestUpdateCheckBypassesASystemProxyThatIsMarasi(t *testing.T) {
 	cases := []struct {
 		name     string

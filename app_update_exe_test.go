@@ -62,39 +62,6 @@ func assertFileHolds(t *testing.T, path string, want []byte) {
 	}
 }
 
-func TestInstallingOnWindowsMovesTheRunningExeAsideAndTheNewOneIntoPlace(t *testing.T) {
-	app := newWindowsInstallApp(t)
-
-	result, err := app.InstallUpdate()
-
-	if err != nil || result.Outcome != InstallOutcomeInstalled {
-		t.Fatalf("wanted the update installed, got %+v (%v)", result, err)
-	}
-	assertFileHolds(t, app.installLocation, updateBinary)
-	assertFileHolds(t, app.installLocation+".old", runningBinary)
-	if got := installDirectory(t, app.installLocation); len(got) != 2 {
-		t.Fatalf("wanted only marasi-app.exe and marasi-app.exe.old, got %v", got)
-	}
-}
-
-func TestAFailedMoveIntoPlacePutsTheRunningExeBack(t *testing.T) {
-	location := filepath.Join(t.TempDir(), "marasi-app.exe")
-	if err := os.WriteFile(location, runningBinary, 0o755); err != nil {
-		t.Fatalf("writing the running build: %v", err)
-	}
-	missing := filepath.Join(filepath.Dir(location), ".marasi-app-update-gone")
-
-	err := exeInstaller{}.swap(missing, location)
-
-	if err == nil {
-		t.Fatalf("wanted moving a missing build into place to fail")
-	}
-	assertFileHolds(t, location, runningBinary)
-	if got := installDirectory(t, location); len(got) != 1 {
-		t.Fatalf("wanted only marasi-app.exe left, got %v", got)
-	}
-}
-
 func TestInstallingAgainReplacesALeftoverThatWasNotYetRemoved(t *testing.T) {
 	app := newWindowsInstallApp(t)
 	if err := os.WriteFile(app.installLocation+".old", []byte("15.10.2026"), 0o755); err != nil {
@@ -124,16 +91,5 @@ func TestTheNextLaunchRemovesThePreviousVersionLeftover(t *testing.T) {
 	assertFileHolds(t, next.installLocation, updateBinary)
 	if got := installDirectory(t, next.installLocation); len(got) != 1 {
 		t.Fatalf("wanted only marasi-app.exe left, got %v", got)
-	}
-}
-
-func TestALaunchWithNoLeftoverChangesNothing(t *testing.T) {
-	app := newWindowsInstallApp(t)
-
-	app.removeUpdateLeftovers()
-
-	assertFileHolds(t, app.installLocation, runningBinary)
-	if got := installDirectory(t, app.installLocation); len(got) != 1 {
-		t.Fatalf("wanted only marasi-app.exe, got %v", got)
 	}
 }

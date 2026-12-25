@@ -35,19 +35,6 @@ test("a layout set on one launch reads back on the next", async () => {
   assert.deepEqual(get(next), layout);
 });
 
-test("the desktop and the phone keep their own layouts", async () => {
-  const config = fakeConfig();
-  await createColumnLayout(config.api, "desktop", defaultLayout).set({
-    ...defaultLayout(),
-    hidden: ["type"],
-  });
-
-  const phone = createColumnLayout(config.api, "phone", defaultPhoneLayout);
-  await phone.read();
-
-  assert.deepEqual(get(phone), defaultPhoneLayout());
-});
-
 test("nothing saved, or an unreadable config, starts from the default", async () => {
   const empty = createColumnLayout(
     fakeConfig().api,

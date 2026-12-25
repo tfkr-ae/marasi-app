@@ -393,27 +393,20 @@ func TestInstallCLIFromANightlyWithoutThisPlatformsAssetSaysToTryAgain(t *testin
 
 func TestInstallCLIFollowsTheAppsBuildChannel(t *testing.T) {
 	for name, tc := range map[string]struct {
-		appChannel    string
-		legacyConfig  string
-		want          string
-		wantChannel   string
+		appChannel  string
+		want        string
+		wantChannel string
 	}{
-		"release app follows release":              {"release", "", "06.11.2026", "release"},
-		"nightly app follows nightly":              {"nightly", "", "07.11.2026 (nightly abc1234)", "nightly"},
-		"dev app defaults to release":              {"dev", "", "06.11.2026", "release"},
-		"empty channel defaults to release":        {"", "", "06.11.2026", "release"},
-		"legacy cli_channel config key is ignored": {"release", "nightly", "06.11.2026", "release"},
+		"release app follows release":       {"release", "06.11.2026", "release"},
+		"nightly app follows nightly":       {"nightly", "07.11.2026 (nightly abc1234)", "nightly"},
+		"dev app defaults to release":       {"dev", "06.11.2026", "release"},
+		"empty channel defaults to release": {"", "06.11.2026", "release"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newCLIInstall(t, "linux", "amd64")
 			c.app.build = BuildInfo{Channel: tc.appChannel, Version: "x"}
 			publishCLI(c.releases, c.keys, releaseCLI("06.11.2026", map[string][]byte{"marasi-linux-amd64": []byte("release")}))
 			publishCLI(c.releases, c.keys, nightlyCLI("07.11.2026 (nightly abc1234)", map[string][]byte{"marasi-linux-amd64": []byte("nightly")}))
-			if tc.legacyConfig != "" {
-				if err := writeConfigKeys(c.app.Config.path(), map[string]any{"cli_channel": tc.legacyConfig}); err != nil {
-					t.Fatal(err)
-				}
-			}
 
 			result, err := c.app.InstallCLI(t.TempDir())
 			if err != nil {
@@ -427,14 +420,9 @@ func TestInstallCLIFollowsTheAppsBuildChannel(t *testing.T) {
 	}
 }
 
-func TestRetiredCLIUpdaterBindingsAreRemovedAndRetainedFlowsExist(t *testing.T) {
+func TestAppExportsTheCLIMethodsTheFrontendBinds(t *testing.T) {
 	appType := reflect.TypeOf(&App{})
-	for _, retired := range []string{"CheckForCLIUpdate", "GetCLIChannel", "SetCLIChannel"} {
-		if _, exists := appType.MethodByName(retired); exists {
-			t.Errorf("App still exports retired CLI updater method %s", retired)
-		}
-	}
-	for _, retained := range []string{
+	for _, name := range []string{
 		"LocateCLI",
 		"UseCLIPath",
 		"ClearCLIPath",
@@ -447,8 +435,8 @@ func TestRetiredCLIUpdaterBindingsAreRemovedAndRetainedFlowsExist(t *testing.T) 
 		"RestartLocalInstance",
 		"ClaimOwnedRun",
 	} {
-		if _, exists := appType.MethodByName(retained); !exists {
-			t.Errorf("App is missing retained CLI/local method %s", retained)
+		if _, exists := appType.MethodByName(name); !exists {
+			t.Errorf("App is missing %s", name)
 		}
 	}
 }

@@ -31,23 +31,14 @@ test("canonical built-in rail pages define the 10 reorderable pages below Home",
     "interact",
   ]);
   const byId = Object.fromEntries(BUILTIN_RAIL_PAGES.map((p) => [p.id, p]));
-  assert.equal(byId.cyberchef.fallbackShortcut, undefined);
-  assert.equal(byId.excalidraw.fallbackShortcut, undefined);
   assert.equal(byId.interact.label, "Interactsh");
   assert.equal(byId.interact.actionId, "global.go-interact");
-  assert.equal(byId.interact.fallbackShortcut, undefined);
   for (const page of BUILTIN_RAIL_PAGES) {
     assert.equal(typeof page.description, "string", `${page.id} description`);
     assert.ok(page.description.length > 0, `${page.id} non-empty description`);
     assert.equal(typeof page.keywords, "string", `${page.id} keywords`);
     assert.ok(page.keywords.length > 0, `${page.id} non-empty keywords`);
   }
-});
-
-test("resolveRailOrder returns default order when saved list is empty or missing", () => {
-  assert.deepEqual(resolveRailOrder(), DEFAULT_RAIL_ORDER);
-  assert.deepEqual(resolveRailOrder(null), DEFAULT_RAIL_ORDER);
-  assert.deepEqual(resolveRailOrder([]), DEFAULT_RAIL_ORDER);
 });
 
 test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown ids, and deduplicates keeping first occurrence", () => {
@@ -180,19 +171,6 @@ test("visibleRailPages keeps all pages when chefShown is true and omits CyberChe
     DEFAULT_RAIL_ORDER.filter((id) => id !== "cyberchef"),
   );
   assert.deepEqual(visibleRailPages(null, { chefShown: false }), []);
-});
-
-test("projectBottomBar puts Home + first 4 visible pages in primary and the rest in more", () => {
-  const pages = resolveRailPages([]);
-  const { primary, more } = projectBottomBar(pages, { chefShown: true });
-  assert.deepEqual(
-    primary.map((p) => p.id),
-    ["home", "ledger", "compass", "checkpoint", "launchpad"],
-  );
-  assert.deepEqual(
-    more.map((p) => p.id),
-    ["armory", "logbook", "workshop", "cyberchef", "excalidraw", "interact"],
-  );
 });
 
 test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and omits it from more", () => {

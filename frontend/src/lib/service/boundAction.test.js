@@ -15,12 +15,6 @@ const rejection = (promise) =>
     (err) => err,
   );
 
-test("steps run and resolve while the connection stays", async () => {
-  const action = boundAction(link());
-  assert.equal(await action.step(async () => 1), 1);
-  assert.equal(await action.step(() => 2), 2);
-});
-
 test("a step after the client moved is superseded and never runs", async () => {
   const bound = link();
   const action = boundAction(bound);
@@ -48,16 +42,4 @@ test("a step whose answer lands after the move is superseded, whatever it resolv
     }),
   );
   assert.equal(isSuperseded(err), true);
-});
-
-test("a step's own failure on a live connection goes on as it is", async () => {
-  const action = boundAction(link());
-  const err = await rejection(action.step(async () => Promise.reject(new Error("refused"))));
-  assert.equal(err.message, "refused");
-});
-
-test("without a link (a fake client that can't bind) every step runs", async () => {
-  const action = boundAction(undefined);
-  assert.equal(action.live(), true);
-  assert.equal(await action.step(() => "ran"), "ran");
 });

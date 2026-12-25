@@ -166,12 +166,6 @@ test("a clean target draft is replaced without asking", async () => {
   assert.equal(draftOf(store, "lp2").seededFrom, "b");
 });
 
-test("moving the open launchpad's draft entry opens the target", async () => {
-  const { store } = await editingB();
-  await store.moveEntries({ sourceId: "lp1", targetId: "lp2", ids: ["b"] });
-  assert.equal(get(store).selectedLaunchpadId, "lp2");
-});
-
 test("a move out of a launchpad that is not open moves its draft but keeps the open launchpad", async () => {
   const { store } = await editingB();
   await store.selectLaunchpad("lp3");

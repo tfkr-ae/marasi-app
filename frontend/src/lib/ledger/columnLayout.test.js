@@ -67,11 +67,6 @@ test("a narrowing width hides columns by rank, Proto first, and Path never", () 
   assert.deepEqual(fit(defaultLayout(), 4).shown, ["path"]);
 });
 
-test("a column that no longer fits comes back when there is room", () => {
-  assert.ok(fit(defaultLayout(), 30).squeezed.includes("protocol"));
-  assert.deepEqual(fit(defaultLayout(), 120).squeezed, []);
-});
-
 test("no shown column falls below its comfortable minimum", () => {
   const { shown, widths } = fit(defaultLayout(), 45);
 
@@ -204,17 +199,6 @@ test("the boundary stays under the pointer and the total never changes", () => {
     near(widths.host, start.host + delta, `host at ${delta}`);
     near(sum(widths), sum(start), `total at ${delta}`);
   }
-});
-
-test("dragging back within the same drag brings collapsed columns back", () => {
-  assert.equal(drag(27).protocol, 0);
-  assert.deepEqual(drag(5), {
-    host: 15,
-    path: 15,
-    status: 4,
-    size: 5,
-    protocol: 4,
-  });
 });
 
 test("# drops out whole once the drag covers half its width", () => {

@@ -7,6 +7,7 @@ import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { SYNTAX_AUTO_LIMIT, httpHighlighting, isShortBody, messageBody } from "./httpHighlight.js";
 import { LONG_STRING_LIMIT, foldedLongStrings, longStrings } from "./longStrings.js";
 import { classFor, githubLightHighlightStyle, highlightSpans } from "./httpHighlight/testHelpers.js";
+import { parsed } from "./httpHighlight/testParse.js";
 
 test("HTTP/1.1 request and response heads highlight with exact semantic token roles", () => {
   const req = "POST /api/v1/items?x=1 HTTP/1.1\nHost: shop.test\nX-Note: hello\n continued\n\n";
@@ -110,8 +111,7 @@ test("JSON and *+json bodies highlight via parseMixed regardless of header casin
 
 test("HTTP heads and JSON bodies support code folding without adding auto-closing bracket languageData", () => {
   const doc = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\n  "items": [\n    1,\n    2\n  ]\n}';
-  const state = EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsed(EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) }));
 
   // Line 1 (start-line) folds the HTTP headers block down to the end of the last header line
   const headFold = foldable(state, state.doc.line(1).from, state.doc.line(1).to);
@@ -125,8 +125,7 @@ test("HTTP heads and JSON bodies support code folding without adding auto-closin
 
   // Headerless HTTP start-line is not foldable
   const headerless = "GET / HTTP/1.1\n\n{}";
-  const headerlessState = EditorState.create({ doc: headerless, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(headerlessState, headerless.length, 5000);
+  const headerlessState = parsed(EditorState.create({ doc: headerless, extensions: httpHighlighting({ mode: "auto" }) }));
   assert.equal(foldable(headerlessState, headerlessState.doc.line(1).from, headerlessState.doc.line(1).to), null);
 
   // Auto-closing brackets and auto-indent languageData stay stripped
@@ -136,8 +135,7 @@ test("HTTP heads and JSON bodies support code folding without adding auto-closin
 
   // Under auto with body >= 75,000 chars, HTTP head stays foldable while body folding is skipped
   const bigDoc = `HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\n  "data": "${"x".repeat(SYNTAX_AUTO_LIMIT)}"\n}`;
-  const bigAuto = EditorState.create({ doc: bigDoc, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(bigAuto, bigDoc.length, 5000);
+  const bigAuto = parsed(EditorState.create({ doc: bigDoc, extensions: httpHighlighting({ mode: "auto" }) }));
   assert.ok(foldable(bigAuto, bigAuto.doc.line(1).from, bigAuto.doc.line(1).to), "head folds under auto");
   assert.equal(foldable(bigAuto, bigAuto.doc.line(4).from, bigAuto.doc.line(4).to), null, "oversized body does not fold under auto");
 
@@ -358,8 +356,7 @@ test("HTML bodies including embedded <script> and <style> support folding withou
     "</div>",
   ].join("\n");
 
-  const state = EditorState.create({ doc: foldableHtml, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(state, foldableHtml.length, 5000);
+  const state = parsed(EditorState.create({ doc: foldableHtml, extensions: httpHighlighting({ mode: "auto" }) }));
 
   assert.ok(foldable(state, state.doc.line(4).from, state.doc.line(4).to), "HTML <div> element folds");
   assert.ok(foldable(state, state.doc.line(6).from, state.doc.line(6).to), "nested JS function block folds");
@@ -449,8 +446,7 @@ test("XML bodies support folding without closeBrackets and recover permissively 
     "  </body>",
     "</envelope>",
   ].join("\n");
-  const state = EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsed(EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) }));
 
   assert.ok(foldable(state, state.doc.line(4).from, state.doc.line(4).to), "XML <envelope> element folds");
   assert.ok(foldable(state, state.doc.line(5).from, state.doc.line(5).to), "XML <body> element folds");
@@ -534,8 +530,7 @@ test("JavaScript bodies support folding without closeBrackets and recover permis
     "  return list;",
     "}",
   ].join("\n");
-  const state = EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsed(EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) }));
 
   assert.ok(foldable(state, state.doc.line(4).from, state.doc.line(4).to), "JS function block folds");
   const bodyPos = doc.indexOf("const list") + 2;
@@ -617,8 +612,7 @@ test("CSS bodies support folding without closeBrackets and recover permissively 
     "  gap: 1rem;",
     "}",
   ].join("\n");
-  const state = EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsed(EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) }));
 
   assert.ok(foldable(state, state.doc.line(4).from, state.doc.line(4).to), "CSS rule block folds");
   const propPos = doc.indexOf("display") + 2;
@@ -703,8 +697,7 @@ test("URL-encoded form bodies keep head folding, add no closeBrackets, and recov
   const githubLightInvalid = githubLightHighlightStyle.style([t.invalid]);
 
   const doc = "POST /submit HTTP/1.1\nContent-Type: application/x-www-form-urlencoded\n\na=1&b=2\n&c=3";
-  const state = EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsed(EditorState.create({ doc, extensions: httpHighlighting({ mode: "auto" }) }));
 
   assert.ok(foldable(state, state.doc.line(1).from, state.doc.line(1).to), "form request head folds");
   for (let n = 4; n <= state.doc.lines; n++) {

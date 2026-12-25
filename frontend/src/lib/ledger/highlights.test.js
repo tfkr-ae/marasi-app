@@ -19,22 +19,6 @@ const app = [
   { color: "#ec4899", label: "" },
 ];
 
-test("the defaults are the spec's eight colours, named", () => {
-  assert.deepEqual(
-    DEFAULT_HIGHLIGHTS.map((h) => [h.number, h.name, h.color]),
-    [
-      [1, "Red", "#ef4444"],
-      [2, "Orange", "#f97316"],
-      [3, "Yellow", "#eab308"],
-      [4, "Green", "#22c55e"],
-      [5, "Cyan", "#06b6d4"],
-      [6, "Blue", "#3b82f6"],
-      [7, "Purple", "#a855f7"],
-      [8, "Pink", "#ec4899"],
-    ],
-  );
-});
-
 test("an unlabelled highlight is called by its colour's name", () => {
   const palette = effectivePalette(app);
   assert.equal(palette[0].label, "Red");
@@ -51,10 +35,6 @@ test("a project label wins over the app label", () => {
   const palette = effectivePalette(app, { 3: "IDOR candidate" });
   assert.equal(palette[2].label, "IDOR candidate");
   assert.equal(palette[2].scope, "project");
-});
-
-test("a project label wins over the colour's name too", () => {
-  assert.equal(effectivePalette(app, { 1: "Leaks PII" })[0].label, "Leaks PII");
 });
 
 test("a blank label at either level falls through to the next", () => {

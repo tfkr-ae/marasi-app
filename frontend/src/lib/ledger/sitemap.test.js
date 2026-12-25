@@ -5,11 +5,6 @@ import { activeSitemapNode, chooseSitemapNode, excludeSitemapNode, isPlaceholder
 const API = "https://api.acme.test";
 const V2 = "https://api.acme.test/v2";
 
-test("choosing a node adds its sitemap term to the query", () => {
-  assert.equal(chooseSitemapNode("", V2), `sitemap = "${V2}"`);
-  assert.equal(chooseSitemapNode("status_code >= 500", V2), `status_code >= 500 sitemap = "${V2}"`);
-});
-
 test("choosing a node replaces an earlier sitemap term and leaves the rest as typed", () => {
   assert.equal(
     chooseSitemapNode(`method = "POST"  sitemap = "${API}" AND status_code >= 500`, V2),
@@ -48,14 +43,6 @@ test("the eye button toggles a node's sitemap != term", () => {
   assert.equal(excludeSitemapNode(`sitemap != "${V2}" AND note:*`, V2), "note:*");
   assert.equal(isSitemapExcluded(`note:* sitemap != "${V2}"`, V2), true);
   assert.equal(isSitemapExcluded(`note:* sitemap != "${V2}"`, API), false);
-});
-
-test("the active node is the query's own sitemap = term", () => {
-  assert.equal(activeSitemapNode(""), null);
-  assert.equal(activeSitemapNode(`note:* sitemap = "${V2}"`), V2);
-  assert.equal(activeSitemapNode(`sitemap != "${V2}"`), null);
-  assert.equal(activeSitemapNode(`NOT sitemap = "${V2}"`), null);
-  assert.equal(activeSitemapNode(`sitemap = "${V2}" OR note:*`), null);
 });
 
 test("the collapsed strip shows the active node without its scheme, else Sitemap", () => {

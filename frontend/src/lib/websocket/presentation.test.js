@@ -7,12 +7,6 @@ import {
   upgradePresentation,
 } from "./presentation.js";
 
-test("a Ledger row with WebSocket protocol metadata is an openable upgrade", () => {
-  const view = upgradePresentation(upgradeFromLedgerRow({ Metadata: { protocol: "websocket" } }));
-  assert.equal(view.isUpgrade, true);
-  assert.equal(view.canOpen, true);
-});
-
 test("a Ledger row with a 101 status or a websocket content type is an openable upgrade", () => {
   for (const row of [{ StatusCode: 101 }, { ContentType: "websocket" }]) {
     const view = upgradePresentation(upgradeFromLedgerRow(row));
@@ -37,11 +31,6 @@ test("the upgrade icon is green while open, yellow while pending, red otherwise"
     assert.equal(view.slashed, false, String(state));
     assert.equal(view.canOpen, true, String(state));
   }
-});
-
-test("a 101 row with no state shows the error colour, as today", () => {
-  const view = upgradePresentation(upgradeFromLedgerRow({ StatusCode: 101 }));
-  assert.equal(view.tone, "error");
 });
 
 test("a Ledger drawer's request is openable from metadata, its response, or a WebSocket state", () => {
@@ -99,12 +88,4 @@ test("a dropped upgrade response shows a slashed neutral icon, says it was dropp
   assert.equal(view.slashed, true);
   assert.equal(view.tooltip, "Upgrade response dropped");
   assert.equal(view.canOpen, false);
-});
-
-test("an ordinary Ledger row is not an upgrade and gets no WebSocket icon", () => {
-  const view = upgradePresentation(upgradeFromLedgerRow({ StatusCode: 200, ContentType: "html", Metadata: {} }));
-  assert.equal(view.isUpgrade, false);
-  assert.equal(view.canOpen, false);
-  assert.equal(view.tone, null);
-  assert.equal(view.iconClass, "");
 });

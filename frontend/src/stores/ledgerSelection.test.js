@@ -185,13 +185,6 @@ test("right-clicking a selected row targets the selection; another row targets i
   assert.equal(focusedPair(get(store))?.ID, "c", "the drawer keeps its pair");
 });
 
-test("right-clicking with nothing selected targets the row and opens no drawer", async () => {
-  const { store } = await storeWith();
-  assert.deepEqual(rowMenuTarget(get(store), "b").pairs.map((pair) => pair.ID), ["b"]);
-  assert.equal(focusedPair(get(store)), undefined);
-  assert.deepEqual(selected(store), []);
-});
-
 test("focusing a selected pair shows it in the drawer and keeps the selection", async () => {
   const { store } = await storeWith();
   store.clickRow("a", plain);

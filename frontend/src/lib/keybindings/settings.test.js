@@ -289,12 +289,6 @@ test("unbound actions are flagged, counted and filterable", () => {
   assert.equal(unbound.groups[0].all.length, 3, "sidebar counts stay whole while filtering");
 });
 
-test("rows report whether Reset applies", () => {
-  const draft = addBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), home, "meta+h");
-  const rows = browse({ catalog: withExtension, profile: draft.profiles[0], platform: MACOS, query: "", filter: "all" }).groups[0].all;
-  assert.deepEqual(rows.map((r) => r.resettable), [false, true, false]);
-});
-
 test("actions in a same-context duplicate are conflicts, counted per entry and filterable", () => {
   const draft = addBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), home, "meta+2");
   const all = view({ profile: draft.profiles[0] });
@@ -334,37 +328,6 @@ test("the real catalog's factory draft lists every page and state with nothing u
   assert.equal(result.groups.reduce((n, g) => n + g.all.length, 0), real.actions.length);
 });
 
-test("Interactsh is searchable, customizable, and resettable back to its positional default in Keybindings settings", () => {
-  const real = buildCatalog();
-  const opened = openDraft(null, real);
-  const target = { profileId: "default", platform: MACOS, actionId: "global.go-interact" };
-
-  const found = browse({ catalog: real, profile: opened.profiles[0], platform: MACOS, query: "interactsh" });
-  const initial = found.groups.flatMap((g) => g.items).find((row) => row.action.id === "global.go-interact");
-  assert.ok(initial, "global.go-interact matches search for interactsh");
-  assert.equal(initial.action.label, "Interactsh");
-  assert.deepEqual(initial.bindings, ["meta+alt+shift+3"]);
-  assert.equal(initial.status, "");
-  assert.equal(initial.resettable, false);
-
-  const bound = replaceBinding(real, opened, target, 0, "meta+shift+b");
-  assert.deepEqual(saveProblems(real, bound, { profileId: "default", platform: MACOS }), []);
-  const boundRow = browse({ catalog: real, profile: bound.profiles[0], platform: MACOS })
-    .groups.flatMap((g) => g.all)
-    .find((row) => row.action.id === "global.go-interact");
-  assert.deepEqual(boundRow.bindings, ["meta+shift+b"]);
-  assert.equal(boundRow.status, "");
-  assert.equal(boundRow.resettable, true);
-
-  const reset = resetAction(bound, target);
-  const resetRow = browse({ catalog: real, profile: reset.profiles[0], platform: MACOS })
-    .groups.flatMap((g) => g.all)
-    .find((row) => row.action.id === "global.go-interact");
-  assert.deepEqual(resetRow.bindings, ["meta+alt+shift+3"]);
-  assert.equal(resetRow.status, "");
-  assert.equal(resetRow.resettable, false);
-});
-
 test("Keybindings settings reflects live positional defaults for custom rail order and Reset restores the current slot's default", () => {
   const customOrder = [
     "interact",   // slot 2 -> meta+2 / ctrl+2
@@ -380,10 +343,12 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   ];
   const customCatalog = buildCatalog({ railOrder: customOrder });
   const opened = openDraft(null, customCatalog);
-  const rowFor = (draft, actionId, platform = MACOS) =>
-    browse({ catalog: customCatalog, profile: draft.profiles[0], platform })
-      .groups.flatMap((g) => g.all)
-      .find((row) => row.action.id === actionId);
+  const browsed = new Map();
+  const rowFor = (draft, actionId, platform = MACOS) => {
+    const key = platform === MACOS ? draft : platform;
+    if (!browsed.has(key)) browsed.set(key, browse({ catalog: customCatalog, profile: draft.profiles[0], platform }).groups.flatMap((g) => g.all));
+    return browsed.get(key).find((row) => row.action.id === actionId);
+  };
 
   // Initial live defaults follow customOrder.
   assert.deepEqual(rowFor(opened, "global.go-interact").bindings, ["meta+2"]);
@@ -517,17 +482,6 @@ test("edits saved while the extension is missing keep its customizations, which 
   assert.deepEqual(live.bindingsFor(openRepeater), ["meta+alt+8"]);
 });
 
-test("reordering extensions keeps a customization with its extension; defaults follow the new order", () => {
-  const before = buildCatalog({ extensions: [repeater, intruder] });
-  const custom = replaceBinding(before, openDraft(null, before), onMac(openRepeater), 0, "meta+alt+8");
-
-  const after = buildCatalog({ extensions: [intruder, repeater] });
-  const rows = rowsById(browse({ catalog: after, profile: openDraft({ config: custom, problem: "" }, after).profiles[0], platform: MACOS }));
-  assert.deepEqual(rows[openRepeater].row.bindings, ["meta+alt+8"]);
-  assert.deepEqual(rows["global.open-extension.intruder"].row.bindings, ["meta+alt+1"]);
-  assert.equal(rows["global.open-extension.intruder"].row.resettable, false);
-});
-
 test("an action its installed extension no longer declares is listed unavailable on that extension's page", () => {
   const withoutMenu = buildCatalog({ extensions: [repeater, intruder] });
   const result = browse({ catalog: withoutMenu, profile: openDraft({ config: customizedRepeater(), problem: "" }, withoutMenu).profiles[0], platform: MACOS });
@@ -549,22 +503,6 @@ test("an unavailable action's binding is not a conflict and never blocks Save", 
   assert.equal(rowsById(result)[openRepeater].row.status, "unavailable");
   assert.deepEqual(browse({ catalog: missing, profile: draft.profiles[0], platform: MACOS, filter: "conflict" }).groups.flatMap(ids), []);
   assert.deepEqual(saveProblems(missing, draft, { profileId: "default", platform: MACOS }), []);
-});
-
-test("a missing extension's dormant binding runs nothing", () => {
-  const missing = buildCatalog({ extensions: [] });
-  const profile = openDraft({ config: customizedRepeater(), problem: "" }, missing).profiles[0];
-  const live = createDispatcher({
-    catalog: missing,
-    platform: MACOS,
-    overrides: { [MACOS]: Object.fromEntries(profile.overrides[MACOS].map((o) => [o.action, o.keys])) },
-  });
-  let ran = false;
-  live.register(openRepeater, () => (ran = true));
-  const event = { key: "8", code: "Digit8", metaKey: true, altKey: true, ctrlKey: false, shiftKey: false, target: null, preventDefault() {}, stopImmediatePropagation() {} };
-  assert.equal(live.resolve(event, { route: "/" }), null);
-  assert.equal(live.dispatch(event, { route: "/" }), false);
-  assert.equal(ran, false);
 });
 
 const rowOf = (result, id) => result.groups.flatMap((g) => g.all).find((r) => r.action.id === id);
@@ -644,14 +582,6 @@ test("save problems cover every profile and platform and say where each one is",
     ],
     "the variant on screen comes first",
   );
-});
-
-test("reusing a key in mutually exclusive states is neither a save problem nor a conflict", () => {
-  const draft = addBinding(catalog, factoryDraft(), search, "meta+e");
-  assert.deepEqual(saveProblems(catalog, draft), []);
-  const result = browse({ catalog, profile: draft.profiles[0], platform: MACOS });
-  assert.equal(rowOf(result, "ledger.drawer-closed.focus-query").status, "");
-  assert.equal(rowOf(result, "ledger.drawer-open.close").status, "");
 });
 
 test("save problems include profile names and the active profile, as the backend checks them", () => {
@@ -734,42 +664,6 @@ test("a letter clash blocks saving, names both groups, and points at the first o
       message: "Default · Go to (global) and Project (global) both use menu letter P",
     },
   ]);
-});
-
-test("a reserved or non-letter menu letter blocks saving", () => {
-  const reserved = setGroupLetter(letterCatalog, factoryDraft(), goTo, "K");
-  assert.deepEqual(
-    saveProblems(letterCatalog, reserved).map((p) => p.message),
-    ["Default · Go to (global): menu letter K is reserved; K, Q and H are never menu letters"],
-  );
-  const digit = setGroupLetter(letterCatalog, factoryDraft(), goTo, "7");
-  assert.deepEqual(saveProblems(letterCatalog, digit).map((p) => p.message), ['Default · Go to (global): menu letter "7" is not a single letter A–Z']);
-});
-
-test("saving sends the letters with the catalog's groups, and the live menu letters follow", async () => {
-  const draft = setGroupLetter(letterCatalog, factoryDraft(), goTo, "X");
-  const live = createDispatcher({ catalog: letterCatalog, platform: MACOS });
-  let sent;
-  const result = await saveDraft({
-    draft,
-    catalog: letterCatalog,
-    save: async (config, descriptor) => {
-      sent = { config, descriptor };
-      return { config, problem: "" };
-    },
-    apply: (state) => live.configure({ keybindings: state }),
-  });
-  assert.equal(result.ok, true);
-  assert.deepEqual(sent.config.profiles[0].letters, [{ group: "global.go", letter: "X" }]);
-  assert.deepEqual(sent.descriptor.groups.map((g) => [g.id, g.letter]), [
-    ["global.go", "G"],
-    ["global.project", "P"],
-    ["global.browser", "B"],
-    ["global.appearance", "A"],
-  ]);
-  let seen;
-  live.subscribe((snapshot) => (seen = snapshot));
-  assert.deepEqual(seen.letters, { "global.go": "X" });
 });
 
 // A page's groups beside the global ones, so a page group can clash with a

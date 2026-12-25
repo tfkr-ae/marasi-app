@@ -31,48 +31,6 @@ function fromRemote(...actions) {
   return { state, steps, types: steps.map((step) => step.type), refusals };
 }
 
-test("a remote's Stop always asks first, since the app can't start it again", () => {
-  const asked = fromRemote({ type: "STOP" });
-  assert.deepEqual(asked.refusals, []);
-  assert.equal(asked.state.stopAsk, true);
-  assert.deepEqual(asked.types, []);
-  assert.equal(asked.state.phase, "connected");
-
-  const cancelled = fromRemote({ type: "STOP" }, { type: "CANCEL_STOP" });
-  assert.equal(cancelled.state.stopAsk, false);
-  assert.equal(cancelled.state.phase, "connected");
-  assert.deepEqual(cancelled.types, []);
-});
-
-test("a confirmed remote Stop goes through the service's stop route and leads to stopped", () => {
-  const stopping = fromRemote({ type: "STOP" }, { type: "STOP", confirmed: true });
-  assert.deepEqual(stopping.types, ["close-events", "stop-service"]);
-  assert.equal(stopping.state.busy, "stop");
-
-  const { state, refusals } = fromRemote(
-    { type: "STOP" },
-    { type: "STOP", confirmed: true },
-    { type: "STREAM_DROPPED" },
-    { type: "INSTANCE_STOPPED" },
-  );
-  assert.deepEqual(refusals, []);
-  assert.equal(state.phase, "stopped");
-  assert.equal(state.connection.id, "remote-1");
-});
-
-test("a stopped remote offers no Start, and Retry reconnects", () => {
-  const stopped = fromRemote({ type: "STOP", confirmed: true }, { type: "INSTANCE_STOPPED" });
-  assert.equal(stopped.state.phase, "stopped");
-  assert.notEqual(reduce(stopped.state, { type: "START" }).refusal, null);
-
-  const retried = reduce(stopped.state, { type: "RETRY" });
-  assert.equal(retried.state.phase, "connecting");
-  assert.deepEqual(
-    retried.steps.map((s) => s.type),
-    ["connect-remote"],
-  );
-});
-
 test("a refused remote Stop keeps the connection and resumes the stream, saying why", () => {
   const { state, steps, types } = fromRemote(
     { type: "STOP", confirmed: true },

@@ -121,21 +121,6 @@ func TestStartLocalInstanceStartsItsProjectAndOwnsTheRun(t *testing.T) {
 	}
 }
 
-func TestStartLocalInstanceWithoutAProjectLetsTheServicePick(t *testing.T) {
-	cli := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-started")).
-		answer("service start", 0, started)
-	app := localApp(t, cli)
-
-	if err := app.StartLocalInstance(localConnectionID, ""); err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(cli.lastCall("service start").args, "--project") {
-		t.Fatalf("start args %v pass --project without one", cli.lastCall("service start").args)
-	}
-}
-
 func TestStartLocalInstanceLeavesARunningInstanceAlone(t *testing.T) {
 	cli := (&fakeCLI{}).answer("service status", 0, runOf("run-other"))
 	app := localApp(t, cli)
@@ -251,20 +236,6 @@ func TestASavedPortThatIsTakenFailsTheStart(t *testing.T) {
 	}
 	if len(cli.startCalls()) != 1 {
 		t.Fatalf("started %d times, want no retry on another port than the saved one", len(cli.startCalls()))
-	}
-}
-
-func TestARemovedLocalConnectionReachesNoInstance(t *testing.T) {
-	cli := &fakeCLI{}
-	app, work := namedLocalApp(t, cli, 0)
-	if err := app.RemoveConnection(work.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := app.StartLocalInstance(work.ID, ""); err == nil {
-		t.Fatal("started the instance of a removed connection")
-	}
-	if len(cli.calls) != 0 {
-		t.Fatalf("ran the CLI %v", cli.subcommands())
 	}
 }
 

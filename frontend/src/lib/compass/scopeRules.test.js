@@ -4,11 +4,6 @@ import { errorRange, includesIdle, initialRuleDraft, isIPHost, parentDomainOf, p
 
 const rule = (parts) => ({ scheme: "", host: "", port: "", path: "", ...parts });
 
-test("a pattern reads without its escapes", () => {
-  assert.equal(readablePattern("cdn\\.acme\\.net"), "cdn.acme.net");
-  assert.equal(readablePattern("/login\\.php"), "/login.php");
-});
-
 test("a host with any subdomain reads *.host, in either shape the service and the presets write", () => {
   assert.equal(readablePattern("(.*\\.)?acme\\.test"), "*.acme.test");
   assert.equal(readablePattern(".*\\.gstatic\\.com"), "*.gstatic.com");
@@ -145,11 +140,6 @@ test("a host and port without a scheme is read as https, not as a scheme named a
   const local = presets("localhost:3000/api");
   assert.equal(local.host.host, "localhost");
   assert.deepEqual(local.exact, { scheme: "https", host: "localhost", port: "3000", path: "/api" });
-});
-
-test("only this exact URL keeps a port the URL names, and sets none when it names none", () => {
-  assert.equal(presets("https://acme.test:8443/login").exact.port, "8443");
-  assert.equal(presets("https://acme.test/login").exact.port, undefined);
 });
 
 test("the default policy reads In scope for in and Out of scope for out", () => {

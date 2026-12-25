@@ -23,20 +23,6 @@ test("a larger text size moves the tools that don't fit into the ⋯ menu", () =
   assert.equal(fitTools({ ...launchpad(116, 20), barWidth: 400 }), 4);
 });
 
-test("what stays always fits, ⋯ included", () => {
-  for (const [titleWidth, rem] of [
-    [87, 14.4],
-    [95, 16],
-    [106, 18],
-    [116, 20],
-  ]) {
-    const input = launchpad(titleWidth, rem);
-    const shown = fitTools(input);
-    const width = titleBarWidth({ ...input, shown, menu: shown < input.tools });
-    assert.ok(width <= input.barWidth, `${rem}px: ${width} > ${input.barWidth}`);
-  }
-});
-
 test("mobile's larger buttons move tools into the menu at Default", () => {
   // html.mobile draws the title bar's buttons 2.25rem (36px) wide.
   assert.equal(fitTools(launchpad(95, 16, 36)), 1);

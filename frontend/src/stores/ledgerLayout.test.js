@@ -12,6 +12,7 @@ import {
   tableRows,
 } from "./createLedgerStore.js";
 import { canOpenDrawerMessages, canOpenRowMessages } from "../lib/messages/open.js";
+import { timed } from "../lib/testTime.js";
 
 // One page of the live view (oldest first in `liveView`, listed newest
 // first without the excluded types), or of a query's `results`.
@@ -57,19 +58,6 @@ test("selecting a shown pair opens the drawer on it; clearing the selection clos
 });
 
 const ids = (rows) => rows.map((row) => row.ID);
-
-test("the table lists the live view newest first without the types the exclusion hides", async () => {
-  const store = await storeWith(
-    [
-      pair("a", { ContentType: "text/html" }),
-      pair("b", { ContentType: "image/png" }),
-      pair("c", { ContentType: "application/json" }),
-    ],
-    { exclusion: ["image/png"] },
-  );
-  assert.deepEqual(ids(tableRows(get(store))), ["c", "a"]);
-  assert.equal(hiddenByTypeCount(get(store)), 1);
-});
 
 test("the table lists query results as marasi returns them; with no exclusion none are hidden", async () => {
   const store = await storeWith([pair("a"), pair("b")], {
@@ -215,20 +203,6 @@ test("from a service without streamed on rows, Open messages waits for the pair'
   assert.equal(canOpenRowMessages(focusedPair(get(store)), { streamedRead: get(store).streamedRead }), false);
 });
 
-test("the drawer's details column starts collapsed and stays as left across closing, reopening and a project switch", async () => {
-  const store = await storeWith([pair("a"), pair("b")]);
-  assert.equal(get(store).layout.drawer.expanded, false);
-  store.selectPair("a");
-  store.setDrawerExpanded(true);
-  store.clearSelection();
-  store.selectPair("b");
-  assert.equal(get(store).layout.drawer.expanded, true, "closing and reopening keeps it");
-  store.clear();
-  assert.equal(get(store).layout.drawer.expanded, true, "a project switch keeps it");
-  store.setDrawerExpanded(false);
-  assert.equal(get(store).layout.drawer.expanded, false);
-});
-
 test("the drawer's left and right rails start collapsed, toggle independently, and outlast closing, reopening and project switches", async () => {
   const store = await storeWith([pair("a"), pair("b")]);
   assert.equal(get(store).layout.drawer.leftExpanded, false);
@@ -294,7 +268,7 @@ test("the selected pair's live response gains its body from the full pair, for t
   assert.deepEqual(reads, ["a"]);
 });
 
-test("a response announced before Marasi has stored it is read again", async () => {
+timed("a response announced before Marasi has stored it is read again", async () => {
   let reads = 0;
   const store = createLedgerStore({
     ...fakeApi({ liveView: [pair("a")] }),

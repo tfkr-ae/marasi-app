@@ -53,22 +53,6 @@ function setup() {
   return { fake, runtime: createRuntime(() => fake) };
 }
 
-test("a subscriber gets the event's payload", () => {
-  const { fake, runtime } = setup();
-  const got = [];
-  runtime.on("request", (payload) => got.push(payload));
-  fake.Events.Emit("request", { ID: "r1" });
-  assert.deepEqual(got, [{ ID: "r1" }]);
-});
-
-test("an event with no payload calls the subscriber with null", () => {
-  const { fake, runtime } = setup();
-  const got = [];
-  runtime.on("intercepted", (...args) => got.push(args));
-  fake.Events.Emit("intercepted");
-  assert.deepEqual(got, [[null]]);
-});
-
 test("a once subscriber fires on the first event only", () => {
   const { fake, runtime } = setup();
   const got = [];

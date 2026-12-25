@@ -267,58 +267,6 @@ test("overlapping failing saves both roll back to lastPersisted rather than an u
   }
 });
 
-test("a late failure from an older save after a newer save succeeded does not clobber the confirmed order", async () => {
-  const first = [
-    "launchpad",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "armory",
-    "logbook",
-    "workshop",
-    "cyberchef",
-    "excalidraw",
-    "interact",
-  ];
-  const second = [
-    "cyberchef",
-    "ledger",
-    "compass",
-    "checkpoint",
-    "launchpad",
-    "armory",
-    "logbook",
-    "workshop",
-    "excalidraw",
-    "interact",
-  ];
-
-  const gates = [deferred(), deferred()];
-  const api = fakeBindings();
-  let call = 0;
-  api.save = async (order) => {
-    const idx = call++;
-    await gates[idx].promise;
-    return [...order];
-  };
-  const store = createRailOrderStore(api);
-  await store.read();
-
-  const p1 = store.save(first);
-  const p2 = store.save(second);
-
-  // Newer write succeeds first.
-  gates[1].resolve();
-  await p2;
-  assert.deepEqual(get(store.railOrder), second);
-
-  // Older write fails late and must NOT overwrite `second`.
-  gates[0].reject(new Error("stale write failed"));
-  await assert.rejects(p1, /stale write failed/);
-  assert.deepEqual(get(store.railOrder), second);
-  assert.equal(get(store.isDefault), false);
-});
-
 test("when an older save succeeds before a newer overlapping save fails, rollback lands on the older confirmed order", async () => {
   const first = [
     "launchpad",

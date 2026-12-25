@@ -12,6 +12,7 @@ import {
   githubLightHighlightStyle,
   highlightSpans as baseHighlightSpans,
 } from "./testHelpers.js";
+import { parsed } from "./testParse.js";
 
 function overlaySpans(state) {
   const ranges = [];
@@ -456,8 +457,7 @@ test("framed bodies support message and JSON folding without closeBrackets, emit
     '{\n  "broken": \n}',
   ].join("\n");
 
-  const state = armoryState(doc, { framing: "grpc" });
-  ensureSyntaxTree(state, doc.length, 5000);
+  const state = parsed(armoryState(doc, { framing: "grpc" }));
   const sepLine = state.doc.line(4);
   assert.deepEqual(foldable(state, sepLine.from, sepLine.to), { from: sepLine.to, to: doc.length });
   const jsonLine = state.doc.line(5);
@@ -480,8 +480,7 @@ test("framed bodies support message and JSON folding without closeBrackets, emit
     "--- message compressed ---",
     "1:VARINT 2",
   ].join("\n");
-  const protoState = armoryState(protoDoc, { framing: "grpc" });
-  ensureSyntaxTree(protoState, protoDoc.length, 5000);
+  const protoState = parsed(armoryState(protoDoc, { framing: "grpc" }));
   const firstMsg = protoState.doc.line(4);
   const secondMsg = protoState.doc.line(7);
   assert.deepEqual(

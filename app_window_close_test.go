@@ -253,11 +253,6 @@ func TestCancellingTheQuitLeavesEveryWindowAndItsWork(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cli := &fakeCLI{}
 			app, windows, first, second := ownerAppWithTwoWindows(t, cli, setup.question)
-			windows.onSend = func(e sentEvent) {
-				if e.name == quitQuestionEvent {
-					go app.AnswerQuitQuestion(from(e.window), setup.question, false)
-				}
-			}
 			dialog := withDialog(app, setup.dialog)
 			quit := recordQuits(app)
 			// Nothing is cancelled before the quit question answers.

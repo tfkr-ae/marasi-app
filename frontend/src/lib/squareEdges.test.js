@@ -109,8 +109,13 @@ function scan() {
   return { offenders, stale };
 }
 
+let cachedScan;
+function scanOnce() {
+  return (cachedScan ??= scan());
+}
+
 test("no rounded corners in the frontend: only rounded-none, rounded-0 and rounded-full dots", () => {
-  const { offenders } = scan();
+  const { offenders } = scanOnce();
   assert.deepEqual(
     offenders,
     [],
@@ -121,7 +126,7 @@ test("no rounded corners in the frontend: only rounded-none, rounded-0 and round
 });
 
 test("every square-edges allowlist entry still matches a line", () => {
-  assert.deepEqual(scan().stale, [], "Remove these stale allowlist entries from squareEdges.test.js");
+  assert.deepEqual(scanOnce().stale, [], "Remove these stale allowlist entries from squareEdges.test.js");
 });
 
 test("the theme keeps Skeleton's radius tokens at 0px", () => {

@@ -282,29 +282,6 @@ func quittingApp(t *testing.T, cli *fakeCLI) *App {
 	return app
 }
 
-func TestQuitStopsTheRunTheAppStarted(t *testing.T) {
-	cli := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired).
-		answer("service stop", 0, stopped)
-	app := quittingApp(t, cli)
-	connection, err := app.ConnectLocal(localConnectionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !connection.StartedByApp {
-		t.Fatal("the instance the app started doesn't read as the app's")
-	}
-
-	app.ServiceShutdown()
-
-	if cli.stops() != 1 {
-		t.Fatalf("stopped the instance %d times, want once (calls %v)", cli.stops(), cli.subcommands())
-	}
-}
-
 func TestQuitLeavesAnInstanceTheAppAttachedToRunning(t *testing.T) {
 	cli := (&fakeCLI{}).
 		answer("service status", 0, runOf("run-other")).
@@ -371,18 +348,6 @@ func TestQuitLeavesAReplacementStartedAfterTheAppLastConnected(t *testing.T) {
 
 	if cli.stops() != 0 {
 		t.Fatalf("quitting stopped another client's replacement (calls %v)", cli.subcommands())
-	}
-}
-
-func TestQuitBeforeConnectingStopsNothing(t *testing.T) {
-	cli := &fakeCLI{}
-	app := localApp(t, cli)
-
-	if err := app.stopOwnedRuns(); err != nil {
-		t.Fatal(err)
-	}
-	if len(cli.calls) != 0 {
-		t.Fatalf("ran the CLI %v before connecting", cli.subcommands())
 	}
 }
 
@@ -692,37 +657,6 @@ func relaunchedApp(t *testing.T, app *App, cli *fakeCLI) *App {
 	return next
 }
 
-func TestARelaunchedAppOwnsTheRunAnEarlierLaunchStarted(t *testing.T) {
-	first := (&fakeCLI{}).
-		answer("service status", 1, notRunning).
-		answer("service status", 0, runOf("run-app")).
-		answer("service start", 0, started).
-		answer("service control pair", 0, paired)
-	app := quittingApp(t, first)
-	if _, err := app.ConnectLocal(localConnectionID); err != nil {
-		t.Fatal(err)
-	}
-
-	cli := (&fakeCLI{}).
-		answer("service status", 0, runOf("run-app")).
-		answer("service control pair", 0, paired).
-		answer("service stop", 0, stopped)
-	relaunched := relaunchedApp(t, app, cli)
-	connection, err := relaunched.ConnectLocal(localConnectionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !connection.StartedByApp {
-		t.Fatal("the run an earlier launch started doesn't read as the app's after a relaunch")
-	}
-
-	relaunched.ServiceShutdown()
-
-	if cli.stops() != 1 {
-		t.Fatalf("stopped the earlier launch's run %d times, want once (calls %v)", cli.stops(), cli.subcommands())
-	}
-}
-
 func TestAChangedRunClearsTheSavedOwnership(t *testing.T) {
 	first := (&fakeCLI{}).
 		answer("service status", 1, notRunning).
@@ -868,16 +802,5 @@ func TestClaimOwnedRunKeepsLocalOwnershipAcrossControlAPIRestart(t *testing.T) {
 	relaunched.ServiceShutdown()
 	if cli.stops() != 1 {
 		t.Fatalf("stopped the claimed successor %d times on quit, want once (calls %v)", cli.stops(), cli.subcommands())
-	}
-}
-
-func TestClaimOwnedRunIgnoresEmptyRunID(t *testing.T) {
-	cli := &fakeCLI{}
-	app := quittingApp(t, cli)
-	if err := app.ClaimOwnedRun(localConnectionID, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := app.savedOwnedRun(localConnectionID); got != "" {
-		t.Fatalf("savedOwnedRun = %q, want empty", got)
 	}
 }

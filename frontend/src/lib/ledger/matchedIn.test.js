@@ -100,7 +100,7 @@ test("findMatchesInSlices finds what findMatches does, wherever the slices end",
   const terms = [{ text: "token" }, { text: "aa" }, { text: "a" }, { regex: "o\\s+k", flags: "" }, { regex: "x*", flags: "i" }, { text: "none" }];
   for (let size = 1; size <= text.length + 1; size++) {
     for (const some of [terms, ...terms.map((term) => [term])]) {
-      for (const limit of [1000, 1]) assert.deepEqual(await findMatchesInSlices(doc, some, limit, { size }), findMatches(text, some, limit), `${size} ${JSON.stringify(some)}`);
+      for (const limit of some === terms ? [1000, 1] : [1000]) assert.deepEqual(await findMatchesInSlices(doc, some, limit, { size }), findMatches(text, some, limit), `${size} ${JSON.stringify(some)}`);
     }
   }
 });

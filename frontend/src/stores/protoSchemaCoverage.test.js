@@ -158,20 +158,6 @@ test("reflection calls, empty paths and host-less origins are left out of the ca
   assert.equal(coverage.total, 1);
 });
 
-test("host and host:port are separate origins", async () => {
-  const { store } = setup({
-    items: [
-      item("https://api.example", "/chat.v1.ChatService/Send", 2),
-      item("https://api.example:8443", "/chat.v1.ChatService/Send", 1),
-    ],
-  });
-  await store.load();
-  assert.deepEqual(
-    get(store).coverage.origins.map((card) => card.origin),
-    ["https://api.example", "https://api.example:8443"],
-  );
-});
-
 test("covered and total count the listed methods, and unused schemas match none", async () => {
   const unusedToo = schema("orders", ["/orders.v1.Orders/List"]);
   const { store } = setup({

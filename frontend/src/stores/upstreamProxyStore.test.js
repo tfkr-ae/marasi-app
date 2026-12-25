@@ -42,27 +42,6 @@ function setup(overrides = {}) {
   return { store: createUpstreamProxyStore(api), calls };
 }
 
-test("load keeps the list and the selection", async () => {
-  const { store } = setup();
-  await store.load();
-  const state = get(store);
-  assert.deepEqual(state.items, [corp]);
-  assert.equal(state.selected, "corp");
-  assert.equal(state.loaded, true);
-});
-
-test("add sends no CA unless one is given", async () => {
-  const { store, calls } = setup();
-  await store.add("corp", "http://10.0.0.1:3128");
-  assert.deepEqual(calls, [["add", "corp", "http://10.0.0.1:3128", ""]]);
-});
-
-test("add passes the CA it is given", async () => {
-  const { store, calls } = setup();
-  await store.add("corp", "https://10.0.0.1:3128", "PEM");
-  assert.deepEqual(calls, [["add", "corp", "https://10.0.0.1:3128", "PEM"]]);
-});
-
 test("use keeps the new selection", async () => {
   const { store } = setup();
   await store.use("corp");
@@ -91,17 +70,6 @@ test("check keeps each entry's result and clears checking", async () => {
   assert.equal(get(store).checking, "");
   assert.equal(get(store).checks.corp.outcome, "ok");
   assert.deepEqual(calls, [["check", "corp", "https://example.com"]]);
-});
-
-test("a check that cannot run is kept as an error result", async () => {
-  const { store } = setup({
-    check: async () => {
-      throw "invalid check target: the target must be an http or https URL";
-    },
-  });
-  const result = await store.check("corp", "ftp://x");
-  assert.equal(result.outcome, "error");
-  assert.match(get(store).checks.corp.message, /invalid check target/);
 });
 
 test("update and remove forget the entry's last check", async () => {

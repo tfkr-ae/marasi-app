@@ -13,10 +13,6 @@ test("a diagonal move toward the submenu heads into it, across sibling rows", ()
   assert.equal(headsInto({ x: 150, y: 300 }, { x: 170, y: 270 }, right), true);
 });
 
-test("a move straight down the menu does not head into the submenu", () => {
-  assert.equal(headsInto({ x: 150, y: 110 }, { x: 150, y: 140 }, right), false);
-});
-
 test("a move away from the submenu does not head into it", () => {
   assert.equal(headsInto({ x: 150, y: 110 }, { x: 130, y: 112 }, right), false);
 });

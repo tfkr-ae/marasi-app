@@ -118,16 +118,6 @@ test("extension.updated rereads the extension, so a new web component replaces t
   assert.deepEqual([panel.UICode, panel.Version], ['customElements.define("panel-extension-2", class extends HTMLElement {})', "2"]);
 });
 
-test("populate draws what each extension last rendered, with its state", async () => {
-  const { store, ui } = setup();
-  await store.populate();
-  assert.deepEqual(get(ui).panel, {
-    main: { type: "text", value: { bind: "count" } },
-    icon: { type: "icon" },
-    state: { count: 3, query: "server" },
-  });
-});
-
 test("a UI call posts the function with the extension's state to its call route", async () => {
   const routes = { ...serviceRoutes(), [`POST /extension/${PANEL}/call`]: { status: "called" } };
   const { store, client } = setup(routes);

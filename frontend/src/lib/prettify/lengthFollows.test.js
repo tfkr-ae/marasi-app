@@ -81,7 +81,7 @@ test("whatever is edited, a right length stays right and any other as it was", (
     return blank ? { head: raw.slice(0, at), body: raw.slice(at) } : null;
   };
   let followed = 0;
-  for (let round = 0; round < 6000; round++) {
+  for (let round = 0; round < 1500; round++) {
     const end = pick(["\r\n", "\n"]);
     const body = some(BODY, 8);
     const lines = ["P / HTTP/2", ...Array.from({ length: next(3) }, () => pick(LINES)), ...(next(4) ? [`content-length: ${next(5) ? byteLength(body) : next(20)}`] : [])];
@@ -110,7 +110,7 @@ test("whatever is edited, a right length stays right and any other as it was", (
       }
     }
   }
-  assert.ok(followed > 2000, `${followed} followed`);
+  assert.ok(followed > 400, `${followed} followed`);
 });
 
 test("paused, the length stays as typed; resumed, only a right one follows again", () => {

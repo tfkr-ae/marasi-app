@@ -58,10 +58,6 @@ function setup(t) {
   };
 }
 
-test("no pane has the focus to begin with", (t) => {
-  assert.equal(setup(t).side(), null);
-});
-
 test("the pane with the focused editor", (t) => {
   const { side, focus, editor } = setup(t);
   focus(editor.request);

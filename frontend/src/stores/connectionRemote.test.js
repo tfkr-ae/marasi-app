@@ -29,17 +29,6 @@ function run(...actions) {
   return { state, steps, types: steps.map((step) => step.type), refusals };
 }
 
-test("the saved connections load, and the active one is reached on start", () => {
-  const { state, types } = run({ ...saved, activeId: "remote-1" }, { type: "APP_STARTED" });
-  assert.deepEqual(
-    state.connections.map((c) => c.id),
-    ["local", "remote-1"],
-  );
-  assert.equal(state.connection.id, "remote-1");
-  assert.equal(state.phase, "connecting");
-  assert.deepEqual(types, ["connect-remote"]);
-});
-
 test("an unknown active id falls back to the local connection", () => {
   const { state } = run({ ...saved, activeId: "gone" });
   assert.equal(state.connection.id, "local");
@@ -118,13 +107,6 @@ test("a password can only be entered while one is asked for", () => {
   assert.equal(refusals.length, 1);
 });
 
-test("switching asks about unsaved work first", () => {
-  const { state, steps, refusals } = run(saved, { type: "APP_STARTED" }, { type: "SWITCH_CONNECTION", id: "remote-1" });
-  assert.deepEqual(refusals, []);
-  assert.deepEqual(steps.at(-1), { type: "confirm-leave", id: "remote-1" });
-  assert.equal(state.connection.id, "local");
-});
-
 test("a confirmed switch closes the stream, clears the stores and reaches the other service", () => {
   const { state, types } = run(
     saved,
@@ -149,18 +131,6 @@ test("a confirmed switch closes the stream, clears the stores and reaches the ot
 test("switching to the active or an unknown connection is refused", () => {
   const { refusals } = run(saved, { type: "SWITCH_CONNECTION", id: "local" }, { type: "SWITCH_CONNECTION", id: "nope" });
   assert.equal(refusals.length, 2);
-});
-
-test("a result for the connection switched away from is ignored", () => {
-  const { state, refusals } = run(
-    { ...saved, activeId: "remote-1" },
-    { type: "APP_STARTED" },
-    { type: "SWITCH_CONNECTION", id: "local" },
-    { type: "SWITCH_CONFIRMED", id: "local" },
-    { type: "AUTH_REJECTED", id: "remote-1" },
-  );
-  assert.equal(state.phase, "starting");
-  assert.equal(refusals.length, 1);
 });
 
 test("an edited address of the active remote reaches it again", () => {

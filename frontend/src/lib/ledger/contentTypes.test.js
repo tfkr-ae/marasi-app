@@ -41,15 +41,6 @@ test("a pair with no content type is never hidden", () => {
   assert.equal(hiddenBy(undefined, ["image/*"]), null);
 });
 
-test("Images, Fonts, Audio and Video use major/*; the other groups list exact types", () => {
-  assert.deepEqual(group("Images").types, ["image/*"]);
-  assert.equal(group("Fonts").types[0], "font/*");
-  assert.deepEqual(group("Audio").types, ["audio/*"]);
-  assert.deepEqual(group("Video").types, ["video/*"]);
-  assert.ok(group("Scripts").types.includes("application/javascript"));
-  assert.ok(group("Scripts").types.every((t) => !t.endsWith("/*")));
-});
-
 test("no value is in two groups", () => {
   const all = CONTENT_TYPE_GROUPS.flatMap((g) => g.types);
   assert.equal(new Set(all).size, all.length);

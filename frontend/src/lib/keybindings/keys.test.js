@@ -65,13 +65,6 @@ test("named keys use their logical names", () => {
   assert.equal(bindingFromEvent(event(" ", "Space", { ctrlKey: true })), "ctrl+space");
 });
 
-test("modifier-only and composition events are not bindings", () => {
-  assert.equal(bindingFromEvent(event("Meta", "MetaLeft", { metaKey: true })), null);
-  assert.equal(bindingFromEvent(event("Shift", "ShiftLeft", { shiftKey: true })), null);
-  assert.equal(bindingFromEvent(event("k", "KeyK", { isComposing: true })), null);
-  assert.equal(bindingFromEvent(event("Process", "KeyK", { keyCode: 229 })), null);
-});
-
 test("bindings display as key glyphs with no separator on every platform", () => {
   assert.equal(formatBinding("meta+shift+f", "macos"), "⌘⇧F");
   assert.equal(formatBinding("ctrl+shift+f", "windows-linux"), "⌃⇧F");

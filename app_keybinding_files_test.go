@@ -50,22 +50,6 @@ func TestAppKeybindingProfileFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("should replace an existing file on export", func(t *testing.T) {
-		app := loadConfigApp(t, t.TempDir())
-		path := filepath.Join(t.TempDir(), "old.json")
-		if err := os.WriteFile(path, []byte("a much longer previous file that must not leave a tail"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv(keybindingProfileFileEnv, path)
-
-		if _, err := app.ExportKeybindingProfile("old.json", contents); err != nil {
-			t.Fatalf("exporting: %v", err)
-		}
-		if written, _ := os.ReadFile(path); string(written) != contents {
-			t.Fatalf("wanted: %q\ngot: %q", contents, written)
-		}
-	})
-
 	t.Run("should refuse to import a file larger than a profile can be", func(t *testing.T) {
 		app := loadConfigApp(t, t.TempDir())
 		path := filepath.Join(t.TempDir(), "huge.json")

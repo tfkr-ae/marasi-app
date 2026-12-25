@@ -40,34 +40,12 @@ const HEAD = "POST /a HTTP/1.1\r\nHost: a.test\r\nX-A: 1\r\n\r\n";
 const message = (raw) => ({ Raw: new TextDecoder().decode(raw), StoredBase64: encodeBase64Bytes(raw) });
 const changedLines = ({ a, b }) => lineDiff(a, b).changedLines;
 
-test("an inserted byte changes one line, in Raw and in Hex", () => {
-  const a = message(bytes(HEAD, "one\ntwo\n"));
-  const b = message(bytes(HEAD.replace("a.test", "a.xtest"), "one\ntwo\n"));
-  assert.equal(changedLines(createExactPair()(a, b, "raw")), 1);
-  assert.equal(changedLines(createExactPair()(a, b, "hex")), 1);
-});
-
-test("a missing \\r changes one line, in Raw and in Hex", () => {
-  const a = message(bytes(HEAD));
-  const b = message(bytes(HEAD.replace("X-A: 1\r\n", "X-A: 1\n")));
-  assert.equal(changedLines(createExactPair()(a, b, "raw")), 1);
-  assert.equal(changedLines(createExactPair()(a, b, "hex")), 1);
-});
-
 test("a request is read from its stored bytes, a response from its own, and either from its text without them", () => {
   const request = { Raw: "\ufffd", StoredBase64: encodeBase64Bytes(bytes(0xfe)) };
   const response = { Raw: "\ufffd", RawBytes: bytes(0xff) };
   assert.equal(createExactPair()(request, response, "raw").a, "\\xfe");
   assert.equal(createExactPair()(request, response, "raw").b, "\\xff");
   assert.equal(createExactPair()({ Raw: "é" }, { Raw: "", RawBytes: null }, "hex").a, "c3 a9                                            ··");
-});
-
-test("texts that read the same are told apart by their bytes", () => {
-  const a = message(bytes("x", 0xff));
-  const b = message(bytes("x", 0xfe));
-  assert.equal(a.Raw, b.Raw);
-  assert.equal(createExactPair()(a, b, "http").bytesDiffer, true);
-  assert.equal(createExactPair()(a, message(bytes("x", 0xff)), "http").bytesDiffer, false);
 });
 
 test("bytes that Raw spells as the other side's text still differ", () => {

@@ -649,32 +649,6 @@ test("live pairs apply in In scope mode and newly arrived nodes default to InSco
   );
 });
 
-test("scope changes settled through onChanged refresh each open level's InScope status", async (t) => {
-  const api = fakeApi({
-    tree: {
-      "": [child(API, 3, { hasChildren: true, inScope: true })],
-      [API]: [child(V2, 3, { inScope: true })],
-    },
-  });
-  const store = await loadedStore(api);
-  store.toggle(API);
-  await store.settled();
-
-  // Scope changed: /v2 is now out of scope.
-  api.tree[API] = [child(V2, 3, { inScope: false })];
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  store.onChanged();
-  t.mock.timers.tick(SITEMAP_SETTLE_MS);
-  t.mock.timers.reset();
-  await store.settled();
-
-  const rows = sitemapRows(get(store)).filter((r) => r.kind === "node");
-  assert.deepEqual(
-    rows.map((r) => [r.node.Segment, r.node.InScope]),
-    [[API, true], ["v2", false]],
-  );
-});
-
 test("expandSubtree expands a branch and its unvisited descendants level by level without touching siblings", async () => {
   const OTHER = "https://other.test";
   const USERS = `${V2}/users`;

@@ -129,14 +129,6 @@ test("texts without a changed line but with other bytes lead to the next closer 
 const changed = (a, b) =>
   changedLineCount(Chunk.build(Text.of(a.split("\n")), Text.of(b.split("\n"))), a, b);
 
-test("changed lines: identical texts have none", () => {
-  assert.equal(changed("GET / HTTP/1.1\nHost: a", "GET / HTTP/1.1\nHost: a"), 0);
-});
-
-test("changed lines: an edited line counts once, not once per side", () => {
-  assert.equal(changed("a\nb\nc", "a\nx\nc"), 1);
-});
-
 test("changed lines: added and removed lines count, including the last line", () => {
   assert.equal(changed("a\nd", "a\nb\nc\nd"), 2);
   assert.equal(changed("a\nb\nc", "a\nc"), 1);

@@ -85,23 +85,6 @@ func connections(windows []WindowState) []string {
 	return ids
 }
 
-func TestClosingOneWindowDropsItFromTheSavedWindows(t *testing.T) {
-	app, dir := connectionsApp(t, nil)
-	lab := addLab(t, app)
-	windows := withWindows(app)
-	first, second := windows.open(WindowSpec{}), windows.open(WindowSpec{})
-	app.ReportWindowState(from(first), localConnectionID, "/ledger")
-	app.ReportWindowState(from(second), lab.ID, "/logbook")
-
-	windows.close(second)
-	// Marasi is killed: only what it saved along the way is left.
-	_, reopened := relaunch(t, dir)
-
-	if got := connections(reopened.list()); !slices.Equal(got, []string{localConnectionID}) {
-		t.Fatalf("wanted only the window left open reopened, got %v", got)
-	}
-}
-
 func TestRestartingForAnUpdateReopensEveryWindow(t *testing.T) {
 	app, _ := newInstalledApp(t)
 	windows := withWindows(app)

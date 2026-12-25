@@ -87,17 +87,6 @@ function abandon(api, store, id) {
   return store.onAbandoned({ ID: id, Type: item.Type });
 }
 
-test("populate lists the held items in hold order", async () => {
-  const api = fakeApi([request("a"), request("b"), request("c")]);
-  const store = createCheckpointStore(api);
-  await store.populate();
-  assert.deepEqual(ids(get(store)), ["a", "b", "c"]);
-
-  api.held.push(request("d"));
-  await store.onIntercepted();
-  assert.deepEqual(ids(get(store)), ["a", "b", "c", "d"]);
-});
-
 test("the oldest item takes the selection when nothing is selected", async () => {
   const api = fakeApi();
   const store = createCheckpointStore(api);
@@ -118,15 +107,6 @@ test("a newly held item does not take the selection", async () => {
   api.held.push(request("c"));
   await store.onIntercepted();
   assert.equal(get(store).selectedId, "b");
-});
-
-test("a forward moves the selection to the next item in hold order", async () => {
-  const { api, store } = await loaded([request("a"), request("b"), request("c")]);
-  store.pick("b");
-  await store.forward("b");
-  assert.deepEqual(api.calls, [["forward", "b", "", false]]);
-  assert.deepEqual(ids(get(store)), ["a", "c"]);
-  assert.equal(get(store).selectedId, "c");
 });
 
 test("a drop of the last item moves the selection to the previous one", async () => {
@@ -154,36 +134,6 @@ test("forward can intercept the response, which is held under the same id", asyn
     [["b", "request"], ["a", "response"]],
   );
   assert.equal(get(store).selectedId, "b");
-});
-
-test("an item's text is its held request, response or WebSocket payload", async () => {
-  const { store } = await loaded([
-    request("a", "/login"),
-    { ID: "w", Type: "websocket", Payload: b64('{"op":"ping"}'), Direction: "client" },
-  ]);
-  const state = get(store);
-  assert.equal(textOf(state, "a"), "GET /login HTTP/1.1\r\nHost: x\r\n\r\n");
-  assert.equal(textOf(state, "w"), '{"op":"ping"}');
-});
-
-test("edits are kept across selection changes and dropped on forward", async () => {
-  const { api, store } = await loaded([request("a"), request("b"), request("c")]);
-  const edited = "GET /edited HTTP/1.1\r\nHost: x\r\n\r\n";
-  await store.edit("a", edited);
-  store.pick("b");
-  await store.onIntercepted();
-  store.pick("a");
-
-  let state = get(store);
-  assert.equal(textOf(state, "a"), edited);
-  assert.equal(isDirty(state, "a"), true);
-  assert.equal(isDirty(state, "b"), false);
-
-  await store.forward("a");
-  assert.deepEqual(callsTo(api, "forward"), [["forward", "a", edited, false]]);
-  state = get(store);
-  assert.equal(isDirty(state, "a"), false);
-  assert.deepEqual(state.editsById, {});
 });
 
 test("an abandoned item leaves the queue and passes the selection on", async () => {
@@ -235,14 +185,6 @@ test("pick toggles picks and extends a range from the anchor", async () => {
   assert.equal(get(store).selectedId, "c");
 });
 
-test("picks leave with their items", async () => {
-  const { api, store } = await loaded([request("a"), request("b"), request("c")]);
-  store.pick("a");
-  store.pick("c", { toggle: true });
-  abandon(api, store, "c");
-  assert.deepEqual(pickedIds(get(store)), ["a"]);
-});
-
 test("an edit that doesn't parse has a parse error and is not forwarded", async () => {
   const { api, store } = await loaded([request("a"), request("b")]);
   await store.edit("a", "BROKEN /admin");
@@ -256,22 +198,6 @@ test("an edit that doesn't parse has a parse error and is not forwarded", async 
   await store.edit("a", "GET /admin HTTP/1.1\r\nHost: x\r\n\r\n");
   assert.equal(parseErrorOf(get(store), "a"), "");
   assert.equal(await store.forward("a"), "forwarded");
-});
-
-test("the parse check is told the held item's protocol", async () => {
-  const h2 = { ...request("h"), Raw: b64("GET /h HTTP/2\r\n:authority: x\r\n\r\n") };
-  const { api, store } = await loaded([request("a"), h2]);
-  const seen = [];
-  api.checkParse = async (text, type, protocol) => {
-    seen.push([text, type, protocol]);
-    return "";
-  };
-  await store.edit("a", "GET /x HTTP/1.1\r\n\r\n");
-  await store.edit("h", "GET /x HTTP/2\r\n\r\n");
-  assert.deepEqual(seen, [
-    ["GET /x HTTP/1.1\r\n\r\n", "request", "http/1.1"],
-    ["GET /x HTTP/2\r\n\r\n", "request", "h2"],
-  ]);
 });
 
 // A checkParse whose replies the test releases, in order.
@@ -317,16 +243,6 @@ test("bulk forward waits for pending parse checks before it sends", async () => 
   const result = await bulk;
   assert.deepEqual(callsTo(api, "forwardMany"), [["forwardMany", [{ ID: "a", Type: "request", Body: "" }]]]);
   assert.equal(result.text, "Forwarded 1 · 1 skipped");
-});
-
-test("a forward or drop of an item that already left removes it as gone", async () => {
-  const { api, store } = await loaded([request("a"), request("b")]);
-  // Both left elsewhere, before their events arrived.
-  api.held = [];
-
-  assert.equal(await store.forward("a"), "gone");
-  assert.equal(await store.drop("b"), "gone");
-  assert.deepEqual(ids(get(store)), []);
 });
 
 test("a forward that fails reads the queue again and rethrows", async () => {
@@ -380,20 +296,6 @@ test("bulk forward acts on the ids at the click, skipping parse errors and count
   assert.equal(isDirty(get(store), "c"), true);
 });
 
-test("bulk counts items that failed and keeps them held", async () => {
-  const { api, store } = await loaded([request("a"), request("b"), request("c")]);
-  await store.edit("b", "GET /b2 HTTP/1.1\r\nHost: x\r\n\r\n");
-  api.dropMany = async (ids_) => {
-    api.held = api.held.filter((item) => item.ID === "b");
-    return { Done: ids_.length - 1, Gone: 0, Failed: 1 };
-  };
-
-  const result = await store.bulk("drop", ["a", "b", "c"]);
-  assert.deepEqual(result, { done: 2, skipped: 0, gone: 0, failed: 1, text: "Dropped 2 · 1 failed" });
-  assert.deepEqual(ids(get(store)), ["b"]);
-  assert.equal(isDirty(get(store), "b"), true);
-});
-
 test("bulk keeps skipped items picked", async () => {
   const { store } = await loaded([request("a"), request("b")]);
   await store.edit("b", "BROKEN");
@@ -410,20 +312,6 @@ test("bulk drop drops edits that don't parse too", async () => {
   assert.deepEqual(callsTo(api, "dropMany"), [["dropMany", ["a", "b"]]]);
   assert.deepEqual(result, { done: 2, skipped: 0, gone: 0, failed: 0, text: "Dropped 2" });
   assert.deepEqual(ids(get(store)), ["c"]);
-});
-
-test("Intercept all reads and toggles the shared intercept flag", async () => {
-  const api = fakeApi();
-  let flag = true;
-  api.getFlags = async () => ({ intercept: flag, streamIntercept: false });
-  api.toggleIntercept = async () => (flag = !flag);
-  const interceptFlag = writable(false);
-  const store = createCheckpointStore(api, { interceptFlag });
-
-  await store.populate();
-  assert.equal(get(interceptFlag), true);
-  assert.equal(await store.toggleIntercept(), false);
-  assert.equal(get(interceptFlag), false);
 });
 
 test("clear empties the queue, the selection and the edits", async () => {

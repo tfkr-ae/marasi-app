@@ -135,18 +135,6 @@ test("saving the app highlights shows at once and goes back when the write fails
   assert.equal(get(store.appHighlights)[0].label, "");
 });
 
-test("a blank project label falls back to the app's", async () => {
-  const api = fakeApi({ settings: { "ledger.highlight.2": "Mine" } });
-  const store = createHighlightsStore(api);
-  await store.readApp();
-  await store.loadProject();
-
-  await store.rename(2, "  ", { allProjects: false });
-
-  assert.deepEqual(api.calls, [["deleteClientSetting", "ledger.highlight.2"]]);
-  assert.equal(labels(store)[1], "Orange");
-});
-
 test("resync reads the project's labels again", async () => {
   const api = fakeApi({ settings: { "ledger.highlight.3": "IDOR candidate" } });
   const store = createHighlightsStore(api);

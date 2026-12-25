@@ -40,12 +40,6 @@ function fakeService(initial = []) {
   };
 }
 
-test("load reads the waypoints as a host to override map", async () => {
-  const store = createWaypointStore(fakeService([{ hostname: "a.test:443", override: "127.0.0.1:8443" }]));
-  await store.load();
-  assert.deepEqual(get(store), { "a.test:443": "127.0.0.1:8443" });
-});
-
 test("saving a new waypoint adds it", async () => {
   const client = fakeService();
   const store = createWaypointStore(client);

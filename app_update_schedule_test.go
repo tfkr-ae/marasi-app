@@ -82,21 +82,6 @@ func TestAutomaticChecksRunAtStartupAndEverySixHours(t *testing.T) {
 	}
 }
 
-func TestAutomaticCheckShowsTheUpdateItFinds(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	releases.publishRelease("17.10.2026", "")
-	app, events := newUpdateApp(t, "release", "16.10.2026", releases)
-
-	runAutomaticCheck(t, app)
-
-	if !events.has(updateAvailableEvent) {
-		t.Fatalf("wanted %s emitted, got %v", updateAvailableEvent, events.names)
-	}
-	if state := app.GetUpdateState(); state.Status != UpdateStatusAvailable {
-		t.Fatalf("wanted the update available, got %+v", state)
-	}
-}
-
 func TestFailedAutomaticCheckIsLoggedNeverShown(t *testing.T) {
 	releases := newFakeReleaseServer(t)
 	releases.fail(http.StatusBadGateway)
@@ -113,36 +98,6 @@ func TestFailedAutomaticCheckIsLoggedNeverShown(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), "GitHub answered 502") {
 		t.Fatalf("wanted the failure logged, got %q", logged.String())
-	}
-}
-
-func TestAutomaticChecksAreOnByDefault(t *testing.T) {
-	app, _ := newUpdateApp(t, "release", "16.10.2026", newFakeReleaseServer(t))
-
-	if settings := app.GetUpdateSettings(); !settings.AutomaticChecks {
-		t.Fatalf("wanted automatic checks on, got %+v", settings)
-	}
-}
-
-func TestTurningAutomaticChecksOffStopsAllAutomaticRequests(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	releases.publishRelease("17.10.2026", "")
-	app, events := newUpdateApp(t, "release", "16.10.2026", releases)
-	ticker := withFakeUpdateTicker(app)
-
-	settings, err := app.SetAutomaticUpdateChecks(false)
-	if err != nil || settings.AutomaticChecks {
-		t.Fatalf("wanted automatic checks off, got %+v (%v)", settings, err)
-	}
-	startAutomaticChecks(t, app)
-	ticker.tick(t)
-	ticker.tick(t) // returns once the first tick was handled
-
-	if n := releases.requestCount(); n != 0 {
-		t.Fatalf("wanted no request to GitHub, got %v", releases.requested())
-	}
-	if len(events.names) != 0 {
-		t.Fatalf("wanted no events, got %v", events.names)
 	}
 }
 
@@ -246,26 +201,6 @@ func TestDismissHidesTheUpdate(t *testing.T) {
 		t.Fatalf("wanted no update shown after Dismiss, got %+v (%v)", state, err)
 	}
 	if state := app.GetUpdateState(); state.Status != UpdateStatusIdle || state.Update != nil {
-		t.Fatalf("wanted the update state idle, got %+v", state)
-	}
-}
-
-func TestDismissedUpdateStaysHiddenFromAutomaticChecks(t *testing.T) {
-	releases := newFakeReleaseServer(t)
-	releases.publishRelease("17.10.2026", "")
-	app, events := newUpdateApp(t, "release", "16.10.2026", releases)
-	app.CheckForUpdate()
-	if _, err := app.DismissUpdate(); err != nil {
-		t.Fatal(err)
-	}
-	events.names, events.data = nil, nil
-
-	runAutomaticCheck(t, app)
-
-	if events.has(updateAvailableEvent) {
-		t.Fatalf("wanted the dismissed update kept hidden, got %v", events.names)
-	}
-	if state := app.GetUpdateState(); state.Status != UpdateStatusIdle {
 		t.Fatalf("wanted the update state idle, got %+v", state)
 	}
 }

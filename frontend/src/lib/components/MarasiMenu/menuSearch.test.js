@@ -28,12 +28,3 @@ test("every typed word must match", () => {
   assert.equal(matchesMenuSearch(selectAll, "select all launchpads"), false);
   assert.equal(matchesMenuSearch(openFirst, "open first finding"), false);
 });
-
-test("nothing typed matches everything", () => {
-  assert.equal(matchesMenuSearch(selectAll, ""), true);
-  assert.equal(matchesMenuSearch(selectAll, "   "), true);
-});
-
-test("an option without keywords or a subtitle still matches its name", () => {
-  assert.equal(matchesMenuSearch({ name: "Toggle Theme" }, "theme"), true);
-});

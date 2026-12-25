@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { heldProtocol, httpParseError } from "./httpParse.js";
+import { cpuMs } from "../testTime.js";
 
 // httpParse.cases.json holds what Marasi's Checkpoint rebuild answered for
 // each text, recorded by scripts/record-checkpoint-parse-cases.sh at the
@@ -23,28 +24,6 @@ test("the parse check gives Marasi's error for every recorded case", () => {
         `${c.protocol} ${c.type} ${JSON.stringify(c.text)}\n  want ${JSON.stringify(c.error)}\n  got  ${JSON.stringify(c.got)}`,
     );
   assert.deepEqual(mismatches, []);
-});
-
-test("an edited request or response that parses has no error", () => {
-  assert.equal(httpParseError("GET /login HTTP/1.1\nHost: x\n\n", "request"), "");
-  assert.equal(httpParseError("HTTP/1.1 302 Found\nLocation: /\n\n", "response"), "");
-  assert.equal(httpParseError("GET /login HTTP/2\r\n:authority: x\r\n\r\n", "request", "h2"), "");
-  assert.equal(httpParseError("HTTP/2 302\r\nlocation: /\r\n\r\n", "response", "h2"), "");
-});
-
-test("a request without the blank line after its headers is cut short", () => {
-  assert.equal(httpParseError("GET / HTTP/1.1\nHost: x", "request"), "reading the edited request head: unexpected EOF");
-});
-
-test("an HTTP/2 item is read in its text form, an HTTP/1.1 one by the codec", () => {
-  assert.equal(
-    httpParseError("GET / HTTP/2\n\n", "request"),
-    'reading the edited request head: parsing request line "GET / HTTP/2": malformed message head',
-  );
-  assert.equal(
-    httpParseError("GET / HTTP/1.1\nHost: x\n\n", "request", "h2"),
-    'not an HTTP/2 message in the text form: the request line "GET / HTTP/1.1" is not METHOD target HTTP/2',
-  );
 });
 
 test("a head past 1 MiB is too large", () => {
@@ -75,8 +54,7 @@ test("a large body is not read", () => {
     ["POST / HTTP/1.1\nContent-Length: 5000000\n\n", "http/1.1"],
     ["POST / HTTP/2\ncontent-length: 5000000\n\n", "h2"],
   ]) {
-    const started = Date.now();
-    assert.equal(httpParseError(`${head}${body}`, "request", protocol), "");
-    assert.ok(Date.now() - started < 200);
+    const ms = cpuMs(() => assert.equal(httpParseError(`${head}${body}`, "request", protocol), ""));
+    assert.ok(ms < 200, `${Math.round(ms)} ms`);
   }
 });

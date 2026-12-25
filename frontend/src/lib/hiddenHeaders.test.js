@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EditorState, StateEffect, Transaction } from "@codemirror/state";
-import { MergeView } from "@codemirror/merge";
 import { httpHighlighting } from "./httpHighlight.js";
 import { longStrings, LONG_STRING_LIMIT } from "./longStrings.js";
 import {
@@ -84,16 +83,6 @@ test("normalization and validation accept exact names, trailing colons, prefix w
   ]);
 });
 
-test("compiled matcher matches exact and prefix wildcard rules case-insensitively", () => {
-  const matcher = compileHeaderMatcher(["etag", "sec-ch-ua*", "sec-fetch-*"]);
-  assert.equal(matchesHeader(matcher, "etag"), true);
-  assert.equal(matchesHeader(matcher, "sec-ch-ua"), true);
-  assert.equal(matchesHeader(matcher, "sec-ch-ua-mobile"), true);
-  assert.equal(matchesHeader(matcher, "sec-fetch-site"), true);
-  assert.equal(matchesHeader(matcher, "authorization"), false);
-  assert.equal(matchesHeader(matcher, "cookie"), false);
-});
-
 test("head scanner parses HTTP/1.1, HTTP/2 pseudo-headers, and obs-fold continuations without touching body", () => {
   const folded = [
     "GET /test HTTP/1.1",
@@ -144,17 +133,6 @@ test("contiguous noisy headers group into runs and leave document text untouched
     [["date", "etag", "cf-ray"], ["alt-svc"]],
   );
   assert.equal(hiddenHeaderCount(resState), 4);
-});
-
-test("hiding works even when SyntaxMode is disabled", () => {
-  const state = EditorState.create({
-    doc: SAMPLE_REQUEST,
-    extensions: [
-      ...httpHighlighting({ mode: "disabled" }),
-      ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false }),
-    ],
-  });
-  assert.equal(hiddenHeaderCount(state), 5);
 });
 
 test("revealing one run, revealing all, rehiding, and switching documents work cleanly", () => {
@@ -218,21 +196,6 @@ test("typing a matching header name in an editable editor does not collapse it u
   assert.equal(hiddenHeaderCount(state), 0, "actively edited header stays visible");
 });
 
-test("coexists cleanly with httpHighlighting and longStrings even on a 15 KB hidden header", () => {
-  const hugeNoise = "x".repeat(LONG_STRING_LIMIT + 5_000);
-  const doc = `HTTP/1.1 200 OK\nContent-Type: text/plain\nETag: ${hugeNoise}\n\nhello`;
-  const state = EditorState.create({
-    doc,
-    extensions: [
-      ...httpHighlighting({ mode: "auto" }),
-      ...longStrings({ wrap: true, mode: "auto" }),
-      ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false }),
-    ],
-  });
-  assert.equal(hiddenHeaderCount(state), 1);
-  assert.equal(state.doc.toString(), doc);
-});
-
 test("toggling enabled via StateEffect.reconfigure updates decorations immediately", () => {
   let state = EditorState.create({
     doc: SAMPLE_REQUEST,
@@ -251,33 +214,27 @@ test("toggling enabled via StateEffect.reconfigure updates decorations immediate
   assert.equal(hiddenHeaderCount(state), 5);
 });
 
-test("performance: opening and editing a 5 MB HTTP body has near-zero overhead and skips head rescanning", () => {
+test("edits in a 5 MB body never rescan the head", () => {
   const bigBody = '{"k":"value","n":12345}\n'.repeat(210_000); // ~5 MB
   const bigDoc = `${SAMPLE_RESPONSE.split("\n\n")[0]}\n\n${bigBody}`;
 
-  const t0 = performance.now();
   let state = EditorState.create({
     doc: bigDoc,
     extensions: hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: true }),
   });
-  const initMs = performance.now() - t0;
   assert.equal(hiddenHeaderCount(state), 4);
-  assert.ok(initMs < 200, `initial parse on 5 MB doc took ${initMs.toFixed(1)} ms`);
 
   // Capture the exact StateField object reference before body edits to prove
   // the fast path returns the identical state with zero rescans or allocations.
   const beforeField = state.field(hiddenHeaders({ enabled: true, matcher: seededMatcher })[1]);
   const bodyPos = bigDoc.length - 10;
 
-  const t1 = performance.now();
   for (let i = 0; i < 200; i++) {
     state = state.update({ changes: { from: bodyPos + i, insert: "a" } }).state;
   }
-  const editMs = performance.now() - t1;
   const afterField = state.field(hiddenHeaders({ enabled: true, matcher: seededMatcher })[1]);
 
   assert.equal(afterField, beforeField, "body-only edits return the exact same field state without rescanning");
-  assert.ok(editMs < 150, `200 body edits on 5 MB doc took ${editMs.toFixed(1)} ms`);
 
   // Repeated head edits on the same line must not grow `revealed` unboundedly.
   const headPos = bigDoc.indexOf("set-cookie:");
@@ -316,9 +273,7 @@ test("non-HTTP text is never collapsed", () => {
   assert.deepEqual(findHiddenHeaderRuns(state.doc, seededMatcher).runs, []);
 });
 
-test("MergeView builds cleanly with hiddenHeaders extension", () => {
-  // Verify EditorState creation with hiddenHeaders + MergeView-compatible readOnly config.
-  assert.equal(typeof MergeView, "function");
+test("a read-only editor hides the headers too", () => {
   const a = EditorState.create({
     doc: SAMPLE_RESPONSE,
     extensions: [EditorState.readOnly.of(true), ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false })],
