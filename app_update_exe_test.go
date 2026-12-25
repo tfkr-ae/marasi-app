@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
-
-	"aead.dev/minisign"
 )
 
 // newWindowsInstallApp returns an App running release 16.10.2026 as
@@ -21,7 +19,7 @@ func newWindowsInstallApp(t *testing.T) *App {
 	releases.publishRelease("17.10.2026", "Notes.")
 	releases.addAsset("17.10.2026", "marasi-app.exe", updateBinary)
 	releases.addAsset("17.10.2026", "checksums.txt", checksums)
-	releases.addAsset("17.10.2026", "checksums.txt.minisig", minisign.Sign(keys.private, checksums))
+	releases.addAsset("17.10.2026", "checksums.txt.minisig", signChecksums(keys.private, checksums, "release", "17.10.2026"))
 
 	app, _ := newUpdateApp(t, "release", "16.10.2026", releases)
 	app.installLocation = filepath.Join(t.TempDir(), "marasi-app.exe")

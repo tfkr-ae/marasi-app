@@ -414,7 +414,7 @@ func (a *App) install(ctx context.Context, update *Update) error {
 	// signature wastes no download. It is instant, so the install shows the
 	// verify step only once the build is in; a failure here still stops at
 	// verify (failureStep).
-	sums, err := verifyChecksums(*a.signingKey, checksums, signature)
+	sums, err := verifyChecksums(*a.signingKey, checksums, signature, update.Channel, update.Version)
 	if err != nil {
 		return err
 	}

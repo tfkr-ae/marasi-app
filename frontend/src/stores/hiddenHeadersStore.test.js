@@ -124,3 +124,59 @@ test("toggleEnabled rolls back on persistence failure", async () => {
   await assert.rejects(() => store.toggleEnabled(), /disk full/);
   assert.equal(get(store.enabled), true);
 });
+
+test("hideHeader undo after a project switch is a no-op and leaves the next project's hidden headers intact", async () => {
+  let activeProject = "A";
+  const projects = {
+    A: null,
+    B: ["b-own"],
+  };
+  let appCfg = { Enabled: false, Headers: ["etag"] };
+  let live = true;
+  const store = createHiddenHeadersStore({
+    bind: () => ({ live: () => live }),
+    getAppConfig: async () => ({ Enabled: appCfg.Enabled, Headers: [...appCfg.Headers] }),
+    setEnabled: async (on) => {
+      appCfg = { ...appCfg, Enabled: on };
+      return { Enabled: appCfg.Enabled, Headers: [...appCfg.Headers] };
+    },
+    saveDefaultHeaders: async (headers) => {
+      appCfg = { ...appCfg, Headers: [...headers] };
+      return { Enabled: appCfg.Enabled, Headers: [...appCfg.Headers] };
+    },
+    resetDefaultHeaders: async () => ({ Enabled: appCfg.Enabled, Headers: [...SEEDED_HIDDEN_HEADERS] }),
+    getClientSetting: async () =>
+      projects[activeProject] ? { key: HIDDEN_HEADERS_KEY, value: [...projects[activeProject]] } : null,
+    setClientSetting: async (_key, value) => {
+      projects[activeProject] = [...value];
+    },
+    deleteClientSetting: async () => {
+      projects[activeProject] = null;
+    },
+  });
+
+  await store.readApp();
+  await store.loadProject();
+  const res = await store.hideHeader("x-a");
+  assert.deepEqual(projects.A, ["etag", "x-a"]);
+  assert.equal(get(store.enabled), true);
+
+  // Switch to project B while the Undo toast is still open.
+  store.clear();
+  activeProject = "B";
+  await store.loadProject();
+  assert.deepEqual(get(store.projectHeaders), ["b-own"]);
+
+  // Clicking Undo from project A's toast must not overwrite or delete project B's override.
+  await res.undo();
+  assert.deepEqual(projects.B, ["b-own"]);
+  assert.deepEqual(get(store.projectHeaders), ["b-own"]);
+  assert.equal(get(store.enabled), true);
+
+  // Also test connection switch without clear(): stale bound link makes undo a no-op.
+  const resB = await store.hideHeader("x-b");
+  assert.deepEqual(projects.B, ["b-own", "x-b"]);
+  live = false;
+  await resB.undo();
+  assert.deepEqual(projects.B, ["b-own", "x-b"]);
+});

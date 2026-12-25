@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"aead.dev/minisign"
 )
 
 // Install tests for the macOS app bundle. They run on any Unix with a fake
@@ -92,7 +90,7 @@ func publishSignedBundle(releases *fakeReleaseServer, keys signingKeys, tag stri
 	releases.addAsset(tag, "marasi-app.app.zip", zipped)
 	checksums := checksumsFor(map[string][]byte{"marasi-app.app.zip": zipped})
 	releases.addAsset(tag, "checksums.txt", checksums)
-	releases.addAsset(tag, "checksums.txt.minisig", minisign.Sign(keys.private, checksums))
+	releases.addAsset(tag, "checksums.txt.minisig", signChecksums(keys.private, checksums, "release", tag))
 }
 
 // teamFile is the fake team verifier: the team named in the bundle's TEAM

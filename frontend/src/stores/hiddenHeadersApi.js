@@ -7,6 +7,7 @@ import { createClientSettings } from "./clientSettingsApi.js";
 export function createHiddenHeadersApi(client, appConfig) {
   const settings = createClientSettings(client);
   return {
+    bind: () => client.bind?.(),
     getAppConfig: () => appConfig.getAppConfig(),
     setEnabled: (enabled) => appConfig.setEnabled(enabled),
     saveDefaultHeaders: (headers) => appConfig.saveDefaultHeaders(headers),

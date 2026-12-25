@@ -323,7 +323,7 @@
 				</p>
 				<div class="flex justify-end gap-2 pt-1">
 					<button bind:this={keepButton} type="button" class="btn btn-sm {neutral}" on:click={() => store.keepFix()}>Keep editing</button>
-					<button type="button" class="btn btn-sm {primary}" on:click={() => store.discardFix()}>Discard</button>
+					<button type="button" class="btn btn-sm {primary}" disabled={Boolean(leavingFix.saving || (leavingBoth && (fix?.saving || requestsFix?.saving)))} on:click={() => store.discardFix()}>Discard</button>
 				</div>
 			</div>
 		</div>

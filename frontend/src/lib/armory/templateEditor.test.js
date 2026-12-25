@@ -5,6 +5,9 @@ import { history, redo, undo } from "@codemirror/commands";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { armoryMarkerWrap } from "./templateEditor.js";
 import { armoryCompletionSource } from "../autocomplete/armory.js";
+import { templateBody } from "./templateBody.js";
+import { lineEndings } from "../prettify/lineEndings.js";
+import { templateLengthFollows } from "../prettify/templateLengthFollows.js";
 
 function createState(doc, selection, extra = []) {
   return EditorState.create({
@@ -231,4 +234,39 @@ test("IME composition and programmatic edits are left untouched", () => {
     changes: { from: 5, to: 10, insert: "@@" },
   }).state;
   assert.equal(programmatic.doc.toString(), "GET /@@ HTTP/1.1");
+});
+
+test("typing or pasting @@ over selected body text wraps intact when templateLengthFollows is active", () => {
+  // Exact EditableText.svelte order: armoryMarkerWrap before pane.extension (lineEndings + templateLengthFollows).
+  const withLength = (doc, selection) =>
+    createState(doc, selection, [
+      lineEndings(() => ({ text: doc, message: true })),
+      templateLengthFollows(() => true, templateBody),
+    ]);
+
+  // Exact Content-Length: 16 matching {"user":"admin"}
+  const doc = 'POST /api HTTP/1.1\nContent-Length: 16\n\n{"user":"admin"}';
+  const from = doc.indexOf("admin");
+  let state = withLength(doc, EditorSelection.single(from, from + "admin".length));
+  state = typeText(state, "@");
+  assert.equal(state.doc.toString(), 'POST /api HTTP/1.1\nContent-Length: 17\n\n{"user":"@admin"}');
+  state = typeText(state, "@");
+  assert.equal(state.doc.toString(), 'POST /api HTTP/1.1\nContent-Length: 16\n\n{"user":"@@admin@@"}');
+  assert.equal(state.selection.main.empty, true);
+  assert.equal(state.doc.sliceString(state.selection.main.head - 9, state.selection.main.head), "@@admin@@");
+
+  // Digit-count shift: Content-Length: 9 -> 10 on first @ must still keep pending wrap aligned for second @.
+  const shortDoc = 'POST /api HTTP/1.1\nContent-Length: 9\n\n{"u":"a"}';
+  const aPos = shortDoc.lastIndexOf("a");
+  let shortState = withLength(shortDoc, EditorSelection.single(aPos, aPos + 1));
+  shortState = typeText(shortState, "@");
+  assert.equal(shortState.doc.toString(), 'POST /api HTTP/1.1\nContent-Length: 10\n\n{"u":"@a"}');
+  shortState = typeText(shortState, "@");
+  assert.equal(shortState.doc.toString(), 'POST /api HTTP/1.1\nContent-Length: 9\n\n{"u":"@@a@@"}');
+  assert.equal(shortState.selection.main.empty, true);
+  assert.equal(shortState.doc.sliceString(shortState.selection.main.head - 5, shortState.selection.main.head), "@@a@@");
+
+  // Pasting @@ with exact Content-Length also wraps intact.
+  const pasted = pasteText(withLength(doc, EditorSelection.single(from, from + "admin".length)), "@@");
+  assert.equal(pasted.doc.toString(), 'POST /api HTTP/1.1\nContent-Length: 16\n\n{"user":"@@admin@@"}');
 });

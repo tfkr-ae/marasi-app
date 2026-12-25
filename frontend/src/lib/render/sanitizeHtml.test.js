@@ -78,3 +78,33 @@ test("prepareOfflineHtml creates a <head> wrapper for fragment HTML", () => {
   assert.ok(srcdoc.includes(`<head><meta http-equiv="Content-Security-Policy" content="${OFFLINE_CSP}">`));
   assert.ok(srcdoc.includes("<div>Hello fragment</div>"));
 });
+
+test("prepareOfflineHtml strips non-fragment navigation URLs while preserving in-document #fragments", () => {
+  const html = `<!doctype html><html><head><link rel="stylesheet" href="data:text/css,a{color:blue}"></head><body>
+    <a href="https://target.example/logout">Logout</a>
+    <a href="/relative/path">Relative</a>
+    <a href="//protocol-relative.example/x">ProtoRel</a>
+    <a href="mailto:user@example.com">Mail</a>
+    <a href="data:text/html,<h1>replace</h1>">Data</a>
+    <a href="">Empty</a>
+    <a href="#section-1">Jump</a>
+    <area href="https://target.example/map" alt="map">
+    <form action="https://target.example/submit"><button formaction="https://target.example/alt">Go</button></form>
+    <svg><a xlink:href="https://target.example/svg"><use href="#icon"></use></a></svg>
+  </body></html>`;
+
+  const { srcdoc, blockedScripts, blockedResources } = prepareOfflineHtml(html);
+  assert.equal(blockedScripts, 0);
+  assert.equal(blockedResources, 0);
+  assert.doesNotMatch(srcdoc, /target\.example/i);
+  assert.doesNotMatch(srcdoc, /protocol-relative\.example/i);
+  assert.doesNotMatch(srcdoc, /\/relative\/path/i);
+  assert.doesNotMatch(srcdoc, /mailto:/i);
+  assert.doesNotMatch(srcdoc, /data:text\/html/i);
+  assert.doesNotMatch(srcdoc, /\b(?:action|formaction|xlink:href)\s*=/i);
+  assert.doesNotMatch(srcdoc, /<a\s+href=""/i);
+  assert.ok(srcdoc.includes('<a>Logout</a>'));
+  assert.ok(srcdoc.includes('<a href="#section-1">Jump</a>'));
+  assert.ok(srcdoc.includes('<use href="#icon">'));
+  assert.ok(srcdoc.includes('href="data:text/css,a{color:blue}"'));
+});

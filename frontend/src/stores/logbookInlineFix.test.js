@@ -353,3 +353,26 @@ test("navigation guards protect unsaved staged requests", async () => {
   assert.equal(get(store).open, null);
   assert.equal(requestsFix(store), null);
 });
+
+test("an inline fix save finishing after discardFix never closes or replaces the next fix", async () => {
+  let releaseSave;
+  const api = fakeApi({ findings: [finding("f1")] });
+  api.saveFinding = () => new Promise((resolve) => (releaseSave = resolve));
+  const store = createLogbookStore(api);
+  await store.populate();
+
+  store.open("finding", "f1");
+  assert.equal(fix(store).item, "WriteUp");
+  store.updateFix({ WriteUp: "Old writeup" });
+  const saving = store.saveFix();
+
+  store.discardFix();
+  store.startFix("TreatmentPlan");
+  store.updateFix({ TreatmentPlan: "typing plan" });
+
+  releaseSave();
+  const res = await saving;
+  assert.equal(res.ok, true);
+  assert.equal(fix(store)?.item, "TreatmentPlan");
+  assert.equal(fix(store)?.draft.TreatmentPlan, "typing plan");
+});

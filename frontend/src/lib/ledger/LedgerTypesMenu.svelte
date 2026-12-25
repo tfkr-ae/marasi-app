@@ -24,6 +24,7 @@
 
 	const modalStore = getModalStore();
 	const exclusion = select(ledgerStore, (state) => state.exclusion);
+	const exclusionFailed = select(ledgerStore, (state) => state.exclusionFailed);
 	const ownExclusion = select(ledgerStore, (state) => state.ownExclusion);
 	const typeCounts = select(ledgerStore, (state) => state.typeCounts);
 
@@ -50,8 +51,10 @@
 
 	function setOpen(next) {
 		open = next;
-		if (open) ledgerStore.loadTypeCounts();
-		else find = "";
+		if (open) {
+			if ($exclusionFailed) ledgerStore.reloadExclusion();
+			ledgerStore.loadTypeCounts();
+		} else find = "";
 	}
 
 	/** Opens the menu with its find box focused, or closes it if the box already has focus. */
@@ -141,6 +144,18 @@
 			role="dialog"
 			aria-label="Content types"
 		>
+			{#if $exclusionFailed}
+				<div class="flex items-center justify-between gap-3 p-3 text-xs">
+					<span class="min-w-0 text-error-500" role="alert">Couldn't read hidden content types.</span>
+					<button
+						type="button"
+						class="btn btn-sm flex-none rounded-none px-2 py-1 text-xs {primary}"
+						on:click={() => ledgerStore.reloadExclusion()}
+					>
+						Retry
+					</button>
+				</div>
+			{:else}
 			<div class="flex flex-col gap-2 border-b border-primary-500 p-2">
 				<div class="input-group input-group-divider grid-cols-[auto_minmax(0,1fr)] rounded-none">
 					<div class="input-group-shim"><Search size={14} /></div>
@@ -299,6 +314,7 @@
 					{/if}
 				{/if}
 			</div>
+			{/if}
 		</div>
 	{/if}
 </div>

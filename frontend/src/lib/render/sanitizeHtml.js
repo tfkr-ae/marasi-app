@@ -40,6 +40,10 @@ function normalizedScheme(url) {
   return match ? match[1] : "";
 }
 
+function isInDocumentFragment(url) {
+  return String(url ?? "").trim().startsWith("#");
+}
+
 function isDangerousScheme(url) {
   const scheme = normalizedScheme(url);
   return scheme === "javascript" || scheme === "vbscript" || scheme === "file";
@@ -210,9 +214,11 @@ function hardenWithDomParser(html) {
           el.removeAttribute(attr.name);
           continue;
         }
-        if (NAV_URL_ATTRS.has(lower) && isDangerousScheme(attr.value)) {
-          el.removeAttribute(attr.name);
-          continue;
+        if (NAV_URL_ATTRS.has(lower)) {
+          if (isDangerousScheme(attr.value) || (el.tagName.toLowerCase() !== "link" && !isInDocumentFragment(attr.value))) {
+            el.removeAttribute(attr.name);
+            continue;
+          }
         }
         if (lower === "style") {
           const { css } = sanitizeCss(attr.value);
@@ -388,9 +394,16 @@ export function prepareOfflineHtml(html) {
           continue;
         }
       }
-      if (NAV_URL_ATTRS.has(attr.lower) && isDangerousScheme(attr.value)) {
-        blockedScripts += 1;
-        continue;
+      if (NAV_URL_ATTRS.has(attr.lower)) {
+        if (isDangerousScheme(attr.value)) {
+          blockedScripts += 1;
+          continue;
+        }
+        // Strip non-fragment navigation targets so clicking links or actions inside
+        // <iframe sandbox="" srcdoc> cannot navigate the frame or send requests.
+        if (lower !== "link" && !isInDocumentFragment(attr.value)) {
+          continue;
+        }
       }
       if (attr.lower === "style") {
         const cleaned = sanitizeCss(attr.value);

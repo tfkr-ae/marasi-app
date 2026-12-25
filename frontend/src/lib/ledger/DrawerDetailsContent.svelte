@@ -18,7 +18,7 @@
 	export let pair;
 	export let timing = "";
 	export let palette = [];
-	export let note = null;
+	export let note = undefined;
 	export let noteStatus = "saved";
 	/** Whether the Note editor pane is currently active. */
 	export let noteActive = false;
@@ -94,8 +94,10 @@
 		title="Open the note"
 		on:click={() => dispatch("openNote")}>{note}</button
 	>
+{:else if note === null}
+	<p class="mx-3 flex-none text-2xs text-error-500">Couldn't read the note.</p>
 {:else}
-	<p class="mx-3 flex-none text-2xs opacity-40">{note === null ? "…" : "No note"}</p>
+	<p class="mx-3 flex-none text-2xs opacity-40">{note === undefined ? "…" : "No note"}</p>
 {/if}
 
 <DrawerLinked {findings} {testCases} {match} />

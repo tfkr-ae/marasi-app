@@ -406,3 +406,55 @@ test("a changed draft counts as unsaved Logbook edits, which another client's sw
   store.updateDraft({ Tags: ["auth"] });
   assert.equal(hasUnsavedEdits(get(store)), true);
 });
+
+test("a save that finishes or fails after Discard never overwrites or closes the next edit session", async () => {
+  let releaseSave;
+  let releaseLink;
+  const api = fakeApi({ findings: [finding("f1")] });
+  api.saveFinding = () => new Promise((resolve) => (releaseSave = resolve));
+  api.linkRequestToFinding = () => new Promise((resolve, reject) => (releaseLink = { resolve, reject }));
+  const store = createLogbookStore(api);
+  await store.populate();
+
+  store.edit("finding", "f1");
+  store.updateDraft({ Title: "Edited f1" });
+  store.linkRequest("r2");
+  const saving = store.save();
+
+  // requestClose refuses to open a confirm prompt while saving.
+  assert.equal(store.requestClose(), "busy");
+  assert.equal(session(store).confirming, false);
+
+  // Even if Discard happens (e.g., programmatic or unmount) and a new session opens:
+  store.discard();
+  store.startNew("finding");
+  store.updateDraft({ Title: "Brand new typing" });
+
+  // Intermediate step completion must not overwrite the new session's draft.
+  releaseSave();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(session(store).draft.Title, "Brand new typing");
+
+  // Final completion must not close the new session.
+  releaseLink.resolve();
+  const res = await saving;
+  assert.equal(res.ok, true);
+  assert.equal(session(store)?.draft.Title, "Brand new typing");
+
+  // A failing stale save must also not attach its error to the new session.
+  let failSave;
+  api.saveFinding = () => new Promise((_resolve, reject) => (failSave = reject));
+  store.discard();
+  store.edit("finding", "f1");
+  store.updateDraft({ Title: "Will fail" });
+  const failing = store.save();
+  store.discard();
+  store.startNew("finding");
+  store.updateDraft({ Title: "Keep clean" });
+  failSave(new Error("boom"));
+  const failRes = await failing;
+  assert.equal(failRes.ok, false);
+  assert.equal(session(store)?.draft.Title, "Keep clean");
+  assert.equal(session(store)?.error, null);
+});

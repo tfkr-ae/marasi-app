@@ -50,7 +50,7 @@
 	export let onRequestAnyway = () => {};
 	export let onResponseAnyway = () => {};
 	export let responseText = "";
-	export let note = null;
+	export let note = undefined;
 	export let noteFor = null;
 	export let noteVersion = 0;
 	export let noteStatus = "saved";

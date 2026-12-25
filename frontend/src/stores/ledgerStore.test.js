@@ -1127,6 +1127,37 @@ test("the store says once the project's exclusion has loaded", async () => {
   assert.equal(get(store).exclusionLoaded, false);
 });
 
+test("a failed initial exclusion read blocks saveExclusion until reloaded so stored types aren't overwritten", async () => {
+  const api = fakeApi({ traffic: pairs(1), exclusion: ["image/*", "text/css"] });
+  let failRead = true;
+  const origGet = api.getExclusion;
+  let saved = null;
+  const origSet = api.setExclusion;
+  api.getExclusion = async () => {
+    if (failRead) throw new Error("service timeout");
+    return origGet();
+  };
+  api.setExclusion = async (types) => {
+    saved = types;
+    return origSet(types);
+  };
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.equal(get(store).exclusionLoaded, true);
+  assert.equal(get(store).exclusionFailed, true);
+
+  await assert.rejects(() => store.saveExclusion(["video/*"]), /Couldn't read hidden content types/);
+  assert.equal(saved, null, "must not overwrite stored exclusion while initial read failed");
+
+  failRead = false;
+  assert.equal(await store.reloadExclusion(), true);
+  assert.equal(get(store).exclusionFailed, false);
+  assert.deepEqual(get(store).exclusion, ["image/*", "text/css"]);
+
+  await store.saveExclusion([...get(store).exclusion, "video/*"]);
+  assert.deepEqual(saved, ["image/*", "text/css", "video/*"]);
+});
+
 test("query results count the pairs the exclusion hides too", async () => {
   const api = fakeApi({
     traffic: [pair(1), pair(2, { ContentType: "image/png" }), pair(3), pair(4, { ContentType: "image/png" })],

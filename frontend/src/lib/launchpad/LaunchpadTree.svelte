@@ -93,10 +93,10 @@
 	let lastSelectionRef = null;
 	let selectedEntrySet = new Set();
 	let selectedEntryPadId = null;
-	$: if (state.selection !== lastSelectionRef) {
-		lastSelectionRef = state.selection;
-		selectedEntryPadId = state.selection?.launchpadId ?? null;
-		selectedEntrySet = new Set(state.selection?.ids ?? []);
+	$: if (state.entrySelection !== lastSelectionRef) {
+		lastSelectionRef = state.entrySelection;
+		selectedEntryPadId = state.entrySelection.launchpadId;
+		selectedEntrySet = new Set(state.entrySelection.ids);
 	}
 	// Entry lists load when a launchpad opens (expanded, Expand all, or
 	// listed by a search); the tree's counts come from Marasi's summary.

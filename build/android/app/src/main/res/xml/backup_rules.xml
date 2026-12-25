@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marasi: exclude EncryptedSharedPreferences ("wails_secure") from Android
+     Auto Backup (API <= 30). Its Android Keystore master key is never backed
+     up, so restoring the encrypted file onto a new or factory-reset device
+     makes EncryptedSharedPreferences permanently unreadable. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="wails_secure.xml" />
+</full-backup-content>

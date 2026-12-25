@@ -32,7 +32,7 @@
 	export let canBrowserView = false;
 	export let onBrowserView = null;
 	export let onShowRaw = () => {};
-	export let note = null;
+	export let note = undefined;
 	export let noteFor = null;
 	export let noteVersion = 0;
 	export let saveNote = null;
@@ -155,8 +155,10 @@
 		<p class={message}>Waiting for the response…</p>
 	{/if}
 {:else if kind === "note"}
-	{#if note === null}
+	{#if note === undefined}
 		<p class={message}>Loading the note…</p>
+	{:else if note === null}
+		<p class="p-3 text-2xs text-error-500" role="alert">Couldn't read the note.</p>
 	{:else}
 		{#key `${noteFor}:${noteVersion}`}
 			<DrawerNote

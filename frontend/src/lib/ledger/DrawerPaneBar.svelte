@@ -22,6 +22,7 @@
 	export let metadataBody = null;
 	export let hasResponse = false;
 	export let hasNote = false;
+	export let noteLoaded = true;
 	export let noteStatus = "saved";
 	/** The pair's IndexCut: which bodies search reads only in part. */
 	export let indexCut = null;
@@ -44,6 +45,7 @@
 		metadataBody,
 		hasResponse,
 		hasNote,
+		noteLoaded,
 		noteStatus,
 	});
 

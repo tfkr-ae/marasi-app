@@ -51,11 +51,17 @@ func checksumsFor(assets map[string][]byte) []byte {
 	return out.Bytes()
 }
 
+// signChecksums signs checksums with the trusted comment CI writes for
+// channel and version.
+func signChecksums(private minisign.PrivateKey, checksums []byte, channel, version string) []byte {
+	return minisign.SignWithComments(private, checksums, appTrustedComment(channel, version), "")
+}
+
 // publishSignedRelease publishes tag with a Linux binary, its checksums.txt
 // and a signature over the checksums made with keys, as the publish job does.
 func publishSignedRelease(releases *fakeReleaseServer, keys signingKeys, tag string, binary []byte) {
 	checksums := checksumsFor(map[string][]byte{"marasi-app": binary})
-	publishRelease(releases, tag, binary, checksums, minisign.Sign(keys.private, checksums))
+	publishRelease(releases, tag, binary, checksums, signChecksums(keys.private, checksums, "release", tag))
 }
 
 // publishRelease publishes tag with the given Linux binary, checksums.txt
@@ -557,22 +563,34 @@ func TestFailedInstallLeavesTheInstallUnchangedAndSaysWhatFailed(t *testing.T) {
 		{"checksums changed after signing", func(r *fakeReleaseServer, keys signingKeys) {
 			signed := checksumsFor(map[string][]byte{"marasi-app": updateBinary})
 			tampered := checksumsFor(map[string][]byte{"marasi-app": []byte("evil")})
-			publishRelease(r, "17.10.2026", []byte("evil"), tampered, minisign.Sign(keys.private, signed))
+			publishRelease(r, "17.10.2026", []byte("evil"), tampered, signChecksums(keys.private, signed, "release", "17.10.2026"))
 		}, UpdateFailureSignature, InstallStepVerify, "not signed by the Marasi signing key"},
+		{"signature from an older release replayed", func(r *fakeReleaseServer, keys signingKeys) {
+			checksums := checksumsFor(map[string][]byte{"marasi-app": runningBinary})
+			publishRelease(r, "17.10.2026", runningBinary, checksums, signChecksums(keys.private, checksums, "release", "16.10.2026"))
+		}, UpdateFailureSignature, InstallStepVerify, "signature is for another release"},
+		{"nightly signature replayed on the release channel", func(r *fakeReleaseServer, keys signingKeys) {
+			checksums := checksumsFor(map[string][]byte{"marasi-app": updateBinary})
+			publishRelease(r, "17.10.2026", updateBinary, checksums, signChecksums(keys.private, checksums, "nightly", "17.10.2026 (nightly abc1234)"))
+		}, UpdateFailureSignature, InstallStepVerify, "signature is for another release"},
+		{"signature without a trusted comment", func(r *fakeReleaseServer, keys signingKeys) {
+			checksums := checksumsFor(map[string][]byte{"marasi-app": updateBinary})
+			publishRelease(r, "17.10.2026", updateBinary, checksums, minisign.Sign(keys.private, checksums))
+		}, UpdateFailureSignature, InstallStepVerify, "signature is for another release"},
 		{"no signature published", func(r *fakeReleaseServer, _ signingKeys) {
 			publishRelease(r, "17.10.2026", updateBinary, checksumsFor(map[string][]byte{"marasi-app": updateBinary}), nil)
 		}, UpdateFailureSignature, InstallStepVerify, "no signature"},
 		{"build differs from its signed checksum", func(r *fakeReleaseServer, keys signingKeys) {
 			checksums := checksumsFor(map[string][]byte{"marasi-app": updateBinary})
-			publishRelease(r, "17.10.2026", []byte("corrupted"), checksums, minisign.Sign(keys.private, checksums))
+			publishRelease(r, "17.10.2026", []byte("corrupted"), checksums, signChecksums(keys.private, checksums, "release", "17.10.2026"))
 		}, UpdateFailureChecksum, InstallStepVerify, "does not match its signed checksum"},
 		{"build missing from the signed checksums", func(r *fakeReleaseServer, keys signingKeys) {
 			checksums := checksumsFor(map[string][]byte{"marasi-app.exe": updateBinary})
-			publishRelease(r, "17.10.2026", updateBinary, checksums, minisign.Sign(keys.private, checksums))
+			publishRelease(r, "17.10.2026", updateBinary, checksums, signChecksums(keys.private, checksums, "release", "17.10.2026"))
 		}, UpdateFailureChecksum, InstallStepVerify, "do not list marasi-app"},
 		{"no build for this platform", func(r *fakeReleaseServer, keys signingKeys) {
 			checksums := checksumsFor(map[string][]byte{"marasi-app.exe": updateBinary})
-			publishRelease(r, "17.10.2026", nil, checksums, minisign.Sign(keys.private, checksums))
+			publishRelease(r, "17.10.2026", nil, checksums, signChecksums(keys.private, checksums, "release", "17.10.2026"))
 			r.addAsset("17.10.2026", "marasi-app.exe", updateBinary)
 		}, UpdateFailureNoBuild, InstallStepDownload, "this release has no build for your platform"},
 	}
@@ -745,4 +763,58 @@ func TestCheckFindingANewerBuildWhileARestartIsPendingKeepsTheInstalledUpdate(t 
 			t.Fatalf("wanted 17.10.2026 still pending a restart, got %q %+v", state.Status, state.Update)
 		}
 	}
+}
+
+func TestNightlyReplacedBeforeInstallIsRefusedWhenSignatureNamesTheNewerNightly(t *testing.T) {
+	releases := newFakeReleaseServer(t)
+	keys := newSigningKeys(t)
+	nightlyA := "18.10.2026 (nightly 1111111)"
+	nightlyB := "19.10.2026 (nightly 2222222)"
+	publishNightly := func(version, commit string, binary []byte) {
+		releases.publish(fakeRelease{
+			Tag:        "nightly",
+			Name:       version,
+			Notes:      "Commit: " + commit + "\n",
+			Prerelease: true,
+		})
+		checksums := checksumsFor(map[string][]byte{"marasi-app": binary})
+		releases.addAsset("nightly", "marasi-app", binary)
+		releases.addAsset("nightly", "checksums.txt", checksums)
+		releases.addAsset("nightly", "checksums.txt.minisig", signChecksums(keys.private, checksums, "nightly", version))
+	}
+
+	publishNightly(nightlyA, "1111111111111111111111111111111111111111", updateBinary)
+	app, events := newNightlyInstallApp(t, releases, keys)
+	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeAvailable || check.Update.Version != nightlyA {
+		t.Fatalf("wanted nightly A available, got %+v", check)
+	}
+
+	// Nightly B replaces the moving "nightly" tag before Install runs.
+	publishNightly(nightlyB, "2222222222222222222222222222222222222222", []byte("#!/bin/sh\necho nightly B\n"))
+	result, err := app.InstallUpdate()
+	if err != nil {
+		t.Fatalf("installing: %v", err)
+	}
+	if result.Outcome != InstallOutcomeFailed || result.Failure == nil ||
+		result.Failure.Kind != UpdateFailureSignature || result.Failure.Step != InstallStepVerify ||
+		!strings.Contains(result.Failure.Reason, "signature is for another release") {
+		t.Fatalf("wanted signature mismatch failure at verify step, got %+v", result)
+	}
+	if !strings.HasSuffix(result.Failure.ReleasePage, "/releases/tag/nightly") {
+		t.Fatalf("wanted nightly release page link, got %q", result.Failure.ReleasePage)
+	}
+	assertInstalled(t, app.installLocation, runningBinary)
+	if !events.has(updateFailedEvent) || events.has(updateInstalledEvent) {
+		t.Fatalf("wanted %s without %s, got %v", updateFailedEvent, updateInstalledEvent, events.names)
+	}
+
+	// After checking again so the app knows about nightly B, installing succeeds.
+	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeAvailable || check.Update.Version != nightlyB {
+		t.Fatalf("wanted nightly B available, got %+v", check)
+	}
+	result, err = app.InstallUpdate()
+	if err != nil || result.Outcome != InstallOutcomeInstalled {
+		t.Fatalf("wanted nightly B installed, got %+v (%v)", result, err)
+	}
+	assertInstalled(t, app.installLocation, []byte("#!/bin/sh\necho nightly B\n"))
 }

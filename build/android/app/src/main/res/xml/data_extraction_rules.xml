@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marasi: exclude EncryptedSharedPreferences ("wails_secure") from Android
+     cloud backup and device-to-device transfer (API 31+). Its Android Keystore
+     master key is device-bound, so restoring the encrypted file breaks saved
+     credentials until app data is cleared. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="wails_secure.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="wails_secure.xml" />
+    </device-transfer>
+</data-extraction-rules>

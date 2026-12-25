@@ -7,6 +7,7 @@
 	import { X } from "lucide-svelte";
 	import { findingStore } from "../../stores/findingStore";
 	import { toastDone, toastError } from "../toasts.js";
+	import { filterRecordOptions, recordOptions } from "./selectRecordOptions.js";
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const placeholder = "Search for existing finding...";
@@ -16,27 +17,8 @@
 	let requestID = $modalStore[0]?.meta?.requestID ?? "";
 	let mode = $modalStore[0]?.meta?.mode ?? "link";
 
-	$: autocompleteOptions = [...$findingStore]
-		.reverse()
-		.filter((finding) => {
-			if (mode === "unlink") {
-				return finding.Requests?.includes(requestID);
-			}
-
-			return !finding.Requests?.includes(requestID);
-		})
-		.map((finding, i) => ({
-			label: `${i + 1} - ${finding.Title}`,
-			value: finding.ID,
-			...finding,
-		}));
-	const filter = () => {
-		const inputFormatted = input.toLowerCase().trim();
-		if (!inputFormatted) return autocompleteOptions;
-		return autocompleteOptions.filter((opt) =>
-			opt.label.toLowerCase().includes(inputFormatted),
-		);
-	};
+	$: autocompleteOptions = recordOptions($findingStore, requestID, mode);
+	const filter = () => filterRecordOptions(autocompleteOptions, input);
 </script>
 
 {#if $modalStore[0]}

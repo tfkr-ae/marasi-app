@@ -1,10 +1,15 @@
 // CodeMirror helpers for Armory's TemplateEditor. Pure JS, for `node --test`.
-import { EditorSelection, EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 
 // Records the selection ranges right after the first `@` was prepended to a
 // non-empty selection, so a second `@` immediately completes `@@...@@` around
-// the highlighted text instead of replacing it.
-const setPendingWrap = StateEffect.define();
+// the highlighted text instead of replacing it. Mapping keeps the ranges valid
+// when a sequential filter (such as templateLengthFollows changing
+// Content-Length's digit count) edits text before the selection.
+const setPendingWrap = StateEffect.define({
+  map: (ranges, mapping) =>
+    ranges && ranges.map((r) => ({ from: mapping.mapPos(r.from, 1), to: mapping.mapPos(r.to, -1) })),
+});
 
 const pendingWrapField = StateField.define({
   create: () => null,
@@ -60,7 +65,11 @@ function isPendingMatch(state) {
   return true;
 }
 
-const markerWrapFilter = EditorState.transactionFilter.of((tr) => {
+// CodeMirror runs transaction filters from lowest precedence to highest, so
+// Prec.low ensures markerWrapFilter sees the raw selection replacement before
+// templateLengthFollows appends a sequential Content-Length update.
+const markerWrapFilter = Prec.low(
+  EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || tr.startState.readOnly) return tr;
   if (tr.isUserEvent("input.type.compose")) return tr;
 
@@ -120,7 +129,8 @@ const markerWrapFilter = EditorState.transactionFilter.of((tr) => {
     userEvent,
     scrollIntoView: tr.scrollIntoView,
   };
-});
+  }),
+);
 
 /**
  * CodeMirror extension for Armory's TemplateEditor: when text is highlighted

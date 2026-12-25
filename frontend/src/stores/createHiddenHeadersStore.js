@@ -7,6 +7,8 @@
 // content so unrelated refreshes/resyncs preserve the exact matcher reference
 // and trigger zero CodeMirror reconfigurations.
 import { derived, get, writable } from "svelte/store";
+import { boundAction } from "../lib/service/boundAction.js";
+import { isSuperseded } from "../lib/service/errors.js";
 import {
   SEEDED_HIDDEN_HEADERS,
   compileHeaderMatcher,
@@ -131,9 +133,10 @@ export function createHiddenHeadersStore(api) {
     const next = normalizeHeaderRules(headers);
     const before = get(projectHeaders);
     const at = generation;
+    const action = boundAction(api.bind?.());
     projectHeaders.set(next);
     try {
-      await api.setClientSetting(HIDDEN_HEADERS_KEY, next);
+      await action.step(() => api.setClientSetting(HIDDEN_HEADERS_KEY, next));
       return next;
     } catch (error) {
       if (at === generation) projectHeaders.set(before);
@@ -144,9 +147,10 @@ export function createHiddenHeadersStore(api) {
   async function resetProject() {
     const before = get(projectHeaders);
     const at = generation;
+    const action = boundAction(api.bind?.());
     projectHeaders.set(null);
     try {
-      await api.deleteClientSetting(HIDDEN_HEADERS_KEY);
+      await action.step(() => api.deleteClientSetting(HIDDEN_HEADERS_KEY));
     } catch (error) {
       if (at === generation) projectHeaders.set(before);
       throw error;
@@ -168,21 +172,33 @@ export function createHiddenHeadersStore(api) {
     const wasEnabled = get(enabled);
 
     if (useProject) {
+      const at = generation;
+      const link = api.bind?.();
+      const stillHere = () => at === generation && (link?.live() ?? true);
       const beforeProject = get(projectHeaders);
       const current = beforeProject ?? get(appHeaders);
       const already = current.includes(rule);
       if (!already) await saveProject([...current, rule]);
+      if (!stillHere()) {
+        return { rule, added: !already, scope: "project", async undo() {} };
+      }
       if (!wasEnabled) await setEnabled(true);
       return {
         rule,
         added: !already,
         scope: "project",
         async undo() {
-          if (!already) {
-            if (beforeProject === null) await resetProject();
-            else await saveProject(beforeProject);
+          if (!stillHere()) return;
+          try {
+            if (!already) {
+              if (beforeProject === null) await resetProject();
+              else await saveProject(beforeProject);
+            }
+            if (!wasEnabled && stillHere()) await setEnabled(false);
+          } catch (error) {
+            if (isSuperseded(error)) return;
+            throw error;
           }
-          if (!wasEnabled) await setEnabled(false);
         },
       };
     }

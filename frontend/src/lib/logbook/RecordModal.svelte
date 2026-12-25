@@ -190,8 +190,8 @@
 					</div>
 					<div class="flex justify-end gap-2 pt-1">
 						<button bind:this={keepButton} type="button" class="btn btn-sm {neutral}" on:click={() => logbookStore.keepEditing()}>Keep editing</button>
-						<button type="button" class="btn btn-sm {neutral}" on:click={() => logbookStore.discard()}>Discard</button>
-						<button type="button" class="btn btn-sm {primary}" on:click={saveAndClose}>Save and close</button>
+						<button type="button" class="btn btn-sm {neutral}" disabled={session.saving} on:click={() => logbookStore.discard()}>Discard</button>
+						<button type="button" class="btn btn-sm {primary}" disabled={session.saving} on:click={saveAndClose}>Save and close</button>
 					</div>
 				</div>
 			</div>
