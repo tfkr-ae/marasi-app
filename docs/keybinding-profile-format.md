@@ -59,7 +59,7 @@ These are the profile semantics of [Keybinding profiles override recoverable fac
 
 ### Menu letters
 
-In the Marasi menu, ⌘ (Ctrl on Windows and Linux) and a menu group's menu letter open that group. A group without an override in `letters` keeps its factory letter, so the factory letters are always recoverable. An override for a group that this Marasi build does not have is kept and has no effect.
+In the Marasi menu, ⌥ (Alt on Windows and Linux) and a menu group's menu letter open that group. A group without an override in `letters` keeps its factory letter, so the factory letters are always recoverable. An override for a group that this Marasi build does not have is kept and has no effect.
 
 A menu letter is one capital letter `A` to `Z`. `K`, `Q` and `H` are never menu letters, on any platform: ⌘K opens and closes the menu, and ⌘Q and ⌘H quit and hide Marasi on macOS. Two menu groups at one menu level cannot share a letter. A level is the global groups, or one page context's groups together with those of the contexts that share its menu (the Launchpad tree's beside the Launchpad's) and the global groups, because every menu lists the global groups.
 
@@ -84,6 +84,7 @@ Marasi reads and checks the whole file before it changes anything. It rejects th
 - a binding cannot be read or is reserved;
 - on either platform, the menu opening (`global.open-menu`) has no binding or another action shadows it;
 - on either platform, two actions that can be active at the same time share a binding;
+- on either platform, an action reachable from a menu is bound to ⌥ (Alt on Windows and Linux) plus the menu letter of a group in that menu;
 - a menu group id is invalid or appears twice, a menu letter is not one capital letter `A` to `Z` or is `K`, `Q` or `H`, or two menu groups at one menu level share a letter. The message names both groups, as Settings does when it refuses to save.
 
 Overrides for missing actions are not errors.

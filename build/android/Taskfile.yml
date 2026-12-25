@@ -6,7 +6,6 @@ includes:
 vars:
   APP_ID: '{{.APP_ID | default "ae.tfkr.marasi"}}'
   MIN_SDK: '24'
-  TARGET_SDK: '35'
   # The emulator runs the host architecture; physical devices are arm64
   HOST_ARCH:
     sh: '[ "$(uname -m)" = "x86_64" ] && echo "amd64" || echo "arm64"'
@@ -44,8 +43,6 @@ tasks:
         vars:
           BUILD_FLAGS:
             ref: .BUILD_FLAGS
-          PRODUCTION:
-            ref: .PRODUCTION
     cmds:
       - echo "Building Android app {{.APP_NAME}}..."
       - task: compile:go:shared
@@ -53,8 +50,6 @@ tasks:
           ARCH: '{{.ARCH | default .HOST_ARCH}}'
     vars:
       BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,android -trimpath -buildvcs=false{{else}}-tags android,debug -buildvcs=false -gcflags=all="-l"{{end}}'
-    env:
-      PRODUCTION: '{{.PRODUCTION | default "false"}}'
 
   compile:go:shared:
     summary: Compile Go code to shared library (.so)
@@ -123,16 +118,6 @@ tasks:
       # strips from the shipped library and puts in the bundle's native
       # debug symbols for Play's crash reports (app/build.gradle).
       LDFLAGS: '{{if eq .PRODUCTION "true"}}-w{{end}}{{.LDFLAGS_X}}'
-
-  compile:go:all-archs:
-    summary: Compile Go code for all Android architectures (fat APK)
-    cmds:
-      - task: compile:go:shared
-        vars:
-          ARCH: arm64
-      - task: compile:go:shared
-        vars:
-          ARCH: amd64
 
   package:
     summary: Packages a production build of the application into a signed release APK
@@ -218,21 +203,6 @@ tasks:
         cp app/build/outputs/apk/release/app-release.apk "../../{{.BIN_DIR}}/{{.APP_NAME}}.apk"
         echo "Release APK created: {{.BIN_DIR}}/{{.APP_NAME}}.apk"
 
-  assemble:aab:
-    summary: Assembles a debug AAB (Android App Bundle) using Gradle
-    preconditions:
-      - sh: 'command -v java >/dev/null || [ -n "$JAVA_HOME" ]'
-        msg: "Java not found. Install a JDK (e.g. brew install openjdk@21) and/or set JAVA_HOME"
-    cmds:
-      - |
-        cd build/android
-        # The exec bit is lost when gradlew is extracted from the embedded
-        # build assets, so restore it before invoking the wrapper.
-        chmod +x ./gradlew
-        ./gradlew bundleDebug
-        cp app/build/outputs/bundle/debug/app-debug.aab "../../{{.BIN_DIR}}/{{.APP_NAME}}.aab"
-        echo "AAB created: {{.BIN_DIR}}/{{.APP_NAME}}.aab"
-
   assemble:aab:release:
     summary: Assembles a release AAB for Play Store upload, signed with the upload key ANDROID_KEYSTORE_FILE names
     preconditions:
@@ -269,23 +239,6 @@ tasks:
       - build/android/gen/main_android.gen.go
     cmds:
       - wails3 android overlay:gen -out build/android/overlay.json -config build/config.yml
-
-  generate:android:bindings:
-    internal: true
-    summary: Generates bindings for Android
-    sources:
-      - "**/*.go"
-      - go.mod
-      - go.sum
-    generates:
-      - frontend/bindings/**/*
-    cmds:
-      # Bindings are generated from the Go AST; CGO is disabled so the NDK
-      # is not required for this step
-      - wails3 generate bindings -f '-tags android' -clean=true
-    env:
-      GOOS: android
-      CGO_ENABLED: 0
 
   ensure-emulator:
     internal: true

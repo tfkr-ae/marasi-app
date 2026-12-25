@@ -32,10 +32,4 @@ fi
 EVIDENCE_DIR=$(evidence_dir)
 CDP_PORT=$(cat "$CDP_PORT_FILE")
 APP_URL=$(app_url)
-if [ "$ACTION" = "compare" ] || [ "$ACTION" = "steps" ]; then
-	node "$SCRIPT_DIR/cdp.mjs" drive "$CDP_PORT" "$APP_URL" "$EVIDENCE_DIR" "$VIEWPORT_WIDTH" "$VIEWPORT_HEIGHT" "$FEATURE" "$ACTION" "$LABEL" "$SHORTCUT"
-elif [ -n "$ACTION" ]; then
-	node "$SCRIPT_DIR/cdp.mjs" drive "$CDP_PORT" "$APP_URL" "$EVIDENCE_DIR" "$VIEWPORT_WIDTH" "$VIEWPORT_HEIGHT" "$FEATURE" "$ACTION"
-else
-	node "$SCRIPT_DIR/cdp.mjs" drive "$CDP_PORT" "$APP_URL" "$EVIDENCE_DIR" "$VIEWPORT_WIDTH" "$VIEWPORT_HEIGHT" "$FEATURE"
-fi
+node "$SCRIPT_DIR/cdp.mjs" drive "$CDP_PORT" "$APP_URL" "$EVIDENCE_DIR" "$VIEWPORT_WIDTH" "$VIEWPORT_HEIGHT" "$FEATURE" "$ACTION" "$LABEL" "$SHORTCUT"

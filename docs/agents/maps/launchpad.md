@@ -1,6 +1,6 @@
 # Launchpad
 
-Which files work together on the Launchpad page, how a launch travels through Go and back as events, and where an entry action goes. Names are functions and files, so search for them.
+Which files work together on the Launchpad page, how a launch travels through the service and back as events, and where an entry action goes. Names are functions and files, so search for them.
 
 ## Files
 
@@ -23,7 +23,7 @@ Which files work together on the Launchpad page, how a launch travels through Go
 2. The service publishes `launch.started` and then `launch.completed`, `launch.cancelled` or `launch.failed`. `launchpadStore.js` passes them to `onLaunchStarted` and `onLaunchFinished`.
 3. The new entry arrives as a `request` event (`onRequest` in the store).
 
-While a launch is pending, Marasi refuses to move or remove its pair, or to delete its launchpad. Go reports that as `launch_pending` through `launchpadError`. The store then reads the pending launches again (`PendingLaunches`), and the page explains the refusal with the helpers in `frontend/src/lib/launchPending.js`, which the Ledger shares. `entryMove.js` handles the codes for stale views.
+While a launch is pending, Marasi refuses to move or remove its pair, or to delete its launchpad. The service refuses with `launch_pending`. The store then reads the pending launches again (`loadPendingLaunches`), and the page explains the refusal with the helpers in `frontend/src/lib/launchPending.js`, which the Ledger shares. `entryMove.js` handles the codes for stale views.
 
 A launch shows its response: the workspace's `followLaunch` follows `latestLaunchByLaunchpad`, the id of each launchpad's newest launch. Don't use `pendingLaunchOf` for that. The events of a launch that takes a few milliseconds come in one read of the stream, and are applied before Svelte draws, so nothing ever sees it pending.
 
@@ -96,7 +96,7 @@ Compare shows its two entries as HTTP, Raw or Hex. `compare.form` in the store h
 
 1. Add the item to `entryMenuFor`, with an `actionId` if it has a shortcut. Use `unlessLaunching` to disable it for pending entries.
 2. Add a branch to `runEntryAction`, which treats unknown types as a move (see its comment).
-3. Add a store method, and map its API name in `launchpadStore.js` and in `fakeApi` in the tests.
+3. Add a store method, and map its API name in `launchpadApi.js` and in `fakeApi` in the tests.
 4. For a shortcut, add a catalog row in `launchpad.tree` and a `launchpadMenu` entry that calls `runEntryShortcut` (see `keybindings-and-menus.md`).
 
 ## Open messages
@@ -111,7 +111,7 @@ The entry menu's Finding and Test case submenus sit between those and Remove. Th
 
 - `new-finding` and `new-test-case` open the Logbook modal through `newRecord` with the entries' ids as its requests. Nothing is saved until Save. Their New items carry the `launchpad.tree.create-finding` and `launchpad.tree.create-test-case` shortcuts (⌘⇧F, ⌘⇧T), which `runEntryShortcut` runs like the Order ones. `recordItems` takes the ids as `newActionIds`, so a menu without shortcuts leaves them out.
 - `link-finding`, `unlink-finding`, `link-test-case` and `unlink-test-case` carry `{ id, title }`. `runRecordAction` on the page calls the store's `linkEntriesToRecord` or `unlinkEntriesFromRecord(ids, kind, recordId)`, with `kind` "finding" or "test_case". `LINK_ACTIONS` maps each type to its direction, noun and kind. `changeLinks` words success and an unchanged result as the Ledger does (`linkedText`, `unchangedText`), but a failure always offers Retry: a launchpad's selection is always `{ ids }`, so the Ledger's case that builds a job can't happen, and the spec wants a retry.
-- The store sends an `{ ids }` selection to its API's `linkEntriesToRecord` or `unlinkEntriesFromRecord`, which `launchpadStore.js` maps to `LinkTraffic` and `UnlinkTraffic` through `relinked` (`stores/relinked.js`, shared with the Ledger). `relinked` reloads that kind's list, so the checkmarks are right the next time the menu opens.
+- The store sends an `{ ids }` selection to its API's `linkEntriesToRecord` or `unlinkEntriesFromRecord`, which `launchpadApi.js` sends to the service's link/unlink routes and `launchpadStore.js` wraps with `relinked` (`stores/relinked.js`, shared with the Ledger). `relinked` reloads that kind's list, so the checkmarks are right the next time the menu opens.
 
 ## The launchpad menu
 
@@ -127,7 +127,7 @@ Right-clicking a launchpad row in `LaunchpadTree.svelte` calls the page's `openL
 
 - **Unsaved drafts.** `reportUnsavedDrafts` tells Go how many unsaved drafts there are (`SetUnsavedDraftCount`), so `confirmLosingWork` asks before a project switch or quitting.
 - **The Ledger** reads `launchpads` and `launchesById` from `launchpadStore` for its row menu, and calls `populate` after a change. Its "Jump to Launchpad" opens `/launchpad?id=`, which `openJump` handles.
-- **Project switch.** `openProject` in `frontend/src/stores.js` clears the store and fills it again.
+- **Project switch.** `launchpadStore.js` registers `clear`, `load` and `resync` with `projectData` (`stores/projectData.js`).
 
 ## Decisions
 

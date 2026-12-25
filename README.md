@@ -34,16 +34,10 @@ Marasi (مراسي) is Arabic for dockyards — places where ships are received,
 - Real-time event communication between frontend and backend
 - Project file management with .marasi format
 
-### Proxy Engine
-- Built on [Google Martian Proxy](https://github.com/google/martian) via Marasi library
-
 ### Extension System
-Lua based extension support, three built-in extensions:
-- **Compass**: Scope management and traffic filtering
+Lua based extension support, two built-in extensions:
 - **Checkpoint**: Request/response interception rules
 - **Workshop**: Lua development environment
-
-The ability to add custom extensions coming soon.
 
 ### Application File Format
 SQLite-based application file format stores:

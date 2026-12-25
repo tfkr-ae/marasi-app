@@ -63,7 +63,7 @@ All three hold together, and none is an extra:
 - User docs and feature screenshots: the `tfkr-ae/marasi-blog` repo, under `content/docs/` and `assets/images/features/`, published at [marasi.app](https://marasi.app).
 - Realistic app states: the `verify-marasi` skill runs the app against real captured traffic. Its page guides are in `.agents/skills/verify-marasi/features/`.
 - Privacy facts: `PRIVACY.md`. No account, telemetry, analytics or ads.
-- **Out of date:** `README.md` and the website's landing page still describe Compass as a Lua extension. It is not one; `GLOSSARY.md` is right.
+- **Out of date:** the website's landing page still describes Compass as a Lua extension. It is not one; `GLOSSARY.md` is right.
 - **Absent:** no testimonials, user counts, customer names, user research or comparative benchmarks were found. Don't invent any.
 
 ## Product Principles
@@ -82,5 +82,3 @@ A practical baseline, with no formal standard claimed:
 - Every action works from the keyboard, with visible focus.
 - Layouts hold at every Text size, and at the phone's own text size on top of it. Text is sized in rem.
 - Colour never carries meaning alone. Highlights, status and severity also need text, a shape or a position.
-
-Known gap: the frontend has no `prefers-reduced-motion` handling. Whether the baseline should require it is undecided.

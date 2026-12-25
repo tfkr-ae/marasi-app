@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Records frontend/src/lib/checkpoint/httpParse.cases.json from Marasi itself:
-# what Checkpoint's rebuild says of each input in
-# scripts/checkpoint-parse-cases/inputs.json, at the marasi version go.mod
-# pins. Run it after bumping the pin; http_parse_cases_test.go fails until then.
+# re-runs Checkpoint's rebuild over every case in httpParse.cases.json at the
+# marasi version go.mod pins, rewriting its recorded error. Add a new case to
+# httpParse.cases.json (without an error) and run this script; also run it
+# after bumping the pin, as http_parse_cases_test.go fails until then.
 #
 # The recorder (scripts/checkpoint-parse-cases/record_test.go.txt) needs
 # marasi's unexported Checkpoint code, so it runs as a test of package marasi
@@ -29,7 +30,7 @@ cp scripts/checkpoint-parse-cases/record_test.go.txt "$work/marasi/zz_record_che
 out="$root/frontend/src/lib/checkpoint/httpParse.cases.json"
 (
   cd "$work/marasi"
-  CHECKPOINT_PARSE_INPUTS="$root/scripts/checkpoint-parse-cases/inputs.json" \
+  CHECKPOINT_PARSE_INPUTS="$out" \
     CHECKPOINT_PARSE_OUTPUT="$out" \
     MARASI_VERSION="$version" \
     GOWORK=off go test -count=1 -run '^TestRecordCheckpointParseCases$' .

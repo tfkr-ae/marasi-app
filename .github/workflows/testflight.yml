@@ -113,7 +113,7 @@ jobs:
       # connected service against (cli_carried.go's carriedMarasiVersion).
       - name: Marasi version
         env:
-          CHANNEL: ${{ inputs.channel || 'release' }}
+          CHANNEL: ${{ inputs.channel }}
           GH_TOKEN: ${{ github.token }}
         run: |
           marasi_version=$(go run ./cmd/carry-cli -channel "$CHANNEL" -version-only)
@@ -122,7 +122,7 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ inputs.version }}
-          CHANNEL: ${{ inputs.channel || 'release' }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           # build/ios/scripts/store-version.sh turns DD.MM.YYYY into the
           # App Store's YYYY.M.D.

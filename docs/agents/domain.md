@@ -7,8 +7,6 @@ How engineering skills should consume this repo's domain documentation when expl
 - `GLOSSARY.md` at the repo root.
 - `docs/adr/`: read ADRs that touch the area you're about to work in.
 
-If these paths do not exist, proceed silently. The `/domain-modeling` skill creates them when terms or decisions get resolved.
-
 ## Name ADRs by date and slug
 
 Name a new ADR `docs/adr/YYYY-MM-DD-<slug>.md`, dated the day you write it. This overrides the sequential numbering in `/domain-modeling`: parallel worktrees each took the same next number. Refer to an ADR by its path, as a markdown link in docs. Cite a Marasi ADR as `marasi docs/adr/<file>.md`.

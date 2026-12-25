@@ -20,15 +20,8 @@ case $SERVICE_MODE in
 		;;
 esac
 if [ -z "$CHROME_BIN" ]; then
-	if [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
-		CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-	elif command -v google-chrome >/dev/null 2>&1; then
-		CHROME_BIN=$(command -v google-chrome)
-	elif command -v chromium >/dev/null 2>&1; then
-		CHROME_BIN=$(command -v chromium)
-	else
-		CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-	fi
+	CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+	[ -x "$CHROME_BIN" ] || CHROME_BIN=$(command -v google-chrome || command -v chromium || printf '%s' "$CHROME_BIN")
 fi
 
 if [ -f "$PID_FILE" ]; then
@@ -53,7 +46,7 @@ resolve_cli
 # taken, and the service-status check below then fails).
 [ -n "$PORT" ] || PORT=$(free_port)
 [ -n "$SERVER_PORT" ] || SERVER_PORT=$(free_port)
-[ -z "$PORT" ] || [ "$PORT" != "$SERVER_PORT" ] || {
+[ "$PORT" != "$SERVER_PORT" ] || {
 	printf 'Proxy and server ports are both %s.\n' "$PORT" >&2
 	exit 1
 }
@@ -62,7 +55,7 @@ resolve_cli
 # stays on "Starting...". Pick DevTools' port here, apart from both.
 if [ "$CDP_PORT" = 0 ]; then
 	CDP_PORT=$(free_port)
-	while [ "$CDP_PORT" = "${PORT:-}" ] || [ "$CDP_PORT" = "$SERVER_PORT" ]; do
+	while [ "$CDP_PORT" = "$PORT" ] || [ "$CDP_PORT" = "$SERVER_PORT" ]; do
 		CDP_PORT=$(free_port)
 	done
 fi
@@ -83,7 +76,7 @@ while ! mkdir "$EVIDENCE_DIR" 2>/dev/null; do
 	EVIDENCE_DIR=$EVIDENCE_ROOT/$STAMP-$SUFFIX
 done
 printf '%s\n' "$EVIDENCE_DIR" > "$EVIDENCE_FILE"
-[ -z "$PORT" ] || printf '%s\n' "$PORT" > "$PORT_FILE"
+printf '%s\n' "$PORT" > "$PORT_FILE"
 printf '%s\n' "$SERVER_PORT" > "$SERVER_PORT_FILE"
 cp "$BUILD_BIN" "$APP_BIN"
 
@@ -162,11 +155,7 @@ printf 'chrome_pid=%s\n' "$CHROME_PID" >> "$EVIDENCE_DIR/launch.txt"
 
 ATTEMPTS=0
 while [ "$ATTEMPTS" -lt 30 ]; do
-	if [ -f "$STATE_DIR/chrome/DevToolsActivePort" ]; then
-		CDP_PORT=$(sed -n '1p' "$STATE_DIR/chrome/DevToolsActivePort")
-		printf '%s\n' "$CDP_PORT" > "$CDP_PORT_FILE"
-	fi
-	if [ "$CDP_PORT" -ne 0 ] && curl --fail --silent --output /dev/null "http://127.0.0.1:$CDP_PORT/json/version"; then
+	if curl --fail --silent --output /dev/null "http://127.0.0.1:$CDP_PORT/json/version"; then
 		break
 	fi
 	ATTEMPTS=$((ATTEMPTS + 1))
@@ -176,8 +165,6 @@ done
 	printf 'Chrome DevTools endpoint did not become ready. See %s/chrome.log\n' "$EVIDENCE_DIR" >&2
 	exit 1
 }
-# A port chosen here (or by MARASI_VERIFY_CDP_PORT) can answer before Chrome
-# writes DevToolsActivePort, so record it once the endpoint is up.
 printf '%s\n' "$CDP_PORT" > "$CDP_PORT_FILE"
 
 node "$SCRIPT_DIR/cdp.mjs" launch "$CDP_PORT" "$APP_URL" "$EVIDENCE_DIR" "$VIEWPORT_WIDTH" "$VIEWPORT_HEIGHT"
@@ -187,12 +174,10 @@ node "$SCRIPT_DIR/cdp.mjs" launch "$CDP_PORT" "$APP_URL" "$EVIDENCE_DIR" "$VIEWP
 marasi_cli service status --json > "$EVIDENCE_DIR/service-status.json"
 PROXY_LISTENER=$(json_field proxy_listener < "$EVIDENCE_DIR/service-status.json")
 SERVICE_PORT=${PROXY_LISTENER##*:}
-[ -z "$PORT" ] || [ "$SERVICE_PORT" = "$PORT" ] || {
+[ "$SERVICE_PORT" = "$PORT" ] || {
 	printf 'The service listens on %s, not the proxy port %s.\n' "$PROXY_LISTENER" "$PORT" >&2
 	exit 1
 }
-PORT=$SERVICE_PORT
-printf '%s\n' "$PORT" > "$PORT_FILE"
 marasi_cli service control pair --json > "$STATE_DIR/pairing.json"
 json_field url < "$STATE_DIR/pairing.json" > "$CONTROL_URL_FILE"
 (umask 077 && json_field password < "$STATE_DIR/pairing.json" > "$SERVICE_PASSWORD_FILE")
