@@ -98,6 +98,9 @@ export function createServiceClient({ fetch, EventSource }) {
       });
     }
     const url = urlFor(path, query);
+    // Any mutation invalidates in-flight GET deduplication so reads started
+    // after a write never join an older pre-mutation GET.
+    if (method !== "GET") inflightGets.clear();
     const dedupable =
       method === "GET" &&
       as !== "bytes" &&
@@ -187,6 +190,7 @@ export function createServiceClient({ fetch, EventSource }) {
         if (!response.ok) throw serviceError({ method, path, status: response.status, body: parsed, text });
         return parsed;
       } finally {
+        if (method !== "GET") inflightGets.clear();
         if (dedupKey && inflightGets.get(dedupKey) === promise) inflightGets.delete(dedupKey);
       }
     };
@@ -204,6 +208,9 @@ export function createServiceClient({ fetch, EventSource }) {
   }
 
   function dispatch(name, data) {
+    // A service event signals state may have changed on the server; do not let
+    // reads triggered by the event join an older in-flight GET.
+    inflightGets.clear();
     for (const handler of handlers.get(name) ?? []) {
       try {
         handler(data);

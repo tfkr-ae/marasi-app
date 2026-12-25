@@ -11,6 +11,7 @@
 	// row underneath.
 	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, Compass, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
 	import {
+		GetMarasiConfig,
 		SetFlag,
 		ToggleFlag,
 		GetChromePaths,
@@ -300,24 +301,46 @@
 	function openKeybindings() {
 		modalStore.trigger({ type: "component", component: "Keybindings" });
 	}
+	function flagSaveFailed(err) {
+		console.error("Saving app setting failed:", err);
+		toastError(toastStore, "Setting not saved");
+		GetMarasiConfig()
+			.then((config) => {
+				if (config) marasiConfig.set(config);
+			})
+			.catch(() => {});
+	}
 	function setFlag(name, value) {
-		SetFlag(name, value).then((config) => {
-			marasiConfig.set(config);
-		});
+		SetFlag(name, value)
+			.then((config) => {
+				marasiConfig.set(config);
+			})
+			.catch(flagSaveFailed);
 	}
 	// Choosing a Line wrapping mode turns wrapping on for the request and the
 	// response, or off for Disabled, as a launch does. Prettify's does the same.
 	function setWrapMode(value) {
-		SetFlag("wrap_mode", value).then((config) => {
-			marasiConfig.set(config);
-			paneWrap.setDefault(wrapStartsOn(config.WrapMode));
-		});
+		SetFlag("wrap_mode", value)
+			.then((config) => {
+				marasiConfig.set(config);
+				paneWrap.setDefault(wrapStartsOn(config.WrapMode));
+			})
+			.catch(flagSaveFailed);
 	}
 	function togglePrettifyDefault() {
-		ToggleFlag("prettify").then((config) => {
-			marasiConfig.set(config);
-			prettify.setDefault(config.Prettify);
-		});
+		ToggleFlag("prettify")
+			.then((config) => {
+				marasiConfig.set(config);
+				prettify.setDefault(config.Prettify);
+			})
+			.catch(flagSaveFailed);
+	}
+	function toggleVimMode() {
+		ToggleFlag("vim_enabled")
+			.then((config) => {
+				marasiConfig.set(config);
+			})
+			.catch(flagSaveFailed);
 	}
 	// Saving adds the waypoint, or updates the one the project has for the host.
 	function saveWaypoint() {
@@ -1029,11 +1052,7 @@
 							label="Vim mode"
 							active="bg-primary-500"
 							bind:checked={$marasiConfig.VimEnabled}
-							on:change={() => {
-								ToggleFlag("vim_enabled").then((config) => {
-									marasiConfig.set(config);
-								});
-							}}
+							on:change={toggleVimMode}
 						/>
 					</div>
 				</div>

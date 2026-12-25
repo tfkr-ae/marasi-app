@@ -183,8 +183,20 @@ export function createExtensionsStore(
     }
   }
 
-  /** extension.enabled and extension.updated: the extension's summary. */
+  /** extension.added, extension.enabled and extension.updated: the extension's summary. */
   const onChanged = (summary) => changed(toExtension(summary));
+
+  /** extension.removed: drops the extension from the list and forgets its UI. */
+  function onRemoved(summary) {
+    const id = summary?.id ?? summary?.ID;
+    const existing = get(list).find((e) => (id ? e.ID === id : e.Name === summary?.name));
+    const name = summary?.name ?? summary?.Name ?? existing?.Name;
+    list.update((all) => all.filter((e) => (id ? e.ID !== id : e.Name !== name)));
+    if (name) {
+      forgetDrawing(name);
+      if (name in codeEditors) codeEditors[name].set("");
+    }
+  }
 
   async function setEnabled(name, enabled) {
     await changed(await writeTo(name, (ext) => api.setEnabled(ext.ID, enabled)));
@@ -271,6 +283,7 @@ export function createExtensionsStore(
     onRendered,
     onUpdated,
     onChanged,
+    onRemoved,
     onSettings,
     onLog,
   };

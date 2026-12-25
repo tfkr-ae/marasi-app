@@ -594,3 +594,48 @@ test("concurrent in-flight JSON GETs for the same URL share one fetch", async ()
   release();
   assert.deepEqual(await third, { count: 42 });
 });
+
+test("a GET started after a write or SSE event does not join an older in-flight GET", async () => {
+  let version = 1;
+  const pendingGets = [];
+  const events = fakeEventSource();
+  const client = createServiceClient({
+    fetch: (url, init) => {
+      if (init.method === "POST") {
+        version++;
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      const snapshot = version;
+      return new Promise((resolve) => {
+        pendingGets.push(() =>
+          resolve(new Response(JSON.stringify({ v: snapshot }), { status: 200, headers: { "Content-Type": "application/json" } })),
+        );
+      });
+    },
+    EventSource: events.EventSource,
+  });
+  client.use({ url: "http://127.0.0.1:9000", password: "pw" });
+
+  // 1. Write invalidates in-flight GET dedup.
+  const staleGet = client.get("/launchpad/1");
+  await client.post("/launchpad/1/link", {});
+  const freshGet = client.get("/launchpad/1");
+  assert.equal(pendingGets.length, 2);
+  pendingGets.shift()();
+  pendingGets.shift()();
+  assert.deepEqual(await staleGet, { v: 1 });
+  assert.deepEqual(await freshGet, { v: 2 });
+
+  // 2. SSE event invalidates in-flight GET dedup.
+  client.on("launchpad.linked", () => {});
+  client.openEvents();
+  const preEventGet = client.get("/launchpad/1");
+  version = 3;
+  events.sources[0].emit("launchpad.linked", { id: "1" });
+  const postEventGet = client.get("/launchpad/1");
+  assert.equal(pendingGets.length, 2);
+  pendingGets.shift()();
+  pendingGets.shift()();
+  assert.deepEqual(await preEventGet, { v: 2 });
+  assert.deepEqual(await postEventGet, { v: 3 });
+});

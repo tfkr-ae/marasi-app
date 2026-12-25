@@ -69,6 +69,7 @@ export function createHiddenHeadersStore(api) {
   const hasProjectOverride = derived(projectHeaders, ($project) => $project !== null);
 
   let generation = 0;
+  let projectReadFailed = false;
 
   async function readApp() {
     try {
@@ -168,6 +169,9 @@ export function createHiddenHeadersStore(api) {
     if (!isValidHeaderRule(rule)) {
       throw new Error(`Invalid header name: ${rawName}`);
     }
+    if (!allProjects && projectReadFailed) {
+      throw new Error("Could not read this project's hidden headers");
+    }
     const useProject = !allProjects && get(projectLoaded);
     const wasEnabled = get(enabled);
 
@@ -223,6 +227,7 @@ export function createHiddenHeadersStore(api) {
     try {
       const setting = await api.getClientSetting(HIDDEN_HEADERS_KEY);
       if (loading !== generation) return;
+      projectReadFailed = false;
       projectLoaded.set(true);
       if (setting && Array.isArray(setting.value)) {
         const next = normalizeHeaderRules(setting.value);
@@ -233,13 +238,16 @@ export function createHiddenHeadersStore(api) {
     } catch (error) {
       if (loading !== generation) return;
       console.error("Reading the project's hidden headers failed:", error);
-      projectLoaded.set(true);
-      projectHeaders.set(null);
+      // Keep the previously loaded project list on a failed resync, and avoid
+      // treating an unread project as "no own list" so hiding a header never
+      // overwrites the project's stored list with the app default.
+      if (!get(projectLoaded)) projectReadFailed = true;
     }
   }
 
   function clear() {
     generation++;
+    projectReadFailed = false;
     projectLoaded.set(false);
     projectHeaders.set(null);
   }
