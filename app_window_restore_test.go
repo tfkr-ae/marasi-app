@@ -237,3 +237,30 @@ func TestARestoredWindowIsOnScreenOnlyWhenItsTitleBarCanBeReached(t *testing.T) 
 		}
 	}
 }
+
+type fakeBoundsWindow struct {
+	minimised     bool
+	x, y          int
+	width, height int
+}
+
+func (f fakeBoundsWindow) IsMinimised() bool      { return f.minimised }
+func (f fakeBoundsWindow) Position() (int, int)   { return f.x, f.y }
+func (f fakeBoundsWindow) Size() (int, int)       { return f.width, f.height }
+
+func TestMinimisedWindowKeepsItsNormalBounds(t *testing.T) {
+	normal := WindowBounds{X: 120, Y: 80, Width: 1280, Height: 820}
+	minimisedWin := fakeBoundsWindow{minimised: true, x: -32000, y: -32000, width: 160, height: 28}
+
+	if got := readNormalBounds(minimisedWin, normal); got != normal {
+		t.Fatalf("wanted minimised window to keep its last normal bounds %+v, got %+v", normal, got)
+	}
+	if got := readNormalBounds(minimisedWin, WindowBounds{}); got != (WindowBounds{}) {
+		t.Fatalf("wanted minimised window without prior bounds to keep zero bounds, got %+v", got)
+	}
+	restoredWin := fakeBoundsWindow{minimised: false, x: 200, y: 150, width: 1400, height: 900}
+	want := WindowBounds{X: 200, Y: 150, Width: 1400, Height: 900}
+	if got := readNormalBounds(restoredWin, normal); got != want {
+		t.Fatalf("wanted restored window to report its live bounds %+v, got %+v", want, got)
+	}
+}

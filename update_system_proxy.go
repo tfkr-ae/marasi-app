@@ -107,6 +107,19 @@ func parseScutilProxy(output string) osProxySettings {
 	return settings
 }
 
+// stripProxyScheme removes a leading http:// or https:// scheme (and any path)
+// from a Windows ProxyServer address so url.URL.Host receives only host:port.
+func stripProxyScheme(raw string) string {
+	raw = strings.TrimSpace(raw)
+	lower := strings.ToLower(raw)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		if u, err := url.Parse(raw); err == nil {
+			return u.Host
+		}
+	}
+	return raw
+}
+
 // parseWindowsProxy reads the Windows Internet settings ProxyServer and
 // ProxyOverride values. ProxyServer is either one host:port for every
 // scheme or a list such as "http=proxy:80;https=proxy:443".
@@ -117,11 +130,12 @@ func parseWindowsProxy(server, override string) osProxySettings {
 		scheme, address, ok := strings.Cut(part, "=")
 		if !ok {
 			if part != "" {
-				settings.http, settings.https = part, part
+				host := stripProxyScheme(part)
+				settings.http, settings.https = host, host
 			}
 			continue
 		}
-		address = strings.TrimPrefix(strings.TrimPrefix(address, "http://"), "https://")
+		address = stripProxyScheme(address)
 		switch strings.ToLower(scheme) {
 		case "http":
 			settings.http = address

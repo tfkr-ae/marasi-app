@@ -138,6 +138,16 @@ type updater struct {
 	mu     sync.Mutex
 	status UpdateStatus
 	update *Update
+	// channelGen increments whenever SetUpdateChannel switches channels so an
+	// in-flight check for the previous channel is ignored when it finishes.
+	channelGen uint64
+	// reinstall is true while the active or failed install is a reinstall of
+	// the latest release (ReinstallLatestRelease). prior* hold the update state
+	// from before the reinstall began so cancelling it restores what was known.
+	reinstall    bool
+	priorStatus  UpdateStatus
+	priorUpdate  *Update
+	priorFailure *UpdateFailure
 	// cancelDownload aborts the running install; nil when none runs.
 	cancelDownload func()
 	progress       *UpdateProgress
@@ -189,6 +199,7 @@ func (u *updater) fill(state *UpdateState) {
 }
 
 func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
+	gen := a.updates.generation()
 	channel := a.updateChannel()
 	check := UpdateCheck{Channel: string(channel), Running: a.build}
 	if channel == "" {
@@ -202,6 +213,10 @@ func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
 	defer cancel()
 
 	update, err := a.findUpdate(ctx, channel)
+	if a.updateChannel() != channel || a.updates.generation() != gen {
+		check.Outcome = UpdateOutcomeNone
+		return check
+	}
 	switch {
 	case kind == checkAutomatic && errors.Is(err, errNoNightlyPublished):
 		// Most likely mid-publish: nothing to report until the next check.
@@ -212,7 +227,7 @@ func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
 	case update == nil:
 		check.Outcome = UpdateOutcomeNone
 		if kind == checkManual {
-			a.setKnownUpdate(nil)
+			a.updates.setKnownIf(gen, func() bool { return a.updateChannel() == channel }, nil)
 		}
 	default:
 		check.Outcome = UpdateOutcomeAvailable
@@ -220,7 +235,7 @@ func (a *App) checkForUpdate(ctx context.Context, kind checkKind) UpdateCheck {
 		if kind == checkAutomatic && a.isDismissed(update) {
 			return check
 		}
-		if a.setKnownUpdate(update) {
+		if a.updates.setKnownIf(gen, func() bool { return a.updateChannel() == channel }, update) {
 			a.emitEvent(updateAvailableEvent, *update)
 		}
 	}
@@ -294,6 +309,25 @@ func releaseUpdate(release githubRelease) *Update {
 	}
 }
 
+// generation returns the current channel generation.
+func (u *updater) generation() uint64 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.channelGen
+}
+
+// switchChannel invalidates in-flight checks from the previous channel and
+// clears any known update unless an install is running or waiting for restart.
+func (u *updater) switchChannel() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.channelGen++
+	if u.busy() != nil {
+		return
+	}
+	u.setKnownLocked(nil)
+}
+
 // setKnownUpdate records the update the latest check found, or none. While
 // an install runs or waits for a restart, the update being installed stays
 // and setKnownUpdate reports false.
@@ -308,14 +342,34 @@ func (u *updater) setKnown(update *Update) bool {
 	if u.busy() != nil {
 		return false
 	}
+	u.setKnownLocked(update)
+	return true
+}
+
+// setKnownIf records update only when channelGen still equals gen and
+// stillCurrent reports true, and no install is running or waiting for restart.
+func (u *updater) setKnownIf(gen uint64, stillCurrent func() bool, update *Update) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.channelGen != gen || !stillCurrent() || u.busy() != nil {
+		return false
+	}
+	u.setKnownLocked(update)
+	return true
+}
+
+func (u *updater) setKnownLocked(update *Update) {
 	u.failure = nil
+	u.reinstall = false
+	u.priorStatus = ""
+	u.priorUpdate = nil
+	u.priorFailure = nil
 	u.update = update
 	if update == nil {
 		u.status = UpdateStatusIdle
 	} else {
 		u.status = UpdateStatusAvailable
 	}
-	return true
 }
 
 // releases is the release source update requests read from.

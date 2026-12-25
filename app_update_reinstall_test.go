@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
 )
 
 // releaseBinary is the latest release a reinstall puts back.
@@ -170,5 +169,103 @@ func TestCancelledReinstallKeepsTheChannel(t *testing.T) {
 
 	if got := app.GetUpdateSettings().Channel; got != "nightly" {
 		t.Fatalf("wanted the channel still nightly, got %q", got)
+	}
+}
+
+func TestCancellingAReinstallDownloadDoesNotOfferTheOlderRelease(t *testing.T) {
+	releases := newFakeReleaseServer(t)
+	keys := newSigningKeys(t)
+	publishSignedRelease(releases, keys, "16.10.2026", releaseBinary)
+	publishNightly(releases, "18.10.2026 (nightly def5678)", "def5678aaaabbbbccccdddd")
+	releases.stall("16.10.2026", "marasi-app")
+
+	app, _ := newNightlyInstallApp(t, releases, keys)
+	// First, find a newer nightly so we also prove it is restored after cancel.
+	if check := app.CheckForUpdate(); check.Outcome != UpdateOutcomeAvailable {
+		t.Fatalf("wanted nightly update found first, got %+v", check)
+	}
+	withDialog(app, "Reinstall latest release")
+
+	done := make(chan UpdateInstall, 1)
+	go func() {
+		res, err := app.ReinstallLatestRelease()
+		if err != nil {
+			t.Errorf("reinstalling: %v", err)
+		}
+		done <- res
+	}()
+	// Wait until the download starts, then cancel it.
+	for app.GetUpdateState().Status != UpdateStatusDownloading {
+	}
+	app.CancelUpdateDownload()
+
+	res := <-done
+	if res.Outcome != InstallOutcomeCancelled {
+		t.Fatalf("wanted cancelled outcome, got %+v", res)
+	}
+	state := app.GetUpdateState()
+	if state.Status != UpdateStatusAvailable || state.Update == nil || state.Update.Version != "18.10.2026 (nightly def5678)" {
+		t.Fatalf("wanted prior nightly update restored, got %q %+v", state.Status, state.Update)
+	}
+
+	// Also check cancelling when no update was known beforehand returns to Idle.
+	app2, _ := newNightlyInstallApp(t, releases, keys)
+	withDialog(app2, "Reinstall latest release")
+	done2 := make(chan UpdateInstall, 1)
+	go func() {
+		res, err := app2.ReinstallLatestRelease()
+		if err != nil {
+			t.Errorf("reinstalling: %v", err)
+		}
+		done2 <- res
+	}()
+	for app2.GetUpdateState().Status != UpdateStatusDownloading {
+	}
+	app2.CancelUpdateDownload()
+	<-done2
+	if state2 := app2.GetUpdateState(); state2.Status != UpdateStatusIdle || state2.Update != nil {
+		t.Fatalf("wanted Idle with no update after cancelling reinstall, got %q %+v", state2.Status, state2.Update)
+	}
+	if _, err := app2.InstallUpdate(); err == nil {
+		t.Fatal("wanted InstallUpdate refused after cancelling a reinstall with no prior update")
+	}
+}
+
+func TestRetryingAFailedReinstallSwitchesToTheReleaseChannel(t *testing.T) {
+	releases := newFakeReleaseServer(t)
+	keys := newSigningKeys(t)
+	publishSignedRelease(releases, keys, "16.10.2026", releaseBinary)
+	app, _ := newNightlyInstallApp(t, releases, keys)
+	if _, err := app.SetUpdateChannel("nightly"); err != nil {
+		t.Fatalf("choosing nightly: %v", err)
+	}
+	withDialog(app, "Reinstall latest release")
+
+	// Let latestRelease succeed, then fail the asset download once.
+	releases.fail(0)
+	// Make the install fail on swap by pointing installLocation to a missing dir on first attempt.
+	goodLocation := app.installLocation
+	app.installLocation = filepath.Join(t.TempDir(), "missing", "marasi-app")
+	first, err := app.ReinstallLatestRelease()
+	if err != nil || first.Outcome != InstallOutcomeFailed {
+		t.Fatalf("wanted first reinstall attempt to fail, got %+v (%v)", first, err)
+	}
+	if got := app.GetUpdateSettings().Channel; got != "nightly" {
+		t.Fatalf("wanted channel unchanged after failed reinstall, got %q", got)
+	}
+
+	// Restore valid location and retry through InstallUpdate, as "Try again" does.
+	app.installLocation = goodLocation
+	retry, err := app.InstallUpdate()
+	if err != nil || retry.Outcome != InstallOutcomeInstalled {
+		t.Fatalf("wanted retry to install the release, got %+v (%v)", retry, err)
+	}
+	if got := app.GetUpdateSettings().Channel; got != "release" {
+		t.Fatalf("wanted channel switched to release after retried reinstall, got %q", got)
+	}
+	restarted, _ := restartedUpdateApp(t, app)
+	restarted.build = BuildInfo{Channel: "release", Version: "16.10.2026"}
+	if got := restarted.GetUpdateState().Channel; got != "release" {
+		t.Fatalf("wanted restarted release build to follow release channel, got %q", got)
 	}
 }
