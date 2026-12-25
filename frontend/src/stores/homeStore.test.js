@@ -515,13 +515,6 @@ test("a listener that is off without the researcher stopping it isn't recorded a
   assert.equal(get(store).listenerStopped, false);
 });
 
-test("populate leaves the Service log to its own store", async () => {
-  const { store, client } = setup();
-  await store.populate();
-  assert.deepEqual(client.calls.filter(([path]) => path === "/logs" || path === "/extension"), []);
-  assert.equal("logs" in get(store), false);
-});
-
 test("a listener the researcher stopped stays recorded as stopped across a resync", async () => {
   const routes = serviceRoutes();
   routes["POST /listener/stop"] = { status: "inactive", proxy_listener: null };

@@ -6,6 +6,7 @@ import { get } from "svelte/store";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { createToolTrafficApi, idsQuery, TRAFFIC_LIST_LIMIT } from "./toolTrafficApi.js";
 import { createTrafficListStore } from "./createTrafficListStore.js";
+import { timed } from "../lib/testTime.js";
 
 function trafficService() {
   const reads = [];
@@ -130,7 +131,7 @@ test("new and changed traffic read the list again while it is shown, and not aft
   assert.equal(service.reads.length, reads);
 });
 
-test("steady traffic still refreshes the list once the longest wait passes", async () => {
+timed("steady traffic still refreshes the list once the longest wait passes", async () => {
   const service = trafficService();
   const list = createTrafficListStore(createToolTrafficApi(service.client), { settleMs: 40, maxWaitMs: 80 });
   const stop = list.start();

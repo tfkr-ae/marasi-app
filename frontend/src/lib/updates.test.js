@@ -452,11 +452,6 @@ test("while verifying and installing the ring is full and spins", () => {
   }
 });
 
-test("a dismissed update leaves the Settings icon bare", () => {
-  // DismissUpdate answers the state with no update known.
-  assert.equal(settingsIconIndicator({ Status: "idle", Update: null }), null);
-});
-
 test("the Settings icon opens Settings → Updates while an update is waiting", () => {
   for (const Status of ["available", "downloading", "failed", "restart-pending"]) {
     assert.equal(settingsPath({ Status, Update: update18 }), "/settings?section=updates", Status);

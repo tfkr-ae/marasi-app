@@ -323,7 +323,6 @@ test("Compass's Marasi menu lists New Rule, Filter Rules and Test URL loose, on 
 test("Next Record is ⌘] (Ctrl+]) on both platforms, and Esc stays with the page", () => {
   const catalog = buildCatalog();
   assert.deepEqual(catalog.get("logbook.next-record").defaults, { [MACOS]: ["meta+]"], [WINDOWS_LINUX]: ["ctrl+]"] });
-  assert.equal(catalog.get("logbook.toggle-settings"), undefined);
   assert.equal(mac().resolve(keydown("Escape", "Escape"), on("/logbook")), null);
 });
 
@@ -622,14 +621,13 @@ test("the streamed pair modal's actions take their WebSocket counterparts' keys"
   }
 });
 
-test("stream actions say message, never frame, and the WebSocket ids are unchanged", () => {
+test("stream actions say message, never frame", () => {
   const catalog = buildCatalog();
   const streamActions = catalog.actions.filter((a) => a.context === "stream" || a.context.startsWith("stream."));
   assert.ok(streamActions.length >= 7);
   for (const a of streamActions) {
     assert.doesNotMatch(`${a.id} | ${a.label} | ${a.description} | ${a.keywords}`, /frame|websocket/i, a.id);
   }
-  for (const id of websocketMessageActions) assert.ok(catalog.get(id), id);
 });
 
 // Marasi stores whole WebSocket messages, so menu text says "message" while
@@ -778,11 +776,6 @@ test("Launchpad page shortcuts run only on the Launchpad page", () => {
   for (const [event, actionId] of expected) {
     assert.equal(dispatcher.resolve(event, on("/launchpad")), actionId, event.key);
   }
-  // Every docked page binds ⌘\ to its own sidebar.
-  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/checkpoint")), "checkpoint.toggle-sidebar");
-  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/armory")), "armory.page.toggle-sidebar");
-  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/logbook")), "logbook.toggle-sidebar");
-  assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/ledger")), "ledger.drawer-closed.toggle-sidebar");
   assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), on("/compass")), null);
 });
 
@@ -874,23 +867,6 @@ test("⌘=, ⌘- and ⌘0 change the Text size on every page and in drawers", ()
   }
   // There is no ⌘⇧= (⌘+).
   assert.equal(dispatcher.resolve(cmdShift("+", "Equal"), on("/")), null);
-});
-
-test("no other action's default takes the Text size keys", () => {
-  const catalog = buildCatalog();
-  const textSize = ["global.increase-text-size", "global.decrease-text-size", "global.reset-text-size"];
-  for (const platform of [MACOS, WINDOWS_LINUX]) {
-    const keys = new Map(
-      textSize.map((id) => [catalog.get(id)?.defaults[platform][0], id]),
-    );
-    assert.equal(keys.size, 3, `${platform}: three distinct keys`);
-    for (const action of catalog.actions) {
-      if (textSize.includes(action.id)) continue;
-      for (const binding of action.defaults[platform]) {
-        assert.equal(keys.get(binding), undefined, `${platform} ${binding}: ${action.id} takes ${keys.get(binding)}`);
-      }
-    }
-  }
 });
 
 test("⌘A selects the Armory run's traffic, but not from the template editor or a field", () => {

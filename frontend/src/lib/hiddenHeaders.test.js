@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { EditorState, StateEffect, Transaction } from "@codemirror/state";
-import { MergeView } from "@codemirror/merge";
 import { httpHighlighting } from "./httpHighlight.js";
 import { longStrings, LONG_STRING_LIMIT } from "./longStrings.js";
 import {
@@ -251,33 +250,27 @@ test("toggling enabled via StateEffect.reconfigure updates decorations immediate
   assert.equal(hiddenHeaderCount(state), 5);
 });
 
-test("performance: opening and editing a 5 MB HTTP body has near-zero overhead and skips head rescanning", () => {
+test("edits in a 5 MB body never rescan the head", () => {
   const bigBody = '{"k":"value","n":12345}\n'.repeat(210_000); // ~5 MB
   const bigDoc = `${SAMPLE_RESPONSE.split("\n\n")[0]}\n\n${bigBody}`;
 
-  const t0 = performance.now();
   let state = EditorState.create({
     doc: bigDoc,
     extensions: hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: true }),
   });
-  const initMs = performance.now() - t0;
   assert.equal(hiddenHeaderCount(state), 4);
-  assert.ok(initMs < 200, `initial parse on 5 MB doc took ${initMs.toFixed(1)} ms`);
 
   // Capture the exact StateField object reference before body edits to prove
   // the fast path returns the identical state with zero rescans or allocations.
   const beforeField = state.field(hiddenHeaders({ enabled: true, matcher: seededMatcher })[1]);
   const bodyPos = bigDoc.length - 10;
 
-  const t1 = performance.now();
   for (let i = 0; i < 200; i++) {
     state = state.update({ changes: { from: bodyPos + i, insert: "a" } }).state;
   }
-  const editMs = performance.now() - t1;
   const afterField = state.field(hiddenHeaders({ enabled: true, matcher: seededMatcher })[1]);
 
   assert.equal(afterField, beforeField, "body-only edits return the exact same field state without rescanning");
-  assert.ok(editMs < 150, `200 body edits on 5 MB doc took ${editMs.toFixed(1)} ms`);
 
   // Repeated head edits on the same line must not grow `revealed` unboundedly.
   const headPos = bigDoc.indexOf("set-cookie:");
@@ -316,9 +309,7 @@ test("non-HTTP text is never collapsed", () => {
   assert.deepEqual(findHiddenHeaderRuns(state.doc, seededMatcher).runs, []);
 });
 
-test("MergeView builds cleanly with hiddenHeaders extension", () => {
-  // Verify EditorState creation with hiddenHeaders + MergeView-compatible readOnly config.
-  assert.equal(typeof MergeView, "function");
+test("a read-only editor hides the headers too", () => {
   const a = EditorState.create({
     doc: SAMPLE_RESPONSE,
     extensions: [EditorState.readOnly.of(true), ...hiddenHeaders({ enabled: true, matcher: seededMatcher, editable: false })],

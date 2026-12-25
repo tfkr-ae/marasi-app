@@ -13,6 +13,7 @@ import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import { pendingLaunchIDs } from "../lib/launchPending.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 import { marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
+import { timed } from "../lib/testTime.js";
 
 // A fake service client: `routes` maps "METHOD /path" to a body, or to a
 // function of (query or body) that returns one or throws. A missing route
@@ -268,7 +269,7 @@ const answered = { status: "200 OK", status_code: 200, content_type: "text/plain
 const waiting = (id, number) => pair(id, number, RAW_A, { status: "", status_code: -1, raw: "", responded_at: null });
 const responseOf = (id) => toResponseEvent({ id, status: "200 OK", status_code: 200, content_type: "text/plain", length: "2", metadata: {}, responded_at: "t2" });
 
-test("a response announced before Marasi has stored it is read again", async () => {
+timed("a response announced before Marasi has stored it is read again", async () => {
   const routes = loginRoutes({ "POST /launchpad/lp1/launch": { launch_id: "c", status: "pending" }, "GET /traffic/c": waiting("c", 3) });
   const { store } = setup(routes);
   await store.populate();
@@ -301,7 +302,7 @@ test("a response that arrives while its entry is first read isn't missed", async
   assert.equal(get(store).detailsById.a.Response?.Raw, "HTTP/1.1 200 OK\r\n\r\nhi");
 });
 
-test("selecting a launch that was answered at once doesn't lose its response", async () => {
+timed("selecting a launch that was answered at once doesn't lose its response", async () => {
   const request = toRequestEvent({ id: "c", number: 3, scheme: "https", method: "GET", host: "a.test", path: "/a", metadata: {}, requested_at: "t" });
   const routes = loginRoutes({ "POST /launchpad/lp1/launch": { launch_id: "c", status: "pending" } });
   const { store } = setup(routes);

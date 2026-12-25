@@ -1,7 +1,6 @@
 // How the Marasi CLI setup and Local's Connection details read Go's CLI results.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as cliModule from "./cli.js";
 import {
   carriedCLIRow,
   carriedMatchesCLI,
@@ -14,18 +13,6 @@ import {
   outdatedVersion,
   shouldOfferCLISetup,
 } from "./cli.js";
-
-test("retired Go CLI updater helpers are removed from cli.js", () => {
-  for (const retired of [
-    "CLI_UPDATE_CHECKED_EVENT",
-    "cliUpdateCheckedNotice",
-    "installThenRestart",
-    "updateCLI",
-    "restartsAfterCLIInstall",
-  ]) {
-    assert.equal(retired in cliModule, false, `${retired} should be retired`);
-  }
-});
 
 test("a connection that failed for want of the CLI asks for the CLI setup", () => {
   const error = "finding the Marasi CLI: cli_missing (): the Marasi CLI isn't installed";

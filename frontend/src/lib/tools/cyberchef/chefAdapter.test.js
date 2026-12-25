@@ -1,5 +1,5 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { timed } from "../../testTime.js";
 import { chefAdapter } from "./chefAdapter.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -93,7 +93,7 @@ function fakeChef({ bakeMs = 30, autoBake = false } = {}) {
   return { win, app, worker, state, log };
 }
 
-test("bake resolves to the output once CyberChef says the bake is complete, not before", async () => {
+timed("bake resolves to the output once CyberChef says the bake is complete, not before", async () => {
   const chef = fakeChef({ bakeMs: 80 });
   const adapter = chefAdapter(chef.win);
   assert.equal(await adapter.getOutput(), "");
@@ -102,7 +102,7 @@ test("bake resolves to the output once CyberChef says the bake is complete, not 
   assert.deepEqual(chef.log, ["baked", "baking", "baked"]);
 });
 
-test("bake lets a running bake finish instead of cancelling it, then bakes the current input", async () => {
+timed("bake lets a running bake finish instead of cancelling it, then bakes the current input", async () => {
   const chef = fakeChef({ bakeMs: 60 });
   const adapter = chefAdapter(chef.win);
   chef.worker.bakeInputs(); // an Auto Bake, already running
@@ -111,7 +111,7 @@ test("bake lets a running bake finish instead of cancelling it, then bakes the c
   assert.ok(!chef.log.includes("cancel"), chef.log.join(", "));
 });
 
-test("bakes asked for together share one bake", async () => {
+timed("bakes asked for together share one bake", async () => {
   const chef = fakeChef();
   const adapter = chefAdapter(chef.win);
   const [a, b] = await Promise.all([adapter.bake(), adapter.bake()]);
@@ -120,14 +120,14 @@ test("bakes asked for together share one bake", async () => {
   assert.deepEqual(chef.log, ["baked", "baking", "baked"]);
 });
 
-test("getOutput waits for a running bake, so Attach never takes a half-baked output", async () => {
+timed("getOutput waits for a running bake, so Attach never takes a half-baked output", async () => {
   const chef = fakeChef({ bakeMs: 60 });
   const adapter = chefAdapter(chef.win);
   chef.worker.bakeInputs();
   assert.equal(await adapter.getOutput(), "aGVsbG8=");
 });
 
-test("a bake CyberChef left stuck (its loading count below zero) is cancelled, and the bake still runs", async () => {
+timed("a bake CyberChef left stuck (its loading count below zero) is cancelled, and the bake still runs", async () => {
   const chef = fakeChef();
   const adapter = chefAdapter(chef.win);
   chef.worker.setBakingStatus(true);
@@ -136,7 +136,7 @@ test("a bake CyberChef left stuck (its loading count below zero) is cancelled, a
   assert.deepEqual(chef.log.slice(1), ["cancel", "baked", "baked", "baking", "baked"]);
 });
 
-test("a bake with nothing in flight that never ends is cancelled after a quiet spell", async () => {
+timed("a bake with nothing in flight that never ends is cancelled after a quiet spell", async () => {
   const chef = fakeChef();
   const adapter = chefAdapter(chef.win);
   chef.worker.setBakingStatus(true);
@@ -146,14 +146,14 @@ test("a bake with nothing in flight that never ends is cancelled after a quiet s
   assert.ok(chef.log.includes("cancel"));
 });
 
-test("a bake that is still working is not cancelled", async () => {
+timed("a bake that is still working is not cancelled", async () => {
   const chef = fakeChef({ bakeMs: 2600 });
   const adapter = chefAdapter(chef.win);
   assert.equal(await adapter.bake(10000), "aGVsbG8=");
   assert.ok(!chef.log.includes("cancel"), chef.log.join(", "));
 });
 
-test("bake gives up with a message when CyberChef never finishes", async () => {
+timed("bake gives up with a message when CyberChef never finishes", async () => {
   const chef = fakeChef({ bakeMs: 1000 });
   const adapter = chefAdapter(chef.win);
   await assert.rejects(adapter.bake(300), /CyberChef didn't finish baking/);
@@ -161,7 +161,7 @@ test("bake gives up with a message when CyberChef never finishes", async () => {
   await wait(0);
 });
 
-test("an inserted input bakes when Auto Bake is on, as typing it would", async () => {
+timed("an inserted input bakes when Auto Bake is on, as typing it would", async () => {
   const chef = fakeChef({ autoBake: true });
   const adapter = chefAdapter(chef.win);
   chef.state.input = "";
@@ -170,7 +170,7 @@ test("an inserted input bakes when Auto Bake is on, as typing it would", async (
   assert.equal(await adapter.getOutput(), "d29ybGQ=");
 });
 
-test("currentOutput bakes when the output doesn't cover the input, and reads it as it is when it does", async () => {
+timed("currentOutput bakes when the output doesn't cover the input, and reads it as it is when it does", async () => {
   const chef = fakeChef();
   const adapter = chefAdapter(chef.win);
   assert.equal(await adapter.currentOutput(), "aGVsbG8=", "never baked");
@@ -182,7 +182,7 @@ test("currentOutput bakes when the output doesn't cover the input, and reads it 
   assert.equal(chef.log.filter((entry) => entry === "baking").length, bakes, "baked again with nothing changed");
 });
 
-for (const oneOutput of [false, true]) test(`a bake that a recipe change cancels as it lands is baked again (${oneOutput ? "one output, no setBakingStatus" : "cancelBake"})`, async () => {
+for (const oneOutput of [false, true]) timed(`a bake that a recipe change cancels as it lands is baked again (${oneOutput ? "one output, no setBakingStatus" : "cancelBake"})`, async () => {
   const chef = fakeChef({ bakeMs: 80 });
   chef.state.oneOutput = oneOutput;
   const adapter = chefAdapter(chef.win);

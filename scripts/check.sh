@@ -1,7 +1,9 @@
 #!/bin/sh
-# Runs every check CI runs: go vet and the Go tests, then the frontend tests
-# and svelte-check. It assumes scripts/bootstrap.sh has run in this checkout.
-# GO_TEST_FLAGS adds go test flags; CI sets it to -race.
+# Runs every check CI runs: go vet and the Go tests, and the frontend tests
+# and svelte-check. `check.sh go` and `check.sh frontend` run one half; CI runs
+# each in a job of its own. With no argument both run at once, and the Go
+# half's output prints when it ends. It assumes scripts/bootstrap.sh has run
+# in this checkout. GO_TEST_FLAGS adds go test flags; CI sets it to -race.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -10,19 +12,43 @@ step() {
 	printf '\n==> %s\n' "$1"
 }
 
-step 'go vet'
-GOWORK=off go vet ./...
+check_go() {
+	step 'go vet'
+	GOWORK=off go vet ./...
 
-step 'go test'
-# shellcheck disable=SC2086 # GO_TEST_FLAGS holds several flags
-GOWORK=off go test ${GO_TEST_FLAGS:-} ./...
+	step 'go test'
+	# shellcheck disable=SC2086 # GO_TEST_FLAGS holds several flags
+	GOWORK=off go test ${GO_TEST_FLAGS:-} ./...
+}
 
-cd frontend
+check_frontend() {
+	cd frontend
 
-step 'npm test'
-npm test
+	step 'npm test'
+	npm test
 
-step 'npm run check'
-npm run check
+	step 'npm run check'
+	npm run check
+}
+
+case "${1:-all}" in
+go) check_go ;;
+frontend) check_frontend ;;
+all)
+	go_log=$(mktemp)
+	trap 'rm -f "$go_log"' EXIT
+	sh scripts/check.sh go >"$go_log" 2>&1 &
+	go_pid=$!
+	failed=0
+	sh scripts/check.sh frontend || failed=1
+	wait "$go_pid" || failed=1
+	cat "$go_log"
+	[ "$failed" = 0 ] || { printf '\nChecks failed.\n'; exit 1; }
+	;;
+*)
+	echo "usage: check.sh [go|frontend]" >&2
+	exit 2
+	;;
+esac
 
 printf '\nAll checks passed.\n'

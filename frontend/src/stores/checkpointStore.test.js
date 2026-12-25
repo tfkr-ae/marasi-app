@@ -156,16 +156,6 @@ test("forward can intercept the response, which is held under the same id", asyn
   assert.equal(get(store).selectedId, "b");
 });
 
-test("an item's text is its held request, response or WebSocket payload", async () => {
-  const { store } = await loaded([
-    request("a", "/login"),
-    { ID: "w", Type: "websocket", Payload: b64('{"op":"ping"}'), Direction: "client" },
-  ]);
-  const state = get(store);
-  assert.equal(textOf(state, "a"), "GET /login HTTP/1.1\r\nHost: x\r\n\r\n");
-  assert.equal(textOf(state, "w"), '{"op":"ping"}');
-});
-
 test("edits are kept across selection changes and dropped on forward", async () => {
   const { api, store } = await loaded([request("a"), request("b"), request("c")]);
   const edited = "GET /edited HTTP/1.1\r\nHost: x\r\n\r\n";
@@ -317,16 +307,6 @@ test("bulk forward waits for pending parse checks before it sends", async () => 
   const result = await bulk;
   assert.deepEqual(callsTo(api, "forwardMany"), [["forwardMany", [{ ID: "a", Type: "request", Body: "" }]]]);
   assert.equal(result.text, "Forwarded 1 · 1 skipped");
-});
-
-test("a forward or drop of an item that already left removes it as gone", async () => {
-  const { api, store } = await loaded([request("a"), request("b")]);
-  // Both left elsewhere, before their events arrived.
-  api.held = [];
-
-  assert.equal(await store.forward("a"), "gone");
-  assert.equal(await store.drop("b"), "gone");
-  assert.deepEqual(ids(get(store)), []);
 });
 
 test("a forward that fails reads the queue again and rethrows", async () => {

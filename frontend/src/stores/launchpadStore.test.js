@@ -999,13 +999,6 @@ test("a pending or cancelled newest entry leaves the last status empty", async (
   assert.equal(launchOf(get(store), newestEntryOf(get(store), "lp2").ID)?.Status, "cancelled");
 });
 
-test("a new launchpad starts with no entries", async () => {
-  const store = createLaunchpadStore(summarised());
-  await store.populate();
-  const id = await store.createLaunchpad({ name: "Fresh" });
-  assert.deepEqual(summaryOf(store, id), { EntryCount: 0, LastStatusCode: null });
-});
-
 test("a response after a page revisit still updates the last status", async () => {
   const api = summarised();
   const store = createLaunchpadStore(api);

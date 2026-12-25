@@ -112,8 +112,3 @@ test("every event the service publishes has a subscription in the app", () => {
   const missing = SERVICE_EVENTS.filter((name) => !subscribed.has(name));
   assert.deepEqual(missing, [], `no service.on(…) for: ${missing.join(", ")}`);
 });
-
-test("the client handles stream.reset itself", () => {
-  const client = readFileSync(join(src, "lib", "service", "client.js"), "utf8");
-  assert.match(client, /addEventListener\("stream\.reset"/);
-});

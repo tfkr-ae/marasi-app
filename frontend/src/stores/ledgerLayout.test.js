@@ -12,6 +12,7 @@ import {
   tableRows,
 } from "./createLedgerStore.js";
 import { canOpenDrawerMessages, canOpenRowMessages } from "../lib/messages/open.js";
+import { timed } from "../lib/testTime.js";
 
 // One page of the live view (oldest first in `liveView`, listed newest
 // first without the excluded types), or of a query's `results`.
@@ -294,7 +295,7 @@ test("the selected pair's live response gains its body from the full pair, for t
   assert.deepEqual(reads, ["a"]);
 });
 
-test("a response announced before Marasi has stored it is read again", async () => {
+timed("a response announced before Marasi has stored it is read again", async () => {
   let reads = 0;
   const store = createLedgerStore({
     ...fakeApi({ liveView: [pair("a")] }),

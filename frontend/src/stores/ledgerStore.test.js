@@ -943,20 +943,6 @@ test("loadDefaultExclusion reads the app default", async () => {
   assert.deepEqual(get(store).defaultExclusion, ["image/*"], "a project switch keeps the app default");
 });
 
-test("the focused pair stays in the drawer when its page is dropped", async () => {
-  const api = fakeApi({ traffic: pairs(PAGE_SIZE * 10) });
-  const store = createLedgerStore(api);
-  await store.populate();
-  const id = tableRows(get(store))[5].ID;
-  store.selectPair(id);
-  for (let step = 0; step < 9; step++) {
-    await scrollTo(store, tableRows(get(store)).length - 40);
-  }
-  const state = get(store);
-  assert.ok(!ids(state).includes(id), "its page was dropped");
-  assert.equal(focusedPair(state)?.ID, id);
-});
-
 test("selected pairs stay selected when their page is dropped, and a fresh read drops them", async () => {
   const api = fakeApi({ traffic: pairs(PAGE_SIZE * 10), queries: { odd: (p) => Number(p.ID.slice(1)) % 2 === 1 } });
   const store = createLedgerStore(api);

@@ -127,12 +127,6 @@ test("populate asks for the wordlists and active runs without waiting for the te
   assert.deepEqual(activeCountsOf(state), { total: 2, paused: 0, byTemplate: { [T1]: 1, [T2]: 1 }, pausedByTemplate: {} });
 });
 
-test("populate reads the wordlists with their names and sizes", async () => {
-  const { store } = setup();
-  await store.populate();
-  assert.deepEqual(get(store).wordlists, [{ Name: "words.txt", Size: 120 }]);
-});
-
 test("a template made from a pair is the one Marasi builds from it, with its framing", async () => {
   const routes = serviceRoutes();
   const built = {

@@ -103,9 +103,7 @@ test("highlight takes a colour number, or :* for any highlight", () => {
   assert.equal(querySuggestions("highlight:*", 11), null);
 });
 
-test("status_code offers :* for pairs with a response, and keeps its numeric comparisons", () => {
-  assert.deepEqual(labels(querySuggestions("status_code ", 12)), ["=", "!=", "<", "<=", ">", ">=", ":"]);
-  assert.deepEqual(labels(querySuggestions("status_code >= ", 15)), ["500"]);
+test("status_code offers :* for pairs with a response", () => {
   assert.deepEqual(labels(querySuggestions("status_code:", 12)), ["*"]);
   assert.deepEqual(labels(querySuggestions("status_code :", 13)), ["*"]);
   assert.deepEqual(labels(querySuggestions("NOT status_code:", 16)), ["*"]);

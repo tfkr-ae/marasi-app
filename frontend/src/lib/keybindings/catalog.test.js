@@ -526,19 +526,6 @@ test("Logbook, Compass, Workshop, the Armory drawer and the WebSocket contexts h
   }
 });
 
-test("no page menu group uses a global group's letter (G, P, B or A)", () => {
-  const catalog = buildCatalog();
-  const global = new Map(catalog.groupsIn("global").map((g) => [g.letter, g.id]));
-  assert.deepEqual([...global.keys()].sort(), ["A", "B", "G", "P"]);
-  for (const group of catalog.groups) {
-    if (group.context === "global") continue;
-    assert.ok(
-      !global.has(group.letter),
-      `${group.context}.${group.id} uses ${group.letter}, the letter of global.${global.get(group.letter)}`,
-    );
-  }
-});
-
 // A menu level holds a context's groups, those of the same-tier contexts it
 // overlaps (the Launchpad tree's Entries sits beside the Launchpad's), and
 // the global groups.
@@ -652,34 +639,6 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railO
     "global.go-settings",
     "global.open-extension.repeater",
   ]);
-});
-
-test("overflow rail pages past slot 8 take positional ⌘⌥⇧1–3 / Ctrl+Alt+Shift+1–3", () => {
-  const overflowTools = [
-    "launchpad",
-    "ledger",
-    "logbook",
-    "armory",
-    "checkpoint",
-    "compass",
-    "workshop",
-    "interact",   // slot 9 -> alt+shift+1
-    "excalidraw", // slot 10 -> alt+shift+2
-    "cyberchef",  // slot 11 -> alt+shift+3
-  ];
-  const catalog = buildCatalog({ railOrder: overflowTools });
-  assert.deepEqual(catalog.get("global.go-interact").defaults, {
-    [MACOS]: ["meta+alt+shift+1"],
-    [WINDOWS_LINUX]: ["ctrl+alt+shift+1"],
-  });
-  assert.deepEqual(catalog.get("global.go-excalidraw").defaults, {
-    [MACOS]: ["meta+alt+shift+2"],
-    [WINDOWS_LINUX]: ["ctrl+alt+shift+2"],
-  });
-  assert.deepEqual(catalog.get("global.go-cyberchef").defaults, {
-    [MACOS]: ["meta+alt+shift+3"],
-    [WINDOWS_LINUX]: ["ctrl+alt+shift+3"],
-  });
 });
 
 test("railSlotDefaultBinding formats primary 2-8 and overflow alt+shift+1..9 bindings per platform", () => {

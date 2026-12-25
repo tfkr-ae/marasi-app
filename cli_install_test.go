@@ -427,14 +427,9 @@ func TestInstallCLIFollowsTheAppsBuildChannel(t *testing.T) {
 	}
 }
 
-func TestRetiredCLIUpdaterBindingsAreRemovedAndRetainedFlowsExist(t *testing.T) {
+func TestAppExportsTheCLIMethodsTheFrontendBinds(t *testing.T) {
 	appType := reflect.TypeOf(&App{})
-	for _, retired := range []string{"CheckForCLIUpdate", "GetCLIChannel", "SetCLIChannel"} {
-		if _, exists := appType.MethodByName(retired); exists {
-			t.Errorf("App still exports retired CLI updater method %s", retired)
-		}
-	}
-	for _, retained := range []string{
+	for _, name := range []string{
 		"LocateCLI",
 		"UseCLIPath",
 		"ClearCLIPath",
@@ -447,8 +442,8 @@ func TestRetiredCLIUpdaterBindingsAreRemovedAndRetainedFlowsExist(t *testing.T) 
 		"RestartLocalInstance",
 		"ClaimOwnedRun",
 	} {
-		if _, exists := appType.MethodByName(retained); !exists {
-			t.Errorf("App is missing retained CLI/local method %s", retained)
+		if _, exists := appType.MethodByName(name); !exists {
+			t.Errorf("App is missing %s", name)
 		}
 	}
 }

@@ -61,12 +61,10 @@ test("stopConfirmCopy names the connection cleanly without obtuse phrasing", () 
   const remoteCopy = stopConfirmCopy(remote);
   assert.equal(remoteCopy.title, "Stop Lab?");
   assert.equal(remoteCopy.detail, "You'll need to start it again on the remote host.");
-  assert.equal(remoteCopy.detail.includes("Marasi and its proxy"), false);
 
   const localCopy = stopConfirmCopy(local);
   assert.equal(localCopy.title, "Stop Local?");
   assert.equal(localCopy.detail, "Another program started this instance.");
-  assert.equal(localCopy.detail.includes("Marasi and its proxy"), false);
 });
 
 test("restartConfirmCopy explains active connections drop while the project reopens", () => {

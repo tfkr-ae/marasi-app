@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { heldProtocol, httpParseError } from "./httpParse.js";
+import { cpuMs } from "../testTime.js";
 
 // httpParse.cases.json holds what Marasi's Checkpoint rebuild answered for
 // each text, recorded by scripts/record-checkpoint-parse-cases.sh at the
@@ -75,8 +76,7 @@ test("a large body is not read", () => {
     ["POST / HTTP/1.1\nContent-Length: 5000000\n\n", "http/1.1"],
     ["POST / HTTP/2\ncontent-length: 5000000\n\n", "h2"],
   ]) {
-    const started = Date.now();
-    assert.equal(httpParseError(`${head}${body}`, "request", protocol), "");
-    assert.ok(Date.now() - started < 200);
+    const ms = cpuMs(() => assert.equal(httpParseError(`${head}${body}`, "request", protocol), ""));
+    assert.ok(ms < 200, `${Math.round(ms)} ms`);
   }
 });

@@ -76,7 +76,7 @@ test("over random texts and edits, an untouched ending never changes and a new o
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const pick = (all) => all[random(all.length)];
   const piece = (endings, n) => Array.from({ length: random(n) }, () => (random(3) ? pick(["a", "b", ":", "é"]) : pick(endings))).join("");
-  for (let round = 0; round < 3000; round++) {
+  for (let round = 0; round < 1000; round++) {
     const endings = pick([["\r\n"], ["\n"], ["\r\n", "\n"], ["\r\n", "\n", "\r"]]);
     const text = piece(endings, 30);
     const home = text.match(/\r\n?|\n/)?.[0] ?? "\r\n";

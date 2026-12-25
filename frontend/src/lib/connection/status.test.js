@@ -1,7 +1,6 @@
 // How a connection's phase reads in the rail tile and the Connections modal.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as statusModule from "./status.js";
 import {
   filePickerShown,
   pagesHeld,
@@ -39,10 +38,6 @@ test("every phase has a label", () => {
 test("the local connection is this machine and its instance", () => {
   assert.equal(whereText({ kind: "local" }, "default"), "This machine · instance default");
   assert.equal(whereText({ kind: "local" }, null), "This machine");
-});
-
-test("retired Settings → Connection statusHint helper is removed", () => {
-  assert.equal("statusHint" in statusModule, false);
 });
 
 test("a remote is its address", () => {

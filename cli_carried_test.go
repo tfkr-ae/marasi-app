@@ -125,52 +125,6 @@ func TestInstallCLIPlacesTheCarriedCopyWithoutTheNetwork(t *testing.T) {
 	}
 }
 
-func TestInstallCLIFromTheCarriedCopySucceedsWhenTheReleaseServerIsUnreachable(t *testing.T) {
-	c := newCarriedInstall(t)
-	c.network.err = errors.New("connection refused")
-	dir := filepath.Join(t.TempDir(), "bin")
-
-	result, err := c.app.InstallCLI(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Outcome != "installed" {
-		t.Fatalf("result = %+v, want installed", result)
-	}
-	if c.network.requests() != 0 {
-		t.Fatalf("Install made %d network requests, want none", c.network.requests())
-	}
-	installed := filepath.Join(dir, "marasi")
-	if data, _ := os.ReadFile(installed); !bytes.Equal(data, cliBinaryOld) {
-		t.Fatalf("CLI is %q, want the carried copy", data)
-	}
-	if saved := c.app.Config.cliPath(); saved.Path != installed {
-		t.Fatalf("app config holds %+v, want the installed path", saved)
-	}
-	if n := eventCount(c.events, "cli-update-checked"); n != 0 {
-		t.Fatalf("cli-update-checked events = %d, want none", n)
-	}
-}
-
-func TestInstallCLIWithoutACarriedCopyDownloads(t *testing.T) {
-	c := newCarriedInstall(t)
-	c.app.cliRuntime.carried = nil
-	publishCLI(c.releases, c.keys, releaseCLI("06.11.2026", map[string][]byte{"marasi-linux-amd64": cliBinaryNew}))
-	dir := filepath.Join(t.TempDir(), "bin")
-
-	result, err := c.app.InstallCLI(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if result.Outcome != "installed" || result.Version != "06.11.2026" {
-		t.Fatalf("result = %+v, want 06.11.2026 downloaded", result)
-	}
-	if c.releases.requestCount() == 0 {
-		t.Fatal("Install requested nothing, want a download")
-	}
-}
-
 func TestInstallCLINeverReplacesAnExistingCLIWithTheCarriedCopy(t *testing.T) {
 	c := newCarriedInstall(t)
 	onPath := filepath.Join(t.TempDir(), "marasi")

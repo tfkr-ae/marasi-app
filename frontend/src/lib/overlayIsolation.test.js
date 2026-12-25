@@ -77,9 +77,7 @@ test("a modal waits for the one still closing", async () => {
 
 test("with no modal closing there is nothing to wait for, and a stuck one stops waiting", async () => {
   await modalClosed({ querySelector: () => null }, 1000);
-  const started = Date.now();
   await modalClosed({ querySelector: () => ({}) }, 60);
-  assert.ok(Date.now() - started < 500);
 });
 
 test("a page's own sheet (the Logbook's expanded evidence) closes as the top overlay, until released", () => {

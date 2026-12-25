@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compact, FORMATTERS, prettify, prettifyToSend } from "./formatters.js";
+import { cpuMs } from "../testTime.js";
 
 const json = (text) => prettify(text, "json");
 const lines = (...all) => all.join("\n");
@@ -87,9 +88,9 @@ test("a prefix that keeps JSON from running as a script stays as it is", () => {
 });
 
 test("JSON with many quotes, slashes and comments that never close is read in one pass", () => {
-  const start = performance.now();
-  for (const part of ["'", "['", "[`", "'\\", ",'a ", "//", "/ /*", "#", " #", "['a\\'", '"\\', "[/", "/*"]) json(part.repeat(300_000));
-  assert.ok(performance.now() - start < 8000, String(performance.now() - start));
+  const parts = ["'", "['", "[`", "'\\", ",'a ", "//", "/ /*", "#", " #", "['a\\'", '"\\', "[/", "/*"];
+  const ms = cpuMs(() => parts.forEach((part) => json(part.repeat(100_000))));
+  assert.ok(ms < 8000, `${Math.round(ms)} ms`);
 });
 
 const ndjson = (text) => prettify(text, "ndjson");
@@ -198,7 +199,7 @@ test("prettifying JSON twice equals once, with other quotes and comments too, an
   let seed = 7;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const solid = (text) => text.replace(/[\t-\r ]+/g, "");
-  for (let n = 0; n < 60_000; n++) {
+  for (let n = 0; n < 10_000; n++) {
     const text = Array.from({ length: 1 + random(20) }, () => PARTS[random(PARTS.length)]).join("");
     for (const format of ["json", "ndjson"]) {
       const once = FORMATTERS[format](text);

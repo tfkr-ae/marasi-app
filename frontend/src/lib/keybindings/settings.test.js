@@ -380,10 +380,12 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   ];
   const customCatalog = buildCatalog({ railOrder: customOrder });
   const opened = openDraft(null, customCatalog);
-  const rowFor = (draft, actionId, platform = MACOS) =>
-    browse({ catalog: customCatalog, profile: draft.profiles[0], platform })
-      .groups.flatMap((g) => g.all)
-      .find((row) => row.action.id === actionId);
+  const browsed = new Map();
+  const rowFor = (draft, actionId, platform = MACOS) => {
+    const key = platform === MACOS ? draft : platform;
+    if (!browsed.has(key)) browsed.set(key, browse({ catalog: customCatalog, profile: draft.profiles[0], platform }).groups.flatMap((g) => g.all));
+    return browsed.get(key).find((row) => row.action.id === actionId);
+  };
 
   // Initial live defaults follow customOrder.
   assert.deepEqual(rowFor(opened, "global.go-interact").bindings, ["meta+2"]);

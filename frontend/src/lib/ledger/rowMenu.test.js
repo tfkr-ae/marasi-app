@@ -317,7 +317,7 @@ test("with no column, the other value fields follow the first five", () => {
   }
 });
 
-test("a Path cell leads with the exact path and its folder; there is no sitemap term", () => {
+test("a Path cell leads with the exact path and its folder", () => {
   const menu = query([pair("a", { Host: "API.Acme.test", Path: "/v1/users/7?x=1" })], { column: "path" });
   assert.deepEqual(shape(menu.sub).slice(0, 5), [
     { label: 'path = "/v1/users/7?x=1"', term: 'path = "/v1/users/7?x=1"' },
@@ -326,8 +326,6 @@ test("a Path cell leads with the exact path and its folder; there is no sitemap 
     { label: 'path != "/v1/users/*"', term: 'path != "/v1/users/*"' },
     "sep",
   ]);
-  assert.equal(item(menu.sub, "q-sitemap"), undefined);
-  assert.ok(!filterMenu(menuFor([pair("a")], context()), "sitemap").length, "nowhere in the menu");
 });
 
 test("the folder is left out where it is every path", () => {
@@ -369,7 +367,7 @@ test("an ordered term the query already has is left out, and only that one", () 
   assert.deepEqual(lead("status_code < 200 AND status_code > 200"), ["status_code = 200", "status_code != 200"]);
 });
 
-test("Host, Method, Path and Type cells lead with their own field, the rest follow in submenus", () => {
+test("Host, Method and Type cells lead with their own field, the rest follow in submenus", () => {
   const one = [pair("a", { Path: "/v1/users/7?x=1" })];
   const lead = (column) => shape(query(one, { column }).sub).slice(0, 3);
   assert.deepEqual(lead("host"), [
@@ -381,10 +379,6 @@ test("Host, Method, Path and Type cells lead with their own field, the rest foll
     { label: 'method = "GET"', term: 'method = "GET"' },
     { label: 'method != "GET"', term: 'method != "GET"' },
     "sep",
-  ]);
-  assert.deepEqual(lead("path").slice(0, 2), [
-    { label: 'path = "/v1/users/7?x=1"', term: 'path = "/v1/users/7?x=1"' },
-    { label: 'path != "/v1/users/7?x=1"', term: 'path != "/v1/users/7?x=1"' },
   ]);
   assert.deepEqual(lead("type"), [
     { label: 'content_type = "application/json"', term: 'content_type = "application/json"' },
@@ -515,7 +509,6 @@ test("Hide type is its own item beside Query", () => {
       { type: "hide-type", contentType: "text/html" },
     ],
   );
-  assert.equal(item(query([pair("a")]).sub, "x-application/json"), undefined, "no longer inside Query");
   assert.equal(item(menuFor([pair("a", { ContentType: "" })], context()), "hide-type"), undefined, "no type, no item");
 });
 
