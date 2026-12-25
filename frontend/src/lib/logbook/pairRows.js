@@ -52,10 +52,14 @@ export function createPairRows({ listLinked, readPair, concurrency = ROW_READS_A
   return function row(id) {
     const key = String(id);
     if (!rows.has(key)) {
-      rows.set(
-        key,
-        listed.then((map) => map.get(key) ?? limited(() => readPair(id))).catch(() => null),
-      );
+      const pending = listed
+        .then((map) => map.get(key) ?? limited(() => readPair(id)))
+        .catch((err) => {
+          // Evict transient read failures so the row can be retried later.
+          if (rows.get(key) === pending) rows.delete(key);
+          throw err;
+        });
+      rows.set(key, pending);
     }
     return rows.get(key);
   };

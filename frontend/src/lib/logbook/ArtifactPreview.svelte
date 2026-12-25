@@ -31,9 +31,15 @@
 
 	$: primary = primaryVariant($modeCurrent);
 	$: kind = artifact ? previewOf(artifact) : null;
-	// A new artifact starts wrapped until its editor says otherwise.
-	$: artifact, (paused = false);
-	$: load(artifact, kind);
+	// Key on primitive ID + kind so unrelated Logbook store updates (e.g. typing
+	// in an inline fix or edit modal) never reload or remount the same artifact.
+	$: artifactKey = artifact ? `${artifact.ID}:${kind}` : "";
+	let loadedKey = null;
+	$: if (artifactKey !== loadedKey) {
+		loadedKey = artifactKey;
+		paused = false;
+		load(artifact, kind);
+	}
 
 	async function load(target, how) {
 		release();

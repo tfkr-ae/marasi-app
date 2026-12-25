@@ -31,7 +31,13 @@
 	const pairs = new Map();
 	function readPair(id) {
 		const key = String(id);
-		if (!pairs.has(key)) pairs.set(key, logbookStore.readPair(id).catch(() => null));
+		if (!pairs.has(key)) {
+			const pending = logbookStore.readPair(id).catch((err) => {
+				if (pairs.get(key) === pending) pairs.delete(key);
+				throw err;
+			});
+			pairs.set(key, pending);
+		}
 		return pairs.get(key);
 	}
 	const savedId = session.isNew ? null : session.original.ID;
@@ -60,10 +66,14 @@
 	let rows = {};
 	$: requestIds.forEach(loadRow);
 	async function loadRow(id) {
-		if (rows[id]) return;
+		if (rows[id] && !rows[id].failed) return;
 		rows[id] = { method: "", url: "…", status: 0, number: null };
-		const details = await readRow(id);
-		rows[id] = details ? rowOf(details) : { method: "", url: "Couldn't read this request", status: 0, number: null };
+		try {
+			const details = await readRow(id);
+			rows[id] = details ? rowOf(details) : { method: "", url: "Request not found", status: 0, number: null };
+		} catch {
+			rows[id] = { method: "", url: "Couldn't read this request", status: 0, number: null, failed: true };
+		}
 	}
 
 	// The artifact viewer reads a staged file from the file itself; it has
@@ -82,6 +92,7 @@
 
 	// The traffic search that links requests.
 	const picker = createRequestPicker(ledgerStore.searchRequests);
+	const pickerError = picker.error;
 	let q = "";
 	let searching = false;
 	$: picker.search(q);
@@ -176,7 +187,11 @@
 								<span class="flex-none {statusClass(row.status)}">{row.status || ""}</span>
 							</button>
 						{:else}
-							<p class="px-2 py-1 text-2xs opacity-60">No matching traffic</p>
+							{#if $pickerError}
+								<p role="alert" class="px-2 py-1 text-2xs text-error-600 dark:text-error-400">Couldn't search traffic</p>
+							{:else}
+								<p class="px-2 py-1 text-2xs opacity-60">No matching traffic</p>
+							{/if}
 						{/each}
 					</div>
 				{/if}
@@ -186,7 +201,7 @@
 					{@const row = rows[id] ?? {}}
 					{@const gone = !kept(id)}
 					<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-					<div class="{rowClass(selectedRequest === id)} font-mono {gone ? '' : 'cursor-pointer'}" data-request-row on:click={() => !gone && (selectedRequest = id)}>
+					<div class="{rowClass(selectedRequest === id)} font-mono {gone ? '' : 'cursor-pointer'}" data-request-row on:click={() => { if (!gone) { if (row.failed) loadRow(id); selectedRequest = id; } }}>
 						{#if selectedRequest === id}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 						<span class="w-10 flex-none opacity-60">{row.number ? `#${row.number}` : ""}</span>
 						<span class="w-12 flex-none {gone ? 'opacity-40' : (METHOD_CLASS[row.method] ?? '')}">{row.method}</span>

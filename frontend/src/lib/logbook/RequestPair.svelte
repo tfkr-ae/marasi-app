@@ -135,6 +135,7 @@
 	const dispatch = createEventDispatcher();
 
 	let details;
+	let readFailed = false;
 	// Per pane, whether a shown long string stopped the lines wrapping.
 	let paused = [false, false];
 	let big = false;
@@ -144,9 +145,17 @@
 	async function load(target) {
 		loadingID = target;
 		details = undefined;
+		readFailed = false;
 		paused = [false, false];
-		const row = await read(target).catch(() => null);
-		if (String(loadingID) === String(target)) details = row;
+		try {
+			const row = await read(target);
+			if (String(loadingID) === String(target)) details = row;
+		} catch {
+			if (String(loadingID) === String(target)) {
+				details = null;
+				readFailed = true;
+			}
+		}
 	}
 
 	const joined = joinedResponseStore.createPreview();
@@ -259,7 +268,18 @@
 					{#if details === undefined}
 						<p class="p-4 text-2xs opacity-50">Loading…</p>
 					{:else if details === null}
-						<p class="p-4 text-2xs opacity-60">{i ? "" : "Request not found"}</p>
+						{#if !i}
+							<div class="flex items-center gap-2 p-4 text-2xs opacity-60" role={readFailed ? "alert" : undefined}>
+								<span>{readFailed ? "Couldn't read this request" : "Request not found"}</span>
+								{#if readFailed}
+									<button
+										type="button"
+										class="underline hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+										on:click={() => load(id)}>Retry</button
+									>
+								{/if}
+							</div>
+						{/if}
 					{:else if i === 1 && responseMode === "render"}
 						<ResponseRenderPane
 							rawBytes={$joined != null ? null : (response?.RawBytes ?? null)}
@@ -349,7 +369,18 @@
 					{#if details === undefined}
 						<p class="p-4 text-2xs opacity-50">Loading…</p>
 					{:else if details === null}
-						<p class="p-4 text-2xs opacity-60">{i ? "" : "Request not found"}</p>
+						{#if !i}
+							<div class="flex items-center gap-2 p-4 text-2xs opacity-60" role={readFailed ? "alert" : undefined}>
+								<span>{readFailed ? "Couldn't read this request" : "Request not found"}</span>
+								{#if readFailed}
+									<button
+										type="button"
+										class="underline hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+										on:click={() => load(id)}>Retry</button
+									>
+								{/if}
+							</div>
+						{/if}
 					{:else if i === 1 && responseMode === "render"}
 						<ResponseRenderPane
 							rawBytes={$joined != null ? null : (response?.RawBytes ?? null)}

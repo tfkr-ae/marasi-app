@@ -135,7 +135,7 @@
 			recorded = held(next.operations ?? [], tabs).key;
 			tellOpen();
 		} catch (err) {
-			dispatch("error", { error: err });
+			dispatch("error", { error: err, kind: "recipe" });
 		} finally {
 			dispatch("loading", false);
 		}
@@ -173,7 +173,7 @@
 		try {
 			await next.ready();
 		} catch (err) {
-			dispatch("error", { error: err });
+			dispatch("error", { error: err, kind: "boot" });
 			return;
 		}
 		adapter = next;

@@ -1,6 +1,7 @@
 <script>
     import { onDestroy } from "svelte";
     import SchemaRenderer from "./Renderer.svelte";
+    import { extensionEdits } from "./components/flush.js";
     import { extensionsStore } from "../../stores/extensionsStore.js";
 
     export let enableSync = false;
@@ -8,12 +9,23 @@
     export let schema;
     export let classes = "";
 
+    let syncedName = null;
+    function syncName(name) {
+        if (!enableSync || !name) return;
+        extensionEdits.flush(name);
+        extensionsStore
+            .sync(name)
+            .catch((err) => console.error(`Syncing ${name} failed:`, err));
+    }
+
+    $: {
+        const nextName = extensionData?.Name ?? null;
+        if (syncedName && syncedName !== nextName) syncName(syncedName);
+        syncedName = nextName;
+    }
+
     onDestroy(() => {
-        if (enableSync && extensionData) {
-            extensionsStore
-                .sync(extensionData.Name)
-                .catch((err) => console.error(`Syncing ${extensionData.Name} failed:`, err));
-        }
+        syncName(syncedName);
     });
 </script>
 
