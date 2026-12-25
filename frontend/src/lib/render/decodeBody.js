@@ -9,8 +9,8 @@ let ZstdDecompressCtor = null;
 
 async function getBrotliDecompress() {
   if (!brotliDecompressFn) {
-    const mod = await import("brotli/decompress.js");
-    brotliDecompressFn = mod.decompress;
+    const mod = await import("./brotli/decode.js");
+    brotliDecompressFn = mod.decompressBounded;
   }
   return brotliDecompressFn;
 }
@@ -90,24 +90,17 @@ async function decompressWithStream(bytes, format, maxBytes) {
 
 async function decompressBrotliBounded(bytes, maxBytes) {
   const brotliDecompress = await getBrotliDecompress();
-  // Adaptive output buffer starting small (never allocating 10 MiB for tiny pages)
-  // and growing up to maxBytes so decompression bombs abort cleanly at the cap.
-  let outSize = Math.min(maxBytes, Math.max(bytes.length * 4, 64 * 1024));
-  for (;;) {
-    try {
-      const decoded = brotliDecompress(bytes, outSize);
-      if (decoded.length > maxBytes) throw new TooLargeError(maxBytes);
-      return decoded;
-    } catch (err) {
-      if (err instanceof TooLargeError) throw err;
-      const msg = String(err?.message ?? "");
-      if (msg.includes("Output buffer is not large enough")) {
-        if (outSize >= maxBytes) throw new TooLargeError(maxBytes);
-        outSize = Math.min(maxBytes, outSize * 4);
-        continue;
-      }
-      throw err;
+  try {
+    const decoded = brotliDecompress(bytes, maxBytes);
+    if (decoded.length > maxBytes) throw new TooLargeError(maxBytes);
+    return decoded;
+  } catch (err) {
+    if (err instanceof TooLargeError) throw err;
+    const msg = String(err?.message ?? "");
+    if (msg.includes("Output buffer is not large enough")) {
+      throw new TooLargeError(maxBytes);
     }
+    throw err;
   }
 }
 

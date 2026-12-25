@@ -1132,6 +1132,7 @@ export function createLogbookStore(api, timers = globalThis) {
   function requestClose() {
     const session = get(store).session;
     if (!session) return "closed";
+    if (session.saving) return "busy";
     if (!isDirty(session)) {
       discard();
       return "closed";
@@ -1407,22 +1408,26 @@ export function createLogbookStore(api, timers = globalThis) {
    * unsaved, so Save again carries on from there.
    */
   const save = () => saveIn("session");
+  let saveSeq = 0;
 
-  async function saveIn(slot) {
+  async function saveIn(slot, { onClosed } = {}) {
     const session = get(store)[slot];
     if (!session || session.saving) return { ok: false, reason: "busy" };
     if (!session.draft.Title?.trim()) return { ok: false, reason: "title" };
     const { kind } = session;
     const calls = BINDINGS[kind];
+    const saveId = ++saveSeq;
     let { original, draft } = session;
+    const patchMine = (patch) =>
+      store.update((state) => (state[slot]?.saveId === saveId ? { ...state, [slot]: { ...state[slot], ...patch } } : state));
     // Each call that succeeds moves the original on, so the session's
     // changes are always what is still unsaved.
     const advance = (patch, draftPatch = {}) => {
       original = { ...original, ...patch };
       draft = { ...draft, ...draftPatch };
-      patchIn(slot, { original, draft });
+      patchMine({ original, draft });
     };
-    patchIn(slot, { saving: true, error: null, confirming: false });
+    patchIn(slot, { saving: true, saveId, error: null, confirming: false });
     // Every call goes to the connection the save began on (boundAction.js).
     const action = boundAction(api.bind?.());
     try {
@@ -1459,14 +1464,20 @@ export function createLogbookStore(api, timers = globalThis) {
     } catch (error) {
       // A connection switch stopped the save: nothing to report.
       if (isSuperseded(error)) {
-        patchIn(slot, { saving: false });
+        patchMine({ saving: false });
         return { ok: false, reason: "superseded" };
       }
-      patchIn(slot, { saving: false, error });
+      patchMine({ saving: false, error });
       return { ok: false, error };
     }
     keep(kind, original);
-    store.update((state) => ({ ...state, [slot]: null }));
+    let closed = false;
+    store.update((state) => {
+      if (state[slot]?.saveId !== saveId) return state;
+      closed = true;
+      return { ...state, [slot]: null };
+    });
+    if (closed) onClosed?.();
     const done = completenessOf(kind, original).status === "done" && completenessOf(kind, session.original).status !== "done";
     return { ok: true, kind, id: original.ID, created: session.isNew, done };
   }
@@ -1568,7 +1579,8 @@ export function createLogbookStore(api, timers = globalThis) {
     draft.Requests = [...original.Requests.filter((r) => !removedReqs.includes(r)), ...missingFrom(added, original.Requests)];
     patchIn(slot, { original, draft, leaving: false });
     if (pending?.slots?.includes(slot)) pending = null;
-    const result = await saveIn(slot);
+    let closed = false;
+    const result = await saveIn(slot, { onClosed: () => (closed = true) });
     if (!result.ok) return result;
     const afterState = get(store);
     const saved = recordsOf(afterState, fix.kind).find((r) => r.ID === fix.id);
@@ -1577,7 +1589,7 @@ export function createLogbookStore(api, timers = globalThis) {
     // Saving a field/chip fix advances to the next missing required item.
     // Saving the requests popover closes it cleanly without disturbing any
     // open fix above Evidence or unexpectedly popping a chip/text fix open.
-    if (slot === "fix" && saved && stillOpen) {
+    if (slot === "fix" && closed && saved && stillOpen && !afterState.fix) {
       const next = firstMissingOf(fix.kind, saved);
       if (next === "Requests") {
         if (!afterState.requestsFix)

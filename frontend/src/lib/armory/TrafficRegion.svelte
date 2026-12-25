@@ -440,7 +440,7 @@
 					{/each}
 				</div>
 				{#if virtualized}
-					<div style="height: {items.length * rowPx}px; position: relative">
+					<div style="height: {totalItemCount * rowPx}px; position: relative">
 						<div style="position: absolute; left: 0; right: 0; top: {range.start * rowPx}px">
 							{#each visibleItems as item, localIndex (item.key)}
 								{@const index = range.start + localIndex}

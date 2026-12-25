@@ -118,7 +118,7 @@
 		if (hit) {
 			store.noteFullRead?.(id, hit);
 			details = hit;
-			if (sameID(noteFor, id) && note === null && hit.Note !== undefined) note = hit.Note ?? "";
+			if (sameID(noteFor, id) && typeof note !== "string" && hit.Note !== undefined) note = hit.Note ?? "";
 			return;
 		}
 		details = undefined;
@@ -138,16 +138,21 @@
 			details = row ?? null;
 			// GET /traffic/{id} already includes the pair's note, so a pair
 			// without has_note avoids a redundant GET /notes/{id} round trip.
-			if (sameID(noteFor, id) && note === null) note = row?.Note ?? "";
+			// Never substitute "" when the details read itself failed.
+			if (sameID(noteFor, id) && typeof note !== "string") {
+				if (row) note = row.Note ?? "";
+				else if (pairRow.Metadata?.has_note != 1) note = null;
+			}
 		}
 	}
 
-	// The pair's note, null while it loads. It is read again whenever the
-	// row is (a bulk note change or another client's note event makes a new
-	// row). While the note is open here, the editor holds it: another
-	// client's text replaces it only when nothing typed is waiting to save,
-	// and `noteVersion` then starts the editor again from it.
-	let note = null;
+	// The pair's note: undefined while it loads, null when reading failed,
+	// or a string once loaded. It is read again whenever the row is (a bulk
+	// note change or another client's note event makes a new row). While the
+	// note is open here, the editor holds it: another client's text replaces
+	// it only when nothing typed is waiting to save, and `noteVersion` then
+	// starts the editor again from it.
+	let note = undefined;
 	let noteFor = null;
 	let noteVersion = 0;
 	// The open note's save state: "saved", "unsaved", "saving" or "failed".
@@ -157,10 +162,10 @@
 	async function reloadNote(row) {
 		const id = row.ID;
 		const samePair = sameID(noteFor, id);
-		const editing = () => (isNarrow || pane === "note") && sameID(noteFor, id) && note !== null;
+		const editing = () => (isNarrow || pane === "note") && sameID(noteFor, id) && typeof note === "string";
 		if (editing() && noteStatus !== "saved") return;
 		if (!samePair) {
-			note = null;
+			note = undefined;
 			noteStatus = "saved";
 		}
 		noteFor = id;
@@ -169,12 +174,17 @@
 		// extra GET /notes/{id} round trip.
 		if (!samePair && row.Metadata?.has_note != 1) {
 			if (sameID(details?.Request?.ID, id)) note = details.Note ?? "";
+			else if (sameID(detailsFor, id) && details === null) note = null;
 			return;
 		}
-		const text = (await store.getNote(id).catch((error) => {
+		let text;
+		try {
+			text = (await store.getNote(id)) ?? "";
+		} catch (error) {
 			console.error("Reading the note failed:", error);
-			return "";
-		})) ?? "";
+			if (sameID(noteFor, id) && typeof note !== "string") note = null;
+			return;
+		}
 		if (!sameID(noteFor, id)) return;
 		if (!editing()) note = text;
 		else if (noteStatus === "saved" && text !== note) {
@@ -293,6 +303,7 @@
 		metadataBody: metadata,
 		hasResponse,
 		hasNote,
+		noteLoaded: typeof note === "string",
 		noteStatus,
 	});
 	$: slideCopy = slide === "request" ? slideHeader.left.copy : slideHeader.right.copy;
@@ -743,6 +754,7 @@
 					metadataBody={metadata}
 					{hasResponse}
 					{hasNote}
+					noteLoaded={typeof note === "string"}
 					{noteStatus}
 					{indexCut}
 					{prettifyHidesIn}

@@ -405,6 +405,13 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 	}
 
 	async function hideType(contentType) {
+		if (get(ledgerStore).exclusionFailed) {
+			const ok = await ledgerStore.reloadExclusion();
+			if (!ok) {
+				toastError("Couldn't read hidden content types");
+				return;
+			}
+		}
 		const exclusion = get(ledgerStore).exclusion;
 		if (exclusion.includes(contentType)) return;
 		const before = [...exclusion];

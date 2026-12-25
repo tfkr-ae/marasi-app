@@ -22,8 +22,8 @@
 	export let overlay = false;
 	/** The highlight palette, [{ number, label, color }]. */
 	export let palette = [];
-	/** The pair's note, or null while it loads. */
-	export let note = null;
+	/** The pair's note: undefined while it loads, null when reading failed. */
+	export let note = undefined;
 	/** The open note's save state: "saved", "unsaved", "saving" or "failed". */
 	export let noteStatus = "saved";
 	/** The findings and test cases that list the pair. */

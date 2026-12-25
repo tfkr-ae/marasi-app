@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
+import { cpuMs } from "../testTime.js";
+import { decompressBounded } from "./brotli/decode.js";
 import { decodeResponseBody, MAX_DECODED_BYTES } from "./decodeBody.js";
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -70,6 +72,21 @@ test("decodeResponseBody rejects decompression bombs exceeding maxBytes without 
   assert.equal(resBr.ok, false);
   assert.equal(resBr.reason, "too-large");
   assert.equal(resBr.coding, "br");
+
+  // A 64 MiB Brotli bomb must abort at the cap before decompressing the whole payload.
+  const hugeBrBomb = new Uint8Array(
+    zlib.brotliCompressSync(new Uint8Array(64 * 1024 * 1024), {
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 },
+    }),
+  );
+  const resHugeBr = await decodeResponseBody(hugeBrBomb, ["br"], { maxBytes: cap });
+  assert.equal(resHugeBr.ok, false);
+  assert.equal(resHugeBr.reason, "too-large");
+  assert.equal(resHugeBr.coding, "br");
+  const elapsedCpu = cpuMs(() => {
+    assert.throws(() => decompressBounded(hugeBrBomb, cap), /Output buffer is not large enough/);
+  });
+  assert.ok(elapsedCpu < 50, `expected Brotli bomb to abort immediately, took ${elapsedCpu.toFixed(1)} ms CPU`);
 
   const zstBomb = new Uint8Array(zlib.zstdCompressSync(big));
   const resZst = await decodeResponseBody(zstBomb, ["zstd"], { maxBytes: cap });

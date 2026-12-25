@@ -9,12 +9,22 @@ import (
 	"github.com/tfkr-ae/marasi-app/internal/marasicli"
 )
 
+// appTrustedComment is the trusted comment CI writes when signing
+// checksums.txt for an app release or nightly (release.yml, nightly.yml).
+func appTrustedComment(channel, version string) string {
+	return "marasi-app " + channel + " " + version
+}
+
 // verifyChecksums checks that signature is the Marasi signing key's
-// signature over checksums (docs/adr/2026-10-17-updates-are-signed-with-an-embedded-key.md) and returns the checksums it signs,
-// by asset name, as lowercase hex SHA-256.
-func verifyChecksums(key minisign.PublicKey, checksums, signature []byte) (map[string]string, error) {
+// signature over checksums for channel and version
+// (docs/adr/2026-10-17-updates-are-signed-with-an-embedded-key.md) and returns
+// the checksums it signs, by asset name, as lowercase hex SHA-256.
+func verifyChecksums(key minisign.PublicKey, checksums, signature []byte, channel, version string) (map[string]string, error) {
 	if !minisign.Verify(key, checksums, signature) {
 		return nil, failed(UpdateFailureSignature, "the release's checksums are not signed by the Marasi signing key")
+	}
+	if marasicli.SignatureComment(signature) != appTrustedComment(channel, version) {
+		return nil, failed(UpdateFailureSignature, "the release's signature is for another release")
 	}
 	return marasicli.ParseChecksums(checksums), nil
 }

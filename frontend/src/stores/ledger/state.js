@@ -108,6 +108,9 @@ export function initialState(runID = 0, layout = initialLayout(), sort = DEFAULT
     exclusion: [],
     // True once the project's exclusion has loaded (or failed to).
     exclusionLoaded: false,
+    // True when reading the project's exclusion failed, so callers don't
+    // treat the fallback `[]` as the stored list and overwrite it.
+    exclusionFailed: false,
     // True when the project keeps its own exclusion, false when it follows
     // the app default, null until known.
     ownExclusion: null,

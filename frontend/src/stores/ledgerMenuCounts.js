@@ -29,7 +29,7 @@ const countMark = (query, options) => {
   if (query === INTERCEPTED_TERM) {
     const ledger = get(ledgerStore);
     const dashboard = get(homeStore).dashboard;
-    if (ledger.exclusionLoaded && ledger.exclusion.length === 0 && dashboard?.interceptedComplete) {
+    if (ledger.exclusionLoaded && !ledger.exclusionFailed && ledger.exclusion.length === 0 && dashboard?.interceptedComplete) {
       const n = dashboard.intercepted ?? 0;
       return Promise.resolve({ count: Math.min(n, MAX_TRAFFIC_COUNT), capped: n > MAX_TRAFFIC_COUNT });
     }

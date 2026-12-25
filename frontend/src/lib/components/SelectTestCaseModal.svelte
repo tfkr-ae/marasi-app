@@ -7,6 +7,7 @@
 	import { X } from "lucide-svelte";
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { toastDone, toastError } from "../toasts.js";
+	import { filterRecordOptions, recordOptions } from "./selectRecordOptions.js";
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const placeholder = "Search for existing test case...";
@@ -16,27 +17,8 @@
 	let requestID = $modalStore[0]?.meta?.requestID ?? "";
 	let mode = $modalStore[0]?.meta?.mode ?? "link";
 
-	$: autocompleteOptions = [...$testCaseStore]
-		.reverse()
-		.filter((tc) => {
-			if (mode === "unlink") {
-				return tc.Requests?.includes(requestID);
-			}
-
-			return !tc.Requests?.includes(requestID);
-		})
-		.map((tc, i) => ({
-			label: `${i + 1} - ${tc.Title}`,
-			value: tc.ID,
-			...tc,
-		}));
-	const filter = () => {
-		const inputFormatted = input.toLowerCase().trim();
-		if (!inputFormatted) return autocompleteOptions;
-		return autocompleteOptions.filter((opt) =>
-			opt.label.toLowerCase().includes(inputFormatted),
-		);
-	};
+	$: autocompleteOptions = recordOptions($testCaseStore, requestID, mode);
+	const filter = () => filterRecordOptions(autocompleteOptions, input);
 </script>
 
 {#if $modalStore[0]}

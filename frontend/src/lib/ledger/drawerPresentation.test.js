@@ -312,7 +312,7 @@ test("drawerCopyActions lists all four copy actions and disables Copy response o
 
 test("paneFindable offers find only where a pane shows an editor", () => {
   assert.deepEqual(paneFindable(), { request: false, response: false, note: false, metadata: false });
-  assert.deepEqual(paneFindable({ details: null }), { request: false, response: false, note: false, metadata: false });
+  assert.deepEqual(paneFindable({ details: null, note: null }), { request: false, response: false, note: false, metadata: false });
   const details = { Request: {} };
   assert.deepEqual(paneFindable({ details, note: "", metadata: "{}", hasResponseBody: true }), {
     request: true,
@@ -324,8 +324,10 @@ test("paneFindable offers find only where a pane shows an editor", () => {
   assert.equal(paneFindable({ details, hasResponseBody: false }).response, false);
 });
 
-test("paneHeaderState names the right pane for its find icon", () => {
+test("paneHeaderState names the right pane for its find icon and disables Copy note when the note failed to load", () => {
   assert.equal(paneHeaderState().right.findLabel, "response");
   assert.equal(paneHeaderState({ pane: "note" }).right.findLabel, "note");
   assert.equal(paneHeaderState({ pane: "metadata" }).right.findLabel, "metadata");
+  assert.equal(paneHeaderState({ pane: "note", hasNote: true, noteLoaded: false }).right.copy.disabled, true);
+  assert.equal(paneHeaderState({ pane: "note", hasNote: true, noteLoaded: true }).right.copy.disabled, false);
 });

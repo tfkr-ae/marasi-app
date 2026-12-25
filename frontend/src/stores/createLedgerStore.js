@@ -312,6 +312,7 @@ export function createLedgerStore(api) {
     countQuery: query.countQuery,
 
     saveExclusion: exclusion.saveExclusion,
+    reloadExclusion: exclusion.reloadExclusion,
     resetExclusion: exclusion.resetExclusion,
     loadTypeCounts: exclusion.loadTypeCounts,
     loadDefaultExclusion: exclusion.loadDefaultExclusion,

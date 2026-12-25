@@ -244,12 +244,13 @@ export function paneHeaderState({
   metadataBody = null,
   hasResponse = false,
   hasNote = false,
+  noteLoaded = true,
   noteStatus = "saved",
 } = {}) {
   const noteInfo = noteIndicator(noteStatus, hasNote);
   const copy =
     pane === "note"
-      ? { kind: "note", label: "Copy note", actionId: null, disabled: !hasNote, disabledHint: "No note yet" }
+      ? { kind: "note", label: "Copy note", actionId: null, disabled: !hasNote || !noteLoaded, disabledHint: noteLoaded ? "No note yet" : "Note unavailable" }
       : pane === "metadata"
         ? { kind: "metadata", label: "Copy metadata", actionId: null, disabled: metadataBody == null }
         : {
@@ -291,7 +292,7 @@ export function paneHeaderState({
  */
 export function paneFindable({
   details = undefined,
-  note = null,
+  note = undefined,
   metadata = null,
   responseMode = "raw",
   hasResponseBody = false,
@@ -301,7 +302,7 @@ export function paneFindable({
   return {
     request: details != null && requestShows,
     response: details !== undefined && responseMode !== "render" && hasResponseBody && responseShows,
-    note: note !== null,
+    note: typeof note === "string",
     metadata: metadata !== null,
   };
 }

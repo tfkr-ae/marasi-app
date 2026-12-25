@@ -20,11 +20,11 @@ export function createExclusion(core, api, win) {
     exclusionLoaded = api
       .getExclusion()
       .then((exclusion) => {
-        if (fresh()) update((state) => ({ ...state, exclusion: exclusion ?? [], exclusionLoaded: true }));
+        if (fresh()) update((state) => ({ ...state, exclusion: exclusion ?? [], exclusionLoaded: true, exclusionFailed: false }));
       })
       .catch((err) => {
         console.error("Loading the content-type exclusion failed:", err);
-        if (fresh()) update((state) => ({ ...state, exclusionLoaded: true }));
+        if (fresh()) update((state) => ({ ...state, exclusionLoaded: true, exclusionFailed: true }));
       });
     await Promise.all([
       reload(),
@@ -51,8 +51,10 @@ export function createExclusion(core, api, win) {
     api.forgetExclusion?.();
     let exclusion = core.current.exclusion;
     let ownExclusion = core.current.ownExclusion;
+    let exclusionFailed = core.current.exclusionFailed;
     try {
       [exclusion, ownExclusion] = await Promise.all([api.getExclusion(), api.hasOwnExclusion()]);
+      exclusionFailed = false;
     } catch (err) {
       console.error("Reading the content-type exclusion failed:", err);
     }
@@ -60,7 +62,7 @@ export function createExclusion(core, api, win) {
     exclusion = exclusion ?? [];
     const changedExclusion =
       exclusion.length !== core.current.exclusion.length || exclusion.some((type, i) => type !== core.current.exclusion[i]);
-    update((state) => ({ ...state, exclusion, ownExclusion, exclusionLoaded: true }));
+    update((state) => ({ ...state, exclusion, ownExclusion, exclusionLoaded: true, exclusionFailed }));
     if (core.current.typeCounts.loaded) track(loadTypeCounts());
     if (changedExclusion) {
       await reload();
@@ -98,16 +100,42 @@ export function createExclusion(core, api, win) {
     }
   }
 
+  // Retries reading the project's exclusion after an initial read failure.
+  async function reloadExclusion() {
+    const version = projectVersion;
+    api.forgetExclusion?.();
+    try {
+      const [exclusion, ownExclusion] = await Promise.all([api.getExclusion(), api.hasOwnExclusion()]);
+      if (version !== projectVersion) return false;
+      update((state) => ({
+        ...state,
+        exclusion: exclusion ?? [],
+        ownExclusion,
+        exclusionLoaded: true,
+        exclusionFailed: false,
+      }));
+      return true;
+    } catch (err) {
+      console.error("Loading the content-type exclusion failed:", err);
+      if (version === projectVersion) update((state) => ({ ...state, exclusionLoaded: true, exclusionFailed: true }));
+      return false;
+    }
+  }
+
   return {
     populate,
     resync,
+    reloadExclusion,
     // Settles once the project's exclusion has loaded.
     loaded: () => exclusionLoaded,
 
     // Gives the project its own content-type exclusion, normalised as Marasi
     // does, then reads the results again from the top so they reflect it.
-    // The drawer closes when the exclusion hides its pair.
+    // The drawer closes when the exclusion hides its pair. Refuses to write
+    // when the initial read failed so callers can't overwrite the stored list
+    // with one built from `[]`.
     saveExclusion: async (types) => {
+      if (core.current.exclusionFailed) throw new Error("Couldn't read hidden content types");
       const exclusion = [...new Set(types.map(normalizeContentType))];
       applyExclusion(exclusion, true);
       await api.setExclusion(exclusion);
@@ -116,7 +144,8 @@ export function createExclusion(core, api, win) {
     // Drops the project's own exclusion so it follows the app default again.
     resetExclusion: async () => {
       await api.resetExclusion();
-      applyExclusion(await api.getExclusion(), false);
+      const next = (await api.getExclusion()) ?? [];
+      update((state) => ({ ...state, exclusion: next, ownExclusion: false, exclusionLoaded: true, exclusionFailed: false }));
       await rerunQuery();
     },
     loadTypeCounts,
