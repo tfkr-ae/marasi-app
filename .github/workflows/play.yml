@@ -108,7 +108,7 @@ jobs:
       # connected service against (cli_carried.go's carriedMarasiVersion).
       - name: Marasi version
         env:
-          CHANNEL: ${{ inputs.channel || 'release' }}
+          CHANNEL: ${{ inputs.channel }}
           GH_TOKEN: ${{ github.token }}
         run: |
           marasi_version=$(go run ./cmd/carry-cli -channel "$CHANNEL" -version-only)
@@ -117,7 +117,7 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ inputs.version }}
-          CHANNEL: ${{ inputs.channel || 'release' }}
+          CHANNEL: ${{ inputs.channel }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: upload
@@ -138,7 +138,7 @@ jobs:
           packageName: ae.tfkr.marasi
           releaseFiles: bin/marasi-app.aab
           releaseName: ${{ inputs.version || github.sha }}
-          track: ${{ inputs.track || 'internal' }}
+          track: ${{ inputs.track }}
           status: completed
       - if: always()
         run: rm -rf "$RUNNER_TEMP/signing"

@@ -80,28 +80,26 @@ func checkpointParseError(t *testing.T, typ, protocol, text string) string {
 
 func TestRecordCheckpointParseCases(t *testing.T) {
 	in, out := os.Getenv("CHECKPOINT_PARSE_INPUTS"), os.Getenv("CHECKPOINT_PARSE_OUTPUT")
-	if in == "" || out == "" {
-		t.Skip("run by scripts/record-checkpoint-parse-cases.sh in the app repo")
-	}
 	data, err := os.ReadFile(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []checkpointParseCase
-	if err := json.Unmarshal(data, &cases); err != nil {
+	var recorded struct {
+		Marasi string                `json:"marasi"`
+		Cases  []checkpointParseCase `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	for i, c := range cases {
-		cases[i].Error = checkpointParseError(t, c.Type, c.Protocol, c.Text)
+	recorded.Marasi = os.Getenv("MARASI_VERSION")
+	for i, c := range recorded.Cases {
+		recorded.Cases[i].Error = checkpointParseError(t, c.Type, c.Protocol, c.Text)
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", " ")
-	if err := enc.Encode(struct {
-		Marasi string                `json:"marasi"`
-		Cases  []checkpointParseCase `json:"cases"`
-	}{os.Getenv("MARASI_VERSION"), cases}); err != nil {
+	if err := enc.Encode(recorded); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(out, b.Bytes(), 0o644); err != nil {

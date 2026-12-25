@@ -7,7 +7,6 @@ frontend/static/tools/cyberchef/
 frontend/static/tools/cyberchef.tmp*/
 .cache/
 frontend/src/lib/bindings/
-build/linux/marasi-app.desktop
 *.syso
 .DS_Store
 .artifacts

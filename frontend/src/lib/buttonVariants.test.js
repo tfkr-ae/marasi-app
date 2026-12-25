@@ -46,9 +46,6 @@ const GRANDFATHERED = [
   // State toggles whose colour says the state.
   { file: "lib/components/WebSocketCheckpoint.svelte", token: "variant-soft-success", count: 2, reason: "Intercept On/Off toggle: green when on" },
   { file: "lib/components/WebSocketCheckpoint.svelte", token: "variant-soft-primary", count: 1, reason: "Intercept On/Off toggle: off state" },
-  // Not imported anywhere.
-  { file: "lib/components/datatables/Pagination.svelte", token: "variant-ghost-surface", count: 2, reason: "unused datatables scaffold" },
-  { file: "lib/components/datatables/Pagination.svelte", token: "variant-soft-primary", count: 2, reason: "unused datatables scaffold" },
 ];
 
 const BTN = /(?<![\w-])btn(?:-icon)?(?:-(?:sm|lg|xl))?(?![\w-])/;

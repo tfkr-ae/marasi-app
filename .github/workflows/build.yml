@@ -86,9 +86,9 @@ jobs:
       # wails3 and generates the gitignored bindings in
       # frontend/src/lib/bindings, which the frontend tests import.
       - run: sh scripts/bootstrap.sh
-      - run: go test -v -race ./...
-      - run: npm test
-        working-directory: frontend
+      - run: sh scripts/check.sh
+        env:
+          GO_TEST_FLAGS: -v -race
 
   # CyberChef, built once on Linux and handed to every platform's build.
   # Its output is the same on every platform, but its webpack config doesn't
@@ -127,7 +127,7 @@ jobs:
         include:
           # task is the wails3 Taskfile task that builds the platform into
           # bin/; asset is the release asset's name in bin/, which each
-          # defaultInstaller downloads. A tags entry passes extra build tags.
+          # defaultInstaller downloads.
           # cli is the platform of the Marasi CLI the build carries; the
           # universal macOS build carries the arm64 CLI in its arm64 half
           # only, since Marasi publishes no darwin/amd64 CLI.
@@ -187,7 +187,6 @@ jobs:
       - name: Build
         env:
           TASK: ${{ matrix.task }}
-          TAGS: carried_cli${{ matrix.tags && format(',{0}', matrix.tags) || '' }}
           CHANNEL: ${{ inputs.channel }}
           VERSION: ${{ inputs.version }}
           # The public half of the Marasi signing key (docs/adr/2026-10-17-updates-are-signed-with-an-embedded-key.md), the base64
@@ -207,8 +206,7 @@ jobs:
           fi
           # The platform Taskfiles read CHANNEL, VERSION and
           # SIGNING_PUBLIC_KEY from the environment into -X ldflags.
-          args=("$TASK" "EXTRA_TAGS=$TAGS")
-          wails3 task "${args[@]}"
+          wails3 task "$TASK" EXTRA_TAGS=carried_cli
       - if: runner.os == 'macOS'
         uses: Apple-Actions/import-codesign-certs@v7
         with:
@@ -242,8 +240,6 @@ jobs:
           xcrun stapler staple "$app"
           rm -f "$zip_path"
           ditto -c -k --keepParent "$app" "$zip_path"
-      - if: runner.os == 'Linux'
-        run: chmod +x bin/marasi-app
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}

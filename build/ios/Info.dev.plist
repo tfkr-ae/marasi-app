@@ -95,7 +95,5 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>WailsDevelopmentMode</key>
-	<true/>
 </dict>
 </plist>

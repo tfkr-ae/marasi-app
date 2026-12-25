@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { connect, sleep } from "./cdp-client.mjs";
 import { collectExpression, dropPoint, pickTarget, sameBox } from "./targets.mjs";
 
 const [mode, portText, appURL, evidenceDir, widthText, heightText, feature, action, label, shortcut] = process.argv.slice(2);
@@ -10,7 +11,7 @@ const pollMs = 100;
 const defaultTimeoutMs = 10000;
 const codeMirrorCommitMs = 350;
 if (!mode || !Number.isInteger(port) || !appURL || !evidenceDir || !Number.isInteger(viewport.width) || !Number.isInteger(viewport.height)) {
-	throw new Error("usage: cdp.mjs <launch|doctor|drive> <cdp-port> <app-url> <evidence-dir> <width> <height> [feature] [compare <label> <shortcut>|steps <json>|theme]");
+	throw new Error("usage: cdp.mjs <launch|doctor|reset|drive|close> <cdp-port> <app-url> <evidence-dir> <width> <height> [feature] [compare <label> <shortcut>|steps <json>|theme]");
 }
 
 // `expected` must be text only the destination page paints. Rail labels are
@@ -60,19 +61,21 @@ const toolModals = ".excalidraw .Modal";
 // child is the 48 px search input, and a filtered menu stays under 100 px
 // tall. The WebSocket modal mounts its own closed menu <dialog> before its
 // card, so skip a <dialog> child when looking for the card.
-const overlayPainted = `Boolean((() => {
-	const menu = Array.from(document.querySelectorAll("dialog[open]")).some((dialog) => {
+const paintedOverlay = `(() => {
+	const menu = Array.from(document.querySelectorAll("dialog[open]")).find((dialog) => {
 		const box = dialog.getBoundingClientRect();
 		return box.width > 100 && box.height > 40;
 	});
-	if (menu) return true;
-	const builtIn = document.querySelector("[data-testid='modal']")?.getBoundingClientRect();
-	if (builtIn && builtIn.width > 100 && builtIn.height > 60) return true;
+	if (menu) return { el: menu, rect: menu.getBoundingClientRect() };
+	const builtIn = document.querySelector("[data-testid='modal']");
+	const builtInBox = builtIn?.getBoundingClientRect();
+	if (builtInBox && builtInBox.width > 100 && builtInBox.height > 60) return { el: builtIn, rect: builtInBox };
 	const overlay = document.querySelector("[data-testid='modal-component']");
 	const card = overlay?.querySelector(".modal-example-form") || Array.from(overlay?.children || []).find((child) => child.tagName !== "DIALOG") || overlay;
 	const box = card?.getBoundingClientRect();
-	return Boolean(box && box.width > 100 && box.height > 100);
-})())`;
+	return box && box.width > 100 && box.height > 100 ? { el: overlay, rect: box } : null;
+})()`;
+const overlayPainted = `Boolean(${paintedOverlay})`;
 
 // The page loaded with the Wails runtime: the bundled @wailsio/runtime set up
 // window._wails, and it loaded /wails/custom.js, which only the server build
@@ -95,45 +98,14 @@ if (!target?.webSocketDebuggerUrl) {
 	throw new Error(`Chrome has no Marasi page at ${appOrigin}; pages=${JSON.stringify(pages.map((entry) => entry.url))}`);
 }
 
-const socket = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((resolve, reject) => {
-	socket.addEventListener("open", resolve, { once: true });
-	socket.addEventListener("error", reject, { once: true });
-});
-
-let nextID = 1;
-const pending = new Map();
 const consoleEvents = [];
 const networkEvents = [];
-socket.addEventListener("message", ({ data }) => {
-	const message = JSON.parse(data);
-	if (message.id) {
-		const waiter = pending.get(message.id);
-		if (!waiter) return;
-		pending.delete(message.id);
-		if (message.error) waiter.reject(new Error(message.error.message));
-		else waiter.resolve(message.result);
-		return;
-	}
-	if (message.method === "Runtime.consoleAPICalled" || message.method === "Log.entryAdded") consoleEvents.push(message);
-	if (message.method?.startsWith("Network.")) networkEvents.push(message);
+const { socket, send, evaluate } = await connect(target.webSocketDebuggerUrl, {
+	onEvent(message) {
+		if (message.method === "Runtime.consoleAPICalled" || message.method === "Log.entryAdded") consoleEvents.push(message);
+		if (message.method?.startsWith("Network.")) networkEvents.push(message);
+	},
 });
-
-function send(method, params = {}) {
-	const id = nextID++;
-	socket.send(JSON.stringify({ id, method, params }));
-	return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-}
-
-async function evaluate(expression) {
-	const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-	if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-	return result.result.value;
-}
-
-function sleep(ms) {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 // Polls a page condition. A navigation can destroy the execution context
 // mid-poll; that counts as "not yet", and the last error is reported on
@@ -192,9 +164,7 @@ async function waitForTarget(spec, { timeoutMs = defaultTimeoutMs, nth, enabled 
 
 async function snapshot() {
 	return evaluate(`(() => {
-		const overlay = document.querySelector("dialog[open], [data-testid='modal'], [data-testid='modal-component']");
-		const card = overlay?.matches("[data-testid='modal']") ? overlay : overlay?.querySelector(".modal-example-form") || Array.from(overlay?.children || []).find((child) => child.tagName !== "DIALOG") || overlay;
-		const rect = card?.getBoundingClientRect?.();
+		const found = ${paintedOverlay};
 		return {
 			url: location.href,
 			path: location.pathname,
@@ -202,18 +172,18 @@ async function snapshot() {
 			viewport: {width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio},
 			runtimeLoaded: ${runtimeLoaded},
 			text: document.body.innerText,
-			overlay: overlay && rect && rect.width > 100 && rect.height > 100 ? {
-				label: overlay.getAttribute("aria-label") || overlay.querySelector("h2")?.textContent || null,
-				text: overlay.innerText,
-				rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+			overlay: found ? {
+				label: found.el.getAttribute("aria-label") || found.el.querySelector("h2")?.textContent || null,
+				text: found.el.innerText,
+				rect: {x: found.rect.x, y: found.rect.y, width: found.rect.width, height: found.rect.height},
 			} : null,
 			html: document.documentElement.outerHTML,
 		};
 	})()`);
 }
 
-async function capture(prefix, state = null) {
-	const captured = state || await snapshot();
+async function capture(prefix) {
+	const captured = await snapshot();
 	fs.writeFileSync(`${evidenceDir}/${prefix}.json`, `${JSON.stringify(captured, null, 2)}\n`);
 	const screenshot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
 	fs.writeFileSync(`${evidenceDir}/${prefix}.png`, screenshot.data, "base64");
@@ -392,11 +362,6 @@ async function pressShortcut(text) {
 	if (parsed.meta) await pressKey("keyUp", "Meta", "MetaLeft", 91, 0, { location: 1 });
 }
 
-async function pressEscape() {
-	await pressKey("keyDown", "Escape", "Escape", 27);
-	await pressKey("keyUp", "Escape", "Escape", 27);
-}
-
 // The focused text field or editor, as an expression usable in waits.
 const focusedEditable = `(() => {
 	const el = document.activeElement;
@@ -480,7 +445,7 @@ async function driveCompare(route) {
 	} finally {
 		// Never leave an overlay behind for the next drive, pass or fail.
 		if (await evaluate(overlayPainted)) {
-			await pressEscape();
+			await pressShortcut("escape");
 			await waitFor(`!${overlayPainted}`, "overlay closed after compare");
 		}
 	}
@@ -499,7 +464,7 @@ async function compareClickAndShortcut(route) {
 	const clickResult = resultOf(clickAfter);
 
 	if (clickResult.kind === "overlay") {
-		await pressEscape();
+		await pressShortcut("escape");
 		await waitFor(`!${overlayPainted}`, "overlay closed");
 	} else if (clickResult.path !== route.path) {
 		await clickTarget({ selector: route.selector });
@@ -655,14 +620,13 @@ async function driveSteps(route) {
 		// A recipe that stopped mid-drag cancels it (Esc) before letting go,
 		// so the release drops nothing.
 		if (held) {
-			await pressEscape();
+			await pressShortcut("escape");
 			await releaseDrag();
 		}
 		fs.writeFileSync(`${evidenceDir}/${prefix}-steps.json`, `${JSON.stringify(log, null, 2)}\n`);
 		await capture(`${prefix}-after`);
 		fs.writeFileSync(`${evidenceDir}/${prefix}-console.json`, `${JSON.stringify(consoleEvents, null, 2)}\n`);
 		fs.writeFileSync(`${evidenceDir}/${prefix}-network.json`, `${JSON.stringify(networkEvents, null, 2)}\n`);
-		socket.close();
 	}
 }
 
@@ -734,7 +698,7 @@ if (mode === "launch") {
 	// would: Escape, then a click on the drawer backdrop.
 	const residue = `${overlayPainted} || ${paintedSelector(openDrawers)} || ${paintedSelector(openMenus)} || ${paintedSelector(toolModals)}`;
 	for (let attempt = 0; attempt < 3 && await evaluate(residue); attempt++) {
-		await pressEscape();
+		await pressShortcut("escape");
 		try {
 			await waitFor(`!(${residue})`, "residue dismissed by Escape", 2000);
 		} catch {

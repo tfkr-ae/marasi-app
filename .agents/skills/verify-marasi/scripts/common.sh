@@ -62,41 +62,23 @@ require_tools() {
 	done
 }
 
-recorded_pid() {
-	[ -f "$PID_FILE" ] || {
-		printf 'No verification PID at %s\n' "$PID_FILE" >&2
+recorded() {
+	[ -f "$1" ] || {
+		printf 'No %s at %s\n' "$2" "$1" >&2
 		exit 1
 	}
-	cat "$PID_FILE"
+	cat "$1"
 }
 
-recorded_port() {
-	[ -f "$PORT_FILE" ] || {
-		printf 'No verification port at %s\n' "$PORT_FILE" >&2
-		exit 1
-	}
-	cat "$PORT_FILE"
-}
-
-recorded_server_port() {
-	[ -f "$SERVER_PORT_FILE" ] || {
-		printf 'No server port at %s\n' "$SERVER_PORT_FILE" >&2
-		exit 1
-	}
-	cat "$SERVER_PORT_FILE"
-}
+recorded_pid() { recorded "$PID_FILE" "verification PID"; }
+recorded_port() { recorded "$PORT_FILE" "verification port"; }
+recorded_server_port() { recorded "$SERVER_PORT_FILE" "server port"; }
 
 app_url() {
 	printf 'http://%s:%s' "$SERVER_HOST" "$(recorded_server_port)"
 }
 
-evidence_dir() {
-	[ -f "$EVIDENCE_FILE" ] || {
-		printf 'No evidence directory recorded at %s\n' "$EVIDENCE_FILE" >&2
-		exit 1
-	}
-	cat "$EVIDENCE_FILE"
-}
+evidence_dir() { recorded "$EVIDENCE_FILE" "evidence directory recorded"; }
 
 port_busy() {
 	lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
@@ -180,13 +162,6 @@ json_field() {
 	node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s)[process.argv[1]];console.log(v==null?"":v)})' "$1"
 }
 
-# Stops the isolated service instance, if any. `service stop` succeeds when
-# it isn't running too.
-stop_service() {
-	[ -x "$CLI_BIN" ] && [ -d "$SERVICE_DIR" ] || return 0
-	marasi_cli service stop --json >/dev/null 2>&1 || true
-}
-
 # Whether the isolated instance answers its socket: "running" or "stopped".
 service_state() {
 	if [ -x "$CLI_BIN" ] && marasi_cli service status --json >/dev/null 2>&1; then
@@ -228,7 +203,8 @@ stop_instance() {
 			printf 'service_mode=%s\nservice_after_app_quit=%s\n' "$(cat "$SERVICE_MODE_FILE" 2>/dev/null || printf unknown)" "$AFTER_QUIT" > "$(cat "$EVIDENCE_FILE")/service-after-quit.txt"
 		fi
 		printf 'Service after the app quit: %s\n' "$AFTER_QUIT"
-		stop_service
+		# `service stop` succeeds when the instance isn't running too.
+		marasi_cli service stop --json >/dev/null 2>&1 || true
 	fi
 
 	for RECORDED in "$PORT_FILE" "$SERVER_PORT_FILE"; do

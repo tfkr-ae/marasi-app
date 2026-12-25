@@ -5,13 +5,11 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build && node gzipBuild.js",
-		"preview": "vite preview",
 		"test": "node --test --test-isolation=none --test-force-exit",
 		"check": "svelte-kit sync && svelte-check --threshold error --output human"
 	},
 	"devDependencies": {
 		"@csstools/css-tokenizer": "4.0.3",
-		"@lezer/generator": "^1.8.0",
 		"@pandatix/js-cvss": "^0.4.4",
 		"@skeletonlabs/skeleton": "^2.10.2",
 		"@skeletonlabs/tw-plugin": "^0.4.0",
@@ -19,18 +17,14 @@
 		"@sveltejs/kit": "^2.0.0",
 		"@sveltejs/vite-plugin-svelte": "^3.1.2",
 		"@tailwindcss/forms": "^0.5.7",
-		"@tailwindcss/typography": "^0.5.13",
 		"@types/node": "^20.12.12",
 		"acorn": "8.19.2",
 		"autoprefixer": "^10.4.20",
-		"esm-env": "^1.2.2",
 		"libxml2-wasm": "0.7.2",
 		"parse5": "8.1.1",
 		"postcss": "^8.4.49",
-		"prettier": "3.4.2",
 		"svelte": "^4.2.7",
 		"svelte-check": "^4.7.8",
-		"svelte-contextmenu": "^1.0.2",
 		"svelte-feather-icons": "^4.1.0",
 		"tailwindcss": "^3.4.17",
 		"typescript": "^5.9.3",
@@ -53,25 +47,17 @@
 		"@excalidraw/excalidraw": "0.18.1",
 		"@floating-ui/dom": "^1.6.13",
 		"@lezer/highlight": "^1.2.3",
-		"@lezer/lr": "^1.4.5",
 		"@replit/codemirror-vim": "^6.2.1",
 		"@tanstack/svelte-table": "^8.21.3",
-		"@tanstack/svelte-virtual": "^3.13.13",
 		"@uiw/codemirror-theme-github": "^4.25.11",
-		"@vincjo/datatables": "^1.14.5",
 		"@wailsio/runtime": "3.1.0",
 		"brotli": "^2.1.0",
 		"dompurify": "^3.3.1",
 		"fzstd": "^0.1.1",
-		"luaparse": "^0.3.1",
 		"lucide-svelte": "^0.468.0",
 		"qrcode-generator": "1.4.4",
 		"react": "18.3.1",
 		"react-dom": "18.3.1",
 		"svelte-codemirror-editor": "^1.4.0"
-	},
-	"optionalDependencies": {
-		"@rollup/rollup-linux-x64-gnu": "^4.0.0",
-		"@rollup/rollup-win32-x64-msvc": "^4.0.0"
 	}
 }

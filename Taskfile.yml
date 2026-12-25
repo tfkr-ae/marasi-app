@@ -1,9 +1,10 @@
 version: '3'
 
 # Wails v3's standard Taskfile scaffold (`wails3 init`), trimmed to what Marasi
-# ships: the desktop builds, the macOS bundle and the server build. Release
-# builds take CHANNEL, VERSION and SIGNING_PUBLIC_KEY from the environment
-# (build_info.go); without them a build is a development build.
+# ships: the desktop builds, the macOS bundle, the server build, and the iOS
+# and Android builds. Release builds take CHANNEL, VERSION and
+# SIGNING_PUBLIC_KEY from the environment (build_info.go); without them a build
+# is a development build.
 
 vars:
   APP_NAME: "marasi-app"

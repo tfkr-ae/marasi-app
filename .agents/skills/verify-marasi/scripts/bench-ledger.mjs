@@ -22,6 +22,7 @@
 //                         bar's count; it grows with the project).
 import fs from "node:fs";
 import path from "node:path";
+import { connect, sleep } from "./cdp-client.mjs";
 
 const [port, outFile, stateDir] = process.argv.slice(2);
 if (!port || !outFile || !stateDir) {
@@ -44,34 +45,10 @@ const BUDGET = {
 
 const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
 const target = targets.find((t) => t.type === "page");
-const socket = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
-let nextId = 0;
-const pending = new Map();
-socket.addEventListener("message", (event) => {
-	const message = JSON.parse(event.data);
-	if (message.id && pending.has(message.id)) {
-		pending.get(message.id)(message);
-		pending.delete(message.id);
-	}
-});
-const send = (method, params = {}) =>
-	new Promise((resolve) => {
-		const id = ++nextId;
-		pending.set(id, resolve);
-		socket.send(JSON.stringify({ id, method, params }));
-	});
+const { socket, send, evaluate: rawEvaluate } = await connect(target.webSocketDebuggerUrl);
 // A call made while the page reloads can go unanswered; it fails after
 // `timeoutMs` so `until` asks again.
-async function evaluate(expression, timeoutMs = 30000) {
-	const message = await Promise.race([
-		send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }),
-		new Promise((_, reject) => setTimeout(() => reject(new Error("no answer from the page")), timeoutMs)),
-	]);
-	if (message.result?.exceptionDetails) throw new Error(JSON.stringify(message.result.exceptionDetails).slice(0, 400));
-	return message.result?.result?.value;
-}
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const evaluate = (expression, timeoutMs = 30000) => rawEvaluate(expression, timeoutMs);
 async function until(expression, timeoutMs = 60000) {
 	const deadline = Date.now() + timeoutMs;
 	while (!(await evaluate(expression, 2000).catch(() => false))) {
@@ -91,8 +68,7 @@ const helpers = `
 		waitFor: (test) => new Promise((ok) => { const tick = () => (test() ? ok(performance.now()) : requestAnimationFrame(tick)); tick(); }),
 	};`;
 
-// Reads a control API route from the page, as the Ledger's service client
-// does (the app has no traffic bindings since it moved to the service).
+// Reads a control API route from the page, as the Ledger's service client does.
 const callService = `((route, params = {}) => fetch(${JSON.stringify(controlUrl)} + route + "?" + new URLSearchParams(params), {
 	headers: { Authorization: "Bearer " + ${JSON.stringify(servicePassword)} },
 }).then(async (response) => {

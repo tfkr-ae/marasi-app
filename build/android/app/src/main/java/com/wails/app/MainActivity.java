@@ -103,9 +103,7 @@ public class MainActivity extends AppCompatActivity {
     private File pendingCaptureFile;
     private boolean pendingCaptureIsVideo;
 
-    // System-event sources (battery/power, screen lock, network). Registered in
-    // onCreate, torn down in onDestroy. Each forwards a "system:*" event to JS
-    // via the bridge.
+    // System-event sources (battery/power, screen lock, network), sent as android:* events.
     private BroadcastReceiver batteryReceiver;
     private BroadcastReceiver screenReceiver;
     private BroadcastReceiver powerSaveReceiver;
@@ -697,20 +695,9 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Execute JavaScript in the WebView from the Go side
-     */
-    public void executeJavaScript(final String js) {
-        runOnUiThread(() -> {
-            if (webView != null) {
-                webView.evaluateJavascript(js, null);
-            }
-        });
-    }
-
     // ---- System events ---------------------------------------------------
     // Battery/power, screen lock and network connectivity are surfaced to JS as
-    // "system:*" events. The OS broadcasts used here (ACTION_BATTERY_CHANGED,
+    // "android:*" events. The OS broadcasts used here (ACTION_BATTERY_CHANGED,
     // SCREEN_OFF, USER_PRESENT, POWER_SAVE_MODE_CHANGED) are protected system
     // broadcasts, so dynamic registration needs no RECEIVER_* export flag.
 

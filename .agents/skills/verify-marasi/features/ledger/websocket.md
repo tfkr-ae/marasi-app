@@ -1,7 +1,5 @@
 # Ledger: WebSocket streams
 
-## WebSocket streams
-
 A WebSocket message is the whole message, however many frames it arrived in. UI text says "message"; action ids keep `frame` (`websocket.stream.next-frame`, `websocket.checkpoint.forward-frame`, `websocket.inject.inject-frame`).
 
 Drive a WebSocket through the proxy with a raw-socket client: send an absolute-form upgrade (`GET http://127.0.0.1:<port>/<path> HTTP/1.1` with `Upgrade: websocket`, `Connection: Upgrade`, `Sec-WebSocket-Key`, `Sec-WebSocket-Version: 13`) to `127.0.0.1:<proxy port>`, then read and write masked frames. Use a disposable local server you control, so each state below is a deliberate server behaviour. Offer `Sec-WebSocket-Extensions: permessage-deflate` to get a deflate connection; add another offer (for example `x-webkit-deflate-frame`) to see it stripped. Without a Content-Type, Marasi stores the upgrade as `application/octet-stream`, which the default exclusion shows, so the 101 row appears in the table.
@@ -36,7 +34,7 @@ A failed or dropped upgrade reaches the Ledger live through `ws-state`, with no 
 
 Hover a row to read `<label>: <flag tooltip>` lines; a forwarded interception reads `Forwarded intercepted message`.
 
-**Prettify where a message is sent.** The Checkpoint and Inject tabs have Prettify (`⌘⇧J`, only while the text is JSON and not binary) and Wrap lines (`⌘⇧W`). Prettify is an edit there, off until pressed. An unedited message in the Checkpoint tab goes on as its own bytes, binary included. The drawer under the modal has buttons with the same test ids, so scope to `.card`.
+**Prettify where a message is sent.** The Checkpoint and Inject tabs have Prettify (`⌘⇧J`, only while the text is JSON, XML or HTML that Prettify would change, and not binary) and Wrap lines (`⌘⇧W`). Prettify is an edit there, off until pressed. An unedited message in the Checkpoint tab goes on as its own bytes, binary included. The drawer under the modal has buttons with the same test ids, so scope to `.card`.
 
 **Inject.** `Direction` (`Client to server`/`Server to client`, `⌘D`), `Opcode` (`Text`, `Binary`, `Close`, `Ping`, `Pong`, `⌘O`), and `Inject` (`⌘Enter`, toast `WebSocket message injected`) beside a `Connection Open`/`Connection Closed` chip. On a deflate connection with `Text` or `Binary`, a `Send uncompressed` checkbox appears under the toolbar. Prove both choices: inject once with it clear and once checked, then check the injected rows' `Compressed` reads `yes` and `no`.
 

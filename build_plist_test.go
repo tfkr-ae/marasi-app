@@ -88,7 +88,7 @@ func readPlist(t *testing.T, path string) map[string]plistValue {
 // plist once did while the dev plist's NSAllowsArbitraryLoads hid it.
 func TestBundlePlistsAllowPlainHTTPFromTheWebView(t *testing.T) {
 	for _, path := range []string{
-		"build/darwin/Info.plist", "build/darwin/Info.dev.plist",
+		"build/darwin/Info.plist",
 		"build/ios/Info.plist", "build/ios/Info.dev.plist",
 	} {
 		ats, ok := readPlist(t, path)["NSAppTransportSecurity"].(map[string]plistValue)

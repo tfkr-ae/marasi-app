@@ -10,9 +10,8 @@ export default defineConfig({
 		sveltekit(),
 		openSourceNotices({ repoRoot: fileURLToPath(new URL('..', import.meta.url)) })
 	],
-	//Fix
 	resolve: {
-		preserveSymlinks: true, // Ensure symlinks are resolved
+		preserveSymlinks: true,
 	},
 	server: {
 		host: 'localhost',
@@ -27,7 +26,6 @@ export default defineConfig({
 	},
 	build: {
 		rollupOptions: {
-			external: [],
 			output: {
 				experimentalMinChunkSize: 8000,
 				manualChunks: (id) => {
@@ -52,8 +50,5 @@ export default defineConfig({
 			}
 		},
 		chunkSizeWarningLimit: 1600,
-	},
-	css: {
-		postcss: './postcss.config.js'
 	}
 });

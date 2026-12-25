@@ -5,10 +5,6 @@
 set -eu
 . "$(dirname -- "$0")/common.sh"
 
-[ -f "$CDP_PORT_FILE" ] || {
-	printf 'No verification instance; run launch.sh first\n' >&2
-	exit 1
-}
 # A fresh launch, so the first visit loads the Ledger's code as a user's would.
 "$SCRIPT_DIR/restart.sh" >/dev/null
 EVIDENCE_DIR=$(evidence_dir)
