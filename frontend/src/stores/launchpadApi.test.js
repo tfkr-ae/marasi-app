@@ -197,6 +197,16 @@ test("a move sends the target and the entry to go before, and selects the moved 
   assert.deepEqual(body, { request_ids: ["b"], target_launchpad_id: "lp1", before_request_id: "a" });
 });
 
+test("renaming an entry sends the name to its link and shows the one Marasi stored", async () => {
+  const { client, store } = setup(loginRoutes({
+    "POST /launchpad/lp1/link/b": { launchpad_id: "lp1", request_id: "b", name: "Stored" },
+  }));
+  await store.populate();
+  await store.renameEntry("lp1", "b", "Log in");
+  assert.deepEqual(client.calls.find(({ path }) => path === "/launchpad/lp1/link/b").body, { name: "Log in" });
+  assert.equal(get(store).entriesByLaunchpad.lp1.find((e) => e.ID === "b").Name, "Stored");
+});
+
 test("removing entries unlinks them from the launchpad in bulk and reports the count", async () => {
   const { client, store } = setup(loginRoutes({ "POST /traffic/bulk/unlink": { count: 1 } }));
   await store.populate();

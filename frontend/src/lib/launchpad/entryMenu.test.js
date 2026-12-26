@@ -110,7 +110,6 @@ test("the Order items are greyed while grouped by status or searching, and run a
 
 test("Remove from launchpad comes last, as a danger, greyed while an entry is launching from here", () => {
   const items = menu(["b", "c"]);
-  assert.equal(items.at(-2), "sep");
   assert.deepEqual(items.at(-1), {
     id: "remove",
     label: "Remove 2 from launchpad",
@@ -128,6 +127,15 @@ test("Move to launchpad is greyed when there is no other launchpad", () => {
   const move = item(menu(["a"], { launchpads: [launchpads[0]] }), "move");
   assert.equal(move.disabled, true);
   assert.equal(move.hint, "No other launchpads");
+});
+
+test("Rename… is for one entry, even while its launch is pending", () => {
+  const rename = item(menu(["b"], { pendingIds: ["b"] }), "rename");
+  assert.equal(rename.disabled, undefined);
+  assert.deepEqual(rename.action, { type: "rename", id: "b" });
+  const several = item(menu(["b", "c"]), "rename");
+  assert.equal(several.disabled, true);
+  assert.equal(several.hint, "One entry at a time");
 });
 
 test("Copy URL is for any number of entries", () => {
@@ -151,7 +159,7 @@ test("Copy browser view URL is for one entry with a response that is not a WebSo
 test("Finding and Test case sit between Copy browser view URL and Remove", () => {
   assert.deepEqual(shape(menu(["b"], { findings, testCases })), [
     "move", "#Order", "top", "up", "down", "bottom", "sep",
-    "copy-url", "browser-view", "drawing", "chef", "sep", "finding", "testcase", "sep", "remove",
+    "copy-url", "browser-view", "drawing", "chef", "sep", "finding", "testcase", "sep", "rename", "remove",
   ]);
   assert.equal(item(menu(["b"]), "finding").label, "Finding");
   assert.equal(item(menu(["b"]), "testcase").label, "Test case");
