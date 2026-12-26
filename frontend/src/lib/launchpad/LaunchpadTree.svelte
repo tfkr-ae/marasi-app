@@ -28,6 +28,8 @@
 	// The page's Move ({ sourceId, targetId, ids, before }): the store's
 	// moveEntries plus its toasts. Resolves to { moved, refused }.
 	export let moveEntries;
+	// The page's rename (launchpadId, entryId, name): the store's plus its toasts.
+	export let renameEntry;
 	// Opens the entry context menu at (x, y) for the Entry selection.
 	export let openEntryMenu = () => {};
 	// Opens the launchpad context menu at (x, y) for launchpad `id`.
@@ -157,6 +159,35 @@
 			return store.extendEntrySelection(launchpadId, entryId, shown);
 		}
 		pickEntry(launchpadId, entryId);
+	}
+	// A double-click edits the entry's name in its row. Enter or leaving the
+	// field saves, Esc doesn't. { launchpadId, entryId, name }
+	let renaming = null;
+	function startRename(event, launchpadId, entry) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || compare?.launchpadId === launchpadId) return;
+		// Another entry over an unsaved draft: the first click is asking about it.
+		if (isDraftDirty(state, launchpadId) && state.draftsByLaunchpad[launchpadId].seededFrom !== entry.ID) return;
+		renaming = { launchpadId, entryId: entry.ID, name: entryLabel(entry) };
+	}
+	function finishRename() {
+		if (!renaming) return;
+		const { launchpadId, entryId, name } = renaming;
+		renaming = null;
+		renameEntry(launchpadId, entryId, name);
+	}
+	function onRenameKeydown(event) {
+		if (event.key !== "Enter" && event.key !== "Escape") return;
+		// Enter also ends an input method's composition, which isn't a save.
+		if (event.isComposing) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.key === "Enter") finishRename();
+		else renaming = null;
+		focus();
+	}
+	function focusName(input) {
+		input.focus({ preventScroll: true });
+		input.select();
 	}
 	// A right-click acts on the Entry selection; outside it, the entry
 	// becomes the selection. The draft is not reseeded.
@@ -589,7 +620,11 @@
 								{@const side = inCompare ? compareSideOf(compare, entry.ID) : null}
 								{@const launch = launchOf(state, entry.ID, entry)}
 								{@const endText = launchEndText(launch)}
-								<button
+								{@const naming = renaming?.entryId === entry.ID && renaming.launchpadId === launchpad.ID}
+								<!-- A button can't hold the name's field, so the row is a div meanwhile. -->
+								<!-- svelte-ignore a11y-no-static-element-interactions -->
+								<svelte:element
+									this={naming ? "div" : "button"}
 									class="lp-entry group relative flex w-full select-none items-center gap-2 py-[3px] pr-3 text-left font-mono text-2xs leading-4 {row.depth ===
 									2
 										? 'pl-11'
@@ -620,6 +655,7 @@
 									use:reveal={active}
 									on:pointerdown={(event) => pressEntry(event, launchpad.ID, entry.ID)}
 									on:click={(event) => clickEntry(event, launchpad.ID, entry.ID, rows)}
+									on:dblclick={(event) => startRename(event, launchpad.ID, entry)}
 									on:contextmenu|preventDefault={(event) => rightClickEntry(event, launchpad.ID, entry.ID)}
 								>
 									{#if picked}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
@@ -645,7 +681,32 @@
 									{:else}
 										<span class="w-11 flex-none opacity-60">{entryMethodText(entry)}</span>
 									{/if}
-									<span class="min-w-0 flex-1 truncate">{entryLabel(entry)}</span>
+									{#if naming}
+										<input
+											use:focusName
+											class="lp-entry-name -mx-1 h-4 min-w-0 flex-1 select-text border-0 bg-surface-50 px-1 py-0 font-mono text-2xs leading-4 outline outline-1 outline-primary-500 focus:ring-0 dark:bg-surface-900"
+											type="text"
+											name="entry-name"
+											aria-label="Entry name"
+											placeholder={entry.Path}
+											autocomplete="off"
+											autocorrect="off"
+											autocapitalize="off"
+											spellcheck="false"
+											bind:value={renaming.name}
+											on:keydown={onRenameKeydown}
+											on:blur={(event) => {
+												// The Marasi menu (⌘K) borrows focus and hands it back on close.
+												if (!event.relatedTarget?.closest?.("dialog")) finishRename();
+											}}
+											on:pointerdown|stopPropagation
+											on:click|stopPropagation
+											on:dblclick|stopPropagation
+											on:contextmenu|stopPropagation
+										/>
+									{:else}
+										<span class="min-w-0 flex-1 truncate">{entryLabel(entry)}</span>
+									{/if}
 									{#if side}
 										<span class="{side === 'left' ? 'variant-filled-tertiary' : primary} flex-none px-1.5 text-3xs font-bold"
 											>{COMPARE_SIDES[side].label}</span
@@ -673,7 +734,7 @@
 									{:else}
 										<span class="w-7 flex-none text-right {statusClass(entry.StatusCode)}">{entryStatusText(entry, launch)}</span>
 									{/if}
-								</button>
+								</svelte:element>
 							{/if}
 						{/each}
 					{/if}

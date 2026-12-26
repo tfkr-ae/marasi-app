@@ -228,6 +228,11 @@ export function createLaunchpadApi(client) {
       const moved = await client.post(`/launchpad/${sourceId}/move`, body);
       return moved.request_ids ?? [];
     },
+    // Names one entry; "" clears its name. Returns the name Marasi stored.
+    async renameEntry(launchpadId, entryId, name) {
+      const renamed = await client.post(`/launchpad/${launchpadId}/link/${entryId}`, { name });
+      return renamed.name;
+    },
     // Returns how many entries the service removed.
     async unlinkEntries(launchpadId, ids) {
       const done = await client.post("/traffic/bulk/unlink", { selection: { ids }, launchpad_id: launchpadId });

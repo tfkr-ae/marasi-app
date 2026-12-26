@@ -37,6 +37,7 @@ export const SERVICE_EVENTS = [
   "launchpad.linked",
   "launchpad.unlinked",
   "launchpad.entries_moved",
+  "launchpad.entry_renamed",
   "launch.started",
   "launch.completed",
   "launch.cancelled",

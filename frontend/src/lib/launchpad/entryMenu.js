@@ -3,12 +3,13 @@
 // renders it and menuAction runs its shortcuts. Every item is a Move, to the
 // end of another launchpad or to a new place in this one, a removal,
 // copying the entries' URLs or one entry's browser view URL, Add to Drawing or Send to
-// CyberChef with one entry, or a Finding or Test case item. A streamed or
+// CyberChef with one entry, a Finding or Test case item, or Rename…. A streamed or
 // WebSocket entry also opens its messages. Plain functions, so they load under node.
 //
 // Actions:
 //   { type: "move", targetId, name }   to the end of another launchpad
 //   { type: "reorder", before }        within the launchpad; before null is the end
+//   { type: "rename", id }             prompt for the entry's name
 //   { type: "remove" }                 unlink from the launchpad
 //   { type: "messages", id }           the entry's Messages modal
 //   { type: "copy-url" }               copy the entries' URLs
@@ -172,6 +173,13 @@ export function entryMenuFor({
       },
     ),
     "sep",
+    {
+      id: "rename",
+      label: "Rename…",
+      icon: "pen",
+      ...(one ? {} : { disabled: true, hint: "One entry at a time" }),
+      action: { type: "rename", id: picked[0] },
+    },
     {
       id: "remove",
       label: `Remove${entriesLabel(n)} from launchpad`,

@@ -10,6 +10,7 @@ import { COMPARE_SIDES } from "../lib/launchpad/compare.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
+import { entryLabel } from "../lib/launchpad/format.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
 import { DEFAULT_SEND, addressText, connectBody, connectProblem, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
 import { connectionProblem, freeName, isOpen, reopenBody } from "../lib/launchpad/connections.js";
@@ -1340,6 +1341,16 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     return id;
   }
 
+  // The same pair in another launchpad keeps its own name there.
+  function onEntryRenamed({ LaunchpadID, ID, Name }) {
+    const entries = current.entriesByLaunchpad[LaunchpadID];
+    if (!entries) return;
+    update((state) => ({
+      ...state,
+      entriesByLaunchpad: { ...state.entriesByLaunchpad, ...patchEntries({ [LaunchpadID]: entries }, ID, { Name }) },
+    }));
+  }
+
   async function updateLaunchpad(id, { name, description = "" }) {
     await api.updateLaunchpad(id, name, description);
     update((state) => ({
@@ -1612,6 +1623,17 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       await updateLaunchpad(id, { name: trimmed, description: launchpad.Description ?? "" });
     },
 
+    // Names an entry in this launchpad only, trimmed. A blank name clears it,
+    // so the entry shows its path; one it already shows does nothing.
+    renameEntry: async (launchpadId, entryId, name) => {
+      const entry = current.entriesByLaunchpad[launchpadId]?.find((item) => item.ID === entryId);
+      const trimmed = name.trim();
+      if (!entry || trimmed === entryLabel(entry) || (!trimmed && !entry.Name)) return;
+      const version = projectStateVersion;
+      const Name = await api.renameEntry(launchpadId, entryId, trimmed);
+      if (version === projectStateVersion) onEntryRenamed({ LaunchpadID: launchpadId, ID: entryId, Name });
+    },
+
     // Deletes without asking: confirming a dirty draft is the page's job.
     // Marasi refuses while a launch from it is pending (marasi docs/adr/2026-10-18-a-pending-launchs-pair-stays-in-its-launchpad.md);
     // the store then learns that launch, so Delete shows it launching.
@@ -1662,6 +1684,8 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     // Links, unlinks, moves and bulk changes: the launchpad ids they touch,
     // or null for any (a delete or highlight can change any entry list).
     onEntriesChanged,
+    // launchpad.entry_renamed: { LaunchpadID, ID, Name }.
+    onEntryRenamed,
     // A kept draft goes into a new launchpad of the same name, opened.
     // Resolves to its id.
     restoreOrphanedDraft: async (launchpadId) => {

@@ -33,6 +33,10 @@ function fakeApi({ launchpads = [], entries = {}, raws = {} } = {}) {
     updateLaunchpad: async (id, name, description) => {
       calls.push(["updateLaunchpad", id, name, description]);
     },
+    renameEntry: async (launchpadId, id, name) => {
+      calls.push(["renameEntry", launchpadId, id, name]);
+      return name;
+    },
     deleteLaunchpad: async (id) => {
       calls.push(["deleteLaunchpad", id]);
       launchpads = launchpads.filter((launchpad) => launchpad.ID !== id);
@@ -1039,6 +1043,35 @@ test("another client's new launchpad joins the tree, and the app's own create li
   const id = await store.createLaunchpad({ name: "Mine" });
   state = get(store);
   assert.equal(state.launchpads.filter((l) => l.ID === id).length, 1);
+});
+
+test("renaming an entry changes its name in that launchpad only, and a blank name clears it", async () => {
+  const api = twoLaunchpads();
+  // The pair b is an entry of both launchpads.
+  api.getEntries = async () => [{ ...entry("a"), Name: "" }, { ...entry("b"), Name: "/b" }];
+  const store = await populated(api);
+  await store.loadEntries("lp1");
+  await store.loadEntries("lp2");
+  const names = (id) => get(store).entriesByLaunchpad[id].map((e) => e.Name);
+  const renames = () => api.calls.filter(([call]) => call === "renameEntry").map((call) => call.slice(1));
+
+  await store.renameEntry("lp1", "b", "  Log in ");
+  assert.deepEqual(names("lp1"), ["", "Log in"]);
+  assert.deepEqual(names("lp2"), ["", "/b"]);
+  await store.renameEntry("lp1", "b", " ");
+  assert.deepEqual(names("lp1"), ["", ""]);
+  assert.deepEqual(renames(), [["lp1", "b", "Log in"], ["lp1", "b", ""]]);
+
+  // The path an unnamed entry shows, a blank for one without a name, or an entry that left.
+  for (const [id, name] of [["a", "/a"], ["a", ""], ["gone", "x"]]) await store.renameEntry("lp1", id, name);
+  assert.equal(renames().length, 2);
+
+  // Another client's.
+  store.onEntryRenamed({ LaunchpadID: "lp2", ID: "b", Name: "Theirs" });
+  store.onEntryRenamed({ LaunchpadID: "unloaded", ID: "b", Name: "x" });
+  assert.deepEqual(names("lp2"), ["", "Theirs"]);
+  assert.deepEqual(names("lp1"), ["", ""]);
+  assert.equal(get(store).entriesByLaunchpad.unloaded, undefined);
 });
 
 test("another client's rename shows in the tree, keeping the draft", async () => {

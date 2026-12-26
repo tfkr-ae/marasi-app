@@ -87,6 +87,9 @@ service.on("launchpad.unlinked", ({ launchpad_id }) => launchpadStore.onEntriesC
 service.on("launchpad.entries_moved", ({ source_launchpad_id, target_launchpad_id }) =>
   launchpadStore.onEntriesChanged([source_launchpad_id, target_launchpad_id]),
 );
+service.on("launchpad.entry_renamed", ({ launchpad_id, request_id, name }) =>
+  launchpadStore.onEntryRenamed({ LaunchpadID: launchpad_id, ID: request_id, Name: name }),
+);
 service.on("traffic.changed", (event) => {
   const ids = launchpadsChangedBy(event);
   if (ids === null || ids.length) launchpadStore.onEntriesChanged(ids);

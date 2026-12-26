@@ -82,7 +82,7 @@
     import { isStreamRequestOpen, STREAM_REQUEST_OPEN_TEXT } from "../../lib/launchpad/streamRequestOpen.js";
     import { connectionRefusal } from "../../lib/launchpad/connections.js";
     import { isSuperseded, serviceErrorMessage } from "../../lib/service/errors.js";
-    import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
+    import { UNTITLED_LAUNCHPAD, entryLabel } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
     import { copyWithToast, toastError, toastDone, toastWarning } from "../../lib/toasts.js";
     import { confirmModal, promptModal } from "../../lib/modals.js";
@@ -341,6 +341,34 @@
         );
     }
 
+    // Saves an entry's name, from the tree's field or the prompt. A Marasi
+    // from before entry names could change has only DELETE on the route: 405.
+    async function renameEntry(launchpadId, entryId, name) {
+        try {
+            await launchpadStore.renameEntry(launchpadId, entryId, name);
+        } catch (err) {
+            console.error("Launchpad entry rename error:", err);
+            if (err?.status === 405) return toastError(toastStore, "Marasi needs an update to rename entries");
+            toastError(toastStore, "Failed to rename the entry", err);
+        }
+    }
+
+    // The entry menu's Rename…. The menu also opens from the workspace, where
+    // the tree can be out of sight, so it asks in a prompt.
+    function promptEntryName(launchpadId, entryId) {
+        const entry = get(launchpadStore).entriesByLaunchpad[launchpadId]?.find((e) => e.ID === entryId);
+        if (!entry) return;
+        modalStore.trigger(
+            promptModal({
+                title: "Rename entry",
+                value: entryLabel(entry),
+                valueAttr: { type: "text", placeholder: entry.Path },
+                buttonTextSubmit: "Rename",
+                response: (name) => typeof name === "string" && renameEntry(launchpadId, entryId, name),
+            }),
+        );
+    }
+
     // Runs a menu item's action (entryMenu.js) on the Entry selection, or on
     // `on`'s entries ({ sourceId, ids }). A type without a branch here is
     // taken as a move or reorder, so a new type needs its own.
@@ -349,6 +377,7 @@
         const sourceId = on?.sourceId ?? state.entrySelection.launchpadId;
         const ids = on?.ids ?? selectedEntryIds(state);
         if (!sourceId || !ids.length) return;
+        if (action.type === "rename") return promptEntryName(sourceId, action.id);
         if (action.type === "remove") return removeEntries(sourceId, ids);
         if (action.type === "browser-view") return copyBrowserView(action.id);
         if (action.type === "copy-url") return copyEntryURLs(sourceId, ids);
@@ -804,6 +833,7 @@
             store={launchpadStore}
             {pickEntry}
             {moveEntries}
+            {renameEntry}
             {openEntryMenu}
             {openLaunchpadMenu}
             menuLaunchpadId={rowLaunchpadMenu.open ? rowLaunchpadMenu.launchpadId : null}
