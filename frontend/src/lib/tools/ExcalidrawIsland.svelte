@@ -106,7 +106,6 @@
 					elements: drawing.scene?.elements ?? [],
 					appState: { ...(drawing.scene?.appState ?? {}), collaborators: new Map() },
 					files: drawing.files ?? {},
-					scrollToContent: false,
 				},
 				excalidrawAPI: (excalidrawApi) => {
 					if (api === excalidrawApi) return;
@@ -119,7 +118,6 @@
 						? React.createElement(EmbedView, { element, key: element.id })
 						: null,
 				aiEnabled: false,
-				isCollaborating: false,
 				UIOptions: {
 					canvasActions: {
 						loadScene: false,
@@ -127,7 +125,6 @@
 						export: false,
 						saveAsImage: false,
 					},
-					tools: { image: true },
 				},
 				// Links on shapes open nothing outside the app; a card's opens
 				// its source in Marasi.

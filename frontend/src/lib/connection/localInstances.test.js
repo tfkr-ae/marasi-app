@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { connectionFor, listenerPort, projectName, unsavedInstances } from "./localInstances.js";
+import { connectionFor, listenerPort, unsavedInstances } from "./localInstances.js";
 
 const listed = [
   { instance: "default", status: "running", proxy_listener: "127.0.0.1:8080" },
@@ -31,11 +31,6 @@ test("a listener's port, or 0 without one", () => {
   assert.equal(listenerPort("[::1]:8080"), 8080);
   assert.equal(listenerPort(""), 0);
   assert.equal(listenerPort(null), 0);
-});
-
-test("a project is its file name without .marasi", () => {
-  assert.equal(projectName("/Users/a/projects/acme.marasi"), "acme");
-  assert.equal(projectName("C:\\p\\scratchpad.marasi"), "scratchpad");
 });
 
 test("a listed instance adds named for itself on its proxy port", () => {

@@ -7,8 +7,8 @@
 	import { count as n } from "./overview.js";
 	/** overviewOf's statusClasses: { "2xx": { count, colour, destination }, … } */
 	export let statusClasses = {};
-	/** overviewOf's findings: { total, unfinished, summary, bySeverity, destination } */
-	export let findings = { total: 0, unfinished: 0, summary: "", bySeverity: [], destination: null };
+	/** overviewOf's findings: { total, summary, bySeverity, destination } */
+	export let findings = { total: 0, summary: "", bySeverity: [], destination: null };
 	const dispatch = createEventDispatcher();
 
 	const severityBar = {
@@ -30,7 +30,7 @@
 </script>
 
 <div
-	class="card bg-surface-100-500-token text-surface-900-50-token grid grid-cols-1 md:grid-cols-2 md:divide-x divide-surface-300-600-token"
+	class="card text-surface-900-50-token grid grid-cols-1 md:grid-cols-2 md:divide-x divide-surface-300-600-token"
 	data-testid="home-breakdowns"
 >
 	<div class="px-1 py-3" data-testid="home-status-classes">

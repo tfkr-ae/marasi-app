@@ -8,7 +8,7 @@
 	import { getToastStore } from "@skeletonlabs/skeleton";
 	import { CookingPot, Globe, MoreHorizontal } from "lucide-svelte";
 	import { chefShown } from "../platform.js";
-	import { openPageSheet } from "../overlayIsolation.js";
+	import { pageSheet } from "../overlayIsolation.js";
 	import { observeSize } from "../observeSize.js";
 	import PaneToggles from "../components/PaneToggles.svelte";
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
@@ -76,23 +76,10 @@
 		for (const el of children) applyWidth(el, el.offsetWidth);
 		if (typeof ResizeObserver === "undefined") return {};
 		const observer = new ResizeObserver((entries) => {
-			let nextRulers = null;
-			for (const entry of entries) {
-				const el = entry.target;
-				const size = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
-				const width = size ? size.inlineSize : el.offsetWidth;
-				const key = el.dataset.ruler;
-				if (key === "gap") {
-					if (width !== gap) gap = width;
-				} else if (key === "menu") {
-					if (width !== menuWidth) menuWidth = width;
-				} else if (key === "status") {
-					if (width !== statusWidth) statusWidth = width;
-				} else if (key && (nextRulers ?? rulers)[key] !== width) {
-					nextRulers = { ...(nextRulers ?? rulers), [key]: width };
-				}
+			for (const { target, borderBoxSize } of entries) {
+				const size = Array.isArray(borderBoxSize) ? borderBoxSize[0] : borderBoxSize;
+				applyWidth(target, size ? size.inlineSize : target.offsetWidth);
 			}
-			if (nextRulers) rulers = nextRulers;
 		});
 		for (const el of children) {
 			try {
@@ -128,14 +115,6 @@
 	}
 	$: if (!hidden.length) open = false;
 	$: response, (open = false);
-	// While open, Android's Back closes the popover before it goes back a
-	// page (closeTopOverlay).
-	let releaseSheet = null;
-	$: if (open && !releaseSheet) releaseSheet = openPageSheet(() => (open = false));
-	$: if (!open && releaseSheet) {
-		releaseSheet();
-		releaseSheet = null;
-	}
 	const closePopover = (event) => {
 		if (!menuEl?.contains(event.target)) open = false;
 	};
@@ -150,7 +129,6 @@
 		}
 	}
 	onDestroy(() => {
-		releaseSheet?.();
 		if (listeningPopover && typeof window !== "undefined") {
 			listeningPopover = false;
 			window.removeEventListener("pointerdown", closePopover, true);
@@ -227,6 +205,7 @@
 						style:max-height={room ? `${room}px` : null}
 						role="dialog"
 						aria-label="More about the response"
+						use:pageSheet={() => (open = false)}
 					>
 						{#if hidden.includes("length")}
 							<div class="lp-bar-row"><span class="text-dim-60">Length</span><span class="font-bold tabular-nums">{response.Length} B</span></div>

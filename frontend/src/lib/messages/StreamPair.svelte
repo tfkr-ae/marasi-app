@@ -55,7 +55,7 @@
 	<div class="stream-pair grid max-w-4xl grid-cols-2 gap-4">
 		{#each rows as row (row.id)}
 			{@const arrow = directionArrow(row.id === "request")}
-			<section class="card variant-soft-surface rounded-none p-3" data-direction={row.id}>
+			<section class="card variant-soft-surface rounded-none p-3">
 				<h3 class="mb-2 flex items-center gap-1 text-sm font-bold">
 					{#if arrow.up}<ArrowUpRight size={14} class={arrow.class} />{:else}<ArrowDownLeft
 							size={14}

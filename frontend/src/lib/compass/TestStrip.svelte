@@ -14,9 +14,9 @@
 	/** {inScope, testedUrl, scopeEnabled}, or null for no verdict. */
 	export let test = null;
 	/** (url) => void, as the field changes. */
-	export let onInput = () => {};
-	/** (testedUrl) => void; until given, there is no Add rule… */
-	export let onAddRule = null;
+	export let onInput;
+	/** () => void, opens the new-rule modal for the typed URL. */
+	export let onAddRule;
 
 	const rule = "h-4 w-px flex-none bg-surface-300-600-token";
 
@@ -56,9 +56,7 @@
 					{#if !test.scopeEnabled}<span class="font-normal text-dim-60">· scope off</span>{/if}
 				</span>
 				<span class="flex-1"></span>
-				{#if onAddRule}
-					<button type="button" class="flex h-full flex-none items-center gap-1 text-sm text-primary-500" on:click={() => onAddRule(test.testedUrl)}><Plus size={14} />Add rule…</button>
-				{/if}
+				<button type="button" class="flex h-full flex-none items-center gap-1 text-sm text-primary-500" on:click={() => onAddRule()}><Plus size={14} />Add rule…</button>
 			</div>
 		{/if}
 	</div>
@@ -86,10 +84,8 @@
 				{test.inScope ? "In scope" : "Out of scope"}
 				{#if !test.scopeEnabled}<span class="font-normal text-dim-60">· scope off</span>{/if}
 			</span>
-			{#if onAddRule}
-				<span class="flex-1"></span>
-				<button type="button" class="flex flex-none items-center gap-1 text-xs text-primary-500" on:click={() => onAddRule(test.testedUrl)}><Plus size={12} />Add rule…</button>
-			{/if}
+			<span class="flex-1"></span>
+			<button type="button" class="flex flex-none items-center gap-1 text-xs text-primary-500" on:click={() => onAddRule()}><Plus size={12} />Add rule…</button>
 		{/if}
 	</div>
 {/if}

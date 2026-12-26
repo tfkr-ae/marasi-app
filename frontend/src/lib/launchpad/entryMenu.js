@@ -67,9 +67,7 @@ const ORDER_ITEMS = [
  * launchpad's end is not. `chef` is whether the app offers CyberChef
  * (chefShown); without it, Send to CyberChef is left out. `drawings` and
  * `recipes` are the tool document collections' { items, openId }, which
- * Add to Drawing and Send to CyberChef list. `streamedIds` are the entries
- * whose full read showed them streamed (fullReadStreamed), for a service
- * without `streamed` on rows.
+ * Add to Drawing and Send to CyberChef list.
  */
 export function entryMenuFor({
   launchpadId,
@@ -85,7 +83,6 @@ export function entryMenuFor({
   chef = true,
   drawings = null,
   recipes = null,
-  streamedIds = [],
 }) {
   const order = entries.map((entry) => entry.ID);
   const picked = order.filter((id) => ids.includes(id));
@@ -118,7 +115,7 @@ export function entryMenuFor({
   const one = n === 1 ? entries.find((entry) => entry.ID === picked[0]) : null;
   const viewOff = one ? browserViewRefusal(one) : "One entry at a time";
   return [
-    ...(one && canOpenRowMessages(one, { streamedRead: streamedIds.includes(one.ID) ? one.ID : null })
+    ...(one && canOpenRowMessages(one)
       ? [{ id: "messages", label: "Open messages", icon: "radio", actionId: "launchpad.open-messages", action: { type: "messages", id: one.ID } }, "sep"]
       : []),
     {

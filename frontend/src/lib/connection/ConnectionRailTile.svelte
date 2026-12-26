@@ -3,7 +3,7 @@
 	// connection's icon, name, health dot, and subtle primary update indicator
 	// dot. It opens the Connections modal.
 	import { getModalStore } from "@skeletonlabs/skeleton";
-	import { Laptop, Server } from "lucide-svelte";
+	import ConnectionTileIcon from "../components/ConnectionTileIcon.svelte";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { localCLIStore } from "../../stores/localCLIStore.js";
 	import { serviceUpdateStore } from "../../stores/serviceUpdateStore.js";
@@ -43,19 +43,12 @@
 	data-update-indicator={indicator?.kind ?? ""}
 	on:click={open}
 >
-	<span class="relative">
-		{#if connection.kind === "local"}<Laptop size={20} />{:else}<Server size={20} />{/if}
-		<span
-			class="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {tone}"
-			class:animate-pulse={phase === "reconnecting" || restarting}
-		></span>
-		{#if indicator}
-			<span
-				class="absolute -left-1.5 -top-1 h-2 w-2 rounded-full bg-primary-500 ring-2 ring-surface-50 dark:ring-surface-800"
-				data-testid="connection-tile-update-dot"
-				aria-hidden="true"
-			></span>
-		{/if}
-	</span>
+	<ConnectionTileIcon
+		kind={connection.kind}
+		{tone}
+		pulse={phase === "reconnecting" || restarting}
+		{indicator}
+		updateTestId="connection-tile-update-dot"
+	/>
 	<span class="rail-label max-w-[4.25rem] truncate">{connection.name}</span>
 </button>

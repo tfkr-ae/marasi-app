@@ -54,10 +54,9 @@
 
 	function copyRight() {
 		const copy = header.right.copy;
-		if (!copy || copy.disabled) return;
 		if (copy.kind === "metadata") dispatch("copymetadata");
 		else if (copy.kind === "note") dispatch("copynote");
-		else if (copy.actionId) dispatch("action", copy.actionId);
+		else dispatch("action", copy.actionId);
 	}
 
 	const iconBtn =
@@ -173,20 +172,18 @@
 			>
 				<Search size={12} />
 			</button>
-			{#if header.right.copy}
-				<button
-					type="button"
-					class={iconBtn}
-					disabled={header.right.copy.disabled}
-					title={header.right.copy.disabled && header.right.copy.disabledHint
-						? header.right.copy.disabledHint
-						: shortcutTooltip(header.right.copy.label, header.right.copy.actionId, keymap)}
-					aria-label={header.right.copy.label}
-					on:click={copyRight}
-				>
-					<Copy size={12} />
-				</button>
-			{/if}
+			<button
+				type="button"
+				class={iconBtn}
+				disabled={header.right.copy.disabled}
+				title={header.right.copy.disabled && header.right.copy.disabledHint
+					? header.right.copy.disabledHint
+					: shortcutTooltip(header.right.copy.label, header.right.copy.actionId, keymap)}
+				aria-label={header.right.copy.label}
+				on:click={copyRight}
+			>
+				<Copy size={12} />
+			</button>
 		</div>
 	</div>
 </div>

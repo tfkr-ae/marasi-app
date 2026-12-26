@@ -15,6 +15,7 @@
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { localCLIStore } from "../../stores/localCLIStore.js";
 	import { serviceUpdateStore } from "../../stores/serviceUpdateStore.js";
+	import { errorText } from "./manage.js";
 	import { updateThenRestart } from "./remoteUpdate.js";
 
 	export let mismatch;
@@ -55,7 +56,7 @@
 			});
 			if (!outcome.ok) problem = outcome.text;
 		} catch (err) {
-			problem = String(err?.message ?? err);
+			problem = errorText(err);
 		} finally {
 			busy = "";
 			confirming = false;
@@ -77,7 +78,7 @@
 			}
 		} catch (err) {
 			busy = "";
-			problem = String(err?.message ?? err);
+			problem = errorText(err);
 		}
 	}
 </script>

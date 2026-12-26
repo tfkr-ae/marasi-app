@@ -57,7 +57,7 @@
 
 {#if Component}
     {#if expectsChildren}
-        <svelte:component this={Component} {...componentProps} {extensionData}>
+        <svelte:component this={Component} {...componentProps}>
             {#if schema.children && Array.isArray(schema.children)}
                 {#each schema.children as child (child.id || child)}
                     <svelte:self schema={child} {extensionData} />

@@ -226,6 +226,7 @@
 										{#if q.hidden}<Eye size={12} />{:else}<EyeOff size={12} />{/if}
 									</button>
 								{:else}
+									{@const inApp = q.source === "app"}
 									<button
 										type="button"
 										class="opacity-60 hover:opacity-100"
@@ -233,23 +234,13 @@
 										aria-label={`Rename ${q.name}`}
 										on:click={() => startRename(q)}><Pencil size={12} /></button
 									>
-									{#if q.source === "app"}
-										<button
-											type="button"
-											class="opacity-60 hover:opacity-100"
-											title="Move to this project only"
-											aria-label={`Move ${q.name} to this project`}
-											on:click={() => move(q)}><Folder size={12} /></button
-										>
-									{:else}
-										<button
-											type="button"
-											class="opacity-60 hover:opacity-100"
-											title="Keep for all projects"
-											aria-label={`Move ${q.name} to all projects`}
-											on:click={() => move(q)}><Globe size={12} /></button
-										>
-									{/if}
+									<button
+										type="button"
+										class="opacity-60 hover:opacity-100"
+										title={inApp ? "Move to this project only" : "Keep for all projects"}
+										aria-label={`Move ${q.name} to ${inApp ? "this project" : "all projects"}`}
+										on:click={() => move(q)}><svelte:component this={inApp ? Folder : Globe} size={12} /></button
+									>
 									<button
 										type="button"
 										class="opacity-60 hover:text-error-500 hover:opacity-100"

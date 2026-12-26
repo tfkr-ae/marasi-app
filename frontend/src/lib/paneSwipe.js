@@ -62,18 +62,12 @@ export function dragOffset(gesture, index, count) {
 
 /**
  * Whether the Logbook record's phone tabs (Writeup | Evidence | Details)
- * take a horizontal swipe of sign `dx` that started `on`:
- * - "stepper" (the request stepper or its list), "field" (a text field) or
- *   "sheet" (the full-screen evidence): no, those keep their own swipe;
- * - "panes" (the request's Request | Response | Note, at `paneIndex` of
- *   `paneCount`): only rightward from the first pane or leftward from the
- *   last, so the panes page first;
- * - anywhere else: yes.
+ * take a horizontal swipe of sign `dx` over the request panes (at `paneIndex`
+ * of `paneCount`): only rightward from the first pane or leftward from the
+ * last, so the panes page first.
  */
-export function tabsTakeSwipe({ on, dx, paneIndex = 0, paneCount = 1 }) {
-  if (on === "stepper" || on === "field" || on === "sheet") return false;
-  if (on === "panes") return dx > 0 ? paneIndex === 0 : paneIndex >= paneCount - 1;
-  return true;
+export function tabsTakeSwipe({ dx, paneIndex = 0, paneCount = 1 }) {
+  return dx > 0 ? paneIndex === 0 : paneIndex >= paneCount - 1;
 }
 
 /**
@@ -83,7 +77,7 @@ export function tabsTakeSwipe({ on, dx, paneIndex = 0, paneCount = 1 }) {
  * so only one pager moves; elsewhere they take every swipe.
  */
 export function panesTakeSwipe({ dx, paneIndex = 0, paneCount = 1, inTabs = false }) {
-  return !inTabs || !tabsTakeSwipe({ on: "panes", dx, paneIndex, paneCount });
+  return !inTabs || !tabsTakeSwipe({ dx, paneIndex, paneCount });
 }
 
 /**

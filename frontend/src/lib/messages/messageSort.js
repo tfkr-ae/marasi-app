@@ -14,7 +14,7 @@ export function sortMessages(messages, sorting, directionOf) {
   // Messages usually come in id order: keep the list as it is.
   if (keys.every((k, i) => i === 0 || sign * compare(keys[i - 1], k) <= 0)) return messages;
   return messages
-    .map((message, i) => i)
+    .map((_, i) => i)
     .sort((a, b) => sign * compare(keys[a], keys[b]) || a - b)
     .map((i) => messages[i]);
 }

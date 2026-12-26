@@ -74,7 +74,6 @@
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
-	import { sameID } from "../../lib/ledger/pairs.js";
 	import { linkedTo } from "../../lib/ledger/drawer.js";
 	import { newRecord } from "../../lib/logbook/recordEditor.js";
 	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
@@ -95,7 +94,7 @@
 	import { pairMenu } from "../../lib/pairEditorMenu.js";
 	import { pairURL } from "../../lib/ledger/rowMenu.js";
 	import { observeSize } from "../../lib/observeSize.js";
-	import { startResizeDrag } from "../../lib/resizeDrag.js";
+	import { startSplitDrag } from "../../lib/resizeDrag.js";
 	import { clampDrawerSplit, DRAWER_SPLIT } from "../../stores/ledger/state.js";
 
 	const modalStore = getModalStore();
@@ -290,14 +289,8 @@
 	}
 
 	$: mobileArmoryFullscreen = Boolean(openRow && $mobile && drawerMaximised);
-	$: if (typeof document !== "undefined") {
-		document.documentElement.classList.toggle("has-mobile-fullscreen", mobileArmoryFullscreen);
-	}
-	onDestroy(() => {
-		if (typeof document !== "undefined") {
-			document.documentElement.classList.remove("has-mobile-fullscreen");
-		}
-	});
+	$: document.documentElement.classList.toggle("has-mobile-fullscreen", mobileArmoryFullscreen);
+	onDestroy(() => document.documentElement.classList.remove("has-mobile-fullscreen"));
 
 	const notify = (message, kind = "neutral") => showToast(toastStore, kind, message);
 
@@ -526,44 +519,29 @@
 		);
 	}
 
-	function adjacent(
-		items,
-		currentId,
-		direction,
-		getId = (item) => item.ID,
-	) {
+	function adjacent(items, currentId, direction) {
 		if (items.length === 0) return;
-		let index = items.findIndex(
-			(item) => getId(item) === currentId,
-		);
+		let index = items.findIndex((item) => item.ID === currentId);
 		if (index === -1) index = direction > 0 ? 0 : items.length - 1;
 		else index = (index + direction + items.length) % items.length;
-		return { item: items[index], index };
+		return items[index];
 	}
 
 	// The dock keeps the newly selected row in view.
 	function cycleTemplate(direction) {
-		const target = adjacent(
-			$armoryStore.templates,
-			selectedTemplateId,
-			direction,
-		);
-		if (target) selectTemplate(target.item);
+		const target = adjacent($armoryStore.templates, selectedTemplateId, direction);
+		if (target) selectTemplate(target);
 	}
 
 	function cycleRun(direction) {
 		const target = adjacent(runs, selectedRunId, direction);
-		if (target) selectRun(target.item);
+		if (target) selectRun(target);
 	}
 
 	// Steps through the run's traffic in the table's order, grouped within
 	// the open pair's group; the table scrolls the open row into view.
 	function cycleRequest(direction) {
 		runTraffic.step(direction).catch((err) => console.error("Reading run traffic failed:", err));
-	}
-
-	function closeRequestDrawer() {
-		runTraffic.closePair();
 	}
 
 	// Esc closes the drawer wherever focus is, unless a modal, the Marasi
@@ -579,7 +557,7 @@
 		if (!event.target?.closest?.("input, textarea, select, [contenteditable='true'], .cm-editor")) {
 			event.preventDefault();
 		}
-		closeRequestDrawer();
+		runTraffic.closePair();
 	}
 
 	// Drag the drawer's top edge to resize it, as in the Ledger. Fixes the
@@ -589,41 +567,20 @@
 	let drawerResizing = false;
 	let stopDrawerDrag = null;
 	function startDrawerResize(event) {
-		event.preventDefault();
-		const rect = workspace.getBoundingClientRect();
-		const areaHeight = rect.height;
-		if (!areaHeight || !drawerBoxEl) return;
-
-		drawerResizing = true;
-		let liveSplit = drawerShare;
-		const maxH = Math.round(areaHeight * DRAWER_SPLIT.max);
-		const startH = Math.round(areaHeight * liveSplit);
-
-		drawerBoxEl.style.height = `${maxH}px`;
-		drawerBoxEl.style.willChange = "transform";
-		drawerBoxEl.style.transform = `translate3d(0, ${maxH - startH}px, 0)`;
-
-		const applySplit = (clientY) => {
-			const next = clampDrawerSplit((rect.bottom - clientY) / areaHeight);
-			if (next === liveSplit) return;
-			liveSplit = next;
-			const nextH = Math.round(areaHeight * next);
-			drawerBoxEl.style.transform = `translate3d(0, ${maxH - nextH}px, 0)`;
-		};
 		stopDrawerDrag?.();
-		stopDrawerDrag = startResizeDrag({
-			axis: "row",
-			startX: event.clientX,
-			startY: event.clientY,
-			onFrame: (_x, y) => applySplit(y),
-			onEnd: (_x, y) => {
+		stopDrawerDrag = startSplitDrag({
+			event,
+			areaEl: workspace,
+			drawerEl: drawerBoxEl,
+			initialSplit: drawerShare,
+			maxSplit: DRAWER_SPLIT.max,
+			clamp: clampDrawerSplit,
+			onStart: () => {
+				drawerResizing = true;
+			},
+			onCommit: (liveSplit) => {
 				stopDrawerDrag = null;
-				liveSplit = clampDrawerSplit((rect.bottom - y) / areaHeight);
-				if (drawerBoxEl) {
-					drawerBoxEl.style.willChange = "";
-					drawerBoxEl.style.transform = "";
-					drawerBoxEl.style.height = `${liveSplit * 100}%`;
-				}
+				if (drawerBoxEl) drawerBoxEl.style.height = `${liveSplit * 100}%`;
 				drawerResizing = false;
 				armoryDrawerLayout.set({ split: liveSplit });
 			},
@@ -1104,7 +1061,7 @@
 						maximised={drawerMaximised}
 						bind:expanded={drawerExpanded}
 						bind:responseMode={drawerResponseMode}
-						onClose={closeRequestDrawer}
+						onClose={runTraffic.closePair}
 						onStep={cycleRequest}
 						canPrevious={runCanStep($runTraffic, -1)}
 						canNext={runCanStep($runTraffic, 1)}
@@ -1177,11 +1134,9 @@
 		:global(html.mobile .armory-run-settings) {
 			flex: none;
 		}
-	}
-	/* The narrow mobile Armory: Run settings shows whole, its Launch and Draft
-	   under it, and the editor area scrolls as one rather than nesting a
-	   second scroll inside it. */
-	@media (max-width: 40rem) {
+		/* The narrow mobile Armory: Run settings shows whole, its Launch and Draft
+		   under it, and the editor area scrolls as one rather than nesting a
+		   second scroll inside it. */
 		:global(html.mobile .armory-run-body) {
 			max-height: none;
 		}

@@ -66,9 +66,6 @@ export function heldOfPair(state, pairId) {
   return state.items.filter((item) => (item.Type === "stream" || item.Type === "trailer") && item.PairID === pairId);
 }
 
-// Parse checks are synchronous; kept until ItemWorkspace.svelte stops reading it.
-export const isChecking = () => false;
-
 // The selection after a click on `id`. A plain click selects only it. With
 // `toggle` (⌘-click) it joins or leaves the picks, which start from the
 // selected item. With `range` (shift-click) the picks become the items from

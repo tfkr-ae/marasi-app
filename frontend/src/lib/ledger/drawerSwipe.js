@@ -104,7 +104,7 @@ export function beginGesture(state, { x, y, time = 0, stageLeft = 0, stageWidth 
 export function moveGesture(state, { x, y, time = 0 }) {
   const gesture = state.gesture;
   if (!gesture || gesture.axis === "y") {
-    return { state, preventDefault: false, active: false };
+    return { state, preventDefault: false };
   }
 
   let { velocityX, lastX, lastTime, axis, mode } = gesture;
@@ -124,14 +124,12 @@ export function moveGesture(state, { x, y, time = 0 }) {
       return {
         state: { ...state, gesture: { ...gesture, velocityX, lastX, lastTime } },
         preventDefault: false,
-        active: false,
       };
     }
     if (Math.abs(rawDy) >= Math.abs(rawDx)) {
       return {
         state: { ...state, gesture: { ...gesture, axis: "y", velocityX, lastX, lastTime } },
         preventDefault: false,
-        active: false,
       };
     }
     axis = "x";
@@ -153,7 +151,6 @@ export function moveGesture(state, { x, y, time = 0 }) {
     return {
       state: { ...state, gesture: { ...gesture, axis, mode, velocityX, lastX, lastTime } },
       preventDefault: false,
-      active: false,
     };
   }
 
@@ -166,7 +163,6 @@ export function moveGesture(state, { x, y, time = 0 }) {
       gesture: { ...gesture, axis, mode, currentDx, velocityX, lastX, lastTime },
     },
     preventDefault: true,
-    active: true,
   };
 }
 

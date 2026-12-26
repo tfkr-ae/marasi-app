@@ -21,7 +21,7 @@
 				<li>
 					<button
 						type="button"
-						class="action-card card bg-surface-100-500-token text-surface-900-50-token border-l-4 w-full h-full flex items-center gap-3 p-2 text-left"
+						class="action-card card text-surface-900-50-token border-l-4 w-full h-full flex items-center gap-3 p-2 text-left"
 						style={swatch(item.tone)}
 						data-testid="home-pending-item"
 						data-pending={item.id}
@@ -39,7 +39,7 @@
 		</ul>
 	{:else}
 		<div
-			class="card bg-surface-100-500-token text-surface-900-50-token border-l-4 inline-flex items-center gap-3 p-2 pr-4 text-xs font-bold"
+			class="card text-surface-900-50-token border-l-4 inline-flex items-center gap-3 p-2 pr-4 text-xs font-bold"
 			style={swatch("success")}
 			data-testid="home-pending-clear"
 		>

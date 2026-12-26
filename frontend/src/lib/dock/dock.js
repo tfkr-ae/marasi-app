@@ -46,3 +46,10 @@ export function settleDrag(width, previousWidth, limits = DOCK) {
 export function toggleDock(dock) {
   return { ...dock, collapsed: !dock.collapsed };
 }
+
+/** Svelte action: keeps the active row in view as keyboard shortcuts move it. */
+export function reveal(node, active) {
+  const show = (on) => on && node.scrollIntoView({ block: "nearest" });
+  show(active);
+  return { update: show };
+}

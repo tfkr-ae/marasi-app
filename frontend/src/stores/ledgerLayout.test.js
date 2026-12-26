@@ -11,7 +11,6 @@ import {
   isDrawerOpen,
   tableRows,
 } from "./createLedgerStore.js";
-import { canOpenDrawerMessages, canOpenRowMessages } from "../lib/messages/open.js";
 import { timed } from "../lib/testTime.js";
 import { fakeApi, pair } from "./ledgerTestFixtures.js";
 

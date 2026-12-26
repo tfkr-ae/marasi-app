@@ -15,12 +15,6 @@ export function listenerPort(listener) {
   return Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
 }
 
-/** A project path's file name without `.marasi`. */
-export function projectName(path) {
-  const file = String(path ?? "").split(/[\\/]/).pop();
-  return file.replace(/\.marasi$/, "");
-}
-
 /** What a listed instance adds as: named for it, on its current proxy port. */
 export const connectionFor = (instance) => ({
   name: instance.instance,

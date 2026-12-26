@@ -53,9 +53,9 @@
 	 * - { status: "loading" }
 	 * - { status: "empty", partialNotice }
 	 * - { status: "gate", kind, mime, size, gateKey, partialNotice }
-	 * - { status: "unsupported", mime, message, partialNotice }
+	 * - { status: "unsupported", message, partialNotice }
 	 * - { status: "error", message, partialNotice }
-	 * - { status: "html", mime, size, srcdoc, blockedScripts, blockedResources, partialNotice }
+	 * - { status: "html", srcdoc, blockedScripts, blockedResources, partialNotice }
 	 * - { status: "image" | "svg" | "video" | "audio", mime, size, url, partialNotice }
 	 */
 	let state = { status: "loading" };
@@ -110,8 +110,7 @@
 			fallbackContentType: fallbackType,
 			fallbackStatusCode: fallbackStatus,
 		});
-		const code = parsed.statusCode || Number(fallbackStatus) || 0;
-		const partialNotice = partialNoticeFor(code, isTruncated);
+		const partialNotice = partialNoticeFor(parsed.statusCode, isTruncated);
 
 		if (parsed.bodyBytes.length === 0) {
 			state = { status: "empty", partialNotice };
@@ -121,15 +120,6 @@
 		// For uncompressed payloads >10 MiB, classify before allocating a large media Blob or HTML string.
 		if (parsed.contentEncodings.length === 0 && parsed.bodyBytes.length > MAX_DECODED_BYTES) {
 			const pre = classifyResponse({ contentType: parsed.contentType, bodyBytes: parsed.bodyBytes });
-			if (pre.kind === "unsupported") {
-				state = {
-					status: "unsupported",
-					mime: pre.mime,
-					message: pre.mime ? `Cannot render ${pre.mime}` : "Cannot render this response",
-					partialNotice,
-				};
-				return;
-			}
 			if (pre.kind === "html") {
 				state = {
 					status: "error",
@@ -139,7 +129,7 @@
 				return;
 			}
 			const gateKey = `${bytes.length}:${parsed.bodyBytes.length}:${pre.mime}`;
-			if (unlockedGateKey !== gateKey) {
+			if (pre.kind !== "unsupported" && unlockedGateKey !== gateKey) {
 				state = {
 					status: "gate",
 					kind: pre.kind,
@@ -156,9 +146,7 @@
 			state = { status: "loading" };
 		}
 
-		const decoded = await decodeResponseBody(parsed.bodyBytes, parsed.contentEncodings, {
-			maxBytes: MAX_DECODED_BYTES,
-		});
+		const decoded = await decodeResponseBody(parsed.bodyBytes, parsed.contentEncodings);
 		if (seq !== runSeq) return;
 
 		if (!decoded.ok) {
@@ -175,7 +163,6 @@
 		if (classified.kind === "unsupported") {
 			state = {
 				status: "unsupported",
-				mime: classified.mime,
 				message: classified.mime ? `Cannot render ${classified.mime}` : "Cannot render this response",
 				partialNotice,
 			};
@@ -183,21 +170,10 @@
 		}
 
 		if (classified.kind === "html") {
-			if (decoded.bytes.length > MAX_DECODED_BYTES) {
-				state = {
-					status: "error",
-					message: "HTML response exceeds the 10 MiB render limit",
-					partialNotice,
-				};
-				return;
-			}
 			const htmlText = decodeHtmlText(decoded.bytes, { charset: parsed.charset });
 			const prepared = prepareOfflineHtml(htmlText);
-			if (seq !== runSeq) return;
 			state = {
 				status: "html",
-				mime: classified.mime,
-				size: decoded.bytes.length,
 				srcdoc: prepared.srcdoc,
 				blockedScripts: prepared.blockedScripts,
 				blockedResources: prepared.blockedResources,
@@ -229,6 +205,15 @@
 		mediaError = true;
 	}
 
+	$: fallbackMessage =
+		state.status === "empty"
+			? "Empty response body"
+			: state.status === "unsupported" || state.status === "error"
+				? state.message
+				: mediaError
+					? `This webview couldn't decode ${state.mime}`
+					: "";
+
 	const quietBtn = "inline-flex flex-none items-center gap-1 p-0.5 text-3xs opacity-70 hover:opacity-100";
 </script>
 
@@ -249,13 +234,6 @@
 		<div class="flex min-h-0 flex-1 items-center justify-center p-6">
 			<p class="text-2xs opacity-60">Decoding response…</p>
 		</div>
-	{:else if state.status === "empty"}
-		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-			<p class="text-2xs opacity-70">Empty response body</p>
-			<button type="button" class="btn btn-sm rounded-none text-2xs {neutral}" on:click={onShowRaw}>
-				<Code2 size={12} class="mr-1" />Switch to Raw
-			</button>
-		</div>
 	{:else if state.status === "gate"}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
 			<p class="text-2xs font-semibold">Large {state.kind} response ({formatSize(state.size)})</p>
@@ -273,16 +251,9 @@
 				</button>
 			</div>
 		</div>
-	{:else if state.status === "unsupported" || state.status === "error"}
+	{:else if fallbackMessage}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-			<p class="text-2xs opacity-75">{state.message}</p>
-			<button type="button" class="btn btn-sm rounded-none text-2xs {neutral}" on:click={onShowRaw}>
-				<Code2 size={12} class="mr-1" />Switch to Raw
-			</button>
-		</div>
-	{:else if mediaError}
-		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-			<p class="text-2xs opacity-75">This webview couldn't decode {state.mime}</p>
+			<p class="text-2xs opacity-75">{fallbackMessage}</p>
 			<button type="button" class="btn btn-sm rounded-none text-2xs {neutral}" on:click={onShowRaw}>
 				<Code2 size={12} class="mr-1" />Switch to Raw
 			</button>

@@ -13,8 +13,8 @@
     export let value = { bind: "" };
     export let columns = [];
     export let tableClass = "table max-w-full border-collapse";
-    export let headerClass = "bg-base-200";
-    export let rowClass = "hover:bg-base-100 border-t border-base-200";
+    export let headerClass = "bg-surface-200 dark:bg-surface-700";
+    export let rowClass = "hover:bg-surface-100 dark:hover:bg-surface-800 border-t border-surface-200 dark:border-surface-700";
 
     export let emptyMessage = "No records found.";
 
@@ -39,9 +39,6 @@
     }));
 
     const options = writable({
-        data,
-        columns: tableColumns,
-        state: { sorting },
         onSortingChange: (updater) => {
             const next =
                 typeof updater === "function" ? updater(sorting) : updater;
@@ -55,7 +52,7 @@
         ...old,
         data,
         columns: tableColumns,
-        state: { ...old.state, sorting },
+        state: { sorting },
     }));
 
     $: table = createSvelteTable(options);

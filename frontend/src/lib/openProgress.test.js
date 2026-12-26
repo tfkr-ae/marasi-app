@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   openingFor,
   openingScreen,
+  projectName,
   withFailed,
   withLoadPart,
   withProjectEvent,
@@ -298,4 +299,9 @@ test("any other scratchpad failure at startup says it couldn't open, with the sa
 
 test("with a project open, the list offers another project", () => {
   assert.equal(openingScreen(withFailed(acme(), lockedError)).choicesLabel, "Open another project");
+});
+
+test("projectName returns a path's file name without .marasi", () => {
+  assert.equal(projectName("/Users/a/projects/acme.marasi"), "acme");
+  assert.equal(projectName("C:\\p\\scratchpad.marasi"), "scratchpad");
 });

@@ -113,7 +113,6 @@
 
 	// Tells the page the open input tab and its source when either changed.
 	function tellOpen() {
-		if (!adapter || !shownId) return;
 		const num = adapter.openTab();
 		const source = byTab.get(num) ?? null;
 		const key = JSON.stringify([shownId, num, source]);

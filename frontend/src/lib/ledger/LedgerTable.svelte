@@ -35,7 +35,7 @@
 	import { mobile } from "../platform.js";
 	import { toastUndo } from "../toasts.js";
 	import { DEFAULT_ORDER, capsFor, fit, fitNumber, fitTo, move, settle, withCaps, withLanes } from "./columnLayout.js";
-	import { canResize, dragView, dropSpot, hidMessage, highestNumber, isDoublePress } from "./columnTable.js";
+	import { canResize, dragView, dropSpot, hidMessage, isDoublePress } from "./columnTable.js";
 	import { ledgerRowHeight } from "../textSize.js";
 	import {
 		formatSize,
@@ -64,16 +64,16 @@
 	import { searchesBodyText } from "../ledgerQueryFields.js";
 	import { mountDragShield } from "../resizeDrag.js";
 
-	/** The rows, top to bottom. */
 	/** True when the drawer's border runs right under the table. */
 	export let drawerBelow = false;
 	/** True while the drawer above/below is actively being drag-resized. */
 	export let resizing = false;
+	/** The rows, top to bottom. */
 	export let rows = [];
-	/** Optional O(1) Map<string, number> of row ID -> index (from tableRowIndexMap). */
-	export let rowIndexMap = null;
-	/** Optional cached `{ maxNumber, hasMatches }` over `rows` (from tableRowsMeta). */
-	export let rowsMeta = null;
+	/** O(1) Map<string, number> of row ID -> index (from tableRowIndexMap). */
+	export let rowIndexMap;
+	/** Cached `{ maxNumber, hasMatches }` over `rows` (from tableRowsMeta). */
+	export let rowsMeta;
 	/** The matched_in lanes picked above the table (MatchedFacets): their rows are marked, the rest dimmed. */
 	export let pickedLanes = new Set();
 	/** The focused pair's ID, or null. */
@@ -108,7 +108,7 @@
 	// (stores/columnLayoutStore.js).
 	$: columnLayout = columnLayoutFor($mobile);
 	// While the results carry matched_in, the badges column also holds the lanes.
-	$: lanes = rowsMeta ? rowsMeta.hasMatches : rows.some(hasMatches);
+	$: lanes = rowsMeta.hasMatches;
 	$: baseColumns = withLanes(columnLayout.columns, lanes, remPx);
 
 	let header;
@@ -117,9 +117,10 @@
 	// # fits the highest pair number in the results, in full: the highest
 	// seen, as the window drops pages while it scrolls. Only its digits matter.
 	let numbers = null;
-	$: numbers = rowsMeta
-		? { key: resultsKey, largest: numbers?.key === resultsKey ? Math.max(numbers.largest, rowsMeta.maxNumber) : rowsMeta.maxNumber }
-		: highestNumber(numbers, resultsKey, rows);
+	$: numbers = {
+		key: resultsKey,
+		largest: numbers?.key === resultsKey ? Math.max(numbers.largest, rowsMeta.maxNumber) : rowsMeta.maxNumber,
+	};
 	// A body text search can miss text past a cut body's first 256 KB, so
 	// the badges then mark such pairs.
 	$: bodySearch = searchesBodyText(resultsKey);
@@ -304,9 +305,6 @@
 		if (press) endHeader();
 	}
 
-	// Two-phase overscan: paint all visible rows + a 2-row buffer on the opening
-	// frame to cut initial DOM creation roughly in half, then expand to full
-	// OVERSCAN on the next animation frame for smooth scrolling.
 	const tableClass = `lg-table-${++nextTableId}`;
 	let gridStyleEl = null;
 	let gridRule = null;
@@ -316,6 +314,9 @@
 		gridRule.style.gridTemplateColumns = appliedTemplate;
 	}
 
+	// Two-phase overscan: paint all visible rows + a 2-row buffer on the opening
+	// frame to cut initial DOM creation roughly in half, then expand to full
+	// OVERSCAN on the next animation frame for smooth scrolling.
 	const INITIAL_OVERSCAN = 2;
 	let viewport;
 	let scrollTop = 0;
@@ -467,12 +468,12 @@
 			// The same results with rows added or dropped around the view.
 			laidOut = rows;
 			if (!(pinTop && viewport.scrollTop <= 0)) {
-				const next = keepRowInPlace({ anchorID: anchor.id, offset: anchor.offset, rows, rowHeight, indexMap: rowIndexMap });
+				const next = keepRowInPlace({ anchorID: anchor.id, offset: anchor.offset, rowHeight, indexMap: rowIndexMap });
 				if (next != null && next !== viewport.scrollTop) viewport.scrollTop = next;
 			}
 		} else if (rowHeightChanged) {
 			// The Text size changed: the top row in view stays on top.
-			const next = keepRowInPlace({ anchorID: anchor.id, offset: 0, rows, rowHeight, indexMap: rowIndexMap });
+			const next = keepRowInPlace({ anchorID: anchor.id, offset: 0, rowHeight, indexMap: rowIndexMap });
 			if (next != null && viewport.scrollTop > 0) viewport.scrollTop = next;
 		}
 		laidOutRowHeight = rowHeight;
@@ -494,13 +495,12 @@
 		scrollFrame = requestAnimationFrame(flushScroll);
 	}
 
-	/** Scrolls just enough to show the row with this ID. */
 	/**
 	 * Scrolls row `id` into view: as little as possible, or with `center`
 	 * (a jump) into the middle when it is out of view.
 	 */
 	export function reveal(id, { center = false } = {}) {
-		const index = rowIndexMap ? (rowIndexMap.get(String(id)) ?? -1) : rows.findIndex((row) => sameID(row.ID, id));
+		const index = rowIndexMap.get(String(id)) ?? -1;
 		if (!viewport || index < 0) return;
 		// Measure now: `height` follows a resize only once the observer reports.
 		const visible = Math.max(0, viewport.clientHeight - headerPx);

@@ -3,7 +3,8 @@
 import { onMount } from "svelte";
 import { writable } from "svelte/store";
 import { buildCatalog } from "./catalog.js";
-import { createDispatcher, OPEN_MENU } from "./dispatcher.js";
+import { createDispatcher } from "./dispatcher.js";
+import { OPEN_MENU } from "./keymap.js";
 import { createPaletteRegistry } from "./palettes.js";
 import { platformFromDesktopOS } from "./platform.js";
 

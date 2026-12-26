@@ -30,7 +30,7 @@ import { MACOS } from "../../keybindings/platform.js";
 import { matchesMenuSearch } from "./menuSearch.js";
 
 // The modifier of menu letters: ⌥ on macOS, Alt on Windows/Linux.
-const letterKey = (letter) => `alt+${String(letter).toLowerCase()}`;
+export const letterKey = (letter) => `alt+${String(letter).toLowerCase()}`;
 
 export function primaryModifier(platform) {
   return platform === MACOS ? "meta" : "ctrl";

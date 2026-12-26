@@ -19,14 +19,6 @@
   align-items: center;
 }
 
-body {
-  --ctx-menu-background: rgb(var(--color-surface-50));
-  --ctx-menu-border: 1px solid rgb(var(--color-primary-500));
-  --ctx-menu-hover-bg: rgb(var(--color-primary-200));
-  --ctx-menu-font-size: 0.9rem;
-  --ctx-menu-padding: 0.375rem 0.5rem;
-}
-
 /* On a phone the web view fills the screen (scene_delegate_ios.m) and the
    app draws under the status bar and home indicator, so the frame and the
    fixed overlays keep their content out of those areas. The insets are
@@ -116,13 +108,8 @@ body {
   background: transparent;
 }
 
-/* The Ledger's density for Skeleton parts whose own rules outrank
-   utilities: a button group's buttons (16px text, 20px side padding)
-   and table cells (14px text, 16px padding). Both are opt-in. */
-.btn-group.btn-group-sm > button,
-.btn-group.btn-group-sm > a {
-  @apply px-3 py-1 text-sm;
-}
+/* The Ledger's density for Skeleton table cells (14px text, 16px padding),
+   whose own rules outrank utilities. Opt-in. */
 .table.table-dense thead th {
   @apply px-2 py-1.5 text-2xs;
 }
@@ -130,21 +117,8 @@ body {
   @apply px-2 py-1 text-xs;
 }
 
-html.dark body {
-  --ctx-menu-background: #2f343c;
-  --ctx-menu-hover-bg: #cf595b;
-}
-
-.context-menu .context-menu-none:hover {
-  background: var(--ctx-menu-hover-bg) !important;
-}
-
 .no-select {
   @apply select-none cursor-default;
-  user-select: none;
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
 }
 
 [data-overlay-initial-focus]:focus {
@@ -192,21 +166,17 @@ select[data-overlay-initial-focus]:focus {
    hover: variants: a touch screen keeps no tint on the last button tapped. */
 @media (hover: hover) and (pointer: fine) {
   html:not(.dark) button.variant-ghost-primary:not(:disabled):hover,
-  html:not(.dark) a.variant-ghost-primary:hover,
-  html:not(.dark) .btn-group.variant-ghost-primary > button:not(:disabled):hover,
-  html:not(.dark) .btn-group.variant-ghost-primary > a:hover {
+  html:not(.dark) .btn-group.variant-ghost-primary > button:not(:disabled):hover {
     background-color: rgb(var(--color-primary-200)) !important;
     filter: none !important;
   }
 
-  html:not(.dark) button.variant-ghost-tertiary:not(:disabled):hover,
-  html:not(.dark) a.variant-ghost-tertiary:hover {
+  html:not(.dark) button.variant-ghost-tertiary:not(:disabled):hover {
     background-color: rgb(var(--color-tertiary-200)) !important;
     filter: none !important;
   }
 
-  html:not(.dark) button.variant-ghost-success:not(:disabled):hover,
-  html:not(.dark) a.variant-ghost-success:hover {
+  html:not(.dark) button.variant-ghost-success:not(:disabled):hover {
     background-color: rgb(var(--color-success-200)) !important;
     filter: none !important;
   }
@@ -288,13 +258,9 @@ html.mobile .cm-editor * {
 
 /* Isolate style/layout/paint work inside fixed-box resizable panes so drags
    and scroll updates stay local instead of invalidating the full document. */
-.lp-dock:not(.absolute) {
-	contain: layout style paint;
-}
+.lp-dock:not(.absolute),
 .ledger-drawer,
-.armory-drawer {
-	contain: layout style paint;
-}
+.armory-drawer,
 .ledger-editor,
 .armory-editor,
 .lp-scroll {
@@ -391,9 +357,8 @@ html.mobile .settings-row > * {
 }
 
 @media (max-width: 40rem) {
-	/* The Ledger and Armory drawers' response tab takes no border beside
+	/* The Armory drawer's response tab takes no border beside
 	   the request (they are tabs here, PaneTabs.svelte). */
-	html.mobile .ledger-drawer-response,
 	html.mobile .armory-drawer-response {
 		border-left-width: 0 !important;
 		border-top-width: 0 !important;
@@ -458,16 +423,6 @@ html.mobile .logbook-pair-expanded {
 	padding: var(--safe-top) var(--safe-right) var(--safe-bottom)
 		var(--safe-left) !important;
 }
-/* The sheet's colour (a light .card is surface-100), above the
-   layout's light backdrop tint (+layout.svelte). */
-html.mobile:not(.dark) .modal-backdrop,
-html.mobile:not(.dark) .logbook-pair-expanded {
-	background-color: rgb(var(--color-surface-100)) !important;
-}
-html.mobile.dark .modal-backdrop,
-html.mobile.dark .logbook-pair-expanded {
-	background-color: rgb(var(--color-surface-800)) !important;
-}
 html.mobile .modal-transition {
 	height: 100%;
 	min-height: 100%;
@@ -481,7 +436,6 @@ html.mobile .logbook-pair-expanded > .card {
 	height: 100% !important;
 	max-height: none !important;
 	margin: 0 !important;
-	border-radius: 0 !important;
 	box-shadow: none !important;
 	overflow-y: auto;
 }
@@ -542,7 +496,6 @@ html.mobile .drawer-backdrop .drawer {
 	height: 100% !important;
 	max-width: none !important;
 	max-height: none !important;
-	border-radius: 0 !important;
 	box-shadow: none !important;
 }
 /* The page's surface, as the modal sheets have. */

@@ -15,7 +15,7 @@
 	import { AlertTriangle, Link2, Maximize2, Minimize2 } from "lucide-svelte";
 	import { isDirty } from "../../stores/logbookStore.js";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { openPageSheet } from "../overlayIsolation.js";
+	import { pageSheet } from "../overlayIsolation.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import EvidenceViewer from "./EvidenceViewer.svelte";
 	import LinkRequestsPopover from "./LinkRequestsPopover.svelte";
@@ -47,16 +47,6 @@
 	$: if (fix?.leaving || requestsFix?.leaving) full = false;
 	$: sheet = full && $phoneWidth;
 	$: shape = evidenceLayoutOf({ full, mobile: $mobile, width });
-
-	// While full screen, closeTopOverlay (a swipe down, Android's Back)
-	// collapses it.
-	let releaseSheet = null;
-	$: if (full && !releaseSheet) releaseSheet = openPageSheet(() => (full = false));
-	$: if (!full && releaseSheet) {
-		releaseSheet();
-		releaseSheet = null;
-	}
-	onDestroy(() => releaseSheet?.());
 
 	function onKeydown(event) {
 		if (event.key !== "Escape" || $modalStore[0]) return;
@@ -118,6 +108,7 @@
 			<div
 				class="logbook-evidence-backdrop absolute inset-0 bg-surface-backdrop-token"
 				data-sheet-backdrop
+				use:pageSheet={() => (full = false)}
 				on:mousedown={() => (full = false)}
 			></div>
 		{/if}
@@ -145,7 +136,6 @@
 					artifacts={record.Artifacts ?? []}
 					listWidth={shape.listWidth}
 					layout={shape.layout}
-					expandPair={false}
 					on:messages={() => (full = false)}
 				>
 					<svelte:fragment slot="tabs">

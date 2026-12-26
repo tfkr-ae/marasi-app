@@ -34,7 +34,7 @@
 	export let value = "";
 	/** A bare message's body format (null for none); undefined for an HTTP message. */
 	export let format = undefined;
-	/** What finds the text's body, what prettifies and compacts it, and whether that is offered, for a text that is more than a message (createEditableText). */
+	/** What finds the text's body, what prettifies and compacts it, and whether that is offered, for a text that is more than a message (createEditableText). `prettify`, `compact` and `offer` are read once. */
 	export let bodyOf = (text) => (format === undefined ? messageBody(text) : { from: 0, format });
 	export let prettify = client.prettifyToSend;
 	export let compact = client.compact;
@@ -59,9 +59,9 @@
 		bodyOf: (text) => bodyOf(text),
 		isMessage: () => format === undefined,
 		followLength,
-		prettify: (text, options) => prettify(text, options),
-		compact: (text, options) => compact(text, options),
-		offer: { now: (...args) => offer.now(...args), later: (...args) => offer.later(...args) },
+		prettify,
+		compact,
+		offer,
 		topOf,
 		onChange(text) {
 			shown = text;

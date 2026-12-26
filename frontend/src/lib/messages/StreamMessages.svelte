@@ -43,31 +43,11 @@
 	// while older ones are left.
 	$: tail = pair?.tail ?? [];
 	$: hasMore = pair?.hasMore ?? false;
-	// Memoize number maps and filtered lists so selecting a message (details
-	// update) never rebuilds maps or clones head + tail.
-	let lastHead = null;
-	let numbers = new Map();
-	$: if (head !== lastHead) {
-		lastHead = head;
-		numbers = new Map(head.map((m, i) => [m.ID, i + 1]));
-	}
-	let lastTail = null;
-	let lastHasMore = null;
-	let lastHeadLen = -1;
-	let tailNumbers = new Map();
-	$: if (tail !== lastTail || hasMore !== lastHasMore || head.length !== lastHeadLen) {
-		lastTail = tail;
-		lastHasMore = hasMore;
-		lastHeadLen = head.length;
-		tailNumbers = hasMore ? new Map() : new Map(tail.map((m, i) => [m.ID, head.length + i + 1]));
-	}
+	$: numbers = new Map(head.map((m, i) => [m.ID, i + 1]));
+	// A tail message's place isn't known while a gap is before it.
+	$: tailNumbers = hasMore ? new Map() : new Map(tail.map((m, i) => [m.ID, head.length + i + 1]));
 	const filterList = (list, f) => (f === "all" ? list : list.filter((m) => m.Direction === f));
-	let lastTailFilterKey = null;
-	let shownTail = [];
-	$: if (!lastTailFilterKey || lastTailFilterKey.tail !== tail || lastTailFilterKey.filter !== filter) {
-		lastTailFilterKey = { tail, filter };
-		shownTail = filterList(tail, filter);
-	}
+	$: shownTail = filterList(tail, filter);
 	// While the search box has text, the list shows Marasi's matches (read
 	// again as live messages arrive), with no gap: the search reads them all.
 	const finder = createMessageSearch((q) => streamedPairApi.search(pairId, q));
@@ -75,20 +55,10 @@
 	onDestroy(() => finder.clear());
 	$: searching = Boolean($finder.text.trim());
 	$: if (searching && (head.length || tail.length)) finder.refresh();
-	let lastMsgKey = null;
-	let messages = [];
-	$: {
-		const finderItems = $finder.items;
-		if (
-			!lastMsgKey ||
-			lastMsgKey.searching !== searching ||
-			lastMsgKey.filter !== filter ||
-			(searching ? lastMsgKey.finderItems !== finderItems : lastMsgKey.head !== head || lastMsgKey.shownTail !== shownTail)
-		) {
-			lastMsgKey = { searching, filter, finderItems, head, shownTail };
-			messages = searching ? filterList(finderItems, filter) : [...filterList(head, filter), ...shownTail];
-		}
-	}
+	$: found = $finder.items;
+	$: matches = filterList(found, filter);
+	$: loaded = [...filterList(head, filter), ...shownTail];
+	$: messages = searching ? matches : loaded;
 	// Load more sits in the gap before the tail, or at the list's end.
 	$: gapBefore = searching ? null : (shownTail[0]?.ID ?? null);
 	$: details = pair?.details ?? {};
@@ -190,7 +160,7 @@
 		</div>
 	</svelte:fragment>
 	<svelte:fragment slot="gap">
-		<div class="stream-load-more flex justify-center p-2">
+		<div class="flex justify-center p-2">
 			<button
 				class="btn btn-sm {primaryVariant($modeCurrent)}"
 				disabled={pair.loadingMore}

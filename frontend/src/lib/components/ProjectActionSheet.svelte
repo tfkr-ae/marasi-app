@@ -2,14 +2,13 @@
     // Projects at phone width: a row's ⋯ opens this action sheet from the
     // bottom, with the project's details and its actions. It renders on
     // <body> (the mobile sheet CSS stretches every child of a contents
-    // modal) above the bottom bar. A swipe down closes it past the app's own
-    // sheet thresholds (swipeToClose.js) and springs back short of them; a
-    // tap on its scrim closes it too. Closing it leaves Projects open.
+    // modal) above the bottom bar. installSwipeToClose (swipeToClose.js)
+    // handles swiping it down (stepping back to the actions while Delete
+    // asks); a tap on its scrim closes it too. Closing it leaves Projects open.
     import { createEventDispatcher } from "svelte";
     import { fade, fly } from "svelte/transition";
     import { modeCurrent } from "@skeletonlabs/skeleton";
     import { Clipboard, Copy, Pencil, Trash2 } from "lucide-svelte";
-    import { closesAt, slideOutMs, SPRING_MS } from "../swipeToClose.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 
     /** The project row whose actions are shown (projectRows). */
@@ -28,83 +27,14 @@
         document.body.appendChild(node);
         return { destroy: () => node.remove() };
     }
-
-    let scrim;
-    function swipeDown(node) {
-        let drag = null;
-        let frameId = 0;
-        const set = (dy, height, ms = 0) => {
-            node.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : "none";
-            node.style.transform = dy ? `translateY(${dy}px)` : "";
-            if (scrim) {
-                scrim.style.transition = ms ? `opacity ${ms}ms` : "none";
-                scrim.style.opacity = String(Math.max(0, 1 - dy / Math.max(1, height)));
-            }
-        };
-        const attachMove = () => {
-            node.addEventListener("touchmove", move, { passive: false });
-            node.addEventListener("touchend", end);
-            node.addEventListener("touchcancel", end);
-        };
-        const detachMove = () => {
-            node.removeEventListener("touchmove", move);
-            node.removeEventListener("touchend", end);
-            node.removeEventListener("touchcancel", end);
-        };
-        const start = (event) => {
-            if (event.touches.length !== 1) {
-                drag = null;
-                detachMove();
-                return;
-            }
-            drag = { y: event.touches[0].clientY, t: event.timeStamp, dy: 0, v: 0, height: node.offsetHeight || 1 };
-            attachMove();
-        };
-        const move = (event) => {
-            if (!drag) return;
-            const dy = Math.max(0, event.touches[0].clientY - drag.y);
-            drag.v = (dy - drag.dy) / Math.max(1, event.timeStamp - drag.t);
-            drag.dy = dy;
-            drag.t = event.timeStamp;
-            if (dy > 0) event.preventDefault();
-            if (!frameId) {
-                frameId = requestAnimationFrame(() => {
-                    frameId = 0;
-                    if (drag) set(drag.dy, drag.height);
-                });
-            }
-        };
-        const end = () => {
-            detachMove();
-            if (frameId) {
-                cancelAnimationFrame(frameId);
-                frameId = 0;
-            }
-            if (!drag) return;
-            const { dy, v, height } = drag;
-            drag = null;
-            if (closesAt(dy, v)) {
-                const ms = slideOutMs(height - dy, v);
-                set(height, height, ms);
-                setTimeout(close, ms);
-            } else set(0, height, SPRING_MS);
-        };
-        node.addEventListener("touchstart", start, { passive: true });
-        return {
-            destroy() {
-                if (frameId) cancelAnimationFrame(frameId);
-                node.removeEventListener("touchstart", start);
-                detachMove();
-            },
-        };
-    }
 </script>
 
 <div use:portal class="project-sheet-layer">
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-    <div class="project-sheet-scrim" bind:this={scrim} data-testid="project-sheet-scrim" in:fade={{ duration: 150 }} on:click={close}></div>
+    <div class="project-sheet-scrim" data-sheet-backdrop data-testid="project-sheet-scrim" in:fade={{ duration: 150 }} on:click={close}></div>
     <div class="project-sheet" role="dialog" aria-label="{row.project.name} actions" data-testid="project-sheet"
-         use:swipeDown in:fly={{ y: 320, duration: 220 }}>
+         data-sheet-step={confirming ? "" : undefined}
+         in:fly={{ y: 320, duration: 220 }}>
         <div class="project-sheet-grabber" aria-hidden="true"></div>
         <div class="px-4 pt-2 pb-3 border-b border-surface-500/20">
             <div class="font-bold truncate">{row.project.name}</div>

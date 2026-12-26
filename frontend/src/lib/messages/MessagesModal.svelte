@@ -33,12 +33,11 @@
 			openTab = id;
 		},
 	});
-	const { header, tabProps } = session;
+	const { header, tabProps, action } = session;
 	// A count beside a tab's label (the Checkpoint tab's intercepted items), by tab id.
 	const tabCounts = session.tabCounts ?? readable({});
-	// The kind's header action (Close Connection), or none.
-	const action = session.action;
-	const actionEnabled = action?.enabled ?? readable(false);
+	// The kind's header action (Close Connection).
+	const actionEnabled = action.enabled;
 
 	// Each tab's component instance, for its menu actions.
 	const instances = {};
@@ -53,7 +52,7 @@
 	}
 
 	async function runAction() {
-		if (!action || !$actionEnabled || busy) return;
+		if (!$actionEnabled || busy) return;
 		busy = true;
 		try {
 			await action.run();
@@ -69,7 +68,7 @@
 	const commonMenu = [
 		{ actionId: kind.previousTabAction, icon: ChevronLeft, handler: previousTab },
 		{ actionId: kind.nextTabAction, icon: ChevronRight, handler: nextTab },
-		...(action ? [{ actionId: action.actionId, icon: action.icon, handler: runAction }] : []),
+		{ actionId: action.actionId, icon: action.icon, handler: runAction },
 	];
 	const tabMenus = Object.fromEntries(
 		kind.tabs.map((tab) => [
@@ -88,7 +87,7 @@
 	$: kind.tabStore.set(openTab);
 	onDestroy(() => {
 		kind.tabStore.set(null);
-		session.destroy?.();
+		session.destroy();
 	});
 
 	$: pageEntries = [...commonMenu, ...tabMenus[openTab]];
@@ -101,7 +100,7 @@
 {#if $modalStore[0]}
 	<!-- svelte-ignore a11y-no-static-element-interactions -->
 	<div
-		class="card p-4 text-xs w-[90%] max-w-[95vw] shadow-xl rounded-none flex flex-col max-h-[95vh] border-t-4 border-primary-500 bg-surface-50-800-token text-surface-900-50-token"
+		class="card p-4 text-xs w-[90%] max-w-[95vw] shadow-xl rounded-none flex flex-col max-h-[95vh] border-t-4 border-primary-500 text-surface-900-50-token"
 		on:keydown={(event) => {
 			if (event.key === "Escape") {
 				event.stopImmediatePropagation();
@@ -109,7 +108,7 @@
 			}
 		}}
 	>
-		<header class="msg-header flex justify-between items-center gap-3">
+		<header class="flex justify-between items-center gap-3">
 			<div class="flex min-w-0 items-center gap-2">
 				<svelte:component this={$header.icon} size={18} class={$header.iconClass} />
 				<h2 class="truncate text-base font-bold">{$header.title}</h2>
@@ -123,21 +122,19 @@
 			</div>
 
 			<div class="flex items-center gap-2">
-				{#if action}
-					<button
-						class="msg-header-action btn btn-sm {primaryVariant($modeCurrent)}"
-						aria-label={action.label}
-						title={action.label}
-						disabled={!$actionEnabled || busy}
-						on:click={runAction}
+				<button
+					class="msg-header-action btn btn-sm {primaryVariant($modeCurrent)}"
+					aria-label={action.label}
+					title={action.label}
+					disabled={!$actionEnabled || busy}
+					on:click={runAction}
+				>
+					<span class="btn-content"
+						><svelte:component this={action.icon} size={14} class="mr-1" /><span class="msg-label"
+							>{busy ? action.busyLabel : action.label}</span
+						></span
 					>
-						<span class="btn-content"
-							><svelte:component this={action.icon} size={14} class="mr-1" /><span class="msg-label"
-								>{busy ? action.busyLabel : action.label}</span
-							></span
-						>
-					</button>
-				{/if}
+				</button>
 				<button class="text-2xl leading-none" aria-label="Close modal" on:click={modalStore.close}>
 					<XIcon size={16} />
 				</button>

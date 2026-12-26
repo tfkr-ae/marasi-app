@@ -39,7 +39,7 @@
 	>
 	<IconButton
 		disabled={disabled || !row.resettable}
-		title={row.available === false ? row.note : row.resettable ? "Reset to default" : "Already the default"}
+		title={row.status === "unavailable" ? row.note : row.resettable ? "Reset to default" : "Already the default"}
 		label="Reset {row.action.label}"
 		on:click={onReset}><RotateCcw size={16} /></IconButton
 	>

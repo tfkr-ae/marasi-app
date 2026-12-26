@@ -1,10 +1,11 @@
 <script>
 	// Lazily loads a modal component on first open so root +layout.svelte does
-	// not pull all 22 modals (and their CodeMirror/render/logbook trees) into
+	// not pull every modal (and their CodeMirror/render/logbook trees) into
 	// the initial startup bundle.
 	import { tick } from "svelte";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { mobile } from "../platform.js";
+	import { focusableSelector, preferredInputSelector } from "../overlayIsolation.js";
 	import { toastError } from "../toasts.js";
 
 	export let load;
@@ -12,10 +13,6 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
-	const PREFERRED_INPUT =
-		'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled]), select:not([disabled])';
-	const FOCUSABLE =
-		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 	let Component = null;
 	let activeLoad = null;
@@ -39,7 +36,7 @@
 		const active = document.activeElement;
 		const inside = active && backdrop.contains(active) && active !== backdrop;
 		if (!inside) {
-			const target = backdrop.querySelector("[autofocus]") || backdrop.querySelector(PREFERRED_INPUT) || backdrop.querySelector(FOCUSABLE);
+			const target = backdrop.querySelector("[autofocus]") || backdrop.querySelector(preferredInputSelector) || backdrop.querySelector(focusableSelector);
 			target?.focus?.({ preventScroll: true });
 		}
 	}

@@ -1,8 +1,9 @@
 <script>
 	// Single contextual slot directly below ConnectionDetail's top action bar
-	// (strict 7-tier precedence, at most one card at a time). Higher-precedence
-	// cards (restart-required, carried-upgrade, available, channel-mismatch)
-	// also render any active update/restart error through ConnectionInlineError.
+	// (at most one card at a time; precedence in detail.js contextualSlotKind).
+	// Higher-precedence cards (restart-required, carried-upgrade, available,
+	// channel-mismatch) also render any active update/restart error through
+	// ConnectionInlineError.
 	import { ProgressBar } from "@skeletonlabs/skeleton";
 	import { Check, ExternalLink } from "lucide-svelte";
 	import { openURL } from "../runtime.js";

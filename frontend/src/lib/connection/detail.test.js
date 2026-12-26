@@ -135,7 +135,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
     primary: false,
     disabled: false,
     spinning: false,
-    hideNeutralRestart: false,
   });
 
   // Checking -> disabled neutral Checking…
@@ -145,7 +144,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
     primary: false,
     disabled: true,
     spinning: true,
-    hideNeutralRestart: false,
   });
 
   // Available -> primary Update to <version>
@@ -160,7 +158,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
       primary: true,
       disabled: false,
       spinning: false,
-      hideNeutralRestart: false,
     },
   );
 
@@ -176,7 +173,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
       primary: true,
       disabled: true,
       spinning: false,
-      hideNeutralRestart: false,
     },
   );
 
@@ -187,7 +183,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
     primary: true,
     disabled: false,
     spinning: false,
-    hideNeutralRestart: true,
   });
 
   // Restart required from GET /service/status alone also switches to Restart to apply
@@ -197,7 +192,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
     primary: true,
     disabled: false,
     spinning: false,
-    hideNeutralRestart: true,
   });
 
   // Unsupported or development build -> hidden (null)
@@ -214,7 +208,6 @@ test("serviceUpdateAction adapts the top bar primary button to state and hides c
       primary: true,
       disabled: false,
       spinning: false,
-      hideNeutralRestart: false,
     },
   );
   // Carried CLI beats merely-available service update in top action bar

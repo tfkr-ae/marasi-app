@@ -136,7 +136,6 @@ export function serviceUpdateAction(
       primary: true,
       disabled: connBusy,
       spinning: Boolean(connectionState?.restarting),
-      hideNeutralRestart: true,
     };
   }
 
@@ -147,7 +146,6 @@ export function serviceUpdateAction(
       primary: true,
       disabled: true,
       spinning: false,
-      hideNeutralRestart: false,
     };
   }
 
@@ -158,7 +156,6 @@ export function serviceUpdateAction(
       primary: true,
       disabled: connBusy || installingCarried || Boolean(updateState?.checking) || Boolean(updateState?.switchingChannel),
       spinning: false,
-      hideNeutralRestart: false,
     };
   }
 
@@ -171,7 +168,6 @@ export function serviceUpdateAction(
       primary: true,
       disabled: connBusy || Boolean(updateState?.checking) || Boolean(updateState?.switchingChannel),
       spinning: false,
-      hideNeutralRestart: false,
     };
   }
 
@@ -181,7 +177,6 @@ export function serviceUpdateAction(
     primary: false,
     disabled: connBusy || Boolean(updateState?.checking) || Boolean(updateState?.switchingChannel),
     spinning: Boolean(updateState?.checking),
-    hideNeutralRestart: false,
   };
 }
 

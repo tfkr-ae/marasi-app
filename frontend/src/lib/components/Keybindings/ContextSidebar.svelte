@@ -2,21 +2,11 @@
 	// Two columns styled like Marasi menu items: pages (with the app rail's
 	// icons; an extension page shows the icon the extension rendered), then
 	// the selected page's states. Selecting a page selects its first state.
-	import {
-		Book,
-		BookOpenCheck,
-		Compass,
-		Flag,
-		Globe,
-		Puzzle,
-		Radio,
-		Send,
-		Swords,
-		Wrench,
-	} from "lucide-svelte";
+	import { Globe, Puzzle, Radio } from "lucide-svelte";
 	import { extensions, extensions_ui } from "../../../stores.js";
 	import ExtensionUI from "../../extensions/ExtensionUI.svelte";
 	import { pagesOf } from "../../keybindings/settings.js";
+	import { RAIL_ICONS } from "../../railIcons.js";
 	import CountSlot from "./CountSlot.svelte";
 
 	export let groups; // browse() groups
@@ -25,16 +15,13 @@
 
 	const icons = {
 		Global: Globe,
-		Extensions: Puzzle,
 		WebSocket: Radio,
-		Ledger: Book,
-		Armory: Swords,
-		Launchpad: Send,
-		Checkpoint: Flag,
-		Logbook: BookOpenCheck,
-		Compass,
-		Workshop: Wrench,
 	};
+
+	function pageIcon(page) {
+		if (page.groups[0].id.startsWith("extension-page.")) return Puzzle;
+		return icons[page.page] ?? RAIL_ICONS[page.page.toLowerCase()] ?? Puzzle;
+	}
 
 	$: pages = pagesOf(groups);
 
@@ -68,7 +55,7 @@
 				{#if own}
 					<span class="flex shrink-0 opacity-80"><ExtensionUI extensionData={own.extension} schema={own.schema} /></span>
 				{:else}
-					<svelte:component this={icons[page.page] ?? Puzzle} size={16} class="shrink-0 opacity-80" />
+					<svelte:component this={pageIcon(page)} size="16" class="shrink-0 opacity-80" />
 				{/if}
 				<span class="truncate">{page.page}</span>
 			</span>

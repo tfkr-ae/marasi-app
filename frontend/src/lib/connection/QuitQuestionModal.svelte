@@ -21,7 +21,7 @@
 
 {#if $modalStore[0]}
 	<div
-		class="card w-full max-w-md space-y-3 rounded-0 bg-surface-50-800-token p-4 text-sm shadow-xl text-surface-900-50-token"
+		class="card w-full max-w-md space-y-3 rounded-0 p-4 text-sm shadow-xl text-surface-900-50-token"
 		data-testid="quit-question"
 	>
 		<h2 class="text-base font-bold">Stop Marasi too?</h2>

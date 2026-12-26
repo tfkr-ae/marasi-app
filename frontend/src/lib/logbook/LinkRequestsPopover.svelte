@@ -9,15 +9,14 @@
 	import { Save, Search, Undo2, X } from "lucide-svelte";
 	import { changesOf, isDirty } from "../../stores/logbookStore.js";
 	import { ledgerStore } from "../../stores/ledgerStore.js";
-	import { NO_BODIES } from "../../stores/trafficApi.js";
 	import { createRequestPicker } from "../requestPicker.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import { METHOD_CLASS, neutralVariant, primaryVariant, statusClass } from "../launchpad/format.js";
 
 	export let store;
 	export let fix;
-	/** Bodyless pair reader (shared with EvidenceViewer's cache when available). */
-	export let readRow = null;
+	/** Bodyless pair reader (shared with EvidenceViewer's cache). */
+	export let readRow;
 
 	const dispatch = createEventDispatcher();
 	let box;
@@ -76,10 +75,6 @@
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
 			save();
-		} else if (event.key === "Escape") {
-			event.preventDefault();
-			event.stopPropagation();
-			store.closeRequestsFix();
 		}
 	}
 
@@ -117,8 +112,10 @@
 	async function loadLabel(id) {
 		if (labels[id]) return;
 		labels[id] = { number: null, method: "", url: "…", status: 0 };
-		const reader = readRow ?? ((pairId) => store.readPair(pairId, NO_BODIES));
-		const pair = await reader(id).catch(() => null);
+		const pair = await readRow(id).catch((err) => {
+			console.error("Reading the request failed:", err);
+			return null;
+		});
 		labels = {
 			...labels,
 			[id]: pair ? rowFromPair(pair) : { number: null, method: "", url: "Couldn't read this request", status: 0 },
@@ -229,6 +226,7 @@
 				{#each requestIds as id (id)}
 					{@const row = labels[id] ?? {}}
 					{@const gone = !kept(id)}
+					{@const verb = gone ? "Undo unlink" : "Unlink"}
 					{#if $phoneWidth}
 						<div class="flex items-center gap-2 border-b border-surface-500/15 py-1.5 font-mono text-2xs last:border-b-0" data-fix-request={gone ? undefined : id}>
 							<div class="min-w-0 flex-1">
@@ -242,23 +240,15 @@
 								</div>
 								<div class="mt-0.5 truncate {gone ? 'line-through opacity-40' : 'opacity-80'}" title={row.url}>{row.url}</div>
 							</div>
-							{#if gone}
-								<button
-									type="button"
-									class="flex-none p-1 opacity-70 hover:opacity-100"
-									title="Undo unlink"
-									aria-label="Undo unlink"
-									on:click={() => store.linkFixRequest(id)}><Undo2 size={14} /></button
-								>
-							{:else}
-								<button
-									type="button"
-									class="flex-none p-1 opacity-70 hover:opacity-100"
-									title="Unlink"
-									aria-label="Unlink"
-									on:click={() => store.unlinkFixRequest(id)}><X size={14} /></button
-								>
-							{/if}
+							<button
+								type="button"
+								class="flex-none p-1 opacity-70 hover:opacity-100"
+								title={verb}
+								aria-label={verb}
+								on:click={() => (gone ? store.linkFixRequest(id) : store.unlinkFixRequest(id))}
+							>
+								{#if gone}<Undo2 size={14} />{:else}<X size={14} />{/if}
+							</button>
 						</div>
 					{:else}
 						<div class="flex items-center gap-2 py-0.5 font-mono text-2xs" data-fix-request={gone ? undefined : id}>
@@ -269,23 +259,15 @@
 								<span class="badge flex-none bg-primary-500/20 px-1 py-0 font-sans text-3xs">new</span>
 							{/if}
 							<span class="w-8 flex-none text-right {gone ? 'opacity-40' : statusClass(row.status)}">{row.status || ""}</span>
-							{#if gone}
-								<button
-									type="button"
-									class="flex-none p-0.5 opacity-70 hover:opacity-100"
-									title="Undo unlink"
-									aria-label="Undo unlink"
-									on:click={() => store.linkFixRequest(id)}><Undo2 size={12} /></button
-								>
-							{:else}
-								<button
-									type="button"
-									class="flex-none p-0.5 opacity-70 hover:opacity-100"
-									title="Unlink"
-									aria-label="Unlink"
-									on:click={() => store.unlinkFixRequest(id)}><X size={12} /></button
-								>
-							{/if}
+							<button
+								type="button"
+								class="flex-none p-0.5 opacity-70 hover:opacity-100"
+								title={verb}
+								aria-label={verb}
+								on:click={() => (gone ? store.linkFixRequest(id) : store.unlinkFixRequest(id))}
+							>
+								{#if gone}<Undo2 size={12} />{:else}<X size={12} />{/if}
+							</button>
 						</div>
 					{/if}
 				{/each}

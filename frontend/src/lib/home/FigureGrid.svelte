@@ -27,7 +27,7 @@
 	{#each figures as figure (figure.id)}
 		<button
 			type="button"
-			class="action-card card bg-surface-100-500-token text-surface-900-50-token border-l-4 p-3 flex items-center gap-3 text-left"
+			class="action-card card text-surface-900-50-token border-l-4 p-3 flex items-center gap-3 text-left"
 			style={swatch(figure.colour, figure.glyph)}
 			data-testid="home-figure"
 			data-figure={figure.id}

@@ -2,10 +2,10 @@
 	// The Connections modal over the open page, from the rail's connection
 	// tile: the connections and Add connection on the left, the picked one's
 	// details (or the add form) on the right. Registered as "Connections"
-	// (modal.js). The iOS app can't run the Marasi CLI: it lists only remotes,
-	// adding is pairing (a QR code, or by hand), a new remote is switched to
-	// at once, and with none saved the modal is only the pairing view
-	// (pairing-view.js).
+	// (modal.js). The mobile apps can't run the Marasi CLI: they list only
+	// remotes, adding is pairing (a QR code, or by hand), a new remote is
+	// switched to at once, and with none saved the modal is only the pairing
+	// view (pairing-view.js).
 	import { getModalStore } from "@skeletonlabs/skeleton";
 	import { Laptop, Plus, Server, X } from "lucide-svelte";
 	import { connectionStore } from "../../stores/connectionStore.js";
@@ -33,7 +33,7 @@
 
 {#if $modalStore[0]}
 	<div
-		class="connections-modal card w-[52rem] max-w-full rounded-none bg-surface-50-800-token text-sm shadow-xl text-surface-900-50-token"
+		class="connections-modal card w-[52rem] max-w-full rounded-none text-sm shadow-xl text-surface-900-50-token"
 		data-testid="connections-modal"
 	>
 		<header class="flex items-center justify-between border-b border-surface-300 px-4 py-3 dark:border-surface-600">
@@ -52,7 +52,7 @@
 							{#if c.kind === "local"}<Laptop size={14} class="shrink-0 opacity-70" />{:else}<Server size={14} class="shrink-0 opacity-70" />{/if}
 							<span class="flex min-w-0 flex-1 flex-col">
 								<span class="truncate">{c.name}</span>
-								<span class="truncate text-xs opacity-70">{whereText(c, null)}</span>
+								<span class="truncate text-xs opacity-70">{whereText(c)}</span>
 							</span>
 							{#if c.id === $connectionStore.connection.id}
 								<span

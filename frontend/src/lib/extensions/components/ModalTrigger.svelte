@@ -4,7 +4,7 @@
     export let extensionData;
 
     export let label = "Open Modal";
-    export let triggerClasses = "btn btn-primary";
+    export let triggerClasses = "btn variant-filled-primary";
     export let icon = null;
 
     export let title = "Modal Title";

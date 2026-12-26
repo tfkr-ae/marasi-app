@@ -1,28 +1,27 @@
 <script context="module">
 	import { writable } from "svelte/store";
 
-	// The last format chosen, per noun, remembered for next time.
-	const formatKey = (noun) => `marasi-app.attach-format.${noun}`;
-	const remembered = new Map();
-	function lastFormat(noun, fallback) {
-		if (!remembered.has(noun)) {
+	// The last drawing format chosen, remembered for next time.
+	const FORMAT_KEY = "marasi-app.attach-format.drawing";
+	let savedFormat = null;
+	function lastFormat(fallback) {
+		if (!savedFormat) {
 			let saved = null;
 			try {
-				saved = localStorage.getItem(formatKey(noun));
+				saved = localStorage.getItem(FORMAT_KEY);
 			} catch {
-				saved = null;
+				// Remembering is a convenience; without storage it starts at the default.
 			}
-			const store = writable(saved ?? fallback);
-			store.subscribe((value) => {
+			savedFormat = writable(saved ?? fallback);
+			savedFormat.subscribe((value) => {
 				try {
-					localStorage.setItem(formatKey(noun), value);
+					localStorage.setItem(FORMAT_KEY, value);
 				} catch {
 					// Remembering is a convenience; without storage it starts at the default.
 				}
 			});
-			remembered.set(noun, store);
 		}
-		return remembered.get(noun);
+		return savedFormat;
 	}
 </script>
 
@@ -31,7 +30,7 @@
 	// document goes there as an Artifact (documentArtifacts.js). Attaching again to
 	// a record asks "Replace <file> on <record>?" and replaces only the
 	// Artifact this document made. Opened through modalStore with
-	// `component: { ref: AttachDialog, props: { documents, docId, noun,
+	// `component: { ref: AttachDialog, props: { documents, docId,
 	// formats, makeFile } }`; `makeFile(format)` builds the File to upload.
 	import { onDestroy } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
@@ -45,7 +44,6 @@
 	/** A toolDocuments collection. */
 	export let documents;
 	export let docId;
-	export let noun = "drawing";
 	/** [{ value, label }], or [] for a document with one format. The first is the default. */
 	export let formats = [];
 	/** (format) → Promise<File> */
@@ -60,7 +58,7 @@
 	onDestroy(() => {
 		mounted = false;
 	});
-	const format = formats.length ? lastFormat(noun, formats[0].value) : writable(null);
+	const format = formats.length ? lastFormat(formats[0].value) : writable(null);
 	if (formats.length && !formats.some((f) => f.value === $format)) format.set(formats[0].value);
 
 	let filter = "";

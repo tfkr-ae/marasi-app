@@ -144,12 +144,6 @@ function coverageOf(schemas, items) {
   };
 }
 
-/** The names of the schemas no method in `coverage` matches, in list order. */
-function unusedOf(schemas, coverage) {
-  const used = new Set(coverage.origins.flatMap((card) => card.methods.map((m) => m.schema)));
-  return schemas.filter((schema) => !used.has(schema.name)).map((schema) => schema.name);
-}
-
 const isNotFound = (err) => err?.status === 404;
 // The app's own wording for a refusal, by code; any other shows Marasi's
 // message as is.
@@ -205,12 +199,13 @@ export function createProtoSchemaStore(api, { recountDelayMs = RECOUNT_DELAY_MS 
   function withCoverage(state) {
     if (!counts) return state;
     const coverage = coverageOf(state.schemas, counts);
+    const used = new Set(coverage.origins.flatMap((card) => card.methods.map((m) => m.schema)));
     return {
       ...state,
       coverageStatus: "ready",
       coverage,
       coverageError: null,
-      unusedSchemas: unusedOf(state.schemas, coverage),
+      unusedSchemas: state.schemas.filter((schema) => !used.has(schema.name)).map((schema) => schema.name),
     };
   }
 

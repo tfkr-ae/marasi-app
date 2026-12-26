@@ -1,12 +1,12 @@
 <script>
     import { getModalStore, modeCurrent } from "@skeletonlabs/skeleton";
     import { X } from "lucide-svelte";
+    import { primaryVariant } from "../launchpad/format.js";
 
     export let parent;
     let input = "";
 	const modalStore = getModalStore();
-	const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm bg-surface-50-800-token text-surface-900-50-token';
-	const cForm = 'space-y-3';
+	const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm text-surface-900-50-token';
     function onInput() {
         $modalStore[0].response(input);
         modalStore.close();
@@ -14,13 +14,7 @@
 </script>
 
 {#if $modalStore[0]}
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div class="modal-example-form {cBase} rounded-0" on:keydown={(event) => {
-		if (event.key === 'Escape') {
-            event.stopImmediatePropagation();
-            modalStore.close();
-        } 
-    }}>
+    <div class="modal-example-form {cBase} rounded-0">
 		<header class="flex justify-between items-center">
 			<h2 class="text-base font-bold">
 				{$modalStore[0].title ?? '(title missing)'}
@@ -32,13 +26,13 @@
 		{#if $modalStore[0].body}
 			<p>{$modalStore[0].body}</p>
 		{/if}
-		<form class="modal-form {cForm}" on:submit|preventDefault={onInput}>
+		<form class="space-y-3" on:submit|preventDefault={onInput}>
 			<label class="label">
 				<input class="input h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0" type="text" placeholder={$modalStore[0].meta?.placeholder ?? "Request No."} bind:value={input}/>
 			</label>
 		<!-- prettier-ignore -->
 		<footer class="modal-footer {parent.regionFooter}">
-			<button class="btn btn-sm {$modeCurrent ? 'variant-ghost-primary border-0 ring-0' : 'variant-filled-primary'}">{$modalStore[0].buttonTextSubmit ?? "Continue"}</button>
+			<button class="btn btn-sm {primaryVariant($modeCurrent)}">{$modalStore[0].buttonTextSubmit ?? "Continue"}</button>
         </footer>
         </form>
     </div>

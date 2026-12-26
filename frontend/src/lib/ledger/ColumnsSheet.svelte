@@ -54,7 +54,7 @@
 {#if $modalStore[0]}
 	<div
 		id="ledgerColumnsSheet"
-		class="card flex w-[24rem] max-w-full flex-col rounded-none bg-surface-50-800-token text-sm shadow-xl text-surface-900-50-token"
+		class="card flex w-[24rem] max-w-full flex-col rounded-none text-sm shadow-xl text-surface-900-50-token"
 		role="dialog"
 		aria-label="Columns"
 	>

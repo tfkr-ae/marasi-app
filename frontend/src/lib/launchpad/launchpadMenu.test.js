@@ -24,7 +24,7 @@ test("the launchpad menu holds Finding and Test case over all of its entries", (
   assert.deepEqual(item(items, "f-new").action, { type: "new-finding" });
   assert.deepEqual(item(items, "f-1").action, { type: "link-finding", id: 1, title: "Login bypass" });
   assert.equal(item(launchpadMenu({ entries: [entry("a")] }), "f-new").label, "New finding from this request");
-  // ⌘⇧F and ⌘⇧B act on the Entry selection, not the launchpad.
+  // ⌘⇧F and ⌘⇧T act on the Entry selection, not the launchpad.
   assert.equal(item(items, "f-new").actionId, undefined);
   assert.equal(item(items, "t-new").actionId, undefined);
 });

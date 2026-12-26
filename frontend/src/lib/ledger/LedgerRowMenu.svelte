@@ -75,8 +75,6 @@
 		pendingLaunches: Object.values($launchpadStore.launchesById ?? {}).filter((launch) => launch.Status === "pending"),
 		all: Boolean(rowMenu.target?.all),
 		count: rowMenu.target?.all ? $liveSize : null,
-		// A pair whose full read showed streamed metadata (an older service).
-		streamedRead: $ledgerStore.streamedRead,
 		// What Query leads with, what it leaves out, and whose values it
 		// offers under ⌘A. Shortcuts pass no column.
 		column: rowMenu.column,

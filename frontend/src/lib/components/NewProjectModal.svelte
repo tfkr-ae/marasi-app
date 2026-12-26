@@ -78,15 +78,8 @@
 </script>
 
 {#if $modalStore[0]}
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div class="card p-4 w-modal shadow-xl space-y-3 text-sm bg-surface-50-800-token text-surface-900-50-token rounded-0"
-         data-testid="new-project-modal"
-         on:keydown={(event) => {
-             if (event.key === "Escape") {
-                 event.stopImmediatePropagation();
-                 modalStore.close();
-             }
-         }}>
+    <div class="card p-4 w-modal shadow-xl space-y-3 text-sm text-surface-900-50-token rounded-0"
+         data-testid="new-project-modal">
         <header class="flex justify-between items-center">
             <h2 class="text-base font-bold">{$modalStore[0].title ?? "New Project"}</h2>
             <button class="text-2xl leading-none" aria-label="Close" on:click={modalStore.close}>

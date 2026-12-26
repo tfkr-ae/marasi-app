@@ -17,7 +17,6 @@ import { createWebSocketApi } from "./webSocketApi.js";
 
 export {
   heldOfPair,
-  isChecking,
   isDirty,
   parseErrorOf,
   refusalOf,

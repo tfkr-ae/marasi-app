@@ -11,7 +11,7 @@
 	import { afterUpdate, onDestroy, tick } from "svelte";
 	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, pendingLaunchOf, selectedEntryIds } from "../../stores/launchpadStore";
+	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
@@ -19,11 +19,11 @@
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
 	import { entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
+	import { reveal } from "../dock/dock.js";
 	import ConnectionList from "./ConnectionList.svelte";
 	import { phoneWidth } from "../platform.js";
 
 	export let store;
-	export let pickLaunchpad;
 	export let pickEntry;
 	// The page's Move ({ sourceId, targetId, ids, before }): the store's
 	// moveEntries plus its toasts. Resolves to { moved, refused }.
@@ -79,16 +79,14 @@
 	// Pre-index pending launches by launchpad ID and selected entry IDs in a
 	// Set once per change, avoiding O(L * launches) and O(E * S) scans in each row.
 	let lastLaunchesRef = null;
-	let pendingLaunchByPad = new Map();
+	let launchingPads = new Set();
 	$: if (state.launchesById !== lastLaunchesRef) {
 		lastLaunchesRef = state.launchesById;
-		const map = new Map();
-		for (const launch of Object.values(state.launchesById || {})) {
-			if (launch?.Status === "pending" && launch.LaunchpadID) {
-				if (!map.has(launch.LaunchpadID)) map.set(launch.LaunchpadID, launch);
-			}
-		}
-		pendingLaunchByPad = map;
+		launchingPads = new Set(
+			Object.values(state.launchesById)
+				.filter((l) => l.Status === "pending")
+				.map((l) => l.LaunchpadID),
+		);
 	}
 	let lastSelectionRef = null;
 	let selectedEntrySet = new Set();
@@ -140,11 +138,6 @@
 		if (name) await store.createLaunchpad({ name });
 	}
 
-	function reveal(node, active) {
-		const run = (on) => on && node.scrollIntoView({ block: "nearest" });
-		run(active);
-		return { update: run };
-	}
 	const showMore = (list) =>
 		(shownByList = { ...shownByList, [list]: (shownByList[list] ?? WINDOW) + STEP });
 	const showAll = (list, total) => (shownByList = { ...shownByList, [list]: total });
@@ -308,7 +301,7 @@
 	onDestroy(() => {
 		if (jumpFrame) cancelAnimationFrame(jumpFrame);
 		endDrag();
-		if (typeof document !== "undefined") delete document.body.dataset.launchpadDrag;
+		delete document.body.dataset.launchpadDrag;
 	});
 
 	// After a move: the target opens, its window widens to the moved entries,
@@ -327,9 +320,7 @@
 	// Where to draw the insertion line: { entryId, edge }, or the tinted row.
 	$: dropLine = drag?.active && !drag.refused && drag.target?.via === "entry" ? drag.target.line : null;
 	$: dropLaunchpad = drag?.active && drag.target?.via === "launchpad" ? drag.target.launchpadId : null;
-	$: if (typeof document !== "undefined") {
-		document.body.dataset.launchpadDrag = drag?.active ? (drag.refused ? "refused" : "move") : "";
-	}
+	$: document.body.dataset.launchpadDrag = drag?.active ? (drag.refused ? "refused" : "move") : "";
 
 	// Floating "End of …": measured when the tree's layout changes and on
 	// scroll (rAF-coalesced) — never on unrelated store updates like typing
@@ -377,7 +368,7 @@
 		scroller?.querySelector(`[data-entry="${CSS.escape(entryId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 	}
 	// The floating button only scrolls; it never changes the selection.
-	export function jumpToEnd() {
+	function jumpToEnd() {
 		if (!jump) return;
 		const last = scroller.querySelector(`[data-list="${CSS.escape(jump.list)}"][data-last="true"]`);
 		last?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -459,8 +450,8 @@
 				{@const summary = launchpadSummary(launchpad)}
 				{@const newest = newestEntryOf(state, launchpad.ID)}
 				{@const newestLaunch = newest ? launchOf(state, newest.ID, newest) : null}
-				{@const pendingLaunch = pendingLaunchByPad.get(launchpad.ID) ?? null}
-				{@const awaiting = Boolean(pendingLaunch) || newestLaunch?.Status === "pending"}
+				{@const pendingLaunch = launchingPads.has(launchpad.ID)}
+				{@const awaiting = pendingLaunch || newestLaunch?.Status === "pending"}
 				{@const selectedEntryId = state.selectedEntryByLaunchpad[launchpad.ID]}
 				{@const rows = open
 					? entryRows({ launchpad, entries, matchedEntries, groupByStatus, shownByList, openGroups, selectedEntryId, launchFor })
@@ -494,7 +485,7 @@
 							class="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
 							aria-current={isSelected ? "true" : undefined}
 							data-dock-pick
-							on:click={() => pickLaunchpad(launchpad.ID)}
+							on:click={() => store.selectLaunchpad(launchpad.ID)}
 						>
 							{#if open}
 								<FolderOpen size={14} class="flex-none text-primary-500" />

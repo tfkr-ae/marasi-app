@@ -1,5 +1,5 @@
 <script>
-    // Projects (⌘O): every project with its size, requests and last change,
+    // Projects (⌘⌥O): every project with its size, requests and last change,
     // to sort, filter and open. The rows come from `projectRows`
     // (stores/projectRows.js); opening answers the modal's response with a
     // `{name, path}` project or a typed path, as `openProjectFile` takes.
@@ -16,7 +16,7 @@
     import { DEFAULT_SORT, PHONE_SORTS, projectRows, sortBy } from "../../stores/projectRows.js";
     import { renameCheck } from "../../stores/projectNames.js";
     import { backStep, createProjectActions } from "../../stores/projectActions.js";
-    import { toastDone, toastError } from "../toasts.js";
+    import { copyWithToast, toastDone, toastError } from "../toasts.js";
     import { connectionStore } from "../../stores/connectionStore.js";
     import { filePickerShown } from "../connection/status.js";
     import { mobile, phoneWidth } from "../platform.js";
@@ -165,10 +165,6 @@
         draft = row.project.name;
     }
 
-    function cancelRename() {
-        renaming = null;
-    }
-
     function cancelEdit() {
         renaming = null;
         deleting = null;
@@ -200,10 +196,7 @@
     }
 
     function copyPath(row) {
-        navigator.clipboard
-            .writeText(row.project.path)
-            .then(() => toastDone(toastStore, "Copied path"))
-            .catch((error) => toastError(toastStore, "Failed to copy", error));
+        copyWithToast(toastStore, row.project.path, "Copied path");
     }
 
     function deleteFromSheet(row) {
@@ -233,7 +226,7 @@
         const row = renaming;
         if (!row || actions.busy) return;
         if (check.error) {
-            if (blur) cancelRename();
+            if (blur) cancelEdit();
             return;
         }
         renaming = null;
@@ -250,10 +243,7 @@
     }
 
     function handleKeydown(event) {
-        if (event.key === "Escape") {
-            event.stopImmediatePropagation();
-            modalStore.close();
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             const step = event.key === "ArrowDown" ? 1 : -1;
             select(Math.max(0, Math.min(model.rows.length - 1, selectedIndex + step)));
@@ -271,7 +261,7 @@
 </script>
 
 {#if $modalStore[0] && $phoneWidth}
-    <div class="projects card flex flex-col text-sm bg-surface-50-800-token text-surface-900-50-token rounded-0" data-testid="projects">
+    <div class="projects card flex flex-col text-sm text-surface-900-50-token rounded-0" data-testid="projects">
         <header class="flex items-center gap-2 px-4 pt-4">
             <h2 class="text-lg font-bold">Projects</h2>
             <span class="text-xs opacity-60" data-testid="projects-summary">{model.count} · {model.total}</span>
@@ -298,7 +288,7 @@
                     {:else if renaming?.key === row.key}
                         <div class="flex-1 min-w-0 py-2 pr-3">
                             <ProjectRenameField phone name={row.project.name} {check} bind:value={draft} on:save={() => saveRename()}>
-                                <button class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={cancelRename}>Cancel</button>
+                                <button class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={cancelEdit}>Cancel</button>
                                 <button class="btn btn-sm {primaryVariant($modeCurrent)}" disabled={!!check?.error} on:click={() => saveRename()}>Rename</button>
                             </ProjectRenameField>
                         </div>
@@ -351,7 +341,7 @@
     {/if}
 {:else if $modalStore[0]}
     <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div class="projects card w-[min(1040px,94vw)] max-h-[80vh] flex flex-col shadow-xl text-sm bg-surface-50-800-token text-surface-900-50-token rounded-0"
+    <div class="projects card w-[min(1040px,94vw)] max-h-[80vh] flex flex-col shadow-xl text-sm text-surface-900-50-token rounded-0"
          data-testid="projects"
          on:keydown={handleKeydown}>
         <header class="flex flex-wrap items-center gap-x-3 gap-y-2 p-4 pb-3">

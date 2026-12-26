@@ -91,3 +91,41 @@ export function startResizeDrag({
 
 	return () => finish();
 }
+
+/**
+ * Starts a vertical bottom-drawer split drag: pins `drawerEl` at `maxSplit`
+ * height and slides it via translate3d on rAF, committing once on release.
+ */
+export function startSplitDrag({ event, areaEl, drawerEl, initialSplit, maxSplit, clamp, onStart, onCommit }) {
+	event.preventDefault();
+	const rect = areaEl?.getBoundingClientRect();
+	const areaHeight = rect?.height;
+	if (!areaHeight || !drawerEl) return null;
+
+	let liveSplit = initialSplit;
+	const maxH = Math.round(areaHeight * maxSplit);
+	const startH = Math.round(areaHeight * liveSplit);
+
+	onStart?.();
+	drawerEl.style.height = `${maxH}px`;
+	drawerEl.style.willChange = "transform";
+	drawerEl.style.transform = `translate3d(0, ${maxH - startH}px, 0)`;
+
+	return startResizeDrag({
+		axis: "row",
+		startX: event.clientX,
+		startY: event.clientY,
+		onFrame: (_x, y) => {
+			const next = clamp((rect.bottom - y) / areaHeight);
+			if (next === liveSplit) return;
+			liveSplit = next;
+			drawerEl.style.transform = `translate3d(0, ${maxH - Math.round(areaHeight * next)}px, 0)`;
+		},
+		onEnd: (_x, y) => {
+			const finalSplit = clamp((rect.bottom - y) / areaHeight);
+			drawerEl.style.willChange = "";
+			drawerEl.style.transform = "";
+			onCommit?.(finalSplit);
+		},
+	});
+}

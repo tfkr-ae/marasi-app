@@ -16,8 +16,7 @@
 	const start = listenerStart($homeStore.listener, $marasiConfig, $homeStore.lastListener);
 	let port = start.port;
 	const modalStore = getModalStore();
-	const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm bg-surface-50-800-token text-surface-900-50-token';
-	const cForm = 'space-y-3';
+	const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm text-surface-900-50-token';
 	function onInput() {
 		const addr = interfaceList[selectedInterface]?.address;
 		if (addr && port !== "" && port !== null && port !== undefined) {
@@ -41,13 +40,7 @@
 </script>
 
 {#if $modalStore[0]}
-	<!-- svelte-ignore a11y-no-static-element-interactions -->
-	<div class="modal-example-form {cBase} rounded-0" on:keydown={(event) => {
-		if (event.key === 'Escape') {
-			event.stopImmediatePropagation();
-			modalStore.close();
-		}
-	}}>
+	<div class="modal-example-form {cBase} rounded-0">
 		<header class="flex justify-between items-center">
 			<div class="flex items-center gap-2">
 				<h2 class="text-base font-bold">
@@ -67,7 +60,7 @@
 				<X size={16} />
 			</button>
 		</header>
-		<form class="modal-form {cForm}" on:submit|preventDefault={onInput}>
+		<form class="space-y-3" on:submit|preventDefault={onInput}>
 			<label class="block space-y-1">
 				<span class="text-xs">Interface</span>
 				<select bind:value={selectedInterface} class="select field-focus h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0">
@@ -118,10 +111,5 @@ input::-webkit-outer-spin-button,
 input::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
-}
-
-/* Firefox */
-input[type=number] {
-  -moz-appearance: textfield;
 }
 </style>

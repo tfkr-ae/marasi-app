@@ -46,7 +46,7 @@
 	import TargetPane from "./TargetPane.svelte";
 	import TargetStrip from "./TargetStrip.svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
-	import { shortcutTooltip } from "../ledger/drawerPresentation.js";
+	import { noteIndicator, shortcutTooltip } from "../ledger/drawerPresentation.js";
 	import ResponseBar from "./ResponseBar.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import PairNote from "../components/PairNote.svelte";
@@ -55,7 +55,7 @@
 	import { swipePanes } from "../paneSwipe.js";
 
 	export let store;
-	export let responseMode = "raw";
+	let responseMode = "raw";
 	export let onEditorFocus = () => {};
 	export let onLaunch = () => {};
 	export let onCancel = () => {};
@@ -170,6 +170,7 @@
 
 	let noteStatus = "saved";
 	let hasNote = false;
+	$: note = noteIndicator(noteStatus, hasNote);
 	$: endText = selectedId ? launchEndText(launchOf(state, selectedId)) : null;
 	// The response's time, from the pair's details, or its row's while they load.
 	$: responseTime = details?.Response
@@ -206,14 +207,8 @@
 		...(view === "raw" && showEndings ? lineEndingMarks : []),
 	];
 	$: targetPaneOpen = Boolean($phoneWidth && hasTargetPane && !comparing && narrowPane === "target" && draft);
-	$: if (typeof document !== "undefined") {
-		document.documentElement.classList.toggle("lp-target-pane-open", targetPaneOpen);
-	}
-	onDestroy(() => {
-		if (typeof document !== "undefined") {
-			document.documentElement.classList.remove("lp-target-pane-open");
-		}
-	});
+	$: document.documentElement.classList.toggle("lp-target-pane-open", targetPaneOpen);
+	onDestroy(() => document.documentElement.classList.remove("lp-target-pane-open"));
 
 	$: compare = compareView(state);
 	$: comparing = !!compare?.comparing;
@@ -224,7 +219,7 @@
 		id: selectedId,
 		active: Boolean(launchpad && !comparing && selectedId),
 		hasResponse: Boolean(details?.Response || Number(selectedEntry?.StatusCode) > 0),
-		sources: [selectedEntry?.Streamed, details?.Streamed, details?.Metadata?.streamed],
+		sources: [selectedEntry?.Streamed, details?.Streamed],
 	});
 	$: responseView = launchpadResponseView({ selectedId, details, endText, joinedResponse: $joined, completed: launchOf(state, selectedId)?.Status === "completed" });
 	// The reply in Hex: a choice in the response's foot, so only while that
@@ -296,7 +291,7 @@
 	let descriptionInput = "";
 	let nameField;
 	/** Opens inline rename and description editing for the open launchpad. */
-	export function startEdit() {
+	function startEdit() {
 		if (!launchpad) return;
 		nameInput = launchpad.Name;
 		descriptionInput = launchpad.Description;
@@ -614,9 +609,7 @@
 						<span class="lp-side-label">Note</span>
 					</span>
 					{#if noteStatus !== "saved"}
-						<span class="lp-note-status text-2xs {noteStatus === 'failed' ? 'text-error-500' : 'text-warning-500'}" role="status"
-							>{noteStatus === "failed" ? "Not saved" : noteStatus === "saving" ? "Saving…" : "Edited"}</span
-						>
+						<span class="lp-note-status text-2xs {note.statusTone}" role="status">{note.statusText}</span>
 					{/if}
 				</div>
 				<div class="lp-note lp-scroll min-h-0 flex-1 overflow-hidden bg-white pt-1 dark:bg-[#282c34]">
@@ -628,9 +621,6 @@
 {/if}
 
 <style>
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
 	/* Response and Note share the right-hand column; the one not picked hides. */
 	:global(.lp-panes > .lp-side-off) {
 		display: none;
@@ -674,6 +664,9 @@
 			margin-right: 0;
 		}
 	}
+	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
+	   global, as app.css's shared mobile rules are, so they weigh the same
+	   against Skeleton's and Tailwind's classes. */
 	@media (max-width: 40rem) {
 		/* A phone shows one pane at a time, Request | Response | Note, on a
 		   track the tabs and a horizontal swipe move (paneSwipe.js). While a
@@ -722,9 +715,18 @@
 		:global(html.mobile .lp-pane-bar:not(:has(button:not(.lp-side-switch button), .lp-response-status, .lp-note-status))) {
 			display: none;
 		}
+		/* The narrow mobile Launchpad header: the name on its own row, then one row
+		   of controls, every one the same height. Compare and Revert draft drop
+		   to their icons (each keeps its label for VoiceOver) and Launch takes
+		   the room left, but never less than its label: where the row is too
+		   short (a large text size) it wraps to a second row beside Delete
+		   rather than spilling its label over the edge. The row keeps the
+		   header's right padding, so Delete stays clear of the screen's edge.
+		   Renaming stacks the name and description fields. */
 		:global(html.mobile .lp-topbar) {
 			flex-wrap: wrap;
 			row-gap: 0.5rem;
+			column-gap: 0.5rem;
 		}
 		/* The Advanced button ends the name's row, so the row of launch
 		   controls stays as it is. */
@@ -734,21 +736,6 @@
 		}
 		:global(html.mobile .lp-topbar > .lp-advanced) {
 			order: -1;
-			width: 2.25rem;
-			height: 2.25rem;
-		}
-	}
-	/* The narrow mobile Launchpad header: the name on its own row, then one row
-	   of controls, every one the same height. Compare and Revert draft drop
-	   to their icons (each keeps its label for VoiceOver) and Launch takes
-	   the room left, but never less than its label: where the row is too
-	   short (a large text size) it wraps to a second row beside Delete
-	   rather than spilling its label over the edge. The row keeps the
-	   header's right padding, so Delete stays clear of the screen's edge.
-	   Renaming stacks the name and description fields. */
-	@media (max-width: 40rem) {
-		:global(html.mobile .lp-topbar) {
-			column-gap: 0.5rem;
 		}
 		:global(html.mobile .lp-topbar > .btn),
 		:global(html.mobile .lp-topbar > .lp-https) {

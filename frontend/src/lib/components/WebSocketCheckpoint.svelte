@@ -2,13 +2,10 @@
 	import { onMount } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
-	import EditableText from "../prettify/EditableText.svelte";
+	import MessageEditor from "../messages/MessageEditor.svelte";
 	import PaneToggles from "./PaneToggles.svelte";
-	import { payloadFormat } from "../websocket/presentation.js";
+	import { MESSAGE_TYPES, payloadFormat } from "../websocket/presentation.js";
 	import { editableWsPayload } from "../websocket/payload.js";
-	import { editorVim } from "../editorVimApp.js";
-	import { editorTheme } from "../editorTheme.js";
-	import { findMemory } from "../editorFindMemory.js";
 	import {
 		ArrowDownLeft,
 		ArrowUpRight,
@@ -17,9 +14,7 @@
 		ToggleLeft,
 		ToggleRight,
 	} from "lucide-svelte";
-	import { marasiConfig, paneWrap } from "../../stores";
-	import { appKeys } from "../editorKeys.js";
-	import { longStrings } from "../longStrings.js";
+	import { paneWrap } from "../../stores";
 	import { webSocketStore } from "../../stores/webSocketStore";
 	import WebSocketMessageProperties from "./WebSocketMessageProperties.svelte";
 
@@ -40,15 +35,6 @@
 		$webSocketStore.interceptionErrorsByRequestId[requestId] || "";
 	$: interceptEnabled = $webSocketStore.wsInterceptEnabled;
 
-	const opcodeLabel = {
-		0: "continuation",
-		1: "text",
-		2: "binary",
-		8: "close",
-		9: "ping",
-		10: "pong",
-	};
-
 	function formatTime(value) {
 		if (!value) return "";
 		return new Date(value).toLocaleTimeString(undefined, {
@@ -62,16 +48,7 @@
 	let editor;
 	let prettify = { offered: false, prettified: false, pending: false };
 	let wrapPaused = false;
-	const onSuspend = (on) => (wrapPaused = on);
-	const findExtensions = findMemory("websocket:checkpoint");
 	$: side = intercepted?.Direction === "client" ? "request" : "response";
-	$: theme = editorTheme($modeCurrent);
-	$: extensions = [
-		appKeys,
-		...($marasiConfig.VimEnabled ? editorVim() : []),
-		longStrings({ wrap: $paneWrap[side], mode: $marasiConfig.WrapMode, onSuspend }),
-		...findExtensions,
-	];
 	/** Turns Prettify over for the message, an edit of its text. */
 	export const togglePrettify = () => editor?.togglePrettify();
 	/** Whether its Prettify button shows. */
@@ -175,7 +152,7 @@
 				{/if}
 			</span>
 			<span class="chip variant-soft-surface text-xs">
-				{opcodeLabel[intercepted.Opcode] ?? intercepted.Opcode}
+				{MESSAGE_TYPES[intercepted.Opcode] ?? intercepted.Opcode}
 			</span>
 			<span class="flex-1 opacity-60">{formatTime(intercepted.CreatedAt)}</span>
 			<PaneToggles
@@ -198,17 +175,17 @@
 		{/if}
 
 		<div class="min-h-0 flex-1 overflow-auto">
-			<EditableText
+			<MessageEditor
 				bind:this={editor}
 				bind:status={prettify}
 				id="modal:{intercepted.ID}"
 				value={payloadText}
 				format={editable ? payloadFormat(intercepted, payloadText) : null}
 				readonly={!editable}
+				wrap={$paneWrap[side]}
+				bind:wrapSuspended={wrapPaused}
+				findKey="websocket:checkpoint"
 				on:change={(event) => (payloadText = event.detail)}
-				class="h-full w-full text-xs"
-				{theme}
-				{extensions}
 			/>
 		</div>
 	{:else if loading}

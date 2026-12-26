@@ -60,7 +60,7 @@
 		extensions_ui,
 		interceptFlag,
 		keybindingState,
-		listener,
+		listenerActive,
 		marasiConfig,
 	} from "../../../stores.js";
 	import {
@@ -88,7 +88,7 @@
 		extensionsWithGUI,
 		extensionNavigationActionId,
 	} from "../../keybindings/catalog.js";
-	import { OPEN_MENU } from "../../keybindings/dispatcher.js";
+	import { OPEN_MENU } from "../../keybindings/keymap.js";
 	import { page } from "$app/stores";
 	import { addOpenPairToDrawing } from "../../tools/addToDrawing.js";
 	import { platformFromDesktopOS } from "../../keybindings/platform.js";
@@ -342,7 +342,7 @@
 		.map((action) =>
 			entry(action, {
 				intercept: $interceptFlag,
-				listenerActive: $listener.status,
+				listenerActive: $listenerActive,
 				loadedExtensions: $extensions,
 				extensionsUI: $extensions_ui,
 				extUI: ExtensionUIComponent,

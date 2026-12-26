@@ -58,9 +58,7 @@
 	{#if $globalScopeStore.loaded}
 		<div class="border border-surface-300-600-token">
 			<ScopeRulesTable {sections} folded={[]} onToggle={toggleRule} onOpen={openRule} {toggleTitle}>
-				<svelte:fragment slot="section-actions" let:section>
-					{#if section.key === "global"}<ResetBuiltins />{/if}
-				</svelte:fragment>
+				<ResetBuiltins slot="section-actions" />
 			</ScopeRulesTable>
 		</div>
 	{:else if $globalScopeStore.failed}

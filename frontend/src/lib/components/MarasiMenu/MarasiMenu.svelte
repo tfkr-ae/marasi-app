@@ -10,7 +10,6 @@
 		sharedPointerY = event.screenY;
 	}
 	function retainPointerTracker() {
-		if (typeof window === "undefined") return () => {};
 		if (pointerTrackers++ === 0) {
 			window.addEventListener("mousemove", onSharedMouseMove, { capture: true, passive: true });
 		}
@@ -68,8 +67,6 @@
 	let missedTimer;
 	// A group's description, as the mobile app words it where it differs.
 	const describe = (group, isMobile) => (isMobile && MOBILE_GROUP_DESCRIPTIONS[group.id]) || group.description;
-	let onMobile = false;
-	mobileCheck.then((isMobile) => (onMobile = isMobile));
 
 	const offeredNow = (entries) => entries.filter((entry) => entry.offered?.() ?? true);
 	$: shownEntries = menuOpen ? offeredNow(pageEntries) : [];
@@ -83,15 +80,15 @@
 		lastPointerX = sharedPointerX;
 		lastPointerY = sharedPointerY;
 		menuOpen = true;
-		// iOS: the search box stays read-only, so no keyboard, until it is
+		// Mobile: the search box stays read-only, so no keyboard, until it is
 		// tapped (unlockSearch); the dialog focuses itself (focusSelfOnMobile).
-		if (onMobile) input.readOnly = true;
+		if ($mobile) input.readOnly = true;
 		dialog.showModal();
-		if (onMobile) return;
+		if ($mobile) return;
 		await tick();
 		input?.focus();
 	}
-	// On iOS the dialog focuses itself when it opens, not the search box (or
+	// On mobile the dialog focuses itself when it opens, not the search box (or
 	// the list, which scrolled the search box away). Set as an attribute: the
 	// dialog reads it when it opens.
 	const focusSelfOnMobile = (node) => {
@@ -164,7 +161,6 @@
 	function openGroup(id) {
 		groupId = id;
 		query = "";
-		active = 0;
 		input?.focus();
 	}
 
@@ -309,8 +305,8 @@
 			autocomplete="off"
 			aria-label="Search commands"
 		/>
-		<!-- On iOS the menu is a full-screen sheet with no backdrop to tap. -->
-		{#if onMobile}
+		<!-- On mobile the menu is a full-screen sheet with no backdrop to tap. -->
+		{#if $mobile}
 			<button type="button" class="flex-none p-1 opacity-70" aria-label="Close" on:click={close}><X size="16" aria-hidden="true" /></button>
 		{/if}
 	</div>
@@ -348,11 +344,7 @@
 					on:click={() => pick(row)}
 				>
 					{#if isActive}<span class="absolute inset-y-1.5 left-0 w-0.5 {tone.bar}"></span>{/if}
-					<span
-						class="flex h-7 w-7 flex-none items-center justify-center {row.kind === 'group' || row.group
-							? tone.tile
-							: NEUTRAL_TONE.tile}"
-					>
+					<span class="flex h-7 w-7 flex-none items-center justify-center {tone.tile}">
 						{#if icon}
 							<svelte:component this={icon} size="15" />
 						{:else if row.icon}
@@ -420,7 +412,7 @@
 		</span>
 		<!-- The highlighted action's keys the row doesn't show, such as a bare
 		     key, which works only outside the menu. -->
-		{#if current && current.kind !== "group" && otherBindings.length}
+		{#if otherBindings.length}
 			<span class="key-hints flex flex-none items-center gap-1.5 opacity-80"
 				>{current.menuKey ? "Also" : "Outside the menu"} <MenuKeys bindings={otherBindings} {platform} /></span
 			>
@@ -450,8 +442,7 @@
 	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
 	   global, as app.css's shared mobile rules are, so they weigh the same
 	   against Skeleton's and Tailwind's classes. */
-	/* The mobile Marasi menu is a full-screen sheet too (MarasiMenu.svelte),
-	   its list taking the height between the search and the footer. */
+	/* A full-screen sheet, its list taking the height between the search and the footer. */
 	:global(html.mobile dialog.marasi-menu[open]) {
 		display: flex;
 		flex-direction: column;

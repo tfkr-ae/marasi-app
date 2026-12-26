@@ -6,37 +6,18 @@
     import { findMemory } from "../editorFindMemory.js";
     import { editorVim } from "../editorVimApp.js";
     import { marasiConfig } from "../../stores";
+    import { metadataText } from "../ledger/drawer.js";
     import { X } from "lucide-svelte";
 
     export let parent;
-    let content = '';
     const modalStore = getModalStore();
-    const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm bg-surface-50-800-token text-surface-900-50-token';
+    const cBase = 'card p-4 w-modal shadow-xl space-y-3 text-sm text-surface-900-50-token';
 
-    // Reactive statement to update content when modalStore changes
-    $: if ($modalStore[0] && $modalStore[0].content) {
-        // Check if content is already a string
-        if (typeof $modalStore[0].content === 'string') {
-            content = $modalStore[0].content;
-        } else {
-            // Try to stringify if it's not a string
-            try {
-                content = JSON.stringify($modalStore[0].content, null, 2);
-            } catch (e) {
-                content = String($modalStore[0].content);
-            }
-        }
-    }
+    $: content = metadataText($modalStore[0]?.content);
 </script>
 
 {#if $modalStore[0]}
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div class="modal-example-form {cBase} rounded-0" on:keydown={(event) => {
-		if (event.key === 'Escape') {
-            event.stopImmediatePropagation();
-            modalStore.close();
-        }
-    }}>
+    <div class="modal-example-form {cBase} rounded-0">
 		<header class="flex justify-between items-center">
 			<h2 class="text-base font-bold">
 				{$modalStore[0].title ?? '(title missing)'}

@@ -5,7 +5,7 @@
 	// return through the linked records followed (the store's trail), then
 	// to the list, Next and ⌘] (logbook.next-record) and ⌘[
 	// (logbook.previous-record) move through it, and ⌘⇧] / ⌘⇧[ step through
-	// the open record's linked requests, ⌘⇧N toggling a request's note.
+	// the open record's linked requests, ⌘N toggling a request's note.
 	// A record opens on its first missing item (or the one asked for),
 	// filled in place; moving away from one with input asks first. Edit
 	// opens the modal.
@@ -114,39 +114,8 @@
 		logbookStore.back();
 	}
 
-	// ⌘] by default (logbook.next-record); it waits while the leave prompt is up.
-	function nextRecord() {
-		if (!opened || $modalStore[0] || leaving) return;
-		logbookStore.openNext();
-	}
-
-	// ⌘[ by default (logbook.previous-record), as Next.
-	function previousRecord() {
-		if (!opened || $modalStore[0] || leaving) return;
-		logbookStore.openPrevious();
-	}
-
-	// ⌘⇧] / ⌘⇧[ and ⌘⇧N by default: the open record's linked requests.
-	function stepRequest(delta) {
-		if (!opened || $modalStore[0] || leaving) return;
-		recordView?.stepRequest(delta);
-	}
-	function toggleNote() {
-		if (!opened || $modalStore[0] || leaving) return;
-		recordView?.toggleNote();
-	}
-	function toggleRender() {
-		if (!opened || $modalStore[0] || leaving) return;
-		recordView?.toggleRender();
-	}
-	function toggleEvidenceFullscreen() {
-		if (!opened || $modalStore[0] || leaving) return;
-		recordView?.toggleEvidenceFullscreen();
-	}
-	function linkRequests() {
-		if (!opened || $modalStore[0] || leaving) return;
-		recordView?.linkRequests();
-	}
+	// Record actions wait while a modal or the leave prompt is up.
+	const onRecord = (run) => () => opened && !$modalStore[0] && !leaving && run();
 
 	// newRecord does nothing while a modal is open.
 	const newFinding = () => newRecord(modalStore, "finding");
@@ -173,18 +142,18 @@
 		{ actionId: "logbook.edit-record", icon: Pencil, handler: editOpened },
 		{ actionId: "logbook.delete-record", icon: Trash2, handler: deleteRecord },
 		{ actionId: "logbook.export-report", icon: SquareArrowRightIcon, handler: openExport },
-		{ actionId: "logbook.next-record", icon: ArrowRight, handler: nextRecord },
-		{ actionId: "logbook.previous-record", icon: ArrowLeft, handler: previousRecord },
-		{ actionId: "logbook.next-request", icon: ChevronDown, handler: () => stepRequest(1) },
-		{ actionId: "logbook.previous-request", icon: ChevronUp, handler: () => stepRequest(-1) },
-		{ actionId: "logbook.toggle-note", icon: StickyNote, handler: toggleNote },
-		{ actionId: "logbook.toggle-render", icon: Eye, handler: toggleRender },
+		{ actionId: "logbook.next-record", icon: ArrowRight, handler: onRecord(() => logbookStore.openNext()) },
+		{ actionId: "logbook.previous-record", icon: ArrowLeft, handler: onRecord(() => logbookStore.openPrevious()) },
+		{ actionId: "logbook.next-request", icon: ChevronDown, handler: onRecord(() => recordView?.stepRequest(1)) },
+		{ actionId: "logbook.previous-request", icon: ChevronUp, handler: onRecord(() => recordView?.stepRequest(-1)) },
+		{ actionId: "logbook.toggle-note", icon: StickyNote, handler: onRecord(() => recordView?.toggleNote()) },
+		{ actionId: "logbook.toggle-render", icon: Eye, handler: onRecord(() => recordView?.toggleRender()) },
 		...paneToggleMenu("logbook").map((entry) => ({
 			...entry,
-			handler: () => opened && !$modalStore[0] && !leaving && entry.handler(),
+			handler: onRecord(entry.handler),
 		})),
-		{ actionId: "logbook.toggle-evidence-fullscreen", icon: Maximize2, handler: toggleEvidenceFullscreen },
-		{ actionId: "logbook.link-requests", icon: Link2, handler: linkRequests },
+		{ actionId: "logbook.toggle-evidence-fullscreen", icon: Maximize2, handler: onRecord(() => recordView?.toggleEvidenceFullscreen()) },
+		{ actionId: "logbook.link-requests", icon: Link2, handler: onRecord(() => recordView?.linkRequests()) },
 	];
 	useMenuActions(logbookMenu);
 </script>

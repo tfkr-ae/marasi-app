@@ -409,7 +409,6 @@ test("a customized extension action shows as unavailable, keeping its bindings, 
 
   const send = rows[sendRequest];
   assert.equal(send.row.status, "unavailable");
-  assert.equal(send.row.available, false);
   assert.deepEqual(send.row.bindings, ["meta+shift+z"]);
   assert.deepEqual(send.row.display, ["⌘⇧Z"]);
   assert.equal(send.row.note, "Extension unavailable");
@@ -464,7 +463,6 @@ test("edits saved while the extension is missing keep its customizations, which 
   const rows = rowsById(browse({ catalog: returned, profile: reopened.profiles[0], platform: MACOS }));
   assert.deepEqual(rows[sendRequest].row.bindings, ["meta+shift+z"]);
   assert.equal(rows[sendRequest].row.status, "");
-  assert.equal(rows[sendRequest].row.available, true);
   assert.deepEqual(rows[openRepeater].row.bindings, ["meta+alt+8"]);
 
   const live = createDispatcher({

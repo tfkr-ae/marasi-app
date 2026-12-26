@@ -77,7 +77,7 @@ export function localInstanceControl(connection) {
 }
 
 /** A Go error's text, for the inline error line. */
-export const errorText = (err) => String(err?.message ?? err);
+export { errorText } from "./instanceControl.js";
 
 /**
  * Installs the carried CLI offline, restarts the local instance, and shows

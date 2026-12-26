@@ -25,7 +25,7 @@
 
 <section data-testid="capture-checklist" aria-labelledby="capture-title">
 	<h3 id="capture-title" class="mb-2 text-sm font-bold">Capture</h3>
-	<ol class="card bg-surface-100-500-token text-xs text-surface-900-50-token">
+	<ol class="card text-xs text-surface-900-50-token">
 		<li class="step" data-testid="capture-listener" data-done={done[0]} aria-current={current === 0 ? "step" : undefined}>
 			<span class="mark" class:done={done[0]} class:current={current === 0}>
 				{#if done[0]}<Check size={14} aria-hidden="true" /><span class="sr-only">Done</span>{:else}1{/if}

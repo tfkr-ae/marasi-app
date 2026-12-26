@@ -9,7 +9,7 @@
 	import QueryFieldList from "../components/QueryFieldList.svelte";
 	import LedgerQueryBox from "./LedgerQueryBox.svelte";
 	import SavedQueriesMenu from "./SavedQueriesMenu.svelte";
-	import { readyMadeQueries, savedQueriesStore, setSavedQueriesToolbarMounted } from "../../stores/savedQueriesStore";
+	import { readyMadeQueries, setSavedQueriesToolbarMounted } from "../../stores/savedQueriesStore";
 	import { appendToQuery } from "../ledgerQueryFields";
 	import ToolbarMenu from "./ToolbarMenu.svelte";
 	import MarksMenu from "./MarksMenu.svelte";
@@ -389,17 +389,15 @@
 		padding-top: 0.75rem;
 	}
 
-	/* The labels go once the six labelled buttons and the search area's
+	/* The labels go once the five labelled buttons and the search area's
 	   shortest one-line width (icon, a 2.5rem query box, its controls and
 	   Live) no longer fit, about 49rem. On a desktop the icon-only buttons
-	   then take 0.5rem a side, so a toolbar as narrow as before the Columns
-	   button keeps one line. */
+	   then take 0.5rem a side to keep one line. */
 	@container ledger-toolbar (max-width: 50rem) {
 		.ledger-toolbar :global(.toolbar-label) {
 			display: none;
 		}
 		:global(html:not(.mobile)) .ledger-toolbar > :global(.toolbar-menu > button),
-		:global(html:not(.mobile)) .ledger-toolbar > :global(.ledger-types > button),
 		:global(html:not(.mobile)) .ledger-toolbar :global(#ledgerLive) {
 			padding-left: 0.5rem;
 			padding-right: 0.5rem;
@@ -472,7 +470,7 @@
 	   the row below among the menu buttons, rather than squeezing the query
 	   box to a few letters beside them. It goes by the toolbar's width, not
 	   the screen's: an open sitemap narrows it as much as a phone does (the
-	   iPhone Duo unfolded in portrait). The six icon-only buttons and Live
+	   iPhone Duo unfolded in portrait). The five icon-only buttons and Live
 	   take about 17rem, and the query box with its controls needs about 15rem
 	   to show a useful line, so under 32rem they share no row. The toolbar
 	   always wraps on mobile; while everything fits, the search area's zero
@@ -486,8 +484,7 @@
 			min-height: 2.75rem;
 			border-bottom: 1px solid rgb(var(--color-surface-500) / 0.3);
 		}
-		:global(html.mobile) .ledger-toolbar > :global(.toolbar-menu),
-		:global(html.mobile) .ledger-toolbar > :global(.ledger-types) {
+		:global(html.mobile) .ledger-toolbar > :global(.toolbar-menu) {
 			flex: 1 1 3rem;
 			min-width: 0;
 			min-height: 2.75rem;
@@ -495,14 +492,12 @@
 		:global(html.mobile) .ledger-search + :global(.toolbar-menu) {
 			border-left-width: 0;
 		}
-		:global(html.mobile) .ledger-toolbar > :global(.toolbar-menu > button),
-		:global(html.mobile) .ledger-toolbar > :global(.ledger-types > button) {
+		:global(html.mobile) .ledger-toolbar > :global(.toolbar-menu > button) {
 			flex: 1 1 0;
 			justify-content: center;
 		}
 		/* The menus' panels span the toolbar, under the button row. */
-		:global(html.mobile) .ledger-toolbar :global(.toolbar-menu),
-		:global(html.mobile) .ledger-toolbar :global(.ledger-types) {
+		:global(html.mobile) .ledger-toolbar :global(.toolbar-menu) {
 			position: static;
 		}
 		:global(html.mobile) .ledger-toolbar :global(.toolbar-panel),
@@ -519,8 +514,7 @@
 	/* At phone width the other toolbars' menus (the Logbook's) open full
 	   width too. */
 	@media (max-width: 40rem) {
-		:global(html.mobile .toolbar-menu),
-		:global(html.mobile .ledger-types) {
+		:global(html.mobile .toolbar-menu) {
 			position: static;
 		}
 		:global(html.mobile .toolbar-panel),

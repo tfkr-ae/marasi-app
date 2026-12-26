@@ -140,9 +140,6 @@
 		}
 	}
 
-	/* The mobile layout (html.mobile, lib/platform.js). The selectors are
-	   global, as app.css's shared mobile rules are, so they weigh the same
-	   against Skeleton's and Tailwind's classes. */
 	/* The mobile Logbook toolbar, the Ledger's treatment: short of room (the
 	   outline open) the search narrows and the menus take their own width;
 	   shorter still, every button drops to its icon. Each keeps its title.

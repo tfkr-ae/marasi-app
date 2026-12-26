@@ -11,7 +11,7 @@
 	import { keybindingState } from "../../../stores.js";
 	import { keybindingCapture, menuDispatcher } from "../../keybindings/app.js";
 	import { reservedBindingProblem } from "../../keybindings/gate.js";
-	import { menuGroupId } from "../../keybindings/profiles.js";
+	import { menuGroupId } from "../../keybindings/menuGroups.js";
 	import {
 		addBinding,
 		browse,
@@ -71,14 +71,13 @@
 	// Every profile and platform variant, so problems off screen block Save too.
 	$: problems = saveProblems(catalog, draft);
 	// The footer shows one problem at a time: the one Next stepped to while it
-	// remains, else a profile-level one, else one on screen, else the first.
+	// remains, else one on screen, else the first.
 	// Next walks the whole list, so a problem on a hidden profile or platform
 	// is always reachable.
 	let steppedTo = null; // problemKey of the problem Next brought up
 	const problemKey = (p) => [p.profileId, p.platform, p.actionId, p.menuGroupId, p.message].join("\n");
 	$: shownProblem =
 		problems.find((p) => problemKey(p) === steppedTo) ??
-		problems.find((p) => !p.platform && !p.menuGroupId) ??
 		problems.find((p) => p.profileId === profile.id && (p.platform === platform || p.menuGroupId)) ??
 		problems[0];
 	$: shownAt = problems.indexOf(shownProblem);
@@ -247,7 +246,6 @@
 	onDestroy(() => {
 		removeEscapeHandler();
 		keybindingCapture.set(false);
-		if (typeof window === "undefined") return;
 		window.removeEventListener("keydown", onCaptureKeydown, true);
 		window.removeEventListener("mousedown", onBackdropPointer, true);
 		window.removeEventListener("mouseup", onBackdropPointer, true);
@@ -256,7 +254,7 @@
 
 {#if $modalStore[0]}
 	<div
-		class="card relative flex h-[85vh] w-[75%] max-w-[95vw] flex-col gap-3 rounded-none border-t-4 border-primary-500 p-4 text-sm shadow-xl bg-surface-50-800-token text-surface-900-50-token"
+		class="card relative flex h-[85vh] w-[75%] max-w-[95vw] flex-col gap-3 rounded-none border-t-4 border-primary-500 p-4 text-sm shadow-xl text-surface-900-50-token"
 		data-keybindings-modal
 	>
 		<header class="flex items-center justify-between p-2">
@@ -366,7 +364,7 @@
 				>
 				<button
 					type="button"
-					class="btn btn-sm {$modeCurrent ? 'variant-ghost-primary border-0 ring-0' : 'variant-filled-primary'}"
+					class="btn btn-sm {primaryVariant($modeCurrent)}"
 					disabled={!dirty || saving || problems.length > 0}
 					on:click={requestSave}>{saving ? "Saving..." : "Save"}</button
 				>
@@ -394,7 +392,7 @@
 					<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={() => (confirmation = null)}>Cancel</button>
 					<button
 						type="button"
-						class="btn btn-sm {$modeCurrent ? 'variant-ghost-primary border-0 ring-0' : 'variant-filled-primary'}"
+						class="btn btn-sm {primaryVariant($modeCurrent)}"
 						on:click={() => {
 							const run = confirmation.run;
 							confirmation = null;

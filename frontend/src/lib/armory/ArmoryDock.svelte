@@ -25,7 +25,7 @@
 	} from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
-	import { ARMORY_DOCK } from "../dock/dock.js";
+	import { ARMORY_DOCK, reveal } from "../dock/dock.js";
 	import RunStatus from "./RunStatus.svelte";
 	import { activeRunsText } from "./armoryBadge.js";
 	import { isActiveRun } from "../../stores/armoryApi.js";
@@ -95,13 +95,6 @@
 			if (!runsByTemplate[template.ID]) onExpand(template);
 		}
 		expanded = next;
-	}
-
-	// Keeps the selected row in view as the shortcuts move it.
-	function reveal(node, active) {
-		const show = (on) => on && node.scrollIntoView({ block: "nearest" });
-		show(active);
-		return { update: show };
 	}
 </script>
 

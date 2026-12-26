@@ -69,27 +69,15 @@ test("the drag follows the finger, damped past either end", () => {
 });
 
 // The Logbook record's phone tabs (Writeup | Evidence | Details) take a
-// swipe only where nothing inside them pages it first.
-test("the record's tabs leave a swipe on the stepper, its list, a text field or the sheet", () => {
-  for (const on of ["stepper", "field", "sheet"]) {
-    assert.equal(tabsTakeSwipe({ on, dx: -60 }), false, on);
-    assert.equal(tabsTakeSwipe({ on, dx: 60 }), false, on);
-  }
-});
-
+// swipe over the request panes only past the first or last pane.
 test("on the request panes the tabs take a swipe only past the first or last pane", () => {
-  const panes = (paneIndex, dx) => tabsTakeSwipe({ on: "panes", dx, paneIndex, paneCount: 3 });
+  const panes = (paneIndex, dx) => tabsTakeSwipe({ dx, paneIndex, paneCount: 3 });
   assert.equal(panes(0, 60), true, "rightward past Request");
   assert.equal(panes(0, -60), false, "leftward on Request pages the panes");
   assert.equal(panes(1, 60), false);
   assert.equal(panes(1, -60), false);
   assert.equal(panes(2, -60), true, "leftward past Note");
   assert.equal(panes(2, 60), false, "rightward on Note pages the panes");
-});
-
-test("anywhere else the tabs take a swipe either way", () => {
-  assert.equal(tabsTakeSwipe({ on: "other", dx: 60 }), true);
-  assert.equal(tabsTakeSwipe({ on: "other", dx: -60 }), true);
 });
 
 // The request's panes inside the record's tabs give the tabs the swipes

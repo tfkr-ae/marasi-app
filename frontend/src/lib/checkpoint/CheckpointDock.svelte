@@ -8,7 +8,7 @@
 	import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Forward, Globe, Rocket, X } from "lucide-svelte";
 	import Dock from "../dock/Dock.svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
-	import { CHECKPOINT_DOCK } from "../dock/dock.js";
+	import { CHECKPOINT_DOCK, reveal } from "../dock/dock.js";
 	import { METHOD_CLASS, primaryVariant, statusClass } from "../launchpad/format.js";
 	import { isItemDirty, itemParseError } from "../../stores/createCheckpointStore.js";
 	import { interceptFlag } from "../../stores/interceptFlag.js";
@@ -55,13 +55,6 @@
 			range,
 			order: treeOrder(groups, collapsed),
 		});
-	}
-
-	// Keeps the selected entry in view as ↑/↓ move it.
-	function reveal(node, active) {
-		const show = (on) => on && node.scrollIntoView({ block: "nearest" });
-		show(active);
-		return { update: show };
 	}
 </script>
 
@@ -123,22 +116,22 @@
 				},
 			]}
 		>
-			<div slot="controls" class="cp-switches flex flex-col gap-1.5">
-				<div class="cp-intercept-all" title="Intercept every request and response, whatever the rules say">
+			<div slot="controls" class="flex flex-col gap-1.5">
+				<div title="Intercept every request and response, whatever the rules say">
 					<SlideToggle name="Intercept all" size="sm" active="bg-success-500" checked={$interceptFlag} on:change={onToggleIntercept}
 						><span class="whitespace-nowrap text-xs">Intercept all</span></SlideToggle
 					>
 				</div>
-				<StreamInterceptToggle class="cp-stream-intercept" checked={state.streamIntercept} onToggle={onToggleStreamIntercept} />
+				<StreamInterceptToggle checked={state.streamIntercept} onToggle={onToggleStreamIntercept} />
 			</div>
 		</DockHeader>
 		{#if state.picked.length}
 			<div class="flex items-center justify-between border-b border-surface-500/30 bg-primary-500/10 px-2 py-0.5 text-3xs">
 				<span>{state.picked.length} picked</span>
-				<button class="cp-clear-picks btn btn-sm {primary} px-2 py-0 text-3xs" on:click={() => state.selectedId && store.pick(state.selectedId)}>Clear</button>
+				<button class="btn btn-sm {primary} px-2 py-0 text-3xs" on:click={() => state.selectedId && store.pick(state.selectedId)}>Clear</button>
 			</div>
 		{/if}
-		<div class="cp-tree min-h-0 flex-1 overflow-auto" role="tree" aria-label="Intercepted items">
+		<div class="min-h-0 flex-1 overflow-auto" role="tree" aria-label="Intercepted items">
 			{#if !groups.length}
 				<p class="p-4 text-center text-xs opacity-60">{state.items.length ? "Nothing matches" : "Nothing intercepted"}</p>
 			{/if}
@@ -146,7 +139,7 @@
 				{@const open = !collapsed.has(group.host)}
 				<button
 					type="button"
-					class="cp-host sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-surface-500/20 bg-surface-100 px-2 py-1 text-left text-2xs font-semibold dark:bg-surface-800"
+					class="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-surface-500/20 bg-surface-100 px-2 py-1 text-left text-2xs font-semibold dark:bg-surface-800"
 					aria-expanded={open}
 					on:click={() => toggleHost(group.host)}
 				>
@@ -171,7 +164,6 @@
 								aria-selected={selected}
 								data-dock-pick
 								data-item={item.ID}
-								data-picked={isPicked ? "true" : undefined}
 								class="cp-entry relative flex cursor-default select-none items-center gap-1.5 py-[3px] pl-6 pr-2 font-mono text-2xs {selected
 									? 'bg-primary-500/20'
 									: isPicked

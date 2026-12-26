@@ -4,7 +4,7 @@
 
     export let extensionData;
     export let value = false;
-    export let classes = "checkbox checkbox-primary";
+    export let classes = "checkbox";
     export let disabled = false;
 
     $: isChecked = resolveBind($extensions_ui, extensionData, value);

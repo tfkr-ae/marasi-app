@@ -3,12 +3,12 @@ import { contextsConflict } from "./contexts.js";
 import { isReservedBinding } from "./gate.js";
 import { bindingFromEvent, bindingLabelParts, formatBinding, normalizeBinding } from "./keys.js";
 import { OPEN_MENU } from "./keymap.js";
+import { menuGroupId } from "./menuGroups.js";
 import { PLATFORM_NAMES } from "./platform.js";
 import {
   catalogDescriptor,
   factoryKeybindings,
   factoryProfile,
-  menuGroupId,
   menuLetterProblem,
   profileKeymap,
   settleProfile,
@@ -420,7 +420,6 @@ function unavailableRows(catalog, profile, platform) {
       bindings,
       display: bindings.map((binding) => formatBinding(binding, platform)),
       resettable: false,
-      available: false,
       status: "unavailable",
       note: found.note,
       problem: "",
@@ -658,7 +657,7 @@ function resetChanges(catalog, profile, platform, actionId, bindings) {
 // with `display` the palette notation of each binding, `resettable` whether
 // Reset would change its bindings, `status` "conflict"
 // (with `problem` explaining it), "unbound", "shadowing" (allowed, with
-// `problem`), "unavailable" or "". An unavailable row (`available: false`,
+// `problem`), "unavailable" or "". An unavailable row (`status: "unavailable"`,
 // `note` saying why) is a dormant extension override: its status comes
 // before any other, it is listed after its entry's available actions (or in
 // an entry of its own for a missing extension page), and it is never counted
@@ -692,7 +691,6 @@ export function browse({ catalog, profile, platform, query = "", filter = "all" 
         bindings,
         display: bindings.map((binding) => formatBinding(binding, platform)),
         resettable: resetChanges(catalog, profile, platform, action.id, bindings),
-        available: true,
         status,
         problem: (conflict ?? shadow ?? []).join("; "),
       };
@@ -712,7 +710,7 @@ export function browse({ catalog, profile, platform, query = "", filter = "all" 
       all,
       items,
       menuItems,
-      actionCount: all.filter((row) => row.available).length,
+      actionCount: all.filter((row) => row.status !== "unavailable").length,
       unboundCount: count(all, "unbound"),
       conflictCount: count(all, "conflict") + count(menuGroups, "conflict"),
     };

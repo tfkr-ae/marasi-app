@@ -1,17 +1,12 @@
 <script>
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
-	import EditableText from "../prettify/EditableText.svelte";
+	import MessageEditor from "../messages/MessageEditor.svelte";
 	import PaneToggles from "./PaneToggles.svelte";
 	import { payloadFormat } from "../websocket/presentation.js";
-	import { editorVim } from "../editorVimApp.js";
-	import { editorTheme } from "../editorTheme.js";
-	import { findMemory } from "../editorFindMemory.js";
 	import { Send } from "lucide-svelte";
 	import { isSuperseded } from "../service/errors.js";
-	import { marasiConfig, paneWrap } from "../../stores";
-	import { appKeys } from "../editorKeys.js";
-	import { longStrings } from "../longStrings.js";
+	import { paneWrap } from "../../stores";
 	import {
 		webSocketStore,
 		wsInjectDraft,
@@ -57,16 +52,7 @@
 	let editor;
 	let prettify = { offered: false, prettified: false, pending: false };
 	let wrapPaused = false;
-	const onSuspend = (on) => (wrapPaused = on);
-	const findExtensions = findMemory("websocket:inject");
 	$: side = direction === "client" ? "request" : "response";
-	$: theme = editorTheme($modeCurrent);
-	$: extensions = [
-		appKeys,
-		...($marasiConfig.VimEnabled ? editorVim() : []),
-		longStrings({ wrap: $paneWrap[side], mode: $marasiConfig.WrapMode, onSuspend }),
-		...findExtensions,
-	];
 	/** Turns Prettify over for the message, an edit of its text. */
 	export const togglePrettify = () => editor?.togglePrettify();
 	/** Whether its Prettify button shows. */
@@ -116,7 +102,7 @@
 			<label class="flex items-center gap-1.5 text-xs">
 				<span class="opacity-60">Direction</span>
 				<select
-					class="select select-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					class="select bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
 					bind:value={direction}
 				>
 					<option value="client"
@@ -131,7 +117,7 @@
 			<label class="flex items-center gap-1.5 text-xs">
 				<span class="opacity-60">Opcode</span>
 				<select
-					class="select select-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					class="select bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
 					bind:value={opcode}
 				>
 					{#each INJECT_OPCODES as { value, label }}
@@ -144,7 +130,7 @@
 				<label class="flex items-center gap-1.5 text-xs">
 					<span class="opacity-60">Payload</span>
 					<select
-						class="select select-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+						class="select bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
 						bind:value={encoding}
 					>
 						<option value="text">UTF-8</option>
@@ -210,16 +196,16 @@
 	{/if}
 
 	<div class="min-h-0 flex-1 overflow-auto">
-		<EditableText
+		<MessageEditor
 			bind:this={editor}
 			bind:status={prettify}
 			id="inject:{requestId}"
 			value={payloadText}
 			format={payloadFormat({ Opcode: Number(opcode) }, payloadText)}
+			wrap={$paneWrap[side]}
+			bind:wrapSuspended={wrapPaused}
+			findKey="websocket:inject"
 			on:change={(event) => (payloadText = event.detail)}
-			class="h-full w-full text-xs"
-			{theme}
-			{extensions}
 		/>
 	</div>
 </div>

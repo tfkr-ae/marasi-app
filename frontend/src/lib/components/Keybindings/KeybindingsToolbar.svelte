@@ -292,7 +292,7 @@
 			<button
 				type="submit"
 				form="keybindings-profile-name"
-				class="btn btn-sm {$modeCurrent ? 'variant-ghost-primary border-0 ring-0' : 'variant-filled-primary'}"
+				class="btn btn-sm {primaryVariant($modeCurrent)}"
 				disabled={Boolean(nameProblem)}>{naming.label}</button
 			>
 		</svelte:fragment>
@@ -306,7 +306,7 @@
 		<svelte:fragment slot="footer">
 			<button
 				type="button"
-				class="btn btn-sm {$modeCurrent ? 'variant-ghost-primary border-0 ring-0' : 'variant-filled-primary'}"
+				class="btn btn-sm {primaryVariant($modeCurrent)}"
 				on:click={() => (notice = null)}>OK</button
 			>
 		</svelte:fragment>

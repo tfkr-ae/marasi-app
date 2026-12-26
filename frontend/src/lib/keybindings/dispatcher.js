@@ -4,8 +4,6 @@ import { bindingFromEvent } from "./keys.js";
 import { createKeymap, OPEN_MENU } from "./keymap.js";
 import { liveKeybindings } from "./profiles.js";
 
-export { OPEN_MENU };
-
 // The central shortcut dispatcher. It owns the keymap (catalog + current
 // platform + overrides) and a live handler registry keyed by action id. For
 // each key event it resolves exactly one winning action:

@@ -110,7 +110,7 @@ async function settle(opening, toastStore, modalStore, verb = "Opened") {
 	}
 }
 
-// The refusal over held Checkpoint items, which ⌘O closes again.
+// The refusal over held Checkpoint items, which ⌘⌥O closes again.
 const heldModal = () => ({
 	...checkpointHeldModal(() => {
 		// An open waiting for the items covers the page.
@@ -207,4 +207,16 @@ export function chromeError(toastStore, fallback) {
 	return (error) => {
 		toastError(toastStore, chromeErrorText(error, fallback));
 	};
+}
+
+/** Toggles the right-hand extension logs drawer for `extensionName`. */
+export function toggleExtensionLogs(drawerStore, extensionName) {
+	if (get(drawerStore).open) return drawerStore.close();
+	drawerStore.open({
+		id: "extension-logs",
+		meta: { extensionName },
+		height: "h-full",
+		width: "w-3/5",
+		position: "right",
+	});
 }

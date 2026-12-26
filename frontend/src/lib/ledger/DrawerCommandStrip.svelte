@@ -5,7 +5,7 @@
 	// controls. On narrow mobile the `tools` slot (the open pane's Find and
 	// Copy icons) sits before the previous and next arrows. All pair actions route through the drawer's existing action
 	// handlers and active keymap.
-	import { createEventDispatcher, onDestroy } from "svelte";
+	import { createEventDispatcher } from "svelte";
 	import { ChevronDown, ChevronUp, Highlighter, Maximize2, Minimize2, X } from "lucide-svelte";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import DrawerHighlightSwatches from "./DrawerHighlightSwatches.svelte";
@@ -26,8 +26,6 @@
 	export let number = "";
 	/** Live incoming response if it arrived after selection. */
 	export let incomingResponse = null;
-	/** Loaded response text, when available. */
-	export let responseBody = "";
 	export let maximised = false;
 	/** Active highlight colour, or null. */
 	export let highlight = null;
@@ -43,7 +41,6 @@
 	let highlightMenu = false;
 	let highlightBox;
 	let lastPairId = null;
-	let listeningEscape = false;
 
 	$: if (pair?.ID !== lastPairId) {
 		lastPairId = pair?.ID ?? null;
@@ -52,9 +49,9 @@
 	$: if (compact) highlightMenu = false;
 
 	$: keymap = $menuDispatcher;
-	$: summary = pairSummary(pair, { number, incomingResponse, responseBody });
+	$: summary = pairSummary(pair, { number, incomingResponse });
 	$: warnings = tlsWarnings(incomingResponse?.Metadata?.origin_certificate_error || incomingResponse?.Metadata?.origin_outdated_tls ? incomingResponse.Metadata : pair?.Metadata);
-	$: copyActions = commandStripCopyActions({ hasResponse: summary.hasResponse, canOpenStream });
+	$: copyActions = commandStripCopyActions({ canOpenStream });
 	$: maximiseLabel = maximised ? "Restore the table" : "Maximise the drawer";
 
 	const run = (actionId) => dispatch("action", actionId);
@@ -75,42 +72,26 @@
 	// Escape closes only the popover and never reaches the page's bubble-phase
 	// closeDrawer() listener.
 	function onEscapeCapture(event) {
-		if (event.key !== "Escape") return;
+		if (!highlightMenu || event.key !== "Escape") return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		highlightMenu = false;
 	}
 
-	function syncEscapeListener(open) {
-		if (typeof window === "undefined") return;
-		if (open && !listeningEscape) {
-			window.addEventListener("keydown", onEscapeCapture, true);
-			listeningEscape = true;
-		} else if (!open && listeningEscape) {
-			window.removeEventListener("keydown", onEscapeCapture, true);
-			listeningEscape = false;
-		}
-	}
-	$: syncEscapeListener(highlightMenu);
-	onDestroy(() => syncEscapeListener(false));
-
-	const topBtn =
-		"inline-flex h-6 items-center gap-1 px-1.5 text-2xs hover:bg-surface-200-700-token disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
+	const topBtn = "inline-flex h-6 items-center gap-1 px-1.5 text-2xs hover:bg-surface-200-700-token";
 	const winBtn = "flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-200-700-token";
 </script>
 
-<svelte:window on:pointerdown={onWindowPointerdown} />
+<svelte:window on:pointerdown={onWindowPointerdown} on:keydown|capture={onEscapeCapture} />
 
 <header
 	class="ledger-drawer-command-strip relative flex h-8 flex-none items-center border-b border-surface-300-600-token bg-surface-100 dark:bg-surface-800 {compact
 		? 'gap-1 px-1'
 		: 'gap-1.5 px-1.5'}"
 >
-	{#if $$slots["left-corner"]}
-		<slot name="left-corner" />
-		{#if !compact}
-			<div class="h-4 w-px flex-none bg-surface-300-600-token" aria-hidden="true"></div>
-		{/if}
+	<slot name="left-corner" />
+	{#if !compact}
+		<div class="h-4 w-px flex-none bg-surface-300-600-token" aria-hidden="true"></div>
 	{/if}
 
 	{#if !compact}
@@ -137,7 +118,6 @@
 					{palette}
 					selected={pair?.Highlight}
 					surface="popover"
-					showClear
 					hasHighlight={Boolean(highlight)}
 					on:highlight={(e) => pickHighlight(e.detail)}
 				/>
@@ -187,17 +167,12 @@
 				<button
 					type="button"
 					class="{topBtn} {action.accent ? 'font-medium text-success-500' : ''}"
-					disabled={action.disabled}
-					title={action.disabled && action.disabledHint
-						? action.disabledHint
-						: shortcutTooltip(action.label, action.actionId, keymap)}
+					title={shortcutTooltip(action.label, action.actionId, keymap)}
 					aria-label={action.label}
 					on:click={() => run(action.actionId)}
 				>
 					<svelte:component this={DRAWER_ICONS[action.icon]} size={12} />
-					{#if action.shortLabel}
-						<span class={action.accent ? "hidden lg:inline" : "hidden md:inline"}>{action.shortLabel}</span>
-					{/if}
+					<span class={action.accent ? "hidden lg:inline" : "hidden md:inline"}>{action.shortLabel}</span>
 				</button>
 			{/each}
 		</div>
@@ -208,7 +183,7 @@
 			? 'gap-0'
 			: 'gap-0.5 border-l border-surface-300-600-token pl-1.5'}"
 	>
-		{#if compact && $$slots.tools}
+		{#if compact}
 			<slot name="tools" />
 		{/if}
 		<button
@@ -250,10 +225,8 @@
 		</button>
 	</div>
 
-	{#if $$slots["right-corner"]}
-		{#if !compact}
-			<div class="h-4 w-px flex-none bg-surface-300-600-token" aria-hidden="true"></div>
-		{/if}
-		<slot name="right-corner" />
+	{#if !compact}
+		<div class="h-4 w-px flex-none bg-surface-300-600-token" aria-hidden="true"></div>
 	{/if}
+	<slot name="right-corner" />
 </header>

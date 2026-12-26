@@ -153,14 +153,12 @@
 						<!-- Each line wraps within the card's width; a long token breaks anywhere. -->
 						<div class="px-2 py-1.5 font-mono text-2xs leading-snug [overflow-wrap:anywhere]">
 							{#each detail.lines as line}
-								{#if line.kind === "start" || (line.kind === "header" && line.name)}
-									<div class="whitespace-pre-wrap {line.kind === 'start' ? 'font-semibold' : ''}">{#each lineRuns(line, detail.part) as run}<span class={run.classes}>{run.text}</span>{/each}</div>
-								{:else if line.kind === "gap"}
+								{#if line.kind === "gap"}
 									<div class="my-1.5 border-t border-surface-500/20"></div>
 								{:else if line.kind === "more"}
 									<div class="mt-1 text-3xs italic opacity-50">{line.text}</div>
 								{:else}
-									<div class="min-h-[1lh] whitespace-pre-wrap">{line.text}</div>
+									<div class="min-h-[1lh] whitespace-pre-wrap {line.kind === 'start' ? 'font-semibold' : ''}">{#each lineRuns(line, detail.part) as run}<span class={run.classes}>{run.text}</span>{/each}</div>
 								{/if}
 							{/each}
 						</div>

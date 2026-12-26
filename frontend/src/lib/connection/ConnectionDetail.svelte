@@ -1,5 +1,5 @@
 <script>
-	// One connection's details in the Variant E action-first layout:
+	// One connection's details, actions first:
 	// 1. Compact identity header: name, status dot + label, host/instance/OS,
 	//    and Marasi <version> (<channel>) · API <level> when reached.
 	// 2. Top action bar directly below the header (Check update / Update to
@@ -8,9 +8,9 @@
 	// 3. Single contextual slot directly beneath the action bar
 	//    (ConnectionContextSlot.svelte).
 	// 4. Operational rows: Project and Access (ConnectionAccess.svelte).
-	// 5. Collapsed setup disclosure (ConnectionSetupDisclosure.svelte),
-	//    followed by connection management rows (Address/Remove on remotes,
-	//    Proxy port/Remove on added locals).
+	// 5. Collapsed setup disclosure (ConnectionSetupDisclosure.svelte).
+	// 6. Connection management rows (Address/Remove on remotes, Proxy
+	//    port/Remove on added locals).
 	import { onMount } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { AppWindow, Download, Power, RefreshCw, RotateCw } from "lucide-svelte";
@@ -65,37 +65,27 @@
 	let port = portText(connection.port);
 	let manageError = "";
 
-	async function saveAddress() {
+	async function attempt(fn) {
 		manageError = "";
 		try {
-			await setAddress(connection.id, address.trim());
+			await fn();
 		} catch (err) {
 			manageError = errorText(err);
 		}
 	}
 
-	async function savePort() {
-		manageError = "";
+	const saveAddress = () => attempt(() => setAddress(connection.id, address.trim()));
+
+	function savePort() {
 		const value = parsePort(port);
 		if (value === null) {
 			manageError = PORT_RANGE_MESSAGE;
 			return;
 		}
-		try {
-			await setPort(connection.id, value);
-		} catch (err) {
-			manageError = errorText(err);
-		}
+		attempt(() => setPort(connection.id, value));
 	}
 
-	async function remove() {
-		manageError = "";
-		try {
-			await removeConnection(connection.id);
-		} catch (err) {
-			manageError = errorText(err);
-		}
-	}
+	const remove = () => attempt(() => removeConnection(connection.id));
 
 	async function checkForUpdate() {
 		const result = await serviceUpdateStore.check();
@@ -104,7 +94,6 @@
 	}
 
 	function handleUpdateAction() {
-		if (!updateAction) return;
 		if (updateAction.kind === "restart") connectionStore.restart();
 		else if (updateAction.kind === "carried") installCarried();
 		else if (updateAction.kind === "install") serviceUpdateStore.install();
@@ -114,11 +103,6 @@
 	async function switchChannel(channel) {
 		if (!channelControls || channelControls.disabled || channelControls.channel === channel) return;
 		await serviceUpdateStore.setChannel(channel);
-	}
-
-	async function reinstallService() {
-		if (!channelControls || channelControls.disabled) return;
-		await serviceUpdateStore.reinstall();
 	}
 
 	async function changeCLIPath() {
@@ -182,7 +166,7 @@
 
 	// With no CLI there is no instance to name yet.
 	$: whereLine = isCLIMissing
-		? whereText(connection, null)
+		? whereText(connection)
 		: detailWhereText(connection, isActive ? { instance: state.instance, os: state.os } : {});
 	$: serviceMeta = reached ? serviceMetaText(state, update) : null;
 	$: statusTone = isActive && state.restarting ? "bg-warning-500" : phaseTone(phase, state.error);
@@ -292,7 +276,7 @@
 			{#if !isActive}
 				<button
 					type="button"
-					class="{primary} justify-center"
+					class={primary}
 					data-testid="connection-switch"
 					on:click={() => connectionStore.switchTo(connection.id)}
 				>
@@ -302,7 +286,7 @@
 					{#if instance.running}
 						<button
 							type="button"
-							class="{neutral} justify-center"
+							class={neutral}
 							disabled={instance.busy !== null}
 							data-testid="connection-stop"
 							on:click={() => local.stop()}
@@ -312,7 +296,7 @@
 					{:else}
 						<button
 							type="button"
-							class="{neutral} justify-center"
+							class={neutral}
 							disabled={instance.busy !== null}
 							data-testid="connection-detail-start"
 							on:click={() => local.start()}
@@ -325,7 +309,7 @@
 				{#if updateAction}
 					<button
 						type="button"
-						class="{updateAction.primary ? primary : neutral} justify-center"
+						class={updateAction.primary ? primary : neutral}
 						disabled={updateAction.disabled}
 						data-testid={updateAction.kind === "restart"
 							? "connection-restart-apply"
@@ -348,10 +332,10 @@
 						<span>{updateAction.label}</span>
 					</button>
 				{/if}
-				{#if state.restartSupported && !updateAction?.hideNeutralRestart}
+				{#if state.restartSupported && updateAction?.kind !== "restart"}
 					<button
 						type="button"
-						class="{neutral} justify-center"
+						class={neutral}
 						disabled={state.busy !== null || state.restarting || state.restartConfirming || updateInstalling}
 						data-testid="connection-restart"
 						on:click={() => connectionStore.restart()}
@@ -362,37 +346,26 @@
 				{/if}
 				<button
 					type="button"
-					class="{neutral} justify-center"
+					class={neutral}
 					disabled={state.busy !== null || state.restarting || state.restartConfirming || updateInstalling}
 					data-testid="connection-stop"
 					on:click={() => connectionStore.stop()}
 				>
 					<Power size={14} /><span>{state.busy === "stop" ? "Stopping…" : "Stop"}</span>
 				</button>
-			{:else if phase === "stopped"}
-				{#if connection.kind === "local"}
-					<button
-						type="button"
-						class="{primary} justify-center"
-						data-testid="connection-detail-start"
-						on:click={() => connectionStore.startInstance()}
-					>
-						<Power size={14} /><span>Start</span>
-					</button>
-				{:else}
-					<button
-						type="button"
-						class="{neutral} justify-center"
-						data-testid="connection-detail-retry"
-						on:click={() => connectionStore.retry()}
-					>
-						<RotateCw size={14} /><span>Retry</span>
-					</button>
-				{/if}
-			{:else if phase === "failed"}
+			{:else if phase === "stopped" && connection.kind === "local"}
 				<button
 					type="button"
-					class="{neutral} justify-center"
+					class={primary}
+					data-testid="connection-detail-start"
+					on:click={() => connectionStore.startInstance()}
+				>
+					<Power size={14} /><span>Start</span>
+				</button>
+			{:else}
+				<button
+					type="button"
+					class={neutral}
 					data-testid="connection-detail-retry"
 					on:click={() => connectionStore.retry()}
 				>
@@ -402,7 +375,7 @@
 			{#if $windowsShown}
 				<button
 					type="button"
-					class="{neutral} justify-center"
+					class={neutral}
 					data-testid="connection-open-in-window"
 					on:click={() => openConnectionWindow(connection.id, toastStore)}
 				>
@@ -478,7 +451,7 @@
 			{primaryVar}
 			{row}
 			onSwitchChannel={switchChannel}
-			onReinstall={reinstallService}
+			onReinstall={() => serviceUpdateStore.reinstall()}
 			onChangeCLIPath={changeCLIPath}
 			onClearCLIPath={clearCLIPath}
 			onInstallCarried={installCarried}
@@ -487,44 +460,40 @@
 	{/if}
 
 	<!-- 6. Connection management rows -->
-	{#if connection.kind === "remote"}
-		<div class="mt-3 border-t border-surface-300 dark:border-surface-600">
-			<div class={row}>
-				<div>
-					<p>Address</p>
-					<p class="text-xs opacity-70">The service's control listener</p>
+	{#if connection.kind === "remote" || added}
+		<div
+			class="mt-3 border-t border-surface-300 dark:border-surface-600"
+			data-testid={added ? "connection-local-manage" : undefined}
+		>
+			{#if connection.kind === "remote"}
+				<div class={row}>
+					<div>
+						<p>Address</p>
+						<p class="text-xs opacity-70">The service's control listener</p>
+					</div>
+					<form class="flex min-w-0 items-center gap-2" on:submit|preventDefault={saveAddress}>
+						<input class="narrow-full input h-8 w-56 py-1 font-mono text-xs" data-testid="connection-address" bind:value={address} />
+						<button type="submit" class={neutral} disabled={!address.trim() || address.trim() === connection.url}>Save</button>
+					</form>
 				</div>
-				<form class="flex min-w-0 items-center gap-2" on:submit|preventDefault={saveAddress}>
-					<input class="narrow-full input h-8 w-56 py-1 font-mono text-xs" data-testid="connection-address" bind:value={address} />
-					<button type="submit" class={neutral} disabled={!address.trim() || address.trim() === connection.url}>Save</button>
-				</form>
-			</div>
+			{:else}
+				<div class={row}>
+					<div>
+						<p>Proxy port</p>
+						<p class="text-xs opacity-70">From the next Start; blank for any</p>
+					</div>
+					<form class="flex min-w-0 items-center gap-2" on:submit|preventDefault={savePort}>
+						<input class="input h-8 w-24 py-1 font-mono text-xs" inputmode="numeric" placeholder="Any" data-testid="connection-port" bind:value={port} />
+						<button type="submit" class={neutral} disabled={port.trim() === portText(connection.port)}>Save</button>
+					</form>
+				</div>
+			{/if}
 			<div class={row}>
 				<div>
 					<p>Remove</p>
-					<p class="text-xs opacity-70">{removeHint ?? "Forget it and its password"}</p>
-				</div>
-				<button type="button" class={neutral} disabled={removeHint !== null} data-testid="connection-remove" on:click={remove}>Remove</button>
-			</div>
-		</div>
-	{/if}
-
-	{#if added}
-		<div class="mt-3 border-t border-surface-300 dark:border-surface-600" data-testid="connection-local-manage">
-			<div class={row}>
-				<div>
-					<p>Proxy port</p>
-					<p class="text-xs opacity-70">From the next Start; blank for any</p>
-				</div>
-				<form class="flex min-w-0 items-center gap-2" on:submit|preventDefault={savePort}>
-					<input class="input h-8 w-24 py-1 font-mono text-xs" inputmode="numeric" placeholder="Any" data-testid="connection-port" bind:value={port} />
-					<button type="submit" class={neutral} disabled={port.trim() === portText(connection.port)}>Save</button>
-				</form>
-			</div>
-			<div class={row}>
-				<div>
-					<p>Remove</p>
-					<p class="text-xs opacity-70" data-testid="connection-remove-hint">{removeHint ?? "Forget it; the instance keeps running"}</p>
+					<p class="text-xs opacity-70" data-testid={added ? "connection-remove-hint" : undefined}>
+						{removeHint ?? (added ? "Forget it; the instance keeps running" : "Forget it and its password")}
+					</p>
 				</div>
 				<button type="button" class={neutral} disabled={removeHint !== null} data-testid="connection-remove" on:click={remove}>Remove</button>
 			</div>
@@ -539,14 +508,11 @@
 	@media (max-width: 40rem) {
 		:global(html.mobile .connection-actions),
 		:global(html.mobile .connection-context-actions) {
-			display: flex;
 			width: 100%;
-			gap: 0.5rem;
 		}
 		:global(html.mobile .connection-actions > .btn),
 		:global(html.mobile .connection-context-actions > .btn) {
 			flex: 1 1 0;
-			justify-content: center;
 		}
 	}
 </style>

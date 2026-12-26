@@ -57,9 +57,6 @@
 		: [];
 	$: header = selection ? selectionHeader(selection.text) : null;
 
-	// Load @codemirror/view lazily on first editor interaction so the root
-	// layout does not pull the entire CodeMirror chunk into Home startup.
-	const findView = findEditorView;
 	const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
 
 	// Preload on focusin inside any CodeMirror editor so right-click is synchronous.
@@ -82,7 +79,7 @@
 			loadEditorView().catch(() => {});
 			return;
 		}
-		const found = selectionAt(event.target, findView, document.getSelection());
+		const found = selectionAt(event.target, findEditorView, document.getSelection());
 		if (!found) return;
 		pendingSelection = { editor: found.editor, selection: found, at: Date.now() };
 		// Stop the browser's right-click selection adjustment from collapsing
@@ -97,15 +94,15 @@
 	}
 
 	function openMenuFromContext(event, editor, pending) {
-		const live = selectionAt(event.target, findView, document.getSelection());
+		const live = selectionAt(event.target, findEditorView, document.getSelection());
 		const found = resolveContextSelection(live, pending, { editor });
-		const hdr = headerAtContext(event.target, findView, { x: event.clientX, y: event.clientY });
+		const hdr = headerAtContext(event.target, findEditorView, { x: event.clientX, y: event.clientY });
 		const pairMenu = editor && !editor.closest(".ledger-query") ? pairMenuAt(editor) : null;
 		if (!found && !hdr && !pairMenu) return false;
 		selection = found;
 		clickedHeader = hdr;
 		pair = pairMenu;
-		clicked = found ?? hdr ?? { editor, view: findView(editor) };
+		clicked = found ?? hdr ?? { editor, view: findEditorView(editor) };
 		host = clicked.editor.closest(OVERLAY);
 		menu = { open: true, x: event.clientX, y: event.clientY };
 		return true;

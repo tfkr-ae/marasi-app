@@ -12,7 +12,7 @@
 	import { Copy, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Search } from "lucide-svelte";
 	import DrawerCommandStrip from "./DrawerCommandStrip.svelte";
 	import DrawerEditorPane from "./DrawerEditorPane.svelte";
-	import { LANES, laneTerms, matchedLane } from "./matchedIn.js";
+	import { LANES, laneTerms, lanesOf } from "./matchedIn.js";
 	import DrawerLeftRail from "./DrawerLeftRail.svelte";
 	import DrawerMobileStage from "./DrawerMobileStage.svelte";
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
@@ -27,14 +27,14 @@
 	import { browserViewRefusal } from "../browserView.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import { beginPager, movePager } from "../paneSwipe.js";
-	import { overlayStyles, pullCommits, pullMode, pushReveal, pushStyles } from "../dock/dockSwipe.js";
-	import { toastError, toastDone } from "../toasts.js";
+	import { overlayStyles, pullCommits, pullMode, pushReveal } from "../dock/dockSwipe.js";
+	import { copyWithToast, toastError } from "../toasts.js";
 	import { isAborted } from "../service/errors.js";
 	import { createShownText } from "../prettify/shownText.js";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 
-	/** The Ledger store: getDetails, noteFullRead, getNote, getMetadata and saveNote. */
+	/** The Ledger store: getDetails, getNote, getMetadata and saveNote. */
 	export let store;
 	/** The focused pair's table row. */
 	export let pair;
@@ -98,7 +98,7 @@
 		else dispatch("expandRight", !rightExpanded);
 	}
 
-	// The pair (GetRawDetails): undefined while it loads, null when the read
+	// The pair (store.getDetails): undefined while it loads, null when the read
 	// failed. A newer pair's read wins, aborting the previous fetch so fast
 	// arrow-key stepping never piles up body reads on Marasi's reader pool.
 	// detailsCache.js makes stepping back and forth between recent pairs instant.
@@ -116,7 +116,6 @@
 		detailsAbort = null;
 		const hit = detailsCache.get(id, pairRow);
 		if (hit) {
-			store.noteFullRead?.(id, hit);
 			details = hit;
 			if (sameID(noteFor, id) && typeof note !== "string" && hit.Note !== undefined) note = hit.Note ?? "";
 			return;
@@ -130,10 +129,7 @@
 			return null;
 		});
 		if (row === undefined) return;
-		if (row) {
-			detailsCache.set(id, pairRow, row);
-			store.noteFullRead?.(id, row);
-		}
+		if (row) detailsCache.set(id, pairRow, row);
 		if (sameID(detailsFor, id)) {
 			details = row ?? null;
 			// GET /traffic/{id} already includes the pair's note, so a pair
@@ -225,13 +221,14 @@
 		id: pair?.ID,
 		active: (isNarrow || pane === null) && pair?.ID != null,
 		hasResponse: Boolean(pairIncoming?.Raw || pairDetails?.Response?.Raw || Number(pair?.StatusCode) > 0),
-		sources: [pair?.Streamed, pairIncoming?.Streamed, pairDetails?.Streamed, pairDetails?.Metadata?.streamed],
+		sources: [pair?.Streamed, pairIncoming?.Streamed, pairDetails?.Streamed],
 	});
 
 	// The query's terms by lane, read again only when the query changes, so a
 	// pair switch hands the editors the same terms; and where this pair matched.
 	$: terms = laneTerms(query);
-	$: match = { terms, lanes: Object.fromEntries(LANES.map((lane) => [lane.key, matchedLane(pair, lane.key)])) };
+	$: matchedLanes = lanesOf(pair);
+	$: match = { terms, lanes: Object.fromEntries(LANES.map((lane, i) => [lane.key, matchedLanes[i]])) };
 	// Where Prettify reshaped a body Marasi matched, so its marks don't show:
 	// the lane's colour by pane, which marks that pane's Prettify control.
 	let prettifyHidesIn = {};
@@ -363,7 +360,6 @@
 		}
 	}
 	function copySlide() {
-		if (!slideCopy || slideCopy.disabled) return;
 		if (slideCopy.kind === "metadata") copyMetadata();
 		else if (slideCopy.kind === "note") copyNote();
 		else dispatch("action", slideCopy.actionId);
@@ -372,18 +368,12 @@
 	// The note as the editor holds it, unsaved edits included.
 	function copyNote() {
 		if (!note) return;
-		navigator.clipboard
-			.writeText(note)
-			.then(() => toastDone(toastStore, "Note copied to clipboard"))
-			.catch(() => toastError(toastStore, "Failed to copy note"));
+		copyWithToast(toastStore, note, "Note copied to clipboard", "Failed to copy note");
 	}
 
 	function copyMetadata() {
 		if (metadata == null) return;
-		navigator.clipboard
-			.writeText(metadata)
-			.then(() => toastDone(toastStore, "Metadata copied to clipboard"))
-			.catch(() => toastError(toastStore, "Failed to copy metadata"));
+		copyWithToast(toastStore, metadata, "Metadata copied to clipboard", "Failed to copy metadata");
 	}
 
 	// Wider than a phone on a touch screen (unfolded, or a tablet in
@@ -419,14 +409,14 @@
 	const railActive = { passive: false };
 
 	function attachRailActive() {
-		if (railActiveListeners || typeof window === "undefined") return;
+		if (railActiveListeners) return;
 		railActiveListeners = true;
 		window.addEventListener("touchmove", railMove, railActive);
 		window.addEventListener("touchend", railEnd, railPassive);
 		window.addEventListener("touchcancel", railCancel, railPassive);
 	}
 	function detachRailActive() {
-		if (!railActiveListeners || typeof window === "undefined") return;
+		if (!railActiveListeners) return;
 		railActiveListeners = false;
 		window.removeEventListener("touchmove", railMove, railActive);
 		window.removeEventListener("touchend", railEnd, railPassive);
@@ -434,15 +424,13 @@
 	}
 
 	let railStartAttached = false;
-	$: if (typeof window !== "undefined") {
-		if (railSwipes && !railStartAttached) {
-			railStartAttached = true;
-			window.addEventListener("touchstart", railStart, railPassive);
-		} else if (!railSwipes && railStartAttached) {
-			railStartAttached = false;
-			window.removeEventListener("touchstart", railStart, railPassive);
-			detachRailActive();
-		}
+	$: if (railSwipes && !railStartAttached) {
+		railStartAttached = true;
+		window.addEventListener("touchstart", railStart, railPassive);
+	} else if (!railSwipes && railStartAttached) {
+		railStartAttached = false;
+		window.removeEventListener("touchstart", railStart, railPassive);
+		detachRailActive();
 	}
 
 	function flushRailPull() {
@@ -455,10 +443,7 @@
 	onDestroy(() => {
 		if (railFrame) cancelAnimationFrame(railFrame);
 		detachRailActive();
-		if (railStartAttached && typeof window !== "undefined") {
-			railStartAttached = false;
-			window.removeEventListener("touchstart", railStart, railPassive);
-		}
+		window.removeEventListener("touchstart", railStart, railPassive);
 	});
 
 	function railStart(event) {
@@ -562,9 +547,7 @@
 		? pushReveal(railPull.mode, railPull.dx, { strip: RAIL, panel: COLUMN, settle: railPull.settle })
 		: null;
 	$: railStyles = railReveal
-		? railSwipes
-			? overlayStyles(railReveal, railPull.side, { strip: RAIL, panel: COLUMN }, railPull.settle ? SETTLE_MS : 0)
-			: pushStyles(railReveal, railPull.side, RAIL, railPull.settle ? SETTLE_MS : 0)
+		? overlayStyles(railReveal, railPull.side, { strip: RAIL, panel: COLUMN }, railPull.settle ? SETTLE_MS : 0)
 		: null;
 	// The editors' dimming under an open or moving column (overlay only).
 	$: scrimProgress = !railSwipes
@@ -588,9 +571,6 @@
 	$: leftPullStyles = railPull?.side === "left" ? railStyles : null;
 	$: rightPullStyles = railPull?.side === "right" ? railStyles : null;
 
-	$: leftCornerOpen = uiLeft;
-	$: rightCornerOpen = uiRight;
-
 	const paneBox = "relative min-h-0 min-w-0 flex-1 bg-white dark:bg-[#282c34]";
 	const cornerBtn = "flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-200-700-token";
 	const toolDisabled = "disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
@@ -604,7 +584,6 @@
 		{pair}
 		{number}
 		incomingResponse={pairIncoming}
-		responseBody={bodies.response}
 		{maximised}
 		{highlight}
 		{palette}
@@ -619,16 +598,16 @@
 		<button
 			slot="left-corner"
 			type="button"
-			class="ledger-drawer-expand ledger-drawer-expand-left relative {cornerBtn} {leftCornerOpen
+			class="ledger-drawer-expand ledger-drawer-expand-left relative {cornerBtn} {uiLeft
 				? 'bg-surface-200-700-token text-primary-500'
 				: ''}"
-			title={leftCornerOpen ? "Collapse the details" : isNarrow && prettifyHidesIn[slide] ? `Show the details. ${PRETTIFY_HIDES}` : "Show the details"}
-			aria-label={leftCornerOpen ? "Collapse the details" : "Show the details"}
-			aria-expanded={leftCornerOpen}
+			title={uiLeft ? "Collapse the details" : isNarrow && prettifyHidesIn[slide] ? `Show the details. ${PRETTIFY_HIDES}` : "Show the details"}
+			aria-label={uiLeft ? "Collapse the details" : "Show the details"}
+			aria-expanded={uiLeft}
 			on:click={toggleLeftCorner}
 		>
-			{#if leftCornerOpen}<PanelLeftClose size={14} />{:else}<PanelLeftOpen size={14} />{/if}
-			{#if isNarrow && prettifyHidesIn[slide] && !leftCornerOpen}
+			{#if uiLeft}<PanelLeftClose size={14} />{:else}<PanelLeftOpen size={14} />{/if}
+			{#if isNarrow && prettifyHidesIn[slide] && !uiLeft}
 				<span class="ledger-drawer-prettify-hides absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full" style="background: {prettifyHidesIn[slide]}"></span>
 			{/if}
 		</button>
@@ -644,34 +623,32 @@
 			>
 				<Search size={14} />
 			</button>
-			{#if slideCopy}
-				<button
-					type="button"
-					class="{cornerBtn} {toolDisabled}"
-					disabled={slideCopy.disabled}
-					title={slideCopy.disabled && slideCopy.disabledHint
-						? slideCopy.disabledHint
-						: shortcutTooltip(slideCopy.label, slideCopy.actionId, keymap)}
-					aria-label={slideCopy.label}
-					data-testid="drawer-copy-slide"
-					on:click={copySlide}
-				>
-					<Copy size={13} />
-				</button>
-			{/if}
+			<button
+				type="button"
+				class="{cornerBtn} {toolDisabled}"
+				disabled={slideCopy.disabled}
+				title={slideCopy.disabled && slideCopy.disabledHint
+					? slideCopy.disabledHint
+					: shortcutTooltip(slideCopy.label, slideCopy.actionId, keymap)}
+				aria-label={slideCopy.label}
+				data-testid="drawer-copy-slide"
+				on:click={copySlide}
+			>
+				<Copy size={13} />
+			</button>
 		</svelte:fragment>
 		<button
 			slot="right-corner"
 			type="button"
-			class="ledger-drawer-expand-right {cornerBtn} {rightCornerOpen
+			class="ledger-drawer-expand-right {cornerBtn} {uiRight
 				? 'bg-surface-200-700-token text-primary-500'
 				: ''}"
-			title={rightCornerOpen ? "Collapse the actions" : "Show the actions"}
-			aria-label={rightCornerOpen ? "Collapse the actions" : "Show the actions"}
-			aria-expanded={rightCornerOpen}
+			title={uiRight ? "Collapse the actions" : "Show the actions"}
+			aria-label={uiRight ? "Collapse the actions" : "Show the actions"}
+			aria-expanded={uiRight}
 			on:click={toggleRightCorner}
 		>
-			{#if rightCornerOpen}<PanelRightClose size={14} />{:else}<PanelRightOpen size={14} />{/if}
+			{#if uiRight}<PanelRightClose size={14} />{:else}<PanelRightOpen size={14} />{/if}
 		</button>
 	</DrawerCommandStrip>
 	{#if isNarrow}
@@ -727,7 +704,7 @@
 		<div
 			bind:this={railBody}
 			class="relative flex min-h-0 flex-1"
-			class:overflow-hidden={!!railPull || railSwipes}
+			class:overflow-hidden={railSwipes}
 		>
 			<DrawerLeftRail
 				{pair}

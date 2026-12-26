@@ -47,7 +47,10 @@
 		loaded = undefined;
 		loadingID = target?.ID ?? null;
 		if (!target || how === "file") return (loaded = true);
-		const full = await store.readArtifact(target.ID).catch(() => null);
+		const full = await store.readArtifact(target.ID).catch((err) => {
+			console.error("Reading the artifact failed:", err);
+			return null;
+		});
 		if (loadingID !== target.ID) return;
 		if (!full) return (loaded = null);
 		const bytes = artifactBytes(full.Data);

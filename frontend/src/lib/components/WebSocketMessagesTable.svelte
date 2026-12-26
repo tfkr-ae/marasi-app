@@ -65,31 +65,21 @@
 		second: "2-digit",
 		hour12: false,
 	});
-	const timeCache = new Map();
 
 	function formatPayload(msg, preview = false) {
 		if (!msg?.Payload) return "";
-		let bytes = msg.Payload;
 		let truncatedByPrefix = false;
-		if (typeof bytes === "string") {
-			try {
-				if (preview) {
-					// Decode only the prefix needed for the table preview instead of
-					// decoding multi-megabyte base64 frames on every render.
-					const maxBytes = msg.Opcode === 2 || msg.IsBinary ? 33 : 320;
-					const charsNeeded = Math.ceil(maxBytes / 3) * 4;
-					truncatedByPrefix = bytes.length > charsNeeded;
-					bytes = decodeBase64Prefix(bytes, maxBytes);
-				} else {
-					bytes = decodeBase64Bytes(bytes);
-				}
-			} catch {
-				return bytes;
-			}
-		} else if (Array.isArray(bytes)) {
-			bytes = Uint8Array.from(bytes);
+		let bytes;
+		if (preview) {
+			// Decode only the prefix needed for the table preview instead of
+			// decoding multi-megabyte base64 frames on every render.
+			const maxBytes = msg.Opcode === 2 || msg.IsBinary ? 33 : 320;
+			const charsNeeded = Math.ceil(maxBytes / 3) * 4;
+			truncatedByPrefix = msg.Payload.length > charsNeeded;
+			bytes = decodeBase64Prefix(msg.Payload, maxBytes);
+		} else {
+			bytes = decodeBase64Bytes(msg.Payload);
 		}
-		if (!(bytes instanceof Uint8Array)) return String(msg.Payload);
 
 		if (msg.Opcode === 8) {
 			if (bytes.length < 2) return "close";
@@ -111,14 +101,7 @@
 	}
 
 	function formatTime(value) {
-		if (!value) return "";
-		const key = String(value);
-		const cached = timeCache.get(key);
-		if (cached !== undefined) return cached;
-		const formatted = timeFormat.format(new Date(value));
-		if (timeCache.size > 1024) timeCache.clear();
-		timeCache.set(key, formatted);
-		return formatted;
+		return value ? timeFormat.format(new Date(value)) : "";
 	}
 
 	function rowClass(msg) {
@@ -189,7 +172,6 @@
 	}
 
 	async function load() {
-		if (!requestId) return;
 		loading = true;
 		error = "";
 		try {

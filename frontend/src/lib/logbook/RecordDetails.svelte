@@ -105,6 +105,6 @@
 		{:else}
 			<h2 class="mb-1.5 {heading}">Findings <span class="font-normal">{links.length}</span></h2>
 		{/if}
-		<LinkedRecords {kind} {links} {onOpen} bare stacked />
+		<LinkedRecords {kind} {links} {onOpen} stacked />
 	</section>
 </div>

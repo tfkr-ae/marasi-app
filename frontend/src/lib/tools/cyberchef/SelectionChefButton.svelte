@@ -33,9 +33,7 @@
 		}
 		const view = findEditorView(editor);
 		const main = view?.state.selection.main;
-		const text = main && !main.empty ? view.state.sliceDoc(main.from, main.to) : selection.toString();
-		if (!text) return null;
-		return text;
+		return main && !main.empty ? view.state.sliceDoc(main.from, main.to) : selection.toString();
 	}
 
 	function place() {
@@ -55,29 +53,22 @@
 	// button is actually visible, so scrolling any table or editor with no
 	// selection does zero work.
 	let frame = 0;
-	let trackingViewport = false;
 	function schedule() {
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(place);
 	}
 	function attachViewport() {
-		if (trackingViewport) return;
-		trackingViewport = true;
 		window.addEventListener("scroll", schedule, { capture: true, passive: true });
 		window.addEventListener("resize", schedule, { passive: true });
 		window.visualViewport?.addEventListener("resize", schedule, { passive: true });
 	}
 	function detachViewport() {
-		if (!trackingViewport) return;
-		trackingViewport = false;
 		window.removeEventListener("scroll", schedule, true);
 		window.removeEventListener("resize", schedule);
 		window.visualViewport?.removeEventListener("resize", schedule);
 	}
-	$: if (typeof window !== "undefined") {
-		if (shown) attachViewport();
-		else detachViewport();
-	}
+	$: if (shown) attachViewport();
+	else detachViewport();
 
 	function send(event) {
 		event.preventDefault();

@@ -10,8 +10,9 @@
 	import { modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
 	import { Laptop, QrCode } from "lucide-svelte";
 	import { neutralButton, primaryButton } from "../launchpad/format.js";
+	import { projectName } from "../openProgress.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
-	import { connectionFor, projectName, unsavedInstances } from "./localInstances.js";
+	import { connectionFor, unsavedInstances } from "./localInstances.js";
 	import { addConnection, addLocalConnection, errorText, listInstances } from "./manage.js";
 	import { parsePairing } from "./pairing.js";
 	import { PORT_RANGE_MESSAGE, parsePort } from "./localPort.js";

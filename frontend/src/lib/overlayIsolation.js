@@ -1,7 +1,7 @@
 import { tick } from "svelte";
 
 const overlaySelector = "dialog[open], .drawer-backdrop, .modal-backdrop";
-const focusableSelector = [
+export const focusableSelector = [
   "a[href]",
   "button:not([disabled])",
   "input:not([disabled])",
@@ -9,7 +9,7 @@ const focusableSelector = [
   "textarea:not([disabled])",
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
-const preferredInputSelector = [
+export const preferredInputSelector = [
   'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([readonly]):not([disabled])',
   "textarea:not([readonly]):not([disabled])",
   "select:not([disabled])",
@@ -75,6 +75,28 @@ export function openPageSheet(close) {
   return () => {
     const index = pageSheets.lastIndexOf(close);
     if (index !== -1) pageSheets.splice(index, 1);
+  };
+}
+
+/**
+ * Svelte action: registers `close` with `openPageSheet` while `close` is
+ * truthy, and releases it when it becomes falsy or the element unmounts.
+ */
+export function pageSheet(_node, close) {
+  let onClose = null;
+  let release = null;
+  const sync = (fn) => {
+    onClose = fn || null;
+    if (onClose && !release) release = openPageSheet(() => onClose?.());
+    else if (!onClose && release) {
+      release();
+      release = null;
+    }
+  };
+  sync(close);
+  return {
+    update: sync,
+    destroy: () => sync(null),
   };
 }
 
