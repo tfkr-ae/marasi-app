@@ -232,9 +232,7 @@
 
 <style>
 	.dock-search:focus-within {
-		box-shadow:
-			inset 0 -2px 0 rgb(var(--color-primary-500)),
-			var(--field-edge, 0 0 #0000);
+		box-shadow: inset 0 -2px 0 rgb(var(--color-primary-500));
 	}
 	.dock-icon {
 		display: inline-flex;

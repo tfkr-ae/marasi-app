@@ -86,7 +86,7 @@
         id={inputId}
         {placeholder}
         {disabled}
-        class="input w-full bg-white dark:bg-surface-700 border-0 ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 {errorMessage ? 'input-error' : ''}"
+        class="input w-full border-0 ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 {errorMessage ? 'input-error' : ''}"
         value={localValue}
         on:input={handleInput}
         on:blur={flushPending}

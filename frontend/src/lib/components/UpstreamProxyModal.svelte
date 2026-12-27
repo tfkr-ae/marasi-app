@@ -16,7 +16,7 @@
 	let saving = false;
 	let error = "";
 	const field =
-		"input h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0";
+		"input h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0";
 
 	$: primary = primaryVariant($modeCurrent);
 	$: changed = url.trim() !== "" || ca.trim() !== "" || removeCA;
@@ -72,7 +72,7 @@
 					>
 				</div>
 				<textarea
-					class="textarea h-28 bg-white py-1 font-mono text-2xs ring-0 dark:bg-surface-700 border-0 focus:border-0 focus:ring-0"
+					class="textarea h-28 py-1 font-mono text-2xs ring-0 border-0 focus:border-0 focus:ring-0"
 					placeholder={meta.hasCA ? "Paste a PEM to replace the CA" : "Paste a PEM to trust its CA"}
 					aria-label="CA certificate"
 					disabled={removeCA}

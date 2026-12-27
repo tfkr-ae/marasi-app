@@ -270,7 +270,7 @@
 	// Square, the height of a btn-sm beside it.
 	$: iconButton = `btn btn-sm h-8 w-8 shrink-0 p-0 ${primary}`;
 	const tableField =
-		"input h-8 w-full bg-white dark:bg-surface-700 border-0 py-1 text-sm ring-0 focus:border-0 focus:ring-0";
+		"input h-8 w-full border-0 py-1 text-sm ring-0 focus:border-0 focus:ring-0";
 	const row =
 		"settings-row flex items-center justify-between gap-8 py-3 border-b border-surface-300 dark:border-surface-600";
 	const control = "settings-control flex w-80 shrink-0";

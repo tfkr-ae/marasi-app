@@ -42,7 +42,7 @@
 			</button>
 		</header>
 		<input
-			class="input h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+			class="input h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0"
 			type="search"
 			name="search"
 			bind:value={input}

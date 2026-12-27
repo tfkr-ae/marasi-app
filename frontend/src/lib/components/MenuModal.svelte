@@ -28,7 +28,7 @@
 		{/if}
 		<form class="space-y-3" on:submit|preventDefault={onInput}>
 			<label class="label">
-				<input class="input h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0" type="text" placeholder={$modalStore[0].meta?.placeholder ?? "Request No."} bind:value={input}/>
+				<input class="input h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0" type="text" placeholder={$modalStore[0].meta?.placeholder ?? "Request No."} bind:value={input}/>
 			</label>
 		<!-- prettier-ignore -->
 		<footer class="modal-footer {parent.regionFooter}">

@@ -271,7 +271,7 @@
 
         <div class="flex gap-2 px-4 py-3">
             <ProjectFilterField phone bind:value={filter} />
-            <select class="select h-10 w-auto py-0 pl-3 pr-8 text-sm bg-white dark:bg-surface-700 border-0 rounded-none"
+            <select class="select h-10 w-auto py-0 pl-3 pr-8 text-sm border-0 rounded-none"
                     name="project-sort" aria-label="Sort" bind:value={phoneSort}>
                 {#each PHONE_SORTS as choice}<option value={choice.label}>{choice.label}</option>{/each}
             </select>

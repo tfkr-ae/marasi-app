@@ -102,7 +102,7 @@
 			<label class="flex items-center gap-1.5 text-xs">
 				<span class="opacity-60">Direction</span>
 				<select
-					class="select bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					class="select border-0 ring-0 focus:border-0 focus:ring-0"
 					bind:value={direction}
 				>
 					<option value="client"
@@ -117,7 +117,7 @@
 			<label class="flex items-center gap-1.5 text-xs">
 				<span class="opacity-60">Opcode</span>
 				<select
-					class="select bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					class="select border-0 ring-0 focus:border-0 focus:ring-0"
 					bind:value={opcode}
 				>
 					{#each INJECT_OPCODES as { value, label }}
@@ -130,7 +130,7 @@
 				<label class="flex items-center gap-1.5 text-xs">
 					<span class="opacity-60">Payload</span>
 					<select
-						class="select bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+						class="select border-0 ring-0 focus:border-0 focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
 						bind:value={encoding}
 					>
 						<option value="text">UTF-8</option>

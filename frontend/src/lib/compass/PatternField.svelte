@@ -88,7 +88,7 @@
 </script>
 
 <div class="pf flex min-w-0 flex-col">
-	<div class="flex items-center px-2 {boxClass} {error ? 'ring-1 ring-inset ring-error-500' : 'field-box'} {readonly ? 'opacity-70' : ''}">
+	<div class="field-box flex items-center px-2 {boxClass} {error ? '!ring-1 !ring-inset !ring-error-500' : ''} {readonly ? 'opacity-70' : ''}">
 		<div bind:this={parent} class="pf-editor min-w-0 flex-1"></div>
 	</div>
 	{#if error}

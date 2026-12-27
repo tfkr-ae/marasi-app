@@ -66,7 +66,8 @@
 	const iconButton = "btn-icon btn-icon-sm h-6 w-6 flex-none rounded-none opacity-60 hover:opacity-100 hover:bg-surface-500/15";
 </script>
 
-<div class="border border-surface-500/30 bg-white dark:bg-surface-800" data-testid="cvss-calculator">
+<!-- In light mode it takes a field's fill, so its paste field takes white. -->
+<div class="border border-transparent bg-surface-300 dark:border-surface-500/30 dark:bg-surface-800" data-testid="cvss-calculator">
 	<div class="cvss-head flex items-center gap-1 pr-1">
 		<button
 			type="button"
@@ -88,7 +89,7 @@
 				<span class="badge flex-none variant-filled-error px-1.5 py-0.5 text-3xs font-bold">Invalid</span>
 				<code class="min-w-0 flex-1 truncate bg-transparent p-0 font-mono text-2xs opacity-80">{vector}</code>
 			{:else}
-				<span class="min-w-0 flex-1 truncate text-xs opacity-60">Not scored</span>
+				<span class="min-w-0 flex-1 truncate text-xs opacity-70 dark:opacity-60">Not scored</span>
 			{/if}
 		</button>
 		{#if vector}
@@ -110,7 +111,7 @@
 		<form class="flex items-center gap-1 border-t border-surface-500/30 px-2 py-1.5" on:submit|preventDefault={applyPaste}>
 			<input
 				bind:this={pasteInput}
-				class="input h-7 min-w-0 flex-1 rounded-none border-0 bg-surface-100 py-0 font-mono text-2xs ring-0 focus:ring-0 dark:bg-surface-700"
+				class="input h-7 min-w-0 flex-1 rounded-none border-0 py-0 font-mono text-2xs ring-0 [--field-fill:rgb(var(--color-surface-50))] focus:ring-0"
 				placeholder="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 				spellcheck="false"
 				bind:value={pasted}
@@ -133,7 +134,7 @@
 		<div class="grid gap-x-4 gap-y-3 border-t border-surface-500/30 p-2 {stacked ? '' : 'md:grid-cols-2'}">
 			{#each CVSS_GROUPS as group}
 				<div class="space-y-1">
-					<div class="text-3xs font-bold uppercase tracking-wider opacity-50">{group.name}</div>
+					<div class="text-3xs font-bold uppercase tracking-wider opacity-70 dark:opacity-50">{group.name}</div>
 					{#each group.metrics as m}
 						<div class="cvss-metric flex items-center gap-2">
 							<span class="w-28 flex-none truncate text-2xs opacity-80" title="{m.name} ({m.key})">{m.name}</span>
