@@ -1218,7 +1218,6 @@
 		background-color: rgb(15 23 42 / 0.12) !important;
 	}
 	:global(html:not(.dark) .modal-prompt-input) {
-		background-color: #ffffff !important;
 		color: rgb(var(--color-surface-900)) !important;
 	}
 	:global(.dark .modal-prompt-input) {

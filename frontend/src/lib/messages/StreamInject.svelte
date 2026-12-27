@@ -98,7 +98,7 @@
 			<label class="flex items-center gap-1.5 text-xs">
 				<span class="opacity-60">Direction</span>
 				<select
-					class="select select-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					class="select select-sm border-0 ring-0 focus:border-0 focus:ring-0"
 					value={direction ?? ""}
 					disabled={!open.length}
 					on:change={(event) => setDirection(event.currentTarget.value)}

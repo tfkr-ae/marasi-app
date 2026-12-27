@@ -63,7 +63,7 @@
 		<form class="space-y-3" on:submit|preventDefault={onInput}>
 			<label class="block space-y-1">
 				<span class="text-xs">Interface</span>
-				<select bind:value={selectedInterface} class="select field-focus h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0">
+				<select bind:value={selectedInterface} class="select field-focus h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0">
 					{#each interfaceList as option, index (option.address)}
 						<option value={index}>{option.label}</option>
 					{/each}
@@ -72,7 +72,7 @@
 			<label class="block space-y-1">
 				<span class="text-xs">Port</span>
 				<input
-					class="input field-focus h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+					class="input field-focus h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0"
 					type="number"
 					name="listener-port"
 					autocomplete="off"

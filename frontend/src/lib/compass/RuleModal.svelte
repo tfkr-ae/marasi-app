@@ -53,9 +53,8 @@
 
 	// On a phone the modal is a full-screen sheet of the page's own white, so
 	// the fields take the surface tint to stay visible.
-	$: fill = $phoneWidth ? "bg-surface-200 dark:bg-surface-700" : "bg-white dark:bg-surface-700";
-	$: field = `input ${$phoneWidth ? "h-10" : "h-8"} py-1 text-sm ${fill} border-0 ring-0 focus:border-0 focus:ring-0`;
-	$: box = `${$phoneWidth ? "h-10" : "h-8"} ${fill}`;
+	$: field = `input ${$phoneWidth ? "h-10" : "h-8"} py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0`;
+	$: box = `${$phoneWidth ? "h-10" : "h-8"} dark:bg-surface-700`;
 	$: presets = locked ? [] : urlPresets(url);
 	// Only the patterns and the URL are checked: typing a note sends nothing.
 	$: checked = JSON.stringify([draft.scheme, draft.host, draft.port, draft.path, url]);

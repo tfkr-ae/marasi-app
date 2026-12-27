@@ -61,7 +61,7 @@
 						<dl class="fields">
 							<div>
 								<dt class="text-2xs text-dim-70">Proxy{checklist.remoteOnly ? " · from the service's machine only" : ""}</dt>
-								<dd class="field field-box bg-white dark:bg-surface-700">
+								<dd class="field field-box dark:bg-surface-700">
 									<span class="value" data-testid="capture-proxy" translate="no">{checklist.proxy ?? "—"}</span>
 									<button
 										type="button"
@@ -75,7 +75,7 @@
 							</div>
 							<div>
 								<dt class="text-2xs text-dim-70">Certificate</dt>
-								<dd class="field field-box bg-white dark:bg-surface-700">
+								<dd class="field field-box dark:bg-surface-700">
 									<span class="value" data-testid="capture-certificate" translate="no">{CERT_URL}</span>
 									<button
 										type="button"

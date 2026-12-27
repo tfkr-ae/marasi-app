@@ -133,48 +133,47 @@
   outline: none !important;
 }
 
-/* In light mode a field's fill is close to the surface under it (white on a
-   white modal), so every field draws a 1px edge, Anchor Red while focused.
+/* In light mode every field has one fill, a step darker than any surface under
+   it, and the 2px Anchor Red line a dock's search field draws while focused.
    .field-box is a field built from a wrapper around a bare input or editor.
-   Dark mode has no edge: --field-edge is unset there, and on whatever is
-   inside a wrapper, which draws the edge for it. */
-html:not(.dark) :is(.input, .textarea, .select, .input-group, .field-box, .checkbox, .radio) {
-  --field-edge: inset 0 0 0 1px rgb(var(--color-surface-500) / 0.35);
-  box-shadow: var(--field-edge);
+   A field that sits on that same fill sets --field-fill. */
+html:not(.dark) :is(.input, .textarea, .select, .input-group, .field-box):not(.input-error) {
+  background-color: var(--field-fill, rgb(var(--color-surface-300)));
+}
+html:not(.dark) .field-box:has(:is(input, textarea, .cm-content):focus) {
+  box-shadow: inset 0 -2px 0 rgb(var(--color-primary-500));
 }
 /* Skeleton sets its own fields' shadow with !important. */
-html:not(.dark) :is(.input, .textarea, .select, .input-group, .checkbox, .radio) {
-  box-shadow: var(--field-edge) !important;
+html:not(.dark) :is(.input, .textarea, .select):focus,
+html:not(.dark) .input-group:has(input:focus) {
+  box-shadow: inset 0 -2px 0 rgb(var(--color-primary-500)) !important;
 }
-html:not(.dark) :is(.input, .textarea, .select, .checkbox, .radio):focus {
-  --field-edge: inset 0 0 0 1px rgb(var(--color-primary-500));
-}
-html:not(.dark) :is(.input-group, .field-box):has(:is(input, textarea, .cm-content):focus) {
-  --field-edge: inset 0 0 0 1px rgb(var(--color-primary-500));
-}
-html:not(.dark) .input-error {
-  --field-edge: inset 0 0 0 1px rgb(var(--color-error-500));
-}
-:is(.input-group, .field-box) * {
-  --field-edge: initial;
-}
-/* The wrapper's edge is the focus style, so its input draws no second ring. */
+/* The wrapper's line is the focus style, so its input draws no second ring. */
 html:not(.dark) :is(.input-group, .field-box) :is(input, textarea):focus {
   outline: none !important;
+}
+/* Some wrappers dim their placeholder, too faint on this fill. */
+html:not(.dark) .field-box ::placeholder {
+  opacity: 1;
+}
+/* A checkbox is too small for a fill alone to show, so it draws an edge. */
+html:not(.dark) :is(.checkbox, .radio) {
+  box-shadow: inset 0 0 0 1px rgb(var(--color-surface-500) / 0.35) !important;
+}
+html:not(.dark) :is(.checkbox, .radio):focus {
+  box-shadow: inset 0 0 0 1px rgb(var(--color-primary-500)) !important;
 }
 
 input[data-overlay-initial-focus]:focus,
 textarea[data-overlay-initial-focus]:focus,
 select[data-overlay-initial-focus]:focus {
-  box-shadow: var(--field-edge, none) !important;
+  box-shadow: none !important;
 }
 
 /* A field's keyboard focus: the 2px Anchor Red line a dock's search field
    draws. It outranks the rule above, which clears a modal's first field. */
 .field-focus.field-focus.field-focus:focus {
-  box-shadow:
-    inset 0 -2px 0 rgb(var(--color-primary-500)),
-    var(--field-edge, 0 0 #0000) !important;
+  box-shadow: inset 0 -2px 0 rgb(var(--color-primary-500)) !important;
 }
 
 /* Placeholders keep 4.5:1 on every field's fill, in light and dark. */

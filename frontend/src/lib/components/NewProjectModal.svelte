@@ -89,7 +89,7 @@
         <form class="space-y-3" on:submit|preventDefault={create}>
             <label class="block space-y-1">
                 <span class="text-xs opacity-70">Name</span>
-                <input class="input w-full h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0"
+                <input class="input w-full h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0"
                        type="text"
                        name="new-project-name"
                        data-testid="new-project-name"
@@ -105,7 +105,7 @@
             <div class="space-y-1">
                 <span class="text-xs opacity-70">Location</span>
                 <div class="flex items-center gap-2">
-                    <div class="field-box flex-1 min-w-0 h-8 px-3 flex items-center bg-white dark:bg-surface-700"
+                    <div class="field-box flex-1 min-w-0 h-8 px-3 flex items-center dark:bg-surface-700"
                          title={location}>
                         <span class="truncate font-mono text-2xs" data-testid="new-project-location">{location}</span>
                     </div>

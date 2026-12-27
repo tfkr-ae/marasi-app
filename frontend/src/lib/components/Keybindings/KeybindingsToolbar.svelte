@@ -39,7 +39,7 @@
 	// click dismisses that instead of closing the modal.
 	export let pending = false;
 
-	const inputClass = "h-8 py-1 text-sm bg-white dark:bg-surface-700 border-0 ring-0 focus:border-0 focus:ring-0";
+	const inputClass = "h-8 py-1 text-sm border-0 ring-0 focus:border-0 focus:ring-0";
 	$: sideButton = `btn btn-sm h-8 shrink-0 ${primaryVariant($modeCurrent)}`;
 
 	const toastStore = getToastStore();
