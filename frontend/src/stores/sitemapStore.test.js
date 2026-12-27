@@ -6,6 +6,7 @@ import {
   hostCountLabel,
   sitemapRows,
   sitemapScope,
+  EXPAND_ALL_LIMIT,
   FETCH_SIZE,
   STEP,
   WINDOWS,
@@ -724,6 +725,77 @@ test("expandSubtree aborts further waves when reload or clear supersedes it", as
   assert.deepEqual(get(store).open, {});
   assert.deepEqual(get(store).levels, {});
   assert.equal(api.levelCalls.some((c) => c.Nodes.includes(V2)), false, "wave 2 was never started");
+});
+
+test("Expand all opens the hosts, then everything the dock shows below them", async () => {
+  const WWW = "https://www.acme.test";
+  const api = fakeApi({
+    tree: {
+      "": [child(API, 9, { hasChildren: true }), child(WWW, 4, { hasChildren: true })],
+      [API]: [child(V2, 9, { hasChildren: true })],
+      [V2]: [child(`${V2}/users`, 6, { hasChildren: true }), child(`${V2}/orders`, 3)],
+      [`${V2}/users`]: [child(`${V2}/users/{int}`, 6)],
+      [WWW]: many(WWW, WINDOWS.phone + 1).map((node) => ({ ...node, HasChildren: true })),
+    },
+  });
+  const store = await loadedStore(api);
+  store.setWindow(WINDOWS.phone);
+  const hosts = [API, "  v2", WWW, ...Array.from({ length: WINDOWS.phone }, (_, i) => `  p${i}`)];
+  const all = [API, "  v2", "    users", "      {int}", "    orders", ...hosts.slice(2)];
+
+  store.toggle(API);
+  await store.expandAll();
+  assert.deepEqual(nodeRows(get(store)), hosts, "one closed host is enough for the first step");
+  await store.expandAll();
+  assert.deepEqual(nodeRows(get(store)), all);
+  assert.equal(get(store).open[`${WWW}/p${WINDOWS.phone}`], undefined, "a child behind Show more stays closed");
+
+  // A second press before the hosts have loaded still opens the rest.
+  store.clear();
+  store.setWindow(WINDOWS.phone);
+  store.setContext(LIVE);
+  await store.settled();
+  store.expandAll();
+  await store.expandAll();
+  assert.deepEqual(nodeRows(get(store)), all);
+});
+
+test("Expand all opens at most EXPAND_ALL_LIMIT nodes a press, 64 levels a read, and carries on when pressed again", async () => {
+  const names = Array.from({ length: EXPAND_ALL_LIMIT + 10 }, (_, i) => `${API}/n${i}`);
+  const api = fakeApi({
+    tree: { "": [child(API, 1, { hasChildren: true })], [API]: names.map((name) => child(name, 1, { hasChildren: true })) },
+  });
+  // Every node in one page.
+  const read = api.listSitemapLevels;
+  api.listSitemapLevels = (request) => read({ ...request, Limit: names.length });
+  const store = await loadedStore(api);
+  store.setWindow(names.length);
+  await store.expandAll();
+  const openBelow = () => names.filter((name) => get(store).open[name]).length;
+
+  await store.expandAll();
+  assert.equal(openBelow(), EXPAND_ALL_LIMIT);
+  assert.ok(api.levelCalls.every((call) => call.Nodes.length <= 64));
+  await store.expandAll();
+  assert.equal(openBelow(), names.length);
+});
+
+test("Collapse all stops an Expand all that is still reading", async () => {
+  const api = gatedApi(
+    fakeApi({ tree: { "": [child(API, 5, { hasChildren: true })], [API]: [child(V2, 5, { hasChildren: true })], [V2]: [child(`${V2}/users`, 5)] } }),
+  );
+  const store = createSitemapStore(api);
+  store.setContext(LIVE);
+  await api.releaseAll();
+  store.expandAll();
+  await api.releaseAll();
+
+  const expanding = store.expandAll();
+  await Promise.resolve();
+  store.collapseAll();
+  await api.releaseAll();
+  await expanding;
+  assert.deepEqual(nodeRows(get(store)), [API]);
 });
 
 test("sitemapRows marks out-of-scope nodes with in-scope descendants or rule-matched children as partialInScope", async () => {

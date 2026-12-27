@@ -6,7 +6,7 @@
 	// (sitemapRows); this component only renders.
 	import { createEventDispatcher, onDestroy } from "svelte";
 	import { getToastStore, SlideToggle } from "@skeletonlabs/skeleton";
-	import { Check, ChevronDown, ChevronsDownUp, CircleAlert, Compass } from "lucide-svelte";
+	import { Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, CircleAlert, Compass } from "lucide-svelte";
 	import { hasQueryTerm } from "../ledgerQueryFields.js";
 	import { policyLabel } from "../compass/scopeRules.js";
 	import { toastError } from "../toasts.js";
@@ -67,7 +67,7 @@
 		}
 	}
 
-	$: rows = sitemapRows(state, find, {
+	$: scopeTests = {
 		isPartial: (node) => scopeState.enabled && Boolean(scopeMatcher?.hasIncludedDescendant(node)),
 		isIncluded: scopeMatcher
 			? (node) =>
@@ -76,7 +76,10 @@
 						: scopeMatcher.matchesIncludeRule(node)
 			: undefined,
 		hasIncludedDescendant: scopeMatcher ? (node) => scopeMatcher.hasIncludedDescendant(node) : undefined,
-	});
+	};
+	$: rows = sitemapRows(state, find, scopeTests);
+	// Expand all opens the hosts first, then everything below them.
+	$: hostsClosed = rows.some((row) => row.kind === "node" && row.depth === 0 && row.node.HasChildren && !row.open);
 
 	// Virtualize large sitemaps so Dock resize, expand/collapse, and live
 	// flushes stay O(visible rows) instead of rendering thousands of DOM nodes.
@@ -273,6 +276,12 @@
 				class: "ledger-sitemap-in-scope",
 				pressed: inScopeFilter,
 				onClick: () => dispatch("toggleInScope"),
+			},
+			{
+				label: hostsClosed ? "Expand hosts" : "Expand all",
+				icon: ChevronsUpDown,
+				class: "ledger-sitemap-expand-all",
+				onClick: () => store.expandAll((current) => sitemapRows(current, find, scopeTests)),
 			},
 			{ label: "Collapse all", icon: ChevronsDownUp, class: "ledger-sitemap-collapse-all", onClick: () => store.collapseAll() },
 		]}
