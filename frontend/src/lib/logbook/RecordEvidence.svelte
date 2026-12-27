@@ -165,7 +165,7 @@
 	{#if tab === "requests"}
 		<div class="flex max-h-[34%] min-h-0 flex-none flex-col gap-1 border-b border-surface-500/30 p-1.5">
 			<div class="relative flex-none">
-				<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2 focus-within:ring-1 focus-within:ring-primary-500/60">
+				<div class="field-box flex h-8 items-center gap-2 bg-surface-200-700-token px-2 focus-within:ring-1 focus-within:ring-primary-500/60">
 					<Search size={12} class="flex-none opacity-60" />
 					<input
 						class="h-6 min-w-0 flex-1 border-0 bg-transparent p-0 text-xs placeholder:opacity-60 focus:ring-0"
