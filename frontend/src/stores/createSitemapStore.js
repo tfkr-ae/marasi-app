@@ -25,6 +25,8 @@ export const STEP = 50;
 export const SITEMAP_SETTLE_MS = 400;
 /** Levels per ListSitemapLevels call: Marasi's MaxSitemapLevels. */
 const MAX_LEVELS = 64;
+/** Nodes one Expand all opens; pressing it again carries on from there. */
+export const EXPAND_ALL_LIMIT = 512;
 /** Pairs whose response is still awaited, kept to count their 5xx. */
 const MAX_PENDING = 5000;
 
@@ -373,6 +375,24 @@ export function createSitemapStore(api) {
   }
 
   /**
+   * Opens `names` and reads the levels among them that haven't loaded, in
+   * groups of MAX_LEVELS. A reload that is still to come reads them otherwise.
+   */
+  async function openNodes(names, gen, signal) {
+    update((state) => {
+      const open = { ...state.open };
+      for (const name of names) open[name] = true;
+      return { ...state, open };
+    });
+    const { ready, query, asOf } = current.context;
+    if (!ready || (query && !asOf)) return;
+    const unread = names.filter((name) => !current.levels[name] || current.levels[name].failed);
+    const groups = [];
+    for (let i = 0; i < unread.length; i += MAX_LEVELS) groups.push(unread.slice(i, i + MAX_LEVELS));
+    await Promise.all(groups.map((group) => fetchLevels(group, gen, signal)));
+  }
+
+  /**
    * Expands `name` and its branch descendants level by level (BFS), reusing
    * already-loaded levels and fetching unvisited ones via `listSitemapLevels`.
    * Bounded to at most `MAX_LEVELS` (64) levels opened/fetched per call, and
@@ -395,20 +415,8 @@ export function createSitemapStore(api) {
           wave.push(nodeName);
         }
 
-        update((state) => {
-          const open = { ...state.open };
-          for (const nodeName of wave) open[nodeName] = true;
-          return { ...state, open };
-        });
-
-        const canFetch = current.context.ready && (!current.context.query || !!current.context.asOf);
-        const toFetch = canFetch
-          ? wave.filter((nodeName) => !current.levels[nodeName] || current.levels[nodeName].failed)
-          : [];
-        if (toFetch.length > 0) {
-          await fetchLevels(toFetch, gen, signal);
-          if (gen !== generation) return;
-        }
+        await openNodes(wave, gen, signal);
+        if (gen !== generation) return;
 
         const next = [];
         for (const nodeName of wave) {
@@ -422,6 +430,43 @@ export function createSitemapStore(api) {
       }
     })();
     return track(run);
+  }
+
+  // Bumped by Collapse all, which stops an Expand all still reading.
+  let expansion = 0;
+
+  /**
+   * Expands the tree in two steps: the hosts while any is closed, then
+   * everything below them, a level at a time. `rowsOf(state)` gives the
+   * dock's rows, so only nodes it shows open: not those the find box, In
+   * scope or "Show more" holds back. Opens at most EXPAND_ALL_LIMIT nodes,
+   * and stops when a reload, project switch or Collapse all supersedes it.
+   */
+  function expandAll(rowsOf = sitemapRows) {
+    const gen = generation;
+    const signal = genAbort.signal;
+    const run = expansion;
+    const closed = () => rowsOf(current).filter((row) => row.kind === "node" && row.node.HasChildren && !row.open);
+    const hosts = closed().filter((row) => row.depth === 0);
+    if (hosts.length > 0) return track(openNodes(hosts.map((row) => row.node.Name), gen, signal));
+    // Levels still being read, such as the hosts' after a quick second press.
+    const reading = [...inflight];
+    return track(
+      (async () => {
+        await Promise.allSettled(reading);
+        // A node closed by hand meanwhile stays closed.
+        const opened = new Set();
+        while (gen === generation && run === expansion) {
+          const names = closed()
+            .map((row) => row.node.Name)
+            .filter((name) => !opened.has(name))
+            .slice(0, EXPAND_ALL_LIMIT - opened.size);
+          if (names.length === 0) return;
+          for (const name of names) opened.add(name);
+          await openNodes(names, gen, signal);
+        }
+      })(),
+    );
   }
 
   /** Shows STEP more of a level's children, reading the next page if needed. */
@@ -441,6 +486,7 @@ export function createSitemapStore(api) {
   }
 
   function collapseAll() {
+    expansion++;
     update((state) => ({ ...state, open: {} }));
   }
 
@@ -584,6 +630,7 @@ export function createSitemapStore(api) {
     reload,
     toggle,
     expandSubtree,
+    expandAll,
     showMore,
     setWindow,
     collapseAll,
