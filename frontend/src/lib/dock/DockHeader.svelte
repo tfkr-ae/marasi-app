@@ -177,7 +177,7 @@
 		</p>
 	{/if}
 	<div class="space-y-2 px-3 pb-3">
-		<div class="dock-search flex h-8 items-center gap-2 bg-surface-500/10 px-2.5">
+		<div class="dock-search field-box flex h-8 items-center gap-2 bg-surface-500/10 px-2.5">
 			<Search size={13} aria-hidden="true" class="flex-none opacity-60" />
 			<input
 				bind:this={searchInput}
@@ -232,7 +232,9 @@
 
 <style>
 	.dock-search:focus-within {
-		box-shadow: inset 0 -2px 0 rgb(var(--color-primary-500));
+		box-shadow:
+			inset 0 -2px 0 rgb(var(--color-primary-500)),
+			var(--field-edge, 0 0 #0000);
 	}
 	.dock-icon {
 		display: inline-flex;

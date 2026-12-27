@@ -14,7 +14,7 @@
     }
 </script>
 
-<label class="flex items-center gap-2 bg-white dark:bg-surface-700 {phone ? 'px-3 h-10 flex-1 min-w-0' : 'px-2 h-8 w-64 max-w-full'}">
+<label class="field-box flex items-center gap-2 bg-white dark:bg-surface-700 {phone ? 'px-3 h-10 flex-1 min-w-0' : 'px-2 h-8 w-64 max-w-full'}">
     <Search size={phone ? 15 : 14} class="opacity-50 shrink-0" />
     <input class="bg-transparent border-0 ring-0 focus:ring-0 p-0 w-full {phone ? 'text-base' : 'text-sm'}"
            type="search"

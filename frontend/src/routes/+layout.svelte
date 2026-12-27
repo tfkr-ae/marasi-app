@@ -1220,8 +1220,6 @@
 	:global(html:not(.dark) .modal-prompt-input) {
 		background-color: #ffffff !important;
 		color: rgb(var(--color-surface-900)) !important;
-		border: 0 !important;
-		box-shadow: none !important;
 	}
 	:global(.dark .modal-prompt-input) {
 		background-color: rgb(var(--color-surface-700)) !important;

@@ -153,7 +153,7 @@
 	on:keydown={onKeydown}
 >
 	<div class="flex-none border-b border-surface-500/20 p-2.5">
-		<div class="flex h-8 items-center gap-2 bg-surface-200-700-token px-2 focus-within:ring-1 focus-within:ring-primary-500/60">
+		<div class="field-box flex h-8 items-center gap-2 bg-surface-200-700-token px-2 focus-within:ring-1 focus-within:ring-primary-500/60">
 			<Search size={12} class="flex-none opacity-60" />
 			<input
 				bind:this={searchInput}

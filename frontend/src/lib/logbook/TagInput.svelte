@@ -26,7 +26,7 @@
 	}
 </script>
 
-<div class="flex min-h-8 flex-wrap items-center gap-1 bg-surface-200-700-token px-1.5 py-1 focus-within:ring-1 focus-within:ring-primary-500/60" data-field="Tags">
+<div class="field-box flex min-h-8 flex-wrap items-center gap-1 bg-surface-200-700-token px-1.5 py-1 focus-within:ring-1 focus-within:ring-primary-500/60" data-field="Tags">
 	{#each tags as tag (tag)}
 		<span class="flex items-center gap-1 bg-tertiary-500/20 px-1.5 py-0.5 text-2xs">
 			{tag}
