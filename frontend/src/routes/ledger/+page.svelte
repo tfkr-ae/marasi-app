@@ -594,5 +594,13 @@
 			height: calc(1.5rem + var(--safe-bottom));
 			padding-bottom: var(--safe-bottom);
 		}
+		/* iOS's inset is far taller than the home indicator, which ends 13px
+		   above the screen's edge: the text only has to clear that. Android's
+		   inset can hold its navigation buttons, so it is kept whole there. */
+		:global(html.mobile.ios .ledger-status) {
+			--indicator: min(var(--safe-bottom), 13px);
+			height: max(1.5rem, calc(1.25rem + var(--indicator)));
+			padding-bottom: var(--indicator);
+		}
 	}
 </style>
