@@ -15,11 +15,16 @@ export const STATUS = {
   error: { label: "Error", dot: "bg-error-500", tone: "text-error-600 dark:text-error-400" },
 };
 
+/** What a prompt says of an interface with `background`. */
+export const STARTS_WITH_PROJECT = "Starts with the project";
+
 /**
  * The strips under an extension's header, `[{key, tone, text, mono}]`. The
- * page gives a strip its buttons by `key` (StateStrip.svelte).
+ * page gives a strip its buttons by `key` (StateStrip.svelte). `held` is
+ * whether its interface wasn't started, because the app stopped while it ran
+ * (createInterfaceStarts.js).
  */
-export function stripsOf(extension) {
+export function stripsOf(extension, { held = false } = {}) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
@@ -28,6 +33,7 @@ export function stripsOf(extension) {
   // Its Lua runs all the same.
   const { problem } = interfaceOf(extension.manifest) ?? {};
   if (problem) strips.push({ key: "interface", tone: "warning", text: problem });
+  if (held && extension.status === "enabled" && interfaceOf(extension.manifest)?.background) strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi stopped while it ran" });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }
@@ -68,6 +74,19 @@ const EXFILTRATION = new Set(["network", "hooks:write"]);
 
 /** Whether any of `permissions` can send project data outside Marasi. */
 export const exfiltrates = (permissions) => permissions.some((p) => EXFILTRATION.has(p));
+
+// Those that hand an interface project data. Updating a finding, a test case
+// or a launchpad answers with all of it.
+const readsProject = (permission) => permission.endsWith(":read") || permission === "logbook:write" || permission === "launchpad:write";
+
+/**
+ * Whether approving `permissions` needs the warning that project data can get
+ * out. On Android an interface can put what it reads in a name it looks up
+ * (docs/agents/maps/marasi-service.md), so there any that reads does. `opens`
+ * is whether an interface is approved too. A link's prompt goes by
+ * `exfiltrates` alone.
+ */
+export const approvalWarns = (permissions, { opens, platform }) => exfiltrates(permissions) || (platform === "android" && opens && permissions.some(readsProject));
 
 /** An extension's `{documents, bytes, settings}` in words, "" with nothing saved. */
 export function savedText({ documents, bytes, settings }) {

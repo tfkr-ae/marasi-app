@@ -99,7 +99,7 @@ Highlights that hooks set come with the traffic events: see "Live traffic" in `l
 An extension's own HTML file, on a page of its own at `/extension/<installation id>`. Everything is in `lib/extensions/interface/` unless a path says otherwise. The ADRs dated 2026-12-28 hold the reasons.
 
 - **What it declares.** `interfaceOf(manifest)` (`manifest.js`) reads and checks `clients["marasi-app"]`: every field, `styles` and `background` too. A `problem` shows as a strip on the Extensions page (`stripsOf`, key `interface`) and the interface isn't offered. `extensionInterfaces` (`stores/createExtensionInterfaces.js`) lists those that can open.
-- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit, or as the project opens, and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
 - **Approval on this device.** See "Approved per device" below.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
 - **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`, and below for keys pressed inside an interface.
@@ -112,20 +112,29 @@ Marasi's approval is for the Lua on the instance machine. Each device also keeps
 - **The store.** `interfaceApprovals` (`stores/interfaceApprovalsStore.js`, logic in `createInterfaceApprovals.js`) has `review(entry, html)`, `approve(entry, html)` and `cover(extension)`. Its value changes with each approval and each `development` mark.
 - **At Open.** `InterfacePage`'s `open()` reads the HTML, each time and at Reload too, and runs the very text that was reviewed. Without an approval, the page is `ApproveInterface.svelte`, in the interface's place and with no frame. So an interface that is hidden, or mounted by something other than a visit, asks nothing on screen and runs nothing. Not now shows "Needs approval" with Review, and saves nothing.
 - **With the extension.** Approve in the approval prompt calls `cover` for the digest that was reviewed, which reads its HTML once Marasi serves it: right away, or once an extension that is off is turned on in the same session. If that fails, the page asks.
-
 - **Watched versions.** `development` on an extension is Marasi's mark for a version that `push --watch` put there. `review` answers `watched` for one that may run without an approval of its own: Marasi marks this digest now, and it has no permission beyond the package's last approval. It is never saved as approved. The mark can go with the same digest, by a normal install of the same bytes: `InterfacePage` then stops what ran as `watched` and asks, unless its HTML was approved. After Not now, only an approval starts it. The Extensions page shows the mark as Development.
+- **What the prompts say.** The extension's prompt has an Interface section when the approval covers one (`openableInterface`), and both prompts say "Starts with the project" for one with `background`.
 
 Where the next tickets go:
 
-- **Auto-start** (`entry.background`): add the extension's id to `visited` in `InterfacePages.svelte`. An unapproved one then waits, hidden. The prompt's line is one more `Section` in `ApprovalModal.svelte` and in `ApproveInterface.svelte`.
 - **Interfaces off** (iOS): `cover` is the one place the extension's prompt approves an interface, and `extensionInterfaces` the one list of what can open.
+
+### Started with the project
+
+An interface with `background: true` starts by itself, hidden, when its project opens. One that hangs can share the page's thread and freeze the whole app, so the app never starts it a second time by itself.
+
+- **What starts.** `InterfacePages` mounts those that `startsWithProject` (`stores/createInterfaceStarts.js`) allows, as if they were visited: an unapproved one waits, hidden, and runs nothing. `sections/InterfaceSection.svelte` is the switch, by package ID, so for every project on this device. Off, it still opens when it is visited.
+- **The guard.** `InterfacePage` calls `starts.begin` before it runs any interface with `background`, visited ones too. Go saves it in the app's config (`interface_start.go`, `interfaces_unproven`) before the frame exists, and drops it once the page has answered beside it for `PROVEN_MS`. After that the page reports every `REPORT_MS`; if it is silent for `interfaceSilence`, Go saves them again. If the save fails, the interface doesn't run.
+- **Held.** What the config still names at the next launch, or at the next load of the window's page, isn't started. The Extensions page says so, with Start (`stripsOf`, key `held`). A hidden page reports that it runs none, since its timers may sleep, and a quit from a page that just answered holds nothing. Reports carry an ID of the page's load, since the last one of a page can come after the next page's first.
+- **Without `background`,** nothing starts it but a visit, and the app never opens on an interface.
+- **Checking it:** the `background` case. Its loop is in the app's own page, because Chrome gives a sandboxed frame a process of its own.
 
 ### The sandbox
 
 `InterfacePage` reads the HTML and puts it in two nested `srcdoc` frames (`documents.js`), both `sandbox="allow-scripts"`, with one policy. The inner document inherits the outer's policy, so what an interface may use has to be allowed in both. The outer frame's `frame-src 'none'` is what stops the inner one from going anywhere, `/tools/` included. The policy and the SDK go before the extension's HTML, not into its `<head>`, which a comment could fake.
 
 - **The port.** `relay.js` runs in the outer frame. When the inner one has loaded it tells `hostFrame` (`host.js`), which opens the bridge and sends one port. The SDK's port for key presses comes the other way ("Shortcuts inside it"). On any later load, or when the SDK says its page went (`pagehide`, with the opening's key), `relay.js` removes the frame and the page says "Interface stopped". Every message is checked by its `source`: any frame can post to any other.
-- **What a policy can't stop.** WebRTC and native calls: `marasi-service.md`. `<link rel="preconnect">` and, in Chromium, a refused navigation still open a connection, whose host name can carry data. `frame_webrtc_darwin.m` and `frame_webrtc_linux.go` turn that off in WebKit, and `frame_preconnect_windows.go` in WebView2's profile. iOS and Android close the whole web view to all but the service before the HTML runs (`app.closeNetwork`, `marasi-service.md`), and the interface doesn't open if that fails. On Android a `dns-prefetch` link still looks a name up, and on iOS the service's subdomains stay in reach.
+- **What a policy can't stop.** WebRTC and native calls: `marasi-service.md`. `<link rel="preconnect">` and, in Chromium, a refused navigation still open a connection, whose host name can carry data. `frame_webrtc_darwin.m` and `frame_webrtc_linux.go` turn that off in WebKit, and `frame_preconnect_windows.go` in WebView2's profile. iOS and Android close the whole web view to all but the service while an interface runs (`app.holdNetwork`), so Interactsh and CyberChef stop every interface first: "Connections ahead of time" in `marasi-service.md`, with what is left open.
 - **A nested frame** with its own `srcdoc` can't be refused. It inherits the policy and gets no port.
 - **The scripts.** `frontend/interfaceScripts.js` bundles `sdk/main.js`, `relay.js` and the styles as text (`virtual:interface-scripts`).
 
@@ -157,6 +166,15 @@ The app can't see a key pressed in the frame, so the interface passes it on.
 - **Only real presses** (see the sandbox ADR). They have a port of their own, `mount.presses`, which the SDK opens as it starts and `relay.js` passes on with "loaded". There is no `shortcut` operation. The extension's code runs in the same window, so what touches that port or reads the event may use only functions taken at the start, and the port must never get a message: its event would show it. The app also asks `mount.wasUsed()`, but for Escape, which no browser counts. A held key runs its action once.
 - **Fields.** A focused field keeps unmodified keys and those that edit text (`EDITS`), even when a profile binds them. Every other binding runs from a field too.
 - **The focus coming back.** When the menu or a modal closes, `overlayIsolation.js` focuses the outer frame. `relay.js` hands that on, and `sdk/focus.js` returns it to the field that had it, since the browser forgets that while the frame is inert. `InterfacePage` takes the focus away as its page is hidden: WebKit wouldn't, and the app would get no keys.
+
+### On a phone
+
+- **Room.** `InterfacePage`'s own style ends the frame above the keyboard and the home indicator, from the app's inset variables (`ui.md`, "Insets"). A frame knows none of them.
+- **Gestures and the keyboard.** The app sees no touch made in the frame. The `touch` part tells the SDK it is on a phone (`mobile`, phone or tablet), and `sdk/parts/touch.js` then passes on the two-finger swipe down and scrolls the field in use into view when the page gets shorter. The swipe goes on the private port of the key presses (`sdk/presses.js`), as real fingers lift. `mount.wasUsed()` can't judge it: iOS counts taps as use, not swipes.
+- **A frame in a frame.** Until its size changes, iOS leaves it unpainted as it opens, and Android's web view doesn't scroll it after a menu or modal over it closed. So `InterfacePage` (`refresh`) makes it a pixel shorter for a moment, both times. Headless Chrome shows neither.
+- **Styles.** `sdk/styles.css` has the touch sizes under `(pointer: coarse)` and stacks panes under 40rem.
+- **Long presses.** iOS's link preview is off for the whole app (`app_options_ios.go`): it would load an interface's link with no question asked.
+- **Checking it.** A case that exports `phone` gets a paired Android phone in Chrome, and `t.hold({ width, height, top, right, bottom, left, keyboard })` turns or folds it. Set `INTERFACE_SHOTS` to a folder for the `phone` case's pictures. Its keyboard, bars and gestures are stand-ins, so check a change on a simulator and an emulator too.
 
 ### The project's data
 

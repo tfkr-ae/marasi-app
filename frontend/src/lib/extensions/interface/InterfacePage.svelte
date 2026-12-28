@@ -3,11 +3,12 @@
 	// hasn't approved it, runs it in its sandbox and answers it. It stays
 	// mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
-	import { onDestroy, tick } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
 	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
+	import { platform } from "../../platform.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
@@ -22,7 +23,7 @@
 	export let active;
 
 	const app = interfaceApp();
-	const { approvals } = app;
+	const { approvals, starts } = app;
 	let shown = active;
 	$: shown = active;
 	let page;
@@ -42,8 +43,16 @@
 	// (service/webViewNetwork.js). Null while it isn't held.
 	let release = null;
 
+	// Calls off the guard of the one that runs, null for none.
+	let unguard = null;
+	function gone() {
+		unguard?.();
+		unguard = null;
+	}
+
 	async function open() {
 		const mine = ++opening;
+		gone();
 		frameText = null;
 		stopped = "";
 		asking = null;
@@ -68,29 +77,43 @@
 		await tick();
 		done();
 	}
+	// Bumped by each decision to run it or to ask, so that one that still waits
+	// for the network or its guard doesn't run what has to ask by then.
+	let decided = 0;
 	function ask(html, { permissions }) {
-		opening++;
+		decided++;
+		gone();
 		letGo();
 		frameText = null;
 		watched = null;
 		asking = { html, before: permissions, declined: false };
 	}
-	// Runs `html`, which this device approved, or which may run as a watched version.
+	// Runs `html`, which this device approved, or which may run as a watched
+	// version, once the network is closed. One that can start by itself runs
+	// only under guard, also when it was visited: if it hangs, it must not
+	// start at the next launch.
 	async function run(html, { approved }) {
-		const mine = ++opening;
+		const mine = opening;
+		const decision = ++decided;
+		const late = () => mine !== opening || decision !== decided;
 		asking = null;
 		watched = approved ? null : html;
 		if (!release) {
 			try {
 				const held = await app.holdNetwork(stopForTool);
-				if (mine !== opening) return held();
+				if (late()) return held();
 				release = held;
 			} catch (err) {
-				if (mine !== opening) return;
+				if (late()) return;
 				watched = null;
 				stopped = err?.code === "network_in_use" ? err.message : refusal("Interface not opened", err).text;
 				return;
 			}
+		}
+		if (entry.background) {
+			const end = await starts.begin(entry.packageId);
+			if (late()) return end();
+			unguard = end;
 		}
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
@@ -105,7 +128,14 @@
 		if (mine !== opening) return;
 		if (asking) {
 			// After Not now, only an approval starts it.
-			if (reviewed.approved || (reviewed.watched && !asking.declined)) await run(html, reviewed);
+			if (!reviewed.approved && (!reviewed.watched || asking.declined)) return;
+			try {
+				await run(html, reviewed);
+			} catch (err) {
+				if (mine !== opening) return;
+				stopped = refusal("Interface not opened", err).text;
+				letGo();
+			}
 		} else if (watched !== null) {
 			if (reviewed.approved) watched = null;
 			else if (!reviewed.watched) ask(html, reviewed);
@@ -115,6 +145,7 @@
 	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => {
 		opening++;
+		gone();
 		letGo();
 	});
 
@@ -123,13 +154,37 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port, { wasUsed, presses }) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop }),
+			open(port, { wasUsed, presses }) {
+				refresh(frame);
+				return openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop });
+			},
 			onStop: stop,
 		});
 		return { destroy };
 	}
+	// The phones' web views lose track of a frame in a frame until its size
+	// changes. iOS leaves it unpainted as it opens, and on Android it doesn't
+	// scroll after a menu or modal over it closed.
+	function refresh(frame) {
+		if (!frame || get(platform) === "desktop") return;
+		frame.style.height = "calc(100% - 1px)";
+		setTimeout(() => (frame.style.height = ""), 100);
+	}
+	onMount(() => {
+		// A modal makes the app inert (overlayIsolation.js), and so does the menu,
+		// by being an open dialog.
+		let covered = false;
+		const watch = new MutationObserver(() => {
+			const was = covered;
+			covered = Boolean(page.closest("[inert]") || document.querySelector("dialog[open]"));
+			if (was && !covered) refresh(page.querySelector("iframe"));
+		});
+		watch.observe(document.documentElement, { subtree: true, attributeFilter: ["inert", "open"] });
+		return () => watch.disconnect();
+	});
 	function stop() {
 		opening++;
+		gone();
 		frameText = null;
 		asking = null;
 		watched = null;
@@ -145,7 +200,7 @@
 	}
 </script>
 
-<div bind:this={page} class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
+<div bind:this={page} class="interface-page h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>
@@ -164,3 +219,19 @@
 		{/key}
 	{/if}
 </div>
+
+<style>
+	/* On a phone the interface ends above the keyboard and, where no bottom
+	   bar does it (on its side, unfolded), the home indicator, and starts
+	   where iOS slid the page to (lib/keyboard.js). It can't do so itself: a
+	   frame knows neither. The page keeps its own colour around it. */
+	:global(html.mobile) .interface-page {
+		padding-top: var(--keyboard-scroll, 0px);
+		padding-bottom: max(var(--keyboard-height, 0px), var(--safe-bottom));
+	}
+	@media (max-width: 40rem) {
+		:global(html.mobile) .interface-page {
+			padding-bottom: max(0px, var(--keyboard-height, 0px) - var(--bottom-bar-height, 0px));
+		}
+	}
+</style>

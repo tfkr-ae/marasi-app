@@ -30,9 +30,9 @@ function chromeBinary() {
  * target's main thread that many times, and `cores` (TOOL_CHECKS_CORES)
  * is the navigator.hardwareConcurrency pages see: together they stand in
  * for a slow CI runner (GitHub's Linux runner has 4). `preferences` is what
- * the profile starts with.
+ * the profile starts with, and `touch` gives every target a touch screen.
  */
-export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null } = {}) {
+export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null, touch = false } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "marasi-tool-checks-"));
   if (preferences) {
     fs.mkdirSync(path.join(profile, "Default"));
@@ -53,6 +53,8 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     // CI's Linux runner: no user namespace for Chrome's sandbox, and
     // /dev/shm can be too small for the renderer and CyberChef's workers.
     ...(process.platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage"] : []),
+    // As a phone's: over the page, not beside it.
+    ...(touch ? ["--hide-scrollbars"] : []),
     "about:blank",
   ];
   const child = spawn(chromeBinary(), args, { stdio: ["ignore", "ignore", "pipe"] });
@@ -124,6 +126,7 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
       await send("Page.enable", {}, child).catch(() => {});
       if (cpuThrottle > 1) await send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle }, child).catch(() => {});
       if (cores) await send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: cores }, child).catch(() => {});
+      if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, child).catch(() => {});
       sessions.set(params.targetInfo.targetId, child);
       await send("Target.setAutoAttach", autoAttach, child).catch(() => {});
       await send("Runtime.runIfWaitingForDebugger", {}, child).catch(() => {});

@@ -34,8 +34,24 @@ async function until(what, check, { timeoutMs = 10000, stuck } = {}) {
   throw new Error(`timed out waiting for ${what}${stuck ? `; ${await stuck()}` : ""}`);
 }
 
-/** Starts everything. `cli` is a Marasi binary. */
-export async function startApp({ cli }) {
+/** A phone held upright, and its bars, in px. */
+export const PHONE = { width: 390, height: 844, top: 47, right: 0, bottom: 34, left: 0 };
+
+// What makes the page a phone's before it loads: the app asks Go which OS it
+// is on. Android's, since there the app sets the bars' and the keyboard's
+// sizes itself, as `hold` does here.
+const ANDROID = `{
+  const { fetch } = window;
+  window.fetch = async (...args) => {
+    const answer = await fetch(...args);
+    if (!String(args[0]?.url ?? args[0]).includes("/wails/runtime")) return answer;
+    const text = await answer.clone().text();
+    return /"OS":"/.test(text) ? new Response(text.replace(/"OS":"[a-z]+"/, '"OS":"android"'), { status: answer.status, headers: answer.headers }) : answer;
+  };
+}`;
+
+/** Starts everything. `cli` is a Marasi binary. With `phone`, the page is an Android phone's (`PHONE`), paired with the service. */
+export async function startApp({ cli, phone = false }) {
   // Short: the service's socket path must fit in 104 bytes.
   const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "mif-"));
   const home = path.join(dir, "home");
@@ -65,27 +81,51 @@ export async function startApp({ cli }) {
     stops.push(() => marasi("service", "stop").catch(() => {}));
 
     let log = "";
-    const app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
-    for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+    const url = `http://127.0.0.1:${serverPort}`;
+    let app;
+    const startServer = async () => {
+      app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
+      for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+      await until("the app's server", () => {
+        if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
+        return fetch(`${url}/health`).then((r) => r.ok, () => false);
+      });
+    };
     stops.push(async () => {
       app.kill("SIGTERM");
       await until("the app to quit", () => app.exitCode !== null || app.signalCode !== null, { timeoutMs: 5000 }).catch(() => app.kill("SIGKILL"));
     });
-    const url = `http://127.0.0.1:${serverPort}`;
-    await until("the app's server", () => {
-      if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
-      return fetch(`${url}/health`).then((r) => r.ok, () => false);
-    });
+    await startServer();
 
     const listener = await startListener();
     stops.push(() => listener.close());
     // The app turns preconnect off in every web view (browser_preferences.go),
     // which no page can do, so this browser has it off as WebView2 does.
-    const chrome = await launchChrome({ preferences: { net: { network_prediction_options: 2 } } });
+    const chrome = await launchChrome({ touch: phone, preferences: { net: { network_prediction_options: 2 } } });
     stops.push(() => chrome.close());
     const { page, requests } = chrome;
+    if (phone) await page.call("Page.addScriptToEvaluateOnNewDocument", { source: ANDROID });
+    // Turns or folds the phone: its size, and its bars and keyboard.
+    async function hold({ width, height, keyboard = 0, ...bars }) {
+      await page.call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+      const sizes = { "keyboard-height": keyboard, ...Object.fromEntries(Object.entries(bars).map(([side, px]) => [`safe-${side}`, px])) };
+      await page.evaluate(`{ for (const [name, px] of Object.entries(${JSON.stringify(sizes)})) document.documentElement.style.setProperty("--" + name, px + "px"); }`);
+    }
     await page.goto(url);
-    await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the app didn't start" });
+    if (phone) {
+      await page.waitFor(`document.querySelector("[data-testid=pair-manual], [data-testid=add-url]")`, { message: "the phone didn't ask to pair" });
+      await hold(PHONE);
+      const { url: address, password: secret } = JSON.parse(await marasi("service", "control", "pair", "--json"));
+      const type = (id, value) => `{ const e = document.querySelector("[data-testid=${id}]"); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); }`;
+      await page.evaluate(`document.querySelector("[data-testid=pair-manual]")?.click()`);
+      await page.waitFor(`document.querySelector("[data-testid=add-password]")`);
+      await page.evaluate(type("add-url", address) + type("add-password", secret));
+      await page.waitFor(`(() => { const e = document.querySelector("[data-testid=add-submit]"); if (e.disabled) return false; e.click(); return true; })()`);
+      // Connections stays open on what it added, until Back.
+      await page.waitFor(`document.querySelector(".bottom-bar")`, { message: "the phone didn't pair" });
+      await page.evaluate(`document.querySelector(".modal-backdrop") && window.marasiBack()`);
+      await page.waitFor(`!document.querySelector(".modal-backdrop")`, { message: "Connections didn't close" });
+    } else await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the app didn't start" });
 
     const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
     // Calls the app's own binding from its page, as the app does.
@@ -101,9 +141,16 @@ export async function startApp({ cli }) {
       requests,
       listener,
       url,
+      /** Kills the app, as a crash or a force quit does, and starts it again. The page stays as it is. */
+      async restart() {
+        app.kill("SIGKILL");
+        await until("the app to die", () => app.signalCode !== null);
+        await startServer();
+      },
       /** The app's own config file. */
       config: path.join(appConfig, "marasi_appconfig.yaml"),
       wait,
+      hold,
       until: (what, check) => until(what, check, { stuck }),
       /** Adds what `tell()` says to a wait that ran out. */
       onStuck: (tell) => (stuck = tell),
@@ -154,6 +201,13 @@ export async function startApp({ cli }) {
         const at = await t.inside(title, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
         const frame = await page.evaluate(`(({ x, y }) => ({ x, y }))([...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length).getBoundingClientRect())`);
         await page.click(frame.x + at.x, frame.y + at.y);
+      },
+      /** Moves fingers in the page along `paths`, each `[[x, y], …]`, all as long. */
+      async touch(...paths) {
+        const at = (step) => paths.map((path, id) => ({ x: path[step][0], y: path[step][1], id }));
+        await page.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+        for (let step = 1; step < paths[0].length; step++) await page.call("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(step) });
+        await page.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       },
       /** What the app opened, copied and saved, `{did, what, content}` each (open_link.go), oldest first. */
       outside: () => (fs.existsSync(outside) ? fs.readFileSync(outside, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),

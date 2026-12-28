@@ -13,6 +13,7 @@ import { install } from "./sdk/install.js";
 /** What the interface's document came with, unless a test says. */
 const THEME = { mode: "light", text_scale: 1, highlights: {}, compact: false };
 
+const NO_TOUCH = { mobile: readable(false), openMenu: () => {} };
 const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), press: () => false };
 
 /** The extension the kit opens. */
@@ -40,13 +41,25 @@ class KeyboardEvent {
   }
 }
 
-/** The window for the SDK's keys: `keydown(fields, target, trusted)` gives the event once its listeners had it. */
+/** The window for the SDK's keys and touches: `keydown(fields, target, trusted)` gives the event once its listeners had it. */
 class KeyWindow extends EventTarget {
   #keydowns = [];
   KeyboardEvent = KeyboardEvent;
+  #touches = new Map();
   addEventListener(type, listener, options) {
     if (type === "keydown") this.#keydowns.push(listener);
+    else if (type.startsWith("touch")) this.#touches.set(listener, type);
     else super.addEventListener(type, listener, options);
+  }
+  removeEventListener(type, listener, options) {
+    if (!this.#touches.delete(listener)) super.removeEventListener(type, listener, options);
+  }
+  /** Fingers at each height of `ys`: "touchstart", "touchmove" or "touchend". Gives whether the page was kept from scrolling. */
+  touch(type, ys, trusted = true) {
+    let kept = false;
+    const event = { type, isTrusted: trusted, cancelable: true, touches: ys.map((clientY, i) => ({ clientX: 100 + 60 * i, clientY })), preventDefault: () => (kept = true) };
+    for (const [listener, of] of [...this.#touches]) if (of === type) listener(event);
+    return kept;
   }
   keydown(fields, target, trusted = true) {
     const event = new KeyboardEvent(fields, target, trusted);
@@ -116,7 +129,7 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     const { port1, port2 } = new MessageChannel();
     const bridge = openBridge(port1, {
       extension: { id: ID, digest: summary.digest },
-      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, ...app },
+      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, ...app },
       isShown,
       wasUsed,
       isFocused,

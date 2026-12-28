@@ -1,15 +1,17 @@
 <script>
 	// The interfaces opened in this project, the one at `path` on screen and
-	// the others hidden. Each mounts on its first visit and stays until its
-	// extension is turned off or removed; a new version, or other permissions,
-	// mount afresh. The
-	// layout mounts this once per project.
+	// the others hidden. Each mounts on its first visit, or by itself when it
+	// starts with the project, and stays until its extension is turned off or
+	// removed; a new version, or other permissions, mount afresh. The layout
+	// mounts this once per project, when it is open.
 	import { FolderCog, RotateCw } from "lucide-svelte";
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../keybindings/app.js";
 	import { goToRoute } from "../../navigation.js";
 	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
 	import { extensionsStore } from "../../../stores/extensionsStore.js";
+	import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
+	import { startsWithProject } from "../../../stores/createInterfaceStarts.js";
 	import { STATUS } from "../extensionText.js";
 	import InterfacePage from "./InterfacePage.svelte";
 	import { interfaceIdOf } from "./route.js";
@@ -21,11 +23,13 @@
 
 	$: id = interfaceIdOf(path);
 	$: entry = $extensionInterfaces.find((e) => e.id === id);
-	$: visited = visitedNow($extensionsStore.installed, id);
+	interfaceStarts.read();
+	$: starting = $extensionInterfaces.filter((e) => e.background && startsWithProject($interfaceStarts, e.packageId)).map((e) => e.id);
+	$: visited = visitedNow($extensionsStore.installed, [id, ...starting]);
 	// Once off, it has to be visited again.
 	function visitedNow(installed, now) {
 		const running = installed.filter((e) => e.status === "enabled").map((e) => e.id);
-		return new Set(running.filter((e) => visited.has(e) || e === now));
+		return new Set(running.filter((e) => visited.has(e) || now.includes(e)));
 	}
 	$: mounted = $extensionInterfaces.filter((e) => visited.has(e.id));
 	// Why there is nothing at `path`, once that is known.

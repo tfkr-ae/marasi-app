@@ -17,6 +17,8 @@
 	import { mobile, phoneWidth } from "../platform.js";
 	import { extensionsApp } from "./app.js";
 	import { createApprovalPrompt } from "./approvalPrompt.js";
+	import { STARTS_WITH_PROJECT } from "./extensionText.js";
+	import { openableInterface } from "./interface/manifest.js";
 	import KeyField from "./KeyField.svelte";
 	import PermissionList from "./PermissionList.svelte";
 	import SavedDataChoice from "./SavedDataChoice.svelte";
@@ -36,6 +38,8 @@
 	$: ({ ext, copies, restore, values, keys, notice, busy } = $prompt);
 	$: declared = declaredSettings(ext);
 	$: missing = missingKeys(ext);
+	// What the same approval covers (createInterfaceApprovals.js).
+	$: opens = openableInterface(ext.manifest);
 	// At once, not as Svelte next draws: a tap on the phone's navigation goes
 	// through only when the modal it closes is gone.
 	onDestroy(
@@ -87,8 +91,16 @@
 			<p class="bg-warning-500/20 px-3 py-2 text-xs font-semibold" role="status">{notice}</p>
 		{/if}
 		<Section level={3} title="What it can do">
-			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} />
+			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} opens={Boolean(opens)} />
 		</Section>
+		{#if opens}
+			<Section level={3} title="Interface">
+				<ul class="space-y-1 text-xs">
+					<li>Approved on this device too</li>
+					{#if opens.background}<li>{STARTS_WITH_PROJECT}</li>{/if}
+				</ul>
+			</Section>
+		{/if}
 		{#if copies.length}<SavedDataChoice {copies} {restore} disabled={busy} onChoose={prompt.choose} />{/if}
 		{#if declared.length}
 			<Section level={3} title="Settings">

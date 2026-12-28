@@ -54,6 +54,9 @@
 		font-size: calc(16px * var(--m-scale));
 		-webkit-text-size-adjust: 100%;
 		text-size-adjust: 100%;
+		/* A tap shows on what was tapped, as in the app: no grey flash. */
+		-webkit-tap-highlight-color: transparent;
+		overscroll-behavior: none;
 	}
 	body {
 		height: 100%;
@@ -622,6 +625,70 @@
 	/* Room around text and fields. A table runs to the pane's edge instead. */
 	.m-pad {
 		padding: 0.75rem;
+	}
+
+	/* ---- On a phone or tablet ---- */
+
+	/* Panes under each other where they don't fit side by side. */
+	@media (max-width: 40rem) {
+		.m-panes {
+			flex-direction: column;
+		}
+		.m-pane + .m-pane {
+			border-top: 1px solid var(--m-line);
+			border-left: 0;
+		}
+	}
+	/* Room for a finger, as the app's own controls have there. */
+	@media (pointer: coarse) {
+		/* A tap acts at once, and a long press selects no label and opens no
+		   preview. */
+		:is(button, a, label, select, summary, [role="button"], [role="tab"], input[type="checkbox"]) {
+			touch-action: manipulation;
+			-webkit-touch-callout: none;
+		}
+		:is(button, summary, [role="button"], [role="tab"]) {
+			-webkit-user-select: none;
+			user-select: none;
+		}
+		.m-btn {
+			min-height: 2.25rem;
+		}
+		.m-icon-btn {
+			width: 2.25rem;
+			height: 2.25rem;
+		}
+		.m-icon-btn:active,
+		.m-segments > button:active {
+			background: color-mix(in srgb, var(--m-surface-500) 15%, transparent);
+		}
+		:is(.m-input, .m-select, .m-segments) {
+			height: 2.25rem;
+		}
+		.m-segments > button {
+			padding: 0 0.75rem;
+		}
+		.m-tabs {
+			height: 2.5rem;
+			overflow: auto hidden;
+			scrollbar-width: none;
+		}
+		.m-tabs > [role="tab"] {
+			flex: none;
+		}
+		/* Inside the tabs, which scroll here. */
+		.m-tabs > [role="tab"][aria-selected="true"]::after {
+			bottom: 0;
+		}
+		.m-table :is(th, td) {
+			height: 2rem;
+		}
+		.m-pane-body {
+			overscroll-behavior: contain;
+		}
+		:is(input, textarea, select) {
+			scroll-margin-block: 0.5rem;
+		}
 	}
 
 	/* ---- Where a pointer can hover ---- */

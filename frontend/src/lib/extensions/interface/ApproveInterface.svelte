@@ -6,6 +6,7 @@
 	import { neutralVariant, primaryVariant } from "../../launchpad/format.js";
 	import { phoneWidth } from "../../platform.js";
 	import { toastError } from "../../toasts.js";
+	import { STARTS_WITH_PROJECT } from "../extensionText.js";
 	import PermissionList from "../PermissionList.svelte";
 	import Section from "../sections/Section.svelte";
 
@@ -37,10 +38,11 @@
 			<h2 class="break-words text-base font-bold">Approve {entry.name}'s interface?</h2>
 			<p class="break-all font-mono text-2xs leading-4 text-dim-60">{entry.packageId}</p>
 		</header>
-		<div class="p-4">
+		<div class="space-y-5 p-4">
 			<Section level={3} title="What it can do">
-				<PermissionList permissions={entry.permissions} replaced={before} />
+				<PermissionList permissions={entry.permissions} replaced={before} opens />
 			</Section>
+			{#if entry.background}<Section level={3} title="Interface"><p class="text-xs">{STARTS_WITH_PROJECT}</p></Section>{/if}
 		</div>
 		<footer class="flex justify-end gap-2 border-t border-surface-500/30 p-4">
 			<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)} {button}" disabled={busy} on:click={onDecline}>Not now</button>
