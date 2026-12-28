@@ -23,6 +23,7 @@ import { scope } from "./scope.js";
 import { settings } from "./settings.js";
 import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
+import { touch } from "./touch.js";
 import { traffic } from "./traffic.js";
 
 export const PARTS = [
@@ -48,4 +49,7 @@ export const PARTS = [
 
   // The researcher's shortcuts.
   shortcuts,
+
+  // The app's gestures, on a phone.
+  touch,
 ];

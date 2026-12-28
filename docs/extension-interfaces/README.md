@@ -102,4 +102,11 @@ Going to another page stops the interface.
 
 The app's shortcuts work inside an interface and win over yours. A focused text field keeps the keys that edit text.
 
+## On a phone
+
+- **Room:** the app keeps the page clear of the status bar, the bottom bar, the home indicator and the keyboard, so use the whole page and add no `env(safe-area-inset-…)`. The page gets shorter while the keyboard is up, and the field in use stays in view.
+- **Width:** a phone is about 360 to 430 px wide. `marasi.ui.theme.compact` says when the app has its phone layout, and `on_theme` when that changes, such as on a foldable.
+- **Gestures:** two fingers swiped down open the Marasi menu, with Reload and Manage. The rest are yours.
+- **Without the SDK's styles,** take care of tap flashes and touch sizes yourself.
+
 On an iPhone or iPad, interfaces are off until the researcher turns them on in Settings.
