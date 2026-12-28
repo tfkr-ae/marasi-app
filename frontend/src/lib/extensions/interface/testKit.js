@@ -5,12 +5,15 @@
 import { readable, writable } from "svelte/store";
 import { createExtensionsApi } from "../../../stores/extensionsApi.js";
 import { createExtensionsStore } from "../../../stores/createExtensionsStore.js";
+import { createInterfaceStores } from "../../../stores/createInterfaceStores.js";
 import { fakeServiceClient } from "../../../stores/fakeServiceClient.js";
 import { openBridge } from "./bridge.js";
 import { install } from "./sdk/install.js";
 
 /** What the interface's document came with, unless a test says. */
 const THEME = { mode: "light", text_scale: 1, highlights: {}, compact: false };
+
+const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), press: () => false };
 
 /** The extension the kit opens. */
 export const ID = "archive";
@@ -22,7 +25,7 @@ function sdkWindow() {
   win.parent = { postMessage: (message) => said.push(message) };
   win.console = { error: () => {}, warn: () => {} };
   const look = { textContent: "" };
-  win.document = { documentElement: { dataset: {} }, querySelector: (selector) => (selector === "style[data-m-look]" ? look : null), look };
+  win.document = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, querySelector: (selector) => (selector === "style[data-m-look]" ? look : null), look });
   return { win, said };
 }
 
@@ -39,9 +42,10 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  * - `extensions`, `client`: the store and the fake Marasi, with its `calls`.
  * - `instance`: which Marasi the app reaches.
  * - `summary`: the extension as Marasi lists it. Change it, then `extensions.reload()`.
+ * - `stores`: what keeps the persisted stores. `reopen()`: closes the interface and opens it again, giving the new `marasi`.
  * - `logged`: the lines the interface logged. `closed()`: whether the bridge closed by itself.
  */
-export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, handOver = true } = {}) {
+export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, isFocused, handOver = true } = {}) {
   const status = { project: "/p/one.marasi", project_token: "run.1" };
   const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", extension_token: "ext.1", permissions };
   const listed = [summary];
@@ -61,17 +65,28 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     listeners: (name) => handlers.get(name)?.size ?? 0,
   };
   const logged = [];
-  const { win, said } = sdkWindow();
-  install(win, { theme });
-  const { port1, port2 } = new MessageChannel();
+  const stores = createInterfaceStores();
   let closes = 0;
-  const bridge = openBridge(port1, {
-    extension: { id: ID, digest: "d1" },
-    app: { extensions, api, service, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), ...app },
-    isShown,
-    onClose: () => closes++,
-  });
-  const hand = () => win.dispatchEvent(messageFrom(win.parent, { marasi: "port" }, [port2]));
+  function start() {
+    const { win, said } = sdkWindow();
+    install(win, { theme });
+    const { port1, port2 } = new MessageChannel();
+    const bridge = openBridge(port1, {
+      extension: { id: ID, digest: summary.digest },
+      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, ...app },
+      isShown,
+      isFocused,
+      onClose: () => closes++,
+    });
+    return { win, said, port2, bridge };
+  }
+  let now = start();
+  const { win, said, port2 } = now;
+  const hand = () => now.win.dispatchEvent(messageFrom(now.win.parent, { marasi: "port" }, [now.port2]));
+  const close = () => {
+    now.bridge.close();
+    now.port2.close();
+  };
   if (handOver) hand();
   return {
     marasi: win.marasi,
@@ -86,11 +101,15 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     summary,
     listed,
     logged,
+    stores,
     port: port2,
     closed: () => closes,
-    close() {
-      bridge.close();
-      port2.close();
+    close,
+    reopen() {
+      close();
+      now = start();
+      hand();
+      return now.win.marasi;
     },
   };
 }

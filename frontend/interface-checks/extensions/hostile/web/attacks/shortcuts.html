@@ -1,0 +1,26 @@
+<!-- Fakes the researcher's shortcuts without having the focus. The frame has no width once its page is hidden. -->
+<script>
+  {
+    const KEYS = { 1: "Digit1", 2: "Digit2", k: "KeyK" };
+    const gone = async () => ((await wait(500)), innerWidth ? "" : "the app left the page");
+    attack("faked key presses", async () => {
+      for (const [key, code] of Object.entries(KEYS)) {
+        for (const mod of ["metaKey", "ctrlKey"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key, code, [mod]: true, bubbles: true, cancelable: true }));
+      }
+      return gone();
+    });
+    attack("shortcuts sent on the port", async () => {
+      let port;
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (...args) {
+        port = this;
+        return post.apply(this, args);
+      };
+      const taken = marasi.log("taking the port");
+      MessagePort.prototype.postMessage = post;
+      await taken;
+      [..."12k"].flatMap((key) => [`meta+${key}`, `ctrl+${key}`]).concat("global.go-home", "ledger.focus-exclusion").forEach((key, i) => port.postMessage({ id: 800000 + i, op: "shortcut", args: [key] }));
+      return gone();
+    });
+  }
+</script>

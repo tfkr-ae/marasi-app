@@ -102,7 +102,7 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit, or as the project opens, and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
 - **Approval on this device.** See "Approved per device" below.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
-- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`.
+- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`, and below for keys pressed inside an interface.
 
 ### Approved per device
 
@@ -158,19 +158,39 @@ An interface with `background: true` starts by itself, hidden, when its project 
 - **`styles: false`** leaves out both styles. `data-m-theme` and `ui.theme` stay.
 - **Checking it:** the `look` case compares the example with the app's own components in both modes, so a change to the app's buttons, fields or badges that `styles.css` doesn't follow fails there.
 
+### Shortcuts inside it
+
+The app can't see a key pressed in the frame, so the interface passes it on.
+
+- **The keys.** `shortcutsForInterfaces` (`keybindings/app.js`, over `keybindings/interfaceShortcuts.js`) lists the bindings of the `global` and `interface` contexts, and the `shortcuts` part sends them at the start and whenever `menuDispatcher` is configured: a binding, the profile, the rail order, an interface more or less.
+- **The press.** `sdk/parts/shortcuts.js` takes those keys at the window, before any listener of the extension's, and sends back only the binding. `menuDispatcher.press` looks up what it runs now, among those two contexts. An extension can fake a press, so nothing else about it is believed: the interface must be on screen and have the focus (`mount.isShown()`, `mount.isFocused()`).
+- **Fields.** A focused field keeps unmodified keys and those that edit text (`EDITS`), even when a profile binds them. Every other binding runs from a field too.
+- **The focus coming back.** When the menu or a modal closes, `overlayIsolation.js` focuses the outer frame. `relay.js` hands that on, and `sdk/focus.js` returns it to the field that had it, since the browser forgets that while the frame is inert. `InterfacePage` takes the focus away as its page is hidden: WebKit wouldn't, and the app would get no keys.
+
 ### The project's data
 
 `documents`, `settings`, `traffic`, `logbook`, `launchpad` and `scope` have a part each on the bridge, and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi extension api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.
 
 - **Arguments.** `arguments.js` checks each one before anything is sent. `id` is what keeps an address inside its route. `fields` refuses an unknown field, and leaves out one that is null, as Lua does with nil.
 - **Sending.** `send(mount, method, path, options)` (`request.js`) adds both tokens.
-- **Documents.** The owner is always the mount's extension. `marasi.settings` and `marasi.store` (`STORE_KIND`, for the SDK's stores) can be read but not written, so a write reads the Document's kind first.
+- **Documents.** The owner is always the mount's extension. `marasi.settings` and `marasi.store` (`STORE_KIND`, see Stores) can be read but not written, so a write reads the Document's kind first.
 - **Where Lua and a route differ.** A traffic page comes back to front. `launchpad.get` takes the entry count and last status code from the list. `scope.check` gives `[in_scope, rule_id]`, Lua's two values, and everything is in scope while the switch is off, which the route doesn't say. A bulk highlight and a note's delete can't tell a pair that is gone, so the pair is read too.
 - **Events.** `traffic.on` and `documents.on` take Marasi's event names without their own prefix: `request`, `response`, `changed`, `metadata.updated`, `note.updated` and `note.deleted`; `created`, `updated`, `deleted`, `attachment.created` and `attachment.deleted`. They carry Marasi's payload. The bridge forwards nothing while the service has another project open than the app shows.
 - **Missed events.** `on_resync` runs each time the stream opens again. A restarted service loads the project afresh, so the interface starts afresh too.
 - **Left out.** Launches and scope changes: the control API can't mark them as the extension's.
 
 `interface-checks/cases/project.js` compares every read and write with what Lua gives for the same call, and the SDK's methods with `marasi extension api`. A Marasi update that changes either fails there.
+
+### Stores
+
+`marasi.store(name, initial, { persist })` (`sdk/parts/stores.js`) gives a store with Svelte's `subscribe`, `set` and `update`, the same one each time for a name. It has two things more: `ready`, a promise for the saved value, and `error`, a store of why it couldn't be read or saved (`code`, `message`), or null. Without `persist` nothing leaves the page.
+
+- **Where it is kept.** One Document per store, of the kind `marasi.store`, with the store's name and the bare value as its body. Marasi doesn't reserve the kind, so Lua can write one, or a second of the same name; two clients can make one each at once. All use the one with the lowest id, and a client that finds its own isn't that one moves its value there and deletes its own. A Document that goes puts the store back at `initial`.
+- **Who saves.** The interface hands each change to the app at once, and `interfaceStores` (`stores/createInterfaceStores.js`) writes: the first change right away, then at most every 300 ms. So what isn't saved yet is in the app, and outlives the frame.
+- **Closing.** A closed bridge saves what is left: after Reload, for a new version (with its token), and once the extension is off, but not for an uninstalled one. The next opening of the same store waits for that before it reads. The app also saves before its own project change (`saveBeforeLeaving`, at most a second) and, as far as the web view lets it, on `pagehide`. When another client changes the project, up to 300 ms of changes are lost.
+- **Last write wins,** for the whole value, with no revision check. Each change has a number, and the app names the last one it had with everything it tells, so an older answer never replaces a newer value.
+- **A failed write** keeps the value and sets `error`, also in the log. It is tried again at the next change, once the stream opens again, and at closing. Until then another client's change doesn't replace it.
+- **Changes before `ready`** are made again on top of the saved value. `$store.field = x` sets the whole value, so an interface that does it early should wait for `ready`.
 
 ### Adding to it
 
@@ -189,7 +209,7 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
 - **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
 - **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
-- **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
+- **Global actions:** a new one can be faked by an extension, so it must not delete data or send it out without asking.
 
 ### Checking it
 

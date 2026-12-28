@@ -25,6 +25,9 @@
 	const { approvals, starts } = app;
 	let shown = active;
 	$: shown = active;
+	let page;
+	// WebKit leaves the keyboard with a hidden frame, and the app would get no key. There, a frame's blur() does nothing.
+	$: if (!active && page?.contains(document.activeElement)) window.focus();
 	// The outer frame's document, null while there is none.
 	let frameText = null;
 	let stopped = "";
@@ -96,7 +99,7 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port) => openBridge(port, { extension: entry, app, isShown: () => shown, onClose: stop }),
+			open: (port) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), onClose: stop }),
 			onStop: stop,
 		});
 		return { destroy };
@@ -108,7 +111,7 @@
 	}
 </script>
 
-<div class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
+<div bind:this={page} class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>

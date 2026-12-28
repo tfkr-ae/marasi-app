@@ -1,5 +1,5 @@
 import { eligibleContextIds } from "./contexts.js";
-import { isEditable, isInEditor, shortcutGate } from "./gate.js";
+import { isEditable, isInEditor, shortcutGate, stateGate } from "./gate.js";
 import { bindingFromEvent } from "./keys.js";
 import { createKeymap, OPEN_MENU } from "./keymap.js";
 import { liveKeybindings } from "./profiles.js";
@@ -66,8 +66,12 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
       const action = keymap.catalog.get(id);
       return !(editing && action.yieldsToEditors) && !action.disabledOnRoutes?.includes(state.route);
     });
-    if (!bound.length) return null;
-    for (const contextId of eligibleContextIds(state, keymap.catalog.contexts)) {
+    return winnerOf(bound, eligibleContextIds(state, keymap.catalog.contexts));
+  }
+
+  // The action of `bound` in the first of `contextIds` that has one.
+  function winnerOf(bound, contextIds) {
+    for (const contextId of contextIds) {
       const winner = bound.find((id) => keymap.catalog.get(id).context === contextId);
       if (winner) return winner;
     }
@@ -105,6 +109,19 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
     event.preventDefault();
     event.stopImmediatePropagation();
     if (actionId !== OPEN_MENU && shortcutGate(event, state) === "menu-open") closeMenu?.();
+    return run(actionId);
+  }
+
+  // Runs the winning action for `binding`, pressed where the app gets no
+  // keydown (interfaceShortcuts.js), among the actions of `contexts` only. The
+  // sender keeps a focused field's keys. Returns whether an action ran.
+  function press(binding, state, { contexts, closeMenu } = {}) {
+    const gate = stateGate(state);
+    if (gate === "blocked") return false;
+    const bound = keymap.actionsFor(binding).filter((id) => !keymap.catalog.get(id).disabledOnRoutes?.includes(state.route));
+    const actionId = winnerOf(bound, eligibleContextIds(state, keymap.catalog.contexts).filter((id) => contexts.includes(id)));
+    if (!actionId || !handlerFor(actionId)) return false;
+    if (actionId !== OPEN_MENU && gate === "menu-open") closeMenu?.();
     return run(actionId);
   }
 
@@ -156,6 +173,7 @@ export function createDispatcher({ catalog, platform, overrides = {}, keybinding
     resolve,
     claims,
     dispatch,
+    press,
     isModalToggle,
     run,
     register,

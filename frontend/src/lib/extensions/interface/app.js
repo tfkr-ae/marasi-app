@@ -6,8 +6,10 @@ import { extensionsApi, extensionsStore } from "../../../stores/extensionsStore.
 import { interfaceApprovals } from "../../../stores/interfaceApprovalsStore.js";
 import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
 import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
+import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
+import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { phoneWidth } from "../../platform.js";
 import { service } from "../../service/index.js";
 import { themeOf } from "./theme.js";
@@ -21,6 +23,9 @@ export const interfaceApp = () => ({
   service,
   log: interfaceLogs.add,
 
+  // What keeps the persisted stores.
+  stores: interfaceStores,
+
   // Whether it may run on this device (InterfacePage).
   approvals: interfaceApprovals,
   // The guard of those that can start by themselves (InterfacePage).
@@ -32,4 +37,5 @@ export const interfaceApp = () => ({
   // The app's page: toasts, navigation, files and links.
 
   // The researcher's shortcuts.
+  shortcuts: shortcutsForInterfaces,
 });

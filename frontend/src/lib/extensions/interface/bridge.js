@@ -30,10 +30,11 @@ function listOf(parts, key) {
  * `app` is what the parts work with: `extensions` (the extensions store),
  * `api` (extensionsApi), `service` (the client, for its events),
  * `log(id, {level, text})`, and what later parts add. `isShown()` says
- * whether the interface is on screen. `onClose` runs once, when the bridge
+ * whether the interface is on screen, and `isFocused()` whether it has the
+ * keyboard. `onClose` runs once, when the bridge
  * closes by itself. Returns `close()`.
  */
-export function openBridge(port, { extension: { id, digest }, app, isShown = () => true, onClose = () => {} }, parts = PARTS) {
+export function openBridge(port, { extension: { id, digest }, app, isShown = () => true, isFocused = () => true, onClose = () => {} }, parts = PARTS) {
   const operations = listOf(parts, "operations");
   const sources = listOf(parts, "sources");
   const place = app.extensions.place();
@@ -80,6 +81,7 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
     id,
     app,
     isShown,
+    isFocused,
     push: (source, name, data) => send({ push: source, name, data }),
     /** Runs `request(link, tokens)` with both tokens. `what` names it. */
     call: (what, request) => app.extensions.call(id, what, request, { at: place.bind() }),
