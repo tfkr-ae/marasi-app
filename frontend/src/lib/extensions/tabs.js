@@ -3,9 +3,11 @@
 // width, for what the Overview shows on a wider screen.
 import LogsTab from "./LogsTab.svelte";
 import OverviewTab from "./OverviewTab.svelte";
+import RoutesTab from "./RoutesTab.svelte";
 
 export const TABS = [
 	{ key: "overview", label: "Overview", component: OverviewTab },
+	{ key: "routes", label: "Routes", component: RoutesTab },
 	{ key: "logs", label: "Logs", component: LogsTab },
 ];
 

@@ -166,10 +166,12 @@ export function createExtensionsStore(api, timers = globalThis) {
 
   // Calls `method path` with the Project token, and `id`'s Extension token
   // while it has one. `id` is null for a call about no installed extension.
-  const call = (id, method, path, options) =>
+  // `onAnswer` runs once it is answered or refused, before a refusal reads
+  // the extensions again.
+  const call = (id, method, path, { onAnswer = () => {}, ...options } = {}) =>
     bound(`${method} ${path}`, (link) => {
       const { project, all } = get(store);
-      return api.call(link, { project: project?.token, extension: all.find((e) => e.id === id)?.token }, method, path, options);
+      return api.call(link, { project: project?.token, extension: all.find((e) => e.id === id)?.token }, method, path, options).finally(onAnswer);
     });
 
   // A call the service answers with the installation, which then shows.
