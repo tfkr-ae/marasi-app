@@ -13,6 +13,7 @@
 //
 // `permission` is what the extension must have been granted, or null for none.
 // The interface's code is not trusted: a part checks every argument.
+import { look } from "./look.js";
 import { own } from "./own.js";
 
 export const PARTS = [
@@ -22,6 +23,7 @@ export const PARTS = [
   // The project's data.
 
   // The app's look.
+  look,
 
   // The app's page: toasts, navigation, files and links.
 

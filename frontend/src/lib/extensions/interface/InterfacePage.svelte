@@ -3,8 +3,9 @@
 	// answers it. It stays mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
 	import { onDestroy } from "svelte";
+	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { relay, sdk } from "virtual:interface-scripts";
+	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
@@ -34,7 +35,9 @@
 		try {
 			const html = await app.extensions.asset(entry.id, entry.ui);
 			const key = crypto.getRandomValues(new Uint32Array(4)).join("");
-			if (mine === opening) frameText = outerDocument({ inner: innerDocument({ html, sdk, key }), relay, key });
+			if (mine !== opening) return;
+			const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
+			frameText = outerDocument({ inner, relay, key });
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}

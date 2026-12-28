@@ -1,6 +1,8 @@
 // What `window.marasi` is made of, a part for each of the bridge's
-// (../../parts/index.js). A part is `(link, win) => methods`, and gets the
-// link to the app (link.js) and the interface's window.
+// (../../parts/index.js). A part is `(link, win, given) => methods`, and gets
+// the link to the app (link.js), the interface's window, and what its document
+// came with: `{key, theme}`. Parts can share a namespace, such as `ui`.
+import { look } from "./look.js";
 import { own } from "./own.js";
 
 export const PARTS = [
@@ -12,6 +14,7 @@ export const PARTS = [
   // Stores.
 
   // The app's look.
+  look,
 
   // The app's page: toasts, navigation, files and links.
 

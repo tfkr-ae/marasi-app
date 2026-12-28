@@ -110,7 +110,7 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **The port.** `relay.js` runs in the outer frame. When the inner one has loaded it tells `hostFrame` (`host.js`), which opens the bridge and sends one port. On any later load, or when the SDK says its page went (`pagehide`, with the opening's key), `relay.js` removes the frame and the page says "Interface stopped". Every message is checked by its `source`: any frame can post to any other.
 - **What a policy can't stop.** WebRTC and native calls: `marasi-service.md`. `<link rel="preconnect">` and, in Chromium, a refused navigation still open a connection, whose host name can carry data. `frame_webrtc_darwin.m` and `frame_webrtc_linux.go` turn that off in WebKit, and `frame_preconnect_windows.go` in WebView2's profile. **iOS and Android don't have it off yet.**
 - **A nested frame** with its own `srcdoc` can't be refused. It inherits the policy and gets no port.
-- **The scripts.** `frontend/interfaceScripts.js` bundles `sdk/main.js` and `relay.js` as text (`virtual:interface-scripts`).
+- **The scripts.** `frontend/interfaceScripts.js` bundles `sdk/main.js`, `relay.js` and the styles as text (`virtual:interface-scripts`).
 
 ### The bridge
 
@@ -119,7 +119,17 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **A part** is `{operations, sources, start}`. An operation or source names its `permission`, null for none; one that doesn't can't be listed. The bridge checks it against the extension as it is now, before `run` or `listen`. `run(mount, ...args)` checks its own arguments, and refuses with `refuse(code, message)` (`refusal.js`). `toAnswer` turns any other error into words without the control API's address.
 - **`mount`** has `id`, `app`, `isShown()`, `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
 - **It closes** when the extension isn't enabled at that digest any more, the store is cleared (another project or connection), or the page goes.
-- **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's.
+- **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's. Several parts can add to one namespace, such as `ui` (`install.js`).
+
+### The look
+
+`ui.theme`, `ui.on_theme` and the CSS that makes an interface look like the app.
+
+- **The variables** (`--m-primary-500`, `--m-text-xs`, `--m-critical`) are made in `frontend/interfaceTheme.js` from `tfkr-theme.js`, `tailwind.config.js` and `severityColors.js`. `sdk/styles.css` has those that follow light and dark (`--m-page`, `--m-line`) and the `.m-*` classes. `interfaceScripts.js` puts both in the bundle as `css`. All of it is in the cascade layer `marasi`, so an interface's own rules win.
+- **What changes live** is `themeOf` (`theme.js`), `{mode, text_scale, highlights, compact}`, from the `theme` store in `app.js`. Highlight labels are project data and stay out. `data-m-theme` on the interface's `<html>` is the mode, and `<style data-m-look>` holds `--m-scale` and `--m-highlight-<n>`.
+- **The first paint** has it already: `innerDocument` writes the mode, both styles and `ui.theme` (the SDK script's `data-theme`) before the interface's HTML. The `look` part then pushes the look before `ready()` resolves, and at each change.
+- **`styles: false`** leaves out both styles. `data-m-theme` and `ui.theme` stay.
+- **Checking it:** the `look` case compares the example with the app's own components in both modes, so a change to the app's buttons, fields or badges that `styles.css` doesn't follow fails there.
 
 ### Adding to it
 
@@ -136,7 +146,7 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 | The hostile extension's attacks | `interface-checks/extensions/hostile/web/attacks/<name>.html` | |
 
 - **Project data:** a source for `traffic.on` and `documents.on`; `resync` already says when events were missed. The two packages have no permissions: add what an example needs to its `manifest.json`, and leave the hostile one without.
-- **Styles:** `innerDocument` takes `css`; `entry.styles` says whether to pass it. Generate it in `frontend/interfaceScripts.js`. A part's `start(mount)` pushes the look before `ready()` resolves; `InterfacePage` builds the documents, for the first paint.
+- **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
 - **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
 - **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
 - **Approval:** `InterfacePage`'s `open()` has the HTML before anything runs, and is the place to ask.

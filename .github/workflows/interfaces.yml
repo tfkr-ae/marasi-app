@@ -11,6 +11,12 @@ on:
       - assets.go
       - runtime_guard.go
       - frontend/interfaceScripts.js
+      - frontend/interfaceTheme.js
+      - frontend/tfkr-theme.js
+      - frontend/tailwind.config.js
+      - frontend/src/app.css
+      - frontend/src/lib/launchpad/format.js
+      - frontend/src/lib/logbook/severityColors.js
       - frontend/interface-checks/**
       - frontend/tool-checks/chrome.js
       - frontend/src/lib/extensions/**
