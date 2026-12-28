@@ -12,9 +12,10 @@
 	// The settings are saved with the approval, and the API keys typed here
 	// just before it, so that the extension starts with them.
 	//
-	// With meta.kept, `ext` is a library package that isn't installed yet: the
-	// project keeps data of removed copies, and Marasi gives it back only as
-	// it installs, so the choice comes first (approval.js).
+	// With meta.kept, `ext` is a package that isn't installed yet, from the
+	// library or a file: the project keeps data of removed copies, and Marasi
+	// gives it back only as it installs, so the choice comes first
+	// (approval.js).
 	import { onDestroy } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { X } from "lucide-svelte";
@@ -37,14 +38,14 @@
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const ownModal = $modalStore[0];
-	const app = { store: extensionsStore, library: extensionLibrary, modalStore, toastStore };
-	let { ext, kept = [], project } = ownModal.meta;
+	const app = { store: extensionsStore, toastStore };
+	let { ext, kept = [], from, project } = ownModal.meta;
 	// The removed copy to restore, null to start fresh.
 	let restore = kept[0]?.id ?? null;
 	let mounted = true;
 	onDestroy(() => {
 		mounted = false;
-		if (kept.length && !busy) postpone(app, { ext, kept, project }, restore);
+		if (kept.length && !busy) postpone(app, { from, project }, restore);
 	});
 	const close = () => mounted && modalStore.update((queue) => queue.filter((m) => m !== ownModal));
 
@@ -101,14 +102,14 @@
 		if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
 		busy = true;
 		try {
-			// Before the install: a fresh copy of an approved version starts with it.
+			// Before the approval, so that it starts with them.
 			for (const { key } of missing) {
 				if (!keys[key]) continue;
 				if (kept.length) await extensionLibrary.saveKey(ext.packageId, key, keys[key]);
 				else await extensionsStore.saveKey(ext.id, key, keys[key]);
 			}
 			const settings = reviewedSettings(declared, ext.settings, values);
-			const { approved, extension } = await approveShown(app, { ext, kept, project }, restore, { settings, onInstalled: installed });
+			const { approved, extension } = await approveShown(app, { ext, kept, from, project }, restore, { settings, onInstalled: installed });
 			if (approved || extension.status !== "untrusted") {
 				close();
 				toastOutcome(toastStore, extension, "approved");

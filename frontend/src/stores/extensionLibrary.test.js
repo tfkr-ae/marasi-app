@@ -1,11 +1,11 @@
 // The Extension library and what is added from it, over a fake Marasi that
 // keeps the rules of the real one: a digest approved before starts at once
-// unless it brings saved data, saved data comes back only with an install,
-// and never together with replace.
+// unless it brings saved data or the install asks to wait, saved data comes
+// back only with an install, and never together with replace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { addToProject, approveShown, postpone, replaceFromLibrary } from "../lib/extensions/approval.js";
+import { addToProject, approveShown, installFile, postpone, replaceFromLibrary } from "../lib/extensions/approval.js";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionLibrary } from "./createExtensionLibrary.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
@@ -28,13 +28,16 @@ const installation = (id, fields = {}) => ({ id, name: "Notes", package_id: PKG,
 const removed = (id, fields = {}) => installation(id, { status: "removed", enabled: false, digest: "", ...fields });
 const refusal = (status, error) => ({ status, body: { error, message: error } });
 
+// A package file, which the fake Marasi reads as pack("1").
+const FILE = new Uint8Array([80, 75, 3, 4]);
+
 function setup({ library = [pack("1")], extensions = [], trusted = [], documents = {} } = {}) {
-  const marasi = { path: "/p/one.marasi", library, extensions, trusted, documents, installs: [], approvals: [], ran: [], secrets: {} };
+  const marasi = { path: "/p/one.marasi", library, extensions, trusted, documents, installs: [], uploads: 0, approvals: [], ran: [], secrets: {} };
   const find = (id) => marasi.extensions.find((e) => e.id === id);
   const put = (extension) => {
     marasi.extensions = [...marasi.extensions.filter((e) => e.id !== extension.id), extension];
     if (extension.status === "enabled") marasi.ran.push(extension.digest);
-    return { ...extension, manifest: marasi.library.find((p) => p.digest === extension.digest)?.manifest };
+    return { ...extension, manifest: pack(extension.version).manifest };
   };
   const byPackage = (id) => marasi.library.find((p) => p.package_id === id);
   const routes = {
@@ -56,14 +59,25 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
       marasi.secrets.API_KEY = value;
       return { key: "API_KEY" };
     },
-    "POST /extensions": (_, body) => {
+    "POST /extensions/validate": (_, bytes) => {
+      if (bytes !== FILE) return { valid: false, errors: [{ code: "invalid_extension_archive" }], warnings: [] };
+      const { digest, manifest } = pack("1");
+      return { valid: true, digest, manifest, errors: [], warnings: [] };
+    },
+    // An upload has its options in the query, a library package in its body.
+    "POST /extensions": (query, sent) => {
+      const uploaded = sent instanceof Uint8Array;
+      if (uploaded && sent !== FILE) return refusal(400, "invalid_extension_archive");
+      const body = uploaded ? query : sent;
       marasi.installs.push(body);
-      const { version, digest } = byPackage(body.package_id);
+      marasi.uploads += uploaded;
+      const { version, digest } = uploaded ? pack("1") : byPackage(body.package_id);
       const installed = marasi.extensions.find((e) => e.status !== "removed");
       if (body.replace && body.reattach_from) return refusal(400, "bad_request");
       if (installed && !body.replace) return refusal(409, "extension_already_installed");
       const id = body.reattach_from ?? (body.replace && installed ? installed.id : `new-${marasi.installs.length}`);
-      const holds = body.reattach_from || (marasi.documents[id] ?? []).length > 0 || !marasi.trusted.includes(digest);
+      if (body.replace && installed?.digest === digest) return put(installed);
+      const holds = body.await_approval || body.reattach_from || (marasi.documents[id] ?? []).length > 0 || !marasi.trusted.includes(digest);
       return put(installation(id, { version, digest, status: holds ? "untrusted" : "enabled" }));
     },
   };
@@ -149,10 +163,11 @@ test("adding to the project starts an approved version with no kept data, and op
 });
 
 test("the project's copy is replaced by the library's in place, which waits for the prompt", async () => {
-  const { app, marasi, prompts } = await opened({ library: [pack("1")], extensions: [installation("mine", { version: "2", digest: "sha256:2" })] });
+  const { app, marasi, prompts } = await opened({ trusted: ["sha256:1"], extensions: [installation("mine", { version: "2", digest: "sha256:2" })] });
   await replaceFromLibrary(app, PKG);
-  assert.deepEqual(marasi.installs, [{ package_id: PKG, replace: true }]);
+  assert.deepEqual(marasi.installs, [{ package_id: PKG, replace: true, await_approval: true }]);
   assert.deepEqual(prompts.map(([, { ext }]) => [ext.id, ext.version, ext.status]), [["mine", "1", "untrusted"]]);
+  assert.deepEqual(marasi.ran, []);
 });
 
 test("kept data is what removed copies left, newest first, and can be deleted one by one", async () => {
@@ -182,24 +197,59 @@ test("with kept data the prompt opens before anything is installed, with each co
   assert.deepEqual(kept.map((k) => [k.id, k.settings]), [["old", { colour: 5, header: "Authorization" }], ["older", { colour: 3, header: "Authorization" }]]);
 });
 
+test("a file starts an approved version with no kept data, replaces an installed copy, and asks otherwise", async () => {
+  // A removed copy that left nothing has nothing to restore.
+  const approved = await opened({ trusted: ["sha256:1"], extensions: [removed("empty")] });
+  assert.equal(await installFile(approved.app, async () => FILE), true);
+  assert.deepEqual([approved.prompts, approved.toasts, approved.marasi.installs], [[], ["Notes is running"], [{ replace: true }]]);
+
+  const { extensions, documents } = leftBehind();
+  const update = await opened({ extensions: [...extensions, installation("mine", { version: "2", digest: "sha256:2" })], documents });
+  await installFile(update.app, async () => FILE);
+  assert.deepEqual(update.prompts.map(([, { ext, kept }]) => [ext.id, ext.version, kept]), [["mine", "1", undefined]]);
+});
+
+test("a file that is no package says so, with kept data in the project or without", async () => {
+  for (const options of [{}, leftBehind()]) {
+    const { app, marasi, prompts, toasts } = await opened(options);
+    assert.equal(await installFile(app, async () => new Uint8Array([1])), false);
+    assert.equal(await installFile(app, () => Promise.reject(new Error("unreadable"))), false);
+    assert.deepEqual([marasi.installs, prompts, toasts[0], toasts.length], [[], [], "Not an extension package", 2]);
+  }
+});
+
+// What is added over kept data: the library's package, or a file of the same one.
+const SOURCES = [
+  { from: { package_id: PKG }, uploads: 0, add: ({ app, view }) => addToProject(app, view().selected) },
+  { from: {}, uploads: 1, library: [], add: ({ app }) => installFile(app, async () => FILE) },
+];
+
 // Adds with kept data, up to the prompt.
-async function prompted(options) {
-  const all = await opened({ ...leftBehind(), ...options });
-  await addToProject(all.app, all.view().selected);
+async function prompted({ add, library = [pack("1")] } = SOURCES[0], options) {
+  const all = await opened({ ...leftBehind(), library, ...options });
+  assert.equal(await add(all), true);
   return { ...all, meta: all.prompts[0][1] };
 }
 
-test("approving installs with the chosen copy's data, or fresh, and never touches the other copies", async () => {
-  for (const [restore, installed, trusted, approvals] of [
-    ["older", { package_id: PKG, reattach_from: "older" }, ["sha256:1"], [["older", { digest: "sha256:1" }]]],
-    [null, { package_id: PKG }, [], [["new-1", { digest: "sha256:1" }]]],
-    // Approved here before: Marasi starts a fresh copy by itself.
-    [null, { package_id: PKG }, ["sha256:1"], []],
-  ]) {
-    const { app, marasi, meta } = await prompted({ trusted });
-    const { approved, extension } = await approveShown(app, meta, restore);
-    assert.deepEqual([approved, extension.status, marasi.installs, marasi.approvals], [true, "enabled", [installed], approvals]);
-    assert.deepEqual(Object.keys(marasi.documents), ["old", "older"]);
+test("a file over kept data opens the same prompt as the library's package, before anything is installed", async () => {
+  const [library, file] = await Promise.all(SOURCES.map((source) => prompted(source)));
+  assert.deepEqual([file.marasi.installs, file.prompts.length], [[], 1]);
+  const { from: _, ...shown } = file.meta;
+  const { from: __, ...expected } = library.meta;
+  assert.deepEqual(shown, expected);
+});
+
+test("approving installs with the chosen copy's data, or fresh, and starts it only as it was reviewed", async () => {
+  for (const source of SOURCES) {
+    for (const [restore, id, chosen] of [["older", "older", { reattach_from: "older" }], [null, "new-1", {}]]) {
+      // Approved here before, so that a fresh copy would start by itself, with the defaults.
+      const { app, marasi, meta } = await prompted(source, { trusted: ["sha256:1"] });
+      const { approved, extension } = await approveShown(app, meta, restore, { settings: { colour: 8 } });
+      assert.deepEqual([approved, extension.id, extension.status], [true, id, "enabled"]);
+      assert.deepEqual([marasi.installs, marasi.uploads], [[{ ...source.from, ...chosen, await_approval: true }], source.uploads]);
+      assert.deepEqual([marasi.approvals, marasi.ran], [[[id, { digest: "sha256:1", settings: { colour: 8 } }]], ["sha256:1"]]);
+      assert.deepEqual(Object.keys(marasi.documents), ["old", "older"]);
+    }
   }
 });
 
@@ -213,12 +263,14 @@ test("a library version that changed while it was shown is installed but not app
   assert.deepEqual(marasi.ran, []);
 });
 
-test("Not now leaves it waiting with the data back, even when a fresh copy would start by itself", async () => {
-  for (const [restore, id] of [["older", "older"], [null, "old"]]) {
-    const { app, marasi, meta, store, toasts } = await prompted({ trusted: ["sha256:1"] });
-    await postpone(app, meta, restore);
-    assert.deepEqual(get(store).waiting.map((e) => e.id), [id]);
-    assert.deepEqual([marasi.ran, marasi.approvals, toasts, Object.keys(marasi.documents)], [[], [], [], ["old", "older"]]);
+test("Not now installs what was picked, a fresh start too, and it waits", async () => {
+  for (const source of SOURCES) {
+    for (const [restore, id] of [["older", "older"], [null, "new-1"]]) {
+      const { app, marasi, meta, store, toasts } = await prompted(source, { trusted: ["sha256:1"] });
+      await postpone(app, meta, restore);
+      assert.deepEqual(get(store).waiting.map((e) => e.id), [id]);
+      assert.deepEqual([marasi.ran, marasi.approvals, toasts, Object.keys(marasi.documents)], [[], [], [], ["old", "older"]]);
+    }
   }
 });
 

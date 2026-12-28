@@ -4,11 +4,11 @@
 // waiting. `app` is `{store, modalStore, toastStore}`, with `library`
 // (extensionLibrary) for what comes from there.
 //
-// Marasi gives a removed copy's data back only as it installs, and starts a
-// fresh copy at once when its version is approved here. So a package whose
-// data the project keeps isn't installed until the researcher has chosen
-// (addToProject): its prompt shows the library's package, `meta.kept` holds
-// the copies to choose from, and approveShown or postpone installs it.
+// Marasi gives a removed copy's data back only as it installs. So a package
+// whose data the project keeps isn't installed until the researcher has
+// chosen (promptOverKept): `meta.kept` holds the copies to choose from,
+// `meta.from` what to install, and approveShown or postpone installs it, held
+// for approval so that nothing starts before it was reviewed.
 import { get } from "svelte/store";
 import { currentSettings } from "./keptData.js";
 import { toastDone, toastError } from "../toasts.js";
@@ -24,7 +24,7 @@ export function toastOutcome(toastStore, { name, status }, done) {
 
 /**
  * Runs `send`, an install or update that resolves to the extension with its
- * details (extensionsStore.install or .change), selects the extension and,
+ * details (extensionsStore.install), selects the extension and,
  * when it waits for approval, opens the prompt. Resolves to whether it went through.
  */
 export async function startInstall(app, send) {
@@ -51,53 +51,83 @@ export async function reviewExtension(app, id) {
 }
 
 /**
- * Adds the library's `pkg` to the project. With data kept from a removed copy
- * the prompt opens first, over nothing installed: `ext` is then the package,
- * with a null id and the settings a fresh copy has.
+ * Opens the prompt over nothing installed when the project keeps data of
+ * removed copies of `pkg` (one of extensionLibrary's `packages`): `ext` is then
+ * the package, with a null id and the settings a fresh copy has. `from` is what
+ * extensionsStore.install takes. Resolves to whether it opened.
  */
-export async function addToProject(app, pkg) {
+async function promptOverKept(app, pkg, from) {
   const { store, library } = app;
-  let kept;
-  let savedKeys;
-  try {
-    kept = await library.keptOf(pkg);
-    if (kept.length) savedKeys = await library.savedKeys(pkg);
-  } catch (err) {
-    return toastRefusal(app.toastStore, "Not added", err);
-  }
-  if (!kept.length) return startInstall(app, () => library.install(pkg.packageId));
+  const kept = await library.keptOf(pkg);
+  if (!kept.length) return false;
+  const savedKeys = await library.savedKeys(pkg);
   const ext = { ...pkg, id: null, status: "untrusted", enabled: true, replacedPermissions: null, settings: currentSettings(pkg.manifest?.settings, {}), savedKeys };
-  openPrompt(app, ext, { kept, project: get(store).project?.path });
+  openPrompt(app, ext, { kept, from, project: get(store).project?.path });
+  return true;
 }
 
-/** Replaces the project's copy with the library's package. */
-export const replaceFromLibrary = (app, packageId) => startInstall(app, () => app.library.install(packageId, { replace: true }));
+/** Adds the library's `pkg` to the project. Resolves to whether it went through, or its prompt opened. */
+export async function addToProject(app, pkg) {
+  const from = { packageId: pkg.packageId };
+  try {
+    if (await promptOverKept(app, pkg, from)) return true;
+  } catch (err) {
+    toastRefusal(app.toastStore, "Not added", err);
+    return false;
+  }
+  return startInstall(app, () => app.store.install(from));
+}
+
+/**
+ * Installs a package file, over an installed copy of the same package. `read`
+ * resolves to its bytes. Resolves as addToProject does.
+ */
+export async function installFile(app, read) {
+  const { store, library } = app;
+  let from;
+  try {
+    from = { bytes: await read() };
+    // Which package it is matters only with a removed copy to restore.
+    const { loaded, kept } = get(store);
+    const pkg = kept.length || !loaded ? await library.packageOf(from.bytes) : null;
+    const replaces = get(store).installed.some((e) => e.packageId === pkg?.packageId);
+    if (pkg && !replaces && (await promptOverKept(app, pkg, from))) return true;
+  } catch (err) {
+    toastRefusal(app.toastStore, "Not installed", err);
+    return false;
+  }
+  return startInstall(app, () => store.install(from, { replace: true }));
+}
+
+/** Replaces the project's copy with the library's package, which always asks. */
+export const replaceFromLibrary = (app, packageId) => startInstall(app, () => app.store.install({ packageId }, { replace: true, awaitApproval: true }));
+
+// Installs what a prompt over kept data shows, with the data of the copy
+// `restore`, or fresh with null. It waits for approval.
+async function installShown(store, { from, project }, restore) {
+  const installed = await store.install(from, { reattachFrom: restore, awaitApproval: true, project });
+  store.select(installed.id);
+  return installed;
+}
 
 /**
  * Approves the version the prompt shows, `meta.ext`, saving `settings` with
- * it. One not installed yet (`meta.kept`) is installed first, with the data
- * of the copy `restore`, or fresh with null; `onInstalled` gets it, whatever
- * becomes of the approval. Resolves as extensionsStore.approve does.
+ * it. One not installed yet (`meta.kept`) is installed first (installShown);
+ * `onInstalled` gets it, whatever becomes of the approval. Resolves as
+ * extensionsStore.approve does.
  */
-export async function approveShown({ store, library }, { ext, kept = [], project }, restore, { settings, onInstalled = () => {} } = {}) {
+export async function approveShown({ store }, meta, restore, { settings, onInstalled = () => {} } = {}) {
+  const { ext, kept = [] } = meta;
   if (!kept.length) return store.approve(ext.id, ext.digest, { settings });
-  const installed = await library.install(ext.packageId, { reattachFrom: restore, project });
-  store.select(installed.id);
+  const installed = await installShown(store, meta, restore);
   onInstalled(installed);
-  // Approved here before, a fresh copy already runs.
-  if (installed.status !== "untrusted" && !settings) return { approved: true, extension: installed };
   return store.approve(installed.id, ext.digest, { settings });
 }
 
-/**
- * Not now, for a prompt whose extension isn't installed yet: installs it with
- * the data of `restore`, or of the newest copy when a fresh start was picked,
- * since Marasi would start a fresh copy of an approved version.
- */
-export async function postpone({ store, library, toastStore }, { ext, kept, project }, restore) {
+/** Not now, for a prompt whose extension isn't installed yet: installs what was picked, as approveShown does, and leaves it waiting. */
+export async function postpone({ store, toastStore }, meta, restore) {
   try {
-    const installed = await library.install(ext.packageId, { reattachFrom: restore ?? kept[0].id, project });
-    store.select(installed.id);
+    await installShown(store, meta, restore);
   } catch (err) {
     toastRefusal(toastStore, "Not added", err);
   }

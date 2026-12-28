@@ -317,10 +317,17 @@ export function createExtensionsStore(api, timers = globalThis) {
     /** The names of the API keys saved for a package, or null when they couldn't be read. */
     savedKeysOf: ({ packageId, manifest }) => bound("reading a package's saved keys", (link) => api.savedKeys(link, { project: get(store).project?.token }, { package_id: packageId, manifest })),
     /**
-     * Installs a package file's bytes, over an installed copy of the same
-     * package. It waits for approval unless Marasi starts it at once.
+     * Installs `{bytes}`, a package file's, or `{packageId}`, the library's:
+     * with the data of the removed copy `reattachFrom`, or over the installed
+     * one with `replace`. Marasi starts a version approved before at once when
+     * it has no saved data, unless `awaitApproval`. With `project`, a path, it
+     * installs only while that project is open.
      */
-    install: (bytes) => change(null, "POST", "/extensions", { query: { replace: true }, raw: bytes, contentType: "application/zip" }),
+    async install({ bytes, packageId }, { reattachFrom = null, replace = false, awaitApproval = false, project = null } = {}) {
+      if (project && get(store).project?.path !== project) throw superseded("installing an extension");
+      const options = { ...(reattachFrom ? { reattach_from: reattachFrom } : {}), ...(replace ? { replace } : {}), ...(awaitApproval ? { await_approval: true } : {}) };
+      return change(null, "POST", "/extensions", packageId ? { body: { package_id: packageId, ...options } } : { query: options, raw: bytes, contentType: "application/zip" });
+    },
     /**
      * Approves `id` as reviewed: `digest` is the version that was shown, and
      * `settings` the values to save with it. Resolves to `{approved: true,

@@ -9,7 +9,7 @@
 import { derived, get, writable } from "svelte/store";
 import { currentSettings, hasSaved } from "../lib/extensions/keptData.js";
 import { latestRequest } from "../lib/latestRequest.js";
-import { isSuperseded, ServiceError, superseded } from "../lib/service/errors.js";
+import { isSuperseded, ServiceError } from "../lib/service/errors.js";
 import { keyPath, SETTINGS_KIND, toPackage } from "./extensionsApi.js";
 
 const LIBRARY = "/extensions/library";
@@ -131,17 +131,13 @@ export function createExtensionLibrary(extensions) {
     setAutoInclude: (packageId, on) => write(null, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } }),
 
     /**
-     * Installs the library's package: with the data of the removed copy
-     * `reattachFrom`, which Marasi always holds for approval, or over the
-     * installed one with `replace`. With `project`, a path, it installs only
-     * while that project is open. Resolves as extensionsStore.install does.
+     * The package in a file's bytes, as one of `packages`, without installing
+     * or saving it. Null for one Marasi can't read, whose install says why.
      */
-    async install(packageId, { reattachFrom = null, replace = false, project = null } = {}) {
-      if (project && get(extensions).project?.path !== project) throw superseded("installing from the library");
-      const body = { package_id: packageId, ...(reattachFrom ? { reattach_from: reattachFrom } : {}), ...(replace ? { replace } : {}) };
-      return extensions.change(null, "POST", "/extensions", { body });
+    async packageOf(bytes) {
+      const { digest, manifest, index } = await extensions.call(null, "POST", "/extensions/validate", { raw: bytes, contentType: "application/zip" });
+      return digest && manifest ? toPackage({ package_id: manifest.id, version: manifest.version, digest, manifest, index }) : null;
     },
-
     /**
      * The removed copies of `pkg` that left data in the project, read afresh,
      * newest first, each with `settings`: the values `pkg` would run with.

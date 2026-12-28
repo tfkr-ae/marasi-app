@@ -223,7 +223,7 @@ test("installing a file puts it in the project, over an installed copy of the sa
     Object.assign(marasi.extensions[1], { version: "2.0.0", digest: "sha256:new", status: "untrusted", extension_token: undefined, replaced_permissions: [] });
     return { ...marasi.extensions[1], manifest: manifest("alpha") };
   };
-  const installed = await store.install(file);
+  const installed = await store.install({ bytes: file }, { replace: true });
   assert.equal(sent, file);
   const call = client.calls.find((c) => c.path === "/extensions" && c.method === "POST");
   assert.deepEqual([call.query, call.headers], [{ replace: true }, { "X-Marasi-Project-Token": "run.1" }]);
@@ -406,12 +406,12 @@ test("an extension knows which of its keys are saved, never their values", async
   assert.ok(!JSON.stringify(view()).includes("s3cret"));
   // The prompt gets them with the answer to an install, and does without them.
   routes["POST /extensions"] = () => ({ ...summary("alpha", { status: "untrusted" }), manifest: manifest("alpha") });
-  assert.deepEqual((await store.install(new Uint8Array())).savedKeys, ["API_KEY"]);
+  assert.deepEqual((await store.install({ bytes: new Uint8Array() })).savedKeys, ["API_KEY"]);
   routes["GET /extensions/library/acme/alpha/secrets"] = refusal(500, "internal_server_error");
   const { error } = console;
   console.error = () => {};
   try {
-    assert.equal((await store.install(new Uint8Array())).savedKeys, null);
+    assert.equal((await store.install({ bytes: new Uint8Array() })).savedKeys, null);
     await settled();
   } finally {
     console.error = error;

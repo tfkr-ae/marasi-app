@@ -9,7 +9,7 @@
 	import DockHeader from "../dock/DockHeader.svelte";
 	import { mobile, phoneWidth } from "../platform.js";
 	import { toastDone } from "../toasts.js";
-	import { startInstall } from "./approval.js";
+	import { installFile } from "./approval.js";
 	import DockRow from "./DockRow.svelte";
 	import { STATUS, toastRefusal } from "./extensionText.js";
 	import KeptRow from "./KeptRow.svelte";
@@ -24,7 +24,7 @@
 	export let searchInput = null;
 
 	const toastStore = getToastStore();
-	const app = { store, modalStore: getModalStore(), toastStore };
+	const app = { store, library, modalStore: getModalStore(), toastStore };
 	const dock = getContext("dock");
 	let fileInput;
 	let installing = false;
@@ -36,7 +36,7 @@
 		if (!file) return;
 		const bytes = async () => new Uint8Array(await file.arrayBuffer());
 		installing = true;
-		const added = inLibrary ? await toLibrary(bytes) : await startInstall(app, async () => store.install(await bytes()));
+		const added = inLibrary ? await toLibrary(bytes) : await installFile(app, bytes);
 		// The open dock covers a phone's page: close it on the one added, as a pick does.
 		if (added && $phoneWidth) dock?.collapse();
 		installing = false;
