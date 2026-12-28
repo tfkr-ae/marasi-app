@@ -15,19 +15,27 @@ export const STATUS = {
   error: { label: "Error", dot: "bg-error-500", tone: "text-error-600 dark:text-error-400" },
 };
 
+/** What the app says while it runs no interfaces. */
+export const INTERFACES_OFF = "Interfaces are off";
+
+/** Where they are turned on. */
+export const interfacesSettingPath = "/settings?section=extensions";
+
 /**
  * The strips under an extension's header, `[{key, tone, text, mono}]`. The
- * page gives a strip its buttons by `key` (StateStrip.svelte).
+ * page gives a strip its buttons by `key` (StateStrip.svelte). `interfacesOff` is
+ * whether this app runs none (interfacesAllowed).
  */
-export function stripsOf(extension) {
+export function stripsOf(extension, { interfacesOff = false } = {}) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
   const missing = strips.length ? [] : missingKeys(extension);
   if (missing.length) strips.push({ key: "keys", tone: "warning", text: missing.length === 1 ? `${missing[0].label} not set` : `${missing.length} API keys not set` });
   // Its Lua runs all the same.
-  const { problem } = interfaceOf(extension.manifest) ?? {};
-  if (problem) strips.push({ key: "interface", tone: "warning", text: problem });
+  const ui = interfaceOf(extension.manifest);
+  if (ui?.problem) strips.push({ key: "interface", tone: "warning", text: ui.problem });
+  else if (ui && interfacesOff) strips.push({ key: "interfaces-off", tone: "neutral", text: INTERFACES_OFF });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }

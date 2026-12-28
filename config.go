@@ -43,6 +43,10 @@ type Config struct {
 	WhenQuitting   string `mapstructure:"when_quitting"` // "ask", "keep" or "stop": whether quitting stops owned runs (quit_question.go); anything else reads as "ask"
 	WindowTabs     string `mapstructure:"window_tabs"`   // "system", "always" or "never": whether macOS opens a new connection window as a tab (window_tabs.go); anything else reads as "system"
 
+	// IOSExtensionInterfaces is whether extension interfaces run in the iOS
+	// app. The other apps always run them (interface/mayRun.js).
+	IOSExtensionInterfaces bool `mapstructure:"ios_extension_interfaces"`
+
 	// TestCaseProfile holds the parsed test cases profile.
 	// Ignored by the main application viper instance.
 	TestCaseProfile TestCaseProfile `mapstructure:"-"`
@@ -109,8 +113,12 @@ type Config struct {
 
 const appConfigName = "marasi_appconfig"
 
+// iosInterfacesKey is the flag of Config.IOSExtensionInterfaces.
+const iosInterfacesKey = "ios_extension_interfaces"
+
 var configDefaults = map[string]any{
 	"vim_enabled":     false,
+	iosInterfacesKey:  false,
 	"default_address": "127.0.0.1",
 	"syntax_mode":     "auto",
 	"prettify":        true,

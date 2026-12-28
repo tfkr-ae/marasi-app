@@ -10,7 +10,8 @@
 	import { goToRoute } from "../../navigation.js";
 	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
 	import { extensionsStore } from "../../../stores/extensionsStore.js";
-	import { STATUS } from "../extensionText.js";
+	import { interfacesAllowed } from "../../../stores/interfacesAllowedStore.js";
+	import { INTERFACES_OFF, STATUS } from "../extensionText.js";
 	import InterfacePage from "./InterfacePage.svelte";
 	import { interfaceIdOf } from "./route.js";
 
@@ -21,8 +22,8 @@
 
 	$: id = interfaceIdOf(path);
 	$: entry = $extensionInterfaces.find((e) => e.id === id);
-	$: visited = visitedNow($extensionsStore.installed, id);
-	// Once off, it has to be visited again.
+	$: visited = visitedNow($interfacesAllowed ? $extensionsStore.installed : [], id);
+	// Once it is off, or interfaces are, it has to be visited again.
 	function visitedNow(installed, now) {
 		const running = installed.filter((e) => e.status === "enabled").map((e) => e.id);
 		return new Set(running.filter((e) => visited.has(e) || e === now));
@@ -30,7 +31,7 @@
 	$: mounted = $extensionInterfaces.filter((e) => visited.has(e.id));
 	// Why there is nothing at `path`, once that is known.
 	$: ext = $extensionsStore.installed.find((e) => e.id === id);
-	$: missing = !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Extension is gone";
+	$: missing = !$interfacesAllowed ? INTERFACES_OFF : !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Extension is gone";
 
 	function manage() {
 		if (ext) extensionsStore.select(id, "overview");

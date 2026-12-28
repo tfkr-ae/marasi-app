@@ -66,7 +66,7 @@
 	import { confirmModal } from "../../lib/modals.js";
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
-	import { MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth, windowsShown } from "../../lib/platform.js";
+	import { IOS_ONLY_SECTIONS, MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth, platform, windowsShown } from "../../lib/platform.js";
 	import { swipePanes } from "../../lib/paneSwipe.js";
 	import { followChromeConfig } from "../../lib/chromeConfigEvents.js";
 	import { service } from "../../lib/service/index.js";
@@ -126,12 +126,13 @@
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
 		{ id: "content-types", name: "Content Types", hint: "Types the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
+		{ id: "extensions", name: "Extensions", hint: "Extension interfaces", icon: RAIL_ICONS.extensions },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
 	];
-	const listed = (onMobile) => allSections.filter((entry) => !(onMobile && MOBILE_HIDDEN_SECTIONS.has(entry.id)));
-	$: sections = listed($mobile);
+	const listed = (on) => allSections.filter(({ id }) => (on === "desktop" || !MOBILE_HIDDEN_SECTIONS.has(id)) && (on === "ios" || !IOS_ONLY_SECTIONS.has(id)));
+	$: sections = listed($platform);
 	const syntaxModes = [
 		["disabled", "Disabled"],
 		["auto", "Auto"],
@@ -144,7 +145,7 @@
 	// Settings opens where the researcher left it (lib/settingsMemory.js).
 	const recalled = settingsView(
 		recallSettings(),
-		listed(get(mobile)).map((entry) => entry.id),
+		listed(get(platform)).map((entry) => entry.id),
 	);
 	let section = recalled.section;
 	// Narrow screens (a phone, the iPhone Duo folded) show the sections list
@@ -1722,6 +1723,24 @@
 						</div>
 					</div>
 				{/each}
+			{:else if section === "extensions"}
+				<h3 class="text-sm font-bold">Extensions</h3>
+				<div class={row}>
+					<div>
+						<p>Extension interfaces</p>
+						<p class="text-xs opacity-70">Let extensions open pages of their own</p>
+					</div>
+					<div class="{control} justify-end">
+						<!-- Not bound: interfaces run only once it is saved. -->
+						<SlideToggle
+							name="extension-interfaces"
+							label="Extension interfaces"
+							active="bg-primary-500"
+							checked={$marasiConfig.IOSExtensionInterfaces}
+							on:change={(event) => setFlag("ios_extension_interfaces", String(event.target.checked))}
+						/>
+					</div>
+				</div>
 			{:else if section === "maintenance"}
 				<h3 class="text-sm font-bold">Maintenance</h3>
 				<p class="mb-4 text-xs opacity-70">

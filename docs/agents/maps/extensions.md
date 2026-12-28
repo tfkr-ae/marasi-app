@@ -118,7 +118,15 @@ Marasi's approval is for the Lua on the instance machine. Each device also keeps
 Where the next tickets go:
 
 - **Auto-start** (`entry.background`): add the extension's id to `visited` in `InterfacePages.svelte`. An unapproved one then waits, hidden. The prompt's line is one more `Section` in `ApprovalModal.svelte` and in `ApproveInterface.svelte`.
-- **Interfaces off** (iOS): `cover` is the one place the extension's prompt approves an interface, and `extensionInterfaces` the one list of what can open.
+
+### Off on iOS
+
+An iPhone or iPad runs no interface until Settings → Extensions → Extension interfaces is on (`ios_extension_interfaces` in the app's config, off by default). The other apps have no such setting.
+
+- **One answer.** `interfacesAllowed` (`stores/interfacesAllowedStore.js`, from `interfacesMayRun` in `mayRun.js`) says whether interfaces may run here. Whatever shows, starts or approves an interface reads it, or `extensionInterfaces`, which is empty while it is false. It is false until the config is read.
+- **While off,** there are no tiles, shortcuts, Open or pages, the extension's prompt says and approves nothing about the interface, and `stripsOf` adds "Interfaces are off" with Open Settings. The Lua runs as usual.
+- **Turned on,** an interface asks at its first Open, unless this device approved the same HTML before. **Turned off,** every page unmounts, which closes its frame and bridge.
+- **Checking it:** the `ios` case. `docs/app-store-review.md` has the notes for App Review.
 
 ### The sandbox
 

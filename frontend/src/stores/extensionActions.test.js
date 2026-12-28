@@ -2,7 +2,7 @@
 // fake Marasi that holds their manifests.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { createExtensionActions } from "./createExtensionActions.js";
 import { createExtensionInterfaces } from "./createExtensionInterfaces.js";
 import { createExtensionManifests } from "./createExtensionManifests.js";
@@ -31,10 +31,11 @@ function setup(installed) {
   const extensions = createExtensionsStore(createExtensionsApi(client));
   const manifests = createExtensionManifests(extensions);
   const actions = createExtensionActions(manifests);
-  const interfaces = createExtensionInterfaces(manifests);
+  const allowed = writable(true);
+  const interfaces = createExtensionInterfaces(manifests, allowed);
   const reads = (id) => client.calls.filter((c) => c.path === `/extensions/${id}`).length;
   const offered = () => get(actions).map((e) => [e.name, e.actions.map((a) => a.id)]);
-  return { marasi, extensions, reads, offered, interfaces, summary };
+  return { marasi, extensions, reads, offered, interfaces, allowed, summary };
 }
 
 test("only running extensions with actions offer them, each manifest read once per version", async () => {
@@ -79,9 +80,9 @@ test("a manifest that couldn't be read is read again with the next list, not on 
   assert.deepEqual(offered(), [["alpha", ["mark"]]]);
 });
 
-test("a running extension's interface is there, and one this app can't open isn't", async () => {
+test("a running extension's interface is there while interfaces may run, and one this app can't open isn't", async () => {
   const app = (entry) => ({ "marasi-app": { ui: "assets/index.html", sdk: 1, ...entry } });
-  const { extensions, interfaces } = setup([
+  const { extensions, interfaces, allowed } = setup([
     { id: "zeta", name: "Zeta", clients: app({ rail: { label: "Z", icon: "zap" } }) },
     { id: "alpha", name: "Alpha", permissions: ["traffic:read"], clients: app() },
     { id: "newer", name: "Newer", clients: app({ sdk: 9 }) },
@@ -95,4 +96,6 @@ test("a running extension's interface is there, and one this app can't open isn'
     { id: "alpha", name: "Alpha", digest: "d-alpha", permissions: ["traffic:read"], packageId: "tfkr/alpha", ...common, label: "Alpha", icon: "" },
     { id: "zeta", name: "Zeta", digest: "d-zeta", permissions: [], packageId: "tfkr/zeta", ...common, label: "Z", icon: "zap" },
   ]);
+  allowed.set(false);
+  assert.deepEqual(get(interfaces), []);
 });
