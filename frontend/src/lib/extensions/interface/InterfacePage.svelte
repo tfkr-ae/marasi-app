@@ -34,6 +34,8 @@
 	// While it waits for approval: `{html, before, declined}`, with the HTML it
 	// received, which hasn't run, and the permissions approved here before.
 	let asking = null;
+	// The HTML that runs without an approval, as a watched version, else null.
+	let watched = null;
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
 
@@ -42,33 +44,47 @@
 		frameText = null;
 		stopped = "";
 		asking = null;
+		watched = null;
 		try {
 			const html = await app.extensions.asset(entry.id, entry.ui);
-			const { approved, permissions } = await approvals.review(entry, html);
+			const reviewed = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (approved) run(html);
-			else asking = { html, before: permissions, declined: false };
+			if (reviewed.approved || reviewed.watched) run(html, reviewed);
+			else ask(html, reviewed);
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
-	// Runs `html`, which this device approved.
-	function run(html) {
+	function ask(html, { permissions }) {
+		frameText = null;
+		watched = null;
+		asking = { html, before: permissions, declined: false };
+	}
+	// Runs `html`, which this device approved, or which may run as a watched version.
+	function run(html, { approved }) {
+		asking = null;
+		watched = approved ? null : html;
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
 		frameText = outerDocument({ inner, relay, key });
 	}
-	// It may have been approved since: here, or with its extension.
+	// It may have been approved since: here, or with its extension. Or a normal
+	// install of the same version ended what let a watched one run.
 	async function recheck() {
 		const mine = opening;
-		const { html } = asking;
-		const { approved } = await approvals.review(entry, html);
-		if (!approved || mine !== opening || !asking) return;
-		asking = null;
-		run(html);
+		const html = asking?.html ?? watched;
+		const reviewed = await approvals.review(entry, html);
+		if (mine !== opening) return;
+		if (asking) {
+			// After Not now, only an approval starts it.
+			if (reviewed.approved || (reviewed.watched && !asking.declined)) run(html, reviewed);
+		} else if (watched !== null) {
+			if (reviewed.approved) watched = null;
+			else if (!reviewed.watched) ask(html, reviewed);
+		}
 	}
 	open();
-	onDestroy(approvals.subscribe(() => asking && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
+	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => opening++);
 
 	/** Starts the interface again, afresh. */
@@ -83,6 +99,7 @@
 	}
 	function stop() {
 		frameText = null;
+		watched = null;
 		stopped = "Interface stopped";
 	}
 </script>
