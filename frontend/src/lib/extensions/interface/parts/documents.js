@@ -104,7 +104,7 @@ export const documents = {
     documents: {
       permission: null,
       listen(mount, name, forward) {
-        if (!EVENTS.has(name)) throw refuse("unknown_event", `documents has no event ${name}`);
+        if (!EVENTS.has(name)) throw refuse("unknown_event", `documents has no event ${name}, only: ${[...EVENTS].join(", ")}`);
         return mount.app.service.on(`document.${name}`, (event) => event.owner_type === "extension" && event.owner_id === mount.id && forward(event));
       },
     },
