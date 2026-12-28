@@ -36,6 +36,8 @@ The page has three entry points, and all of them lead to `runMenuAction`:
 - **Shortcut.** An entry in `drawerMenu` calls `runShortcut`, which finds the row-menu item with the same `actionId` (`menuAction`) and runs it as if it had been chosen.
 - **Drawer controls.** `DrawerCommandStrip.svelte`, `DrawerPaneBar.svelte`, `DrawerRightRail.svelte`, and `DrawerMobileStage.svelte` send an action id, and `LedgerDrawer.svelte` passes it on to `drawerHandlers`. An id `drawerHandlers` lacks, such as `global.send-to-cyberchef`, runs through `menuDispatcher.run`.
 
+The Extensions item (`extensionItems`) holds the running extensions' actions, which `runMenuAction` hands to `runExtensionAction` with the target's selection, ⌘A included. See `extensions.md`.
+
 To add a row-menu action:
 1. Add the item to `menuFor`, with an `actionId` if it has a shortcut, and `disabled` when it can't run on a ⌘A selection.
 2. Add its icon to `ICONS` in `RowMenu.svelte` if it is new.
@@ -54,7 +56,7 @@ A count of zero is reported by `unchanged`, with its text from `unchangedText` i
 
 ## Live traffic and project switches
 
-`ledgerStore.js` and `sitemapStore.js` follow the service's `traffic.request` and `traffic.response` events (`toRequestEvent`, `toResponseEvent` in `trafficApi.js`). The Ledger shows new rows when it next flushes (`flush`). `websocket.opened`, `websocket.closed` and `websocket.handshake_ended` patch rows through `patchWebSocketMetadata`. A row's `Streamed` (Marasi's `streamed`, GLOSSARY Streamed pair; `toRow`, null from a Marasi before 3cf721d) is replaced by `streamed_pair.started`, `.updated` and `.ended` (`STREAMED_PAIR_EVENTS`, `toStreamedEvent`, the store's `onStreamedPair`, which also marks a request still in the buffer) and by a streamed pair's `traffic.response`; the cards' `pairRows` takes the same events. `streamedBadge` in `table.js` draws its badge: live coloured, ended plain, cancelled, reset or cut short slashed, with each direction's framing in the label.
+`ledgerStore.js` and `sitemapStore.js` follow the service's `traffic.request` and `traffic.response` events (`toRequestEvent`, `toResponseEvent` in `trafficApi.js`). The Ledger shows new rows when it next flushes (`flush`). Both events carry the highlight an extension's hook set; a response without one leaves the key out, so the row's stands. `websocket.opened`, `websocket.closed` and `websocket.handshake_ended` patch rows through `patchWebSocketMetadata`. A row's `Streamed` (Marasi's `streamed`, GLOSSARY Streamed pair; `toRow`, null from a Marasi before 3cf721d) is replaced by `streamed_pair.started`, `.updated` and `.ended` (`STREAMED_PAIR_EVENTS`, `toStreamedEvent`, the store's `onStreamedPair`, which also marks a request still in the buffer) and by a streamed pair's `traffic.response`; the cards' `pairRows` takes the same events. `streamedBadge` in `table.js` draws its badge: live coloured, ended plain, cancelled, reset or cut short slashed, with each direction's framing in the label.
 
 Another client's changes show without a resync:
 - `metadata.updated` replaces the pair's `Metadata` (`onMetadataUpdated`), and `note.updated` and `note.deleted` set `has_note` (`onNoteUpdated`, `onNoteDeleted`). Each makes a new row object. `LedgerDrawer.svelte` reads the note and an open metadata pane again whenever its row changes. While the note pane is open, the new text replaces it only when nothing typed waits to save, and `noteVersion` restarts the editor.

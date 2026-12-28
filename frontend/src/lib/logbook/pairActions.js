@@ -11,6 +11,7 @@ import { addPairToDrawing } from "../tools/addToDrawing.js";
 import { sendPairToChef } from "../tools/cyberchef/sendAction.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { copyWithToast, toastDone, toastError, toastJump } from "../toasts.js";
+import { runExtensionAction } from "../extensions/actions.js";
 import { newRecord } from "./recordEditor.js";
 import { copyText } from "./pairMenu.js";
 
@@ -61,6 +62,8 @@ export async function runPairAction(action, { pair, details, textFor, toastStore
       return addPairToDrawing(toastStore, pair, action.target);
     case "send-to-chef":
       return sendPairToChef(pair.ID, copyText("request", pair, details, textFor), toastStore, action.target);
+    case "extension":
+      return runExtensionAction(action, pairTarget(pair).selection, { toastStore, modalStore });
   }
   const toasts = storeToasts(toastStore)[action.type];
   if (!toasts) return;

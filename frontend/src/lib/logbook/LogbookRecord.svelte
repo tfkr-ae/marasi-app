@@ -10,7 +10,7 @@
 	import { observeSize } from "../observeSize.js";
 	import { tick } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { AlertTriangle, ArrowLeft, ArrowRight, BookCheck, Pencil, Trash2 } from "lucide-svelte";
+	import { AlertTriangle, ArrowLeft, ArrowRight, BookCheck, Pencil, Puzzle, Trash2 } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastError, toastDone } from "../toasts.js";
 	import EvidenceSection from "./EvidenceSection.svelte";
@@ -39,6 +39,8 @@
 	export let onEdit = () => {};
 	export let onDelete = () => {};
 	export let onOpen = (kind, id) => {};
+	/** Opens the extension actions on the record, or null while none is on offer. */
+	export let onExtensions = null;
 
 	let width = 0;
 	// The record's scrolling body on the desktop; on a phone each tab's
@@ -194,6 +196,11 @@
 		<button id="logbookEdit" class="btn btn-sm flex-none {primary}" title="Edit" on:click={onEdit}
 			aria-label="Edit"><span class="btn-content"><Pencil size={12} class="mr-1" /><span class="record-label">Edit</span></span></button
 		>
+		{#if onExtensions}
+			<button id="logbookExtensions" class="btn btn-sm flex-none px-2.5 {primary}" title="Extensions" aria-label="Extensions" aria-haspopup="menu" on:click={onExtensions}
+				><span class="flex h-5 items-center"><Puzzle size={14} /></span></button
+			>
+		{/if}
 		<button id="logbookDelete" class="btn btn-sm flex-none px-2.5 {primary}" title="Delete" aria-label="Delete" on:click={onDelete}
 			><span class="flex h-5 items-center"><Trash2 size={14} /></span></button
 		>
@@ -388,6 +395,7 @@
 		}
 		:global(html.mobile .logbook-record-head > #logbookNext),
 		:global(html.mobile .logbook-record-head > #logbookEdit),
+		:global(html.mobile .logbook-record-head > #logbookExtensions),
 		:global(html.mobile .logbook-record-head > #logbookDelete) {
 			width: 2.75rem;
 			padding: 0;

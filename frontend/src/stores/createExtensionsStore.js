@@ -248,6 +248,8 @@ export function createExtensionsStore(api, timers = globalThis) {
     const installed = installedOf(state);
     return {
       loaded: state.loaded,
+      /** The project they were read from, `{path, token}`, or null. */
+      project: state.project,
       /** The project's extensions, by name. */
       installed,
       /** Those that wait for approval. */

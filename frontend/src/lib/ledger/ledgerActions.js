@@ -26,6 +26,7 @@ import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { highlightPalette } from "../../stores/highlightsStore";
 import { findingStore } from "../../stores/findingStore";
 import { newRecord } from "../logbook/recordEditor.js";
+import { runExtensionAction } from "../extensions/actions.js";
 import { addPairToDrawing } from "../tools/addToDrawing.js";
 import { sendPairToChef } from "../tools/cyberchef/sendAction.js";
 import {
@@ -489,6 +490,8 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 				return clearNotes(target);
 			case "delete":
 				return deleteFromProject(target);
+			case "extension":
+				return runExtensionAction(action, target.selection, { toastStore, modalStore });
 		}
 	}
 

@@ -19,6 +19,8 @@
 
 	export let store;
 	export let onOpen = (kind, id) => {};
+	/** A right-click or long press on a record: (event, kind, record). */
+	export let onMenu = (event, kind, record) => {};
 	export let onNewFinding = () => {};
 	export let onNewTestCase = () => {};
 	/** The outline's search, the same filter as the toolbar's search. */
@@ -203,6 +205,7 @@
 							aria-current={on ? "true" : undefined}
 							data-dock-pick
 							on:click={() => onOpen(section.kind, record.ID)}
+							on:contextmenu={(event) => onMenu(event, section.kind, record)}
 						>
 							{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 							{#if group.title === null && section.kind === "finding"}<span

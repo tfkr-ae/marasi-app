@@ -24,7 +24,7 @@
 	import { httpHighlighting } from "../httpHighlight.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
-	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { CornerDownRight, Forward, X } from "lucide-svelte";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { hiddenHeadersState } from "../../stores/hiddenHeadersStore.js";
@@ -46,7 +46,9 @@
 	import ResponseModeToggle from "../render/ResponseModeToggle.svelte";
 	import ResponseRenderPane from "../render/ResponseRenderPane.svelte";
 	import { pairMenu } from "../pairEditorMenu.js";
-	import { checkpointMenuFor } from "./itemMenu.js";
+	import { checkpointMenuFor, pairOfItem } from "./itemMenu.js";
+	import { runExtensionAction } from "../extensions/actions.js";
+	import { extensionActions } from "../../stores/extensionActionsStore.js";
 
 	export let store;
 	/** { item, summary, launch, context } for the selected item. */
@@ -58,6 +60,8 @@
 	export let onDrop = (id) => {};
 	/** Puts `url`, the item's, on the clipboard. */
 	export let onCopyURL = (url) => {};
+	const toastStore = getToastStore();
+	const modalStore = getModalStore();
 	/** "raw" | "render" for held HTTP responses; sticky across held responses. */
 	let responseMode = "raw";
 
@@ -191,13 +195,16 @@
 
 	// The item's menu for the editors (pairEditorMenu.js and itemMenu.js).
 	function editorMenu() {
+		// Kept for the menu's life: another item may take this one's place.
+		const pair = pairOfItem(item);
 		return {
-			items: checkpointMenuFor(item, { blocked: Boolean(error), dirty, url: itemURL(item, text, entry.context ?? {}) }),
+			items: checkpointMenuFor(item, { blocked: Boolean(error), dirty, url: itemURL(item, text, entry.context ?? {}), extensions: $extensionActions }),
 			run: (action) => {
 				if (action.type === "forward") onForward(item.ID, action.interceptResponse ? { interceptResponse: true } : undefined);
 				else if (action.type === "drop") onDrop(item.ID);
 				else if (action.type === "copy-url") onCopyURL(itemURL(item, text, entry.context ?? {}));
 				else if (action.type === "revert") revert();
+				else if (action.type === "extension") runExtensionAction(action, { ids: [pair] }, { toastStore, modalStore });
 			},
 			title: itemTitle(summary, request?.Number),
 			detail: summary.host || null,

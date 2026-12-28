@@ -83,8 +83,8 @@ export function toastError(toastStore, message, error, options) {
  * Shows a neutral toast whose `label` button closes it and calls `go`,
  * which leaves for another page.
  */
-export function toastJump(toastStore, message, label, go) {
-  return toastDone(toastStore, message, { action: { label, response: go } });
+export function toastJump(toastStore, message, label, go, options) {
+  return toastDone(toastStore, message, { ...options, action: { label, response: go } });
 }
 
 /**

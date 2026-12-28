@@ -4,6 +4,7 @@
 	// one), then three. Each section gets `ext` and draws its own heading.
 	// A phone has the settings in a tab of their own (SettingsTab.svelte).
 	import { phoneWidth } from "../platform.js";
+	import ActionsSection from "./sections/ActionsSection.svelte";
 	import AboutSection from "./sections/AboutSection.svelte";
 	import MessagesSection from "./sections/MessagesSection.svelte";
 	import PermissionsSection from "./sections/PermissionsSection.svelte";
@@ -13,7 +14,7 @@
 	export let ext;
 
 	$: panes = [
-		{ key: "lead", sections: [AboutSection, SavedSection] },
+		{ key: "lead", sections: [AboutSection, ActionsSection, SavedSection] },
 		{ key: "main", sections: SETTINGS_SECTIONS },
 		{ key: "side", sections: [PermissionsSection, MessagesSection] },
 	].filter(({ key }) => !$phoneWidth || key !== "main");

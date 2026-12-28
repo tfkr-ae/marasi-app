@@ -1,12 +1,13 @@
 <script context="module">
+	import NotificationsSection from "./sections/NotificationsSection.svelte";
 	import SettingsSection from "./sections/SettingsSection.svelte";
 
 	/** What the Overview shows beside the rest, and a phone in the Settings tab. */
-	export const SETTINGS_SECTIONS = [SettingsSection];
+	export const SETTINGS_SECTIONS = [SettingsSection, NotificationsSection];
 </script>
 
 <script>
-	// The settings on a phone, whose Overview has no room for them.
+	// The settings and notifications on a phone, whose Overview has no room for them.
 	export let ext;
 </script>
 

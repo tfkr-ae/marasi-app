@@ -9,6 +9,7 @@
 	import { highlightPalette } from "../../stores/highlightsStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { findingStore } from "../../stores/findingStore";
+	import { extensionActions } from "../../stores/extensionActionsStore.js";
 	import {
 		focusedPair,
 		ledgerStore,
@@ -72,6 +73,7 @@
 		recipes: $recipes,
 		chef: $chefShown,
 		palette: $highlightPalette,
+		extensions: $extensionActions,
 		pendingLaunches: Object.values($launchpadStore.launchesById ?? {}).filter((launch) => launch.Status === "pending"),
 		all: Boolean(rowMenu.target?.all),
 		count: rowMenu.target?.all ? $liveSize : null,

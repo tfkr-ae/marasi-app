@@ -464,7 +464,7 @@ test("createLaunchpad resolves to the new launchpad's id; deleteLaunchpad remove
 test("stream events map to the live request, response and upgrade shapes the Ledger patches with", () => {
   assert.deepEqual(
     toRequestEvent({ id: "a", number: 9, scheme: "https", method: "GET", host: "h", path: "/", metadata: {}, requested_at: "t1", sitemap_node: "https://h/", client_protocol: "h2", origin_protocol: "h2" }),
-    { ID: "a", Number: 9, Scheme: "https", Method: "GET", Host: "h", Path: "/", Metadata: {}, RequestedAt: "t1", SitemapNode: "https://h/", ClientProtocol: "h2", OriginProtocol: "h2" },
+    { ID: "a", Number: 9, Scheme: "https", Method: "GET", Host: "h", Path: "/", Metadata: {}, RequestedAt: "t1", SitemapNode: "https://h/", ClientProtocol: "h2", OriginProtocol: "h2", Highlight: null },
   );
   assert.deepEqual(
     toResponseEvent({ id: "a", status: "101 Switching Protocols", status_code: 101, content_type: "", length: "0", metadata: { protocol: "websocket" }, responded_at: "t2", upstream_proxy: null }),

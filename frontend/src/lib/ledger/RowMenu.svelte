@@ -38,6 +38,7 @@
 		Minus,
 		Pen,
 		Plus,
+		Puzzle,
 		Radio,
 		Search,
 		Send,
@@ -127,6 +128,7 @@
 		forward: Forward,
 		"corner-down-right": CornerDownRight,
 		undo: RotateCcw,
+		puzzle: Puzzle,
 		x: X,
 	};
 	const SEVERITY_CLASS = { ...SEVERITY_BADGE, Informational: "bg-surface-500 text-white" };

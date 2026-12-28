@@ -1,0 +1,87 @@
+// Running an Extension action: its input, the question a `confirm` one asks,
+// and where its result goes. A researcher still on the page it started from
+// is taken to the result; one who left hears that it is still running, then
+// gets the result as a toast with Show, even after coming back. actions.js
+// binds it to the app.
+import { get } from "svelte/store";
+import { plural } from "../ledger/counts.js";
+import { confirmModal } from "../modals.js";
+import { showToast, toastDone, toastJump } from "../toasts.js";
+import { MAX_ITEMS, TOO_MANY } from "./actionItems.js";
+import { toastRefusal } from "./extensionText.js";
+import { toResult } from "./openTarget.js";
+
+const NOUNS = { pair: "request", finding: "finding", test_case: "test case" };
+
+// Refusals of the call itself, whose text is Marasi's: any other text is the
+// extension's own.
+const MOVED_ON = new Set(["project_changed", "extension_changed", "superseded"]);
+
+/**
+ * Runs `action` of `extension` (an item's, see actionItems.js) on
+ * `selection`, in Marasi's shape: `{ ids }` or a query selection; null for
+ * the project. Never rejects.
+ *
+ * - `extensions` is the extensions store.
+ * - `resolve(selection, max)` gives a selection's ids (selectionIds).
+ * - `path` is a store of the open page's path.
+ * - `follow(open, still)` goes to a result (createFollower).
+ * - `toastStore` and `modalStore` are Skeleton's.
+ */
+export async function runAction({ extension, action }, selection, { extensions, resolve, path, follow, toastStore, modalStore }) {
+  const from = get(path);
+  const { project } = get(extensions);
+  const say = (text) => `${extension.name}: ${text}`;
+
+  function ask(count) {
+    const on = count === null ? "the project" : plural(count, NOUNS[action.on]);
+    return new Promise((response) =>
+      modalStore.trigger(confirmModal({ title: `${action.label}?`, body: `Run on ${on}`, buttonTextConfirm: "Run", response })),
+    );
+  }
+  // The choice was made in this project, over this version of the extension.
+  function changed() {
+    const now = get(extensions);
+    if (now.project?.token !== project?.token) return "project_changed";
+    return now.installed.find((e) => e.id === extension.id)?.digest === extension.digest ? null : "extension_changed";
+  }
+
+  let running = false;
+  let left = false;
+  let unfollow = () => {};
+  try {
+    const ids = action.on === "project" ? null : await resolve(selection, MAX_ITEMS);
+    if (ids?.length > MAX_ITEMS) return void toastDone(toastStore, TOO_MANY);
+    if (ids?.length === 0) return void toastDone(toastStore, `No ${NOUNS[action.on]}s to run on`);
+    // The question would wait behind the modal.
+    if (action.confirm && get(modalStore).length) return void toastDone(toastStore, "Close the dialog first");
+    if (action.confirm && !(await ask(ids && ids.length))) return;
+    const code = changed();
+    if (code) throw { code };
+
+    running = true;
+    unfollow = path.subscribe((now) => {
+      if (left || now === from) return;
+      left = true;
+      if (running) toastDone(toastStore, say(`${action.label} is still running`));
+    });
+    const answer = await extensions.call(extension.id, "POST", `/extensions/${extension.id}/fn/${encodeURIComponent(action.route)}`, {
+      body: ids ? { type: action.on, ids } : { type: "project" },
+      onAnswer: () => (running = false),
+    });
+
+    const { message, open } = toResult(answer);
+    // A modal opened since is something else the researcher is doing.
+    const still = () => !left && !get(modalStore).length;
+    const followed = open && still() && (await follow(open, still));
+    const text = say(message || `${action.label} finished`);
+    if (open && !followed) toastJump(toastStore, text, "Show", () => follow(open));
+    else if (message || !open) toastDone(toastStore, text);
+  } catch (err) {
+    const own = !MOVED_ON.has(err?.code) && err?.body?.message;
+    if (own) showToast(toastStore, "error", say(own));
+    else toastRefusal(toastStore, say(`${action.label} failed`), err);
+  } finally {
+    unfollow();
+  }
+}
