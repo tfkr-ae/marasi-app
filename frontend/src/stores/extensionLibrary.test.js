@@ -21,7 +21,7 @@ const pack = (version, fields = {}) => ({
   version,
   digest: `sha256:${version}`,
   auto_include: false,
-  manifest: { id: PKG, name: "Notes", version, author: "Acme", description: "Keeps notes.", permissions: ["traffic:read"], settings },
+  manifest: { id: PKG, name: "Notes", version, author: "Acme", description: "Keeps notes.", permissions: ["traffic:read"], settings, secrets: [{ key: "API_KEY", label: "API key" }] },
   ...fields,
 });
 const installation = (id, fields = {}) => ({ id, name: "Notes", package_id: PKG, version: "1", digest: "sha256:1", status: "enabled", enabled: true, updated_at: "2026-12-28T10:00:00Z", ...fields });
@@ -29,7 +29,7 @@ const removed = (id, fields = {}) => installation(id, { status: "removed", enabl
 const refusal = (status, error) => ({ status, body: { error, message: error } });
 
 function setup({ library = [pack("1")], extensions = [], trusted = [], documents = {} } = {}) {
-  const marasi = { path: "/p/one.marasi", library, extensions, trusted, documents, installs: [], approvals: [], ran: [] };
+  const marasi = { path: "/p/one.marasi", library, extensions, trusted, documents, installs: [], approvals: [], ran: [], secrets: {} };
   const find = (id) => marasi.extensions.find((e) => e.id === id);
   const put = (extension) => {
     marasi.extensions = [...marasi.extensions.filter((e) => e.id !== extension.id), extension];
@@ -51,6 +51,11 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
       return { package_id: PKG };
     },
     [`POST /extensions/library/${PKG}/auto-include`]: (_, { auto_include }) => Object.assign(byPackage(PKG), { auto_include }),
+    [`GET /extensions/library/${PKG}/secrets`]: () => ({ items: Object.keys(marasi.secrets).map((key) => ({ key })) }),
+    [`PUT /extensions/library/${PKG}/secrets/API_KEY`]: (_, { value }) => {
+      marasi.secrets.API_KEY = value;
+      return { key: "API_KEY" };
+    },
     "POST /extensions": (_, body) => {
       marasi.installs.push(body);
       const { version, digest } = byPackage(body.package_id);
@@ -169,6 +174,10 @@ test("with kept data the prompt opens before anything is installed, with each co
   const [[, { ext, kept, project }]] = prompts;
   assert.deepEqual([marasi.installs, project], [[], "/p/one.marasi"]);
   assert.deepEqual([ext.id, ext.digest, ext.enabled, ext.settings], [null, "sha256:1", true, { colour: 3, header: "Authorization" }]);
+  // Its missing keys can be typed before it is installed.
+  assert.deepEqual(ext.savedKeys, []);
+  await app.library.saveKey(PKG, "API_KEY", "s3cret");
+  assert.deepEqual([await app.library.savedKeys(ext), marasi.secrets, marasi.installs], [["API_KEY"], { API_KEY: "s3cret" }, []]);
   // A saved value this version can't use gives way to its default, as in Marasi.
   assert.deepEqual(kept.map((k) => [k.id, k.settings]), [["old", { colour: 5, header: "Authorization" }], ["older", { colour: 3, header: "Authorization" }]]);
 });

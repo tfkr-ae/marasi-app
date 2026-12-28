@@ -5,7 +5,7 @@
 	// tabs. State lives in extensionsStore and extensionLibrary (see
 	// stores/createExtensionsStore.js and createExtensionLibrary.js); while the
 	// page is open it watches both.
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { PanelLeft, Search } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
@@ -40,6 +40,14 @@
 	$: ext = $extensionsStore.selected;
 	$: ({ tabs, open } = tabsFor($extensionsStore.tab, $phoneWidth));
 
+	// Goes to the first API key that isn't set. Only a phone has the Settings
+	// tab: elsewhere it opens the Overview, which holds them.
+	async function addKey() {
+		extensionsStore.setTab("settings");
+		await tick();
+		document.querySelector("[data-testid=extensions-page] [data-missing-key]")?.focus();
+	}
+
 	// The buttons of the strips under the header, by strip.
 	let working = false;
 	const during = (run) => async () => {
@@ -49,6 +57,7 @@
 	};
 	$: stripActions = {
 		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension(app, ext.id) }],
+		keys: [{ label: "Add key", onClick: addKey }],
 		library: [
 			{ label: "Add to library", disabled: working, onClick: during(toLibrary) },
 			{ label: `Replace with ${ext?.libraryVersion}`, disabled: working, onClick: during(() => replaceFromLibrary(app, ext.packageId)) },

@@ -28,7 +28,7 @@ const summary = (id, fields = {}) => ({
   updated_at: "2026-12-28T10:00:00Z",
   ...fields,
 });
-const manifest = (id) => ({ id: `acme/${id}`, name: id, version: "1.0.0", settings: [{ key: "colour", label: "Colour", type: "number", default: 3 }] });
+const manifest = (id) => ({ id: `acme/${id}`, name: id, version: "1.0.0", settings: [{ key: "colour", label: "Colour", type: "number", default: 3 }, { key: "header", label: "Header", type: "text", default: "Authorization" }], secrets: [{ key: "API_KEY", label: "API key" }] });
 const line = (n, text = `line ${n}`) => ({ time: `2026-12-28T10:00:00.${String(n).padStart(9, "0")}Z`, level: "info", source: "print", text });
 const refusal = (status, error) => ({ status, body: { error, message: error } });
 const doc = (id, kind, body_size) => ({ id, kind, body_size, attachment_count: 0 });
@@ -36,7 +36,7 @@ const doc = (id, kind, body_size) => ({ id, kind, body_size, attachment_count: 0
 // `marasi` is the instance's state, changed by the test as another client
 // would; `routes` can be overridden to hold an answer back.
 function setup(extensions = [summary("zeta"), summary("alpha")]) {
-  const marasi = { path: "/p/one.marasi", token: "run.1", extensions, logs: {}, documents: {}, settings: { colour: 3 } };
+  const marasi = { path: "/p/one.marasi", token: "run.1", extensions, logs: {}, documents: {}, settings: { colour: 3, header: "Authorization" }, settingsDoc: null, secrets: {} };
   const find = (id) => marasi.extensions.find((e) => e.id === id);
   const checked = (id, answer) => (query, body, headers) => {
     const project = headers["X-Marasi-Project-Token"];
@@ -53,7 +53,25 @@ function setup(extensions = [summary("zeta"), summary("alpha")]) {
   for (const id of ["alpha", "zeta", "beta"]) {
     routes[`GET /extensions/${id}`] = checked(id, () => ({ ...find(id), manifest: manifest(id), index: { hooks: [], routes: {} }, settings: marasi.settings }));
     routes[`GET /extensions/${id}/logs`] = checked(id, () => ({ items: marasi.logs[id] ?? [] }));
-    routes[`GET /documents/extension/${id}`] = checked(id, ({ cursor }) => {
+    // The settings Document, checked by its revision as Marasi does.
+    const saveSettings = (body) => {
+      marasi.settings = { colour: 3, header: "Authorization", ...body };
+      marasi.settingsDoc = { id: "s1", kind: "marasi.settings", body, body_size: 2, revision: (marasi.settingsDoc?.revision ?? 0) + 1 };
+      return marasi.settingsDoc;
+    };
+    routes[`POST /documents/extension/${id}`] = checked(id, (_, { body }) => (marasi.settingsDoc ? refusal(409, "extension_settings_exist") : saveSettings(body)));
+    routes[`PUT /documents/extension/${id}/s1`] = (query, sent, headers) =>
+      checked(id, () => {
+        if (!marasi.settingsDoc) return refusal(404, "not_found");
+        return headers["If-Match"] === `"${marasi.settingsDoc.revision}"` ? saveSettings(sent.body) : refusal(412, "revision_conflict");
+      })(query, sent, headers);
+    routes[`GET /extensions/library/acme/${id}/secrets`] = () => ({ items: Object.keys(marasi.secrets).map((key) => ({ key, updated_at: "2026-12-28T10:00:00Z" })) });
+    routes[`PUT /extensions/library/acme/${id}/secrets/API_KEY`] = (_, { value }) => {
+      marasi.secrets.API_KEY = value;
+      return { key: "API_KEY", updated_at: "2026-12-28T10:00:00Z" };
+    };
+    routes[`GET /documents/extension/${id}`] = checked(id, ({ cursor, kind }) => {
+      if (kind) return { items: marasi.settingsDoc ? [marasi.settingsDoc] : [], next_cursor: null };
       const [page, next] = cursor ? [1, null] : [0, "more"];
       const pages = marasi.documents[id] ?? [[]];
       return { items: pages[page] ?? [], next_cursor: pages.length > 1 ? next : null };
@@ -259,7 +277,7 @@ test("while the page watches, the selected extension has its details, saved data
   const stop = store.watch();
   await settled();
   assert.equal(view().selected.manifest.settings[0].key, "colour");
-  assert.deepEqual(view().selected.settings, { colour: 3 });
+  assert.deepEqual(view().selected.settings, { colour: 3, header: "Authorization" });
   assert.deepEqual(view().saved, { documents: 2, bytes: 1024, settings: true });
   assert.deepEqual(texts(view()), ["line 1"]);
 
@@ -308,9 +326,96 @@ timed("a changed document of the selected extension reads its settings and saved
   store.onDocument({ owner_type: "client", owner_id: "alpha" });
   for (let i = 0; i < 5; i++) store.onDocument({ owner_type: "extension", owner_id: "alpha" });
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  assert.equal(client.calls.length - before, 2);
+  assert.deepEqual(
+    client.calls.slice(before).map((c) => c.path).filter((path) => !path.startsWith("/extensions/library/")).sort(),
+    ["/documents/extension/alpha", "/documents/extension/alpha", "/extensions/alpha"],
+  );
   assert.deepEqual(view().selected.settings, { colour: 5 });
   assert.deepEqual(view().saved, { documents: 0, bytes: 0, settings: true });
+});
+
+// The store with `alpha` watched and read.
+async function watching() {
+  const app = setup();
+  await app.store.load();
+  app.store.watch();
+  await settled();
+  return app;
+}
+const settingsWrites = (client) => client.calls.filter((c) => c.path.startsWith("/documents/") && c.method !== "GET");
+
+test("a changed setting is saved over the revision that was shown; one at its default is left out", async () => {
+  const { store, client, view } = await watching();
+  // The second is made before the first is answered, and keeps it.
+  await Promise.all([store.saveSetting("alpha", "colour", 5), store.saveSetting("alpha", "header", "X-Api-Key")]);
+  assert.deepEqual(view().selected.settings, { colour: 5, header: "X-Api-Key" });
+  await store.saveSetting("alpha", "colour", 3);
+  assert.deepEqual(view().selected.settings, { colour: 3, header: "X-Api-Key" });
+  assert.deepEqual(
+    settingsWrites(client).map((c) => [c.method, c.body.body, c.headers["If-Match"]]),
+    [
+      ["POST", { colour: 5 }, undefined],
+      ["PUT", { colour: 5, header: "X-Api-Key" }, '"1"'],
+      ["PUT", { header: "X-Api-Key" }, '"2"'],
+    ],
+  );
+  assert.deepEqual(settingsWrites(client)[0].headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "token-alpha" });
+});
+
+test("a setting another client changed or cleared meanwhile isn't overwritten: its value is read again", async () => {
+  const { store, marasi, view } = await watching();
+  // Another client saves the first settings.
+  marasi.settings = { colour: 7, header: "Authorization" };
+  marasi.settingsDoc = { id: "s1", kind: "marasi.settings", body_size: 2, revision: 1 };
+  await assert.rejects(store.saveSetting("alpha", "colour", 5), { code: "revision_conflict" });
+  assert.equal(view().selected.settings.colour, 7);
+
+  marasi.settings = { colour: 8, header: "Authorization" };
+  marasi.settingsDoc.revision = 2;
+  await assert.rejects(store.saveSetting("alpha", "colour", 5), { code: "revision_conflict" });
+  assert.equal(view().selected.settings.colour, 8);
+
+  // Its Document is gone, the extension isn't.
+  marasi.settings = { colour: 3, header: "Authorization" };
+  marasi.settingsDoc = null;
+  await assert.rejects(store.saveSetting("alpha", "colour", 5), { code: "revision_conflict" });
+  assert.equal(view().selected.settings.colour, 3);
+  await store.saveSetting("alpha", "colour", 5);
+  assert.equal(view().selected.settings.colour, 5);
+});
+
+test("a setting that waits for another's answer isn't saved to the next project", async () => {
+  const { store, client, routes } = await watching();
+  const post = held(routes["POST /documents/extension/alpha"]);
+  routes["POST /documents/extension/alpha"] = post.route;
+  const saves = [store.saveSetting("alpha", "colour", 5), store.saveSetting("alpha", "colour", 6)].map((save) => assert.rejects(save, isSuperseded));
+  await settled();
+  store.clear();
+  await store.load();
+  post.release();
+  await Promise.all(saves);
+  assert.equal(settingsWrites(client).length, 1);
+});
+
+test("an extension knows which of its keys are saved, never their values", async () => {
+  const { store, marasi, routes, view } = await watching();
+  assert.deepEqual(view().selected.savedKeys, []);
+  await store.saveKey("alpha", "API_KEY", "s3cret");
+  assert.equal(marasi.secrets.API_KEY, "s3cret");
+  assert.deepEqual(view().selected.savedKeys, ["API_KEY"]);
+  assert.ok(!JSON.stringify(view()).includes("s3cret"));
+  // The prompt gets them with the answer to an install, and does without them.
+  routes["POST /extensions"] = () => ({ ...summary("alpha", { status: "untrusted" }), manifest: manifest("alpha") });
+  assert.deepEqual((await store.install(new Uint8Array())).savedKeys, ["API_KEY"]);
+  routes["GET /extensions/library/acme/alpha/secrets"] = refusal(500, "internal_server_error");
+  const { error } = console;
+  console.error = () => {};
+  try {
+    assert.equal((await store.install(new Uint8Array())).savedKeys, null);
+    await settled();
+  } finally {
+    console.error = error;
+  }
 });
 
 test("a resync reads everything again and keeps the selection and the tab", async () => {

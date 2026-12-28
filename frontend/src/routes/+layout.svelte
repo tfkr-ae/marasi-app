@@ -78,8 +78,10 @@
 	} from "../stores/checkpointStore";
 	import { checkpointBadge } from "../lib/checkpointBadge.js";
 	import { armoryBadge } from "../lib/armory/armoryBadge.js";
+	import { followerFor } from "../lib/extensions/actions.js";
 	import { reviewExtension } from "../lib/extensions/approval.js";
 	import { waitingBadge, waitingText } from "../lib/extensions/waiting.js";
+	import { extensionNotifications } from "../stores/extensionNotificationsStore.js";
 	import { extensionsStore } from "../stores/extensionsStore.js";
 	import { activeCountsOf, armoryStore } from "../stores/armoryStore";
 	import { select } from "../lib/storeSelect.js";
@@ -448,6 +450,7 @@
 	// toast, which shows on any page.
 	$: checkpointItemContext.load($checkpointItems);
 	let stopAbandonToasts;
+	let stopNotifications;
 	// Full class names, so Tailwind keeps them.
 	const dotTones = {
 		success: { dot: "bg-success-500", ping: "bg-success-400" },
@@ -750,6 +753,8 @@
 					);
 				},
 			);
+			// What extensions notify, on any page too.
+			stopNotifications = extensionNotifications.showOn(toastStore, followerFor(toastStore));
 		});
 		// Touch fixes, on mobile only (lib/touch.js); desktop loads local CLI & carried-CLI info.
 		let stopTouch = () => {};
@@ -778,6 +783,7 @@
 			stopReportingToolDocuments();
 			removeMenuShortcuts();
 			stopAbandonToasts?.();
+			stopNotifications?.();
 			off("update-available");
 			off(QUIT_QUESTION_EVENT);
 			off("update-progress");

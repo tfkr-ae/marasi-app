@@ -8,8 +8,8 @@
 // launch.<status> is published for the terminal statuses only (completed,
 // cancelled, failed); a pending launch is announced as launch.started.
 // stream.reset and stream.dropped are handled directly in client.js, which
-// also sends its own stream.open. extension.event is what an extension emits,
-// and nothing in the app reads one yet.
+// also sends its own stream.open. extension.event is what an extension emits;
+// the app reads its `notify`.
 export const SERVICE_EVENTS = [
   // Traffic and the sitemap
   "traffic.request",
@@ -60,6 +60,7 @@ export const SERVICE_EVENTS = [
   "extension.enabled",
   "extension.removed",
   "extension.log",
+  "extension.event",
   "extension.resync",
   // Documents, which hold an extension's saved data and settings
   "document.created",

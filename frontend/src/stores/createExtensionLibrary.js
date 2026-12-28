@@ -10,7 +10,7 @@ import { derived, get, writable } from "svelte/store";
 import { currentSettings, hasSaved } from "../lib/extensions/keptData.js";
 import { latestRequest } from "../lib/latestRequest.js";
 import { isSuperseded, ServiceError, superseded } from "../lib/service/errors.js";
-import { SETTINGS_KIND, toPackage } from "./extensionsApi.js";
+import { keyPath, SETTINGS_KIND, toPackage } from "./extensionsApi.js";
 
 const LIBRARY = "/extensions/library";
 const newestFirst = (a, b) => b.updatedAt.localeCompare(a.updatedAt);
@@ -156,6 +156,10 @@ export function createExtensionLibrary(extensions) {
       );
       return read.filter((copy) => hasSaved(copy.saved)).sort(newestFirst);
     },
+    /** Which of `pkg`'s API keys are saved, as extensionsStore's `savedKeys`. */
+    savedKeys: (pkg) => extensions.savedKeysOf(pkg),
+    /** Saves an API key of a package that isn't installed. */
+    saveKey: (packageId, key, value) => extensions.call(null, "PUT", keyPath(packageId, key), { body: { value } }),
     /** Deletes what a removed copy left behind. The same call would uninstall one that was restored since. */
     async deleteKept(id) {
       if (!get(extensions).kept.some((copy) => copy.id === id)) {

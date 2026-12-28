@@ -8,6 +8,7 @@
 
 	export let kept;
 	export let restore;
+	export let onChoose;
 	export let disabled = false;
 
 	$: one = kept.length === 1;
@@ -18,13 +19,13 @@
 	<div class="space-y-1 text-xs" role="radiogroup" aria-label="Saved data">
 		{#each kept as copy (copy.id)}
 			<label class="flex items-center gap-2 py-1">
-				<input type="radio" class="radio flex-none" name="restore" value={copy.id} bind:group={restore} {disabled} />
+				<input type="radio" class="radio flex-none" name="restore" checked={restore === copy.id} on:change={() => onChoose(copy.id)} {disabled} />
 				<span class="flex-none">{one ? "Restore saved data" : `Restore ${keptDay(copy.updatedAt, { time: true })}`}</span>
 				{#if !one}<span class="min-w-0 opacity-60">{savedText(copy.saved)}</span>{/if}
 			</label>
 		{/each}
 		<label class="flex items-center gap-2 py-1">
-			<input type="radio" class="radio flex-none" name="restore" value={null} bind:group={restore} {disabled} />
+			<input type="radio" class="radio flex-none" name="restore" checked={restore === null} on:change={() => onChoose(null)} {disabled} />
 			<span class="flex-none">Start fresh</span>
 			<span class="opacity-60">Old data is kept</span>
 		</label>

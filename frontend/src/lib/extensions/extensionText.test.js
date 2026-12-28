@@ -11,6 +11,20 @@ test("the state strip says what an extension waits for, or its error", () => {
   assert.equal(stripsOf({ status: "error", error: "" })[0].text, "Didn't load");
   // It says that they differ, never which is newer.
   assert.deepEqual(stripsOf({ status: "untrusted", differsFromLibrary: true }).map((s) => s.text), ["Needs approval", "Differs from library"]);
+  const keyless = { status: "enabled", differsFromLibrary: true, savedKeys: [], manifest: { secrets: [{ key: "K", label: "API key" }] } };
+  assert.deepEqual(stripsOf(keyless).map((s) => s.key), ["keys", "library"]);
+});
+
+test("the state strip says which API key isn't set, once nothing else is in the way", () => {
+  const texts = (status, savedKeys) => {
+    const manifest = { secrets: [{ key: "A", label: "Archive key" }, { key: "B", label: "Mail key" }] };
+    return stripsOf({ status, error: "", manifest, savedKeys }).map((s) => s.text);
+  };
+  assert.deepEqual(texts("enabled", ["B"]), ["Archive key not set"]);
+  assert.deepEqual(texts("disabled", []), ["2 API keys not set"]);
+  assert.deepEqual(texts("enabled", ["A", "B"]), []);
+  assert.deepEqual(texts("untrusted", []), ["Needs approval"]);
+  assert.deepEqual(texts("error", []), ["Didn't load"]);
 });
 
 test("saved data reads as its documents, its size and whether settings were saved", () => {

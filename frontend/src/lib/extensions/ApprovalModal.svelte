@@ -9,6 +9,9 @@
 	// by itself once the extension no longer waits (another client approved
 	// or removed it, or the project was left).
 	//
+	// The settings are saved with the approval, and the API keys typed here
+	// just before it, so that the extension starts with them.
+	//
 	// With meta.kept, `ext` is a library package that isn't installed yet: the
 	// project keeps data of removed copies, and Marasi gives it back only as
 	// it installs, so the choice comes first (approval.js).
@@ -22,7 +25,10 @@
 	import { approveShown, postpone, toastOutcome } from "./approval.js";
 	import { toastRefusal } from "./extensionText.js";
 	import KeptChoice from "./KeptChoice.svelte";
+	import KeyField from "./KeyField.svelte";
 	import PermissionList from "./PermissionList.svelte";
+	import { declaredSettings, missingKeys, nonDefault, reviewedSettings } from "./settings.js";
+	import SettingsForm from "./SettingsForm.svelte";
 	import Section from "./sections/Section.svelte";
 
 	/** Skeleton passes its modal's parent props; unused. */
@@ -35,7 +41,6 @@
 	let { ext, kept = [], project } = ownModal.meta;
 	// The removed copy to restore, null to start fresh.
 	let restore = kept[0]?.id ?? null;
-	$: if (kept.length) ext = { ...ext, settings: kept.find((copy) => copy.id === restore)?.settings ?? ownModal.meta.ext.settings };
 	let mounted = true;
 	onDestroy(() => {
 		mounted = false;
@@ -46,6 +51,30 @@
 	let busy = false;
 	// Whether the version shown took the place of the one first shown.
 	let changed = false;
+
+	// The form. `keys` holds the API keys typed here, by key.
+	let values;
+	let keys;
+	const reset = (extension) => {
+		values = { ...extension.settings };
+		keys = {};
+	};
+	// Another version, or another copy's settings: the form starts again.
+	function show(extension) {
+		ext = extension;
+		reset(ext);
+	}
+	// The settings a copy brings back are its own; the keys are for every copy.
+	function choose(id) {
+		const typed = keys;
+		restore = id;
+		show({ ...ext, settings: kept.find((copy) => copy.id === id)?.settings ?? ownModal.meta.ext.settings });
+		keys = typed;
+	}
+	if (kept.length) choose(restore);
+	else reset(ext);
+	$: declared = declaredSettings(ext);
+	$: missing = missingKeys(ext);
 
 	$: waits = kept.length
 		? $extensionsStore.project?.path === project && !$extensionsStore.installed.some((e) => e.packageId === ext.packageId)
@@ -58,21 +87,33 @@
 	}
 
 	// It is in the project now, and reviewed like any other that waits.
+	// What was typed stays, for another try when it isn't approved.
 	function installed(extension) {
-		changed = extension.digest !== ext.digest;
-		ext = extension;
 		kept = [];
+		changed = extension.digest !== ext.digest;
+		if (changed) show(extension);
+		else ext = extension;
 	}
 
 	async function approve() {
+		// A field takes what was typed once it is left, and a tap on a button
+		// doesn't always leave it.
+		if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
 		busy = true;
 		try {
-			const { approved, extension } = await approveShown(app, { ext, kept, project }, restore, { onInstalled: installed });
+			// Before the install: a fresh copy of an approved version starts with it.
+			for (const { key } of missing) {
+				if (!keys[key]) continue;
+				if (kept.length) await extensionLibrary.saveKey(ext.packageId, key, keys[key]);
+				else await extensionsStore.saveKey(ext.id, key, keys[key]);
+			}
+			const settings = reviewedSettings(declared, ext.settings, values);
+			const { approved, extension } = await approveShown(app, { ext, kept, project }, restore, { settings, onInstalled: installed });
 			if (approved || extension.status !== "untrusted") {
 				close();
 				toastOutcome(toastStore, extension, "approved");
 			} else {
-				ext = extension;
+				show(extension);
 				changed = true;
 			}
 		} catch (err) {
@@ -105,7 +146,20 @@
 		<Section title="What it can do">
 			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} />
 		</Section>
-		{#if kept.length}<KeptChoice {kept} bind:restore disabled={busy} />{/if}
+		{#if kept.length}<KeptChoice {kept} {restore} disabled={busy} onChoose={choose} />{/if}
+		{#if declared.length}
+			<Section title="Settings">
+				{#if Object.keys(nonDefault(declared, ext.settings)).length}<p class="mb-2 text-xs opacity-60">Saved in this project</p>{/if}
+				<SettingsForm {declared} {values} saved={ext.settings} onChange={(key, value) => (values = { ...values, [key]: value })} />
+			</Section>
+		{/if}
+		{#if missing.length}
+			<Section title="API keys">
+				<div class="space-y-3 text-xs">
+					{#each missing as spec (spec.key)}<KeyField {spec} bind:value={keys[spec.key]} />{/each}
+				</div>
+			</Section>
+		{/if}
 	</div>
 	<footer class="flex flex-none justify-end gap-2 border-t border-surface-500/30 p-4">
 		<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)} {button}" on:click={close}>Not now</button>

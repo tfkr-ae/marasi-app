@@ -1,0 +1,145 @@
+// What extensions tell the researcher with `marasi:emit("notify", …)`: a
+// toast with the extension's name, and Show when it carries an `open`. It
+// never goes anywhere by itself. The store's value is the set of extensions
+// the project mutes, by installation id, each a Client setting of its own.
+//
+// An extension has at most one toast. A burst replaces it with the newest
+// notification every NEXT_TOAST_MS, with how many it stands for besides.
+import { get, writable } from "svelte/store";
+import { toResult } from "../lib/extensions/openTarget.js";
+import { boundAction } from "../lib/service/boundAction.js";
+import { isSuperseded } from "../lib/service/errors.js";
+import { toastDone, toastJump } from "../lib/toasts.js";
+import { createClientSettings } from "./clientSettingsApi.js";
+
+const MUTED_PREFIX = "extension.muted.";
+/** How long an extension's toast stays before a newer notification replaces it. */
+export const NEXT_TOAST_MS = 1000;
+
+/** `client` is the service client. */
+export function createExtensionNotifications(client) {
+  const muted = writable(new Set());
+  // Bumped by clear: what was out for the last project changes nothing.
+  let generation = 0;
+  // Counts the mutes saved, so a read that crossed one starts over.
+  let saved = 0;
+  let loaded = false;
+  let screen = null;
+  // By extension: `toast` on screen, standing for `count` notifications;
+  // `next`, the newest that waits, with `waiting` of them; and the timer.
+  const lanes = new Map();
+
+  const mute = (id, on) =>
+    muted.update((ids) => {
+      const next = new Set(ids);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  function show(lane) {
+    const { name, message, open } = lane.next;
+    const count = (lane.toast ? lane.count : 0) + lane.waiting;
+    const replaced = lane.toast;
+    Object.assign(lane, { toast: null, next: null, count, waiting: 0 });
+    if (replaced) screen.toastStore.close(replaced);
+    const text = `${name}: ${message}${count > 1 ? ` (+${count - 1})` : ""}`;
+    const callback = ({ id, status }) => {
+      if (status === "closed" && lane.toast === id) lane.toast = null;
+    };
+    const { toastStore, follow } = screen;
+    lane.toast = open ? toastJump(toastStore, text, "Show", () => follow(open), { callback }) : toastDone(toastStore, text, { callback });
+    lane.timer = setTimeout(() => {
+      lane.timer = null;
+      if (lane.next) show(lane);
+    }, NEXT_TOAST_MS);
+  }
+
+  function drop(id) {
+    const lane = lanes.get(id);
+    if (!lane) return;
+    lanes.delete(id);
+    clearTimeout(lane.timer);
+    if (lane.toast) screen?.toastStore.close(lane.toast);
+  }
+
+  // Shows what waited for the muted extensions to be read, or for a screen.
+  function showWaiting() {
+    if (!loaded || !screen) return;
+    for (const [id, lane] of lanes) {
+      if (get(muted).has(id)) drop(id);
+      else if (lane.next && !lane.timer) show(lane);
+    }
+  }
+
+  async function load() {
+    const run = generation;
+    try {
+      let before;
+      let items;
+      do {
+        before = saved;
+        items = await createClientSettings(client).list(MUTED_PREFIX);
+        if (run !== generation) return;
+      } while (before !== saved);
+      muted.set(new Set(items.filter((item) => item.value === true).map((item) => item.key.slice(MUTED_PREFIX.length))));
+    } catch (err) {
+      if (run !== generation || isSuperseded(err)) return;
+      console.error("Reading the muted extensions failed:", err);
+    }
+    loaded = true;
+    showWaiting();
+  }
+
+  return {
+    subscribe: muted.subscribe,
+    load,
+    /** Forgets the project, with the toasts whose Show would go to it. */
+    clear() {
+      generation++;
+      loaded = false;
+      for (const id of [...lanes.keys()]) drop(id);
+      muted.set(new Set());
+    },
+
+    /** Mutes `id` in this project, or not. Rejects, taking it back, when it isn't saved. */
+    async setMuted(id, on) {
+      const run = generation;
+      const settings = createClientSettings(client);
+      const action = boundAction(client.bind());
+      mute(id, on);
+      if (on) drop(id);
+      try {
+        await action.step(() => (on ? settings.set(MUTED_PREFIX + id, true) : settings.delete(MUTED_PREFIX + id)));
+        saved++;
+        // A read may have landed while it was being saved.
+        if (run === generation) mute(id, on);
+      } catch (err) {
+        if (run === generation) mute(id, !on);
+        throw err;
+      }
+    },
+
+    /** extension.event: only `notify` is for the researcher. */
+    onEvent({ id, name, event, payload }) {
+      if (event !== "notify" || get(muted).has(id)) return;
+      const { message, open } = toResult(payload);
+      if (!message) return;
+      if (!lanes.has(id)) lanes.set(id, { toast: null, count: 0, next: null, waiting: 0, timer: null });
+      const lane = lanes.get(id);
+      lane.next = { name, message, open };
+      lane.waiting++;
+      showWaiting();
+    },
+
+    /**
+     * Shows the notifications in `toastStore` until the returned function is
+     * called. `follow(open)` goes to one's result (followerFor).
+     */
+    showOn(toastStore, follow) {
+      screen = { toastStore, follow };
+      showWaiting();
+      return () => (screen = null);
+    },
+  };
+}

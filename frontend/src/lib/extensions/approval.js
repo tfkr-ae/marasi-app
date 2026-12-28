@@ -58,13 +58,15 @@ export async function reviewExtension(app, id) {
 export async function addToProject(app, pkg) {
   const { store, library } = app;
   let kept;
+  let savedKeys;
   try {
     kept = await library.keptOf(pkg);
+    if (kept.length) savedKeys = await library.savedKeys(pkg);
   } catch (err) {
     return toastRefusal(app.toastStore, "Not added", err);
   }
   if (!kept.length) return startInstall(app, () => library.install(pkg.packageId));
-  const ext = { ...pkg, id: null, status: "untrusted", enabled: true, replacedPermissions: null, settings: currentSettings(pkg.manifest?.settings, {}) };
+  const ext = { ...pkg, id: null, status: "untrusted", enabled: true, replacedPermissions: null, settings: currentSettings(pkg.manifest?.settings, {}), savedKeys };
   openPrompt(app, ext, { kept, project: get(store).project?.path });
 }
 
