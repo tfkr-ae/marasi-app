@@ -26,7 +26,7 @@ Client modes, each with `-proxy $PROXY` and `-addr` naming the server's gRPC por
 
 The client logs each message sent (`->`) and received (`<-`), then the end: `grpc-status`, `grpc-message` and trailers. That log is the peer-side proof of an edit, an inject, a trailer rewrite or a cancel. Messages are a hand-encoded `ChatMessage { int64 seq = 1; string sender = 2; string text = 3; int64 unix_ms = 4; }`, whose protobuf text form reads `1:VARINT 1` / `2:LEN {"client"}` / `3:LEN {"live"}` / `4:VARINT …`.
 
-The origin is plain h2c, so no CA is needed. Marasi verifies origin TLS against the system roots, so a self-signed TLS origin fails. Stop the server and any client by PID before `cleanup.sh`; a client blocked on a held message hangs until the item is forwarded or dropped.
+The origin is plain h2c, so no CA is needed. Marasi accepts a self-signed TLS origin and records its certificate error; the drawer shows `Bad certificate` (see [drawer.md](drawer.md), "Certificate and TLS warnings"). Stop the server and any client by PID before `cleanup.sh`; a client blocked on a held message hangs until the item is forwarded or dropped.
 
 ## The badge and opening the modal
 

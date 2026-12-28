@@ -107,7 +107,7 @@ A held response shows the request it answers on the left, read-only and prettifi
 
 The held side's own Prettify is an edit (`[data-testid=pane-prettify-request]` for a held request or client message, `-response` for a held response or server message): `aria-pressed` starts `false` whatever the setting, turning it on shows `Revert`, and turning it off or `⌘Z` gives back the exact bytes. To prove what is sent, serve a raw-socket origin that keeps each request's bytes, forward, and compare the body with the editor's text (`document.querySelector(".cp-request .cm-content").cmTile.view.state.doc.toString()`), with a non-ASCII value and `9007199254740993` in it. A `Content-Length` that was right follows Prettify and typing in the body, and an edit keeps every line ending it doesn't touch. Proven 2026-12-22 for requests, responses, WebSocket, Connect JSON and SSE messages.
 
-A Forward shortcut sent straight after an edit waits for the edit's parse check: insert `BROKEN` into `.cp-request .cm-content`, press `cmd+enter` at once, and wait for `Edit doesn't parse` with the item still held. Forward is greyed out while a check is on its way. A Forward or Drop of an item that already left removes it with the toast `Already gone`.
+Each edit is checked for parse errors synchronously: insert `BROKEN` into `.cp-request .cm-content`, and Forward is disabled with the parse error under the editor; press `cmd+enter` and wait for `Edit doesn't parse` with the item still held. A Forward or Drop of an item that already left removes it with the toast `Already gone`.
 
 The Items | Rules switch and focus, with one item held:
 
