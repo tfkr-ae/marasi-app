@@ -3,7 +3,7 @@
 	// hasn't approved it, runs it in its sandbox and answers it. It stays
 	// mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
-	import { onDestroy, onMount } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
 	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { css, relay, sdk } from "virtual:interface-scripts";
@@ -39,6 +39,9 @@
 	let watched = null;
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
+	// Lets go of the web view's network, closed while this may run
+	// (service/webViewNetwork.js). Null while it isn't held.
+	let release = null;
 
 	// Calls off the guard of the one that runs, null for none.
 	let unguard = null;
@@ -61,30 +64,55 @@
 			if (reviewed.approved || reviewed.watched) await run(html, reviewed);
 			else ask(html, reviewed);
 		} catch (err) {
-			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
+			if (mine !== opening) return;
+			if (!isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
+			letGo();
 		}
 	}
+	// Once nothing of it is left on the page. A reload keeps the network held.
+	async function letGo() {
+		const done = release;
+		release = null;
+		if (!done) return;
+		await tick();
+		done();
+	}
 	// Bumped by each decision to run it or to ask, so that one that still waits
-	// for its guard doesn't run what has to ask by then.
+	// for the network or its guard doesn't run what has to ask by then.
 	let decided = 0;
 	function ask(html, { permissions }) {
 		decided++;
 		gone();
+		letGo();
 		frameText = null;
 		watched = null;
 		asking = { html, before: permissions, declined: false };
 	}
 	// Runs `html`, which this device approved, or which may run as a watched
-	// version. One that can start by itself runs only under guard, also when it
-	// was visited: if it hangs, it must not start at the next launch.
+	// version, once the network is closed. One that can start by itself runs
+	// only under guard, also when it was visited: if it hangs, it must not
+	// start at the next launch.
 	async function run(html, { approved }) {
 		const mine = opening;
 		const decision = ++decided;
+		const late = () => mine !== opening || decision !== decided;
 		asking = null;
 		watched = approved ? null : html;
+		if (!release) {
+			try {
+				const held = await app.holdNetwork(stopForTool);
+				if (late()) return held();
+				release = held;
+			} catch (err) {
+				if (late()) return;
+				watched = null;
+				stopped = err?.code === "network_in_use" ? err.message : refusal("Interface not opened", err).text;
+				return;
+			}
+		}
 		if (entry.background) {
 			const end = await starts.begin(entry.packageId);
-			if (mine !== opening || decision !== decided) return end();
+			if (late()) return end();
 			unguard = end;
 		}
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
@@ -104,7 +132,9 @@
 			try {
 				await run(html, reviewed);
 			} catch (err) {
-				if (mine === opening) stopped = refusal("Interface not opened", err).text;
+				if (mine !== opening) return;
+				stopped = refusal("Interface not opened", err).text;
+				letGo();
 			}
 		} else if (watched !== null) {
 			if (reviewed.approved) watched = null;
@@ -116,6 +146,7 @@
 	onDestroy(() => {
 		opening++;
 		gone();
+		letGo();
 	});
 
 	/** Starts the interface again, afresh. */
@@ -152,10 +183,20 @@
 		return () => watch.disconnect();
 	});
 	function stop() {
+		opening++;
 		gone();
 		frameText = null;
+		asking = null;
 		watched = null;
 		stopped = "Interface stopped";
+		letGo();
+	}
+	// Interactsh or CyberChef needs the network, which opens once this resolves.
+	async function stopForTool() {
+		release = null;
+		stop();
+		await tick();
+		await app.stores.saveBeforeLeaving();
 	}
 </script>
 

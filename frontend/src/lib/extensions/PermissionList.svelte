@@ -1,12 +1,15 @@
 <script>
 	// What an extension may do, in plain language, and whether that lets it
 	// send project data out. With `replaced`, the permissions of the approved
-	// version it replaced, the new ones come first, marked.
+	// version it replaced, the new ones come first, marked. `opens` is for an
+	// approval that lets an interface run as well.
 	import { TriangleAlert } from "lucide-svelte";
-	import { exfiltrates, permissionRows, permissionText } from "./extensionText.js";
+	import { platform } from "../platform.js";
+	import { approvalWarns, permissionRows, permissionText } from "./extensionText.js";
 
 	export let permissions = [];
 	export let replaced = null;
+	export let opens = false;
 </script>
 
 {#if permissions.length}
@@ -22,7 +25,7 @@
 {:else}
 	<p class="text-xs text-dim-60">None</p>
 {/if}
-{#if exfiltrates(permissions)}
+{#if approvalWarns(permissions, { opens, platform: $platform })}
 	<p class="mt-2 flex items-start gap-2 bg-warning-500/20 px-3 py-2 text-xs font-semibold">
 		<TriangleAlert size={14} class="mt-px flex-none text-warning-800 dark:text-warning-400" aria-hidden="true" />
 		Can send project data outside Marasi

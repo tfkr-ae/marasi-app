@@ -9,6 +9,7 @@ import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.concurrent.ExecutorService;
@@ -36,6 +37,9 @@ class WailsMessageListener implements WebViewCompat.WebMessageListener {
         void scanQr();
 
         void setLightBars(boolean light);
+
+        /** Limits what the web view may reach, then runs `done`. Throws when it can't. */
+        void limitNetwork(JSONObject limit, Runnable done) throws JSONException;
     }
 
     private final WailsBridge bridge;
@@ -74,6 +78,9 @@ class WailsMessageListener implements WebViewCompat.WebMessageListener {
             case "call":
                 call(view, rest, reply);
                 break;
+            case "limitNetwork":
+                limitNetwork(rest, reply);
+                break;
             case "message":
                 executor.execute(() -> bridge.handleMessage(rest));
                 break;
@@ -85,6 +92,18 @@ class WailsMessageListener implements WebViewCompat.WebMessageListener {
                 break;
             default:
                 Log.w(TAG, "Unknown message: " + parts[0]);
+        }
+    }
+
+    private void limitNetwork(String rest, JavaScriptReplyProxy reply) {
+        int end = rest.indexOf('\n');
+        if (end < 0) return;
+        String id = "{\"id\":" + JSONObject.quote(rest.substring(0, end)) + ",\"response\":";
+        try {
+            actions.limitNetwork(new JSONObject(rest.substring(end + 1)),
+                    () -> reply.postMessage(id + "{\"ok\":true}}"));
+        } catch (JSONException | RuntimeException e) {
+            reply.postMessage(id + "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}}");
         }
     }
 

@@ -46,10 +46,14 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowCompat;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.webkit.ProxyConfig;
+import androidx.webkit.ProxyController;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -196,7 +200,8 @@ public class MainActivity extends AppCompatActivity {
                 boolean own = isOwnOrigin(request.getUrl());
                 // Marasi: a frame keeps the page it opened with.
                 if (PageRequests.isFrameNavigation(request)
-                        && !PageRequests.isFramePage(request.getUrl(), request.getMethod(), own)) {
+                        && !PageRequests.isFramePage(request.getUrl(), request.getMethod(), own)
+                        && !(networkOpen && PageRequests.isInteractsh(request.getUrl(), request.getMethod()))) {
                     if (DEBUG) Log.w(TAG, "Kept a frame from going to " + request.getUrl());
                     return PageRequests.stay();
                 }
@@ -351,7 +356,8 @@ public class MainActivity extends AppCompatActivity {
     // updates on its own. A phone that never updated it can't run the app.
     private static boolean webViewIsCurrent() {
         return WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE);
     }
 
     // Marasi: in place of the app when webViewIsCurrent is false. Android
@@ -1023,6 +1029,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // Marasi: what the page asks of Android directly (lib/androidNative.js).
+    // Marasi: the page and turn that set the web view's network last.
+    private static int networkPage;
+    private static int networkTurn;
+    // Read on the web view's own threads.
+    private static volatile boolean networkOpen = true;
+
     private class PageActions implements WailsMessageListener.Actions {
         @Override
         public void scanQr() {
@@ -1043,6 +1055,44 @@ public class MainActivity extends AppCompatActivity {
                     WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
             bars.setAppearanceLightStatusBars(light);
             bars.setAppearanceLightNavigationBars(light);
+        }
+
+        // <link rel="preconnect"> ignores a frame's Content Security Policy,
+        // and the web view has no setting for it. A proxy that nothing
+        // answers at stops every connection, and the lookup before it, but
+        // those to the services left out. A bypass rule is for that very
+        // host, not its subdomains. No app may listen at a port this low.
+        // <link rel="dns-prefetch"> still looks its name up: Chromium doesn't
+        // ask the proxy first, and nothing public turns it off.
+        @Override
+        public void limitNetwork(JSONObject limit, Runnable done) throws JSONException {
+            // The proxy is the process's, and outlives a page: an earlier
+            // page's last message mustn't undo a later one's.
+            int page = limit.getInt("page");
+            int turn = limit.getInt("turn");
+            if (page < networkPage || (page == networkPage && turn <= networkTurn)) {
+                throw new IllegalStateException("A later page has set the web view's network");
+            }
+            networkPage = page;
+            networkTurn = turn;
+            ProxyController proxy = ProxyController.getInstance();
+            if (!limit.getBoolean("closed")) {
+                proxy.clearProxyOverride(MainActivity.this::runOnUiThread, () -> {
+                    // Unless it was closed again since.
+                    networkOpen = turn == networkTurn && page == networkPage;
+                    done.run();
+                });
+                return;
+            }
+            networkOpen = false;
+            ProxyConfig.Builder config = new ProxyConfig.Builder()
+                    .addProxyRule("http://127.0.0.1:1")
+                    .removeImplicitRules();
+            JSONArray origins = limit.getJSONArray("origins");
+            for (int i = 0; i < origins.length(); i++) config.addBypassRule(origins.getString(i));
+            // A debug build's page comes from Vite.
+            if (devServer != null) config.addBypassRule(pageOrigin());
+            proxy.setProxyOverride(config.build(), MainActivity.this::runOnUiThread, done);
         }
     }
 

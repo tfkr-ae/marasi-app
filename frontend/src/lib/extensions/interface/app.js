@@ -13,7 +13,7 @@ import { CopyText, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-a
 import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { openMenu } from "../../menuSwipe.js";
 import { mobile, phoneWidth } from "../../platform.js";
-import { service } from "../../service/index.js";
+import { service, webViewNetwork } from "../../service/index.js";
 import { followerFor } from "../actions.js";
 import { themeOf } from "./theme.js";
 
@@ -33,6 +33,9 @@ export const interfaceApp = (modalStore = getModalStore()) => ({
   approvals: interfaceApprovals,
   // The guard of those that can start by themselves (InterfacePage).
   starts: interfaceStarts,
+
+  // Closes the web view to all but the service while an interface runs.
+  holdNetwork: webViewNetwork.hold,
 
   // The app's look.
   theme,

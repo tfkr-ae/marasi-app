@@ -92,7 +92,7 @@
 			<p class="bg-warning-500/20 px-3 py-2 text-xs font-semibold" role="status">{notice}</p>
 		{/if}
 		<Section level={3} title="What it can do">
-			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} />
+			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} opens={Boolean(opens)} />
 		</Section>
 		{#if opens}
 			<Section level={3} title="Interface">

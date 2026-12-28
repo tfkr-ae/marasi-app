@@ -83,6 +83,19 @@ const EXFILTRATION = new Set(["network", "hooks:write"]);
 /** Whether any of `permissions` can send project data outside Marasi. */
 export const exfiltrates = (permissions) => permissions.some((p) => EXFILTRATION.has(p));
 
+// Those that hand an interface project data. Updating a finding, a test case
+// or a launchpad answers with all of it.
+const readsProject = (permission) => permission.endsWith(":read") || permission === "logbook:write" || permission === "launchpad:write";
+
+/**
+ * Whether approving `permissions` needs the warning that project data can get
+ * out. On Android an interface can put what it reads in a name it looks up
+ * (docs/agents/maps/marasi-service.md), so there any that reads does. `opens`
+ * is whether an interface is approved too. A link's prompt goes by
+ * `exfiltrates` alone.
+ */
+export const approvalWarns = (permissions, { opens, platform }) => exfiltrates(permissions) || (platform === "android" && opens && permissions.some(readsProject));
+
 /** An extension's `{documents, bytes, settings}` in words, "" with nothing saved. */
 export function savedText({ documents, bytes, settings }) {
   if (!documents) return settings ? "Settings" : "";

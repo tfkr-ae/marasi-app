@@ -40,7 +40,7 @@
 		</header>
 		<div class="space-y-5 p-4">
 			<Section level={3} title="What it can do">
-				<PermissionList permissions={entry.permissions} replaced={before} />
+				<PermissionList permissions={entry.permissions} replaced={before} opens />
 			</Section>
 			{#if entry.background}<Section level={3} title="Interface"><p class="text-xs">{STARTS_WITH_PROJECT}</p></Section>{/if}
 		</div>

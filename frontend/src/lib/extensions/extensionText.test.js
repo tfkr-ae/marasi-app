@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { superseded } from "../service/errors.js";
-import { exfiltrates, permissionRows, permissionText, refusal, savedText, shortName, stripsOf } from "./extensionText.js";
+import { approvalWarns, exfiltrates, permissionRows, permissionText, refusal, savedText, shortName, stripsOf } from "./extensionText.js";
 
 test("the state strip says what an extension waits for, or its error", () => {
   assert.deepEqual(stripsOf({ status: "enabled" }), []);
@@ -44,6 +44,16 @@ test("saved data reads as its documents, its size and whether settings were save
 test("a long name is cut to 32 characters, so that what follows it shows", () => {
   assert.equal(shortName("n".repeat(32)), "n".repeat(32));
   assert.equal(shortName("n".repeat(33)), `${"n".repeat(31)}…`);
+});
+
+test("on Android, an interface with anything that reads project data brings the warning, and links still ask first", () => {
+  const warns = (permission, opens, platform) => approvalWarns([permission], { opens, platform });
+  const reads = ["traffic:read", "hooks:read", "scope:read", "logbook:write", "launchpad:write", "future:read"];
+  assert.deepEqual(reads.map((p) => warns(p, true, "android")), reads.map(() => true));
+  assert.deepEqual(["ui:navigate", "traffic:write", "scope:write"].map((p) => warns(p, true, "android")), [false, false, false]);
+  assert.deepEqual([warns("traffic:read", false, "android"), warns("traffic:read", true, "ios"), warns("traffic:read", true, "desktop")], [false, false, false]);
+  assert.equal(warns("network", false, "desktop"), true);
+  assert.equal(exfiltrates(reads), false);
 });
 
 test("network and hooks:write can send project data out, and an unknown permission reads as its key", () => {
