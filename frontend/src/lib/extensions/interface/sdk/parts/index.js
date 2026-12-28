@@ -8,6 +8,7 @@ import { page } from "./page.js";
 import { project } from "./project.js";
 import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
+import { touch } from "./touch.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -27,4 +28,7 @@ export const PARTS = [
 
   // The researcher's shortcuts.
   shortcuts,
+
+  // The app's gestures, on a phone.
+  touch,
 ];

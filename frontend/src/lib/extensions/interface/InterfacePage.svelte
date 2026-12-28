@@ -87,7 +87,7 @@
 	}
 </script>
 
-<div bind:this={page} class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
+<div bind:this={page} class="interface-page h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>
@@ -106,3 +106,19 @@
 		{/key}
 	{/if}
 </div>
+
+<style>
+	/* On a phone the interface ends above the keyboard and, where no bottom
+	   bar does it (on its side, unfolded), the home indicator, and starts
+	   where iOS slid the page to (lib/keyboard.js). It can't do so itself: a
+	   frame knows neither. The page keeps its own colour around it. */
+	:global(html.mobile) .interface-page {
+		padding-top: var(--keyboard-scroll, 0px);
+		padding-bottom: max(var(--keyboard-height, 0px), var(--safe-bottom));
+	}
+	@media (max-width: 40rem) {
+		:global(html.mobile) .interface-page {
+			padding-bottom: max(0px, var(--keyboard-height, 0px) - var(--bottom-bar-height, 0px));
+		}
+	}
+</style>
