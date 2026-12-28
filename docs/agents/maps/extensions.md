@@ -1,6 +1,6 @@
 # The Extensions page
 
-What is installed in the open project: its status, on/off switch, Overview, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
+What is installed in the open project: its status, on/off switch, Overview, Extension routes, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
 
 ## The store
 
@@ -8,7 +8,7 @@ What is installed in the open project: its status, on/off switch, Overview, logs
 
 What it exposes: `installed` (by name), `kept` (removed extensions whose data the project keeps, perhaps none), `selected` (the picked one, else the first, with `manifest`, `index`, `settings` and `importedData` once read), `tab`, `saved` and `logs` (null until read).
 
-- **Tokens.** Every read carries the Project token (`X-Marasi-Project-Token`, from `/service/status`), read together with the list, so the two always belong together. Every write goes through `call(id, method, path, options)`, or `change(…)` when the answer is an installation to show. Both add the Extension token while the extension has one, bind to the connection, and reject as `superseded` once the project or connection has changed. `id` is null for a call about no installed extension, such as an install.
+- **Tokens.** Every read carries the Project token (`X-Marasi-Project-Token`, from `/service/status`), read together with the list, so the two always belong together. Every write goes through `call(id, method, path, options)`, or `change(…)` when the answer is an installation to show. Both add the Extension token while the extension has one, bind to the connection, and reject as `superseded` once the project or connection has changed. `id` is null for a call about no installed extension, such as an install. Its `onAnswer` option runs once the call is answered or refused, before a refusal's read, so a call can be timed.
 - **Refusals.** One that means the extension or project changed (`isStale`) reads the extensions again, then rejects, so the next try goes to what is there. When the service has another project open, that read changes nothing: the project store loads it. `toastRefusal` (`lib/extensions/extensionText.js`) says any refusal in one phrase.
 - **Order.** Events, answers and reads can cross. The service publishes in order, so an extension's newest event wins over a read or write already out when it came (`changes`).
 - **Events.** `extension.added`, `.updated` and `.enabled` carry the whole summary. `extension.removed` doesn't say whether the saved data went, so it reads the list. `document.*` rereads the watched extension's settings and saved data, once for a burst. A library change publishes nothing: call `reload()`.
@@ -25,6 +25,7 @@ What it exposes: `installed` (by name), `kept` (removed extensions whose data th
 - `ExtensionHeader.svelte`: name, version, package, status, switch and Uninstall. An extension that waits for approval has no switch.
 - `StateStrip.svelte`: one strip per `stripsOf(ext)` (`extensionText.js`). The page passes the buttons as `actions`, by the strip's key (`approval`, `error`): `{ approval: [{ label, onClick, primary, disabled }] }`.
 - `tabs.js`: `TABS`, one component each, given `ext`. `phone: true` shows a tab at phone width only.
+- `RoutesTab.svelte`: calls an Extension route, with the JSON input and the result side by side (`PaneTabs` at phone width). `extensionRoutes` (`stores/extensionRoutesStore.js`, logic in `createExtensionRoutes.js`, tested in `extensionRoutes.test.js`) keeps the picked route and each route's input and last result until the project closes. Its editors are `MessageEditor`, which reports an edit at once: `svelte-codemirror-editor` waits 300 ms, so Call would send older text.
 - `OverviewTab.svelte`: `PANES` lists each pane's section components (`sections/`, drawn with `Section.svelte`, given `ext`). A container query makes one, two or three columns by the room beside the dock.
 - `UninstallModal.svelte`, registered as `UninstallExtension` with `meta.ext`: Keep saved data (the default) or Delete, asked only when there is some.
 - `PermissionList.svelte`: permissions in plain language, and "Can send project data outside Marasi" (`exfiltrates`).
