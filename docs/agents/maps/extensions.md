@@ -6,7 +6,7 @@ What is installed in the open project: its status, on/off switch, Overview, Exte
 
 `extensionsStore` (`stores/extensionsStore.js`) binds `createExtensionsStore.js` (logic, tested in `extensionsStore.test.js`) over `extensionsApi.js` (routes, tokens, and the mappers `toExtension`, `toDetails`, `toLine`) to the service client. It is registered with `projectData` as `installedExtensions`.
 
-What it exposes: `installed` (by name), `kept` (removed extensions whose data the project keeps, perhaps none), `selected` (the picked one, else the first, with `manifest`, `index`, `settings` and `importedData` once read), `tab`, `saved` and `logs` (null until read).
+What it exposes: `project` (`{path, token}`), `installed` (by name), `kept` (removed extensions whose data the project keeps, perhaps none), `selected` (the picked one, else the first, with `manifest`, `index`, `settings` and `importedData` once read), `tab`, `saved` and `logs` (null until read).
 
 - **Tokens.** Every read carries the Project token (`X-Marasi-Project-Token`, from `/service/status`), read together with the list, so the two always belong together. Every write goes through `call(id, method, path, options)`, or `change(…)` when the answer is an installation to show. Both add the Extension token while the extension has one, bind to the connection, and reject as `superseded` once the project or connection has changed. `id` is null for a call about no installed extension, such as an install. Its `onAnswer` option runs once the call is answered or refused, before a refusal's read, so a call can be timed.
 - **Refusals.** One that means the extension or project changed (`isStale`) reads the extensions again, then rejects, so the next try goes to what is there. When the service has another project open, that read changes nothing: the project store loads it. `toastRefusal` (`lib/extensions/extensionText.js`) says any refusal in one phrase.
@@ -29,5 +29,14 @@ What it exposes: `installed` (by name), `kept` (removed extensions whose data th
 - `OverviewTab.svelte`: `PANES` lists each pane's section components (`sections/`, drawn with `Section.svelte`, given `ext`). A container query makes one, two or three columns by the room beside the dock.
 - `UninstallModal.svelte`, registered as `UninstallExtension` with `meta.ext`: Keep saved data (the default) or Delete, asked only when there is some.
 - `PermissionList.svelte`: permissions in plain language, and "Can send project data outside Marasi" (`exfiltrates`).
+- `sections/ActionsSection.svelte`: the extension's actions. A project action has Run; any other names its menu.
 
 ⌘S searches and ⌘\ toggles the sidebar (the `extensions` context); ↑ and ↓ move the selection.
+
+## Extension actions
+
+- **What is on offer.** `extensionActions` (`stores/extensionActionsStore.js`, logic in `createExtensionActions.js`) follows the extensions store and reads each running extension's manifest once per package digest, so a menu reads nothing as it opens. A new digest hides the old actions until its manifest is read.
+- **Menus.** `extensionItems(extensions, type, { count, off })` (`lib/extensions/actionItems.js`) gives the Extensions item with a heading per extension, nothing when no extension acts on `type`, and off with the reason above `MAX_ITEMS`. It is in `menuFor` (`ledger/rowMenu.js`), `entryMenuFor` and `launchpadMenuFor`, `armoryMenuFor`, `pairMenuFor` (a Logbook linked request) and `checkpointMenuFor` (off for a held request, which isn't stored yet: `pairOfItem`). The editors' right-click menu shows the same items (`pairEditorMenu.js`). Findings and test cases have `logbook/RecordMenu.svelte`. Project actions are in ⌘K (`GlobalMenu.svelte`) and the Overview. A new pair menu adds `extensionItems` and runs `{ type: "extension" }` with `runExtensionAction`.
+- **Running.** `runExtensionAction(chosen, selection, { toastStore, modalStore })` (`lib/extensions/actions.js`, logic in `runAction.js`) reads a query selection's ids (`stores/selectionIds.js`), asks for a `confirm` action, and refuses when the project or the package changed since the choice. An extension picks its own error codes, `not_found` included, so a refusal with a message shows that message; only `project_changed` and `extension_changed` are always Marasi's.
+- **The result.** On the page it started from, with no modal open, it goes to `open`. Once the researcher has left, a toast says it is still running, and the result is a toast with Show, even after coming back.
+- **`open`.** `toResult(value)` (`openTarget.js`) reads `{ message, open }` and drops anything but the five targets. `followerFor(toastStore)` (`actions.js`) gives `follow(open)`, which goes there or says that it no longer exists. Tests: `runAction.test.js`.

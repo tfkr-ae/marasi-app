@@ -36,6 +36,8 @@ The page has three entry points, and all of them lead to `runMenuAction`:
 - **Shortcut.** An entry in `drawerMenu` calls `runShortcut`, which finds the row-menu item with the same `actionId` (`menuAction`) and runs it as if it had been chosen.
 - **Drawer controls.** `DrawerCommandStrip.svelte`, `DrawerPaneBar.svelte`, `DrawerRightRail.svelte`, and `DrawerMobileStage.svelte` send an action id, and `LedgerDrawer.svelte` passes it on to `drawerHandlers`. An id `drawerHandlers` lacks, such as `global.send-to-cyberchef`, runs through `menuDispatcher.run`.
 
+The Extensions item (`extensionItems`) holds the running extensions' actions, which `runMenuAction` hands to `runExtensionAction` with the target's selection, ⌘A included. See `extensions.md`.
+
 To add a row-menu action:
 1. Add the item to `menuFor`, with an `actionId` if it has a shortcut, and `disabled` when it can't run on a ⌘A selection.
 2. Add its icon to `ICONS` in `RowMenu.svelte` if it is new.

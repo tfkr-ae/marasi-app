@@ -67,8 +67,8 @@ export async function runAction({ extension, action }, selection, { extensions, 
     });
     const answer = await extensions.call(extension.id, "POST", `/extensions/${extension.id}/fn/${encodeURIComponent(action.route)}`, {
       body: ids ? { type: action.on, ids } : { type: "project" },
+      onAnswer: () => (running = false),
     });
-    running = false;
 
     const { message, open } = toResult(answer);
     // A modal opened since is something else the researcher is doing.
@@ -82,7 +82,6 @@ export async function runAction({ extension, action }, selection, { extensions, 
     if (own) showToast(toastStore, "error", say(own));
     else toastRefusal(toastStore, say(`${action.label} failed`), err);
   } finally {
-    running = false;
     unfollow();
   }
 }
