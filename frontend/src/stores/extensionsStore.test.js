@@ -62,6 +62,11 @@ function setup(extensions = [summary("zeta"), summary("alpha")]) {
       Object.assign(find(id), { enabled, status: enabled ? "enabled" : "disabled", extension_token: enabled ? `token-${id}` : undefined });
       return { ...find(id), manifest: manifest(id) };
     });
+    routes[`POST /extensions/${id}/approve`] = checked(id, (_, { digest }) => {
+      if (digest !== find(id).digest) return refusal(409, "extension_changed");
+      Object.assign(find(id), { status: "enabled", extension_token: `token-${id}` });
+      return { ...find(id), manifest: manifest(id) };
+    });
     routes[`DELETE /extensions/${id}`] = checked(id, ({ delete_data }) => {
       const gone = { ...find(id), state: "removed", status: "removed", enabled: false, extension_token: undefined };
       marasi.extensions = marasi.extensions.flatMap((e) => (e.id !== id ? [e] : delete_data ? [] : [gone]));
@@ -188,6 +193,60 @@ test("uninstalling keeps the saved data unless told to delete it", async () => {
   await store.uninstall("zeta", { deleteData: true });
   assert.deepEqual([names(view().installed), names(view().kept)], [[], ["alpha"]]);
   assert.deepEqual(client.calls.filter((c) => c.method === "DELETE").map((c) => c.query ?? {}), [{}, { delete_data: true }]);
+});
+
+test("installing a file puts it in the project, over an installed copy of the same package", async () => {
+  const { store, marasi, routes, client, view } = setup();
+  await store.load();
+  const file = new Uint8Array([80, 75, 3, 4]);
+  let sent;
+  routes["POST /extensions"] = (_, bytes) => {
+    sent = bytes;
+    Object.assign(marasi.extensions[1], { version: "2.0.0", digest: "sha256:new", status: "untrusted", extension_token: undefined, replaced_permissions: [] });
+    return { ...marasi.extensions[1], manifest: manifest("alpha") };
+  };
+  const installed = await store.install(file);
+  assert.equal(sent, file);
+  const call = client.calls.find((c) => c.path === "/extensions" && c.method === "POST");
+  assert.deepEqual([call.query, call.headers], [{ replace: true }, { "X-Marasi-Project-Token": "run.1" }]);
+  assert.deepEqual([installed.id, installed.status, installed.replacedPermissions, installed.manifest.version], ["alpha", "untrusted", [], "1.0.0"]);
+  assert.deepEqual(view().waiting.map((e) => [e.name, e.version]), [["alpha", "2.0.0"]]);
+});
+
+test("approving starts only the version that was shown; a changed one is handed back to review", async () => {
+  const { store, marasi, client, view } = setup([summary("alpha", { status: "untrusted", extension_token: undefined })]);
+  await store.load();
+  const shown = await store.details("alpha");
+  Object.assign(marasi.extensions[0], { version: "2.0.0", digest: "sha256:new", permissions: ["network"] });
+
+  const refused = await store.approve("alpha", shown.digest);
+  assert.equal(refused.approved, false);
+  assert.deepEqual([refused.extension.version, refused.extension.digest, refused.extension.permissions], ["2.0.0", "sha256:new", ["network"]]);
+  assert.equal(view().installed[0].status, "untrusted");
+
+  const { approved, extension } = await store.approve("alpha", refused.extension.digest, { settings: { colour: 5 } });
+  assert.deepEqual([approved, extension.status, view().installed[0].status, view().waiting], [true, "enabled", "enabled", []]);
+  assert.deepEqual(
+    client.calls.filter((c) => c.path.endsWith("/approve")).map((c) => c.body),
+    [{ digest: "sha256:alpha" }, { digest: "sha256:new", settings: { colour: 5 } }],
+  );
+});
+
+test("opening a project hands over the extensions that wait once; a resync and later arrivals don't", async () => {
+  const waiting = (id) => summary(id, { status: "untrusted", extension_token: undefined });
+  const { store, view } = setup([summary("zeta"), waiting("alpha")]);
+  assert.deepEqual(store.takeWaiting(), []);
+  await store.load();
+  assert.deepEqual(names(store.takeWaiting()), ["alpha"]);
+  assert.deepEqual(store.takeWaiting(), []);
+  store.onChanged(waiting("beta"));
+  await store.resync();
+  assert.deepEqual(store.takeWaiting(), []);
+  assert.deepEqual(names(view().waiting), ["alpha"]);
+  store.clear();
+  await store.load();
+  store.clear();
+  assert.deepEqual(store.takeWaiting(), [], "the project was left before the researcher was told");
 });
 
 test("while the page watches, the selected extension has its details, saved data and logs", async () => {

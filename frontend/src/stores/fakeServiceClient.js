@@ -3,7 +3,7 @@
 // one. A missing route, or an answer { status >= 400, body }, refuses as the
 // service would, with the ServiceError the real client throws. Calls are
 // recorded as { method, path, query, body }, with `headers` when the call adds
-// any (a route function gets them third). bind() ties a link to the
+// any (a route function gets them third, and a call's `raw` bytes as its body). bind() ties a link to the
 // current generation until leave() bumps it, rejecting superseded before
 // and after each call just as createServiceClient does.
 import { serviceError, superseded } from "../lib/service/errors.js";
@@ -11,11 +11,11 @@ import { serviceError, superseded } from "../lib/service/errors.js";
 export function fakeServiceClient(routes) {
   const calls = [];
   let generation = 0;
-  async function request(method, path, { query, body, headers } = {}) {
+  async function request(method, path, { query, body, raw, headers } = {}) {
     calls.push({ method, path, query, body, ...(headers ? { headers } : {}) });
     let answer = routes[`${method} ${path}`];
     if (answer === undefined) answer = { status: 404, body: { error: "not_found" } };
-    if (typeof answer === "function") answer = await answer(query ?? {}, body, headers ?? {});
+    if (typeof answer === "function") answer = await answer(query ?? {}, body ?? raw, headers ?? {});
     if (answer && typeof answer.status === "number" && answer.status >= 400) {
       throw serviceError({ method, path, status: answer.status, body: answer.body });
     }
