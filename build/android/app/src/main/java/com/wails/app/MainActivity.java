@@ -1050,12 +1050,13 @@ public class MainActivity extends AppCompatActivity {
             bars.setAppearanceLightNavigationBars(light);
         }
 
-        // <link rel="preconnect"> and dns-prefetch ignore a frame's Content
-        // Security Policy, and the web view has no setting for them. A proxy
-        // that nothing answers at stops every connection and name lookup but
-        // those to the services left out: the web view leaves the name to the
-        // proxy. A bypass rule is for that very host, not its subdomains. No
-        // app may listen at a port this low.
+        // <link rel="preconnect"> ignores a frame's Content Security Policy,
+        // and the web view has no setting for it. A proxy that nothing
+        // answers at stops every connection, and the lookup before it, but
+        // those to the services left out. A bypass rule is for that very
+        // host, not its subdomains. No app may listen at a port this low.
+        // <link rel="dns-prefetch"> still looks its name up: Chromium doesn't
+        // ask the proxy first, and nothing public turns it off.
         @Override
         public void limitNetwork(JSONObject limit, Runnable done) throws JSONException {
             ProxyController proxy = ProxyController.getInstance();
