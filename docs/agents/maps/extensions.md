@@ -172,6 +172,15 @@ The app can't see a key pressed in the frame, so the interface passes it on.
 - **Fields.** A focused field keeps unmodified keys and those that edit text (`EDITS`), even when a profile binds them. Every other binding runs from a field too.
 - **The focus coming back.** When the menu or a modal closes, `overlayIsolation.js` focuses the outer frame. `relay.js` hands that on, and `sdk/focus.js` returns it to the field that had it, since the browser forgets that while the frame is inert. `InterfacePage` takes the focus away as its page is hidden: WebKit wouldn't, and the app would get no keys.
 
+### On a phone
+
+- **Room.** `InterfacePage`'s own style ends the frame above the keyboard and the home indicator, from the app's inset variables (`ui.md`, "Insets"). A frame knows none of them.
+- **Gestures and the keyboard.** The app sees no touch made in the frame. The `touch` part tells the SDK it is on a phone (`mobile`, phone or tablet), and `sdk/parts/touch.js` then passes on the two-finger swipe down and scrolls the field in use into view when the page gets shorter. The swipe goes on the private port of the key presses (`sdk/presses.js`), as real fingers lift. `mount.wasUsed()` can't judge it: iOS counts taps as use, not swipes.
+- **A frame in a frame.** Until its size changes, iOS leaves it unpainted as it opens, and Android's web view doesn't scroll it after a menu or modal over it closed. So `InterfacePage` (`refresh`) makes it a pixel shorter for a moment, both times. Headless Chrome shows neither.
+- **Styles.** `sdk/styles.css` has the touch sizes under `(pointer: coarse)` and stacks panes under 40rem.
+- **Long presses.** iOS's link preview is off for the whole app (`app_options_ios.go`): it would load an interface's link with no question asked.
+- **Checking it.** A case that exports `phone` gets a paired Android phone in Chrome, and `t.hold({ width, height, top, right, bottom, left, keyboard })` turns or folds it. Set `INTERFACE_SHOTS` to a folder for the `phone` case's pictures. Its keyboard, bars and gestures are stand-ins, so check a change on a simulator and an emulator too.
+
 ### The project's data
 
 `documents`, `settings`, `traffic`, `logbook`, `launchpad` and `scope` have a part each on the bridge, and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi extension api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.

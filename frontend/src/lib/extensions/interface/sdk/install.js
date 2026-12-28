@@ -4,6 +4,7 @@ import { reportErrors } from "./errors.js";
 import { keepFocus } from "./focus.js";
 import { createLink } from "./link.js";
 import { PARTS } from "./parts/index.js";
+import { openPresses } from "./presses.js";
 
 // The parts' methods in one object. A namespace, such as `ui`, can be of
 // several parts, and keeps its getters.
@@ -23,5 +24,6 @@ export function install(win, given) {
   keepFocus(win);
   // The frame around this one can't see it lose a page that hadn't loaded yet.
   win.addEventListener("pagehide", () => win.parent.postMessage({ marasi: "left", key: given.key }, "*"));
-  win.marasi = assemble(PARTS.map((part) => part(link, win, given)));
+  const presses = openPresses(win);
+  win.marasi = assemble(PARTS.map((part) => part(link, win, { ...given, presses })));
 }

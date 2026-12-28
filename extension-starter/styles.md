@@ -11,7 +11,7 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 | `m-page` | The whole page, usually on `body` or your root element. It fills the screen and holds an `m-toolbar`, `m-tabs` and `m-panes` under each other. Give what wraps it a height. |
 | `m-toolbar` | The bar at the top: an `h1`, then its controls. |
 | `m-grow` | Takes the room there is, so what follows sits at the end. |
-| `m-panes` | Panes side by side. |
+| `m-panes` | Panes side by side. On a narrow screen they go under each other. |
 | `m-pane` | One pane, holding `m-pane-head` and `m-pane-body`. |
 | `m-pane-head` | A pane's title line. |
 | `m-pane-body` | The part of a pane that scrolls. |
@@ -88,6 +88,10 @@ The sandbox lets no form submit. Handle the button's click, and Enter in the fie
 | `m-method-POST`, `m-method-PUT`, `m-method-PATCH`, `m-method-DELETE` | A method's colour. Write `m-method-` and the method: any other has none. |
 | `m-status-1xx`, `m-status-2xx`, `m-status-3xx`, `m-status-4xx`, `m-status-5xx` | A status code's colour. |
 | `m-status-pending` | No response yet. |
+
+## On a phone
+
+A touch screen gets taller buttons, fields, tabs and table rows, and no flash on a tap. Tabs that don't fit scroll sideways. A narrow screen stacks `m-panes` and `m-field`. To show one pane at a time instead, hide the others while `marasi.ui.theme.compact` is true.
 
 ## Variables
 

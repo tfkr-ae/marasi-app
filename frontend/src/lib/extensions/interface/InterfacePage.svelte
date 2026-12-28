@@ -3,11 +3,12 @@
 	// hasn't approved it, runs it in its sandbox and answers it. It stays
 	// mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
-	import { onDestroy } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
+	import { platform } from "../../platform.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
@@ -122,11 +123,34 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port, { wasUsed, presses }) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop }),
+			open(port, { wasUsed, presses }) {
+				refresh(frame);
+				return openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop });
+			},
 			onStop: stop,
 		});
 		return { destroy };
 	}
+	// The phones' web views lose track of a frame in a frame until its size
+	// changes. iOS leaves it unpainted as it opens, and on Android it doesn't
+	// scroll after a menu or modal over it closed.
+	function refresh(frame) {
+		if (!frame || get(platform) === "desktop") return;
+		frame.style.height = "calc(100% - 1px)";
+		setTimeout(() => (frame.style.height = ""), 100);
+	}
+	onMount(() => {
+		// A modal makes the app inert (overlayIsolation.js), and so does the menu,
+		// by being an open dialog.
+		let covered = false;
+		const watch = new MutationObserver(() => {
+			const was = covered;
+			covered = Boolean(page.closest("[inert]") || document.querySelector("dialog[open]"));
+			if (was && !covered) refresh(page.querySelector("iframe"));
+		});
+		watch.observe(document.documentElement, { subtree: true, attributeFilter: ["inert", "open"] });
+		return () => watch.disconnect();
+	});
 	function stop() {
 		gone();
 		frameText = null;
@@ -135,7 +159,7 @@
 	}
 </script>
 
-<div bind:this={page} class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
+<div bind:this={page} class="interface-page h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>
@@ -154,3 +178,19 @@
 		{/key}
 	{/if}
 </div>
+
+<style>
+	/* On a phone the interface ends above the keyboard and, where no bottom
+	   bar does it (on its side, unfolded), the home indicator, and starts
+	   where iOS slid the page to (lib/keyboard.js). It can't do so itself: a
+	   frame knows neither. The page keeps its own colour around it. */
+	:global(html.mobile) .interface-page {
+		padding-top: var(--keyboard-scroll, 0px);
+		padding-bottom: max(var(--keyboard-height, 0px), var(--safe-bottom));
+	}
+	@media (max-width: 40rem) {
+		:global(html.mobile) .interface-page {
+			padding-bottom: max(0px, var(--keyboard-height, 0px) - var(--bottom-bar-height, 0px));
+		}
+	}
+</style>

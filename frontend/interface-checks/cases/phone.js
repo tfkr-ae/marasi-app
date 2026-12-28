@@ -1,0 +1,158 @@
+// The example on a phone: clear of the bars and the keyboard, upright, on its
+// side and unfolded, its way in and its menu, and the app's swipes and Back.
+// Chrome stands in for Android here. The real phones' keyboards, bars and
+// gestures need a simulator and an emulator.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { PHONE } from "../app.js";
+
+export const phone = true;
+
+const TITLE = "Interface Example";
+const SIDE = { width: 844, height: 390, top: 0, right: 47, bottom: 21, left: 47 };
+const UNFOLDED = { width: 840, height: 780, top: 40, right: 0, bottom: 24, left: 0 };
+// Where to put pictures, for a person to look at.
+const SHOTS = process.env.INTERFACE_SHOTS;
+
+export default async function (t, report) {
+  const { page } = t;
+  const inside = (expression) => t.inside(TITLE, expression);
+  const box = (selector) => page.evaluate(`(({ left, top, right, bottom }) => ({ left, top, right, bottom }))([...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length)?.getBoundingClientRect() ?? {})`);
+  const frame = () => box("[data-testid=interface-frame]");
+  const where = () => page.evaluate("location.pathname");
+  async function shoot(name) {
+    if (!SHOTS) return;
+    await t.wait(300);
+    const { data } = await page.call("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, ...(await page.evaluate("({ width: innerWidth, height: innerHeight })")), scale: 2 } });
+    fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
+  }
+  const more = () => t.click(".bottom-bar-more");
+  async function openExample() {
+    await t.hold(PHONE);
+    await more();
+    await t.click(".bottom-bar-sheet button", "Example");
+    await t.shows("[data-testid=interface-frame]");
+    await t.until("the example", () => inside("marasi.ready().then(() => true)"));
+  }
+  /** Two fingers down the middle of the interface. */
+  async function swipeDown() {
+    // Chrome sends touches to a frame it has drawn.
+    await t.wait(300);
+    const { left, right, top } = await frame();
+    const x = (left + right) / 2;
+    const down = (at) => [0, 30, 60, 90, 120].map((dy) => [at, top + 80 + dy]);
+    await t.touch(down(x - 40), down(x + 40));
+  }
+  const id = await t.install(t.folder("example"));
+  // One that goes places of its own, which Back shouldn't be held up by.
+  await t.install(
+    t.folder("wander", {
+      "manifest.json": JSON.stringify({ id: "tfkr/wander", name: "Wander", version: "1.0.0", permissions: [], min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } }),
+      "assets/index.html": `<title>Wander</title><body>x<script>for (let i = 0; i < 5; i++) { try { history.pushState({}, "", "#" + i); } catch (err) { document.title = "Wander"; } location.hash = "at" + i; }</script>`,
+    }),
+  );
+
+  await report.check("its tile is in More, and opens it", async () => {
+    await openExample();
+    assert.equal(await where(), `/extension/${id}`);
+    assert.equal(await inside("marasi.ui.theme.compact"), true);
+    await shoot("upright");
+  });
+
+  await report.check("it is clear of the bars, upright, on its side and unfolded", async () => {
+    let { left, top, right, bottom } = await frame();
+    const bar = await box(".bottom-bar");
+    assert.deepEqual([left, top, right, bottom], [0, PHONE.top, PHONE.width, bar.top]);
+    for (const [name, held] of [["side", SIDE], ["unfolded", UNFOLDED]]) {
+      await t.hold(held);
+      await t.wait(200);
+      const rail = await box(".nav-rail");
+      ({ left, top, right, bottom } = await frame());
+      assert.deepEqual([left, top, right, bottom], [rail.right, held.top, held.width - held.right, held.height - held.bottom], name);
+      await shoot(name);
+    }
+    await t.hold(PHONE);
+    await t.wait(200);
+  });
+
+  await report.check("the keyboard covers neither it nor the field in use", async () => {
+    for (const [held, keyboard] of [[PHONE, 300], [SIDE, 220], [UNFOLDED, 300]]) {
+      await t.hold(held);
+      await t.wait(200);
+      const field = "#stores textarea";
+      await inside(`document.querySelector(${JSON.stringify(field)}).scrollIntoView({ block: "end" })`);
+      await t.clickInside(TITLE, field);
+      await t.hold({ ...held, keyboard });
+      t.onStuck(async () => JSON.stringify([held, await frame(), await inside(`[document.activeElement.id || document.activeElement.tagName, innerHeight, document.querySelector(${JSON.stringify(field)}).getBoundingClientRect().toJSON()]`)]));
+      await t.until("the field to be in view", async () => {
+        const { bottom } = await frame();
+        if (bottom > held.height - keyboard) return false;
+        return inside(`(({ top, bottom }) => bottom <= innerHeight && top >= 0)(document.querySelector(${JSON.stringify(field)}).getBoundingClientRect())`);
+      });
+    }
+    t.onStuck(null);
+    await shoot("keyboard");
+    await inside("document.activeElement.blur()");
+    await t.hold(PHONE);
+  });
+
+  await report.check("two fingers down open the Marasi menu, with Reload and Manage", async () => {
+    await t.hold(PHONE);
+    await swipeDown();
+    await t.shows("dialog[open] button", "Reload Interface");
+    await t.shows("dialog[open] button", "Manage Extension");
+    await shoot("menu");
+    await inside("(window.kept = true)");
+    await t.click("dialog[open] button", "Reload Interface");
+    await t.until("a fresh one", async () => (await inside("window.kept !== true && marasi.ready().then(() => true)")) === true);
+    await swipeDown();
+    await t.click("dialog[open] button", "Manage Extension");
+    await t.until("the Extensions page", async () => (await where()) === "/extensions");
+  });
+
+  await report.check("Back closes the menu, then leaves the interface", async () => {
+    const back = () => page.evaluate("window.marasiBack()");
+    await more();
+    await t.click(".bottom-bar-sheet button", "Extensions");
+    await openExample();
+    await swipeDown();
+    await t.shows("dialog[open] button", "Reload Interface");
+    assert.equal(await back(), true);
+    await t.gone("dialog[open]");
+    // One finger scrolls it again.
+    const { left, top } = await frame();
+    await t.wait(300);
+    await t.touch([500, 400, 300, 200].map((y) => [left + 200, top + y]));
+    await t.until("it to scroll", () => inside(`document.querySelector("main").scrollTop > 0`));
+    assert.match(await where(), /^\/extension\//);
+    assert.equal(await back(), true);
+    await t.until("the page before", async () => (await where()) === "/extensions");
+    // Its own history is not the app's.
+    await more();
+    await t.click(".bottom-bar-sheet button", "Wander");
+    await t.until("it", () => t.inside("Wander", "marasi.ready().then(() => true)"));
+    assert.equal(await back(), true);
+    await t.until("the page before Wander", async () => (await where()) === "/extensions");
+  });
+
+  await report.check("it fits the width, and is easy to touch, in light and dark", async () => {
+    await openExample();
+    for (const mode of ["light", "dark"]) {
+      await page.evaluate(`(async () => { if (document.documentElement.classList.contains("dark") !== ${mode === "dark"}) document.querySelector("[data-testid=bottom-bar-scheme], .bottom-bar-sheet [aria-label^='Color Scheme'], [data-testid=color-scheme-tile]").click(); })()`);
+      await t.until(mode, async () => (await inside("marasi.ui.theme.mode")) === mode);
+      const found = await inside(`(() => {
+        const wide = [...document.querySelectorAll("main > section")].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.id);
+        const small = [...document.querySelectorAll(".m-btn, .m-icon-btn, .m-input, .m-select, .m-segments, [role=tab]")].filter((e) => e.getBoundingClientRect().height < 36).map((e) => e.className || e.textContent);
+        const flashes = [...document.querySelectorAll("button, a, input")].filter((e) => getComputedStyle(e).webkitTapHighlightColor !== "rgba(0, 0, 0, 0)").length;
+        const [one, two] = [...document.querySelectorAll("#look .m-pane")].map((e) => e.getBoundingClientRect());
+        return { wide, small, flashes, stacked: two.top >= one.bottom - 1 && two.width === one.width };
+      })()`);
+      assert.deepEqual(found, { wide: [], small: [], flashes: 0, stacked: true }, mode);
+      await inside(`document.querySelector("#look").scrollIntoView()`);
+      await shoot(`${mode}-look`);
+      await inside(`document.querySelector("#look .m-tabs").scrollIntoView()`);
+      await shoot(`${mode}-panes`);
+    }
+  });
+}

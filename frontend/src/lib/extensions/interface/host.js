@@ -10,7 +10,7 @@
  * `wasUsed()` resolves to whether the researcher clicked or pressed a key in
  * the interface in the last few seconds. The outer frame says so (relay.js),
  * whose word the interface can't fake. `presses` is the port for the keys
- * pressed in it (sdk/parts/shortcuts.js).
+ * pressed in it (sdk/presses.js).
  */
 export function hostFrame(frame, { win = window, open, onStop }) {
   let bridge = null;
