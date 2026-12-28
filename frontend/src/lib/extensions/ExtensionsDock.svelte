@@ -9,6 +9,7 @@
 	import { mobile, phoneWidth } from "../platform.js";
 	import { extensionsApp } from "./app.js";
 	import { installFile } from "./approval.js";
+	import { pickFile } from "./pickFile.js";
 	import DockRow from "./DockRow.svelte";
 	import { STATUS } from "./extensionText.js";
 	import SavedDataRow from "./SavedDataRow.svelte";
@@ -22,23 +23,25 @@
 	const app = extensionsApp();
 	const { store, library } = app;
 	const dock = getContext("dock");
-	let fileInput;
 	let installing = false;
 
-	async function picked() {
-		const file = fileInput.files?.[0];
-		// Emptied, so picking the same file again is a change.
-		fileInput.value = "";
-		if (!file) return;
+	// It goes where + was pressed, however long the picker stays open.
+	function pick() {
+		const place = store.place();
+		const add = inLibrary ? addFileToLibrary : installFile;
+		// A phone's file picker doesn't know the type, and would offer nothing.
+		pickFile((file) => picked(file, add, place), { accept: $mobile ? "" : ".marasi-ext" });
+	}
+	async function picked(file, add, place) {
 		const bytes = async () => new Uint8Array(await file.arrayBuffer());
 		installing = true;
-		const added = await (inLibrary ? addFileToLibrary : installFile)(app, bytes);
+		const added = await add(app, bytes, place);
 		// The open dock covers a phone's page: close it on the one added, as a pick does.
 		if (added && $phoneWidth) dock?.collapse();
 		installing = false;
 	}
 
-	$: actions = [{ label: inLibrary ? "Add file to library" : "Install from file", icon: Plus, compact: true, disabled: installing, onClick: () => fileInput.click() }];
+	$: actions = [{ label: inLibrary ? "Add file to library" : "Install from file", icon: Plus, compact: true, disabled: installing, onClick: pick }];
 
 	let search = "";
 	$: text = search.trim().toLowerCase();
@@ -74,8 +77,6 @@
 		{actions}
 		{segments}
 	/>
-	<!-- A phone's file picker doesn't know the type, and would offer nothing. -->
-	<input bind:this={fileInput} type="file" class="hidden" accept={$mobile ? undefined : ".marasi-ext"} data-testid="extension-file" on:change={picked} />
 	<div class="min-h-0 flex-1 overflow-auto">
 		<div role="listbox" aria-label="Extensions">
 		{#if inLibrary}

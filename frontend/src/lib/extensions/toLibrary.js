@@ -16,11 +16,14 @@ async function add({ toastStore }, send) {
 
 /**
  * Saves a picked file, whose bytes `read` resolves to, on the instance it was
- * picked for. Resolves to whether it was saved.
+ * picked for: `place` (extensionsStore.place), which a reconnect doesn't leave.
+ * Resolves to whether it was saved.
  */
-export function addFileToLibrary(app, read) {
-  const at = app.store.bind();
-  return add(app, async () => app.library.addFile(await read(), { at }));
+export function addFileToLibrary(app, read, place = app.store.place()) {
+  return add(app, async () => {
+    const bytes = await read();
+    return place.run((at) => app.library.addFile(bytes, { at }));
+  });
 }
 
 /** Saves the project's copy of `ext`. */

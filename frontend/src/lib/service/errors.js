@@ -51,6 +51,12 @@ export function superseded(what) {
   return new ServiceError(`${what}: superseded: the connection changed`, { code: "superseded", ids: [] });
 }
 
+/**
+ * `what` was for a project or an instance the app has left: `code` is
+ * "project_changed" or "connection_changed". Unlike superseded, its caller says so.
+ */
+export const placeLeft = (what, code) => new ServiceError(`${what}: ${code}: the app has left it`, { code, ids: [] });
+
 /** Whether `err` is a bound request the connection change superseded. */
 export const isSuperseded = (err) => err?.code === "superseded";
 

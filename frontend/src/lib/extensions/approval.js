@@ -7,7 +7,7 @@
 // Marasi gives a removed copy's saved data back only as it installs. So a
 // package with such copies isn't installed until the researcher has chosen
 // (promptOverCopies): `meta.copies` are the ones to choose from, `meta.from`
-// what to install and `meta.at` where, and the prompt (approvalPrompt.js)
+// what to install and `meta.place` where, and the prompt (approvalPrompt.js)
 // installs it.
 import { get } from "svelte/store";
 import { modalClosed } from "../overlayIsolation.js";
@@ -18,7 +18,7 @@ import { currentSettings } from "./savedData.js";
 // Skeleton takes away a modal that opens while another one fades out.
 async function openPrompt({ modalStore }, ext, choice = {}) {
   await modalClosed();
-  if (choice.at && !choice.at.live()) return false;
+  if (choice.place?.left()) return false;
   modalStore.trigger({ type: "component", component: "ApproveExtension", meta: { ext, ...choice } });
   return true;
 }
@@ -63,50 +63,53 @@ export async function reviewExtension(app, id) {
  * then the package, with a null id and the settings a fresh copy has. `from`
  * is what extensionsStore.install takes. Resolves to whether it opened.
  */
-async function promptOverCopies(app, pkg, from, at) {
+async function promptOverCopies(app, pkg, from, place) {
   const { store, library } = app;
   const copies = await library.copiesOf(pkg);
   if (!copies.length) return false;
   const savedKeys = await store.savedKeysOf(pkg);
   const ext = { ...pkg, id: null, status: "untrusted", enabled: true, replacedPermissions: null, settings: currentSettings(pkg.manifest?.settings, {}), savedKeys };
-  return openPrompt(app, ext, { copies, from, at });
+  return openPrompt(app, ext, { copies, from, place });
 }
 
-/** Adds the library's `pkg` to the project. Resolves to whether it went through, or its prompt opened. */
+/** Adds the library's `pkg` to the project, sent again over what a lost connection may have installed. Resolves to whether it went through, or its prompt opened. */
 export async function addToProject(app, pkg) {
-  const at = app.store.bind();
+  const place = app.store.place();
   const from = { packageId: pkg.packageId };
   try {
-    if (await promptOverCopies(app, pkg, from, at)) return true;
+    if (await place.run(() => promptOverCopies(app, pkg, from, place))) return true;
   } catch (err) {
     toastRefusal(app.toastStore, "Not added", err);
     return false;
   }
-  return startInstall(app, () => app.store.install(from, { at }));
+  return startInstall(app, () => place.run((at, again) => app.store.install(from, { replace: again, at })));
 }
 
 /**
  * Installs a package file, over an installed copy of the same package, in the
- * project it was picked in. `read` resolves to its bytes. Resolves as
- * addToProject does.
+ * project it was picked in: `place` (extensionsStore.place), taken as the
+ * picker opens. A reconnect there doesn't leave it, and an install cut off by
+ * one is sent again, which Marasi takes as the same. `read` resolves to the
+ * file's bytes. Resolves as addToProject does.
  */
-export async function installFile(app, read) {
+export async function installFile(app, read, place = app.store.place()) {
   const { store, library } = app;
-  const at = store.bind();
   let from;
-  try {
-    from = { bytes: await read() };
-    if (!at.live()) return false;
-    // Which package it is matters only with a removed copy to restore.
+  // Which package it is matters only with a removed copy to restore.
+  async function prompted() {
     const { loaded, removed } = get(store);
     const pkg = removed.length || !loaded ? await library.packageOf(from.bytes) : null;
     const replaces = get(store).installed.some((e) => e.packageId === pkg?.packageId);
-    if (pkg && !replaces && (await promptOverCopies(app, pkg, from, at))) return true;
+    return Boolean(pkg && !replaces && (await promptOverCopies(app, pkg, from, place)));
+  }
+  try {
+    from = { bytes: await read() };
+    if (await place.run(prompted)) return true;
   } catch (err) {
     toastRefusal(app.toastStore, "Not installed", err);
     return false;
   }
-  return startInstall(app, () => store.install(from, { replace: true, at }));
+  return startInstall(app, () => place.run((at) => store.install(from, { replace: true, at })));
 }
 
 /** Replaces the project's copy with the library's package, which always asks. */

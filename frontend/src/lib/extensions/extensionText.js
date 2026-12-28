@@ -73,6 +73,7 @@ export function savedText({ documents, bytes, settings }) {
 
 const CHANGED = {
   project_changed: "Project changed",
+  connection_changed: "Connection changed",
   extension_changed: "Extension changed",
   extension_untrusted: "Needs approval",
   extension_disabled: "Extension is off",

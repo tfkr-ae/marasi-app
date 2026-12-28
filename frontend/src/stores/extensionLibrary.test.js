@@ -4,7 +4,7 @@
 // back only with an install, and never together with replace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { addFileToLibrary } from "../lib/extensions/toLibrary.js";
 import { addToProject, installFile, replaceFromLibrary, reviewExtension } from "../lib/extensions/approval.js";
 import { createApprovalPrompt } from "../lib/extensions/approvalPrompt.js";
@@ -12,6 +12,7 @@ import { currentSettings } from "../lib/extensions/savedData.js";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionLibrary } from "./createExtensionLibrary.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
+import { unreachable } from "../lib/service/errors.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 
 const PKG = "acme/notes";
@@ -106,7 +107,8 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     };
   }
   const client = fakeServiceClient(routes);
-  const api = createExtensionsApi(client);
+  const connection = writable({ where: "box", returning: false });
+  const api = createExtensionsApi(client, connection);
   const store = createExtensionsStore(api);
   const lib = createExtensionLibrary(api, store);
   const prompts = [];
@@ -117,7 +119,24 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     modalStore: { trigger: ({ component, meta }) => prompts.push([component, meta]) },
     toastStore: { trigger: ({ message }) => toasts.push(message) },
   };
-  return { marasi, routes, client, store, lib, app, prompts, toasts, view: () => get(lib) };
+  // The stream drops, and the app reaches the same service again.
+  const drop = () => connection.set({ where: "box", returning: true });
+  const reconnect = () => {
+    client.leave();
+    connection.set({ where: "box", returning: false });
+  };
+  // The same project path, on another machine.
+  const switchTo = (where) => {
+    connection.set({ where, returning: false });
+    client.leave();
+  };
+  // A service that restarted has other tokens, and the project loads in full.
+  const reload = async (path = marasi.path) => {
+    marasi.path = path;
+    store.clear();
+    await store.load();
+  };
+  return { marasi, routes, client, store, lib, app, prompts, toasts, drop, reconnect, switchTo, reload, view: () => get(lib) };
 }
 async function opened(options) {
   const all = setup(options);
@@ -214,21 +233,70 @@ test("a file starts an approved version with no saved data, replaces an installe
   assert.deepEqual(update.prompts.map(([, { ext, copies }]) => [ext.id, ext.version, copies]), [["mine", "1", undefined]]);
 });
 
-test("a picked file goes to the project and connection it was picked in, or nowhere", async () => {
-  const other = async ({ marasi, store }) => {
-    marasi.path = "/p/two.marasi";
-    store.clear();
-    await store.load();
-  };
-  // The same project path, on another machine.
-  const machine = async ({ client }) => client.leave();
-  for (const leave of [other, machine]) {
+test("a picked file goes to the project and instance it was picked in, or nowhere, which it says", async () => {
+  const leaving = [
+    ["Project changed", ({ reload }) => reload("/p/two.marasi")],
+    ["Connection changed", ({ switchTo }) => switchTo("laptop")],
+  ];
+  for (const [said, leave] of leaving) {
     for (const add of [installFile, addFileToLibrary]) {
       const all = await opened({ library: [], trusted: ["sha256:1"] });
-      const read = async () => (await leave(all), FILE);
-      assert.equal(await add(all.app, read), false);
-      assert.deepEqual([all.marasi.installs, all.marasi.library, all.prompts, all.toasts], [[], [], [], []]);
+      assert.equal(await add(all.app, async () => (await leave(all), FILE)), false);
+      // Left while the picker was open.
+      const at = all.store.place();
+      await all.reload("/p/three.marasi");
+      assert.equal(await add(all.app, async () => FILE, at), false);
+      assert.deepEqual([all.marasi.installs, all.marasi.library, all.prompts, all.toasts], [[], [], [], [said, "Project changed"]]);
     }
+  }
+});
+
+test("a reconnect to the same project still adds a picked file, once", async () => {
+  const reconnects = {
+    "while the picker was open": async ({ drop, reconnect }) => (drop(), reconnect()),
+    "still under way": async ({ drop, reconnect }) => (drop(), void setImmediate(reconnect)),
+    "of a restarted service": async ({ drop, reconnect, reload }) => (drop(), reconnect(), await reload()),
+    "noticed only after a call got no answer": async ({ routes, drop, reconnect }) => {
+      for (const path of ["POST /extensions", "POST /extensions/library"]) {
+        const answer = routes[path];
+        routes[path] = () => {
+          routes[path] = answer;
+          setImmediate(() => (drop(), reconnect()));
+          return Promise.reject(unreachable("http://box", new Error("gone")));
+        };
+      }
+    },
+    // The answer is lost, not what was asked.
+    "after it was sent": async ({ routes, drop, reconnect }) => {
+      for (const path of ["POST /extensions", "POST /extensions/library"]) {
+        const answer = routes[path];
+        routes[path] = (...sent) => {
+          routes[path] = answer;
+          drop();
+          setImmediate(reconnect);
+          const answered = answer(...sent);
+          return new Promise((resolve) => setImmediate(resolve, answered));
+        };
+      }
+    },
+  };
+  for (const [when, how] of Object.entries(reconnects)) {
+    const all = await opened({ library: [], extensions: [removed("empty")] });
+    const at = all.store.place();
+    await how(all);
+    assert.equal(await installFile(all.app, async () => FILE, at), true, when);
+    assert.deepEqual([all.prompts.map(([, { ext }]) => ext.status), all.toasts, get(all.store).installed.length], [["untrusted"], [], 1], when);
+
+    const adds = await opened();
+    await how(adds);
+    assert.equal(await addToProject(adds.app, adds.view().selected), true, when);
+    assert.deepEqual([adds.prompts.length, adds.toasts, get(adds.store).installed.length], [1, [], 1], when);
+
+    const lib = await opened({ library: [] });
+    const there = lib.store.place();
+    await how(lib);
+    assert.equal(await addFileToLibrary(lib.app, async () => FILE, there), true, when);
+    assert.deepEqual([lib.view().packages.length, lib.toasts], [1, ["Notes file added to library"]], when);
   }
 });
 
@@ -408,6 +476,123 @@ test("a prompt left over from another project closes and installs nothing in thi
   await prompt.approve();
   prompt.leave();
   assert.deepEqual([marasi.installs, toasts], [[], []]);
+});
+
+test("a reconnect to the same project keeps the prompt and what was typed, and approves with fresh tokens", async () => {
+  for (const restarts of [false, true]) {
+    for (const open of [reviewed, prompted]) {
+      const { client, marasi, routes, prompt, shown, drop, reconnect, reload } = await open();
+      prompt.setValue("colour", 8);
+      prompt.setKey("API_KEY", "s3cret");
+      drop();
+      reconnect();
+      if (restarts) {
+        routes["GET /service/status"] = { project: marasi.path, project_token: "run.2" };
+        await reload();
+      }
+      assert.deepEqual([shown().done, shown().values.colour, shown().keys], [false, 8, { API_KEY: "s3cret" }]);
+      await prompt.approve();
+      assert.deepEqual([shown().done, marasi.approvals.length, marasi.approvals[0][1].settings.colour, marasi.secrets], [true, 1, 8, { API_KEY: "s3cret" }]);
+      const { headers } = client.calls.findLast(({ path }) => path.endsWith("/approve"));
+      assert.equal(headers["X-Marasi-Project-Token"], restarts ? "run.2" : "run.1");
+    }
+  }
+});
+
+// Answers `path` only once `release` is called: with what Marasi did then, or nothing done.
+function held(routes, path) {
+  const answer = routes[path];
+  let release;
+  const wait = new Promise((resolve) => (release = resolve));
+  routes[path] = async (...sent) => {
+    const does = answer(...sent);
+    await wait;
+    return does;
+  };
+  return () => {
+    routes[path] = answer;
+    release();
+  };
+}
+
+test("a service that restarted refuses the old tokens, and the approval goes on with the new ones", async () => {
+  for (const open of [reviewed, prompted]) {
+    const { marasi, routes, prompt, shown, toasts } = await open();
+    routes["GET /service/status"] = { project: marasi.path, project_token: "run.2" };
+    for (const path of Object.keys(routes).filter((p) => p.startsWith("POST /extensions") || p.startsWith("GET /extensions/"))) {
+      const answer = routes[path];
+      routes[path] = (query, body, headers) => (headers["X-Marasi-Project-Token"] === "run.2" ? answer(query, body, headers) : refusal(409, "project_changed"));
+    }
+    await prompt.approve();
+    assert.deepEqual([shown().done, marasi.approvals.length, toasts], [true, 1, ["Notes is running"]]);
+  }
+});
+
+test("an approval cut off by a lost connection stays open, says so and can be tried again", async () => {
+  const { marasi, routes, store, prompt, shown, toasts, drop, reconnect } = await reviewed();
+  const approve = routes["POST /extensions/mine/approve"];
+  let arrived;
+  const sent = new Promise((resolve) => (arrived = resolve));
+  let release;
+  // It never reached Marasi.
+  routes["POST /extensions/mine/approve"] = () => (arrived(), new Promise((resolve) => (release = resolve)));
+  prompt.setValue("colour", 8);
+  const approving = prompt.approve();
+  await sent;
+  drop();
+  assert.deepEqual([shown().busy, shown().done], [true, false]);
+  reconnect();
+  release({});
+  await approving;
+  assert.deepEqual([shown().busy, shown().done, shown().notice, shown().values.colour, toasts], [false, false, "Connection lost", 8, []]);
+  routes["POST /extensions/mine/approve"] = approve;
+  await store.resync();
+  await prompt.approve();
+  assert.deepEqual([shown().done, marasi.approvals.length, toasts], [true, 1, ["Notes is running"]]);
+});
+
+test("an approval that went through before the connection was lost says so once that shows", async () => {
+  const { store, routes, prompt, shown, toasts, drop, reconnect } = await reviewed();
+  const release = held(routes, "POST /extensions/mine/approve");
+  const approving = prompt.approve();
+  await settled();
+  drop();
+  reconnect();
+  release();
+  await approving;
+  assert.deepEqual([shown().done, shown().notice, toasts], [false, "Connection lost", []]);
+  await store.resync();
+  assert.deepEqual([shown().done, toasts], [true, ["Notes is running"]]);
+});
+
+test("an install over saved data cut off by a lost connection goes on with the copy it made", async () => {
+  const { marasi, store, routes, prompt, shown, toasts, drop, reconnect } = await prompted();
+  const release = held(routes, "POST /extensions");
+  const approving = prompt.approve();
+  await settled();
+  drop();
+  reconnect();
+  release();
+  await approving;
+  assert.deepEqual([shown().done, shown().notice], [false, "Connection lost"]);
+  await store.resync();
+  assert.deepEqual([shown().done, shown().ext.id, shown().copies], [false, "old", []]);
+  await prompt.approve();
+  assert.deepEqual([shown().done, marasi.installs.length, marasi.approvals.length, toasts], [true, 1, 1, ["Notes is running"]]);
+});
+
+test("an approval whose project or instance was left ends, says so, and only then closes", async () => {
+  for (const [said, leave] of [["Project changed", ({ reload }) => reload("/p/two.marasi")], ["Connection changed", ({ switchTo }) => switchTo("laptop")]]) {
+    const all = await reviewed();
+    const release = held(all.routes, "GET /extensions/mine");
+    const approving = all.prompt.approve();
+    await settled();
+    await leave(all);
+    assert.deepEqual([all.shown().busy, all.shown().done], [true, false]);
+    release();
+    await approving;
+    assert.deepEqual([all.shown().done, all.marasi.approvals, all.toasts], [true, [], [said]]);
+  }
 });
 
 test("a resync reads the library again and keeps the selection; a project switch forgets it", async () => {

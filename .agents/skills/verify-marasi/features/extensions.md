@@ -16,7 +16,7 @@
 
 Select the rail item `Extensions`. While extensions wait, its title reads `Extensions · N need approval` and it has a badge (`[data-testid=extensions-badge]`). The page root is `[data-testid=extensions-page]`.
 
-- **Dock.** Rows are `[data-testid=extension-row]`. + opens a file picker over the hidden `[data-testid=extension-file]`: in This project it installs, in Library it only saves the file. Kept data of removed copies is `[data-testid=saved-data]`, at the foot of This project.
+- **Dock.** Rows are `[data-testid=extension-row]`. + opens a file picker and adds its hidden input, `[data-testid=extension-file]`, to the body until a file is picked: in This project it installs, in Library it only saves the file. Kept data of removed copies is `[data-testid=saved-data]`, at the foot of This project.
 - **Workspace.** `[data-testid=extension-header]`, `[data-testid=extension-status]`, one `[data-testid=extension-strip]` per strip, then the tabs. Settings are `[data-testid=extension-settings]`, fields named by their key (`input[name=header]`), with `Reset <label>` once changed. The Routes tab is `[data-testid=extension-routes]` with `select[aria-label=Route]`, `[data-testid=route-status]` and `[data-testid=route-error]`; logs are `[data-testid=extension-logs]`.
 - **Approval prompt.** `[data-testid=approve-extension]`. Values to check show `[data-testid=setting-default]` in the warning colour. Uninstall is `[data-testid=uninstall-extension]`.
 
@@ -52,7 +52,7 @@ Run `scripts/drive.sh extensions` for route proof. The driver has no step for a 
  {"waitText":"Running","within":"[data-testid=extension-status]"}]}
 ```
 
-To prove that an install in this client opens the prompt by itself, give the file to + over CDP: `DOM.querySelector` for `[data-testid=extension-file]`, then `DOM.setFileInputFiles` with its `nodeId` and the path.
+To prove that an install in this client opens the prompt by itself, give the file to + over CDP: `Page.setInterceptFileChooserDialog`, press +, `DOM.querySelector` for `[data-testid=extension-file]`, then `DOM.setFileInputFiles` with its `nodeId` and the path.
 
 Then send a request with an `Authorization` header through the proxy: its Ledger row gets highlight 4 as it arrives. Right-click a row for its actions:
 

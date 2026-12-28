@@ -3,6 +3,7 @@
 // carries, and an extension's Documents, mapped to the shape
 // createExtensionsStore and createExtensionLibrary keep.
 
+import { readable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 
 /** The Document kind that holds an extension's settings, which Marasi reads. */
@@ -83,7 +84,8 @@ export function headersOf({ project = "", extension = "" } = {}) {
 /** A Document's `{id, revision}`, or null for none. */
 const toDocument = (doc) => (doc ? { id: doc.id, revision: doc.revision } : null);
 
-export function createExtensionsApi(client) {
+/** `instance` is a store of the service instance `client` reaches (activeConnection.js's activeInstance). */
+export function createExtensionsApi(client, instance = readable({ where: "", returning: false })) {
   /** Calls `method path` with `tokens`, `{project, extension}`. Takes the client's own options. */
   const call = (link, tokens, method, path, { headers, ...options } = {}) => link.request(method, path, { ...options, headers: { ...headers, ...headersOf(tokens) } });
 
@@ -109,6 +111,7 @@ export function createExtensionsApi(client) {
   return {
     /** The client bound to its connection now; every other call takes it first. */
     bind: () => client.bind(),
+    instance,
     /** The project the service has open: `{path, token}`. */
     async project(link) {
       const status = await link.get("/service/status");

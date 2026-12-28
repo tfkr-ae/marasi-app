@@ -15,7 +15,7 @@
 // page watches (`watch`).
 import { derived, get, writable } from "svelte/store";
 import { latestRequest } from "../lib/latestRequest.js";
-import { isSuperseded, ServiceError, superseded } from "../lib/service/errors.js";
+import { isSuperseded, placeLeft, ServiceError, superseded } from "../lib/service/errors.js";
 import { declaredSettings, nonDefault } from "../lib/extensions/settings.js";
 import { toDetails, toExtension, toLine } from "./extensionsApi.js";
 
@@ -23,6 +23,8 @@ import { toDetails, toExtension, toLine } from "./extensionsApi.js";
 const MAX_LINES = 500;
 /** A burst of Document changes reads once this long after its first. */
 const DOCUMENT_SETTLE_MS = 300;
+/** How long after a call got no answer the app may still notice that the connection dropped. */
+const DROP_NOTICE_MS = 2000;
 /** How often a read starts over when the project keeps changing under it. */
 const READ_TRIES = 3;
 
@@ -194,6 +196,78 @@ export function createExtensionsStore(api, timers = globalThis) {
     return { link, live: () => run === generation && link.live() };
   }
 
+  /**
+   * The project and instance open now, which a reconnect to both doesn't
+   * leave, unlike bind():
+   *
+   * - `left()` is "" while the app is there, or on its way back, else the
+   *   code that says what changed: "project_changed" or "connection_changed".
+   * - `bind()` is the store's, and throws once the app has left.
+   * - `run(work)` calls `work(at, again)`, with `at` for its calls, once the
+   *   app is connected. It calls it again, with `again` true, when a reconnect
+   *   cut it off, so what it sends must bear being sent twice. It rejects
+   *   once the app has left.
+   */
+  function place() {
+    const run = generation;
+    const { where } = get(api.instance);
+    let path = get(store).project?.path ?? null;
+    function left() {
+      if (get(api.instance).where !== where) return "connection_changed";
+      const { project } = get(store);
+      if (path === null && run === generation) path = project?.path ?? null;
+      if (path === null) return run === generation ? "" : "project_changed";
+      // With none, the project is being read again, such as after a restart.
+      return project && project.path !== path ? "project_changed" : "";
+    }
+    const stay = () => {
+      const code = left();
+      if (code) throw placeLeft("a step in a project", code);
+    };
+    // Resolves once `is` holds of the instance, or to false after `ms`.
+    const until = (is, ms) =>
+      new Promise((resolve) => {
+        let stop = null;
+        let timer = null;
+        let ended = false;
+        const end = (answer) => {
+          if (ended) return;
+          ended = true;
+          stop?.();
+          timers.clearTimeout(timer);
+          resolve(answer);
+        };
+        stop = api.instance.subscribe((now) => is(now) && end(true));
+        if (ended) stop();
+        else if (ms) timer = timers.setTimeout(() => end(false), ms);
+      });
+    const back = () => until((now) => now.where !== where || !now.returning);
+    const dropped = () => until((now) => now.where !== where || now.returning, DROP_NOTICE_MS);
+    // A restarted service has other tokens for the same project; the refusal
+    // read them. The tries end when it has another project open.
+    const cutOff = async (err, tries) => isSuperseded(err) || (err?.code === "unreachable" ? dropped() : err?.code === "project_changed" && tries < READ_TRIES);
+    return {
+      left,
+      bind: () => (stay(), bind()),
+      async run(work) {
+        let again = false;
+        for (let tries = 1; ; tries++) {
+          await back();
+          stay();
+          try {
+            if (!get(store).project) await read();
+            stay();
+            return await work(bind(), again);
+          } catch (err) {
+            stay();
+            if (!(await cutOff(err, tries))) throw err;
+            again = true;
+          }
+        }
+      },
+    };
+  }
+
   // Runs `send(link)` bound to the project and connection of `at`, and
   // rejects as superseded once the app has left either.
   async function bound(what, send, at = bind()) {
@@ -340,6 +414,7 @@ export function createExtensionsStore(api, timers = globalThis) {
     setPlace: (place) => update({ place }),
 
     bind,
+    place,
     call,
     /** Any installed extension with its details, read afresh. */
     details,

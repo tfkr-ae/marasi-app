@@ -4,13 +4,14 @@
 // project load and resync.
 import { service } from "../lib/service/index.js";
 import { loadSignals } from "../lib/openProgress.js";
+import { activeInstance } from "./activeConnection.js";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
 import { eventBatch } from "./eventBatch.js";
 import { projectData } from "./projectData.js";
 
 /** The page's api, which extensionLibraryStore.js shares. */
-export const extensionsApi = createExtensionsApi(service);
+export const extensionsApi = createExtensionsApi(service, activeInstance);
 export const extensionsStore = createExtensionsStore(extensionsApi);
 
 const queueLog = eventBatch(extensionsStore.onLogs);

@@ -9,18 +9,26 @@
 //   installed yet: approving or putting off installs it first, held for
 //   approval, so nothing starts before it was reviewed;
 // - `notice`, why it asks again; `busy`; and `done`, once it is to close.
+//
+// A reconnect to the same project keeps it all. What the lost connection cut
+// off may have reached Marasi or not, so the prompt says so, waits for the
+// extensions as they are then, and goes on from there.
 import { get, writable } from "svelte/store";
 import { toastOutcome } from "./approval.js";
+import { isSuperseded } from "../service/errors.js";
 import { toastRefusal } from "./extensionText.js";
 import { declaredSettings, missingKeys, reviewedSettings } from "./settings.js";
 
-export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], from, at = store.bind() }) {
+export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], from, place = store.place() }) {
   const state = writable({ ext, copies, restore: null, values: { ...ext.settings }, keys: {}, notice: "", busy: false, done: false });
   const now = () => get(state);
   const set = (fields) => state.update((s) => ({ ...s, ...fields }));
   // Whether the prompt was taken away, and whether Not now was tried: if the prompt is still there, it failed.
   let left = false;
   let triedNotNow = false;
+  // Whether an install, and an approval, were sent and may have gone through unseen.
+  let installSent = false;
+  let approvalSent = false;
 
   // Another version, or another copy's settings: the form starts again.
   const show = (shown, fields) => set({ ext: shown, values: { ...shown.settings }, ...fields });
@@ -37,14 +45,45 @@ export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], 
     const { ext: shown, copies: choice } = now();
     return choice.length ? !installed.some((e) => e.packageId === shown.packageId) : waiting.some((e) => e.id === shown.id);
   }
-  const check = () => {
-    if (!at.live() || (!now().busy && !stillWaits(get(store)))) set({ done: true });
-  };
+  // An install that was cut off went through: the prompt is now over that copy.
+  function adopt({ waiting }) {
+    const { ext: shown, copies: choice } = now();
+    const made = installSent && choice.length && waiting.find((e) => e.packageId === shown.packageId);
+    if (made) set({ ext: { ...shown, id: made.id }, copies: [] });
+  }
+  // Never closes it while busy: run checks again once that has ended.
+  function check() {
+    if (now().busy || now().done) return;
+    if (place.left()) return set({ done: true });
+    const state = get(store);
+    // The project is being read again.
+    if (!state.loaded) return;
+    adopt(state);
+    if (stillWaits(state)) return;
+    const approved = approvalSent && state.installed.find((e) => e.id === now().ext.id);
+    if (approved) finish(approved);
+    else set({ done: true });
+  }
   const unfollow = store.subscribe(check);
+
+  // Each step goes to the prompt's project. A restarted service has other
+  // tokens for it, which the refusal read.
+  async function here(step) {
+    const at = place.bind();
+    try {
+      return await step(at);
+    } catch (err) {
+      if (err?.code !== "project_changed") throw err;
+      return step(place.bind());
+    }
+  }
 
   // Installs what was picked. It is then like any other that waits.
   async function install() {
-    const installed = await store.install(from, { reattachFrom: now().restore, awaitApproval: true, at });
+    const installed = await here((at) => {
+      installSent = true;
+      return store.install(from, { reattachFrom: now().restore, awaitApproval: true, at });
+    });
     store.select(installed.id);
     set({ ext: { ...now().ext, id: installed.id }, copies: [] });
   }
@@ -70,11 +109,15 @@ export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], 
 
   async function run(what, steps) {
     if (now().busy || now().done) return;
-    set({ busy: true });
+    set({ busy: true, notice: "" });
     try {
+      place.bind();
       await steps();
     } catch (err) {
-      toastRefusal(toastStore, what, err);
+      const code = place.left();
+      if (code) toastRefusal(toastStore, what, { code });
+      else if (isSuperseded(err)) set({ notice: "Connection lost" });
+      else toastRefusal(toastStore, what, err);
     } finally {
       set({ busy: false });
       check();
@@ -90,14 +133,15 @@ export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], 
       const { id } = now().ext;
       for (const { key } of missingKeys(now().ext)) {
         const value = now().keys[key];
-        if (value) await store.saveKey(id, key, value);
+        if (value) await here(() => store.saveKey(id, key, value));
       }
-      const fresh = await store.details(id);
+      const fresh = await here(() => store.details(id));
       if (left) return;
       if (fresh.status !== "untrusted") return finish(fresh);
       if (!asShown(fresh)) return;
       const { ext: shown, values } = now();
-      const { approved, extension } = await store.approve(id, shown.digest, { settings: reviewedSettings(declaredSettings(shown), shown.settings, values) });
+      approvalSent = true;
+      const { approved, extension } = await here(() => store.approve(id, shown.digest, { settings: reviewedSettings(declaredSettings(shown), shown.settings, values) }));
       if (approved || extension.status !== "untrusted") finish(extension);
       else asShown(extension);
     });
