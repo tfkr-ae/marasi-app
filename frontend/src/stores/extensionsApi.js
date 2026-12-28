@@ -31,6 +31,24 @@ export function toExtension(item) {
     error: item.error_message ?? "",
     differsFromLibrary: item.differs_from_library === true,
     libraryVersion: item.library_version ?? "",
+    /** When it was last installed, replaced or removed. */
+    updatedAt: item.updated_at ?? "",
+  };
+}
+
+/** A library package, with what it shares with an installation named as in toExtension and toDetails. */
+export function toPackage({ package_id, version, digest, manifest, index, auto_include }) {
+  return {
+    packageId: package_id,
+    name: manifest?.name ?? package_id,
+    version: version ?? "",
+    author: manifest?.author ?? "",
+    description: manifest?.description ?? "",
+    digest: digest ?? "",
+    permissions: manifest?.permissions ?? [],
+    manifest: manifest ?? null,
+    index: index ?? null,
+    autoInclude: auto_include === true,
   };
 }
 

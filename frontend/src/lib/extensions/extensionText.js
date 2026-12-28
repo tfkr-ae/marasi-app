@@ -20,6 +20,7 @@ export function stripsOf(extension) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
+  if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }
 
@@ -71,6 +72,8 @@ const CHANGED = {
   extension_error: "Extension has an error",
   extension_busy: "Extension is busy",
   extension_removed: "Extension is gone",
+  extension_already_installed: "Already in this project",
+  extension_not_removed: "Already in this project",
   not_found: "Extension is gone",
 };
 

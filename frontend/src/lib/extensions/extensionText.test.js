@@ -9,6 +9,8 @@ test("the state strip says what an extension waits for, or its error", () => {
   assert.deepEqual(stripsOf({ status: "untrusted" }).map((s) => [s.key, s.text]), [["approval", "Needs approval"]]);
   assert.deepEqual(stripsOf({ status: "error", error: "hooks.lua:18: oops" }).map((s) => [s.key, s.text]), [["error", "hooks.lua:18: oops"]]);
   assert.equal(stripsOf({ status: "error", error: "" })[0].text, "Didn't load");
+  // It says that they differ, never which is newer.
+  assert.deepEqual(stripsOf({ status: "untrusted", differsFromLibrary: true }).map((s) => s.text), ["Needs approval", "Differs from library"]);
 });
 
 test("saved data reads as its documents, its size and whether settings were saved", () => {

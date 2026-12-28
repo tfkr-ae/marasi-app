@@ -26,7 +26,7 @@ const DOCUMENT_SETTLE_MS = 300;
 const READ_TRIES = 3;
 
 // Refusals that mean the extensions aren't what the app shows any more.
-const STALE = new Set(["project_changed", "extension_changed", "extension_removed", "extension_untrusted", "not_found"]);
+const STALE = new Set(["project_changed", "extension_changed", "extension_removed", "extension_untrusted", "extension_already_installed", "extension_not_removed", "not_found"]);
 
 /** Whether a refused call read the extensions again: what it was for has changed. */
 export const isStale = (err) => STALE.has(err?.code);
@@ -52,6 +52,8 @@ export function createExtensionsStore(api, timers = globalThis) {
     // The extension picked in the dock; the first one stands in for none.
     selectedId: null,
     tab: "overview",
+    // What the dock lists: "project", or "library" (createExtensionLibrary.js).
+    place: "project",
     // Read for `id`: another selection shows none of it.
     details: null,
     saved: null,
@@ -208,6 +210,7 @@ export function createExtensionsStore(api, timers = globalThis) {
       /** The selected extension with toDetails' fields once read, or null with none installed. */
       selected: selected && details ? { ...toDetails({}), ...details, ...selected } : selected,
       tab: state.tab,
+      place: state.place,
       /** Its `{documents, bytes, settings}` and log lines, null until read. */
       saved: part("saved"),
       logs: part("logs"),
@@ -246,17 +249,20 @@ export function createExtensionsStore(api, timers = globalThis) {
         watching = false;
       };
     },
-    /** Selects an extension, on `tab` when given. */
+    /** Selects an extension of the project and shows it, on `tab` when given. */
     select(id, tab) {
-      update({ selectedId: id, ...(tab ? { tab } : {}) });
+      update({ selectedId: id, place: "project", ...(tab ? { tab } : {}) });
       follow();
     },
     setTab: (tab) => update({ tab }),
+    setPlace: (place) => update({ place }),
 
     call,
     change,
     /** Any installed extension with its details, read afresh. */
     details,
+    /** What any extension keeps in the project, a removed one too, read afresh. */
+    savedOf: (id) => bound("reading an extension's saved data", (link) => api.saved(link, { project: get(store).project?.token }, id)),
     /**
      * Installs a package file's bytes, over an installed copy of the same
      * package. It waits for approval unless Marasi starts it at once.
