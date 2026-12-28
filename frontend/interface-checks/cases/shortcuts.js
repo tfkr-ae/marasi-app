@@ -1,13 +1,42 @@
 // The researcher's shortcuts with focus inside the example: which run, whose
 // they are, and where the focus goes.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
+const HOSTILE = "Interface Hostile";
 const TITLE = "Interface Example";
 const MAC = process.platform === "darwin";
 const MOD = MAC ? "meta" : "ctrl";
 const letter = (key) => ({ key, code: `Key${key.toUpperCase()}`, keyCode: key.toUpperCase().charCodeAt(0) });
 const digit = (key) => ({ key, code: `Digit${key}`, keyCode: key.charCodeAt(0) });
 const ESCAPE = { key: "Escape", code: "Escape", keyCode: 27 };
+
+// The number the app calls one of its Go methods by.
+const bindings = fs.readFileSync(new URL("../../src/lib/bindings/github.com/tfkr-ae/marasi-app/app.js", import.meta.url), "utf8");
+const callOf = (name) => bindings.match(new RegExp(`function ${name}\\([^]*?ByID\\((\\d+)`))[1];
+
+// What the global actions that could do harm send, by name.
+const HARM = {
+  "Toggle Intercept": "/checkpoint/intercept",
+  "Toggle Listener": "/listener/stop",
+  "Jump to Toast": callOf("SetLedgerColumnLayout"),
+  "New Window": callOf("OpenNewWindow"),
+};
+// Keeps what the app sends in `sent`, and lets a toast stay once `keepToasts`
+// is set. The server build has no windows, so this says it does and opens none.
+const RECORDER = `if (window === top) {
+  const { fetch, setTimeout } = window;
+  window.sent = [];
+  window.fetch = async (input, init) => {
+    const { url } = new Request(input, init);
+    const body = typeof init?.body === "string" ? init.body : "";
+    if ((init?.method ?? "GET") !== "GET") sent.push(url + " " + body);
+    if (body.includes("${callOf("OpensWindows")}")) return Response.json(true);
+    if (body.includes("${HARM["New Window"]}")) return Response.json(null);
+    return fetch(input, init);
+  };
+  window.setTimeout = (run, ms, ...args) => setTimeout(run, window.keepToasts && ms === 6000 ? 120000 : ms, ...args);
+}`;
 
 export default async function (t, report) {
   const { page } = t;
@@ -144,4 +173,61 @@ export default async function (t, report) {
     await at("/ledger");
     assert.equal(await inside("window.kept"), true);
   });
+
+  // The hostile one.
+  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORDER });
+  await page.goto(t.url);
+  await page.waitFor(`document.querySelector(".nav-rail")`);
+  const hostile = await t.install(t.folder("hostile"), { listener: t.listener.url });
+  const visitHostile = async () => {
+    await t.click("[data-testid=interface-tile]", "Hostile");
+    await at(`/extension/${hostile}`);
+  };
+  const fake = () => t.inside(HOSTILE, "fakePresses()");
+  /** Which of HARM ran since the last call, in order. */
+  const ran = async () => {
+    await t.wait(700);
+    const sent = await page.evaluate("sent.splice(0)");
+    assert.equal(await page.evaluate("location.pathname"), `/extension/${hostile}`);
+    assert.equal(await page.evaluate(`document.querySelectorAll("dialog[open], .modal-backdrop").length`), 0);
+    return sent.flatMap((line) => Object.keys(HARM).filter((name) => line.includes(HARM[name])));
+  };
+  await visitHostile();
+  await t.until("the first attacks", () => t.inside(HOSTILE, "document.body.dataset.done === '1'"));
+  // A toast with a button, for Jump to Toast: Undo, after a column is dragged away.
+  await t.click(".nav-rail a", "Ledger");
+  await at("/ledger");
+  await page.evaluate("(window.keepToasts = true)");
+  const border = await page.waitFor(`(() => { const cell = document.querySelector('[data-col="host"]'); const r = cell?.getBoundingClientRect(); return r?.width && { x: r.right, y: r.y + r.height / 2, left: r.x }; })()`);
+  await page.mouse("mousePressed", border.x, border.y);
+  for (const x of [border.x - 20, border.left, border.left - 60]) await page.mouse("mouseMoved", x, border.y);
+  await page.mouse("mouseReleased", border.left - 60, border.y);
+  await t.shows("[data-testid=toast]", "Undo");
+  await visitHostile();
+  await ran();
+  await report.check("untouched, a hostile interface's faked presses run nothing", async () => {
+    await fake();
+    assert.deepEqual(await ran(), []);
+  });
+  await report.check("nor right after a click in it, nor once that is a while ago", async () => {
+    await t.clickInside(HOSTILE, "h1");
+    await fake();
+    assert.deepEqual(await ran(), []);
+    await t.wait(5000);
+    assert.equal(await t.inside(HOSTILE, "document.hasFocus()"), true);
+    await fake();
+    assert.deepEqual(await ran(), []);
+    await t.shows("[data-testid=toast]", "Undo");
+  });
+  await t.inside(HOSTILE, "misreportKeys()");
+  const REAL = { "Jump to Toast": [{ key: ".", code: "Period", keyCode: 190 }], "New Window": [letter("n"), "alt", "shift"], "Toggle Intercept": [letter("i"), "shift"], "Toggle Listener": [letter("p"), "alt"] };
+  for (const [name, [key, ...more]] of Object.entries(REAL)) {
+    await report.check(`a real press runs ${name} once, whatever it fakes beside it`, async () => {
+      await t.clickInside(HOSTILE, "h1");
+      await fake();
+      await press(key, ...more);
+      await fake();
+      assert.deepEqual(await ran(), [name]);
+    });
+  }
 }

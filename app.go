@@ -51,6 +51,9 @@ type App struct {
 	shareFile func(name string, data []byte) (string, error)
 	// setClipboardText puts text on the system clipboard. Tests replace it.
 	setClipboardText func(text string) error
+	// openAddress opens a web address in the default browser (open_link.go).
+	// Tests replace it.
+	openAddress func(address string) error
 	// revealFile runs a command that shows a file in the system file
 	// manager (reveal_file.go). Tests replace it.
 	revealFile func(revealCall) error

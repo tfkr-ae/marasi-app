@@ -4,6 +4,7 @@
 // came with: `{key, theme}`. Parts can share a namespace, such as `ui`.
 import { look } from "./look.js";
 import { own } from "./own.js";
+import { page } from "./page.js";
 import { project } from "./project.js";
 import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
@@ -22,6 +23,7 @@ export const PARTS = [
   look,
 
   // The app's page: toasts, navigation, files and links.
+  page,
 
   // The researcher's shortcuts.
   shortcuts,

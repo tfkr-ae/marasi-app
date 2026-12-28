@@ -37,6 +37,8 @@ export function toExtension(item) {
     error: item.error_message ?? "",
     differsFromLibrary: item.differs_from_library === true,
     libraryVersion: item.library_version ?? "",
+    /** Whether `extension push --watch` put this version here. It can change with the same digest. */
+    development: item.development === true,
     /** When it was last installed, replaced or removed. */
     updatedAt: item.updated_at ?? "",
   };

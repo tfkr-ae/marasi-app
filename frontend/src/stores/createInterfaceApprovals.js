@@ -1,7 +1,9 @@
 // Whether an extension's interface may run on this device, which keeps its
 // own approvals, by the HTML it received with the permissions it was shown
 // (docs/adr/2026-12-28-interface-approval-is-kept-per-device-by-html-hash.md).
-// Its value changes with each approval, for the pages that ask.
+// A version from `extension push --watch` may also run on the extension's last
+// approval, without becoming an approved one. Its value changes with each
+// approval and each such mark, for the pages that ask or run one.
 import { get, writable } from "svelte/store";
 import { interfaceOf } from "../lib/extensions/interface/manifest.js";
 import { isSuperseded } from "../lib/service/errors.js";
@@ -46,6 +48,22 @@ export function createInterfaceApprovals(extensions, device) {
   }
   extensions.subscribe(follow);
 
+  let marked = "";
+  extensions.subscribe(({ installed }) => {
+    const now = installed.filter((e) => e.development).map((e) => e.id).join(" ");
+    if (now === marked) return;
+    marked = now;
+    store.update((n) => n + 1);
+  });
+
+  // Whether the version with `digest` runs as a watched one: Marasi's mark
+  // for it, as it is now, and no permission that `last`, its extension's last
+  // approval, didn't have.
+  function isWatched({ id, digest }, last) {
+    const now = versionOf(id);
+    return now?.digest === digest && now.status === "enabled" && now.development && last !== null && now.permissions.every((p) => last.includes(p));
+  }
+
   return {
     subscribe: store.subscribe,
     /**
@@ -60,11 +78,18 @@ export function createInterfaceApprovals(extensions, device) {
       covered.set(id, { id, digest, packageId, permissions, ui, reading: null });
       follow();
     },
-    /** Whether `html`, received for `entry` (extensionInterfaces), may run here: `{approved, permissions}`, the latter those approved last for its extension, or null. */
-    async review({ id, packageId, permissions }, html) {
+    /**
+     * Whether `html`, received for `entry` (extensionInterfaces), may run
+     * here: `{approved, watched, permissions}`. `approved` is for good.
+     * `watched` is only while Marasi marks the version as a watched one.
+     * `permissions` are those approved last for its extension, or null.
+     */
+    async review({ id, digest, packageId, permissions }, html) {
       await covered.get(id)?.reading;
-      const { approved, known, permissions: last } = await device.review(packageId, html, permissions);
-      return { approved, permissions: known ? last : null };
+      const { approved, known, permissions: before } = await device.review(packageId, html, permissions);
+      const last = known ? before : null;
+      // The mark is read last, since it may have gone meanwhile.
+      return { approved, watched: !approved && isWatched({ id, digest }, last), permissions: last };
     },
     /** Approves `html` for `entry` with its permissions. */
     approve,

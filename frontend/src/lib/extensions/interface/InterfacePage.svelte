@@ -34,6 +34,8 @@
 	// While it waits for approval: `{html, before, declined}`, with the HTML it
 	// received, which hasn't run, and the permissions approved here before.
 	let asking = null;
+	// The HTML that runs without an approval, as a watched version, else null.
+	let watched = null;
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
 
@@ -50,45 +52,66 @@
 		frameText = null;
 		stopped = "";
 		asking = null;
+		watched = null;
 		try {
 			const html = await app.extensions.asset(entry.id, entry.ui);
-			const { approved, permissions } = await approvals.review(entry, html);
+			const reviewed = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (approved) await run(html);
-			else asking = { html, before: permissions, declined: false };
+			if (reviewed.approved || reviewed.watched) await run(html, reviewed);
+			else ask(html, reviewed);
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
-	// Runs `html`, which this device approved. One that can start by itself
-	// runs only under guard, also when it was visited: if it hangs, it must not
-	// start at the next launch.
-	async function run(html) {
+	// Bumped by each decision to run it or to ask, so that one that still waits
+	// for its guard doesn't run what has to ask by then.
+	let decided = 0;
+	function ask(html, { permissions }) {
+		decided++;
+		gone();
+		frameText = null;
+		watched = null;
+		asking = { html, before: permissions, declined: false };
+	}
+	// Runs `html`, which this device approved, or which may run as a watched
+	// version. One that can start by itself runs only under guard, also when it
+	// was visited: if it hangs, it must not start at the next launch.
+	async function run(html, { approved }) {
 		const mine = opening;
+		const decision = ++decided;
+		asking = null;
+		watched = approved ? null : html;
 		if (entry.background) {
 			const end = await starts.begin(entry.packageId);
-			if (mine !== opening) return end();
+			if (mine !== opening || decision !== decided) return end();
 			unguard = end;
 		}
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
 		frameText = outerDocument({ inner, relay, key });
 	}
-	// It may have been approved since: here, or with its extension.
+	// It may have been approved since: here, or with its extension. Or a normal
+	// install of the same version ended what let a watched one run.
 	async function recheck() {
 		const mine = opening;
-		const { html } = asking;
-		const { approved } = await approvals.review(entry, html);
-		if (!approved || mine !== opening || !asking) return;
-		asking = null;
-		try {
-			await run(html);
-		} catch (err) {
-			if (mine === opening) stopped = refusal("Interface not opened", err).text;
+		const html = asking?.html ?? watched;
+		const reviewed = await approvals.review(entry, html);
+		if (mine !== opening) return;
+		if (asking) {
+			// After Not now, only an approval starts it.
+			if (!reviewed.approved && (!reviewed.watched || asking.declined)) return;
+			try {
+				await run(html, reviewed);
+			} catch (err) {
+				if (mine === opening) stopped = refusal("Interface not opened", err).text;
+			}
+		} else if (watched !== null) {
+			if (reviewed.approved) watched = null;
+			else if (!reviewed.watched) ask(html, reviewed);
 		}
 	}
 	open();
-	onDestroy(approvals.subscribe(() => asking && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
+	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => {
 		opening++;
 		gone();
@@ -99,7 +122,7 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), onClose: stop }),
+			open: (port, { wasUsed, presses }) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop }),
 			onStop: stop,
 		});
 		return { destroy };
@@ -107,6 +130,7 @@
 	function stop() {
 		gone();
 		frameText = null;
+		watched = null;
 		stopped = "Interface stopped";
 	}
 </script>

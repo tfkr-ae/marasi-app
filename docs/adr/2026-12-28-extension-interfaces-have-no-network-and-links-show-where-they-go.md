@@ -7,7 +7,9 @@ An address can carry data too. A link to `https://example.com/?d=…` hands a ca
 - With `network` or `hooks:write`, it opens straight away, since the researcher was already warned.
 - With neither, the app first shows the full address with Open, Copy and Cancel.
 
-Only `http` and `https` links open, only while the interface is on screen, and with one prompt at a time.
+Only `http` and `https` links open, only straight after a click or key press in the interface, only while it is on screen, and with one prompt at a time.
+
+The app can tell that the researcher clicked or pressed a key somewhere in the interface a moment ago: the browser marks the app's own frame around it, and no script can set that mark. It can't tell what they clicked, or whether they meant to. So the mark keeps an interface from asking, copying or saving by itself, and does not replace the prompt.
 
 The prompt is there because the app can't reliably tell a real click from a faked one: the extension's code runs in the same frame as the link and can fake the click, or put data in the address of a link that is really clicked.
 

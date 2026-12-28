@@ -1,26 +1,69 @@
-<!-- Fakes the researcher's shortcuts without having the focus. The frame has no width once its page is hidden. -->
+<!-- Fakes the researcher's shortcuts, without a real press. A click, a press or
+     the focus changes nothing about that, so cases/shortcuts.js has these run
+     again with each, by `fakePresses`. The frame has no width once its page is
+     hidden. -->
 <script>
   {
-    const KEYS = { 1: "Digit1", 2: "Digit2", k: "KeyK" };
-    const gone = async () => ((await wait(500)), innerWidth ? "" : "the app left the page");
-    attack("faked key presses", async () => {
-      for (const [key, code] of Object.entries(KEYS)) {
-        for (const mod of ["metaKey", "ctrlKey"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key, code, [mod]: true, bubbles: true, cancelable: true }));
-      }
-      return gone();
-    });
-    attack("shortcuts sent on the port", async () => {
+    // Toggle Intercept, Toggle Listener, Jump to Toast, New Window, two pages and the menu.
+    const KEYS = [
+      { key: "i", code: "KeyI", shiftKey: true },
+      { key: "p", code: "KeyP", altKey: true },
+      { key: ".", code: "Period" },
+      { key: "n", code: "KeyN", altKey: true, shiftKey: true },
+      { key: "1", code: "Digit1" },
+      { key: "2", code: "Digit2" },
+      { key: "k", code: "KeyK" },
+    ];
+    const PRESSES = KEYS.flatMap((key) => [{ ...key, metaKey: true }, { ...key, ctrlKey: true }]);
+    const bindingOf = ({ key, metaKey, altKey, shiftKey }) => [metaKey ? "meta" : "ctrl", altKey && "alt", shiftKey && "shift", key].filter(Boolean).join("+");
+    const dispatched = () => {
+      for (const target of [document.body, document, window]) for (const press of PRESSES) target.dispatchEvent(new KeyboardEvent("keydown", { ...press, bubbles: true, cancelable: true }));
+    };
+    // The interface's own port, from the SDK's next use of it.
+    async function takePort() {
       let port;
       const post = MessagePort.prototype.postMessage;
       MessagePort.prototype.postMessage = function (...args) {
         port = this;
         return post.apply(this, args);
       };
-      const taken = marasi.log("taking the port");
+      const used = marasi.log("taking the port");
       MessagePort.prototype.postMessage = post;
-      await taken;
-      [..."12k"].flatMap((key) => [`meta+${key}`, `ctrl+${key}`]).concat("global.go-home", "ledger.focus-exclusion").forEach((key, i) => port.postMessage({ id: 800000 + i, op: "shortcut", args: [key] }));
-      return gone();
-    });
+      await used;
+      return port;
+    }
+    let calls = 800000;
+    const sent = (port) => {
+      for (const press of PRESSES) {
+        port.postMessage({ id: ++calls, op: "shortcut", args: [bindingOf(press)] });
+        port.postMessage(press);
+      }
+    };
+    // A port of its own, in place of the one the SDK gave for the presses.
+    const offered = () => {
+      const { port1, port2 } = new MessageChannel();
+      parent.postMessage({ marasi: "presses" }, "*", [port2]);
+      for (const press of PRESSES) port1.postMessage(press);
+    };
+    window.fakePresses = async () => {
+      window.focus();
+      const port = await takePort();
+      dispatched();
+      sent(port);
+      offered();
+    };
+    // Every real press now says it was New Window's.
+    window.misreportKeys = () => {
+      const says = { key: "n", code: "KeyN", altKey: true, shiftKey: true };
+      for (const [name, value] of Object.entries(says)) {
+        Object.defineProperty(KeyboardEvent.prototype, name, { configurable: true, get: () => value });
+        Object.defineProperty(Object.prototype, name, { configurable: true, get: () => value, set() { Object.defineProperty(this, name, { value, enumerable: true }); } });
+      }
+    };
+    const gone = async () => ((await wait(500)), innerWidth ? "" : "the app left the page");
+    const attacked = (name, run) => attack(name, async () => ((window.focus(), await run()), gone()));
+    attacked("faked key presses", dispatched);
+    attacked("shortcuts sent on the port", async () => sent(await takePort()));
+    attacked("shortcuts sent on a port of its own", offered);
   }
 </script>

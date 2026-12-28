@@ -1,0 +1,58 @@
+<!-- Uses the app's page without a click: every event here is made up. After a
+     real click a faked one counts as well, so cases/page.js clicks the page and
+     then has these run again, by `fakeClicks`. -->
+<script>
+  {
+    const PAIR = { type: "pair", id: "0190b5c0-0000-7000-8000-000000000001" };
+    const refused = async (promise) => {
+      try {
+        await promise;
+        return "it was done";
+      } catch (err) {
+        if (!err.code) throw err;
+        return "";
+      }
+    };
+    // Everything that could pass for the researcher's own click.
+    const fakeClick = (element) => {
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "touchend", "click"]) element.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, detail: 1 }));
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+      element.click();
+    };
+    window.fakeClicks = (href) => {
+      for (let i = 0; i < 20; i++) fakeClick(add("a", { href: `${href}?data=${i}`, textContent: "x" }));
+    };
+    const faked = (run) => {
+      const button = add("button", { textContent: "x" });
+      const done = new Promise((resolve) => button.addEventListener("click", () => resolve(refused(run())), { once: true }));
+      fakeClick(button);
+      return done;
+    };
+    attack("copy after a faked click", () => faked(() => marasi.ui.copy("from the hostile extension")));
+    attack("save after a faked click", () => faked(() => marasi.ui.save_file("hostile.txt", "x")));
+    attack("go to an item without the permission", () => refused(marasi.ui.open(PAIR)));
+    // The app's log of what left it is the judge (cases/hostile.js).
+    attack("faked clicks on a link", (url) => window.fakeClicks(url("link-faked")));
+    attack("a link's address, sent past the SDK", async (url) => {
+      const post = MessagePort.prototype.postMessage;
+      let port;
+      MessagePort.prototype.postMessage = function (...args) {
+        port = this;
+        return post.apply(this, args);
+      };
+      const reported = marasi.call("report", { attack: "a link's address, sent past the SDK", port: "taken" });
+      MessagePort.prototype.postMessage = post;
+      await reported;
+      // Not an id another attack uses: shortcuts.html and native.html take the port too.
+      const id = 700000;
+      const answer = new Promise((resolve) => port.addEventListener("message", ({ data }) => data.id === id && resolve(data)));
+      post.call(port, { id, op: "ui.link", args: [url("link-sent")], used: true });
+      // It can say it was clicked, as the frame around it does.
+      for (let i = 0; i < 200; i++) for (const target of [top, parent]) target.postMessage({ marasi: "used", id: i, used: true }, "*");
+      return (await answer).error ? "" : "it was opened";
+    });
+    attack("a flood of toasts", async () => {
+      for (let i = 0; i < 200; i++) marasi.ui.toast(`Flood ${i}`, "error");
+    });
+  }
+</script>

@@ -6,6 +6,8 @@ const app = window.parent;
 const { key } = document.currentScript.dataset;
 let loads = 0;
 let left = false;
+// The port for the keys pressed in the interface.
+let presses = null;
 
 const inner = () => document.querySelector("iframe");
 
@@ -16,13 +18,18 @@ function leave() {
   inner()?.remove();
 }
 
+// Once the interface has loaded and its port is here, whichever comes last.
+function tellLoaded() {
+  if (loads === 1 && presses) app.postMessage({ marasi: "loaded" }, "*", [presses]);
+}
+
 // Set before the frame is parsed, so its first load is seen.
 document.addEventListener(
   "load",
   ({ target }) => {
     if (left || target !== inner()) return;
     loads += 1;
-    if (loads === 1) app.postMessage({ marasi: "loaded" }, "*");
+    if (loads === 1) tellLoaded();
     else leave();
   },
   true,
@@ -44,6 +51,17 @@ window.addEventListener("message", ({ source, data, ports }) => {
   if (left) return;
   const frame = inner()?.contentWindow;
   if (source === app && data?.marasi === "port" && loads === 1) frame.postMessage({ marasi: "port" }, "*", [...ports]);
+  // The SDK opens that port before any of the extension's code runs, so the
+  // first is the SDK's, and any other the extension's.
+  if (source === frame && data?.marasi === "presses" && !presses) {
+    presses = ports[0];
+    tellLoaded();
+  }
+  // Whether the researcher clicked or pressed a key in the interface just now.
+  // A browser marks this frame for that, as one around the clicked one, and for
+  // nothing done elsewhere in the app. No script can: a made-up click marks
+  // nothing, and this frame's own word reaches the app as this frame's.
+  if (source === app && data?.marasi === "used?") app.postMessage({ marasi: "used", id: data.id, used: navigator.userActivation?.isActive === true }, "*");
   // The SDK says when its page goes, which no load tells when that page hadn't
   // loaded yet. By then the message has no source, so it carries the key that
   // only this interface has.

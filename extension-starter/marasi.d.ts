@@ -1,0 +1,563 @@
+// Marasi App's SDK for extension interfaces, version 1: `window.marasi`.
+//
+// The app puts it into every interface, so there is nothing to import. Keep
+// this file in your project for your editor and type checker. It comes from
+// frontend/src/lib/extensions/interface/sdk/marasi.d.ts in the marasi-app
+// repository; take a newer copy from there.
+//
+// `ready` and the namespaces' methods answer with a promise, but for the ones
+// that listen. A refused call rejects with a Marasi.SDKError, whose `code`
+// says why. Names, arguments and results are the Lua API's
+// (`marasi extension api`), with null for nil and a Uint8Array for bytes.
+//
+// In JSDoc, name a type as `Marasi.PairSummary`.
+
+declare const marasi: Marasi.SDK;
+
+interface Window {
+  readonly marasi: Marasi.SDK;
+}
+
+declare namespace Marasi {
+  interface SDK {
+    /** Resolves once the app answers. Calls made before that wait by themselves. */
+    ready(): Promise<void>;
+    /** Calls a route of the extension's own routes.lua. An empty Lua table can come back as `{}` where you expect `[]`. */
+    call<Result = any>(route: string, input?: unknown): Promise<Result>;
+    /** Runs `callback` with the payload of each of the extension's own events: what its Lua sent with `marasi:emit`. */
+    on<Payload = any>(event: string, callback: (payload: Payload) => void): Unsubscribe;
+    /** Runs `callback` when events may have been missed. Read again what you show. */
+    on_resync(callback: () => void): Unsubscribe;
+    /** Writes to the extension's Logs tab. Uncaught errors, console.error and console.warn go there by themselves. */
+    log(message: string, level?: LogLevel): Promise<void>;
+    /**
+     * The store `name`: the same one each time, starting at `initial`. Svelte's
+     * `$` works on it. With `persist` its value, which must be JSON, is kept in
+     * the project; without, it lasts until the interface starts afresh.
+     */
+    store<Value>(name: string, initial: Value, options?: StoreOptions): Store<Value>;
+    readonly settings: Settings;
+    readonly documents: Documents;
+    readonly ui: UI;
+    readonly traffic: Traffic;
+    readonly logbook: Logbook;
+    readonly launchpad: Launchpad;
+    readonly scope: Scope;
+  }
+
+  // ---- Shared ----
+
+  /** Stops what it was returned for. */
+  type Unsubscribe = () => void;
+  type LogLevel = "info" | "warn" | "error";
+  /** A UUID. */
+  type ID = string;
+  /** A time such as "2026-12-28T06:00:00.123Z": in UTC from a method, with the instance's own offset in an event. */
+  type Time = string;
+  /** What a method takes as bytes. A string is sent as UTF-8. */
+  type Bytes = string | ArrayBuffer | ArrayBufferView;
+  type Metadata = Record<string, any>;
+
+  /** What a refused call rejects with. `code` is such as "permission_denied", "invalid_argument" or "not_found", or your own route's. */
+  interface SDKError extends Error {
+    code: string;
+  }
+
+  // ---- Stores ----
+
+  interface StoreOptions {
+    persist?: boolean;
+  }
+  interface Readable<Value> {
+    /** Runs `run` with the value now, and at each change. */
+    subscribe(run: (value: Value) => void): Unsubscribe;
+  }
+  interface Store<Value> extends Readable<Value> {
+    set(value: Value): void;
+    update(change: (value: Value) => Value): void;
+    /** Resolves once the saved value was read, or couldn't be. */
+    readonly ready: Promise<void>;
+    /** Why the value couldn't be read or saved, or null. */
+    readonly error: Readable<SDKError | null>;
+  }
+
+  // ---- Settings ----
+
+  interface Settings {
+    /** The value of a setting that manifest.json declares. Only the researcher changes it. */
+    get(key: string): Promise<string | number | boolean>;
+  }
+
+  // ---- Documents: the extension's own records in the project ----
+
+  interface Documents {
+    /** `kind` and `options.kind` are the same filter; `list(options)` works too. */
+    list(kind?: string | DocumentListOptions | null, options?: DocumentListOptions): Promise<DocumentPage>;
+    get(id: ID): Promise<Document>;
+    /** At most 50. One that isn't there is left out. */
+    batch_get(ids: ID[]): Promise<Document[]>;
+    create(kind: string, options: DocumentCreateOptions): Promise<Document>;
+    /** With `if_match`, only if nothing changed it since that revision. */
+    update(id: ID, options: DocumentUpdateOptions): Promise<Document>;
+    /** Answers without the body. */
+    rename(id: ID, name: string, options?: DocumentRenameOptions | Revision): Promise<DocumentMetadata>;
+    delete(id: ID): Promise<{ id: ID }>;
+    list_attachments(document_id: ID): Promise<Attachment[]>;
+    get_attachment(document_id: ID, attachment_id: ID): Promise<Attachment & { data: Uint8Array }>;
+    create_attachment(document_id: ID, options: FileOptions): Promise<Attachment>;
+    delete_attachment(document_id: ID, attachment_id: ID): Promise<{ id: ID; document_id: ID }>;
+    on<Name extends keyof DocumentEvents>(event: Name, callback: (payload: DocumentEvents[Name]) => void): Unsubscribe;
+  }
+  type Revision = number | string;
+  interface DocumentListOptions {
+    kind?: string;
+    /** The `next_cursor` of the page before. */
+    cursor?: string | null;
+    /** At most 500, or 100 with `include_body`. */
+    limit?: number;
+    include_body?: boolean;
+  }
+  interface DocumentCreateOptions {
+    name: string;
+    /** Any JSON. */
+    body: any;
+    data_version?: number;
+  }
+  interface DocumentUpdateOptions {
+    /** The whole new body. */
+    body: any;
+    name?: string;
+    data_version?: number;
+    if_match?: Revision;
+  }
+  interface DocumentRenameOptions {
+    if_match?: Revision;
+  }
+  interface FileOptions {
+    filename: string;
+    mime_type?: string;
+    data: Bytes;
+  }
+  interface DocumentMetadata {
+    id: ID;
+    owner_type: "extension";
+    owner_id: ID;
+    kind: string;
+    name: string;
+    revision: number;
+    data_version: number;
+    body_size: number;
+    attachment_count: number;
+    created_at: Time;
+    updated_at: Time;
+  }
+  interface Document extends DocumentMetadata {
+    body: any;
+  }
+  interface DocumentPage {
+    /** With a `body` only when `include_body` asked for it. */
+    items: (DocumentMetadata & { body?: any })[];
+    next_cursor: string | null;
+  }
+  interface Attachment {
+    id: ID;
+    document_id: ID;
+    filename: string;
+    mime_type: string;
+    size: number;
+    created_at: Time;
+  }
+  interface DocumentRef {
+    id: ID;
+    owner_type: "extension";
+    owner_id: ID;
+    kind: string;
+  }
+  interface DocumentEvents {
+    created: DocumentMetadata;
+    updated: DocumentMetadata;
+    deleted: DocumentRef;
+    "attachment.created": Attachment & DocumentRef;
+    "attachment.deleted": DocumentRef & { document_id: ID };
+  }
+
+  // ---- The app's page ----
+
+  interface UI {
+    /** Shows a short toast, with the extension's name before it. "neutral" by default. */
+    toast(message: string, kind?: ToastKind): Promise<void>;
+    /** Goes to an item, or runs a query in the Ledger. Needs ui:navigate, and works only while the interface is on screen. */
+    open(target: Target): Promise<void>;
+    /** Copies a text. Works only straight after a click or key press. */
+    copy(text: string): Promise<void>;
+    /** Asks where to save a file. Works only straight after a click or key press. False when cancelled. */
+    save_file(name: string, data: Bytes): Promise<boolean>;
+    /** The app's look now. The SDK's styles follow it by themselves. */
+    readonly theme: Theme;
+    on_theme(callback: (theme: Theme) => void): Unsubscribe;
+  }
+  type ToastKind = "neutral" | "success" | "warning" | "error";
+  type Target = { type: "pair" | "finding" | "test_case" | "launchpad"; id: ID } | { type: "query"; query: string };
+  interface Theme {
+    readonly mode: "light" | "dark";
+    /** 1 at the default text size. */
+    readonly text_scale: number;
+    /** The researcher's highlight colours by number, 1 to 8. Their names aren't here. */
+    readonly highlights: Readonly<Record<number, string>>;
+    /** Whether the app has its phone layout. */
+    readonly compact: boolean;
+  }
+
+  // ---- Traffic. Reading needs traffic:read, and changing traffic:write ----
+
+  interface Traffic {
+    /** A page of pairs, newest first unless `order_by` says otherwise. */
+    list(options?: TrafficListOptions): Promise<PairPage>;
+    get(id: ID): Promise<Pair>;
+    count(options?: TrafficCountOptions): Promise<PairCount>;
+    get_metadata(id: ID): Promise<Metadata>;
+    get_note(id: ID): Promise<string | null>;
+    /** 1 to 8, or null for none. */
+    set_highlight(id: ID, highlight: number | null): Promise<void>;
+    /** Replaces all of it. */
+    set_metadata(id: ID, metadata: Metadata): Promise<void>;
+    /** Null or "" clears it. */
+    set_note(id: ID, note: string | null): Promise<void>;
+    on<Name extends keyof TrafficEvents>(event: Name, callback: (payload: TrafficEvents[Name]) => void): Unsubscribe;
+  }
+  interface TrafficListOptions {
+    /** A query as the Ledger takes it. */
+    query?: string;
+    /** The same as `query`. */
+    q?: string;
+    /** Response content types to leave out, such as "image/*". */
+    exclude?: string[];
+    order_by?: string;
+    /** The `next_cursor` or `prev_cursor` of a page. */
+    cursor?: string | null;
+    direction?: "forward" | "backward";
+    /** The `as_of` of the first page, so that new traffic doesn't move the others. */
+    as_of?: ID | null;
+    /** At most 500. */
+    limit?: number;
+  }
+  interface TrafficCountOptions {
+    query?: string;
+    /** The same as `query`. */
+    q?: string;
+    exclude?: string[];
+    as_of?: ID | null;
+    /** Counts only pairs newer than this one. */
+    after?: ID;
+  }
+  interface PairPage {
+    items: PairSummary[];
+    next_cursor: string | null;
+    prev_cursor: string | null;
+    as_of: ID | null;
+    index: SearchIndex;
+  }
+  interface PairCount {
+    count: number;
+    /** Whether there are more than `count`. */
+    capped: boolean;
+    index: SearchIndex;
+  }
+  interface SearchIndex {
+    /** While false, a text search can miss pairs. */
+    complete: boolean;
+  }
+  interface PairSummary {
+    id: ID;
+    /** In the order of capture. */
+    number: number;
+    scheme: string;
+    method: string;
+    host: string;
+    /** With its query. */
+    path: string;
+    status: string;
+    /** -1 while there is no response. */
+    status_code: number;
+    content_type: string;
+    length: string;
+    metadata: Metadata;
+    requested_at: Time;
+    responded_at: Time | null;
+    highlight: number | null;
+    upstream_proxy: Route | null;
+    client_protocol: string;
+    origin_protocol: string;
+    streamed: Streamed | null;
+    /** Only for gRPC. */
+    grpc_status?: number;
+    index_cut: IndexCut;
+    /** Where a text search found it. */
+    matched_in?: string[];
+  }
+  interface Pair {
+    id: ID;
+    number: number;
+    note: string;
+    metadata: Metadata;
+    highlight: number | null;
+    request: PairRequest;
+    response: PairResponse;
+    upstream_proxy: Route | null;
+    client_protocol: string;
+    origin_protocol: string;
+    streamed: Streamed | null;
+    /** Only for gRPC. */
+    grpc_status?: number;
+    index_cut: IndexCut;
+  }
+  interface PairRequest {
+    id: ID;
+    metadata: Metadata;
+    scheme: string;
+    method: string;
+    host: string;
+    path: string;
+    /** The whole message, head and body. */
+    raw: Uint8Array;
+    requested_at: Time;
+  }
+  interface PairResponse {
+    id: ID;
+    metadata: Metadata;
+    status: string;
+    /** -1 while there is no response. */
+    status_code: number;
+    content_type: string;
+    length: string;
+    /** The whole message, head and body. Empty while there is no response. */
+    raw: Uint8Array;
+    responded_at: Time | null;
+  }
+  /** The upstream proxy that carried a pair. Both are "" for none. */
+  interface Route {
+    name: string;
+    address: string;
+  }
+  interface Streamed {
+    request: StreamedDirection | null;
+    response: StreamedDirection | null;
+  }
+  interface StreamedDirection {
+    /** Such as "grpc", "sse" or "ndjson". */
+    framing: string;
+    /** Such as "complete" or "reset". Null while it is live. */
+    ending: string | null;
+  }
+  /** Whether a text search reads only the start of a body. */
+  interface IndexCut {
+    request_body: boolean;
+    response_body: boolean;
+  }
+  interface TrafficEvents {
+    request: {
+      id: ID;
+      number: number;
+      scheme: string;
+      method: string;
+      host: string;
+      path: string;
+      metadata: Metadata;
+      requested_at: Time;
+      sitemap_node: string;
+      client_protocol: string;
+      origin_protocol: string;
+      highlight?: number;
+    };
+    response: {
+      id: ID;
+      status: string;
+      status_code: number;
+      content_type: string;
+      length: string;
+      metadata: Metadata;
+      responded_at: Time;
+      upstream_proxy: Route | null;
+      origin_protocol?: string;
+      streamed?: Streamed;
+      grpc_status?: number;
+      highlight?: number | null;
+    };
+    /** Several pairs changed at once, a highlight included. */
+    changed: {
+      change: "highlight" | "metadata" | "note" | "link" | "unlink" | "delete";
+      count: number;
+      /** Which ones: their ids, or a query. */
+      selection: any;
+      target?: { kind: "launchpad" | "finding" | "test_case"; id: ID };
+    };
+    "metadata.updated": { id: ID; metadata: Metadata };
+    "note.updated": { id: ID; note: string };
+    "note.deleted": { id: ID };
+  }
+
+  // ---- Logbook. Reading needs logbook:read, and changing logbook:write ----
+
+  interface Logbook {
+    list_findings(): Promise<Finding[]>;
+    get_finding(id: ID): Promise<Finding & RecordContents>;
+    create_finding(fields: FindingCreateFields): Promise<Finding>;
+    update_finding(id: ID, fields: FindingFields): Promise<Finding>;
+    delete_finding(id: ID): Promise<void>;
+    link_finding(finding_id: ID, request_id: ID): Promise<void>;
+    unlink_finding(finding_id: ID, request_id: ID): Promise<void>;
+    create_finding_artifact(finding_id: ID, artifact: FileOptions): Promise<Artifact>;
+    list_test_cases(): Promise<TestCase[]>;
+    get_test_case(id: ID): Promise<TestCase & RecordContents>;
+    create_test_case(fields: TestCaseCreateFields): Promise<TestCase>;
+    update_test_case(id: ID, fields: TestCaseFields): Promise<TestCase>;
+    delete_test_case(id: ID): Promise<void>;
+    link_test_case(test_case_id: ID, request_id: ID): Promise<void>;
+    unlink_test_case(test_case_id: ID, request_id: ID): Promise<void>;
+    create_test_case_artifact(test_case_id: ID, artifact: FileOptions): Promise<Artifact>;
+    get_artifact(id: ID): Promise<Artifact & { data: Uint8Array }>;
+    delete_artifact(id: ID): Promise<void>;
+  }
+  interface FindingFields {
+    title?: string;
+    /** "Critical", "High", "Medium", "Low" or "Informational". */
+    severity?: string;
+    cvss_vector?: string;
+    cvss_score?: number;
+    writeup?: string;
+    treatment_plan?: string;
+    /** Null or "" takes it out of its test case. */
+    test_case_id?: ID | null;
+  }
+  interface FindingCreateFields extends FindingFields {
+    title: string;
+    /** The pairs to link. */
+    requests?: ID[];
+  }
+  interface TestCaseFields {
+    title?: string;
+    description?: string;
+    category?: string;
+    tags?: string[];
+    note?: string;
+  }
+  interface TestCaseCreateFields extends TestCaseFields {
+    title: string;
+    /** The pairs to link. */
+    requests?: ID[];
+  }
+  interface Finding {
+    id: ID;
+    test_case_id: ID | null;
+    title: string;
+    severity: string;
+    cvss_vector: string;
+    cvss_score: number;
+    writeup: string;
+    treatment_plan: string;
+    created_at: Time;
+  }
+  interface TestCase {
+    id: ID;
+    title: string;
+    description: string;
+    category: string;
+    tags: string[];
+    note: string;
+    created_at: Time;
+  }
+  interface ArtifactMetadata {
+    id: ID;
+    filename: string;
+    mime_type: string;
+    size: number;
+    created_at: Time;
+  }
+  interface Artifact extends ArtifactMetadata {
+    test_case_id: ID | null;
+    finding_id: ID | null;
+  }
+  interface RecordContents {
+    items: PairSummary[];
+    artifacts: ArtifactMetadata[];
+  }
+
+  // ---- Launchpad. Reading needs launchpad:read, and changing launchpad:write ----
+
+  interface Launchpad {
+    list(): Promise<LaunchpadListItem[]>;
+    /** With its entries, or those that `options` matches. */
+    get(id: ID, options?: LaunchpadGetOptions): Promise<LaunchpadListItem & { items: LaunchpadEntry[]; index: SearchIndex }>;
+    create(name: string | LaunchpadCreateFields, description?: string): Promise<LaunchpadSummary>;
+    update(id: ID, fields: LaunchpadFields): Promise<LaunchpadSummary>;
+    /** Refused while a launch is pending. */
+    delete(id: ID): Promise<void>;
+    link(launchpad_id: ID, request_id: ID): Promise<void>;
+    unlink(launchpad_id: ID, request_id: ID): Promise<void>;
+    /** "" clears the name. */
+    rename_entry(launchpad_id: ID, request_id: ID, name: string): Promise<void>;
+    /** Moves entries, or puts them in another order. Gives their ids in the new one. */
+    move_entries(launchpad_id: ID, options: MoveOptions): Promise<ID[]>;
+  }
+  interface LaunchpadGetOptions {
+    query?: string;
+    /** The same as `query`. */
+    q?: string;
+    exclude?: string[];
+    order_by?: string;
+  }
+  interface LaunchpadFields {
+    name?: string;
+    description?: string;
+  }
+  interface LaunchpadCreateFields extends LaunchpadFields {
+    name: string;
+  }
+  interface MoveOptions {
+    request_ids: ID[];
+    /** The same launchpad when left out. */
+    target_launchpad_id?: ID;
+    /** At the end when left out. */
+    before_request_id?: ID;
+  }
+  interface LaunchpadSummary {
+    id: ID;
+    name: string;
+    description: string;
+  }
+  interface LaunchpadListItem extends LaunchpadSummary {
+    entry_count: number;
+    /** The newest entry's, or null. */
+    last_status_code: number | null;
+  }
+  interface LaunchpadEntry extends PairSummary {
+    /** The entry's own name, "" for none. */
+    name: string;
+  }
+
+  // ---- Scope. Needs scope:read ----
+
+  interface Scope {
+    rules(): Promise<ScopeRule[]>;
+    /** `[in_scope, rule_id]`: Lua's two values. The id is null when no rule decided. */
+    check(url: string): Promise<[in_scope: boolean, rule_id: number | null]>;
+    /** Where a request that no rule matches falls. */
+    default_policy(): Promise<"in" | "out">;
+    /** While false, everything is in scope. */
+    enabled(): Promise<boolean>;
+  }
+  /** Each pattern is a Go regular expression for the whole part, "" for anything. */
+  interface ScopeRule {
+    id: number;
+    action: "include" | "exclude";
+    scheme: string;
+    host: string;
+    port: string;
+    path: string;
+    enabled: boolean;
+    note: string;
+    owner: "project" | "global" | "extension";
+    owner_id: string;
+    orphaned: boolean;
+  }
+}

@@ -1,5 +1,6 @@
 <script>
-	// The selected extension's title bar: its status, on/off switch, Open
+	// The selected extension's title bar: whether it is a watched version
+	// (`extension push --watch`), its status, on/off switch, Open
 	// for its interface, Add to
 	// library while the library has no copy of the package, and Uninstall. An
 	// extension that waits for approval has no switch: approving starts it.
@@ -31,6 +32,9 @@
 </script>
 
 <TitleBar item={ext} removeLabel="Uninstall" onRemove={uninstall}>
+	{#if ext.development}
+		<span class="flex-none bg-primary-500 px-1 py-0.5 text-3xs font-bold uppercase leading-none text-white" title="From extension push --watch" data-testid="development-badge">{$phoneWidth ? "Dev" : "Development"}</span>
+	{/if}
 	<span class="flex flex-none items-center gap-1.5 text-xs font-semibold" data-testid="extension-status">
 		<span class="h-2 w-2 rounded-full {status.dot}" title={status.label}></span>
 		<span class:sr-only={$phoneWidth}>{status.label}</span>
