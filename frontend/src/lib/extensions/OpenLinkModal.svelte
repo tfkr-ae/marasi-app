@@ -56,7 +56,7 @@
 	</header>
 	<!-- Focusable, so the keys can scroll a long one. -->
 	<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
-	<p class="mx-4 max-h-[40vh] min-h-0 select-text overflow-auto overscroll-contain break-all bg-surface-500/10 p-2 font-mono text-2xs" tabindex="0" role="region" aria-label="Address" data-testid="open-link-address"><span class="text-dim-60">{before}</span><strong>{host}</strong><span class="text-dim-60">{after}</span></p>
+	<p class="mx-4 max-h-[40vh] min-h-0 select-text overflow-auto overscroll-contain break-all bg-surface-500/10 p-2 font-mono text-2xs leading-4" tabindex="0" role="region" aria-label="Address" data-testid="open-link-address"><span class="text-dim-60">{before}</span><strong>{host}</strong><span class="text-dim-60">{after}</span></p>
 	<footer class="flex flex-none justify-end gap-2 p-4">
 		<!-- svelte-ignore a11y-autofocus -->
 		<button type="button" autofocus class="btn btn-sm {neutralVariant($modeCurrent)} {button}" on:click={close}>Cancel</button>

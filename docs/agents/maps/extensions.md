@@ -102,7 +102,7 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
 - **Approval on this device.** See "Approved per device" below.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
-- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`.
+- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`, and below for keys pressed inside an interface.
 
 ### Approved per device
 
@@ -133,7 +133,7 @@ Where the next tickets go:
 `openBridge(port, …)` (`bridge.js`) answers from the parts in `parts/index.js`, the interface's whole reach. Over the port, a call is `{id, op, args}`, answered by `{id, result}` or `{id, error: {code, message}}`. The app sends `{push: source, name, data}` by itself.
 
 - **A part** is `{operations, sources, start}`. An operation or source names its `permission`, null for none; one that doesn't can't be listed. The bridge checks it against the extension as it is now, before `run` or `listen`. `run(mount, ...args)` checks its own arguments, and refuses with `refuse(code, message)` (`refusal.js`). `toAnswer` turns any other error into words without the control API's address.
-- **`mount`** has `id`, `app`, `isShown()`, `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
+- **`mount`** has `id`, `app`, `extension()` (as Marasi lists it now), `isShown()`, `isFocused()`, `wasUsed()` ("Outside its page"), `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
 - **It closes** when the extension isn't enabled at that digest any more, the store is cleared (another project or connection), or the page goes.
 - **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's. Several parts can add to one namespace, such as `ui` (`install.js`).
 
@@ -146,6 +146,15 @@ Where the next tickets go:
 - **The first paint** has it already: `innerDocument` writes the mode, both styles and `ui.theme` (the SDK script's `data-theme`) before the interface's HTML. The `look` part then pushes the look before `ready()` resolves, and at each change.
 - **`styles: false`** leaves out both styles. `data-m-theme` and `ui.theme` stay.
 - **Checking it:** the `look` case compares the example with the app's own components in both modes, so a change to the app's buttons, fields or badges that `styles.css` doesn't follow fails there.
+
+### Shortcuts inside it
+
+The app can't see a key pressed in the frame, so the interface passes it on.
+
+- **The keys.** `shortcutsForInterfaces` (`keybindings/app.js`, over `keybindings/interfaceShortcuts.js`) lists the bindings of the `global` and `interface` contexts, and the `shortcuts` part sends them at the start and whenever `menuDispatcher` is configured: a binding, the profile, the rail order, an interface more or less.
+- **The press.** `sdk/parts/shortcuts.js` takes those keys at the window, before any listener of the extension's, and sends back only the binding. `menuDispatcher.press` looks up what it runs now, among those two contexts. An extension can fake a press, so nothing else about it is believed: the interface must be on screen and have the focus (`mount.isShown()`, `mount.isFocused()`).
+- **Fields.** A focused field keeps unmodified keys and those that edit text (`EDITS`), even when a profile binds them. Every other binding runs from a field too.
+- **The focus coming back.** When the menu or a modal closes, `overlayIsolation.js` focuses the outer frame. `relay.js` hands that on, and `sdk/focus.js` returns it to the field that had it, since the browser forgets that while the frame is inert. `InterfacePage` takes the focus away as its page is hidden: WebKit wouldn't, and the app would get no keys.
 
 ### The project's data
 
@@ -172,6 +181,16 @@ Where the next tickets go:
 - **A failed write** keeps the value and sets `error`, also in the log. It is tried again at the next change, once the stream opens again, and at closing. Until then another client's change doesn't replace it.
 - **Changes before `ready`** are made again on top of the saved value. `$store.field = x` sets the whole value, so an interface that does it early should wait for `ready`.
 
+### Outside its page
+
+`parts/page.js` holds what an interface does in the app's own page: `marasi.ui.toast`, `open`, `copy`, `save_file`, and its links.
+
+- **A click or key press.** `mount.wasUsed()` resolves to whether the researcher used the interface in the last 5 seconds or so. The app asks the outer frame (`used?`, `host.js` and `relay.js`), which reads its own `navigator.userActivation`. The browser marks that frame for a click or key in the frame inside it, not for one elsewhere in the app, and no script can set it. Any part can call it. Nothing the interface says about itself counts, `isTrusted` included: its code can take the port and send what it likes.
+- **What that doesn't say.** Which thing was clicked, or what the researcher meant. A hostile interface can wait for any click, then copy, open a save dialog or follow a link of its choice, several times in those seconds. So a file goes through the save dialog, and a link through the prompt.
+- **Toasts.** Every toast of an interface goes through its `toaster.js`, those of `ui.open` too: one at a time, at most one a second, with the extension's name.
+- **Links.** `sdk/parts/page.js` takes each click on a link, since following it would stop the interface. The app opens a whole `http` or `https` address (`webAddress` in `address.js`), at once when the extension `exfiltrates`, at most one a second. Otherwise `OpenLinkModal.svelte` asks. It never shows over another modal, closes with its interface, and turns Open on after a second, so a click already on its way can't land on it. `#part` scrolls; any other link does nothing.
+- **Go.** `open_link.go`: `OpenLink` (Wails' own way runs a command, which phones don't have) and `CopyText` (a web view lets a page copy only in a click of its own). In a server build, `MARASI_OUTSIDE_LOG` names a file that gets what would have been opened, copied and saved. The checks read it with `t.outside()`.
+
 ### Adding to it
 
 Each kind of thing has a file of its own, and one line in a list. The lists have a commented place for each, so that several branches can add theirs without touching the same lines.
@@ -188,8 +207,7 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
 - **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
-- **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
-- **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
+- **Global actions:** a new one can be faked by an extension, so it must not delete data or send it out without asking.
 
 ### Checking it
 

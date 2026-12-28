@@ -21,6 +21,7 @@ import { own } from "./own.js";
 import { page } from "./page.js";
 import { scope } from "./scope.js";
 import { settings } from "./settings.js";
+import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
 import { traffic } from "./traffic.js";
 
@@ -46,4 +47,5 @@ export const PARTS = [
   page,
 
   // The researcher's shortcuts.
+  shortcuts,
 ];

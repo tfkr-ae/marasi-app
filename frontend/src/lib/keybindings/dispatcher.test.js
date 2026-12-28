@@ -210,3 +210,26 @@ test("a key pressed outside an editor runs its menu action once, before the page
   assert.equal(dispatcher.dispatch(event, launchpad, { afterEditor: true }), false);
   assert.deepEqual(calls, ["next-tab"]);
 });
+
+test("a key pressed in an interface runs only the contexts it may, as the state is now", () => {
+  const dispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
+  const { calls, handler } = recorder();
+  for (const id of ["global.go-home", "global.open-menu", "interface.reload", "ledger.focus-exclusion"]) dispatcher.register(id, handler(id));
+  const from = ["global", "interface"];
+  const inside = { ...home, route: "/extension/archive" };
+  const closeMenu = () => calls.push("menu closed");
+  const press = (binding, state = inside) => dispatcher.press(binding, state, { contexts: from, closeMenu });
+
+  for (const binding of ["meta+1", "meta+r", "meta+f", "meta+2", "meta+j", "nonsense"]) press(binding);
+  // A page's own action stays out, on that page too.
+  press("meta+f", { ...home, route: "/ledger" });
+  press("meta+r", { ...home, route: "/ledger" });
+  press("meta+1", { ...inside, modal: "Finding" });
+  press("meta+1", { ...inside, capturing: true });
+  assert.deepEqual(calls, ["global.go-home", "interface.reload"]);
+
+  calls.length = 0;
+  press("meta+1", { ...inside, dialogOpen: true });
+  press("meta+k", { ...inside, dialogOpen: true });
+  assert.deepEqual(calls, ["menu closed", "global.go-home", "global.open-menu"]);
+});

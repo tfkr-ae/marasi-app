@@ -28,6 +28,18 @@ document.addEventListener(
   true,
 );
 
+// The app gives the focus back to this frame, such as when the menu closes. It
+// belongs to the interface, which knows what had it (sdk/focus.js). Not before
+// this frame has it for good.
+window.addEventListener("focus", () =>
+  setTimeout(() => {
+    const frame = inner();
+    if (!frame || !document.hasFocus()) return;
+    frame.focus();
+    frame.contentWindow.postMessage({ marasi: "focus" }, "*");
+  }),
+);
+
 window.addEventListener("message", ({ source, data, ports }) => {
   if (left) return;
   const frame = inner()?.contentWindow;

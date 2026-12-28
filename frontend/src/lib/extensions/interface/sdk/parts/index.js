@@ -6,6 +6,7 @@ import { look } from "./look.js";
 import { own } from "./own.js";
 import { page } from "./page.js";
 import { project } from "./project.js";
+import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
 
 export const PARTS = [
@@ -25,4 +26,5 @@ export const PARTS = [
   page,
 
   // The researcher's shortcuts.
+  shortcuts,
 ];

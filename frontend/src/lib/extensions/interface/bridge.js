@@ -30,11 +30,12 @@ function listOf(parts, key) {
  * `app` is what the parts work with: `extensions` (the extensions store),
  * `api` (extensionsApi), `service` (the client, for its events),
  * `log(id, {level, text})`, and what later parts add. `isShown()` says
- * whether the interface is on screen, and `wasUsed()` resolves to whether it
- * was clicked or had a key pressed just now (host.js). `onClose` runs once, when the bridge
- * closes by itself. Returns `close()`.
+ * whether the interface is on screen, `isFocused()` whether it has the
+ * keyboard, and `wasUsed()` resolves to whether it was clicked or had a key
+ * pressed just now (host.js). `onClose` runs once, when the bridge closes by
+ * itself. Returns `close()`.
  */
-export function openBridge(port, { extension: { id, digest }, app, isShown = () => true, wasUsed = async () => false, onClose = () => {} }, parts = PARTS) {
+export function openBridge(port, { extension: { id, digest }, app, isShown = () => true, isFocused = () => true, wasUsed = async () => false, onClose = () => {} }, parts = PARTS) {
   const operations = listOf(parts, "operations");
   const sources = listOf(parts, "sources");
   const place = app.extensions.place();
@@ -84,6 +85,7 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
     wasUsed,
     /** The extension as Marasi lists it now, null once it isn't running at this version. */
     extension,
+    isFocused,
     push: (source, name, data) => send({ push: source, name, data }),
     /** Runs `request(link, tokens)` with both tokens. `what` names it. */
     call: (what, request) => app.extensions.call(id, what, request, { at: place.bind() }),

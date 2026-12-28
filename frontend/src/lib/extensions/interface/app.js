@@ -9,6 +9,7 @@ import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
 import { CopyText, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { phoneWidth } from "../../platform.js";
 import { service } from "../../service/index.js";
 import { followerFor } from "../actions.js";
@@ -37,4 +38,5 @@ export const interfaceApp = () => ({
   page: { toastStore: getToastStore(), modalStore: getModalStore(), followerFor, copyText: CopyText, saveFile: SaveFileAs, openLink: OpenLink },
 
   // The researcher's shortcuts.
+  shortcuts: shortcutsForInterfaces,
 });

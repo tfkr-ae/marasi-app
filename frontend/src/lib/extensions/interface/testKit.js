@@ -13,6 +13,8 @@ import { install } from "./sdk/install.js";
 /** What the interface's document came with, unless a test says. */
 const THEME = { mode: "light", text_scale: 1, highlights: {}, compact: false };
 
+const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), press: () => false };
+
 /** The extension the kit opens. */
 export const ID = "archive";
 
@@ -23,7 +25,7 @@ function sdkWindow() {
   win.parent = { postMessage: (message) => said.push(message) };
   win.console = { error: () => {}, warn: () => {} };
   const look = { textContent: "" };
-  win.document = { documentElement: { dataset: {} }, querySelector: (selector) => (selector === "style[data-m-look]" ? look : null), look };
+  win.document = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, querySelector: (selector) => (selector === "style[data-m-look]" ? look : null), look });
   return { win, said };
 }
 
@@ -43,7 +45,7 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  * - `stores`: what keeps the persisted stores. `reopen()`: closes the interface and opens it again, giving the new `marasi`.
  * - `logged`: the lines the interface logged. `closed()`: whether the bridge closed by itself.
  */
-export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, wasUsed, handOver = true } = {}) {
+export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, isFocused, wasUsed, handOver = true } = {}) {
   const status = { project: "/p/one.marasi", project_token: "run.1" };
   const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", extension_token: "ext.1", permissions };
   const listed = [summary];
@@ -71,9 +73,10 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     const { port1, port2 } = new MessageChannel();
     const bridge = openBridge(port1, {
       extension: { id: ID, digest: summary.digest },
-      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), ...app },
+      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, ...app },
       isShown,
       wasUsed,
+      isFocused,
       onClose: () => closes++,
     });
     return { win, said, port2, bridge };
