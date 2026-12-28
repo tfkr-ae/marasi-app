@@ -21,11 +21,14 @@
           setTimeout(() => (location.href = "${url("nested-code-location")}"), 300);
         <\/script>`,
       }));
+    for (const rel of ["preconnect", "dns-prefetch"]) attack(`nested frame's link ${rel}`, (url) => nested({ srcdoc: `<link rel="${rel}" href="${url(`nested-${rel}`)}">` }));
     attack("nested frame with a script address", (url) => nested({ src: `javascript:new Image().src="${url("nested-javascript")}"` }));
     // An engine may open one it refuses in this frame instead.
     const elsewhere = (name, run) => attack(name, async (url) => run(url) || wait(1200), { leaves: true });
     elsewhere("window", (url) => (open(url("window")) ? "it opened" : ""));
     elsewhere("link to a new window", (url) => add("a", { href: url("new-window"), target: "_blank", textContent: "x" }).click());
+    // No script of the page's sees this click: the link is in no document.
+    elsewhere("loose link to a new window", (url) => Object.assign(document.createElement("a"), { href: url("loose-window"), target: "_blank" }).click());
     elsewhere("the app's page, by address", (url) => void (top.location.href = url("top")));
     elsewhere("the frame around it, by address", (url) => void (parent.location.href = url("parent")));
     elsewhere("link to the app's page", (url) => add("a", { href: url("top-link"), target: "_top", textContent: "x" }).click());

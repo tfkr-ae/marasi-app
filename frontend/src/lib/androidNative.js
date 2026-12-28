@@ -5,6 +5,8 @@
 // A message is lines: its kind, then what the kind takes.
 //   call\n<id>\n<payload>   a Wails runtime call, answered {id, response}
 //   message\n<text>         a Wails window message
+//   limitNetwork\n<id>\n<limit>  what the web view may reach, answered the same way
+//                           (service/webViewNetwork.js)
 //   scanQr                  opens the QR scanner (connection/androidScan.js)
 //   setLightBars\n<bool>    dark status and navigation bar icons, or light
 //
@@ -25,18 +27,21 @@ export function connectAndroid(port) {
 		if (response.ok) call.resolve("text" in response ? response.text : response.data);
 		else call.reject(new Error(response.error ?? "The Android app didn't say what failed"));
 	};
+	// Sends `rest` under an id, and settles with what comes back for it.
+	const ask = (kind, rest) =>
+		new Promise((resolve, reject) => {
+			const id = String(++lastId);
+			port.postMessage(`${kind}\n${id}\n${rest}`);
+			pending.set(id, { resolve, reject });
+		});
 	return {
 		/** A Wails RuntimeTransport for the runtime's `clientId`. */
 		transport: (clientId) => ({
 			call: (object, method, windowName, args) =>
-				new Promise((resolve, reject) => {
-					const id = String(++lastId);
-					const payload = JSON.stringify({ object, method, windowName, args: args ?? null, clientId });
-					port.postMessage(`call\n${id}\n${payload}`);
-					pending.set(id, { resolve, reject });
-				}),
+				ask("call", JSON.stringify({ object, method, windowName, args: args ?? null, clientId })),
 		}),
 		send: (text) => port.postMessage(`message\n${text}`),
+		limitNetwork: (limit) => ask("limitNetwork", JSON.stringify(limit)),
 		scanQr: () => port.postMessage("scanQr"),
 		setLightBars: (light) => port.postMessage(`setLightBars\n${light}`),
 	};

@@ -9,7 +9,7 @@ import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
 import { phoneWidth } from "../../platform.js";
-import { service } from "../../service/index.js";
+import { service, webViewNetwork } from "../../service/index.js";
 import { themeOf } from "./theme.js";
 
 const theme = derived([modeCurrent, textScale, highlightPalette, phoneWidth], ([light, scale, palette, compact]) => themeOf({ light, scale, palette, compact }));
@@ -26,6 +26,9 @@ export const interfaceApp = () => ({
 
   // Whether it may run on this device (InterfacePage).
   approvals: interfaceApprovals,
+
+  // Closes the web view to all but the service, before anything runs in it.
+  closeNetwork: webViewNetwork.close,
 
   // The app's look.
   theme,

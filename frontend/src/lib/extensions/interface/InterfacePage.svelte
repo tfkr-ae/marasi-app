@@ -43,14 +43,21 @@
 			const html = await app.extensions.asset(entry.id, entry.ui);
 			const { approved, permissions } = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (approved) run(html);
+			if (approved) await run(html, mine);
 			else asking = { html, before: permissions, declined: false };
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
-	// Runs `html`, which this device approved.
-	function run(html) {
+	// Runs `html`, which this device approved, for the opening `mine`.
+	async function run(html, mine) {
+		try {
+			await app.closeNetwork();
+		} catch (err) {
+			if (mine === opening) stopped = refusal("Interface not opened", err).text;
+			return;
+		}
+		if (mine !== opening) return;
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
 		frameText = outerDocument({ inner, relay, key });
@@ -62,7 +69,7 @@
 		const { approved } = await approvals.review(entry, html);
 		if (!approved || mine !== opening || !asking) return;
 		asking = null;
-		run(html);
+		await run(html, mine);
 	}
 	open();
 	onDestroy(approvals.subscribe(() => asking && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));

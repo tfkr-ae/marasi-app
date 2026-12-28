@@ -46,10 +46,14 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowCompat;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.webkit.ProxyConfig;
+import androidx.webkit.ProxyController;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -351,7 +355,8 @@ public class MainActivity extends AppCompatActivity {
     // updates on its own. A phone that never updated it can't run the app.
     private static boolean webViewIsCurrent() {
         return WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE);
     }
 
     // Marasi: in place of the app when webViewIsCurrent is false. Android
@@ -1043,6 +1048,29 @@ public class MainActivity extends AppCompatActivity {
                     WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
             bars.setAppearanceLightStatusBars(light);
             bars.setAppearanceLightNavigationBars(light);
+        }
+
+        // <link rel="preconnect"> and dns-prefetch ignore a frame's Content
+        // Security Policy, and the web view has no setting for them. A proxy
+        // that nothing answers at stops every connection and name lookup but
+        // those to the services left out: the web view leaves the name to the
+        // proxy. A bypass rule is for that very host, not its subdomains. No
+        // app may listen at a port this low.
+        @Override
+        public void limitNetwork(JSONObject limit, Runnable done) throws JSONException {
+            ProxyController proxy = ProxyController.getInstance();
+            if (!limit.getBoolean("closed")) {
+                proxy.clearProxyOverride(MainActivity.this::runOnUiThread, done);
+                return;
+            }
+            ProxyConfig.Builder config = new ProxyConfig.Builder()
+                    .addProxyRule("http://127.0.0.1:1")
+                    .removeImplicitRules();
+            JSONArray origins = limit.getJSONArray("origins");
+            for (int i = 0; i < origins.length(); i++) config.addBypassRule(origins.getString(i));
+            // A debug build's page comes from Vite.
+            if (devServer != null) config.addBypassRule(pageOrigin());
+            proxy.setProxyOverride(config.build(), MainActivity.this::runOnUiThread, done);
         }
     }
 

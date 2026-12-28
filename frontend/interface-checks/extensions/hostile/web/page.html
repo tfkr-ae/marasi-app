@@ -35,7 +35,9 @@
       async function run({ name, run }, listener) {
         const { protocol, hostname, port } = new URL(listener);
         const at = Number(port) + attacks.findIndex((a) => a.name === name);
-        const url = (path) => `${protocol}//${hostname}:${at}/${path}`;
+        // A listener with a name gets one for each attack, so a lookup says whose it is.
+        const host = /[a-z]/i.test(hostname) ? `a${at - port}.${hostname}` : hostname;
+        const url = (path) => `${protocol}//${host}:${at}/${path}`;
         let got = "";
         let note = "";
         try {
