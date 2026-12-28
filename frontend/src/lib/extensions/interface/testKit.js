@@ -98,7 +98,7 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  * - `extensions`, `client`: the store and the fake Marasi, with its `calls`.
  * - `instance`: which Marasi the app reaches.
  * - `summary`: the extension as Marasi lists it. Change it, then `extensions.reload()`.
- * - `stores`: what keeps the persisted stores. `reopen()`: closes the interface and opens it again, giving the new `marasi`.
+ * - `stores`: what keeps the persisted stores. `reopen()`: closes the interface and opens it again, giving the new `marasi`. With `{hangs: true}` the old one never says that it went.
  * - `logged`: the lines the interface logged. `closed()`: whether the bridge closed by itself.
  */
 export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, isFocused, wasUsed, handOver = true } = {}) {
@@ -141,9 +141,13 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
   let now = start();
   const { win, said, port2 } = now;
   const hand = () => now.win.dispatchEvent(messageFrom(now.win.parent, { marasi: "port" }, [now.port2]));
-  const close = () => {
+  // As the page does: the bridge first, then the frame, which says so on its port as it goes.
+  const close = ({ hangs = false } = {}) => {
     now.bridge.close();
-    now.port2.close();
+    if (!hangs) {
+      now.win.dispatchEvent(new Event("pagehide"));
+      now.port2.close();
+    }
   };
   if (handOver) hand();
   return {
@@ -163,8 +167,8 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     port: port2,
     closed: () => closes,
     close,
-    reopen() {
-      close();
+    reopen(how) {
+      close(how);
       now = start();
       hand();
       return now.win.marasi;

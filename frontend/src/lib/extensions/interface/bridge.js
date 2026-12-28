@@ -7,9 +7,17 @@
 // Over the port, the interface sends `{id, op, args}` and gets
 // `{id, result}` or `{id, error: {code, message}}`. The app sends
 // `{push: source, name, data}` by itself.
+//
+// A closed bridge answers nothing, and still takes what `whileClosing`
+// operations the interface sent before it went: they may be on their way. The
+// SDK's `{end: true}`, its page's last word, says that all have arrived. One
+// that hangs never says it, so that is waited for only so long.
 import { get } from "svelte/store";
 import { PARTS } from "./parts/index.js";
 import { refuse, toAnswer } from "./refusal.js";
+
+/** How long a closed bridge waits for what is still on its way. */
+const CLOSING_MS = 1000;
 
 /** The parts' `operations` or `sources` in one Map. An entry must say its permission, and no two share a name. */
 function listOf(parts, key) {
@@ -45,6 +53,8 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
   const stops = [];
   let started = false;
   let closed = false;
+  // Ends the wait for what is on its way, once it has closed.
+  let arrived = null;
   // Whether the service has another project open than the one shown. The app
   // may stay on its own for a while, such as to ask about unsaved work.
   let away = false;
@@ -57,10 +67,25 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
   function close() {
     if (closed) return;
     closed = true;
-    port.onmessage = null;
-    port.close();
-    for (const stop of [...heard.values(), ...stops]) stop?.();
+    const drained = new Promise((resolve) => (arrived = resolve)).then(() => {
+      clearTimeout(timer);
+      port.onmessage = null;
+      port.close();
+    });
+    const timer = setTimeout(arrived, CLOSING_MS);
+    for (const stop of [...heard.values(), ...stops]) stop?.(drained);
     heard.clear();
+  }
+  // What comes once it has closed.
+  function late({ end: ended, op, args }) {
+    if (ended) return arrived();
+    const operation = operations.get(op);
+    if (!operation?.whileClosing || !Array.isArray(args)) return;
+    try {
+      operation.run(mount, ...args);
+    } catch {
+      // Nobody is left to tell.
+    }
   }
   function end() {
     if (closed) return;
@@ -71,10 +96,7 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
   // The extension, while it has `permission`.
   function allowed({ permission }, what) {
     const now = extension();
-    if (!now || place.left()) {
-      end();
-      throw refuse("closed", "The interface was stopped");
-    }
+    if (!now) throw refuse("closed", "The interface was stopped");
     if (permission !== null && !now.permissions.includes(permission)) throw refuse("permission_denied", `${what} needs ${permission}`);
   }
 
@@ -126,6 +148,8 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
   }
 
   port.onmessage = async ({ data }) => {
+    if (!closed && (!extension() || place.left())) end();
+    if (closed) return late(data ?? {});
     const { id: call, op, args } = data ?? {};
     if (!Number.isSafeInteger(call)) return;
     try {

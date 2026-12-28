@@ -3,12 +3,15 @@
 // A part is a file here, `{operations, sources, start}`, each optional:
 //
 // - operations: `{name: {permission, run(mount, ...args)}}`. `run` returns the
-//   answer, or throws `refuse(code, message)`.
+//   answer, or throws `refuse(code, message)`. With `whileClosing` it also
+//   takes what was on its way as the bridge closed, whose answer goes nowhere:
+//   only for something that must not be lost and needs no permission.
 // - sources: `{name: {permission, listen(mount, name, send)}}`, what an
 //   interface can listen to. `listen` calls `send(data)` for each `name` and
 //   returns what stops it.
 // - start(mount): runs once the SDK is ready, before its `ready()` resolves,
-//   and may return what stops it. For what the app sends unasked, with
+//   and may return what stops it, which gets a promise of when the last of
+//   what was on its way has come. For what the app sends unasked, with
 //   `mount.push`.
 //
 // `permission` is what the extension must have been granted, or null for none.

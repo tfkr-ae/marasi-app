@@ -34,6 +34,7 @@ export const stores = {
     },
     "store.set": {
       permission: null,
+      whileClosing: true,
       run(mount, name, value, seen) {
         const store = open.get(mount)?.get(name);
         if (!store) throw refuse("not_open", "The store isn't open");
@@ -44,9 +45,9 @@ export const stores = {
   start(mount) {
     const mine = new Map();
     open.set(mount, mine);
-    return () => {
-      open.delete(mount);
-      for (const store of mine.values()) store.close();
+    return (drained) => {
+      for (const store of mine.values()) store.close(drained);
+      drained.then(() => open.delete(mount));
     };
   },
 };

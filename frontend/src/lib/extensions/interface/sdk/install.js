@@ -22,6 +22,7 @@ export function install(win, given) {
   const link = createLink(win);
   reportErrors(link, win);
   keepFocus(win);
+  win.addEventListener("pagehide", link.end);
   // The frame around this one can't see it lose a page that hadn't loaded yet.
   win.addEventListener("pagehide", () => win.parent.postMessage({ marasi: "left", key: given.key }, "*"));
   const presses = openPresses(win);

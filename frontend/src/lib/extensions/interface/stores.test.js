@@ -91,6 +91,8 @@ const saved = (name, run) =>
       await run(marasi);
     } finally {
       for (const kit of marasi.clients) kit.close();
+      // Their timers are this test's: a closed bridge may still wait a second.
+      await wait(1100);
     }
   });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -232,6 +234,37 @@ saved("closing saves what wasn't, and opening again waits for it", async (marasi
   const again = kit.reopen().store("count", 0, { persist: true });
   await again.ready;
   assert.equal(get(again), 2);
+});
+
+saved("a change still on its way as the interface closes is saved, and nothing else gets through", async (marasi) => {
+  const kit = await marasi.open();
+  const count = kit.marasi.store("count", 0, { persist: true });
+  await count.ready;
+  count.set(1);
+  kit.marasi.call("late").catch(() => {});
+  kit.marasi.store("other", 0, { persist: true });
+  // It has left the interface, and not reached the app.
+  await Promise.resolve();
+  const again = kit.reopen().store("count", 0, { persist: true });
+  await again.ready;
+  assert.equal(get(again), 1);
+  assert.deepEqual(kit.client.calls.filter(({ path }) => /late/.test(path)), []);
+});
+
+saved("one that hangs as it closes holds the next up for a second at most", async (marasi) => {
+  const kit = await marasi.open();
+  await kit.marasi.store("count", 0, { persist: true }).ready;
+  const again = kit.reopen({ hangs: true }).store("count", 0, { persist: true });
+  let ready = false;
+  again.ready.then(() => (ready = true));
+  await wait(900);
+  assert.equal(ready, false);
+  await wait(200);
+  assert.equal(ready, true);
+  // Its port is closed by then.
+  kit.port.postMessage({ id: 1, op: "store.set", args: ["count", "late", 9] });
+  await wait(400);
+  assert.deepEqual(marasi.values(), []);
 });
 
 saved("a new version, or turning it off, saves too; an uninstall doesn't", async (marasi) => {

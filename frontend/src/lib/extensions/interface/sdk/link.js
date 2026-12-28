@@ -66,6 +66,8 @@ export function createLink(win) {
 
   return {
     ready,
+    /** Says that nothing more comes, as the page goes. */
+    end: () => port?.postMessage({ end: true }),
     /** Calls the app's operation `op`. */
     request,
     /** Runs `callback` with what the app sends of `source` by itself, asking for nothing. Returns what stops it. */

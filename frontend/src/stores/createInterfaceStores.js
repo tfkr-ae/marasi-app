@@ -215,9 +215,10 @@ export function createInterfaceStores({ timers = globalThis } = {}) {
       const entry = {
         flush: () => Promise.all([last?.closed, store.flush()]),
         closed: null,
-        close() {
+        // Saves what is here now, and what came on the way until `drained`.
+        close(drained) {
           for (const stop of stops) stop();
-          entry.closed = store.flush().finally(() => kept.get(key) === entry && kept.delete(key));
+          entry.closed = Promise.all([store.flush(), drained]).then(store.flush).finally(() => kept.get(key) === entry && kept.delete(key));
         },
       };
       kept.set(key, entry);
