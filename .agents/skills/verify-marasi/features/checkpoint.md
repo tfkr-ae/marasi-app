@@ -181,7 +181,7 @@ A right-click in a held item's request or response editor opens the editor menu 
 
 ### Rules that need approval
 
-Rules this machine never approved hold nothing until approved. To get there without a second machine, store rules, then revoke them and reopen the project: `PUT /checkpoint/script` with `{"lua_content":…}`, `GET /extensions/trust` (its `checkpoint_scripts` lists the digest), `DELETE /extensions/trust/{digest}`, and reload the page. No event announces it, so an open page shows it only after a reload.
+Rules this machine never approved hold nothing until approved. To get there without a second machine, store rules, then revoke them: `PUT /checkpoint/script` with `{"lua_content":…}`, `GET /extensions/trust` (its `checkpoint_scripts` lists the digest), `DELETE /extensions/trust/{digest}`, then run `scripts/restart.sh`. No event announces the change, so an open page shows it only after that; the driver refuses a page reloaded by hand.
 
 ```json
 {"name":"approve-rules","steps":[

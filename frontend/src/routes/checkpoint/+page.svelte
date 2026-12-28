@@ -350,7 +350,8 @@
 						<h3 class="text-base font-bold">Nothing intercepted</h3>
 						<p class="text-xs">{$interceptFlag ? "Intercept all is on" : rulesUntrusted ? "Rules need approval" : "Rules decide what's intercepted"}</p>
 					</div>
-					<button class="btn btn-sm {primary}" on:click={() => showRules(true)}>
+					<!-- Rules to review are for reading: a phone's keyboard would cover them. -->
+					<button class="btn btn-sm {primary}" on:click={() => showRules(!rulesUntrusted)}>
 						<FileCode size={14} class="mr-1" />{rulesUntrusted ? "Review rules" : "Edit rules"}
 					</button>
 				</div>
