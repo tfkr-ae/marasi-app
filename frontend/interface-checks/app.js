@@ -108,6 +108,8 @@ export async function startApp({ cli }) {
       onStuck: (tell) => (stuck = tell),
       /** Runs the Marasi CLI against this instance. */
       marasi,
+      /** The port of Marasi's proxy, on 127.0.0.1. */
+      proxyPort,
       /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
       async click(selector, text) {
         const where = `(() => { const e = ${find(selector, text)}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;

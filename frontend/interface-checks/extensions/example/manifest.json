@@ -4,7 +4,18 @@
   "version": "1.0.0",
   "author": "TFKR",
   "description": "An interface that uses the whole SDK.",
-  "permissions": [],
+  "permissions": [
+    "traffic:read",
+    "traffic:write",
+    "logbook:read",
+    "logbook:write",
+    "launchpad:read",
+    "launchpad:write",
+    "scope:read"
+  ],
+  "settings": [
+    { "key": "label", "label": "Label", "type": "text", "default": "Example" }
+  ],
   "min_api_level": 1,
   "clients": {
     "marasi-app": {
