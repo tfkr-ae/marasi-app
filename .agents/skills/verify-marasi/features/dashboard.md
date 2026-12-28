@@ -96,10 +96,10 @@ The details (`[data-testid=connection-detail]`) read top to bottom: the name, `T
 `Restart` (`connection-restart`) sends `POST /service/restart`. On a run the app did not start (attach mode) or a remote it first asks inline: `Restart Local?`, `Active connections will drop while the project reopens.`, `connection-restart-cancel` / `connection-restart-confirm`. The service hands its listeners to a new process (a new PID and `run_id`, the same proxy port, control address and password), the app reconnects and reloads the project, and Home's log gets another `Marasi Service Started` row. Doctor then records the new service PID. Proven:
 
 ```json
-{"name":"restart","steps":[{"key":"cmd+9"},{"waitSelector":"[data-testid=connections-modal]"},{"click":"[data-testid=connection-restart]"},{"waitText":"Restart Local?"},{"click":"[data-testid=connection-restart-confirm]"},{"waitText":"Connected","within":"[data-testid=connection-status]","timeoutMs":30000},{"key":"escape"},{"waitNoSelector":"[data-testid=connections-modal]"},{"waitText":"\n2\tINFO\tMarasi Service Started","timeoutMs":20000}]}
+{"name":"restart","steps":[{"key":"cmd+9"},{"waitSelector":"[data-testid=connections-modal]"},{"click":"[data-testid=connection-restart]"},{"waitText":"Restart Local?"},{"click":"[data-testid=connection-restart-confirm]"},{"waitText":"Reconnected to Local","timeoutMs":30000},{"waitText":"Connected","within":"[data-testid=connection-status]","timeoutMs":30000},{"key":"escape"},{"waitNoSelector":"[data-testid=connections-modal]"},{"waitText":"Marasi Service Started","within":"[data-testid=home-service-log-panel] [data-testid=service-log-line]:first-child","timeoutMs":20000}]}
 ```
 
-Row `2` is the first restart after a launch; count up for later ones.
+The `Reconnected to Local` toast lasts 3 s, so the recipe waits for it right after confirming. The Service log lists the newest line first; confirm the restart added a line by comparing its time with the line before, and run `scripts/doctor.sh` to see the new service PID.
 
 With a Checkpoint item held, the confirmed restart is refused and `Checkpoint has intercepted items` opens over the modal with `Forward or drop them to restart.` and `Open Checkpoint`. With unsaved work (a Launchpad draft, Logbook edits, an open CyberChef recipe or Excalidraw drawing, an Armory run) Restart first asks the native unsaved-work question, which the server build declines: nothing happens and no request is sent ([native.md](native.md)).
 

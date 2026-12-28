@@ -60,7 +60,7 @@ const toolModals = ".excalidraw .Modal";
 // is an open native <dialog>; measure the dialog itself, because its first
 // child is the 48 px search input, and a filtered menu stays under 100 px
 // tall. The WebSocket modal mounts its own closed menu <dialog> before its
-// card, so skip a <dialog> child when looking for the card.
+// card, after a hidden <span>; skip both when looking for the card.
 const paintedOverlay = `(() => {
 	const menu = Array.from(document.querySelectorAll("dialog[open]")).find((dialog) => {
 		const box = dialog.getBoundingClientRect();
@@ -71,7 +71,7 @@ const paintedOverlay = `(() => {
 	const builtInBox = builtIn?.getBoundingClientRect();
 	if (builtInBox && builtInBox.width > 100 && builtInBox.height > 60) return { el: builtIn, rect: builtInBox };
 	const overlay = document.querySelector("[data-testid='modal-component']");
-	const card = overlay?.querySelector(".modal-example-form") || Array.from(overlay?.children || []).find((child) => child.tagName !== "DIALOG") || overlay;
+	const card = overlay?.querySelector(".modal-example-form") || Array.from(overlay?.children || []).find((child) => child.tagName !== "DIALOG" && getComputedStyle(child).display !== "none") || overlay;
 	const box = card?.getBoundingClientRect();
 	return box && box.width > 100 && box.height > 100 ? { el: overlay, rect: box } : null;
 })()`;
