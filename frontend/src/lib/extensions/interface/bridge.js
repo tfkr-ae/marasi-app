@@ -32,10 +32,11 @@ function listOf(parts, key) {
  * `log(id, {level, text})`, and what later parts add. `isShown()` says
  * whether the interface is on screen, `isFocused()` whether it has the
  * keyboard, and `wasUsed()` resolves to whether it was clicked or had a key
- * pressed just now (host.js). `onClose` runs once, when the bridge closes by
+ * pressed just now (host.js). `presses` is the port its real key presses come
+ * on (parts/shortcuts.js). `onClose` runs once, when the bridge closes by
  * itself. Returns `close()`.
  */
-export function openBridge(port, { extension: { id, digest }, app, isShown = () => true, isFocused = () => true, wasUsed = async () => false, onClose = () => {} }, parts = PARTS) {
+export function openBridge(port, { extension: { id, digest }, app, isShown = () => true, isFocused = () => true, wasUsed = async () => false, presses, onClose = () => {} }, parts = PARTS) {
   const operations = listOf(parts, "operations");
   const sources = listOf(parts, "sources");
   const place = app.extensions.place();
@@ -83,6 +84,7 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
     app,
     isShown,
     wasUsed,
+    presses,
     /** The extension as Marasi lists it now, null once it isn't running at this version. */
     extension,
     isFocused,

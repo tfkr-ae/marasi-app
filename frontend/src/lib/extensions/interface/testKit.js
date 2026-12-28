@@ -18,15 +18,58 @@ const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), pre
 /** The extension the kit opens. */
 export const ID = "archive";
 
-/** A window for the SDK: `parent` hears what it is sent, in `said`. */
+/** A keydown as a browser gives it. Node lets no event be trusted, so this is a class of its own. */
+class KeyboardEvent {
+  #fields;
+  defaultPrevented = false;
+  stopped = false;
+  constructor(fields, target, trusted) {
+    this.#fields = fields;
+    this.composedPath = () => [target];
+    Object.defineProperty(this, "isTrusted", { get: () => trusted });
+  }
+  preventDefault() {
+    this.defaultPrevented = true;
+  }
+  stopImmediatePropagation() {
+    this.stopped = true;
+  }
+  static {
+    const none = { key: "", code: "", keyCode: 0, isComposing: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false };
+    for (const [name, value] of Object.entries(none)) Object.defineProperty(this.prototype, name, { configurable: true, get() { return this.#fields[name] ?? value; } });
+  }
+}
+
+/** The window for the SDK's keys: `keydown(fields, target, trusted)` gives the event once its listeners had it. */
+class KeyWindow extends EventTarget {
+  #keydowns = [];
+  KeyboardEvent = KeyboardEvent;
+  addEventListener(type, listener, options) {
+    if (type === "keydown") this.#keydowns.push(listener);
+    else super.addEventListener(type, listener, options);
+  }
+  keydown(fields, target, trusted = true) {
+    const event = new KeyboardEvent(fields, target, trusted);
+    for (const listener of this.#keydowns) if (!event.stopped) listener(event);
+    return event;
+  }
+}
+
+/** A window for the SDK: `parent` hears what it is sent, in `said`, and the port for the keys pressed, in `presses()`. */
 function sdkWindow() {
-  const win = new EventTarget();
+  const win = new KeyWindow();
   const said = [];
-  win.parent = { postMessage: (message) => said.push(message) };
+  let presses;
+  win.parent = {
+    postMessage(message, target, ports = []) {
+      if (message.marasi === "presses") presses ??= ports[0];
+      else said.push(message);
+    },
+  };
   win.console = { error: () => {}, warn: () => {} };
   const look = { textContent: "" };
   win.document = Object.assign(new EventTarget(), { documentElement: { dataset: {} }, querySelector: (selector) => (selector === "style[data-m-look]" ? look : null), look });
-  return { win, said };
+  return { win, said, presses: () => presses };
 }
 
 /** A `message` event as a window gets it. */
@@ -68,7 +111,7 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
   const stores = createInterfaceStores();
   let closes = 0;
   function start() {
-    const { win, said } = sdkWindow();
+    const { win, said, presses } = sdkWindow();
     install(win, { theme });
     const { port1, port2 } = new MessageChannel();
     const bridge = openBridge(port1, {
@@ -77,6 +120,7 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
       isShown,
       wasUsed,
       isFocused,
+      presses: presses(),
       onClose: () => closes++,
     });
     return { win, said, port2, bridge };
