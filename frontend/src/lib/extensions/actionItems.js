@@ -29,6 +29,7 @@ export function extensionItems(extensions, type, { count = 1, off = null } = {})
       ...mine.map(({ extension, action }) => ({
         id: `ext-${extension.id}-${action.id}`,
         label: action.label,
+        title: action.label,
         icon: "puzzle",
         action: { type: "extension", extension, action },
       })),

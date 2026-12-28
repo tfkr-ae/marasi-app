@@ -134,6 +134,8 @@
 	const SEVERITY_CLASS = { ...SEVERITY_BADGE, Informational: "bg-surface-500 text-white" };
 
 	let root;
+	// The part of the menu that scrolls when it is taller than the screen.
+	let listBox;
 	let filterBox;
 	let filter = "";
 	// The highlighted item in the main list; -1 for none.
@@ -186,6 +188,7 @@
 
 	function reset() {
 		cancelHover();
+		keyScrolled = false;
 		filter = "";
 		active = -1;
 		subs = [];
@@ -205,7 +208,7 @@
 		await tick();
 		if (!root) return;
 		const rect = root.getBoundingClientRect();
-		position = placeMenu({ x, y, width: rect.width, height: rect.height, viewport: viewportSize() });
+		position = placeMenu({ x, y, width: rect.width, height: rect.height + listBox.scrollHeight - listBox.clientHeight, viewport: viewportSize() });
 		filterBox?.focus({ preventScroll: true });
 	}
 
@@ -224,7 +227,10 @@
 	async function relayout() {
 		if (!open || !root) return;
 		const rect = root.getBoundingClientRect();
-		position = placeMenu({ x, y, width: rect.width, height: rect.height, viewport: viewportSize() });
+		position = placeMenu({ x, y, width: rect.width, height: rect.height + listBox.scrollHeight - listBox.clientHeight, viewport: viewportSize() });
+		await placeSubs();
+	}
+	async function placeSubs() {
 		for (let level = 0; level < subs.length; level++) {
 			await tick();
 			placeSub(level);
@@ -391,6 +397,12 @@
 	}
 	onDestroy(cancelHover);
 	function hover(event, level, index, item) {
+		if (keyScrolled) {
+			const rested = !pointer || (pointer.x === event.clientX && pointer.y === event.clientY);
+			pointer ??= { x: event.clientX, y: event.clientY };
+			if (rested) return;
+			keyScrolled = false;
+		}
 		cancelHover();
 		trackPointer(event);
 		const open = subs[level];
@@ -412,6 +424,16 @@
 		if (Array.isArray(item.sub) && !item.disabled && !touching) openSub(level, index);
 	}
 
+	// Scrolls a list to the item the keys moved to. The row that lands under
+	// a resting pointer gets a mouseenter, which hover skips.
+	let keyScrolled = false;
+	async function revealActive(level) {
+		await tick();
+		const panel = level === 0 ? listBox : subPanels[level - 1];
+		keyScrolled = true;
+		panel?.querySelector(`[data-menu-index="${activeAt(level)}"]`)?.scrollIntoView({ block: "nearest" });
+	}
+
 	function onKeydown(event) {
 		if (!open) return;
 		cancelHover();
@@ -431,6 +453,7 @@
 			handled();
 			setActive(level, step(levelList, activeAt(level), event.key === "ArrowDown" ? 1 : -1));
 			closeFrom(level);
+			revealActive(level);
 		} else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && level === 0 && isSwatchRow(current)) {
 			handled();
 			const count = current.swatches.length;
@@ -487,8 +510,8 @@
 		on:pointerdown|capture={(event) => (touching = event.pointerType === "touch")}
 		use:followSize
 		tabindex="-1"
-		class="ledger-row-menu fixed z-50 w-72 border border-surface-300-600-token bg-surface-100-800-token text-xs shadow-2xl"
-		style="left: {position.left}px; top: {position.top}px"
+		class="ledger-row-menu fixed z-50 flex w-72 flex-col border border-surface-300-600-token bg-surface-100-800-token text-xs shadow-2xl"
+		style="left: {position.left}px; top: {position.top}px; max-height: calc(100vh - {position.top + 4}px)"
 		role="menu"
 		aria-label={label ?? `Actions for ${selectionLabel}`}
 		on:contextmenu|preventDefault
@@ -553,12 +576,12 @@
 			{/if}
 		</div>
 
-		<div class="relative py-1">
+		<div bind:this={listBox} class="relative min-h-0 overflow-y-auto overscroll-contain py-1" on:scroll={placeSubs}>
 			{#each list as item, i}
 				{#if item === "sep"}
 					<div class="my-1 border-t border-surface-300-600-token"></div>
 				{:else if item.heading}
-					<div class="px-3 pb-0.5 pt-1.5 text-3xs uppercase tracking-wide opacity-50">{item.heading}</div>
+					<div class="truncate px-3 pb-0.5 pt-1.5 text-3xs uppercase tracking-wide opacity-50" title={item.heading}>{item.heading}</div>
 				{:else if isSwatchRow(item)}
 					<!-- svelte-ignore a11y-mouse-events-have-key-events -->
 					<div
@@ -614,7 +637,7 @@
 							{item.disabled ? 'cursor-not-allowed opacity-40' : ''}
 							{item.danger ? 'text-error-600 dark:text-error-400' : ''}
 							{(active === i || subs[0]?.index === i) && !item.disabled ? 'bg-primary-500/20' : ''}"
-						title={item.disabled ? item.hint : ""}
+						title={item.disabled ? item.hint : (item.title ?? "")}
 						on:mouseenter={(event) => hover(event, 0, i, item)}
 						on:mousedown|preventDefault
 						on:click={() => choose(item, 0, i)}
@@ -644,7 +667,7 @@
 				{@const level = k + 1}
 				<div
 					bind:this={subPanels[k]}
-					class="ledger-row-submenu fixed z-10 w-72 overflow-auto border border-surface-300-600-token bg-surface-100-800-token shadow-2xl"
+					class="ledger-row-submenu fixed z-10 w-72 overflow-auto overscroll-contain border border-surface-300-600-token bg-surface-100-800-token shadow-2xl"
 					style={panel.style}
 					data-menu-level={level}
 					role="menu"
@@ -654,7 +677,7 @@
 						{#if item === "sep"}
 							<div class="border-t border-surface-300-600-token"></div>
 						{:else if item.heading}
-							<div class="px-3 pb-0.5 pt-1.5 text-3xs uppercase tracking-wide opacity-50">{item.heading}</div>
+							<div class="truncate px-3 pb-0.5 pt-1.5 text-3xs uppercase tracking-wide opacity-50" title={item.heading}>{item.heading}</div>
 						{:else}
 							{@const key = shortcut(item, $menuDispatcher)}
 							{@const opensSub = Array.isArray(item.sub)}

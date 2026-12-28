@@ -14,6 +14,8 @@
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 
+	// What the menu opened from, which gets the focus back.
+	let opener = null;
 	let menu = { open: false, x: 0, y: 0, kind: "finding", record: null, row: false };
 	$: offered = extensionItems($extensionActions, RECORD_ON[menu.kind]);
 	$: items = menu.row ? [{ id: "open", label: "Open", icon: "eye", action: { type: "open" } }, ...offered] : (offered[0]?.sub ?? []);
@@ -22,12 +24,14 @@
 	export function openAt(event, kind, record) {
 		if ($modalStore[0] || !extensionItems($extensionActions, RECORD_ON[kind]).length) return;
 		event.preventDefault();
+		opener = event.currentTarget;
 		menu = { open: true, x: event.clientX, y: event.clientY, kind, record, row: true };
 	}
 
 	/** Opens the open record's actions under the button pressed. */
 	export function openUnder(event, kind, record) {
-		const { left, bottom } = event.currentTarget.getBoundingClientRect();
+		opener = event.currentTarget;
+		const { left, bottom } = opener.getBoundingClientRect();
 		menu = { open: true, x: left, y: bottom, kind, record, row: false };
 	}
 
@@ -38,7 +42,7 @@
 	}
 </script>
 
-<RowMenu bind:open={menu.open} x={menu.x} y={menu.y} pairs={[]} {items} extendHint={false} label="Actions for {menu.record?.Title}" on:action={(event) => run(event.detail)}>
+<RowMenu bind:open={menu.open} x={menu.x} y={menu.y} pairs={[]} {items} extendHint={false} label="Actions for {menu.record?.Title}" on:close={({ detail }) => detail.refocus && opener?.focus()} on:action={(event) => run(event.detail)}>
 	<svelte:fragment slot="header">
 		<div class="truncate font-semibold" title={menu.record?.Title}>{menu.record?.Title}</div>
 	</svelte:fragment>

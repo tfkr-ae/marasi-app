@@ -198,7 +198,7 @@
 		>
 		{#if onExtensions}
 			<button id="logbookExtensions" class="btn btn-sm flex-none px-2.5 {primary}" title="Extensions" aria-label="Extensions" aria-haspopup="menu" on:click={onExtensions}
-				><span class="flex h-5 items-center"><Puzzle size={14} /></span></button
+				><span class="flex h-5 items-center"><Puzzle size={14} aria-hidden="true" /></span></button
 			>
 		{/if}
 		<button id="logbookDelete" class="btn btn-sm flex-none px-2.5 {primary}" title="Delete" aria-label="Delete" on:click={onDelete}
