@@ -10,7 +10,8 @@
 
 	export let ext;
 
-	const PANES = [
+	/** The panes: another view of an extension can have its own. */
+	export let panes = [
 		{ key: "lead", sections: [AboutSection, ActionsSection, SavedSection] },
 		{ key: "main", sections: [PermissionsSection] },
 		{ key: "side", sections: [MessagesSection] },
@@ -19,7 +20,7 @@
 
 <div class="ext-overview h-full overflow-auto text-xs" data-testid="extension-overview">
 	<div class="ext-panes">
-		{#each PANES as pane (pane.key)}
+		{#each panes as pane (pane.key)}
 			<div class="ext-pane ext-pane-{pane.key}">
 				{#each pane.sections as section}<svelte:component this={section} {ext} />{/each}
 			</div>

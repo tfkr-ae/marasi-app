@@ -1,9 +1,10 @@
 <script>
-	// The Extensions page: the dock lists what is installed in the project,
-	// and the workspace shows the selected one, a strip for what it waits for
-	// or its error, and its tabs. State lives in extensionsStore (see
-	// stores/createExtensionsStore.js); while the page is open it watches the
-	// selected extension.
+	// The Extensions page: the dock lists what is installed in the project, or
+	// the library, and the workspace shows the selected one: a library package,
+	// or an extension with a strip for what it waits for or its error, and its
+	// tabs. State lives in extensionsStore and extensionLibrary (see
+	// stores/createExtensionsStore.js and createExtensionLibrary.js); while the
+	// page is open it watches both.
 	import { onMount } from "svelte";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { PanelLeft, Search } from "lucide-svelte";
@@ -12,11 +13,15 @@
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../lib/keybindings/app.js";
 	import { phoneWidth } from "../../lib/platform.js";
-	import { reviewExtension } from "../../lib/extensions/approval.js";
+	import { replaceFromLibrary, reviewExtension } from "../../lib/extensions/approval.js";
 	import ExtensionHeader from "../../lib/extensions/ExtensionHeader.svelte";
 	import ExtensionsDock from "../../lib/extensions/ExtensionsDock.svelte";
+	import { toastRefusal } from "../../lib/extensions/extensionText.js";
+	import LibraryPackage from "../../lib/extensions/LibraryPackage.svelte";
 	import StateStrip from "../../lib/extensions/StateStrip.svelte";
 	import { tabsFor } from "../../lib/extensions/tabs.js";
+	import { toastDone } from "../../lib/toasts.js";
+	import { extensionLibrary } from "../../stores/extensionLibraryStore.js";
 	import { extensionsStore } from "../../stores/extensionsStore.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 
@@ -27,14 +32,36 @@
 	let shown = [];
 
 	onMount(() => extensionsStore.watch());
+	onMount(() => extensionLibrary.watch());
+	const app = { store: extensionsStore, library: extensionLibrary, modalStore, toastStore };
 
+	$: inLibrary = $extensionsStore.place === "library";
+	$: pkg = $extensionLibrary.selected;
 	$: ext = $extensionsStore.selected;
 	$: ({ tabs, open } = tabsFor($extensionsStore.tab, $phoneWidth));
 
 	// The buttons of the strips under the header, by strip.
-	const stripActions = {
-		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension({ store: extensionsStore, modalStore, toastStore }, ext.id) }],
+	let working = false;
+	const during = (run) => async () => {
+		working = true;
+		await run();
+		working = false;
 	};
+	$: stripActions = {
+		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension(app, ext.id) }],
+		library: [
+			{ label: "Add to library", disabled: working, onClick: during(toLibrary) },
+			{ label: `Replace with ${ext?.libraryVersion}`, disabled: working, onClick: during(() => replaceFromLibrary(app, ext.packageId)) },
+		],
+	};
+	async function toLibrary() {
+		try {
+			const { name, version } = await extensionLibrary.addInstalled(ext.id);
+			toastDone(toastStore, `${name} ${version} added to library`);
+		} catch (err) {
+			toastRefusal(toastStore, "Not added", err);
+		}
+	}
 
 	// ↑/↓ move the selection through what the dock lists, outside fields,
 	// editors and modals.
@@ -42,11 +69,13 @@
 		if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 		if (event.metaKey || event.ctrlKey || event.altKey || $modalStore.length) return;
 		if (event.target?.closest?.("input, textarea, select, [contenteditable], .cm-editor")) return;
-		const at = shown.findIndex((e) => e.id === ext?.id);
+		const at = shown.findIndex((e) => (inLibrary ? e.packageId === pkg?.packageId : e.id === ext?.id));
 		const next = shown[at < 0 ? 0 : at + (event.key === "ArrowDown" ? 1 : -1)];
 		if (!shown.length) return;
 		event.preventDefault();
-		if (next) extensionsStore.select(next.id);
+		if (!next) return;
+		if (inLibrary) extensionLibrary.select(next.packageId);
+		else extensionsStore.select(next.id);
 	}
 
 	const menu = [
@@ -70,10 +99,18 @@
 		collapseLabel="Collapse extensions"
 		{searchInput}
 	>
-		<ExtensionsDock store={extensionsStore} bind:shown bind:searchInput />
+		<ExtensionsDock store={extensionsStore} library={extensionLibrary} bind:shown bind:searchInput />
 	</Dock>
 
-	{#if ext}
+	{#if inLibrary}
+		{#if pkg}
+			<section class="flex min-w-0 flex-1 flex-col" aria-label={pkg.name}>
+				{#key pkg.packageId}<LibraryPackage {pkg} />{/key}
+			</section>
+		{:else if $extensionLibrary.loaded}
+			<p class="flex-1 p-4 text-xs opacity-60">No extensions yet</p>
+		{/if}
+	{:else if ext}
 		<section class="flex min-w-0 flex-1 flex-col" aria-label={ext.name}>
 			{#key ext.id}<ExtensionHeader store={extensionsStore} {ext} />{/key}
 			<StateStrip {ext} actions={stripActions} />
