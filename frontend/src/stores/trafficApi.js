@@ -70,6 +70,8 @@ export function toRequestEvent(data) {
     SitemapNode: data.sitemap_node,
     ClientProtocol: data.client_protocol ?? "",
     OriginProtocol: data.origin_protocol ?? "",
+    // The highlight an extension's request hook set, if any.
+    Highlight: data.highlight ?? null,
   };
 }
 
@@ -93,6 +95,9 @@ export function toResponseEvent(data) {
     // The grpc-status a gRPC or gRPC-Web call ended with; left out for any
     // other pair, so the row's stands.
     ...(data.grpc_status != null ? { GrpcStatus: data.grpc_status } : {}),
+    // Only an extension's response hook sends a highlight; without one the
+    // row's stands.
+    ...(data.highlight != null ? { Highlight: data.highlight } : {}),
   };
 }
 

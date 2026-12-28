@@ -6,6 +6,7 @@ import { get } from "svelte/store";
 import { createLedgerStore, tableRows } from "./createLedgerStore.js";
 import { HIGHLIGHTS_MIGRATED_KEY, OLD_HIGHLIGHTS, migrateOldHighlights } from "./ledger/highlightMigration.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
+import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
 
 // One page of results per query text, newest first; "" is the live view.
 function fakeApi({ traffic = [], queries = {}, changed = 0 } = {}) {
@@ -137,4 +138,22 @@ test("migrateOldHighlights converts legacy hex metadata.highlight once per proje
   const second = await migrateOldHighlights(client);
   assert.deepEqual(second, { ran: false, highlighted: 0, cleared: 0 });
   assert.equal(client.calls.length, callsBefore + 1);
+});
+
+test("a highlight an extension's hook sets shows as the row arrives, and its response's replaces it", async () => {
+  const store = createLedgerStore(fakeApi({ traffic: [] }));
+  await store.populate();
+  const request = (id, extra) => store.onRequest(toRequestEvent({ id, number: 1, method: "GET", host: "h.test", path: "/", ...extra }));
+  const response = (id, extra) => store.onResponse(toResponseEvent({ id, status_code: 200, content_type: "text/html", ...extra }));
+  request("a", { highlight: 3 });
+  request("b", { highlight: 3 });
+  request("c", {});
+  store.flush();
+  assert.deepEqual(highlights(store), { a: 3, b: 3, c: null });
+  // Marasi leaves the highlight out of a response whose hooks set none.
+  response("a", {});
+  response("b", { highlight: 5 });
+  response("c", { highlight: 2 });
+  store.flush();
+  assert.deepEqual(highlights(store), { a: 3, b: 5, c: 2 });
 });
