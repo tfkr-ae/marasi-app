@@ -14,7 +14,7 @@
 	import { X } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
-	import { phoneWidth } from "../platform.js";
+	import { mobile, phoneWidth } from "../platform.js";
 	import { extensionsApp } from "./app.js";
 	import { createApprovalPrompt } from "./approvalPrompt.js";
 	import KeyField from "./KeyField.svelte";
@@ -75,7 +75,8 @@
 		<button type="button" class="flex-none disabled:cursor-not-allowed disabled:text-dim-50" aria-label="Close" disabled={busy} on:click={prompt.close}><X size={16} aria-hidden="true" /></button>
 	</header>
 	<!-- One Section each, in the order they are reviewed. -->
-	<div class="min-h-0 flex-1 space-y-5 overflow-auto overscroll-contain p-4">
+	<!-- Over a keyboard with little room left, the whole sheet scrolls. -->
+	<div class="{$mobile ? "min-h-[8rem]" : "min-h-0"} flex-1 space-y-5 overflow-auto overscroll-contain p-4">
 		{#if notice}
 			<p class="bg-warning-500/20 px-3 py-2 text-xs font-semibold" role="status">{notice}</p>
 		{/if}

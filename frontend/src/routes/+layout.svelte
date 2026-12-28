@@ -92,10 +92,11 @@
 	import { watchSystemTextScale } from "../lib/systemTextScale.js";
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
 	import { pageName, windowTitle } from "../lib/windowTitle.js";
-	import { chefShown, mobile, mobileCheck, platformCheck } from "../lib/platform.js";
+	import { chefShown, mobile, mobileCheck, platform, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme, setLightMode } from "../lib/lightMode.js";
 	import { androidBack } from "../lib/androidBack.js";
 	import { installSwipeToClose } from "../lib/swipeToClose.js";
+	import { followKeyboard } from "../lib/keyboard.js";
 	import { installLongPress, keepKeyboardDown } from "../lib/touch.js";
 	import { installMenuSwipe } from "../lib/menuSwipe.js";
 	import AppDrawer from "../lib/components/AppDrawer.svelte";
@@ -765,11 +766,13 @@
 			}
 			const stopLongPress = installLongPress(window);
 			const stopKeyboard = keepKeyboardDown(modalStore, document);
+			const stopFollowingKeyboard = followKeyboard(get(platform));
 			// Opens the Marasi menu, not over another dialog.
 			const stopSwipe = installMenuSwipe(window, modalStore);
 			stopTouch = () => {
 				stopLongPress();
 				stopKeyboard();
+				stopFollowingKeyboard();
 				stopSwipe();
 			};
 		});
