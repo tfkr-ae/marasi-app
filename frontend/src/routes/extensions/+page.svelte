@@ -4,7 +4,7 @@
 	// or its error, and its tabs. State lives in extensionsStore (see
 	// stores/createExtensionsStore.js); while the page is open it watches the
 	// selected extension.
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { PanelLeft, Search } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
@@ -31,9 +31,18 @@
 	$: ext = $extensionsStore.selected;
 	$: ({ tabs, open } = tabsFor($extensionsStore.tab, $phoneWidth));
 
+	// Goes to the first API key that isn't set. Only a phone has the Settings
+	// tab: elsewhere it opens the Overview, which holds them.
+	async function addKey() {
+		extensionsStore.setTab("settings");
+		await tick();
+		document.querySelector("[data-testid=extensions-page] [data-missing-key]")?.focus();
+	}
+
 	// The buttons of the strips under the header, by strip.
 	const stripActions = {
 		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension({ store: extensionsStore, modalStore, toastStore }, ext.id) }],
+		keys: [{ label: "Add key", onClick: addKey }],
 	};
 
 	// ↑/↓ move the selection through what the dock lists, outside fields,

@@ -3,6 +3,7 @@
 import { formatBytes } from "../home/overview.js";
 import { isSuperseded, serviceErrorMessage } from "../service/errors.js";
 import { showToast } from "../toasts.js";
+import { missingKeys } from "./settings.js";
 
 /** An extension's status: `label`, the `dot`'s class and, for one that needs attention, its `tone`. */
 export const STATUS = {
@@ -20,6 +21,8 @@ export function stripsOf(extension) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
+  const missing = strips.length ? [] : missingKeys(extension);
+  if (missing.length) strips.push({ key: "keys", tone: "warning", text: missing.length === 1 ? `${missing[0].label} not set` : `${missing.length} API keys not set` });
   return strips;
 }
 
@@ -69,6 +72,7 @@ const CHANGED = {
   extension_untrusted: "Needs approval",
   extension_removed: "Extension is gone",
   not_found: "Extension is gone",
+  revision_conflict: "Changed elsewhere",
 };
 
 /**

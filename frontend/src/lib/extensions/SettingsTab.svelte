@@ -1,0 +1,15 @@
+<script context="module">
+	import SettingsSection from "./sections/SettingsSection.svelte";
+
+	/** What the Overview shows beside the rest, and a phone in the Settings tab. */
+	export const SETTINGS_SECTIONS = [SettingsSection];
+</script>
+
+<script>
+	// The settings on a phone, whose Overview has no room for them.
+	export let ext;
+</script>
+
+<div class="h-full space-y-6 overflow-auto p-4 text-xs" data-testid="extension-settings-tab">
+	{#each SETTINGS_SECTIONS as section}<svelte:component this={section} {ext} />{/each}
+</div>

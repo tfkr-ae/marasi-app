@@ -8,6 +8,9 @@
 	// Closing it any way is Not now: the extension goes on waiting. It closes
 	// by itself once the extension no longer waits (another client approved
 	// or removed it, or the project was left).
+	//
+	// The settings are saved with the approval, and the API keys typed here
+	// just before it, so that the extension starts with them.
 	import { onDestroy } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { X } from "lucide-svelte";
@@ -16,7 +19,10 @@
 	import { phoneWidth } from "../platform.js";
 	import { toastOutcome } from "./approval.js";
 	import { toastRefusal } from "./extensionText.js";
+	import KeyField from "./KeyField.svelte";
 	import PermissionList from "./PermissionList.svelte";
+	import { declaredSettings, missingKeys, nonDefault, reviewedSettings } from "./settings.js";
+	import SettingsForm from "./SettingsForm.svelte";
 	import Section from "./sections/Section.svelte";
 
 	/** Skeleton passes its modal's parent props; unused. */
@@ -34,13 +40,29 @@
 	// Whether the version shown took the place of the one first shown.
 	let changed = false;
 
+	// The form, built again from another version that took its place. `keys`
+	// holds the API keys typed here, by key.
+	let values;
+	let keys;
+	const reset = (extension) => {
+		values = { ...extension.settings };
+		keys = {};
+	};
+	$: reset(ext);
+	$: declared = declaredSettings(ext);
+	$: missing = missingKeys(ext);
+
 	$: waits = $extensionsStore.waiting.some((e) => e.id === ext.id);
 	$: if (!waits && !busy) close();
 
 	async function approve() {
+		// A field takes what was typed once it is left, and a tap on a button
+		// doesn't always leave it.
+		if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
 		busy = true;
 		try {
-			const { approved, extension } = await extensionsStore.approve(ext.id, ext.digest);
+			for (const { key } of missing) if (keys[key]) await extensionsStore.saveKey(ext.id, key, keys[key]);
+			const { approved, extension } = await extensionsStore.approve(ext.id, ext.digest, { settings: reviewedSettings(declared, ext.settings, values) });
 			if (approved || extension.status !== "untrusted") {
 				close();
 				toastOutcome(toastStore, extension, "approved");
@@ -78,6 +100,19 @@
 		<Section title="What it can do">
 			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} />
 		</Section>
+		{#if declared.length}
+			<Section title="Settings">
+				{#if Object.keys(nonDefault(declared, ext.settings)).length}<p class="mb-2 text-xs opacity-60">Saved in this project</p>{/if}
+				<SettingsForm {declared} {values} saved={ext.settings} onChange={(key, value) => (values = { ...values, [key]: value })} />
+			</Section>
+		{/if}
+		{#if missing.length}
+			<Section title="API keys">
+				<div class="space-y-3 text-xs">
+					{#each missing as spec (spec.key)}<KeyField {spec} bind:value={keys[spec.key]} />{/each}
+				</div>
+			</Section>
+		{/if}
 	</div>
 	<footer class="flex flex-none justify-end gap-2 border-t border-surface-500/30 p-4">
 		<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)} {button}" on:click={close}>Not now</button>

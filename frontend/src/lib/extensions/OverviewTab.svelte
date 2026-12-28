@@ -2,23 +2,26 @@
 	// The Overview: one component per section, in three panes. The room beside
 	// the dock sets the columns: one, then two (the side pane under the lead
 	// one), then three. Each section gets `ext` and draws its own heading.
+	// A phone has the settings in a tab of their own (SettingsTab.svelte).
+	import { phoneWidth } from "../platform.js";
 	import AboutSection from "./sections/AboutSection.svelte";
 	import MessagesSection from "./sections/MessagesSection.svelte";
 	import PermissionsSection from "./sections/PermissionsSection.svelte";
 	import SavedSection from "./sections/SavedSection.svelte";
+	import { SETTINGS_SECTIONS } from "./SettingsTab.svelte";
 
 	export let ext;
 
-	const PANES = [
+	$: panes = [
 		{ key: "lead", sections: [AboutSection, SavedSection] },
-		{ key: "main", sections: [PermissionsSection] },
-		{ key: "side", sections: [MessagesSection] },
-	];
+		{ key: "main", sections: SETTINGS_SECTIONS },
+		{ key: "side", sections: [PermissionsSection, MessagesSection] },
+	].filter(({ key }) => !$phoneWidth || key !== "main");
 </script>
 
 <div class="ext-overview h-full overflow-auto text-xs" data-testid="extension-overview">
 	<div class="ext-panes">
-		{#each PANES as pane (pane.key)}
+		{#each panes as pane (pane.key)}
 			<div class="ext-pane ext-pane-{pane.key}">
 				{#each pane.sections as section}<svelte:component this={section} {ext} />{/each}
 			</div>

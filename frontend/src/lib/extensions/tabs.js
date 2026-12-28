@@ -4,9 +4,11 @@
 import LogsTab from "./LogsTab.svelte";
 import OverviewTab from "./OverviewTab.svelte";
 import RoutesTab from "./RoutesTab.svelte";
+import SettingsTab from "./SettingsTab.svelte";
 
 export const TABS = [
 	{ key: "overview", label: "Overview", component: OverviewTab },
+	{ key: "settings", label: "Settings", component: SettingsTab, phone: true },
 	{ key: "routes", label: "Routes", component: RoutesTab },
 	{ key: "logs", label: "Logs", component: LogsTab },
 ];
