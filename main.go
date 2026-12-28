@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -30,7 +31,8 @@ func main() {
 	opts := application.Options{
 		Name: "Marasi",
 		Assets: application.AssetOptions{
-			Handler: newAssetHandler(build, serverBuild),
+			Handler:    newAssetHandler(build, serverBuild),
+			Middleware: runtimeGuard(runtime.GOOS),
 		},
 		Services: []application.Service{
 			application.NewService(app),

@@ -91,6 +91,7 @@
 	import { applyTextSize, systemTextScale, textSize } from "../stores/textSizeStore.js";
 	import { watchSystemTextScale } from "../lib/systemTextScale.js";
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
+	import { readClipboardThroughGo } from "../lib/nativeClipboard.js";
 	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platform, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme, setLightMode } from "../lib/lightMode.js";
@@ -677,6 +678,9 @@
 		return menuDispatcher.isModalToggle(event, actionId, shortcutState());
 	}
 	let removeMenuShortcuts = () => {};
+	onMount(() => {
+		readClipboardThroughGo(navigator.clipboard);
+	});
 	// Mobile: a swipe down closes the open modal, drawer or menu.
 	onMount(() => {
 		let stop = () => {};
