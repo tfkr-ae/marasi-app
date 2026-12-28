@@ -93,7 +93,7 @@ The frontend can only match error text, so an error it must act on carries a cod
 ## Events
 
 - **Service to frontend.** The service's events reach the frontend over `/events` through the service client (`service.on(name, handler)`), never through Go. Each store subscribes in its `xStore.js` and applies the event in place, keeping what only the app holds (drafts, selection, scroll, the open drawer), so another client's change (the CLI, a phone, another app) shows without a resync. Bursts (bulk changes, rebuilds) are debounced (`EVENT_SETTLE_MS`, `SITEMAP_SETTLE_MS`, `LAUNCHPAD_SETTLE_MS`). Home's count refresh (`DASHBOARD_SETTLE_MS`) is a throttle instead: the first event starts the timer and later ones don't reset it, so steady traffic rereads the counts once per window. Apply the payload; read again only when it lacks the new values.
-- **The event list.** `lib/service/events.js`'s `SERVICE_EVENTS` names every event Marasi publishes (its `service` package's `events.publish` calls). `events.test.js` scans `src/stores` and `src/lib` and fails when a name has no `.on(name` subscription, either `.on("name"` or a name in an array a file subscribes through a variable. Use full names, never a template string. When Marasi adds an event, add it to the list and subscribe to it. `stream.reset` and `stream.dropped` are the client's own.
+- **The event list.** `lib/service/events.js`'s `SERVICE_EVENTS` names every event Marasi publishes (its `service` package's `events.publish` calls). `events.test.js` scans `src/stores` and `src/lib` and fails when a name has no `.on(name` subscription, either `.on("name"` or a name in an array a file subscribes through a variable. Use full names, never a template string. When Marasi adds an event, add it to the list and subscribe to it. `stream.reset`, `stream.dropped` and `stream.open` (each time the stream opens) are the client's own.
 
 | Events | Store (`stores/`) | What changes |
 |---|---|---|
@@ -111,6 +111,7 @@ The frontend can only match error text, so an error it must act on carries a cod
 | `checkpoint.*` | checkpoint, webSocket | Held items, the rail badge, interception flags |
 | `scope.updated` | scope (`onUpdated`), home (`onScope`) | Compass's rules, default policy and switch, replaced from the payload (no read). Home's Scope figure: the default policy and the include and exclude rules that are on. |
 | `scope.globals.updated` | global scope (`onUpdated`) | Settings › Scope's list of this machine's globals, replaced from the payload (`{items}`). |
+| `extension.added`, `.updated`, `.enabled`, `.removed`, `.log`, `.resync`, `document.*` | extensions | The Extensions page (`extensions.md`) |
 | `extension.added`, `.updated` | extension names | The names of scope rule owners and Service log sources |
 | `upstream_proxy.added`, `.updated`, `.removed`, `.selected` | upstreamProxy (`onListChanged`, `onSelected`) | Settings → Upstream Proxy once it has read the list |
 | `proto.schema.changed` | protoSchemas (`onSchemaChanged`) | Settings → Protobuf Schemas once it has read the list; an action's own event doesn't read it twice |
