@@ -10,7 +10,7 @@
         await run(url);
         await wait(1200);
       }, { leaves: true });
-    const click = (href, more = {}) => add("a", { href, textContent: "x", ...more }).click();
+    const click = (href, more = {}) => followed({ href, ...more });
 
     go("location", (url) => (location.href = url("location")));
     go("location.replace", (url) => location.replace(url("location-replace")));

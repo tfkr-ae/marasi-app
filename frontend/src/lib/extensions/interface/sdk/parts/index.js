@@ -2,6 +2,7 @@
 // (../../parts/index.js). A part is `(link, win) => methods`, and gets the
 // link to the app (link.js) and the interface's window.
 import { own } from "./own.js";
+import { page } from "./page.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -14,6 +15,7 @@ export const PARTS = [
   // The app's look.
 
   // The app's page: toasts, navigation, files and links.
+  page,
 
   // The researcher's shortcuts.
 ];

@@ -35,7 +35,7 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  * - `summary`: the extension as Marasi lists it. Change it, then `extensions.reload()`.
  * - `logged`: the lines the interface logged. `closed()`: whether the bridge closed by itself.
  */
-export async function openInterface({ permissions = [], routes = {}, app = {}, isShown, handOver = true } = {}) {
+export async function openInterface({ permissions = [], routes = {}, app = {}, isShown, wasUsed, handOver = true } = {}) {
   const status = { project: "/p/one.marasi", project_token: "run.1" };
   const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", extension_token: "ext.1", permissions };
   const listed = [summary];
@@ -63,6 +63,7 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, i
     extension: { id: ID, digest: "d1" },
     app: { extensions, api, service, log: (id, line) => logged.push({ id, ...line }), ...app },
     isShown,
+    wasUsed,
     onClose: () => closes++,
   });
   const hand = () => win.dispatchEvent(messageFrom(win.parent, { marasi: "port" }, [port2]));

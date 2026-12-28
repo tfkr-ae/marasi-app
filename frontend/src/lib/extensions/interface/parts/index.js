@@ -14,6 +14,7 @@
 // `permission` is what the extension must have been granted, or null for none.
 // The interface's code is not trusted: a part checks every argument.
 import { own } from "./own.js";
+import { page } from "./page.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -24,6 +25,7 @@ export const PARTS = [
   // The app's look.
 
   // The app's page: toasts, navigation, files and links.
+  page,
 
   // The researcher's shortcuts.
 ];

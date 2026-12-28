@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "author": "TFKR",
   "description": "An interface that uses the whole SDK.",
-  "permissions": [],
+  "permissions": ["ui:navigate"],
   "min_api_level": 1,
   "clients": {
     "marasi-app": {
