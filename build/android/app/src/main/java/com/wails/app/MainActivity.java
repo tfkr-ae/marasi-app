@@ -200,7 +200,8 @@ public class MainActivity extends AppCompatActivity {
                 boolean own = isOwnOrigin(request.getUrl());
                 // Marasi: a frame keeps the page it opened with.
                 if (PageRequests.isFrameNavigation(request)
-                        && !PageRequests.isFramePage(request.getUrl(), request.getMethod(), own)) {
+                        && !PageRequests.isFramePage(request.getUrl(), request.getMethod(), own)
+                        && !(networkOpen && PageRequests.isInteractsh(request.getUrl(), request.getMethod()))) {
                     if (DEBUG) Log.w(TAG, "Kept a frame from going to " + request.getUrl());
                     return PageRequests.stay();
                 }
@@ -1031,6 +1032,8 @@ public class MainActivity extends AppCompatActivity {
     // Marasi: the page and turn that set the web view's network last.
     private static int networkPage;
     private static int networkTurn;
+    // Read on the web view's own threads.
+    private static volatile boolean networkOpen = true;
 
     private class PageActions implements WailsMessageListener.Actions {
         @Override
@@ -1074,9 +1077,14 @@ public class MainActivity extends AppCompatActivity {
             networkTurn = turn;
             ProxyController proxy = ProxyController.getInstance();
             if (!limit.getBoolean("closed")) {
-                proxy.clearProxyOverride(MainActivity.this::runOnUiThread, done);
+                proxy.clearProxyOverride(MainActivity.this::runOnUiThread, () -> {
+                    // Unless it was closed again since.
+                    networkOpen = turn == networkTurn && page == networkPage;
+                    done.run();
+                });
                 return;
             }
+            networkOpen = false;
             ProxyConfig.Builder config = new ProxyConfig.Builder()
                     .addProxyRule("http://127.0.0.1:1")
                     .removeImplicitRules();
