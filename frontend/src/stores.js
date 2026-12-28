@@ -11,6 +11,7 @@ import "./stores/armoryStore";
 import "./stores/launchpadStore";
 import "./stores/checkpointStore";
 import "./stores/scopeStore.js";
+import "./stores/extensionsStore.js";
 import { readHighlights } from "./stores/highlightsStore";
 import { readHiddenHeaders } from "./stores/hiddenHeadersStore";
 import { readRailOrder } from "./stores/railOrderStore";

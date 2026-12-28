@@ -1,0 +1,308 @@
+// The extensions store over the real API mapping and a fake Marasi: an
+// instance holding one project's extensions, which checks the Project and
+// Extension tokens as Marasi does.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { get } from "svelte/store";
+import { isSuperseded } from "../lib/service/errors.js";
+import { timed } from "../lib/testTime.js";
+import { createExtensionsApi } from "./extensionsApi.js";
+import { createExtensionsStore } from "./createExtensionsStore.js";
+import { fakeServiceClient } from "./fakeServiceClient.js";
+
+const summary = (id, fields = {}) => ({
+  id,
+  name: id,
+  package_id: `acme/${id}`,
+  version: "1.0.0",
+  author: "Acme",
+  description: "",
+  state: "installed",
+  status: "enabled",
+  enabled: true,
+  digest: `sha256:${id}`,
+  extension_token: `token-${id}`,
+  permissions: ["hooks:read"],
+  differs_from_library: false,
+  installed_at: "2026-12-28T10:00:00Z",
+  updated_at: "2026-12-28T10:00:00Z",
+  ...fields,
+});
+const manifest = (id) => ({ id: `acme/${id}`, name: id, version: "1.0.0", settings: [{ key: "colour", label: "Colour", type: "number", default: 3 }] });
+const line = (n, text = `line ${n}`) => ({ time: `2026-12-28T10:00:00.${String(n).padStart(9, "0")}Z`, level: "info", source: "print", text });
+const refusal = (status, error) => ({ status, body: { error, message: error } });
+const doc = (id, kind, body_size) => ({ id, kind, body_size, attachment_count: 0 });
+
+// `marasi` is the instance's state, changed by the test as another client
+// would; `routes` can be overridden to hold an answer back.
+function setup(extensions = [summary("zeta"), summary("alpha")]) {
+  const marasi = { path: "/p/one.marasi", token: "run.1", extensions, logs: {}, documents: {}, settings: { colour: 3 } };
+  const find = (id) => marasi.extensions.find((e) => e.id === id);
+  const checked = (id, answer) => (query, body, headers) => {
+    const project = headers["X-Marasi-Project-Token"];
+    if (project !== undefined && project !== marasi.token) return refusal(409, "project_changed");
+    const token = headers["X-Marasi-Extension-Token"];
+    if (id && token !== undefined && token !== find(id)?.extension_token) return refusal(409, "extension_changed");
+    if (id && !find(id)) return refusal(404, "not_found");
+    return answer(query, body);
+  };
+  const routes = {
+    "GET /service/status": () => ({ project: marasi.path, project_token: marasi.token }),
+    "GET /extensions": checked(null, () => ({ items: marasi.extensions })),
+  };
+  for (const id of ["alpha", "zeta", "beta"]) {
+    routes[`GET /extensions/${id}`] = checked(id, () => ({ ...find(id), manifest: manifest(id), index: { hooks: [], routes: {} }, settings: marasi.settings }));
+    routes[`GET /extensions/${id}/logs`] = checked(id, () => ({ items: marasi.logs[id] ?? [] }));
+    routes[`GET /documents/extension/${id}`] = checked(id, ({ cursor }) => {
+      const [page, next] = cursor ? [1, null] : [0, "more"];
+      const pages = marasi.documents[id] ?? [[]];
+      return { items: pages[page] ?? [], next_cursor: pages.length > 1 ? next : null };
+    });
+    routes[`POST /extensions/${id}/enable`] = checked(id, (_, { enabled }) => {
+      Object.assign(find(id), { enabled, status: enabled ? "enabled" : "disabled", extension_token: enabled ? `token-${id}` : undefined });
+      return { ...find(id), manifest: manifest(id) };
+    });
+    routes[`DELETE /extensions/${id}`] = checked(id, ({ delete_data }) => {
+      const gone = { ...find(id), state: "removed", status: "removed", enabled: false, extension_token: undefined };
+      marasi.extensions = marasi.extensions.flatMap((e) => (e.id !== id ? [e] : delete_data ? [] : [gone]));
+      return gone;
+    });
+  }
+  const client = fakeServiceClient(routes);
+  const store = createExtensionsStore(createExtensionsApi(client));
+  return { marasi, routes, client, store, view: () => get(store) };
+}
+
+const names = (extensions) => extensions.map((e) => e.name);
+const texts = (view) => view.logs.map((l) => l.text);
+// An answer the test releases when it chooses.
+function held(answer) {
+  let release;
+  const wait = new Promise((resolve) => (release = resolve));
+  const route = async (...args) => {
+    const taken = await answer(...args);
+    await wait;
+    return taken;
+  };
+  return { route, release };
+}
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("loading lists the installed extensions by name, apart from what removed ones left behind", async () => {
+  const { store, view } = setup([summary("zeta", { status: "untrusted", trust_reason: "untrusted_digest" }), summary("alpha"), summary("beta", { state: "removed", status: "removed" })]);
+  assert.equal(view().loaded, false);
+  await store.load();
+  assert.equal(view().loaded, true);
+  assert.deepEqual(names(view().installed), ["alpha", "zeta"]);
+  assert.deepEqual(names(view().kept), ["beta"]);
+  assert.equal(view().installed[1].status, "untrusted");
+  assert.equal(view().selected.name, "alpha");
+});
+
+test("every write carries the Project token, and the Extension token only while the extension has one", async () => {
+  const { store, client, view } = setup();
+  await store.load();
+  await store.setEnabled("alpha", false);
+  assert.equal(view().installed[0].status, "disabled");
+  await store.setEnabled("alpha", true);
+  await store.uninstall("alpha");
+  const writes = client.calls.filter((c) => c.method !== "GET");
+  assert.deepEqual(
+    writes.map((c) => c.headers),
+    [
+      { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "token-alpha" },
+      { "X-Marasi-Project-Token": "run.1" },
+      { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "token-alpha" },
+    ],
+  );
+});
+
+test("a write refused because the extension changed reads it again, so the next one goes through", async () => {
+  const { store, marasi, view } = setup();
+  await store.load();
+  Object.assign(marasi.extensions[1], { version: "2.0.0", extension_token: "token-new" });
+  await assert.rejects(store.setEnabled("alpha", false), { code: "extension_changed" });
+  assert.equal(view().installed[0].version, "2.0.0");
+  await store.setEnabled("alpha", false);
+  assert.equal(view().installed[0].enabled, false);
+});
+
+test("a write refused because the project reopened takes its new token; another project's extensions wait for its load", async () => {
+  const { store, marasi, view } = setup();
+  await store.load();
+  marasi.token = "run.2";
+  await assert.rejects(store.setEnabled("alpha", false), { code: "project_changed" });
+  await store.setEnabled("alpha", false);
+
+  Object.assign(marasi, { path: "/p/two.marasi", token: "run.3", extensions: [summary("beta")] });
+  await assert.rejects(store.setEnabled("alpha", true), { code: "project_changed" });
+  assert.deepEqual(names(view().installed), ["alpha", "zeta"]);
+  store.clear();
+  await store.load();
+  assert.deepEqual(names(view().installed), ["beta"]);
+});
+
+test("another client's changes show from their events", async () => {
+  const { store, marasi, view } = setup();
+  await store.load();
+  store.onChanged(summary("beta", { status: "untrusted" }));
+  store.onChanged(summary("alpha", { status: "error", error_code: "lua_error", error_message: "hooks.lua:3: oops" }));
+  assert.deepEqual(view().installed.map((e) => [e.name, e.status, e.error]), [
+    ["alpha", "error", "hooks.lua:3: oops"],
+    ["beta", "untrusted", ""],
+    ["zeta", "enabled", ""],
+  ]);
+
+  // The event doesn't say whether the saved data went too, so the list does.
+  marasi.extensions = [summary("zeta")];
+  await store.onRemoved(summary("alpha", { state: "removed", status: "removed" }));
+  assert.deepEqual([names(view().installed), names(view().kept)], [["zeta"], []]);
+});
+
+test("an event that arrives while an older read or write is out wins over its answer", async () => {
+  const { store, routes, view } = setup();
+  const list = held(routes["GET /extensions"]);
+  routes["GET /extensions"] = list.route;
+  const loading = store.load();
+  await settled();
+  store.onChanged(summary("alpha", { version: "3.0.0" }));
+  list.release();
+  await loading;
+  assert.equal(view().installed[0].version, "3.0.0");
+
+  const enable = held(() => summary("alpha", { status: "disabled", enabled: false }));
+  routes["POST /extensions/alpha/enable"] = enable.route;
+  const writing = store.setEnabled("alpha", false);
+  await settled();
+  store.onChanged(summary("alpha", { version: "4.0.0" }));
+  enable.release();
+  await writing;
+  assert.deepEqual([view().installed[0].version, view().installed[0].enabled], ["4.0.0", true]);
+});
+
+test("uninstalling keeps the saved data unless told to delete it", async () => {
+  const { store, client, view } = setup();
+  await store.load();
+  await store.uninstall("alpha");
+  assert.deepEqual([names(view().installed), names(view().kept)], [["zeta"], ["alpha"]]);
+  await store.uninstall("zeta", { deleteData: true });
+  assert.deepEqual([names(view().installed), names(view().kept)], [[], ["alpha"]]);
+  assert.deepEqual(client.calls.filter((c) => c.method === "DELETE").map((c) => c.query ?? {}), [{}, { delete_data: true }]);
+});
+
+test("while the page watches, the selected extension has its details, saved data and logs", async () => {
+  const { store, marasi, client, view } = setup();
+  marasi.documents.zeta = [[doc("d1", "notes", 1000), doc("d2", "marasi.settings", 40)], [doc("d3", "notes", 24)]];
+  marasi.logs.zeta = [line(1)];
+  await store.load();
+  store.select("zeta");
+  assert.ok(!client.calls.some((c) => c.path.startsWith("/extensions/")), "nothing is read for a page that isn't open");
+  const stop = store.watch();
+  await settled();
+  assert.equal(view().selected.manifest.settings[0].key, "colour");
+  assert.deepEqual(view().selected.settings, { colour: 3 });
+  assert.deepEqual(view().saved, { documents: 2, bytes: 1024, settings: true });
+  assert.deepEqual(texts(view()), ["line 1"]);
+
+  store.select("alpha");
+  assert.deepEqual([view().selected.manifest, view().saved, view().logs], [undefined, null, null]);
+  await settled();
+  assert.deepEqual(texts(view()), []);
+  stop();
+});
+
+test("logs are the stored lines, then live ones, each once, and are read again after missed ones", async () => {
+  const { store, marasi, routes, view } = setup();
+  marasi.logs.alpha = [line(1), line(2)];
+  await store.load();
+  store.watch();
+  await settled();
+  // Line 2's event was still on its way when the stored lines were read.
+  store.onLogs([{ id: "alpha", ...line(2) }, { id: "zeta", ...line(3, "another extension's") }, { id: "alpha", ...line(4) }]);
+  assert.deepEqual(texts(view()), ["line 1", "line 2", "line 4"]);
+
+  // A line that arrives during a read stays after the stored ones.
+  marasi.logs.alpha = [1, 2, 4, 5].map((n) => line(n));
+  const read = held(routes["GET /extensions/alpha/logs"]);
+  routes["GET /extensions/alpha/logs"] = read.route;
+  const reading = store.readLogs();
+  await settled();
+  store.onLogs([{ id: "alpha", ...line(5) }, { id: "alpha", ...line(6) }]);
+  read.release();
+  await reading;
+  assert.deepEqual(texts(view()), ["line 1", "line 2", "line 4", "line 5", "line 6"]);
+
+  store.onLogs(Array.from({ length: 600 }, (_, i) => ({ id: "alpha", ...line(100 + i) })));
+  assert.equal(view().logs.length, 500);
+  assert.equal(view().logs.at(-1).text, "line 699");
+});
+
+timed("a changed document of the selected extension reads its settings and saved data again, once for a burst", async () => {
+  const { store, marasi, client, view } = setup();
+  await store.load();
+  store.watch();
+  await settled();
+  marasi.settings = { colour: 5 };
+  marasi.documents.alpha = [[doc("d1", "marasi.settings", 12)]];
+  const before = client.calls.length;
+  store.onDocument({ owner_type: "extension", owner_id: "zeta" });
+  store.onDocument({ owner_type: "client", owner_id: "alpha" });
+  for (let i = 0; i < 5; i++) store.onDocument({ owner_type: "extension", owner_id: "alpha" });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(client.calls.length - before, 2);
+  assert.deepEqual(view().selected.settings, { colour: 5 });
+  assert.deepEqual(view().saved, { documents: 0, bytes: 0, settings: true });
+});
+
+test("a resync reads everything again and keeps the selection and the tab", async () => {
+  const { store, marasi, view } = setup();
+  await store.load();
+  store.select("zeta");
+  store.setTab("logs");
+  store.watch();
+  await settled();
+  marasi.extensions[0].version = "9.0.0";
+  marasi.logs.zeta = [line(7)];
+  await store.resync();
+  assert.equal(view().selected.name, "zeta");
+  assert.equal(view().selected.version, "9.0.0");
+  assert.equal(view().tab, "logs");
+  assert.deepEqual(texts(view()), ["line 7"]);
+});
+
+test("a project or connection switch leaves nothing behind", async () => {
+  const { store, marasi, routes, client, view } = setup();
+  const empty = view();
+  marasi.logs.alpha = [line(1)];
+  await store.load();
+  store.setTab("logs");
+  const stop = store.watch();
+  await settled();
+  stop();
+
+  // The answers of a read, a write and a log read land after the switch.
+  const list = held(routes["GET /extensions"]);
+  const enable = held(routes["POST /extensions/alpha/enable"]);
+  Object.assign(routes, { "GET /extensions": list.route, "POST /extensions/alpha/enable": enable.route });
+  const late = [store.resync(), store.setEnabled("alpha", false)];
+  late[1].catch(() => {});
+  await settled();
+  store.clear();
+  list.release();
+  enable.release();
+  await late[0];
+  await assert.rejects(late[1], isSuperseded);
+  assert.deepEqual(view(), empty);
+
+  // A write whose connection the app has left goes nowhere.
+  await store.load();
+  const link = client.bind;
+  client.bind = () => {
+    const bound = link.call(client);
+    client.leave();
+    return bound;
+  };
+  const sent = client.calls.length;
+  await assert.rejects(store.setEnabled("alpha", true), isSuperseded);
+  assert.equal(client.calls.length, sent);
+});

@@ -1,0 +1,280 @@
+// The open project's extensions: what is installed, the tokens a call to one
+// carries, and everything the Extensions page shows of the selected one. It
+// takes its api as an argument (extensionsApi.js builds it), so node --test
+// runs it with a fake service client.
+//
+// Every write goes through `call` or `change`, which send the Project token
+// and the extension's Extension token. A refusal because either changed reads
+// the extensions again, then rejects, so the next try goes to what is there.
+//
+// Events, answers and reads can land in any order. The service publishes its
+// events in order, so the newest event of an extension wins over any read or
+// write that was already out when it came (`changes`).
+//
+// The selected extension's details, saved data and logs are read only while a
+// page watches (`watch`).
+import { derived, get, writable } from "svelte/store";
+import { latestRequest } from "../lib/latestRequest.js";
+import { isSuperseded, superseded } from "../lib/service/errors.js";
+import { toDetails, toExtension, toLine } from "./extensionsApi.js";
+
+/** As many log lines as Marasi keeps of an extension. */
+const MAX_LINES = 500;
+/** A burst of Document changes reads once this long after its first. */
+const DOCUMENT_SETTLE_MS = 300;
+/** How often a read starts over when the project keeps changing under it. */
+const READ_TRIES = 3;
+
+// Refusals that mean the extensions aren't what the app shows any more.
+const STALE = new Set(["project_changed", "extension_changed", "extension_removed", "extension_untrusted", "not_found"]);
+
+/** Whether a refused call read the extensions again: what it was for has changed. */
+export const isStale = (err) => STALE.has(err?.code);
+
+const byName = (a, b) => a.name.localeCompare(b.name) || a.packageId.localeCompare(b.packageId) || a.id.localeCompare(b.id);
+const isInstalled = (extension) => extension.status !== "removed";
+const lineKey = (line) => `${line.time}\n${line.source}\n${line.text}`;
+
+// `lines` then those of `more` they don't hold, the newest MAX_LINES.
+function joined(lines, more) {
+  const held = new Set(lines.map(lineKey));
+  const added = more.filter((line) => !held.has(lineKey(line)));
+  return added.length || lines.length > MAX_LINES ? [...lines, ...added].slice(-MAX_LINES) : lines;
+}
+
+export function createExtensionsStore(api, timers = globalThis) {
+  const initial = () => ({
+    loaded: false,
+    // The project the extensions were read from: `{path, token}`.
+    project: null,
+    // Every installation, the removed ones that left data behind too.
+    all: [],
+    // The extension picked in the dock; the first one stands in for none.
+    selectedId: null,
+    tab: "overview",
+    // Read for `id`: another selection shows none of it.
+    details: null,
+    saved: null,
+    logs: null,
+  });
+  const store = writable(initial());
+  const update = (fields) => store.update((state) => ({ ...state, ...fields }));
+
+  const installedOf = (state) => state.all.filter(isInstalled);
+  const selectedOf = (state) => {
+    const installed = installedOf(state);
+    return installed.find((e) => e.id === state.selectedId) ?? installed[0] ?? null;
+  };
+
+  // Bumped by clear: what was out for the last project changes nothing.
+  let generation = 0;
+  // Counts the changes seen, with the newest one of each extension.
+  let seen = 0;
+  let changes = new Map();
+  let watchers = 0;
+  let documentTimer = null;
+  const reads = { list: latestRequest(), details: latestRequest(), saved: latestRequest(), logs: latestRequest() };
+  // Live lines since the log read that is out began.
+  let arrived = [];
+
+  function put(extension) {
+    store.update((state) => ({ ...state, all: [...state.all.filter((e) => e.id !== extension.id), extension].sort(byName) }));
+  }
+
+  function noted(extension) {
+    changes.set(extension.id, { at: ++seen, extension });
+    put(extension);
+  }
+
+  // Reads the project and its extensions. The read carries the token it was
+  // given, so the list and the token always belong together. With `same`, a
+  // service that has another project open changes nothing: the project store
+  // loads that one.
+  async function read({ same = false } = {}) {
+    const run = generation;
+    const latest = reads.list.start();
+    const live = () => run === generation && latest();
+    const link = api.bind();
+    for (let tries = 1; ; tries++) {
+      const since = seen;
+      try {
+        const project = await api.project(link);
+        if (!live()) return;
+        const { project: shown } = get(store);
+        if (same && shown && shown.path !== project.path) return;
+        const list = await api.list(link, { project: project.token });
+        if (!live()) return;
+        const newer = [...changes.values()].filter(({ at }) => at > since).map(({ extension }) => extension);
+        const kept = list.filter((e) => !newer.some((n) => n.id === e.id));
+        update({ loaded: true, project, all: [...kept, ...newer].sort(byName) });
+        break;
+      } catch (err) {
+        if (!live() || isSuperseded(err)) return;
+        if (err?.code !== "project_changed" || tries >= READ_TRIES) throw err;
+      }
+    }
+    await follow();
+  }
+
+  // Reads one part of the selected extension into `key`, as `{id, value}`. A
+  // failure keeps what is shown.
+  async function readPart(key, id, load, take = (value) => value) {
+    const run = generation;
+    const latest = reads[key].start();
+    try {
+      const value = await load(api.bind(), { project: get(store).project?.token }, id);
+      if (run === generation && latest()) update({ [key]: { id, value: take(value) } });
+    } catch (err) {
+      if (run === generation && latest() && !isSuperseded(err) && !isStale(err)) console.error(`Reading an extension's ${key} failed:`, err);
+    }
+  }
+
+  const watched = () => (watchers > 0 ? (selectedOf(get(store))?.id ?? null) : null);
+  const readDetails = (id) => readPart("details", id, api.details);
+  const readSaved = (id) => readPart("saved", id, api.saved);
+  async function readLogs() {
+    const id = watched();
+    if (!id) return;
+    arrived = [];
+    await readPart("logs", id, api.logs, (lines) => joined(lines, arrived.filter((l) => l.id === id).map(toLine)));
+  }
+  async function follow() {
+    const id = watched();
+    if (id) await Promise.all([readDetails(id), readSaved(id), readLogs()]);
+  }
+
+  // Runs `send` bound to this project and connection, and rejects as
+  // superseded once the app has left either.
+  async function bound(what, send) {
+    const run = generation;
+    const link = api.bind();
+    const left = () => superseded(what);
+    try {
+      if (!get(store).project) await read();
+      if (run !== generation) throw left();
+      const answer = await send(link);
+      if (run !== generation) throw left();
+      return answer;
+    } catch (err) {
+      if (run !== generation) throw left();
+      if (isStale(err)) await read({ same: true }).catch((e) => console.error("Reading the extensions again failed:", e));
+      throw err;
+    }
+  }
+
+  // Calls `method path` with the Project token, and `id`'s Extension token
+  // while it has one. `id` is null for a call about no installed extension.
+  const call = (id, method, path, options) =>
+    bound(`${method} ${path}`, (link) => {
+      const { project, all } = get(store);
+      return api.call(link, { project: project?.token, extension: all.find((e) => e.id === id)?.token }, method, path, options);
+    });
+
+  // A call the service answers with the installation, which then shows.
+  async function change(id, method, path, options) {
+    const since = seen;
+    const answer = await call(id, method, path, options);
+    const extension = toExtension(answer);
+    if (!(changes.get(extension.id)?.at > since)) {
+      put(extension);
+      if (extension.id === watched()) follow();
+    }
+    return { ...extension, ...toDetails(answer) };
+  }
+
+  const view = derived(store, (state) => {
+    const selected = selectedOf(state);
+    const part = (key) => (selected && state[key]?.id === selected.id ? state[key].value : null);
+    const details = part("details");
+    return {
+      loaded: state.loaded,
+      /** The project's extensions, by name. */
+      installed: installedOf(state),
+      /** Removed extensions whose saved data the project keeps. */
+      kept: state.all.filter((e) => !isInstalled(e)),
+      /** The selected extension with toDetails' fields once read, or null with none installed. */
+      selected: selected && details ? { ...toDetails({}), ...details, ...selected } : selected,
+      tab: state.tab,
+      /** Its `{documents, bytes, settings}` and log lines, null until read. */
+      saved: part("saved"),
+      logs: part("logs"),
+    };
+  });
+
+  return {
+    subscribe: view.subscribe,
+    load: () => read(),
+    /** Reads everything again in place, keeping the selection and the tab. */
+    resync: () => read(),
+    /** Reads the extensions again, such as after a change that publishes no event. */
+    reload: () => read({ same: true }),
+    /** Forgets the project. */
+    clear() {
+      generation++;
+      changes = new Map();
+      arrived = [];
+      timers.clearTimeout(documentTimer);
+      documentTimer = null;
+      store.set(initial());
+    },
+
+    /** Keeps the selected extension's details, saved data and logs read until the returned function is called. */
+    watch() {
+      watchers++;
+      if (watchers === 1) follow();
+      let watching = true;
+      return () => {
+        if (watching) watchers--;
+        watching = false;
+      };
+    },
+    /** Selects an extension, on `tab` when given. */
+    select(id, tab) {
+      update({ selectedId: id, ...(tab ? { tab } : {}) });
+      follow();
+    },
+    setTab: (tab) => update({ tab }),
+
+    call,
+    change,
+    /** Any installed extension with its details, read afresh. */
+    details: (id) => bound("reading an extension", (link) => api.details(link, { project: get(store).project?.token }, id)),
+    setEnabled: (id, enabled) => change(id, "POST", `/extensions/${id}/enable`, { body: { enabled } }),
+    /** Uninstalls `id`, keeping its Documents and settings unless `deleteData`. */
+    async uninstall(id, { deleteData = false } = {}) {
+      const answer = await call(id, "DELETE", `/extensions/${id}`, deleteData ? { query: { delete_data: true } } : {});
+      noted(toExtension(answer));
+      await read({ same: true }).catch((err) => console.error("Reading the extensions again failed:", err));
+    },
+
+    /** extension.added, .updated and .enabled: the extension's summary. */
+    onChanged(event) {
+      noted(toExtension(event));
+      if (event.id === watched()) follow();
+    },
+    /** extension.removed, which doesn't say whether the saved data went too. */
+    async onRemoved(event) {
+      noted(toExtension(event));
+      await read({ same: true }).catch((err) => console.error("Reading the extensions again failed:", err));
+    },
+    /** A batch of extension.log events. */
+    onLogs(events) {
+      const id = watched();
+      const mine = events.filter((event) => event.id === id);
+      if (!mine.length) return;
+      arrived.push(...mine);
+      store.update((state) => (state.logs?.id === id ? { ...state, logs: { id, value: joined(state.logs.value, mine.map(toLine)) } } : state));
+    },
+    /** Reads the watched extension's logs again: some live lines were missed. */
+    readLogs,
+    /** document.*: an extension's settings and saved data are its Documents. */
+    onDocument({ owner_type, owner_id }) {
+      if (owner_type !== "extension" || owner_id !== watched() || documentTimer !== null) return;
+      documentTimer = timers.setTimeout(() => {
+        documentTimer = null;
+        const id = watched();
+        if (id) Promise.all([readDetails(id), readSaved(id)]);
+      }, DOCUMENT_SETTLE_MS);
+    },
+  };
+}

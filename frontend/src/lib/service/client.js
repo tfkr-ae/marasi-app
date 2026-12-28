@@ -23,6 +23,10 @@
 // carried no event, can't replay either: onReset gets "none" once the new
 // stream is open. A fresh openEvents() forgets the id.
 //
+// on("stream.open") hears each time a stream opens, a resume included. What
+// the service sends live only (extension.log) isn't replayed, so its reader
+// reads it again there.
+//
 // Each use() begins a new connection generation. bind() captures the
 // current one: its calls reject with a `superseded` ServiceError
 // (isSuperseded in errors.js) instead of being sent once use() has moved
@@ -81,13 +85,14 @@ export function createServiceClient({ fetch, EventSource }) {
    * which repeat the parameter. For the routes that aren't JSON, `raw`
    * (bytes, such as an artifact) is sent as the body with `contentType`,
    * and `as: "bytes"` resolves to the answer's bytes (a Uint8Array).
+   * `headers` go beside the client's own, such as a Project token.
    * `timeout` (ms) gives up on a service that doesn't answer. `signal`
    * cancels an in-flight call on the service (rejecting with an `aborted`
    * ServiceError). Either way a call that gets no answer rejects with a
    * ServiceError coded `unreachable` or `timeout` whose text names the
    * address.
    */
-  async function request(method, path, { query, body, raw, contentType, as, timeout, bound, boundSignal, signal } = {}) {
+  async function request(method, path, { query, body, raw, contentType, as, headers: extra, timeout, bound, boundSignal, signal } = {}) {
     const stale = () => bound !== undefined && bound !== generation;
     if (stale()) throw superseded(`${method} ${path}`);
     if (signal?.aborted) throw aborted(`${method} ${path}`);
@@ -108,7 +113,7 @@ export function createServiceClient({ fetch, EventSource }) {
       !timeout &&
       body === undefined &&
       raw === undefined;
-    const dedupKey = dedupable ? `${generation}\0${bound !== undefined ? "b" : "u"}\0${url}` : null;
+    const dedupKey = dedupable ? `${generation}\0${bound !== undefined ? "b" : "u"}\0${url}\0${extra ? JSON.stringify(extra) : ""}` : null;
     if (dedupKey && inflightGets.has(dedupKey)) {
       const result = await inflightGets.get(dedupKey);
       if (stale()) throw superseded(`${method} ${path}`);
@@ -118,7 +123,7 @@ export function createServiceClient({ fetch, EventSource }) {
     let promise;
     const exec = async () => {
       try {
-        const headers = { ...authHeaders() };
+        const headers = { ...extra, ...authHeaders() };
         const init = { method, headers };
         if (raw !== undefined) {
           headers["Content-Type"] = contentType || "application/octet-stream";
@@ -300,6 +305,7 @@ export function createServiceClient({ fetch, EventSource }) {
       source.onopen = () => {
         if (stream !== current) return;
         onOpen();
+        dispatch("stream.open", null);
         if (unresumable) onReset("none");
       };
       source.onerror = (event) => {
