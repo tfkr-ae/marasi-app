@@ -22,7 +22,7 @@
 	export let active;
 
 	const app = interfaceApp();
-	const { approvals } = app;
+	const { approvals, starts } = app;
 	let shown = active;
 	$: shown = active;
 	// The outer frame's document, null while there is none.
@@ -34,8 +34,16 @@
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
 
+	// Calls off the guard of the one that runs, null for none.
+	let unguard = null;
+	function gone() {
+		unguard?.();
+		unguard = null;
+	}
+
 	async function open() {
 		const mine = ++opening;
+		gone();
 		frameText = null;
 		stopped = "";
 		asking = null;
@@ -43,14 +51,22 @@
 			const html = await app.extensions.asset(entry.id, entry.ui);
 			const { approved, permissions } = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (approved) run(html);
+			if (approved) await run(html);
 			else asking = { html, before: permissions, declined: false };
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
-	// Runs `html`, which this device approved.
-	function run(html) {
+	// Runs `html`, which this device approved. One that can start by itself
+	// runs only under guard, also when it was visited: if it hangs, it must not
+	// start at the next launch.
+	async function run(html) {
+		const mine = opening;
+		if (entry.background) {
+			const end = await starts.begin(entry.packageId);
+			if (mine !== opening) return end();
+			unguard = end;
+		}
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
 		frameText = outerDocument({ inner, relay, key });
@@ -62,11 +78,18 @@
 		const { approved } = await approvals.review(entry, html);
 		if (!approved || mine !== opening || !asking) return;
 		asking = null;
-		run(html);
+		try {
+			await run(html);
+		} catch (err) {
+			if (mine === opening) stopped = refusal("Interface not opened", err).text;
+		}
 	}
 	open();
 	onDestroy(approvals.subscribe(() => asking && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
-	onDestroy(() => opening++);
+	onDestroy(() => {
+		opening++;
+		gone();
+	});
 
 	/** Starts the interface again, afresh. */
 	export const reload = open;
@@ -79,6 +102,7 @@
 		return { destroy };
 	}
 	function stop() {
+		gone();
 		frameText = null;
 		stopped = "Interface stopped";
 	}

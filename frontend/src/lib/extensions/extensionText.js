@@ -15,11 +15,16 @@ export const STATUS = {
   error: { label: "Error", dot: "bg-error-500", tone: "text-error-600 dark:text-error-400" },
 };
 
+/** What a prompt says of an interface with `background`. */
+export const STARTS_WITH_PROJECT = "Starts with the project";
+
 /**
  * The strips under an extension's header, `[{key, tone, text, mono}]`. The
- * page gives a strip its buttons by `key` (StateStrip.svelte).
+ * page gives a strip its buttons by `key` (StateStrip.svelte). `held` is
+ * whether its interface wasn't started, because the app stopped while it ran
+ * (createInterfaceStarts.js).
  */
-export function stripsOf(extension) {
+export function stripsOf(extension, { held = false } = {}) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
@@ -28,6 +33,7 @@ export function stripsOf(extension) {
   // Its Lua runs all the same.
   const { problem } = interfaceOf(extension.manifest) ?? {};
   if (problem) strips.push({ key: "interface", tone: "warning", text: problem });
+  if (held && extension.status === "enabled" && interfaceOf(extension.manifest)?.background) strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi stopped while it ran" });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }

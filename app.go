@@ -89,6 +89,9 @@ type App struct {
 	// windowsAt is each window's connection and page, as it reported them
 	// last (window_open.go).
 	windowsAt windowsAt
+	// interfaces is what each window's page runs of the interfaces that can
+	// start with the project (interface_start.go).
+	interfaces interfaceWatch
 	// use is the window used last and the windows being closed
 	// (window_seam.go).
 	use windowsUse
@@ -291,6 +294,7 @@ func (a *App) ConfirmProjectSwitch(ctx context.Context) (bool, error) {
 func (a *App) ServiceShutdown() error {
 	a.stopUpdateChecks()
 	a.CancelUpdateDownload()
+	a.interfacesQuit()
 	if a.stopsOwnedRunsOnQuit() {
 		if err := a.stopOwnedRuns(); err != nil {
 			log.Printf("%v", err)
