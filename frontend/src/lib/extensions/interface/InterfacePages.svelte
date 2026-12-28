@@ -20,12 +20,16 @@
 	export let path;
 
 	let visited = new Set();
+	// Those that were on screen.
+	const seen = new Set();
 	const pages = {};
 
 	$: id = interfaceIdOf(path);
 	$: entry = $extensionInterfaces.find((e) => e.id === id);
 	interfaceStarts.read();
-	$: starting = $extensionInterfaces.filter((e) => e.background && startsWithProject($interfaceStarts, e.packageId)).map((e) => e.id);
+	$: if (id) seen.add(id);
+	// Whether its approval agreed to that, InterfacePage finds out: until then it only waits.
+	$: starting = $extensionInterfaces.filter((e) => e.background && startsWithProject($interfaceStarts, e.packageId, true)).map((e) => e.id);
 	$: visited = visitedNow($interfacesAllowed ? $extensionsStore.installed : [], [id, ...starting]);
 	// Once it is off, or interfaces are, it has to be visited again.
 	function visitedNow(installed, now) {
@@ -48,9 +52,9 @@
 	useMenuActions(menu);
 </script>
 
-{#if id}<MarasiMenu paletteTier="page" pageName={entry?.label ?? "Interface"} pageEntries={menu} />{/if}
+{#if id}<MarasiMenu paletteTier="page" pageName={entry?.title ?? "Interface"} pageEntries={menu} />{/if}
 {#each mounted as open (`${open.id} ${open.digest} ${open.permissions}`)}
-	<InterfacePage bind:this={pages[open.id]} entry={open} active={open.id === id} />
+	<InterfacePage bind:this={pages[open.id]} entry={open} active={open.id === id} visited={seen.has(open.id) || open.id === id} />
 {/each}
 {#if id && missing}
 	<p class="flex h-full items-center justify-center p-4 text-xs text-dim-60" role="status" data-testid="interface-missing">{missing}</p>

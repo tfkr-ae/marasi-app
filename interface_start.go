@@ -23,6 +23,9 @@ import (
 const (
 	// interfacesOffKey lists those the researcher turned off.
 	interfacesOffKey = "interfaces_not_started"
+	// interfacesOnKey lists those the researcher turned on, which start
+	// whatever their approval said (interface_approval.go).
+	interfacesOnKey = "interfaces_started"
 	// interfacesUnprovenKey lists those held, and those that would be if the
 	// app died now.
 	interfacesUnprovenKey = "interfaces_unproven"
@@ -35,9 +38,11 @@ const (
 // errPageGone refuses a start from a page its window has left.
 var errPageGone = errors.New("the page has gone")
 
-// InterfaceStarts is what doesn't start with the project: Off by choice, and
-// Held because the app stopped while it ran.
+// InterfaceStarts is what decides whether an interface starts with the
+// project: On and Off by the researcher's choice, and Held because the app
+// stopped while it ran. For one in none of them its approval says.
 type InterfaceStarts struct {
+	On   []string `json:"on"`
 	Off  []string `json:"off"`
 	Held []string `json:"held"`
 }
@@ -168,7 +173,7 @@ func (a *App) interfaceStarts() InterfaceStarts {
 			held = append(held, page.unproven())
 		}
 	}
-	return InterfaceStarts{Off: append([]string{}, a.Config.interfacesOff...), Held: append([]string{}, sortedUnion(held...)...)}
+	return InterfaceStarts{On: append([]string{}, a.Config.interfacesOn...), Off: append([]string{}, a.Config.interfacesOff...), Held: append([]string{}, sortedUnion(held...)...)}
 }
 
 // InterfaceStarts returns what doesn't start with the project here. page is the
@@ -235,6 +240,32 @@ func (a *App) interfacesSilent(page *pageInterfaces) {
 	}
 }
 
+// ReleaseInterface lets the interface of extension, a package ID, start again
+// after it was held.
+func (a *App) ReleaseInterface(extension string) (InterfaceStarts, error) {
+	a.Config.mu.Lock()
+	defer a.Config.mu.Unlock()
+	if err := a.releaseInterface(extension); err != nil {
+		return InterfaceStarts{}, err
+	}
+	return a.interfaceStarts(), nil
+}
+
+// releaseInterface is ReleaseInterface. The caller holds Config.mu.
+func (a *App) releaseInterface(extension string) error {
+	held := a.Config.interfacesHeld
+	a.Config.interfacesHeld = withoutID(held, extension)
+	if err := a.saveUnproven(); err != nil {
+		a.Config.interfacesHeld = held
+		return err
+	}
+	return nil
+}
+
+func withoutID(ids []string, id string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(other string) bool { return other == id })
+}
+
 // SetInterfaceStart turns on or off that the interface of extension, a package
 // ID, starts with the project on this device. Turning it on also lets one that
 // was held start again.
@@ -242,24 +273,20 @@ func (a *App) SetInterfaceStart(extension string, on bool) (InterfaceStarts, err
 	cfg := a.Config
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
-	without := func(ids []string) []string {
-		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == extension })
-	}
-	off := without(cfg.interfacesOff)
-	if !on {
+	turnedOn, off := withoutID(cfg.interfacesOn, extension), withoutID(cfg.interfacesOff, extension)
+	if on {
+		turnedOn = append(turnedOn, extension)
+	} else {
 		off = append(off, extension)
 	}
-	if !slices.Equal(off, cfg.interfacesOff) {
-		if err := writeConfigKeys(cfg.path(), map[string]any{interfacesOffKey: off}); err != nil {
+	if !slices.Equal(off, cfg.interfacesOff) || !slices.Equal(turnedOn, cfg.interfacesOn) {
+		if err := writeConfigKeys(cfg.path(), map[string]any{interfacesOffKey: off, interfacesOnKey: turnedOn}); err != nil {
 			return InterfaceStarts{}, fmt.Errorf("saving whether the interface starts: %w", err)
 		}
-		cfg.interfacesOff = off
+		cfg.interfacesOn, cfg.interfacesOff = turnedOn, off
 	}
 	if on {
-		held := cfg.interfacesHeld
-		cfg.interfacesHeld = without(held)
-		if err := a.saveUnproven(); err != nil {
-			cfg.interfacesHeld = held
+		if err := a.releaseInterface(extension); err != nil {
 			return InterfaceStarts{}, err
 		}
 	}

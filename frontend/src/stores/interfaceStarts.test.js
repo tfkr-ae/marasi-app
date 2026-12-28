@@ -10,14 +10,20 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function setup() {
   const device = {
+    on: [],
     off: [],
     held: [],
     reports: [],
     refuse: false,
-    read: async () => ({ off: [...device.off], held: [...device.held] }),
+    read: async () => ({ on: [...device.on], off: [...device.off], held: [...device.held] }),
     turn: async (id, on) => {
+      device.on = on ? [id] : [];
       device.off = on ? [] : [id];
       if (on) device.held = [];
+      return device.read();
+    },
+    release: async () => {
+      device.held = [];
       return device.read();
     },
     report: async (starting, running) => {
@@ -31,13 +37,16 @@ function setup() {
 
 timed("nothing starts before it is known what does, nor what is off or held", async () => {
   const { device, starts } = setup();
-  const does = () => startsWithProject(get(starts), NOTES);
+  const does = (agreed = true) => startsWithProject(get(starts), NOTES, agreed);
   assert.equal(does(), false);
   device.held = [NOTES];
   await starts.read();
   assert.equal(does(), false);
+  await starts.release(NOTES);
+  // Its approval has to have said so, or the researcher turned it on.
+  assert.deepEqual([does(), does(false)], [true, false]);
   await starts.turn(NOTES, true);
-  assert.equal(does(), true);
+  assert.equal(does(false), true);
   await starts.turn(NOTES, false);
   assert.equal(does(), false);
 });

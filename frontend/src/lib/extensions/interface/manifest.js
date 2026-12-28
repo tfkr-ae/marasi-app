@@ -10,6 +10,13 @@ const NEWER_APP = "Needs a newer Marasi App";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isBoolean = (value) => value === undefined || typeof value === "boolean";
 const isName = (value) => value === undefined || (typeof value === "string" && value.trim() !== "");
+/** As much of a label as is ever shown. */
+const MAX_LABEL = 32;
+/** `text` as it is drawn: nothing that can't be seen, or turns the text around it. */
+export const plainName = (text) => text.replace(/\p{Cc}/gu, " ").replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim();
+const cut = (text) => (text.length > MAX_LABEL ? `${[...text].slice(0, MAX_LABEL - 1).join("").trimEnd()}…` : text);
+
+const isLabel = (value) => value === undefined || (isName(value) && plainName(value) !== "");
 const isPage = (value) => typeof value === "string" && /^assets\/.+\.html?$/i.test(value) && !value.split("/").some((part) => ["", ".", ".."].includes(part));
 
 // What is wrong with the entry, "" for nothing.
@@ -21,15 +28,17 @@ function problemOf(app) {
   if (!isBoolean(app.styles)) return "styles isn't true or false";
   if (!isBoolean(app.background)) return "background isn't true or false";
   if (app.rail !== undefined && !isObject(app.rail)) return "rail isn't an object";
-  if (!isName(app.rail?.label)) return "rail.label isn't a name";
+  if (!isLabel(app.rail?.label)) return "rail.label isn't a name";
   if (!isName(app.rail?.icon)) return "rail.icon isn't an icon name";
   return "";
 }
 
 /**
  * The interface `manifest` declares, or null for none:
- * `{problem, ui, styles, background, label, icon}`. With a `problem`, in
- * words, it has nothing else and can't be opened. `icon` is "" for none.
+ * `{problem, ui, styles, background, label, title, icon}`. With a `problem`,
+ * in words, it has nothing else and can't be opened. `icon` is "" for none.
+ * `label` is short, for the rail. An extension picks it, so it can be the name
+ * of one of the app's pages: `title` says the extension's too when they differ.
  */
 export function interfaceOf(manifest) {
   const app = manifest?.clients?.[CLIENT];
@@ -40,18 +49,21 @@ export function interfaceOf(manifest) {
   if (versioned && app.sdk > SDK_VERSION) return { problem: NEWER_APP };
   const problem = problemOf(app);
   if (problem) return { problem: `Interface: ${problem}` };
+  const name = plainName(manifest.name ?? "") || (manifest.id ?? "");
+  const label = cut(plainName(app.rail?.label ?? name));
   return {
     problem: "",
     ui: app.ui,
     styles: app.styles ?? true,
     background: app.background ?? false,
-    label: app.rail?.label?.trim() ?? manifest.name,
+    label,
+    title: label === cut(name) ? label : `${label} · ${cut(name)}`,
     icon: app.rail?.icon?.trim() ?? "",
   };
 }
 
-/** `interfaceOf(manifest)`, or null when this app can't open it. */
+/** `interfaceOf(manifest)` without `problem`, or null when this app can't open it. */
 export function openableInterface(manifest) {
-  const found = interfaceOf(manifest);
-  return found && !found.problem ? found : null;
+  const { problem, ...found } = interfaceOf(manifest) ?? { problem: "none" };
+  return problem ? null : found;
 }

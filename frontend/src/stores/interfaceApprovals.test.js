@@ -32,9 +32,10 @@ async function setup(fields = {}, allowed = readable(true)) {
   const device = {
     review: async (extension, html, permissions) => {
       const own = saved.filter((a) => a.extension === extension);
-      return { approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), known: own.length > 0, permissions: own.at(-1)?.permissions ?? [] };
+      const covering = saved.filter((a) => a.html === html && permissions.every((p) => a.permissions.includes(p)));
+      return { approved: covering.length > 0, background: covering.some((a) => a.background), known: own.length > 0, permissions: own.at(-1)?.permissions ?? [], last_background: own.at(-1)?.background ?? false };
     },
-    approve: async (extension, html, permissions) => void saved.push({ extension, html, permissions }),
+    approve: async (extension, html, permissions, background = false) => void saved.push({ extension, html, permissions, background }),
   };
   const approvals = createInterfaceApprovals(extensions, device, allowed);
   const change = (now) => extensions.onChanged(Object.assign(marasi.extension, now));
@@ -43,12 +44,12 @@ async function setup(fields = {}, allowed = readable(true)) {
 
 test("approving an extension approves the HTML it is served with, as reviewed", async () => {
   const { approvals, saved } = await setup();
-  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, watched: false, permissions: null });
+  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, watched: false, agreed: false, permissions: null });
   approvals.cover(reviewed);
   // An Open right after waits for it.
   assert.equal((await approvals.review(entry(), HTML)).approved, true);
-  assert.deepEqual(saved, [{ extension: "acme/notes", html: HTML, permissions: ["traffic:read"] }]);
-  assert.deepEqual(await approvals.review(entry(), `${HTML}<script>`), { approved: false, watched: false, permissions: ["traffic:read"] });
+  assert.deepEqual(saved, [{ extension: "acme/notes", html: HTML, permissions: ["traffic:read"], background: false }]);
+  assert.deepEqual(await approvals.review(entry(), `${HTML}<script>`), { approved: false, watched: false, agreed: false, permissions: ["traffic:read"] });
   assert.equal((await approvals.review(entry({ permissions: ["traffic:read", "network"] }), HTML)).approved, false);
 });
 
@@ -94,7 +95,7 @@ test("HTML that couldn't be read leaves the interface to ask", async (t) => {
   const { marasi, approvals, saved } = await setup();
   marasi.html = { status: 500, body: { error: "internal_server_error" } };
   approvals.cover(reviewed);
-  assert.deepEqual([await approvals.review(entry(), HTML), saved], [{ approved: false, watched: false, permissions: null }, []]);
+  assert.deepEqual([await approvals.review(entry(), HTML), saved], [{ approved: false, watched: false, agreed: false, permissions: null }, []]);
 });
 
 test("an approval that lands while the device answers a review counts", async () => {
@@ -124,16 +125,16 @@ const next = { digest: "d2", development: true };
 test("a watched version may run after one approval, and never counts as approved itself", async () => {
   const { approvals, saved, change } = await setup({ development: true });
   // The first Open asks, whatever the mark says.
-  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, watched: false, permissions: null });
+  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, watched: false, agreed: false, permissions: null });
   await approvals.approve(entry(), HTML);
   change(next);
-  assert.deepEqual(await approvals.review(entry(next), NEXT), { approved: false, watched: true, permissions: ["traffic:read"] });
+  assert.deepEqual(await approvals.review(entry(next), NEXT), { approved: false, watched: true, agreed: false, permissions: ["traffic:read"] });
 
   // A normal install of the same bytes only takes the mark away.
   const told = get(approvals);
   change({ development: undefined });
   assert.notEqual(get(approvals), told, "the page that runs it hears of it");
-  assert.deepEqual(await approvals.review(entry(next), NEXT), { approved: false, watched: false, permissions: ["traffic:read"] });
+  assert.deepEqual(await approvals.review(entry(next), NEXT), { approved: false, watched: false, agreed: false, permissions: ["traffic:read"] });
   change({ digest: "d3" });
   assert.equal((await approvals.review(entry({ digest: "d3" }), NEXT)).watched, false);
   assert.deepEqual(saved.map((a) => a.html), [HTML]);
@@ -165,4 +166,27 @@ test("a mark that goes while the approvals are read doesn't count", async () => 
   const review = approvals.review(entry(next), NEXT);
   change({ development: undefined });
   assert.equal((await review).watched, false);
+});
+
+test("one starts with the project only when the approval it runs by said so", async () => {
+  const starting = { ...manifest, clients: { "marasi-app": { ...manifest.clients["marasi-app"], background: true } } };
+  const { marasi, approvals, change } = await setup();
+  await approvals.approve(entry(), HTML);
+  // The same HTML, in a version that asks to: it isn't asked about, and doesn't start.
+  const now = entry({ digest: "d2", manifest: starting, background: true, status: "enabled" });
+  change({ digest: "d2" });
+  assert.deepEqual(await approvals.review(now, HTML), { approved: true, watched: false, agreed: false, permissions: ["traffic:read"] });
+  assert.equal(await approvals.agreed(now), false);
+  // Nor does a watched one, by the package's last approval.
+  change(next);
+  assert.deepEqual(await approvals.review(now, NEXT), { approved: false, watched: true, agreed: false, permissions: ["traffic:read"] });
+
+  // A prompt that said so covers both.
+  approvals.cover({ ...now, manifest: starting });
+  assert.equal(await approvals.agreed(now), true);
+  assert.equal((await approvals.review(now, NEXT)).agreed, true);
+  // One that is off serves no HTML.
+  change({ status: "disabled", enabled: false });
+  const { served } = marasi;
+  assert.deepEqual([await approvals.agreed({ ...now, status: "disabled" }), marasi.served], [true, served]);
 });

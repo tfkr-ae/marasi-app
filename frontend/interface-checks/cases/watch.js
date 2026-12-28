@@ -8,7 +8,7 @@ const TITLE = "Watched";
 const ASK = "[data-testid=approve-interface]";
 const BADGE = "[data-testid=development-badge]";
 
-const manifest = (permissions) => JSON.stringify({ id: "tfkr/watched", name: TITLE, version: "1.0.0", permissions, min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } });
+const manifest = (permissions, more) => JSON.stringify({ id: "tfkr/watched", name: TITLE, version: "1.0.0", permissions, min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1, ...more } } });
 const html = (text) => `<title>${TITLE}</title><p>${text}</p><script>const kept = marasi.store("kept", 0, { persist: true });</script>`;
 
 export default async function (t, report) {
@@ -94,5 +94,26 @@ export default async function (t, report) {
     await t.marasi("extension", "approve", "tfkr/watched");
     await asks();
     assert.equal(approvals(), 2);
+  });
+  await step("a save that only asks to start with the project doesn't make it start", async () => {
+    await approve();
+    await runs("two");
+    watch = t.watch(folder);
+    save("manifest.json", manifest(["network", "traffic:read"], { background: true }));
+    save("assets/index.html", html("five"));
+    await runs("five");
+    await page.evaluate("(window.before = true)");
+    await page.call("Page.reload");
+    await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-page]")`);
+    await t.wait(1500);
+    assert.equal(await page.evaluate("document.querySelectorAll('[data-testid=interface-frame]').length"), 0);
+    // Another save doesn't either.
+    save("assets/index.html", html("six"));
+    await t.wait(3000);
+    assert.equal(await text(), null);
+    await openIt();
+    await runs("six");
+    assert.equal(approvals(), 3);
+    await watch.stop();
   });
 }

@@ -77,9 +77,11 @@ type Config struct {
 	// interfaceApprovals are the extension interfaces approved on this
 	// device, oldest first (interface_approval.go).
 	interfaceApprovals []InterfaceApproval
-	// interfacesOff and interfacesHeld are the package IDs of the interfaces
-	// that don't start with the project, and interfacesUnproven what the file
+	// interfacesOn and interfacesOff are the package IDs of the interfaces
+	// the researcher chose about, interfacesHeld those that don't start since
+	// the app stopped while they ran, and interfacesUnproven what the file
 	// says of the latter (interface_start.go).
+	interfacesOn       []string
 	interfacesOff      []string
 	interfacesHeld     []string
 	interfacesUnproven []string
@@ -246,6 +248,7 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
 	config.railOrder = parseRailOrder(documentValue(doc, railOrderKey))
 	config.interfaceApprovals = parseInterfaceApprovals(documentValue(doc, interfaceApprovalsKey))
+	config.interfacesOn = parsePackageIDs(documentValue(doc, interfacesOnKey), interfacesOnKey)
 	config.interfacesOff = parsePackageIDs(documentValue(doc, interfacesOffKey), interfacesOffKey)
 	config.interfacesUnproven = parsePackageIDs(documentValue(doc, interfacesUnprovenKey), interfacesUnprovenKey)
 	config.interfacesHeld = config.interfacesUnproven

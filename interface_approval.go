@@ -18,13 +18,16 @@ import (
 const interfaceApprovalsKey = "interface_approvals"
 
 // InterfaceApproval is one approval: the HTML it was for, as a hash, and the
-// permissions it was shown with, sorted. Extension is the package ID, which
+// permissions it was shown with, sorted. Background is whether it also said
+// "Starts with the project", without which the interface runs only when it is
+// visited; it never decides whether one asks. Extension is the package ID, which
 // only tells what was approved for that extension before: a service names its
 // packages as it likes, so it decides nothing.
 type InterfaceApproval struct {
 	Extension   string   `yaml:"extension"`
 	HTML        string   `yaml:"html"`
 	Permissions []string `yaml:"permissions"`
+	Background  bool     `yaml:"background,omitempty"`
 }
 
 // InterfaceReview is what this device knows of an interface it received.
@@ -32,11 +35,15 @@ type InterfaceReview struct {
 	// Approved is whether it may run: this HTML was approved with these
 	// permissions, or more.
 	Approved bool `json:"approved"`
-	// Known is whether anything was approved for the extension here, and
-	// Permissions those of its newest approval. A binding turns a null list
-	// into an empty one, which can't say that there was none.
-	Known       bool     `json:"known"`
-	Permissions []string `json:"permissions"`
+	// Background is whether such an approval said that it starts with the
+	// project.
+	Background bool `json:"background"`
+	// Known is whether anything was approved for the extension here.
+	// Permissions and LastBackground are its newest approval's. A binding
+	// turns a null list into an empty one, which can't say that there was none.
+	Known          bool     `json:"known"`
+	Permissions    []string `json:"permissions"`
+	LastBackground bool     `json:"last_background"`
 }
 
 // parseInterfaceApprovals reads the saved section. An unusable one is no
@@ -74,25 +81,28 @@ func (a *App) ReviewInterface(extension, html string, permissions []string) Inte
 	for _, approval := range cfg.interfaceApprovals {
 		if approval.HTML == hash && within(permissions, approval.Permissions) {
 			review.Approved = true
+			review.Background = review.Background || approval.Background
 		}
 		if approval.Extension == extension {
 			review.Known = true
 			review.Permissions = append([]string{}, approval.Permissions...)
+			review.LastBackground = approval.Background
 		}
 	}
 	return review
 }
 
-// ApproveInterface approves html with permissions on this device. The new
-// approval takes the place of those it covers. On error nothing is approved.
-func (a *App) ApproveInterface(extension, html string, permissions []string) error {
+// ApproveInterface approves html with permissions on this device. background is
+// whether the approval said that it starts with the project. The new approval
+// takes the place of those it covers. On error nothing is approved.
+func (a *App) ApproveInterface(extension, html string, permissions []string, background bool) error {
 	cfg := a.Config
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
-	approval := InterfaceApproval{Extension: extension, HTML: hashInterface(html), Permissions: append([]string{}, permissions...)}
+	approval := InterfaceApproval{Extension: extension, HTML: hashInterface(html), Permissions: append([]string{}, permissions...), Background: background}
 	slices.Sort(approval.Permissions)
 	next := slices.DeleteFunc(slices.Clone(cfg.interfaceApprovals), func(old InterfaceApproval) bool {
-		return old.Extension == extension && old.HTML == approval.HTML && within(old.Permissions, approval.Permissions)
+		return old.Extension == extension && old.HTML == approval.HTML && within(old.Permissions, approval.Permissions) && (background || !old.Background)
 	})
 	next = append(next, approval)
 	if err := writeConfigKeys(cfg.path(), map[string]any{interfaceApprovalsKey: next}); err != nil {

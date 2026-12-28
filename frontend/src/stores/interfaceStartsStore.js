@@ -1,6 +1,6 @@
 // The interfaces that start with the project here. The logic is in createInterfaceStarts.js.
 import { readable } from "svelte/store";
-import { InterfaceStarts, ReportInterfaces, SetInterfaceStart } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { InterfaceStarts, ReleaseInterface, ReportInterfaces, SetInterfaceStart } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { createInterfaceStarts } from "./createInterfaceStarts.js";
 
 const visible = readable(true, (set) => {
@@ -14,6 +14,6 @@ const visible = readable(true, (set) => {
 const page = crypto.getRandomValues(new Uint32Array(4)).join("-");
 
 export const interfaceStarts = createInterfaceStarts(
-  { read: () => InterfaceStarts(page), report: (starting, running) => ReportInterfaces(page, starting, running), turn: SetInterfaceStart },
+  { read: () => InterfaceStarts(page), report: (starting, running) => ReportInterfaces(page, starting, running), turn: SetInterfaceStart, release: ReleaseInterface },
   visible,
 );

@@ -452,9 +452,9 @@
 		...bottomBarSplit.more.map((item) =>
 			toBottomBarItem(item, barBadges),
 		),
-		...$extensionInterfaces.map(({ id, label, icon }) => ({
+		...$extensionInterfaces.map(({ id, title, icon }) => ({
 			id: `extension-${id}`,
-			label,
+			label: title,
 			icon: interfaceIcon(icon),
 			path: interfacePath(id),
 			go: () => goToRoute(interfacePath(id)),
@@ -544,7 +544,7 @@
 				? $loadedProject?.name
 				: null,
 		connection: $connectionStore.connection?.name,
-		page: pageName($page.url.pathname) ?? $extensionInterfaces.find((e) => e.id === interfaceIdOf($page.url.pathname))?.label,
+		page: pageName($page.url.pathname) ?? $extensionInterfaces.find((e) => e.id === interfaceIdOf($page.url.pathname))?.title,
 	});
 	$: setWindowTitle(title)?.catch?.((err) =>
 		console.error("Setting the window title failed:", err),
@@ -940,7 +940,7 @@
 				<!-- The extensions' interfaces, by name, after the app's own pages.
 				     Each has the rail's own width (less its border): a tile's
 				     grid would grow to its label, and take every tile with it. -->
-				{#each $extensionInterfaces as { id, name, label, icon } (id)}
+				{#each $extensionInterfaces as { id, label, title, icon } (id)}
 					<div class={$mobile ? "w-[calc(var(--mobile-rail-width)-1px)]" : "w-[calc(4.75rem-1px)]"} data-testid="interface-tile">
 						<AppRailAnchor
 							regionLabel="!text-2xs !font-semibold leading-tight max-w-full truncate"
@@ -951,7 +951,7 @@
 								goToRoute(interfacePath(id));
 							}}
 							name={label}
-							title={name === label ? name : `${label} · ${name}`}
+							{title}
 						>
 							<svelte:fragment slot="lead">
 								<div class="flex justify-center items-center w-full"><svelte:component this={interfaceIcon(icon)} size="20" /></div>

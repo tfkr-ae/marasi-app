@@ -7,8 +7,8 @@ const ASK = "[data-testid=approve-interface]";
 const PROMPT = "[data-testid=approve-extension]";
 const MOD = process.platform === "darwin" ? "meta" : "ctrl";
 
-const files = ({ version, html = "one", lua = 1, permissions = ["traffic:read"] }) => ({
-  "manifest.json": JSON.stringify({ id: "tfkr/notes", name: TITLE, version, permissions, min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } }),
+const files = ({ version, html = "one", lua = 1, permissions = ["traffic:read"], ...more }) => ({
+  "manifest.json": JSON.stringify({ id: "tfkr/notes", name: TITLE, version, permissions, min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1, ...more } } }),
   "assets/index.html": `<title>${TITLE}</title><p>${html}</p>`,
   "routes.lua": `return { hi = { handler = function() return { hi = ${lua} } end } }`,
 });
@@ -127,5 +127,73 @@ export default async function (t, report) {
     await t.click("[data-testid=open-interface]");
     await runs("four");
     assert.deepEqual([await asked(), approvals()], [false, before + 1]);
+  });
+
+  // The same HTML and permissions as the approved one, and nothing it was asked about.
+  const starting = { background: true, rail: { label: "\u202eLedger" } };
+  const loadAgain = async () => {
+    await page.evaluate("(window.before = true)");
+    await page.call("Page.reload");
+    await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-tile]")`);
+  };
+  // Mounted, with nothing of it running, for as long as it would have taken.
+  const waits = async () => {
+    await page.waitFor(`document.querySelector("[data-testid=interface-page]")`);
+    await t.wait(1500);
+    assert.deepEqual([await text(), await page.evaluate("document.querySelectorAll('[data-testid=interface-frame]').length"), await asked()], [null, 0, false]);
+  };
+  const SWITCH = "[data-testid=extension-overview] input[name='Start with the project']";
+  const overview = async () => {
+    await t.click(".nav-rail a", "Extensions");
+    await page.waitFor(`document.querySelector("${SWITCH}")`);
+  };
+  await step("a version that only asks to start with the project runs without asking when it is visited, and doesn't start", async () => {
+    await push("3.1.0", { html: "four", ...starting });
+    await t.click("[data-testid=interface-tile]", "Ledger");
+    await runs("four");
+    assert.equal(await asked(), false);
+    await loadAgain();
+    await waits();
+    await overview();
+    await page.waitFor(`!document.querySelector("${SWITCH}").checked`, { message: "the switch says it starts" });
+    await t.click("[data-testid=interface-tile]", "Ledger");
+    await runs("four");
+  });
+  await step("nor does it pass for the app's page of that name", async () => {
+    const said = await page.evaluate(`(() => { const e = document.querySelector("[data-testid=interface-tile] a"); return [e.title, e.textContent.trim()]; })()`);
+    assert.deepEqual(said, [`Ledger · ${TITLE}`, "Ledger"]);
+    await page.press({ key: "k", code: "KeyK", keyCode: 75 }, [MOD]);
+    await t.shows("dialog[open]", `Ledger · ${TITLE}`);
+    await page.press({ key: "Escape", code: "Escape", keyCode: 27 });
+    await t.gone("dialog[open]");
+  });
+  await step("turned on by hand, it starts", async () => {
+    await loadAgain();
+    await overview();
+    await t.click("[data-testid=extension-overview] label", "Start with the project");
+    await runs("four");
+    await loadAgain();
+    await runs("four");
+    await overview();
+    await t.click("[data-testid=extension-overview] label", "Start with the project");
+    await t.until("the switch to be saved", () => /interfaces_not_started:\s*\n\s*- tfkr\/notes/.test(fs.readFileSync(t.config, "utf8")));
+  });
+  await step("a prompt that says so agrees to it, and names the label", async () => {
+    // Another package, without the switch's choice.
+    const other = (version, fields) => {
+      const made = files({ version, ...fields });
+      made["manifest.json"] = made["manifest.json"].replace("tfkr/notes", "tfkr/notes-two");
+      return t.install(t.folder("notes-two", made), {}, { device: false });
+    };
+    await t.marasi("extension", "remove", "tfkr/notes");
+    await other("1.0.0", { html: "five", ...starting });
+    await t.click("[data-testid=interface-tile]", "Ledger");
+    await asks();
+    await t.shows(ASK, "Shows as Ledger");
+    await t.shows(ASK, "Starts with the project");
+    await t.click(`${ASK} button`, "Approve and open");
+    await runs("five");
+    await loadAgain();
+    await runs("five");
   });
 }

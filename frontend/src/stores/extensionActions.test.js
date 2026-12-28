@@ -93,8 +93,8 @@ test("a running extension's interface is there while interfaces may run, and one
   await settled();
   const common = { ui: "assets/index.html", styles: true, background: false };
   assert.deepEqual(get(interfaces), [
-    { id: "alpha", name: "Alpha", digest: "d-alpha", permissions: ["traffic:read"], packageId: "tfkr/alpha", ...common, label: "Alpha", icon: "" },
-    { id: "zeta", name: "Zeta", digest: "d-zeta", permissions: [], packageId: "tfkr/zeta", ...common, label: "Z", icon: "zap" },
+    { id: "alpha", name: "Alpha", digest: "d-alpha", permissions: ["traffic:read"], packageId: "tfkr/alpha", ...common, label: "Alpha", title: "Alpha", icon: "" },
+    { id: "zeta", name: "Zeta", digest: "d-zeta", permissions: [], packageId: "tfkr/zeta", ...common, label: "Z", title: "Z · Zeta", icon: "zap" },
   ]);
   allowed.set(false);
   assert.deepEqual(get(interfaces), []);

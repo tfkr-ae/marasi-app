@@ -41,7 +41,7 @@ export function stripsOf(extension, { held = false, interfacesOff = false } = {}
   const ui = interfaceOf(extension.manifest);
   if (ui?.problem) strips.push({ key: "interface", tone: "warning", text: ui.problem });
   else if (ui && interfacesOff) strips.push({ key: "interfaces-off", tone: "neutral", text: INTERFACES_OFF });
-  else if (ui?.background && held && extension.status === "enabled") strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi stopped while it ran" });
+  else if (ui?.background && held && extension.status === "enabled") strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi App stopped while it ran" });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }

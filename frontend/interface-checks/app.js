@@ -267,8 +267,8 @@ export async function startApp({ cli, phone = false, webRTCOff = false }) {
       async install(folder, settings = {}, { device = true } = {}) {
         const { id } = JSON.parse(await marasi("extension", "push", folder, "--json"));
         const manifest = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8"));
-        const ui = manifest.clients?.["marasi-app"]?.ui;
-        if (device && ui) await approveInterface(manifest.id, fs.readFileSync(path.join(folder, ui), "utf8"), manifest.permissions);
+        const { ui, background = false } = manifest.clients?.["marasi-app"] ?? {};
+        if (device && ui) await approveInterface(manifest.id, fs.readFileSync(path.join(folder, ui), "utf8"), manifest.permissions, background);
         await marasi("extension", "approve", id, ...Object.entries(settings).flatMap(([key, value]) => ["--set", `${key}=${value}`]));
         return id;
       },

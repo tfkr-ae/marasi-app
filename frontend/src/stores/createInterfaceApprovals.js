@@ -4,16 +4,20 @@
 // A version from `extension push --watch` may also run on the extension's last
 // approval, without becoming an approved one. Its value changes with each
 // approval and each such mark, for the pages that ask or run one.
+//
+// An approval also keeps whether it said "Starts with the project". That never
+// decides whether an interface asks, only whether it may start unvisited.
 import { get, writable } from "svelte/store";
-import { interfaceOf } from "../lib/extensions/interface/manifest.js";
+import { openableInterface } from "../lib/extensions/interface/manifest.js";
 import { isSuperseded } from "../lib/service/errors.js";
 
 /**
  * `extensions` is the extensions store. `device` keeps the approvals
  * (interface_approval.go): `review(packageId, html, permissions)` resolves to
- * `{approved, known, permissions}`, the last two whether any was approved for
- * the package and with which permissions last, and
- * `approve(packageId, html, permissions)` adds one.
+ * `{approved, background, known, permissions, last_background}`: whether the
+ * HTML was approved and such an approval said that it starts with the project,
+ * then whether any was approved for the package, and what the last one had.
+ * `approve(packageId, html, permissions, background)` adds one.
  * `allowed` is a store of whether interfaces may run (interfacesAllowed).
  */
 export function createInterfaceApprovals(extensions, device, allowed) {
@@ -22,8 +26,8 @@ export function createInterfaceApprovals(extensions, device, allowed) {
   // be read, and `reading` while it is.
   const covered = new Map();
 
-  async function approve({ packageId, permissions }, html) {
-    await device.approve(packageId, html, permissions);
+  async function approve({ packageId, permissions, background }, html) {
+    await device.approve(packageId, html, permissions, background);
     store.update((n) => n + 1);
   }
 
@@ -75,27 +79,43 @@ export function createInterfaceApprovals(extensions, device, allowed) {
      * approval was for the Lua only.
      */
     cover({ id, digest, packageId, permissions, manifest }) {
-      const { ui } = interfaceOf(manifest) ?? {};
-      if (!ui || !get(allowed)) return;
-      covered.set(id, { id, digest, packageId, permissions, ui, reading: null });
+      const found = openableInterface(manifest);
+      if (!found || !get(allowed)) return;
+      const { ui, background } = found;
+      covered.set(id, { id, digest, packageId, permissions, ui, background, reading: null });
       follow();
     },
     /**
      * Whether `html`, received for `entry` (extensionInterfaces), may run
-     * here: `{approved, watched, permissions}`. `approved` is for good.
+     * here: `{approved, watched, agreed, permissions}`. `approved` is for good.
      * `watched` is only while Marasi marks the version as a watched one.
+     * `agreed` is whether the approval it runs by said that it starts with
+     * the project.
      * `permissions` are those approved last for its extension, or null.
      */
     async review(entry, html) {
       const { id, digest, packageId, permissions } = entry;
       const at = get(store);
       await covered.get(id)?.reading;
-      const { approved, known, permissions: before } = await device.review(packageId, html, permissions);
+      const { approved, background, known, permissions: before, last_background } = await device.review(packageId, html, permissions);
       // One approved meanwhile, with its extension: this answer may be from before.
       if (!approved && get(store) !== at) return this.review(entry, html);
       const last = known ? before : null;
       // The mark is read last, since it may have gone meanwhile.
-      return { approved, watched: !approved && isWatched({ id, digest }, last), permissions: last };
+      const watched = !approved && isWatched({ id, digest }, last);
+      return { approved, watched, agreed: approved ? background : watched && last_background, permissions: last };
+    },
+    /**
+     * Whether the approval of `extension`'s interface, given with its
+     * details, said that it starts with the project. Marasi serves no HTML of
+     * one that is off; then the package's last approval says.
+     */
+    async agreed(extension) {
+      const { id, packageId, permissions, status, manifest } = extension;
+      const found = openableInterface(manifest);
+      if (!found?.background) return false;
+      if (status !== "enabled") return (await device.review(packageId, "", permissions)).last_background;
+      return (await this.review(extension, await extensions.asset(id, found.ui))).agreed;
     },
     /** Approves `html` for `entry` with its permissions. */
     approve,

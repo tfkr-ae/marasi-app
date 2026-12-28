@@ -21,6 +21,8 @@
 	export let entry;
 	/** Whether it is the page on screen. */
 	export let active;
+	/** Whether it ever was. One with `background` that wasn't runs only if that was agreed to. */
+	export let visited;
 
 	const app = interfaceApp();
 	const { approvals, starts } = app;
@@ -35,6 +37,9 @@
 	// While it waits for approval: `{html, before, declined}`, with the HTML it
 	// received, which hasn't run, and the permissions approved here before.
 	let asking = null;
+	// Whether it may run, and waits for a visit, or for its switch.
+	let waiting = false;
+	$: if (waiting && (visited || $starts.on.includes(entry.packageId))) open();
 	// The HTML that runs without an approval, as a watched version, else null.
 	let watched = null;
 	// Bumped by each opening, so a late read changes nothing.
@@ -56,12 +61,13 @@
 		frameText = null;
 		stopped = "";
 		asking = null;
+		waiting = false;
 		watched = null;
 		try {
 			const html = await app.extensions.asset(entry.id, entry.ui);
 			const reviewed = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (reviewed.approved || reviewed.watched) await run(html, reviewed);
+			if (reviewed.approved || reviewed.watched) await start(html, reviewed);
 			else ask(html, reviewed);
 		} catch (err) {
 			if (mine !== opening) return;
@@ -87,6 +93,12 @@
 		frameText = null;
 		watched = null;
 		asking = { html, before: permissions, declined: false };
+	}
+	// Not by itself, unless its approval said so or its switch was turned on.
+	async function start(html, reviewed) {
+		if (!entry.background || visited || reviewed.agreed || $starts.on.includes(entry.packageId)) return run(html, reviewed);
+		asking = null;
+		waiting = true;
 	}
 	// Runs `html`, which this device approved, or which may run as a watched
 	// version, once the network is closed. One that can start by itself runs
@@ -130,7 +142,7 @@
 			// After Not now, only an approval starts it.
 			if (!reviewed.approved && (!reviewed.watched || asking.declined)) return;
 			try {
-				await run(html, reviewed);
+				await start(html, reviewed);
 			} catch (err) {
 				if (mine !== opening) return;
 				stopped = refusal("Interface not opened", err).text;
@@ -142,6 +154,7 @@
 		}
 	}
 	open();
+	onDestroy(approvals.subscribe(() => waiting && open()));
 	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => {
 		opening++;
@@ -187,6 +200,7 @@
 		gone();
 		frameText = null;
 		asking = null;
+		waiting = false;
 		watched = null;
 		stopped = "Interface stopped";
 		letGo();
@@ -215,7 +229,7 @@
 		<ApproveInterface {entry} before={asking.before} onApprove={() => approvals.approve(entry, asking.html)} onDecline={() => (asking = { ...asking, declined: true })} />
 	{:else if frameText}
 		{#key frameText}
-			<iframe use:host title={entry.label} sandbox={SANDBOX} referrerpolicy="no-referrer" srcdoc={frameText} class="block h-full w-full border-0" data-testid="interface-frame"></iframe>
+			<iframe use:host title={entry.title} sandbox={SANDBOX} referrerpolicy="no-referrer" srcdoc={frameText} class="block h-full w-full border-0" data-testid="interface-frame"></iframe>
 		{/key}
 	{/if}
 </div>

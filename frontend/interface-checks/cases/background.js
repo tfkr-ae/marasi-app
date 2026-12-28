@@ -85,7 +85,7 @@ export default async function (t, report) {
     await t.restart();
     await loadAgain();
     await overview();
-    await t.shows("[data-testid=extension-strip]", "Interface not started: Marasi stopped while it ran");
+    await t.shows("[data-testid=extension-strip]", "Interface not started: Marasi App stopped while it ran");
     assert.equal(await mounted(), 0);
   });
   await step("Start starts it, and it starts with the project again", async () => {

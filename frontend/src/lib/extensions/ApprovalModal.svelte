@@ -18,7 +18,7 @@
 	import { interfacesAllowed } from "../../stores/interfacesAllowedStore.js";
 	import { extensionsApp } from "./app.js";
 	import { createApprovalPrompt } from "./approvalPrompt.js";
-	import { STARTS_WITH_PROJECT } from "./extensionText.js";
+	import InterfaceFacts from "./InterfaceFacts.svelte";
 	import { openableInterface } from "./interface/manifest.js";
 	import KeyField from "./KeyField.svelte";
 	import PermissionList from "./PermissionList.svelte";
@@ -94,14 +94,7 @@
 		<Section level={3} title="What it can do">
 			<PermissionList permissions={ext.permissions} replaced={ext.replacedPermissions} opens={Boolean(opens)} />
 		</Section>
-		{#if opens}
-			<Section level={3} title="Interface">
-				<ul class="space-y-1 text-xs">
-					<li>Approved on this device too</li>
-					{#if opens.background}<li>{STARTS_WITH_PROJECT}</li>{/if}
-				</ul>
-			</Section>
-		{/if}
+		{#if opens}<InterfaceFacts entry={opens} first="Approved on this device too" />{/if}
 		{#if copies.length}<SavedDataChoice {copies} {restore} disabled={busy} onChoose={prompt.choose} />{/if}
 		{#if declared.length}
 			<Section level={3} title="Settings">

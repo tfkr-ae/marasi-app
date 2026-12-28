@@ -24,7 +24,9 @@
 	import { addInstalledToLibrary } from "../../lib/extensions/toLibrary.js";
 	import { extensionLibrary } from "../../stores/extensionLibraryStore.js";
 	import { extensionsStore } from "../../stores/extensionsStore.js";
+	import { selectedAgreed } from "../../stores/interfaceApprovalsStore.js";
 	import { interfaceStarts } from "../../stores/interfaceStartsStore.js";
+	import { startsWithProject } from "../../stores/createInterfaceStarts.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 
 	const app = extensionsApp();
@@ -49,8 +51,9 @@
 		document.querySelector("[data-testid=extensions-page] [data-missing-key]")?.focus();
 	}
 
-	$: held = $interfaceStarts.held.includes(ext?.packageId) && !$interfaceStarts.off.includes(ext?.packageId);
-	const startHeld = () => interfaceStarts.turn(ext.packageId, true).catch((err) => toastRefusal(app.toastStore, "Interface not started", err));
+	// Only one that would start otherwise.
+	$: held = $interfaceStarts.held.includes(ext?.packageId) && startsWithProject({ ...$interfaceStarts, held: [] }, ext?.packageId, $selectedAgreed);
+	const startHeld = () => interfaceStarts.release(ext.packageId).catch((err) => toastRefusal(app.toastStore, "Interface not started", err));
 
 	// The buttons of the strips under the header, by strip.
 	let working = false;

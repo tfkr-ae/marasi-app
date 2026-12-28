@@ -54,11 +54,14 @@ func TestInterfaceStart(t *testing.T) {
 		app := loadConfigApp(t, dir)
 		reportInterfaces(t, app, page, nil, nil)
 		wantHeld(t, atNextLaunch(t, dir), both)
-		got, err := app.SetInterfaceStart("acme/map", true)
+		got, err := app.ReleaseInterface("acme/map")
 		if err != nil {
 			t.Fatal(err)
 		}
 		wantHeld(t, got.Held, notes)
+		if len(got.On) > 0 {
+			t.Fatalf("letting it go turned on %v", got.On)
+		}
 		wantHeld(t, atNextLaunch(t, dir), notes)
 	})
 
@@ -142,16 +145,16 @@ func TestInterfaceStart(t *testing.T) {
 		wantHeld(t, openPage(app, pageIn{page.window, "third"}), notes)
 	})
 
-	t.Run("one turned off stays off after a restart", func(t *testing.T) {
+	t.Run("one turned on or off stays so after a restart", func(t *testing.T) {
 		dir := t.TempDir()
 		app := loadConfigApp(t, dir)
 		for _, on := range []bool{false, true, false} {
 			if _, err := app.SetInterfaceStart("acme/notes", on); err != nil {
 				t.Fatal(err)
 			}
-			got := loadConfigApp(t, dir).InterfaceStarts(from(1), "one").Off
-			if slices.Contains(got, "acme/notes") == on {
-				t.Fatalf("turned on = %v, but off is %v", on, got)
+			got := loadConfigApp(t, dir).InterfaceStarts(from(1), "one")
+			if slices.Contains(got.Off, "acme/notes") == on || slices.Contains(got.On, "acme/notes") != on {
+				t.Fatalf("turned on = %v, but got %+v", on, got)
 			}
 		}
 	})

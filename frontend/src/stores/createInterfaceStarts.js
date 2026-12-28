@@ -4,9 +4,10 @@
 // device hears of it before it starts, until the page has answered for a
 // while beside it, and then regularly that the page still does.
 //
-// Its value is `{known, off, held}`: package IDs of those turned off, and of
-// those held because the app stopped while they ran. Until it is `known`,
-// nothing starts by itself.
+// Its value is `{known, on, off, held}`: package IDs of those the researcher
+// turned on and off, and of those held because the app stopped while they ran.
+// For any other its approval says (createInterfaceApprovals.js). Until it is
+// `known`, nothing starts by itself.
 import { writable } from "svelte/store";
 
 /** How long the page answers beside a started interface before that one is proven. */
@@ -14,17 +15,17 @@ export const PROVEN_MS = 3000;
 /** How often the page says that it answers. Go waits three times as long. */
 export const REPORT_MS = 2000;
 
-/** Whether `packageId` starts with the project, by the store's value. */
-export const startsWithProject = ({ known, off, held }, packageId) => known && !off.includes(packageId) && !held.includes(packageId);
+/** Whether `packageId` starts with the project, by the store's value. `agreed` is whether its approval said so. */
+export const startsWithProject = ({ known, on, off, held }, packageId, agreed) => known && !off.includes(packageId) && !held.includes(packageId) && (agreed || on.includes(packageId));
 
 /**
- * `device` is the Go app: `read()` and `turn(packageId, on)` resolve to
- * `{off, held}`, and `report(starting, running)` saves what runs. `visible` is
+ * `device` is the Go app: `read()` and `turn(packageId, on)` and
+ * `release(packageId)` resolve to `{on, off, held}`, and `report(starting, running)` saves what runs. `visible` is
  * a store of whether the page is on screen: a hidden page's timers may sleep,
  * so it says that it runs none.
  */
 export function createInterfaceStarts(device, visible) {
-  const store = writable({ known: false, off: [], held: [] });
+  const store = writable({ known: false, on: [], off: [], held: [] });
   const running = new Set();
   let shown = true;
   let timer = null;
@@ -53,7 +54,7 @@ export function createInterfaceStarts(device, visible) {
     for (const entry of running) entry.answered = !now;
     if (running.size) quietly();
   });
-  const show = ({ off, held }) => store.set({ known: true, off, held });
+  const show = ({ on, off, held }) => store.set({ known: true, on, off, held });
 
   return {
     subscribe: store.subscribe,
@@ -98,5 +99,7 @@ export function createInterfaceStarts(device, visible) {
     },
     /** Turns it on or off for `packageId`. On, one that was held starts again. */
     turn: async (packageId, on) => show(await inTurn(() => device.turn(packageId, on))),
+    /** Lets one that was held start again. */
+    release: async (packageId) => show(await inTurn(() => device.release(packageId))),
   };
 }
