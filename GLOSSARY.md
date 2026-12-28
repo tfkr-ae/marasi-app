@@ -194,6 +194,10 @@ _Avoid_: artefact, attachment, upload, export
 
 ### Extensions
 
+**Extension interface**:
+The screen an extension brings for Marasi App, shown on a page of its own and kept isolated from the app: it reaches the project only through what the app hands it, within the permissions the extension was granted. The app labels it Interface. An extension can have none.
+_Avoid_: extension page (the Extensions page manages extensions), web UI, plugin UI, panel
+
 **Saved data**:
 What an extension stores in a project: its documents and its settings. API keys are not part of it; they are saved on the instance's machine. Uninstall keeps the saved data unless the researcher deletes it, and a removed copy's saved data can be restored when the same extension is added again, or left alone to start fresh.
 _Avoid_: kept data, stored data, leftovers
