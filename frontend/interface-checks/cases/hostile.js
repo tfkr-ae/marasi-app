@@ -33,7 +33,11 @@ export default async function (t, report) {
   await report.check("a flood of toasts is one", async () => {
     assert.ok((await page.evaluate(`document.querySelectorAll("[data-testid=toast]").length`)) <= 1);
   });
-  await report.check("it stays on its page while it only sends", async () => assert.equal(await t.inside(TITLE, "document.body.dataset.done"), "1"));
+  // The page says so a moment after its log does. Had it gone and come back, this would be its second opening, or the page that says it was stopped.
+  await report.check("it stays on its page while it only sends", async () => {
+    const done = await t.until("its page to say so", async () => ((await page.evaluate(`Boolean(document.querySelector("${STOPPED}"))`)) ? "stopped" : t.inside(TITLE, "document.body.dataset.done")));
+    assert.equal(done, "1");
+  });
   await report.check("it never sees the password or a token", async () => {
     const { password, tokens } = await t.secrets();
     assert.ok(tokens.length >= 2, `${tokens.length} tokens`);
