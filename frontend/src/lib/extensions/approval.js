@@ -10,11 +10,18 @@
 // what to install and `meta.at` where, and the prompt (approvalPrompt.js)
 // installs it.
 import { get } from "svelte/store";
+import { modalClosed } from "../overlayIsolation.js";
 import { toastDone, toastError } from "../toasts.js";
 import { toastRefusal } from "./extensionText.js";
 import { currentSettings } from "./savedData.js";
 
-const openPrompt = ({ modalStore }, ext, choice) => modalStore.trigger({ type: "component", component: "ApproveExtension", meta: { ext, ...choice } });
+// Skeleton takes away a modal that opens while another one fades out.
+async function openPrompt({ modalStore }, ext, choice = {}) {
+  await modalClosed();
+  if (choice.at && !choice.at.live()) return false;
+  modalStore.trigger({ type: "component", component: "ApproveExtension", meta: { ext, ...choice } });
+  return true;
+}
 
 /** Says what became of an extension that doesn't wait. `done` is what was done to it, such as "installed". */
 export function toastOutcome(toastStore, { name, status }, done) {
@@ -31,7 +38,7 @@ export async function startInstall(app, send) {
   try {
     const ext = await send();
     app.store.select(ext.id);
-    if (ext.status === "untrusted") openPrompt(app, ext);
+    if (ext.status === "untrusted") await openPrompt(app, ext);
     else toastOutcome(app.toastStore, ext, "installed");
     return true;
   } catch (err) {
@@ -44,7 +51,7 @@ export async function startInstall(app, send) {
 export async function reviewExtension(app, id) {
   try {
     const ext = await app.store.details(id);
-    if (ext.status === "untrusted") openPrompt(app, ext);
+    if (ext.status === "untrusted") await openPrompt(app, ext);
   } catch (err) {
     toastRefusal(app.toastStore, "Not opened", err);
   }
@@ -61,10 +68,8 @@ async function promptOverCopies(app, pkg, from, at) {
   const copies = await library.copiesOf(pkg);
   if (!copies.length) return false;
   const savedKeys = await store.savedKeysOf(pkg);
-  if (!at.live()) return false;
   const ext = { ...pkg, id: null, status: "untrusted", enabled: true, replacedPermissions: null, settings: currentSettings(pkg.manifest?.settings, {}), savedKeys };
-  openPrompt(app, ext, { copies, from, at });
-  return true;
+  return openPrompt(app, ext, { copies, from, at });
 }
 
 /** Adds the library's `pkg` to the project. Resolves to whether it went through, or its prompt opened. */

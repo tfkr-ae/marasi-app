@@ -37,7 +37,7 @@ A component gets `app` from `extensionsApp()` (`app.js`) as it starts.
 
 - **Approve** saves the API keys typed, reads the extension again, then approves the digest that was shown with `reviewedSettings`: the values that differ from their default, and any the project had saved that were reset. Untouched defaults aren't sent, since saving them would make them saved data. If the version or a saved setting changed since it was shown, nothing is approved: the prompt shows it under "Extension changed" or "Settings changed" and asks again.
 - **Not now**, X, Escape and a click on the backdrop leave the extension waiting. None works while an approval is under way. If the install behind it fails, the prompt stays with its choice; Not now tries again, and X or Escape then closes it.
-- It closes by itself once its extension no longer waits, or its project or connection is left. Taken away some other way (`leave`), it approves nothing.
+- It closes by itself once its extension no longer waits, or its project or connection is left. Taken away some other way (`leave`), it approves nothing. Skeleton draws the modal again when another opens over it, so the prompt is kept in `meta.prompt`, and `openPrompt` waits out a modal that is still fading (`modalClosed`).
 
 ### Removed copies
 

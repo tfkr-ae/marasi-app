@@ -9,6 +9,7 @@
 	// waiting. None of them works while an approval is under way, so that it
 	// never ends unseen.
 	import { onDestroy, onMount } from "svelte";
+	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { X } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
@@ -29,7 +30,9 @@
 	const app = extensionsApp();
 	const { modalStore } = app;
 	const ownModal = $modalStore[0];
-	const prompt = createApprovalPrompt(app, ownModal.meta);
+	// Skeleton draws this again when another modal opens over it, so the
+	// prompt lives as long as its modal is in the queue.
+	const prompt = (ownModal.meta.prompt ??= createApprovalPrompt(app, ownModal.meta));
 	$: ({ ext, copies, restore, values, keys, notice, busy, done } = $prompt);
 	$: declared = declaredSettings(ext);
 	$: missing = missingKeys(ext);
@@ -50,7 +53,9 @@
 		if (event.type === "mousedown") prompt.close();
 	}
 	onMount(() => interceptModalEscape(prompt.close));
-	onDestroy(prompt.leave);
+	onDestroy(() => {
+		if (!get(modalStore).includes(ownModal)) prompt.leave();
+	});
 	$: button = $phoneWidth ? "h-10 flex-1" : "";
 </script>
 
@@ -67,7 +72,7 @@
 			<h2 class="break-words text-base font-bold">Approve {ext.name} {ext.version}?</h2>
 			<p class="truncate font-mono text-2xs text-dim-60">{ext.packageId}</p>
 		</div>
-		<button type="button" class="flex-none" aria-label="Close" disabled={busy} on:click={prompt.close}><X size={16} aria-hidden="true" /></button>
+		<button type="button" class="flex-none disabled:cursor-not-allowed disabled:text-dim-50" aria-label="Close" disabled={busy} on:click={prompt.close}><X size={16} aria-hidden="true" /></button>
 	</header>
 	<!-- One Section each, in the order they are reviewed. -->
 	<div class="min-h-0 flex-1 space-y-5 overflow-auto p-4">

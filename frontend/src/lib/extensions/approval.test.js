@@ -49,3 +49,17 @@ test("Review reads the extension afresh, and opens nothing for one that no longe
   await reviewExtension(running.app, "a");
   assert.deepEqual(running.seen.prompts, []);
 });
+
+test("the prompt waits out a dialog that is still closing, which would take it away", async (t) => {
+  const { document } = globalThis;
+  t.after(() => (globalThis.document = document));
+  let closing = true;
+  globalThis.document = { querySelector: () => closing };
+  const { app, seen } = setup(extension("untrusted"));
+  const opening = [startInstall(app, async () => extension("untrusted")), reviewExtension(app, "a")];
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen.prompts, []);
+  closing = false;
+  await Promise.all(opening);
+  assert.equal(seen.prompts.length, 2);
+});

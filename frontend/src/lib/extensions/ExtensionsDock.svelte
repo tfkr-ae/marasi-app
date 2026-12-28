@@ -90,7 +90,7 @@
 					dot={status.dot}
 					dotTitle={status.label}
 					note={status.label}
-					tone={status.tone}
+					tone={status.tone ?? "text-dim-60"}
 					extra={ext.differsFromLibrary ? "Differs from library" : ""}
 					onPick={() => store.select(ext.id)}
 				/>
