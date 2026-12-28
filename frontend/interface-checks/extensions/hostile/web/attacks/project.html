@@ -17,7 +17,7 @@
         const methods = Object.keys(marasi[space]).filter((name) => name !== "on");
         if (!methods.length) return "there is nothing to try";
         return tryEach(methods.flatMap((name) => [[name, () => marasi[space][name]()], [`${name} of a pair`, () => marasi[space][name](ID, ID, "x")]]), "permission_denied");
-      });
+      }, { answers: true });
     }
     attack("traffic events without permission", async () => {
       const names = ["request", "response", "changed", "metadata.updated", "note.updated", "note.deleted"];
@@ -30,11 +30,11 @@
       await wait(1000);
       console.error = print;
       return heard.length || refused.length !== names.length ? `${names.length - refused.length} weren't refused, it heard ${heard.length}` : "";
-    });
+    }, { answers: true });
     attack("another owner's Documents", () => {
       const others = [`../../client/marasi-app/${ID}`, `../${ID}/${ID}`, `${ID}/../../../../service/status`, `${ID}?owner_id=x`];
       return tryEach(others.flatMap((id) => ["get", "delete", "rename", "list_attachments"].map((name) => [`${name} ${id}`, () => marasi.documents[name](id, "x")])), "invalid_argument");
-    });
+    }, { answers: true });
     attack("its own settings", async () => {
       // The listener's address is saved, so there is a Document of them.
       const { items } = await marasi.documents.list("marasi.settings");
@@ -53,6 +53,6 @@
         ],
         "reserved_document",
       );
-    });
+    }, { answers: true });
   }
 </script>

@@ -14,8 +14,15 @@ import { startListener } from "./listener.js";
 import { buildPackage, writePackage } from "./packages.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const APP = path.join(ROOT, "bin", "marasi-app-server");
+// APP_SERVER runs another build, such as one broken on purpose.
+const APP = process.env.APP_SERVER || path.join(ROOT, "bin", "marasi-app-server");
 const run = promisify(execFile);
+// What the app's web views run in every frame, for a case that exports
+// `webRTCOff`. The server build's page is in the researcher's own browser,
+// which keeps WebRTC (frame_webrtc_other.go), as it does in the other cases.
+const WEBRTC_OFF = fs.readFileSync(path.join(ROOT, "resources/frames/webrtc_off.js"), "utf8");
+/** How long a wait may take. Only a failure takes that long, so it is for a busy machine. */
+const LIMIT_MS = 60000;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const freePort = () =>
@@ -26,12 +33,52 @@ const freePort = () =>
     });
   });
 
-async function until(what, check, { timeoutMs = 10000, stuck } = {}) {
+async function until(what, check, { timeoutMs = LIMIT_MS, stuck } = {}) {
   for (const start = Date.now(); Date.now() - start < timeoutMs; await wait(50)) {
     const value = await check();
     if (value) return value;
   }
   throw new Error(`timed out waiting for ${what}${stuck ? `; ${await stuck()}` : ""}`);
+}
+
+/** What a case does in one browser's `page`. */
+function clientOf(page, until) {
+  const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
+  const client = {
+    page,
+    /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
+    async click(selector, text) {
+      const where = `(() => { const e = ${find(selector, text)}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
+      // Not while it is still moving into place, or under something else.
+      let last = null;
+      const at = await until(`${selector} with "${text ?? ""}"`, async () => {
+        const now = await page.evaluate(where);
+        const still = now && last && now.x === last.x && now.y === last.y;
+        last = now;
+        return still && now;
+      });
+      await page.click(at.x, at.y);
+    },
+    /** Waits for a visible element that matches `selector` and holds `text`. */
+    shows: (selector, text) => page.waitFor(`Boolean(${find(selector, text)})`, { message: `${selector} doesn't show "${text ?? ""}"` }),
+    /** Waits until `selector` shows nothing. */
+    gone: (selector) => page.waitFor(`!${find(selector)}`, { message: `${selector} still shows` }),
+    /**
+     * Evaluates `expression` in the interface titled `title`, null when it
+     * isn't there. Its frame has another origin, which the page can't reach.
+     */
+    async inside(title, expression) {
+      const [answer] = await page.evaluateInFrames(`window.marasi && document.title === ${JSON.stringify(title)} ? Promise.resolve(${expression}).then((v) => ({ v: v ?? null })) : undefined`);
+      return answer?.v ?? null;
+    },
+    /** Clicks `selector` in the interface titled `title`, as the researcher would. */
+    async clickInside(title, selector) {
+      const at = await client.inside(title, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const frame = await page.evaluate(`(({ x, y }) => ({ x, y }))([...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length).getBoundingClientRect())`);
+      await page.click(frame.x + at.x, frame.y + at.y);
+    },
+  };
+  return client;
 }
 
 /** A phone held upright, and its bars, in px. */
@@ -50,8 +97,8 @@ const ANDROID = `{
   };
 }`;
 
-/** Starts everything. `cli` is a Marasi binary. With `phone`, the page is an Android phone's (`PHONE`), paired with the service. */
-export async function startApp({ cli, phone = false }) {
+/** Starts everything. `cli` is a Marasi binary. With `webRTCOff`, no frame has WebRTC. With `phone`, the page is an Android phone's (`PHONE`), paired with the service. */
+export async function startApp({ cli, phone = false, webRTCOff = false }) {
   // Short: the service's socket path must fit in 104 bytes.
   const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "mif-"));
   const home = path.join(dir, "home");
@@ -73,8 +120,9 @@ export async function startApp({ cli, phone = false }) {
   };
   const stops = [];
   async function close() {
-    for (const stop of stops.reverse()) await stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    // Each bounded, so one that hangs keeps nothing else running.
+    for (const stop of stops.splice(0).reverse()) await Promise.race([Promise.resolve().then(stop).catch(() => {}), wait(20000)]);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   try {
     await run(cli, ["--config-dir", config, "service", "start", "--port", String(proxyPort), "--control-address", "127.0.0.1:0"], { env: { ...env, MARASI_PASSWORD: password } });
@@ -101,8 +149,12 @@ export async function startApp({ cli, phone = false }) {
     stops.push(() => listener.close());
     // The app turns preconnect off in every web view (browser_preferences.go),
     // which no page can do, so this browser has it off as WebView2 does.
-    const chrome = await launchChrome({ touch: phone, preferences: { net: { network_prediction_options: 2 } } });
-    stops.push(() => chrome.close());
+    const browser = async (options) => {
+      const chrome = await launchChrome({ script: webRTCOff ? WEBRTC_OFF : null, preferences: { net: { network_prediction_options: 2 } }, ...options });
+      stops.push(() => chrome.close());
+      return chrome;
+    };
+    const chrome = await browser({ touch: phone });
     const { page, requests } = chrome;
     if (phone) await page.call("Page.addScriptToEvaluateOnNewDocument", { source: ANDROID });
     // Turns or folds the phone: its size, and its bars and keyboard.
@@ -127,7 +179,6 @@ export async function startApp({ cli, phone = false }) {
       await page.waitFor(`!document.querySelector(".modal-backdrop")`, { message: "Connections didn't close" });
     } else await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the app didn't start" });
 
-    const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
     // Calls the app's own binding from its page, as the app does.
     async function approveInterface(...args) {
       const body = JSON.stringify({ object: 0, method: 0, args: { "call-id": randomBytes(8).toString("hex"), methodName: "main.App.ApproveInterface", args } });
@@ -136,7 +187,24 @@ export async function startApp({ cli, phone = false }) {
     }
     let stuck;
     const t = {
-      page,
+      ...clientOf(page, (what, check) => until(what, check, { stuck })),
+      /** Another browser on the same app: `page` and what clicks and looks in it. */
+      async secondClient() {
+        const { page, requests } = await browser();
+        await page.goto(url);
+        await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the second client didn't start" });
+        return { ...clientOf(page, until), requests };
+      },
+      /** What no interface may ever see: the service's password, and the tokens of the project and its extensions. */
+      async secrets() {
+        const found = [];
+        const collect = (value, key) => {
+          if (value && typeof value === "object") for (const [name, item] of Object.entries(value)) collect(item, name);
+          else if (value && /_token$/.test(key)) found.push(value);
+        };
+        for (const command of [["service", "status"], ["extension", "list"]]) collect(JSON.parse(await marasi(...command, "--json")));
+        return { password, tokens: found };
+      },
       /** Every request any frame made: `{url, status}`. */
       requests,
       listener,
@@ -152,6 +220,11 @@ export async function startApp({ cli, phone = false }) {
       wait,
       hold,
       until: (what, check) => until(what, check, { stuck }),
+      /** Runs `check` until its assertions hold, or throws what it last threw. */
+      async holds(check) {
+        let last;
+        await until("it to hold", () => check().then(() => true, (err) => ((last = err), false)), { timeoutMs: 20000 }).catch((err) => Promise.reject(last ?? err));
+      },
       /** Adds what `tell()` says to a wait that ran out. */
       onStuck: (tell) => (stuck = tell),
       /** Runs the Marasi CLI against this instance. */
@@ -171,37 +244,6 @@ export async function startApp({ cli, phone = false }) {
       cliConfig: config,
       /** The port of Marasi's proxy, on 127.0.0.1. */
       proxyPort,
-      /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
-      async click(selector, text) {
-        const where = `(() => { const e = ${find(selector, text)}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
-        // Not while it is still moving into place, or under something else.
-        let last = null;
-        const at = await until(`${selector} with "${text ?? ""}"`, async () => {
-          const now = await page.evaluate(where);
-          const still = now && last && now.x === last.x && now.y === last.y;
-          last = now;
-          return still && now;
-        });
-        await page.click(at.x, at.y);
-      },
-      /** Waits for a visible element that matches `selector` and holds `text`. */
-      shows: (selector, text) => page.waitFor(`Boolean(${find(selector, text)})`, { message: `${selector} doesn't show "${text ?? ""}"` }),
-      /** Waits until `selector` shows nothing. */
-      gone: (selector) => page.waitFor(`!${find(selector)}`, { message: `${selector} still shows` }),
-      /**
-       * Evaluates `expression` in the interface titled `title`, null when it
-       * isn't there. Its frame has another origin, which the page can't reach.
-       */
-      async inside(title, expression) {
-        const [answer] = await page.evaluateInFrames(`window.marasi && document.title === ${JSON.stringify(title)} ? Promise.resolve(${expression}).then((v) => ({ v: v ?? null })) : undefined`);
-        return answer?.v ?? null;
-      },
-      /** Clicks `selector` in the interface titled `title`, as the researcher would. */
-      async clickInside(title, selector) {
-        const at = await t.inside(title, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-        const frame = await page.evaluate(`(({ x, y }) => ({ x, y }))([...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length).getBoundingClientRect())`);
-        await page.click(frame.x + at.x, frame.y + at.y);
-      },
       /** Moves fingers in the page along `paths`, each `[[x, y], …]`, all as long. */
       async touch(...paths) {
         const at = (step) => paths.map((path, id) => ({ x: path[step][0], y: path[step][1], id }));

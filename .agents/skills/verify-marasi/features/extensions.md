@@ -85,6 +85,25 @@ Run `marasi extension push DIR --watch` in the background, wait for each version
 
 Make one on a second config dir, whose instance has its own approvals: start a service there with `--config-dir /tmp/other --port <free>`, install the extensions, `extension approve <id> --set webhook=https://…`, `PUT /checkpoint/script` over its socket (`curl --unix-socket /tmp/other/instances/default.sock http://x/checkpoint/script`), `project export <state dir>/marasi/projects/shared.marasi`, and stop it. Then `project open --name shared` on the verified instance. Expect the badge, exactly one toast (`2 extensions need approval`), no prompt, the changed values marked in the prompt, and Checkpoint's `Rules need approval` ([checkpoint.md](checkpoint.md)). Open it once from the Ledger and once from the Extensions page: the page reads the library as the project loads, which used to lose the toast. Export under another name to open it unapproved again.
 
+### An extension's interface
+
+`scripts/check-interfaces.sh` covers interfaces headlessly, and `docs/agents/maps/extensions.md` ("Checking it") says how. To see the example or the hostile one in a verified instance:
+
+```bash
+node frontend/interface-checks/packages.js "$MARASI_VERIFY_STATE_DIR"/packages
+node frontend/interface-checks/listener.js 24000 127.0.0.1 &   # every hit is a line; there must be none
+marasi() { "$MARASI_VERIFY_STATE_DIR"/bin/marasi --config-dir "$MARASI_VERIFY_STATE_DIR"/marasi "$@" </dev/null; }
+marasi extension push "$MARASI_VERIFY_STATE_DIR"/packages/example
+marasi extension push "$MARASI_VERIFY_STATE_DIR"/packages/hostile
+marasi extension approve tfkr/interface-example
+marasi extension approve tfkr/interface-hostile --set listener=http://127.0.0.1:24000
+```
+
+- Each asks once on this device: `[data-testid=interface-tile]`, then Approve and open in `[data-testid=approve-interface]`.
+- The interface is in a frame of another origin, so the driver's selectors don't reach inside. Click by coordinates, look at a screenshot, or evaluate in the frame's own CDP context (`evaluateInFrames` in `frontend/tool-checks/chrome.js`).
+- `⌘R` is Reload Interface and `⌘E` Manage Extension while it shows. The hostile one tries its next attack at each Reload, and its first line counts them.
+- In this build the hostile page says OUT for WebRTC and may reach the listener with it: the server build runs in an ordinary browser, and only the app's own web views turn WebRTC off. A connection opened ahead of time (`link preconnect`, a refused navigation) reaches it too, unless Chrome has `net.network_prediction_options` at 2. Nothing else may.
+
 ## Two clients and phone width
 
 Run a second app process on the same instance: copy the server binary, give it its own `HOME`, `WAILS_SERVER_PORT` and headless Chrome, and the same CLI on `PATH` and `MARASI_APP_CLI_CONFIG_DIR`. Each change on one shows on the other. A mute is a Client setting, whose changes Marasi doesn't announce, so the other client goes on showing notifications until it reads its settings again.

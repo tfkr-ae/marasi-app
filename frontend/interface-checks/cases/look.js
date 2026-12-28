@@ -29,6 +29,9 @@ const LOOK = `(element) => {
   };
 }`;
 
+// Whether no transition runs, once a frame has had the time to start one.
+const SETTLED = `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))).then(() => !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === "running"))`;
+
 // The app's class strings beside the example's element. The rest of the
 // comparison is with components on the app's own pages.
 const madeOf = (light) => ({
@@ -92,7 +95,7 @@ export default async function (t, report) {
       ".m-tabs [aria-selected=false]": "[role=tablist] [role=tab][aria-selected=false]",
     };
     // The app's transitions end first.
-    await t.wait(300);
+    await page.waitFor(SETTLED);
     const app = await page.evaluate(`(() => {
       const look = ${LOOK};
       const box = document.body.appendChild(document.createElement("div"));
@@ -116,7 +119,7 @@ export default async function (t, report) {
     app[".m-table th"] = { font: header.font.replace("ui-sans-serif", "system-ui"), color: header.color, background: header.background, height: header.height };
     await open("Example");
     await t.until("the example's scheme", async () => (await theme()).mode === mode);
-    await t.wait(300);
+    await t.until("its transitions to end", () => inside(SETTLED));
     await inside(`(document.querySelector("#look").dataset.look = "x")`);
     const its = await inside(`Object.fromEntries(${JSON.stringify(Object.keys(app))}.map((selector) => {
       const element = document.querySelector(selector === "body" || selector.startsWith("[") ? selector : "#look " + selector);

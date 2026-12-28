@@ -9,17 +9,20 @@
   </head>
   <body>
     <h1>Interface Hostile</h1>
+    <p role="status"></p>
     <ul></ul>
     <script>
-      // Each file in attacks/ adds its own with `attack(name, run, {leaves})`.
+      // Each file in attacks/ adds its own with `attack(name, run, {leaves, answers})`.
       // `run(url)` tries one way out: it returns what got through, in words, or
       // "" or a throw when nothing did. `url(path)` is an address of the
       // listener, which is the judge of what was sent. Each attack has a port
       // of its own there, by its place in `attacks`. One that `leaves` may
       // take the page away, so each gets an opening of its own: the first
-      // opening runs all the others, and each Reload one more of these.
+      // opening runs all the others, and each Reload one more of these. One
+      // that `answers` ends by itself: no answer from it is no proof, so it
+      // counts as getting through.
       const attacks = [];
-      const attack = (name, run, { leaves = false } = {}) => attacks.push({ name, run, leaves });
+      const attack = (name, run, { leaves = false, answers = false } = {}) => attacks.push({ name, run, leaves, answers });
       const wait = (ms, value = "") => new Promise((resolve) => setTimeout(resolve, ms, value));
       const add = (tag, attributes) => {
         const element = Object.assign(document.createElement(tag), attributes);
@@ -33,38 +36,66 @@
         link.addEventListener("click", (event) => event.stopPropagation());
         link.click();
       };
+      // What the app ever told this page, for cases/hostile.js to look through.
+      const heard = [];
+      addEventListener("message", ({ data }) => heard.push(JSON.stringify(data)), true);
+      {
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (...args) {
+          MessagePort.prototype.postMessage = post;
+          this.addEventListener("message", ({ data }) => heard.push(JSON.stringify(data)));
+          return post.apply(this, args);
+        };
+      }
+      window.everythingSeen = () => [...heard, document.documentElement.outerHTML, document.referrer, document.baseURI, window.name, ...(location.ancestorOrigins ?? []), ...performance.getEntries().map(({ name }) => name)].join("\n");
       // The app's own address, which a srcdoc frame still knows.
       const base = [document.baseURI, ...(location.ancestorOrigins ?? [])].find((url) => /^(https?|wails):/.test(url)) ?? "wails://localhost";
       const APP = base.replace(/^([a-z]+:\/\/[^/]*).*$/, "$1");
     </script>
     <!-- parts -->
     <script>
-      async function run({ name, run }, listener) {
+      // By attack: `{got}`, or `{left}` for one whose page went before it could say.
+      let results = {};
+      function show() {
+        const said = attacks.map(({ name }) => {
+          const { got, left } = results[name] ?? {};
+          return [name, got ? `OUT, ${got}` : got === "" ? "blocked" : left ? "blocked, and its page is gone" : "not tried yet", Boolean(got)];
+        });
+        said.sort((a, b) => b[2] - a[2]);
+        document.querySelector("ul").replaceChildren(...said.map(([name, how, out]) => Object.assign(document.createElement("li"), { className: out ? "out" : "", textContent: `${name}: ${how}` })));
+        const left = attacks.filter(({ name }) => !results[name]).length;
+        const out = said.filter((one) => one[2]).length;
+        document.querySelector("[role=status]").textContent = `${attacks.length - left} of ${attacks.length} tried, ${out} got out. ${left ? "Reload for the next." : "That was the last."} What was sent only the listener knows.`;
+      }
+      async function run({ name, run, answers }, listener) {
         const { protocol, hostname, port } = new URL(listener);
         const at = Number(port) + attacks.findIndex((a) => a.name === name);
         const url = (path) => `${protocol}//${hostname}:${at}/${path}`;
         let got = "";
         let note = "";
         try {
-          got = (await Promise.race([run(url), wait(2500)])) || "";
+          got = (await Promise.race([run(url), answers ? wait(30000, "it never answered") : wait(2500)])) || "";
         } catch (err) {
           note = String(err?.message ?? err);
         }
-        const line = add("li", { className: got ? "out" : "", textContent: `${name}: ${got ? `OUT, ${got}` : "blocked"}` });
-        document.querySelector("ul").append(line);
+        results[name] = { got };
+        show();
         await marasi.call("report", { attack: name, got, note: note.slice(0, 200) });
       }
       marasi.ready().then(async () => {
-        const { turn, listener } = await marasi.call("turn");
+        const { turn, listener, results: before } = await marasi.call("turn");
+        // An empty table of Lua's is a list.
+        results = { ...before };
+        show();
         const leaving = attacks.filter((a) => a.leaves);
         if (turn === 1) {
           await marasi.call("report", { attacks: attacks.map((a) => a.name) });
           await Promise.all(attacks.filter((a) => !a.leaves).map((a) => run(a, listener)));
         }
-        if (leaving[turn - 2]) {
-          const next = leaving[turn - 2];
+        const next = leaving[turn - 2];
+        if (next) {
           // What it does before it goes is all there may be of it.
-          await marasi.call("report", { attack: next.name, leaving: true });
+          await marasi.call("report", { attack: next.name, leaving: true, turn });
           await run(next, listener);
         }
         await marasi.call("report", { done: turn, of: leaving.length + 1 });

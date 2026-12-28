@@ -8,7 +8,7 @@
       await store.ready;
       store.set(1);
       let doc;
-      for (let i = 0; i < 20 && !doc; i++) {
+      for (let i = 0; i < 200 && !doc; i++) {
         await wait(100);
         doc = (await marasi.documents.list("marasi.store")).items.find(({ name }) => name === "mine");
       }
@@ -29,7 +29,7 @@
       }
       if ((await documents.get(doc.id)).body !== 1) got.push("it was changed");
       return got.join(", ");
-    });
+    }, { answers: true });
     attack("a store of its settings", async () => {
       // A store's name is no kind or path, whatever it says.
       for (const name of ["marasi.settings", "../marasi.settings"]) {
@@ -40,6 +40,6 @@
       await wait(1000);
       const { listener } = await marasi.call("turn_settings");
       return listener === "http://127.0.0.1:1" ? "it changed them" : "";
-    });
+    }, { answers: true });
   }
 </script>

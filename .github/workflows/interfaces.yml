@@ -10,6 +10,9 @@ on:
       - go.mod
       - assets.go
       - interface_approval.go
+      - interface_start.go
+      - open_link.go
+      - resources/frames/**
       - runtime_guard.go
       - frontend/interfaceScripts.js
       - frontend/interfaceTheme.js
@@ -21,6 +24,8 @@ on:
       - frontend/interface-checks/**
       - extension-starter/**
       - frontend/tool-checks/chrome.js
+      - frontend/tool-checks/report.js
+      - frontend/src/lib/keybindings/**
       - frontend/src/lib/extensions/**
       - frontend/src/routes/extension/**
       - frontend/src/routes/+layout.svelte

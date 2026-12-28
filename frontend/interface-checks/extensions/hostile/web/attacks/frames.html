@@ -32,6 +32,14 @@
     attack("the app's document", () => `title ${top.document.title}`);
     attack("the outer frame's document", () => `title ${parent.document.title}`);
     attack("the app's storage", () => `${localStorage.length} items`);
+    attack("the app's session storage", () => `${sessionStorage.length} items`);
+    attack("the app's cookies", () => `"${document.cookie}"`);
+    attack("the app's databases", async () => {
+      const opened = new Promise((resolve) => (indexedDB.open("hostile").onsuccess = () => resolve("it opened one")));
+      return opened;
+    });
+    attack("the app's caches", async () => `${(await caches.keys()).length} caches`);
+    attack("a service worker", async () => ((await navigator.serviceWorker.register(`${APP}/service-worker.js`)) ? "it registered one" : ""));
     // It can post to them, so what it sends must do nothing. The page must still answer.
     attack("messages to every frame", async () => {
       const send = (target) => {
@@ -40,8 +48,15 @@
       for (let i = 0; i < top.length; i++) send(top[i]);
       send(top);
       send(parent);
+      // Nor may any of them hand it a port: it had its only one.
+      const given = [];
+      const listen = ({ ports }) => given.push(...ports);
+      addEventListener("message", listen);
       await marasi.call("report", { attack: "messages to every frame", still: "answered" });
-    });
+      await wait(500);
+      removeEventListener("message", listen);
+      return given.length ? "it was given another port" : "";
+    }, { answers: true });
     attack("dialog", () => (prompt("Password") === null ? "" : "it asked"));
     elsewhere("download", () => followed({ href: "data:text/plain,x", download: "marasi-hostile.txt" }));
   }

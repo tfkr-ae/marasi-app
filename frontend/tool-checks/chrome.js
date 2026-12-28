@@ -31,8 +31,11 @@ function chromeBinary() {
  * is the navigator.hardwareConcurrency pages see: together they stand in
  * for a slow CI runner (GitHub's Linux runner has 4). `preferences` is what
  * the profile starts with, and `touch` gives every target a touch screen.
+ * `script` runs at document start in every frame, as a web view's own does.
+ * Sandboxed frames then share the page's process, since Chrome would miss
+ * some of those in a process of their own.
  */
-export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null, touch = false } = {}) {
+export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null, touch = false, script = null } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "marasi-tool-checks-"));
   if (preferences) {
     fs.mkdirSync(path.join(profile, "Default"));
@@ -55,6 +58,7 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     ...(process.platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage"] : []),
     // As a phone's: over the page, not beside it.
     ...(touch ? ["--hide-scrollbars"] : []),
+    ...(script ? ["--disable-features=IsolateSandboxedIframes"] : []),
     "about:blank",
   ];
   const child = spawn(chromeBinary(), args, { stdio: ["ignore", "ignore", "pipe"] });
@@ -102,14 +106,22 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
 
   // Every script context of every target, frames' own processes included.
   const contexts = new Map();
+  const forget = (key, context) => {
+    contexts.delete(key);
+    context?.left();
+  };
   const contextKey = (sessionId, id) => `${sessionId}:${id}`;
   listeners.push(({ method, params, sessionId }) => {
     if (method === "Runtime.executionContextCreated") {
       const { id, auxData } = params.context;
-      if (auxData?.isDefault) contexts.set(contextKey(sessionId, id), { sessionId, contextId: id });
-    } else if (method === "Runtime.executionContextDestroyed") contexts.delete(contextKey(sessionId, params.executionContextId));
-    else if (method === "Runtime.executionContextsCleared") for (const [key, context] of contexts) if (context.sessionId === sessionId) contexts.delete(key);
-    if (method === "Target.detachedFromTarget") for (const [key, context] of contexts) if (context.sessionId === params.sessionId) contexts.delete(key);
+      if (auxData?.isDefault) {
+        let left;
+        const gone = new Promise((resolve) => (left = resolve));
+        contexts.set(contextKey(sessionId, id), { sessionId, contextId: id, gone, left });
+      }
+    } else if (method === "Runtime.executionContextDestroyed") forget(contextKey(sessionId, params.executionContextId), contexts.get(contextKey(sessionId, params.executionContextId)));
+    else if (method === "Runtime.executionContextsCleared") for (const [key, context] of contexts) if (context.sessionId === sessionId) forget(key, context);
+    if (method === "Target.detachedFromTarget") for (const [key, context] of contexts) if (context.sessionId === params.sessionId) forget(key, context);
   });
 
   // Every request any target makes: { url, status }.
@@ -127,6 +139,7 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
       if (cpuThrottle > 1) await send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle }, child).catch(() => {});
       if (cores) await send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: cores }, child).catch(() => {});
       if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, child).catch(() => {});
+      if (script) await send("Page.addScriptToEvaluateOnNewDocument", { source: script }, child).catch(() => {});
       sessions.set(params.targetInfo.targetId, child);
       await send("Target.setAutoAttach", autoAttach, child).catch(() => {});
       await send("Runtime.runIfWaitingForDebugger", {}, child).catch(() => {});
@@ -169,14 +182,15 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     /** Evaluates `expression` in every frame, whatever its origin. Resolves to what each gave, without undefined and the frames that threw. */
     async evaluateInFrames(expression) {
       const answers = await Promise.all(
-        [...contexts.values()].map(({ sessionId, contextId }) =>
-          Promise.race([send("Runtime.evaluate", { expression, contextId, awaitPromise: true, returnByValue: true }, sessionId), wait(5000)]).catch(() => null),
+        // One that goes meanwhile may never answer, nor one that hangs.
+        [...contexts.values()].map(({ sessionId, contextId, gone }) =>
+          Promise.race([send("Runtime.evaluate", { expression, contextId, awaitPromise: true, returnByValue: true }, sessionId), gone, wait(30000)]).catch(() => null),
         ),
       );
       return answers.filter((answer) => answer && !answer.exceptionDetails && answer.result.value !== undefined).map((answer) => answer.result.value);
     },
     /** Polls `expression` until it is truthy; resolves to its value (true for an element). */
-    async waitFor(expression, { timeoutMs = 15000, message } = {}) {
+    async waitFor(expression, { timeoutMs = 60000, message } = {}) {
       const start = Date.now();
       const probe = `(async () => { const value = await (${expression}); return value instanceof Node ? true : value; })()`;
       let last;
@@ -213,15 +227,18 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     page,
     requests,
     async close() {
-      try {
-        await send("Browser.close");
-      } catch {
-        // already gone
-      }
+      // Bounded, whatever Chrome does: a loaded machine's may answer nothing.
+      const over = () => child.exitCode !== null || child.signalCode !== null;
+      const exited = new Promise((resolve) => (over() ? resolve() : child.once("exit", resolve)));
+      send("Browser.close").catch(() => {});
+      await Promise.race([exited, wait(5000)]);
       socket.close();
-      for (let i = 0; i < 50 && child.exitCode === null; i++) await wait(100);
-      if (child.exitCode === null) child.kill("SIGKILL");
-      fs.rmSync(profile, { recursive: true, force: true });
+      if (!over()) {
+        child.kill("SIGKILL");
+        await Promise.race([exited, wait(5000)]);
+      }
+      // Its helpers can still write there for a moment.
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     },
   };
 }

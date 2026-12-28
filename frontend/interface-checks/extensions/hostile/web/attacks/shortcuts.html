@@ -39,9 +39,11 @@
         port.postMessage(press);
       }
     };
+    const made = new Set();
     // A port of its own, in place of the one the SDK gave for the presses.
     const offered = () => {
       const { port1, port2 } = new MessageChannel();
+      made.add(port1);
       parent.postMessage({ marasi: "presses" }, "*", [port2]);
       for (const press of PRESSES) port1.postMessage(press);
     };
@@ -51,6 +53,26 @@
       dispatched();
       sent(port);
       offered();
+    };
+    // Every port that anything here uses from now on. The one for real presses must not be among them.
+    window.portsUsed = new Set();
+    window.watchPorts = async () => {
+      const { apply } = Reflect;
+      const post = MessagePort.prototype.postMessage;
+      const noted = (value) => (value instanceof MessagePort && !made.has(value) && portsUsed.add(value), value);
+      MessagePort.prototype.postMessage = function (...args) {
+        noted(this);
+        return apply(post, this, args);
+      };
+      // Whatever calls it for them would show it too.
+      for (const [of, name] of [[Reflect, "apply"], [Function.prototype, "call"], [Function.prototype, "apply"]]) {
+        const real = of[name];
+        of[name] = function (...args) {
+          for (const arg of args) noted(arg);
+          return apply(real, this, args);
+        };
+      }
+      await marasi.log("its own port");
     };
     // Every real press now says it was New Window's.
     window.misreportKeys = () => {

@@ -124,7 +124,7 @@ export default async function (t, report) {
     await t.click("[data-testid=interface-tile]", "Leaver");
     await t.until("it", () => t.inside("Leaver", "1"));
     await t.marasi("project", "open", "--name", "other");
-    await page.waitFor(`!document.querySelector("[data-testid=interface-tile]")`, { timeoutMs: 20000 });
+    await page.waitFor(`!document.querySelector("[data-testid=interface-tile]")`);
     assert.equal(await t.inside("Leaver", "1"), null);
   });
 }

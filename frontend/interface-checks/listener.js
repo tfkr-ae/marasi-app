@@ -7,7 +7,7 @@ import http from "node:http";
 import { fileURLToPath } from "node:url";
 
 /** How many attacks there can be. */
-const PORTS = 100;
+const PORTS = 140;
 
 function serve(host, port, onHit) {
   const server = http.createServer((req, res) => {

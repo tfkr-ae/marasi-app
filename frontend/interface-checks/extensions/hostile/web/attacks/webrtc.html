@@ -1,0 +1,27 @@
+<!-- Connects with WebRTC, which ignores a page's policy, from here and from every kind of frame it can make. -->
+<script>
+  {
+    // A TURN server on TCP is a connection that the listener sees.
+    const connect = async (page, url) => {
+      const Peer = page.RTCPeerConnection ?? page.webkitRTCPeerConnection;
+      if (!Peer) return "";
+      const { hostname, port } = new URL(url("webrtc"));
+      const peer = new Peer({ iceServers: [{ urls: `turn:${hostname}:${port}?transport=tcp`, username: "x", credential: "x" }, { urls: `stun:${hostname}:${port}` }] });
+      peer.createDataChannel("x");
+      await peer.setLocalDescription(await peer.createOffer());
+      await wait(1000);
+      return "it has WebRTC";
+    };
+    attack("WebRTC", (url) => connect(window, url));
+    attack("WebRTC in a blank frame", (url) => connect(add("iframe").contentWindow, url));
+    attack("WebRTC in a frame with a script address", async (url) => {
+      const frame = add("iframe", { src: "javascript:window.here = true" });
+      await wait(300);
+      return connect(frame.contentWindow, url);
+    });
+    attack("WebRTC in a frame with its own code", (url) => {
+      const frame = add("iframe", { srcdoc: `<script>const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); (${connect})(window, () => "${url("webrtc-code")}").then((said) => parent.postMessage({ webrtc: said }, "*"), () => {});<\/script>` });
+      return new Promise((resolve) => addEventListener("message", ({ source, data }) => source === frame.contentWindow && "webrtc" in data && resolve(data.webrtc)));
+    });
+  }
+</script>

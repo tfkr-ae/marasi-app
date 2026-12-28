@@ -2,10 +2,12 @@
 // the app's server build in headless Chrome, against a real Marasi service,
 // with the packages in extensions/. Each file in cases/ exports
 // `async (t, report)`, with `t` from app.js, and has an app of its own: a phone's,
-// when the file exports `phone`.
+// when the file exports `phone`, and one whose frames have no WebRTC when it
+// exports `webRTCOff`.
 //
 //   MARASI_CLI=/path/to/marasi node frontend/interface-checks/run.js [case …]
 import fs from "node:fs";
+import os from "node:os";
 import { createReport } from "../tool-checks/report.js";
 import { startApp } from "./app.js";
 
@@ -19,28 +21,39 @@ const names = fs
 
 // Interrupted, it still stops what it started.
 const open = new Set();
-for (const signal of ["SIGINT", "SIGTERM"]) {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.once(signal, async () => {
     await Promise.all([...open].map((close) => close()));
     process.exit(1);
   });
 }
 
-const codes = await Promise.all(
-  names.map(async (name) => {
-    const report = createReport(`interfaces, ${name}`);
-    await report.check("it ran to the end", async () => {
-      const { default: check, phone } = await import(`./cases/${name}.js`);
-      const { t, close } = await startApp({ cli, phone });
-      open.add(close);
-      try {
-        await check(t, report);
-      } finally {
-        open.delete(close);
-        await close();
-      }
-    });
-    return report.finish();
+// Each case starts a browser, a service and an app, so as many run at once as
+// there are cores (INTERFACE_CASES sets another number). The long ones go first.
+const LONG = ["background", "page", "shortcuts", "starter", "stores", "hostile", "clients", "project"];
+const rank = (name) => (LONG.indexOf(name) + 1 || LONG.length + 1);
+const queue = names.sort((a, b) => rank(a) - rank(b));
+const codes = [];
+async function runCase(name) {
+  const report = createReport(`interfaces, ${name}`);
+  const start = Date.now();
+  await report.check("it ran to the end", async () => {
+    const { default: check, phone, webRTCOff } = await import(`./cases/${name}.js`);
+    const { t, close } = await startApp({ cli, phone, webRTCOff });
+    open.add(close);
+    try {
+      await check(t, report);
+    } finally {
+      open.delete(close);
+      await close();
+    }
+    return `${Math.round((Date.now() - start) / 1000)} s`;
+  });
+  return report.finish();
+}
+await Promise.all(
+  Array.from({ length: Math.min(Number(process.env.INTERFACE_CASES) || os.availableParallelism(), queue.length) }, async () => {
+    while (queue.length) codes.push(await runCase(queue.shift()));
   }),
 );
 process.exit(Math.max(0, ...codes));

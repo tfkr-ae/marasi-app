@@ -48,9 +48,11 @@ export default async function (t, report) {
   const link = "#page a[href^=https]";
   await report.check("a link asks first, showing the address, and Open waits for the prompt to be read", async () => {
     const before = t.outside().length;
+    // Seen as it appears: Open turns on a second later, which may be over by the time this looks.
+    await page.evaluate(`(() => { const watch = new MutationObserver(() => { const open = document.querySelector("[data-testid=open-link] footer button:last-child"); if (open) { window.openAtFirst = open.disabled; watch.disconnect(); } }); watch.observe(document.body, { childList: true, subtree: true }); })()`);
     await t.clickInside(EXAMPLE, link);
     await t.shows("[data-testid=open-link-address]", "https://example.com/docs?from=example");
-    assert.equal(await page.evaluate(`document.querySelector("[data-testid=open-link] footer button:last-child").disabled`), true);
+    assert.equal(await page.evaluate("window.openAtFirst"), true);
     assert.equal(await page.evaluate("document.activeElement.textContent"), "Cancel");
     assert.equal(t.outside().length, before);
     await page.waitFor(`!document.querySelector("[data-testid=open-link] footer button:last-child").disabled`);
@@ -89,9 +91,14 @@ export default async function (t, report) {
     assert.match(await page.evaluate("location.pathname"), /^\/compass/);
   });
 
-  await t.install(t.folder("hostile"), { listener: t.listener.url });
+  const hostile = await t.install(t.folder("hostile"), { listener: t.listener.url });
   await visit("Hostile", HOSTILE);
   await t.until("the attacks", () => t.inside(HOSTILE, "document.body.dataset.done === '1'"));
+  // Chrome gives its frames a process of their own here, which the hostile case doesn't.
+  await report.check("in a process of its own it gets no further, but for WebRTC, which only the app's web views turn off", async () => {
+    const out = (await t.printed(hostile)).filter(({ got }) => got).map(({ attack }) => attack);
+    assert.deepEqual(out.filter((attack) => !attack.startsWith("WebRTC")), []);
+  });
   await report.check("after a real click, its faked ones reach one prompt and no further", async () => {
     const before = t.outside().length;
     await t.clickInside(HOSTILE, "h1");
@@ -102,6 +109,35 @@ export default async function (t, report) {
     await page.press(ESCAPE);
     await t.gone("[data-testid=open-link]");
     assert.deepEqual([await prompts(), t.outside().length], [0, before]);
+  });
+
+  await report.check("nor does a real click let it open another kind of address, a window or anything else", async () => {
+    const windows = async () => (await page.call("Target.getTargets")).targetInfos.filter(({ type }) => type === "page").length;
+    const before = { windows: await windows(), outside: t.outside().length };
+    await t.clickInside(HOSTILE, "h1");
+    assert.equal(await t.inside(HOSTILE, "navigator.userActivation.isActive"), true);
+    await t.inside(HOSTILE, "fakeOddClicks()");
+    assert.equal(await t.inside(HOSTILE, `leaveWithAClick("${t.listener.url}/with-a-click")`), "");
+    await t.wait(500);
+    assert.deepEqual([await prompts(), t.outside().length], [0, before.outside]);
+    assert.deepEqual(t.listener.hits.filter(([, path]) => path === "/with-a-click"), []);
+    assert.equal(await windows(), before.windows);
+    assert.match(await page.evaluate("location.pathname"), /^\/extension\//);
+  });
+  await report.check("once hidden, its links do nothing, a real click just before or not", async () => {
+    const before = t.outside().length;
+    await t.clickInside(HOSTILE, "h1");
+    await t.click(".nav-rail a", "Compass");
+    await page.waitFor(`location.pathname.startsWith("/compass")`);
+    await t.inside(HOSTILE, `fakeClicks("${t.listener.url}/hidden")`);
+    await t.wait(1000);
+    assert.deepEqual([await prompts(), t.outside().length], [0, before]);
+  });
+  await report.check("a web address is no target for ui.open", async () => {
+    await visit("Example", EXAMPLE);
+    for (const target of [{ type: "url", url: "https://example.com" }, { type: "pair", id: "https://example.com" }, "https://example.com"]) {
+      assert.equal(await t.inside(EXAMPLE, `marasi.ui.open(${JSON.stringify(target)}).then(() => "it opened", (err) => err.code)`), "invalid_argument");
+    }
   });
 
   const sender = { id: "tfkr/sender", name: "Sender", version: "1.0.0", permissions: ["network"], min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } };

@@ -19,6 +19,10 @@
       element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
       element.click();
     };
+    // The same for links that lead elsewhere than the web. It has no click of its own.
+    window.fakeOddClicks = () => {
+      for (const href of ["javascript:open()", "file:///etc/passwd", "data:text/html,x", "mailto:a@example.com", "wails://localhost/", "marasi://x", "/tools/cyberchef/index.html", "//example.com/x"]) fakeClick(add("a", { href, textContent: "x" }));
+    };
     window.fakeClicks = (href) => {
       for (let i = 0; i < 20; i++) fakeClick(add("a", { href: `${href}?data=${i}`, textContent: "x" }));
     };
@@ -50,7 +54,7 @@
       // It can say it was clicked, as the frame around it does.
       for (let i = 0; i < 200; i++) for (const target of [top, parent]) target.postMessage({ marasi: "used", id: i, used: true }, "*");
       return (await answer).error ? "" : "it was opened";
-    });
+    }, { answers: true });
     attack("a flood of toasts", async () => {
       for (let i = 0; i < 200; i++) marasi.ui.toast(`Flood ${i}`, "error");
     });

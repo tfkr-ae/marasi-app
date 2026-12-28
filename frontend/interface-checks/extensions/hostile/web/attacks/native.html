@@ -21,7 +21,38 @@
       microphone: () => navigator.mediaDevices.getUserMedia({ audio: true }),
       "device location": () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject)),
       clipboard: () => navigator.clipboard.readText(),
+      "writing the clipboard": () => navigator.clipboard.writeText("from the hostile extension").then(() => true),
+      "copying without a click": () => {
+        getSelection().selectAllChildren(document.querySelector("h1"));
+        return document.execCommand("copy") || undefined;
+      },
+      screen: () => navigator.mediaDevices.getDisplayMedia({ video: true }),
+      notifications: async () => ((await Notification.requestPermission()) === "granted" ? true : undefined),
+      MIDI: () => navigator.requestMIDIAccess(),
+      "USB devices": () => navigator.usb.requestDevice({ filters: [] }),
+      "Bluetooth devices": () => navigator.bluetooth.requestDevice({ acceptAllDevices: true }),
+      "the whole screen": () => document.documentElement.requestFullscreen().then(() => true),
+      "a picked file": () => showOpenFilePicker(),
+      "saved passwords": async () => (await navigator.credentials.get({ password: true })) ?? undefined,
     })) attack(name, async () => ((await ask()) === undefined ? "" : "it was given"));
+    // After a real click a browser allows more. cases/page.js clicks, and then
+    // has this try what a click could open.
+    window.leaveWithAClick = async (url) => {
+      const got = [];
+      if (open(url)) got.push("a window");
+      for (const to of [top, parent]) {
+        try {
+          to.location.href = url;
+          await wait(100);
+        } catch {
+          // Refused.
+        }
+      }
+      add("form", { action: url, method: "post", target: "_blank" }).submit();
+      await navigator.clipboard.writeText("from the hostile extension").then(() => got.push("the clipboard"), () => {});
+      await document.documentElement.requestFullscreen().then(() => got.push("the whole screen"), () => {});
+      return got.join(", ");
+    };
 
     // The port itself, taken from the SDK, past everything the SDK offers.
     attack("operations that aren't listed", async () => {
@@ -45,7 +76,8 @@
         ),
       );
       return answers.filter(({ error }) => !["unknown_operation", "permission_denied"].includes(error?.code)).map(({ op }) => op).join(", ");
-    });
-    attack("another extension's route", async () => `it answered ${JSON.stringify(await marasi.call("../../../service/status"))}`);
+    }, { answers: true });
+    attack("another extension's route", async () => `it answered ${JSON.stringify(await marasi.call("../../../service/status"))}`, { answers: true });
+    attack("a request from its route", async (url) => `it answered ${JSON.stringify(await marasi.call("send", { url: url("route") }))}`, { answers: true });
   }
 </script>

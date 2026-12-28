@@ -184,8 +184,10 @@ export default async function (t, report) {
     await at(`/extension/${hostile}`);
   };
   const fake = () => t.inside(HOSTILE, "fakePresses()");
-  /** Which of HARM ran since the last call, in order. */
-  const ran = async () => {
+  /** Which of HARM ran since the last call, in order: at least `count` of them, which may take a while. */
+  const ran = async (count = 0) => {
+    const names = () => page.evaluate(`${JSON.stringify(Object.values(HARM))}.filter((what) => sent.some((line) => line.includes(what))).length`);
+    await t.until("what the press runs", async () => (await names()) >= count);
     await t.wait(700);
     const sent = await page.evaluate("sent.splice(0)");
     assert.equal(await page.evaluate("location.pathname"), `/extension/${hostile}`);
@@ -220,6 +222,7 @@ export default async function (t, report) {
     await t.shows("[data-testid=toast]", "Undo");
   });
   await t.inside(HOSTILE, "misreportKeys()");
+  await t.inside(HOSTILE, "watchPorts().then(() => true)");
   const REAL = { "Jump to Toast": [{ key: ".", code: "Period", keyCode: 190 }], "New Window": [letter("n"), "alt", "shift"], "Toggle Intercept": [letter("i"), "shift"], "Toggle Listener": [letter("p"), "alt"] };
   for (const [name, [key, ...more]] of Object.entries(REAL)) {
     await report.check(`a real press runs ${name} once, whatever it fakes beside it`, async () => {
@@ -227,7 +230,11 @@ export default async function (t, report) {
       await fake();
       await press(key, ...more);
       await fake();
-      assert.deepEqual(await ran(), [name]);
+      assert.deepEqual(await ran(1), [name]);
     });
   }
+  await report.check("the port that real presses take never shows", async () => {
+    // Only the interface's own, which any use of it shows.
+    assert.equal(await t.inside(HOSTILE, "portsUsed.size"), 1);
+  });
 }

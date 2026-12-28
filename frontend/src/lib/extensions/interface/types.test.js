@@ -4,7 +4,7 @@
 // frontend/interface-checks/cases/types.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { openInterface, refusalOf } from "./testKit.js";
 
@@ -51,6 +51,15 @@ test("the types have the SDK's methods and no more", async (t) => {
     const value = space ? marasi[space][name] : marasi[name];
     assert.equal(ts.isMethodSignature(node), typeof value === "function", inWords({ space, name }));
   }
+});
+
+test("the example uses every method", () => {
+  const parts = new URL("../../../../interface-checks/extensions/example/web/parts/", import.meta.url);
+  const text = readdirSync(parts).map((file) => readFileSync(new URL(file, parts), "utf8")).join("\n");
+  // Called by name, or through its `use("space", "method", …)`, which has two for a finding and a test case.
+  const used = new Set([...text.matchAll(/marasi\.([a-z_]+(?:\.[a-z_]+)?)/g)].map(([, name]) => name));
+  for (const [, space, name] of text.matchAll(/use\("(\w+)", ["`]([^"`]+)["`]/g)) for (const kind of ["finding", "test_case"]) used.add(`${space}.${name.replace("${kind}", kind)}`);
+  assert.deepEqual(methods.map(inWords).filter((name) => !used.has(name)), []);
 });
 
 test("the types have the fields that each method's options take", async (t) => {

@@ -35,10 +35,19 @@ export default async function (t, report) {
     await t.shows("[data-testid=interface-frame]");
     await t.until("the example", () => inside("marasi.ready().then(() => true)"));
   }
+  /**
+   * Waits until touches reach the interface: once Chrome has drawn it, and the
+   * app is through with changing its size, as it does after something covered
+   * it (InterfacePage's refresh).
+   */
+  async function touchable() {
+    await t.until("the interface to be drawn", () => page.evaluate(`(() => { const frame = [...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length); return Boolean(frame) && !frame.style.height && !frame.closest("[inert]") && !document.querySelector("dialog[open]"); })()`));
+    await inside("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+    await t.wait(300);
+  }
   /** Two fingers down the middle of the interface. */
   async function swipeDown() {
-    // Chrome sends touches to a frame it has drawn.
-    await t.wait(300);
+    await touchable();
     const { left, right, top } = await frame();
     const x = (left + right) / 2;
     const down = (at) => [0, 30, 60, 90, 120].map((dy) => [at, top + 80 + dy]);
@@ -61,15 +70,18 @@ export default async function (t, report) {
   });
 
   await report.check("it is clear of the bars, upright, on its side and unfolded", async () => {
-    let { left, top, right, bottom } = await frame();
-    const bar = await box(".bottom-bar");
-    assert.deepEqual([left, top, right, bottom], [0, PHONE.top, PHONE.width, bar.top]);
+    await t.holds(async () => {
+      const { left, top, right, bottom } = await frame();
+      const bar = await box(".bottom-bar");
+      assert.deepEqual([left, top, right, bottom], [0, PHONE.top, PHONE.width, bar.top]);
+    });
     for (const [name, held] of [["side", SIDE], ["unfolded", UNFOLDED]]) {
       await t.hold(held);
-      await t.wait(200);
-      const rail = await box(".nav-rail");
-      ({ left, top, right, bottom } = await frame());
-      assert.deepEqual([left, top, right, bottom], [rail.right, held.top, held.width - held.right, held.height - held.bottom], name);
+      await t.holds(async () => {
+        const rail = await box(".nav-rail");
+        const { left, top, right, bottom } = await frame();
+        assert.deepEqual([left, top, right, bottom], [rail.right, held.top, held.width - held.right, held.height - held.bottom], name);
+      });
       await shoot(name);
     }
     await t.hold(PHONE);
@@ -121,8 +133,8 @@ export default async function (t, report) {
     assert.equal(await back(), true);
     await t.gone("dialog[open]");
     // One finger scrolls it again.
+    await touchable();
     const { left, top } = await frame();
-    await t.wait(300);
     await t.touch([500, 400, 300, 200].map((y) => [left + 200, top + y]));
     await t.until("it to scroll", () => inside(`document.querySelector("main").scrollTop > 0`));
     assert.match(await where(), /^\/extension\//);
