@@ -12,7 +12,9 @@
 	import { FACTORY_ACTIONS } from "../../lib/keybindings/catalog.js";
 	import { checkpointItemContext as itemContext, checkpointRules, checkpointStore } from "../../stores/checkpointStore";
 	import { launchpadStore } from "../../stores/launchpadStore";
-	import { checkpointCode, checkpointCodeApplied, interceptFlag } from "../../stores";
+	import { checkpointCode, checkpointCodeApplied, checkpointRulesState, interceptFlag } from "../../stores";
+	import { RULES_READY, RULES_UNTRUSTED } from "../../stores/checkpointRules.js";
+	import { serviceErrorMessage } from "../../lib/service/errors.js";
 	import { primaryVariant, UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
 	import CheckpointDock from "../../lib/checkpoint/CheckpointDock.svelte";
 	import ItemWorkspace from "../../lib/checkpoint/ItemWorkspace.svelte";
@@ -55,6 +57,9 @@
 	$: state = $store;
 	$: primary = primaryVariant($modeCurrent);
 	$: rulesChanged = $checkpointCode !== $checkpointCodeApplied;
+	$: rulesUntrusted = $checkpointRulesState.status === RULES_UNTRUSTED;
+	// Why the Rules tab shows ●, or "".
+	$: rulesMark = rulesUntrusted ? "Needs approval" : $checkpointRulesState.status !== RULES_READY ? "Not running" : rulesChanged ? "Not applied" : "";
 
 	// The launchpad an item was launched from: a launch's id is its pair's id.
 	function launchpadNameOf(id, lp) {
@@ -171,7 +176,18 @@
 			await checkpointRules.apply(code);
 			toast("Rules updated", "neutral");
 		} catch (err) {
-			failed("Update rules", err);
+			// The Lua error stays up until it is read.
+			if (err?.code === "lua_error") showToast(toastStore, "error", serviceErrorMessage(err, "Update rules failed"), { sticky: true });
+			else failed("Update rules", err);
+		}
+	}
+
+	async function approveRules() {
+		try {
+			if (!(await checkpointRules.approve())) toast("Rules changed, review them again", "warning");
+			else if ($checkpointRulesState.status === RULES_READY) toast("Rules approved", "neutral");
+		} catch (err) {
+			failed("Approve rules", err);
 		}
 	}
 
@@ -310,12 +326,12 @@
 			<button class={tab(view === "item")} role="tab" aria-selected={view === "item"} on:click={() => showItem()}>Items</button>
 			<button class={tab(view === "rules")} role="tab" aria-selected={view === "rules"} on:click={() => showRules()}>
 				<FileCode size={12} />Rules
-				{#if rulesChanged}<span class="text-warning-500" title="Not applied">●</span>{/if}
+				{#if rulesMark}<span class="text-warning-500" title={rulesMark}>●</span>{/if}
 			</button>
 		</div>
 		<div class="min-h-0 flex-1">
 			{#if view === "rules"}
-				<RulesEditor bind:this={rulesEditor} onUpdate={updateRules} />
+				<RulesEditor bind:this={rulesEditor} onUpdate={updateRules} onApprove={approveRules} />
 			{:else if selected}
 				<ItemWorkspace
 					bind:this={workspace}
@@ -332,10 +348,10 @@
 				<div class="cp-empty flex h-full flex-col items-center justify-center gap-2">
 					<div class="text-center opacity-60">
 						<h3 class="text-base font-bold">Nothing intercepted</h3>
-						<p class="text-xs">{$interceptFlag ? "Intercept all is on" : "Rules decide what's intercepted"}</p>
+						<p class="text-xs">{$interceptFlag ? "Intercept all is on" : rulesUntrusted ? "Rules need approval" : "Rules decide what's intercepted"}</p>
 					</div>
 					<button class="btn btn-sm {primary}" on:click={() => showRules(true)}>
-						<FileCode size={14} class="mr-1" />Edit rules
+						<FileCode size={14} class="mr-1" />{rulesUntrusted ? "Review rules" : "Edit rules"}
 					</button>
 				</div>
 			{/if}

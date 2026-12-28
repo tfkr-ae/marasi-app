@@ -9,7 +9,7 @@ import { createItemContext } from "../lib/checkpoint/itemContext.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { createCheckpointApi, toCheckpointFlags, toSettled } from "./checkpointApi.js";
 import { createCheckpointStore } from "./createCheckpointStore.js";
-import { createCheckpointRules, RULES_EXTENSION } from "./checkpointRules.js";
+import { createCheckpointRules, createCheckpointRulesApi, NO_RULES_STATE } from "./checkpointRules.js";
 import { interceptFlag } from "./interceptFlag.js";
 import { projectData } from "./projectData.js";
 import { NO_BODIES } from "./trafficApi.js";
@@ -25,19 +25,16 @@ export {
 
 export const checkpointStore = createCheckpointStore(createCheckpointApi(service), { interceptFlag });
 
-// The interception rules: in the editor, and as Checkpoint runs them.
+// The interception rules: in the editor, as stored in the project, and
+// whether Marasi runs them.
 export const checkpointCode = writable("");
 export const checkpointCodeApplied = writable("");
-// extensionsStore.js imports stores.js, which imports this file, so it is
-// loaded when the rules are first read rather than with this module.
-const extensionsStore = () => import("./extensionsStore.js").then((m) => m.extensionsStore);
-export const checkpointRules = createCheckpointRules(
-  {
-    read: async () => (await extensionsStore()).code(RULES_EXTENSION),
-    run: async (code) => (await extensionsStore()).run(RULES_EXTENSION, code),
-  },
-  { code: checkpointCode, applied: checkpointCodeApplied },
-);
+export const checkpointRulesState = writable(NO_RULES_STATE);
+export const checkpointRules = createCheckpointRules(createCheckpointRulesApi(service), {
+  code: checkpointCode,
+  applied: checkpointCodeApplied,
+  state: checkpointRulesState,
+});
 
 const webSocketApi = createWebSocketApi(service);
 
@@ -65,6 +62,7 @@ projectData.register("checkpoint", {
     checkpointItemContext.clear();
     checkpointCode.set("");
     checkpointCodeApplied.set("");
+    checkpointRulesState.set(NO_RULES_STATE);
     interceptFlag.set(false);
   },
   load: () => Promise.all([checkpointStore.populate(), readRules(false)]),

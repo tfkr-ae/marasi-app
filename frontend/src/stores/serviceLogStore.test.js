@@ -17,7 +17,7 @@ const serviceRoutes = () => ({
     ],
     next_cursor: null,
   },
-  "GET /extension": { items: [{ id: "e1", name: "compass", enabled: true }] },
+  "GET /extensions": { items: [{ id: "e1", name: "compass", enabled: true }] },
   "GET /traffic/r1": { id: "r1", number: 17 },
 });
 
@@ -87,7 +87,7 @@ test("resync keeps the lines until the new ones arrive, then replaces them", asy
 
 test("a failed read leaves the other part", async (t) => {
   const routes = serviceRoutes();
-  delete routes["GET /extension"];
+  delete routes["GET /extensions"];
   const { store } = setup(routes);
   t.mock.method(console, "error", () => {});
   await store.populate();

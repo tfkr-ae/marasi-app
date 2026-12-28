@@ -1,11 +1,11 @@
-import { snippetCompletion } from "@codemirror/autocomplete";
+import { snippet, snippetCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import { TYPE_DEFINITIONS, MARASI_API } from "./definitions";
-import { GLOBAL_SNIPPETS } from "./snippets";
+import { CHECKPOINT_API, CHECKPOINT_TYPES, MARASI_API, TYPE_DEFINITIONS } from "./definitions.js";
+import { CHECKPOINT_SNIPPETS, EXTENSION_SNIPPETS } from "./snippets.js";
 
-function getMarasiDefinition(path) {
+function getMarasiDefinition(path, api = MARASI_API) {
     const parts = path.split(/[\.:]/).filter(Boolean);
-    let current = MARASI_API;
+    let current = api;
     for (const part of parts) {
         if (current[part]) {
             current = current[part];
@@ -106,15 +106,20 @@ function resolveType(expression) {
     if (lower === "scope" || lower.endsWith("scope")) return "scope.Scope";
     if (lower === "regexp" || lower.endsWith("regexp")) return "regexp.Regexp";
 
-    if (lower.endsWith("summary")) return "repo.Summary";
-    if (lower.endsWith("details")) return "repo.Details";
-    if (lower.endsWith("requestdata")) return "repo.RequestData";
-    if (lower.endsWith("responsedata")) return "repo.ResponseData";
+    for (const handle of ["documents", "launchpad", "logbook", "secrets", "state", "traffic"]) {
+        if (lower.endsWith(handle)) return handle;
+    }
 
     return null;
 }
 
-export function marasiCompletionSource(context) {
+// `repeat` is a Lua keyword, so it is called through an index, which takes
+// the place of the "." or ":" already typed.
+const applyRepeat = (view, completion, from, to) =>
+    snippet('["repeat"]("${1:str}", ${2:count})')(view, completion, from - 1, to);
+
+// Completes what `api`, `types` and `snippets` list.
+const completionSource = ({ api, types, snippets: globals }) => function complete(context) {
     let node = syntaxTree(context.state).resolveInner(context.pos, -1);
     if (node.name === "string" || node.name === "comment") {
         return null;
@@ -154,7 +159,7 @@ export function marasiCompletionSource(context) {
     const separatorIndex = lastSeparator(text);
 
     if (separatorIndex === -1) {
-        const snippets = GLOBAL_SNIPPETS.filter(s => s.label.startsWith(text));
+        const snippets = globals.filter(s => s.label.startsWith(text));
         if (snippets.length) return { from: completionFrom, options: snippets };
         if (text.startsWith("mar")) return { from: completionFrom, options: [{ label: "marasi", type: "namespace" }] };
         return null;
@@ -171,7 +176,7 @@ export function marasiCompletionSource(context) {
     const resolvedType = resolveType(prefix);
 
     if (resolvedType) {
-        const typeDef = TYPE_DEFINITIONS[resolvedType];
+        const typeDef = types[resolvedType];
         let options = [];
 
         if (typeDef && typeDef.methods && !isPropertyAccess) {
@@ -208,7 +213,7 @@ export function marasiCompletionSource(context) {
     }
 
     if (prefix.startsWith("marasi")) {
-        const children = getMarasiDefinition(prefix)?.children;
+        const children = getMarasiDefinition(prefix, api)?.children;
         if (!children) return null;
 
         const options = Object.keys(children)
@@ -220,6 +225,9 @@ export function marasiCompletionSource(context) {
                 if (isPropertyAccess && isMethod) return null;
                 if (isMethodCall && !isMethod) return null;
 
+                if (key === "repeat") {
+                    return { label: key, type: "function", detail: `${item.argLabel} -> ${item.returnType} | ${item.details}`, apply: applyRepeat };
+                }
                 if (isMethod) {
                     return snippetCompletion(
                         `${key}${item.args}`,
@@ -233,7 +241,7 @@ export function marasiCompletionSource(context) {
                 } else {
                     return {
                         label: key,
-                        type: "namespace",
+                        type: item.type,
                         detail: item.details,
                         boost: 99
                     };
@@ -244,4 +252,10 @@ export function marasiCompletionSource(context) {
     }
 
     return null;
-}
+};
+
+/** Completes the API of packaged extensions. */
+export const extensionCompletionSource = completionSource({ api: MARASI_API, types: TYPE_DEFINITIONS, snippets: EXTENSION_SNIPPETS });
+
+/** Completes what Checkpoint's rules can use. */
+export const checkpointCompletionSource = completionSource({ api: CHECKPOINT_API, types: CHECKPOINT_TYPES, snippets: CHECKPOINT_SNIPPETS });

@@ -10,13 +10,6 @@ export const MARASI_API = {
                 returnType: "void",
                 details: "Writes a message to the proxy's log."
             },
-            config: {
-                type: "method",
-                args: "()",
-                argLabel: "()",
-                returnType: "string",
-                details: "Returns the path to the proxy's configuration directory."
-            },
             scope: {
                 type: "method",
                 args: "()",
@@ -24,89 +17,92 @@ export const MARASI_API = {
                 returnType: "scope.Scope",
                 details: "The open project's scope."
             },
-            builder: {
+            id: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "string",
+                details: "Returns this extension installation's UUID."
+            },
+            state: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "state",
+                details: "Key-value state shared by this extension's hooks and routes, cleared on reload."
+            },
+            secrets: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "secrets",
+                details: "Read-only access to the secrets manifest.json declares."
+            },
+            documents: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "documents",
+                details: "This extension's stored documents. Routes only."
+            },
+            traffic: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "traffic",
+                details: "Stored traffic, its notes, metadata and highlights. Routes only."
+            },
+            logbook: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "logbook",
+                details: "Test cases and findings. Routes only."
+            },
+            launchpad: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "launchpad",
+                details: "Launchpads and their entries. Routes only."
+            },
+            request_builder: {
                 type: "method",
                 args: "(${1:request})",
                 argLabel: "(Request | nil)",
                 returnType: "RequestBuilder",
-                details: "Creates a new request builder, optionally using an existing request as a template."
+                details: "Creates a request builder, optionally from an existing request. Needs the network permission."
             },
+            emit: {
+                type: "method",
+                args: '("${1:event}", ${2:payload})',
+                argLabel: "(str, any)",
+                returnType: "void",
+                details: "Sends a live extension event with an optional JSON payload of at most 64 KiB."
+            },
+            error: {
+                type: "method",
+                args: '("${1:code}", "${2:message}", ${3:400})',
+                argLabel: "(str, str, int)",
+                returnType: "void",
+                details: "Ends the extension route with an HTTP refusal, 400 to 599 except 401. Routes only."
+            },
+            bytes: {
+                type: "method",
+                args: '("${1:data}")',
+                argLabel: "(str)",
+                returnType: "any",
+                details: "Wraps raw bytes so they encode to JSON as base64."
+            },
+            empty_object: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "any",
+                details: "A value that encodes to JSON {}; an empty Lua table encodes to []."
+            },
+            null: { type: "property", returnType: "any", details: "Encodes to JSON null." },
 
-            settings: {
-                type: "namespace",
-                details: "Functions for managing persistent extension settings.",
-                children: {
-                    get: {
-                        type: "method",
-                        args: "()",
-                        argLabel: "()",
-                        returnType: "table",
-                        details: "Returns the settings for the current extension."
-                    },
-                    set: {
-                        type: "method",
-                        args: "(${1:settings_table})",
-                        argLabel: "(table)",
-                        returnType: "void",
-                        details: "Updates the settings for the current extension."
-                    },
-                },
-            },
-            repo: {
-                type: "namespace",
-                details: "Provides access to the traffic repository for querying request/response data.",
-                children: {
-                    get_summary: {
-                        type: "method",
-                        args: "()",
-                        argLabel: "()",
-                        returnType: "[]repo.Summary",
-                        details: "Retrieves a summary of all request/response pairs in the repository."
-                    },
-                    get_details: {
-                        type: "method",
-                        args: '("${1:uuid}")',
-                        argLabel: "(str)",
-                        returnType: "repo.Details",
-                        details: "Retrieves full details for a specific request/response pair."
-                    },
-                    get_metadata: {
-                        type: "method",
-                        args: '("${1:uuid}")',
-                        argLabel: "(str)",
-                        returnType: "table",
-                        details: "Retrieves the metadata associated with a specific request/response pair."
-                    },
-                    set_metadata: {
-                        type: "method",
-                        args: '("${1:uuid}", ${2:metadata_table})',
-                        argLabel: "(str, table)",
-                        returnType: "void",
-                        details: "Updates the metadata for a specific request/response pair."
-                    },
-                    get_note: {
-                        type: "method",
-                        args: '("${1:uuid}")',
-                        argLabel: "(str)",
-                        returnType: "string",
-                        details: "Retrieves the note associated with a specific request/response pair."
-                    },
-                    set_note: {
-                        type: "method",
-                        args: '("${1:uuid}", "${2:note}")',
-                        argLabel: "(str, str)",
-                        returnType: "void",
-                        details: "Updates the note for a specific request/response pair."
-                    },
-                    search_by_metadata: {
-                        type: "method",
-                        args: '("${1:path}", ${2:value})',
-                        argLabel: "(str, any)",
-                        returnType: "[]repo.Summary",
-                        details: "Retrieves requests where the value at the specified JSON path matches the provided value."
-                    },
-                },
-            },
             utils: {
                 type: "namespace",
                 details: "General utility functions.",
@@ -229,6 +225,75 @@ export const MARASI_API = {
                         returnType: "string",
                         details: "Returns a substring of a string (0-based start, exclusive end)."
                     },
+                    format: {
+                        type: "method",
+                        args: '("${1:%s}", ${2:value})',
+                        argLabel: "(str, ...)",
+                        returnType: "string",
+                        details: "Formats values with %s, %d, %f, %x, %X, %q and %%."
+                    },
+                    index: {
+                        type: "method",
+                        args: '("${1:str}", "${2:substr}")',
+                        argLabel: "(str, str)",
+                        returnType: "number",
+                        details: "Returns the 0-based byte index of the first occurrence of a substring, or -1."
+                    },
+                    last_index: {
+                        type: "method",
+                        args: '("${1:str}", "${2:substr}")',
+                        argLabel: "(str, str)",
+                        returnType: "number",
+                        details: "Returns the 0-based byte index of the last occurrence of a substring, or -1."
+                    },
+                    join: {
+                        type: "method",
+                        args: '(${1:items}, "${2:separator}")',
+                        argLabel: "(table, str)",
+                        returnType: "string",
+                        details: "Joins an array of strings or numbers with a separator."
+                    },
+                    repeat: {
+                        type: "method",
+                        args: '("${1:str}", ${2:count})',
+                        argLabel: "(str, int)",
+                        returnType: "string",
+                        details: "Repeats a string. repeat is a Lua keyword, so it is called as marasi.strings[\"repeat\"](str, count)."
+                    },
+                    trim_prefix: {
+                        type: "method",
+                        args: '("${1:str}", "${2:prefix}")',
+                        argLabel: "(str, str)",
+                        returnType: "string",
+                        details: "Removes a prefix from a string, if present."
+                    },
+                    trim_suffix: {
+                        type: "method",
+                        args: '("${1:str}", "${2:suffix}")',
+                        argLabel: "(str, str)",
+                        returnType: "string",
+                        details: "Removes a suffix from a string, if present."
+                    },
+                },
+            },
+            regex: {
+                type: "namespace",
+                details: "Go RE2 regular expressions.",
+                children: {
+                    compile: {
+                        type: "method",
+                        args: '("${1:pattern}")',
+                        argLabel: "(str)",
+                        returnType: "regexp.Regexp",
+                        details: "Compiles a pattern into a reusable regular expression."
+                    },
+                    match: {
+                        type: "method",
+                        args: '("${1:pattern}", "${2:str}")',
+                        argLabel: "(str, str)",
+                        returnType: "boolean",
+                        details: "Checks if a string matches a pattern."
+                    },
                 },
             },
             random: {
@@ -248,26 +313,6 @@ export const MARASI_API = {
                         argLabel: "(int)",
                         returnType: "string",
                         details: "Returns a random string of a given length, using an optional charset."
-                    },
-                },
-            },
-            gui: {
-                type: "namespace",
-                details: "Functions for interacting with the frontend GUI.",
-                children: {
-                    render: {
-                        type: "method",
-                        args: '("${1:target}", \n\t${2:schema}\n)',
-                        argLabel: "(str, table)",
-                        returnType: "void",
-                        details: "Emits a render event to the frontend with the target and schema."
-                    },
-                    update: {
-                        type: "method",
-                        args: '("${1:key}", ${2:value})',
-                        argLabel: "(str, any)",
-                        returnType: "void",
-                        details: "Emits a state update event to the frontend."
                     },
                 },
             },
@@ -602,6 +647,7 @@ export const TYPE_DEFINITIONS = {
             set_cookies: { args: "(${1:cookies_table})", argLabel: "(table)", returnType: "void", details: "Replaces all cookies in the request with the provided table." },
             metadata: { args: "()", argLabel: "()", returnType: "table", details: "Returns the extension-specific metadata for this request." },
             set_metadata: { args: "(${1:meta_table})", argLabel: "(table)", returnType: "void", details: "Sets the extension-specific metadata for this request." },
+            set_highlight: { args: "(${1:3})", argLabel: "(int | nil)", returnType: "void", details: "Sets the pair's highlight, 1 to 8, or clears it with nil." },
             drop: { args: "()", argLabel: "()", returnType: "void", details: "Marks the request to be dropped; it will not be forwarded." },
             skip: { args: "()", argLabel: "()", returnType: "void", details: "Marks the request to be skipped by subsequent extensions." },
         },
@@ -628,6 +674,7 @@ export const TYPE_DEFINITIONS = {
             set_cookies: { args: "(${1:cookies_table})", argLabel: "(table)", returnType: "void", details: "Replaces all cookies in the response with the provided table." },
             metadata: { args: "()", argLabel: "()", returnType: "table", details: "Returns the extension-specific metadata for this response." },
             set_metadata: { args: "(${1:meta_table})", argLabel: "(table)", returnType: "void", details: "Sets the extension-specific metadata for this response." },
+            set_highlight: { args: "(${1:3})", argLabel: "(int | nil)", returnType: "void", details: "Sets the pair's highlight, 1 to 8, or clears it with nil." },
             drop: { args: "()", argLabel: "()", returnType: "void", details: "Marks the response to be dropped; it will not be returned to the client." },
             skip: { args: "()", argLabel: "()", returnType: "void", details: "Marks the response to be skipped by subsequent extensions." },
         },
@@ -716,8 +763,7 @@ export const TYPE_DEFINITIONS = {
             check: { args: '("${1:url}")', argLabel: "(str)", returnType: "boolean, integer?", details: "Whether a URL is in scope, and the id of the deciding rule. No scheme means https." },
             add_rule: { args: '({ action = "${1:include}", host = "${2:host}" })', argLabel: "(table)", returnType: "integer", details: "Stores an enabled rule owned by this extension and returns its id. Fields: action, scheme, host, port, path, note." },
             update_rule: { args: "(${1:id}, { ${2} })", argLabel: "(integer, table)", returnType: "void", details: "Changes the given fields of a rule this extension owns." },
-            remove_rule: { args: "(${1:id})", argLabel: "(integer)", returnType: "void", details: "Deletes a rule this extension owns." },
-            set_default: { args: '("${1:in}")', argLabel: "(str)", returnType: "void", details: "Sets the default policy to \"in\" or \"out\"." }
+            remove_rule: { args: "(${1:id})", argLabel: "(integer)", returnType: "void", details: "Deletes a rule this extension owns." }
         }
     },
 
@@ -737,55 +783,110 @@ export const TYPE_DEFINITIONS = {
         }
     },
 
-    "repo.Summary": {
-        properties: {
-            id: { type: "string", details: "The UUID of the request." },
-            scheme: { type: "string", details: "The request scheme (http/https)." },
-            method: { type: "string", details: "The HTTP method (GET, POST, etc)." },
-            host: { type: "string", details: "The target host." },
-            path: { type: "string", details: "The request path." },
-            status: { type: "string", details: "The status string (e.g. '200 OK')." },
-            status_code: { type: "number", details: "The numeric status code." },
-            content_type: { type: "string", details: "The response content type." },
-            length: { type: "string", details: "The content length." },
-            metadata: { type: "table", details: "The metadata table." },
-            requested_at: { type: "number", details: "Timestamp of the request." },
-            responded_at: { type: "number", details: "Timestamp of the response." },
-        }
+    documents: {
+        methods: {
+            batch_get: { args: '({ "${1:id}" })', argLabel: "(table)", returnType: "table", details: "Returns an array of documents owned by this extension matching the requested UUID list (at most 50 IDs)." },
+            create: { args: '("${1:kind}", { name = "${2:name}", body = ${3:body} })', argLabel: "(str, table)", returnType: "table", details: "Creates a new JSON document owned by this extension.created." },
+            create_attachment: { args: '("${1:doc_id}", { filename = "${2:name}", data = ${3:data} })', argLabel: "(str, table)", returnType: "table", details: "Uploads an immutable binary attachment to a document owned by this extension.attachment.created." },
+            delete: { args: '("${1:id}")', argLabel: "(str)", returnType: "table", details: "Deletes a document (and its attachments) owned by this extension.deleted." },
+            delete_attachment: { args: '("${1:doc_id}", "${2:attachment_id}")', argLabel: "(str, str)", returnType: "table", details: "Deletes a binary attachment from a document owned by this extension.attachment.deleted." },
+            get: { args: '("${1:id}")', argLabel: "(str)", returnType: "table", details: "Returns one document owned by this extension, including its decoded JSON body." },
+            get_attachment: { args: '("${1:doc_id}", "${2:attachment_id}")', argLabel: "(str, str)", returnType: "table", details: "Returns a document attachment's metadata and binary-safe raw data string." },
+            list: { args: '("${1:kind}")', argLabel: "(str|table?, table?)", returnType: "table", details: "Lists this extension's documents with optional kind filter, limit, cursor, and include_body flag. Returns { items = [...], next_cursor = string|nil }." },
+            list_attachments: { args: '("${1:doc_id}")', argLabel: "(str)", returnType: "table", details: "Lists metadata for all binary attachments belonging to one of this extension's documents." },
+            rename: { args: '("${1:id}", "${2:name}")', argLabel: "(str, str, table?)", returnType: "table", details: "Renames a document owned by this extension without modifying its body.updated." },
+            update: { args: '("${1:id}", { body = ${2:body} })', argLabel: "(str, table)", returnType: "table", details: "Updates an existing document owned by this extension with optional optimistic if_match revision check.updated." },
+        },
     },
 
-    "repo.Details": {
-        properties: {
-            request: { type: "repo.RequestData", details: "The detailed request object." },
-            response: { type: "repo.ResponseData", details: "The detailed response object." },
-            metadata: { type: "table", details: "Metadata associated with the pair." },
-            note: { type: "string", details: "User notes associated with the pair." }
-        }
+    launchpad: {
+        methods: {
+            create: { args: '("${1:name}")', argLabel: "(str|table, str?)", returnType: "table", details: "Creates a new launchpad and returns its summary table. Needs launchpad:write." },
+            delete: { args: '("${1:id}")', argLabel: "(str)", returnType: "void", details: "Deletes an existing launchpad (refusing if a launch is pending). Needs launchpad:write." },
+            get: { args: '("${1:id}")', argLabel: "(str, table?)", returnType: "table", details: "Returns one launchpad with its linked entries as plain Lua tables. Needs launchpad:read." },
+            launch: { args: '("${1:launchpad_id}", { raw = ${2:raw} })', argLabel: "(str, table)", returnType: "table", details: "Launches a raw request from a launchpad through the proxy, tagging the pair with this extension's identity. Requires both launchpad:write and network. Needs launchpad:write." },
+            link: { args: '("${1:launchpad_id}", "${2:request_id}")', argLabel: "(str, str)", returnType: "void", details: "Links a stored request/response pair to a launchpad as its last entry. Needs launchpad:write." },
+            list: { args: '()', argLabel: "()", returnType: "table", details: "Lists all launchpads in the open project as plain Lua tables. Needs launchpad:read." },
+            move_entries: { args: '("${1:launchpad_id}", { request_ids = { "${2:request_id}" } })', argLabel: "(str, table)", returnType: "table", details: "Moves or reorders launchpad entries atomically, returning an array of moved pair UUIDs in their new order. Needs launchpad:write." },
+            rename_entry: { args: '("${1:launchpad_id}", "${2:request_id}", "${3:name}")', argLabel: "(str, str, str)", returnType: "void", details: "Renames a launchpad entry (pass \"\" to clear the entry name). Needs launchpad:write." },
+            unlink: { args: '("${1:launchpad_id}", "${2:request_id}")', argLabel: "(str, str)", returnType: "void", details: "Unlinks a request/response pair from a launchpad (refusing if its launch is pending). Needs launchpad:write." },
+            update: { args: '("${1:id}", { name = "${2:name}" })', argLabel: "(str, table)", returnType: "table", details: "Updates the name and/or description of an existing launchpad. Needs launchpad:write." },
+        },
     },
 
-    "repo.RequestData": {
-        properties: {
-            id: { type: "string", details: "The UUID of the request." },
-            scheme: { type: "string", details: "The request scheme." },
-            method: { type: "string", details: "The HTTP method." },
-            host: { type: "string", details: "The host header." },
-            path: { type: "string", details: "The URL path." },
-            raw: { type: "string", details: "The raw request body." },
-            metadata: { type: "table", details: "Request-specific metadata." },
-            requested_at: { type: "number", details: "Timestamp of the request." }
-        }
+    logbook: {
+        methods: {
+            create_finding: { args: '({ title = "${1:title}" })', argLabel: "(table)", returnType: "table", details: "Creates a new finding and optionally associates a test case and initial traffic pair IDs. Needs logbook:write." },
+            create_test_case: { args: '({ title = "${1:title}" })', argLabel: "(table)", returnType: "table", details: "Creates a new test case and optionally links initial traffic pair IDs. Needs logbook:write." },
+            delete_finding: { args: '("${1:id}")', argLabel: "(str)", returnType: "void", details: "Deletes an existing finding. Needs logbook:write." },
+            delete_test_case: { args: '("${1:id}")', argLabel: "(str)", returnType: "void", details: "Deletes an existing test case. Needs logbook:write." },
+            get_finding: { args: '("${1:id}")', argLabel: "(str)", returnType: "table", details: "Returns one finding with its linked traffic items and artifact metadata. Needs logbook:read." },
+            get_test_case: { args: '("${1:id}")', argLabel: "(str)", returnType: "table", details: "Returns one test case with its linked traffic items and artifact metadata. Needs logbook:read." },
+            link_finding: { args: '("${1:finding_id}", "${2:request_id}")', argLabel: "(str, str)", returnType: "void", details: "Links a stored request/response pair to a finding. Needs logbook:write." },
+            link_test_case: { args: '("${1:test_case_id}", "${2:request_id}")', argLabel: "(str, str)", returnType: "void", details: "Links a stored request/response pair to a test case. Needs logbook:write." },
+            list_findings: { args: '()', argLabel: "()", returnType: "table", details: "Lists all findings in the open project as plain Lua tables. Needs logbook:read." },
+            list_test_cases: { args: '()', argLabel: "()", returnType: "table", details: "Lists all test cases in the open project as plain Lua tables. Needs logbook:read." },
+            unlink_finding: { args: '("${1:finding_id}", "${2:request_id}")', argLabel: "(str, str)", returnType: "void", details: "Unlinks a request/response pair from a finding. Needs logbook:write." },
+            unlink_test_case: { args: '("${1:test_case_id}", "${2:request_id}")', argLabel: "(str, str)", returnType: "void", details: "Unlinks a request/response pair from a test case. Needs logbook:write." },
+            update_finding: { args: '("${1:id}", { title = "${2:title}" })', argLabel: "(str, table)", returnType: "table", details: "Updates supplied fields on an existing finding (pass marasi.null or \"\" for test_case_id to clear the link). Needs logbook:write." },
+            update_test_case: { args: '("${1:id}", { title = "${2:title}" })', argLabel: "(str, table)", returnType: "table", details: "Updates supplied fields on an existing test case. Needs logbook:write." },
+        },
     },
 
-    "repo.ResponseData": {
-        properties: {
-            id: { type: "string", details: "The UUID of the response." },
-            status: { type: "string", details: "The status line." },
-            status_code: { type: "number", details: "The status code." },
-            content_type: { type: "string", details: "The content type header." },
-            length: { type: "string", details: "The content length." },
-            raw: { type: "string", details: "The raw response body." },
-            metadata: { type: "table", details: "Response-specific metadata." },
-            responded_at: { type: "number", details: "Timestamp of the response." }
-        }
-    }
+    secrets: {
+        methods: {
+            get: { args: '("${1:key}")', argLabel: "(str)", returnType: "string|nil", details: "Reads the live value of a declared Extension secret from the instance machine's local store, returning nil if unset. Raises a permission error if key is not declared in manifest.json secrets." },
+        },
+    },
+
+    state: {
+        methods: {
+            clear: { args: '()', argLabel: "()", returnType: "void", details: "Removes all keys from shared extension state atomically." },
+            delete: { args: '("${1:key}")', argLabel: "(str)", returnType: "void", details: "Deletes key from shared extension state if present." },
+            get: { args: '("${1:key}")', argLabel: "(str)", returnType: "any", details: "Returns a deep copy of the JSON value stored at key, or nil if absent." },
+            incr: { args: '("${1:key}", ${2:1})', argLabel: "(str, num?)", returnType: "number", details: "Atomically increments the numeric value at key by delta (default 1, initializing absent keys from 0) and returns the new value." },
+            keys: { args: '()', argLabel: "()", returnType: "table", details: "Returns a sorted array of all keys currently in shared extension state." },
+            set: { args: '("${1:key}", ${2:value})', argLabel: "(str, any)", returnType: "void", details: "Stores a JSON-compatible value at key (or deletes key when value is nil). Enforces the 1,024-key and 1 MiB serialized JSON limits." },
+            update: { args: '("${1:key}", function(value)\n\treturn ${2:value}\nend)', argLabel: "(str, function)", returnType: "any", details: "Atomically updates key using optimistic compare-and-swap (up to 16 attempts) without holding the Go state lock while fn runs, returning the committed value." },
+        },
+    },
+
+    traffic: {
+        methods: {
+            count: { args: '({ query = "${1:query}" })', argLabel: "(table?)", returnType: "table", details: "Counts stored request/response pairs matching an optional AIP-160 query. Returns { count, capped, index }. Needs traffic:read." },
+            get: { args: '("${1:id}")', argLabel: "(str)", returnType: "table", details: "Returns the full plain-table detail of one stored request/response pair. Needs traffic:read." },
+            get_metadata: { args: '("${1:id}")', argLabel: "(str)", returnType: "table", details: "Returns the metadata table of a stored request/response pair. Needs traffic:read." },
+            get_note: { args: '("${1:id}")', argLabel: "(str)", returnType: "string|nil", details: "Returns the note of a stored request/response pair, or nil if the pair has no note. Needs traffic:read." },
+            list: { args: '({ query = "${1:query}", limit = ${2:50} })', argLabel: "(table?)", returnType: "table", details: "Lists stored request/response pairs matching an optional AIP-160 query with cursor pagination. Returns { items, next_cursor, prev_cursor, as_of, index }. Needs traffic:read." },
+            set_highlight: { args: '("${1:id}", ${2:3})', argLabel: "(str, int|nil)", returnType: "void", details: "Sets a highlight (1..8) on a stored request/response pair, or clears it when highlight is nil. Needs traffic:write." },
+            set_metadata: { args: '("${1:id}", ${2:metadata_table})', argLabel: "(str, table)", returnType: "void", details: "Replaces the metadata of a stored request/response pair. Needs traffic:write." },
+            set_note: { args: '("${1:id}", "${2:note}")', argLabel: "(str, str|nil)", returnType: "void", details: "Sets the note of a stored request/response pair, or clears it when note is nil or empty. Needs traffic:write." },
+        },
+    },
 };
+
+// Checkpoint's rules run in a VM of their own: the libraries without side
+// effects, and the types without the methods that change a message.
+const WRITES = /^(set|add|del|delete|drop|skip)(_|$)/;
+const CHECKPOINT_LIBRARIES = ["strings", "regex", "encoding", "crypto", "utils"];
+const CHECKPOINT_TYPE_NAMES = ["http.Request", "http.Response", "url.URL", "http.Header", "http.Cookie", "websocket.Message", "stream.Message", "regexp.Regexp"];
+
+const { sleep: _, ...pureUtils } = MARASI_API.marasi.children.utils.children;
+const libraries = Object.fromEntries(CHECKPOINT_LIBRARIES.map((name) => [name, MARASI_API.marasi.children[name]]));
+
+/** The part of MARASI_API Checkpoint's rules can call. */
+export const CHECKPOINT_API = {
+    marasi: {
+        ...MARASI_API.marasi,
+        details: "Helpers for Checkpoint's rules.",
+        children: { ...libraries, utils: { ...libraries.utils, children: pureUtils } },
+    },
+};
+
+/** The part of TYPE_DEFINITIONS Checkpoint's rules can call. */
+export const CHECKPOINT_TYPES = Object.fromEntries(
+    CHECKPOINT_TYPE_NAMES.map((name) => [
+        name,
+        { methods: Object.fromEntries(Object.entries(TYPE_DEFINITIONS[name].methods).filter(([method]) => !WRITES.test(method))) },
+    ]),
+);

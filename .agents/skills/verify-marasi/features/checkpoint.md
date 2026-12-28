@@ -46,7 +46,7 @@ Shortcuts: every menu shortcut for this feature is a catalog action in context `
 
 Run `scripts/drive.sh checkpoint` for route proof, with or without held items. Its marker is `Intercepted`, the dock's header or strip label.
 
-Rules run without Lua's `string` library: `string.sub`, `path:find` and the like fail. Match paths with equality or a table lookup on `request:path()`. Proven rule sequence, with `Intercept all` off:
+Rules run without Lua's `string` library: `string.sub`, `path:find` and the like fail. Match paths with equality or a table lookup on `request:path()`, or with `marasi.strings`. Proven rule sequence, with `Intercept all` off:
 
 ```json
 {"name":"narrow-rule","steps":[
@@ -179,14 +179,27 @@ With `Intercept all` on, a gRPC call's request head is held as an ordinary `REQ`
 
 A right-click in a held item's request or response editor opens the editor menu (`dialog.editor-selection-dialog`, see [ledger/drawer.md](ledger/drawer.md)): the selection's `Copy` and `Send to CyberChef`, the clicked header's `Hide <header>`, then the held item's own menu (`frontend/src/lib/checkpoint/itemMenu.js`): `Forward` (`⌘↵`), `Forward + intercept response` (`⌘⇧↵`, requests only), `Drop` (`⌘D`), `Copy URL` (greyed `No URL yet`) and `Revert edit` (greyed `No edits`). Marasi holds a request without its scheme, so a held request's `Copy URL` is `http://` for a host on port 80 and `https://` otherwise unless the request carries `:scheme` (`frontend/src/lib/checkpoint/items.js`; from source, not driven). Proven 2026-12-09 on a held `/cp-b` request, right-click on its `Accept` header line: `Header` / `Accept`, `Hide Accept`, `Forward`, `Forward + intercept response`, `Drop`, `Copy URL`, `Revert edit`.
 
+### Rules that need approval
+
+Rules this machine never approved hold nothing until approved. To get there without a second machine, store rules, then revoke them and reopen the project: `PUT /checkpoint/script` with `{"lua_content":…}`, `GET /extensions/trust` (its `checkpoint_scripts` lists the digest), `DELETE /extensions/trust/{digest}`, and reload the page. No event announces it, so an open page shows it only after a reload.
+
+```json
+{"name":"approve-rules","steps":[
+ {"waitText":"Rules need approval"},{"text":"Review rules"},
+ {"waitText":"Came with the project · needs approval"},
+ {"click":".cp-approve-rules"},{"waitText":"Rules approved"},{"waitNoSelector":".cp-rules-approval"}]}
+```
+
+Before approving, turn `Intercept all` on and hold a request: the switches work without the rules. Rules that don't load refuse with the Lua error in a toast that stays (`Update rules`), or show it in `.cp-rules-error` once approved.
+
 ## Gotchas
 
 - Broad rules can hold unrelated traffic. Use a unique verification host or path.
-- `Intercept all` holds every HTTP request and response regardless of a narrow Lua rule, but only while the checkpoint extension is enabled.
+- `Intercept all` holds every HTTP request and response regardless of a narrow Lua rule, but only while Checkpoint is enabled (`POST /checkpoint/enable`).
 - An edit that doesn't parse shows under the intercepted pane and as `!` in the tree; Forward is disabled until it parses. `Forward n` skips such items (`Forwarded 1 · 1 skipped`). An item whose forward or drop the service refuses stays held and counts as `· 1 failed` in a warning toast.
 - Wait for an item's own text (`item 1 of 2`, its path) before acting: items arrive through the service's `checkpoint.held` event, after the sender starts.
 - A request left intercepted keeps its client waiting during cleanup.
 - With Vim mode on (the verification config), a shortcut pressed while a CodeMirror editor has focus still runs when an action takes it (`editorVimApp.js` leaves those keys to the app before Vim sees them). A key no action takes in the current context stays with Vim.
-- WebSocket interception has its own `Intercept On`/`Intercept Off` toggle, independent of `Intercept all`; both need the checkpoint extension enabled. The toggle is process-global and holds every message on every connection; the modal's queues are per connection. With it off, `interceptWebSocketMessage` in the Lua rules decides.
+- WebSocket interception has its own `Intercept On`/`Intercept Off` toggle, independent of `Intercept all`; both need Checkpoint enabled. The toggle is process-global and holds every message on every connection; the modal's queues are per connection. With it off, `interceptWebSocketMessage` in the Lua rules decides.
 - It holds both directions. Behind an upstream that echoes, forwarding a client message queues the echo (`Server to client`) at once, so the modal reads `1 message queued` again, not `Queue empty`. Use a logging-only upstream for the recipe above, or drop the echo next.
 - The modal's Inject and `Close Connection` go through the service by the connection's id. An injected message shows in Stream in the accent colour, an echo of it arrives live, and Close sends `1000` to both peers; the Inject tab then reads `Connection Closed`.

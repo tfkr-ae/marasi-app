@@ -1,8 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MARASI_API, TYPE_DEFINITIONS } from "./definitions.js";
-import { GLOBAL_SNIPPETS } from "./snippets.js";
+import { EditorState } from "@codemirror/state";
+import { StreamLanguage } from "@codemirror/language";
+import { CompletionContext } from "@codemirror/autocomplete";
+import { lua } from "@codemirror/legacy-modes/mode/lua";
+import { checkpointCompletionSource, extensionCompletionSource } from "./autocomplete.js";
+import { CHECKPOINT_API, CHECKPOINT_TYPES, MARASI_API, TYPE_DEFINITIONS } from "./definitions.js";
+import { CHECKPOINT_SNIPPETS, EXTENSION_SNIPPETS } from "./snippets.js";
 
 // marasiLuaReference.json is the Lua API of the pinned Marasi, recorded by
 // scripts/record-lua-reference.sh. The editor's autocomplete is written by
@@ -21,7 +26,19 @@ const TYPE_NAMES = {
   wsmsg: "websocket.Message",
   streammsg: "stream.Message",
   RequestBuilder: "RequestBuilder",
+  documents: "documents",
+  launchpad: "launchpad",
+  logbook: "logbook",
+  secrets: "secrets",
+  state: "state",
+  traffic: "traffic",
 };
+
+// What each editor completes, and the part of the recording it must match.
+const EDITORS = [
+  { name: "extensions", api: MARASI_API, types: TYPE_DEFINITIONS, snippets: EXTENSION_SNIPPETS, recorded: reference },
+  { name: "Checkpoint", api: CHECKPOINT_API, types: CHECKPOINT_TYPES, snippets: CHECKPOINT_SNIPPETS, recorded: reference.checkpoint },
+];
 
 // Every library under marasi, as "marasi.crypto.aes" → its function names.
 function libraries(node, path, out = {}) {
@@ -34,23 +51,36 @@ function libraries(node, path, out = {}) {
   return out;
 }
 
-test("the autocomplete lists every library function Marasi registers, and no other", () => {
-  const want = Object.fromEntries(Object.entries(reference.libraries).map(([name, fns]) => [name, [...fns].sort()]));
-  assert.deepEqual(libraries(MARASI_API.marasi, "marasi"), want);
-});
+for (const { name, api, types, snippets, recorded } of EDITORS) {
+  test(`${name}: the autocomplete lists every library function Marasi registers, and no other`, () => {
+    const want = Object.fromEntries(Object.entries(recorded.libraries).map(([lib, fns]) => [lib, [...fns].sort()]));
+    assert.deepEqual(libraries(api.marasi, "marasi"), want);
+  });
 
-test("the autocomplete lists every method of every type Marasi passes to Lua, and no other", () => {
-  assert.deepEqual(Object.keys(reference.types).sort(), Object.keys(TYPE_NAMES).sort(), "a type without a mapping");
-  for (const [name, methods] of Object.entries(reference.types)) {
-    const ours = Object.keys(TYPE_DEFINITIONS[TYPE_NAMES[name]]?.methods ?? {}).sort();
-    assert.deepEqual(ours, [...methods].sort(), `methods of ${name} (${TYPE_NAMES[name]})`);
-  }
-});
+  test(`${name}: the autocomplete lists every method of every type Marasi passes to Lua, and no other`, () => {
+    const ours = Object.fromEntries(Object.entries(types).map(([type, { methods }]) => [type, Object.keys(methods).sort()]));
+    const want = Object.fromEntries(Object.entries(recorded.types).map(([type, methods]) => [TYPE_NAMES[type] ?? type, [...methods].sort()]));
+    assert.deepEqual(ours, want);
+  });
 
-test("there is a snippet for every hook", () => {
-  const labels = new Set(GLOBAL_SNIPPETS.map((snippet) => snippet.label));
-  assert.deepEqual(
-    reference.hooks.filter((hook) => !labels.has(hook)),
-    [],
-  );
+  test(`${name}: there is a snippet for every hook, and no other`, () => {
+    assert.deepEqual(snippets.map((snippet) => snippet.label).sort(), [...recorded.hooks].sort());
+  });
+}
+
+// The labels `source` offers at the end of `text`.
+function offered(source, text) {
+  const state = EditorState.create({ doc: text, extensions: [StreamLanguage.define(lua)] });
+  return (source(new CompletionContext(state, text.length, true))?.options ?? []).map((option) => option.label);
+}
+
+test("each editor completes its own API", () => {
+  assert.deepEqual(offered(extensionCompletionSource, "marasi:doc"), ["documents"]);
+  assert.deepEqual(offered(extensionCompletionSource, "marasi:documents():ren"), ["rename"]);
+  assert.deepEqual(offered(extensionCompletionSource, "request:set_h"), ["set_host", "set_highlight"]);
+  assert.deepEqual(offered(checkpointCompletionSource, "marasi:doc"), []);
+  assert.deepEqual(offered(checkpointCompletionSource, "request:set_h"), []);
+  assert.deepEqual(offered(checkpointCompletionSource, "request:pat"), ["path"]);
+  assert.deepEqual(offered(checkpointCompletionSource, "marasi.strings:has_p"), ["has_prefix"]);
+  assert.deepEqual(offered(checkpointCompletionSource, "interceptS"), ["interceptStreamMessage"]);
 });
