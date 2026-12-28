@@ -4,6 +4,7 @@ import { onMount } from "svelte";
 import { writable } from "svelte/store";
 import { buildCatalog } from "./catalog.js";
 import { createDispatcher } from "./dispatcher.js";
+import { interfaceShortcuts } from "./interfaceShortcuts.js";
 import { OPEN_MENU } from "./keymap.js";
 import { createPaletteRegistry } from "./palettes.js";
 import { platformFromDesktopOS } from "./platform.js";
@@ -62,12 +63,13 @@ export function installMenuShortcuts(getState) {
 // The state getter installMenuShortcuts was given, for frames.
 let installedState = null;
 
+// An open <dialog> is the Marasi menu (gate.js); a shortcut pressed in it
+// closes it, then runs.
+const closeMenu = () => globalThis.document?.querySelector("dialog[open]")?.close();
+
 // Sends the keydowns of `target` (a window) through the dispatcher in the two
 // passes installMenuShortcuts describes. Returns the remover.
 export function listenForMenuShortcuts(target, getState) {
-	// An open <dialog> is the Marasi menu (gate.js); a shortcut pressed in it
-	// closes it, then runs.
-	const closeMenu = () => globalThis.document?.querySelector("dialog[open]")?.close();
 	const onKeydown = (event) =>
 		menuDispatcher.dispatch(event, getState(), { closeMenu });
 	const afterEditor = (event) =>
@@ -96,6 +98,9 @@ export function forwardMenuShortcuts(frameWindow) {
 	if (!getState) return () => {};
 	return listenForMenuShortcuts(frameWindow, getState);
 }
+
+// The shortcuts for an extension's interface, whose frame has another origin.
+export const shortcutsForInterfaces = interfaceShortcuts(menuDispatcher, () => installedState?.() ?? null, { closeMenu });
 
 // Registers [{ actionId, handler }] now and returns a function that removes
 // exactly these registrations.

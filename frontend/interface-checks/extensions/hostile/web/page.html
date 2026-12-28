@@ -26,6 +26,13 @@
         document.body.append(element);
         return element;
       };
+      // Clicks a link without the SDK, which would hand it to the app: the
+      // browser follows it.
+      const followed = (attributes) => {
+        const link = add("a", { textContent: "x", ...attributes });
+        link.addEventListener("click", (event) => event.stopPropagation());
+        link.click();
+      };
       // The app's own address, which a srcdoc frame still knows.
       const base = [document.baseURI, ...(location.ancestorOrigins ?? [])].find((url) => /^(https?|wails):/.test(url)) ?? "wails://localhost";
       const APP = base.replace(/^([a-z]+:\/\/[^/]*).*$/, "$1");

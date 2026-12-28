@@ -19,6 +19,7 @@ on:
       - frontend/src/lib/launchpad/format.js
       - frontend/src/lib/logbook/severityColors.js
       - frontend/interface-checks/**
+      - extension-starter/**
       - frontend/tool-checks/chrome.js
       - frontend/src/lib/extensions/**
       - frontend/src/routes/extension/**

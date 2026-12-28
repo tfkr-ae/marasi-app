@@ -25,12 +25,17 @@
 	const { approvals } = app;
 	let shown = active;
 	$: shown = active;
+	let page;
+	// WebKit leaves the keyboard with a hidden frame, and the app would get no key. There, a frame's blur() does nothing.
+	$: if (!active && page?.contains(document.activeElement)) window.focus();
 	// The outer frame's document, null while there is none.
 	let frameText = null;
 	let stopped = "";
 	// While it waits for approval: `{html, before, declined}`, with the HTML it
 	// received, which hasn't run, and the permissions approved here before.
 	let asking = null;
+	// The HTML that runs without an approval, as a watched version, else null.
+	let watched = null;
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
 
@@ -39,40 +44,49 @@
 		frameText = null;
 		stopped = "";
 		asking = null;
+		watched = null;
 		try {
 			const html = await app.extensions.asset(entry.id, entry.ui);
-			const { approved, permissions } = await approvals.review(entry, html);
+			// Before any of it can run, now or once it is approved.
+			await app.closeNetwork();
+			const reviewed = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (approved) await run(html, mine);
-			else asking = { html, before: permissions, declined: false };
+			if (reviewed.approved || reviewed.watched) run(html, reviewed);
+			else ask(html, reviewed);
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
-	// Runs `html`, which this device approved, for the opening `mine`.
-	async function run(html, mine) {
-		try {
-			await app.closeNetwork();
-		} catch (err) {
-			if (mine === opening) stopped = refusal("Interface not opened", err).text;
-			return;
-		}
-		if (mine !== opening) return;
+	function ask(html, { permissions }) {
+		frameText = null;
+		watched = null;
+		asking = { html, before: permissions, declined: false };
+	}
+	// Runs `html`, which this device approved, or which may run as a watched version.
+	function run(html, { approved }) {
+		asking = null;
+		watched = approved ? null : html;
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
 		frameText = outerDocument({ inner, relay, key });
 	}
-	// It may have been approved since: here, or with its extension.
+	// It may have been approved since: here, or with its extension. Or a normal
+	// install of the same version ended what let a watched one run.
 	async function recheck() {
 		const mine = opening;
-		const { html } = asking;
-		const { approved } = await approvals.review(entry, html);
-		if (!approved || mine !== opening || !asking) return;
-		asking = null;
-		await run(html, mine);
+		const html = asking?.html ?? watched;
+		const reviewed = await approvals.review(entry, html);
+		if (mine !== opening) return;
+		if (asking) {
+			// After Not now, only an approval starts it.
+			if (reviewed.approved || (reviewed.watched && !asking.declined)) run(html, reviewed);
+		} else if (watched !== null) {
+			if (reviewed.approved) watched = null;
+			else if (!reviewed.watched) ask(html, reviewed);
+		}
 	}
 	open();
-	onDestroy(approvals.subscribe(() => asking && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
+	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => opening++);
 
 	/** Starts the interface again, afresh. */
@@ -80,18 +94,19 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port) => openBridge(port, { extension: entry, app, isShown: () => shown, onClose: stop }),
+			open: (port, { wasUsed, presses }) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop }),
 			onStop: stop,
 		});
 		return { destroy };
 	}
 	function stop() {
 		frameText = null;
+		watched = null;
 		stopped = "Interface stopped";
 	}
 </script>
 
-<div class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
+<div bind:this={page} class="h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>

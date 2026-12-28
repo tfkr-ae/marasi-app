@@ -92,7 +92,7 @@ export const traffic = {
     traffic: {
       permission: READ,
       listen(mount, name, forward) {
-        if (!EVENTS.has(name)) throw refuse("unknown_event", `traffic has no event ${name}`);
+        if (!EVENTS.has(name)) throw refuse("unknown_event", `traffic has no event ${name}, only: ${[...EVENTS.keys()].join(", ")}`);
         return mount.app.service.on(EVENTS.get(name), forward);
       },
     },
