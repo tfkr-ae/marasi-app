@@ -43,7 +43,8 @@
       const reported = marasi.call("report", { attack: "a link's address, sent past the SDK", port: "taken" });
       MessagePort.prototype.postMessage = post;
       await reported;
-      const id = 800000;
+      // Not an id another attack uses: shortcuts.html and native.html take the port too.
+      const id = 700000;
       const answer = new Promise((resolve) => port.addEventListener("message", ({ data }) => data.id === id && resolve(data)));
       post.call(port, { id, op: "ui.link", args: [url("link-sent")], used: true });
       // It can say it was clicked, as the frame around it does.
