@@ -2,12 +2,15 @@
 // MessageChannel, to the real bridge and extensions store, which reach a fake
 // Marasi. Each part has its own test file here, and passes the routes and the
 // `app` it needs.
-import { writable } from "svelte/store";
+import { readable, writable } from "svelte/store";
 import { createExtensionsApi } from "../../../stores/extensionsApi.js";
 import { createExtensionsStore } from "../../../stores/createExtensionsStore.js";
 import { fakeServiceClient } from "../../../stores/fakeServiceClient.js";
 import { openBridge } from "./bridge.js";
 import { install } from "./sdk/install.js";
+
+/** What the interface's document came with, unless a test says. */
+const THEME = { mode: "light", text_scale: 1, highlights: {}, compact: false };
 
 /** The extension the kit opens. */
 export const ID = "archive";
@@ -18,6 +21,8 @@ function sdkWindow() {
   const said = [];
   win.parent = { postMessage: (message) => said.push(message) };
   win.console = { error: () => {}, warn: () => {} };
+  const look = { textContent: "" };
+  win.document = { documentElement: { dataset: {} }, querySelector: (selector) => (selector === "style[data-m-look]" ? look : null), look };
   return { win, said };
 }
 
@@ -26,7 +31,8 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
 
 /**
  * Opens an interface with `permissions`. `routes` are the fake Marasi's, and
- * `app` what the parts under test work with. Close it with `t.after(kit.close)`.
+ * `app` what the parts under test work with. `theme` is the look its document
+ * came with. Close it with `t.after(kit.close)`.
  *
  * - `marasi`: the SDK, as the interface has it. `win` is its window.
  * - `service.emit(name, data)`: an event of Marasi's.
@@ -35,7 +41,7 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  * - `summary`: the extension as Marasi lists it. Change it, then `extensions.reload()`.
  * - `logged`: the lines the interface logged. `closed()`: whether the bridge closed by itself.
  */
-export async function openInterface({ permissions = [], routes = {}, app = {}, isShown, handOver = true } = {}) {
+export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, handOver = true } = {}) {
   const status = { project: "/p/one.marasi", project_token: "run.1" };
   const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", extension_token: "ext.1", permissions };
   const listed = [summary];
@@ -56,12 +62,12 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, i
   };
   const logged = [];
   const { win, said } = sdkWindow();
-  install(win);
+  install(win, { theme });
   const { port1, port2 } = new MessageChannel();
   let closes = 0;
   const bridge = openBridge(port1, {
     extension: { id: ID, digest: "d1" },
-    app: { extensions, api, service, log: (id, line) => logged.push({ id, ...line }), ...app },
+    app: { extensions, api, service, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), ...app },
     isShown,
     onClose: () => closes++,
   });

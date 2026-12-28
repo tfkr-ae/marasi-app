@@ -1,10 +1,12 @@
 <script>
 	// One extension's interface: reads its HTML, asks first when this device
-	// hasn't approved it, runs it in its sandbox and answers it. It stays mounted while other pages show (InterfacePages).
+	// hasn't approved it, runs it in its sandbox and answers it. It stays
+	// mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
 	import { onDestroy } from "svelte";
+	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { relay, sdk } from "virtual:interface-scripts";
+	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
@@ -50,7 +52,8 @@
 	// Runs `html`, which this device approved.
 	function run(html) {
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
-		frameText = outerDocument({ inner: innerDocument({ html, sdk, key }), relay, key });
+		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
+		frameText = outerDocument({ inner, relay, key });
 	}
 	// It may have been approved since: here, or with its extension.
 	async function recheck() {

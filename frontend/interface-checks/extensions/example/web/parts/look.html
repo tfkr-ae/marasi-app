@@ -1,0 +1,126 @@
+<!-- The app's look: every class of the SDK's styles, and ui.theme. -->
+<section id="look">
+  <h2>Look</h2>
+  <p class="row">
+    <span class="m-label">Theme</span>
+    <span data-show="theme"></span>
+  </p>
+
+  <h3>Buttons</h3>
+  <div class="row">
+    <button type="button" class="m-btn m-btn-primary">Primary</button>
+    <button type="button" class="m-btn">Neutral</button>
+    <button type="button" class="m-btn m-btn-tertiary">Test case</button>
+    <button type="button" class="m-btn m-btn-primary" disabled>Disabled</button>
+    <button type="button" class="m-icon-btn" aria-label="Search" title="Search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+    </button>
+    <button type="button" class="m-icon-btn" aria-label="Pin" title="Pin" aria-pressed="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></svg>
+    </button>
+    <div class="m-segments" role="radiogroup" aria-label="View">
+      <button type="button" role="radio" aria-checked="true">Raw</button>
+      <button type="button" role="radio" aria-checked="false">Render</button>
+    </div>
+  </div>
+
+  <h3>Fields</h3>
+  <div style="display: grid; gap: 0.75rem; max-width: 32rem">
+    <div class="m-field"><label for="look-host">Host</label><input id="look-host" class="m-input" placeholder="example.com" /></div>
+    <div class="m-field">
+      <label for="look-method">Method</label>
+      <select id="look-method" class="m-select">
+        <option>GET</option>
+        <option>POST</option>
+      </select>
+    </div>
+    <div class="m-field"><label for="look-note">Note</label><textarea id="look-note" class="m-textarea" rows="2">First line</textarea></div>
+    <div class="m-field"><label for="look-scope">Only in scope</label><input id="look-scope" type="checkbox" class="m-checkbox" checked /></div>
+    <div class="m-field"><label for="look-live">Live</label><input id="look-live" type="checkbox" role="switch" class="m-switch" checked /></div>
+    <p class="m-error">Not a valid pattern</p>
+  </div>
+
+  <h3>Badges</h3>
+  <div class="row">
+    <span class="m-badge">Neutral</span>
+    <span class="m-badge m-badge-success">Ready</span>
+    <span class="m-badge m-badge-warning">Waiting</span>
+    <span class="m-badge m-badge-error">Failed</span>
+    <span class="m-badge m-badge-critical">Critical</span>
+    <span class="m-badge m-badge-high">High</span>
+    <span class="m-badge m-badge-medium">Medium</span>
+    <span class="m-badge m-badge-low">Low</span>
+    <span class="m-badge m-badge-informational">Informational</span>
+    <span class="row"><span class="m-dot"></span>Idle</span>
+    <span class="row"><span class="m-dot m-dot-success"></span>Running</span>
+    <span class="row"><span class="m-dot m-dot-warning"></span>Reconnecting</span>
+    <span class="row"><span class="m-dot m-dot-error"></span>Stopped</span>
+  </div>
+
+  <h3>Highlights</h3>
+  <div class="row">
+    <span class="m-highlight-1 m-pad">1</span>
+    <span class="m-highlight-2 m-pad">2</span>
+    <span class="m-highlight-3 m-pad">3</span>
+    <span class="m-highlight-4 m-pad">4</span>
+    <span class="m-highlight-5 m-pad">5</span>
+    <span class="m-highlight-6 m-pad">6</span>
+    <span class="m-highlight-7 m-pad">7</span>
+    <span class="m-highlight-8 m-pad">8</span>
+  </div>
+
+  <h3>Tabs, panes and a table</h3>
+  <div style="display: flex; flex-direction: column; height: 18rem; border: 1px solid var(--m-line)">
+    <div class="m-tabs" role="tablist" aria-label="Example">
+      <button type="button" role="tab" aria-selected="true">Requests</button>
+      <button type="button" role="tab" aria-selected="false">Rules</button>
+    </div>
+    <div class="m-panes">
+      <section class="m-pane" style="flex-grow: 2" aria-label="Requests">
+        <div class="m-pane-head">
+          <span class="m-grow m-truncate">Requests</span>
+          <span class="m-mono m-quiet">7</span>
+        </div>
+        <div class="m-pane-body">
+          <table class="m-table">
+            <thead>
+              <tr><th class="m-num">#</th><th>Method</th><th>Host</th><th>Path</th><th class="m-num">Status</th><th class="m-num">Size</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="m-num m-quiet">1</td><td class="m-method-GET">GET</td><td>api.example.com</td><td>/orders?page=2</td><td class="m-num m-status-2xx">200</td><td class="m-num m-quiet">1.2 KB</td></tr>
+              <tr aria-selected="true"><td class="m-num m-quiet">2</td><td class="m-method-POST">POST</td><td>api.example.com</td><td>/orders</td><td class="m-num m-status-2xx">201</td><td class="m-num m-quiet">312 B</td></tr>
+              <tr><td class="m-num m-quiet">3</td><td class="m-method-PUT">PUT</td><td>api.example.com</td><td>/orders/17</td><td class="m-num m-status-3xx">303</td><td class="m-num m-quiet">0 B</td></tr>
+              <tr class="m-highlight-5"><td class="m-num m-quiet">4</td><td class="m-method-PATCH">PATCH</td><td>api.example.com</td><td>/orders/17</td><td class="m-num m-status-4xx">403</td><td class="m-num m-quiet">87 B</td></tr>
+              <tr><td class="m-num m-quiet">5</td><td class="m-method-DELETE">DELETE</td><td>api.example.com</td><td>/orders/17</td><td class="m-num m-status-5xx">500</td><td class="m-num m-quiet">2.4 KB</td></tr>
+              <tr><td class="m-num m-quiet">6</td><td class="m-method-GET">GET</td><td>api.example.com</td><td>/feed</td><td class="m-num m-status-1xx">101</td><td class="m-num m-quiet">0 B</td></tr>
+              <tr><td class="m-num m-quiet">7</td><td class="m-method-GET">GET</td><td>api.example.com</td><td>/export</td><td class="m-num m-status-pending">…</td><td class="m-num m-quiet"></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="m-pane" aria-label="Details">
+        <div class="m-pane-head">Details</div>
+        <div class="m-pane-body m-pad">
+          <p>Captured text is in <code>code</code>, and <a href="#look">a link</a> has the app's colour.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+<script>
+  {
+    const section = document.querySelector("#look");
+    const show = ({ mode, text_scale, highlights, compact }) =>
+      (section.querySelector("[data-show=theme]").textContent = `${mode}, ${text_scale}×, highlight 1 is ${highlights[1]}${compact ? ", compact" : ""}`);
+    show(marasi.ui.theme);
+    marasi.ui.on_theme(show);
+
+    // One of a group is picked at a time.
+    for (const [group, picked] of [["[role=tablist]", "aria-selected"], ["[role=radiogroup]", "aria-checked"]]) {
+      section.querySelector(group).addEventListener("click", ({ target }) => {
+        const chosen = target.closest(`[${picked}]`);
+        if (chosen) for (const one of chosen.parentElement.children) one.setAttribute(picked, String(one === chosen));
+      });
+    }
+  }
+</script>
