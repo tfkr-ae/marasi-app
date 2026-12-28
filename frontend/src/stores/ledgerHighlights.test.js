@@ -148,12 +148,15 @@ test("a highlight an extension's hook sets shows as the row arrives, and its res
   request("a", { highlight: 3 });
   request("b", { highlight: 3 });
   request("c", {});
+  request("d", { highlight: 3 });
   store.flush();
-  assert.deepEqual(highlights(store), { a: 3, b: 3, c: null });
-  // Marasi leaves the highlight out of a response whose hooks set none.
+  assert.deepEqual(highlights(store), { a: 3, b: 3, c: null, d: 3 });
+  // Marasi leaves the highlight out of a response whose hooks didn't change
+  // it, and sends null when one cleared it.
   response("a", {});
   response("b", { highlight: 5 });
   response("c", { highlight: 2 });
+  response("d", { highlight: null });
   store.flush();
-  assert.deepEqual(highlights(store), { a: 3, b: 5, c: 2 });
+  assert.deepEqual(highlights(store), { a: 3, b: 5, c: 2, d: null });
 });

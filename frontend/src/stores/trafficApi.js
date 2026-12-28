@@ -95,9 +95,9 @@ export function toResponseEvent(data) {
     // The grpc-status a gRPC or gRPC-Web call ended with; left out for any
     // other pair, so the row's stands.
     ...(data.grpc_status != null ? { GrpcStatus: data.grpc_status } : {}),
-    // Only an extension's response hook sends a highlight; without one the
-    // row's stands.
-    ...(data.highlight != null ? { Highlight: data.highlight } : {}),
+    // Only an extension's response hook sends a highlight, null when it
+    // cleared it; left out, the row's stands.
+    ...(data.highlight !== undefined ? { Highlight: data.highlight } : {}),
   };
 }
 
