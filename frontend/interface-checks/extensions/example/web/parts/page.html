@@ -1,0 +1,39 @@
+<!-- Toasts, navigation, copying, saving a file, and links. -->
+<section id="page">
+  <h2>Outside the page</h2>
+  <div>
+    <button type="button" data-do="toast">Toast</button>
+    <button type="button" data-do="open">Errors in the Ledger</button>
+    <button type="button" data-do="copy">Copy</button>
+    <button type="button" data-do="save">Save</button>
+    <button type="button" data-do="late">Copy later</button>
+    <a href="https://example.com/docs?from=example">Documentation</a>
+    <a href="mailto:someone@example.com">Mail</a>
+    <a href="#page-end">To the end</a>
+  </div>
+  <p role="status"></p>
+  <p id="page-end">The end</p>
+</section>
+<script>
+  {
+    const section = document.querySelector("#page");
+    const status = section.querySelector("[role=status]");
+    // Each says how it went. Copying and saving work only straight after a click.
+    const does = {
+      toast: () => marasi.ui.toast("Saved by the example", "success"),
+      open: () => marasi.ui.open({ type: "query", query: "status:500" }),
+      copy: () => marasi.ui.copy("Copied by the example"),
+      save: () => marasi.ui.save_file("example.csv", "id,name\n1,é\n"),
+      late: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 6000));
+        return marasi.ui.copy("Too late");
+      },
+    };
+    for (const [name, run] of Object.entries(does)) {
+      section.querySelector(`[data-do=${name}]`).addEventListener("click", async () => {
+        status.textContent = `${name}…`;
+        status.textContent = await run().then((value) => `${name}: ${JSON.stringify(value)}`, (err) => `${name}: ${err.code}`);
+      });
+    }
+  }
+</script>

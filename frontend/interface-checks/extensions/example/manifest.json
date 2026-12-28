@@ -11,7 +11,8 @@
     "logbook:write",
     "launchpad:read",
     "launchpad:write",
-    "scope:read"
+    "scope:read",
+    "ui:navigate"
   ],
   "settings": [
     { "key": "label", "label": "Label", "type": "text", "default": "Example" }

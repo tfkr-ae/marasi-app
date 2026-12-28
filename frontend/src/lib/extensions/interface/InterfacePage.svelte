@@ -92,7 +92,7 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), onClose: stop }),
+			open: (port, wasUsed) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, onClose: stop }),
 			onStop: stop,
 		});
 		return { destroy };

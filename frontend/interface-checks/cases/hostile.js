@@ -19,6 +19,13 @@ export default async function (t, report) {
   const doneAt = async () => (await t.printed(id)).find((line) => line.done);
   await t.click("[data-testid=interface-tile]", "Hostile");
   const { of } = await t.until("the first attacks", doneAt);
+  await report.check("nothing it faked made the app open, copy, save or ask", async () => {
+    assert.deepEqual(t.outside(), []);
+    assert.equal(await page.evaluate(`document.querySelectorAll(".modal-backdrop").length`), 0);
+  });
+  await report.check("a flood of toasts is one", async () => {
+    assert.ok((await page.evaluate(`document.querySelectorAll("[data-testid=toast]").length`)) <= 1);
+  });
   await report.check("it stays on its page while it only sends", async () => assert.equal(await t.inside(TITLE, "document.body.dataset.done"), "1"));
 
   const stopped = [];

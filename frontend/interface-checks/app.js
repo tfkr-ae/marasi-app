@@ -47,6 +47,7 @@ export async function startApp({ cli }) {
   const [proxyPort, serverPort] = [await freePort(), await freePort()];
   fs.writeFileSync(path.join(appConfig, "marasi_appconfig.yaml"), `default_address: 127.0.0.1\ndefault_port: "${proxyPort}"\n`);
 
+  const outside = path.join(dir, "outside.jsonl");
   const password = randomBytes(18).toString("base64url");
   const env = { ...process.env, HOME: home };
   const marasi = async (...args) => {
@@ -64,7 +65,7 @@ export async function startApp({ cli }) {
     stops.push(() => marasi("service", "stop").catch(() => {}));
 
     let log = "";
-    const app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
+    const app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
     for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
     stops.push(async () => {
       app.kill("SIGTERM");
@@ -146,6 +147,14 @@ export async function startApp({ cli }) {
         const [answer] = await page.evaluateInFrames(`window.marasi && document.title === ${JSON.stringify(title)} ? Promise.resolve(${expression}).then((v) => ({ v: v ?? null })) : undefined`);
         return answer?.v ?? null;
       },
+      /** Clicks `selector` in the interface titled `title`, as the researcher would. */
+      async clickInside(title, selector) {
+        const at = await t.inside(title, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        const frame = await page.evaluate(`(({ x, y }) => ({ x, y }))([...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length).getBoundingClientRect())`);
+        await page.click(frame.x + at.x, frame.y + at.y);
+      },
+      /** What the app opened, copied and saved, `{did, what, content}` each (open_link.go), oldest first. */
+      outside: () => (fs.existsSync(outside) ? fs.readFileSync(outside, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
       /**
        * Installs and approves a package folder, with `settings`. Resolves to
        * its id. Its interface is approved on this device too, straight in the

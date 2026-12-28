@@ -134,7 +134,7 @@ Where the next tickets go:
 `openBridge(port, …)` (`bridge.js`) answers from the parts in `parts/index.js`, the interface's whole reach. Over the port, a call is `{id, op, args}`, answered by `{id, result}` or `{id, error: {code, message}}`. The app sends `{push: source, name, data}` by itself.
 
 - **A part** is `{operations, sources, start}`. An operation or source names its `permission`, null for none; one that doesn't can't be listed. The bridge checks it against the extension as it is now, before `run` or `listen`. `run(mount, ...args)` checks its own arguments, and refuses with `refuse(code, message)` (`refusal.js`). `toAnswer` turns any other error into words without the control API's address.
-- **`mount`** has `id`, `app`, `isShown()`, `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
+- **`mount`** has `id`, `app`, `extension()` (as Marasi lists it now), `isShown()`, `isFocused()`, `wasUsed()` ("Outside its page"), `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
 - **It closes** when the extension isn't enabled at that digest any more, the store is cleared (another project or connection), or the page goes.
 - **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's. Several parts can add to one namespace, such as `ui` (`install.js`).
 
@@ -182,6 +182,16 @@ The app can't see a key pressed in the frame, so the interface passes it on.
 - **A failed write** keeps the value and sets `error`, also in the log. It is tried again at the next change, once the stream opens again, and at closing. Until then another client's change doesn't replace it.
 - **Changes before `ready`** are made again on top of the saved value. `$store.field = x` sets the whole value, so an interface that does it early should wait for `ready`.
 
+### Outside its page
+
+`parts/page.js` holds what an interface does in the app's own page: `marasi.ui.toast`, `open`, `copy`, `save_file`, and its links.
+
+- **A click or key press.** `mount.wasUsed()` resolves to whether the researcher used the interface in the last 5 seconds or so. The app asks the outer frame (`used?`, `host.js` and `relay.js`), which reads its own `navigator.userActivation`. The browser marks that frame for a click or key in the frame inside it, not for one elsewhere in the app, and no script can set it. Any part can call it. Nothing the interface says about itself counts, `isTrusted` included: its code can take the port and send what it likes.
+- **What that doesn't say.** Which thing was clicked, or what the researcher meant. A hostile interface can wait for any click, then copy, open a save dialog or follow a link of its choice, several times in those seconds. So a file goes through the save dialog, and a link through the prompt.
+- **Toasts.** Every toast of an interface goes through its `toaster.js`, those of `ui.open` too: one at a time, at most one a second, with the extension's name.
+- **Links.** `sdk/parts/page.js` takes each click on a link, since following it would stop the interface. The app opens a whole `http` or `https` address (`webAddress` in `address.js`), at once when the extension `exfiltrates`, at most one a second. Otherwise `OpenLinkModal.svelte` asks. It never shows over another modal, closes with its interface, and turns Open on after a second, so a click already on its way can't land on it. `#part` scrolls; any other link does nothing.
+- **Go.** `open_link.go`: `OpenLink` (Wails' own way runs a command, which phones don't have) and `CopyText` (a web view lets a page copy only in a click of its own). In a server build, `MARASI_OUTSIDE_LOG` names a file that gets what would have been opened, copied and saved. The checks read it with `t.outside()`.
+
 ### Adding to it
 
 Each kind of thing has a file of its own, and one line in a list. The lists have a commented place for each, so that several branches can add theirs without touching the same lines.
@@ -198,7 +208,6 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
 - **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
-- **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
 - **Global actions:** a new one can be faked by an extension, so it must not delete data or send it out without asking.
 
 ### Checking it
