@@ -25,7 +25,7 @@ import { get } from "svelte/store";
 import { createConnectionStore } from "./createConnectionStore.js";
 import { connectionServiceApi } from "./connectionServiceApi.js";
 import { loadedProject, projectStore, resyncProject } from "./projectStore.js";
-import { activeConnectionId } from "./activeConnection.js";
+import { activeConnectionId, activeInstance, instanceOf } from "./activeConnection.js";
 import { trackRecents } from "./recentProjects.js";
 import { projectData } from "./projectData.js";
 import { homeStore } from "./homeStore.js";
@@ -84,6 +84,8 @@ loadedProject.subscribe(
 );
 // The project store reads the active connection's recents.
 connectionStore.subscribe((state) => activeConnectionId.set(state.connection.id));
+// Work in a project carries on after a reconnect to it (createExtensionsStore's place).
+connectionStore.subscribe((state) => activeInstance.set(instanceOf(state)));
 // This machine's globals are the connected service's: a switch clears them,
 // and an open Settings › Scope reads the new service's.
 followGlobalScope(connectionStore, globalScopeStore);

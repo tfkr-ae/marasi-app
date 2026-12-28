@@ -44,8 +44,8 @@
 
 	// The page's entries: { actionId, icon }, optionally with a live name,
 	// subtitle or keywords. Text not given comes from the catalog. An entry
-	// without an actionId (an extension menu item that declares no action) is
-	// listed, keyed by its name, and runs nothing. The Marasi section lists
+	// without an actionId (an extension's action) has a `key` of its own and a
+	// `run`, which choosing it calls. The Marasi section lists
 	// the global entries GlobalMenu publishes. The global tier passes no page
 	// entries, so it shows only that section. An entry with `offered`, a function,
 	// is listed only when that says yes as the menu opens.
@@ -156,7 +156,7 @@
 			? `h:${row.scope}:${row.heading}`
 			: row.kind === "group"
 				? `g:${row.id}`
-				: `a:${row.actionId ?? row.name}`;
+				: `a:${row.actionId ?? row.key}`;
 
 	function openGroup(id) {
 		groupId = id;
@@ -169,6 +169,7 @@
 		if (row.kind === "group") return openGroup(row.id);
 		close();
 		if (row.actionId) menuDispatcher.run(row.actionId);
+		else row.run?.();
 	}
 
 	function missed(binding) {

@@ -62,6 +62,8 @@
     import { listenerActive } from "../../stores";
     import { findingStore } from "../../stores/findingStore";
     import { testCaseStore } from "../../stores/testCaseStore";
+    import { extensionActions } from "../../stores/extensionActionsStore.js";
+    import { runExtensionAction } from "../../lib/extensions/actions.js";
     import { newRecord } from "../../lib/logbook/recordEditor.js";
     import { linkedText, requestCount, unchangedText } from "../../lib/ledger/counts.js";
     import {
@@ -231,6 +233,7 @@
             pendingIds: pendingEntryIds(state, launchpadId, ids),
             findings: $findingStore,
             testCases: $testCaseStore,
+            extensions: $extensionActions,
             grouped: groupByStatus,
             searching: state.search.trim() !== "",
             chef: $chefShown,
@@ -280,6 +283,7 @@
             entries: state.entriesByLaunchpad[launchpadId] || [],
             findings: $findingStore,
             testCases: $testCaseStore,
+            extensions: $extensionActions,
             pending: Boolean(pendingLaunchOf(state, launchpadId)),
         };
     }
@@ -474,12 +478,13 @@
         "unlink-test-case": { link: false, noun: "test case", kind: "test_case" },
     };
 
-    // The Finding and Test case items over entries `ids`, whose pairs they
-    // act on. False for any other action.
+    // The Finding, Test case and extension items over entries `ids`, whose
+    // pairs they act on. False for any other action.
     function runRecordAction(action, ids) {
         if (action.type === "new-finding") newRecord(modalStore, "finding", { requestIds: ids });
         else if (action.type === "new-test-case") newRecord(modalStore, "testCase", { requestIds: ids });
         else if (LINK_ACTIONS[action.type]) changeLinks(ids, LINK_ACTIONS[action.type], action);
+        else if (action.type === "extension") runExtensionAction(action, { ids }, { toastStore, modalStore });
         else return false;
         return true;
     }

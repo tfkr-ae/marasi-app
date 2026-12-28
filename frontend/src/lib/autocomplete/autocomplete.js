@@ -106,7 +106,7 @@ function resolveType(expression) {
     if (lower === "scope" || lower.endsWith("scope")) return "scope.Scope";
     if (lower === "regexp" || lower.endsWith("regexp")) return "regexp.Regexp";
 
-    for (const handle of ["documents", "launchpad", "logbook", "secrets", "state", "traffic"]) {
+    for (const handle of ["documents", "launchpad", "logbook", "secrets", "settings", "state", "traffic"]) {
         if (lower.endsWith(handle)) return handle;
     }
 

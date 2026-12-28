@@ -17,6 +17,9 @@
 	import { primaryVariant, tertiaryVariant } from "../../lib/launchpad/format.js";
 	import LogbookOutline from "../../lib/logbook/LogbookOutline.svelte";
 	import LogbookRecord from "../../lib/logbook/LogbookRecord.svelte";
+	import RecordMenu from "../../lib/logbook/RecordMenu.svelte";
+	import { actionsOn, RECORD_ON } from "../../lib/extensions/actionItems.js";
+	import { extensionActions } from "../../stores/extensionActionsStore.js";
 	import LogbookSummary from "../../lib/logbook/LogbookSummary.svelte";
 	import LogbookToolbar from "../../lib/logbook/LogbookToolbar.svelte";
 	import { logbookStore, nextOf, openRecordOf } from "../../stores/logbookStore";
@@ -39,6 +42,8 @@
 	// The outline's search, which the dock strip's search button focuses.
 	let outlineSearch;
 	let recordView;
+	// The menu of extension actions on a record.
+	let recordMenu;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: tertiary = tertiaryVariant($modeCurrent);
@@ -47,6 +52,7 @@
 	$: opened = openRecordOf($logbookStore);
 	// An inline fix whose record was deleted elsewhere carries on in the modal.
 	$: if ($logbookStore.session?.remote === "deleted" && !$modalStore.length) showMovedSession(modalStore);
+	$: offersActions = opened && actionsOn($extensionActions, RECORD_ON[opened.kind]).length > 0;
 	$: next = nextOf($logbookStore);
 	// Next's tooltip names the live key, since ⌘] can be remapped.
 	$: nextKey = shortcutLabel($menuDispatcher, "logbook.next-record");
@@ -162,6 +168,8 @@
 
 <MarasiMenu paletteTier="page" pageName="Logbook" pageEntries={logbookMenu} />
 
+<RecordMenu bind:this={recordMenu} onOpen={openRecord} />
+
 <div class="logbook-page relative flex h-full min-h-0 overflow-hidden text-xs">
 	<Dock
 		bind:this={dock}
@@ -187,7 +195,7 @@
 				on:click={newTestCase}><BookCheck size={16} /></button
 			>
 		</svelte:fragment>
-		<LogbookOutline store={logbookStore} bind:searchInput={outlineSearch} onOpen={openRecord} onNewFinding={newFinding} onNewTestCase={newTestCase} />
+		<LogbookOutline store={logbookStore} bind:searchInput={outlineSearch} onOpen={openRecord} onMenu={recordMenu?.openAt} onNewFinding={newFinding} onNewTestCase={newTestCase} />
 	</Dock>
 	<section class="flex min-w-0 flex-1 flex-col">
 		<LogbookToolbar
@@ -211,9 +219,10 @@
 					onEdit={editOpened}
 					onDelete={deleteRecord}
 					onOpen={openLinked}
+					onExtensions={offersActions ? (event) => recordMenu.openUnder(event, opened.kind, opened.record) : null}
 				/>
 			{:else}
-				<LogbookSummary store={logbookStore} onOpen={openRecord} />
+				<LogbookSummary store={logbookStore} onOpen={openRecord} onMenu={recordMenu?.openAt} />
 			{/if}
 		</div>
 	</section>

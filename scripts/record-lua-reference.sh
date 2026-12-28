@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Records the Lua API of the Marasi version go.mod pins into
 # frontend/src/lib/autocomplete/marasiLuaReference.json: the hooks, the
-# libraries' functions and the types' methods, by name, as Marasi's
+# reserved Extension event names, the libraries' functions and the types' methods, by name, as Marasi's
 # extensions.Reference() lists them, and under "checkpoint" the part of them
 # Checkpoint's rules can use. definitions.test.js checks the editor's
 # autocomplete (definitions.js, snippets.js) against it, and
@@ -123,6 +123,7 @@ func main() {
 	out := map[string]any{
 		"marasi":     os.Args[1],
 		"hooks":      names(ref.Hooks),
+		"events":     names(ref.Events),
 		"globals":    names(ref.Globals),
 		"libraries":  libraries,
 		"types":      types,

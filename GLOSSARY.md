@@ -192,6 +192,16 @@ _Note_: decoding a body (base64, a JWT, percent-encoding) is not prettifying.
 A file attached to exactly one finding or test case, as Marasi defines it, such as a screenshot or a log. It is removed with its record. It is evidence: the Logbook shows it beside the record's linked pairs, and the record's report includes it.
 _Avoid_: artefact, attachment, upload, export
 
+### Extensions
+
+**Saved data**:
+What an extension stores in a project: its documents and its settings. API keys are not part of it; they are saved on the instance's machine. Uninstall keeps the saved data unless the researcher deletes it, and a removed copy's saved data can be restored when the same extension is added again, or left alone to start fresh.
+_Avoid_: kept data, stored data, leftovers
+
+**Removed copy**:
+An extension that was uninstalled from the project and still has saved data there. A project can hold several of the same extension, told apart by when they were removed.
+_Avoid_: old version, uninstalled extension, backup
+
 ### Excalidraw
 
 **Drawing**:

@@ -74,6 +74,8 @@
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
+	import { extensionActions } from "../../stores/extensionActionsStore.js";
+	import { runExtensionAction } from "../../lib/extensions/actions.js";
 	import { linkedTo } from "../../lib/ledger/drawer.js";
 	import { newRecord } from "../../lib/logbook/recordEditor.js";
 	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
@@ -636,6 +638,7 @@
 				launchpads: $launchpadStore.launchpads,
 				findings: $findingStore,
 				testCases: $testCaseStore,
+				extensions: $extensionActions,
 			}),
 			run: (action) => runRowAction(action, target),
 			title: openRow.Number ? `Request ${openRow.Number}` : "Request",
@@ -649,6 +652,7 @@
 					launchpads: $launchpadStore.launchpads,
 					findings: $findingStore,
 					testCases: $testCaseStore,
+					extensions: $extensionActions,
 				})
 			: [];
 
@@ -679,6 +683,7 @@
 	/** Runs a row menu action (lib/armory/rowMenu.js) on `target`. */
 	async function runRowAction(action, target) {
 		if (!action || !target) return;
+		if (action.type === "extension") return runExtensionAction(action, target.selection, { toastStore, modalStore });
 		const [failed, done] = ROW_ACTION_TOASTS[action.type] ?? [];
 		try {
 			const outcome = await runArmoryAction(action, target, {

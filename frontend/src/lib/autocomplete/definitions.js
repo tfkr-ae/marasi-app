@@ -38,6 +38,13 @@ export const MARASI_API = {
                 returnType: "secrets",
                 details: "Read-only access to the secrets manifest.json declares."
             },
+            settings: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "settings",
+                details: "Read-only access to the settings manifest.json declares."
+            },
             documents: {
                 type: "method",
                 args: "()",
@@ -78,7 +85,7 @@ export const MARASI_API = {
                 args: '("${1:event}", ${2:payload})',
                 argLabel: "(str, any)",
                 returnType: "void",
-                details: "Sends a live extension event with an optional JSON payload of at most 64 KiB."
+                details: "Sends a live extension event with an optional JSON payload of at most 64 KiB. notify shows a notification: its payload is { message, open? }."
             },
             error: {
                 type: "method",
@@ -836,6 +843,12 @@ export const TYPE_DEFINITIONS = {
     secrets: {
         methods: {
             get: { args: '("${1:key}")', argLabel: "(str)", returnType: "string|nil", details: "Reads the live value of a declared Extension secret from the instance machine's local store, returning nil if unset. Raises a permission error if key is not declared in manifest.json secrets." },
+        },
+    },
+
+    settings: {
+        methods: {
+            get: { args: '("${1:key}")', argLabel: "(str)", returnType: "string|number|boolean", details: "Returns the value the researcher saved for a setting declared in manifest.json, or its default. A change applies on the next read. Raises an error if key is not declared." },
         },
     },
 

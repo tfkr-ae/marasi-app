@@ -133,6 +133,13 @@
   outline: none !important;
 }
 
+/* A confirm or prompt names what it is about: a long name without spaces
+   wraps instead of running out of the modal. */
+.modal-header,
+.modal-body {
+  overflow-wrap: anywhere;
+}
+
 /* In light mode every field has one fill, a step darker than any surface under
    it, and the 2px Anchor Red line a dock's search field draws while focused.
    .field-box is a field built from a wrapper around a bare input or editor.
@@ -454,6 +461,16 @@ html.mobile .logbook-pair-expanded {
 	padding: var(--safe-top) var(--safe-right) var(--safe-bottom)
 		var(--safe-left) !important;
 }
+/* With the keyboard up they end above it, and start where iOS slid the page
+   to (lib/keyboard.js), so the title and the buttons stay in view. */
+html.mobile .modal-backdrop {
+	top: var(--keyboard-scroll, 0px);
+	bottom: var(--keyboard-height, 0px);
+	padding-bottom: max(0px, var(--safe-bottom) - var(--keyboard-height, 0px)) !important;
+}
+html.mobile .modal-backdrop :is(input, textarea, select) {
+	scroll-margin-block: 1.5rem;
+}
 html.mobile .modal-transition {
 	height: 100%;
 	min-height: 100%;
@@ -557,6 +574,9 @@ html.mobile .drawer pre {
 	html.mobile.has-bottom-bar:not(.has-mobile-fullscreen) .snackbar-wrapper {
 		bottom: var(--bottom-bar-height, 0px);
 		padding-bottom: 0 !important;
+	}
+	html.mobile.has-bottom-bar:not(.has-mobile-fullscreen) .modal-backdrop {
+		bottom: max(var(--bottom-bar-height, 0px), var(--keyboard-height, 0px));
 	}
 }
 @media (min-width: 40.0625rem) {

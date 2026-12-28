@@ -140,6 +140,18 @@ async function refusal(method, path, answer) {
   );
 }
 
+test("a call sends the headers its caller adds, and GETs that differ in them don't share a fetch", async () => {
+  const { fetch, requests } = fakeFetch();
+  const client = createServiceClient({ fetch, EventSource: fakeEventSource().EventSource });
+  client.use({ url: "http://127.0.0.1:9000", password: "secret" });
+  await client.post("/extensions/e1/enable", { enabled: true }, undefined, { headers: { "X-Marasi-Project-Token": "r.1" } });
+  assert.deepEqual(requests[0].headers, { "X-Marasi-Project-Token": "r.1", Authorization: "Bearer secret", "Content-Type": "application/json" });
+
+  const as = (token) => client.get("/extensions", undefined, { headers: { "X-Marasi-Project-Token": token } });
+  await Promise.all([as("r.1"), as("r.1"), as("r.2"), client.get("/extensions")]);
+  assert.equal(requests.length, 4);
+});
+
 test("a pending launch refusal names its pairs for launchPending", async () => {
   const err = await refusal("DELETE", "/launchpad/lp1", {
     status: 409,
@@ -225,6 +237,20 @@ test("an event on the stream reaches the handlers registered for its name", () =
 
   assert.deepEqual(logs, [{ id: "l1", level: "INFO", message: "hello" }]);
   assert.deepEqual(responses, [{ id: "t1", status_code: 200 }]);
+});
+
+test("stream.open reaches its handlers each time the stream opens, a resume too", () => {
+  const { EventSource, sources } = fakeEventSource();
+  const client = createServiceClient({ fetch: fakeFetch().fetch, EventSource });
+  client.use({ url: "http://127.0.0.1:9000", password: "" });
+  let opened = 0;
+  client.on("stream.open", () => opened++);
+  client.openEvents();
+  sources[0].open();
+  client.openEvents({ resume: true });
+  assert.equal(opened, 1);
+  sources[1].open();
+  assert.equal(opened, 2);
 });
 
 test("an unsubscribed handler gets no more events", () => {

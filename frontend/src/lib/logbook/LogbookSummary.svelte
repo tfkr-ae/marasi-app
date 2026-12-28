@@ -16,6 +16,8 @@
 
 	export let store;
 	export let onOpen = (kind, id) => {};
+	/** A right-click or long press on a record: (event, kind, record). */
+	export let onMenu = (event, kind, record) => {};
 
 	$: state = $store;
 	$: filters = state.filters;
@@ -93,7 +95,7 @@
 					</h2>
 					{#each findings as finding (finding.ID)}
 						{@const missing = missingOf("finding", finding)}
-						<button class={row} on:click={() => onOpen("finding", finding.ID)}>
+						<button class={row} on:click={() => onOpen("finding", finding.ID)} on:contextmenu={(event) => onMenu(event, "finding", finding)}>
 							<span class="w-[5.375rem] flex-none"
 								><span
 									class="badge px-1.5 py-0.5 text-3xs font-bold {SEVERITY_BADGE[finding.Severity] ??
@@ -133,7 +135,7 @@
 						{/if}
 						{#each group.items as testCase (testCase.ID)}
 							{@const missing = missingOf("testCase", testCase)}
-							<button class={row} on:click={() => onOpen("testCase", testCase.ID)}>
+							<button class={row} on:click={() => onOpen("testCase", testCase.ID)} on:contextmenu={(event) => onMenu(event, "testCase", testCase)}>
 								<span class="min-w-0 flex-1 truncate text-xs font-semibold" title={testCase.Title}
 									>{testCase.Title}</span
 								>

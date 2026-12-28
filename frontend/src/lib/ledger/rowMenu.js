@@ -17,6 +17,7 @@
 // `icon` is a key into RowMenu.svelte's icon map.
 // The highlight item has `swatches` instead of `sub`: one action item per
 // highlight, then None, each with a `color` (null for None) and `checked`.
+import { extensionItems } from "../extensions/actionItems.js";
 import { canOpenRowMessages } from "../messages/open.js";
 import { pairText, splitMessage } from "../pairMessage.js";
 import { shortType } from "./table.js";
@@ -573,6 +574,7 @@ export function isPartialSelection(pairs, { all = false, count = null } = {}) {
  * `count` pairs (null until counted) can be more than the loaded ones;
  * actions that need each pair are disabled then, and Delete and Remove from
  * launchpad stay enabled for Marasi to refuse what is still launching.
+ * `extensions` are the extension actions on offer (extensionActionsStore).
  */
 export function menuFor(
   pairs,
@@ -590,6 +592,7 @@ export function menuFor(
     column = null,
     query = "",
     clicked = null,
+    extensions = [],
   } = {},
 ) {
   if (pairs.length === 0) return [];
@@ -859,6 +862,7 @@ export function menuFor(
         { id: "s-invert", label: "Invert selection", action: { type: "select", kind: "invert" } },
       ],
     },
+    ...extensionItems(extensions, "pair", { count: n }),
     "sep",
     {
       id: "metadata",

@@ -329,6 +329,7 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
     "compass",
     "ledger",     // slot 9 -> meta+alt+shift+1 / ctrl+alt+shift+1
     "excalidraw", // slot 10 -> meta+alt+shift+2 / ctrl+alt+shift+2
+    "extensions",
   ];
   const customCatalog = buildCatalog({ railOrder: customOrder });
   const opened = openDraft(null, customCatalog);

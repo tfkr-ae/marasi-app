@@ -1,0 +1,196 @@
+// The Extensions page's api over the service client: the open project and its
+// Project token, every /extensions and library route with the tokens a call
+// carries, and an extension's Documents, mapped to the shape
+// createExtensionsStore and createExtensionLibrary keep.
+
+import { readable } from "svelte/store";
+import { isSuperseded } from "../lib/service/errors.js";
+
+/** The Document kind that holds an extension's settings, which Marasi reads. */
+const SETTINGS_KIND = "marasi.settings";
+const SETTINGS_NAME = "Extension settings";
+
+const DOCUMENT_PAGE = 500;
+const LIBRARY = "/extensions/library";
+const PACKAGE_FILE = "application/zip";
+
+/**
+ * An installation, from GET /extensions, an answer or an extension.* event.
+ * `token` is its Extension token, "" unless it runs. `replacedPermissions`
+ * is null when no approved version was replaced here, so nothing is new.
+ */
+export function toExtension(item) {
+  return {
+    id: item.id,
+    name: item.name,
+    packageId: item.package_id ?? "",
+    version: item.version ?? "",
+    author: item.author ?? "",
+    description: item.description ?? "",
+    /** "enabled", "disabled", "untrusted", "error" or "removed". */
+    status: item.status,
+    enabled: item.enabled === true,
+    digest: item.digest ?? "",
+    token: item.extension_token ?? "",
+    permissions: item.permissions ?? [],
+    replacedPermissions: item.replaced_permissions ?? null,
+    error: item.error_message ?? "",
+    differsFromLibrary: item.differs_from_library === true,
+    libraryVersion: item.library_version ?? "",
+    /** When it was last installed, replaced or removed. */
+    updatedAt: item.updated_at ?? "",
+  };
+}
+
+/** A library package, with what it shares with an installation named as in toExtension and toDetails. */
+export function toPackage({ package_id, version, digest, manifest, index, auto_include }) {
+  return {
+    packageId: package_id,
+    name: manifest?.name ?? package_id,
+    version: version ?? "",
+    author: manifest?.author ?? "",
+    description: manifest?.description ?? "",
+    digest: digest ?? "",
+    permissions: manifest?.permissions ?? [],
+    manifest: manifest ?? null,
+    index: index ?? null,
+    autoInclude: auto_include === true,
+  };
+}
+
+/** What only GET /extensions/{id} and a write's answer hold: `manifest`, `index` and the current value of each setting. */
+export function toDetails(item) {
+  return {
+    manifest: item.manifest ?? null,
+    index: item.index ?? null,
+    settings: item.settings ?? {},
+  };
+}
+
+/** A log line, from GET /extensions/{id}/logs or extension.log. */
+export const toLine = ({ time, level, source, text }) => ({ time, level, source, text });
+
+const secretsPath = (packageId) => `${LIBRARY}/${packageId}/secrets`;
+const documentsPath = (id) => `/documents/extension/${id}`;
+
+/** The headers that carry `{project, extension}`, the tokens of a call. */
+export function headersOf({ project = "", extension = "" } = {}) {
+  return {
+    ...(project ? { "X-Marasi-Project-Token": project } : {}),
+    ...(extension ? { "X-Marasi-Extension-Token": extension } : {}),
+  };
+}
+
+/** A Document's `{id, revision}`, or null for none. */
+const toDocument = (doc) => (doc ? { id: doc.id, revision: doc.revision } : null);
+
+/** `instance` is a store of the service instance `client` reaches (activeConnection.js's activeInstance). */
+export function createExtensionsApi(client, instance = readable({ where: "", returning: false })) {
+  /** Calls `method path` with `tokens`, `{project, extension}`. Takes the client's own options. */
+  const call = (link, tokens, method, path, { headers, ...options } = {}) => link.request(method, path, { ...options, headers: { ...headers, ...headersOf(tokens) } });
+
+  // A write the service answers with the installation, as `{extension, details}`.
+  async function change(...request) {
+    const item = await call(...request);
+    return { extension: toExtension(item), details: toDetails(item) };
+  }
+
+  // The names of the API keys saved for a package on the instance machine, never
+  // their values. Null when they couldn't be read, which fails nothing else.
+  async function savedKeys(link, tokens, { packageId, manifest }) {
+    if (!manifest?.secrets?.length) return [];
+    try {
+      return ((await call(link, tokens, "GET", secretsPath(packageId))).items ?? []).map(({ key }) => key);
+    } catch (err) {
+      if (isSuperseded(err)) throw err;
+      console.error("Reading an extension's saved keys failed:", err);
+      return null;
+    }
+  }
+
+  return {
+    /** The client bound to its connection now; every other call takes it first. */
+    bind: () => client.bind(),
+    instance,
+    /** The project the service has open: `{path, token}`. */
+    async project(link) {
+      const status = await link.get("/service/status");
+      return { path: status.project ?? "", token: status.project_token ?? "" };
+    },
+    list: async (link, tokens) => ((await call(link, tokens, "GET", "/extensions")).items ?? []).map(toExtension),
+    savedKeys,
+    async details(link, tokens, id) {
+      const item = await call(link, tokens, "GET", `/extensions/${id}`);
+      const extension = { ...toExtension(item), ...toDetails(item) };
+      return { ...extension, savedKeys: await savedKeys(link, tokens, extension) };
+    },
+    /** Installs `{bytes}`, a package file's, or `{packageId}`, the library's (extensionsStore.install). */
+    install(link, tokens, { bytes, packageId }, { reattachFrom, replace, awaitApproval }) {
+      const options = { ...(reattachFrom ? { reattach_from: reattachFrom } : {}), ...(replace ? { replace } : {}), ...(awaitApproval ? { await_approval: true } : {}) };
+      return change(link, tokens, "POST", "/extensions", packageId ? { body: { package_id: packageId, ...options } } : { query: options, raw: bytes, contentType: PACKAGE_FILE });
+    },
+    /** Approves the package `digest` of `id`, saving `settings` with it when given. */
+    approve: (link, tokens, id, digest, settings) => change(link, tokens, "POST", `/extensions/${id}/approve`, { body: { digest, ...(settings ? { settings } : {}) } }),
+    enable: (link, tokens, id, enabled) => change(link, tokens, "POST", `/extensions/${id}/enable`, { body: { enabled } }),
+    /** Uninstalls `id`, or deletes what a removed one left. Resolves to the extension. */
+    uninstall: async (link, tokens, id, { deleteData }) => toExtension(await call(link, tokens, "DELETE", `/extensions/${id}`, deleteData ? { query: { delete_data: true } } : {})),
+    /** Calls `id`'s Extension route `name` with `input`, which JSON can hold. */
+    callRoute: (link, tokens, id, name, input) => call(link, tokens, "POST", `/extensions/${id}/fn/${encodeURIComponent(name)}`, { body: input }),
+    /** Saves the API key `key` of a package on the instance machine. */
+    saveKey: (link, tokens, packageId, key, value) => call(link, tokens, "PUT", `${secretsPath(packageId)}/${encodeURIComponent(key)}`, { body: { value } }),
+    /**
+     * Makes `values` the saved settings of `id`: over `doc` (settingsDocument)
+     * while it is still at that revision, or a first one. Resolves to the new `doc`.
+     */
+    async saveSettings(link, tokens, id, doc, values) {
+      const saved = doc
+        ? await call(link, tokens, "PUT", `${documentsPath(id)}/${doc.id}`, { body: { body: values }, headers: { "If-Match": `"${doc.revision}"` } })
+        : await call(link, tokens, "POST", documentsPath(id), { body: { kind: SETTINGS_KIND, name: SETTINGS_NAME, body: values } });
+      return toDocument(saved);
+    },
+    /** The Document that holds `id`'s settings, `{id, revision}`, or null with none saved. */
+    async settingsDocument(link, tokens, id) {
+      const page = await call(link, tokens, "GET", documentsPath(id), { query: { kind: SETTINGS_KIND, limit: 1 } });
+      return toDocument(page.items?.[0]);
+    },
+    /** The settings saved with `id`, `{}` for none. */
+    async savedSettings(link, tokens, id) {
+      const { items } = await call(link, tokens, "GET", documentsPath(id), { query: { kind: SETTINGS_KIND, limit: 1 } });
+      const doc = items?.find((d) => d.kind === SETTINGS_KIND);
+      return doc ? (await call(link, tokens, "GET", `${documentsPath(id)}/${doc.id}`)).body : {};
+    },
+    logs: async (link, tokens, id) => ((await call(link, tokens, "GET", `/extensions/${id}/logs`)).items ?? []).map(toLine),
+    /**
+     * What `id` keeps in the project: `{documents, bytes, settings}`.
+     * `settings` is whether any were saved; their Document isn't counted.
+     */
+    async saved(link, tokens, id) {
+      const saved = { documents: 0, bytes: 0, settings: false };
+      let cursor;
+      do {
+        const page = await call(link, tokens, "GET", documentsPath(id), { query: { limit: DOCUMENT_PAGE, cursor } });
+        for (const doc of page.items ?? []) {
+          if (doc.kind === SETTINGS_KIND) saved.settings = true;
+          else {
+            saved.documents++;
+            saved.bytes += doc.body_size ?? 0;
+          }
+        }
+        cursor = page.next_cursor ?? undefined;
+      } while (cursor);
+      return saved;
+    },
+
+    /** The library's packages. */
+    packages: async (link, tokens) => ((await call(link, tokens, "GET", LIBRARY)).items ?? []).map(toPackage),
+    /** Saves a package in the library: `{bytes}`, a file's, or that of the installed extension `{id}`. */
+    addPackage: async (link, tokens, { bytes, id }) => toPackage(await call(link, tokens, "POST", LIBRARY, bytes ? { raw: bytes, contentType: PACKAGE_FILE } : { body: { installation_id: id } })),
+    removePackage: (link, tokens, packageId) => call(link, tokens, "DELETE", `${LIBRARY}/${packageId}`),
+    setAutoInclude: (link, tokens, packageId, on) => call(link, tokens, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } }),
+    /** The package in a file's bytes, neither installed nor saved. Null for one Marasi can't read. */
+    async packageOf(link, tokens, bytes) {
+      const { digest, manifest, index } = await call(link, tokens, "POST", "/extensions/validate", { raw: bytes, contentType: PACKAGE_FILE });
+      return digest && manifest ? toPackage({ package_id: manifest.id, version: manifest.version, digest, manifest, index }) : null;
+    },
+  };
+}

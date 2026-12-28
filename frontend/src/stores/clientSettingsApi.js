@@ -36,7 +36,8 @@ export function primeClientSettings(client) {
 /**
  * `{list, get, set, delete}` over `client`. Settings are
  * `{client, key, value, updated_at}`; `get` resolves to null for a key the
- * project doesn't have, and deleting a missing key is no error.
+ * project doesn't have, and deleting a missing key is no error. A write
+ * takes the client's own `options`, such as `headers`.
  */
 export function createClientSettings(client) {
   return {
@@ -58,13 +59,13 @@ export function createClientSettings(client) {
       }
       return orNull(client.get(settingPath(key)));
     },
-    set: (key, value) => {
+    set: (key, value, options) => {
       primed.clear();
-      return client.put(settingPath(key), { value });
+      return client.put(settingPath(key), { value }, undefined, options);
     },
-    delete: async (key) => {
+    delete: async (key, options) => {
       primed.clear();
-      await client.del(settingPath(key));
+      await client.del(settingPath(key), undefined, undefined, options);
     },
   };
 }

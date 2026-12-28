@@ -30,6 +30,7 @@ const TYPE_NAMES = {
   launchpad: "launchpad",
   logbook: "logbook",
   secrets: "secrets",
+  settings: "settings",
   state: "state",
   traffic: "traffic",
 };
@@ -68,6 +69,11 @@ for (const { name, api, types, snippets, recorded } of EDITORS) {
   });
 }
 
+test("emit's detail names every Extension event Marasi reserves", () => {
+  assert.ok(reference.events.length);
+  for (const event of reference.events) assert.match(MARASI_API.marasi.children.emit.details, new RegExp(`\\b${event}\\b`));
+});
+
 // The labels `source` offers at the end of `text`.
 function offered(source, text) {
   const state = EditorState.create({ doc: text, extensions: [StreamLanguage.define(lua)] });
@@ -77,6 +83,8 @@ function offered(source, text) {
 test("each editor completes its own API", () => {
   assert.deepEqual(offered(extensionCompletionSource, "marasi:doc"), ["documents"]);
   assert.deepEqual(offered(extensionCompletionSource, "marasi:documents():ren"), ["rename"]);
+  assert.deepEqual(offered(extensionCompletionSource, "marasi:settings():g"), ["get"]);
+  assert.deepEqual(offered(extensionCompletionSource, "settings:g"), ["get"]);
   assert.deepEqual(offered(extensionCompletionSource, "request:set_h"), ["set_host", "set_highlight"]);
   assert.deepEqual(offered(checkpointCompletionSource, "marasi:doc"), []);
   assert.deepEqual(offered(checkpointCompletionSource, "request:set_h"), []);

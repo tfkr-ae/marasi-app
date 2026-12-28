@@ -189,6 +189,9 @@
       ]
     }
   },
+  "events": [
+    "notify"
+  ],
   "globals": [
     "print"
   ],
@@ -213,6 +216,7 @@
       "request_builder",
       "scope",
       "secrets",
+      "settings",
       "state",
       "traffic"
     ],
@@ -301,7 +305,7 @@
       "uuid"
     ]
   },
-  "marasi": "v0.0.0-20261228082440-2a4b6a49f164",
+  "marasi": "v0.0.0-20261228143419-8afc8e99f475",
   "types": {
     "RequestBuilder": [
       "add_header",
@@ -465,6 +469,9 @@
       "update_rule"
     ],
     "secrets": [
+      "get"
+    ],
+    "settings": [
       "get"
     ],
     "state": [

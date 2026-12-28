@@ -621,7 +621,7 @@ function everyContextState() {
     on("/ledger", requestDrawer(websocketUpgrade)),
     on("/armory"),
     armoryDrawerOpen(),
-    ...["launchpad", "checkpoint", "logbook", "compass", "cyberchef", "excalidraw"].map((page) => on(`/${page}`)),
+    ...["launchpad", "checkpoint", "logbook", "compass", "extensions", "cyberchef", "excalidraw"].map((page) => on(`/${page}`)),
     { ...on("/checkpoint"), checkpointView: "rules" },
     { ...on("/launchpad"), launchpadTreeFocused: true },
   ];
@@ -677,7 +677,7 @@ test("Connections… bound in a custom profile opens from every menu context", (
   }
 });
 
-test("the CyberChef page has its own menu, and Go to CyberChef is ⌘8 everywhere", () => {
+test("the CyberChef page has its own menu, and Go to Extensions is ⌘8 everywhere", () => {
   const dispatcher = mac();
   const chef = on("/cyberchef");
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), chef), "cyberchef.bake");
@@ -691,7 +691,7 @@ test("the CyberChef page has its own menu, and Go to CyberChef is ⌘8 everywher
   // The recipe keys are CyberChef's alone.
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/")), null);
   for (const state of [on("/"), on("/ledger"), chef, on("/compass")]) {
-    assert.equal(dispatcher.resolve(cmd("8", "Digit8"), state), "global.go-cyberchef", state.route);
+    assert.equal(dispatcher.resolve(cmd("8", "Digit8"), state), "global.go-extensions", state.route);
   }
 });
 
@@ -782,10 +782,10 @@ test("Excalidraw keeps Ctrl versions of its keys on Windows/Linux", () => {
   assert.equal(dispatcher.resolve({ ...event, target: { tagName: "BODY" } }, on("/excalidraw")), "global.reset-text-size");
 });
 
-test("Interactsh is in the Go to menu group on ⌘⌥⇧2 by default, and runs from every context when rebound", () => {
+test("Interactsh is in the Go to menu group on ⌘⌥⇧3 by default, and runs from every context when rebound", () => {
   const catalog = buildCatalog();
   const factory = createDispatcher({ catalog, platform: MACOS, keybindings: { config: factoryKeybindings(), problem: "" } });
-  assert.deepEqual(factory.bindingsFor("global.go-interact"), ["meta+alt+shift+2"]);
+  assert.deepEqual(factory.bindingsFor("global.go-interact"), ["meta+alt+shift+3"]);
 
   const globalEntries = catalog
     .inContext("global")
@@ -801,7 +801,7 @@ test("Interactsh is in the Go to menu group on ⌘⌥⇧2 by default, and runs f
   const interactRow = goTo.items.find((item) => item.actionId === "global.go-interact");
   assert.ok(interactRow, "Interactsh appears in Go to menu group");
   assert.equal(interactRow.name, "Interactsh");
-  assert.equal(interactRow.menuKey, "meta+alt+shift+2");
+  assert.equal(interactRow.menuKey, "meta+alt+shift+3");
 
   const profile = {
     id: "work",
@@ -836,7 +836,7 @@ test("Interactsh is in the Go to menu group on ⌘⌥⇧2 by default, and runs f
   assert.equal(boundRow.menuKey, "meta+shift+b");
 });
 
-test("reconfiguring the dispatcher with a custom rail order immediately updates ⌘2-⌘8 / ⌘⌥⇧1-2 and ⌘K → Go to", () => {
+test("reconfiguring the dispatcher with a custom rail order immediately updates ⌘2-⌘8 / ⌘⌥⇧1-3 and ⌘K → Go to", () => {
   const customOrder = [
     "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2
     "interact",   // slot 3 -> ⌘3 / Ctrl+3
@@ -847,6 +847,7 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
     "checkpoint", // slot 8 -> ⌘8 / Ctrl+8
     "excalidraw", // slot 9 -> ⌘⌥⇧1
     "compass",    // slot 10 -> ⌘⌥⇧2
+    "extensions", // slot 11 -> ⌘⌥⇧3
   ];
   const macDispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
   const winDispatcher = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
@@ -899,6 +900,7 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
       ["global.go-checkpoint", "meta+8"],
       ["global.go-excalidraw", "meta+alt+shift+1"],
       ["global.go-compass", "meta+alt+shift+2"],
+      ["global.go-extensions", "meta+alt+shift+3"],
       ["global.go-settings", "meta+,"],
     ],
   );
