@@ -5,13 +5,14 @@
 	// stores/createExtensionsStore.js); while the page is open it watches the
 	// selected extension.
 	import { onMount } from "svelte";
-	import { getModalStore } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { PanelLeft, Search } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../lib/keybindings/app.js";
 	import { phoneWidth } from "../../lib/platform.js";
+	import { reviewExtension } from "../../lib/extensions/approval.js";
 	import ExtensionHeader from "../../lib/extensions/ExtensionHeader.svelte";
 	import ExtensionsDock from "../../lib/extensions/ExtensionsDock.svelte";
 	import StateStrip from "../../lib/extensions/StateStrip.svelte";
@@ -20,6 +21,7 @@
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 
 	const modalStore = getModalStore();
+	const toastStore = getToastStore();
 	let dock;
 	let searchInput;
 	let shown = [];
@@ -28,6 +30,11 @@
 
 	$: ext = $extensionsStore.selected;
 	$: ({ tabs, open } = tabsFor($extensionsStore.tab, $phoneWidth));
+
+	// The buttons of the strips under the header, by strip.
+	const stripActions = {
+		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension({ store: extensionsStore, modalStore, toastStore }, ext.id) }],
+	};
 
 	// ↑/↓ move the selection through what the dock lists, outside fields,
 	// editors and modals.
@@ -69,7 +76,7 @@
 	{#if ext}
 		<section class="flex min-w-0 flex-1 flex-col" aria-label={ext.name}>
 			{#key ext.id}<ExtensionHeader store={extensionsStore} {ext} />{/key}
-			<StateStrip {ext} />
+			<StateStrip {ext} actions={stripActions} />
 			<div class="flex h-9 flex-none items-stretch border-b border-surface-500/30 text-xs {$phoneWidth ? '' : 'px-2'}" role="tablist" aria-label="Extension">
 				{#each tabs as tab (tab.key)}
 					<button

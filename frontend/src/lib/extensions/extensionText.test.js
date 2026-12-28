@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { superseded } from "../service/errors.js";
-import { exfiltrates, permissionText, refusal, savedText, stripsOf } from "./extensionText.js";
+import { exfiltrates, permissionRows, permissionText, refusal, savedText, stripsOf } from "./extensionText.js";
 
 test("the state strip says what an extension waits for, or its error", () => {
   assert.deepEqual(stripsOf({ status: "enabled" }), []);
@@ -21,6 +21,14 @@ test("saved data reads as its documents, its size and whether settings were save
 test("network and hooks:write can send project data out, and an unknown permission reads as its key", () => {
   assert.deepEqual(["network", "hooks:write", "traffic:read"].map((p) => exfiltrates([p])), [true, true, false]);
   assert.equal(permissionText("future:thing"), "future:thing");
+});
+
+test("permissions the replaced version didn't have come first, as new", () => {
+  const rows = (replaced) => permissionRows(["traffic:read", "network", "hooks:read"], replaced).map((r) => [r.permission, r.added]);
+  assert.deepEqual(rows(["traffic:read"]), [["network", true], ["hooks:read", true], ["traffic:read", false]]);
+  // It had none, so all are new; with no approved version replaced, none is.
+  assert.deepEqual(rows([]).map(([, added]) => added), [true, true, true]);
+  assert.deepEqual(rows(null), [["traffic:read", false], ["network", false], ["hooks:read", false]]);
 });
 
 test("a refusal is one short phrase, and a call the app has moved on from says nothing", () => {

@@ -78,6 +78,9 @@
 	} from "../stores/checkpointStore";
 	import { checkpointBadge } from "../lib/checkpointBadge.js";
 	import { armoryBadge } from "../lib/armory/armoryBadge.js";
+	import { reviewExtension } from "../lib/extensions/approval.js";
+	import { waitingBadge, waitingText } from "../lib/extensions/waiting.js";
+	import { extensionsStore } from "../stores/extensionsStore.js";
 	import { activeCountsOf, armoryStore } from "../stores/armoryStore";
 	import { select } from "../lib/storeSelect.js";
 	import { keyOf } from "../lib/checkpoint/itemContext.js";
@@ -104,7 +107,7 @@
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
-	import { showToast, toastError, toastWarning } from "../lib/toasts.js";
+	import { showToast, toastError, toastJump, toastWarning } from "../lib/toasts.js";
 	import { railOrder, railPages, saveRailOrder } from "../stores/railOrderStore.js";
 	import BottomBar from "../lib/components/BottomBar.svelte";
 	import { closeTopOverlay, isolateOverlays } from "../lib/overlayIsolation.js";
@@ -239,13 +242,32 @@
 	// The Armory icon's active-runs badge, paused ones included (see armoryBadge).
 	$: armoryCounts = activeCountsOf({ activeRuns: $armoryActiveRuns });
 	$: runningBadge = armoryBadge(armoryCounts.total, armoryCounts.paused);
+	// The Extensions icon's badge: how many wait for approval (see waitingBadge).
+	const waitingExtensions = select(extensionsStore, (s) => s.waiting.length);
+	$: approvalBadge = waitingBadge($waitingExtensions);
+	// A project opened with extensions that wait says so in one toast, once it shows.
+	// The project is passed only so that another one asks again.
+	$: if ($appState.started && $connectionStore.phase === "connected" && $connectionStore.loaded) toastWaiting($loadedProject);
+	function toastWaiting() {
+		const waiting = extensionsStore.takeWaiting();
+		if (waiting.length) toastJump(toastStore, waitingText(waiting), "Review", reviewWaiting);
+	}
+	async function reviewWaiting() {
+		await goToRoute("/extensions");
+		const next = get(extensionsStore).waiting[0];
+		if (!next) return;
+		extensionsStore.select(next.id);
+		reviewExtension({ store: extensionsStore, modalStore, toastStore }, next.id);
+	}
 	$: railTileTitles = {
 		checkpoint: heldBadge.title,
 		armory: runningBadge.title,
+		extensions: approvalBadge.title,
 	};
 	$: barBadges = {
 		checkpoint: heldBadge.label,
 		armory: runningBadge.label,
+		extensions: approvalBadge.label,
 	};
 	function openRailPage(item) {
 		if (item.id === "interact") return openInteract();
@@ -463,6 +485,7 @@
 		UpstreamProxy: lazyModal(() => import("../lib/components/UpstreamProxyModal.svelte")),
 		UpstreamProxyCA: lazyModal(() => import("../lib/components/UpstreamProxyCAModal.svelte")),
 		UninstallExtension: lazyModal(() => import("../lib/extensions/UninstallModal.svelte")),
+		ApproveExtension: lazyModal(() => import("../lib/extensions/ApprovalModal.svelte")),
 		CompassRule: lazyModal(() => import("../lib/compass/RuleModal.svelte")),
 		ExportReport: lazyModal(() => import("../lib/logbook/ExportReview.svelte")),
 		Connections: lazyModal(() => import("../lib/connection/ConnectionsModal.svelte")),
@@ -839,7 +862,7 @@
 						>
 							<svelte:fragment slot="lead">
 								<div
-									class="{item.id === 'checkpoint' || item.id === 'armory' ? 'relative ' : ''}flex justify-center items-center w-full"
+									class="{item.id === 'checkpoint' || item.id === 'armory' || item.id === 'extensions' ? 'relative ' : ''}flex justify-center items-center w-full"
 								>
 									<svelte:component this={RAIL_ICONS[item.id]} size="20" />
 									{#if item.id === "checkpoint" && heldBadge.label}
@@ -854,6 +877,12 @@
 											data-testid="armory-badge"
 											aria-label={runningBadge.text}
 										>{runningBadge.label}</span>
+									{:else if item.id === "extensions" && approvalBadge.label}
+										<span
+											class="badge-icon variant-filled-primary pointer-events-none absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none ring-2 ring-surface-50 dark:ring-surface-800"
+											data-testid="extensions-badge"
+											aria-label={approvalBadge.title}
+										>{approvalBadge.label}</span>
 									{/if}
 								</div>
 							</svelte:fragment>
