@@ -71,6 +71,8 @@ export function createExtensionsStore(api, timers = globalThis) {
   // Counts the changes seen, with the newest one of each extension.
   let seen = 0;
   let changes = new Map();
+  // Whether a project was opened since takeWaiting was last asked.
+  let opened = false;
   let watchers = 0;
   let documentTimer = null;
   const reads = { list: latestRequest(), details: latestRequest(), saved: latestRequest(), logs: latestRequest() };
@@ -184,16 +186,23 @@ export function createExtensionsStore(api, timers = globalThis) {
     return { ...extension, ...toDetails(answer) };
   }
 
+  const details = (id) => bound("reading an extension", (link) => api.details(link, { project: get(store).project?.token }, id));
+
+  const isWaiting = (extension) => extension.status === "untrusted";
+
   const view = derived(store, (state) => {
     const selected = selectedOf(state);
     const part = (key) => (selected && state[key]?.id === selected.id ? state[key].value : null);
     const details = part("details");
+    const installed = installedOf(state);
     return {
       loaded: state.loaded,
       /** The project they were read from, `{path, token}`, or null. */
       project: state.project,
       /** The project's extensions, by name. */
-      installed: installedOf(state),
+      installed,
+      /** Those that wait for approval. */
+      waiting: installed.filter(isWaiting),
       /** Removed extensions whose saved data the project keeps. */
       kept: state.all.filter((e) => !isInstalled(e)),
       /** The selected extension with toDetails' fields once read, or null with none installed. */
@@ -207,7 +216,11 @@ export function createExtensionsStore(api, timers = globalThis) {
 
   return {
     subscribe: view.subscribe,
-    load: () => read(),
+    async load() {
+      const run = generation;
+      await read();
+      if (run === generation) opened = true;
+    },
     /** Reads everything again in place, keeping the selection and the tab. */
     resync: () => read(),
     /** Reads the extensions again, such as after a change that publishes no event. */
@@ -215,6 +228,7 @@ export function createExtensionsStore(api, timers = globalThis) {
     /** Forgets the project. */
     clear() {
       generation++;
+      opened = false;
       changes = new Map();
       arrived = [];
       timers.clearTimeout(documentTimer);
@@ -242,7 +256,36 @@ export function createExtensionsStore(api, timers = globalThis) {
     call,
     change,
     /** Any installed extension with its details, read afresh. */
-    details: (id) => bound("reading an extension", (link) => api.details(link, { project: get(store).project?.token }, id)),
+    details,
+    /**
+     * Installs a package file's bytes, over an installed copy of the same
+     * package. It waits for approval unless Marasi starts it at once.
+     */
+    install: (bytes) => change(null, "POST", "/extensions", { query: { replace: true }, raw: bytes, contentType: "application/zip" }),
+    /**
+     * Approves `id` as reviewed: `digest` is the version that was shown, and
+     * `settings` the values to save with it. Resolves to `{approved: true,
+     * extension}`, or, with another version there now, approves nothing and
+     * resolves to `{approved: false, extension}` with that one to review.
+     */
+    async approve(id, digest, { settings } = {}) {
+      try {
+        const body = { digest, ...(settings ? { settings } : {}) };
+        return { approved: true, extension: await change(id, "POST", `/extensions/${id}/approve`, { body }) };
+      } catch (err) {
+        if (err?.code !== "extension_changed") throw err;
+        return { approved: false, extension: await details(id) };
+      }
+    },
+    /**
+     * The extensions that waited when the project was opened, handed over
+     * once per opening; empty after that.
+     */
+    takeWaiting() {
+      if (!opened) return [];
+      opened = false;
+      return installedOf(get(store)).filter(isWaiting);
+    },
     setEnabled: (id, enabled) => change(id, "POST", `/extensions/${id}/enable`, { body: { enabled } }),
     /** Uninstalls `id`, keeping its Documents and settings unless `deleteData`. */
     async uninstall(id, { deleteData = false } = {}) {

@@ -41,6 +41,16 @@ const PERMISSIONS = {
 /** What `permission` allows, in plain language. */
 export const permissionText = (permission) => PERMISSIONS[permission] ?? permission;
 
+/**
+ * `permissions` as `[{permission, added}]`, the new ones first. `replaced` is
+ * what the approved version this one replaced had, or null for none: then
+ * nothing is new.
+ */
+export function permissionRows(permissions, replaced = null) {
+  const rows = permissions.map((permission) => ({ permission, added: replaced !== null && !replaced.includes(permission) }));
+  return [...rows.filter((r) => r.added), ...rows.filter((r) => !r.added)];
+}
+
 // The permissions Marasi's catalog gives an exfiltration warning.
 const EXFILTRATION = new Set(["network", "hooks:write"]);
 
@@ -71,6 +81,8 @@ const CHANGED = {
 export function refusal(what, err) {
   if (isSuperseded(err)) return null;
   if (CHANGED[err?.code]) return { kind: "warning", text: CHANGED[err.code] };
+  // Marasi's text on one is about the zip inside.
+  if (err?.code === "invalid_extension_archive") return { kind: "error", text: "Not an extension package" };
   const why = serviceErrorMessage(err, "");
   return { kind: "error", text: why ? `${what}: ${why}` : what };
 }

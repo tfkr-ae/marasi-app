@@ -1,8 +1,14 @@
 <script>
 	// The Extensions sidebar: the project's extensions with their status and
-	// version, narrowed by the search. A pick selects one in the store.
+	// version, narrowed by the search. A pick selects one in the store, and +
+	// installs a package file.
+	import { getContext } from "svelte";
+	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
+	import { Plus } from "lucide-svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
 	import { reveal } from "../dock/dock.js";
+	import { mobile, phoneWidth } from "../platform.js";
+	import { startInstall } from "./approval.js";
 	import { STATUS } from "./extensionText.js";
 
 	/** The extensions store. */
@@ -11,6 +17,24 @@
 	export let shown = [];
 	/** The search input, focused by the dock strip and ⌘S. */
 	export let searchInput = null;
+
+	const app = { store, modalStore: getModalStore(), toastStore: getToastStore() };
+	const dock = getContext("dock");
+	let fileInput;
+	let installing = false;
+
+	async function picked() {
+		const file = fileInput.files?.[0];
+		// Emptied, so picking the same file again is a change.
+		fileInput.value = "";
+		if (!file) return;
+		installing = true;
+		const installed = await startInstall(app, async () => store.install(new Uint8Array(await file.arrayBuffer())));
+		// The open dock covers a phone's page: close it on the one installed, as a pick does.
+		if (installed && $phoneWidth) dock?.collapse();
+		installing = false;
+	}
+	$: actions = [{ label: "Install from file", icon: Plus, compact: true, disabled: installing, onClick: () => fileInput.click() }];
 
 	let search = "";
 	$: text = search.trim().toLowerCase();
@@ -26,7 +50,10 @@
 		searchPlaceholder="Search extensions"
 		onSearch={(value) => (search = value)}
 		bind:searchInput
+		{actions}
 	/>
+	<!-- A phone's file picker doesn't know the type, and would offer nothing. -->
+	<input bind:this={fileInput} type="file" class="hidden" accept={$mobile ? undefined : ".marasi-ext"} data-testid="extension-file" on:change={picked} />
 	<div class="min-h-0 flex-1 overflow-auto" role="listbox" aria-label="Extensions">
 		{#each shown as ext (ext.id)}
 			{@const on = ext.id === $store.selected?.id}

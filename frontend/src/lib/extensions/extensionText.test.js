@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { superseded } from "../service/errors.js";
-import { exfiltrates, permissionText, refusal, savedText, stripsOf } from "./extensionText.js";
+import { exfiltrates, permissionRows, permissionText, refusal, savedText, stripsOf } from "./extensionText.js";
 
 test("the state strip says what an extension waits for, or its error", () => {
   assert.deepEqual(stripsOf({ status: "enabled" }), []);
@@ -23,6 +23,14 @@ test("network and hooks:write can send project data out, and an unknown permissi
   assert.equal(permissionText("future:thing"), "future:thing");
 });
 
+test("permissions the replaced version didn't have come first, as new", () => {
+  const rows = (replaced) => permissionRows(["traffic:read", "network", "hooks:read"], replaced).map((r) => [r.permission, r.added]);
+  assert.deepEqual(rows(["traffic:read"]), [["network", true], ["hooks:read", true], ["traffic:read", false]]);
+  // It had none, so all are new; with no approved version replaced, none is.
+  assert.deepEqual(rows([]).map(([, added]) => added), [true, true, true]);
+  assert.deepEqual(rows(null), [["traffic:read", false], ["network", false], ["hooks:read", false]]);
+});
+
 test("a refusal is one short phrase, and a call the app has moved on from says nothing", () => {
   const coded = (code, message) => Object.assign(new Error(`POST /x: ${code}`), { code, body: { error: code, message } });
   assert.deepEqual(refusal("Not turned on", coded("extension_changed", "long")), { kind: "warning", text: "Extension changed" });
@@ -30,5 +38,7 @@ test("a refusal is one short phrase, and a call the app has moved on from says n
   assert.deepEqual(refusal("Not turned on", coded("not_found")), { kind: "warning", text: "Extension is gone" });
   assert.deepEqual(refusal("Not turned on", coded("lua_error", "hooks.lua:3: oops")), { kind: "error", text: "Not turned on: hooks.lua:3: oops" });
   assert.deepEqual(refusal("Not turned on", coded("internal_server_error")), { kind: "error", text: "Not turned on" });
+  const junk = coded("invalid_extension_archive", "invalid extension archive: reading zip archive: zip: not a valid zip file");
+  assert.deepEqual(refusal("Not installed", junk), { kind: "error", text: "Not an extension package" });
   assert.equal(refusal("Not turned on", superseded("POST /x")), null);
 });
