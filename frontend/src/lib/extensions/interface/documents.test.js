@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { innerDocument, outerDocument, POLICY } from "./documents.js";
 
+const THEME = { mode: "dark", text_scale: 1.125, highlights: { 1: "#ef4444" }, compact: false };
+const inside = (more) => innerDocument({ html: "", sdk: "", theme: THEME, key: "k", ...more });
+
 const elements = (node, name) => [...(node.nodeName === name ? [node] : []), ...(node.childNodes ?? []).flatMap((child) => elements(child, name))];
 const attr = (node, name) => node.attrs.find((a) => a.name === name)?.value;
 
@@ -15,7 +18,7 @@ const tricks = {
 };
 for (const [what, html] of Object.entries(tricks)) {
   test(`the policy and the SDK come before the interface's own code, with ${what}`, () => {
-    const outer = parse(outerDocument({ inner: innerDocument({ html, sdk: 'sdk("</script><!--")', key: "k" }), relay: "relay()", key: "k" }));
+    const outer = parse(outerDocument({ inner: inside({ html, sdk: 'sdk("</script><!--")' }), relay: "relay()", key: "k" }));
     const [frame] = elements(outer, "iframe");
     assert.equal(attr(frame, "sandbox"), "allow-scripts");
     assert.equal(attr(elements(outer, "meta")[1], "content"), POLICY);
@@ -29,7 +32,21 @@ for (const [what, html] of Object.entries(tricks)) {
 }
 
 test("the interface's own html and body attributes stay", () => {
-  const inner = parse(innerDocument({ html: tricks["a doctype, html and head of its own"], sdk: "", key: "k" }));
+  const inner = parse(inside({ html: tricks["a doctype, html and head of its own"] }));
   assert.equal(attr(elements(inner, "html")[0], "lang"), "en");
   assert.equal(attr(elements(inner, "body")[0], "class"), "b");
+});
+
+test("the app's look is there before the interface's own code, with its styles", () => {
+  const inner = parse(inside({ html: tricks["a doctype, html and head of its own"], css: "b{}" }));
+  assert.equal(attr(elements(inner, "html")[0], "data-m-theme"), "dark");
+  assert.deepEqual(elements(inner, "head")[0].childNodes.slice(2).map((n) => n.nodeName), ["style", "style", "script", "script"]);
+  assert.deepEqual(elements(inner, "style").map((s) => s.childNodes[0].value), ["b{}", ":root{--m-scale:1.125;--m-highlight-1:#ef4444;}"]);
+  assert.deepEqual(JSON.parse(attr(elements(inner, "script")[0], "data-theme")), THEME);
+});
+
+test("without the styles there is no CSS, and the SDK still knows the look", () => {
+  const inner = parse(inside({}));
+  assert.deepEqual(elements(inner, "style"), []);
+  assert.deepEqual(JSON.parse(attr(elements(inner, "script")[0], "data-theme")), THEME);
 });

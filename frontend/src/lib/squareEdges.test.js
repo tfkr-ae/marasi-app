@@ -14,13 +14,18 @@ import { lineOf, sourceFiles, SRC } from "./testSourceFiles.js";
 const APP_CSS = join(SRC, "app.css");
 const EXTENSIONS = [".svelte", ".js", ".css"];
 
-// rounded-full that isn't a dot but is still meant to be a circle. `text` is
+// rounded-full that isn't a dot, or a radius in CSS, that is still meant to be a circle. `text` is
 // a piece of the offending line; a stale entry fails the test too.
 const CIRCLES = [
   {
     file: "routes/+layout.svelte",
     text: "h-full w-full animate-ping rounded-full",
     reason: "the update dot's ping halo, sized to the h-3 w-3 dot under it",
+  },
+  {
+    file: "lib/extensions/interface/sdk/styles.css",
+    text: "border-radius: 9999px",
+    reason: "an interface's status dot and switch, the two round forms of DESIGN.md",
   },
 ];
 
@@ -83,7 +88,7 @@ function scan() {
     for (const match of text.matchAll(RADIUS)) {
       const n = lineOf(text, match.index);
       const line = lines[n - 1];
-      if (isComment(line) || ZERO.test(match[1].trim())) continue;
+      if (isComment(line) || ZERO.test(match[1].trim()) || allowed(file, line)) continue;
       offenders.push(`${file}:${n}: ${line.trim()}`);
     }
   }
@@ -102,7 +107,7 @@ test("no rounded corners in the frontend: only rounded-none, rounded-0 and round
     offenders,
     [],
     "Marasi is square-edged. Remove the rounded class or radius (rounded-none if Skeleton rounds it); " +
-      "rounded-full is only for a dot at most h-4 w-4, or an entry in CIRCLES with a reason:\n" +
+      "rounded-full is only for a dot at most h-4 w-4, or needs an entry in CIRCLES with a reason:\n" +
       offenders.join("\n"),
   );
 });
