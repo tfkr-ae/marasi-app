@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCatalog, createCatalog, railSlotDefaultBinding } from "./catalog.js";
+import { buildCatalog, createCatalog, interfaceActionId, railSlotDefaultBinding } from "./catalog.js";
 import { createKeymap } from "./keymap.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
 
@@ -288,4 +288,13 @@ test("railSlotDefaultBinding formats primary 2-8 and overflow alt+shift+1..9 bin
   assert.equal(railSlotDefaultBinding({ id: "interact" }, 8, WINDOWS_LINUX), "ctrl+alt+shift+2");
   assert.equal(railSlotDefaultBinding({ id: "extra" }, 9, MACOS), "meta+alt+shift+3");
   assert.equal(railSlotDefaultBinding({ id: "extra" }, 16, MACOS), null);
+});
+
+test("an interface's action keeps its id across projects, for any package ID, and yields its key to a profile's", () => {
+  const ids = ["tfkr/my-ext", "tfkr/my.ext", "tfkr/my_ext", "tfkr/my--ext", "tfkr-/x"].map(interfaceActionId);
+  assert.equal(ids[0], "global.open-extension.tfkr.my-ext");
+  assert.equal(new Set(ids).size, ids.length);
+  const interfaces = ["tfkr/my.ext", "tfkr/b"].map((packageId) => ({ packageId, name: packageId, label: "L" }));
+  const keymap = createKeymap(buildCatalog({ interfaces }), MACOS, { "global.go-home": ["meta+alt+1"] });
+  assert.deepEqual(interfaces.map(({ packageId }) => keymap.bindingsFor(interfaceActionId(packageId))), [[], ["meta+alt+2"]]);
 });

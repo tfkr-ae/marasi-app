@@ -1,0 +1,29 @@
+// Everything the bridge answers an interface with. This list is the
+// interface's whole reach (docs/agents/maps/extensions.md, "The bridge").
+// A part is a file here, `{operations, sources, start}`, each optional:
+//
+// - operations: `{name: {permission, run(mount, ...args)}}`. `run` returns the
+//   answer, or throws `refuse(code, message)`.
+// - sources: `{name: {permission, listen(mount, name, send)}}`, what an
+//   interface can listen to. `listen` calls `send(data)` for each `name` and
+//   returns what stops it.
+// - start(mount): runs once the SDK is ready, before its `ready()` resolves,
+//   and may return what stops it. For what the app sends unasked, with
+//   `mount.push`.
+//
+// `permission` is what the extension must have been granted, or null for none.
+// The interface's code is not trusted: a part checks every argument.
+import { own } from "./own.js";
+
+export const PARTS = [
+  // The extension's own routes, events and log.
+  own,
+
+  // The project's data.
+
+  // The app's look.
+
+  // The app's page: toasts, navigation, files and links.
+
+  // The researcher's shortcuts.
+];

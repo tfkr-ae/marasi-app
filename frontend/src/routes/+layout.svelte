@@ -81,6 +81,10 @@
 	import { followerFor } from "../lib/extensions/actions.js";
 	import { reviewExtension } from "../lib/extensions/approval.js";
 	import { waitingBadge, waitingText } from "../lib/extensions/waiting.js";
+	import { interfaceIcon } from "../lib/extensions/interface/icons.js";
+	import InterfacePages from "../lib/extensions/interface/InterfacePages.svelte";
+	import { interfaceIdOf, interfacePath, reopenablePath } from "../lib/extensions/interface/route.js";
+	import { extensionInterfaces } from "../stores/extensionInterfacesStore.js";
 	import { extensionNotifications } from "../stores/extensionNotificationsStore.js";
 	import { extensionsStore } from "../stores/extensionsStore.js";
 	import { activeCountsOf, armoryStore } from "../stores/armoryStore";
@@ -439,6 +443,13 @@
 		...bottomBarSplit.more.map((item) =>
 			toBottomBarItem(item, barBadges),
 		),
+		...$extensionInterfaces.map(({ id, label, icon }) => ({
+			id: `extension-${id}`,
+			label,
+			icon: interfaceIcon(icon),
+			path: interfacePath(id),
+			go: () => goToRoute(interfacePath(id)),
+		})),
 		{
 			id: "settings",
 			label: "Settings",
@@ -523,7 +534,7 @@
 				? $loadedProject?.name
 				: null,
 		connection: $connectionStore.connection?.name,
-		page: pageName($page.url.pathname),
+		page: pageName($page.url.pathname) ?? $extensionInterfaces.find((e) => e.id === interfaceIdOf($page.url.pathname))?.label,
 	});
 	$: setWindowTitle(title)?.catch?.((err) =>
 		console.error("Setting the window title failed:", err),
@@ -540,7 +551,7 @@
 	$: if ($connectionStore.phase !== "idle")
 		reportWindowState(
 			$connectionStore.connection.id,
-			startPagePending ? startSpec.page : $page.url.pathname,
+			reopenablePath(startPagePending ? startSpec.page : $page.url.pathname),
 		);
 	function reportWindowState(connectionId, path) {
 		const at = `${connectionId}\n${path}`;
@@ -741,7 +752,7 @@
 			stopPreloads = scheduleRoutePreloads({ preload: preloadRoute });
 			// A window opened on a page goes there once its project loads.
 			if (startSpec.page)
-				goToRoute(startSpec.page).catch((err) =>
+				goToRoute(reopenablePath(startSpec.page)).catch((err) =>
 					console.error("Opening the window's page failed:", err),
 				);
 
@@ -916,6 +927,29 @@
 						{/if}
 					</div>
 				{/each}
+				<!-- The extensions' interfaces, by name, after the app's own pages.
+				     Each has the rail's own width (less its border): a tile's
+				     grid would grow to its label, and take every tile with it. -->
+				{#each $extensionInterfaces as { id, name, label, icon } (id)}
+					<div class={$mobile ? "w-[calc(var(--mobile-rail-width)-1px)]" : "w-[calc(4.75rem-1px)]"} data-testid="interface-tile">
+						<AppRailAnchor
+							regionLabel="!text-2xs !font-semibold leading-tight max-w-full truncate"
+							selected={$page.url.pathname === interfacePath(id)}
+							href={interfacePath(id)}
+							on:click={(event) => {
+								event.preventDefault();
+								goToRoute(interfacePath(id));
+							}}
+							name={label}
+							title={name === label ? name : `${label} · ${name}`}
+						>
+							<svelte:fragment slot="lead">
+								<div class="flex justify-center items-center w-full"><svelte:component this={interfaceIcon(icon)} size="20" /></div>
+							</svelte:fragment>
+							<span>{label}</span>
+						</AppRailAnchor>
+					</div>
+				{/each}
 				<svelte:fragment slot="trail">
 					<ConnectionRailTile />
 					<!-- The Color Scheme tile flips light and dark, as ⌘U and the
@@ -1040,6 +1074,7 @@
 								<svelte:component this={ExcalidrawView} active={excalidrawActive} />
 							</div>
 						{/if}
+						<InterfacePages path={$page.url.pathname} />
 					{/key}
 				</div>
 				{#if Interact && showInteract}

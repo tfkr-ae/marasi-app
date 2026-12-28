@@ -1,5 +1,6 @@
 <script>
-	// The selected extension's title bar: its status, on/off switch, Add to
+	// The selected extension's title bar: its status, on/off switch, Open
+	// for its interface, Add to
 	// library while the library has no copy of the package, and Uninstall. An
 	// extension that waits for approval has no switch: approving starts it.
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -7,7 +8,10 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { extensionsApp } from "./app.js";
+	import { goToRoute } from "../navigation.js";
+	import { extensionInterfaces } from "../../stores/extensionInterfacesStore.js";
 	import { STATUS } from "./extensionText.js";
+	import { interfacePath } from "./interface/route.js";
 	import SaveSwitch from "./SaveSwitch.svelte";
 	import TitleBar from "./TitleBar.svelte";
 	import { addInstalledToLibrary } from "./toLibrary.js";
@@ -40,6 +44,9 @@
 				refused={(on) => (on ? "Not turned on" : "Not turned off")}
 			/>
 		</span>
+	{/if}
+	{#if $extensionInterfaces.some((e) => e.id === ext.id)}
+		<button type="button" class="btn btn-sm flex-none {primaryVariant($modeCurrent)}" data-testid="open-interface" on:click={() => goToRoute(interfacePath(ext.id))}>Open</button>
 	{/if}
 	{#if !ext.libraryVersion}
 		<button

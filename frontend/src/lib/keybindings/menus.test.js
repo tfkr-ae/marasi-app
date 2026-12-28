@@ -622,6 +622,7 @@ function everyContextState() {
     on("/armory"),
     armoryDrawerOpen(),
     ...["launchpad", "checkpoint", "logbook", "compass", "extensions", "cyberchef", "excalidraw"].map((page) => on(`/${page}`)),
+    on("/extension/one"),
     { ...on("/checkpoint"), checkpointView: "rules" },
     { ...on("/launchpad"), launchpadTreeFocused: true },
   ];
@@ -914,4 +915,19 @@ test("⌘F in an editor or field is the editor's find, not the Ledger's Filter",
       assert.equal(dispatcher.resolve(keydown("f", "KeyF", { metaKey: true }, target), state), null);
     }
   }
+});
+
+test("an extension's interface has Reload and Manage on its own page, and ⌘⌥1–9 open interfaces from any", () => {
+  const interfaces = Array.from({ length: 10 }, (_, i) => ({ packageId: `tfkr/ext-${i + 1}`, name: `Ext ${i + 1}`, label: `E${i + 1}` }));
+  const dispatcher = createDispatcher({ catalog: buildCatalog({ interfaces }), platform: MACOS });
+  const page = on("/extension/one");
+  assert.equal(dispatcher.resolve(cmd("r", "KeyR"), page), "interface.reload");
+  assert.equal(dispatcher.resolve(cmd("e", "KeyE"), page), "interface.manage");
+  assert.equal(dispatcher.resolve(cmd("r", "KeyR"), on("/extensions")), null);
+  for (const state of everyContextState()) {
+    const event = keydown("¡", "Digit1", { metaKey: true, altKey: true });
+    assert.equal(dispatcher.resolve(event, state), "global.open-extension.tfkr.ext-1", state.route);
+  }
+  assert.deepEqual(dispatcher.bindingsFor("global.open-extension.tfkr.ext-9"), ["meta+alt+9"]);
+  assert.deepEqual(dispatcher.bindingsFor("global.open-extension.tfkr.ext-10"), []);
 });

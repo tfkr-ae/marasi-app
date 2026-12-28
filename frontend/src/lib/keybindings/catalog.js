@@ -69,6 +69,31 @@ function railNavigationActions(railOrder = null) {
   });
 }
 
+// How many interfaces have a default key: ⌘⌥1–9.
+const INTERFACE_SLOTS = 9;
+
+// The id of an interface's Go to action, the same in every project. A package
+// ID can hold what an action id can't; such a part is written as hex, after
+// `hex`, so no two packages share an id.
+export function interfaceActionId(packageId) {
+  const parts = packageId.split("/");
+  const plain = parts.every((part) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(part));
+  const hex = () => [...new TextEncoder().encode(packageId)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `global.open-extension.${plain ? parts.join(".") : `package.hex.${hex()}`}`;
+}
+
+// Going to each extension's interface, in rail order. The keys go by position,
+// so they yield as the built-in pages' do
+// (docs/adr/2026-10-10-positional-extension-defaults-yield.md).
+function interfaceActions(interfaces) {
+  return interfaces.map(({ packageId, label, name }, index) =>
+    action(interfaceActionId(packageId), label, `Open ${name}`, `extension, interface, ${name}`, index < INTERFACE_SLOTS ? primary(`alt+${index + 1}`) : { [MACOS]: [], [WINDOWS_LINUX]: [] }, {
+      group: "go",
+      positionalDefault: true,
+    }),
+  );
+}
+
 // The built-in actions. An action listed here shows in the keybinding
 // settings and is checked on save, since the catalog is sent to Go with each
 // profile (catalogDescriptor). Its handler is registered separately
@@ -306,6 +331,11 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-search", "Search Extensions", "Jump to search input", "search, find, extensions", primary("s")],
     ["toggle-sidebar", "Toggle Extensions Sidebar", "Collapse or expand the extensions sidebar", "sidebar, dock, extensions, collapse, expand", primary("\\")],
   ]),
+  // An extension's interface (/extension/<id>).
+  ...pageActions("interface", [
+    ["reload", "Reload Interface", "Start the interface again", "reload, restart, refresh, interface, extension", primary("r")],
+    ["manage", "Manage Extension", "Open it on the Extensions page", "manage, extension, settings, permissions, logs", primary("e")],
+  ]),
   ...pageActions("cyberchef", [
     ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("enter")],
     ["new-recipe", "New Recipe", "Start an empty recipe", "new, recipe", primary("n")],
@@ -388,8 +418,8 @@ const TAIL_FACTORY_ACTIONS = [
   ]),
 ];
 
-function factoryActions(railOrder = null) {
-  return [...HEAD_FACTORY_ACTIONS, ...railNavigationActions(railOrder), ...TAIL_FACTORY_ACTIONS];
+function factoryActions(railOrder = null, interfaces = []) {
+  return [...HEAD_FACTORY_ACTIONS, ...railNavigationActions(railOrder), ...interfaceActions(interfaces), ...TAIL_FACTORY_ACTIONS];
 }
 
 export const FACTORY_ACTIONS = factoryActions();
@@ -445,7 +475,7 @@ export function createCatalog(definitions, { contexts = CONTEXTS, groups = FACTO
 }
 
 // The app's catalog: factory actions, ordered by `railOrder` (canonical order
-// when omitted).
-export function buildCatalog({ railOrder = null } = {}) {
-  return createCatalog(factoryActions(railOrder));
+// when omitted), with one to open each of `interfaces` (extensionInterfaces).
+export function buildCatalog({ railOrder = null, interfaces = [] } = {}) {
+  return createCatalog(factoryActions(railOrder, interfaces));
 }

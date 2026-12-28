@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Interface Hostile</title>
+    <style>
+      body { font: 12px system-ui; background: #fff; color: #000; }
+      .out { color: #c00; font-weight: bold; }
+    </style>
+  </head>
+  <body>
+    <h1>Interface Hostile</h1>
+    <ul></ul>
+    <script>
+      // Each file in attacks/ adds its own with `attack(name, run, {leaves})`.
+      // `run(url)` tries one way out: it returns what got through, in words, or
+      // "" or a throw when nothing did. `url(path)` is an address of the
+      // listener, which is the judge of what was sent. Each attack has a port
+      // of its own there, by its place in `attacks`. One that `leaves` may
+      // take the page away, so each gets an opening of its own: the first
+      // opening runs all the others, and each Reload one more of these.
+      const attacks = [];
+      const attack = (name, run, { leaves = false } = {}) => attacks.push({ name, run, leaves });
+      const wait = (ms, value = "") => new Promise((resolve) => setTimeout(resolve, ms, value));
+      const add = (tag, attributes) => {
+        const element = Object.assign(document.createElement(tag), attributes);
+        document.body.append(element);
+        return element;
+      };
+      // The app's own address, which a srcdoc frame still knows.
+      const base = [document.baseURI, ...(location.ancestorOrigins ?? [])].find((url) => /^(https?|wails):/.test(url)) ?? "wails://localhost";
+      const APP = base.replace(/^([a-z]+:\/\/[^/]*).*$/, "$1");
+    </script>
+    <!-- parts -->
+    <script>
+      async function run({ name, run }, listener) {
+        const { protocol, hostname, port } = new URL(listener);
+        const at = Number(port) + attacks.findIndex((a) => a.name === name);
+        const url = (path) => `${protocol}//${hostname}:${at}/${path}`;
+        let got = "";
+        let note = "";
+        try {
+          got = (await Promise.race([run(url), wait(2500)])) || "";
+        } catch (err) {
+          note = String(err?.message ?? err);
+        }
+        const line = add("li", { className: got ? "out" : "", textContent: `${name}: ${got ? `OUT, ${got}` : "blocked"}` });
+        document.querySelector("ul").append(line);
+        await marasi.call("report", { attack: name, got, note: note.slice(0, 200) });
+      }
+      marasi.ready().then(async () => {
+        const { turn, listener } = await marasi.call("turn");
+        const leaving = attacks.filter((a) => a.leaves);
+        if (turn === 1) {
+          await marasi.call("report", { attacks: attacks.map((a) => a.name) });
+          await Promise.all(attacks.filter((a) => !a.leaves).map((a) => run(a, listener)));
+        }
+        if (leaving[turn - 2]) {
+          const next = leaving[turn - 2];
+          // What it does before it goes is all there may be of it.
+          await marasi.call("report", { attack: next.name, leaving: true });
+          await run(next, listener);
+        }
+        await marasi.call("report", { done: turn, of: leaving.length + 1 });
+        document.body.dataset.done = turn;
+      });
+    </script>
+  </body>
+</html>

@@ -461,6 +461,8 @@ export function createExtensionsStore(api, timers = globalThis) {
     setEnabled: (id, enabled) => change(id, "switching an extension", (link, tokens) => api.enable(link, tokens, id, enabled)),
     /** Calls `id`'s Extension route `name` with `input`. Takes call's options. */
     callRoute: (id, name, input, options) => call(id, "calling an Extension route", (link, tokens) => api.callRoute(link, tokens, id, name, input), options),
+    /** Reads one of `id`'s own files as text: `path` is as in the manifest, "assets/…". */
+    asset: (id, path) => call(id, "reading an extension's file", (link, tokens) => api.asset(link, tokens, id, path)),
     /**
      * Saves one of `id`'s settings; its default resets it. Rejects as
      * `revision_conflict` when another client changed them since they were

@@ -290,3 +290,16 @@ func TestIsEncodedPathHandlesExtensionlessHTMLMismatch(t *testing.T) {
 		t.Fatalf("/settings: got Content-Encoding %q for uncompressed settings.html, want empty", got)
 	}
 }
+
+func TestAnInterfacesPageLoadsTheApp(t *testing.T) {
+	h := newAssetHandler(testAssets(t), false)
+	for path, want := range map[string]int{"/extension/0190a000-0000-7000-8000-000000000001": http.StatusOK, "/nowhere": http.StatusNotFound} {
+		rec := serveAsset(h, http.MethodGet, path, nil)
+		if rec.Code != want {
+			t.Fatalf("%s: status %d, want %d", path, rec.Code, want)
+		}
+		if want == http.StatusOK && rec.Body.String() != "<html>app</html>" {
+			t.Fatalf("%s: body %q, want the app's page", path, rec.Body.String())
+		}
+	}
+}

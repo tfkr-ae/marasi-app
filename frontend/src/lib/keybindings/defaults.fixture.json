@@ -181,6 +181,8 @@
     "compass.focus-test": {"macos":["meta+t"],"windows-linux":["ctrl+t"]},
     "extensions.focus-search": {"macos":["meta+s"],"windows-linux":["ctrl+s"]},
     "extensions.toggle-sidebar": {"macos":["meta+\\"],"windows-linux":["ctrl+\\"]},
+    "interface.reload": {"macos":["meta+r"],"windows-linux":["ctrl+r"]},
+    "interface.manage": {"macos":["meta+e"],"windows-linux":["ctrl+e"]},
     "cyberchef.bake": {"macos":["meta+enter"],"windows-linux":["ctrl+enter"]},
     "cyberchef.new-recipe": {"macos":["meta+n"],"windows-linux":["ctrl+n"]},
     "cyberchef.switch-recipe": {"macos":["meta+o"],"windows-linux":["ctrl+o"]},

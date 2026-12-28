@@ -1,0 +1,51 @@
+<script>
+	// The interfaces opened in this project, the one at `path` on screen and
+	// the others hidden. Each mounts on its first visit and stays until its
+	// extension is turned off or removed; a new version mounts afresh. The
+	// layout mounts this once per project.
+	import { FolderCog, RotateCw } from "lucide-svelte";
+	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
+	import { useMenuActions } from "../../keybindings/app.js";
+	import { goToRoute } from "../../navigation.js";
+	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
+	import { extensionsStore } from "../../../stores/extensionsStore.js";
+	import { STATUS } from "../extensionText.js";
+	import InterfacePage from "./InterfacePage.svelte";
+	import { interfaceIdOf } from "./route.js";
+
+	export let path;
+
+	let visited = new Set();
+	const pages = {};
+
+	$: id = interfaceIdOf(path);
+	$: entry = $extensionInterfaces.find((e) => e.id === id);
+	$: visited = visitedNow($extensionsStore.installed, id);
+	// Once off, it has to be visited again.
+	function visitedNow(installed, now) {
+		const running = installed.filter((e) => e.status === "enabled").map((e) => e.id);
+		return new Set(running.filter((e) => visited.has(e) || e === now));
+	}
+	$: mounted = $extensionInterfaces.filter((e) => visited.has(e.id));
+	// Why there is nothing at `path`, once that is known.
+	$: ext = $extensionsStore.installed.find((e) => e.id === id);
+	$: missing = !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Extension is gone";
+
+	function manage() {
+		if (ext) extensionsStore.select(id, "overview");
+		goToRoute("/extensions");
+	}
+	const menu = [
+		{ actionId: "interface.reload", icon: RotateCw, handler: () => pages[id]?.reload() },
+		{ actionId: "interface.manage", icon: FolderCog, handler: manage },
+	];
+	useMenuActions(menu);
+</script>
+
+{#if id}<MarasiMenu paletteTier="page" pageName={entry?.label ?? "Interface"} pageEntries={menu} />{/if}
+{#each mounted as open (`${open.id} ${open.digest}`)}
+	<InterfacePage bind:this={pages[open.id]} entry={open} active={open.id === id} />
+{/each}
+{#if id && missing}
+	<p class="flex h-full items-center justify-center p-4 text-xs text-dim-60" role="status" data-testid="interface-missing">{missing}</p>
+{/if}

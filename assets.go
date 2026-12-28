@@ -31,6 +31,24 @@ import (
 // WebView2 and WebKitGTK are untested, so every other response is
 // decompressed here.
 func newAssetHandler(build fs.FS, gzipPassthrough bool) http.Handler {
+	return interfacePages(buildHandler(build, gzipPassthrough))
+}
+
+// interfacePages answers a load of an extension interface's page with the
+// app's own, which then goes Home. The page has no file of its own, since its
+// path holds the installation's ID, and a web view that reloads on it, such as
+// after its process died, would otherwise be left with an error.
+func interfacePages(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/extension/") {
+			req = req.Clone(req.Context())
+			req.URL.Path, req.URL.RawPath = "/", ""
+		}
+		next.ServeHTTP(rw, req)
+	})
+}
+
+func buildHandler(build fs.FS, gzipPassthrough bool) http.Handler {
 	decoded := application.AssetFileServerFS(newGunzipFS(build))
 	if !gzipPassthrough {
 		return decoded

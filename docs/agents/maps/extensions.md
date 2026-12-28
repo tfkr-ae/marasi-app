@@ -1,6 +1,6 @@
 # The Extensions page
 
-What is installed in the open project, and the Extension library: installing and approving, notifications, status, on/off switch, Overview, settings and API keys, Extension routes, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
+What is installed in the open project, and the Extension library: installing and approving, notifications, status, on/off switch, Overview, settings and API keys, Extension routes, logs and Uninstall. Then an extension's interface: its page, sandbox, bridge and SDK. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
 
 ## The store
 
@@ -15,6 +15,7 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 - **Approving.** `approve(id, digest, { settings })` names the version that was shown. With another one there it approves nothing and resolves to `{ approved: false, extension }`, that one to review.
 - **Settings.** `saveSetting(id, key, value)` writes every value that differs from its default to the `marasi.settings` Document, over the revision that was read with the details (`settingsDocument`, read before them, so a change in between refuses the write). Leaving a value out resets it. Saves run one at a time. When another client saved first, it reads the details again and rejects as `revision_conflict`.
 - **API keys.** `saveKey(id, key, value)` saves one on the instance machine, under the package. `savedKeys` holds the names of the saved ones, never a value, and is null when they couldn't be read. Saving a key publishes no event: it reads the details again itself, and another client sees it at its next read.
+- **Files.** `asset(id, path)` reads one of an extension's own files, `path` as the manifest names it. Marasi serves them only while it is enabled.
 - **Refusals.** One that means the extension or project changed reads the extensions again, then rejects, so the next try goes to what is there. When the service has another project open, that read changes nothing: the project store loads it. `toastRefusal` (`lib/extensions/extensionText.js`) says any refusal in one phrase.
 - **Order.** Events, answers and reads can cross. The service publishes in order, so an extension's newest event wins over a read or write already out when it came (`changes`).
 - **Events.** `extension.added`, `.updated` and `.enabled` carry the whole summary. `extension.removed` doesn't say whether the saved data went, so it reads the list. `document.*` rereads the watched extension's settings and saved data, once for a burst. A library change publishes nothing: `extensionLibrary` reads both again after its writes.
@@ -58,8 +59,9 @@ Approve and Not now both install what was picked, with the chosen copy's saved d
 `routes/extensions/+page.svelte` puts `lib/extensions/` together:
 
 - `ExtensionsDock.svelte`: the This project and Library segments, their rows (`DockRow.svelte`, with the status as a word beside its dot), the removed copies' saved data (`SavedDataRow.svelte`), the search and + (Install from file, or Add file to library, which only saves it; `pickFile.js` keeps the file input on the body, since a full load remounts the page under an open picker; no `accept` on a phone, whose picker doesn't know `.marasi-ext`), in the shared Dock (`extensions_dock` in `lib/workspaceLayout.js`).
-- `ExtensionHeader.svelte`: status, switch, Add to library while the library has no copy of the package, and Uninstall. An extension that waits for approval has no switch. `TitleBar.svelte` lays it out, and `LibraryPackage.svelte`'s header.
+- `ExtensionHeader.svelte`: status, switch, Open for an extension with an interface, Add to library while the library has no copy of the package, and Uninstall. An extension that waits for approval has no switch. `TitleBar.svelte` lays it out, and `LibraryPackage.svelte`'s header.
 - `SaveSwitch.svelte`: any switch on the page. It saves as it is turned, toasts a refusal and turns back. `LogLevel.svelte` is a log line's level as a coloured word.
+- `LogsTab.svelte`: Marasi's lines, with those the interface logged on this device (`interfaceLogs`), marked Interface.
 - `StateStrip.svelte`: one strip per `stripsOf(ext)` (`extensionText.js`). The page passes the buttons as `actions`, by the strip's key (`approval`, `error`, `keys`, `library`): `{ approval: [{ label, onClick, primary, disabled }] }`.
 - `LibraryPackage.svelte`: the selected library package, with Add to project (or Open in project) and Remove from library, over `OverviewTab` with `panes` of its own.
 - `tabs.js`: `TABS`, one component each, given `ext`. `phone: true` shows a tab at phone width only.
@@ -76,7 +78,7 @@ Approve and Not now both install what was picked, with the chosen copy's saved d
 
 ## Extension actions
 
-- **What is on offer.** `extensionActions` (`stores/extensionActionsStore.js`, logic in `createExtensionActions.js`) follows the extensions store and reads each running extension's manifest once per package digest, so a menu reads nothing as it opens. A new digest hides the old actions until its manifest is read.
+- **What is on offer.** `extensionActions` (`stores/extensionActionsStore.js`, logic in `createExtensionActions.js`) derives from `extensionManifests` (`createExtensionManifests.js`), which follows the extensions store and reads each running extension's manifest once per package digest, so a menu reads nothing as it opens. A new digest hides the old actions until its manifest is read.
 - **Menus.** `extensionItems(extensions, type, { count, off })` (`lib/extensions/actionItems.js`) gives the Extensions item with a heading per extension, nothing when no extension acts on `type`, and off with the reason above `MAX_ITEMS`. It is in `menuFor` (`ledger/rowMenu.js`), `entryMenuFor` and `launchpadMenuFor`, `armoryMenuFor`, `pairMenuFor` (a Logbook linked request) and `checkpointMenuFor` (off for a held request, which isn't stored yet: `pairOfItem`). The editors' right-click menu shows the same items (`pairEditorMenu.js`). Findings and test cases have `logbook/RecordMenu.svelte`. Project actions are in ⌘K (`GlobalMenu.svelte`) and the Overview. In ⌘K and toasts, `shortName` cuts a long extension name so that what follows it shows. A new pair menu adds `extensionItems` and runs `{ type: "extension" }` with `runExtensionAction`.
 - **Running.** `runExtensionAction(chosen, selection, { toastStore, modalStore })` (`lib/extensions/actions.js`, logic in `runAction.js`) reads a query selection's ids (`stores/selectionIds.js`), asks for a `confirm` action, and refuses when the project or the package changed since the choice. An extension picks its own error codes, `not_found` included, but always gives a message, so a refusal with one shows it (`ownRefusal`, in the Routes tab too, with its code); only `project_changed` and `extension_changed` are always Marasi's, which `refusal` words.
 - **The result.** On the page it started from, with no modal open, it goes to `open`. Once the researcher has left, even while the selection was read, a toast says it is still running, and the result is a toast with Show, even after coming back. That toast closes when its project is left.
@@ -91,3 +93,54 @@ Approve and Not now both install what was picked, with the chosen copy's saved d
 - **Where they show.** `+layout.svelte` gives it the toast store with `showOn`, once the app has started. A project switch closes its toasts, whose Show would go to the last project.
 
 Highlights that hooks set come with the traffic events: see "Live traffic" in `ledger.md`.
+
+## The interface
+
+An extension's own HTML file, on a page of its own at `/extension/<installation id>`. Everything is in `lib/extensions/interface/` unless a path says otherwise. The ADRs dated 2026-12-28 hold the reasons.
+
+- **What it declares.** `interfaceOf(manifest)` (`manifest.js`) reads and checks `clients["marasi-app"]`: every field, `styles` and `background` too. A `problem` shows as a strip on the Extensions page (`stripsOf`, key `interface`) and the interface isn't offered. `extensionInterfaces` (`stores/createExtensionInterfaces.js`) lists those that can open.
+- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
+- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`.
+
+### The sandbox
+
+`InterfacePage` reads the HTML and puts it in two nested `srcdoc` frames (`documents.js`), both `sandbox="allow-scripts"`, with one policy. The inner document inherits the outer's policy, so what an interface may use has to be allowed in both. The outer frame's `frame-src 'none'` is what stops the inner one from going anywhere, `/tools/` included. The policy and the SDK go before the extension's HTML, not into its `<head>`, which a comment could fake.
+
+- **The port.** `relay.js` runs in the outer frame. When the inner one has loaded it tells `hostFrame` (`host.js`), which opens the bridge and sends one port. On any later load, or when the SDK says its page went (`pagehide`, with the opening's key), `relay.js` removes the frame and the page says "Interface stopped". Every message is checked by its `source`: any frame can post to any other.
+- **What a policy can't stop.** WebRTC and native calls: `marasi-service.md`. `<link rel="preconnect">` and, in Chromium, a refused navigation still open a connection, whose host name can carry data. `frame_webrtc_darwin.m` and `frame_webrtc_linux.go` turn that off in WebKit, and `frame_preconnect_windows.go` in WebView2's profile. **iOS and Android don't have it off yet.**
+- **A nested frame** with its own `srcdoc` can't be refused. It inherits the policy and gets no port.
+- **The scripts.** `frontend/interfaceScripts.js` bundles `sdk/main.js` and `relay.js` as text (`virtual:interface-scripts`).
+
+### The bridge
+
+`openBridge(port, …)` (`bridge.js`) answers from the parts in `parts/index.js`, the interface's whole reach. Over the port, a call is `{id, op, args}`, answered by `{id, result}` or `{id, error: {code, message}}`. The app sends `{push: source, name, data}` by itself.
+
+- **A part** is `{operations, sources, start}`. An operation or source names its `permission`, null for none; one that doesn't can't be listed. The bridge checks it against the extension as it is now, before `run` or `listen`. `run(mount, ...args)` checks its own arguments, and refuses with `refuse(code, message)` (`refusal.js`). `toAnswer` turns any other error into words without the control API's address.
+- **`mount`** has `id`, `app`, `isShown()`, `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
+- **It closes** when the extension isn't enabled at that digest any more, the store is cleared (another project or connection), or the page goes.
+- **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's.
+
+### Adding to it
+
+Each kind of thing has a file of its own, and one line in a list. The lists have a commented place for each, so that several branches can add theirs without touching the same lines.
+
+| To add | Write | List it in |
+|---|---|---|
+| Operations and events of the bridge | `parts/<name>.js` | `parts/index.js` |
+| Methods of `window.marasi` | `sdk/parts/<name>.js` | `sdk/parts/index.js` |
+| What a part needs of the app: a store, toasts | | `interfaceApp()` in `app.js` |
+| Unit tests, with the SDK, a real port and a fake Marasi | `<name>.test.js`, over `openInterface` (`testKit.js`) | |
+| End-to-end checks | `frontend/interface-checks/cases/<name>.js` | |
+| The example's use of it | `interface-checks/extensions/example/web/parts/<name>.html` | |
+| The hostile extension's attacks | `interface-checks/extensions/hostile/web/attacks/<name>.html` | |
+
+- **Project data:** a source for `traffic.on` and `documents.on`; `resync` already says when events were missed. The two packages have no permissions: add what an example needs to its `manifest.json`, and leave the hostile one without.
+- **Styles:** `innerDocument` takes `css`; `entry.styles` says whether to pass it. Generate it in `frontend/interfaceScripts.js`. A part's `start(mount)` pushes the look before `ready()` resolves; `InterfacePage` builds the documents, for the first paint.
+- **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
+- **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
+- **Approval:** `InterfacePage`'s `open()` has the HTML before anything runs, and is the place to ask.
+
+### Checking it
+
+`scripts/check-interfaces.sh [case …]` runs `interface-checks/run.js`: each case gets the server build, a real Marasi service and headless Chrome of its own (`t`, in `app.js`). The hostile extension runs every attack that stays on the page at its first opening, then one that leaves at each Reload. It says what got through on its page and in its log, and `listener.js`, with a port per attack, says what was sent, a bare connection included. To run both in a real build, make the packages with `node frontend/interface-checks/packages.js DIR`, start `listener.js`, and approve the hostile one with `--set listener=http://127.0.0.1:PORT`.

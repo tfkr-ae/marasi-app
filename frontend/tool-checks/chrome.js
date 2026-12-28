@@ -29,10 +29,15 @@ function chromeBinary() {
  * `cpuThrottle` (default TOOL_CHECKS_CPU_THROTTLE, e.g. 6) slows every
  * target's main thread that many times, and `cores` (TOOL_CHECKS_CORES)
  * is the navigator.hardwareConcurrency pages see: together they stand in
- * for a slow CI runner (GitHub's Linux runner has 4).
+ * for a slow CI runner (GitHub's Linux runner has 4). `preferences` is what
+ * the profile starts with.
  */
-export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0 } = {}) {
+export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "marasi-tool-checks-"));
+  if (preferences) {
+    fs.mkdirSync(path.join(profile, "Default"));
+    fs.writeFileSync(path.join(profile, "Default", "Preferences"), JSON.stringify(preferences));
+  }
   const args = [
     "--headless=new",
     "--remote-debugging-port=0",
@@ -93,6 +98,18 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     for (const listener of listeners) listener(data);
   };
 
+  // Every script context of every target, frames' own processes included.
+  const contexts = new Map();
+  const contextKey = (sessionId, id) => `${sessionId}:${id}`;
+  listeners.push(({ method, params, sessionId }) => {
+    if (method === "Runtime.executionContextCreated") {
+      const { id, auxData } = params.context;
+      if (auxData?.isDefault) contexts.set(contextKey(sessionId, id), { sessionId, contextId: id });
+    } else if (method === "Runtime.executionContextDestroyed") contexts.delete(contextKey(sessionId, params.executionContextId));
+    else if (method === "Runtime.executionContextsCleared") for (const [key, context] of contexts) if (context.sessionId === sessionId) contexts.delete(key);
+    if (method === "Target.detachedFromTarget") for (const [key, context] of contexts) if (context.sessionId === params.sessionId) contexts.delete(key);
+  });
+
   // Every request any target makes: { url, status }.
   const requests = [];
   const byId = new Map();
@@ -103,6 +120,7 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     if (method === "Target.attachedToTarget") {
       const child = params.sessionId;
       await send("Network.enable", {}, child).catch(() => {});
+      await send("Runtime.enable", {}, child).catch(() => {});
       await send("Page.enable", {}, child).catch(() => {});
       if (cpuThrottle > 1) await send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle }, child).catch(() => {});
       if (cores) await send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: cores }, child).catch(() => {});
@@ -124,7 +142,6 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
   for (let i = 0; i < 100 && !sessions.has(targetId); i++) await wait(50);
   const sessionId = sessions.get(targetId);
   if (!sessionId) throw new Error("Chrome didn't attach the new page");
-  await send("Runtime.enable", {}, sessionId);
 
   const call = (method, params) => send(method, params, sessionId);
   const page = {
@@ -145,6 +162,15 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
         throw new Error(detail.split("\n")[0]);
       }
       return result.result.value;
+    },
+    /** Evaluates `expression` in every frame, whatever its origin. Resolves to what each gave, without undefined and the frames that threw. */
+    async evaluateInFrames(expression) {
+      const answers = await Promise.all(
+        [...contexts.values()].map(({ sessionId, contextId }) =>
+          Promise.race([send("Runtime.evaluate", { expression, contextId, awaitPromise: true, returnByValue: true }, sessionId), wait(5000)]).catch(() => null),
+        ),
+      );
+      return answers.filter((answer) => answer && !answer.exceptionDetails && answer.result.value !== undefined).map((answer) => answer.result.value);
     },
     /** Polls `expression` until it is truthy; resolves to its value (true for an element). */
     async waitFor(expression, { timeoutMs = 15000, message } = {}) {

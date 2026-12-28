@@ -1,0 +1,147 @@
+// A real Marasi service and the app's server build beside it, both in a
+// folder of their own, with headless Chrome on the page. What each case gets
+// as `t` is at the end.
+import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { launchChrome } from "../tool-checks/chrome.js";
+import { startListener } from "./listener.js";
+import { buildPackage, writePackage } from "./packages.js";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const APP = path.join(ROOT, "bin", "marasi-app-server");
+const run = promisify(execFile);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const freePort = () =>
+  new Promise((resolve) => {
+    const server = net.createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+
+async function until(what, check, { timeoutMs = 10000, stuck } = {}) {
+  for (const start = Date.now(); Date.now() - start < timeoutMs; await wait(50)) {
+    const value = await check();
+    if (value) return value;
+  }
+  throw new Error(`timed out waiting for ${what}${stuck ? `; ${await stuck()}` : ""}`);
+}
+
+/** Starts everything. `cli` is a Marasi binary. */
+export async function startApp({ cli }) {
+  // Short: the service's socket path must fit in 104 bytes.
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "mif-"));
+  const home = path.join(dir, "home");
+  const bin = path.join(dir, "bin");
+  const config = path.join(dir, "marasi");
+  const appConfig = process.platform === "darwin" ? path.join(home, "Library", "Application Support", "Marasi") : path.join(home, ".config", "Marasi");
+  for (const folder of [home, bin, config, appConfig]) fs.mkdirSync(folder, { recursive: true });
+  fs.symlinkSync(cli, path.join(bin, "marasi"));
+  const [proxyPort, serverPort] = [await freePort(), await freePort()];
+  fs.writeFileSync(path.join(appConfig, "marasi_appconfig.yaml"), `default_address: 127.0.0.1\ndefault_port: "${proxyPort}"\n`);
+
+  const password = randomBytes(18).toString("base64url");
+  const env = { ...process.env, HOME: home };
+  const marasi = async (...args) => {
+    const call = run(cli, ["--config-dir", config, ...args], { env });
+    call.child.stdin.end();
+    return (await call).stdout;
+  };
+  const stops = [];
+  async function close() {
+    for (const stop of stops.reverse()) await stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  try {
+    await run(cli, ["--config-dir", config, "service", "start", "--port", String(proxyPort), "--control-address", "127.0.0.1:0"], { env: { ...env, MARASI_PASSWORD: password } });
+    stops.push(() => marasi("service", "stop").catch(() => {}));
+
+    let log = "";
+    const app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
+    for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+    stops.push(async () => {
+      app.kill("SIGTERM");
+      await until("the app to quit", () => app.exitCode !== null || app.signalCode !== null, { timeoutMs: 5000 }).catch(() => app.kill("SIGKILL"));
+    });
+    const url = `http://127.0.0.1:${serverPort}`;
+    await until("the app's server", () => {
+      if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
+      return fetch(`${url}/health`).then((r) => r.ok, () => false);
+    });
+
+    const listener = await startListener();
+    stops.push(() => listener.close());
+    // The app turns preconnect off in every web view (browser_preferences.go),
+    // which no page can do, so this browser has it off as WebView2 does.
+    const chrome = await launchChrome({ preferences: { net: { network_prediction_options: 2 } } });
+    stops.push(() => chrome.close());
+    const { page, requests } = chrome;
+    await page.goto(url);
+    await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the app didn't start" });
+
+    const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
+    let stuck;
+    const t = {
+      page,
+      /** Every request any frame made: `{url, status}`. */
+      requests,
+      listener,
+      url,
+      wait,
+      until: (what, check) => until(what, check, { stuck }),
+      /** Adds what `tell()` says to a wait that ran out. */
+      onStuck: (tell) => (stuck = tell),
+      /** Runs the Marasi CLI against this instance. */
+      marasi,
+      /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
+      async click(selector, text) {
+        const where = `(() => { const e = ${find(selector, text)}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
+        // Not while it is still moving into place, or under something else.
+        let last = null;
+        const at = await until(`${selector} with "${text ?? ""}"`, async () => {
+          const now = await page.evaluate(where);
+          const still = now && last && now.x === last.x && now.y === last.y;
+          last = now;
+          return still && now;
+        });
+        await page.click(at.x, at.y);
+      },
+      /** Waits for a visible element that matches `selector` and holds `text`. */
+      shows: (selector, text) => page.waitFor(`Boolean(${find(selector, text)})`, { message: `${selector} doesn't show "${text ?? ""}"` }),
+      /** Waits until `selector` shows nothing. */
+      gone: (selector) => page.waitFor(`!${find(selector)}`, { message: `${selector} still shows` }),
+      /**
+       * Evaluates `expression` in the interface titled `title`, null when it
+       * isn't there. Its frame has another origin, which the page can't reach.
+       */
+      async inside(title, expression) {
+        const [answer] = await page.evaluateInFrames(`window.marasi && document.title === ${JSON.stringify(title)} ? Promise.resolve(${expression}).then((v) => ({ v: v ?? null })) : undefined`);
+        return answer?.v ?? null;
+      },
+      /** Installs and approves a package folder, with `settings`. Resolves to its id. */
+      async install(folder, settings = {}) {
+        const { id } = JSON.parse(await marasi("extension", "push", folder, "--json"));
+        await marasi("extension", "approve", id, ...Object.entries(settings).flatMap(([key, value]) => ["--set", `${key}=${value}`]));
+        return id;
+      },
+      /** The package folder of extensions/`name`, or of `files` (`{path: text}`), made for this run. */
+      folder: (name, files) => (files ? writePackage(path.join(dir, "packages", name), files) : buildPackage(name, path.join(dir, "packages", name))),
+      /** What `id` printed, one JSON value per line, oldest first. */
+      printed: async (id) =>
+        JSON.parse(await marasi("extension", "logs", id, "--json"))
+          .items.filter(({ source }) => source === "print")
+          .map(({ text }) => JSON.parse(text)),
+    };
+    return { t, close };
+  } catch (err) {
+    await close();
+    throw err;
+  }
+}

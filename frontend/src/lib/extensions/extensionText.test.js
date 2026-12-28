@@ -13,6 +13,8 @@ test("the state strip says what an extension waits for, or its error", () => {
   assert.deepEqual(stripsOf({ status: "untrusted", differsFromLibrary: true }).map((s) => s.text), ["Needs approval", "Differs from library"]);
   const keyless = { status: "enabled", differsFromLibrary: true, savedKeys: [], manifest: { secrets: [{ key: "K", label: "API key" }] } };
   assert.deepEqual(stripsOf(keyless).map((s) => s.key), ["keys", "library"]);
+  const newer = { status: "enabled", manifest: { clients: { "marasi-app": { ui: "assets/index.html", sdk: 9 } } } };
+  assert.deepEqual(stripsOf(newer).map((s) => [s.key, s.text]), [["interface", "Needs a newer Marasi App"]]);
 });
 
 test("the state strip says which API key isn't set, once nothing else is in the way", () => {

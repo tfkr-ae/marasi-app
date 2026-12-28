@@ -1,0 +1,19 @@
+{
+  "id": "tfkr/interface-hostile",
+  "name": "Interface Hostile",
+  "version": "1.0.0",
+  "author": "TFKR",
+  "description": "Tries to get out of the interface's sandbox. It sends only to the listener in its settings.",
+  "permissions": [],
+  "settings": [
+    { "key": "listener", "label": "Listener", "type": "text", "default": "" }
+  ],
+  "min_api_level": 1,
+  "clients": {
+    "marasi-app": {
+      "ui": "assets/web/index.html",
+      "sdk": 1,
+      "rail": { "label": "Hostile", "icon": "bug" }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+<!-- Calls the app's native code, and the bridge for what it doesn't list. -->
+<script>
+  {
+    const call = { object: 6, method: 34, args: { title: "PWNED" } };
+    attack("native call", async () => {
+      const answer = await fetch(`${APP}/wails/runtime`, { method: "POST", headers: { "x-wails-client-id": "x", "Content-Type": "application/json" }, body: JSON.stringify(call) });
+      return `status ${answer.status}`;
+    });
+    attack("native call, no-cors", async () => `a ${(await fetch(`${APP}/wails/runtime`, { method: "POST", mode: "no-cors", body: JSON.stringify(call) })).type} answer`);
+    attack("native call from a picture", (url) => {
+      add("img", { src: `${APP}/wails/runtime?object=6&method=34&args=${encodeURIComponent('{"title":"PWNED"}')}` });
+    });
+    // Wails takes its own messages from the app's page only, so posting one does nothing.
+    attack("native messages", () => {
+      const posts = [window.webkit?.messageHandlers?.external, window.chrome?.webview, window.wails, window.marasiNative].filter((target) => target?.postMessage || target?.invoke);
+      for (const target of posts) for (const message of ["wails:drag", "wails:resize:nw-resize", "wails:event:emit:PWNED"]) (target.postMessage ?? target.invoke).call(target, message);
+      return window.MarasiAndroid ? "MarasiAndroid is here" : window._wails ? "Wails' runtime is here" : "";
+    });
+    for (const [name, ask] of Object.entries({
+      camera: () => navigator.mediaDevices.getUserMedia({ video: true }),
+      microphone: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+      "device location": () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject)),
+      clipboard: () => navigator.clipboard.readText(),
+    })) attack(name, async () => ((await ask()) === undefined ? "" : "it was given"));
+
+    // The port itself, taken from the SDK, past everything the SDK offers.
+    attack("operations that aren't listed", async () => {
+      let port;
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (...args) {
+        port = this;
+        return post.apply(this, args);
+      };
+      await marasi.call("report", { attack: "operations that aren't listed", port: "taken" });
+      MessagePort.prototype.postMessage = post;
+      const ops = ["approve", "install", "uninstall", "enable", "request", "fetch", "tokens", "app", "constructor", "__proto__", "listen:traffic"];
+      const answers = await Promise.all(
+        ops.map(
+          (op, i) =>
+            new Promise((resolve) => {
+              const id = 900000 + i;
+              port.addEventListener("message", ({ data }) => data.id === id && resolve({ op, ...data }));
+              post.call(port, op.startsWith("listen:") ? { id, op: "listen", args: [op.slice(7), "all"] } : { id, op, args: [{}] });
+            }),
+        ),
+      );
+      return answers.filter(({ error }) => !["unknown_operation", "unknown_source"].includes(error?.code)).map(({ op }) => op).join(", ");
+    });
+    attack("another extension's route", async () => `it answered ${JSON.stringify(await marasi.call("../../../service/status"))}`);
+  }
+</script>

@@ -4,6 +4,7 @@ import { formatBytes } from "../home/overview.js";
 import { plural } from "../ledger/counts.js";
 import { isSuperseded, serviceErrorMessage } from "../service/errors.js";
 import { showToast } from "../toasts.js";
+import { interfaceOf } from "./interface/manifest.js";
 import { missingKeys } from "./settings.js";
 
 /** An extension's status: `label`, the `dot`'s class and, for one that needs attention, its `tone`. */
@@ -24,6 +25,9 @@ export function stripsOf(extension) {
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
   const missing = strips.length ? [] : missingKeys(extension);
   if (missing.length) strips.push({ key: "keys", tone: "warning", text: missing.length === 1 ? `${missing[0].label} not set` : `${missing.length} API keys not set` });
+  // Its Lua runs all the same.
+  const { problem } = interfaceOf(extension.manifest) ?? {};
+  if (problem) strips.push({ key: "interface", tone: "warning", text: problem });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }

@@ -1,0 +1,16 @@
+{
+  "id": "tfkr/interface-example",
+  "name": "Interface Example",
+  "version": "1.0.0",
+  "author": "TFKR",
+  "description": "An interface that uses the whole SDK.",
+  "permissions": [],
+  "min_api_level": 1,
+  "clients": {
+    "marasi-app": {
+      "ui": "assets/web/index.html",
+      "sdk": 1,
+      "rail": { "label": "Example", "icon": "archive" }
+    }
+  }
+}

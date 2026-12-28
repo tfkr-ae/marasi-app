@@ -4,7 +4,7 @@ An extension interface is someone else's JavaScript inside a web view that can c
 
 The interface's only way out is one `MessageChannel` port per mount, handed over once and closed on a second load, a reload, a disable, or a project or connection change. The app's bridge answers it from a fixed list of operations, each naming the permission it needs, and refuses anything else. The bridge adds the Project token and Extension token; the interface never sees them or the bearer token.
 
-Policy and sandbox don't cover everything, so each platform also closes its own gaps before any interface can open there: Wails' runtime endpoint refuses calls that come from a frame, WebRTC (which ignores the policy) is off in frames, camera, microphone, location and similar requests are denied, and Android's JavaScript interfaces, which every frame can reach, are replaced with a listener limited to the app's own page.
+Policy and sandbox don't cover everything, so each platform also closes its own gaps before any interface can open there: Wails' runtime endpoint refuses calls that come from a frame, WebRTC (which ignores the policy) is off in frames, so are connections opened ahead of time (`<link rel="preconnect">` ignores it too, and a host name can carry data), camera, microphone, location and similar requests are denied, and Android's JavaScript interfaces, which every frame can reach, are replaced with a listener limited to the app's own page.
 
 **Considered options:**
 

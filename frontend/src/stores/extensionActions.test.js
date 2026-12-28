@@ -1,9 +1,11 @@
-// The actions running extensions offer, over the real extensions store and a
+// The actions and interfaces running extensions offer, over the real extensions store and a
 // fake Marasi that holds their manifests.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createExtensionActions } from "./createExtensionActions.js";
+import { createExtensionInterfaces } from "./createExtensionInterfaces.js";
+import { createExtensionManifests } from "./createExtensionManifests.js";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
@@ -13,7 +15,7 @@ const action = (id, on = "pair") => ({ id, label: id, on, route: id });
 
 function setup(installed) {
   const marasi = { extensions: installed, down: false };
-  const summary = ({ actions, ...e }) => ({ name: e.id, status: "enabled", enabled: true, digest: `d-${e.id}`, extension_token: "t", ...e });
+  const summary = ({ actions, clients, ...e }) => ({ name: e.id, status: "enabled", enabled: true, digest: `d-${e.id}`, extension_token: "t", ...e });
   const routes = {
     "GET /service/status": () => ({ project: "/p/one.marasi", project_token: "run.1" }),
     "GET /extensions": () => ({ items: marasi.extensions.map(summary) }),
@@ -22,15 +24,17 @@ function setup(installed) {
     routes[`GET /extensions/${id}`] = () => {
       if (marasi.down) return { status: 500, body: { error: "internal_server_error" } };
       const e = marasi.extensions.find((x) => x.id === id);
-      return { ...summary(e), manifest: { actions: e.actions } };
+      return { ...summary(e), manifest: { id: `tfkr/${id}`, name: e.name, actions: e.actions, clients: e.clients } };
     };
   }
   const client = fakeServiceClient(routes);
   const extensions = createExtensionsStore(createExtensionsApi(client));
-  const actions = createExtensionActions(extensions);
+  const manifests = createExtensionManifests(extensions);
+  const actions = createExtensionActions(manifests);
+  const interfaces = createExtensionInterfaces(manifests);
   const reads = (id) => client.calls.filter((c) => c.path === `/extensions/${id}`).length;
   const offered = () => get(actions).map((e) => [e.name, e.actions.map((a) => a.id)]);
-  return { marasi, extensions, reads, offered, summary };
+  return { marasi, extensions, reads, offered, interfaces, summary };
 }
 
 test("only running extensions with actions offer them, each manifest read once per version", async () => {
@@ -73,4 +77,22 @@ test("a manifest that couldn't be read is read again with the next list, not on 
   await extensions.reload();
   await settled();
   assert.deepEqual(offered(), [["alpha", ["mark"]]]);
+});
+
+test("a running extension's interface is there, and one this app can't open isn't", async () => {
+  const app = (entry) => ({ "marasi-app": { ui: "assets/index.html", sdk: 1, ...entry } });
+  const { extensions, interfaces } = setup([
+    { id: "zeta", name: "Zeta", clients: app({ rail: { label: "Z", icon: "zap" } }) },
+    { id: "alpha", name: "Alpha", clients: app() },
+    { id: "newer", name: "Newer", clients: app({ sdk: 9 }) },
+    { id: "off", name: "Off", status: "disabled", clients: app() },
+    { id: "plain", name: "Plain", actions: [action("x")] },
+  ]);
+  await extensions.load();
+  await settled();
+  const common = { ui: "assets/index.html", styles: true, background: false };
+  assert.deepEqual(get(interfaces), [
+    { id: "alpha", name: "Alpha", digest: "d-alpha", packageId: "tfkr/alpha", ...common, label: "Alpha", icon: "" },
+    { id: "zeta", name: "Zeta", digest: "d-zeta", packageId: "tfkr/zeta", ...common, label: "Z", icon: "zap" },
+  ]);
 });
