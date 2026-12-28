@@ -8,6 +8,7 @@
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
+	import { platform } from "../../platform.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
@@ -76,10 +77,17 @@
 
 	function host(frame) {
 		const destroy = hostFrame(frame, {
-			open: (port, wasUsed) => openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, onClose: stop }),
+			open: (port, wasUsed) => (repaint(frame), openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, onClose: stop })),
 			onStop: stop,
 		});
 		return { destroy };
+	}
+	// iOS leaves a frame in a frame unpainted, but for a few layers, until its
+	// size changes.
+	function repaint(frame) {
+		if (get(platform) !== "ios") return;
+		frame.style.height = "calc(100% - 1px)";
+		setTimeout(() => (frame.style.height = ""), 100);
 	}
 	function stop() {
 		frameText = null;
