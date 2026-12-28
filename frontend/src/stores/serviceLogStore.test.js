@@ -1,5 +1,4 @@
-// The Service log: the service's own messages and the extensions' names,
-// read through createServiceLogApi (over a fake service client) and kept by
+// The Service log: the service's own messages, read through createServiceLogApi (over a fake service client) and kept by
 // createServiceLogStore, live with log.added.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +16,6 @@ const serviceRoutes = () => ({
     ],
     next_cursor: null,
   },
-  "GET /extensions": { items: [{ id: "e1", name: "compass", enabled: true }] },
   "GET /traffic/r1": { id: "r1", number: 17 },
 });
 
@@ -40,12 +38,6 @@ test("populate reads the log oldest first, in the fields the Service log reads",
   );
   assert.equal(logs[0].Timestamp, "2026-11-06T22:14:33+04:00");
   assert.ok(client.calls.some((call) => call.path === "/logs" && call.query?.limit === 500));
-});
-
-test("populate names extensions by id for a line's source", async () => {
-  const { store } = setup();
-  await store.populate();
-  assert.deepEqual(get(store).extensionNames, { e1: "compass" });
 });
 
 test("a log line from the stream is added after the others", async () => {
@@ -83,16 +75,6 @@ test("resync keeps the lines until the new ones arrive, then replaces them", asy
   });
   await resynced;
   assert.deepEqual(get(store).logs.map((log) => log.ID), ["l1", "l2", "l3"]);
-});
-
-test("a failed read leaves the other part", async (t) => {
-  const routes = serviceRoutes();
-  delete routes["GET /extensions"];
-  const { store } = setup(routes);
-  t.mock.method(console, "error", () => {});
-  await store.populate();
-  assert.equal(get(store).logs.length, 2);
-  assert.deepEqual(get(store).extensionNames, {});
 });
 
 test("clear forgets the last project's lines and drops a read still in flight", async () => {

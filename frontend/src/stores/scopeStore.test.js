@@ -26,10 +26,10 @@ const scopeBody = () => ({
   ],
 });
 
-function setup(routes = { "GET /scope": scopeBody() }, extensions = writable([{ ID: PROBE, Name: "probe" }])) {
+function setup(routes = { "GET /scope": scopeBody() }, extensionNames = writable(new Map([[PROBE, "probe"]]))) {
   const client = fakeServiceClient(routes);
-  const store = createScopeStore(createScopeApi(client), { extensions });
-  return { client, store, extensions };
+  const store = createScopeStore(createScopeApi(client), { extensionNames });
+  return { client, store, extensionNames };
 }
 
 const section = (store, key) => get(store).sections.find((s) => s.key === key);
@@ -77,11 +77,11 @@ test("each rule names its owner: Project, Built-in, Global, Orphaned or the exte
 });
 
 test("an extension's rule takes its name once the extensions are read", async () => {
-  const extensions = writable([]);
-  const { store } = setup(undefined, extensions);
+  const extensionNames = writable(new Map());
+  const { store } = setup(undefined, extensionNames);
   await store.load();
   assert.equal(section(store, "exclude").rules[1].ownerLabel, "Extension");
-  extensions.set([{ ID: PROBE, Name: "probe" }]);
+  extensionNames.set(new Map([[PROBE, "probe"]]));
   assert.equal(section(store, "exclude").rules[1].ownerLabel, "probe");
 });
 

@@ -1,10 +1,7 @@
 <script>
 	// Two columns styled like Marasi menu items: pages (with the app rail's
-	// icons; an extension page shows the icon the extension rendered), then
-	// the selected page's states. Selecting a page selects its first state.
+	// icons), then the selected page's states. Selecting a page selects its first state.
 	import { Globe, Puzzle, Radio } from "lucide-svelte";
-	import { extensions, extensions_ui } from "../../../stores.js";
-	import ExtensionUI from "../../extensions/ExtensionUI.svelte";
 	import { pagesOf } from "../../keybindings/settings.js";
 	import { RAIL_ICONS } from "../../railIcons.js";
 	import CountSlot from "./CountSlot.svelte";
@@ -19,19 +16,11 @@
 	};
 
 	function pageIcon(page) {
-		if (page.groups[0].id.startsWith("extension-page.")) return Puzzle;
 		return icons[page.page] ?? RAIL_ICONS[page.page.toLowerCase()] ?? Puzzle;
 	}
 
 	$: pages = pagesOf(groups);
 
-	// The loaded extension behind an extension page entry, with its icon.
-	function extensionIcon(page, loaded, ui) {
-		if (!page.groups[0].id.startsWith("extension-page.")) return null;
-		const extension = loaded.find((candidate) => candidate.Name === page.page);
-		const icon = extension && ui[extension.Name]?.icon;
-		return icon ? { extension, schema: { ...icon, size: 16 } } : null;
-	}
 	$: current = pages.find((page) => page.groups.some((group) => group.id === selected));
 
 	const entry =
@@ -44,7 +33,6 @@
 	aria-label="Page"
 >
 	{#each pages as page (page.page)}
-		{@const own = extensionIcon(page, $extensions, $extensions_ui)}
 		<button
 			type="button"
 			class="{entry} {active(page === current)}"
@@ -52,11 +40,7 @@
 			on:click={() => onSelect(page.groups[0].id)}
 		>
 			<span class="flex min-w-0 items-center gap-2">
-				{#if own}
-					<span class="flex shrink-0 opacity-80"><ExtensionUI extensionData={own.extension} schema={own.schema} /></span>
-				{:else}
-					<svelte:component this={pageIcon(page)} size="16" class="shrink-0 opacity-80" />
-				{/if}
+				<svelte:component this={pageIcon(page)} size="16" class="shrink-0 opacity-80" />
 				<span class="truncate">{page.page}</span>
 			</span>
 			<CountSlot counts={page} />

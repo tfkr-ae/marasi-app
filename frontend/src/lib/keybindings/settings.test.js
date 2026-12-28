@@ -237,25 +237,19 @@ test("a failed save reports the error and leaves live bindings unchanged", async
   assert.deepEqual(live.bindingsFor("global.go-home"), ["meta+1"]);
 });
 
-const withExtension = createCatalog(
-  [...actions, { id: "global.open-extension.repeater", context: "global", label: "Repeater", description: "Open Repeater", defaults: both("meta+alt+1", "ctrl+alt+1") }],
-  { contexts },
-);
-
 function view(options = {}) {
-  const draft = openDraft(saved([profile("default", "Default")]), withExtension);
-  return browse({ catalog: withExtension, profile: draft.profiles[0], platform: MACOS, query: "", filter: "all", ...options });
+  const draft = openDraft(saved([profile("default", "Default")]), catalog);
+  return browse({ catalog: catalog, profile: draft.profiles[0], platform: MACOS, query: "", filter: "all", ...options });
 }
 
 const ids = (group) => group.items.map((row) => row.action.id);
 
-test("the sidebar has one entry per page and state, with extension navigation separate from global actions", () => {
+test("the sidebar has one entry per page and state", () => {
   const groups = view().groups;
   assert.deepEqual(
     groups.map((g) => [g.page, g.state, g.all.length]),
     [
       ["Global", "Every page", 3],
-      ["Extensions", "Open extension pages", 1],
       ["Ledger", "Drawer closed", 1],
       ["Ledger", "Drawer open", 1],
     ],
@@ -273,28 +267,28 @@ test("search matches action labels, descriptions, pages, states and keys in eith
 });
 
 test("unbound actions are flagged, counted and filterable", () => {
-  const draft = removeBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), { ...home, actionId: "ledger.drawer-open.close" }, 0);
-  const all = browse({ catalog: withExtension, profile: draft.profiles[0], platform: MACOS, query: "", filter: "all" });
+  const draft = removeBinding(catalog, openDraft(saved([profile("default", "Default")]), catalog), { ...home, actionId: "ledger.drawer-open.close" }, 0);
+  const all = browse({ catalog: catalog, profile: draft.profiles[0], platform: MACOS, query: "", filter: "all" });
   assert.equal(all.unboundCount, 1);
-  assert.deepEqual(all.groups.map((g) => g.unboundCount), [0, 0, 0, 1]);
-  const row = all.groups[3].all[0];
+  assert.deepEqual(all.groups.map((g) => g.unboundCount), [0, 0, 1]);
+  const row = all.groups[2].all[0];
   assert.equal(row.status, "unbound");
   assert.deepEqual(row.bindings, []);
   assert.equal(all.groups[0].all[1].status, "");
 
-  const unbound = browse({ catalog: withExtension, profile: draft.profiles[0], platform: MACOS, query: "", filter: "unbound" });
+  const unbound = browse({ catalog: catalog, profile: draft.profiles[0], platform: MACOS, query: "", filter: "unbound" });
   assert.deepEqual(unbound.groups.flatMap(ids), ["ledger.drawer-open.close"]);
   assert.equal(unbound.groups[0].all.length, 3, "sidebar counts stay whole while filtering");
 });
 
 test("actions in a same-context duplicate are conflicts, counted per entry and filterable", () => {
-  const draft = addBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), home, "meta+2");
+  const draft = addBinding(catalog, openDraft(saved([profile("default", "Default")]), catalog), home, "meta+2");
   const all = view({ profile: draft.profiles[0] });
   assert.equal(all.conflictCount, 2);
   assert.deepEqual(all.groups[0].all.map((r) => r.status), ["", "conflict", "conflict"]);
   assert.match(all.groups[0].all[1].problem, /Ledger/);
   assert.equal(all.groups[0].conflictCount, 2);
-  assert.equal(all.groups[2].conflictCount, 0);
+  assert.equal(all.groups[1].conflictCount, 0);
 
   const conflicts = view({ profile: draft.profiles[0], filter: "conflict" });
   assert.deepEqual(conflicts.groups.flatMap(ids), ["global.go-home", "global.go-ledger"]);
@@ -303,7 +297,7 @@ test("actions in a same-context duplicate are conflicts, counted per entry and f
 });
 
 test("the real catalog's factory draft lists every page and state with nothing unbound and nothing conflicting", () => {
-  const real = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+  const real = buildCatalog();
   const result = browse({ catalog: real, profile: openDraft(null, real).profiles[0], platform: MACOS });
   const unboundRows = result.groups.flatMap((g) => g.all).filter((row) => row.status === "unbound");
   assert.deepEqual(unboundRows.map((row) => row.action.id), []);
@@ -312,13 +306,11 @@ test("the real catalog's factory draft lists every page and state with nothing u
   const entries = result.groups.map((g) => `${g.page} / ${g.state}`);
   for (const entry of [
     "Global / Every page",
-    "Extensions / Open extension pages",
     "Ledger / Drawer closed",
     "Ledger / Drawer open",
     "Ledger / Drawer open (messages)",
     "WebSocket / Inject tab",
     "Armory / Request drawer open",
-    "Repeater / Extension page",
   ]) {
     assert.ok(entries.includes(entry), `${entry} in ${entries.join(", ")}`);
   }
@@ -337,7 +329,6 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
     "compass",
     "ledger",     // slot 9 -> meta+alt+shift+1 / ctrl+alt+shift+1
     "excalidraw", // slot 10 -> meta+alt+shift+2 / ctrl+alt+shift+2
-    "workshop",   // slot 11 -> meta+alt+shift+3 / ctrl+alt+shift+3
   ];
   const customCatalog = buildCatalog({ railOrder: customOrder });
   const opened = openDraft(null, customCatalog);
@@ -355,7 +346,6 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   assert.deepEqual(rowFor(opened, "global.go-ledger").bindings, ["meta+alt+shift+1"]);
   assert.equal(rowFor(opened, "global.go-ledger").status, "");
   assert.deepEqual(rowFor(opened, "global.go-excalidraw").bindings, ["meta+alt+shift+2"]);
-  assert.deepEqual(rowFor(opened, "global.go-workshop").bindings, ["meta+alt+shift+3"]);
 
   // Customize Interactsh (slot 2), CyberChef (slot 3), and Ledger (overflow), then Reset each.
   const target = (actionId) => ({ profileId: "default", platform: MACOS, actionId });
@@ -380,127 +370,37 @@ test("Keybindings settings reflects live positional defaults for custom rail ord
   assert.equal(rowFor(resetLedger, "global.go-ledger").resettable, false);
 });
 
-// Unavailable extension actions. "Repeater" declares one menu action; the
-// researcher customizes it and Repeater's navigation, then Repeater goes
-// missing.
-const repeater = { Name: "Repeater" };
-const intruder = { Name: "Intruder" };
-const repeaterMenu = { Repeater: [{ action: "send_request", name: "Send Request", keys: ["⌘+⇧+Y", "ctrl+shift+y"] }] };
-const sendRequest = "extension.repeater.send-request";
-const openRepeater = "global.open-extension.repeater";
-const onMac = (actionId) => ({ profileId: "default", platform: MACOS, actionId });
+test("a profile that names Workshop or an old extension page opens without a word, and keeps those overrides", () => {
+  const catalog = buildCatalog();
+  const overrides = {
+    [MACOS]: [
+      { action: "global.go-workshop", keys: ["meta+alt+8"] },
+      { action: "workshop.update-code", keys: [] },
+      { action: "extension.repeater.send-request", keys: ["meta+1"] },
+      { action: "global.open-extension.repeater", keys: ["meta+alt+1"] },
+    ],
+    [WINDOWS_LINUX]: [],
+  };
+  const known = ["global.go-workshop", "workshop.update-code", "extension.repeater.send-request", "global.open-extension.repeater"];
+  const keybindings = saved([profile("default", "Default", overrides, [...catalog.actions.map((a) => a.id), ...known])]);
 
-function customizedRepeater() {
-  const installed = buildCatalog({ extensions: [repeater], extensionMenus: repeaterMenu });
-  let draft = openDraft(null, installed);
-  draft = replaceBinding(installed, draft, onMac(sendRequest), 0, "meta+shift+z");
-  draft = replaceBinding(installed, draft, onMac(openRepeater), 0, "meta+alt+8");
-  return draft;
-}
+  let problem;
+  createDispatcher({ catalog, platform: MACOS, keybindings }).subscribe((snapshot) => (problem = snapshot.problem));
+  assert.equal(problem, "");
 
-function rowsById(result) {
-  return Object.fromEntries(result.groups.flatMap((group) => group.all.map((row) => [row.action.id, { row, group }])));
-}
-
-test("a customized extension action shows as unavailable, keeping its bindings, while its extension is missing", () => {
-  const missing = buildCatalog({ extensions: [] });
-  const draft = openDraft({ config: customizedRepeater(), problem: "" }, missing);
-  const rows = rowsById(browse({ catalog: missing, profile: draft.profiles[0], platform: MACOS }));
-
-  const send = rows[sendRequest];
-  assert.equal(send.row.status, "unavailable");
-  assert.deepEqual(send.row.bindings, ["meta+shift+z"]);
-  assert.deepEqual(send.row.display, ["⌘⇧Z"]);
-  assert.equal(send.row.note, "Extension unavailable");
-  assert.equal(send.group.state, "Extension unavailable");
-
-  const open = rows[openRepeater];
-  assert.equal(open.row.status, "unavailable");
-  assert.deepEqual(open.row.bindings, ["meta+alt+8"]);
-  assert.equal(open.group.page, "Extensions");
-});
-
-test("unavailable actions are not counted or filtered as unbound, even when their override unbinds them", () => {
-  const installed = buildCatalog({ extensions: [repeater], extensionMenus: repeaterMenu });
-  const unbound = removeBinding(installed, openDraft(null, installed), onMac(sendRequest), 0);
-  const missing = buildCatalog({ extensions: [] });
-  const profile = openDraft({ config: unbound, problem: "" }, missing).profiles[0];
-
-  const all = browse({ catalog: missing, profile, platform: MACOS });
-  const send = rowsById(all)[sendRequest];
-  assert.equal(send.row.status, "unavailable");
-  assert.deepEqual(send.row.bindings, []);
-  // No built-in action is unbound by default, and the unavailable action is not counted.
-  assert.equal(all.unboundCount, 0);
-  assert.equal(send.group.unboundCount, 0);
-  assert.deepEqual(browse({ catalog: missing, profile, platform: MACOS, filter: "unbound" }).groups.flatMap(ids), []);
-  assert.deepEqual(browse({ catalog: missing, profile, platform: MACOS, query: "unavailable" }).groups.flatMap(ids), [sendRequest]);
-});
-
-test("action counts leave out unavailable rows, which are still listed", () => {
-  const missing = buildCatalog({ extensions: [] });
-  const draft = openDraft({ config: customizedRepeater(), problem: "" }, missing);
-  const result = browse({ catalog: missing, profile: draft.profiles[0], platform: MACOS });
-  const rows = rowsById(result);
-  for (const id of [openRepeater, sendRequest]) {
-    assert.equal(rows[id].group.all.length, 1, `${id} is listed`);
-    assert.equal(rows[id].group.actionCount, 0, `${id} is not counted`);
-  }
-  assert.equal(result.actionCount, missing.actions.length);
-  const global = result.groups.find((g) => g.id === "global");
-  assert.equal(global.actionCount, global.all.length);
-});
-
-test("edits saved while the extension is missing keep its customizations, which apply again when it returns", () => {
-  const missing = buildCatalog({ extensions: [] });
-  let draft = openDraft({ config: customizedRepeater(), problem: "" }, missing);
-  draft = addBinding(missing, draft, onMac("global.go-home"), "meta+shift+h");
-  // Saved and reopened while still missing (the backend settles the same way).
-  draft = openDraft({ config: draft, problem: "" }, missing);
-
-  const returned = buildCatalog({ extensions: [repeater], extensionMenus: repeaterMenu });
-  const reopened = openDraft({ config: draft, problem: "" }, returned);
-  const rows = rowsById(browse({ catalog: returned, profile: reopened.profiles[0], platform: MACOS }));
-  assert.deepEqual(rows[sendRequest].row.bindings, ["meta+shift+z"]);
-  assert.equal(rows[sendRequest].row.status, "");
-  assert.deepEqual(rows[openRepeater].row.bindings, ["meta+alt+8"]);
-
-  const live = createDispatcher({
-    catalog: returned,
-    platform: MACOS,
-    overrides: { [MACOS]: Object.fromEntries(reopened.profiles[0].overrides[MACOS].map((o) => [o.action, o.keys])) },
-  });
-  assert.deepEqual(live.bindingsFor(openRepeater), ["meta+alt+8"]);
-});
-
-test("an action its installed extension no longer declares is listed unavailable on that extension's page", () => {
-  const withoutMenu = buildCatalog({ extensions: [repeater, intruder] });
-  const result = browse({ catalog: withoutMenu, profile: openDraft({ config: customizedRepeater(), problem: "" }, withoutMenu).profiles[0], platform: MACOS });
-  const page = result.groups.find((g) => g.id === "extension-page.repeater");
-  assert.deepEqual(page.all.map((r) => [r.action.id, r.status]), [
-    ["extension-page.repeater.toggle-settings", ""],
-    [sendRequest, "unavailable"],
-  ]);
-  assert.equal(page.all[1].note, "Not offered by this extension");
-  assert.equal(result.groups.filter((g) => g.id === "extension-page.repeater").length, 1);
-});
-
-test("an unavailable action's binding is not a conflict and never blocks Save", () => {
-  const missing = buildCatalog({ extensions: [] });
-  // Home takes ⌘⌥8, which the missing Repeater's navigation keeps.
-  const draft = addBinding(missing, openDraft({ config: customizedRepeater(), problem: "" }, missing), onMac("global.go-home"), "meta+alt+8");
-  const result = browse({ catalog: missing, profile: draft.profiles[0], platform: MACOS });
-  assert.equal(result.conflictCount, 0);
-  assert.equal(rowsById(result)[openRepeater].row.status, "unavailable");
-  assert.deepEqual(browse({ catalog: missing, profile: draft.profiles[0], platform: MACOS, filter: "conflict" }).groups.flatMap(ids), []);
-  assert.deepEqual(saveProblems(missing, draft), []);
+  const draft = openDraft(keybindings, catalog);
+  const result = browse({ catalog, profile: draft.profiles[0], platform: MACOS });
+  assert.deepEqual([result.actionCount, result.unboundCount, result.conflictCount], [catalog.actions.length, 0, 0]);
+  assert.equal(result.groups.reduce((n, g) => n + g.all.length, 0), catalog.actions.length);
+  assert.deepEqual(saveProblems(catalog, draft), []);
+  assert.deepEqual(draft.profiles[0].overrides[MACOS], overrides[MACOS]);
 });
 
 const rowOf = (result, id) => result.groups.flatMap((g) => g.all).find((r) => r.action.id === id);
 const search = { ...home, actionId: "ledger.drawer-closed.focus-query" };
 
 test("a more-specific binding that shadows a global one is shown as shadowing on both rows, not as a conflict", () => {
-  const draft = addBinding(withExtension, openDraft(saved([profile("default", "Default")]), withExtension), search, "meta+1");
+  const draft = addBinding(catalog, openDraft(saved([profile("default", "Default")]), catalog), search, "meta+1");
   const all = view({ profile: draft.profiles[0] });
 
   assert.equal(all.conflictCount, 0);
@@ -513,14 +413,14 @@ test("a more-specific binding that shadows a global one is shown as shadowing on
 
 test("an unbound or shadowed Open Marasi Menu is a conflict on the rows involved", () => {
   const menu = { ...home, actionId: "global.open-menu" };
-  const fresh = openDraft(saved([profile("default", "Default")]), withExtension);
+  const fresh = openDraft(saved([profile("default", "Default")]), catalog);
 
-  const unbound = view({ profile: removeBinding(withExtension, fresh, menu, 0).profiles[0] });
+  const unbound = view({ profile: removeBinding(catalog, fresh, menu, 0).profiles[0] });
   assert.equal(rowOf(unbound, "global.open-menu").status, "conflict");
   assert.equal(rowOf(unbound, "global.open-menu").problem, "The Marasi menu must have a binding");
   assert.equal(unbound.unboundCount, 0, "a conflict is not also counted as unbound");
 
-  const shadowed = view({ profile: addBinding(withExtension, fresh, search, "meta+k").profiles[0] });
+  const shadowed = view({ profile: addBinding(catalog, fresh, search, "meta+k").profiles[0] });
   assert.equal(shadowed.conflictCount, 2);
   assert.equal(rowOf(shadowed, "global.open-menu").problem, "⌘K is shadowed by Search in Ledger · Drawer closed; the menu must open everywhere");
   assert.equal(rowOf(shadowed, "ledger.drawer-closed.focus-query").problem, "⌘K would shadow Open Marasi Menu, which must open everywhere");

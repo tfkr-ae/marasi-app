@@ -97,7 +97,6 @@ export const CONTEXTS = [
     ["checkpoint", "Checkpoint"],
     ["logbook", "Logbook"],
     ["compass", "Compass"],
-    ["workshop", "Workshop"],
     ["cyberchef", "CyberChef"],
     ["excalidraw", "Excalidraw"],
   ].map(([id, label]) => ({
@@ -136,28 +135,6 @@ export const CONTEXTS = [
     isEligible: (state) => onRoute("/launchpad")(state) && Boolean(state.launchpadTreeFocused),
   },
 ];
-
-function decodedRoute(route) {
-  try {
-    return decodeURIComponent(route ?? "");
-  } catch {
-    return route;
-  }
-}
-
-// An extension's page, `/extension/<name>`. Built per loaded extension (see
-// buildCatalog), so it is not in CONTEXTS.
-export function extensionPageContext(id, extensionName) {
-  return {
-    id,
-    tier: "page",
-    label: extensionName,
-    page: extensionName,
-    state: "Extension page",
-    isEligible: (state) =>
-      !state.modal && decodedRoute(state.route) === `/extension/${extensionName}`,
-  };
-}
 
 // Collision domains for validation. `overlaps` (optional, on either side)
 // names same-tier contexts that can be eligible at the same time: precedence

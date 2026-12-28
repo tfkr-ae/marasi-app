@@ -256,8 +256,8 @@ func checkKeybindingStructure(config KeybindingConfig) error {
 // nothing may shadow). Known actions always inherit, so a duplicate the
 // researcher makes is a conflict to fix rather than a silent unbind.
 //
-// Positional defaults (docs/adr/2026-10-10-positional-extension-defaults-yield.md; PositionalDefault, extension navigation
-// ⌘⌥1–9 in load order) move when the order changes. Known or not, an inherited positional
+// Positional defaults (docs/adr/2026-10-10-positional-extension-defaults-yield.md; PositionalDefault, the built-in
+// pages' in rail order) move when the order changes. Known or not, an inherited positional
 // default that collides with any other resolved binding (a customization or a
 // stable default) in a conflicting context, or with the menu opening, yields
 // and the action is unbound, so a reorder never invalidates the profile.
@@ -329,7 +329,7 @@ func collides(catalog keybindingCatalog, action KeybindingAction, bindings []str
 // settleKeybindings records the new-default decisions of every profile
 // against a validated catalog: actions the rule left unbound get an explicit
 // empty override, and every catalog action becomes known. Ids no longer in
-// the catalog stay known (dormant extension actions keep their history). A
+// the catalog stay known (dormant actions, such as an old extension's, keep their history). A
 // yielded positional default is not recorded; it is decided on every
 // resolution. Mirrors settleProfile in profiles.js.
 func settleKeybindings(config KeybindingConfig, catalog keybindingCatalog) KeybindingConfig {

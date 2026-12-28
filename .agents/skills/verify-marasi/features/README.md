@@ -11,7 +11,6 @@ Marasi's primary user interface is the Wails desktop app. Verification drives it
 | Request replay | [launchpad.md](launchpad.md) | Launchpad route opens and replay produces a response plus persisted request data |
 | Request fuzzing | [armory.md](armory.md) | Armory route opens and a controlled run produces persisted traffic |
 | Findings and test cases | [logbook.md](logbook.md) | Logbook route opens, a record saved from the modal or an inline fix persists, and a discarded one leaves nothing in the project |
-| Lua workshop | [workshop.md](workshop.md) | Workshop route opens and saved code executes with visible log output |
 | CyberChef | [cyberchef.md](cyberchef.md) | CyberChef route opens from the rail, Go to and ⌘K, ⌘K works inside its frame, and Send to CyberChef and Insert fill its input |
 | Excalidraw | [excalidraw.md](excalidraw.md) | Excalidraw route opens from the rail, Go to and ⌘K, ⌘/ opens its help, and Add to Drawing and Insert put a card on the drawing |
 | Application settings | [settings.md](settings.md) | Settings route opens and a reversible setting persists to isolated config |

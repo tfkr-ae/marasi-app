@@ -25,7 +25,6 @@ test("canonical built-in rail pages define the 10 reorderable pages below Home",
     "launchpad",
     "armory",
     "logbook",
-    "workshop",
     "cyberchef",
     "excalidraw",
     "interact",
@@ -44,7 +43,7 @@ test("canonical built-in rail pages define the 10 reorderable pages below Home",
 test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown ids, and deduplicates keeping first occurrence", () => {
   const saved = [
     "  Launchpad ",
-    "removed-page",
+    "workshop", // a page earlier versions had
     "CYBERCHEF",
     "ledger",
     "launchpad",
@@ -55,7 +54,6 @@ test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown i
     "checkpoint",
     "armory",
     "compass",
-    "workshop",
     "ledger",
   ];
   assert.deepEqual(resolveRailOrder(saved), [
@@ -68,7 +66,6 @@ test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown i
     "checkpoint",
     "armory",
     "compass",
-    "workshop",
   ]);
 });
 
@@ -119,7 +116,6 @@ test("isDefaultRailOrder detects default vs customized orders", () => {
       "launchpad",
       "armory",
       "logbook",
-      "workshop",
       "cyberchef",
       "excalidraw",
       "interact",
@@ -184,7 +180,6 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
     "checkpoint",
     "armory",
     "compass",
-    "workshop",
   ]);
 
   const withChef = projectBottomBar(custom, { chefShown: true });
@@ -194,7 +189,7 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
   );
   assert.deepEqual(
     withChef.more.map((p) => p.id),
-    ["interact", "excalidraw", "checkpoint", "armory", "compass", "workshop"],
+    ["interact", "excalidraw", "checkpoint", "armory", "compass"],
   );
 
   const withoutChef = projectBottomBar(custom, { chefShown: false });
@@ -204,7 +199,7 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
   );
   assert.deepEqual(
     withoutChef.more.map((p) => p.id),
-    ["excalidraw", "checkpoint", "armory", "compass", "workshop"],
+    ["excalidraw", "checkpoint", "armory", "compass"],
   );
 });
 
@@ -219,10 +214,9 @@ test("railSlotDefaultKey returns digits 2-8 for slots 0-6, alt+shift+1..9 for sl
       ["launchpad", "5"],
       ["armory", "6"],
       ["logbook", "7"],
-      ["workshop", "8"],
-      ["cyberchef", "alt+shift+1"],
-      ["excalidraw", "alt+shift+2"],
-      ["interact", "alt+shift+3"],
+      ["cyberchef", "8"],
+      ["excalidraw", "alt+shift+1"],
+      ["interact", "alt+shift+2"],
     ],
   );
   assert.equal(railSlotDefaultKey({ id: "extra9" }, 15), "alt+shift+9");

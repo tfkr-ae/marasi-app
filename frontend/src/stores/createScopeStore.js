@@ -9,7 +9,7 @@
 //   scope() -> {enabled, defaultPolicy, rules}
 //   check(url) -> {inScope, testedUrl, scopeEnabled, rule}
 //
-// `extensions` is the extensions list (`[{ID, Name}]`), for the name of the
+// `extensionNames` is a store of the extensions' names by id (a Map), for the
 // extension that owns a rule.
 import { derived, get, readable, writable } from "svelte/store";
 import { byPattern, includesIdle, readableRule, ruleFields, withScheme } from "../lib/compass/scopeRules.js";
@@ -92,7 +92,7 @@ export function fieldErrors(err) {
   return err?.code === "invalid_scope_rule" ? patternErrors(err.body?.patterns) : null;
 }
 
-export function createScopeStore(api, { extensions = readable([]), testDelay = 300 } = {}) {
+export function createScopeStore(api, { extensionNames = readable(new Map()), testDelay = 300 } = {}) {
   const initial = () => ({ loaded: false, enabled: true, defaultPolicy: "out", rules: [], filter: "", testUrl: "", test: null, decidingId: null });
   const store = writable(initial());
 
@@ -160,12 +160,11 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
     }
   }
 
-  const extensionNameMap = () => new Map((get(extensions) ?? []).map((ext) => [ext.ID, ext.Name]));
 
   // Cache rule enrichment, filtering, and section sorting so Compass testUrl
   // keystrokes do not recreate rule arrays or recompile sitemap scope regexes.
   let lastRulesRef = null;
-  let lastListRef = null;
+  let lastNamesRef = null;
   let lastFilter = null;
   let lastEnabled = null;
   let lastPolicy = null;
@@ -173,10 +172,9 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
   let cachedSections = [];
   let cachedIncludesIdle = false;
 
-  const view = derived([store, extensions], ([state, list]) => {
-    const rulesOrExtChanged = state.rules !== lastRulesRef || list !== lastListRef;
+  const view = derived([store, extensionNames], ([state, names]) => {
+    const rulesOrExtChanged = state.rules !== lastRulesRef || names !== lastNamesRef;
     if (rulesOrExtChanged) {
-      const names = new Map((list ?? []).map((ext) => [ext.ID, ext.Name]));
       cachedRows = state.rules.map((rule) => enrichRule(rule, names));
     }
     if (rulesOrExtChanged || state.filter !== lastFilter) {
@@ -194,7 +192,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
       });
     }
     lastRulesRef = state.rules;
-    lastListRef = list;
+    lastNamesRef = names;
     lastFilter = state.filter;
     lastEnabled = state.enabled;
     lastPolicy = state.defaultPolicy;
@@ -270,13 +268,13 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
         if (!rule) {
           const added = await api.createRule(fields);
           if (thisRun === generation) store.update((state) => ({ ...state, rules: state.rules.some((r) => r.id === added.id) ? state.rules : [...state.rules, added] }));
-          return enrichRule(added, extensionNameMap());
+          return enrichRule(added, get(extensionNames));
         } else if (rule.owner === "global") {
           return await api.updateGlobal(rule.ownerId, fields);
         } else {
           const answered = await api.updateRule(rule.id, fields);
           if (thisRun === generation) replaceRule(answered);
-          return enrichRule(answered, extensionNameMap());
+          return enrichRule(answered, get(extensionNames));
         }
       }),
 
@@ -298,7 +296,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
           return { ...state, rules };
         });
       }
-      const names = extensionNameMap();
+      const names = get(extensionNames);
       return {
         ...result,
         deleted: enrichRule(result.deleted, names),
@@ -327,7 +325,7 @@ export function createScopeStore(api, { extensions = readable([]), testDelay = 3
       if (!answer.rule) return answer;
       return {
         ...answer,
-        rule: enrichRule(answer.rule, extensionNameMap()),
+        rule: enrichRule(answer.rule, get(extensionNames)),
       };
     },
 

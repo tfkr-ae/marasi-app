@@ -8,12 +8,9 @@ import { EditorView } from "@codemirror/view";
 import { StreamLanguage } from "@codemirror/language";
 import { lua } from "@codemirror/legacy-modes/mode/lua";
 import { autocompletion } from "@codemirror/autocomplete";
-import { checkpointCompletionSource, extensionCompletionSource } from "./autocomplete/autocomplete.js";
+import { checkpointCompletionSource } from "./autocomplete/autocomplete.js";
 
 export const luaLanguage = StreamLanguage.define(lua);
-export const luaCompletion = autocompletion({
-	override: [extensionCompletionSource],
-});
 /** For Checkpoint's rules, which can use only part of the Lua API. */
 export const checkpointLuaCompletion = autocompletion({
 	override: [checkpointCompletionSource],

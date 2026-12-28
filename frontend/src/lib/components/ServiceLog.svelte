@@ -25,6 +25,7 @@
 	import { getDrawerStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { goToRoute } from "../navigation.js";
 	import { ArrowUpRight, X } from "lucide-svelte";
+	import { extensionNames } from "../../stores/extensionNamesStore.js";
 	import { serviceLogStore } from "../../stores/serviceLogStore.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { mobile } from "../platform.js";
@@ -39,7 +40,6 @@
 
 	let level = "all";
 	$: lines = filterByLevel($serviceLogStore.logs, level).toReversed();
-	$: extensionNames = $serviceLogStore.extensionNames;
 
 	const levelTone = {
 		ERROR: "text-error-600 dark:text-error-400",
@@ -47,7 +47,7 @@
 		WARN: "text-warning-700 dark:text-warning-400",
 		WARNING: "text-warning-700 dark:text-warning-400",
 	};
-	const source = (line) => (line.ExtensionID ? (extensionNames[line.ExtensionID] ?? "") : "");
+	$: source = (line) => (line.ExtensionID ? ($extensionNames.get(line.ExtensionID) ?? "") : "");
 
 	async function open(line) {
 		const opened = await openPair(line, {
@@ -142,7 +142,7 @@
 	}
 	/* On a phone the drawer is a full-screen sheet with no backdrop to tap
 	   (app.css), so the title row is as tall as a modal header and carries
-	   a close button, as ExtensionLogs' does. */
+	   a close button. */
 	:global(html.mobile .service-log-head-mobile) {
 		min-height: 3.5rem;
 	}

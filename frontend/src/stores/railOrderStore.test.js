@@ -11,7 +11,6 @@ const LAUNCHPAD_FIRST = [
   "checkpoint",
   "armory",
   "logbook",
-  "workshop",
   "cyberchef",
   "excalidraw",
   "interact",
@@ -25,7 +24,6 @@ const INTERACT_FIRST = [
   "launchpad",
   "armory",
   "logbook",
-  "workshop",
   "cyberchef",
   "excalidraw",
 ];
@@ -59,7 +57,6 @@ test("read loads persisted custom rail order and exposes resolved pages and defa
     "checkpoint",
     "armory",
     "logbook",
-    "workshop",
     "excalidraw",
     "interact",
   ];
@@ -157,7 +154,6 @@ test("overlapping failing saves both roll back to lastPersisted rather than an u
     "launchpad",
     "armory",
     "logbook",
-    "workshop",
     "cyberchef",
     "excalidraw",
     "interact",
@@ -222,7 +218,6 @@ test("when an older save succeeds before a newer overlapping save fails, rollbac
     "launchpad",
     "armory",
     "logbook",
-    "workshop",
     "excalidraw",
     "interact",
   ];

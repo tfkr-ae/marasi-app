@@ -143,7 +143,7 @@ function readProfileFile(text) {
 // name made unique ("Work 2" when "Work" is taken), never active, settled
 // against `catalog` like every draft profile. The file is fully parsed and
 // validated first; on any problem this throws and the draft is untouched.
-// Overrides for actions this build lacks (extensions not installed) are
+// Overrides for actions this build lacks are
 // kept dormant. Returns { draft, profileId, name }.
 export function importProfile(catalog, draft, text) {
   const file = readProfileFile(text);

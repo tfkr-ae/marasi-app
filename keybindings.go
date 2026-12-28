@@ -119,8 +119,7 @@ func (a *App) GetKeybindings() KeybindingState {
 }
 
 // KeybindingCatalog describes the menu action catalog for validation. The
-// catalog is defined in the frontend (it includes actions derived from
-// extensions), so the frontend sends it with every save and
+// catalog is defined in the frontend, so the frontend sends it with every save and
 // keybinding_validation.go checks the profiles against it.
 type KeybindingCatalog struct {
 	Actions  []KeybindingAction  `json:"actions"`
@@ -151,8 +150,8 @@ type KeybindingAction struct {
 	ID       string              `json:"id"`
 	Context  string              `json:"context"`
 	Defaults map[string][]string `json:"defaults"`
-	// PositionalDefault marks defaults derived from a position (extension
-	// navigation ⌘⌥1–9 in load order). They move when the order changes, so
+	// PositionalDefault marks defaults derived from a position (a
+	// built-in page's in rail order). They move when the order changes, so
 	// an inherited one yields to any colliding binding; see resolveVariant.
 	PositionalDefault bool `json:"positionalDefault"`
 }

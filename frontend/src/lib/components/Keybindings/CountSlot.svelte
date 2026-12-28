@@ -1,7 +1,6 @@
 <script>
 	// Fixed-width count slot ending a sidebar entry: conflicts, else unbound,
-	// else the number of available actions (none when there are only
-	// unavailable ones), so plain numbers and badges line up.
+	// else the number of actions, so plain numbers and badges line up.
 	export let counts; // { conflictCount, unboundCount, actionCount }
 </script>
 

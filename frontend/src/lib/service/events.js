@@ -49,18 +49,12 @@ export const SERVICE_EVENTS = [
   "checkpoint.forwarded",
   "checkpoint.dropped",
   "checkpoint.updated",
-  // Scope, extensions and their UI
+  // Scope and extensions
   "scope.updated",
   "scope.globals.updated",
   "proto.schema.changed",
   "extension.added",
-  "extension.removed",
-  "extension.enabled",
   "extension.updated",
-  "extension.settings.updated",
-  "extension.log",
-  "extension.gui.rendered",
-  "extension.gui.updated",
   // Upstream proxies and waypoints
   "upstream_proxy.added",
   "upstream_proxy.updated",

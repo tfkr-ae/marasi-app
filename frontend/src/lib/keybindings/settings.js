@@ -105,9 +105,8 @@ export function isPlatformCustomized(catalog, draft, { profileId, platform }) {
 }
 
 // Returns every action of the variant to its factory default. The other
-// platform is untouched. Overrides of actions missing from the catalog
-// (an extension that is not installed) are kept: they have no row to
-// restore them from.
+// platform is untouched. Overrides of actions missing from the catalog are
+// kept: they have no row to restore them from.
 export function resetPlatform(catalog, draft, variant) {
   return updateVariant(draft, variant, (list) => list.filter((o) => !catalog.has(o.action)));
 }
@@ -224,8 +223,8 @@ export function createProfile(catalog, draft, name) {
 }
 
 // Adds a copy of a profile under a new identity and name. The copy keeps
-// both platform variants, every override (unbinding and dormant extension
-// overrides included) and the known actions, so it resolves exactly like
+// both platform variants, every override (unbinding and dormant overrides
+// included) and the known actions, so it resolves exactly like
 // the source. It is not activated.
 export function duplicateProfile(draft, sourceId, name) {
   const trimmed = checkName(draft, name);
@@ -338,95 +337,17 @@ export async function saveDraft({ draft, catalog, save, apply }) {
   return { ok: true, state };
 }
 
-const EXTENSION_NAVIGATION = "global.open-extension.";
-const EXTENSIONS_GROUP = "global.extensions";
-
-// The sidebar entry an action is listed under (see actionGroups).
-function groupIdOf(action) {
-  return action.id.startsWith(EXTENSION_NAVIGATION) ? EXTENSIONS_GROUP : action.context;
-}
-
 // Sidebar entries: one per menu context (its `page` and `state`), in catalog
-// context order, except that opening extension pages, which lives in the
-// global context, gets its own entry right after it. Contexts without
-// actions are left out.
+// context order. Contexts without actions are left out.
 function actionGroups(catalog) {
-  const groups = [];
-  const add = (id, page, state, actions) => {
-    if (actions.length) groups.push({ id, page, state, actions });
-  };
-  for (const context of catalog.contexts) {
-    const actions = catalog.inContext(context.id);
-    const page = context.page ?? context.label;
-    const state = context.state ?? "";
-    if (context.id === "global") {
-      add("global", page, state, actions.filter((a) => !a.id.startsWith(EXTENSION_NAVIGATION)));
-      add(EXTENSIONS_GROUP, "Extensions", "Open extension pages", actions.filter((a) => a.id.startsWith(EXTENSION_NAVIGATION)));
-    } else {
-      add(context.id, page, state, actions);
-    }
-  }
-  return groups;
-}
-
-// Overrides for extension actions the catalog lacks are dormant: the
-// extension (or that action of it) is missing. They stay in the profile,
-// never run, and are listed as unavailable so the researcher sees the
-// customization is kept. The ids follow catalog.js's extension id scheme;
-// other unknown ids are kept but not listed (they are not extension data).
-const EXTENSION_PAGE = /^(?:extension|extension-page)\.([a-z0-9-]+)\.([a-z0-9-.]+)$/;
-
-function unavailableAction(catalog, actionId) {
-  if (actionId.startsWith(EXTENSION_NAVIGATION)) {
-    const extension = actionId.slice(EXTENSION_NAVIGATION.length);
-    return {
-      group: "global.extensions",
-      note: "Extension unavailable",
-      action: { id: actionId, context: "global", label: extension, description: `Open ${extension}` },
-    };
-  }
-  const match = EXTENSION_PAGE.exec(actionId);
-  if (!match) return null;
-  const [, extension, slug] = match;
-  const context = `extension-page.${extension}`;
-  const installed = catalog.contexts.some((c) => c.id === context);
-  return {
-    group: context,
-    extension,
-    note: installed ? "Not offered by this extension" : "Extension unavailable",
-    action: {
-      id: actionId,
-      context,
-      label: slug === "toggle-settings" && actionId.startsWith("extension-page.") ? `Toggle ${extension} Settings` : slug,
-      description: "",
-    },
-  };
-}
-
-// Rows for the variant's dormant extension overrides, by sidebar entry id.
-// Their controls are disabled: Settings changes bindings of available
-// actions only, and the override must survive untouched until the
-// extension returns.
-function unavailableRows(catalog, profile, platform) {
-  const byGroup = new Map();
-  for (const { action: actionId, keys } of profile.overrides?.[platform] ?? []) {
-    if (catalog.has(actionId)) continue;
-    const found = unavailableAction(catalog, actionId);
-    if (!found) continue;
-    const bindings = [...new Set((keys ?? []).map(normalizeBinding).filter(Boolean))];
-    const rows = byGroup.get(found.group) ?? { extension: found.extension, rows: [] };
-    rows.rows.push({
-      action: found.action,
-      bindings,
-      display: bindings.map((binding) => formatBinding(binding, platform)),
-      resettable: false,
-      status: "unavailable",
-      note: found.note,
-      problem: "",
-    });
-    byGroup.set(found.group, rows);
-  }
-  return byGroup;
+  return catalog.contexts
+    .map((context) => ({
+      id: context.id,
+      page: context.page ?? context.label,
+      state: context.state ?? "",
+      actions: catalog.inContext(context.id),
+    }))
+    .filter((group) => group.actions.length);
 }
 
 const queryWords = (query) => query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -566,7 +487,7 @@ export function saveProblems(catalog, draft) {
       return {
         profileId: profile.id,
         platform: problem.platform,
-        groupId: groupIdOf(action),
+        groupId: action.context,
         actionId,
         message: `${place.join(" · ")}: ${explanation}`,
       };
@@ -649,7 +570,7 @@ function resetChanges(catalog, profile, platform, actionId, bindings) {
 //   group = { id, page, state, all: [row], items: [row],
 //             menuItems: [groupRow], actionCount, unboundCount, conflictCount }
 // `all` is every row of the entry, `items` those matching `query` and
-// `filter` ("all" | "unbound" | "conflict"), and `actionCount` the available
+// `filter` ("all" | "unbound" | "conflict"), and `actionCount` the
 // actions (the sidebar's plain count). `menuItems` are the entry's menu
 // groups (menuGroupRows) matching the search and filter; a group's letter
 // conflict counts in `conflictCount`. A row is
@@ -657,26 +578,13 @@ function resetChanges(catalog, profile, platform, actionId, bindings) {
 // with `display` the palette notation of each binding, `resettable` whether
 // Reset would change its bindings, `status` "conflict"
 // (with `problem` explaining it), "unbound", "shadowing" (allowed, with
-// `problem`), "unavailable" or "". An unavailable row (`status: "unavailable"`,
-// `note` saying why) is a dormant extension override: its status comes
-// before any other, it is listed after its entry's available actions (or in
-// an entry of its own for a missing extension page), and it is never counted
-// as an action, unbound or conflicting, or filtered as unbound or conflicting.
+// `problem`) or "". Overrides of actions the catalog lacks stay in the
+// profile and have no row.
 export function browse({ catalog, profile, platform, query = "", filter = "all" }) {
   const keymap = profileKeymap(catalog, profile, platform);
   const { conflicts, shadows } = rowProblems(catalog, profile, platform);
-  const unavailable = unavailableRows(catalog, profile, platform);
   const letterProblems = letterRowProblems(catalog, profile, platform);
   const entries = actionGroups(catalog);
-  for (const [id, { extension }] of unavailable) {
-    if (entries.some((group) => group.id === id)) continue;
-    if (id === "global.extensions") {
-      const at = entries.findIndex((group) => group.id === "global") + 1;
-      entries.splice(at, 0, { id, page: "Extensions", state: "Open extension pages", actions: [] });
-    } else {
-      entries.push({ id, page: extension, state: "Extension unavailable", actions: [] });
-    }
-  }
   const groups = entries.map((group) => {
     const all = group.actions.map((action) => {
       const bindings = keymap.bindingsFor(action.id);
@@ -695,7 +603,6 @@ export function browse({ catalog, profile, platform, query = "", filter = "all" 
         problem: (conflict ?? shadow ?? []).join("; "),
       };
     });
-    all.push(...(unavailable.get(group.id)?.rows ?? []));
     const items = all.filter(
       (row) => matches(row, group, query, platform) && (filter === "all" || row.status === filter),
     );
@@ -710,7 +617,7 @@ export function browse({ catalog, profile, platform, query = "", filter = "all" 
       all,
       items,
       menuItems,
-      actionCount: all.filter((row) => row.status !== "unavailable").length,
+      actionCount: all.length,
       unboundCount: count(all, "unbound"),
       conflictCount: count(all, "conflict") + count(menuGroups, "conflict"),
     };

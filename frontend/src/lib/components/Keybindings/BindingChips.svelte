@@ -6,7 +6,6 @@
 	import IconButton from "./IconButton.svelte";
 
 	export let row;
-	export let disabled = false;
 	export let onRecord; // (index?) => void; no index adds an alternative
 	export let onRemove; // (index) => void
 	export let onReset; // () => void
@@ -19,14 +18,12 @@
 				<button
 					type="button"
 					class="px-2 py-0.5 hover:text-primary-500"
-					{disabled}
 					title="Record a replacement"
 					on:click={() => onRecord(index)}>{key}</button
 				>
 				<button
 					type="button"
 					class="px-1 py-0.5 opacity-60 hover:text-error-500 hover:opacity-100"
-					{disabled}
 					title="Remove"
 					aria-label="Remove {key} from {row.action.label}"
 					on:click={() => onRemove(index)}><X size={12} /></button
@@ -34,12 +31,12 @@
 			</span>
 		{/each}
 	</div>
-	<IconButton {disabled} title="Add binding" label="Add binding to {row.action.label}" on:click={() => onRecord()}
+	<IconButton title="Add binding" label="Add binding to {row.action.label}" on:click={() => onRecord()}
 		><Plus size={16} /></IconButton
 	>
 	<IconButton
-		disabled={disabled || !row.resettable}
-		title={row.status === "unavailable" ? row.note : row.resettable ? "Reset to default" : "Already the default"}
+		disabled={!row.resettable}
+		title={row.resettable ? "Reset to default" : "Already the default"}
 		label="Reset {row.action.label}"
 		on:click={onReset}><RotateCcw size={16} /></IconButton
 	>

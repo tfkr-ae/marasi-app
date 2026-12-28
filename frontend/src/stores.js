@@ -37,9 +37,6 @@ export const appState = writable({
   details: "",
 });
 
-// Extensions (stores/extensionsStore.js keeps them)
-export const extensions = writable([]);
-export const extensions_ui = writable({});
 
 const newReport = (title, assessor) => ({
   title,
@@ -66,8 +63,6 @@ export { waypoints } from "./stores/waypointStore.js";
 export { checkpointCode, checkpointCodeApplied, checkpointRulesState } from "./stores/checkpointStore";
 export { interceptFlag } from "./stores/interceptFlag.js";
 
-// Workshop (stores/extensionsStore.js loads it)
-export const workshopCode = writable("");
 
 // Prettify and Wrap lines for the request and the response, each side with its
 // own (lib/paneToggles.js). Editors that show neither side follow lineWrap.

@@ -30,7 +30,6 @@ export const loadSignals = Object.freeze({
   logs: "logs",
   scope: "scope",
   checkpoint: "checkpoint",
-  workshop: "workshop",
   waypoints: "waypoints",
   extensionList: "extension-list",
   testCases: "test-cases",
@@ -47,7 +46,7 @@ const loadParts = [
   { label: "Extensions", signals: [signal.extensions, signal.logs] },
   {
     label: "Scope & checkpoint",
-    signals: [signal.scope, signal.checkpoint, signal.workshop, signal.waypoints, signal.extensionList],
+    signals: [signal.scope, signal.checkpoint, signal.waypoints, signal.extensionList],
   },
   { label: "Findings & test cases", signals: [signal.testCases, signal.findings, signal.intercept, signal.armory] },
   { label: "Launchpads", signals: [signal.launchpads] },

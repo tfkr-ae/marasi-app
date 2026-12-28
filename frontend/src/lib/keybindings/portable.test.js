@@ -11,7 +11,7 @@ import { actions, allIds, catalog, contexts, makeLetterCatalog, profile } from "
 // into the settings draft (docs/keybinding-profile-format.md).
 
 // "Work": Home also on ⌘H on macOS, Ledger explicitly unbound on
-// Windows/Linux, a dormant override for an extension this build lacks, and
+// Windows/Linux, a dormant override for an action this build lacks, and
 // every other action inheriting its default.
 const work = profile("work", "Work", {
   [MACOS]: [
@@ -134,7 +134,7 @@ test("a profile with a conflict cannot be exported, so every export imports agai
 });
 
 test("the factory profile of the real catalog exports and imports", () => {
-  const real = buildCatalog({ extensions: [] });
+  const real = buildCatalog();
   const settled = settleProfile(real, factoryProfile());
   const { draft: next, name } = importProfile(real, draftOf(settled), exportProfile(settled));
   assert.equal(name, "Default 2");

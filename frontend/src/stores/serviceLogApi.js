@@ -1,6 +1,5 @@
-// The Service log's api over the service client: the service's own log, the
-// extensions' names its lines carry, and the number of the pair a line
-// names. toLog maps both GET /logs and the log.added event.
+// The Service log's api over the service client: the service's own log,
+// and the number of the pair a line names. toLog maps both GET /logs and the log.added event.
 import { NO_BODIES } from "./trafficApi.js";
 
 /** The most log lines the Service log reads at once (the service's page limit). */
@@ -24,10 +23,6 @@ export function createServiceLogApi(client) {
     async logs() {
       const page = await client.get("/logs", { limit: LOG_LIMIT });
       return (page.items ?? []).map(toLog).reverse();
-    },
-    async extensionNames() {
-      const list = await client.get("/extensions");
-      return Object.fromEntries((list.items ?? []).map((ext) => [ext.id, ext.name]));
     },
     // The pair's number, without its bodies.
     async pairNumber(id) {

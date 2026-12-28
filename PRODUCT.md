@@ -33,7 +33,7 @@ All three hold together, and none is an extra:
 ## Operating Context
 
 - **The work:** set the scope, capture through Chrome or another client, search the traffic, hold and edit it, replay it, run payloads, record findings and test cases with evidence, export a report.
-- **The pages:** Home, Ledger, Compass, Checkpoint, Launchpad, Armory, Logbook, Workshop, CyberChef, Excalidraw and Interactsh, plus Settings, Connections and any extension with an interface.
+- **The pages:** Home, Ledger, Compass, Checkpoint, Launchpad, Armory, Logbook, CyberChef, Excalidraw and Interactsh, plus Settings and Connections.
 - **On a desktop:** the full workspace. It can start and stop local service instances, open several windows on different connections, and drive Chrome.
 - **On a phone or tablet:** a remote client paired by QR code or address and password. It runs no proxy and no local service.
 - **With an agent:** requests, launchpad entries, Armory runs, notes, findings and test cases can arrive from the agent while the researcher is working.
@@ -53,7 +53,7 @@ All three hold together, and none is an extra:
 
 ## Brand Commitments
 
-- **Name:** Marasi (مراسي), Arabic for dockyards: places where ships are received, maintained and dispatched. The page names (Ledger, Compass, Checkpoint, Launchpad, Armory, Logbook, Workshop) are fixed terms.
+- **Name:** Marasi (مراسي), Arabic for dockyards: places where ships are received, maintained and dispatched. The page names (Ledger, Compass, Checkpoint, Launchpad, Armory, Logbook) are fixed terms.
 - **Logo:** `images/logo.svg`.
 - **Voice:** terse and factual. Labels, toasts, status lines and empty states use the fewest words that carry the fact, such as "Forwarded 6 · 1 gone".
 - **Existing interface rules:** `CODING_STANDARDS.md` and `docs/agents/maps/ui.md` are binding, and tests enforce several of them.

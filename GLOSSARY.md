@@ -264,7 +264,7 @@ _Avoid_: log table, logs, proxy log; not to be confused with the Logbook
 ### Navigation
 
 **App rail**:
-The vertical navigation bar along the edge of the app (replaced by the bottom bar on narrow phones). Home stays pinned first, followed by the built-in pages in rail order, then any extension pages with an interface, and the fixed utility trail (Connections, color scheme, Settings) at the bottom.
+The vertical navigation bar along the edge of the app (replaced by the bottom bar on narrow phones). Home stays pinned first, followed by the built-in pages in rail order, and the fixed utility trail (Connections, color scheme, Settings) at the bottom.
 _Avoid_: sidebar, nav bar, dock
 
 **Rail order**:
