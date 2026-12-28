@@ -69,7 +69,7 @@ export async function startApp({ cli }) {
     let app;
     const startServer = async () => {
       app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
-      for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => { if (process.env.P512LOG) fs.appendFileSync(process.env.P512LOG, chunk); log = (log + chunk).slice(-4000); });
+      for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
       await until("the app's server", () => {
         if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
         return fetch(`${url}/health`).then((r) => r.ok, () => false);
