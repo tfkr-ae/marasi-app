@@ -24,8 +24,12 @@ export function createExtensionsApi(client) {
   return {
     /** The client bound to its connection now, for a multi-step action (boundAction.js). */
     bind: () => client.bind?.(),
+    // Marasi no longer has these routes: without them there are none.
     async list() {
-      const list = await client.get("/extension");
+      const list = await client.get("/extension").catch((err) => {
+        if (err?.status === 404) return {};
+        throw err;
+      });
       return (list.items ?? []).map(toExtension);
     },
     // The summary with its Lua, settings and web component (`ui_code` and

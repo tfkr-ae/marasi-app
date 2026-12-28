@@ -1,25 +1,220 @@
 {
+  "checkpoint": {
+    "hooks": [
+      "interceptRequest",
+      "interceptResponse",
+      "interceptWebSocketMessage",
+      "interceptStreamMessage"
+    ],
+    "libraries": {
+      "marasi.crypto": [
+        "hmac_sha256",
+        "md5",
+        "sha1",
+        "sha256"
+      ],
+      "marasi.crypto.aes": [
+        "generate_key"
+      ],
+      "marasi.crypto.aes.cbc": [
+        "decrypt",
+        "encrypt",
+        "generate_iv"
+      ],
+      "marasi.crypto.aes.gcm": [
+        "decrypt",
+        "encrypt",
+        "generate_iv"
+      ],
+      "marasi.crypto.ed25519": [
+        "generate_pair",
+        "sign",
+        "verify"
+      ],
+      "marasi.crypto.rsa": [
+        "decrypt",
+        "encrypt",
+        "generate_pair"
+      ],
+      "marasi.encoding.base64": [
+        "decode",
+        "encode"
+      ],
+      "marasi.encoding.hex": [
+        "decode",
+        "encode"
+      ],
+      "marasi.encoding.html": [
+        "escape",
+        "unescape"
+      ],
+      "marasi.encoding.json": [
+        "decode",
+        "encode"
+      ],
+      "marasi.encoding.url": [
+        "decode",
+        "encode"
+      ],
+      "marasi.regex": [
+        "compile",
+        "match"
+      ],
+      "marasi.strings": [
+        "contains",
+        "format",
+        "has_prefix",
+        "has_suffix",
+        "index",
+        "join",
+        "last_index",
+        "len",
+        "lower",
+        "repeat",
+        "replace",
+        "reverse",
+        "split",
+        "substring",
+        "trim",
+        "trim_prefix",
+        "trim_suffix",
+        "upper"
+      ],
+      "marasi.utils": [
+        "cookie",
+        "timestamp",
+        "url",
+        "uuid"
+      ]
+    },
+    "types": {
+      "cookie": [
+        "domain",
+        "expires",
+        "http_only",
+        "max_age",
+        "name",
+        "path",
+        "same_site",
+        "secure",
+        "serialize",
+        "value"
+      ],
+      "header": [
+        "get",
+        "has",
+        "to_table",
+        "values"
+      ],
+      "regexp": [
+        "find",
+        "find_all",
+        "find_all_submatches",
+        "find_named_submatch",
+        "find_submatch",
+        "find_submatch_indices",
+        "is_anchored_match",
+        "match",
+        "pattern",
+        "replace",
+        "split"
+      ],
+      "req": [
+        "body",
+        "content_type",
+        "cookie",
+        "cookies",
+        "headers",
+        "host",
+        "id",
+        "metadata",
+        "method",
+        "path",
+        "proto",
+        "protocol",
+        "remote_addr",
+        "scheme",
+        "url"
+      ],
+      "res": [
+        "body",
+        "content_type",
+        "cookie",
+        "cookies",
+        "headers",
+        "id",
+        "length",
+        "metadata",
+        "method",
+        "protocol",
+        "request",
+        "status",
+        "status_code",
+        "url"
+      ],
+      "streammsg": [
+        "compressed",
+        "direction",
+        "editable",
+        "encoding",
+        "flags",
+        "framing",
+        "id",
+        "length",
+        "metadata",
+        "pair_id",
+        "payload",
+        "text"
+      ],
+      "url": [
+        "get_param",
+        "host",
+        "path",
+        "query",
+        "scheme",
+        "string"
+      ],
+      "wsmsg": [
+        "compressed",
+        "connection_id",
+        "direction",
+        "frame_count",
+        "id",
+        "is_binary",
+        "length",
+        "metadata",
+        "opcode",
+        "payload",
+        "request_id"
+      ]
+    }
+  },
   "globals": [
-    "extension_id",
     "print"
   ],
   "hooks": [
-    "startup",
-    "processRequest",
-    "processResponse",
-    "processWebSocketMessage",
-    "processStreamMessage",
-    "interceptRequest",
-    "interceptResponse",
-    "interceptWebSocketMessage",
-    "interceptStreamMessage"
+    "request",
+    "response",
+    "ws_message",
+    "stream_message"
   ],
   "libraries": {
     "marasi": [
-      "builder",
-      "config",
+      "bytes",
+      "documents",
+      "emit",
+      "empty_object",
+      "error",
+      "id",
+      "launchpad",
       "log",
-      "scope"
+      "logbook",
+      "null",
+      "request_builder",
+      "scope",
+      "secrets",
+      "state",
+      "traffic"
     ],
     "marasi.crypto": [
       "hmac_sha256",
@@ -70,38 +265,32 @@
       "decode",
       "encode"
     ],
-    "marasi.gui": [
-      "render",
-      "update"
-    ],
     "marasi.random": [
       "int",
       "string"
     ],
-    "marasi.repo": [
-      "get_details",
-      "get_metadata",
-      "get_note",
-      "get_summary",
-      "search_by_metadata",
-      "set_metadata",
-      "set_note"
-    ],
-    "marasi.settings": [
-      "get",
-      "set"
+    "marasi.regex": [
+      "compile",
+      "match"
     ],
     "marasi.strings": [
       "contains",
+      "format",
       "has_prefix",
       "has_suffix",
+      "index",
+      "join",
+      "last_index",
       "len",
       "lower",
+      "repeat",
       "replace",
       "reverse",
       "split",
       "substring",
       "trim",
+      "trim_prefix",
+      "trim_suffix",
       "upper"
     ],
     "marasi.utils": [
@@ -112,7 +301,7 @@
       "uuid"
     ]
   },
-  "marasi": "v0.0.0-20261226124700-a46421dc662e",
+  "marasi": "v0.0.0-20261228082440-2a4b6a49f164",
   "types": {
     "RequestBuilder": [
       "add_header",
@@ -153,6 +342,19 @@
       "set_value",
       "value"
     ],
+    "documents": [
+      "batch_get",
+      "create",
+      "create_attachment",
+      "delete",
+      "delete_attachment",
+      "get",
+      "get_attachment",
+      "list",
+      "list_attachments",
+      "rename",
+      "update"
+    ],
     "header": [
       "add",
       "delete",
@@ -161,6 +363,34 @@
       "set",
       "to_table",
       "values"
+    ],
+    "launchpad": [
+      "create",
+      "delete",
+      "get",
+      "launch",
+      "link",
+      "list",
+      "move_entries",
+      "rename_entry",
+      "unlink",
+      "update"
+    ],
+    "logbook": [
+      "create_finding",
+      "create_test_case",
+      "delete_finding",
+      "delete_test_case",
+      "get_finding",
+      "get_test_case",
+      "link_finding",
+      "link_test_case",
+      "list_findings",
+      "list_test_cases",
+      "unlink_finding",
+      "unlink_test_case",
+      "update_finding",
+      "update_test_case"
     ],
     "regexp": [
       "find",
@@ -194,6 +424,7 @@
       "set_body",
       "set_cookie",
       "set_cookies",
+      "set_highlight",
       "set_host",
       "set_metadata",
       "skip",
@@ -215,6 +446,7 @@
       "set_body",
       "set_cookie",
       "set_cookies",
+      "set_highlight",
       "set_metadata",
       "set_status_code",
       "skip",
@@ -230,8 +462,19 @@
       "matches",
       "remove_rule",
       "rules",
-      "set_default",
       "update_rule"
+    ],
+    "secrets": [
+      "get"
+    ],
+    "state": [
+      "clear",
+      "delete",
+      "get",
+      "incr",
+      "keys",
+      "set",
+      "update"
     ],
     "streammsg": [
       "compressed",
@@ -251,6 +494,16 @@
       "set_text",
       "skip",
       "text"
+    ],
+    "traffic": [
+      "count",
+      "get",
+      "get_metadata",
+      "get_note",
+      "list",
+      "set_highlight",
+      "set_metadata",
+      "set_note"
     ],
     "url": [
       "del_param",

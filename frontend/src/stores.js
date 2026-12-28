@@ -63,7 +63,7 @@ export const reportMetadata = writable(newReport("Report Title", "Assessor"));
 export { waypoints } from "./stores/waypointStore.js";
 
 // The rules in the editor, and the rules Checkpoint runs.
-export { checkpointCode, checkpointCodeApplied } from "./stores/checkpointStore";
+export { checkpointCode, checkpointCodeApplied, checkpointRulesState } from "./stores/checkpointStore";
 export { interceptFlag } from "./stores/interceptFlag.js";
 
 // Workshop (stores/extensionsStore.js loads it)

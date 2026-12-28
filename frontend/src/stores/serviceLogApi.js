@@ -26,7 +26,7 @@ export function createServiceLogApi(client) {
       return (page.items ?? []).map(toLog).reverse();
     },
     async extensionNames() {
-      const list = await client.get("/extension");
+      const list = await client.get("/extensions");
       return Object.fromEntries((list.items ?? []).map((ext) => [ext.id, ext.name]));
     },
     // The pair's number, without its bodies.

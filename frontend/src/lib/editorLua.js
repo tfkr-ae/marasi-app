@@ -8,11 +8,15 @@ import { EditorView } from "@codemirror/view";
 import { StreamLanguage } from "@codemirror/language";
 import { lua } from "@codemirror/legacy-modes/mode/lua";
 import { autocompletion } from "@codemirror/autocomplete";
-import { marasiCompletionSource } from "./autocomplete/autocomplete";
+import { checkpointCompletionSource, extensionCompletionSource } from "./autocomplete/autocomplete.js";
 
 export const luaLanguage = StreamLanguage.define(lua);
 export const luaCompletion = autocompletion({
-	override: [marasiCompletionSource],
+	override: [extensionCompletionSource],
+});
+/** For Checkpoint's rules, which can use only part of the Lua API. */
+export const checkpointLuaCompletion = autocompletion({
+	override: [checkpointCompletionSource],
 });
 export const COMPACT_EDITOR_THEME = EditorView.theme({
 	"&": { fontSize: "0.6875rem" },
