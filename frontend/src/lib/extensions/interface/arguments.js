@@ -106,7 +106,7 @@ export function revision(value, what) {
 export function fields(value, checks, { what = "options", required = [] } = {}) {
   const given = {};
   for (const [key, item] of Object.entries(isNil(value) ? {} : object(value, what))) {
-    if (!Object.hasOwn(checks, key)) throw wrong(`unknown field ${key}`);
+    if (!Object.hasOwn(checks, key)) throw wrong(`unknown field ${key}, not one of: ${Object.keys(checks).join(", ")}`);
     if (!isNil(item) || (item === null && checks[key].takesNull)) given[key] = checks[key](item, key);
   }
   for (const key of required) if (!(key in given)) throw wrong(`${key} is required`);

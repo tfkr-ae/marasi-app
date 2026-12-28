@@ -120,6 +120,8 @@ export async function startApp({ cli }) {
         stops.push(stop);
         return { stop };
       },
+      /** The CLI's `--config-dir` for this instance. */
+      cliConfig: config,
       /** The port of Marasi's proxy, on 127.0.0.1. */
       proxyPort,
       /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
