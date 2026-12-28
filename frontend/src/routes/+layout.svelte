@@ -148,6 +148,8 @@
 		keybindingCapture,
 	} from "../lib/keybindings/app.js";
 	import { interactActivator } from "../lib/interact.js";
+	import { createNetworkTool } from "../lib/networkTool.js";
+	import { webViewNetwork } from "../lib/service/index.js";
 	let showInteract = false;
 
 	// Lazy-loaded persistent tool components (stay mounted inside {#key $pagesKey}
@@ -194,7 +196,13 @@
 		(view) => (ExcalidrawView = view),
 	);
 
-	$: cyberchefActive = $page.url.pathname === "/cyberchef";
+	// On a phone these two show once no interface runs and the network is open.
+	const networkTool = createNetworkTool(webViewNetwork);
+	onDestroy(() => networkTool.show(null));
+	$: networkTool.show(!$mobile ? null : $page.url.pathname === "/interact" ? "interact" : $page.url.pathname === "/cyberchef" && $chefShown ? "cyberchef" : null);
+	$: cyberchefActive = $page.url.pathname === "/cyberchef" && (!$mobile || !$chefShown || $networkTool === "cyberchef");
+	let interactMounted = false;
+	$: if (showInteract && (!$mobile || $networkTool === "interact")) interactMounted = true;
 	$: excalidrawActive = $page.url.pathname === "/excalidraw";
 	$: if (cyberchefActive && $appState.started) {
 		cyberchefVisitedKey = $pagesKey;
@@ -1079,7 +1087,7 @@
 						<InterfacePages path={$page.url.pathname} />
 					{/key}
 				</div>
-				{#if Interact && showInteract}
+				{#if Interact && interactMounted}
 					<svelte:component this={Interact} />
 				{/if}
 			</div>

@@ -30,8 +30,8 @@ export const interfaceApp = () => ({
   // Whether it may run on this device (InterfacePage).
   approvals: interfaceApprovals,
 
-  // Closes the web view to all but the service, before anything runs in it.
-  closeNetwork: webViewNetwork.close,
+  // Closes the web view to all but the service while an interface runs.
+  holdNetwork: webViewNetwork.hold,
 
   // The app's look.
   theme,

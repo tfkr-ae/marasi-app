@@ -1028,6 +1028,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // Marasi: what the page asks of Android directly (lib/androidNative.js).
+    // Marasi: the page and turn that set the web view's network last.
+    private static int networkPage;
+    private static int networkTurn;
+
     private class PageActions implements WailsMessageListener.Actions {
         @Override
         public void scanQr() {
@@ -1059,6 +1063,15 @@ public class MainActivity extends AppCompatActivity {
         // ask the proxy first, and nothing public turns it off.
         @Override
         public void limitNetwork(JSONObject limit, Runnable done) throws JSONException {
+            // The proxy is the process's, and outlives a page: an earlier
+            // page's last message mustn't undo a later one's.
+            int page = limit.getInt("page");
+            int turn = limit.getInt("turn");
+            if (page < networkPage || (page == networkPage && turn <= networkTurn)) {
+                throw new IllegalStateException("A later page has set the web view's network");
+            }
+            networkPage = page;
+            networkTurn = turn;
             ProxyController proxy = ProxyController.getInstance();
             if (!limit.getBoolean("closed")) {
                 proxy.clearProxyOverride(MainActivity.this::runOnUiThread, done);
