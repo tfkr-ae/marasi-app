@@ -15,6 +15,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -36,7 +37,6 @@ import android.webkit.WebViewClient;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
-import android.webkit.JavascriptInterface;
 import com.journeyapps.barcodescanner.ScanContract;
 import com.journeyapps.barcodescanner.ScanOptions;
 import androidx.annotation.Nullable;
@@ -89,7 +89,7 @@ public class MainActivity extends AppCompatActivity {
     private String safeAreaScript = null;
 
     // Marasi: the pairing QR scanner, a full-screen camera view from
-    // zxing-android-embedded. The page asks for it (MarasiAndroid.scanQr)
+    // zxing-android-embedded. The page asks for it (PageActions.scanQr)
     // and hears back through a "marasi-qr" window event: {text} for a
     // code, {cancelled: true} when the researcher backs out.
     private ActivityResultLauncher<ScanOptions> qrLauncher;
@@ -117,6 +117,10 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!webViewIsCurrent()) {
+            showOldWebView();
+            return;
+        }
         setContentView(R.layout.activity_main);
 
         String devURL = WailsBridge.devServerURL(this);
@@ -170,9 +174,8 @@ public class MainActivity extends AppCompatActivity {
         // Marasi: the web view's text zoom follows the phone's Font size, but
         // it grows only the text, not the space around it. It stays at 100%,
         // and the page scales its root font size instead
-        // (MarasiAndroid.textScale, lib/systemTextScale.js).
+        // (marasiTextScale, lib/systemTextScale.js).
         settings.setTextZoom(100);
-        turnOffFrameWebRTC();
 
         // Enable debugging in debug builds
         if (DEBUG) {
@@ -190,64 +193,30 @@ public class MainActivity extends AppCompatActivity {
             @Nullable
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                // Handle wails.localhost requests
-                if (request.getUrl().getHost() != null &&
-                        (request.getUrl().getHost().equals(WAILS_HOST) ||
-                         (devServer != null && request.getUrl().getScheme().equals(devServer.getScheme()) &&
-                          request.getUrl().getAuthority().equals(devServer.getAuthority())))) {
+                boolean own = isOwnOrigin(request.getUrl());
+                // Marasi: a frame keeps the page it opened with.
+                if (PageRequests.isFrameNavigation(request)
+                        && !PageRequests.isFramePage(request.getUrl(), request.getMethod(), own)) {
+                    if (DEBUG) Log.w(TAG, "Kept a frame from going to " + request.getUrl());
+                    return PageRequests.stay();
+                }
 
-                    // For wails API calls (runtime, capabilities, etc.) pass the
-                    // full URL including the query string, because
-                    // WebViewAssetLoader.PathHandler strips query params
+                // Handle wails.localhost requests
+                if (own) {
+
+                    // Marasi: Wails' runtime endpoints are closed: calls go
+                    // through WailsMessageListener, and a request here could
+                    // come from any frame. Only an event the app parked is
+                    // answered, without CORS headers, so only the app's own
+                    // origin can read it.
                     String path = request.getUrl().getPath();
                     if (path != null && path.startsWith("/wails/")) {
-                        String fullPath = path;
-                        String query = request.getUrl().getQuery();
-                        if (query != null && !query.isEmpty()) {
-                            fullPath = path + "?" + query;
-                        }
-                        if (DEBUG) Log.d(TAG, "Wails API call: " + fullPath);
-
-                        byte[] data = bridge.serveAsset(fullPath, request.getMethod(), "{}");
-                        if (data != null && data.length > 0) {
-                            java.io.InputStream inputStream = new java.io.ByteArrayInputStream(data);
-                            java.util.Map<String, String> headers = new java.util.HashMap<>();
-                            headers.put("Access-Control-Allow-Origin", "*");
-                            headers.put("Cache-Control", "no-cache");
-                            headers.put("Content-Type", "application/json");
-
-                            // Detect error envelopes: if the body starts with
-                            // {"ok":false, return HTTP 500 so the fallback
-                            // transport's fetch() rejects the promise.
-                            int status = 200;
-                            String reason = "OK";
-                            if (data.length > 12) {
-                                String prefix = new String(data, 0, Math.min(data.length, 20),
-                                        java.nio.charset.StandardCharsets.UTF_8);
-                                if (prefix.contains("\"ok\":false")) {
-                                    status = 500;
-                                    reason = "Internal Error";
-                                }
-                            }
-
-                            return new WebResourceResponse(
-                                "application/json",
-                                "UTF-8",
-                                status,
-                                reason,
-                                headers,
-                                inputStream
-                            );
-                        }
-                        // Return error response if data is null
-                        return new WebResourceResponse(
-                            "application/json",
-                            "UTF-8",
-                            500,
-                            "Internal Error",
-                            new java.util.HashMap<>(),
-                            new java.io.ByteArrayInputStream("{}".getBytes())
-                        );
+                        if (!PageRequests.isParkedEvent(path, request.getMethod())) return PageRequests.refused();
+                        byte[] data = bridge.serveAsset(path, "GET", "{}");
+                        if (data == null || data.length == 0) return PageRequests.empty(404, "Not Found");
+                        return new WebResourceResponse("application/json", "UTF-8", 200, "OK",
+                                Collections.singletonMap("Cache-Control", "no-store"),
+                                new java.io.ByteArrayInputStream(data));
                     }
 
                     // Stream captured photos/videos from the cache with HTTP Range
@@ -261,11 +230,24 @@ public class MainActivity extends AppCompatActivity {
                         return super.shouldInterceptRequest(view, request);
                     }
 
+                    if (path != null && PageRequests.isDisguised(path)) return PageRequests.refused();
+
                     // For regular assets, use the asset loader
                     return assetLoader.shouldInterceptRequest(request.getUrl());
                 }
 
                 return super.shouldInterceptRequest(view, request);
+            }
+
+            // Marasi: a frame's navigation to anything but http(s), which
+            // shouldInterceptRequest sees instead: another app's link, a
+            // data: page, a blob.
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request.isForMainFrame()) return super.shouldOverrideUrlLoading(view, request);
+                String scheme = request.getUrl().getScheme();
+                return !"https".equals(scheme) && !"http".equals(scheme)
+                        && !PageRequests.isOwnBlob(request.getUrl(), pageOrigin());
             }
 
             @Override
@@ -280,9 +262,17 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Add JavaScript interface for Go communication
-        webView.addJavascriptInterface(new WailsJSBridge(bridge, webView), "wails");
-        webView.addJavascriptInterface(new MarasiAndroid(), "MarasiAndroid");
+        // Marasi: native code answers only the app's own page
+        // (WailsMessageListener).
+        java.util.Set<String> origins = Collections.singleton(pageOrigin());
+        WebViewCompat.addWebMessageListener(webView, WailsMessageListener.NAME, origins,
+                new WailsMessageListener(bridge, new PageActions()));
+
+        // Marasi: scripts that run ahead of the page's own. Every frame loses
+        // WebRTC. The app's page gets the text scale, which it needs before
+        // it first draws and the asynchronous listener can't give in time.
+        turnOffFrameWebRTC();
+        WebViewCompat.addDocumentStartJavaScript(webView, "window.marasiTextScale=" + textScale() + ";", origins);
 
         // A WebChromeClient is required for HTML <input type="file"> elements to
         // work; without onShowFileChooser the WebView silently ignores clicks on
@@ -330,10 +320,6 @@ public class MainActivity extends AppCompatActivity {
      * no setting for it.
      */
     private void turnOffFrameWebRTC() {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            Log.e(TAG, "This WebView is too old to turn WebRTC off in frames");
-            return;
-        }
         for (String name : new String[]{"webrtc_off.js", "no_javascript_frames.js"}) {
             try (InputStream in = getAssets().open(name)) {
                 ByteArrayOutputStream script = new ByteArrayOutputStream();
@@ -347,8 +333,45 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // Marasi: the page's origin: https://wails.localhost, or the dev server's
+    // in a debug build that `wails3 dev` launched.
+    private String pageOrigin() {
+        return devServer != null
+                ? devServer.getScheme() + "://" + devServer.getAuthority()
+                : WAILS_SCHEME + "://" + WAILS_HOST;
+    }
+
+    private boolean isOwnOrigin(Uri url) {
+        if (WAILS_HOST.equals(url.getHost())) return true;
+        return devServer != null && devServer.getScheme().equals(url.getScheme())
+                && devServer.getAuthority().equals(url.getAuthority());
+    }
+
+    // Marasi: what the app needs of the phone's WebView, which Google Play
+    // updates on its own. A phone that never updated it can't run the app.
+    private static boolean webViewIsCurrent() {
+        return WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+    }
+
+    // Marasi: in place of the app when webViewIsCurrent is false. Android
+    // stops the app when its WebView is updated, so the next start is normal.
+    private void showOldWebView() {
+        setContentView(R.layout.old_webview);
+        new PageActions().setLightBars(getResources().getBoolean(R.bool.marasi_light_bars));
+        findViewById(R.id.update_webview).setOnClickListener(button -> {
+            PackageInfo current = WebViewCompat.getCurrentWebViewPackage(this);
+            String name = current != null ? current.packageName : "com.google.android.webview";
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + name)));
+            } catch (android.content.ActivityNotFoundException e) {
+                android.widget.Toast.makeText(this, R.string.old_webview_no_play, android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private void loadApplication() {
-        String url = devServer != null ? devServer.toString() + "/" : WAILS_SCHEME + "://" + WAILS_HOST + "/";
+        String url = pageOrigin() + "/";
         if (DEBUG) Log.d(TAG, "Loading URL: " + url);
         webView.loadUrl(url);
     }
@@ -999,43 +1022,38 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Marasi: what the page asks of Android directly (window.MarasiAndroid).
-    private class MarasiAndroid {
-        @JavascriptInterface
+    // Marasi: what the page asks of Android directly (lib/androidNative.js).
+    private class PageActions implements WailsMessageListener.Actions {
+        @Override
         public void scanQr() {
-            runOnUiThread(() -> {
-                ScanOptions options = new ScanOptions();
-                options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
-                options.setPrompt("Scan the QR code from Share in Marasi on your computer");
-                options.setBeepEnabled(false);
-                options.setOrientationLocked(false);
-                qrLauncher.launch(options);
-            });
-        }
-
-        // How much the phone's Font size grows 16sp text, the page's root
-        // font size at Default. Android 14's non-linear font scaling grows
-        // large text less than small text, so it is measured at 16sp rather
-        // than read from fontScale. The activity restarts when Font size
-        // changes, so the page reads it once per load.
-        @JavascriptInterface
-        public float textScale() {
-            DisplayMetrics metrics = getResources().getDisplayMetrics();
-            return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, metrics) / (16f * metrics.density);
+            ScanOptions options = new ScanOptions();
+            options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
+            options.setPrompt("Scan the QR code from Share in Marasi on your computer");
+            options.setBeepEnabled(false);
+            options.setOrientationLocked(false);
+            qrLauncher.launch(options);
         }
 
         // The status and navigation bars' icons follow the app's own colour
         // scheme (Settings, the Color Scheme tile), not the phone's: dark
         // icons over a light page, light ones over a dark page.
-        @JavascriptInterface
+        @Override
         public void setLightBars(boolean light) {
-            runOnUiThread(() -> {
-                androidx.core.view.WindowInsetsControllerCompat bars =
-                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-                bars.setAppearanceLightStatusBars(light);
-                bars.setAppearanceLightNavigationBars(light);
-            });
+            androidx.core.view.WindowInsetsControllerCompat bars =
+                    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            bars.setAppearanceLightStatusBars(light);
+            bars.setAppearanceLightNavigationBars(light);
         }
+    }
+
+    // Marasi: how much the phone's Font size grows 16sp text, the page's root
+    // font size at Default. Android 14's non-linear font scaling grows large
+    // text less than small text, so it is measured at 16sp rather than read
+    // from fontScale. The activity restarts when Font size changes, so it is
+    // set once.
+    private float textScale() {
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, metrics) / (16f * metrics.density);
     }
 
     // Marasi: keep --safe-* in step with the system bars and the display

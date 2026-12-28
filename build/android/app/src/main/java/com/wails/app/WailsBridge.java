@@ -297,7 +297,7 @@ public class WailsBridge {
             return nativeHandleRuntimeCall(payload);
         } catch (Exception e) {
             Log.e(TAG, "Error in runtime call", e);
-            return "{\"ok\":false,\"error\":\"" + e.getMessage() + "\"}";
+            return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
         }
     }
 
