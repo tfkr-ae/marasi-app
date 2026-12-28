@@ -64,6 +64,7 @@
 	import { statusText } from "./table.js";
 	import { oneLine } from "../oneLine.js";
 	import { SEVERITY_BADGE } from "../logbook/severityColors.js";
+	import { mobile } from "../platform.js";
 	import { swallowNextClick } from "../touch.js";
 
 	/** Whether the menu shows. The menu closes itself by setting it false. */
@@ -209,7 +210,8 @@
 		if (!root) return;
 		const rect = root.getBoundingClientRect();
 		position = placeMenu({ x, y, width: rect.width, height: rect.height + listBox.scrollHeight - listBox.clientHeight, viewport: viewportSize() });
-		filterBox?.focus({ preventScroll: true });
+		// On a phone the filter would raise the keyboard over the menu: a tap on it does.
+		($mobile ? root : filterBox)?.focus({ preventScroll: true });
 	}
 
 	// The visible width: on iOS the app frame pads out the screen's safe
@@ -510,7 +512,7 @@
 		on:pointerdown|capture={(event) => (touching = event.pointerType === "touch")}
 		use:followSize
 		tabindex="-1"
-		class="ledger-row-menu fixed z-50 flex w-72 flex-col border border-surface-300-600-token bg-surface-100-800-token text-xs shadow-2xl"
+		class="ledger-row-menu fixed z-50 flex outline-none w-72 flex-col border border-surface-300-600-token bg-surface-100-800-token text-xs shadow-2xl"
 		style="left: {position.left}px; top: {position.top}px; max-height: calc(100vh - {position.top + 4}px)"
 		role="menu"
 		aria-label={label ?? `Actions for ${selectionLabel}`}
