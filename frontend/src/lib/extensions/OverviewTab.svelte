@@ -5,6 +5,7 @@
 	import ActionsSection from "./sections/ActionsSection.svelte";
 	import AboutSection from "./sections/AboutSection.svelte";
 	import MessagesSection from "./sections/MessagesSection.svelte";
+	import NotificationsSection from "./sections/NotificationsSection.svelte";
 	import PermissionsSection from "./sections/PermissionsSection.svelte";
 	import SavedSection from "./sections/SavedSection.svelte";
 
@@ -12,7 +13,7 @@
 
 	const PANES = [
 		{ key: "lead", sections: [AboutSection, ActionsSection, SavedSection] },
-		{ key: "main", sections: [PermissionsSection] },
+		{ key: "main", sections: [NotificationsSection, PermissionsSection] },
 		{ key: "side", sections: [MessagesSection] },
 	];
 </script>
