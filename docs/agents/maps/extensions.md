@@ -9,7 +9,7 @@ What is installed in the open project, and the Extension library: installing and
 What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (those of `installed` that need approval), `kept` (removed extensions whose data the project keeps, perhaps none), `selected` (the picked one, else the first, with `manifest`, `index`, `settings`, `importedData` and `savedKeys` once read), `tab`, `saved` and `logs` (null until read).
 
 - **Tokens.** Every read carries the Project token (`X-Marasi-Project-Token`, from `/service/status`), read together with the list, so the two always belong together. Every write goes through `call(id, method, path, options)`, or `change(…)` when the answer is an installation to show. Both add the Extension token while the extension has one, bind to the connection, and reject as `superseded` once the project or connection has changed. `id` is null for a call about no installed extension, such as an install. Its `onAnswer` option runs once the call is answered or refused, before a refusal's read, so a call can be timed.
-- **Installing.** `install(bytes)` uploads a package file with `replace`, so a file of an installed package updates it. Marasi starts it at once only when its digest is approved on the instance machine and it has no saved data; any other waits (`untrusted`), its old version stopped.
+- **Installing.** `install({ bytes } or { packageId }, { reattachFrom, replace, awaitApproval, project })` installs a package file or the library's package. Marasi starts it at once only when its digest is approved on the instance machine, it has no saved data and `awaitApproval` is off; any other waits (`untrusted`), a replaced version stopped. With `project`, it installs only while that project is open.
 - **Approving.** `approve(id, digest, { settings })` names the version that was shown. With another one there it approves nothing and resolves to `{ approved: false, extension }`, that one to review.
 - **Settings.** `saveSetting(id, key, value)` writes every value that differs from its default to the `marasi.settings` Document, over the revision that was read with the details (`settingsDocument`, read before them, so a change in between refuses the write). Leaving a value out resets it. Saves run one at a time. When another client saved first, it reads the details again and rejects as `revision_conflict`.
 - **API keys.** `saveKey(id, key, value)` saves one on the instance machine, under the package. `savedKeys` holds the names of the saved ones, never a value, and is null when they couldn't be read. Saving a key publishes no event: another client sees it at its next read.
@@ -25,19 +25,21 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 
 `lib/extensions/approval.js` is the only way to it, and no event opens it, so what another client installs only shows as waiting and `push --watch` shows nothing:
 
-- `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` and `change(…)` do. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore }`.
+- `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` does. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore }`.
 - `reviewExtension(app, id)` is Review, in the strip and in the toast.
-- `addToProject(app, pkg)` and `replaceFromLibrary(app, packageId)` install from the library (`app.library`), through `startInstall`.
+- `installFile(app, read)` installs a package file, over an installed copy of the same package. `addToProject(app, pkg)` installs from the library. Both need `app.library`, and go through `promptOverKept`, then `startInstall`: an approved version with no kept data starts without asking.
+- `replaceFromLibrary(app, packageId)` always asks (`awaitApproval`).
 
 `ApprovalModal.svelte`, registered as `ApproveExtension` with `meta.ext`, draws one `Section` for each thing to review, in its scrolling body, and calls `approve`. Its settings form and missing API keys are built again whenever `ext` is replaced. It saves the keys typed there first, then sends `reviewedSettings` with the approval: the values that differ from their default, and any the project had saved that were reset. Any way of closing it is Not now. It closes by itself once its extension no longer waits. If the version changed, it shows the new one under "Extension changed".
 
 ### Kept data
 
-Marasi gives a removed copy's data back only as it installs (`reattach_from`, never with `replace`), always holds that install for approval, and starts a fresh copy of an approved version at once. So when the project keeps data for a library package, `addToProject` opens the prompt with nothing installed: `meta.ext` is the package with a null id, `meta.kept` the removed copies to choose from (`KeptChoice.svelte`), and `meta.project` the project it was opened in.
+Marasi gives a removed copy's data back only as it installs (`reattach_from`, never with `replace`). So when the project keeps data for a package that isn't installed, `promptOverKept` opens the prompt with nothing installed: `meta.ext` is the package with a null id, `meta.kept` the removed copies to choose from (`KeptChoice.svelte`), `meta.from` what `install` takes, and `meta.project` the project it was opened in. A library package and a file share all of it. `extensionLibrary.packageOf(bytes)` says which package a file is (`POST /extensions/validate`), asked only when the project has removed copies.
 
-- Approve (`approveShown`) installs with the chosen copy, or fresh, then approves the digest that was shown. API keys typed in the prompt are saved first, as a fresh copy may start with the install.
-- Not now (`postpone`) installs with the chosen copy's data, or the newest copy's when Start fresh was picked, because only that is sure to wait.
-- A file's package ID isn't known before it is installed: `POST /extensions/validate` doesn't return it. So a file installs fresh and the old data stays kept. Restoring it goes through the library.
+Both buttons install what was picked, with the chosen copy's data or fresh, and with `awaitApproval`, so nothing starts before it was reviewed:
+
+- Approve (`approveShown`) then approves the digest that was shown, with the settings. API keys typed in the prompt are saved first.
+- Not now (`postpone`) leaves it waiting.
 
 `waiting.js` words the rail badge and the toast. `takeWaiting()` hands over what waited when the project was opened, once per opening; `+layout.svelte` toasts it with Review.
 
