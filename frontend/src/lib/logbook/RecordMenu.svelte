@@ -5,7 +5,7 @@
 	// Ledger's RowMenu. With no action on offer there is no menu.
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import RowMenu from "../ledger/RowMenu.svelte";
-	import { extensionItems } from "../extensions/actionItems.js";
+	import { extensionItems, RECORD_ON } from "../extensions/actionItems.js";
 	import { runExtensionAction } from "../extensions/actions.js";
 	import { extensionActions } from "../../stores/extensionActionsStore.js";
 
@@ -13,15 +13,14 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
-	const TYPES = { finding: "finding", testCase: "test_case" };
 
 	let menu = { open: false, x: 0, y: 0, kind: "finding", record: null, row: false };
-	$: offered = extensionItems($extensionActions, TYPES[menu.kind]);
+	$: offered = extensionItems($extensionActions, RECORD_ON[menu.kind]);
 	$: items = menu.row ? [{ id: "open", label: "Open", icon: "eye", action: { type: "open" } }, ...offered] : (offered[0]?.sub ?? []);
 
 	/** Opens the menu of a row at the pointer. */
 	export function openAt(event, kind, record) {
-		if ($modalStore[0] || !extensionItems($extensionActions, TYPES[kind]).length) return;
+		if ($modalStore[0] || !extensionItems($extensionActions, RECORD_ON[kind]).length) return;
 		event.preventDefault();
 		menu = { open: true, x: event.clientX, y: event.clientY, kind, record, row: true };
 	}

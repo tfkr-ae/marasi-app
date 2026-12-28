@@ -8,7 +8,10 @@
 export const MAX_ITEMS = 1000;
 export const TOO_MANY = `Up to ${MAX_ITEMS.toLocaleString("en-US")} at a time`;
 
-/** `[{ id, name, digest, action }]` for each action on `type`, by extension. */
+/** What the Logbook calls a record, as an action's `on`. */
+export const RECORD_ON = { finding: "finding", testCase: "test_case" };
+
+/** `[{ extension: { id, name, digest }, action }]` for each action on `type`, by extension. */
 export const actionsOn = (extensions, type) =>
   extensions.flatMap(({ actions, ...extension }) => actions.filter((action) => action.on === type).map((action) => ({ extension, action })));
 
@@ -18,12 +21,12 @@ export const actionsOn = (extensions, type) =>
  * items the menu acts on, null while unknown; `off` is why none can run.
  */
 export function extensionItems(extensions, type, { count = 1, off = null } = {}) {
-  const sub = extensions.flatMap(({ actions, ...extension }) => {
-    const mine = actions.filter((action) => action.on === type);
+  const sub = extensions.flatMap((offering) => {
+    const mine = actionsOn([offering], type);
     if (!mine.length) return [];
     return [
-      { heading: extension.name },
-      ...mine.map((action) => ({
+      { heading: offering.name },
+      ...mine.map(({ extension, action }) => ({
         id: `ext-${extension.id}-${action.id}`,
         label: action.label,
         icon: "puzzle",

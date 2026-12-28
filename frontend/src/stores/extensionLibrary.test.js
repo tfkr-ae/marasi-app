@@ -5,7 +5,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { addToProject, approveShown, installFile, postpone, replaceFromLibrary } from "../lib/extensions/approval.js";
+import { addFileToLibrary } from "../lib/extensions/toLibrary.js";
+import { addToProject, installFile, replaceFromLibrary, reviewExtension } from "../lib/extensions/approval.js";
+import { createApprovalPrompt } from "../lib/extensions/approvalPrompt.js";
+import { currentSettings } from "../lib/extensions/savedData.js";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionLibrary } from "./createExtensionLibrary.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
@@ -37,8 +40,10 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
   const put = (extension) => {
     marasi.extensions = [...marasi.extensions.filter((e) => e.id !== extension.id), extension];
     if (extension.status === "enabled") marasi.ran.push(extension.digest);
-    return { ...extension, manifest: pack(extension.version).manifest };
+    return detail(extension);
   };
+  const savedBody = (id) => marasi.documents[id]?.find((d) => d.kind === "marasi.settings")?.body;
+  const detail = (extension) => ({ ...extension, manifest: pack(extension.version).manifest, settings: currentSettings(settings, savedBody(extension.id)) });
   const byPackage = (id) => marasi.library.find((p) => p.package_id === id);
   const routes = {
     "GET /service/status": () => ({ project: marasi.path, project_token: "run.1" }),
@@ -82,10 +87,12 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     },
   };
   for (const id of ["old", "older", "empty", "mine", "new-1"]) {
-    routes[`GET /extensions/${id}`] = () => (find(id) ? put(find(id)) : refusal(404, "not_found"));
+    routes[`GET /extensions/${id}`] = () => (find(id) ? detail(find(id)) : refusal(404, "not_found"));
     routes[`POST /extensions/${id}/approve`] = (_, body) => {
       marasi.approvals.push([id, body]);
       if (body.digest !== find(id).digest) return refusal(409, "extension_changed");
+      // Merged over what is saved, whatever the prompt showed.
+      if (body.settings) marasi.documents[id] = [...(marasi.documents[id] ?? []).filter((d) => d.kind !== "marasi.settings"), saved("s9", { ...savedBody(id), ...body.settings })];
       return put({ ...find(id), status: "enabled" });
     };
     routes[`GET /documents/extension/${id}`] = () => ({ items: (marasi.documents[id] ?? []).map(({ body, ...meta }) => meta) });
@@ -99,8 +106,9 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     };
   }
   const client = fakeServiceClient(routes);
-  const store = createExtensionsStore(createExtensionsApi(client));
-  const lib = createExtensionLibrary(store);
+  const api = createExtensionsApi(client);
+  const store = createExtensionsStore(api);
+  const lib = createExtensionLibrary(api, store);
   const prompts = [];
   const toasts = [];
   const app = {
@@ -150,7 +158,7 @@ test("the library lists its packages, and its writes read it again, as nothing a
   assert.equal(get(store).installed.length, 1);
 });
 
-test("adding to the project starts an approved version with no kept data, and opens the prompt otherwise", async () => {
+test("adding to the project starts an approved version with no saved data, and opens the prompt otherwise", async () => {
   const trusted = await opened({ trusted: ["sha256:1"], extensions: [removed("empty")] });
   trusted.store.setPlace("library");
   await addToProject(trusted.app, trusted.view().selected);
@@ -159,7 +167,7 @@ test("adding to the project starts an approved version with no kept data, and op
 
   const unknown = await opened();
   await addToProject(unknown.app, unknown.view().selected);
-  assert.deepEqual(unknown.prompts.map(([component, { ext, kept }]) => [component, ext.id, kept]), [["ApproveExtension", "new-1", undefined]]);
+  assert.deepEqual(unknown.prompts.map(([component, { ext, copies }]) => [component, ext.id, copies]), [["ApproveExtension", "new-1", undefined]]);
 });
 
 test("the project's copy is replaced by the library's in place, which waits for the prompt", async () => {
@@ -170,34 +178,31 @@ test("the project's copy is replaced by the library's in place, which waits for 
   assert.deepEqual(marasi.ran, []);
 });
 
-test("kept data is what removed copies left, newest first, and can be deleted one by one", async () => {
+test("saved data is what removed copies left, newest first, and can be deleted one by one", async () => {
   const { lib, store, view, marasi } = await opened(leftBehind());
-  assert.deepEqual(view().kept.map((k) => [k.id, k.saved.documents, k.saved.settings]), [["old", 1, true], ["older", 1, false]]);
-  await lib.deleteKept("old");
+  assert.deepEqual(view().copies.map((k) => [k.id, k.saved.documents, k.saved.settings]), [["old", 1, true], ["older", 1, false]]);
+  await lib.deleteSaved("old");
   await settled();
-  assert.deepEqual([view().kept.map((k) => k.id), Object.keys(marasi.documents)], [["older"], ["older"]]);
+  assert.deepEqual([view().copies.map((k) => k.id), Object.keys(marasi.documents)], [["older"], ["older"]]);
 
   // Restored by another client meanwhile: it is installed, not left behind.
   store.onChanged(installation("older", { status: "untrusted" }));
-  await assert.rejects(lib.deleteKept("older"), { code: "extension_changed" });
+  await assert.rejects(lib.deleteSaved("older"), { code: "extension_changed" });
   assert.deepEqual(Object.keys(marasi.documents), ["older"]);
 });
 
-test("with kept data the prompt opens before anything is installed, with each copy's settings under this version", async () => {
+test("with saved data the prompt opens before anything is installed, with each copy's settings under this version", async () => {
   const { app, marasi, prompts, view } = await opened({ ...leftBehind(), trusted: ["sha256:1"] });
   await addToProject(app, view().selected);
-  const [[, { ext, kept, project }]] = prompts;
-  assert.deepEqual([marasi.installs, project], [[], "/p/one.marasi"]);
+  const [[, { ext, copies }]] = prompts;
+  assert.deepEqual(marasi.installs, []);
   assert.deepEqual([ext.id, ext.digest, ext.enabled, ext.settings], [null, "sha256:1", true, { colour: 3, header: "Authorization" }]);
-  // Its missing keys can be typed before it is installed.
   assert.deepEqual(ext.savedKeys, []);
-  await app.library.saveKey(PKG, "API_KEY", "s3cret");
-  assert.deepEqual([await app.library.savedKeys(ext), marasi.secrets, marasi.installs], [["API_KEY"], { API_KEY: "s3cret" }, []]);
   // A saved value this version can't use gives way to its default, as in Marasi.
-  assert.deepEqual(kept.map((k) => [k.id, k.settings]), [["old", { colour: 5, header: "Authorization" }], ["older", { colour: 3, header: "Authorization" }]]);
+  assert.deepEqual(copies.map((k) => [k.id, k.settings]), [["old", { colour: 5, header: "Authorization" }], ["older", { colour: 3, header: "Authorization" }]]);
 });
 
-test("a file starts an approved version with no kept data, replaces an installed copy, and asks otherwise", async () => {
+test("a file starts an approved version with no saved data, replaces an installed copy, and asks otherwise", async () => {
   // A removed copy that left nothing has nothing to restore.
   const approved = await opened({ trusted: ["sha256:1"], extensions: [removed("empty")] });
   assert.equal(await installFile(approved.app, async () => FILE), true);
@@ -206,10 +211,28 @@ test("a file starts an approved version with no kept data, replaces an installed
   const { extensions, documents } = leftBehind();
   const update = await opened({ extensions: [...extensions, installation("mine", { version: "2", digest: "sha256:2" })], documents });
   await installFile(update.app, async () => FILE);
-  assert.deepEqual(update.prompts.map(([, { ext, kept }]) => [ext.id, ext.version, kept]), [["mine", "1", undefined]]);
+  assert.deepEqual(update.prompts.map(([, { ext, copies }]) => [ext.id, ext.version, copies]), [["mine", "1", undefined]]);
 });
 
-test("a file that is no package says so, with kept data in the project or without", async () => {
+test("a picked file goes to the project and connection it was picked in, or nowhere", async () => {
+  const other = async ({ marasi, store }) => {
+    marasi.path = "/p/two.marasi";
+    store.clear();
+    await store.load();
+  };
+  // The same project path, on another machine.
+  const machine = async ({ client }) => client.leave();
+  for (const leave of [other, machine]) {
+    for (const add of [installFile, addFileToLibrary]) {
+      const all = await opened({ library: [], trusted: ["sha256:1"] });
+      const read = async () => (await leave(all), FILE);
+      assert.equal(await add(all.app, read), false);
+      assert.deepEqual([all.marasi.installs, all.marasi.library, all.prompts, all.toasts], [[], [], [], []]);
+    }
+  }
+});
+
+test("a file that is no package says so, with saved data in the project or without", async () => {
   for (const options of [{}, leftBehind()]) {
     const { app, marasi, prompts, toasts } = await opened(options);
     assert.equal(await installFile(app, async () => new Uint8Array([1])), false);
@@ -218,69 +241,172 @@ test("a file that is no package says so, with kept data in the project or withou
   }
 });
 
-// What is added over kept data: the library's package, or a file of the same one.
+// What is added over saved data: the library's package, or a file of the same one.
 const SOURCES = [
   { from: { package_id: PKG }, uploads: 0, add: ({ app, view }) => addToProject(app, view().selected) },
   { from: {}, uploads: 1, library: [], add: ({ app }) => installFile(app, async () => FILE) },
 ];
 
-// Adds with kept data, up to the prompt.
+// Adds with saved data, up to the prompt.
 async function prompted({ add, library = [pack("1")] } = SOURCES[0], options) {
   const all = await opened({ ...leftBehind(), library, ...options });
   assert.equal(await add(all), true);
-  return { ...all, meta: all.prompts[0][1] };
+  const [[, meta]] = all.prompts;
+  const prompt = createApprovalPrompt(all.app, meta);
+  return { ...all, meta, prompt, shown: () => get(prompt) };
 }
 
-test("a file over kept data opens the same prompt as the library's package, before anything is installed", async () => {
+test("a file over saved data opens the same prompt as the library's package, before anything is installed", async () => {
   const [library, file] = await Promise.all(SOURCES.map((source) => prompted(source)));
   assert.deepEqual([file.marasi.installs, file.prompts.length], [[], 1]);
-  const { from: _, ...shown } = file.meta;
-  const { from: __, ...expected } = library.meta;
-  assert.deepEqual(shown, expected);
+  assert.deepEqual([file.meta.ext, file.meta.copies], [library.meta.ext, library.meta.copies]);
 });
 
 test("approving installs with the chosen copy's data, or fresh, and starts it only as it was reviewed", async () => {
   for (const source of SOURCES) {
     for (const [restore, id, chosen] of [["older", "older", { reattach_from: "older" }], [null, "new-1", {}]]) {
       // Approved here before, so that a fresh copy would start by itself, with the defaults.
-      const { app, marasi, meta } = await prompted(source, { trusted: ["sha256:1"] });
-      const { approved, extension } = await approveShown(app, meta, restore, { settings: { colour: 8 } });
-      assert.deepEqual([approved, extension.id, extension.status], [true, id, "enabled"]);
+      const { marasi, prompt, shown, toasts } = await prompted(source, { trusted: ["sha256:1"] });
+      prompt.setKey("API_KEY", "s3cret");
+      prompt.choose(restore);
+      prompt.setValue("colour", 8);
+      await prompt.approve();
+      assert.deepEqual([shown().done, shown().busy, toasts], [true, false, ["Notes is running"]]);
       assert.deepEqual([marasi.installs, marasi.uploads], [[{ ...source.from, ...chosen, await_approval: true }], source.uploads]);
       assert.deepEqual([marasi.approvals, marasi.ran], [[[id, { digest: "sha256:1", settings: { colour: 8 } }]], ["sha256:1"]]);
-      assert.deepEqual(Object.keys(marasi.documents), ["old", "older"]);
+      // What is typed for one copy is for the package.
+      assert.deepEqual(marasi.secrets, { API_KEY: "s3cret" });
     }
   }
 });
 
+test("a fresh start whose approval fails waits, instead of running with the defaults", async () => {
+  const { marasi, routes, store, prompt, shown, toasts } = await prompted(SOURCES[0], { trusted: ["sha256:1"] });
+  const approve = routes["POST /extensions/new-1/approve"];
+  routes["POST /extensions/new-1/approve"] = { status: 500, body: { error: "internal_server_error" } };
+  prompt.choose(null);
+  prompt.setValue("colour", 8);
+  await prompt.approve();
+  assert.deepEqual([marasi.ran, get(store).waiting.map((e) => e.id), toasts], [[], ["new-1"], ["Not approved"]]);
+  // The prompt stays with what was typed, for another try at the same copy.
+  assert.deepEqual([shown().done, shown().copies, shown().values.colour], [false, [], 8]);
+  routes["POST /extensions/new-1/approve"] = approve;
+  await prompt.approve();
+  assert.deepEqual([shown().done, marasi.installs.length, marasi.ran], [true, 1, ["sha256:1"]]);
+});
+
 test("a library version that changed while it was shown is installed but not approved", async () => {
-  const { app, marasi, meta } = await prompted();
+  const { marasi, prompt, shown } = await prompted();
   marasi.library = [pack("2")];
-  let added;
-  const { approved, extension } = await approveShown(app, meta, "old", { onInstalled: (ext) => (added = ext) });
-  assert.deepEqual([approved, extension.id, extension.digest, extension.status], [false, "old", "sha256:2", "untrusted"]);
-  assert.equal(added.digest, "sha256:2");
-  assert.deepEqual(marasi.ran, []);
+  await prompt.approve();
+  const { ext, notice, done } = shown();
+  assert.deepEqual([ext.id, ext.digest, ext.status, notice, done], ["old", "sha256:2", "untrusted", "Extension changed", false]);
+  assert.deepEqual([marasi.approvals, marasi.ran], [[], []]);
+});
+
+// The prompt of Review, over an installed copy that waits.
+async function reviewed(documents = {}) {
+  const all = await opened({ extensions: [installation("mine", { status: "untrusted" })], documents });
+  await reviewExtension(all.app, "mine");
+  const prompt = createApprovalPrompt(all.app, all.prompts[0][1]);
+  return { ...all, prompt, shown: () => get(prompt) };
+}
+
+test("a setting changed since the prompt showed it is shown, and approved only when asked again", async () => {
+  const { marasi, prompt, shown } = await reviewed({ mine: [saved("s1", { colour: 5 })] });
+  prompt.setValue("colour", 6);
+  // The prompt shows the header at its default, which isn't sent.
+  marasi.documents.mine = [saved("s1", { colour: 5, header: "X-Theirs" })];
+  await prompt.approve();
+  assert.deepEqual([marasi.approvals, shown().notice, shown().done], [[], "Settings changed", false]);
+  assert.deepEqual([shown().values, shown().ext.settings], [{ colour: 6, header: "X-Theirs" }, { colour: 5, header: "X-Theirs" }]);
+  await prompt.approve();
+  assert.deepEqual([marasi.approvals, shown().done], [[["mine", { digest: "sha256:1", settings: { colour: 6, header: "X-Theirs" } }]], true]);
+});
+
+test("approving untouched defaults saves none of them", async () => {
+  const { marasi, prompt } = await reviewed();
+  await prompt.approve();
+  assert.deepEqual([marasi.approvals, marasi.documents], [[["mine", { digest: "sha256:1" }]], {}]);
 });
 
 test("Not now installs what was picked, a fresh start too, and it waits", async () => {
   for (const source of SOURCES) {
     for (const [restore, id] of [["older", "older"], [null, "new-1"]]) {
-      const { app, marasi, meta, store, toasts } = await prompted(source, { trusted: ["sha256:1"] });
-      await postpone(app, meta, restore);
-      assert.deepEqual(get(store).waiting.map((e) => e.id), [id]);
+      const { marasi, prompt, shown, store, toasts } = await prompted(source, { trusted: ["sha256:1"] });
+      prompt.choose(restore);
+      await prompt.notNow();
+      assert.deepEqual([shown().done, get(store).waiting.map((e) => e.id)], [true, [id]]);
       assert.deepEqual([marasi.ran, marasi.approvals, toasts, Object.keys(marasi.documents)], [[], [], [], ["old", "older"]]);
     }
   }
 });
 
-test("a prompt left over from another project installs nothing in this one", async () => {
-  const { app, marasi, meta, store, toasts } = await prompted();
+test("a failed install keeps the prompt and its choice; only closing it again gives that up", async () => {
+  const { marasi, routes, prompt, shown, toasts } = await prompted();
+  const install = routes["POST /extensions"];
+  routes["POST /extensions"] = { status: 500, body: { error: "internal_server_error" } };
+  prompt.choose("older");
+  await prompt.approve();
+  await prompt.close();
+  await prompt.notNow();
+  assert.deepEqual([shown().done, shown().restore, toasts], [false, "older", ["Not approved", "Not added", "Not added"]]);
+  const again = await prompted();
+  again.routes["POST /extensions"] = { status: 500, body: { error: "internal_server_error" } };
+  await again.prompt.close();
+  assert.equal(again.shown().done, false);
+  await again.prompt.close();
+  assert.equal(again.shown().done, true);
+
+  routes["POST /extensions"] = install;
+  await prompt.notNow();
+  assert.deepEqual([shown().done, marasi.installs.map((i) => i.reattach_from)], [true, ["older"]]);
+});
+
+test("an approval under way can't be closed, and one whose prompt was taken away approves nothing", async () => {
+  const hold = (routes) => {
+    let release;
+    const answer = routes["POST /extensions"];
+    const wait = new Promise((resolve) => (release = resolve));
+    routes["POST /extensions"] = async (...sent) => (await wait, answer(...sent));
+    return release;
+  };
+  const stays = await prompted();
+  let release = hold(stays.routes);
+  let approving = stays.prompt.approve();
+  await stays.prompt.close();
+  await stays.prompt.notNow();
+  assert.deepEqual([stays.shown().busy, stays.shown().done], [true, false]);
+  release();
+  await approving;
+  assert.deepEqual([stays.shown().done, stays.toasts, stays.marasi.installs.length], [true, ["Notes is running"], 1]);
+
+  const gone = await prompted();
+  release = hold(gone.routes);
+  approving = gone.prompt.approve();
+  gone.prompt.leave();
+  release();
+  await approving;
+  assert.deepEqual([gone.marasi.approvals, gone.marasi.ran, get(gone.store).waiting.map((e) => e.id)], [[], [], ["old"]]);
+});
+
+test("the prompt closes once another client approved or removed what it shows", async () => {
+  const { store, prompt, shown, toasts } = await reviewed();
+  assert.equal(shown().done, false);
+  store.onChanged(installation("mine"));
+  assert.deepEqual([shown().done, toasts], [true, []]);
+  prompt.leave();
+});
+
+test("a prompt left over from another project closes and installs nothing in this one", async () => {
+  const { marasi, prompt, shown, store, toasts } = await prompted();
   marasi.path = "/p/two.marasi";
   store.clear();
   await store.load();
-  await postpone(app, meta, "old");
-  await assert.rejects(approveShown(app, meta, "old"));
+  assert.equal(shown().done, true);
+  await prompt.notNow();
+  await prompt.approve();
+  prompt.leave();
   assert.deepEqual([marasi.installs, toasts], [[], []]);
 });
 

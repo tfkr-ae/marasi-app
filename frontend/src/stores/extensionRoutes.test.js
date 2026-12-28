@@ -25,7 +25,7 @@ async function setup(fn) {
   });
   const extensions = createExtensionsStore(createExtensionsApi(client));
   await extensions.load();
-  const routes = createExtensionRoutes(extensions.call, () => clock.ms);
+  const routes = createExtensionRoutes(extensions.callRoute, () => clock.ms);
   const view = (ext = EXT) => get(routes).of(ext);
   return { client, extensions, routes, view };
 }
@@ -90,10 +90,17 @@ test("a refusal shows the extension's own code and message, and the time of the 
   // The extensions store reads the list again for a not_found.
   await routes.call(EXT);
   assert.deepEqual(view().result, { ok: false, status: 404, ms: 14, code: "not_found", message: "No such order" });
-  // Marasi's own refusals can have only a code.
-  answer = { status: 503, body: { error: "extension_busy" } };
-  await routes.call(EXT);
-  assert.deepEqual(view().result, { ok: false, status: 503, ms: 14, code: "extension_busy", message: "" });
+  // Marasi's own are in the app's words, without the code.
+  for (const [status, body, message] of [
+    [503, { error: "extension_busy" }, "Extension is busy"],
+    [404, { error: "function_not_found" }, "Route is gone"],
+    [409, { error: "extension_changed", message: "the extension changed since its token was read" }, "Extension changed"],
+    [500, { error: "internal_server_error" }, "Not called"],
+  ]) {
+    answer = { status, body };
+    await routes.call(EXT);
+    assert.deepEqual(view().result, { ok: false, status, ms: 14, code: "", message });
+  }
 });
 
 test("another project shows nothing of the last one's calls", async () => {

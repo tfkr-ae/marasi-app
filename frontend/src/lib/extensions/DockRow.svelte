@@ -1,6 +1,6 @@
 <script>
 	// One row of the Extensions sidebar. `dot` is a status's colour class,
-	// `note` a word or two before the version.
+	// `note` a word or two before the version, `extra` a line under the name.
 	import { reveal } from "../dock/dock.js";
 
 	export let item;
@@ -8,7 +8,8 @@
 	export let dot = "";
 	export let dotTitle = "";
 	export let note = "";
-	export let tone = "opacity-60";
+	export let tone = "text-dim-60";
+	export let extra = "";
 	export let onPick;
 </script>
 
@@ -27,9 +28,12 @@
 >
 	{#if on}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 	{#if dot}<span class="h-2 w-2 flex-none rounded-full {dot}" title={dotTitle}></span>{/if}
-	<span class="min-w-0 flex-1 truncate font-semibold">{item.name}</span>
+	<span class="min-w-0 flex-1">
+		<span class="block truncate font-semibold">{item.name}</span>
+		{#if extra}<span class="block truncate text-3xs text-dim-60">{extra}</span>{/if}
+	</span>
 	{#if note}<span class="flex-none text-3xs {tone}">{note}</span>{/if}
-	<span class="max-w-[40%] flex-none truncate font-mono text-3xs opacity-60">{item.version}</span>
+	<span class="max-w-[40%] flex-none truncate font-mono text-3xs text-dim-60">{item.version}</span>
 </button>
 
 <style>

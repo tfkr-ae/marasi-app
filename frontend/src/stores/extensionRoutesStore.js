@@ -5,6 +5,6 @@ import { createExtensionRoutes } from "./createExtensionRoutes.js";
 import { extensionsStore } from "./extensionsStore.js";
 import { projectData } from "./projectData.js";
 
-export const extensionRoutes = createExtensionRoutes(extensionsStore.call);
+export const extensionRoutes = createExtensionRoutes(extensionsStore.callRoute);
 
 projectData.register("extensionRoutes", { clear: extensionRoutes.clear, load: () => {} });

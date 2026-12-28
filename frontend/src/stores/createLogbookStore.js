@@ -614,8 +614,8 @@ function removed(state, kind, id) {
 // each once.
 const TRAFFIC_SETTLE_MS = 300;
 
-// The service's link target kinds as the store names them.
-const TARGET_KINDS = { finding: "finding", test_case: "testCase" };
+/** The service's link target kinds as the store names them. */
+export const TARGET_KINDS = { finding: "finding", test_case: "testCase" };
 
 export function createLogbookStore(api, timers = globalThis) {
   const store = writable(initialState());

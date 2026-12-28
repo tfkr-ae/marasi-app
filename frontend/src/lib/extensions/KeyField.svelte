@@ -14,6 +14,8 @@
 	export let value = "";
 	/** Called when the field is left with something typed. */
 	export let onEnter = () => {};
+	/** Called with what is typed, as it is typed. */
+	export let onInput = () => {};
 
 	const id = `extension-key-${++fields}`;
 </script>
@@ -27,7 +29,8 @@
 		autocomplete="off"
 		data-missing-key={saved === false ? spec.key : undefined}
 		bind:value
+		on:input={() => onInput(value)}
 		on:change={() => value && onEnter()}
 	/>
-	<svelte:fragment slot="note"><span class="opacity-60">Stored on this machine only</span></svelte:fragment>
+	<svelte:fragment slot="note"><span class="text-dim-60">Not saved in the project</span></svelte:fragment>
 </FieldRow>

@@ -22,16 +22,16 @@
 	const close = () => mounted && modalStore.update((queue) => queue.filter((m) => m !== ownModal));
 
 	// null until read, when the choice shows without the amount.
-	$: saved = $extensionsStore.selected?.id === ext.id ? $extensionsStore.saved : null;
+	$: saved = $extensionsStore.selected?.id === ext.id ? $extensionsStore.selected.saved : null;
 	$: hasData = !saved || savedText(saved) !== "";
 	let keep = true;
 	let busy = false;
 
 	async function uninstall() {
 		busy = true;
-		const kept = keep || !hasData;
+		const deleteData = hasData && !keep;
 		try {
-			await extensionsStore.uninstall(ext.id, { deleteData: !kept });
+			await extensionsStore.uninstall(ext.id, { deleteData });
 			close();
 			toastDone(toastStore, `${ext.name} uninstalled`);
 		} catch (err) {
@@ -59,11 +59,11 @@
 		<div class="space-y-1 text-xs" role="radiogroup" aria-label="Saved data">
 			<label class="flex items-center gap-2 py-1">
 				<input type="radio" class="radio" name="saved-data" value={true} bind:group={keep} />Keep saved data
-				{#if saved}<span class="opacity-60">{savedText(saved)}</span>{/if}
+				{#if saved}<span class="text-dim-60">{savedText(saved)}</span>{/if}
 			</label>
 			<label class="flex items-center gap-2 py-1">
 				<input type="radio" class="radio" name="saved-data" value={false} bind:group={keep} />Delete saved data
-				<span class="opacity-60">Can't be undone</span>
+				<span class="text-dim-60">Can't be undone</span>
 			</label>
 		</div>
 	{/if}

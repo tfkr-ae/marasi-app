@@ -36,9 +36,9 @@
 			>
 				{#each routes as { name } (name)}<option value={name}>{name}</option>{/each}
 			</select>
-			<span class="min-w-0 opacity-70 {$phoneWidth ? 'order-last w-full' : 'flex-1 truncate'}" class:hidden={$phoneWidth && !route.description} title={route.description}>{route.description}</span>
+			<span class="min-w-0 text-dim-70 {$phoneWidth ? 'order-last w-full' : 'flex-1 truncate'}" class:hidden={$phoneWidth && !route.description} title={route.description}>{route.description}</span>
 			{#if route.readonly}
-				<span class="flex flex-none items-center gap-1 text-2xs opacity-60"><Lock size={11} aria-hidden="true" />Read only</span>
+				<span class="flex flex-none items-center gap-1 text-2xs text-dim-60"><Lock size={11} aria-hidden="true" />Read only</span>
 			{/if}
 			<button type="button" class="btn btn-sm h-8 flex-none {primaryVariant($modeCurrent)}" disabled={Boolean(blocked)} title={blocked || "Call"} on:click={call}>
 				{#if calling}<LoaderCircle size={14} class="mr-1 animate-spin" aria-hidden="true" />{:else}<Play size={14} class="mr-1" aria-hidden="true" />{/if}Call
@@ -49,7 +49,7 @@
 			<section class="flex min-w-0 flex-1 flex-col border-r border-surface-500/30" class:pane-off={pane !== "input"} aria-label="Input">
 				<div class={head}>
 					<span class="font-semibold">Input</span>
-					{#if invalid}<span class="text-2xs text-error-500">Not valid JSON</span>{:else}<span class="text-2xs opacity-60">JSON</span>{/if}
+					{#if invalid}<span class="text-2xs text-error-500">Not valid JSON</span>{:else}<span class="text-2xs text-dim-60">JSON</span>{/if}
 				</div>
 				<div class={body}>
 					<MessageEditor
@@ -66,7 +66,7 @@
 				<div class={head}>
 					<span class="font-semibold">Result</span>
 					{#if result}
-						<span class="font-mono text-2xs" data-testid="route-status">{#if result.status}<span class={statusClass(result.status)}>{result.status}</span><span class="mx-1 opacity-60">·</span>{/if}<span class="opacity-60">{durationText(result.ms)}</span></span>
+						<span class="font-mono text-2xs" data-testid="route-status">{#if result.status}<span class={statusClass(result.status)}>{result.status}</span><span class="mx-1 text-dim-60">·</span>{/if}<span class="text-dim-60">{durationText(result.ms)}</span></span>
 					{/if}
 				</div>
 				<div class={body} aria-live="polite">
@@ -78,12 +78,12 @@
 							{#if result.message}<p class="whitespace-pre-wrap break-words">{result.message}</p>{/if}
 						</div>
 					{:else}
-						<p class="p-3 text-xs opacity-60">{calling ? "Calling…" : ext.status === "enabled" ? "No result yet" : "Not running"}</p>
+						<p class="p-3 text-xs text-dim-60">{calling ? "Calling…" : ext.status === "enabled" ? "No result yet" : "Not running"}</p>
 					{/if}
 				</div>
 			</section>
 		</div>
 	</div>
 {:else if ext.index !== undefined}
-	<p class="px-4 py-3 text-xs opacity-60">No routes</p>
+	<p class="px-4 py-3 text-xs text-dim-60">No routes</p>
 {/if}

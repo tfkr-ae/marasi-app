@@ -1,4 +1,4 @@
-// The data a removed extension left in the project: whether there is any,
+// The saved data a removed copy of an extension left in the project: whether there is any,
 // when it is from, and the settings a version would run with over it.
 
 /** Whether `{documents, bytes, settings}` holds anything. */
@@ -19,7 +19,7 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sho
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** The day of `iso`, "today" for `now`'s, and with `time` its time too. */
-export function keptDay(iso, { now = new Date(), time = false } = {}) {
+export function copyDay(iso, { now = new Date(), time = false } = {}) {
   const at = new Date(iso);
   const day = dayFormat.format(at) === dayFormat.format(now) ? "today" : dayFormat.format(at);
   return time ? `${day}, ${timeFormat.format(at)}` : day;

@@ -42,6 +42,6 @@
 	{/if}
 	{#if read && !declared.length && !keys.length}
 		<!-- A package Marasi can't read declares none, whatever it has. -->
-		<p class="opacity-60">{ext.status === "error" && !ext.manifest ? "Unknown" : "No settings"}</p>
+		<p class="text-dim-60">{ext.status === "error" && !ext.manifest ? "Unknown" : "No settings"}</p>
 	{/if}
 </Section>

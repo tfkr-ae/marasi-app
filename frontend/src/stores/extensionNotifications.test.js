@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { timed } from "../lib/testTime.js";
 import { createExtensionNotifications, NEXT_TOAST_MS } from "./createExtensionNotifications.js";
+import { createExtensionsApi } from "./extensionsApi.js";
+import { createExtensionsStore } from "./createExtensionsStore.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 
 const PAIR = "0190a000-0000-7000-8000-000000000001";
@@ -37,8 +39,12 @@ function fakeToasts() {
 // `muted` lists the extensions the project mutes. `marasi.answer`, when set,
 // answers or refuses a write; `marasi.reading` holds back the settings' read.
 function setup({ muted = [] } = {}) {
-  const marasi = { muted: new Set(muted), answer: null, reading: null };
+  const marasi = { muted: new Set(muted), answer: null, reading: null, token: "run.1" };
+  const mine = (headers) => headers["X-Marasi-Project-Token"] === marasi.token;
+  const changed = { status: 409, body: { error: "project_changed" } };
   const routes = {
+    "GET /service/status": () => ({ project: "/p/one.marasi", project_token: marasi.token }),
+    "GET /extensions": { items: [] },
     "GET /client-settings/marasi-app": async () => {
       const items = [...marasi.muted].map((id) => ({ key: PREFIX + id, value: true }));
       await marasi.reading;
@@ -47,12 +53,14 @@ function setup({ muted = [] } = {}) {
   };
   for (const id of ["a", "b"]) {
     const path = `/client-settings/marasi-app/${PREFIX}${id}`;
-    routes[`PUT ${path}`] = (_, { value }) => marasi.answer ?? (marasi.muted.add(id), { value });
-    routes[`DELETE ${path}`] = () => marasi.answer ?? (marasi.muted.delete(id), {});
+    routes[`PUT ${path}`] = (_, { value }, headers) => marasi.answer ?? (mine(headers) ? (marasi.muted.add(id), { value }) : changed);
+    routes[`DELETE ${path}`] = (_, __, headers) => marasi.answer ?? (mine(headers) ? (marasi.muted.delete(id), {}) : changed);
   }
   const toastStore = fakeToasts();
   const went = [];
-  const notifications = createExtensionNotifications(fakeServiceClient(routes));
+  const client = fakeServiceClient(routes);
+  const extensions = createExtensionsStore(createExtensionsApi(client));
+  const notifications = createExtensionNotifications(client, extensions.call);
   notifications.showOn(toastStore, (open) => went.push(open));
   return { marasi, notifications, toastStore, went };
 }
@@ -111,6 +119,15 @@ test("a mute Marasi refuses is taken back", async () => {
   marasi.answer = { status: 500, body: { error: "internal_server_error" } };
   await assert.rejects(notifications.setMuted("a", true));
   assert.deepEqual([...get(notifications)], []);
+});
+
+test("a mute doesn't land in a project another client switched to", async () => {
+  const { marasi, notifications } = setup();
+  await notifications.load();
+  await notifications.setMuted("b", true);
+  marasi.token = "run.2";
+  await assert.rejects(notifications.setMuted("a", true), { code: "project_changed" });
+  assert.deepEqual([[...marasi.muted], [...get(notifications)]], [["b"], ["b"]]);
 });
 
 test("notifications wait until the project's muted extensions are read", async () => {

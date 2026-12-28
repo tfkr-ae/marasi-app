@@ -2,9 +2,10 @@
 // gives them its toasts. The logic is in createExtensionNotifications.js.
 import { service } from "../lib/service/index.js";
 import { createExtensionNotifications } from "./createExtensionNotifications.js";
+import { extensionsStore } from "./extensionsStore.js";
 import { projectData } from "./projectData.js";
 
-export const extensionNotifications = createExtensionNotifications(service);
+export const extensionNotifications = createExtensionNotifications(service, extensionsStore.call);
 
 projectData.register("extensionNotifications", {
   clear: extensionNotifications.clear,

@@ -18,7 +18,7 @@
 	import LogbookOutline from "../../lib/logbook/LogbookOutline.svelte";
 	import LogbookRecord from "../../lib/logbook/LogbookRecord.svelte";
 	import RecordMenu from "../../lib/logbook/RecordMenu.svelte";
-	import { actionsOn } from "../../lib/extensions/actionItems.js";
+	import { actionsOn, RECORD_ON } from "../../lib/extensions/actionItems.js";
 	import { extensionActions } from "../../stores/extensionActionsStore.js";
 	import LogbookSummary from "../../lib/logbook/LogbookSummary.svelte";
 	import LogbookToolbar from "../../lib/logbook/LogbookToolbar.svelte";
@@ -52,7 +52,7 @@
 	$: opened = openRecordOf($logbookStore);
 	// An inline fix whose record was deleted elsewhere carries on in the modal.
 	$: if ($logbookStore.session?.remote === "deleted" && !$modalStore.length) showMovedSession(modalStore);
-	$: offersActions = opened && actionsOn($extensionActions, opened.kind === "finding" ? "finding" : "test_case").length > 0;
+	$: offersActions = opened && actionsOn($extensionActions, RECORD_ON[opened.kind]).length > 0;
 	$: next = nextOf($logbookStore);
 	// Next's tooltip names the live key, since ⌘] can be remapped.
 	$: nextKey = shortcutLabel($menuDispatcher, "logbook.next-record");

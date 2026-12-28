@@ -1,9 +1,10 @@
 // The Routes tab: which Extension route is picked for each extension, and
 // each route's input and last result. Kept apart from the tab, so an input
 // survives a look at the Logs. It calls through the extensions store's
-// `call`, which it takes as an argument with the clock, for node --test.
+// `callRoute`, which it takes as an argument with the clock, for node --test.
 import { derived, writable } from "svelte/store";
-import { isSuperseded, serviceErrorMessage } from "../lib/service/errors.js";
+import { ownRefusal, refusal } from "../lib/extensions/extensionText.js";
+import { isSuperseded } from "../lib/service/errors.js";
 
 const NEW_INPUT = "{}";
 
@@ -25,15 +26,11 @@ function isJSON(text) {
   }
 }
 
-// Why a call got no answer: the extension's own code and message, or Marasi's.
-const refused = (err) => ({
-  ok: false,
-  status: err?.status ?? null,
-  code: err?.body?.error ?? err?.code ?? "",
-  message: serviceErrorMessage(err, err?.code ? "" : String(err?.message ?? err)),
-});
+// Why a call got no answer: the extension's own code and message, or in the
+// app's words why Marasi refused it.
+const refused = (err) => ({ ok: false, status: err?.status ?? null, ...(ownRefusal(err) ?? { code: "", message: refusal("Not called", err).text }) });
 
-export function createExtensionRoutes(call, now = () => performance.now()) {
+export function createExtensionRoutes(callRoute, now = () => performance.now()) {
   // `picked`: extension id -> route name. `routes`: "<id>/<name>" -> its
   // `{input, result, calling}`.
   const initial = () => ({ picked: {}, routes: {} });
@@ -65,7 +62,7 @@ export function createExtensionRoutes(call, now = () => performance.now()) {
      * `route` (null without any), its `input` and whether that is `invalid`,
      * its last `result`, whether it is `calling`, and why Call is `blocked`
      * ("" when it isn't). A result is `{ok, status, ms}` with the answer's
-     * `text`, or the refusal's `code` and `message`.
+     * `text`, or the refusal's `code` ("" for Marasi's own) and `message`.
      */
     subscribe: derived(store, (state) => ({ of: (ext) => viewOf(state, ext) })).subscribe,
     pick: (id, name) => store.update((state) => ({ ...state, picked: { ...state.picked, [id]: name } })),
@@ -82,11 +79,10 @@ export function createExtensionRoutes(call, now = () => performance.now()) {
       const ms = () => (ended ?? now()) - started;
       const onAnswer = () => (ended = now());
       try {
-        const answer = await call(ext.id, "POST", `/extensions/${ext.id}/fn/${encodeURIComponent(route.name)}`, { body: parsed(input), onAnswer });
+        const answer = await callRoute(ext.id, route.name, parsed(input), { onAnswer });
         show({ ok: true, status: 200, ms: ms(), text: JSON.stringify(answer, null, 2) });
       } catch (err) {
-        const { ok, status, code, message } = refused(err);
-        show(isSuperseded(err) ? null : { ok, status, ms: ms(), code, message });
+        show(isSuperseded(err) ? null : { ...refused(err), ms: ms() });
       }
     },
     /** Forgets the project. */

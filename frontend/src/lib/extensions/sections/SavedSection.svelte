@@ -1,14 +1,12 @@
 <script>
-	// What the extension keeps in the project.
-	import { extensionsStore } from "../../../stores/extensionsStore.js";
+	// The extension's saved data in the project.
 	import { savedText } from "../extensionText.js";
 	import Section from "./Section.svelte";
 
-	/** Every section gets it; this one reads what the store holds of it. */
-	export const ext = undefined;
-	$: saved = $extensionsStore.saved;
+	export let ext;
+	$: saved = ext.saved;
 </script>
 
-<Section title="Saved in this project">
-	<p class={saved && !savedText(saved) ? "opacity-60" : ""}>{saved ? savedText(saved) || "Nothing yet" : ""}</p>
+<Section title="Saved data">
+	<p class={saved && !savedText(saved) ? "text-dim-60" : ""}>{saved ? savedText(saved) || "Nothing yet" : ""}</p>
 </Section>

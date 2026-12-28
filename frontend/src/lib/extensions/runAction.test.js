@@ -38,7 +38,11 @@ async function setup({ answer = () => ({}), routes = {}, confirm } = {}) {
   await extensions.load();
   const path = writable("/ledger");
   const toasts = [];
-  const toastStore = { trigger: (t) => toasts.push(t) };
+  const toastStore = {
+    trigger: (t) => `t${toasts.push(t)}`,
+    close: (id) => closed.push(toasts[id.slice(1) - 1].message),
+  };
+  const closed = [];
   const asked = [];
   const modals = writable([]);
   const modalStore = {
@@ -68,7 +72,7 @@ async function setup({ answer = () => ({}), routes = {}, confirm } = {}) {
       { extensions, resolve: (s, max) => selectionIds(client, s, max), path, follow, toastStore, modalStore },
     );
   const said = () => toasts.map((t) => (t.action ? `${t.message} [${t.action.label}]` : t.message));
-  return { marasi, client, extensions, path, modals, asked, sent, went, toasts, said, run };
+  return { marasi, client, extensions, path, modals, asked, sent, went, toasts, closed, said, run };
 }
 
 const row = (n) => ({ id: `p${n}` });
@@ -180,14 +184,14 @@ const records = {
   [`GET /launchpad/${ID}`]: { id: ID },
 };
 const TARGETS = [
-  [{ type: "pair", id: ID }, ["/ledger", "#7"], "That request no longer exists"],
-  [{ type: "finding", id: ID }, ["/logbook", `finding ${ID}`], "That finding no longer exists"],
-  [{ type: "test_case", id: ID }, ["/logbook", `testCase ${ID}`], "That test case no longer exists"],
-  [{ type: "launchpad", id: ID }, [`/launchpad?id=${ID}`], "That launchpad no longer exists"],
+  [{ type: "pair", id: ID }, ["/ledger", "#7"], "Pair not found"],
+  [{ type: "finding", id: ID }, ["/logbook", `finding ${ID}`], "Finding not found"],
+  [{ type: "test_case", id: ID }, ["/logbook", `testCase ${ID}`], "Test case not found"],
+  [{ type: "launchpad", id: ID }, [`/launchpad?id=${ID}`], "Launchpad not found"],
   [{ type: "query", query: "highlight = 3" }, ["/ledger", "highlight = 3"], null],
 ];
 
-test("a researcher still on the page goes to the result, or hears that it no longer exists", async () => {
+test("a researcher still on the page goes to the result, or hears that it is gone", async () => {
   for (const [open, places, gone] of TARGETS) {
     const here = await setup({ answer: () => ({ open }), routes: records });
     await here.run({}, { ids: ["a"] });
@@ -212,6 +216,31 @@ test("leaving the page says it is still running, then offers Show, even after co
   assert.deepEqual([went, said().slice(1)], [[], ["Auto: Marked 1 [Show]"]]);
   await toasts[1].action.response();
   assert.deepEqual(went, ["/ledger", "#7"]);
+});
+
+test("leaving while the selection is read counts, even after coming back before it runs", async () => {
+  let read;
+  const { path, run, went, said } = await setup({
+    answer: () => ({ open: { type: "query", query: "x" } }),
+    routes: { "GET /traffic": () => new Promise((resolve) => (read = () => resolve({ items: [row(1)], index: { complete: true } }))) },
+  });
+  const done = run({}, { query: "" });
+  await settled();
+  path.set("/logbook");
+  path.set("/ledger");
+  assert.deepEqual(said(), []);
+  read();
+  await done;
+  assert.deepEqual([went, said()], [[], ["Auto: Mark is still running", "Auto: Mark finished [Show]"]]);
+});
+
+test("a result's Show goes with its project", async () => {
+  const { modals, extensions, run, closed } = await setup({ answer: () => (modals.set([{}]), { open: { type: "query", query: "x" } }) });
+  await run({}, { ids: ["a"] });
+  await extensions.resync();
+  assert.deepEqual(closed, []);
+  extensions.clear();
+  assert.deepEqual(closed, ["Auto: Mark finished"]);
 });
 
 test("a modal open when the action ends keeps the researcher where they are", async () => {

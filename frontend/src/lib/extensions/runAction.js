@@ -8,14 +8,23 @@ import { plural } from "../ledger/counts.js";
 import { confirmModal } from "../modals.js";
 import { showToast, toastDone, toastJump } from "../toasts.js";
 import { MAX_ITEMS, TOO_MANY } from "./actionItems.js";
-import { toastRefusal } from "./extensionText.js";
+import { ownRefusal, toastRefusal } from "./extensionText.js";
 import { toResult } from "./openTarget.js";
 
 const NOUNS = { pair: "request", finding: "finding", test_case: "test case" };
 
-// Refusals of the call itself, whose text is Marasi's: any other text is the
-// extension's own.
-const MOVED_ON = new Set(["project_changed", "extension_changed", "superseded"]);
+// Toasts a result with Show, which goes to it in the project it is from: the
+// toast closes once that project is left.
+function toastResult({ extensions, toastStore, at }, text, show) {
+  let toast = null;
+  let unfollow = () => {};
+  const callback = ({ status }) => status === "closed" && unfollow();
+  toast = toastJump(toastStore, text, "Show", show, { callback });
+  unfollow = extensions.subscribe(() => {
+    if (!at.live()) toastStore.close(toast);
+  });
+  if (!at.live()) unfollow();
+}
 
 /**
  * Runs `action` of `extension` (an item's, see actionItems.js) on
@@ -31,6 +40,7 @@ const MOVED_ON = new Set(["project_changed", "extension_changed", "superseded"])
 export async function runAction({ extension, action }, selection, { extensions, resolve, path, follow, toastStore, modalStore }) {
   const from = get(path);
   const { project } = get(extensions);
+  const at = extensions.bind();
   const say = (text) => `${extension.name}: ${text}`;
 
   function ask(count) {
@@ -48,7 +58,12 @@ export async function runAction({ extension, action }, selection, { extensions, 
 
   let running = false;
   let left = false;
-  let unfollow = () => {};
+  const sayRunning = () => toastDone(toastStore, say(`${action.label} is still running`));
+  const unfollow = path.subscribe((now) => {
+    if (left || now === from) return;
+    left = true;
+    if (running) sayRunning();
+  });
   try {
     const ids = action.on === "project" ? null : await resolve(selection, MAX_ITEMS);
     if (ids?.length > MAX_ITEMS) return void toastDone(toastStore, TOO_MANY);
@@ -60,26 +75,20 @@ export async function runAction({ extension, action }, selection, { extensions, 
     if (code) throw { code };
 
     running = true;
-    unfollow = path.subscribe((now) => {
-      if (left || now === from) return;
-      left = true;
-      if (running) toastDone(toastStore, say(`${action.label} is still running`));
-    });
-    const answer = await extensions.call(extension.id, "POST", `/extensions/${extension.id}/fn/${encodeURIComponent(action.route)}`, {
-      body: ids ? { type: action.on, ids } : { type: "project" },
-      onAnswer: () => (running = false),
-    });
+    if (left) sayRunning();
+    const input = ids ? { type: action.on, ids } : { type: "project" };
+    const answer = await extensions.callRoute(extension.id, action.route, input, { onAnswer: () => (running = false) });
 
     const { message, open } = toResult(answer);
     // A modal opened since is something else the researcher is doing.
     const still = () => !left && !get(modalStore).length;
     const followed = open && still() && (await follow(open, still));
     const text = say(message || `${action.label} finished`);
-    if (open && !followed) toastJump(toastStore, text, "Show", () => follow(open));
+    if (open && !followed) toastResult({ extensions, toastStore, at }, text, () => follow(open));
     else if (message || !open) toastDone(toastStore, text);
   } catch (err) {
-    const own = !MOVED_ON.has(err?.code) && err?.body?.message;
-    if (own) showToast(toastStore, "error", say(own));
+    const own = ownRefusal(err);
+    if (own?.message) showToast(toastStore, "error", say(own.message));
     else toastRefusal(toastStore, say(`${action.label} failed`), err);
   } finally {
     unfollow();

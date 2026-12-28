@@ -1,14 +1,15 @@
 // Following an extension's `open`: what an Extension action's result, or a
-// `notify` event, asks to show. openResult.js binds it to the app. Plain
+// `notify` event, asks to show. actions.js binds it to the app. Plain
 // functions over their dependencies, so they load under node.
 import { isSuperseded } from "../service/errors.js";
 import { openPair } from "../serviceLog.js";
+import { TARGET_KINDS } from "../../stores/createLogbookStore.js";
 import { orNull, NO_BODIES } from "../../stores/trafficApi.js";
 import { toastError, toastWarning } from "../toasts.js";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ROUTES = { pair: "/traffic", finding: "/finding", test_case: "/test-case", launchpad: "/launchpad" };
-const NOUNS = { pair: "request", finding: "finding", test_case: "test case", launchpad: "launchpad" };
+const NOUNS = { pair: "Pair", finding: "Finding", test_case: "Test case", launchpad: "Launchpad" };
 
 /**
  * `{ message, open }` of what an extension returned, which can be anything:
@@ -26,14 +27,14 @@ export function toResult(value) {
 
 /**
  * Returns `follow(open, still)`, which goes to `open` (toResult's) or says
- * that it no longer exists. `still` is asked just before leaving the page:
+ * that it is not found. `still` is asked just before leaving the page:
  * a false answer goes nowhere. Resolves to false only then.
  *
  * `client` is the service client, `goto(path)` changes page, and `ledger`
  * and `logbook` are those stores.
  */
 export function createFollower({ client, goto, ledger, logbook, toastStore }) {
-  const gone = (type) => toastWarning(toastStore, `That ${NOUNS[type]} no longer exists`);
+  const gone = (type) => toastWarning(toastStore, `${NOUNS[type]} not found`);
 
   async function go({ type, id, query }, still) {
     if (type === "query") {
@@ -46,8 +47,8 @@ export function createFollower({ client, goto, ledger, logbook, toastStore }) {
     const link = client.bind();
     const found = await orNull(link.get(`${ROUTES[type]}/${id}`, type === "pair" ? NO_BODIES : undefined));
     // The extension may just have made it, before its event is here.
-    const kind = type === "test_case" ? "testCase" : type;
-    if (found && (type === "finding" || type === "test_case")) await logbook.reload(kind, id);
+    const kind = TARGET_KINDS[type];
+    if (found && kind) await logbook.reload(kind, id);
     if (!still()) return false;
     if (!found) gone(type);
     else if (type === "launchpad") await goto(`/launchpad?id=${id}`);

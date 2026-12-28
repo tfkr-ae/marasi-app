@@ -9,9 +9,9 @@ import { createExtensionsStore } from "./createExtensionsStore.js";
 import { eventBatch } from "./eventBatch.js";
 import { projectData } from "./projectData.js";
 
-export { isStale } from "./createExtensionsStore.js";
-
-export const extensionsStore = createExtensionsStore(createExtensionsApi(service));
+/** The page's api, which extensionLibraryStore.js shares. */
+export const extensionsApi = createExtensionsApi(service);
+export const extensionsStore = createExtensionsStore(extensionsApi);
 
 const queueLog = eventBatch(extensionsStore.onLogs);
 

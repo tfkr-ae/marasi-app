@@ -6,34 +6,32 @@
 	// stores/createExtensionsStore.js and createExtensionLibrary.js); while the
 	// page is open it watches both.
 	import { onMount, tick } from "svelte";
-	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { PanelLeft, Search } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../lib/keybindings/app.js";
 	import { phoneWidth } from "../../lib/platform.js";
+	import { extensionsApp } from "../../lib/extensions/app.js";
 	import { replaceFromLibrary, reviewExtension } from "../../lib/extensions/approval.js";
 	import ExtensionHeader from "../../lib/extensions/ExtensionHeader.svelte";
 	import ExtensionsDock from "../../lib/extensions/ExtensionsDock.svelte";
-	import { toastRefusal } from "../../lib/extensions/extensionText.js";
 	import LibraryPackage from "../../lib/extensions/LibraryPackage.svelte";
 	import StateStrip from "../../lib/extensions/StateStrip.svelte";
 	import { tabsFor } from "../../lib/extensions/tabs.js";
-	import { toastDone } from "../../lib/toasts.js";
+	import { addInstalledToLibrary } from "../../lib/extensions/toLibrary.js";
 	import { extensionLibrary } from "../../stores/extensionLibraryStore.js";
 	import { extensionsStore } from "../../stores/extensionsStore.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 
-	const modalStore = getModalStore();
-	const toastStore = getToastStore();
+	const app = extensionsApp();
+	const { modalStore } = app;
 	let dock;
 	let searchInput;
 	let shown = [];
 
 	onMount(() => extensionsStore.watch());
 	onMount(() => extensionLibrary.watch());
-	const app = { store: extensionsStore, library: extensionLibrary, modalStore, toastStore };
 
 	$: inLibrary = $extensionsStore.place === "library";
 	$: pkg = $extensionLibrary.selected;
@@ -59,18 +57,10 @@
 		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension(app, ext.id) }],
 		keys: [{ label: "Add key", onClick: addKey }],
 		library: [
-			{ label: "Add to library", disabled: working, onClick: during(toLibrary) },
+			{ label: "Add to library", disabled: working, onClick: during(() => addInstalledToLibrary(app, ext)) },
 			{ label: `Replace with ${ext?.libraryVersion}`, disabled: working, onClick: during(() => replaceFromLibrary(app, ext.packageId)) },
 		],
 	};
-	async function toLibrary() {
-		try {
-			const { name, version } = await extensionLibrary.addInstalled(ext.id);
-			toastDone(toastStore, `${name} ${version} added to library`);
-		} catch (err) {
-			toastRefusal(toastStore, "Not added", err);
-		}
-	}
 
 	// ↑/↓ move the selection through what the dock lists, outside fields,
 	// editors and modals.
@@ -108,7 +98,7 @@
 		collapseLabel="Collapse extensions"
 		{searchInput}
 	>
-		<ExtensionsDock store={extensionsStore} library={extensionLibrary} bind:shown bind:searchInput />
+		<ExtensionsDock bind:shown bind:searchInput />
 	</Dock>
 
 	{#if inLibrary}
@@ -117,11 +107,11 @@
 				{#key pkg.packageId}<LibraryPackage {pkg} />{/key}
 			</section>
 		{:else if $extensionLibrary.loaded}
-			<p class="flex-1 p-4 text-xs opacity-60">No extensions yet</p>
+			<p class="flex-1 p-4 text-xs text-dim-60">No extensions yet</p>
 		{/if}
 	{:else if ext}
 		<section class="flex min-w-0 flex-1 flex-col" aria-label={ext.name}>
-			{#key ext.id}<ExtensionHeader store={extensionsStore} {ext} />{/key}
+			{#key ext.id}<ExtensionHeader {ext} />{/key}
 			<StateStrip {ext} actions={stripActions} />
 			<div class="flex h-9 flex-none items-stretch border-b border-surface-500/30 text-xs {$phoneWidth ? '' : 'px-2'}" role="tablist" aria-label="Extension">
 				{#each tabs as tab (tab.key)}
@@ -129,7 +119,7 @@
 						type="button"
 						role="tab"
 						aria-selected={tab === open}
-						class="relative flex items-center justify-center px-3 {$phoneWidth ? 'flex-1' : ''} {tab === open ? 'font-bold' : 'opacity-70 hover:opacity-100'}"
+						class="relative flex items-center justify-center px-3 {$phoneWidth ? 'flex-1' : ''} {tab === open ? 'font-bold' : 'text-dim-70 hover:text-current'}"
 						on:click={() => extensionsStore.setTab(tab.key)}
 					>
 						{tab.label}{#if tab === open}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
@@ -141,6 +131,6 @@
 			</div>
 		</section>
 	{:else if $extensionsStore.loaded}
-		<p class="flex-1 p-4 text-xs opacity-60">No extensions yet</p>
+		<p class="flex-1 p-4 text-xs text-dim-60">No extensions yet</p>
 	{/if}
 </div>

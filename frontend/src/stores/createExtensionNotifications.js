@@ -7,17 +7,17 @@
 // notification every NEXT_TOAST_MS, with how many it stands for besides.
 import { get, writable } from "svelte/store";
 import { toResult } from "../lib/extensions/openTarget.js";
-import { boundAction } from "../lib/service/boundAction.js";
 import { isSuperseded } from "../lib/service/errors.js";
 import { toastDone, toastJump } from "../lib/toasts.js";
 import { createClientSettings } from "./clientSettingsApi.js";
+import { headersOf } from "./extensionsApi.js";
 
 const MUTED_PREFIX = "extension.muted.";
 /** How long an extension's toast stays before a newer notification replaces it. */
 export const NEXT_TOAST_MS = 1000;
 
-/** `client` is the service client. */
-export function createExtensionNotifications(client) {
+/** `client` is the service client, and `call` the extensions store's, which carries the Project token. */
+export function createExtensionNotifications(client, call) {
   const muted = writable(new Set());
   // Bumped by clear: what was out for the last project changes nothing.
   let generation = 0;
@@ -105,12 +105,14 @@ export function createExtensionNotifications(client) {
     /** Mutes `id` in this project, or not. Rejects, taking it back, when it isn't saved. */
     async setMuted(id, on) {
       const run = generation;
-      const settings = createClientSettings(client);
-      const action = boundAction(client.bind());
       mute(id, on);
       if (on) drop(id);
       try {
-        await action.step(() => (on ? settings.set(MUTED_PREFIX + id, true) : settings.delete(MUTED_PREFIX + id)));
+        await call(null, "muting an extension", (link, tokens) => {
+          const settings = createClientSettings(link);
+          const options = { headers: headersOf(tokens) };
+          return on ? settings.set(MUTED_PREFIX + id, true, options) : settings.delete(MUTED_PREFIX + id, options);
+        });
         saved++;
         // A read may have landed while it was being saved.
         if (run === generation) mute(id, on);

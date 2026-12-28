@@ -6,9 +6,11 @@
 <script>
 	// One setting: the field for its type, and for a value that differs from
 	// its default, that default and a way back to it.
-	import { SlideToggle } from "@skeletonlabs/skeleton";
+	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { RotateCcw } from "lucide-svelte";
+	import { neutralVariant } from "../launchpad/format.js";
 	import FieldRow from "./FieldRow.svelte";
+	import SaveSwitch from "./SaveSwitch.svelte";
 	import { numberOf, valueText } from "./settings.js";
 
 	export let setting;
@@ -19,7 +21,6 @@
 
 	const id = `extension-setting-${++fields}`;
 	$: isDefault = value === setting.default;
-	$: on = value;
 
 	// Shows the value, and again only when it changes. A `value` attribute
 	// would also be set when `setting` is read again, over what is being typed.
@@ -38,15 +39,11 @@
 		if (next !== value) await onChange(next);
 		if (field.value === sent) field.value = value;
 	}
-	async function toggle() {
-		await onChange(!value);
-		on = value;
-	}
 </script>
 
 <FieldRow id={setting.type === "boolean" ? undefined : id} label={setting.label}>
 	{#if setting.type === "boolean"}
-		<span class="field-toggle"><SlideToggle name={id} label={setting.label} size="sm" active="bg-success-500" bind:checked={on} on:change={toggle} /></span>
+		<SaveSwitch label={setting.label} {value} {onChange} />
 	{:else if setting.type === "choice"}
 		<select {id} class="select h-8 min-w-0 flex-1 py-1 text-xs" use:shows={value} on:change={change}>
 			{#each setting.choices as choice (choice)}<option value={choice}>{choice}</option>{/each}
@@ -59,24 +56,13 @@
 	{#if !isDefault}
 		<button
 			type="button"
-			class="btn btn-sm h-8 w-8 flex-none px-0 opacity-70 hover:opacity-100"
+			class="btn btn-sm h-8 w-8 flex-none px-0 {neutralVariant($modeCurrent)}"
 			title="Reset to default"
 			aria-label="Reset {setting.label}"
 			on:click={() => onChange(setting.default)}><RotateCcw size={13} aria-hidden="true" /></button
 		>
 	{/if}
 	<svelte:fragment slot="note">
-		{#if !isDefault}<span class={review ? "font-semibold text-warning-800 dark:text-warning-400" : "opacity-60"} data-testid="setting-default">Default: {valueText(setting.default)}</span>{/if}
+		{#if !isDefault}<span class={review ? "font-semibold text-warning-800 dark:text-warning-400" : "text-dim-60"} data-testid="setting-default">Default: {valueText(setting.default)}</span>{/if}
 	</svelte:fragment>
 </FieldRow>
-
-<style>
-	/* Skeleton's toggle is an inline block, so its line box pushes it off centre. */
-	.field-toggle,
-	.field-toggle :global(.slide-toggle),
-	.field-toggle :global(.slide-toggle-label) {
-		display: flex;
-		flex: none;
-		align-items: center;
-	}
-</style>

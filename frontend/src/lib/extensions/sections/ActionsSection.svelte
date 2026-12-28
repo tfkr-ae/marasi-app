@@ -41,7 +41,7 @@
 							<span class="btn-content"><Play size={12} class="mr-1" aria-hidden="true" />Run</span>
 						</button>
 					{:else}
-						<span class="flex-none text-2xs opacity-60">{MENUS[action.on]}</span>
+						<span class="flex-none text-2xs text-dim-60">{MENUS[action.on]}</span>
 					{/if}
 				</li>
 			{/each}

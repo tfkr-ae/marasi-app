@@ -202,7 +202,7 @@ test("every menu group has a label, an icon, a tone and a description", () => {
   }
 });
 
-test("buildCatalog marks the 9 reorderable built-in Go to actions as positionalDefault while keeping Home, Settings, Connections and Reset Text Size fixed", () => {
+test("buildCatalog marks the 10 reorderable built-in Go to actions as positionalDefault while keeping Home, Settings, Connections and Reset Text Size fixed", () => {
   const catalog = buildCatalog();
   const positionalIds = [
     "global.go-ledger",
@@ -211,6 +211,7 @@ test("buildCatalog marks the 9 reorderable built-in Go to actions as positionalD
     "global.go-launchpad",
     "global.go-armory",
     "global.go-logbook",
+    "global.go-extensions",
     "global.go-cyberchef",
     "global.go-excalidraw",
     "global.go-interact",

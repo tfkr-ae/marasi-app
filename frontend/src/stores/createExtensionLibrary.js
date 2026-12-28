@@ -1,24 +1,23 @@
-// The Extension library: the packages kept on the instance machine, and the
-// data removed extensions left in the open project. It works through the
-// extensions store (`extensions`), whose calls carry the tokens and stop at a
-// project or connection switch.
+// The Extension library: the packages on the instance machine, and the
+// removed copies that left saved data in the open project. It takes its api
+// as an argument (extensionsApi.js), and works through the extensions store
+// (`extensions`), whose `call` carries the tokens and stops at a project or
+// connection switch.
 //
 // Marasi announces no library change, so the library is read when a page
 // shows it (`watch`, `reload`) and after each write, together with the
 // project's extensions, which say whether they differ from it.
 import { derived, get, writable } from "svelte/store";
-import { currentSettings, hasSaved } from "../lib/extensions/keptData.js";
+import { currentSettings, hasSaved } from "../lib/extensions/savedData.js";
 import { latestRequest } from "../lib/latestRequest.js";
 import { isSuperseded, ServiceError } from "../lib/service/errors.js";
-import { keyPath, SETTINGS_KIND, toPackage } from "./extensionsApi.js";
 
-const LIBRARY = "/extensions/library";
 const newestFirst = (a, b) => b.updatedAt.localeCompare(a.updatedAt);
 const byName = (a, b) => a.name.localeCompare(b.name) || a.packageId.localeCompare(b.packageId);
 // A copy that was restored and removed again can hold other data.
 const copyKey = (copy) => `${copy.id} ${copy.updatedAt}`;
 
-export function createExtensionLibrary(extensions) {
+export function createExtensionLibrary(api, extensions) {
   // `saved` is what each removed copy holds, by copyKey, once read.
   const initial = () => ({ loaded: false, packages: [], selectedId: null, saved: {} });
   const store = writable(initial());
@@ -33,8 +32,8 @@ export function createExtensionLibrary(extensions) {
     const run = generation;
     const live = latest.start();
     try {
-      const { items } = await extensions.call(null, "GET", LIBRARY);
-      if (run === generation && live()) update({ loaded: true, packages: (items ?? []).map(toPackage).sort(byName) });
+      const packages = await extensions.call(null, "reading the library", api.packages);
+      if (run === generation && live()) update({ loaded: true, packages: packages.sort(byName) });
     } catch (err) {
       if (!isSuperseded(err)) throw err;
     }
@@ -42,9 +41,9 @@ export function createExtensionLibrary(extensions) {
   const reload = () => read().catch((err) => console.error("Reading the extension library failed:", err));
 
   // Reads what the removed copies hold, each once.
-  async function readKept({ kept }) {
+  async function readSaved({ removed }) {
     const run = generation;
-    const unread = kept.filter((copy) => !reading.has(copyKey(copy)));
+    const unread = removed.filter((copy) => !reading.has(copyKey(copy)));
     for (const copy of unread) reading.add(copyKey(copy));
     await Promise.all(
       unread.map(async (copy) => {
@@ -61,35 +60,27 @@ export function createExtensionLibrary(extensions) {
     );
   }
 
-  // A library write, for the installed extension `id` when it is about one.
+  // A library write (`send`, as extensionsStore.call takes it), for the installed extension `id` when it is about one.
   // What it changed shows once both are read again.
-  async function write(id, method, path, options) {
-    const answer = await extensions.call(id, method, path, options);
+  async function write(id, what, send, options) {
+    const answer = await extensions.call(id, what, send, options);
     await Promise.all([reload(), extensions.reload().catch((err) => console.error("Reading the extensions again failed:", err))]);
     return answer;
   }
-  async function add(id, options) {
-    const added = toPackage(await write(id, "POST", LIBRARY, options));
+  async function add(id, from, options) {
+    const added = await write(id, "adding to the library", (link, tokens) => api.addPackage(link, tokens, from), options);
     update({ selectedId: added.packageId });
     return added;
   }
 
-  // The settings saved with a removed copy, `{}` for none.
-  async function savedSettings(id) {
-    const path = `/documents/extension/${id}`;
-    const { items } = await extensions.call(id, "GET", path, { query: { kind: SETTINGS_KIND, limit: 1 } });
-    const doc = items?.find((d) => d.kind === SETTINGS_KIND);
-    return doc ? (await extensions.call(id, "GET", `${path}/${doc.id}`)).body : {};
-  }
-
-  const view = derived([store, extensions], ([state, { kept }]) => ({
+  const view = derived([store, extensions], ([state, { removed }]) => ({
     loaded: state.loaded,
     /** The library's packages, by name (toPackage). */
     packages: state.packages,
     /** The one picked in the dock, else the first; null with none. */
     selected: state.packages.find((p) => p.packageId === state.selectedId) ?? state.packages[0] ?? null,
-    /** The removed copies that left data in the project, with what they hold as `saved`, newest first. */
-    kept: kept
+    /** The removed copies that left saved data in the project, with what they hold as `saved`, newest first. */
+    copies: removed
       .map((copy) => ({ ...copy, saved: state.saved[copyKey(copy)] }))
       .filter((copy) => hasSaved(copy.saved))
       .sort(newestFirst),
@@ -97,11 +88,11 @@ export function createExtensionLibrary(extensions) {
 
   return {
     subscribe: view.subscribe,
-    /** Keeps the library and the kept data read until the returned function is called. */
+    /** Keeps the library and the saved data read until the returned function is called. */
     watch() {
       if (++watchers === 1) {
         reload();
-        stopFollowing = extensions.subscribe(readKept);
+        stopFollowing = extensions.subscribe(readSaved);
       }
       let watching = true;
       return () => {
@@ -122,44 +113,37 @@ export function createExtensionLibrary(extensions) {
     },
     select: (packageId) => update({ selectedId: packageId }),
 
-    /** Saves a package file's bytes in the library, and nothing else. */
-    addFile: (bytes) => add(null, { raw: bytes, contentType: "application/zip" }),
+    /** Saves a package file's bytes in the library, and nothing else. `at` is extensionsStore.bind's. */
+    addFile: (bytes, { at } = {}) => add(null, { bytes }, { at }),
     /** Copies the package of installed extension `id` into the library. */
-    addInstalled: (id) => add(id, { body: { installation_id: id } }),
+    addInstalled: (id) => add(id, { id }),
     /** Removes a package from the library; projects that use it keep theirs. */
-    remove: (packageId) => write(null, "DELETE", `${LIBRARY}/${packageId}`),
-    setAutoInclude: (packageId, on) => write(null, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } }),
+    remove: (packageId) => write(null, "removing from the library", (link, tokens) => api.removePackage(link, tokens, packageId)),
+    setAutoInclude: (packageId, on) => write(null, "changing the library", (link, tokens) => api.setAutoInclude(link, tokens, packageId, on)),
 
     /**
      * The package in a file's bytes, as one of `packages`, without installing
      * or saving it. Null for one Marasi can't read, whose install says why.
      */
-    async packageOf(bytes) {
-      const { digest, manifest, index } = await extensions.call(null, "POST", "/extensions/validate", { raw: bytes, contentType: "application/zip" });
-      return digest && manifest ? toPackage({ package_id: manifest.id, version: manifest.version, digest, manifest, index }) : null;
-    },
+    packageOf: (bytes) => extensions.call(null, "reading a package file", (link, tokens) => api.packageOf(link, tokens, bytes)),
     /**
-     * The removed copies of `pkg` that left data in the project, read afresh,
+     * The removed copies of `pkg` that left saved data in the project, read afresh,
      * newest first, each with `settings`: the values `pkg` would run with.
      */
-    async keptOf(pkg) {
-      const copies = get(extensions).kept.filter((copy) => copy.packageId === pkg.packageId);
+    async copiesOf(pkg) {
+      const copies = get(extensions).removed.filter((copy) => copy.packageId === pkg.packageId);
       const read = await Promise.all(
         copies.map(async (copy) => {
           const saved = await extensions.savedOf(copy.id);
-          return { ...copy, saved, settings: currentSettings(pkg.manifest?.settings, saved.settings ? await savedSettings(copy.id) : {}) };
+          return { ...copy, saved, settings: currentSettings(pkg.manifest?.settings, saved.settings ? await extensions.call(copy.id, "reading saved settings", (link, tokens) => api.savedSettings(link, tokens, copy.id)) : {}) };
         }),
       );
       return read.filter((copy) => hasSaved(copy.saved)).sort(newestFirst);
     },
-    /** Which of `pkg`'s API keys are saved, as extensionsStore's `savedKeys`. */
-    savedKeys: (pkg) => extensions.savedKeysOf(pkg),
-    /** Saves an API key of a package that isn't installed. */
-    saveKey: (packageId, key, value) => extensions.call(null, "PUT", keyPath(packageId, key), { body: { value } }),
     /** Deletes what a removed copy left behind. The same call would uninstall one that was restored since. */
-    async deleteKept(id) {
-      if (!get(extensions).kept.some((copy) => copy.id === id)) {
-        throw new ServiceError("deleting kept data: extension_changed: it is installed again or gone", { status: 409, code: "extension_changed", ids: [] });
+    async deleteSaved(id) {
+      if (!get(extensions).removed.some((copy) => copy.id === id)) {
+        throw new ServiceError("deleting saved data: extension_changed: it is installed again or gone", { status: 409, code: "extension_changed", ids: [] });
       }
       await extensions.uninstall(id, { deleteData: true });
     },

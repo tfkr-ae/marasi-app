@@ -97,7 +97,7 @@ function setup(extensions = [summary("zeta"), summary("alpha")]) {
 }
 
 const names = (extensions) => extensions.map((e) => e.name);
-const texts = (view) => view.logs.map((l) => l.text);
+const texts = (view) => view.selected.logs.map((l) => l.text);
 // An answer the test releases when it chooses.
 function held(answer) {
   let release;
@@ -117,7 +117,7 @@ test("loading lists the installed extensions by name, apart from what removed on
   await store.load();
   assert.equal(view().loaded, true);
   assert.deepEqual(names(view().installed), ["alpha", "zeta"]);
-  assert.deepEqual(names(view().kept), ["beta"]);
+  assert.deepEqual(names(view().removed), ["beta"]);
   assert.equal(view().installed[1].status, "untrusted");
   assert.equal(view().selected.name, "alpha");
 });
@@ -179,7 +179,7 @@ test("another client's changes show from their events", async () => {
   // The event doesn't say whether the saved data went too, so the list does.
   marasi.extensions = [summary("zeta")];
   await store.onRemoved(summary("alpha", { state: "removed", status: "removed" }));
-  assert.deepEqual([names(view().installed), names(view().kept)], [["zeta"], []]);
+  assert.deepEqual([names(view().installed), names(view().removed)], [["zeta"], []]);
 });
 
 test("an event that arrives while an older read or write is out wins over its answer", async () => {
@@ -207,9 +207,9 @@ test("uninstalling keeps the saved data unless told to delete it", async () => {
   const { store, client, view } = setup();
   await store.load();
   await store.uninstall("alpha");
-  assert.deepEqual([names(view().installed), names(view().kept)], [["zeta"], ["alpha"]]);
+  assert.deepEqual([names(view().installed), names(view().removed)], [["zeta"], ["alpha"]]);
   await store.uninstall("zeta", { deleteData: true });
-  assert.deepEqual([names(view().installed), names(view().kept)], [[], ["alpha"]]);
+  assert.deepEqual([names(view().installed), names(view().removed)], [[], ["alpha"]]);
   assert.deepEqual(client.calls.filter((c) => c.method === "DELETE").map((c) => c.query ?? {}), [{}, { delete_data: true }]);
 });
 
@@ -278,11 +278,11 @@ test("while the page watches, the selected extension has its details, saved data
   await settled();
   assert.equal(view().selected.manifest.settings[0].key, "colour");
   assert.deepEqual(view().selected.settings, { colour: 3, header: "Authorization" });
-  assert.deepEqual(view().saved, { documents: 2, bytes: 1024, settings: true });
+  assert.deepEqual(view().selected.saved, { documents: 2, bytes: 1024, settings: true });
   assert.deepEqual(texts(view()), ["line 1"]);
 
   store.select("alpha");
-  assert.deepEqual([view().selected.manifest, view().saved, view().logs], [undefined, null, null]);
+  assert.deepEqual([view().selected.manifest, view().selected.saved, view().selected.logs], [undefined, null, null]);
   await settled();
   assert.deepEqual(texts(view()), []);
   stop();
@@ -310,8 +310,8 @@ test("logs are the stored lines, then live ones, each once, and are read again a
   assert.deepEqual(texts(view()), ["line 1", "line 2", "line 4", "line 5", "line 6"]);
 
   store.onLogs(Array.from({ length: 600 }, (_, i) => ({ id: "alpha", ...line(100 + i) })));
-  assert.equal(view().logs.length, 500);
-  assert.equal(view().logs.at(-1).text, "line 699");
+  assert.equal(view().selected.logs.length, 500);
+  assert.equal(view().selected.logs.at(-1).text, "line 699");
 });
 
 timed("a changed document of the selected extension reads its settings and saved data again, once for a burst", async () => {
@@ -331,7 +331,7 @@ timed("a changed document of the selected extension reads its settings and saved
     ["/documents/extension/alpha", "/documents/extension/alpha", "/extensions/alpha"],
   );
   assert.deepEqual(view().selected.settings, { colour: 5 });
-  assert.deepEqual(view().saved, { documents: 0, bytes: 0, settings: true });
+  assert.deepEqual(view().selected.saved, { documents: 0, bytes: 0, settings: true });
 });
 
 // The store with `alpha` watched and read.
@@ -416,6 +416,23 @@ test("an extension knows which of its keys are saved, never their values", async
   } finally {
     console.error = error;
   }
+});
+
+test("a new version shows none of the last one's details, and keeps what is saved while they are read", async () => {
+  const { store, marasi, routes, view } = await watching();
+  const details = held(routes["GET /extensions/alpha"]);
+  routes["GET /extensions/alpha"] = details.route;
+  marasi.extensions[1] = summary("alpha", { version: "2.0.0", digest: "sha256:new", extension_token: "token-new" });
+  store.onChanged(marasi.extensions[1]);
+  await settled();
+  // Its actions, settings and routes would run with the new version's token.
+  assert.deepEqual([view().selected.version, view().selected.manifest], ["2.0.0", undefined]);
+
+  // Saving a key takes over from the read that is out, and reads them again.
+  await store.saveKey("alpha", "API_KEY", "s3cret");
+  details.release();
+  await settled();
+  assert.deepEqual([view().selected.manifest?.id, view().selected.savedKeys], ["acme/alpha", ["API_KEY"]]);
 });
 
 test("a resync reads everything again and keeps the selection and the tab", async () => {

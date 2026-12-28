@@ -15,12 +15,12 @@
 			<li class="flex items-baseline gap-x-3 py-1.5">
 				{#if added}<span class="flex-none bg-primary-500 px-1 py-px text-3xs font-bold uppercase leading-none text-white">New</span>{/if}
 				<span class="min-w-0 flex-1">{permissionText(permission)}</span>
-				<span class="flex-none font-mono text-2xs opacity-60">{permission}</span>
+				<span class="flex-none font-mono text-2xs text-dim-60">{permission}</span>
 			</li>
 		{/each}
 	</ul>
 {:else}
-	<p class="text-xs opacity-60">None</p>
+	<p class="text-xs text-dim-60">None</p>
 {/if}
 {#if exfiltrates(permissions)}
 	<p class="mt-2 flex items-start gap-2 bg-warning-500/20 px-3 py-2 text-xs font-semibold">

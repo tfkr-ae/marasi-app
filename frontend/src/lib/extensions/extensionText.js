@@ -77,6 +77,7 @@ const CHANGED = {
   extension_removed: "Extension is gone",
   extension_already_installed: "Already in this project",
   extension_not_removed: "Already in this project",
+  function_not_found: "Route is gone",
   not_found: "Extension is gone",
   revision_conflict: "Changed elsewhere",
 };
@@ -92,6 +93,20 @@ export function refusal(what, err) {
   if (err?.code === "invalid_extension_archive") return { kind: "error", text: "Not an extension package" };
   const why = serviceErrorMessage(err, "");
   return { kind: "error", text: why ? `${what}: ${why}` : what };
+}
+
+// Refusals of a call to an Extension route that are Marasi's, though they
+// come with a message.
+const MOVED_ON = new Set(["project_changed", "extension_changed", "superseded"]);
+
+/**
+ * The `{code, message}` an extension refused a call to its route with, or null
+ * when Marasi did (`refusal` words those). An extension picks its own codes,
+ * `not_found` included, but always gives a message.
+ */
+export function ownRefusal(err) {
+  const { error, message } = err?.body ?? {};
+  return typeof message === "string" && !MOVED_ON.has(err.code) ? { code: error ?? "", message } : null;
 }
 
 /** Toasts `refusal`. */
