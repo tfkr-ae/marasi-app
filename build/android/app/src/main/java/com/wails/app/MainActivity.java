@@ -47,15 +47,19 @@ import androidx.core.view.WindowCompat;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -168,6 +172,7 @@ public class MainActivity extends AppCompatActivity {
         // and the page scales its root font size instead
         // (MarasiAndroid.textScale, lib/systemTextScale.js).
         settings.setTextZoom(100);
+        turnOffFrameWebRTC();
 
         // Enable debugging in debug builds
         if (DEBUG) {
@@ -317,6 +322,29 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
         });
+    }
+
+    /**
+     * Marasi: removes WebRTC from every frame before its page's scripts run.
+     * WebRTC ignores a frame's Content Security Policy, and the web view has
+     * no setting for it.
+     */
+    private void turnOffFrameWebRTC() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            Log.e(TAG, "This WebView is too old to turn WebRTC off in frames");
+            return;
+        }
+        for (String name : new String[]{"webrtc_off.js", "no_javascript_frames.js"}) {
+            try (InputStream in = getAssets().open(name)) {
+                ByteArrayOutputStream script = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                for (int n; (n = in.read(buffer)) != -1; ) script.write(buffer, 0, n);
+                WebViewCompat.addDocumentStartJavaScript(webView, script.toString("UTF-8"),
+                        Collections.singleton("*"));
+            } catch (IOException e) {
+                throw new IllegalStateException(name + " is missing from the app", e);
+            }
+        }
     }
 
     private void loadApplication() {
