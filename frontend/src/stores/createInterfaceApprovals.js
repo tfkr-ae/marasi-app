@@ -86,9 +86,13 @@ export function createInterfaceApprovals(extensions, device, allowed) {
      * `watched` is only while Marasi marks the version as a watched one.
      * `permissions` are those approved last for its extension, or null.
      */
-    async review({ id, digest, packageId, permissions }, html) {
+    async review(entry, html) {
+      const { id, digest, packageId, permissions } = entry;
+      const at = get(store);
       await covered.get(id)?.reading;
       const { approved, known, permissions: before } = await device.review(packageId, html, permissions);
+      // One approved meanwhile, with its extension: this answer may be from before.
+      if (!approved && get(store) !== at) return this.review(entry, html);
       const last = known ? before : null;
       // The mark is read last, since it may have gone meanwhile.
       return { approved, watched: !approved && isWatched({ id, digest }, last), permissions: last };
