@@ -1,11 +1,12 @@
 // The Android app's pairing QR scanner: a full-screen camera view the app
-// opens (MainActivity's MarasiAndroid.scanQr), which answers with a
+// opens (scanQr in lib/androidNative.js), which answers with a
 // "marasi-qr" window event. Resolves to the code's text, or null when the
 // researcher backed out; rejects when the app has no scanner.
-export function scanOnAndroid(win = globalThis.window) {
+import { androidNative } from "../androidNative.js";
+
+export function scanOnAndroid(native = androidNative, win = globalThis.window) {
 	return new Promise((resolve, reject) => {
-		const scanner = win?.MarasiAndroid;
-		if (!scanner?.scanQr) {
+		if (!native) {
 			reject(new Error("no-camera"));
 			return;
 		}
@@ -16,7 +17,7 @@ export function scanOnAndroid(win = globalThis.window) {
 		};
 		win.addEventListener("marasi-qr", answer);
 		try {
-			scanner.scanQr();
+			native.scanQr();
 		} catch (err) {
 			win.removeEventListener("marasi-qr", answer);
 			reject(err);
