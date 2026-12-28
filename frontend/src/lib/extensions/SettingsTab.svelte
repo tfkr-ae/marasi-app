@@ -1,9 +1,10 @@
 <script context="module">
+	import InterfaceSection from "./sections/InterfaceSection.svelte";
 	import NotificationsSection from "./sections/NotificationsSection.svelte";
 	import SettingsSection from "./sections/SettingsSection.svelte";
 
 	/** What the Overview shows beside the rest, and a phone in the Settings tab. */
-	export const SETTINGS_SECTIONS = [SettingsSection, NotificationsSection];
+	export const SETTINGS_SECTIONS = [SettingsSection, InterfaceSection, NotificationsSection];
 </script>
 
 <script>

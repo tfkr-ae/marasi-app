@@ -49,3 +49,9 @@ export function interfaceOf(manifest) {
     icon: app.rail?.icon?.trim() ?? "",
   };
 }
+
+/** `interfaceOf(manifest)`, or null when this app can't open it. */
+export function openableInterface(manifest) {
+  const found = interfaceOf(manifest);
+  return found && !found.problem ? found : null;
+}

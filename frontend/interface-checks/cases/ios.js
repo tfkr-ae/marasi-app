@@ -53,6 +53,11 @@ export default async function (t, report) {
     await t.click(".bottom-bar-more");
     await t.click(".bottom-bar-sheet button", name);
   };
+  const loadAgain = async () => {
+    await page.evaluate("(window.before = true)");
+    await page.goto(t.url);
+    await page.waitFor(`!window.before && document.querySelector(".bottom-bar")`);
+  };
   let id;
 
   await step("the prompt covers only the Lua, which runs, and nothing of the interface shows", async () => {
@@ -71,6 +76,10 @@ export default async function (t, report) {
   });
   await step("the Extensions page says that interfaces are off, and leads to the setting", async () => {
     await t.shows(STRIP, "Interfaces are off");
+    // On a phone, the Overview's switch is in the Settings tab.
+    await t.click("[role=tab]", "Settings");
+    assert.equal(await count("[aria-label='Start with the project']"), 0);
+    await t.click("[role=tab]", "Overview");
     await shoot("ios-extensions-off");
     await t.click(`${STRIP} button`, "Open Settings");
     await t.shows(".settings-section", "Extension interfaces");
@@ -84,12 +93,20 @@ export default async function (t, report) {
     assert.equal(await tiles(), 1);
     await openPage("Extensions");
     await t.gone(STRIP);
+    await t.click("[role=tab]", "Settings");
+    await t.shows("[aria-label='Start with the project']");
     await t.click("[data-testid=open-interface]");
     await t.shows(ASK, "Approve Notes's interface?");
+    await t.shows(ASK, "Starts with the project");
     assert.equal(await count("[data-testid=interface-frame]"), 0);
     await shoot("ios-asks");
     await t.click(`${ASK} button`, "Approve and open");
     await t.until("it to run", async () => (await text()) === "on");
+  });
+  await step("turned on, it starts with the project", async () => {
+    await loadAgain();
+    await t.until("it to start, hidden", async () => (await text()) === "on");
+    assert.equal(await page.evaluate("location.pathname"), "/");
   });
   await step("turned off, it stops at once and stays off when the app loads again", async () => {
     await openPage("Settings");
@@ -99,9 +116,7 @@ export default async function (t, report) {
     await t.click("[aria-label='Extension interfaces'] label");
     await t.until("it to stop", async () => (await count("[data-testid=interface-page]")) === 0 && (await text()) === null);
     assert.equal(await tiles(), 0);
-    await page.evaluate("(window.before = true)");
-    await page.call("Page.reload");
-    await page.waitFor(`!window.before && document.querySelector(".bottom-bar")`);
+    await loadAgain();
     await openPage("Extensions");
     await t.shows(STRIP, "Interfaces are off");
     await t.wait(1000);

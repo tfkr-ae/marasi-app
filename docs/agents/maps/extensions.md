@@ -99,7 +99,7 @@ Highlights that hooks set come with the traffic events: see "Live traffic" in `l
 An extension's own HTML file, on a page of its own at `/extension/<installation id>`. Everything is in `lib/extensions/interface/` unless a path says otherwise. The ADRs dated 2026-12-28 hold the reasons.
 
 - **What it declares.** `interfaceOf(manifest)` (`manifest.js`) reads and checks `clients["marasi-app"]`: every field, `styles` and `background` too. A `problem` shows as a strip on the Extensions page (`stripsOf`, key `interface`) and the interface isn't offered. `extensionInterfaces` (`stores/createExtensionInterfaces.js`) lists those that can open.
-- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit, or as the project opens, and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
 - **Approval on this device.** See "Approved per device" below.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
 - **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`, and below for keys pressed inside an interface.
@@ -112,21 +112,27 @@ Marasi's approval is for the Lua on the instance machine. Each device also keeps
 - **The store.** `interfaceApprovals` (`stores/interfaceApprovalsStore.js`, logic in `createInterfaceApprovals.js`) has `review(entry, html)`, `approve(entry, html)` and `cover(extension)`. Its value changes with each approval and each `development` mark.
 - **At Open.** `InterfacePage`'s `open()` reads the HTML, each time and at Reload too, and runs the very text that was reviewed. Without an approval, the page is `ApproveInterface.svelte`, in the interface's place and with no frame. So an interface that is hidden, or mounted by something other than a visit, asks nothing on screen and runs nothing. Not now shows "Needs approval" with Review, and saves nothing.
 - **With the extension.** Approve in the approval prompt calls `cover` for the digest that was reviewed, which reads its HTML once Marasi serves it: right away, or once an extension that is off is turned on in the same session. If that fails, the page asks.
-
 - **Watched versions.** `development` on an extension is Marasi's mark for a version that `push --watch` put there. `review` answers `watched` for one that may run without an approval of its own: Marasi marks this digest now, and it has no permission beyond the package's last approval. It is never saved as approved. The mark can go with the same digest, by a normal install of the same bytes: `InterfacePage` then stops what ran as `watched` and asks, unless its HTML was approved. After Not now, only an approval starts it. The Extensions page shows the mark as Development.
-
-Where the next tickets go:
-
-- **Auto-start** (`entry.background`): add the extension's id to `visited` in `InterfacePages.svelte`. An unapproved one then waits, hidden. The prompt's line is one more `Section` in `ApprovalModal.svelte` and in `ApproveInterface.svelte`.
+- **What the prompts say.** The extension's prompt has an Interface section when the approval covers one (`openableInterface`), and both prompts say "Starts with the project" for one with `background`.
 
 ### Off on iOS
 
 An iPhone or iPad runs no interface until Settings → Extensions → Extension interfaces is on (`ios_extension_interfaces` in the app's config, off by default). The other apps have no such setting.
 
 - **One answer.** `interfacesAllowed` (`stores/interfacesAllowedStore.js`, from `interfacesMayRun` in `mayRun.js`) says whether interfaces may run here. Whatever shows, starts or approves an interface reads it, or `extensionInterfaces`, which is empty while it is false. It is false until the config is read.
-- **While off,** there are no tiles, shortcuts, Open or pages, the extension's prompt says and approves nothing about the interface, and `stripsOf` adds "Interfaces are off" with Open Settings. The Lua runs as usual.
+- **While off,** there are no tiles, shortcuts, Open or pages, nothing starts with the project, the extension's prompt says and approves nothing about the interface, the Overview has no switch for it, and `stripsOf` adds "Interfaces are off" with Open Settings. The Lua runs as usual.
 - **Turned on,** an interface asks at its first Open, unless this device approved the same HTML before. **Turned off,** every page unmounts, which closes its frame and bridge.
 - **Checking it:** the `ios` case. `docs/app-store-review.md` has the notes for App Review.
+
+### Started with the project
+
+An interface with `background: true` starts by itself, hidden, when its project opens. One that hangs can share the page's thread and freeze the whole app, so the app never starts it a second time by itself.
+
+- **What starts.** `InterfacePages` mounts those that `startsWithProject` (`stores/createInterfaceStarts.js`) allows, as if they were visited: an unapproved one waits, hidden, and runs nothing. `sections/InterfaceSection.svelte` is the switch, by package ID, so for every project on this device. Off, it still opens when it is visited.
+- **The guard.** `InterfacePage` calls `starts.begin` before it runs any interface with `background`, visited ones too. Go saves it in the app's config (`interface_start.go`, `interfaces_unproven`) before the frame exists, and drops it once the page has answered beside it for `PROVEN_MS`. After that the page reports every `REPORT_MS`; if it is silent for `interfaceSilence`, Go saves them again. If the save fails, the interface doesn't run.
+- **Held.** What the config still names at the next launch, or at the next load of the window's page, isn't started. The Extensions page says so, with Start (`stripsOf`, key `held`). A hidden page reports that it runs none, since its timers may sleep, and a quit from a page that just answered holds nothing. Reports carry an ID of the page's load, since the last one of a page can come after the next page's first.
+- **Without `background`,** nothing starts it but a visit, and the app never opens on an interface.
+- **Checking it:** the `background` case. Its loop is in the app's own page, because Chrome gives a sandboxed frame a process of its own.
 
 ### The sandbox
 

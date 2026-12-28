@@ -4,6 +4,7 @@ import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleto
 import { derived } from "svelte/store";
 import { extensionsApi, extensionsStore } from "../../../stores/extensionsStore.js";
 import { interfaceApprovals } from "../../../stores/interfaceApprovalsStore.js";
+import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
 import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
@@ -29,6 +30,8 @@ export const interfaceApp = () => ({
 
   // Whether it may run on this device (InterfacePage).
   approvals: interfaceApprovals,
+  // The guard of those that can start by themselves (InterfacePage).
+  starts: interfaceStarts,
 
   // The app's look.
   theme,

@@ -22,7 +22,7 @@
 	export let active;
 
 	const app = interfaceApp();
-	const { approvals } = app;
+	const { approvals, starts } = app;
 	let shown = active;
 	$: shown = active;
 	let page;
@@ -39,8 +39,16 @@
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
 
+	// Calls off the guard of the one that runs, null for none.
+	let unguard = null;
+	function gone() {
+		unguard?.();
+		unguard = null;
+	}
+
 	async function open() {
 		const mine = ++opening;
+		gone();
 		frameText = null;
 		stopped = "";
 		asking = null;
@@ -49,21 +57,35 @@
 			const html = await app.extensions.asset(entry.id, entry.ui);
 			const reviewed = await approvals.review(entry, html);
 			if (mine !== opening) return;
-			if (reviewed.approved || reviewed.watched) run(html, reviewed);
+			if (reviewed.approved || reviewed.watched) await run(html, reviewed);
 			else ask(html, reviewed);
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
+	// Bumped by each decision to run it or to ask, so that one that still waits
+	// for its guard doesn't run what has to ask by then.
+	let decided = 0;
 	function ask(html, { permissions }) {
+		decided++;
+		gone();
 		frameText = null;
 		watched = null;
 		asking = { html, before: permissions, declined: false };
 	}
-	// Runs `html`, which this device approved, or which may run as a watched version.
-	function run(html, { approved }) {
+	// Runs `html`, which this device approved, or which may run as a watched
+	// version. One that can start by itself runs only under guard, also when it
+	// was visited: if it hangs, it must not start at the next launch.
+	async function run(html, { approved }) {
+		const mine = opening;
+		const decision = ++decided;
 		asking = null;
 		watched = approved ? null : html;
+		if (entry.background) {
+			const end = await starts.begin(entry.packageId);
+			if (mine !== opening || decision !== decided) return end();
+			unguard = end;
+		}
 		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
 		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
 		frameText = outerDocument({ inner, relay, key });
@@ -77,7 +99,12 @@
 		if (mine !== opening) return;
 		if (asking) {
 			// After Not now, only an approval starts it.
-			if (reviewed.approved || (reviewed.watched && !asking.declined)) run(html, reviewed);
+			if (!reviewed.approved && (!reviewed.watched || asking.declined)) return;
+			try {
+				await run(html, reviewed);
+			} catch (err) {
+				if (mine === opening) stopped = refusal("Interface not opened", err).text;
+			}
 		} else if (watched !== null) {
 			if (reviewed.approved) watched = null;
 			else if (!reviewed.watched) ask(html, reviewed);
@@ -85,7 +112,10 @@
 	}
 	open();
 	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
-	onDestroy(() => opening++);
+	onDestroy(() => {
+		opening++;
+		gone();
+	});
 
 	/** Starts the interface again, afresh. */
 	export const reload = open;
@@ -98,6 +128,7 @@
 		return { destroy };
 	}
 	function stop() {
+		gone();
 		frameText = null;
 		watched = null;
 		stopped = "Interface stopped";

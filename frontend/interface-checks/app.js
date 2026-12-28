@@ -81,17 +81,21 @@ export async function startApp({ cli, phone = false }) {
     stops.push(() => marasi("service", "stop").catch(() => {}));
 
     let log = "";
-    const app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
-    for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+    const url = `http://127.0.0.1:${serverPort}`;
+    let app;
+    const startServer = async () => {
+      app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
+      for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+      await until("the app's server", () => {
+        if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
+        return fetch(`${url}/health`).then((r) => r.ok, () => false);
+      });
+    };
     stops.push(async () => {
       app.kill("SIGTERM");
       await until("the app to quit", () => app.exitCode !== null || app.signalCode !== null, { timeoutMs: 5000 }).catch(() => app.kill("SIGKILL"));
     });
-    const url = `http://127.0.0.1:${serverPort}`;
-    await until("the app's server", () => {
-      if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
-      return fetch(`${url}/health`).then((r) => r.ok, () => false);
-    });
+    await startServer();
 
     const listener = await startListener();
     stops.push(() => listener.close());
@@ -139,6 +143,12 @@ export async function startApp({ cli, phone = false }) {
       requests,
       listener,
       url,
+      /** Kills the app, as a crash or a force quit does, and starts it again. The page stays as it is. */
+      async restart() {
+        app.kill("SIGKILL");
+        await until("the app to die", () => app.signalCode !== null);
+        await startServer();
+      },
       /** The app's own config file. */
       config: path.join(appConfig, "marasi_appconfig.yaml"),
       wait,
