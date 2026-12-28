@@ -248,9 +248,15 @@
 	// A project opened with extensions that wait says so in one toast, once it shows.
 	// The project is passed only so that another one asks again.
 	$: if ($appState.started && $connectionStore.phase === "connected" && $connectionStore.loaded) toastWaiting($loadedProject);
+	let waitingToast = null;
 	function toastWaiting() {
 		const waiting = extensionsStore.takeWaiting();
-		if (waiting.length) toastJump(toastStore, waitingText(waiting), "Review", reviewWaiting);
+		if (waiting.length) waitingToast = toastJump(toastStore, waitingText(waiting), "Review", reviewWaiting);
+	}
+	// It goes once none waits: they were approved or removed, or the project was left.
+	$: if (!$waitingExtensions && waitingToast) {
+		toastStore.close(waitingToast);
+		waitingToast = null;
 	}
 	async function reviewWaiting() {
 		await goToRoute("/extensions");

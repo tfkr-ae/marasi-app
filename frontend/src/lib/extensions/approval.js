@@ -16,7 +16,7 @@ export function toastOutcome(toastStore, { name, status }, done) {
 /**
  * Runs `send`, an install or update that resolves to the extension with its
  * details (extensionsStore.install or .change), selects the extension and,
- * when it waits for approval, opens the prompt.
+ * when it waits for approval, opens the prompt. Resolves to whether it went through.
  */
 export async function startInstall(app, send) {
   try {
@@ -24,8 +24,10 @@ export async function startInstall(app, send) {
     app.store.select(ext.id);
     if (ext.status === "untrusted") openPrompt(app, ext);
     else toastOutcome(app.toastStore, ext, "installed");
+    return true;
   } catch (err) {
     toastRefusal(app.toastStore, "Not installed", err);
+    return false;
   }
 }
 

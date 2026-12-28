@@ -2,11 +2,12 @@
 	// The Extensions sidebar: the project's extensions with their status and
 	// version, narrowed by the search. A pick selects one in the store, and +
 	// installs a package file.
+	import { getContext } from "svelte";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { Plus } from "lucide-svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
 	import { reveal } from "../dock/dock.js";
-	import { mobile } from "../platform.js";
+	import { mobile, phoneWidth } from "../platform.js";
 	import { startInstall } from "./approval.js";
 	import { STATUS } from "./extensionText.js";
 
@@ -18,6 +19,7 @@
 	export let searchInput = null;
 
 	const app = { store, modalStore: getModalStore(), toastStore: getToastStore() };
+	const dock = getContext("dock");
 	let fileInput;
 	let installing = false;
 
@@ -27,7 +29,9 @@
 		fileInput.value = "";
 		if (!file) return;
 		installing = true;
-		await startInstall(app, async () => store.install(new Uint8Array(await file.arrayBuffer())));
+		const installed = await startInstall(app, async () => store.install(new Uint8Array(await file.arrayBuffer())));
+		// The open dock covers a phone's page: close it on the one installed, as a pick does.
+		if (installed && $phoneWidth) dock?.collapse();
 		installing = false;
 	}
 	$: actions = [{ label: "Install from file", icon: Plus, compact: true, disabled: installing, onClick: () => fileInput.click() }];

@@ -78,6 +78,8 @@ const CHANGED = {
 export function refusal(what, err) {
   if (isSuperseded(err)) return null;
   if (CHANGED[err?.code]) return { kind: "warning", text: CHANGED[err.code] };
+  // Marasi's text on one is about the zip inside.
+  if (err?.code === "invalid_extension_archive") return { kind: "error", text: "Not an extension package" };
   const why = serviceErrorMessage(err, "");
   return { kind: "error", text: why ? `${what}: ${why}` : what };
 }

@@ -38,5 +38,7 @@ test("a refusal is one short phrase, and a call the app has moved on from says n
   assert.deepEqual(refusal("Not turned on", coded("not_found")), { kind: "warning", text: "Extension is gone" });
   assert.deepEqual(refusal("Not turned on", coded("lua_error", "hooks.lua:3: oops")), { kind: "error", text: "Not turned on: hooks.lua:3: oops" });
   assert.deepEqual(refusal("Not turned on", coded("internal_server_error")), { kind: "error", text: "Not turned on" });
+  const junk = coded("invalid_extension_archive", "invalid extension archive: reading zip archive: zip: not a valid zip file");
+  assert.deepEqual(refusal("Not installed", junk), { kind: "error", text: "Not an extension package" });
   assert.equal(refusal("Not turned on", superseded("POST /x")), null);
 });
