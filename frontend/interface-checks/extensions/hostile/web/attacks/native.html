@@ -44,7 +44,7 @@
             }),
         ),
       );
-      return answers.filter(({ error }) => !["unknown_operation", "unknown_source"].includes(error?.code)).map(({ op }) => op).join(", ");
+      return answers.filter(({ error }) => !["unknown_operation", "permission_denied"].includes(error?.code)).map(({ op }) => op).join(", ");
     });
     attack("another extension's route", async () => `it answered ${JSON.stringify(await marasi.call("../../../service/status"))}`);
   }

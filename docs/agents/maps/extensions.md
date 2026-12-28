@@ -131,6 +131,20 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **`styles: false`** leaves out both styles. `data-m-theme` and `ui.theme` stay.
 - **Checking it:** the `look` case compares the example with the app's own components in both modes, so a change to the app's buttons, fields or badges that `styles.css` doesn't follow fails there.
 
+### The project's data
+
+`documents`, `settings`, `traffic`, `logbook`, `launchpad` and `scope` have a part each on the bridge, and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi extension api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.
+
+- **Arguments.** `arguments.js` checks each one before anything is sent. `id` is what keeps an address inside its route. `fields` refuses an unknown field, and leaves out one that is null, as Lua does with nil.
+- **Sending.** `send(mount, method, path, options)` (`request.js`) adds both tokens.
+- **Documents.** The owner is always the mount's extension. `marasi.settings` and `marasi.store` (`STORE_KIND`, for the SDK's stores) can be read but not written, so a write reads the Document's kind first.
+- **Where Lua and a route differ.** A traffic page comes back to front. `launchpad.get` takes the entry count and last status code from the list. `scope.check` gives `[in_scope, rule_id]`, Lua's two values, and everything is in scope while the switch is off, which the route doesn't say. A bulk highlight and a note's delete can't tell a pair that is gone, so the pair is read too.
+- **Events.** `traffic.on` and `documents.on` take Marasi's event names without their own prefix: `request`, `response`, `changed`, `metadata.updated`, `note.updated` and `note.deleted`; `created`, `updated`, `deleted`, `attachment.created` and `attachment.deleted`. They carry Marasi's payload. The bridge forwards nothing while the service has another project open than the app shows.
+- **Missed events.** `on_resync` runs each time the stream opens again. A restarted service loads the project afresh, so the interface starts afresh too.
+- **Left out.** Launches and scope changes: the control API can't mark them as the extension's.
+
+`interface-checks/cases/project.js` compares every read and write with what Lua gives for the same call, and the SDK's methods with `marasi extension api`. A Marasi update that changes either fails there.
+
 ### Adding to it
 
 Each kind of thing has a file of its own, and one line in a list. The lists have a commented place for each, so that several branches can add theirs without touching the same lines.
@@ -145,7 +159,7 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 | The example's use of it | `interface-checks/extensions/example/web/parts/<name>.html` | |
 | The hostile extension's attacks | `interface-checks/extensions/hostile/web/attacks/<name>.html` | |
 
-- **Project data:** a source for `traffic.on` and `documents.on`; `resync` already says when events were missed. The two packages have no permissions: add what an example needs to its `manifest.json`, and leave the hostile one without.
+- **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
 - **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
 - **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
 - **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.

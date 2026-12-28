@@ -4,12 +4,14 @@
 // came with: `{key, theme}`. Parts can share a namespace, such as `ui`.
 import { look } from "./look.js";
 import { own } from "./own.js";
+import { project } from "./project.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
   own,
 
   // The project's data.
+  project,
 
   // Stores.
 
