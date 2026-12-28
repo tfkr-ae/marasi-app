@@ -1,6 +1,6 @@
 <script>
-	// One extension's interface: reads its HTML, runs it in its sandbox and
-	// answers it. It stays mounted while other pages show (InterfacePages).
+	// One extension's interface: reads its HTML, asks first when this device
+	// hasn't approved it, runs it in its sandbox and answers it. It stays mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
 	import { onDestroy } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
@@ -9,6 +9,7 @@
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
+	import ApproveInterface from "./ApproveInterface.svelte";
 	import { openBridge } from "./bridge.js";
 	import { innerDocument, outerDocument, SANDBOX } from "./documents.js";
 	import { hostFrame } from "./host.js";
@@ -19,11 +20,15 @@
 	export let active;
 
 	const app = interfaceApp();
+	const { approvals } = app;
 	let shown = active;
 	$: shown = active;
 	// The outer frame's document, null while there is none.
 	let frameText = null;
 	let stopped = "";
+	// While it waits for approval: `{html, before, declined}`, with the HTML it
+	// received, which hasn't run, and the permissions approved here before.
+	let asking = null;
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
 
@@ -31,15 +36,33 @@
 		const mine = ++opening;
 		frameText = null;
 		stopped = "";
+		asking = null;
 		try {
 			const html = await app.extensions.asset(entry.id, entry.ui);
-			const key = crypto.getRandomValues(new Uint32Array(4)).join("");
-			if (mine === opening) frameText = outerDocument({ inner: innerDocument({ html, sdk, key }), relay, key });
+			const { approved, permissions } = await approvals.review(entry, html);
+			if (mine !== opening) return;
+			if (approved) run(html);
+			else asking = { html, before: permissions, declined: false };
 		} catch (err) {
 			if (mine === opening && !isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
 		}
 	}
+	// Runs `html`, which this device approved.
+	function run(html) {
+		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
+		frameText = outerDocument({ inner: innerDocument({ html, sdk, key }), relay, key });
+	}
+	// It may have been approved since: here, or with its extension.
+	async function recheck() {
+		const mine = opening;
+		const { html } = asking;
+		const { approved } = await approvals.review(entry, html);
+		if (!approved || mine !== opening || !asking) return;
+		asking = null;
+		run(html);
+	}
 	open();
+	onDestroy(approvals.subscribe(() => asking && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => opening++);
 
 	/** Starts the interface again, afresh. */
@@ -64,6 +87,13 @@
 			<p class="text-xs" role="status">{stopped}</p>
 			<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={open}>Reload</button>
 		</div>
+	{:else if asking?.declined}
+		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-declined">
+			<p class="text-xs" role="status">Needs approval</p>
+			<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={() => (asking = { ...asking, declined: false })}>Review</button>
+		</div>
+	{:else if asking}
+		<ApproveInterface {entry} before={asking.before} onApprove={() => approvals.approve(entry, asking.html)} onDecline={() => (asking = { ...asking, declined: true })} />
 	{:else if frameText}
 		{#key frameText}
 			<iframe use:host title={entry.label} sandbox={SANDBOX} referrerpolicy="no-referrer" srcdoc={frameText} class="block h-full w-full border-0" data-testid="interface-frame"></iframe>

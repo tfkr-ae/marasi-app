@@ -11,6 +11,7 @@
 - Extension actions in the Ledger, Launchpad, Armory, Logbook and Checkpoint menus, in ⌘K and on the Overview
 - Notifications, Mute, and highlights set by hooks
 - `marasi extension push`, with and without `--watch`, while the app is open
+- An extension's interface: its rail tile (`[data-testid=interface-tile]`), its page, and the prompt before its first run on this device (`[data-testid=approve-interface]`), which an extension approved from the CLI always shows. `scripts/check-interfaces.sh` covers the rest
 
 ## How to get to it (user POV)
 

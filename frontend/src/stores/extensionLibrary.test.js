@@ -113,8 +113,10 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
   const lib = createExtensionLibrary(api, store);
   const prompts = [];
   const toasts = [];
+  const covered = [];
   const app = {
     store,
+    interfaces: { cover: ({ id, digest, permissions }) => covered.push([id, digest, permissions]) },
     library: lib,
     modalStore: { trigger: ({ component, meta }) => prompts.push([component, meta]) },
     toastStore: { trigger: ({ message }) => toasts.push(message) },
@@ -136,7 +138,7 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     store.clear();
     await store.load();
   };
-  return { marasi, routes, client, store, lib, app, prompts, toasts, drop, reconnect, switchTo, reload, view: () => get(lib) };
+  return { marasi, routes, client, store, lib, app, prompts, toasts, covered, drop, reconnect, switchTo, reload, view: () => get(lib) };
 }
 async function opened(options) {
   const all = setup(options);
@@ -390,6 +392,30 @@ test("a setting changed since the prompt showed it is shown, and approved only w
   assert.deepEqual([shown().values, shown().ext.settings], [{ colour: 6, header: "X-Theirs" }, { colour: 5, header: "X-Theirs" }]);
   await prompt.approve();
   assert.deepEqual([marasi.approvals, shown().done], [[["mine", { digest: "sha256:1", settings: { colour: 6, header: "X-Theirs" } }]], true]);
+});
+
+test("approving covers the interface of the version it was for, and nothing else does", async () => {
+  const version = ["mine", "sha256:1", []];
+  const here = await reviewed();
+  await here.prompt.approve();
+  assert.deepEqual(here.covered, [version]);
+
+  const elsewhere = await reviewed();
+  elsewhere.store.onChanged(installation("mine"));
+  assert.deepEqual([elsewhere.shown().done, elsewhere.covered], [true, []]);
+  const put = await reviewed();
+  await put.prompt.notNow();
+  assert.deepEqual(put.covered, []);
+
+  // It fails, another version comes, and another client approves that one.
+  const moved = await reviewed();
+  moved.routes["POST /extensions/mine/approve"] = { status: 500, body: { error: "internal_server_error" } };
+  await moved.prompt.approve();
+  moved.marasi.extensions = [installation("mine", { version: "2", digest: "sha256:2", status: "untrusted" })];
+  await moved.prompt.approve();
+  assert.equal(moved.shown().notice, "Extension changed");
+  moved.store.onChanged(installation("mine", { version: "2", digest: "sha256:2" }));
+  assert.deepEqual([moved.shown().done, moved.covered], [true, []]);
 });
 
 test("approving untouched defaults saves none of them", async () => {

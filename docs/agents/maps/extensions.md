@@ -28,7 +28,7 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 
 `lib/extensions/approval.js` is the only way to it, and no event opens it, so what another client installs only shows as waiting and `push --watch` shows nothing:
 
-- `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` does. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore }`.
+- `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` does. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore, interfaces }`.
 - `reviewExtension(app, id)` is Review, in the strip and in the toast.
 - `installFile(app, read, place)` installs a package file, over an installed copy of the same package, in the `place` where the picker was opened. A reconnect there still installs it; once left, it installs nothing and says "Project changed" or "Connection changed". `addFileToLibrary` does the same. `addToProject(app, pkg)` installs from the library. Both need `app.library`, and go through `promptOverCopies`, then `startInstall`: an approved version with no saved data to restore starts without asking.
 - `replaceFromLibrary(app, packageId)` always asks (`awaitApproval`).
@@ -99,9 +99,25 @@ Highlights that hooks set come with the traffic events: see "Live traffic" in `l
 An extension's own HTML file, on a page of its own at `/extension/<installation id>`. Everything is in `lib/extensions/interface/` unless a path says otherwise. The ADRs dated 2026-12-28 hold the reasons.
 
 - **What it declares.** `interfaceOf(manifest)` (`manifest.js`) reads and checks `clients["marasi-app"]`: every field, `styles` and `background` too. A `problem` shows as a strip on the Extensions page (`stripsOf`, key `interface`) and the interface isn't offered. `extensionInterfaces` (`stores/createExtensionInterfaces.js`) lists those that can open.
-- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Approval on this device.** See "Approved per device" below.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
 - **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`.
+
+### Approved per device
+
+Marasi's approval is for the Lua on the instance machine. Each device also keeps its own, for the HTML it received (ADR `2026-12-28-interface-approval-is-kept-per-device-by-html-hash`).
+
+- **What is kept.** `interface_approval.go` keeps `interface_approvals` in the app's config, oldest first: the package ID, the HTML's SHA-256 and the permissions. HTML may run when it was approved with every permission the extension has now; the package digest and ID decide nothing. `ReviewInterface` also returns the permissions approved last for the package, which mark the new ones.
+- **The store.** `interfaceApprovals` (`stores/interfaceApprovalsStore.js`, logic in `createInterfaceApprovals.js`) has `review(entry, html)`, `approve(entry, html)` and `cover(extension)`. Its value changes with each approval.
+- **At Open.** `InterfacePage`'s `open()` reads the HTML, each time and at Reload too, and runs the very text that was reviewed. Without an approval, the page is `ApproveInterface.svelte`, in the interface's place and with no frame. So an interface that is hidden, or mounted by something other than a visit, asks nothing on screen and runs nothing. Not now shows "Needs approval" with Review, and saves nothing.
+- **With the extension.** Approve in the approval prompt calls `cover` for the digest that was reviewed, which reads its HTML once Marasi serves it: right away, or once an extension that is off is turned on in the same session. If that fails, the page asks.
+
+Where the next tickets go:
+
+- **Auto-start** (`entry.background`): add the extension's id to `visited` in `InterfacePages.svelte`. An unapproved one then waits, hidden. The prompt's line is one more `Section` in `ApprovalModal.svelte` and in `ApproveInterface.svelte`.
+- **`development`:** `review` in `createInterfaceApprovals.js` decides, with the last approval's permissions at hand. Don't call `approve` for a version that ran only because it was watched.
+- **Interfaces off** (iOS): `cover` is the one place the extension's prompt approves an interface, and `extensionInterfaces` the one list of what can open.
 
 ### The sandbox
 
@@ -139,8 +155,7 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 - **Styles:** `innerDocument` takes `css`; `entry.styles` says whether to pass it. Generate it in `frontend/interfaceScripts.js`. A part's `start(mount)` pushes the look before `ready()` resolves; `InterfacePage` builds the documents, for the first paint.
 - **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
 - **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
-- **Approval:** `InterfacePage`'s `open()` has the HTML before anything runs, and is the place to ask.
 
 ### Checking it
 
-`scripts/check-interfaces.sh [case …]` runs `interface-checks/run.js`: each case gets the server build, a real Marasi service and headless Chrome of its own (`t`, in `app.js`). The hostile extension runs every attack that stays on the page at its first opening, then one that leaves at each Reload. It says what got through on its page and in its log, and `listener.js`, with a port per attack, says what was sent, a bare connection included. To run both in a real build, make the packages with `node frontend/interface-checks/packages.js DIR`, start `listener.js`, and approve the hostile one with `--set listener=http://127.0.0.1:PORT`.
+`scripts/check-interfaces.sh [case …]` runs `interface-checks/run.js`: each case gets the server build, a real Marasi service and headless Chrome of its own (`t`, in `app.js`). `t.install` approves the interface on the device too, straight through the app's binding; with `{ device: false }` its page asks (`cases/approval.js`). The hostile extension runs every attack that stays on the page at its first opening, then one that leaves at each Reload. It says what got through on its page and in its log, and `listener.js`, with a port per attack, says what was sent, a bare connection included. To run both in a real build, make the packages with `node frontend/interface-checks/packages.js DIR`, start `listener.js`, and approve the hostile one with `--set listener=http://127.0.0.1:PORT`.

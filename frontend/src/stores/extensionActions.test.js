@@ -83,7 +83,7 @@ test("a running extension's interface is there, and one this app can't open isn'
   const app = (entry) => ({ "marasi-app": { ui: "assets/index.html", sdk: 1, ...entry } });
   const { extensions, interfaces } = setup([
     { id: "zeta", name: "Zeta", clients: app({ rail: { label: "Z", icon: "zap" } }) },
-    { id: "alpha", name: "Alpha", clients: app() },
+    { id: "alpha", name: "Alpha", permissions: ["traffic:read"], clients: app() },
     { id: "newer", name: "Newer", clients: app({ sdk: 9 }) },
     { id: "off", name: "Off", status: "disabled", clients: app() },
     { id: "plain", name: "Plain", actions: [action("x")] },
@@ -92,7 +92,7 @@ test("a running extension's interface is there, and one this app can't open isn'
   await settled();
   const common = { ui: "assets/index.html", styles: true, background: false };
   assert.deepEqual(get(interfaces), [
-    { id: "alpha", name: "Alpha", digest: "d-alpha", packageId: "tfkr/alpha", ...common, label: "Alpha", icon: "" },
-    { id: "zeta", name: "Zeta", digest: "d-zeta", packageId: "tfkr/zeta", ...common, label: "Z", icon: "zap" },
+    { id: "alpha", name: "Alpha", digest: "d-alpha", permissions: ["traffic:read"], packageId: "tfkr/alpha", ...common, label: "Alpha", icon: "" },
+    { id: "zeta", name: "Zeta", digest: "d-zeta", permissions: [], packageId: "tfkr/zeta", ...common, label: "Z", icon: "zap" },
   ]);
 });

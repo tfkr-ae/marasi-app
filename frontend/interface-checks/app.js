@@ -87,6 +87,12 @@ export async function startApp({ cli }) {
     await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the app didn't start" });
 
     const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
+    // Calls the app's own binding from its page, as the app does.
+    async function approveInterface(...args) {
+      const body = JSON.stringify({ object: 0, method: 0, args: { "call-id": randomBytes(8).toString("hex"), methodName: "main.App.ApproveInterface", args } });
+      const status = await page.evaluate(`fetch("/wails/runtime", { method: "POST", headers: { "Content-Type": "application/json", "x-wails-client-id": "checks" }, body: ${JSON.stringify(body)} }).then((r) => r.status)`);
+      if (status !== 200) throw new Error(`approving an interface answered ${status}`);
+    }
     let stuck;
     const t = {
       page,
@@ -94,6 +100,8 @@ export async function startApp({ cli }) {
       requests,
       listener,
       url,
+      /** The app's own config file. */
+      config: path.join(appConfig, "marasi_appconfig.yaml"),
       wait,
       until: (what, check) => until(what, check, { stuck }),
       /** Adds what `tell()` says to a wait that ran out. */
@@ -125,9 +133,16 @@ export async function startApp({ cli }) {
         const [answer] = await page.evaluateInFrames(`window.marasi && document.title === ${JSON.stringify(title)} ? Promise.resolve(${expression}).then((v) => ({ v: v ?? null })) : undefined`);
         return answer?.v ?? null;
       },
-      /** Installs and approves a package folder, with `settings`. Resolves to its id. */
-      async install(folder, settings = {}) {
+      /**
+       * Installs and approves a package folder, with `settings`. Resolves to
+       * its id. Its interface is approved on this device too, straight in the
+       * app's config, unless `device` is off: then its page asks first.
+       */
+      async install(folder, settings = {}, { device = true } = {}) {
         const { id } = JSON.parse(await marasi("extension", "push", folder, "--json"));
+        const manifest = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8"));
+        const ui = manifest.clients?.["marasi-app"]?.ui;
+        if (device && ui) await approveInterface(manifest.id, fs.readFileSync(path.join(folder, ui), "utf8"), manifest.permissions);
         await marasi("extension", "approve", id, ...Object.entries(settings).flatMap(([key, value]) => ["--set", `${key}=${value}`]));
         return id;
       },
