@@ -19,11 +19,15 @@
 		data-testid="extension-strip"
 	>
 		<p class="ext-strip-text min-w-0 {strip.mono ? 'whitespace-pre-wrap break-words font-mono text-2xs' : 'font-semibold'}">{strip.text}</p>
-		{#each actions[strip.key] ?? [] as action (action.label)}
-			<button type="button" class="btn btn-sm {action.primary ? primaryVariant($modeCurrent) : neutralVariant($modeCurrent)}" disabled={action.disabled} on:click={action.onClick}
-				>{action.label}</button
-			>
-		{/each}
+		{#if actions[strip.key]}
+			<div class="flex flex-none flex-wrap gap-2">
+				{#each actions[strip.key] as action (action.label)}
+					<button type="button" class="btn btn-sm {action.primary ? primaryVariant($modeCurrent) : neutralVariant($modeCurrent)}" disabled={action.disabled} on:click={action.onClick}
+						>{action.label}</button
+					>
+				{/each}
+			</div>
+		{/if}
 	</div>
 {/each}
 

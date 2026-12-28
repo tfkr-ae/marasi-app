@@ -53,8 +53,8 @@
 	let changed = false;
 
 	// The form. `keys` holds the API keys typed here, by key.
-	let values;
-	let keys;
+	let values = {};
+	let keys = {};
 	const reset = (extension) => {
 		values = { ...extension.settings };
 		keys = {};
