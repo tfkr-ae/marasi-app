@@ -202,7 +202,9 @@ export function createExtensionsStore(api, timers = globalThis) {
    *
    * - `left()` is "" while the app is there, or on its way back, else the
    *   code that says what changed: "project_changed" or "connection_changed".
-   * - `bind()` is the store's, and throws once the app has left.
+   * - `bind()` is the store's, and throws once the app has left. A call made
+   *   with it while the project is read again is only sent if that is still
+   *   the same one.
    * - `run(work)` calls `work(at, again)`, with `at` for its calls, once the
    *   app is connected. It calls it again, with `again` true, when a reconnect
    *   cut it off, so what it sends must bear being sent twice. It rejects
@@ -248,7 +250,11 @@ export function createExtensionsStore(api, timers = globalThis) {
     const cutOff = async (err, tries) => isSuperseded(err) || (err?.code === "unreachable" ? dropped() : err?.code === "project_changed" && tries < READ_TRIES);
     return {
       left,
-      bind: () => (stay(), bind()),
+      bind() {
+        stay();
+        const at = bind();
+        return { ...at, live: () => at.live() && !left() };
+      },
       async run(work) {
         let again = false;
         for (let tries = 1; ; tries++) {

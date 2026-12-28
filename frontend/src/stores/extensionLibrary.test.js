@@ -515,6 +515,23 @@ function held(routes, path) {
   };
 }
 
+test("what the prompt installs goes nowhere once another project opens, even while that one loads", async () => {
+  for (const act of ["approve", "notNow", "leave"]) {
+    const { marasi, routes, prompt, store, toasts } = await prompted();
+    prompt.choose(null);
+    marasi.path = "/p/two.marasi";
+    const release = held(routes, "GET /service/status");
+    store.clear();
+    const loading = store.load();
+    const acting = prompt[act]();
+    await settled();
+    release();
+    await Promise.all([loading, acting]);
+    await settled();
+    assert.deepEqual([marasi.installs, toasts], [[], ["Project changed"]], act);
+  }
+});
+
 test("a service that restarted refuses the old tokens, and the approval goes on with the new ones", async () => {
   for (const open of [reviewed, prompted]) {
     const { marasi, routes, prompt, shown, toasts } = await open();

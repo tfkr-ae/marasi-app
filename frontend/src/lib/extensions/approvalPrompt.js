@@ -168,7 +168,11 @@ export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], 
       left = true;
       unfollow();
       const { busy, done, copies: choice } = now();
-      if (!busy && !done && choice.length) install().catch((err) => toastRefusal(toastStore, "Not added", err));
+      if (busy || done || !choice.length) return;
+      install().catch((err) => {
+        const code = place.left();
+        toastRefusal(toastStore, "Not added", code ? { code } : err);
+      });
     },
   };
 }

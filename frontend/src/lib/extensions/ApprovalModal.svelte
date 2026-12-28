@@ -33,10 +33,16 @@
 	// Skeleton draws this again when another modal opens over it, so the
 	// prompt lives as long as its modal is in the queue.
 	const prompt = (ownModal.meta.prompt ??= createApprovalPrompt(app, ownModal.meta));
-	$: ({ ext, copies, restore, values, keys, notice, busy, done } = $prompt);
+	$: ({ ext, copies, restore, values, keys, notice, busy } = $prompt);
 	$: declared = declaredSettings(ext);
 	$: missing = missingKeys(ext);
-	$: if (done) modalStore.update((queue) => queue.filter((m) => m !== ownModal));
+	// At once, not as Svelte next draws: a tap on the phone's navigation goes
+	// through only when the modal it closes is gone.
+	onDestroy(
+		prompt.subscribe(({ done }) => {
+			if (done) modalStore.update((queue) => queue.filter((m) => m !== ownModal));
+		}),
+	);
 
 	function approve() {
 		// A field takes what was typed once it is left, and a tap on a button
