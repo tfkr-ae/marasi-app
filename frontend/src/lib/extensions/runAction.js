@@ -8,7 +8,7 @@ import { plural } from "../ledger/counts.js";
 import { confirmModal } from "../modals.js";
 import { showToast, toastDone, toastJump } from "../toasts.js";
 import { MAX_ITEMS, TOO_MANY } from "./actionItems.js";
-import { ownRefusal, toastRefusal } from "./extensionText.js";
+import { ownRefusal, shortName, toastRefusal } from "./extensionText.js";
 import { toResult } from "./openTarget.js";
 
 const NOUNS = { pair: "request", finding: "finding", test_case: "test case" };
@@ -41,7 +41,7 @@ export async function runAction({ extension, action }, selection, { extensions, 
   const from = get(path);
   const { project } = get(extensions);
   const at = extensions.bind();
-  const say = (text) => `${extension.name}: ${text}`;
+  const say = (text) => `${shortName(extension.name)}: ${text}`;
 
   function ask(count) {
     const on = count === null ? "the project" : plural(count, NOUNS[action.on]);

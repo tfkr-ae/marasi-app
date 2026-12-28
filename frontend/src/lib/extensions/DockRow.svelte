@@ -22,7 +22,7 @@
 	class="ext-row relative flex w-full items-center gap-2 border-b border-surface-500/20 px-3 py-1.5 text-left text-2xs {on
 		? 'bg-primary-500/10'
 		: 'hover:bg-surface-200/70 dark:hover:bg-surface-700/60'}"
-	title={item.packageId}
+	title="{item.name} · {item.packageId} · {item.version}"
 	use:reveal={on}
 	on:click={onPick}
 >

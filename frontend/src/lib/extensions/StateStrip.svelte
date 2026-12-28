@@ -15,15 +15,14 @@
 {#each stripsOf(ext) as strip (strip.key)}
 	<div
 		class="ext-strip flex max-h-40 flex-none flex-wrap items-center gap-2 overflow-auto border-b border-surface-500/30 px-4 py-2 text-xs {TONES[strip.tone]}"
-		role="status"
 		data-testid="extension-strip"
 	>
-		<p class="ext-strip-text min-w-0 {strip.mono ? 'whitespace-pre-wrap break-words font-mono text-2xs' : 'font-semibold'}">{strip.text}</p>
+		<p role="status" class="ext-strip-text min-w-0 {strip.mono ? 'whitespace-pre-wrap break-words font-mono text-2xs' : 'font-semibold'}">{strip.text}</p>
 		{#if actions[strip.key]}
-			<div class="flex flex-none flex-wrap gap-2">
+			<div class="flex max-w-full flex-none flex-wrap gap-2">
 				{#each actions[strip.key] as action (action.label)}
-					<button type="button" class="btn btn-sm {action.primary ? primaryVariant($modeCurrent) : neutralVariant($modeCurrent)}" disabled={action.disabled} on:click={action.onClick}
-						>{action.label}</button
+					<button type="button" class="btn btn-sm max-w-full {action.primary ? primaryVariant($modeCurrent) : neutralVariant($modeCurrent)}" title={action.label} disabled={action.disabled} on:click={action.onClick}
+						><span class="truncate">{action.label}</span></button
 					>
 				{/each}
 			</div>

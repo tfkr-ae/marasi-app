@@ -97,6 +97,7 @@
 	import { toggleServiceLog } from "../../serviceLog.js";
 	import { actionsOn } from "../../extensions/actionItems.js";
 	import { runExtensionAction } from "../../extensions/actions.js";
+	import { shortName } from "../../extensions/extensionText.js";
 	import { extensionActions } from "../../../stores/extensionActionsStore.js";
 
 	const drawerStore = getDrawerStore();
@@ -290,9 +291,9 @@
 	// The project actions the running extensions offer, after the app's own.
 	$: extensionOptions = actionsOn($extensionActions, "project").map((chosen) => ({
 		key: `${chosen.extension.id}:${chosen.action.id}`,
-		name: `${chosen.extension.name}: ${chosen.action.label}`,
+		name: `${shortName(chosen.extension.name)}: ${chosen.action.label}`,
 		subtitle: "Extension action",
-		keywords: "extension",
+		keywords: `extension, ${chosen.extension.name}`,
 		icon: Puzzle,
 		run: () => runExtensionAction(chosen, null, { toastStore, modalStore }),
 	}));

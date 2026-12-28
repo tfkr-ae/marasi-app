@@ -29,14 +29,15 @@
 	<div class="flex h-full min-h-0 flex-col" data-testid="extension-routes">
 		<div class="flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-surface-500/30 px-4 py-2 text-xs">
 			<select
-				class="select h-8 border-0 py-1 font-mono text-xs ring-0 focus:border-0 focus:ring-0 {$phoneWidth ? '!w-auto min-w-0 flex-1' : 'w-56 flex-none'}"
+				class="select field-focus h-8 border-0 py-1 font-mono text-xs ring-0 focus:border-0 focus:ring-0 {$phoneWidth ? '!w-auto min-w-0 flex-1' : 'w-56 flex-none'}"
 				aria-label="Route"
+				title={route.name}
 				value={route.name}
 				on:change={(event) => extensionRoutes.pick(ext.id, event.currentTarget.value)}
 			>
 				{#each routes as { name } (name)}<option value={name}>{name}</option>{/each}
 			</select>
-			<span class="min-w-0 text-dim-70 {$phoneWidth ? 'order-last w-full' : 'flex-1 truncate'}" class:hidden={$phoneWidth && !route.description} title={route.description}>{route.description}</span>
+			<span class="min-w-0 text-dim-70 {$phoneWidth ? 'order-last w-full break-words' : 'flex-1 truncate'}" class:hidden={$phoneWidth && !route.description} title={route.description}>{route.description}</span>
 			{#if route.readonly}
 				<span class="flex flex-none items-center gap-1 text-2xs text-dim-60"><Lock size={11} aria-hidden="true" />Read only</span>
 			{/if}

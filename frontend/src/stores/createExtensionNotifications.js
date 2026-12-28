@@ -6,6 +6,7 @@
 // An extension has at most one toast. A burst replaces it with the newest
 // notification every NEXT_TOAST_MS, with how many it stands for besides.
 import { get, writable } from "svelte/store";
+import { shortName } from "../lib/extensions/extensionText.js";
 import { toResult } from "../lib/extensions/openTarget.js";
 import { isSuperseded } from "../lib/service/errors.js";
 import { toastDone, toastJump } from "../lib/toasts.js";
@@ -43,7 +44,7 @@ export function createExtensionNotifications(client, call) {
     const replaced = lane.toast;
     Object.assign(lane, { toast: null, next: null, count, waiting: 0 });
     if (replaced) screen.toastStore.close(replaced);
-    const text = `${name}: ${message}${count > 1 ? ` (+${count - 1})` : ""}`;
+    const text = `${shortName(name)}: ${message}${count > 1 ? ` (+${count - 1})` : ""}`;
     const callback = ({ id, status }) => {
       if (status === "closed" && lane.toast === id) lane.toast = null;
     };

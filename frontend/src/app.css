@@ -133,6 +133,13 @@
   outline: none !important;
 }
 
+/* A confirm or prompt names what it is about: a long name without spaces
+   wraps instead of running out of the modal. */
+.modal-header,
+.modal-body {
+  overflow-wrap: anywhere;
+}
+
 /* In light mode every field has one fill, a step darker than any surface under
    it, and the 2px Anchor Red line a dock's search field draws while focused.
    .field-box is a field built from a wrapper around a bare input or editor.

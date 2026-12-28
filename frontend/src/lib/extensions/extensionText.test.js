@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { superseded } from "../service/errors.js";
-import { exfiltrates, permissionRows, permissionText, refusal, savedText, stripsOf } from "./extensionText.js";
+import { exfiltrates, permissionRows, permissionText, refusal, savedText, shortName, stripsOf } from "./extensionText.js";
 
 test("the state strip says what an extension waits for, or its error", () => {
   assert.deepEqual(stripsOf({ status: "enabled" }), []);
@@ -32,6 +32,11 @@ test("saved data reads as its documents, its size and whether settings were save
   assert.equal(savedText({ documents: 1, bytes: 24 * 1024, settings: false }), "1 document, 24.0 KB");
   assert.equal(savedText({ documents: 2, bytes: 10, settings: true }), "2 documents, 10 B and settings");
   assert.equal(savedText({ documents: 0, bytes: 0, settings: true }), "Settings");
+});
+
+test("a long name is cut to 32 characters, so that what follows it shows", () => {
+  assert.equal(shortName("n".repeat(32)), "n".repeat(32));
+  assert.equal(shortName("n".repeat(33)), `${"n".repeat(31)}…`);
 });
 
 test("network and hooks:write can send project data out, and an unknown permission reads as its key", () => {

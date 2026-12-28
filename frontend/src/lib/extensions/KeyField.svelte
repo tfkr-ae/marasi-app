@@ -23,8 +23,9 @@
 <FieldRow {id} label={spec.label}>
 	<input
 		{id}
+		name={spec.key}
 		type="password"
-		class="input h-8 min-w-0 flex-1 py-1 text-xs"
+		class="input field-focus h-8 min-w-0 flex-1 py-1 text-xs"
 		placeholder={saved === null ? "" : saved ? "Saved" : "Not set"}
 		autocomplete="off"
 		data-missing-key={saved === false ? spec.key : undefined}

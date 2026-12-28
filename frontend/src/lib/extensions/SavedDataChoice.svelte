@@ -14,7 +14,7 @@
 	$: one = copies.length === 1;
 </script>
 
-<Section title={one ? `Saved data from ${copyDay(copies[0].updatedAt)}` : "Saved data"}>
+<Section level={3} title={one ? `Saved data from ${copyDay(copies[0].updatedAt)}` : "Saved data"}>
 	{#if one}<p class="mb-2 text-xs">{savedText(copies[0].saved)}</p>{/if}
 	<div class="space-y-1 text-xs" role="radiogroup" aria-label="Saved data">
 		{#each copies as copy (copy.id)}

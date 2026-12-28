@@ -29,7 +29,7 @@
 <TitleBar item={ext} removeLabel="Uninstall" onRemove={uninstall}>
 	<span class="flex flex-none items-center gap-1.5 text-xs font-semibold" data-testid="extension-status">
 		<span class="h-2 w-2 rounded-full {status.dot}" title={status.label}></span>
-		{#if !$phoneWidth}{status.label}{/if}
+		<span class:sr-only={$phoneWidth}>{status.label}</span>
 	</span>
 	{#if ext.status !== "untrusted"}
 		<span class="flex-none" title={ext.enabled ? "Turn off" : "Turn on"}>

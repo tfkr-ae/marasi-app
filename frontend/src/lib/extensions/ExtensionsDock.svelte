@@ -76,7 +76,8 @@
 	/>
 	<!-- A phone's file picker doesn't know the type, and would offer nothing. -->
 	<input bind:this={fileInput} type="file" class="hidden" accept={$mobile ? undefined : ".marasi-ext"} data-testid="extension-file" on:change={picked} />
-	<div class="min-h-0 flex-1 overflow-auto" role="listbox" aria-label="Extensions">
+	<div class="min-h-0 flex-1 overflow-auto">
+		<div role="listbox" aria-label="Extensions">
 		{#if inLibrary}
 			{#each shown as pkg (pkg.packageId)}
 				<DockRow item={pkg} on={pkg.packageId === $library.selected?.packageId} note={pkg.autoInclude ? "New projects" : ""} onPick={() => library.select(pkg.packageId)} />
@@ -96,6 +97,7 @@
 				/>
 			{/each}
 		{/if}
+		</div>
 		{#if !shown.length && (inLibrary ? $library : $store).loaded}
 			<p class="p-4 text-center text-xs text-dim-60">{text ? "No matching extensions" : "No extensions yet"}</p>
 		{/if}

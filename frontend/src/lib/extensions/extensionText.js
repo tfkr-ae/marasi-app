@@ -1,6 +1,7 @@
 // What the Extensions page says about an extension: its status, the strip
 // under its header, its permissions, its saved data and a refused action.
 import { formatBytes } from "../home/overview.js";
+import { plural } from "../ledger/counts.js";
 import { isSuperseded, serviceErrorMessage } from "../service/errors.js";
 import { showToast } from "../toasts.js";
 import { missingKeys } from "./settings.js";
@@ -26,6 +27,9 @@ export function stripsOf(extension) {
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }
+
+/** An extension's name before something else on one line: a long one is cut short, so that the rest shows. */
+export const shortName = (name) => (name.length > 32 ? `${name.slice(0, 31)}…` : name);
 
 const PERMISSIONS = {
   "hooks:read": "See in-scope traffic as it passes, and highlight it",
@@ -64,7 +68,7 @@ export const exfiltrates = (permissions) => permissions.some((p) => EXFILTRATION
 /** An extension's `{documents, bytes, settings}` in words, "" with nothing saved. */
 export function savedText({ documents, bytes, settings }) {
   if (!documents) return settings ? "Settings" : "";
-  return `${documents} document${documents === 1 ? "" : "s"}, ${formatBytes(bytes)}${settings ? " and settings" : ""}`;
+  return `${plural(documents, "document")}, ${formatBytes(bytes)}${settings ? " and settings" : ""}`;
 }
 
 const CHANGED = {

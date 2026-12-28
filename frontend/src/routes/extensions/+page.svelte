@@ -63,8 +63,8 @@
 	};
 
 	// ↑/↓ move the selection through what the dock lists, outside fields,
-	// editors and modals.
-	function onKeydown(event) {
+	// editors and modals. Focus on a row goes along.
+	async function onKeydown(event) {
 		if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 		if (event.metaKey || event.ctrlKey || event.altKey || $modalStore.length) return;
 		if (event.target?.closest?.("input, textarea, select, [contenteditable], .cm-editor")) return;
@@ -75,6 +75,9 @@
 		if (!next) return;
 		if (inLibrary) extensionLibrary.select(next.packageId);
 		else extensionsStore.select(next.id);
+		const list = event.target?.closest?.("[role=listbox]");
+		await tick();
+		list?.querySelector("[aria-selected=true]")?.focus();
 	}
 
 	const menu = [

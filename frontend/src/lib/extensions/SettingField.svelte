@@ -45,13 +45,14 @@
 	{#if setting.type === "boolean"}
 		<SaveSwitch label={setting.label} {value} {onChange} />
 	{:else if setting.type === "choice"}
-		<select {id} class="select h-8 min-w-0 flex-1 py-1 text-xs" use:shows={value} on:change={change}>
+		<select {id} name={setting.key} class="select field-focus h-8 min-w-0 flex-1 py-1 text-xs" use:shows={value} on:change={change}>
 			{#each setting.choices as choice (choice)}<option value={choice}>{choice}</option>{/each}
 		</select>
 	{:else if setting.type === "number"}
-		<input {id} type="number" step="any" min={setting.min} max={setting.max} class="input h-8 w-24 py-1 text-xs" use:shows={value} on:change={change} />
+		<!-- As wide as its number, with room for the padding and the arrows. -->
+		<input {id} name={setting.key} type="number" step="any" min={setting.min} max={setting.max} class="input field-focus h-8 min-w-[6rem] max-w-full py-1 text-xs" style="width: calc({String(value).length}ch + 3rem)" autocomplete="off" use:shows={value} on:change={change} />
 	{:else}
-		<input {id} type="text" class="input h-8 min-w-0 flex-1 py-1 text-xs" autocomplete="off" autocapitalize="off" spellcheck="false" use:shows={value} on:change={change} />
+		<input {id} name={setting.key} type="text" class="input field-focus h-8 min-w-0 flex-1 py-1 text-xs" autocomplete="off" autocapitalize="off" spellcheck="false" use:shows={value} on:change={change} />
 	{/if}
 	{#if !isDefault}
 		<button
