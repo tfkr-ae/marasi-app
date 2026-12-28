@@ -2,7 +2,7 @@
 // the app's server build in headless Chrome, against a real Marasi service,
 // with the packages in extensions/. Each file in cases/ exports
 // `async (t, report)`, with `t` from app.js, and has an app of its own: a phone's,
-// when the file exports `phone`.
+// when the file exports `phone`, "ios" for an iPhone.
 //
 //   MARASI_CLI=/path/to/marasi node frontend/interface-checks/run.js [case …]
 import fs from "node:fs";

@@ -15,6 +15,7 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
 	import { mobile, phoneWidth } from "../platform.js";
+	import { interfacesAllowed } from "../../stores/interfacesAllowedStore.js";
 	import { extensionsApp } from "./app.js";
 	import { createApprovalPrompt } from "./approvalPrompt.js";
 	import { STARTS_WITH_PROJECT } from "./extensionText.js";
@@ -39,7 +40,7 @@
 	$: declared = declaredSettings(ext);
 	$: missing = missingKeys(ext);
 	// What the same approval covers (createInterfaceApprovals.js).
-	$: opens = openableInterface(ext.manifest);
+	$: opens = $interfacesAllowed ? openableInterface(ext.manifest) : null;
 	// At once, not as Svelte next draws: a tap on the phone's navigation goes
 	// through only when the modal it closes is gone.
 	onDestroy(

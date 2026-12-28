@@ -11,10 +11,11 @@
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../lib/keybindings/app.js";
+	import { goToRoute } from "../../lib/navigation.js";
 	import { phoneWidth } from "../../lib/platform.js";
 	import { extensionsApp } from "../../lib/extensions/app.js";
 	import { replaceFromLibrary, reviewExtension } from "../../lib/extensions/approval.js";
-	import { toastRefusal } from "../../lib/extensions/extensionText.js";
+	import { interfacesSettingPath, toastRefusal } from "../../lib/extensions/extensionText.js";
 	import ExtensionHeader from "../../lib/extensions/ExtensionHeader.svelte";
 	import ExtensionsDock from "../../lib/extensions/ExtensionsDock.svelte";
 	import LibraryPackage from "../../lib/extensions/LibraryPackage.svelte";
@@ -61,6 +62,7 @@
 	$: stripActions = {
 		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension(app, ext.id) }],
 		keys: [{ label: "Add key", onClick: addKey }],
+		"interfaces-off": [{ label: "Open Settings", onClick: () => goToRoute(interfacesSettingPath) }],
 		held: [{ label: "Start", disabled: working, onClick: during(startHeld) }],
 		library: [
 			{ label: "Add to library", disabled: working, onClick: during(() => addInstalledToLibrary(app, ext)) },

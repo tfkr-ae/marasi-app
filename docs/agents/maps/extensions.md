@@ -115,9 +115,14 @@ Marasi's approval is for the Lua on the instance machine. Each device also keeps
 - **Watched versions.** `development` on an extension is Marasi's mark for a version that `push --watch` put there. `review` answers `watched` for one that may run without an approval of its own: Marasi marks this digest now, and it has no permission beyond the package's last approval. It is never saved as approved. The mark can go with the same digest, by a normal install of the same bytes: `InterfacePage` then stops what ran as `watched` and asks, unless its HTML was approved. After Not now, only an approval starts it. The Extensions page shows the mark as Development.
 - **What the prompts say.** The extension's prompt has an Interface section when the approval covers one (`openableInterface`), and both prompts say "Starts with the project" for one with `background`.
 
-Where the next tickets go:
+### Off on iOS
 
-- **Interfaces off** (iOS): `cover` is the one place the extension's prompt approves an interface, and `extensionInterfaces` the one list of what can open.
+An iPhone or iPad runs no interface until Settings → Extensions → Extension interfaces is on (`ios_extension_interfaces` in the app's config, off by default). The other apps have no such setting.
+
+- **One answer.** `interfacesAllowed` (`stores/interfacesAllowedStore.js`, from `interfacesMayRun` in `mayRun.js`) says whether interfaces may run here. Whatever shows, starts or approves an interface reads it, or `extensionInterfaces`, which is empty while it is false. It is false until the config is read.
+- **While off,** there are no tiles, shortcuts, Open or pages, nothing starts with the project, the extension's prompt says and approves nothing about the interface, the Overview has no switch for it, and `stripsOf` adds "Interfaces are off" with Open Settings. The Lua runs as usual.
+- **Turned on,** an interface asks at its first Open, unless this device approved the same HTML before. **Turned off,** every page unmounts, which closes its frame and bridge.
+- **Checking it:** the `ios` case. `docs/app-store-review.md` has the notes for App Review.
 
 ### Started with the project
 
