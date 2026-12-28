@@ -66,7 +66,7 @@ test("an operation and a source each need their permission, as granted now", asy
     sources: { traffic: { permission: "traffic:read", listen: () => () => {} } },
   };
   const { port1, port2 } = new MessageChannel();
-  const bridge = openBridge(port1, { extension: { id: ID, digest: "d1" }, app: { extensions: kit.extensions } }, [part]);
+  const bridge = openBridge(port1, { extension: { id: ID, digest: "d1" }, app: { extensions: kit.extensions, service: kit.service } }, [part]);
   const other = { port: port2 };
   t.after(() => (bridge.close(), port2.close()));
   assert.equal((await raw(other, { id: 1, op: "read" })).result, "read");

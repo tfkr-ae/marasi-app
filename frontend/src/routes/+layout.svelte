@@ -99,6 +99,7 @@
 	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platform, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme, setLightMode } from "../lib/lightMode.js";
+	import { androidNative } from "../lib/androidNative.js";
 	import { androidBack } from "../lib/androidBack.js";
 	import { installSwipeToClose } from "../lib/swipeToClose.js";
 	import { followKeyboard } from "../lib/keyboard.js";
@@ -578,7 +579,7 @@
 			if (!stopped) stop = watchSystemTextScale(name, (scale) => systemTextScale.set(scale));
 		};
 		// Android's bridge is there from the first frame, before Go answers.
-		if (window.MarasiAndroid) watch("android");
+		if (androidNative) watch("android");
 		else platformCheck.then(watch);
 		return () => {
 			stopped = true;
@@ -702,8 +703,8 @@
 		return () => stop();
 	});
 	// Android: the system bars' icons follow the app's colour scheme
-	// (MainActivity's MarasiAndroid.setLightBars); $modeCurrent is true in light.
-	$: window.MarasiAndroid?.setLightBars?.(Boolean($modeCurrent));
+	// (setLightBars in lib/androidNative.js); $modeCurrent is true in light.
+	$: androidNative?.setLightBars(Boolean($modeCurrent));
 	// Android: Back asks the page first (MainActivity.handleBack).
 	onMount(() => {
 		platformCheck.then((name) => {

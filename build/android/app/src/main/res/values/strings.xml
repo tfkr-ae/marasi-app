@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Marasi</string>
+    <!-- Marasi: shown when the phone's WebView is too old (MainActivity.showOldWebView). -->
+    <string name="old_webview_title">Update Android System WebView</string>
+    <string name="old_webview_text">Marasi needs a newer version of Android System WebView. Update it, then open Marasi again.</string>
+    <string name="old_webview_update">Update</string>
+    <string name="old_webview_no_play">Google Play isn\'t on this phone</string>
 </resources>

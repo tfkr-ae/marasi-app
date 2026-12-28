@@ -43,6 +43,9 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
   const stops = [];
   let started = false;
   let closed = false;
+  // Whether the service has another project open than the one shown. The app
+  // may stay on its own for a while, such as to ask about unsaved work.
+  let away = false;
 
   const send = (message) => {
     if (!closed) port.postMessage(message);
@@ -96,7 +99,12 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
       const key = `${source}\n${name}`;
       if (heard.has(key)) return;
       heard.set(key, null);
-      heard.set(key, from.listen(mount, name, (data) => heard.has(key) && mount.push(source, name, data)));
+      try {
+        heard.set(key, from.listen(mount, name, (data) => heard.has(key) && !away && mount.push(source, name, data)));
+      } catch (err) {
+        heard.delete(key);
+        throw err;
+      }
     },
     unlisten(source, name) {
       const key = `${source}\n${name}`;
@@ -122,6 +130,7 @@ export function openBridge(port, { extension: { id, digest }, app, isShown = () 
       send({ id: call, error: toAnswer(err) });
     }
   };
+  stops.push(app.service.on("project.opened", ({ project }) => (away = project !== get(app.extensions).project?.path)));
   // Turned off, removed, replaced, or another project's: `clear` empties the store.
   stops.push(app.extensions.subscribe(() => extension() || end()));
   if (closed) stops.pop()?.();

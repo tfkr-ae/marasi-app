@@ -9,11 +9,12 @@
 // the save dialog, and a link through the prompt unless the extension was
 // approved to send data out.
 import { get } from "svelte/store";
-import { encodeBase64Bytes, encodeUtf8 } from "../../../service/bytes.js";
+import { encodeBase64Bytes } from "../../../service/bytes.js";
 import { showToast, toastError, TOAST_KINDS } from "../../../toasts.js";
 import { exfiltrates, shortName } from "../../extensionText.js";
 import { toResult } from "../../openTarget.js";
 import { fileNameOf, webAddress } from "../address.js";
+import { bytes, filled, isNil, oneOf, string } from "../arguments.js";
 import { refuse } from "../refusal.js";
 import { createToaster } from "../toaster.js";
 
@@ -36,18 +37,12 @@ async function used(mount, what) {
   if (!(await mount.wasUsed()) || !mount.isShown()) throw refuse("needs_click", `${what} works only straight after a click or key press`);
 }
 
-function bytesOf(data) {
-  if (typeof data === "string") return encodeUtf8(data);
-  if (data instanceof Uint8Array) return data;
-  if (data instanceof ArrayBuffer) return new Uint8Array(data);
-  throw refuse("invalid_argument", "data must be a text or a Uint8Array");
-}
+const kindOf = oneOf(...TOAST_KINDS);
 
 function toast(mount, message, kind) {
-  if (typeof message !== "string" || !message.trim()) throw refuse("invalid_argument", "message must be a text");
-  if (kind != null && !TOAST_KINDS.includes(kind)) throw refuse("invalid_argument", `kind must be one of ${TOAST_KINDS.join(", ")}`);
+  const text = filled(string(message, "message").trim(), "message");
   // Named, so it doesn't pass for the app's own.
-  showToast(stateOf(mount).toaster, kind ?? "neutral", `${shortName(mount.extension().name)}: ${message.trim().slice(0, MAX_TOAST)}`);
+  showToast(stateOf(mount).toaster, isNil(kind) ? "neutral" : kindOf(kind, "kind"), `${shortName(mount.extension().name)}: ${text.slice(0, MAX_TOAST)}`);
 }
 
 async function open(mount, target) {
@@ -60,20 +55,20 @@ async function open(mount, target) {
 }
 
 async function copy(mount, text) {
-  if (typeof text !== "string") throw refuse("invalid_argument", "text must be a text");
+  string(text, "text");
   await used(mount, "ui.copy");
   await mount.app.page.copyText(text);
 }
 
 async function saveFile(mount, name, data) {
-  if (typeof name !== "string") throw refuse("invalid_argument", "name must be a text");
-  const bytes = bytesOf(data);
+  const file = fileNameOf(string(name, "name"));
+  const content = encodeBase64Bytes(bytes(data, "data"));
   await used(mount, "ui.save_file");
   if (saving) throw refuse("busy", "Another file is being saved");
   saving = true;
   try {
     // Only whether: the path is none of the interface's business.
-    return Boolean(await mount.app.page.saveFile("Save File", fileNameOf(name), "", "", encodeBase64Bytes(bytes)));
+    return Boolean(await mount.app.page.saveFile("Save File", file, "", "", content));
   } finally {
     saving = false;
   }

@@ -3,12 +3,14 @@
 // link to the app (link.js) and the interface's window.
 import { own } from "./own.js";
 import { page } from "./page.js";
+import { project } from "./project.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
   own,
 
   // The project's data.
+  project,
 
   // Stores.
 

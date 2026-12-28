@@ -1,0 +1,91 @@
+<!-- The project's data: every method, on the newest pair, cleaning up after itself. -->
+<section id="project">
+  <h2>Project</h2>
+  <p><span data-seen="0">0</span> requests since this opened, <span data-saved="0">0</span> Documents saved</p>
+  <button type="button" data-do="try">Try every method</button>
+  <ul></ul>
+  <p role="status"></p>
+</section>
+<script>
+  {
+    const section = document.querySelector("#project");
+    const list = section.querySelector("ul");
+    const status = section.querySelector("[role=status]");
+    const count = (what) => () => {
+      const shown = section.querySelector(`[data-${what}]`);
+      shown.textContent = shown.dataset[what] = Number(shown.dataset[what]) + 1;
+    };
+    marasi.traffic.on("request", count("seen"));
+    marasi.documents.on("created", count("saved"));
+
+    // Calls `marasi.<space>.<method>`, and shows that it answered.
+    async function use(space, method, ...args) {
+      const answer = await marasi[space][method](...args);
+      list.append(Object.assign(document.createElement("li"), { textContent: `${space}.${method}` }));
+      return answer;
+    }
+
+    async function tryEverything() {
+      list.replaceChildren();
+      const label = await use("settings", "get", "label");
+      const { items } = await use("traffic", "list", { limit: 1 });
+      if (!items.length) throw new Error("There is no traffic yet");
+      const pair = items[0].id;
+
+      const { metadata } = await use("traffic", "get", pair);
+      const note = await use("traffic", "get_note", pair);
+      await use("traffic", "count", { query: 'method = "GET"' });
+      await use("traffic", "get_metadata", pair);
+      await use("traffic", "set_highlight", pair, 3);
+      await use("traffic", "set_metadata", pair, { ...metadata, label });
+      await use("traffic", "set_note", pair, note ?? label);
+
+      const doc = await use("documents", "create", "try", { name: label, body: { pair } });
+      await use("documents", "update", doc.id, { body: { pair, seen: true }, if_match: doc.revision });
+      await use("documents", "rename", doc.id, `${label} 2`);
+      await use("documents", "get", doc.id);
+      await use("documents", "batch_get", [doc.id]);
+      await use("documents", "list", "try", { include_body: true });
+      const file = await use("documents", "create_attachment", doc.id, { filename: "bytes.bin", data: new Uint8Array([0, 128, 255]) });
+      await use("documents", "list_attachments", doc.id);
+      await use("documents", "get_attachment", doc.id, file.id);
+      await use("documents", "delete_attachment", doc.id, file.id);
+      await use("documents", "delete", doc.id);
+
+      const testCase = await use("logbook", "create_test_case", { title: label, tags: ["example"] });
+      const finding = await use("logbook", "create_finding", { title: label, severity: "Low", test_case_id: testCase.id });
+      for (const [kind, { id }] of [["test_case", testCase], ["finding", finding]]) {
+        await use("logbook", `update_${kind}`, id, { title: `${label} 2` });
+        await use("logbook", `link_${kind}`, id, pair);
+        const artifact = await use("logbook", `create_${kind}_artifact`, id, { filename: "note.txt", mime_type: "text/plain", data: label });
+        await use("logbook", `get_${kind}`, id);
+        await use("logbook", `list_${kind}s`);
+        await use("logbook", "get_artifact", artifact.id);
+        await use("logbook", "delete_artifact", artifact.id);
+        await use("logbook", `unlink_${kind}`, id, pair);
+      }
+      await use("logbook", "delete_finding", finding.id);
+      await use("logbook", "delete_test_case", testCase.id);
+
+      const pad = await use("launchpad", "create", label, "Made by the example");
+      await use("launchpad", "update", pad.id, { description: "" });
+      await use("launchpad", "link", pad.id, pair);
+      await use("launchpad", "rename_entry", pad.id, pair, "first");
+      await use("launchpad", "move_entries", pad.id, { request_ids: [pair] });
+      await use("launchpad", "get", pad.id);
+      await use("launchpad", "list");
+      await use("launchpad", "unlink", pad.id, pair);
+      await use("launchpad", "delete", pad.id);
+
+      await use("scope", "enabled");
+      await use("scope", "default_policy");
+      await use("scope", "rules");
+      const [inScope] = await use("scope", "check", "https://example.com/");
+      return `Every method answered. example.com is ${inScope ? "in" : "out of"} scope.`;
+    }
+    section.querySelector("[data-do=try]").addEventListener("click", async () => {
+      status.textContent = "";
+      status.textContent = await tryEverything().catch((err) => `${err.code ?? "error"}: ${err.message}`);
+    });
+  }
+</script>
