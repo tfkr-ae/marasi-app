@@ -90,6 +90,7 @@ Use the executable driver with one mapped route:
 .agents/skills/verify-marasi/scripts/drive.sh launchpad
 .agents/skills/verify-marasi/scripts/drive.sh armory
 .agents/skills/verify-marasi/scripts/drive.sh logbook
+.agents/skills/verify-marasi/scripts/drive.sh extensions
 .agents/skills/verify-marasi/scripts/drive.sh cyberchef
 .agents/skills/verify-marasi/scripts/drive.sh excalidraw
 .agents/skills/verify-marasi/scripts/drive.sh settings
@@ -192,4 +193,4 @@ All scripts under `scripts/` are executable and derive the repository root from 
 
 `bench-seed.sh` and `bench-ledger.sh` benchmark the Ledger against its performance budget; see `features/ledger/performance.md`. The benchmark reloads the page, so run `restart.sh` before driving again.
 
-Read `features/README.md` before choosing proof coverage, then the feature file for your change. `features/ledger.md` and `features/launchpad.md` are indexes: read the index, its `getting-there.md`, and only the parts your change touches, not the whole folder. A check of one easy route does not cover the other mapped entry points.
+Read `features/README.md` before choosing proof coverage, then the feature file for your change. `features/ledger.md` and `features/launchpad.md` are indexes: read the index, its `getting-there.md`, and only the parts your change touches, not the whole folder. For extensions, `push --watch`, a shared project, a second client or the phone layout without a changed build, read [features/extensions.md](features/extensions.md). A check of one easy route does not cover the other mapped entry points.
