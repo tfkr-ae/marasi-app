@@ -19,7 +19,7 @@ func TestInterfaceApproval(t *testing.T) {
 	t.Run("an approval holds after a restart, for that HTML with no permission more", func(t *testing.T) {
 		dir := t.TempDir()
 		app := loadConfigApp(t, dir)
-		if got := app.ReviewInterface(extension, html, nil); got.Approved || got.Permissions != nil {
+		if got := app.ReviewInterface(extension, html, nil); got.Approved || got.Known {
 			t.Fatalf("before any approval, got %+v", got)
 		}
 		approveInterface(t, app, extension, html, "traffic:write", "traffic:read")
@@ -42,7 +42,7 @@ func TestInterfaceApproval(t *testing.T) {
 				if got.Approved != c.approved {
 					t.Errorf("%s, %s: approved = %v, wanted %v", name, c.what, got.Approved, c.approved)
 				}
-				if want := []string{"traffic:read", "traffic:write"}; !slices.Equal(got.Permissions, want) {
+				if want := []string{"traffic:read", "traffic:write"}; !got.Known || !slices.Equal(got.Permissions, want) {
 					t.Errorf("%s, %s: approved before with %v, wanted %v", name, c.what, got.Permissions, want)
 				}
 			}

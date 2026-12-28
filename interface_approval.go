@@ -32,8 +32,10 @@ type InterfaceReview struct {
 	// Approved is whether it may run: this HTML was approved with these
 	// permissions, or more.
 	Approved bool `json:"approved"`
-	// Permissions are those of the extension's newest approval here, null
-	// for none.
+	// Known is whether anything was approved for the extension here, and
+	// Permissions those of its newest approval. A binding turns a null list
+	// into an empty one, which can't say that there was none.
+	Known       bool     `json:"known"`
 	Permissions []string `json:"permissions"`
 }
 
@@ -74,6 +76,7 @@ func (a *App) ReviewInterface(extension, html string, permissions []string) Inte
 			review.Approved = true
 		}
 		if approval.Extension == extension {
+			review.Known = true
 			review.Permissions = append([]string{}, approval.Permissions...)
 		}
 	}

@@ -38,6 +38,7 @@ export default async function (t, report) {
     await t.click("[data-testid=interface-tile]", TITLE);
     await asks();
     await t.shows(ASK, "Read stored requests and responses");
+    assert.equal(await page.evaluate(`document.querySelector("${ASK} li").textContent.includes("New")`), false);
   });
   await step("Not now leaves its Lua running, and it asks again", async () => {
     await t.click(`${ASK} button`, "Not now");

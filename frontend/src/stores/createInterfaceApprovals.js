@@ -9,8 +9,9 @@ import { isSuperseded } from "../lib/service/errors.js";
 /**
  * `extensions` is the extensions store. `device` keeps the approvals
  * (interface_approval.go): `review(packageId, html, permissions)` resolves to
- * `{approved, permissions}`, the latter those approved last for the package
- * or null, and `approve(packageId, html, permissions)` adds one.
+ * `{approved, known, permissions}`, the last two whether any was approved for
+ * the package and with which permissions last, and
+ * `approve(packageId, html, permissions)` adds one.
  */
 export function createInterfaceApprovals(extensions, device) {
   const store = writable(0);
@@ -59,10 +60,11 @@ export function createInterfaceApprovals(extensions, device) {
       covered.set(id, { id, digest, packageId, permissions, ui, reading: null });
       follow();
     },
-    /** Whether `html`, received for `entry` (extensionInterfaces), may run here: `{approved, permissions}`, as the device's. */
+    /** Whether `html`, received for `entry` (extensionInterfaces), may run here: `{approved, permissions}`, the latter those approved last for its extension, or null. */
     async review({ id, packageId, permissions }, html) {
       await covered.get(id)?.reading;
-      return device.review(packageId, html, permissions);
+      const { approved, known, permissions: last } = await device.review(packageId, html, permissions);
+      return { approved, permissions: known ? last : null };
     },
     /** Approves `html` for `entry` with its permissions. */
     approve,

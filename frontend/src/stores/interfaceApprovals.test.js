@@ -1,6 +1,7 @@
 // What runs on this device without being asked, over the real extensions
 // store, a fake Marasi that serves the HTML and a fake device that keeps
-// approvals as the Go app does (app_interface_approval_test.go).
+// approvals as the Go app does (app_interface_approval_test.go). A binding
+// never answers with null for a list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
@@ -29,7 +30,7 @@ async function setup(fields = {}) {
   await extensions.load();
   const saved = [];
   const approvals = createInterfaceApprovals(extensions, {
-    review: async (_, html, permissions) => ({ approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), permissions: saved.at(-1)?.permissions ?? null }),
+    review: async (_, html, permissions) => ({ approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), known: saved.length > 0, permissions: saved.at(-1)?.permissions ?? [] }),
     approve: async (extension, html, permissions) => void saved.push({ extension, html, permissions }),
   });
   const change = (now) => extensions.onChanged(Object.assign(marasi.extension, now));
