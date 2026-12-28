@@ -22,12 +22,9 @@ test("anything but a positive number is 1", () => {
   }
 });
 
-test("Android's scale comes from MarasiAndroid.textScale", () => {
-  assert.equal(readSystemTextScale({ MarasiAndroid: { textScale: () => 1.3 } }), 1.3);
-  assert.equal(readSystemTextScale({ MarasiAndroid: {} }), 1);
+test("Android's scale comes from marasiTextScale", () => {
+  assert.equal(readSystemTextScale({ marasiTextScale: 1.3 }), 1.3);
   assert.equal(readSystemTextScale({}), 1);
-  const throwing = { MarasiAndroid: { textScale: () => { throw new Error("gone"); } } };
-  assert.equal(readSystemTextScale(throwing), 1);
 });
 
 function iosWindow(bodyPx) {
