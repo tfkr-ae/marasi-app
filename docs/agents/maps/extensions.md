@@ -1,6 +1,6 @@
 # The Extensions page
 
-What is installed in the open project: installing and approving, notifications, status, on/off switch, Overview, settings and API keys, Extension routes, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
+What is installed in the open project, and the Extension library: installing and approving, notifications, status, on/off switch, Overview, settings and API keys, Extension routes, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
 
 ## The store
 
@@ -15,7 +15,7 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 - **API keys.** `saveKey(id, key, value)` saves one on the instance machine, under the package. `savedKeys` holds the names of the saved ones, never a value, and is null when they couldn't be read. Saving a key publishes no event: another client sees it at its next read.
 - **Refusals.** One that means the extension or project changed (`isStale`) reads the extensions again, then rejects, so the next try goes to what is there. When the service has another project open, that read changes nothing: the project store loads it. `toastRefusal` (`lib/extensions/extensionText.js`) says any refusal in one phrase.
 - **Order.** Events, answers and reads can cross. The service publishes in order, so an extension's newest event wins over a read or write already out when it came (`changes`).
-- **Events.** `extension.added`, `.updated` and `.enabled` carry the whole summary. `extension.removed` doesn't say whether the saved data went, so it reads the list. `document.*` rereads the watched extension's settings and saved data, once for a burst. A library change publishes nothing: call `reload()`.
+- **Events.** `extension.added`, `.updated` and `.enabled` carry the whole summary. `extension.removed` doesn't say whether the saved data went, so it reads the list. `document.*` rereads the watched extension's settings and saved data, once for a burst. A library change publishes nothing: `extensionLibrary` reads both again after its writes.
 - **Watching.** The selected extension's details, saved data and logs are read only while a page holds `watch()`. `details(id)` reads any other one afresh.
 - **Logs.** Stored lines, then live `extension.log` ones, each once, at most the 500 Marasi keeps. Live lines are never replayed, so `extension.resync` and the client's own `stream.open` (each time the stream opens, a resume too) read them again.
 
@@ -27,18 +27,32 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 
 - `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` and `change(…)` do. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore }`.
 - `reviewExtension(app, id)` is Review, in the strip and in the toast.
+- `addToProject(app, pkg)` and `replaceFromLibrary(app, packageId)` install from the library (`app.library`), through `startInstall`.
 
 `ApprovalModal.svelte`, registered as `ApproveExtension` with `meta.ext`, draws one `Section` for each thing to review, in its scrolling body, and calls `approve`. Its settings form and missing API keys are built again whenever `ext` is replaced. It saves the keys typed there first, then sends `reviewedSettings` with the approval: the values that differ from their default, and any the project had saved that were reset. Any way of closing it is Not now. It closes by itself once its extension no longer waits. If the version changed, it shows the new one under "Extension changed".
 
+### Kept data
+
+Marasi gives a removed copy's data back only as it installs (`reattach_from`, never with `replace`), always holds that install for approval, and starts a fresh copy of an approved version at once. So when the project keeps data for a library package, `addToProject` opens the prompt with nothing installed: `meta.ext` is the package with a null id, `meta.kept` the removed copies to choose from (`KeptChoice.svelte`), and `meta.project` the project it was opened in.
+
+- Approve (`approveShown`) installs with the chosen copy, or fresh, then approves the digest that was shown. API keys typed in the prompt are saved first, as a fresh copy may start with the install.
+- Not now (`postpone`) installs with the chosen copy's data, or the newest copy's when Start fresh was picked, because only that is sure to wait.
+- A file's package ID isn't known before it is installed: `POST /extensions/validate` doesn't return it. So a file installs fresh and the old data stays kept. Restoring it goes through the library.
+
 `waiting.js` words the rail badge and the toast. `takeWaiting()` hands over what waited when the project was opened, once per opening; `+layout.svelte` toasts it with Review.
+
+## The library
+
+`extensionLibrary` (`stores/extensionLibraryStore.js`, logic in `createExtensionLibrary.js`, tested with the prompt's flow in `extensionLibrary.test.js`) works through the extensions store's calls. It exposes `packages` (`toPackage`), `selected`, and `kept`: the removed copies that left data, each with `saved`. A removed copy without data is in the extensions store's `kept` only. It reads while a page holds `watch()`, and again when the Library segment opens. `extensionsStore.place` says which segment shows; selecting an installed extension goes back to This project. `deleteKept(id)` refuses a copy that was restored since, because Marasi's route would uninstall it.
 
 ## The page
 
 `routes/extensions/+page.svelte` puts `lib/extensions/` together:
 
-- `ExtensionsDock.svelte`: the rows, the search and + (Install from file, a hidden file input; no `accept` on a phone, whose picker doesn't know `.marasi-ext`), in the shared Dock (`extensions_dock` in `lib/workspaceLayout.js`).
+- `ExtensionsDock.svelte`: the This project and Library segments, their rows (`DockRow.svelte`), the kept data (`KeptRow.svelte`), the search and + (Install from file, or Add file to library, which only saves it; a hidden file input; no `accept` on a phone, whose picker doesn't know `.marasi-ext`), in the shared Dock (`extensions_dock` in `lib/workspaceLayout.js`).
 - `ExtensionHeader.svelte`: name, version, package, status, switch and Uninstall. An extension that waits for approval has no switch.
-- `StateStrip.svelte`: one strip per `stripsOf(ext)` (`extensionText.js`). The page passes the buttons as `actions`, by the strip's key (`approval`, `error`, `keys`): `{ approval: [{ label, onClick, primary, disabled }] }`.
+- `StateStrip.svelte`: one strip per `stripsOf(ext)` (`extensionText.js`). The page passes the buttons as `actions`, by the strip's key (`approval`, `error`, `keys`, `library`): `{ approval: [{ label, onClick, primary, disabled }] }`.
+- `LibraryPackage.svelte`: the selected library package, with Add to project (or Open in project) and Remove from library, over `OverviewTab` with `panes` of its own.
 - `tabs.js`: `TABS`, one component each, given `ext`. `phone: true` shows a tab at phone width only.
 - `RoutesTab.svelte`: calls an Extension route, with the JSON input and the result side by side (`PaneTabs` at phone width). `extensionRoutes` (`stores/extensionRoutesStore.js`, logic in `createExtensionRoutes.js`, tested in `extensionRoutes.test.js`) keeps the picked route and each route's input and last result until the project closes. Its editors are `MessageEditor`, which reports an edit at once: `svelte-codemirror-editor` waits 300 ms, so Call would send older text.
 - `OverviewTab.svelte`: `panes` lists each pane's section components (`sections/`, drawn with `Section.svelte`, given `ext`). A container query makes one, two or three columns by the room beside the dock.
