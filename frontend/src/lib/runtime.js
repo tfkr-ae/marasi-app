@@ -7,6 +7,15 @@
 // function that removes that one listener, and `off` removes every listener
 // for a name.
 import * as wails from "@wailsio/runtime";
+import { androidNative } from "./androidNative.js";
+
+// On Android the runtime's calls go through the app's message listener. The
+// runtime said it was ready while loading, before it had a way to the app,
+// so that is said again here; Go holds its events until it hears it.
+if (androidNative) {
+	wails.setTransport(androidNative.transport(wails.clientId));
+	androidNative.send("wails:runtime:ready");
+}
 
 // createRuntime builds the calls over a runtime that `getRuntime` returns when
 // a call is made. That is the `@wailsio/runtime` module; tests pass a fake.

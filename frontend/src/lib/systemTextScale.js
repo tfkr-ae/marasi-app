@@ -4,8 +4,8 @@
 // does (docs/adr/2026-10-29-text-size-scales-the-root-font-size.md).
 //
 // - Android: MainActivity keeps the web view's text zoom at 100%, which
-//   would grow only the text, and answers MarasiAndroid.textScale() with how
-//   much the Font size grows 16sp text.
+//   would grow only the text, and sets `marasiTextScale` before the page's
+//   own scripts run: how much the Font size grows 16sp text.
 // - iOS: the web view leaves page text at its CSS size, so the scale is read
 //   from a hidden probe set in -apple-system-body, iOS's body text, which
 //   follows Text Size: 17px at the default size.
@@ -41,13 +41,9 @@ function iosScale(doc, probe) {
 	return systemTextScaleFrom(parseFloat(doc.defaultView.getComputedStyle(probe).fontSize) / IOS_BODY_PX);
 }
 
-/** Android's text scale from MarasiAndroid.textScale(), or 1 when absent or throwing. */
+/** Android's text scale from `marasiTextScale` (MainActivity), or 1 when absent. */
 export function readSystemTextScale(win = window) {
-	try {
-		return systemTextScaleFrom(win.MarasiAndroid?.textScale?.());
-	} catch {
-		return 1;
-	}
+	return systemTextScaleFrom(win.marasiTextScale);
 }
 
 /**
