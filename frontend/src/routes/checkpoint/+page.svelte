@@ -5,7 +5,7 @@
 	// stores/createCheckpointStore.js); this file wires the actions, the
 	// confirmations, the toasts and the checkpoint.* shortcuts.
 	import { onDestroy } from "svelte";
-	import { getDrawerStore, getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ArrowLeft, ArrowRight, CornerDownRight, CornerLeftDown, EditIcon, Eye, FileCode, FilePenLine, Forward, ListChecks, ListX, PanelLeft, RotateCcw, SquarePlay, ToggleLeft, Waves } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { checkpointView, useMenuActions } from "../../lib/keybindings/app.js";
@@ -24,12 +24,10 @@
 	import { bulkTargets, dropTitle, filterGroups, groupByHost, offersInterceptResponse, summarize, treeOrder } from "../../lib/checkpoint/items.js";
 	import { reportFailure, settleItem } from "../../lib/checkpoint/settle.js";
 
-	import { toggleExtensionLogs } from "../../lib/globalActions.js";
 	import { showToast } from "../../lib/toasts.js";
 	import { confirmModal } from "../../lib/modals.js";
 	const toastStore = getToastStore();
 	const modalStore = getModalStore();
-	const drawerStore = getDrawerStore();
 	const store = checkpointStore;
 
 	/** "item" or "rules": the workspace's Items | Rules switch. */
@@ -296,11 +294,6 @@
 			actionId: "checkpoint.drop-picked",
 			icon: ListX,
 			handler: () => bulk("drop", bulkTargets($store)),
-		},
-		{
-			actionId: "checkpoint.show-logs",
-			icon: FileCode,
-			handler: () => toggleExtensionLogs(drawerStore, "checkpoint"),
 		},
 	];
 	useMenuActions(checkpointMenu);

@@ -71,9 +71,9 @@ test("⌘\\ toggles the Ledger's sitemap dock with the drawer open or closed", (
   assert.equal(dispatcher.resolve(press(), on("/ledger", requestDrawer())), "ledger.drawer-open.toggle-sidebar");
 });
 
-test("a Skeleton drawer over the Ledger, such as an extension's, is not the Ledger drawer", () => {
+test("a Skeleton drawer over the Ledger is not the Ledger drawer", () => {
   const dispatcher = mac();
-  const state = { ...on("/ledger"), drawer: { open: true, id: "extension-drawer", meta: {} } };
+  const state = { ...on("/ledger"), drawer: { open: true, id: "service-log", meta: {} } };
   assert.equal(dispatcher.resolve(cmd("f", "KeyF"), state), "ledger.drawer-closed.focus-exclusion");
 });
 
@@ -149,7 +149,7 @@ test("⌘] steps Armory templates on the page and the run's requests in its requ
   assert.equal(dispatcher.resolve(cmdShift("P", "KeyP"), on("/armory")), "armory.page.pause-run");
   assert.equal(dispatcher.resolve(cmdShift(">", "Period"), on("/armory")), "armory.page.cancel-run");
   // Only Armory's own drawer replaces the Armory menu, not Skeleton's.
-  for (const drawer of [requestDrawer(), { open: true, id: "extension-logs" }]) {
+  for (const drawer of [requestDrawer(), { open: true, id: "service-log" }]) {
     assert.equal(dispatcher.resolve(cmdShift("]", "BracketRight"), on("/armory", drawer)), "armory.page.next-run", drawer.id);
   }
 });
@@ -247,7 +247,7 @@ test("Checkpoint uses ⌘Enter/⌘D for single items, ⌘⇧Enter for response i
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/checkpoint")), "checkpoint.forward-intercepted");
 });
 
-// As on Workshop, ⌘↩ runs and ⌘E edits what the view shows:
+// ⌘↩ runs and ⌘E edits what the view shows:
 // the Rules view applies and edits the rules. The dock's actions work in
 // either view; the selected item's don't run in the Rules view, which
 // doesn't show it.
@@ -259,7 +259,7 @@ test("Checkpoint's Rules view applies the rules on ⌘Enter and edits them on �
   for (const [key, code, shift] of [["d", "KeyD"], ["Enter", "Enter", true], ["U", "KeyU", true], ["r", "KeyR"]]) {
     assert.equal(dispatcher.resolve((shift ? cmdShift : cmd)(key, code), rules), null, key);
   }
-  for (const [key, code, id] of [["[", "BracketLeft", "previous-item"], ["]", "BracketRight", "next-item"], ["\\", "Backslash", "toggle-sidebar"], ["p", "KeyP", "toggle-settings"], ["t", "KeyT", "toggle-stream-intercept"], ["l", "KeyL", "show-logs"]]) {
+  for (const [key, code, id] of [["[", "BracketLeft", "previous-item"], ["]", "BracketRight", "next-item"], ["\\", "Backslash", "toggle-sidebar"], ["p", "KeyP", "toggle-settings"], ["t", "KeyT", "toggle-stream-intercept"]]) {
     assert.equal(dispatcher.resolve(cmd(key, code), rules), `checkpoint.${id}`, key);
   }
   assert.equal(dispatcher.resolve(cmdShift("F", "KeyF"), rules), "checkpoint.forward-picked");
@@ -349,22 +349,8 @@ test("page actions never run on another page", () => {
   assert.deepEqual(calls, []);
 });
 
-test("the factory profile is valid with WebSocket and extension actions in the catalog", () => {
-  const catalog = buildCatalog({
-    extensions: [{ Name: "workshop" }, { Name: "Port Scanner" }],
-    extensionMenus: {
-      "Port Scanner": [
-        { name: "Scan", action: "scan", keys: ["⌘+⇧+H", "ctrl+⇧+H"] },
-        { name: "Settings clash", action: "settings", keys: ["⌘+P", "ctrl+P"] },
-        { name: "Menu clash", action: "menu", keys: ["⌘+K", "ctrl+K"] },
-        { name: "Scan again", action: "scan-again", keys: ["⌘+⇧+H", "ctrl+⇧+H"] },
-        { name: "Reserved", action: "reserved", keys: ["shift+enter", "escape"] },
-      ],
-    },
-  });
-  assert.deepEqual(validateKeybindings(catalog, factoryKeybindings()), []);
-  assert.deepEqual(catalog.get("extension.port-scanner.scan").defaults[MACOS], ["meta+shift+h"]);
-  assert.deepEqual(catalog.get("extension.port-scanner.scan-again").defaults[MACOS], []);
+test("the factory profile is valid", () => {
+  assert.deepEqual(validateKeybindings(buildCatalog(), factoryKeybindings()), []);
 });
 
 const websocketModal = (websocketTab, drawer = requestDrawer(websocketUpgrade)) => ({
@@ -524,25 +510,6 @@ test("the WebSocket modal closes on ⌘⇧O from every tab; ⌘O stays the Injec
   assert.equal(dispatcher.isModalToggle(cmd("o", "KeyO"), toggle, websocketModal("inject")), false);
 });
 
-test("an extension's menu actions run only on that extension's page", () => {
-  const dispatcher = createDispatcher({
-    catalog: buildCatalog({
-      extensions: [{ Name: "Port Scanner" }, { Name: "notes" }],
-      extensionMenus: {
-        "Port Scanner": [{ name: "Scan", action: "scan", keys: ["⌘+⇧+B", "ctrl+⇧+B"] }],
-        notes: [{ name: "Jot", action: "jot", keys: ["⌘+⇧+B", "ctrl+⇧+B"] }],
-      },
-    }),
-    platform: MACOS,
-  });
-  const press = () => cmdShift("B", "KeyB");
-  assert.equal(dispatcher.resolve(press(), on("/extension/Port%20Scanner")), "extension.port-scanner.scan");
-  assert.equal(dispatcher.resolve(press(), on("/extension/notes")), "extension.notes.jot");
-  assert.equal(dispatcher.resolve(cmd("p", "KeyP"), on("/extension/notes")), "extension-page.notes.toggle-settings");
-  assert.equal(dispatcher.resolve(press(), on("/ledger")), null);
-  assert.equal(dispatcher.resolve(cmd("1", "Digit1"), on("/extension/notes")), "global.go-home");
-});
-
 test("WebSocket tab actions are inert while the modal is closed", () => {
   const dispatcher = mac();
   const state = { ...on("/ledger", requestDrawer(websocketUpgrade)), websocketTab: "inject" };
@@ -654,10 +621,9 @@ function everyContextState() {
     on("/ledger", requestDrawer(websocketUpgrade)),
     on("/armory"),
     armoryDrawerOpen(),
-    ...["launchpad", "checkpoint", "logbook", "compass", "workshop", "cyberchef", "excalidraw"].map((page) => on(`/${page}`)),
+    ...["launchpad", "checkpoint", "logbook", "compass", "cyberchef", "excalidraw"].map((page) => on(`/${page}`)),
     { ...on("/checkpoint"), checkpointView: "rules" },
     { ...on("/launchpad"), launchpadTreeFocused: true },
-    on("/extension/Repeater"),
   ];
 }
 
@@ -666,7 +632,7 @@ for (const [title, id, code, macKey, otherKey, mods] of [
   ["⌘⌥P and Ctrl+Alt+P toggle the proxy listener from every menu context", "global.toggle-listener", "KeyP", "π", "p", { altKey: true }],
 ]) {
   test(title, () => {
-    const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+    const catalog = buildCatalog();
     const keybindings = { config: factoryKeybindings(), problem: "" };
     const macDispatcher = createDispatcher({ catalog, platform: MACOS, keybindings });
     const otherDispatcher = createDispatcher({ catalog, platform: WINDOWS_LINUX, keybindings });
@@ -679,7 +645,7 @@ for (const [title, id, code, macKey, otherKey, mods] of [
 }
 
 test("Connections… bound in a custom profile opens from every menu context", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+  const catalog = buildCatalog();
   const profile = {
     id: "work",
     name: "Work",
@@ -711,7 +677,7 @@ test("Connections… bound in a custom profile opens from every menu context", (
   }
 });
 
-test("the CyberChef page has its own menu, and Go to CyberChef is ⌘⌥⇧1 everywhere", () => {
+test("the CyberChef page has its own menu, and Go to CyberChef is ⌘8 everywhere", () => {
   const dispatcher = mac();
   const chef = on("/cyberchef");
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), chef), "cyberchef.bake");
@@ -724,8 +690,8 @@ test("the CyberChef page has its own menu, and Go to CyberChef is ⌘⌥⇧1 eve
   assert.equal(dispatcher.resolve(cmdShift("D", "KeyD"), chef), "cyberchef.delete-recipe");
   // The recipe keys are CyberChef's alone.
   assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), on("/")), null);
-  for (const state of [on("/"), on("/ledger"), chef, on("/workshop")]) {
-    assert.equal(dispatcher.resolve(keydown("⁄", "Digit1", { metaKey: true, altKey: true, shiftKey: true }), state), "global.go-cyberchef", state.route);
+  for (const state of [on("/"), on("/ledger"), chef, on("/compass")]) {
+    assert.equal(dispatcher.resolve(cmd("8", "Digit8"), state), "global.go-cyberchef", state.route);
   }
 });
 
@@ -816,10 +782,10 @@ test("Excalidraw keeps Ctrl versions of its keys on Windows/Linux", () => {
   assert.equal(dispatcher.resolve({ ...event, target: { tagName: "BODY" } }, on("/excalidraw")), "global.reset-text-size");
 });
 
-test("Interactsh is in the Go to menu group on ⌘⌥⇧3 by default, and runs from every context when rebound", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Repeater" }] });
+test("Interactsh is in the Go to menu group on ⌘⌥⇧2 by default, and runs from every context when rebound", () => {
+  const catalog = buildCatalog();
   const factory = createDispatcher({ catalog, platform: MACOS, keybindings: { config: factoryKeybindings(), problem: "" } });
-  assert.deepEqual(factory.bindingsFor("global.go-interact"), ["meta+alt+shift+3"]);
+  assert.deepEqual(factory.bindingsFor("global.go-interact"), ["meta+alt+shift+2"]);
 
   const globalEntries = catalog
     .inContext("global")
@@ -835,7 +801,7 @@ test("Interactsh is in the Go to menu group on ⌘⌥⇧3 by default, and runs f
   const interactRow = goTo.items.find((item) => item.actionId === "global.go-interact");
   assert.ok(interactRow, "Interactsh appears in Go to menu group");
   assert.equal(interactRow.name, "Interactsh");
-  assert.equal(interactRow.menuKey, "meta+alt+shift+3");
+  assert.equal(interactRow.menuKey, "meta+alt+shift+2");
 
   const profile = {
     id: "work",
@@ -870,7 +836,7 @@ test("Interactsh is in the Go to menu group on ⌘⌥⇧3 by default, and runs f
   assert.equal(boundRow.menuKey, "meta+shift+b");
 });
 
-test("reconfiguring the dispatcher with a custom rail order immediately updates ⌘2-⌘8 / ⌘⌥⇧1-3 and ⌘K → Go to", () => {
+test("reconfiguring the dispatcher with a custom rail order immediately updates ⌘2-⌘8 / ⌘⌥⇧1-2 and ⌘K → Go to", () => {
   const customOrder = [
     "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2
     "interact",   // slot 3 -> ⌘3 / Ctrl+3
@@ -879,15 +845,14 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
     "logbook",    // slot 6 -> ⌘6 / Ctrl+6
     "armory",     // slot 7 -> ⌘7 / Ctrl+7
     "checkpoint", // slot 8 -> ⌘8 / Ctrl+8
-    "workshop",   // slot 9 -> ⌘⌥⇧1
-    "excalidraw", // slot 10 -> ⌘⌥⇧2
-    "compass",    // slot 11 -> ⌘⌥⇧3
+    "excalidraw", // slot 9 -> ⌘⌥⇧1
+    "compass",    // slot 10 -> ⌘⌥⇧2
   ];
   const macDispatcher = createDispatcher({ catalog: buildCatalog(), platform: MACOS });
   const winDispatcher = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
   assert.equal(macDispatcher.resolve(cmd("2", "Digit2"), on("/")), "global.go-ledger");
 
-  const nextCatalog = buildCatalog({ railOrder: customOrder, extensions: [{ Name: "Repeater" }] });
+  const nextCatalog = buildCatalog({ railOrder: customOrder });
   macDispatcher.configure({ catalog: nextCatalog });
   winDispatcher.configure({ catalog: nextCatalog });
 
@@ -900,9 +865,8 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
   assert.equal(macDispatcher.resolve(cmd("9", "Digit9"), on("/")), "global.connections");
   assert.equal(macDispatcher.resolve(cmd("0", "Digit0"), on("/")), "global.reset-text-size");
   assert.equal(macDispatcher.resolve(cmd(",", "Comma"), on("/")), "global.go-settings");
-  assert.equal(macDispatcher.resolve(keydown("⁄", "Digit1", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-workshop");
-  assert.equal(macDispatcher.resolve(keydown("€", "Digit2", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-excalidraw");
-  assert.equal(macDispatcher.resolve(keydown("‹", "Digit3", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-compass");
+  assert.equal(macDispatcher.resolve(keydown("⁄", "Digit1", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-excalidraw");
+  assert.equal(macDispatcher.resolve(keydown("€", "Digit2", { metaKey: true, altKey: true, shiftKey: true }), on("/")), "global.go-compass");
 
   const ctrl = (key, code) => keydown(key, code, { ctrlKey: true });
   assert.equal(winDispatcher.resolve(ctrl("2", "Digit2"), on("/")), "global.go-cyberchef");
@@ -933,11 +897,9 @@ test("reconfiguring the dispatcher with a custom rail order immediately updates 
       ["global.go-logbook", "meta+6"],
       ["global.go-armory", "meta+7"],
       ["global.go-checkpoint", "meta+8"],
-      ["global.go-workshop", "meta+alt+shift+1"],
-      ["global.go-excalidraw", "meta+alt+shift+2"],
-      ["global.go-compass", "meta+alt+shift+3"],
+      ["global.go-excalidraw", "meta+alt+shift+1"],
+      ["global.go-compass", "meta+alt+shift+2"],
       ["global.go-settings", "meta+,"],
-      ["global.open-extension.repeater", "meta+alt+1"],
     ],
   );
 });

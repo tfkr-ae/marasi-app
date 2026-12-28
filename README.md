@@ -19,7 +19,7 @@ Marasi (مراسي) is Arabic for dockyards — places where ships are received,
 - **Desktop GUI Interface**: Cross-platform desktop application built with Wails
 - **HTTP/HTTPS Proxy**: TLS-capable proxy server with certificate management
 - **Request/Response Interception**: Modify traffic in real-time with an intuitive interface
-- **Lua Extensions**: Scriptable proxy behavior with built-in extensions
+- **Lua Rules**: Script what Checkpoint intercepts
 - **Project Management**: SQLite-based storage for all proxy data (requests, responses, metadata)
 - **Launchpad**: Replay and modify HTTP requests
 - **Scope Management**: Filter traffic with inclusion/exclusion rules
@@ -34,10 +34,8 @@ Marasi (مراسي) is Arabic for dockyards — places where ships are received,
 - Real-time event communication between frontend and backend
 - Project file management with .marasi format
 
-### Extension System
-Lua based extension support, two built-in extensions:
-- **Checkpoint**: Request/response interception rules
-- **Workshop**: Lua development environment
+### Checkpoint
+Lua rules that decide which requests, responses and messages are intercepted
 
 ### Application File Format
 SQLite-based application file format stores:

@@ -86,7 +86,7 @@ test("the Load step says which part of the project is loading and how many of th
   assert.equal(load("traffic", "extensions", "logs").load.part, "Extensions");
   assert.deepEqual(load("traffic", "extensions", "logs", "scope").load, { part: "Scope & checkpoint", done: 2, total: 5 });
   assert.equal(load("traffic", "extensions", "logs", "scope").sentence, "Loading scope & checkpoint.");
-  assert.deepEqual(load("scope", "checkpoint", "workshop", "waypoints", "extension-list").load.done, 2);
+  assert.deepEqual(load("scope", "checkpoint", "waypoints", "extension-list").load.done, 2);
   assert.deepEqual(load("test-cases", "findings", "intercept", "armory").load, {
     part: "Findings & test cases",
     done: 3,

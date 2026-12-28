@@ -8,7 +8,6 @@ export const PRELOAD_ROUTES = [
 	"/checkpoint",
 	"/settings",
 	"/compass",
-	"/workshop",
 ];
 
 /**

@@ -25,8 +25,8 @@ function normalizedList(texts) {
 // conflicting context, see contextsConflict, or an overridden menu opening); otherwise it is unbound and
 // the customization wins. Without `knownActions` every action inherits.
 //
-// Positional defaults (docs/adr/2026-10-10-positional-extension-defaults-yield.md; `action.positionalDefault`, the extension navigation
-// ⌘⌥1–9 that follow the extension order) are unstable: after a reorder an
+// Positional defaults (docs/adr/2026-10-10-positional-extension-defaults-yield.md; `action.positionalDefault`, the built-in
+// pages' that follow the rail order) are unstable: after a reorder an
 // inherited one can land on a binding a customization still holds. Known or
 // not, an inherited positional default that collides with any other resolved
 // binding (a customization or a stable default) in a conflicting context, or

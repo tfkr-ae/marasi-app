@@ -2,7 +2,7 @@
 	// Global menu actions: mounted once by the layout, so they work on every
 	// route regardless of which page mounted first. Registers a live handler
 	// per catalog action with the central dispatcher, keeps the dispatcher's
-	// catalog (extensions) and platform current, publishes the global entries
+	// catalog and platform current, publishes the global entries
 	// that every Marasi menu lists (globalMenuEntries), and renders the global
 	// Marasi menu used where a page has no menu of its own.
 	import { goToRoute } from "../../navigation.js";
@@ -56,8 +56,6 @@
 	import { openNewWindow } from "../../connection/windows.js";
 	import { checkForUpdatesAndShowResult } from "../../../stores/updateStore";
 	import {
-		extensions,
-		extensions_ui,
 		interceptFlag,
 		keybindingState,
 		listenerActive,
@@ -85,8 +83,6 @@
 	import { setLightMode } from "../../lightMode.js";
 	import {
 		buildCatalog,
-		extensionsWithGUI,
-		extensionNavigationActionId,
 	} from "../../keybindings/catalog.js";
 	import { OPEN_MENU } from "../../keybindings/keymap.js";
 	import { page } from "$app/stores";
@@ -133,7 +129,6 @@
 		"global.go-launchpad": () => closeAndGoto("/launchpad"),
 		"global.go-armory": () => closeAndGoto("/armory"),
 		"global.go-logbook": () => closeAndGoto("/logbook"),
-		"global.go-workshop": () => closeAndGoto("/workshop"),
 		"global.go-cyberchef": () => closeAndGoto("/cyberchef"),
 		"global.go-excalidraw": () => closeAndGoto("/excalidraw"),
 		"global.go-interact": () =>
@@ -207,7 +202,6 @@
 		"global.go-launchpad": SendIcon,
 		"global.go-armory": Swords,
 		"global.go-logbook": BookOpenCheckIcon,
-		"global.go-workshop": ToolIcon,
 		"global.go-cyberchef": ChefHat,
 		"global.go-excalidraw": Brush,
 		"global.go-interact": ZapIcon,
@@ -239,30 +233,7 @@
 	$: menuDispatcher.configure({
 		platform: platformFromDesktopOS($marasiConfig.DesktopOS),
 	});
-	// Extension pages' rendered menus join the catalog. Extensions re-render
-	// often (panels, icons), so the catalog is rebuilt only when a menu's
-	// content changes.
-	$: extensionMenusJSON = JSON.stringify(
-		Object.fromEntries(
-			Object.entries($extensions_ui)
-				.filter(([, ui]) => Array.isArray(ui?.menu))
-				.map(([name, ui]) => [name, ui.menu]),
-		),
-	);
-	// Only extensions that rendered a GUI get a page and a navigation action,
-	// like the rail; the list changes rarely, unlike their state.
-	$: guiExtensionNames = extensionsWithGUI($extensions, $extensions_ui)
-		.map((extension) => extension.Name)
-		.join("\n");
-	$: menuDispatcher.configure({
-		catalog: buildCatalog({
-			extensions: $extensions.filter((extension) =>
-				guiExtensionNames.split("\n").includes(extension.Name),
-			),
-			extensionMenus: JSON.parse(extensionMenusJSON),
-			railOrder: $railOrder,
-		}),
-	});
+	$: menuDispatcher.configure({ catalog: buildCatalog({ railOrder: $railOrder }) });
 	// The saved profile: the dispatcher resolves its active variant for the
 	// current platform, or keeps factory shortcuts and reports a problem.
 	$: if ($keybindingState) {
@@ -277,40 +248,7 @@
 		toastWarning(toastStore, `Keybindings: ${reportedKeybindingProblem}`);
 	}
 
-	// Extension navigation handlers follow the loaded extensions.
-	let unregisterExtensions = [];
-	$: {
-		unregisterExtensions.forEach((unregister) => unregister());
-		unregisterExtensions = $extensions.map((extension) =>
-			menuDispatcher.register(
-				extensionNavigationActionId(extension.Name),
-				() => closeAndGoto("/extension/" + extension.Name),
-			),
-		);
-	}
-
-	// Lazy-load ExtensionUI only if an installed extension declares a Lua icon.
-	let ExtensionUIComponent = null;
-	$: if (!ExtensionUIComponent && $extensions.some((ext) => $extensions_ui[ext.Name]?.icon)) {
-		import("../../extensions/ExtensionUI.svelte").then((m) => (ExtensionUIComponent = m.default));
-	}
-
-	function extensionIcon(extension, extensionsUI, extUI) {
-		const iconSchema = extensionsUI[extension.Name]?.icon;
-		if (!iconSchema || !extUI) return null;
-		return {
-			component: extUI,
-			props: {
-				extensionData: extension,
-				schema: { ...iconSchema, size: 14 },
-			},
-		};
-	}
-
-	function entry(action, { intercept, listenerActive, loadedExtensions, extensionsUI, extUI }) {
-		const extension = loadedExtensions.find(
-			(ext) => extensionNavigationActionId(ext.Name) === action.id,
-		);
+	function entry(action, { intercept, listenerActive }) {
 		let name = action.label;
 		if (action.id === "global.toggle-intercept") {
 			name = intercept ? "Toggle Intercept Off" : "Toggle Intercept On";
@@ -322,9 +260,7 @@
 			name,
 			subtitle: action.description,
 			keywords: action.keywords,
-			icon: extension
-				? extensionIcon(extension, extensionsUI, extUI)
-				: icons[action.id],
+			icon: icons[action.id],
 		};
 	}
 
@@ -343,9 +279,6 @@
 			entry(action, {
 				intercept: $interceptFlag,
 				listenerActive: $listenerActive,
-				loadedExtensions: $extensions,
-				extensionsUI: $extensions_ui,
-				extUI: ExtensionUIComponent,
 			}),
 		);
 	$: globalMenuEntries.set(menuOptions);
@@ -358,7 +291,6 @@
 		return () => {
 			stopTracking();
 			unregister.forEach((fn) => fn());
-			unregisterExtensions.forEach((fn) => fn());
 		};
 	});
 </script>

@@ -72,7 +72,7 @@ export function createServiceClient({ fetch, EventSource }) {
 
   // In-flight GET deduplication within the same connection generation:
   // collapses concurrent identical reads on startup/resync (e.g. 3x
-  // GET /checkpoint, 3x GET /extension, 2x GET /scope) into one HTTP call.
+  // GET /checkpoint, GET /extensions, 2x GET /scope) into one HTTP call.
   const inflightGets = new Map();
 
   /**

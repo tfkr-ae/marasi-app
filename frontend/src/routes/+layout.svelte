@@ -48,8 +48,6 @@
 	import { page } from "$app/stores";
 	import {
 		readConfig,
-		extensions,
-		extensions_ui,
 		appState,
 	} from "../stores.js";
 	import {
@@ -74,9 +72,6 @@
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
 	import { reportOpenToolDocuments } from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
-	import { showExtensionToasts } from "../stores/extensionsStore.js";
-	import { extensionToast } from "../lib/extensions/toast.js";
-	import WebComponent from "../lib/extensions/WebComponent.svelte";
 	import {
 		checkpointItemContext,
 		checkpointStore,
@@ -105,7 +100,7 @@
 		ReportWindowState,
 	} from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { startSpec } from "../lib/startSpec.js";
-	import { Moon, PuzzleIcon, Sun } from "lucide-svelte";
+	import { Moon, Sun } from "lucide-svelte";
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
@@ -404,7 +399,7 @@
 	});
 	// The narrow mobile bottom bar's pages (BottomBar.svelte), driven from the
 	// resolved rail order: Home + first 4 visible pages in the bar, the rest
-	// under More in rail order, followed by extensions and Settings.
+	// under More in rail order, followed by Settings.
 	$: barPrimary = bottomBarSplit.primary.map((item) =>
 		toBottomBarItem(item, barBadges),
 	);
@@ -412,15 +407,6 @@
 		...bottomBarSplit.more.map((item) =>
 			toBottomBarItem(item, barBadges),
 		),
-		...$extensions
-			.filter((extension) => $extensions_ui[extension.Name]?.icon || extension.UICode)
-			.map((extension) => ({
-				id: "extension-" + extension.Name,
-				label: extension.Name,
-				icon: PuzzleIcon,
-				path: "/extension/" + extension.Name,
-				go: () => goToRoute("/extension/" + extension.Name),
-			})),
 		{
 			id: "settings",
 			label: "Settings",
@@ -451,18 +437,6 @@
 		flip,
 		arrow,
 	});
-	// Lazy-load ExtensionUI only if an installed extension actually declares a
-	// Lua rail icon, keeping ExtensionUI (and CodeMirror/editorVim) out of startup.
-	let ExtensionUI = null;
-	let loadingExtensionUI = false;
-	$: if (!ExtensionUI && !loadingExtensionUI && $extensions.some((ext) => $extensions_ui[ext.Name]?.icon)) {
-		loadingExtensionUI = true;
-		import("../lib/extensions/ExtensionUI.svelte")
-			.then((m) => (ExtensionUI = m.default))
-			.catch((err) => console.error("Failed to load ExtensionUI:", err))
-			.finally(() => (loadingExtensionUI = false));
-	}
-
 	const lazyModal = (load, props = {}) => ({ ref: LazyModal, props: { load, ...props } });
 	const modalRegistery = {
 		Interface: lazyModal(() => import("../lib/components/InterfaceModal.svelte")),
@@ -484,7 +458,6 @@
 			emptyText: "No findings found",
 		}),
 		SelectWordlist: lazyModal(() => import("../lib/components/SelectWordlistModal.svelte")),
-		"extension-modal": lazyModal(() => import("../lib/extensions/components/ExtensionModalWrapper.svelte")),
 		Keybindings: lazyModal(() => import("../lib/components/Keybindings/KeybindingsModal.svelte")),
 		Update: lazyModal(() => import("../lib/components/UpdateModal.svelte")),
 		UpstreamProxy: lazyModal(() => import("../lib/components/UpstreamProxyModal.svelte")),
@@ -711,9 +684,6 @@
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
 		const stopReportingToolDocuments = reportOpenToolDocuments();
-		const stopExtensionToasts = showExtensionToasts((schema) =>
-			toastStore.trigger(extensionToast(schema)),
-		);
 		on("update-available", onUpdateAvailable);
 		on(QUIT_QUESTION_EVENT, onQuitQuestion);
 		on("update-progress", onUpdateProgress);
@@ -783,7 +753,6 @@
 			off("update-progress");
 			off("update-installed");
 			off("update-failed");
-			stopExtensionToasts();
 		};
 	});
 	$: document.documentElement.classList.toggle("has-nav-rail", Boolean($appState.started));
@@ -897,54 +866,6 @@
 							></div>
 						{/if}
 					</div>
-				{/each}
-				{#each $extensions as extension (extension.ID ?? extension.Name)}
-					{@const iconSchema =
-						$extensions_ui[extension.Name]
-							?.icon}
-					{#if iconSchema || extension.UICode}
-						<AppRailAnchor
-							regionLabel="!text-2xs !font-semibold leading-tight"
-							selected={$page.url.pathname ===
-								"/extension/" + extension.Name}
-							href={encodeURI("/extension/" + extension.Name)}
-							on:click={(event) => {
-								event.preventDefault();
-								goToRoute("/extension/" + extension.Name);
-							}}
-							name={extension.Name}
-							title={extension.Name}
-						>
-							<svelte:fragment slot="lead">
-								{#if iconSchema}
-									<div class="flex min-h-[20px] min-w-[20px] items-center justify-center">
-										{#if ExtensionUI}
-											<svelte:component
-												this={ExtensionUI}
-												extensionData={extension}
-												schema={iconSchema}
-											/>
-										{/if}
-									</div>
-								{:else}
-									<div
-										class="flex justify-center items-center w-full"
-										data-testid="extension-web-ui-tile"
-									>
-										<WebComponent
-											name={extension.Name}
-											target="icon"
-											code={extension.UICode}
-											version={extension.Version}
-										>
-											<PuzzleIcon size="20" />
-										</WebComponent>
-									</div>
-								{/if}
-							</svelte:fragment>
-							<span>{extension.Name}</span>
-						</AppRailAnchor>
-					{/if}
 				{/each}
 				<svelte:fragment slot="trail">
 					<ConnectionRailTile />
@@ -1223,7 +1144,7 @@
 	:global(.dark .modal-prompt-input) {
 		background-color: rgb(var(--color-surface-700)) !important;
 	}
-	/* The rail still scrolls when extension tiles overflow it, but without a
+	/* The rail still scrolls when its tiles overflow it, but without a
 	   scrollbar: one would take its width from the tiles and clip labels. */
 	:global(.nav-rail) {
 		overflow-x: hidden;

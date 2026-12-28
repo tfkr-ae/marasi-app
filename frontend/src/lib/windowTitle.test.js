@@ -26,10 +26,6 @@ test("the page is named as the rail names it", () => {
   assert.equal(pageName("/settings"), "Settings");
 });
 
-test("an extension's page is named after the extension", () => {
-  assert.equal(pageName("/extension/Param%20Miner"), "Param Miner");
-});
-
 test("a route the app doesn't name leaves the page out", () => {
   assert.equal(pageName("/nowhere"), null);
 });

@@ -22,8 +22,6 @@ import { createCheckpointApi } from "./checkpointApi.js";
 import { createCheckpointStore } from "./createCheckpointStore.js";
 import { createWebSocketApi } from "./webSocketApi.js";
 import { createWebSocketStore } from "./createWebSocketStore.js";
-import { createExtensionsApi } from "./extensionsApi.js";
-import { createExtensionsStore } from "./createExtensionsStore.js";
 import { createHighlightsApi } from "./highlightsApi.js";
 import { createHighlightsStore } from "./createHighlightsStore.js";
 import { createSavedQueriesApi } from "./savedQueriesApi.js";
@@ -197,16 +195,6 @@ test("WebSocket intercept: a switch after reading the flag turns nothing on B", 
   await webSocket.toggleIntercept();
 
   assert.deepEqual(service.onA(), ["GET /checkpoint"]);
-  assert.deepEqual(service.onB(), []);
-});
-
-test("Extension call: a switch after finding the extension calls nothing on B", async () => {
-  const service = switchingService({ "GET /extension": { items: [{ id: "e1", name: "probe", enabled: true }] } });
-  const extensions = createExtensionsStore(createExtensionsApi(service.client));
-  service.switchWhen("GET /extension");
-
-  await assert.rejects(extensions.call("probe", "run"), isSuperseded);
-
   assert.deepEqual(service.onB(), []);
 });
 

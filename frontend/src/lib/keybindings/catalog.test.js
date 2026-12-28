@@ -1,121 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCatalog, createCatalog, extensionsWithGUI, railSlotDefaultBinding } from "./catalog.js";
+import { buildCatalog, createCatalog, railSlotDefaultBinding } from "./catalog.js";
 import { createKeymap } from "./keymap.js";
 import { MACOS, WINDOWS_LINUX } from "./platform.js";
-import { factoryProfile, validateProfile } from "./profiles.js";
-
-test("extension navigation actions are identified by extension name, not position", () => {
-  const first = buildCatalog({ extensions: [{ Name: "workshop" }, { Name: "Port Scanner" }] });
-  const reordered = buildCatalog({ extensions: [{ Name: "Port Scanner" }, { Name: "workshop" }] });
-  assert.ok(first.get("global.open-extension.port-scanner"));
-  assert.ok(reordered.get("global.open-extension.port-scanner"));
-  assert.equal(first.get("global.open-extension.port-scanner").label, "Port Scanner");
-});
-
-test("extension navigation defaults follow today's ⌘⌥1–9 order of the extension list", () => {
-  const extensions = Array.from({ length: 10 }, (_, i) => ({ Name: `ext${i}` }));
-  const catalog = buildCatalog({
-    extensions: [{ Name: "checkpoint" }, ...extensions],
-  });
-  assert.equal(catalog.get("global.open-extension.checkpoint"), undefined);
-  assert.deepEqual(catalog.get("global.open-extension.ext0").defaults, {
-    [MACOS]: ["meta+alt+1"],
-    [WINDOWS_LINUX]: ["ctrl+alt+1"],
-  });
-  assert.deepEqual(catalog.get("global.open-extension.ext8").defaults[MACOS], ["meta+alt+9"]);
-  assert.deepEqual(catalog.get("global.open-extension.ext9").defaults, { [MACOS]: [], [WINDOWS_LINUX]: [] });
-});
-
-const scanner = { Name: "Port Scanner" };
-const scannerMenu = [
-  { name: "Scan", subtitle: "Scan ports", keywords: "scan", action: "scanPorts", keys: ["⌘+⇧+H", "ctrl+⇧+H"] },
-  { name: "Stop", action: "stop_scan", keys: ["⌘+⇧+J", "ctrl+⇧+J"] },
-];
-
-test("an extension's declared menu actions are identified by extension and action, not position", () => {
-  const catalog = buildCatalog({
-    extensions: [{ Name: "workshop" }, scanner],
-    extensionMenus: { "Port Scanner": scannerMenu },
-  });
-  const scan = catalog.get("extension.port-scanner.scanports");
-  assert.equal(scan.context, "extension-page.port-scanner");
-  assert.equal(scan.label, "Scan");
-  assert.equal(scan.description, "Scan ports");
-  assert.equal(scan.keywords, "scan");
-  assert.deepEqual(scan.defaults, { [MACOS]: ["meta+shift+h"], [WINDOWS_LINUX]: ["ctrl+shift+h"] });
-
-  const reordered = buildCatalog({
-    extensions: [scanner, { Name: "workshop" }],
-    extensionMenus: { "Port Scanner": [...scannerMenu].reverse() },
-  });
-  assert.deepEqual(reordered.get("extension.port-scanner.scanports").defaults, scan.defaults);
-  assert.deepEqual(reordered.get("extension.port-scanner.stop-scan").defaults[MACOS], ["meta+shift+j"]);
-});
-
-test("every extension page has a Toggle Settings action bound to ⌘P", () => {
-  const catalog = buildCatalog({ extensions: [scanner] });
-  const toggle = catalog.get("extension-page.port-scanner.toggle-settings");
-  assert.equal(toggle.context, "extension-page.port-scanner");
-  assert.equal(toggle.label, "Toggle Port Scanner Settings");
-  assert.deepEqual(toggle.defaults, { [MACOS]: ["meta+p"], [WINDOWS_LINUX]: ["ctrl+p"] });
-});
-
-test("extension-declared ids never clash with Marasi's own extension actions", () => {
-  const catalog = buildCatalog({
-    extensions: [scanner],
-    extensionMenus: {
-      "Port Scanner": [
-        { name: "Open", action: "open", keys: ["⌘+⇧+Y", "ctrl+⇧+Y"] },
-        { name: "Settings", action: "toggle-settings", keys: ["⌘+⇧+G", "ctrl+⇧+G"] },
-      ],
-    },
-  });
-  assert.ok(catalog.get("global.open-extension.port-scanner"));
-  assert.ok(catalog.get("extension-page.port-scanner.toggle-settings"));
-  assert.ok(catalog.get("extension.port-scanner.open"));
-  assert.ok(catalog.get("extension.port-scanner.toggle-settings"));
-});
-
-// ⌥ + a global group's letter opens that group in every menu, extension
-// pages included, so an extension can't claim it (and block every save).
-test("an extension default on ⌥ + a global group's letter is dropped, and the profile stays valid", () => {
-  const catalog = buildCatalog({
-    extensions: [scanner],
-    extensionMenus: {
-      "Port Scanner": [
-        { name: "Scan", action: "scan", keys: ["⌥+G", "alt+G"] },
-        { name: "Pause", action: "pause", keys: ["⌥+J", "alt+J"] },
-      ],
-    },
-  });
-  assert.deepEqual(catalog.get("extension.port-scanner.scan").defaults, { [MACOS]: [], [WINDOWS_LINUX]: [] });
-  assert.deepEqual(catalog.get("extension.port-scanner.pause").defaults, { [MACOS]: ["alt+j"], [WINDOWS_LINUX]: ["alt+j"] });
-  assert.deepEqual(validateProfile(catalog, factoryProfile()), []);
-});
-
-test("malformed extension menu items never break the catalog", () => {
-  const catalog = buildCatalog({
-    extensions: [scanner],
-    extensionMenus: {
-      "Port Scanner": [
-        { name: "No action", keys: ["⌘+⇧+Q", "ctrl+⇧+Q"] },
-        { name: "Bad keys", action: "bad", keys: ["⌘+⇧", "hyper+x"] },
-        { name: "Same key both", action: "both", keys: "⌘+⇧+V, ctrl+⇧+V" },
-        { name: "Duplicate", action: "Bad", keys: ["⌘+⇧+Z", "ctrl+⇧+Z"] },
-        "not an item",
-      ],
-      Missing: [{ name: "Ghost", action: "ghost" }],
-    },
-  });
-  const ids = catalog.actions.map((a) => a.id).filter((id) => id.startsWith("extension."));
-  assert.deepEqual(ids, ["extension.port-scanner.bad", "extension.port-scanner.both"]);
-  assert.deepEqual(catalog.get("extension.port-scanner.bad").defaults, { [MACOS]: [], [WINDOWS_LINUX]: [] });
-  assert.deepEqual(catalog.get("extension.port-scanner.both").defaults, {
-    [MACOS]: ["meta+shift+v", "ctrl+shift+v"],
-    [WINDOWS_LINUX]: ["meta+shift+v", "ctrl+shift+v"],
-  });
-});
 
 test("an action outside the lowercase dot/dash id format is rejected", () => {
   const define = (id) => () =>
@@ -141,26 +28,6 @@ test("an override replaces an action's defaults and an empty override unbinds it
   assert.deepEqual(keymap.bindingsFor("global.go-compass"), ["meta+3"]);
 });
 
-test("only extensions that rendered a GUI get a page: Workshop's core page is not duplicated", () => {
-  const extensions = [{ Name: "checkpoint" }, { Name: "workshop" }, { Name: "probe" }, { Name: "quiet" }];
-  const ui = {
-    workshop: { state: { count: 1 } }, // state only: no GUI
-    probe: { state: {}, icon: { type: "icon", name: "Bug" } },
-    quiet: { state: {}, main: { type: "text" } },
-  };
-  assert.deepEqual(extensionsWithGUI(extensions, ui).map((e) => e.Name), ["probe", "quiet"]);
-
-  const catalog = buildCatalog({ extensions: extensionsWithGUI(extensions, ui) });
-  assert.equal(catalog.get("global.open-extension.workshop"), undefined);
-  assert.equal(catalog.contexts.some((c) => c.id === "extension-page.workshop"), false);
-  // Positional defaults count GUI extensions only.
-  assert.deepEqual(catalog.get("global.open-extension.probe").defaults[MACOS], ["meta+alt+1"]);
-  assert.deepEqual(catalog.get("global.open-extension.quiet").defaults[MACOS], ["meta+alt+2"]);
-
-  const withWorkshopGUI = { ...ui, workshop: { state: {}, icon: { type: "icon", name: "Hammer" } } };
-  assert.ok(buildCatalog({ extensions: extensionsWithGUI(extensions, withWorkshopGUI) }).get("global.open-extension.workshop"));
-});
-
 // Launchpad ids predate the redesign and stay put so saved profiles keep
 // their overrides (docs/adr/2026-10-10-keybinding-profiles-override-factory-defaults.md); only the menu text follows the new page.
 test("Launchpad actions say Launchpad, not Tab or Settings", () => {
@@ -172,10 +39,10 @@ test("Launchpad actions say Launchpad, not Tab or Settings", () => {
 
 // Marasi's defaults always use ⌘ (Ctrl), so every one works in the open
 // Marasi menu, where a key without it types into the search, and the menu
-// shows it as the action's key. Extension navigation keeps ⌘⌥1–9. Every
+// shows it as the action's key. Every
 // built-in action has a default binding.
 test("every factory default uses ⌘ on macOS and Ctrl on Windows and Linux", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }] });
+  const catalog = buildCatalog();
   for (const action of catalog.actions) {
     const hasMac = action.defaults[MACOS].length > 0;
     const hasWin = action.defaults[WINDOWS_LINUX].length > 0;
@@ -200,7 +67,7 @@ test("Checkpoint actions name the Items | Rules page, not accordion or settings"
 // group, opened in the menu by ⌥ (Alt) + its menu letter.
 
 test("the global menu groups gather Marasi's own actions as the spec lists them", () => {
-  const catalog = buildCatalog({ extensions: [{ Name: "Port Scanner" }] });
+  const catalog = buildCatalog();
   const inGroup = (id) =>
     catalog
       .inContext("global")
@@ -217,7 +84,7 @@ test("the global menu groups gather Marasi's own actions as the spec lists them"
   );
   assert.deepEqual(inGroup("go"), [
     "go-home", "go-ledger", "go-compass", "go-checkpoint", "go-launchpad",
-    "go-armory", "go-logbook", "go-workshop", "go-cyberchef", "go-excalidraw", "go-interact", "go-settings", "open-extension.port-scanner",
+    "go-armory", "go-logbook", "go-cyberchef", "go-excalidraw", "go-interact", "go-settings",
   ]);
   assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "new-project", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
   assert.deepEqual(inGroup("browser").sort(), ["copy-certificate", "download-certificate", "start-chrome", "toggle-intercept"]);
@@ -308,12 +175,11 @@ test("the Checkpoint groups Held items under I, since H is reserved, and the Ite
   assert.deepEqual(groupsOf(catalog, "checkpoint.rules"), []);
   assert.equal(catalog.get("checkpoint.toggle-settings").group, undefined);
   assert.equal(catalog.get("checkpoint.toggle-sidebar").group, undefined);
-  assert.equal(catalog.get("checkpoint.show-logs").group, undefined);
 });
 
-test("Logbook, Compass, Workshop, the Armory drawer and the WebSocket contexts have no menu groups", () => {
+test("Logbook, Compass, the Armory drawer and the WebSocket contexts have no menu groups", () => {
   const catalog = buildCatalog();
-  for (const context of ["logbook", "compass", "workshop", "armory.drawer", "websocket", "websocket.stream", "websocket.checkpoint", "websocket.inject"]) {
+  for (const context of ["logbook", "compass", "armory.drawer", "websocket", "websocket.stream", "websocket.checkpoint", "websocket.inject"]) {
     assert.deepEqual(catalog.groupsIn(context), [], context);
     assert.ok(catalog.inContext(context).every((a) => !a.group), context);
   }
@@ -336,7 +202,7 @@ test("every menu group has a label, an icon, a tone and a description", () => {
   }
 });
 
-test("buildCatalog marks the 10 reorderable built-in Go to actions as positionalDefault while keeping Home, Settings, Connections and Reset Text Size fixed", () => {
+test("buildCatalog marks the 9 reorderable built-in Go to actions as positionalDefault while keeping Home, Settings, Connections and Reset Text Size fixed", () => {
   const catalog = buildCatalog();
   const positionalIds = [
     "global.go-ledger",
@@ -345,7 +211,6 @@ test("buildCatalog marks the 10 reorderable built-in Go to actions as positional
     "global.go-launchpad",
     "global.go-armory",
     "global.go-logbook",
-    "global.go-workshop",
     "global.go-cyberchef",
     "global.go-excalidraw",
     "global.go-interact",
@@ -358,7 +223,7 @@ test("buildCatalog marks the 10 reorderable built-in Go to actions as positional
   }
 });
 
-test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railOrder on both platforms", () => {
+test("buildCatalog assigns positional 2-8 and alt+shift+1..2 defaults from railOrder on both platforms", () => {
   const customOrder = [
     "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2
     "interact",   // slot 3 -> ⌘3 / Ctrl+3
@@ -369,9 +234,8 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railO
     "armory",     // slot 8 -> ⌘8 / Ctrl+8
     "checkpoint", // slot 9 -> ⌘⌥⇧1 / Ctrl+Alt+Shift+1
     "compass",    // slot 10 -> ⌘⌥⇧2 / Ctrl+Alt+Shift+2
-    "workshop",   // slot 11 -> ⌘⌥⇧3 / Ctrl+Alt+Shift+3
   ];
-  const catalog = buildCatalog({ railOrder: customOrder, extensions: [{ Name: "Repeater" }] });
+  const catalog = buildCatalog({ railOrder: customOrder });
 
   const expected = [
     ["global.go-home", ["meta+1"], ["ctrl+1"]],
@@ -384,7 +248,6 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railO
     ["global.go-armory", ["meta+8"], ["ctrl+8"]],
     ["global.go-checkpoint", ["meta+alt+shift+1"], ["ctrl+alt+shift+1"]],
     ["global.go-compass", ["meta+alt+shift+2"], ["ctrl+alt+shift+2"]],
-    ["global.go-workshop", ["meta+alt+shift+3"], ["ctrl+alt+shift+3"]],
     ["global.go-settings", ["meta+,"], ["ctrl+,"]],
     ["global.connections", ["meta+9"], ["ctrl+9"]],
     ["global.reset-text-size", ["meta+0"], ["ctrl+0"]],
@@ -393,7 +256,7 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railO
     assert.deepEqual(catalog.get(id).defaults, { [MACOS]: mac, [WINDOWS_LINUX]: win }, id);
   }
 
-  // Go to group emits Home, then the 10 built-in pages in rail order, then Settings, then extensions.
+  // Go to group emits Home, then the 9 built-in pages in rail order, then Settings.
   const goOrder = catalog
     .inContext("global")
     .filter((a) => a.group === "go")
@@ -409,18 +272,16 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railO
     "global.go-armory",
     "global.go-checkpoint",
     "global.go-compass",
-    "global.go-workshop",
     "global.go-settings",
-    "global.open-extension.repeater",
   ]);
 });
 
 test("railSlotDefaultBinding formats primary 2-8 and overflow alt+shift+1..9 bindings per platform", () => {
   assert.equal(railSlotDefaultBinding({ id: "ledger" }, 0, MACOS), "meta+2");
   assert.equal(railSlotDefaultBinding({ id: "ledger" }, 0, WINDOWS_LINUX), "ctrl+2");
-  assert.equal(railSlotDefaultBinding({ id: "workshop" }, 6, MACOS), "meta+8");
-  assert.equal(railSlotDefaultBinding({ id: "cyberchef" }, 7, MACOS), "meta+alt+shift+1");
-  assert.equal(railSlotDefaultBinding({ id: "excalidraw" }, 8, WINDOWS_LINUX), "ctrl+alt+shift+2");
-  assert.equal(railSlotDefaultBinding({ id: "interact" }, 9, MACOS), "meta+alt+shift+3");
+  assert.equal(railSlotDefaultBinding({ id: "cyberchef" }, 6, MACOS), "meta+8");
+  assert.equal(railSlotDefaultBinding({ id: "excalidraw" }, 7, MACOS), "meta+alt+shift+1");
+  assert.equal(railSlotDefaultBinding({ id: "interact" }, 8, WINDOWS_LINUX), "ctrl+alt+shift+2");
+  assert.equal(railSlotDefaultBinding({ id: "extra" }, 9, MACOS), "meta+alt+shift+3");
   assert.equal(railSlotDefaultBinding({ id: "extra" }, 16, MACOS), null);
 });

@@ -249,62 +249,26 @@ test("the app's WebSocket drawer context overlaps the Ledger drawer", () => {
   assert.deepEqual(websocket.overlaps, ["ledger.drawer-open"]);
 });
 
-// Extension navigation defaults (⌘⌥1–9) follow the extension load order, so
-// they move when extensions are reordered. A customization stores the full
-// key list and can keep an old positional default; the moved default yields.
-const altMeta = (key) => keydown(key, { metaKey: true, altKey: true });
-const beforeReorder = buildCatalog({ extensions: [{ Name: "first" }, { Name: "alpha" }, { Name: "beta" }] });
-const reordered = buildCatalog({ extensions: [{ Name: "first" }, { Name: "beta" }, { Name: "alpha" }] });
-const customizedAlpha = saved([
-  {
-    ...settleProfile(beforeReorder, factoryProfile("mine", "Mine")),
-    overrides: {
-      [MACOS]: [{ action: "global.open-extension.alpha", keys: ["meta+alt+2", "meta+alt+8"] }],
-      [WINDOWS_LINUX]: [],
-    },
-  },
-]);
-
-test("after a reorder, a moved extension default that collides with a customization is unbound and the profile stays live", () => {
-  const mac = createDispatcher({ catalog: reordered, platform: MACOS, keybindings: customizedAlpha });
-  assert.deepEqual(mac.bindingsFor("global.open-extension.alpha"), ["meta+alt+2", "meta+alt+8"]);
-  assert.deepEqual(mac.bindingsFor("global.open-extension.beta"), [], "beta's new ⌘⌥2 yields");
-  assert.deepEqual(mac.bindingsFor("global.open-extension.first"), ["meta+alt+1"]);
-  assert.equal(mac.resolve(altMeta("2"), home), "global.open-extension.alpha");
-  let problem;
-  mac.subscribe((snapshot) => (problem = snapshot.problem));
-  assert.equal(problem, "", "no fallback to factory shortcuts");
-  assert.deepEqual(validateKeybindings(reordered, customizedAlpha.config), []);
-});
-
 test("the catalog descriptor marks positional defaults for the backend", () => {
-  const { actions } = catalogDescriptor(reordered);
+  const { actions } = catalogDescriptor(buildCatalog());
   const flag = (id) => actions.find((action) => action.id === id).positionalDefault;
-  assert.equal(flag("global.open-extension.beta"), true);
+  assert.equal(flag("global.go-ledger"), true);
   assert.equal(flag("global.go-home"), false);
 });
 
-test("settling does not record a yielded positional default, so freeing the binding restores it", () => {
-  const settled = settleProfile(reordered, activeProfile(customizedAlpha.config));
-  assert.deepEqual(settled.overrides[MACOS], [
-    { action: "global.open-extension.alpha", keys: ["meta+alt+2", "meta+alt+8"] },
-  ]);
-  const freed = { ...settled, overrides: { ...settled.overrides, [MACOS]: [{ action: "global.open-extension.alpha", keys: ["meta+alt+8"] }] } };
-  assert.deepEqual(profileKeymap(reordered, freed, MACOS).bindingsFor("global.open-extension.beta"), ["meta+alt+2"]);
-});
-
 test("a customization that takes a stable default is still a duplicate", () => {
+  const catalog = buildCatalog();
   const config = saved([
     profile(
       "a",
       "A",
-      { [MACOS]: [{ action: "global.open-extension.alpha", keys: ["meta+1"] }] },
-      reordered.actions.map((action) => action.id),
+      { [MACOS]: [{ action: "global.open-project", keys: ["meta+1"] }] },
+      catalog.actions.map((action) => action.id),
     ),
   ]).config;
   assert.deepEqual(
-    validateKeybindings(reordered, config).map(({ kind, actions }) => ({ kind, actions })),
-    [{ kind: "duplicate", actions: ["global.go-home", "global.open-extension.alpha"] }],
+    validateKeybindings(catalog, config).map(({ kind, actions }) => ({ kind, actions })),
+    [{ kind: "duplicate", actions: ["global.go-home", "global.open-project"] }],
   );
 });
 
@@ -499,7 +463,6 @@ test("a built-in page's positional default yields when colliding with a custom b
       "launchpad",
       "armory",
       "logbook",
-      "workshop",
       "cyberchef",
       "excalidraw",
     ],
@@ -533,7 +496,6 @@ test("a built-in page's positional default yields when colliding with a custom b
       "launchpad",
       "armory",
       "logbook",
-      "workshop",
       "cyberchef",
       "excalidraw",
     ],

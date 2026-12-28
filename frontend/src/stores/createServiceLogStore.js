@@ -1,18 +1,16 @@
-// The Service log drawer's data: the service's own messages, oldest first,
-// and the extensions' names its lines carry. It reads through the injected
-// `api` (serviceLogApi.js over the service client; tests pass a fake client):
+// The Service log drawer's data: the service's own messages, oldest first.
+// It reads through the injected `api` (serviceLogApi.js over the service
+// client; tests pass a fake client):
 //
 //   logs() -> [log], oldest first, in toLog's fields
-//   extensionNames() -> {id: name}
 //   pairNumber(id) -> the pair's number, or null when it's gone
 //
-// serviceLogStore.js routes log.added batches to onLogs. A part that fails
-// to read stays as it was and the other loads.
+// serviceLogStore.js routes log.added batches to onLogs.
 import { writable } from "svelte/store";
 import { toLog } from "./serviceLogApi.js";
 
 const MAX_LOGS = 2000;
-const empty = () => ({ logs: [], extensionNames: {} });
+const empty = () => ({ logs: [] });
 
 export function createServiceLogStore(api) {
   let current = empty();
@@ -26,26 +24,18 @@ export function createServiceLogStore(api) {
     store.set(next);
   }
 
-  async function read(part, run, load) {
-    try {
-      const value = await load();
-      if (run !== generation) return;
-      if (part === "logs") {
-        seenIDs.clear();
-        for (const l of value) seenIDs.add(l.ID);
-        set({ ...current, logs: value });
-      } else {
-        set({ ...current, [part]: value });
-      }
-    } catch (err) {
-      console.error(`Reading the Service log's ${part} failed:`, err);
-    }
-  }
-
-  /** Reads the log and the extensions' names. Also the store's resync. */
+  /** Reads the log. Also the store's resync. A failure keeps it as it was. */
   async function populate() {
     const run = ++generation;
-    await Promise.all([read("logs", run, api.logs), read("extensionNames", run, api.extensionNames)]);
+    try {
+      const logs = await api.logs();
+      if (run !== generation) return;
+      seenIDs.clear();
+      for (const l of logs) seenIDs.add(l.ID);
+      set({ ...current, logs });
+    } catch (err) {
+      console.error("Reading the Service log failed:", err);
+    }
   }
 
   /** A batch of log.added events, applied in a single store update. */

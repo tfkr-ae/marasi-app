@@ -519,7 +519,7 @@ html.mobile.dark .logbook-pair-expanded > .card {
 	}
 }
 
-/* Mobile drawers (extension logs, extension drawers): a full-screen sheet
+/* Mobile drawers (the Service log): a full-screen sheet
    inside the safe area, like the modals, at any width; long log lines
    wrap instead of scrolling sideways. */
 html.mobile .drawer-backdrop .drawer {

@@ -1,4 +1,4 @@
-import { CONTEXTS, extensionPageContext } from "./contexts.js";
+import { CONTEXTS } from "./contexts.js";
 import { isReservedBinding } from "./gate.js";
 import { normalizeBinding } from "./keys.js";
 import { OPEN_MENU } from "./keymap.js";
@@ -253,7 +253,6 @@ const TAIL_FACTORY_ACTIONS = [
     ["forward-picked", "Forward Picked Items", "Forward the picked items, or every item when none are picked", "forward, bulk, picked, all, intercept", primary("shift+f"), { group: "held" }],
     ["drop-picked", "Drop Picked Items", "Drop the picked items, or every item when none are picked", "drop, bulk, picked, all, intercept", primary("shift+d"), { group: "held" }],
     ["toggle-stream-intercept", "Toggle Stream Intercept", "Turn Stream intercept on or off", "stream, intercept, toggle, grpc, messages", primary("t"), { group: "held" }],
-    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
   ...pageActions("checkpoint.item", [
     ["edit-intercepted", "Edit Intercepted Item", "Focus the selected item's intercepted side", "intercept, edit, focus", primary("e"), { group: "selected" }],
@@ -302,12 +301,6 @@ const TAIL_FACTORY_ACTIONS = [
     ["new-rule", "New Rule", "Add a scope rule to the open project", "new, create, add, rule, scope, include, exclude", primary("n")],
     ["focus-filter", "Filter Rules", "Jump to the Filter rules field", "filter, find, search, rules, scope", primary("f")],
     ["focus-test", "Test URL", "Jump to the Test strip's URL field", "test, check, url, scope, in scope, out of scope", primary("t")],
-  ]),
-  ...pageActions("workshop", [
-    ["toggle-settings", "Toggle Workshop Settings", "Toggle Settings Accordian", "settings, toggle", primary("p")],
-    ["edit-code", "Edit Workshop", "Jump to code editor", "edit, code", primary("e")],
-    ["update-code", "Update Workshop", "Execute Workshop Code", "execute, code", primary("enter")],
-    ["show-logs", "Show Logs", "Show Extension Logs", "logs, lua", primary("l")],
   ]),
   ...pageActions("cyberchef", [
     ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("enter")],
@@ -405,178 +398,6 @@ export function slugify(name) {
     .replace(/^-+|-+$/g, "");
 }
 
-// Checkpoint is an extension with its own navigation action.
-const BUILT_IN_EXTENSIONS = new Set(["checkpoint"]);
-
-// Extension action ids. Each prefix belongs to one kind of action, so an
-// extension can never declare an id Marasi uses for it:
-// - global.open-extension.<extension>: Marasi's navigation to its page;
-// - extension-page.<extension>.<slug>: Marasi's own actions on that page
-//   (and the page's menu context id is extension-page.<extension>);
-// - extension.<extension>.<declared action>: actions the extension declares.
-// <extension> is the slug of the extension name (stable across projects,
-// unlike its per-project ID); nothing uses list positions.
-export function extensionNavigationActionId(extensionName) {
-  return `global.open-extension.${slugify(extensionName)}`;
-}
-
-export function extensionPageContextId(extensionName) {
-  return `extension-page.${slugify(extensionName)}`;
-}
-
-export function extensionPageActionId(extensionName, slug) {
-  return `${extensionPageContextId(extensionName)}.${slug}`;
-}
-
-export function extensionMenuActionId(extensionName, declaredAction) {
-  const slug = slugify(declaredAction ?? "");
-  return slug ? `extension.${slugify(extensionName)}.${slug}` : null;
-}
-
-// GUI targets an extension renders that persist (toasts do not). Only an
-// extension that rendered one has a page worth opening: every extension is
-// a Lua script, and Workshop, for one, has its own core page and would
-// otherwise appear twice.
-const GUI_TARGETS = ["icon", "main", "panel", "menu"];
-
-// The loaded extensions that rendered a GUI, in load order. `extensionsUI`
-// is the per-extension store of rendered targets.
-export function extensionsWithGUI(extensions = [], extensionsUI = {}) {
-  return extensions.filter((extension) =>
-    GUI_TARGETS.some((target) => extensionsUI?.[extension?.Name]?.[target] != null),
-  );
-}
-
-// Extensions with a page and a navigation action, in load order. Names whose
-// slug is empty or already taken keep only the first extension.
-function navigableExtensions(extensions) {
-  const seen = new Set();
-  return extensions.filter((extension) => {
-    const slug = slugify(extension?.Name ?? "");
-    if (!slug || BUILT_IN_EXTENSIONS.has(extension.Name) || seen.has(slug)) return false;
-    seen.add(slug);
-    return true;
-  });
-}
-
-// Opening an extension page from the global menu. Identity comes from the
-// extension name; the factory default keeps today's positional ⌘⌥1–9
-// (Ctrl+Alt+1–9) taken from the current extension order, so a persisted
-// override (keyed by id) never moves to another extension when the order
-// changes. Extensions past the ninth have no default. These defaults are
-// marked `positionalDefault`: they move with the order, so an inherited one
-// yields to any binding that collides with it (see createKeymap).
-export function extensionNavigationActions(extensions = []) {
-  return navigableExtensions(extensions).map((extension, index) =>
-    action(
-      extensionNavigationActionId(extension.Name),
-      extension.Name,
-      `Open ${extension.Name}`,
-      `${extension.Name}`,
-      index < 9 ? primary(`alt+${index + 1}`) : { [MACOS]: [], [WINDOWS_LINUX]: [] },
-      { positionalDefault: true, group: "go" },
-    ),
-  );
-}
-
-// An extension menu item's `keys`: `[mac, windows/linux]`, or one string in
-// hotkeys-js notation ("⌘+⇧+V, ctrl+⇧+V") used on both platforms.
-// Entries that do not parse are dropped: extension data never breaks the
-// catalog.
-function extensionItemDefaults(keys) {
-  const parse = (list) =>
-    list.map((text) => (typeof text === "string" ? normalizeBinding(text) : null)).filter(Boolean);
-  if (Array.isArray(keys)) {
-    return { [MACOS]: parse(keys.slice(0, 1)), [WINDOWS_LINUX]: parse(keys.slice(1, 2)) };
-  }
-  if (typeof keys !== "string") return { [MACOS]: [], [WINDOWS_LINUX]: [] };
-  // hotkeys-js splits on commas; an empty piece is the "," key itself.
-  const pieces = [];
-  for (const piece of keys.replace(/\s/g, "").split(",")) {
-    if (piece === "" && pieces.length) pieces[pieces.length - 1] += ",";
-    else if (piece !== "") pieces.push(piece);
-  }
-  const both = [...new Set(parse(pieces))];
-  return { [MACOS]: both, [WINDOWS_LINUX]: [...both] };
-}
-
-// Factory defaults must form a valid profile (see validateProfile in
-// profiles.js; the menu tests check the real catalog), and extension
-// data must not break that: an extension default is dropped when it is a
-// reserved key, opens the Marasi menu, is ⌥ + a global menu group's factory
-// letter (the key that opens it in the menu), or is already bound on the
-// same page (Toggle Settings or an earlier item). The action stays, unbound
-// for that key; the researcher can bind it.
-function takenOnExtensionPage(toggleSettings) {
-  const menu = FACTORY_ACTIONS.find((a) => a.id === OPEN_MENU);
-  const letters = FACTORY_MENU_GROUPS.filter((group) => group.context === "global").map(
-    (group) => `alt+${group.letter.toLowerCase()}`,
-  );
-  return Object.fromEntries(
-    PLATFORMS.map((platform) => [
-      platform,
-      new Set(
-        [...menu.defaults[platform], ...toggleSettings.defaults[platform], ...letters].map(normalizeBinding),
-      ),
-    ]),
-  );
-}
-
-function claimDefaults(defaults, taken) {
-  const claimed = {};
-  for (const platform of PLATFORMS) {
-    claimed[platform] = defaults[platform].filter(
-      (binding) => !isReservedBinding(binding) && !taken[platform].has(binding),
-    );
-    claimed[platform].forEach((binding) => taken[platform].add(binding));
-  }
-  return claimed;
-}
-
-// Each extension page's menu: Marasi's Toggle Settings, then the actions the
-// extension declares with `marasi:render("menu", ...)`. `menus` maps an
-// extension name to its rendered menu items. A declared action's identity is
-// its `action` (the Lua function it calls); items without one run nothing
-// and are not catalog actions. A repeated action slug keeps the first item.
-export function extensionPageMenus(extensions = [], menus = {}) {
-  const contexts = [];
-  const actions = [];
-  for (const extension of navigableExtensions(extensions)) {
-    const name = extension.Name;
-    const context = extensionPageContextId(name);
-    contexts.push(extensionPageContext(context, name));
-    actions.push(
-      action(
-        extensionPageActionId(name, "toggle-settings"),
-        `Toggle ${name} Settings`,
-        "Toggle Settings Accordian",
-        "settings, toggle",
-        primary("p"),
-        { context },
-      ),
-    );
-    const items = Array.isArray(menus?.[name]) ? menus[name] : [];
-    const seen = new Set();
-    const taken = takenOnExtensionPage(actions.at(-1));
-    for (const item of items) {
-      const id = extensionMenuActionId(name, typeof item?.action === "string" ? item.action : "");
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      actions.push(
-        action(
-          id,
-          String(item.name ?? item.action),
-          String(item.subtitle ?? ""),
-          String(item.keywords ?? ""),
-          claimDefaults(extensionItemDefaults(item.keys), taken),
-          { context },
-        ),
-      );
-    }
-  }
-  return { contexts, actions };
-}
-
 export function createCatalog(definitions, { contexts = CONTEXTS, groups = FACTORY_MENU_GROUPS } = {}) {
   const contextIds = new Set(contexts.map((context) => context.id));
   const groupKey = (context, id) => `${context}\u0000${id}`;
@@ -619,13 +440,8 @@ export function createCatalog(definitions, { contexts = CONTEXTS, groups = FACTO
   };
 }
 
-// The app's catalog: factory actions (ordered by `railOrder`, defaulting to
-// canonical order when omitted) plus actions derived from app data (the
-// loaded extensions and the menus their pages have rendered).
-export function buildCatalog({ extensions = [], extensionMenus = {}, railOrder = null } = {}) {
-  const pages = extensionPageMenus(extensions, extensionMenus);
-  return createCatalog(
-    [...factoryActions(railOrder), ...extensionNavigationActions(extensions), ...pages.actions],
-    { contexts: [...CONTEXTS, ...pages.contexts] },
-  );
+// The app's catalog: factory actions, ordered by `railOrder` (canonical order
+// when omitted).
+export function buildCatalog({ railOrder = null } = {}) {
+  return createCatalog(factoryActions(railOrder));
 }

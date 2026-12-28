@@ -208,15 +208,3 @@ export function chromeError(toastStore, fallback) {
 		toastError(toastStore, chromeErrorText(error, fallback));
 	};
 }
-
-/** Toggles the right-hand extension logs drawer for `extensionName`. */
-export function toggleExtensionLogs(drawerStore, extensionName) {
-	if (get(drawerStore).open) return drawerStore.close();
-	drawerStore.open({
-		id: "extension-logs",
-		meta: { extensionName },
-		height: "h-full",
-		width: "w-3/5",
-		position: "right",
-	});
-}

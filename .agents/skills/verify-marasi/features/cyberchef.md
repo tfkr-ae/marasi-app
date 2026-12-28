@@ -40,14 +40,14 @@ Proven sequences:
  {"click":"dialog[open] button","hasText":"New Recipe"},{"waitText":"Recipe 2"}]}
 ```
 
-`{"key":"cmd+n"},{"waitText":"Recipe 3"}` proves the shortcut path. Send to CyberChef, from `/workshop` (the Workshop's Lua editor is an editor like any other):
+`{"key":"cmd+n"},{"waitText":"Recipe 3"}` proves the shortcut path. Send to CyberChef, from Checkpoint's Rules (its Lua editor is an editor like any other):
 
 ```json
-{"name":"send-to-chef","steps":[{"waitText":"Welcome to the Marasi Workshop"},{"click":"div[data-language=lua]"},
+{"name":"send-to-chef","steps":[{"text":"Rules"},{"waitText":"interceptRequest"},{"click":"div[data-language=lua]"},
  {"key":"cmd+alt+c"},{"waitPath":"/cyberchef"},{"waitNoText":"Loading CyberChef","timeoutMs":30000}]}
 ```
 
-then `drive.sh cyberchef steps '{"name":"after-send","steps":[{"waitText":"Recipe 1"}]}'` and check its screenshot: the Workshop's text is the input. Insert, with one proxied pair (see ledger.md for capturing one):
+then `drive.sh cyberchef steps '{"name":"after-send","steps":[{"waitText":"Recipe 1"}]}'` and check its screenshot: the rules are the input. Insert, with one proxied pair (see ledger.md for capturing one):
 
 ```json
 {"name":"chef-insert","steps":[{"waitText":"Recipe 1"},{"key":"cmd+i"},{"waitSelector":"[data-testid=insert-panel]"},

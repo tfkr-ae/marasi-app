@@ -27,7 +27,7 @@ import {
 const homeOn = (profileId, platform = MACOS) => ({ profileId, platform, actionId: "global.go-home" });
 
 // A saved config with a customized active profile ("Work": Home on ⌘H as
-// well, Ledger unbound on Windows/Linux, a dormant extension override).
+// well, Ledger unbound on Windows/Linux, a dormant override).
 function workDraft() {
   const work = profile("work", "Work", {
     [MACOS]: [
@@ -174,7 +174,7 @@ test("platform reset returns every action of that variant to its default and lea
   assert.equal(isPlatformCustomized(catalog, draft, { profileId: "work", platform: WINDOWS_LINUX }), true);
 });
 
-test("platform reset keeps customizations of unavailable extension actions, which have no row to restore them", () => {
+test("platform reset keeps customizations of actions this build lacks, which have no row to restore them", () => {
   const draft = resetPlatform(catalog, workDraft(), { profileId: "work", platform: MACOS });
   assert.deepEqual(find(draft, "work").overrides[MACOS], [{ action: "extension.gone.do-thing", keys: ["meta+alt+9"] }]);
   // Only a dormant override left: nothing on this platform can be reset.

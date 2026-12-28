@@ -28,7 +28,6 @@ const routes = {
 	// "Templates" is the dock's header, or its strip label when collapsed.
 	armory: { selector: '[title="Armory"], [title^="Armory · "]', path: "/armory", expected: "Templates" },
 	logbook: { selector: '[title="Logbook"]', path: "/logbook", expected: "In progress" },
-	workshop: { selector: '[title="Workshop"]', path: "/workshop", expected: "Workshop Settings" },
 	// The frame is titled CyberChef too, so the rail's link is named by tag.
 	// Their tab names change with Rename and Delete, so these two wait for
 	// the page's own root element instead of text.

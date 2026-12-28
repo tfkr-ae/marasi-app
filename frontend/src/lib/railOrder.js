@@ -9,7 +9,7 @@ export const HOME_RAIL_PAGE = Object.freeze({
   actionId: "global.go-home",
 });
 
-// The 10 reorderable built-in pages below Home, in canonical factory order.
+// The 9 reorderable built-in pages below Home, in canonical factory order.
 export const BUILTIN_RAIL_PAGES = Object.freeze([
   Object.freeze({
     id: "ledger",
@@ -58,14 +58,6 @@ export const BUILTIN_RAIL_PAGES = Object.freeze([
     actionId: "global.go-logbook",
     description: "Review test cases and findings",
     keywords: "logbook,findings,tests",
-  }),
-  Object.freeze({
-    id: "workshop",
-    label: "Workshop",
-    route: "/workshop",
-    actionId: "global.go-workshop",
-    description: "Extend Marasi",
-    keywords: "Workshop",
   }),
   Object.freeze({
     id: "cyberchef",
