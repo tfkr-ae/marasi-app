@@ -1,7 +1,7 @@
 // The app's one door to the Wails runtime for everything that isn't a
-// binding: events, the window title and opening links in the browser. Other
-// files import from here, never from the runtime itself. The root layout
-// imports it, which also makes binding errors read as their message.
+// binding: events, the window title, reading the clipboard and opening links in
+// the browser. Other files import from here, never from the runtime itself. The
+// root layout imports it, which also makes binding errors read as their message.
 //
 // A subscriber's callback receives the event's payload. `on` returns a
 // function that removes that one listener, and `off` removes every listener
@@ -18,6 +18,7 @@ export function createRuntime(getRuntime) {
 		on: (name, callback) => getRuntime().Events.On(name, payload(callback)),
 		off: (name) => getRuntime().Events.Off(name),
 		setWindowTitle: (title) => getRuntime().Window.SetTitle(title),
+		clipboardText: () => getRuntime().Clipboard.Text(),
 		openURL: (url) => getRuntime().Browser.OpenURL(url),
 		// Resolves to Go's OS (runtime.GOOS: "ios", "android", "darwin"…),
 		// for platform.js. It asks Go: Wails gives iOS pages no
@@ -26,7 +27,7 @@ export function createRuntime(getRuntime) {
 	};
 }
 
-export const { on, off, setWindowTitle, openURL, platformOS } = createRuntime(() => wails);
+export const { on, off, setWindowTitle, clipboardText, openURL, platformOS } = createRuntime(() => wails);
 
 // Make RuntimeError read as its message alone. A failed binding call rejects
 // with a RuntimeError whose message is the Go error's text, and the UI shows
