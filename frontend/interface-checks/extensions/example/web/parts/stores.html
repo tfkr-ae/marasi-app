@@ -1,0 +1,24 @@
+<!-- Stores: a text kept in the project, and a count for as long as the page lasts. -->
+<section id="stores">
+  <h2>Stores</h2>
+  <textarea aria-label="Kept in the project"></textarea>
+  <p><button type="button">Count</button> <output></output></p>
+  <p role="status"></p>
+</section>
+<script>
+  {
+    const section = document.querySelector("#stores");
+    const text = marasi.store("text", "", { persist: true });
+    const count = marasi.store("count", 0);
+    const area = section.querySelector("textarea");
+    text.subscribe((value) => {
+      // Setting the same text would move the caret.
+      if (area.value !== value) area.value = value;
+    });
+    area.addEventListener("input", () => text.set(area.value));
+    text.error.subscribe((error) => (section.querySelector("[role=status]").textContent = error ? `Not saved: ${error.message}` : ""));
+    count.subscribe((value) => (section.querySelector("output").textContent = value));
+    section.querySelector("button").addEventListener("click", () => count.update((n) => n + 1));
+    text.ready.then(() => (section.dataset.ready = "true"));
+  }
+</script>

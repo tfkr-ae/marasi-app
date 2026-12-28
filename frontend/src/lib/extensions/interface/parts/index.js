@@ -19,6 +19,7 @@ import { logbook } from "./logbook.js";
 import { own } from "./own.js";
 import { scope } from "./scope.js";
 import { settings } from "./settings.js";
+import { stores } from "./stores.js";
 import { traffic } from "./traffic.js";
 
 export const PARTS = [
@@ -32,6 +33,9 @@ export const PARTS = [
   logbook,
   launchpad,
   scope,
+
+  // Stores.
+  stores,
 
   // The app's look.
 

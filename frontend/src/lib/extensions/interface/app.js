@@ -2,6 +2,7 @@
 // as it starts. A part that needs more of the app adds it here.
 import { extensionsApi, extensionsStore } from "../../../stores/extensionsStore.js";
 import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
+import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { service } from "../../service/index.js";
 
 export const interfaceApp = () => ({
@@ -10,6 +11,9 @@ export const interfaceApp = () => ({
   api: extensionsApi,
   service,
   log: interfaceLogs.add,
+
+  // What keeps the persisted stores.
+  stores: interfaceStores,
 
   // The app's look.
 

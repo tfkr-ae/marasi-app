@@ -11,6 +11,7 @@ import { createProjectStore } from "./createProjectStore.js";
 import { projectData } from "./projectData.js";
 import { clearClientSettingsCache, primeClientSettings } from "./clientSettingsApi.js";
 import { activeConnectionId } from "./activeConnection.js";
+import { interfaceStores } from "./interfaceStoresStore.js";
 // serviceLogStore registers itself with projectData when its module loads,
 // and isn't imported elsewhere before the first load.
 import "./serviceLogStore.js";
@@ -47,7 +48,11 @@ export async function resyncProject() {
 
 export const projectStore = createProjectStore(
   createProjectApi(service, {
-    confirmSwitch: () => ConfirmProjectSwitch(),
+    async confirmSwitch() {
+      if (!(await ConfirmProjectSwitch())) return false;
+      await interfaceStores.saveBeforeLeaving();
+      return true;
+    },
     loadProject,
     recentProjects: () => RecentProjects(get(activeConnectionId)),
     renameRecentProject: (path, name, newPath) => RenameRecentProject(get(activeConnectionId), path, name, newPath),
