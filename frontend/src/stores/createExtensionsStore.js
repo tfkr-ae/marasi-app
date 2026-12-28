@@ -15,8 +15,9 @@
 // page watches (`watch`).
 import { derived, get, writable } from "svelte/store";
 import { latestRequest } from "../lib/latestRequest.js";
-import { isSuperseded, superseded } from "../lib/service/errors.js";
-import { toDetails, toExtension, toLine } from "./extensionsApi.js";
+import { isSuperseded, ServiceError, superseded } from "../lib/service/errors.js";
+import { declaredSettings, nonDefault } from "../lib/extensions/settings.js";
+import { keyPath, settingsWrite, toDetails, toDocument, toExtension, toLine } from "./extensionsApi.js";
 
 /** As many log lines as Marasi keeps of an extension. */
 const MAX_LINES = 500;
@@ -30,6 +31,9 @@ const STALE = new Set(["project_changed", "extension_changed", "extension_remove
 
 /** Whether a refused call read the extensions again: what it was for has changed. */
 export const isStale = (err) => STALE.has(err?.code);
+
+// Refusals that mean another client saved the settings since they were read.
+const CONFLICTS = new Set(["revision_conflict", "extension_settings_exist"]);
 
 const byName = (a, b) => a.name.localeCompare(b.name) || a.packageId.localeCompare(b.packageId) || a.id.localeCompare(b.id);
 const isInstalled = (extension) => extension.status !== "removed";
@@ -132,7 +136,21 @@ export function createExtensionsStore(api, timers = globalThis) {
   }
 
   const watched = () => (watchers > 0 ? (selectedOf(get(store))?.id ?? null) : null);
-  const readDetails = (id) => readPart("details", id, api.details);
+  // The settings Document is read first: a change between the two reads then
+  // refuses the next write, instead of being overwritten by it.
+  const readDetails = (id) =>
+    readPart("details", id, async (link, tokens) => {
+      const settingsDocument = await api.settingsDocument(link, tokens, id);
+      return { ...(await api.details(link, tokens, id)), settingsDocument };
+    });
+  // Puts what a write saved into the details read for `id`. A read already
+  // out may not hold it, so it changes nothing.
+  function putDetails(id, change) {
+    const { details } = get(store);
+    if (details?.id !== id) return;
+    reads.details.start();
+    update({ details: { id, value: { ...details.value, ...change(details.value) } } });
+  }
   const readSaved = (id) => readPart("saved", id, api.saved);
   async function readLogs() {
     const id = watched();
@@ -183,7 +201,40 @@ export function createExtensionsStore(api, timers = globalThis) {
       put(extension);
       if (extension.id === watched()) follow();
     }
-    return { ...extension, ...toDetails(answer) };
+    const savedKeys = await bound("reading an extension's saved keys", (link) => api.savedKeys(link, { project: get(store).project?.token }, answer));
+    return { ...extension, ...toDetails(answer), savedKeys };
+  }
+
+  // Saves one setting over the ones shown. Those at their default are left
+  // out, which is how Marasi resets one.
+  async function writeSetting(id, key, value) {
+    const shown = () => (get(store).details?.id === id ? get(store).details.value : null);
+    if (!shown()) await readDetails(id);
+    const details = shown();
+    if (!details) throw new Error("The extension's settings couldn't be read");
+    const settings = { ...details.settings, [key]: value };
+    const { method, path, options } = settingsWrite(id, details.settingsDocument, nonDefault(declaredSettings(details), settings));
+    try {
+      const doc = await call(id, method, path, options);
+      putDetails(id, (now) => ({ settings: { ...now.settings, [key]: value }, settingsDocument: toDocument(doc) }));
+    } catch (err) {
+      // With the extension still there, not_found is about the Document.
+      const gone = err?.code === "not_found" && installedOf(get(store)).some((e) => e.id === id);
+      if (!gone && !CONFLICTS.has(err?.code)) throw err;
+      await readDetails(id);
+      throw new ServiceError(`${method} ${path}: revision_conflict: another client changed the settings`, { status: err.status, code: "revision_conflict", ids: [] });
+    }
+  }
+  // One at a time: each is written over the revision the one before it made.
+  let saving = Promise.resolve();
+  function saveSetting(id, key, value) {
+    const run = generation;
+    const saved = saving.then(() => {
+      if (run !== generation) throw superseded("saving a setting");
+      return writeSetting(id, key, value);
+    });
+    saving = saved.catch(() => {});
+    return saved;
   }
 
   const details = (id) => bound("reading an extension", (link) => api.details(link, { project: get(store).project?.token }, id));
@@ -203,7 +254,7 @@ export function createExtensionsStore(api, timers = globalThis) {
       waiting: installed.filter(isWaiting),
       /** Removed extensions whose saved data the project keeps. */
       kept: state.all.filter((e) => !isInstalled(e)),
-      /** The selected extension with toDetails' fields once read, or null with none installed. */
+      /** The selected extension with toDetails' fields and `savedKeys` once read, or null with none installed. */
       selected: selected && details ? { ...toDetails({}), ...details, ...selected } : selected,
       tab: state.tab,
       /** Its `{documents, bytes, settings}` and log lines, null until read. */
@@ -285,6 +336,19 @@ export function createExtensionsStore(api, timers = globalThis) {
       return installedOf(get(store)).filter(isWaiting);
     },
     setEnabled: (id, enabled) => change(id, "POST", `/extensions/${id}/enable`, { body: { enabled } }),
+    /**
+     * Saves one of `id`'s settings; its default resets it. Rejects as
+     * `revision_conflict` when another client changed them since they were
+     * read, once they are read again.
+     */
+    saveSetting,
+    /** Saves an API key of `id`'s package on the instance machine, for every project there. */
+    async saveKey(id, key, value) {
+      const { packageId } = get(store).all.find((e) => e.id === id) ?? {};
+      if (!packageId) throw superseded("saving a key");
+      await call(id, "PUT", keyPath(packageId, key), { body: { value } });
+      putDetails(id, (now) => ({ savedKeys: [...new Set([...(now.savedKeys ?? []), key])] }));
+    },
     /** Uninstalls `id`, keeping its Documents and settings unless `deleteData`. */
     async uninstall(id, { deleteData = false } = {}) {
       const answer = await call(id, "DELETE", `/extensions/${id}`, deleteData ? { query: { delete_data: true } } : {});
