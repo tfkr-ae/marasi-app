@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { superseded } from "../service/errors.js";
+import { exfiltrates, permissionText, refusal, savedText, stripsOf } from "./extensionText.js";
+
+test("the state strip says what an extension waits for, or its error", () => {
+  assert.deepEqual(stripsOf({ status: "enabled" }), []);
+  assert.deepEqual(stripsOf({ status: "disabled" }), []);
+  assert.deepEqual(stripsOf({ status: "untrusted" }).map((s) => [s.key, s.text]), [["approval", "Needs approval"]]);
+  assert.deepEqual(stripsOf({ status: "error", error: "hooks.lua:18: oops" }).map((s) => [s.key, s.text]), [["error", "hooks.lua:18: oops"]]);
+  assert.equal(stripsOf({ status: "error", error: "" })[0].text, "Didn't load");
+});
+
+test("saved data reads as its documents, its size and whether settings were saved", () => {
+  assert.equal(savedText({ documents: 0, bytes: 0, settings: false }), "");
+  assert.equal(savedText({ documents: 1, bytes: 24 * 1024, settings: false }), "1 document, 24.0 KB");
+  assert.equal(savedText({ documents: 2, bytes: 10, settings: true }), "2 documents, 10 B and settings");
+  assert.equal(savedText({ documents: 0, bytes: 0, settings: true }), "Settings");
+});
+
+test("network and hooks:write can send project data out, and an unknown permission reads as its key", () => {
+  assert.deepEqual(["network", "hooks:write", "traffic:read"].map((p) => exfiltrates([p])), [true, true, false]);
+  assert.equal(permissionText("future:thing"), "future:thing");
+});
+
+test("a refusal is one short phrase, and a call the app has moved on from says nothing", () => {
+  const coded = (code, message) => Object.assign(new Error(`POST /x: ${code}`), { code, body: { error: code, message } });
+  assert.deepEqual(refusal("Not turned on", coded("extension_changed", "long")), { kind: "warning", text: "Extension changed" });
+  assert.deepEqual(refusal("Not turned on", coded("project_changed", "long")), { kind: "warning", text: "Project changed" });
+  assert.deepEqual(refusal("Not turned on", coded("not_found")), { kind: "warning", text: "Extension is gone" });
+  assert.deepEqual(refusal("Not turned on", coded("lua_error", "hooks.lua:3: oops")), { kind: "error", text: "Not turned on: hooks.lua:3: oops" });
+  assert.deepEqual(refusal("Not turned on", coded("internal_server_error")), { kind: "error", text: "Not turned on" });
+  assert.equal(refusal("Not turned on", superseded("POST /x")), null);
+});

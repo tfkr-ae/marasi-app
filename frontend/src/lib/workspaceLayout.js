@@ -40,6 +40,7 @@ export const WORKSPACE_AREAS = {
   checkpoint_dock: dockArea(CHECKPOINT_DOCK),
   armory_dock: dockArea(ARMORY_DOCK),
   logbook_dock: dockArea(LEDGER_DOCK),
+  extensions_dock: dockArea(LEDGER_DOCK),
   ledger_drawer: {
     defaults: { split: DRAWER_SPLIT.default, leftExpanded: false, rightExpanded: false },
     sanitize: (raw = {}) => ({

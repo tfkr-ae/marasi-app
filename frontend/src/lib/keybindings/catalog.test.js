@@ -84,7 +84,7 @@ test("the global menu groups gather Marasi's own actions as the spec lists them"
   );
   assert.deepEqual(inGroup("go"), [
     "go-home", "go-ledger", "go-compass", "go-checkpoint", "go-launchpad",
-    "go-armory", "go-logbook", "go-cyberchef", "go-excalidraw", "go-interact", "go-settings",
+    "go-armory", "go-logbook", "go-extensions", "go-cyberchef", "go-excalidraw", "go-interact", "go-settings",
   ]);
   assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "new-project", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
   assert.deepEqual(inGroup("browser").sort(), ["copy-certificate", "download-certificate", "start-chrome", "toggle-intercept"]);
@@ -223,7 +223,7 @@ test("buildCatalog marks the 9 reorderable built-in Go to actions as positionalD
   }
 });
 
-test("buildCatalog assigns positional 2-8 and alt+shift+1..2 defaults from railOrder on both platforms", () => {
+test("buildCatalog assigns positional 2-8 and alt+shift+1..3 defaults from railOrder on both platforms", () => {
   const customOrder = [
     "cyberchef",  // slot 2 -> ⌘2 / Ctrl+2
     "interact",   // slot 3 -> ⌘3 / Ctrl+3
@@ -234,6 +234,7 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..2 defaults from railO
     "armory",     // slot 8 -> ⌘8 / Ctrl+8
     "checkpoint", // slot 9 -> ⌘⌥⇧1 / Ctrl+Alt+Shift+1
     "compass",    // slot 10 -> ⌘⌥⇧2 / Ctrl+Alt+Shift+2
+    "extensions", // slot 11 -> ⌘⌥⇧3 / Ctrl+Alt+Shift+3
   ];
   const catalog = buildCatalog({ railOrder: customOrder });
 
@@ -248,6 +249,7 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..2 defaults from railO
     ["global.go-armory", ["meta+8"], ["ctrl+8"]],
     ["global.go-checkpoint", ["meta+alt+shift+1"], ["ctrl+alt+shift+1"]],
     ["global.go-compass", ["meta+alt+shift+2"], ["ctrl+alt+shift+2"]],
+    ["global.go-extensions", ["meta+alt+shift+3"], ["ctrl+alt+shift+3"]],
     ["global.go-settings", ["meta+,"], ["ctrl+,"]],
     ["global.connections", ["meta+9"], ["ctrl+9"]],
     ["global.reset-text-size", ["meta+0"], ["ctrl+0"]],
@@ -256,7 +258,7 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..2 defaults from railO
     assert.deepEqual(catalog.get(id).defaults, { [MACOS]: mac, [WINDOWS_LINUX]: win }, id);
   }
 
-  // Go to group emits Home, then the 9 built-in pages in rail order, then Settings.
+  // Go to group emits Home, then the 10 built-in pages in rail order, then Settings.
   const goOrder = catalog
     .inContext("global")
     .filter((a) => a.group === "go")
@@ -272,6 +274,7 @@ test("buildCatalog assigns positional 2-8 and alt+shift+1..2 defaults from railO
     "global.go-armory",
     "global.go-checkpoint",
     "global.go-compass",
+    "global.go-extensions",
     "global.go-settings",
   ]);
 });

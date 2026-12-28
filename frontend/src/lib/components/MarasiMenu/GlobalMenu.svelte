@@ -38,6 +38,7 @@
 		Settings,
 		Swords,
 		ChefHat,
+		Puzzle,
 		CookingPot,
 		Sun,
 		ToggleLeft,
@@ -129,6 +130,7 @@
 		"global.go-launchpad": () => closeAndGoto("/launchpad"),
 		"global.go-armory": () => closeAndGoto("/armory"),
 		"global.go-logbook": () => closeAndGoto("/logbook"),
+		"global.go-extensions": () => closeAndGoto("/extensions"),
 		"global.go-cyberchef": () => closeAndGoto("/cyberchef"),
 		"global.go-excalidraw": () => closeAndGoto("/excalidraw"),
 		"global.go-interact": () =>
@@ -202,6 +204,7 @@
 		"global.go-launchpad": SendIcon,
 		"global.go-armory": Swords,
 		"global.go-logbook": BookOpenCheckIcon,
+		"global.go-extensions": Puzzle,
 		"global.go-cyberchef": ChefHat,
 		"global.go-excalidraw": Brush,
 		"global.go-interact": ZapIcon,

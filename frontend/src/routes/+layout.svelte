@@ -462,6 +462,7 @@
 		Update: lazyModal(() => import("../lib/components/UpdateModal.svelte")),
 		UpstreamProxy: lazyModal(() => import("../lib/components/UpstreamProxyModal.svelte")),
 		UpstreamProxyCA: lazyModal(() => import("../lib/components/UpstreamProxyCAModal.svelte")),
+		UninstallExtension: lazyModal(() => import("../lib/extensions/UninstallModal.svelte")),
 		CompassRule: lazyModal(() => import("../lib/compass/RuleModal.svelte")),
 		ExportReport: lazyModal(() => import("../lib/logbook/ExportReview.svelte")),
 		Connections: lazyModal(() => import("../lib/connection/ConnectionsModal.svelte")),

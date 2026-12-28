@@ -302,6 +302,10 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-filter", "Filter Rules", "Jump to the Filter rules field", "filter, find, search, rules, scope", primary("f")],
     ["focus-test", "Test URL", "Jump to the Test strip's URL field", "test, check, url, scope, in scope, out of scope", primary("t")],
   ]),
+  ...pageActions("extensions", [
+    ["focus-search", "Search Extensions", "Jump to search input", "search, find, extensions", primary("s")],
+    ["toggle-sidebar", "Toggle Extensions Sidebar", "Collapse or expand the extensions sidebar", "sidebar, dock, extensions, collapse, expand", primary("\\")],
+  ]),
   ...pageActions("cyberchef", [
     ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("enter")],
     ["new-recipe", "New Recipe", "Start an empty recipe", "new, recipe", primary("n")],
