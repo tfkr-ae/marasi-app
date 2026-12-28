@@ -101,7 +101,7 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **What it declares.** `interfaceOf(manifest)` (`manifest.js`) reads and checks `clients["marasi-app"]`: every field, `styles` and `background` too. A `problem` shows as a strip on the Extensions page (`stripsOf`, key `interface`) and the interface isn't offered. `extensionInterfaces` (`stores/createExtensionInterfaces.js`) lists those that can open.
 - **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
-- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`.
+- **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`, and below for keys pressed inside an interface.
 
 ### The sandbox
 
@@ -130,6 +130,15 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **The first paint** has it already: `innerDocument` writes the mode, both styles and `ui.theme` (the SDK script's `data-theme`) before the interface's HTML. The `look` part then pushes the look before `ready()` resolves, and at each change.
 - **`styles: false`** leaves out both styles. `data-m-theme` and `ui.theme` stay.
 - **Checking it:** the `look` case compares the example with the app's own components in both modes, so a change to the app's buttons, fields or badges that `styles.css` doesn't follow fails there.
+
+### Shortcuts inside it
+
+The app can't see a key pressed in the frame, so the interface passes it on.
+
+- **The keys.** `shortcutsForInterfaces` (`keybindings/app.js`, over `keybindings/interfaceShortcuts.js`) lists the bindings of the `global` and `interface` contexts, and the `shortcuts` part sends them at the start and whenever `menuDispatcher` is configured: a binding, the profile, the rail order, an interface more or less.
+- **The press.** `sdk/parts/shortcuts.js` takes those keys at the window, before any listener of the extension's, and sends back only the binding. `menuDispatcher.press` looks up what it runs now, among those two contexts. An extension can fake a press, so nothing else about it is believed: the interface must be on screen and have the focus (`mount.isShown()`, `mount.isFocused()`).
+- **Fields.** A focused field keeps unmodified keys and those that edit text (`EDITS`), even when a profile binds them. Every other binding runs from a field too.
+- **The focus coming back.** When the menu or a modal closes, `overlayIsolation.js` focuses the outer frame. `relay.js` hands that on, and `sdk/focus.js` returns it to the field that had it, since the browser forgets that while the frame is inert.
 
 ### The project's data
 
@@ -162,7 +171,7 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
 - **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
 - **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
-- **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
+- **Global actions:** a new one can be faked by an extension, so it must not delete data or send it out without asking.
 - **Approval:** `InterfacePage`'s `open()` has the HTML before anything runs, and is the place to ask.
 
 ### Checking it

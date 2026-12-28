@@ -110,7 +110,7 @@ export const CONTEXTS = [
     isEligible: onRoute(`/${id}`),
   })),
   // An extension's interface, on a page of its own. Keys pressed inside its
-  // frame don't reach the app.
+  // frame come through interfaceShortcuts.js.
   {
     id: "interface",
     tier: "page",

@@ -5,6 +5,7 @@
 import { look } from "./look.js";
 import { own } from "./own.js";
 import { project } from "./project.js";
+import { shortcuts } from "./shortcuts.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -21,4 +22,5 @@ export const PARTS = [
   // The app's page: toasts, navigation, files and links.
 
   // The researcher's shortcuts.
+  shortcuts,
 ];

@@ -20,6 +20,7 @@ import { look } from "./look.js";
 import { own } from "./own.js";
 import { scope } from "./scope.js";
 import { settings } from "./settings.js";
+import { shortcuts } from "./shortcuts.js";
 import { traffic } from "./traffic.js";
 
 export const PARTS = [
@@ -40,4 +41,5 @@ export const PARTS = [
   // The app's page: toasts, navigation, files and links.
 
   // The researcher's shortcuts.
+  shortcuts,
 ];

@@ -16,4 +16,4 @@ Policy and sandbox don't cover everything, so each platform also closes its own 
 
 - A mistake in the bridge's list is a hole in the permissions, so it is tested with a hostile extension on every platform.
 - What the control API can't do for an extension is left out of the SDK: launches tagged with the extension, and scope rules it owns. An interface calls its own Extension route for those.
-- Keys pressed in the frame don't reach the app. The app gives the SDK the keys bound to global actions, and runs only those when the SDK passes them back, while that interface is on screen and focused. An extension can fake such a key press; no global action deletes data or sends it out.
+- Keys pressed in the frame don't reach the app. The app gives the SDK the keys bound to global actions and to the interface's own menu (Reload and Manage), and runs only those when the SDK passes them back, while that interface is on screen and focused. An extension can fake such a key press; no global action deletes data or sends it out.

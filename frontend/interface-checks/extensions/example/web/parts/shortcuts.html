@@ -1,0 +1,12 @@
+<!-- The researcher's shortcuts work in here by themselves. This shows the keys that are left for the interface. -->
+<section id="shortcuts">
+  <h2>Shortcuts</h2>
+  <input class="m-input" style="width: 14rem" aria-label="Text" placeholder="Press a key" />
+  <p role="status"></p>
+</section>
+<script>
+  addEventListener("keydown", ({ key, metaKey, ctrlKey, altKey, shiftKey }) => {
+    const names = [metaKey && "Meta", ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", key].filter(Boolean);
+    document.querySelector("#shortcuts [role=status]").textContent = `Got ${names.join("+")}`;
+  });
+</script>

@@ -91,16 +91,23 @@ function keptByEmbed(event) {
   );
 }
 
-export function shortcutGate(event, state) {
+// What the app's state says, whatever the key and wherever it was pressed.
+export function stateGate(state) {
   // The keybindings settings modal is recording a shortcut.
   if (state.capturing) return "blocked";
   // The Messages modal is an overlay menu context whose own menu actions run
   // through the dispatcher while it is open.
   if (state.modal && state.modal !== MESSAGES_MODAL) return "blocked";
-  if (blockedByFormField(event, state)) return "blocked";
-  if (unmodifiedKeyBelongsToPage(event)) return "blocked";
-  if (keptByEmbed(event)) return "blocked";
   // An open <dialog> without a modal is the Marasi menu itself.
   if (!state.modal && state.dialogOpen) return "menu-open";
   return "open";
+}
+
+export function shortcutGate(event, state) {
+  const gate = stateGate(state);
+  if (gate === "blocked") return "blocked";
+  if (blockedByFormField(event, state)) return "blocked";
+  if (unmodifiedKeyBelongsToPage(event)) return "blocked";
+  if (keptByEmbed(event)) return "blocked";
+  return gate;
 }

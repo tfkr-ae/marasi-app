@@ -6,6 +6,7 @@ import { extensionsApi, extensionsStore } from "../../../stores/extensionsStore.
 import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
+import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { phoneWidth } from "../../platform.js";
 import { service } from "../../service/index.js";
 import { themeOf } from "./theme.js";
@@ -25,4 +26,5 @@ export const interfaceApp = () => ({
   // The app's page: toasts, navigation, files and links.
 
   // The researcher's shortcuts.
+  shortcuts: shortcutsForInterfaces,
 });
