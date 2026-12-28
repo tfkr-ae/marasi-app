@@ -14,8 +14,9 @@ import { isSuperseded } from "../lib/service/errors.js";
  * `{approved, known, permissions}`, the last two whether any was approved for
  * the package and with which permissions last, and
  * `approve(packageId, html, permissions)` adds one.
+ * `allowed` is a store of whether interfaces may run (interfacesAllowed).
  */
-export function createInterfaceApprovals(extensions, device) {
+export function createInterfaceApprovals(extensions, device, allowed) {
   const store = writable(0);
   // By extension id: the version approved in the app whose HTML is still to
   // be read, and `reading` while it is.
@@ -70,11 +71,12 @@ export function createInterfaceApprovals(extensions, device) {
      * Approves the interface of `extension`, which was just approved in the
      * app: with its details, as it was reviewed. One that is off is approved
      * once it is turned on, while the project stays open. If that fails, the
-     * interface asks when it is opened.
+     * interface asks when it is opened. While interfaces are off, the
+     * approval was for the Lua only.
      */
     cover({ id, digest, packageId, permissions, manifest }) {
       const { ui } = interfaceOf(manifest) ?? {};
-      if (!ui) return;
+      if (!ui || !get(allowed)) return;
       covered.set(id, { id, digest, packageId, permissions, ui, reading: null });
       follow();
     },
@@ -84,9 +86,13 @@ export function createInterfaceApprovals(extensions, device) {
      * `watched` is only while Marasi marks the version as a watched one.
      * `permissions` are those approved last for its extension, or null.
      */
-    async review({ id, digest, packageId, permissions }, html) {
+    async review(entry, html) {
+      const { id, digest, packageId, permissions } = entry;
+      const at = get(store);
       await covered.get(id)?.reading;
       const { approved, known, permissions: before } = await device.review(packageId, html, permissions);
+      // One approved meanwhile, with its extension: this answer may be from before.
+      if (!approved && get(store) !== at) return this.review(entry, html);
       const last = known ? before : null;
       // The mark is read last, since it may have gone meanwhile.
       return { approved, watched: !approved && isWatched({ id, digest }, last), permissions: last };

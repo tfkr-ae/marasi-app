@@ -4,7 +4,7 @@
 // never answers with null for a list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get } from "svelte/store";
+import { get, readable, writable } from "svelte/store";
 import { createExtensionsApi } from "./extensionsApi.js";
 import { createExtensionsStore } from "./createExtensionsStore.js";
 import { createInterfaceApprovals } from "./createInterfaceApprovals.js";
@@ -16,7 +16,7 @@ const reviewed = { id: "n", digest: "d1", packageId: "acme/notes", permissions: 
 const entry = (fields) => ({ ...reviewed, ui: "assets/index.html", ...fields });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
-async function setup(fields = {}) {
+async function setup(fields = {}, allowed = readable(true)) {
   const marasi = { html: HTML, served: 0, extension: { id: "n", name: "Notes", package_id: "acme/notes", status: "enabled", enabled: true, digest: "d1", extension_token: "t", permissions: ["traffic:read"], ...fields } };
   const routes = {
     "GET /service/status": () => ({ project: "/p/one.marasi", project_token: "run.1" }),
@@ -29,15 +29,16 @@ async function setup(fields = {}) {
   const extensions = createExtensionsStore(createExtensionsApi(fakeServiceClient(routes)));
   await extensions.load();
   const saved = [];
-  const approvals = createInterfaceApprovals(extensions, {
+  const device = {
     review: async (extension, html, permissions) => {
       const own = saved.filter((a) => a.extension === extension);
       return { approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), known: own.length > 0, permissions: own.at(-1)?.permissions ?? [] };
     },
     approve: async (extension, html, permissions) => void saved.push({ extension, html, permissions }),
-  });
+  };
+  const approvals = createInterfaceApprovals(extensions, device, allowed);
   const change = (now) => extensions.onChanged(Object.assign(marasi.extension, now));
-  return { marasi, routes, extensions, approvals, saved, change };
+  return { marasi, routes, extensions, approvals, device, saved, change };
 }
 
 test("approving an extension approves the HTML it is served with, as reviewed", async () => {
@@ -69,6 +70,15 @@ test("one that is off is approved once it is turned on, at the version that was 
   assert.deepEqual([replaced.saved, replaced.marasi.served], [[], 0]);
 });
 
+test("with interfaces off, the extension's approval doesn't cover its interface, which asks once they are on", async () => {
+  const allowed = writable(false);
+  const { marasi, approvals, saved } = await setup({}, allowed);
+  approvals.cover(reviewed);
+  allowed.set(true);
+  await settled();
+  assert.deepEqual([saved, marasi.served, (await approvals.review(entry(), HTML)).approved], [[], 0, false]);
+});
+
 test("HTML that came after another version took its place isn't approved", async () => {
   const { marasi, approvals, saved, change } = await setup();
   marasi.html = new Promise((resolve) => (marasi.answer = resolve));
@@ -85,6 +95,18 @@ test("HTML that couldn't be read leaves the interface to ask", async (t) => {
   marasi.html = { status: 500, body: { error: "internal_server_error" } };
   approvals.cover(reviewed);
   assert.deepEqual([await approvals.review(entry(), HTML), saved], [{ approved: false, watched: false, permissions: null }, []]);
+});
+
+test("an approval that lands while the device answers a review counts", async () => {
+  const { approvals, device } = await setup();
+  const { review } = device;
+  device.review = async (...args) => {
+    device.review = review;
+    const before = await review(...args);
+    await approvals.approve(entry(), HTML);
+    return before;
+  };
+  assert.equal((await approvals.review(entry(), HTML)).approved, true);
 });
 
 test("an approval tells the pages that ask", async () => {

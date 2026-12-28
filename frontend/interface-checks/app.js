@@ -85,19 +85,23 @@ function clientOf(page, until) {
 export const PHONE = { width: 390, height: 844, top: 47, right: 0, bottom: 34, left: 0 };
 
 // What makes the page a phone's before it loads: the app asks Go which OS it
-// is on. Android's, since there the app sets the bars' and the keyboard's
-// sizes itself, as `hold` does here.
-const ANDROID = `{
+// is on. Android's, for a phone of no kind in particular, since there the app
+// sets the bars' and the keyboard's sizes itself, as `hold` does here.
+const asPhone = (os) => `{
   const { fetch } = window;
   window.fetch = async (...args) => {
     const answer = await fetch(...args);
     if (!String(args[0]?.url ?? args[0]).includes("/wails/runtime")) return answer;
     const text = await answer.clone().text();
-    return /"OS":"/.test(text) ? new Response(text.replace(/"OS":"[a-z]+"/, '"OS":"android"'), { status: answer.status, headers: answer.headers }) : answer;
+    return /"(Desktop)?OS":"/.test(text) ? new Response(text.replace(/"((?:Desktop)?OS)":"[a-z]+"/g, '"$1":"${os}"'), { status: answer.status, headers: answer.headers }) : answer;
   };
 }`;
 
-/** Starts everything. `cli` is a Marasi binary. With `webRTCOff`, no frame has WebRTC. With `phone`, the page is an Android phone's (`PHONE`), paired with the service. */
+/**
+ * Starts everything. `cli` is a Marasi binary. With `webRTCOff`, no frame has
+ * WebRTC. With `phone`, the page is a phone's (`PHONE`), paired with the
+ * service: Android's, or an iPhone's for "ios".
+ */
 export async function startApp({ cli, phone = false, webRTCOff = false }) {
   // Short: the service's socket path must fit in 104 bytes.
   const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "mif-"));
@@ -154,9 +158,9 @@ export async function startApp({ cli, phone = false, webRTCOff = false }) {
       stops.push(() => chrome.close());
       return chrome;
     };
-    const chrome = await browser({ touch: phone });
+    const chrome = await browser({ touch: Boolean(phone) });
     const { page, requests } = chrome;
-    if (phone) await page.call("Page.addScriptToEvaluateOnNewDocument", { source: ANDROID });
+    if (phone) await page.call("Page.addScriptToEvaluateOnNewDocument", { source: asPhone(phone === "ios" ? "ios" : "android") });
     // Turns or folds the phone: its size, and its bars and keyboard.
     async function hold({ width, height, keyboard = 0, ...bars }) {
       await page.call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
@@ -175,7 +179,9 @@ export async function startApp({ cli, phone = false, webRTCOff = false }) {
       await page.waitFor(`(() => { const e = document.querySelector("[data-testid=add-submit]"); if (e.disabled) return false; e.click(); return true; })()`);
       // Connections stays open on what it added, until Back.
       await page.waitFor(`document.querySelector(".bottom-bar")`, { message: "the phone didn't pair" });
-      await page.evaluate(`document.querySelector(".modal-backdrop") && window.marasiBack()`);
+      // Only Android has a Back.
+      if (phone === "ios") await page.press({ key: "Escape", code: "Escape", keyCode: 27 });
+      else await page.evaluate(`document.querySelector(".modal-backdrop") && window.marasiBack()`);
       await page.waitFor(`!document.querySelector(".modal-backdrop")`, { message: "Connections didn't close" });
     } else await page.waitFor(`document.querySelector(".nav-rail")`, { message: "the app didn't start" });
 

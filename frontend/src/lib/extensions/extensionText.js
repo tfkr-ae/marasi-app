@@ -18,22 +18,30 @@ export const STATUS = {
 /** What a prompt says of an interface with `background`. */
 export const STARTS_WITH_PROJECT = "Starts with the project";
 
+/** What the app says while it runs no interfaces. */
+export const INTERFACES_OFF = "Interfaces are off";
+
+/** Where they are turned on. */
+export const interfacesSettingPath = "/settings?section=extensions";
+
 /**
  * The strips under an extension's header, `[{key, tone, text, mono}]`. The
  * page gives a strip its buttons by `key` (StateStrip.svelte). `held` is
  * whether its interface wasn't started, because the app stopped while it ran
- * (createInterfaceStarts.js).
+ * (createInterfaceStarts.js), and `interfacesOff` whether this app runs none
+ * (interfacesAllowed).
  */
-export function stripsOf(extension, { held = false } = {}) {
+export function stripsOf(extension, { held = false, interfacesOff = false } = {}) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
   const missing = strips.length ? [] : missingKeys(extension);
   if (missing.length) strips.push({ key: "keys", tone: "warning", text: missing.length === 1 ? `${missing[0].label} not set` : `${missing.length} API keys not set` });
   // Its Lua runs all the same.
-  const { problem } = interfaceOf(extension.manifest) ?? {};
-  if (problem) strips.push({ key: "interface", tone: "warning", text: problem });
-  if (held && extension.status === "enabled" && interfaceOf(extension.manifest)?.background) strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi stopped while it ran" });
+  const ui = interfaceOf(extension.manifest);
+  if (ui?.problem) strips.push({ key: "interface", tone: "warning", text: ui.problem });
+  else if (ui && interfacesOff) strips.push({ key: "interfaces-off", tone: "neutral", text: INTERFACES_OFF });
+  else if (ui?.background && held && extension.status === "enabled") strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi stopped while it ran" });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestDisplayFlags(t *testing.T) {
 	cases := []struct {
@@ -9,6 +12,7 @@ func TestDisplayFlags(t *testing.T) {
 	}{
 		{"text_size", "syntax_mode: enabled\nwrap_mode: auto\n", "default", "large", func(c *Config) string { return c.TextSize }},
 		{"wrap_mode", "syntax_mode: enabled\nvim_enabled: false\n", "auto", "enabled", func(c *Config) string { return c.WrapMode }},
+		{"ios_extension_interfaces", "syntax_mode: enabled\n", "false", "true", func(c *Config) string { return strconv.FormatBool(c.IOSExtensionInterfaces) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key+"/defaults when upgrading a config without it", func(t *testing.T) {

@@ -19,7 +19,12 @@ export default async function (t, report) {
   const { page } = t;
   const inside = (expression) => t.inside(TITLE, expression);
   const box = (selector) => page.evaluate(`(({ left, top, right, bottom }) => ({ left, top, right, bottom }))([...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length)?.getBoundingClientRect() ?? {})`);
-  const frame = () => box("[data-testid=interface-frame]");
+  // Not while the app has it 1 px shorter, for a moment as it opens and after
+  // something covered it (InterfacePage's refresh).
+  const frame = async () => {
+    await t.until("the frame's own size", () => page.evaluate(`[...document.querySelectorAll("[data-testid=interface-frame]")].filter((e) => e.getClientRects().length).every((e) => !e.style.height)`));
+    return box("[data-testid=interface-frame]");
+  };
   const where = () => page.evaluate("location.pathname");
   async function shoot(name) {
     if (!SHOTS) return;

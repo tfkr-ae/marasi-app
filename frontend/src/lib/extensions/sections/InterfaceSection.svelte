@@ -1,6 +1,7 @@
 <script>
 	// Whether the extension's interface starts with the project on this
 	// device, for one that asks to.
+	import { interfacesAllowed } from "../../../stores/interfacesAllowedStore.js";
 	import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
 	import { openableInterface } from "../interface/manifest.js";
 	import SaveSwitch from "../SaveSwitch.svelte";
@@ -9,7 +10,7 @@
 	export let ext;
 </script>
 
-{#if openableInterface(ext.manifest)?.background}
+{#if $interfacesAllowed && openableInterface(ext.manifest)?.background}
 	<Section title="Interface">
 		<SaveSwitch
 			label="Start with the project"
