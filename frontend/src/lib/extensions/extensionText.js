@@ -57,6 +57,9 @@ const CHANGED = {
   project_changed: "Project changed",
   extension_changed: "Extension changed",
   extension_untrusted: "Needs approval",
+  extension_disabled: "Extension is off",
+  extension_error: "Extension has an error",
+  extension_busy: "Extension is busy",
   extension_removed: "Extension is gone",
   not_found: "Extension is gone",
 };

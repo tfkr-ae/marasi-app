@@ -13,7 +13,9 @@
 //   { type: "send-to-chef", target }        the request into a recipe
 //   { type: "new-finding" }, { type: "new-test-case" },
 //   { type: "link-finding", id, title } and the other link types
+//   { type: "extension", extension, action }
 import { addToLaunchpadItem, curlCommand, newLaunchpadItem, pairURL, recordItems } from "../ledger/rowMenu.js";
+import { extensionItems } from "../extensions/actionItems.js";
 import { browserViewRefusal } from "../browserView.js";
 import { chefTargetItem, drawingTargetItem } from "../tools/documentTargets.js";
 
@@ -52,7 +54,8 @@ export function pairOfDetails(id, details) {
  * with the pair IDs it links as Requests), drawings, recipes (the tool
  * document collections' { items, openId }), chef (whether the app offers
  * CyberChef), messages (whether Open messages applies), records (false
- * inside a modal, where a new record's modal would queue behind it) }.
+ * inside a modal, where a new record's modal would queue behind it),
+ * extensions (the extension actions on offer) }.
  */
 export function pairMenuFor(
   pair,
@@ -65,6 +68,7 @@ export function pairMenuFor(
     chef = true,
     messages = false,
     records = true,
+    extensions = [],
   } = {},
 ) {
   if (!pair) return [];
@@ -118,6 +122,7 @@ export function pairMenuFor(
     ...(records
       ? ["sep", ...recordItems([pair], { findings, testCases, one: true, n: "1", partial: false })]
       : []),
+    ...extensionItems(extensions, "pair"),
   ];
 }
 

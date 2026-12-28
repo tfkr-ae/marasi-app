@@ -188,6 +188,8 @@ export function createExtensionsStore(api, timers = globalThis) {
     const details = part("details");
     return {
       loaded: state.loaded,
+      /** The project they were read from, `{path, token}`, or null. */
+      project: state.project,
       /** The project's extensions, by name. */
       installed: installedOf(state),
       /** Removed extensions whose saved data the project keeps. */

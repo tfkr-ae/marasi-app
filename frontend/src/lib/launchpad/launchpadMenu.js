@@ -3,11 +3,12 @@
 // renders it. It acts on that launchpad, which need not be the open one.
 // Plain functions, so they load under node.
 //
-// Actions: the Finding and Test case ones of entryMenu.js, and
+// Actions: the Finding, Test case and extension ones of entryMenu.js, and
 //   { type: "rename" }                 prompt for the launchpad's name
 //   { type: "delete" }                 delete the launchpad
 import { DELETE_LAUNCHPAD_PENDING_HINT } from "../launchPending.js";
 import { recordItems } from "../ledger/rowMenu.js";
+import { extensionItems } from "../extensions/actionItems.js";
 
 /**
  * The menu for one launchpad in the tree, over all of its `entries`, with
@@ -15,12 +16,14 @@ import { recordItems } from "../ledger/rowMenu.js";
  * items. `pending` says whether a launch from that launchpad is pending,
  * which greys Delete launchpad. The page loads a collapsed launchpad's
  * entries before opening it, so the link states are never partial.
+ * `extensions` are the extension actions on offer, on all of its entries.
  * Rename… and Delete launchpad follow them after a divider.
  */
-export function launchpadMenuFor({ entries = [], findings = [], testCases = [], pending = false }) {
+export function launchpadMenuFor({ entries = [], findings = [], testCases = [], pending = false, extensions = [] }) {
   const records = recordItems(entries, { findings, testCases });
   return [
     ...(entries.length ? records : records.map((it) => ({ ...it, disabled: true, hint: "No entries" }))),
+    ...extensionItems(extensions, "pair", { count: entries.length, off: entries.length ? null : "No entries" }),
     "sep",
     { id: "rename", label: "Rename…", icon: "pen", action: { type: "rename" } },
     {

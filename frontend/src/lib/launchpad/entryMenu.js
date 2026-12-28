@@ -22,11 +22,13 @@
 //   { type: "new-test-case" }          a new test case with the entries' pairs
 //   { type: "link-finding", id, title }      also unlink-finding,
 //   { type: "link-test-case", id, title }    unlink-test-case
+//   { type: "extension", extension, action }  run on the entries' pairs
 import { unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "./format.js";
 import { moveRefusal } from "./entryMove.js";
 import { browserViewRefusal } from "../browserView.js";
 import { recordItems } from "../ledger/rowMenu.js";
+import { extensionItems } from "../extensions/actionItems.js";
 import { canOpenRowMessages } from "../messages/open.js";
 import { chefTargetItem, drawingTargetItem } from "../tools/documentTargets.js";
 
@@ -68,7 +70,8 @@ const ORDER_ITEMS = [
  * launchpad's end is not. `chef` is whether the app offers CyberChef
  * (chefShown); without it, Send to CyberChef is left out. `drawings` and
  * `recipes` are the tool document collections' { items, openId }, which
- * Add to Drawing and Send to CyberChef list.
+ * Add to Drawing and Send to CyberChef list. `extensions` are the extension
+ * actions on offer (extensionActionsStore).
  */
 export function entryMenuFor({
   launchpadId,
@@ -84,6 +87,7 @@ export function entryMenuFor({
   chef = true,
   drawings = null,
   recipes = null,
+  extensions = [],
 }) {
   const order = entries.map((entry) => entry.ID);
   const picked = order.filter((id) => ids.includes(id));
@@ -172,6 +176,7 @@ export function entryMenuFor({
         newActionIds: { finding: "launchpad.tree.create-finding", testCase: "launchpad.tree.create-test-case" },
       },
     ),
+    ...extensionItems(extensions, "pair", { count: n }),
     "sep",
     {
       id: "rename",

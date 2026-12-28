@@ -2,6 +2,7 @@
 	// The Overview: one component per section, in three panes. The room beside
 	// the dock sets the columns: one, then two (the side pane under the lead
 	// one), then three. Each section gets `ext` and draws its own heading.
+	import ActionsSection from "./sections/ActionsSection.svelte";
 	import AboutSection from "./sections/AboutSection.svelte";
 	import MessagesSection from "./sections/MessagesSection.svelte";
 	import PermissionsSection from "./sections/PermissionsSection.svelte";
@@ -10,7 +11,7 @@
 	export let ext;
 
 	const PANES = [
-		{ key: "lead", sections: [AboutSection, SavedSection] },
+		{ key: "lead", sections: [AboutSection, ActionsSection, SavedSection] },
 		{ key: "main", sections: [PermissionsSection] },
 		{ key: "side", sections: [MessagesSection] },
 	];

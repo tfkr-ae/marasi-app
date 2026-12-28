@@ -41,6 +41,7 @@
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
+	import { extensionActions } from "../../stores/extensionActionsStore.js";
 
 	/** The pair's ID. */
 	export let id;
@@ -120,6 +121,7 @@
 				chef: $chefShown,
 				messages: canOpenMessages,
 				records: messages,
+				extensions: $extensionActions,
 			}),
 			run: (action) => runPairAction(action, { pair, details: full, textFor, toastStore, modalStore, openMessages }),
 			title: pair.Number ? `Request ${pair.Number}` : "Request",

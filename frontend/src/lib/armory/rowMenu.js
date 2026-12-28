@@ -1,20 +1,22 @@
 // Armory's traffic row menu as data: a pared-down Ledger row menu with only
-// Send to Launchpad, Copy URL, Finding and Test case, built from the Ledger's own item
+// Send to Launchpad, Copy URL, Finding, Test case and Extensions, built from the Ledger's own item
 // builders (lib/ledger/rowMenu.js), so RowMenu.svelte draws them, and the
 // action types are the Ledger's, run by the Armory page against the pairs'
 // IDs. Plain functions, so they load under node.
 
+import { extensionItems } from "../extensions/actionItems.js";
 import { addToLaunchpadItem, newLaunchpadItem, pairURL, recordItems } from "../ledger/rowMenu.js";
 
 /**
  * The menu for `target`, what it acts on (see pairTarget). `context` holds
- * what the app already knows: { launchpads, findings, testCases }, the last
- * two each with the pair IDs they link as Requests. A query selection can
+ * what the app already knows: { launchpads, findings, testCases,
+ * extensions (the extension actions on offer) }, findings and testCases each
+ * with the pair IDs they link as Requests. A query selection can
  * hold pairs not loaded, so New finding and New test case, which list each
  * pair, are disabled for it, as in the Ledger, unless every pair it holds
  * is loaded.
  */
-export function armoryMenuFor({ pairs, selection, count }, { launchpads = [], findings = [], testCases = [] } = {}) {
+export function armoryMenuFor({ pairs, selection, count }, { launchpads = [], findings = [], testCases = [], extensions = [] } = {}) {
   if (!selection || count === 0) return [];
   const partial = !selection.ids && pairs.length !== count;
   const one = count === 1;
@@ -36,6 +38,7 @@ export function armoryMenuFor({ pairs, selection, count }, { launchpads = [], fi
     },
     "sep",
     ...recordItems(pairs, { findings, testCases, one, n, partial }),
+    ...extensionItems(extensions, "pair", { count }),
   ];
 }
 
