@@ -109,6 +109,8 @@ export async function startApp({ cli }) {
       onStuck: (tell) => (stuck = tell),
       /** Runs the Marasi CLI against this instance. */
       marasi,
+      /** The CLI's `--config-dir` for this instance. */
+      cliConfig: config,
       /** The port of Marasi's proxy, on 127.0.0.1. */
       proxyPort,
       /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */

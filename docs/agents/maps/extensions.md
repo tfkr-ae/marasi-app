@@ -191,6 +191,12 @@ The app can't see a key pressed in the frame, so the interface passes it on.
 - **Links.** `sdk/parts/page.js` takes each click on a link, since following it would stop the interface. The app opens a whole `http` or `https` address (`webAddress` in `address.js`), at once when the extension `exfiltrates`, at most one a second. Otherwise `OpenLinkModal.svelte` asks. It never shows over another modal, closes with its interface, and turns Open on after a second, so a click already on its way can't land on it. `#part` scrolls; any other link does nothing.
 - **Go.** `open_link.go`: `OpenLink` (Wails' own way runs a command, which phones don't have) and `CopyText` (a web view lets a page copy only in a click of its own). In a server build, `MARASI_OUTSIDE_LOG` names a file that gets what would have been opened, copied and saved. The checks read it with `t.outside()`.
 
+### For authors
+
+- **The guide** is `docs/extension-interfaces/README.md`, and `styles.md` beside it lists every class and variable.
+- **The types** of `window.marasi` are `sdk/marasi.d.ts`, by hand. `types.test.js` holds them to the SDK's methods, option fields and events, and the `types` case to what a real Marasi answers and to the Lua API's options.
+- **The starter** is `extension-starter/`: Vite and Svelte, its dependencies pinned, with copies of the types and `styles.md`, which `interfaceTheme.test.js` compares. The `starter` case installs, builds and pushes a clean copy with `push --watch`. It needs the npm registry, or npm's cache.
+
 ### Adding to it
 
 Each kind of thing has a file of its own, and one line in a list. The lists have a commented place for each, so that several branches can add theirs without touching the same lines.
@@ -203,10 +209,11 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 | Unit tests, with the SDK, a real port and a fake Marasi | `<name>.test.js`, over `openInterface` (`testKit.js`) | |
 | End-to-end checks | `frontend/interface-checks/cases/<name>.js` | |
 | The example's use of it | `interface-checks/extensions/example/web/parts/<name>.html` | |
+| A method's type, and its option fields and events | `sdk/marasi.d.ts`, then `cp` it to `extension-starter/` | |
 | The hostile extension's attacks | `interface-checks/extensions/hostile/web/attacks/<name>.html` | |
 
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
-- **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
+- **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. List it in `docs/extension-interfaces/styles.md` too, and `cp` that to `extension-starter/`. Use the variables, never a colour of your own.
 - **Global actions:** a new one can be faked by an extension, so it must not delete data or send it out without asking.
 
 ### Checking it

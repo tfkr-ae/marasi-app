@@ -20,6 +20,30 @@ test("every variable the styles use is set", () => {
 	assert.deepEqual(unset, []);
 });
 
+// The guide's list for authors, which the starter has a copy of.
+test("the class list has every class and variable of the styles, and no other", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const list = read("../docs/extension-interfaces/styles.md");
+  const css = themeCss(tfkrTheme.properties) + read("./src/lib/extensions/interface/sdk/styles.css");
+  const rows = list.split("\n").filter((line) => line.startsWith("|")).map((line) => line.split("|")[1]);
+  const listed = (pattern) => [...new Set(rows.flatMap((row) => [...row.matchAll(pattern)].map(([, name]) => name)))].sort();
+  const made = (pattern) => [...new Set([...css.matchAll(pattern)].map(([, name]) => name))].sort();
+  assert.deepEqual(listed(/`(m-[\w-]+)`/g), made(/\.(m-[\w-]+)/g));
+
+  const ramp = /^--m-(\w+)-\d+$/;
+  const variables = made(/(--m-[\w-]+):/g);
+  assert.deepEqual(listed(/`(--m-[\w-]+)`/g).filter((name) => !/^--m-(scale|highlight-[18])$/.test(name)), variables.filter((name) => !ramp.test(name)));
+  const ramps = new Set(variables.filter((name) => ramp.test(name)).map((name) => ramp.exec(name)[1]));
+  assert.deepEqual([.../A ramp is (.*)\./.exec(list)[1].matchAll(/`(\w+)`/g)].map(([, name]) => name).sort(), [...ramps].sort());
+});
+
+test("the starter's copies of the types and the class list are up to date", () => {
+  for (const [copy, original] of [["marasi.d.ts", "frontend/src/lib/extensions/interface/sdk/marasi.d.ts"], ["styles.md", "docs/extension-interfaces/styles.md"]]) {
+    const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    assert.ok(read(`extension-starter/${copy}`) === read(original), `run: cp ${original} extension-starter/${copy}`);
+  }
+});
+
 test("the example extension shows every class of the styles", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const classes = new Set([...read("./src/lib/extensions/interface/sdk/styles.css").matchAll(/\.(m-[\w-]+)/g)].map(([, name]) => name));

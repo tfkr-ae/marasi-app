@@ -80,7 +80,7 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
   const kit = await open(t);
   const { traffic, logbook, launchpad, scope } = kit.marasi;
   const wrong = [
-    [() => traffic.list({ filter: "x" }), "unknown field filter"],
+    [() => traffic.list({ filter: "x" }), "unknown field filter, not one of: query, q, exclude, as_of, order_by, cursor, direction, limit"],
     [() => traffic.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
     [() => traffic.list({ direction: "up" }), 'direction must be "forward" or "backward"'],
     [() => traffic.list("host = 1"), "options must be an object"],
@@ -88,7 +88,7 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
     [() => traffic.set_metadata(PAIR, [1]), "metadata must be an object"],
     [() => traffic.set_metadata(PAIR, { at: new Map() }), "metadata must hold only what JSON can"],
     [() => logbook.create_finding({ severity: "High" }), "title is required"],
-    [() => logbook.update_finding(FINDING, { requests: [PAIR] }), "unknown field requests"],
+    [() => logbook.update_finding(FINDING, { requests: [PAIR] }), "unknown field requests, not one of: title, severity, cvss_vector, cvss_score, writeup, treatment_plan, test_case_id"],
     [() => logbook.update_finding(FINDING, { title: "" }), "title is required"],
     [() => logbook.create_finding_artifact(FINDING, { filename: "a", data: 5 }), "data must be a Uint8Array or a text"],
     [() => logbook.create_finding_artifact(FINDING, { filename: "a", mime_type: "a\r\nb", data: "x" }), "mime_type must be plain text"],
