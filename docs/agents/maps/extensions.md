@@ -71,7 +71,7 @@ Approve and Not now both install what was picked, with the chosen copy's saved d
 - `SettingsForm.svelte`: draws `declared` at `values` and hands each change to `onChange`; it stores nothing. With `saved`, the values that came with the project are marked. `KeyField.svelte` is one API key, and `FieldRow.svelte` lays out both. `sections/SettingsSection.svelte` binds them to the store.
 - `SettingsTab.svelte`: `SETTINGS_SECTIONS` (settings and notifications), which are the Overview's `main` pane, and on a phone this tab instead.
 - `UninstallModal.svelte`, registered as `UninstallExtension` with `meta.ext`: Keep saved data (the default) or Delete, asked only when there is some.
-- `PermissionList.svelte`: permissions in plain language, and "Can send project data outside Marasi" (`exfiltrates`). With `replaced`, the new ones come first, marked (`permissionRows`).
+- `PermissionList.svelte`: permissions in plain language, and "Can send project data outside Marasi" (`approvalWarns`: `exfiltrates`, and on Android with an interface, `opens`, anything that reads project data; links go by `exfiltrates` alone). With `replaced`, the new ones come first, marked (`permissionRows`).
 - `sections/ActionsSection.svelte`: the extension's actions. A project action has Run; any other names its menu.
 
 ⌘S searches and ⌘\ toggles the sidebar (the `extensions` context); ↑ and ↓ move the selection, and focus with it when it is on a row.
