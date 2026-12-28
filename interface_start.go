@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -31,6 +32,9 @@ const (
 	interfaceSilence = 6 * time.Second
 )
 
+// errPageGone refuses a start from a page its window has left.
+var errPageGone = errors.New("the page has gone")
+
 // InterfaceStarts is what doesn't start with the project: Off by choice, and
 // Held because the app stopped while it ran.
 type InterfaceStarts struct {
@@ -38,27 +42,31 @@ type InterfaceStarts struct {
 	Held []string `json:"held"`
 }
 
-// interfaceWatch is what each window's page last reported. Config.mu guards it.
+// interfaceWatch is what each page last reported, by the ID the page picks as
+// it loads. The window alone doesn't say which page a report is from: the last
+// one of a page can come after the next page's first. A page is in it until its
+// window has another, or closes. Config.mu guards it.
 type interfaceWatch struct {
-	byWindow map[uint]*windowInterfaces
+	byPage map[string]*pageInterfaces
 }
 
-// windowInterfaces is one window's: starting are not proven yet, and running
+// pageInterfaces is one page's: starting are not proven yet, and running
 // are all it runs that can start by themselves. silent is whether it has
 // stopped reporting.
-type windowInterfaces struct {
+type pageInterfaces struct {
+	window            uint
 	starting, running []string
 	reported          time.Time
 	silent            bool
 	timer             *time.Timer
 }
 
-// unproven is what would be held if the window's page went away now.
-func (w *windowInterfaces) unproven() []string {
-	if w.silent {
-		return append(slices.Clone(w.starting), w.running...)
+// unproven is what would be held if the page went away now.
+func (p *pageInterfaces) unproven() []string {
+	if p.silent {
+		return append(slices.Clone(p.starting), p.running...)
 	}
-	return w.starting
+	return p.starting
 }
 
 func parsePackageIDs(node *yaml.Node, key string) []string {
@@ -84,8 +92,8 @@ func sortedUnion(lists ...[]string) []string {
 func (a *App) saveUnproven() error {
 	cfg := a.Config
 	lists := [][]string{cfg.interfacesHeld}
-	for _, window := range a.interfaces.byWindow {
-		lists = append(lists, window.unproven())
+	for _, page := range a.interfaces.byPage {
+		lists = append(lists, page.unproven())
 	}
 	next := sortedUnion(lists...)
 	if slices.Equal(next, cfg.interfacesUnproven) {
@@ -109,9 +117,9 @@ func (a *App) saveUnproven() error {
 func (a *App) interfacesQuit() {
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
-	for id, window := range a.interfaces.byWindow {
-		if time.Since(window.reported) < interfaceSilence/2 {
-			window.starting = nil
+	for id, page := range a.interfaces.byPage {
+		if time.Since(page.reported) < interfaceSilence/2 {
+			page.starting = nil
 		}
 		a.leaveInterfaces(id)
 	}
@@ -120,16 +128,23 @@ func (a *App) interfacesQuit() {
 	}
 }
 
-// leaveInterfaces ends the watch of window id, whose page went away. What it
-// hadn't proven is held. The caller holds Config.mu.
-func (a *App) leaveInterfaces(id uint) {
-	window := a.interfaces.byWindow[id]
-	if window == nil {
-		return
+// leaveInterfaces ends the watch of page id, which went away. What it hadn't
+// proven is held. The caller holds Config.mu.
+func (a *App) leaveInterfaces(id string) {
+	page := a.interfaces.byPage[id]
+	page.timer.Stop()
+	delete(a.interfaces.byPage, id)
+	a.Config.interfacesHeld = sortedUnion(a.Config.interfacesHeld, page.unproven())
+}
+
+// leaveWindow ends the watch of every page window had. The caller holds
+// Config.mu.
+func (a *App) leaveWindow(window uint) {
+	for id, page := range a.interfaces.byPage {
+		if page.window == window {
+			a.leaveInterfaces(id)
+		}
 	}
-	window.timer.Stop()
-	delete(a.interfaces.byWindow, id)
-	a.Config.interfacesHeld = sortedUnion(a.Config.interfacesHeld, window.unproven())
 }
 
 // interfacesLeft ends the watch of window id, which closed.
@@ -139,7 +154,7 @@ func (a *App) interfacesLeft(id uint) {
 	}
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
-	a.leaveInterfaces(id)
+	a.leaveWindow(id)
 	if err := a.saveUnproven(); err != nil {
 		log.Printf("[!] %v", err)
 	}
@@ -148,67 +163,73 @@ func (a *App) interfacesLeft(id uint) {
 // interfaceStarts is what InterfaceStarts returns. The caller holds Config.mu.
 func (a *App) interfaceStarts() InterfaceStarts {
 	held := [][]string{a.Config.interfacesHeld}
-	for _, window := range a.interfaces.byWindow {
-		if window.silent {
-			held = append(held, window.unproven())
+	for _, page := range a.interfaces.byPage {
+		if page.silent {
+			held = append(held, page.unproven())
 		}
 	}
 	return InterfaceStarts{Off: append([]string{}, a.Config.interfacesOff...), Held: append([]string{}, sortedUnion(held...)...)}
 }
 
-// InterfaceStarts returns what doesn't start with the project here. The
-// calling window's page asks before it starts any, so whatever an earlier page
-// in that window had not proven is held.
-func (a *App) InterfaceStarts(ctx context.Context) InterfaceStarts {
+// InterfaceStarts returns what doesn't start with the project here. page is the
+// calling window's page now, which asks before it starts any, so whatever an
+// earlier one in that window had not proven is held.
+func (a *App) InterfaceStarts(ctx context.Context, page string) InterfaceStarts {
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
-	a.leaveInterfaces(callingWindow(ctx))
+	window := callingWindow(ctx)
+	a.leaveWindow(window)
+	if a.interfaces.byPage == nil {
+		a.interfaces.byPage = map[string]*pageInterfaces{}
+	}
+	now := &pageInterfaces{window: window}
+	now.timer = time.AfterFunc(interfaceSilence, func() { a.interfacesSilent(now) })
+	now.timer.Stop()
+	a.interfaces.byPage[page] = now
 	if err := a.saveUnproven(); err != nil {
 		log.Printf("[!] %v", err)
 	}
 	return a.interfaceStarts()
 }
 
-// ReportInterfaces records what the calling window's page runs, by package ID:
+// ReportInterfaces records what page runs, by package ID:
 // starting are those it can't vouch for yet, and running all that can start by
 // themselves. The page reports before it starts one, which must wait for the
 // answer, and then regularly while any is running, which shows that it isn't
-// frozen. On error nothing may start.
-func (a *App) ReportInterfaces(ctx context.Context, starting, running []string) error {
+// frozen. On error nothing may start. A late report of a page that its window
+// has left changes nothing.
+func (a *App) ReportInterfaces(page string, starting, running []string) error {
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
-	id := callingWindow(ctx)
-	window := a.interfaces.byWindow[id]
-	if window == nil {
-		if a.interfaces.byWindow == nil {
-			a.interfaces.byWindow = map[uint]*windowInterfaces{}
+	now := a.interfaces.byPage[page]
+	if now == nil {
+		if len(starting) > 0 {
+			return errPageGone
 		}
-		window = &windowInterfaces{}
-		window.timer = time.AfterFunc(interfaceSilence, func() { a.interfacesSilent(window) })
-		a.interfaces.byWindow[id] = window
+		return nil
 	}
-	window.starting, window.running = starting, running
-	window.reported, window.silent = time.Now(), false
-	window.timer.Stop()
+	now.starting, now.running = starting, running
+	now.reported, now.silent = time.Now(), false
+	now.timer.Stop()
 	if len(running) > 0 {
-		window.timer.Reset(interfaceSilence)
+		now.timer.Reset(interfaceSilence)
 	}
 	return a.saveUnproven()
 }
 
-// interfacesSilent runs once window's page has reported nothing for a while.
+// interfacesSilent runs once page has reported nothing for a while.
 // Its interfaces are proven again if it comes back.
-func (a *App) interfacesSilent(window *windowInterfaces) {
+func (a *App) interfacesSilent(page *pageInterfaces) {
 	// A quit closes the pages first, and may then take a while.
 	if a.quitting.Load() || a.restarting.Load() {
 		return
 	}
 	a.Config.mu.Lock()
 	defer a.Config.mu.Unlock()
-	if time.Since(window.reported) < interfaceSilence || len(window.running) == 0 {
+	if time.Since(page.reported) < interfaceSilence || len(page.running) == 0 {
 		return
 	}
-	window.silent = true
+	page.silent = true
 	if err := a.saveUnproven(); err != nil {
 		log.Printf("[!] %v", err)
 	}

@@ -10,4 +10,10 @@ const visible = readable(true, (set) => {
   return () => document.removeEventListener("visibilitychange", read);
 });
 
-export const interfaceStarts = createInterfaceStarts({ read: InterfaceStarts, report: ReportInterfaces, turn: SetInterfaceStart }, visible);
+// Tells this load of the page from the window's earlier ones, whose last report may come late.
+const page = crypto.getRandomValues(new Uint32Array(4)).join("-");
+
+export const interfaceStarts = createInterfaceStarts(
+  { read: () => InterfaceStarts(page), report: (starting, running) => ReportInterfaces(page, starting, running), turn: SetInterfaceStart },
+  visible,
+);

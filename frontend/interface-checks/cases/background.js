@@ -37,6 +37,8 @@ export default async function (t, report) {
     await t.shows("[data-testid=extension-overview]");
   };
 
+  t.onStuck(async () => `the config says ${JSON.stringify(config().match(/interfaces_(?:unproven|not_started):[^]*?(?=\n\S|$)/g))}, and the page ${await page.evaluate(`JSON.stringify({ at: location.pathname, visible: document.visibilityState, frames: document.querySelectorAll("[data-testid=interface-frame]").length })`)}`);
+
   await step("the extension's prompt says that it covers an interface that starts with the project", async () => {
     await t.marasi("extension", "push", folder("1.0.0"), "--json");
     await t.click(".nav-rail a", "Extensions");

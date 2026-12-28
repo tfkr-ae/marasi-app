@@ -11,19 +11,33 @@ import (
 // atNextLaunch is what is held when the app dies now and comes up again.
 func atNextLaunch(t *testing.T, dir string) []string {
 	t.Helper()
-	return loadConfigApp(t, dir).InterfaceStarts(from(1)).Held
+	return loadConfigApp(t, dir).InterfaceStarts(from(1), "one").Held
 }
 
-func reportInterfaces(t *testing.T, app *App, ctx context.Context, starting, running []string) {
+// pageIn is a page in a window.
+type pageIn struct {
+	window context.Context
+	id     string
+}
+
+// openPage loads p in its window, and returns what is held for it.
+func openPage(app *App, p pageIn) []string {
+	return app.InterfaceStarts(p.window, p.id).Held
+}
+
+func reportInterfaces(t *testing.T, app *App, p pageIn, starting, running []string) {
 	t.Helper()
-	if err := app.ReportInterfaces(ctx, starting, running); err != nil {
+	if app.interfaces.byPage == nil {
+		openPage(app, p)
+	}
+	if err := app.ReportInterfaces(p.id, starting, running); err != nil {
 		t.Fatalf("reporting: %v", err)
 	}
 }
 
 func TestInterfaceStart(t *testing.T) {
 	notes, both := []string{"acme/notes"}, []string{"acme/map", "acme/notes"}
-	page, other := from(1), from(2)
+	page, other := pageIn{from(1), "one"}, pageIn{from(2), "two"}
 
 	wantHeld := func(t *testing.T, got, want []string) {
 		t.Helper()
@@ -69,7 +83,7 @@ func TestInterfaceStart(t *testing.T) {
 			synctest.Wait()
 			wantHeld(t, atNextLaunch(t, dir), both)
 			// Nor does another window start them meanwhile.
-			wantHeld(t, app.InterfaceStarts(other).Held, both)
+			wantHeld(t, openPage(app, other), both)
 			reportInterfaces(t, app, page, nil, both)
 			wantHeld(t, atNextLaunch(t, dir), nil)
 			// A hidden page, whose timers may sleep, says it runs none.
@@ -107,11 +121,25 @@ func TestInterfaceStart(t *testing.T) {
 	t.Run("a page that loads again, or closes, leaves the unproven held", func(t *testing.T) {
 		app := loadConfigApp(t, t.TempDir())
 		reportInterfaces(t, app, page, notes, notes)
-		wantHeld(t, app.InterfaceStarts(other).Held, nil)
-		wantHeld(t, app.InterfaceStarts(page).Held, notes)
+		wantHeld(t, openPage(app, other), nil)
+		wantHeld(t, openPage(app, page), notes)
+		openPage(app, other)
 		reportInterfaces(t, app, other, []string{"acme/map"}, nil)
 		app.interfacesLeft(2)
-		wantHeld(t, app.InterfaceStarts(page).Held, both)
+		wantHeld(t, openPage(app, page), both)
+	})
+
+	t.Run("a late report of a page counts for that page only", func(t *testing.T) {
+		app := loadConfigApp(t, t.TempDir())
+		next := pageIn{page.window, "next"}
+		reportInterfaces(t, app, page, nil, notes)
+		wantHeld(t, openPage(app, next), nil)
+		reportInterfaces(t, app, next, notes, notes)
+		reportInterfaces(t, app, page, nil, nil)
+		if err := app.ReportInterfaces(page.id, notes, notes); err == nil {
+			t.Fatal("wanted a start from a page that is gone to be refused")
+		}
+		wantHeld(t, openPage(app, pageIn{page.window, "third"}), notes)
 	})
 
 	t.Run("one turned off stays off after a restart", func(t *testing.T) {
@@ -121,7 +149,7 @@ func TestInterfaceStart(t *testing.T) {
 			if _, err := app.SetInterfaceStart("acme/notes", on); err != nil {
 				t.Fatal(err)
 			}
-			got := loadConfigApp(t, dir).InterfaceStarts(page).Off
+			got := loadConfigApp(t, dir).InterfaceStarts(from(1), "one").Off
 			if slices.Contains(got, "acme/notes") == on {
 				t.Fatalf("turned on = %v, but off is %v", on, got)
 			}
@@ -132,7 +160,8 @@ func TestInterfaceStart(t *testing.T) {
 		dir := t.TempDir()
 		app := loadConfigApp(t, dir)
 		writeAppConfig(t, dir, "[broken")
-		if err := app.ReportInterfaces(page, notes, notes); err == nil {
+		openPage(app, page)
+		if err := app.ReportInterfaces(page.id, notes, notes); err == nil {
 			t.Fatal("wanted an error")
 		}
 	})
