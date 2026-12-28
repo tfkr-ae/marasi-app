@@ -101,12 +101,13 @@ export default async function (t, report) {
     const watch = (async () => {
       while (watching) last = Math.max(last, (await t.inside(PLAIN, "window.old && window.n")) || 0);
     })();
+    await t.until("some changes", () => last > 75);
     await t.install(newer);
     await t.until("the new version", async () => (await t.inside(PLAIN, "window.old === undefined")) === true);
     watching = false;
     await watch;
     const kept = await n();
-    assert.ok(last > 71 && kept >= last, `it had got to ${last}, and ${kept} was kept`);
+    assert.ok(kept >= last, `it had got to ${last}, and ${kept} was kept`);
   });
 
   await step("a value over the limit is refused, and kept", async () => {
@@ -132,12 +133,16 @@ export default async function (t, report) {
     await t.marasi("project", "open", "--name", "scratchpad");
     await openPlain();
     assert.equal(await n(), 81);
-    // Now from the app itself, with a change every 20 ms until it goes.
+    // Now from the app itself, with a change that would wait for the next write.
     await page.press({ key: "o", code: "KeyO", keyCode: 79 }, [process.platform === "darwin" ? "meta" : "ctrl", "alt"]);
     await t.shows("[role=dialog], [data-testid=project-row], .modal", "other");
-    await t.inside(PLAIN, "(count.set({ n: 90 }), count.set({ n: 91 }))");
+    await t.inside(PLAIN, "(count.set({ n: 90 }), new Promise((r) => setTimeout(() => (count.set({ n: 91 }), r()), 30)))");
+    const from = t.requests.length;
     await page.evaluate(`(() => { const row = [...document.querySelectorAll("tr, [data-testid=project-row]")].find((e) => e.textContent.includes("other") && e.getClientRects().length); row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); })()`);
     await page.waitFor(`!document.querySelector("[data-testid=interface-tile]")`, { timeoutMs: 20000 });
+    const asked = t.requests.slice(from).map(({ url }) => new URL(url).pathname);
+    const opened = asked.indexOf("/project/open");
+    assert.ok(opened > 0 && asked.slice(0, opened).some((path) => path.startsWith(`/documents/extension/${id}/`)), `it asked ${asked.slice(0, 6).join(", ")}`);
     await t.marasi("project", "open", "--name", "scratchpad");
     await openPlain();
     assert.equal(await n(), 91);
@@ -168,10 +173,10 @@ export default async function (t, report) {
       assert.equal((await saved(id, "count")).length, 1);
     });
     await step("what Lua writes shows in both, and nothing else stops them", async () => {
-      await t.marasi("extension", "call", id, "put", JSON.stringify({ name: "count", body: { n: 7 } }));
+      await t.marasi("extension", "call", id, "put", "--input", JSON.stringify({ name: "count", body: { n: 7 } }));
       await t.until("both", async () => (await t.inside(PLAIN, "window.n")) === 7 && (await there("window.n")) === 7);
       // Not what it expects: its own subscriber fails, the store goes on.
-      await t.marasi("extension", "call", id, "put", JSON.stringify({ name: "count", body: { list: [1] } }));
+      await t.marasi("extension", "call", id, "put", "--input", JSON.stringify({ name: "count", body: { list: [1] } }));
       await t.until("the odd one", async () => (await t.inside(PLAIN, "window.n === undefined")) === true);
       await t.inside(PLAIN, "count.set({ n: 8 })");
       await t.until("both again", async () => (await there("window.n")) === 8);
