@@ -2,9 +2,29 @@
 <html lang="en">
   <head>
     <title>Interface Example</title>
+    <style>
+      main > section {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+        padding: 1rem;
+        border-bottom: 1px solid var(--m-line);
+      }
+      main > section > button {
+        justify-self: start;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+    </style>
   </head>
-  <body>
-    <h1>Interface Example</h1>
-    <!-- parts -->
+  <body class="m-page">
+    <header class="m-toolbar"><h1>Interface Example</h1></header>
+    <main class="m-pane-body">
+      <!-- parts -->
+    </main>
   </body>
 </html>

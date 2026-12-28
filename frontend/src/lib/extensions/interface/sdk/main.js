@@ -1,3 +1,4 @@
 import { install } from "./install.js";
 
-install(window, document.currentScript.dataset.key);
+const { key, theme } = document.currentScript.dataset;
+install(window, { key, theme: JSON.parse(theme) });

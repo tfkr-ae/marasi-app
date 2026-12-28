@@ -1,0 +1,93 @@
+// What runs on this device without being asked, over the real extensions
+// store, a fake Marasi that serves the HTML and a fake device that keeps
+// approvals as the Go app does (app_interface_approval_test.go). A binding
+// never answers with null for a list.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { get } from "svelte/store";
+import { createExtensionsApi } from "./extensionsApi.js";
+import { createExtensionsStore } from "./createExtensionsStore.js";
+import { createInterfaceApprovals } from "./createInterfaceApprovals.js";
+import { fakeServiceClient } from "./fakeServiceClient.js";
+
+const HTML = "<h1>Notes</h1>";
+const manifest = { id: "acme/notes", name: "Notes", clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } };
+const reviewed = { id: "n", digest: "d1", packageId: "acme/notes", permissions: ["traffic:read"], manifest };
+const entry = (fields) => ({ ...reviewed, ui: "assets/index.html", ...fields });
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+async function setup(fields = {}) {
+  const marasi = { html: HTML, served: 0, extension: { id: "n", name: "Notes", package_id: "acme/notes", status: "enabled", enabled: true, digest: "d1", extension_token: "t", permissions: ["traffic:read"], ...fields } };
+  const routes = {
+    "GET /service/status": () => ({ project: "/p/one.marasi", project_token: "run.1" }),
+    "GET /extensions": () => ({ items: [marasi.extension] }),
+    "GET /extensions/n/assets/index.html": () => {
+      marasi.served++;
+      return typeof marasi.html === "string" ? new TextEncoder().encode(marasi.html) : marasi.html;
+    },
+  };
+  const extensions = createExtensionsStore(createExtensionsApi(fakeServiceClient(routes)));
+  await extensions.load();
+  const saved = [];
+  const approvals = createInterfaceApprovals(extensions, {
+    review: async (_, html, permissions) => ({ approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), known: saved.length > 0, permissions: saved.at(-1)?.permissions ?? [] }),
+    approve: async (extension, html, permissions) => void saved.push({ extension, html, permissions }),
+  });
+  const change = (now) => extensions.onChanged(Object.assign(marasi.extension, now));
+  return { marasi, routes, extensions, approvals, saved, change };
+}
+
+test("approving an extension approves the HTML it is served with, as reviewed", async () => {
+  const { approvals, saved } = await setup();
+  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, permissions: null });
+  approvals.cover(reviewed);
+  // An Open right after waits for it.
+  assert.equal((await approvals.review(entry(), HTML)).approved, true);
+  assert.deepEqual(saved, [{ extension: "acme/notes", html: HTML, permissions: ["traffic:read"] }]);
+  assert.deepEqual(await approvals.review(entry(), `${HTML}<script>`), { approved: false, permissions: ["traffic:read"] });
+  assert.equal((await approvals.review(entry({ permissions: ["traffic:read", "network"] }), HTML)).approved, false);
+});
+
+test("one that is off is approved once it is turned on, at the version that was reviewed", async () => {
+  const off = { status: "disabled", enabled: false };
+  const later = await setup(off);
+  later.approvals.cover(reviewed);
+  await settled();
+  assert.equal(later.marasi.served, 0);
+  later.change({ status: "enabled", enabled: true });
+  await settled();
+  assert.deepEqual(later.saved.map((a) => a.html), [HTML]);
+
+  const replaced = await setup(off);
+  replaced.approvals.cover(reviewed);
+  replaced.change({ status: "enabled", enabled: true, digest: "d2" });
+  replaced.change({ digest: "d1" });
+  await settled();
+  assert.deepEqual([replaced.saved, replaced.marasi.served], [[], 0]);
+});
+
+test("HTML that came after another version took its place isn't approved", async () => {
+  const { marasi, approvals, saved, change } = await setup();
+  marasi.html = new Promise((resolve) => (marasi.answer = resolve));
+  approvals.cover(reviewed);
+  change({ digest: "d2" });
+  marasi.answer(new TextEncoder().encode("<h1>Other</h1>"));
+  await settled();
+  assert.deepEqual(saved, []);
+});
+
+test("HTML that couldn't be read leaves the interface to ask", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { marasi, approvals, saved } = await setup();
+  marasi.html = { status: 500, body: { error: "internal_server_error" } };
+  approvals.cover(reviewed);
+  assert.deepEqual([await approvals.review(entry(), HTML), saved], [{ approved: false, permissions: null }, []]);
+});
+
+test("an approval tells the pages that ask", async () => {
+  const { approvals } = await setup();
+  const before = get(approvals);
+  await approvals.approve(entry(), HTML);
+  assert.notEqual(get(approvals), before);
+  assert.equal((await approvals.review(entry(), HTML)).approved, true);
+});

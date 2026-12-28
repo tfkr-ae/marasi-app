@@ -1,7 +1,8 @@
 <script>
 	// The interfaces opened in this project, the one at `path` on screen and
 	// the others hidden. Each mounts on its first visit and stays until its
-	// extension is turned off or removed; a new version mounts afresh. The
+	// extension is turned off or removed; a new version, or other permissions,
+	// mount afresh. The
 	// layout mounts this once per project.
 	import { FolderCog, RotateCw } from "lucide-svelte";
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
@@ -43,7 +44,7 @@
 </script>
 
 {#if id}<MarasiMenu paletteTier="page" pageName={entry?.label ?? "Interface"} pageEntries={menu} />{/if}
-{#each mounted as open (`${open.id} ${open.digest}`)}
+{#each mounted as open (`${open.id} ${open.digest} ${open.permissions}`)}
 	<InterfacePage bind:this={pages[open.id]} entry={open} active={open.id === id} />
 {/each}
 {#if id && missing}

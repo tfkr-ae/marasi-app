@@ -28,7 +28,7 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 
 `lib/extensions/approval.js` is the only way to it, and no event opens it, so what another client installs only shows as waiting and `push --watch` shows nothing:
 
-- `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` does. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore }`.
+- `startInstall(app, send)` runs an install or update started in this client. `send` resolves to the extension with its details, as `install` does. It selects the extension, then opens the prompt if it waits, or toasts what became of it. `app` is `{ store, modalStore, toastStore, interfaces }`.
 - `reviewExtension(app, id)` is Review, in the strip and in the toast.
 - `installFile(app, read, place)` installs a package file, over an installed copy of the same package, in the `place` where the picker was opened. A reconnect there still installs it; once left, it installs nothing and says "Project changed" or "Connection changed". `addFileToLibrary` does the same. `addToProject(app, pkg)` installs from the library. Both need `app.library`, and go through `promptOverCopies`, then `startInstall`: an approved version with no saved data to restore starts without asking.
 - `replaceFromLibrary(app, packageId)` always asks (`awaitApproval`).
@@ -99,9 +99,25 @@ Highlights that hooks set come with the traffic events: see "Live traffic" in `l
 An extension's own HTML file, on a page of its own at `/extension/<installation id>`. Everything is in `lib/extensions/interface/` unless a path says otherwise. The ADRs dated 2026-12-28 hold the reasons.
 
 - **What it declares.** `interfaceOf(manifest)` (`manifest.js`) reads and checks `clients["marasi-app"]`: every field, `styles` and `background` too. A `problem` shows as a strip on the Extensions page (`stripsOf`, key `interface`) and the interface isn't offered. `extensionInterfaces` (`stores/createExtensionInterfaces.js`) lists those that can open.
-- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Where it shows.** `+layout.svelte` draws the rail tiles and the phone's More tiles, and mounts `InterfacePages.svelte` once per project (`pagesKey`). That mounts an `InterfacePage.svelte` on the first visit and keeps it, hidden, until the extension is off or removed. Another package digest, or other permissions, is another component, so a new version starts afresh. `icons.js` has the icons `rail.icon` can name; any other shows the puzzle piece.
+- **Approval on this device.** See "Approved per device" below.
 - **Never at start.** `reopenablePath` (`route.js`) keeps Go from saving the page for a relaunch, and `routes/extension/[id]/+page.js` goes Home when the app loads there. `assets.go` serves the app for that address, since no file has its name.
 - **Shortcuts.** `buildCatalog({ interfaces })` gives each a Go to action (`interfaceActionId`, by package ID), with ⌘⌥1–9 by position. The `interface` menu context has Reload and Manage. See `keybindings-and-menus.md`.
+
+### Approved per device
+
+Marasi's approval is for the Lua on the instance machine. Each device also keeps its own, for the HTML it received (ADR `2026-12-28-interface-approval-is-kept-per-device-by-html-hash`).
+
+- **What is kept.** `interface_approval.go` keeps `interface_approvals` in the app's config, oldest first: the package ID, the HTML's SHA-256 and the permissions. HTML may run when it was approved with every permission the extension has now; the package digest and ID decide nothing. `ReviewInterface` also returns the permissions approved last for the package, which mark the new ones.
+- **The store.** `interfaceApprovals` (`stores/interfaceApprovalsStore.js`, logic in `createInterfaceApprovals.js`) has `review(entry, html)`, `approve(entry, html)` and `cover(extension)`. Its value changes with each approval.
+- **At Open.** `InterfacePage`'s `open()` reads the HTML, each time and at Reload too, and runs the very text that was reviewed. Without an approval, the page is `ApproveInterface.svelte`, in the interface's place and with no frame. So an interface that is hidden, or mounted by something other than a visit, asks nothing on screen and runs nothing. Not now shows "Needs approval" with Review, and saves nothing.
+- **With the extension.** Approve in the approval prompt calls `cover` for the digest that was reviewed, which reads its HTML once Marasi serves it: right away, or once an extension that is off is turned on in the same session. If that fails, the page asks.
+
+Where the next tickets go:
+
+- **Auto-start** (`entry.background`): add the extension's id to `visited` in `InterfacePages.svelte`. An unapproved one then waits, hidden. The prompt's line is one more `Section` in `ApprovalModal.svelte` and in `ApproveInterface.svelte`.
+- **`development`:** `review` in `createInterfaceApprovals.js` decides, with the last approval's permissions at hand. Don't call `approve` for a version that ran only because it was watched.
+- **Interfaces off** (iOS): `cover` is the one place the extension's prompt approves an interface, and `extensionInterfaces` the one list of what can open.
 
 ### The sandbox
 
@@ -110,7 +126,7 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **The port.** `relay.js` runs in the outer frame. When the inner one has loaded it tells `hostFrame` (`host.js`), which opens the bridge and sends one port. On any later load, or when the SDK says its page went (`pagehide`, with the opening's key), `relay.js` removes the frame and the page says "Interface stopped". Every message is checked by its `source`: any frame can post to any other.
 - **What a policy can't stop.** WebRTC and native calls: `marasi-service.md`. `<link rel="preconnect">` and, in Chromium, a refused navigation still open a connection, whose host name can carry data. `frame_webrtc_darwin.m` and `frame_webrtc_linux.go` turn that off in WebKit, and `frame_preconnect_windows.go` in WebView2's profile. **iOS and Android don't have it off yet.**
 - **A nested frame** with its own `srcdoc` can't be refused. It inherits the policy and gets no port.
-- **The scripts.** `frontend/interfaceScripts.js` bundles `sdk/main.js` and `relay.js` as text (`virtual:interface-scripts`).
+- **The scripts.** `frontend/interfaceScripts.js` bundles `sdk/main.js`, `relay.js` and the styles as text (`virtual:interface-scripts`).
 
 ### The bridge
 
@@ -119,7 +135,17 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 - **A part** is `{operations, sources, start}`. An operation or source names its `permission`, null for none; one that doesn't can't be listed. The bridge checks it against the extension as it is now, before `run` or `listen`. `run(mount, ...args)` checks its own arguments, and refuses with `refuse(code, message)` (`refusal.js`). `toAnswer` turns any other error into words without the control API's address.
 - **`mount`** has `id`, `app`, `isShown()`, `push(source, name, data)`, and `call(what, (link, tokens) => …)`, which adds both tokens through the store's `call`.
 - **It closes** when the extension isn't enabled at that digest any more, the store is cleared (another project or connection), or the page goes.
-- **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's.
+- **The SDK** (`sdk/`): `link.js` is the other end of the port, with `request(op, ...args)`, `listen(source, name, callback)` and `onPush`. `errors.js` sends uncaught errors, `console.error` and `console.warn` to the log. `sdk/parts/` holds the methods of `window.marasi`, a part for each of the bridge's. Several parts can add to one namespace, such as `ui` (`install.js`).
+
+### The look
+
+`ui.theme`, `ui.on_theme` and the CSS that makes an interface look like the app.
+
+- **The variables** (`--m-primary-500`, `--m-text-xs`, `--m-critical`) are made in `frontend/interfaceTheme.js` from `tfkr-theme.js`, `tailwind.config.js` and `severityColors.js`. `sdk/styles.css` has those that follow light and dark (`--m-page`, `--m-line`) and the `.m-*` classes. `interfaceScripts.js` puts both in the bundle as `css`. All of it is in the cascade layer `marasi`, so an interface's own rules win.
+- **What changes live** is `themeOf` (`theme.js`), `{mode, text_scale, highlights, compact}`, from the `theme` store in `app.js`. Highlight labels are project data and stay out. `data-m-theme` on the interface's `<html>` is the mode, and `<style data-m-look>` holds `--m-scale` and `--m-highlight-<n>`.
+- **The first paint** has it already: `innerDocument` writes the mode, both styles and `ui.theme` (the SDK script's `data-theme`) before the interface's HTML. The `look` part then pushes the look before `ready()` resolves, and at each change.
+- **`styles: false`** leaves out both styles. `data-m-theme` and `ui.theme` stay.
+- **Checking it:** the `look` case compares the example with the app's own components in both modes, so a change to the app's buttons, fields or badges that `styles.css` doesn't follow fails there.
 
 ### The project's data
 
@@ -127,13 +153,24 @@ An extension's own HTML file, on a page of its own at `/extension/<installation 
 
 - **Arguments.** `arguments.js` checks each one before anything is sent. `id` is what keeps an address inside its route. `fields` refuses an unknown field, and leaves out one that is null, as Lua does with nil.
 - **Sending.** `send(mount, method, path, options)` (`request.js`) adds both tokens.
-- **Documents.** The owner is always the mount's extension. `marasi.settings` and `marasi.store` (`STORE_KIND`, for the SDK's stores) can be read but not written, so a write reads the Document's kind first.
+- **Documents.** The owner is always the mount's extension. `marasi.settings` and `marasi.store` (`STORE_KIND`, see Stores) can be read but not written, so a write reads the Document's kind first.
 - **Where Lua and a route differ.** A traffic page comes back to front. `launchpad.get` takes the entry count and last status code from the list. `scope.check` gives `[in_scope, rule_id]`, Lua's two values, and everything is in scope while the switch is off, which the route doesn't say. A bulk highlight and a note's delete can't tell a pair that is gone, so the pair is read too.
 - **Events.** `traffic.on` and `documents.on` take Marasi's event names without their own prefix: `request`, `response`, `changed`, `metadata.updated`, `note.updated` and `note.deleted`; `created`, `updated`, `deleted`, `attachment.created` and `attachment.deleted`. They carry Marasi's payload. The bridge forwards nothing while the service has another project open than the app shows.
 - **Missed events.** `on_resync` runs each time the stream opens again. A restarted service loads the project afresh, so the interface starts afresh too.
 - **Left out.** Launches and scope changes: the control API can't mark them as the extension's.
 
 `interface-checks/cases/project.js` compares every read and write with what Lua gives for the same call, and the SDK's methods with `marasi extension api`. A Marasi update that changes either fails there.
+
+### Stores
+
+`marasi.store(name, initial, { persist })` (`sdk/parts/stores.js`) gives a store with Svelte's `subscribe`, `set` and `update`, the same one each time for a name. It has two things more: `ready`, a promise for the saved value, and `error`, a store of why it couldn't be read or saved (`code`, `message`), or null. Without `persist` nothing leaves the page.
+
+- **Where it is kept.** One Document per store, of the kind `marasi.store`, with the store's name and the bare value as its body. Marasi doesn't reserve the kind, so Lua can write one, or a second of the same name; two clients can make one each at once. All use the one with the lowest id, and a client that finds its own isn't that one moves its value there and deletes its own. A Document that goes puts the store back at `initial`.
+- **Who saves.** The interface hands each change to the app at once, and `interfaceStores` (`stores/createInterfaceStores.js`) writes: the first change right away, then at most every 300 ms. So what isn't saved yet is in the app, and outlives the frame.
+- **Closing.** A closed bridge saves what is left: after Reload, for a new version (with its token), and once the extension is off, but not for an uninstalled one. The next opening of the same store waits for that before it reads. The app also saves before its own project change (`saveBeforeLeaving`, at most a second) and, as far as the web view lets it, on `pagehide`. When another client changes the project, up to 300 ms of changes are lost.
+- **Last write wins,** for the whole value, with no revision check. Each change has a number, and the app names the last one it had with everything it tells, so an older answer never replaces a newer value.
+- **A failed write** keeps the value and sets `error`, also in the log. It is tried again at the next change, once the stream opens again, and at closing. Until then another client's change doesn't replace it.
+- **Changes before `ready`** are made again on top of the saved value. `$store.field = x` sets the whole value, so an interface that does it early should wait for `ready`.
 
 ### Adding to it
 
@@ -150,11 +187,10 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 | The hostile extension's attacks | `interface-checks/extensions/hostile/web/attacks/<name>.html` | |
 
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
-- **Styles:** `innerDocument` takes `css`; `entry.styles` says whether to pass it. Generate it in `frontend/interfaceScripts.js`. A part's `start(mount)` pushes the look before `ready()` resolves; `InterfacePage` builds the documents, for the first paint.
+- **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. Use the variables, never a colour of your own.
 - **Toasts, navigation, files and links:** `isShown()` is there. One prompt at a time is per app, not per mount.
 - **Shortcuts:** `start(mount)` can follow `menuDispatcher`. Only actions of the `global` context may run.
-- **Approval:** `InterfacePage`'s `open()` has the HTML before anything runs, and is the place to ask.
 
 ### Checking it
 
-`scripts/check-interfaces.sh [case …]` runs `interface-checks/run.js`: each case gets the server build, a real Marasi service and headless Chrome of its own (`t`, in `app.js`). The hostile extension runs every attack that stays on the page at its first opening, then one that leaves at each Reload. It says what got through on its page and in its log, and `listener.js`, with a port per attack, says what was sent, a bare connection included. To run both in a real build, make the packages with `node frontend/interface-checks/packages.js DIR`, start `listener.js`, and approve the hostile one with `--set listener=http://127.0.0.1:PORT`.
+`scripts/check-interfaces.sh [case …]` runs `interface-checks/run.js`: each case gets the server build, a real Marasi service and headless Chrome of its own (`t`, in `app.js`). `t.install` approves the interface on the device too, straight through the app's binding; with `{ device: false }` its page asks (`cases/approval.js`). The hostile extension runs every attack that stays on the page at its first opening, then one that leaves at each Reload. It says what got through on its page and in its log, and `listener.js`, with a port per attack, says what was sent, a bare connection included. To run both in a real build, make the packages with `node frontend/interface-checks/packages.js DIR`, start `listener.js`, and approve the hostile one with `--set listener=http://127.0.0.1:PORT`.

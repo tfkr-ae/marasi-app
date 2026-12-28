@@ -1,8 +1,9 @@
 // The approval prompt (ApprovalModal.svelte, registered as ApproveExtension)
 // and the only ways to it: an install or update started in this client, and
 // Review. No event opens it, so what another client installs only shows as
-// waiting. `app` is `{store, modalStore, toastStore}`, with `library`
-// (extensionLibrary) for what comes from there.
+// waiting. `app` is `{store, modalStore, toastStore, interfaces}`, the last one
+// interfaceApprovals, with `library` (extensionLibrary) for what comes from
+// there.
 //
 // Marasi gives a removed copy's saved data back only as it installs. So a
 // package with such copies isn't installed until the researcher has chosen

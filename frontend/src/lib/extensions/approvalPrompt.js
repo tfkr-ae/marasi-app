@@ -19,16 +19,16 @@ import { isSuperseded } from "../service/errors.js";
 import { toastRefusal } from "./extensionText.js";
 import { declaredSettings, missingKeys, reviewedSettings } from "./settings.js";
 
-export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], from, place = store.place() }) {
+export function createApprovalPrompt({ store, toastStore, interfaces }, { ext, copies = [], from, place = store.place() }) {
   const state = writable({ ext, copies, restore: null, values: { ...ext.settings }, keys: {}, notice: "", busy: false, done: false });
   const now = () => get(state);
   const set = (fields) => state.update((s) => ({ ...s, ...fields }));
   // Whether the prompt was taken away, and whether Not now was tried: if the prompt is still there, it failed.
   let left = false;
   let triedNotNow = false;
-  // Whether an install, and an approval, were sent and may have gone through unseen.
+  // Whether an install was sent, and the version an approval was sent for: either may have gone through unseen.
   let installSent = false;
-  let approvalSent = false;
+  let approvalSent = null;
 
   // Another version, or another copy's settings: the form starts again.
   const show = (shown, fields) => set({ ext: shown, values: { ...shown.settings }, ...fields });
@@ -102,7 +102,9 @@ export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], 
     return false;
   }
 
+  // Its interface is approved with it, when it is the version approved here.
   function finish(extension) {
+    if (approvalSent?.digest === extension.digest) interfaces.cover(approvalSent);
     set({ done: true });
     toastOutcome(toastStore, extension, "approved");
   }
@@ -140,7 +142,7 @@ export function createApprovalPrompt({ store, toastStore }, { ext, copies = [], 
       if (fresh.status !== "untrusted") return finish(fresh);
       if (!asShown(fresh)) return;
       const { ext: shown, values } = now();
-      approvalSent = true;
+      approvalSent = shown;
       const { approved, extension } = await here(() => store.approve(id, shown.digest, { settings: reviewedSettings(declaredSettings(shown), shown.settings, values) }));
       if (approved || extension.status !== "untrusted") finish(extension);
       else asShown(extension);

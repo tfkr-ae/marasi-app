@@ -16,10 +16,12 @@
 import { documents } from "./documents.js";
 import { launchpad } from "./launchpad.js";
 import { logbook } from "./logbook.js";
+import { look } from "./look.js";
 import { own } from "./own.js";
 import { page } from "./page.js";
 import { scope } from "./scope.js";
 import { settings } from "./settings.js";
+import { stores } from "./stores.js";
 import { traffic } from "./traffic.js";
 
 export const PARTS = [
@@ -34,7 +36,11 @@ export const PARTS = [
   launchpad,
   scope,
 
+  // Stores.
+  stores,
+
   // The app's look.
+  look,
 
   // The app's page: toasts, navigation, files and links.
   page,
