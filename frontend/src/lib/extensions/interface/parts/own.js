@@ -1,15 +1,17 @@
 // What every interface can do: say it is ready, call its extension's own
 // routes, hear its extension's own events, and write to its log.
+import { filled } from "../arguments.js";
 import { refuse } from "../refusal.js";
 
 /** As much of a line as Marasi keeps of an extension's log. */
 const MAX_LINE = 8192;
 const LEVELS = new Set(["info", "warn", "error"]);
 
-const text = (value, what) => {
-  if (typeof value !== "string" || !value) throw refuse("invalid_argument", `${what} must be a text`);
+/** A route's name. `.` and `..` stay as they are in an address, where they lead to another route of the control API. */
+function routeName(value) {
+  if (filled(value, "route") === "." || value === "..") throw refuse("invalid_argument", `There is no route ${value}`);
   return value;
-};
+}
 
 export const own = {
   operations: {
@@ -17,11 +19,11 @@ export const own = {
     call: {
       permission: null,
       run: (mount, route, input) => {
-        text(route, "route");
+        routeName(route);
         return mount.call("calling an Extension route", (link, tokens) => mount.app.api.callRoute(link, tokens, mount.id, route, input ?? {}));
       },
     },
-    listen: { permission: null, run: (mount, source, name) => mount.listen(text(source, "source"), text(name, "event")) },
+    listen: { permission: null, run: (mount, source, name) => mount.listen(filled(source, "source"), filled(name, "event")) },
     unlisten: { permission: null, run: (mount, source, name) => mount.unlisten(source, name) },
     log: {
       permission: null,

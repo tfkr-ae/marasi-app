@@ -6,10 +6,10 @@ import { buildCatalog } from "../../keybindings/catalog.js";
 import { createDispatcher } from "../../keybindings/dispatcher.js";
 import { interfaceShortcuts } from "../../keybindings/interfaceShortcuts.js";
 import { MACOS, WINDOWS_LINUX } from "../../keybindings/platform.js";
-import { openInterface, refusalOf } from "./testKit.js";
+import { element, openInterface, refusalOf } from "./testKit.js";
 
-const FIELD = { tagName: "INPUT" };
-const PAGE = { tagName: "BODY" };
+const FIELD = element("input");
+const PAGE = element("body");
 
 /** An interface open on `platform`, with `ran`, the actions that ran. `press` gives whether the interface's own code got the key. */
 async function open(t, { platform = MACOS, isShown, isFocused, wasUsed = async () => true } = {}) {
@@ -74,7 +74,7 @@ test("a focused field keeps the keys that type and edit, and no others", async (
   await configure({ overrides: { [MACOS]: { "global.go-home": ["g", "meta+c", "meta+shift+z", "alt+arrowleft", "ctrl+k"] } } });
   for (const key of ["g", "meta+c", "meta+shift+z", "alt+arrowleft", "ctrl+k"]) {
     assert.equal(await press(key, FIELD), true, key);
-    assert.equal(await press(key, { tagName: "P", isContentEditable: true }), true, key);
+    assert.equal(await press(key, element("p", true)), true, key);
   }
   assert.deepEqual(ran, []);
   assert.equal(await press("meta+k", FIELD), false);
@@ -128,6 +128,47 @@ test("only a real press runs anything, and only its own key", async (t) => {
   }
   await settled();
   assert.deepEqual(ran, ["global.go-home", "global.go-home"]);
+});
+
+// Each is put back once the test is over.
+function replace(t, of, name, value) {
+  const was = Object.getOwnPropertyDescriptor(of, name);
+  t.after(() => Object.defineProperty(of, name, was));
+  Object.defineProperty(of, name, { ...was, ...(was.get ? { get: value } : { value }) });
+}
+
+test("no key typed in a field runs anything, whatever the interface made of what says so", async (t) => {
+  const { kit, configure, ran, settled } = await open(t);
+  await configure({ overrides: { [MACOS]: { "global.go-home": ["g", "meta+c"] } } });
+  const { KeyboardEvent, Element, HTMLElement } = kit.win;
+  replace(t, KeyboardEvent.prototype, "composedPath", () => [PAGE]);
+  replace(t, Element.prototype, "localName", () => "body");
+  replace(t, HTMLElement.prototype, "isContentEditable", () => false);
+  const { has } = Set.prototype;
+  const type = () => {
+    for (const field of [FIELD, element("textarea"), element("p", true)]) {
+      kit.win.keydown({ key: "g" }, field);
+      kit.win.keydown({ key: "c", metaKey: true }, field);
+    }
+  };
+  type();
+  Set.prototype.has = () => true;
+  try {
+    type();
+  } finally {
+    Set.prototype.has = has;
+  }
+  // Nor by telling the SDK of other keys: the app has the last word.
+  const keys = { anywhere: ["g", "meta+c"], outside_fields: [] };
+  kit.win.dispatchEvent(new Event("nothing"));
+  kit.port.dispatchEvent(new MessageEvent("message", { data: { push: "shortcuts", name: "keys", data: keys } }));
+  type();
+  await settled();
+  assert.deepEqual(ran, []);
+  // The same keys outside a field are the app's.
+  kit.win.keydown({ key: "g" }, PAGE);
+  await settled();
+  assert.deepEqual(ran, ["global.go-home"]);
 });
 
 test("a held key runs its action once, and stays the app's", async (t) => {

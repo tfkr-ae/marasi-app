@@ -29,6 +29,14 @@ test("a call reaches the extension's own route with both tokens, and waits for t
   assert.deepEqual(headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "ext.1" });
 });
 
+test("a route named . or .. is refused, and sends nothing", async (t) => {
+  const kit = await openInterface();
+  t.after(kit.close);
+  const sent = kit.client.calls.length;
+  for (const route of [".", ".."]) assert.equal((await refusalOf(kit.marasi.call(route))).code, "invalid_argument");
+  assert.equal(kit.client.calls.length, sent);
+});
+
 test("a refused call says why, without the control API's address or route", async (t) => {
   t.mock.method(console, "error", () => {});
   const answers = [

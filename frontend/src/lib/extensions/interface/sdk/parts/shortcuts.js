@@ -1,12 +1,11 @@
 // Passes the researcher's shortcuts on to the app, ahead of the interface's
 // own listeners. It adds nothing to `window.marasi`.
 // Only a real press goes out, on a port the extension's code can't reach
-// (../presses.js).
-import { isEditable } from "../../../../keybindings/gate.js";
+// (../presses.js). The keys only say which presses to pass on: the extension's
+// code could change them, so the app decides what one runs, by what `presses`
+// read of it (../../parts/shortcuts.js).
+import { typesWithAltGr } from "../../../../keybindings/interfaceShortcuts.js";
 import { bindingFromEvent } from "../../../../keybindings/keys.js";
-
-// AltGr types a character, and Windows says Ctrl+Alt for it.
-const typesWithAltGr = (event) => event.ctrlKey && event.altKey && Boolean(event.getModifierState?.("AltGraph"));
 
 export function shortcuts(link, win, { presses }) {
   let anywhere = new Set();
@@ -20,12 +19,11 @@ export function shortcuts(link, win, { presses }) {
     (event) => {
       // No script can make this true, or change it.
       if (!event.isTrusted) return;
-      const binding = bindingFromEvent(presses.read(event));
-      // The field itself, also one inside a component's shadow root.
-      const inField = isEditable(event.composedPath()[0]);
-      if (inField ? !anywhere.has(binding) || typesWithAltGr(event) : !anywhere.has(binding) && !outsideFields.has(binding)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      const pressed = presses.read(event);
+      const binding = bindingFromEvent(pressed);
+      if (!anywhere.has(binding) && !outsideFields.has(binding)) return;
+      if (pressed.field && (!anywhere.has(binding) || typesWithAltGr(pressed))) return;
+      presses.take(event);
       presses.send(event);
     },
     true,

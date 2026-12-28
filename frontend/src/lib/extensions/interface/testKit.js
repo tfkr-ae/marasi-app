@@ -19,15 +19,47 @@ const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), pre
 /** The extension the kit opens. */
 export const ID = "archive";
 
+/** What is focused, as a browser has it: what it is can be read only with its class's own getters. */
+class Element {
+  #name;
+  constructor(name) {
+    this.#name = name;
+  }
+  get localName() {
+    return this.#name;
+  }
+  closest() {
+    return null;
+  }
+}
+class HTMLElement extends Element {
+  #editable;
+  constructor(name, editable = false) {
+    super(name);
+    this.#editable = editable;
+  }
+  get isContentEditable() {
+    return this.#editable;
+  }
+}
+export const element = (name, editable) => new HTMLElement(name, editable);
+
 /** A keydown as a browser gives it. Node lets no event be trusted, so this is a class of its own. */
 class KeyboardEvent {
   #fields;
+  #target;
   defaultPrevented = false;
   stopped = false;
   constructor(fields, target, trusted) {
     this.#fields = fields;
-    this.composedPath = () => [target];
+    this.#target = target;
     Object.defineProperty(this, "isTrusted", { get: () => trusted });
+  }
+  composedPath() {
+    return [this.#target];
+  }
+  getModifierState(key) {
+    return key === "AltGraph" && Boolean(this.#fields.altGraph);
   }
   preventDefault() {
     this.defaultPrevented = true;
@@ -45,6 +77,9 @@ class KeyboardEvent {
 class KeyWindow extends EventTarget {
   #keydowns = [];
   KeyboardEvent = KeyboardEvent;
+  Event = KeyboardEvent;
+  Element = Element;
+  HTMLElement = HTMLElement;
   #touches = new Map();
   addEventListener(type, listener, options) {
     if (type === "keydown") this.#keydowns.push(listener);
