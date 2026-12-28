@@ -7,7 +7,7 @@ import { send } from "../request.js";
 import { toDocument, utc } from "../shapes.js";
 import { SETTINGS_KIND } from "../../../../stores/extensionsApi.js";
 
-/** The kind of the Documents that hold the SDK's stores. */
+/** The kind of the Documents that hold the SDK's stores (stores/createInterfaceStores.js). */
 export const STORE_KIND = "marasi.store";
 
 // The kinds these methods read but never write, and why.

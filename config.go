@@ -70,6 +70,9 @@ type Config struct {
 	// railOrder is the saved app-wide rail order of built-in page ids below
 	// Home (rail_order.go). Empty when uncustomized (omitted from YAML).
 	railOrder []string
+	// interfaceApprovals are the extension interfaces approved on this
+	// device, oldest first (interface_approval.go).
+	interfaceApprovals []InterfaceApproval
 	// workspaceLayout is the saved sizes of the docks and drawers
 	// (workspace_layout.go). Empty when every area is at its defaults.
 	workspaceLayout WorkspaceLayout
@@ -228,6 +231,7 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	config.hiddenHeaders = parseHiddenHeaders(documentValue(doc, hiddenHeadersConfigKey))
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
 	config.railOrder = parseRailOrder(documentValue(doc, railOrderKey))
+	config.interfaceApprovals = parseInterfaceApprovals(documentValue(doc, interfaceApprovalsKey))
 	config.workspaceLayout = parseWorkspaceLayout(documentValue(doc, workspaceLayoutKey))
 	config.ledgerColumnLayouts = parseLedgerColumnLayouts(documentValue(doc, ledgerColumnLayoutKey))
 	config.savedQueries = parseSavedQueries(documentValue(doc, savedQueriesKey))

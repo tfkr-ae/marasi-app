@@ -1,7 +1,7 @@
 // The manifests of the project's running extensions. The extensions list has
 // none, so this follows the extensions store and reads each running
 // extension's once per package digest. Its value is
-// [{ id, name, digest, manifest }], by name, without those not read yet: a new
+// [{ id, name, digest, permissions, manifest }], by name, without those not read yet: a new
 // version hides the old one's until its own is read.
 import { writable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
@@ -18,9 +18,9 @@ export function createExtensionManifests(extensions) {
 
   function publish() {
     store.set(
-      installed.flatMap(({ id, name, digest, status }) => {
+      installed.flatMap(({ id, name, digest, permissions, status }) => {
         const read = known.get(id);
-        return status === "enabled" && read?.digest === digest ? [{ id, name, digest, manifest: read.manifest }] : [];
+        return status === "enabled" && read?.digest === digest ? [{ id, name, digest, permissions, manifest: read.manifest }] : [];
       }),
     );
   }
