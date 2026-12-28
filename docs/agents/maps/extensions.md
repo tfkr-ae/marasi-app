@@ -1,6 +1,6 @@
 # The Extensions page
 
-What is installed in the open project: installing and approving, status, on/off switch, Overview, Extension routes, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
+What is installed in the open project: installing and approving, notifications, status, on/off switch, Overview, Extension routes, logs and Uninstall. Paths are under `frontend/src/`, and names are functions, components and files, so search for them. Marasi's contract is `marasi extension api` and `GET /extensions/contract`.
 
 ## The store
 
@@ -53,3 +53,13 @@ What it exposes: `project` (`{path, token}`), `installed` (by name), `waiting` (
 - **Running.** `runExtensionAction(chosen, selection, { toastStore, modalStore })` (`lib/extensions/actions.js`, logic in `runAction.js`) reads a query selection's ids (`stores/selectionIds.js`), asks for a `confirm` action, and refuses when the project or the package changed since the choice. An extension picks its own error codes, `not_found` included, so a refusal with a message shows that message; only `project_changed` and `extension_changed` are always Marasi's.
 - **The result.** On the page it started from, with no modal open, it goes to `open`. Once the researcher has left, a toast says it is still running, and the result is a toast with Show, even after coming back.
 - **`open`.** `toResult(value)` (`openTarget.js`) reads `{ message, open }` and drops anything but the five targets. `followerFor(toastStore)` (`actions.js`) gives `follow(open)`, which goes there or says that it no longer exists. Tests: `runAction.test.js`.
+
+## Notifications
+
+`extensionNotifications` (`stores/extensionNotificationsStore.js`, logic in `createExtensionNotifications.js`, tested in `extensionNotifications.test.js`) follows `extension.event` and shows each `notify` as a toast; it never goes anywhere by itself. Its value is the set of muted extensions, by installation id.
+
+- **Bursts.** An extension has at most one toast. A newer notification replaces it, at most every `NEXT_TOAST_MS`, and says how many it stands for besides (`+12`). Its Show goes to the newest one's `open`.
+- **Muting.** One Client setting per extension, `extension.muted.<id>`, set with `setMuted` from `sections/NotificationsSection.svelte`. Marasi publishes no event for Client settings, so another client's mute shows after a resync. Notifications wait until the settings are read.
+- **Where they show.** `+layout.svelte` gives it the toast store with `showOn`, once the app has started. A project switch closes its toasts, whose Show would go to the last project.
+
+Highlights that hooks set come with the traffic events: see "Live traffic" in `ledger.md`.
