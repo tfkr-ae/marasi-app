@@ -52,7 +52,7 @@
 <svelte:window on:keydown={onKeydown} />
 <MarasiMenu paletteTier="page" pageName="Extensions" pageEntries={menu} />
 
-<div class="relative flex h-full min-h-0 overflow-hidden bg-surface-50 dark:bg-surface-900">
+<div class="relative flex h-full min-h-0 overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="extensions-page">
 	<Dock
 		bind:this={dock}
 		state={layoutAreas.extensions_dock}
