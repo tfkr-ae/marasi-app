@@ -102,7 +102,7 @@ export function createExtensionsStore(api, timers = globalThis) {
   // given, so the list and the token always belong together. With `same`, a
   // service that has another project open changes nothing: the project store
   // loads that one.
-  async function read({ same = false } = {}) {
+  async function readList({ same = false } = {}) {
     const run = generation;
     const latest = reads.list.start();
     const live = () => run === generation && latest();
@@ -126,6 +126,16 @@ export function createExtensionsStore(api, timers = globalThis) {
       }
     }
     await follow();
+  }
+
+  // Reads the list. A newer read replaces one that is out, which then waits
+  // for it: whoever asked finds the list there, unless the project was left.
+  let newest = null;
+  async function read(options) {
+    const run = generation;
+    let mine = (newest = readList(options));
+    await mine;
+    while (mine !== newest && run === generation) await (mine = newest);
   }
 
   // Reads one part of the selected extension into `key`, as `{id, value}`. A

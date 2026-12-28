@@ -267,6 +267,14 @@ test("opening a project hands over the extensions that wait once; a resync and l
   assert.deepEqual(store.takeWaiting(), [], "the project was left before the researcher was told");
 });
 
+test("a call made while a project loads leaves it the extensions that wait, and carries the Project token", async () => {
+  const { store } = setup([summary("alpha", { status: "untrusted", extension_token: undefined })]);
+  let sent;
+  const loaded = store.load().then(() => names(store.takeWaiting()));
+  await store.call(null, "reading the library", async (link, tokens) => (sent = tokens.project));
+  assert.deepEqual([await loaded, sent], [["alpha"], "run.1"]);
+});
+
 test("while the page watches, the selected extension has its details, saved data and logs", async () => {
   const { store, marasi, client, view } = setup();
   marasi.documents.zeta = [[doc("d1", "notes", 1000), doc("d2", "marasi.settings", 40)], [doc("d3", "notes", 24)]];
