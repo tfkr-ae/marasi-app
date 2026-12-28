@@ -17,6 +17,7 @@
 	import { phaseLabel, phaseTone } from "../connection/status.js";
 	import { pageSheet } from "../overlayIsolation.js";
 	import { observeSize } from "../observeSize.js";
+	import { keyboardOf } from "../keyboard.js";
 
 	/** The bar's pages: { id, label, icon, path, go, badge? }. */
 	export let primary = [];
@@ -66,8 +67,8 @@
 		const viewport = window.visualViewport;
 		if (!viewport) return;
 		// The keyboard takes the bottom of the screen: the visual viewport
-		// comes up well short of the window.
-		const measure = () => (keyboard = window.innerHeight - viewport.height > 120);
+		// comes up well short of the page. (iOS's innerHeight shrinks with it.)
+		const measure = () => (keyboard = keyboardOf(viewport, Math.max(document.documentElement.clientHeight, window.innerHeight)).height > 0);
 		viewport.addEventListener("resize", measure);
 		return () => {
 			viewport.removeEventListener("resize", measure);

@@ -146,6 +146,17 @@ export async function startApp({ cli, phone = false }) {
       onStuck: (tell) => (stuck = tell),
       /** Runs the Marasi CLI against this instance. */
       marasi,
+      /** Starts `marasi extension push --watch` on a package folder. `stop()` interrupts it and resolves once it has ended. */
+      watch(folder) {
+        const watching = spawn(cli, ["--config-dir", config, "extension", "push", folder, "--watch"], { env, stdio: "ignore" });
+        const ended = new Promise((resolve) => watching.once("exit", resolve));
+        const stop = () => {
+          watching.kill("SIGINT");
+          return ended;
+        };
+        stops.push(stop);
+        return { stop };
+      },
       /** The CLI's `--config-dir` for this instance. */
       cliConfig: config,
       /** The port of Marasi's proxy, on 127.0.0.1. */

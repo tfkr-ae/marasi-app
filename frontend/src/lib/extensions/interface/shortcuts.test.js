@@ -6,32 +6,34 @@ import { buildCatalog } from "../../keybindings/catalog.js";
 import { createDispatcher } from "../../keybindings/dispatcher.js";
 import { interfaceShortcuts } from "../../keybindings/interfaceShortcuts.js";
 import { MACOS, WINDOWS_LINUX } from "../../keybindings/platform.js";
-import { openInterface } from "./testKit.js";
+import { openInterface, refusalOf } from "./testKit.js";
 
 const FIELD = { tagName: "INPUT" };
 const PAGE = { tagName: "BODY" };
 
 /** An interface open on `platform`, with `ran`, the actions that ran. `press` gives whether the interface's own code got the key. */
-async function open(t, { platform = MACOS, isShown, isFocused } = {}) {
+async function open(t, { platform = MACOS, isShown, isFocused, wasUsed = async () => true } = {}) {
   const dispatcher = createDispatcher({ catalog: buildCatalog(), platform });
   const ran = [];
   for (const { id } of dispatcher.catalog.actions) dispatcher.register(id, () => ran.push(id));
   const state = { route: "/extension/archive", modal: null, dialogOpen: false };
-  const kit = await openInterface({ app: { shortcuts: interfaceShortcuts(dispatcher, () => state) }, isShown, isFocused });
+  const kit = await openInterface({ app: { shortcuts: interfaceShortcuts(dispatcher, () => state) }, isShown, isFocused, wasUsed });
   t.after(kit.close);
   await kit.marasi.ready();
   let got = false;
+  // The presses have a port of their own, and the app asks before it runs one.
+  const settled = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
   kit.win.addEventListener("keydown", () => (got = true), true);
-  async function press(binding, target = PAGE) {
+  /** Presses a key. `more` is what else the browser says of it, `trusted` whether it is a real press. */
+  async function press(binding, target = PAGE, { trusted = true, ...more } = {}) {
     const parts = binding.split("+");
     const key = parts.pop();
-    const event = new Event("keydown", { cancelable: true });
-    Object.assign(event, { key, metaKey: parts.includes("meta"), ctrlKey: parts.includes("ctrl"), altKey: parts.includes("alt"), shiftKey: parts.includes("shift") });
-    event.composedPath = () => [target];
     got = false;
-    kit.win.dispatchEvent(event);
+    const event = kit.win.keydown({ key, metaKey: parts.includes("meta"), ctrlKey: parts.includes("ctrl"), altKey: parts.includes("alt"), shiftKey: parts.includes("shift"), ...more }, target, trusted);
     assert.equal(event.defaultPrevented, !got);
-    await kit.marasi.log("in order");
+    await settled();
     return got;
   }
   // The change has reached the interface once it is answered.
@@ -39,7 +41,7 @@ async function open(t, { platform = MACOS, isShown, isFocused } = {}) {
     dispatcher.configure(change);
     await kit.marasi.log("in order");
   }
-  return { kit, configure, ran, press };
+  return { kit, configure, ran, press, settled };
 }
 
 test("global and interface actions run before the interface sees the key, and page actions stay out", async (t) => {
@@ -101,13 +103,56 @@ test("keys sent while it is hidden or without focus do nothing", async (t) => {
   assert.deepEqual(ran, ["global.go-home"]);
 });
 
-test("a faked press runs nothing but those, and is told nothing", async (t) => {
-  const { kit, ran } = await open(t);
-  const answers = [];
-  kit.port.onmessage = ({ data }) => "id" in data && answers.push(data);
-  const send = (id, ...args) => kit.port.postMessage({ id, op: "shortcut", args });
-  [["meta+f"], ["global.go-home"], [{ key: "1" }], [], ["meta+1"]].forEach((args, i) => send(900 + i, ...args));
-  while (answers.length < 5) await new Promise((resolve) => setImmediate(resolve));
+test("only a real press runs anything, and only its own key", async (t) => {
+  const { kit, ran, press, settled } = await open(t);
+  assert.equal(await press("meta+1", PAGE, { trusted: false }), true);
+  // The interface's own port can't pass one on.
+  assert.equal((await refusalOf(new Promise((resolve, reject) => {
+    kit.port.addEventListener("message", ({ data }) => data.id === 900 && (data.error ? reject(data.error) : resolve(data.result)));
+    kit.port.postMessage({ id: 900, op: "shortcut", args: ["meta+1"] });
+  }))).code, "unknown_operation");
+  assert.deepEqual(ran, []);
+  // It can change what an event says to everyone after the SDK, not to it.
+  const { prototype } = kit.win.KeyboardEvent;
+  const key = Object.getOwnPropertyDescriptor(prototype, "key");
+  t.after(() => Object.defineProperty(prototype, "key", key));
+  Object.defineProperty(prototype, "key", { configurable: true, get: () => "2" });
+  await press("meta+1");
+  // Nor by what every object inherits.
+  Object.defineProperty(prototype, "key", key);
+  Object.defineProperty(Object.prototype, "key", { configurable: true, set() { Object.defineProperty(this, "key", { value: "2", enumerable: true }); } });
+  try {
+    kit.win.keydown({ key: "1", metaKey: true }, PAGE);
+  } finally {
+    delete Object.prototype.key;
+  }
+  await settled();
+  assert.deepEqual(ran, ["global.go-home", "global.go-home"]);
+});
+
+test("a held key runs its action once, and stays the app's", async (t) => {
+  const { ran, press } = await open(t);
+  assert.equal(await press("meta+1"), false);
+  assert.equal(await press("meta+1", PAGE, { repeat: true }), false);
   assert.deepEqual(ran, ["global.go-home"]);
-  assert.ok(answers.every(({ result, error }) => result === null || error.code === "invalid_argument"));
+});
+
+test("the browser must say it was used, except for Escape, which none counts", async (t) => {
+  let used = false;
+  const { configure, ran, press } = await open(t, { wasUsed: async () => used });
+  await configure({ overrides: { [MACOS]: { "global.go-ledger": ["meta+escape"] } } });
+  await press("meta+1");
+  assert.deepEqual(ran, []);
+  await press("meta+Escape");
+  used = true;
+  await press("meta+1");
+  assert.deepEqual(ran, ["global.go-ledger", "global.go-home"]);
+});
+
+test("no press counts once the extension is off", async (t) => {
+  const { kit, ran, press } = await open(t);
+  kit.summary.status = "disabled";
+  await kit.extensions.reload();
+  await press("meta+1");
+  assert.deepEqual([kit.closed(), ran], [1, []]);
 });

@@ -120,6 +120,11 @@ export default async function (t, report) {
     await t.shows("dialog[open] button", "Reload Interface");
     assert.equal(await back(), true);
     await t.gone("dialog[open]");
+    // One finger scrolls it again.
+    const { left, top } = await frame();
+    await t.wait(300);
+    await t.touch([500, 400, 300, 200].map((y) => [left + 200, top + y]));
+    await t.until("it to scroll", () => inside(`document.querySelector("main").scrollTop > 0`));
     assert.match(await where(), /^\/extension\//);
     assert.equal(await back(), true);
     await t.until("the page before", async () => (await where()) === "/extensions");

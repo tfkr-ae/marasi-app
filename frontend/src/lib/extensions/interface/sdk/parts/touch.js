@@ -4,14 +4,14 @@
 import { isEditable } from "../../../../keybindings/gate.js";
 import { installTwoFingerSwipeDown } from "../../../../touch.js";
 
-/** Tells the app of two fingers swiped down, once they are up: that is when the browser counts them as use. */
-function passSwipes(link, win) {
+/** Tells the app of two fingers swiped down, once they are up, so that one touch counts once. */
+function passSwipes(win, presses) {
   let swiped = false;
   const stop = installTwoFingerSwipeDown(win, () => (swiped = true));
-  const onEnd = ({ touches }) => {
-    if (!swiped || touches.length) return;
+  const onEnd = ({ isTrusted, touches }) => {
+    if (!isTrusted || !swiped || touches.length) return;
     swiped = false;
-    link.request("touch.menu").catch(() => {});
+    presses.swipe();
   };
   const onCancel = () => (swiped = false);
   win.addEventListener("touchend", onEnd);
@@ -33,11 +33,11 @@ function keepFieldInView(win) {
   return () => win.removeEventListener("resize", onResize);
 }
 
-export function touch(link, win) {
+export function touch(link, win, { presses }) {
   let stops = [];
   link.onPush("touch", "mobile", (mobile) => {
     for (const stop of stops) stop();
-    stops = mobile ? [passSwipes(link, win), keepFieldInView(win)] : [];
+    stops = mobile ? [passSwipes(win, presses), keepFieldInView(win)] : [];
   });
   return {};
 }

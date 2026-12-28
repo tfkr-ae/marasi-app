@@ -30,7 +30,10 @@ async function setup(fields = {}) {
   await extensions.load();
   const saved = [];
   const approvals = createInterfaceApprovals(extensions, {
-    review: async (_, html, permissions) => ({ approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), known: saved.length > 0, permissions: saved.at(-1)?.permissions ?? [] }),
+    review: async (extension, html, permissions) => {
+      const own = saved.filter((a) => a.extension === extension);
+      return { approved: saved.some((a) => a.html === html && permissions.every((p) => a.permissions.includes(p))), known: own.length > 0, permissions: own.at(-1)?.permissions ?? [] };
+    },
     approve: async (extension, html, permissions) => void saved.push({ extension, html, permissions }),
   });
   const change = (now) => extensions.onChanged(Object.assign(marasi.extension, now));
@@ -39,12 +42,12 @@ async function setup(fields = {}) {
 
 test("approving an extension approves the HTML it is served with, as reviewed", async () => {
   const { approvals, saved } = await setup();
-  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, permissions: null });
+  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, watched: false, permissions: null });
   approvals.cover(reviewed);
   // An Open right after waits for it.
   assert.equal((await approvals.review(entry(), HTML)).approved, true);
   assert.deepEqual(saved, [{ extension: "acme/notes", html: HTML, permissions: ["traffic:read"] }]);
-  assert.deepEqual(await approvals.review(entry(), `${HTML}<script>`), { approved: false, permissions: ["traffic:read"] });
+  assert.deepEqual(await approvals.review(entry(), `${HTML}<script>`), { approved: false, watched: false, permissions: ["traffic:read"] });
   assert.equal((await approvals.review(entry({ permissions: ["traffic:read", "network"] }), HTML)).approved, false);
 });
 
@@ -81,7 +84,7 @@ test("HTML that couldn't be read leaves the interface to ask", async (t) => {
   const { marasi, approvals, saved } = await setup();
   marasi.html = { status: 500, body: { error: "internal_server_error" } };
   approvals.cover(reviewed);
-  assert.deepEqual([await approvals.review(entry(), HTML), saved], [{ approved: false, permissions: null }, []]);
+  assert.deepEqual([await approvals.review(entry(), HTML), saved], [{ approved: false, watched: false, permissions: null }, []]);
 });
 
 test("an approval tells the pages that ask", async () => {
@@ -90,4 +93,54 @@ test("an approval tells the pages that ask", async () => {
   await approvals.approve(entry(), HTML);
   assert.notEqual(get(approvals), before);
   assert.equal((await approvals.review(entry(), HTML)).approved, true);
+});
+
+// A second version, from `push --watch` unless `fields` say otherwise.
+const NEXT = "<h1>Notes, saved again</h1>";
+const next = { digest: "d2", development: true };
+
+test("a watched version may run after one approval, and never counts as approved itself", async () => {
+  const { approvals, saved, change } = await setup({ development: true });
+  // The first Open asks, whatever the mark says.
+  assert.deepEqual(await approvals.review(entry(), HTML), { approved: false, watched: false, permissions: null });
+  await approvals.approve(entry(), HTML);
+  change(next);
+  assert.deepEqual(await approvals.review(entry(next), NEXT), { approved: false, watched: true, permissions: ["traffic:read"] });
+
+  // A normal install of the same bytes only takes the mark away.
+  const told = get(approvals);
+  change({ development: undefined });
+  assert.notEqual(get(approvals), told, "the page that runs it hears of it");
+  assert.deepEqual(await approvals.review(entry(next), NEXT), { approved: false, watched: false, permissions: ["traffic:read"] });
+  change({ digest: "d3" });
+  assert.equal((await approvals.review(entry({ digest: "d3" }), NEXT)).watched, false);
+  assert.deepEqual(saved.map((a) => a.html), [HTML]);
+});
+
+test("the mark doesn't skip the question for more than was approved", async () => {
+  const asks = async (what, { approved = {}, now = {}, seen = {} }) => {
+    const { approvals, change } = await setup();
+    for (const one of [approved].flat()) await approvals.approve(entry(one), HTML);
+    change({ ...next, ...now });
+    const { approved: runs, watched } = await approvals.review(entry({ digest: "d2", ...seen }), NEXT);
+    assert.deepEqual([runs, watched], [false, false], what);
+  };
+  const more = { permissions: ["network", "traffic:read"] };
+  await asks("a permission more", { now: more, seen: more });
+  await asks("a permission more, that the page wasn't told of", { now: more });
+  await asks("one that only an older approval had", { approved: [more, {}], now: more, seen: more });
+  await asks("another package's approval", { approved: { packageId: "acme/other" } });
+  await asks("a package that claims the mark itself", { now: { development: undefined }, seen: { development: true, manifest: { ...manifest, development: true } } });
+  await asks("a mark that isn't true", { now: { development: "false" } });
+  await asks("the mark of another version", { now: { digest: "d3" } });
+  await asks("one that is off", { now: { status: "disabled", enabled: false } });
+});
+
+test("a mark that goes while the approvals are read doesn't count", async () => {
+  const { approvals, change } = await setup();
+  await approvals.approve(entry(), HTML);
+  change(next);
+  const review = approvals.review(entry(next), NEXT);
+  change({ development: undefined });
+  assert.equal((await review).watched, false);
 });
