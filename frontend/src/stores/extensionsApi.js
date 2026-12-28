@@ -7,7 +7,7 @@ import { readable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 
 /** The Document kind that holds an extension's settings, which Marasi reads. */
-const SETTINGS_KIND = "marasi.settings";
+export const SETTINGS_KIND = "marasi.settings";
 const SETTINGS_NAME = "Extension settings";
 
 const DOCUMENT_PAGE = 500;

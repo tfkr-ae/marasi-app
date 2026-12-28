@@ -1,0 +1,222 @@
+// The project's data through the SDK (parts/traffic.js, logbook.js,
+// launchpad.js, scope.js and settings.js): what each method needs, what it
+// sends and what it gives back. That the results are the Lua API's is checked
+// against a real Marasi, in frontend/interface-checks/cases/project.js.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ID, openInterface, refusalOf } from "./testKit.js";
+
+const PAIR = "01980000-0000-7000-8000-000000000001";
+const OTHER = "01980000-0000-7000-8000-000000000002";
+const PAD = "01980000-0000-7000-8000-00000000000a";
+const FINDING = "01980000-0000-7000-8000-00000000000f";
+
+// The spec's table.
+const METHODS = {
+  "traffic:read": { traffic: ["list", "get", "count", "get_metadata", "get_note"] },
+  "traffic:write": { traffic: ["set_highlight", "set_metadata", "set_note"] },
+  "logbook:read": { logbook: ["list_findings", "get_finding", "list_test_cases", "get_test_case", "get_artifact"] },
+  "logbook:write": {
+    logbook: [
+      ...["create", "update", "delete", "link", "unlink"].flatMap((verb) => [`${verb}_finding`, `${verb}_test_case`]),
+      ...["create_finding_artifact", "create_test_case_artifact", "delete_artifact"],
+    ],
+  },
+  "launchpad:read": { launchpad: ["list", "get"] },
+  "launchpad:write": { launchpad: ["create", "update", "delete", "link", "unlink", "rename_entry", "move_entries"] },
+  "scope:read": { scope: ["rules", "check", "default_policy", "enabled"] },
+};
+const GATED = Object.entries(METHODS).flatMap(([permission, names]) => Object.entries(names).flatMap(([space, methods]) => methods.map((method) => ({ permission, space, method }))));
+
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+const sentTo = (kit) => kit.client.calls.filter(({ path }) => path !== "/service/status" && path !== "/extensions");
+/** Opens one that may do everything, over `routes`. */
+async function open(t, routes = {}) {
+  const kit = await openInterface({ permissions: Object.keys(METHODS), routes });
+  t.after(kit.close);
+  return kit;
+}
+
+test("each method needs its own permission, and sends nothing without it", async (t) => {
+  for (const permission of Object.keys(METHODS)) {
+    const kit = await openInterface({ permissions: Object.keys(METHODS).filter((p) => p !== permission) });
+    t.after(kit.close);
+    for (const { space, method } of GATED.filter((m) => m.permission === permission)) {
+      const { code, message } = await refusalOf(kit.marasi[space][method](PAIR, PAIR, "x"));
+      assert.deepEqual([code, message], ["permission_denied", `${space}.${method} needs ${permission}`]);
+    }
+    assert.deepEqual(sentTo(kit), []);
+  }
+});
+
+test("the SDK has the spec's methods and no more", async (t) => {
+  const { marasi } = await open(t);
+  for (const space of ["traffic", "logbook", "launchpad", "scope"]) {
+    const spec = GATED.filter((m) => m.space === space).map((m) => m.method);
+    assert.deepEqual(Object.keys(marasi[space]).sort(), [...spec, ...(space === "traffic" ? ["on"] : [])].sort());
+    assert.ok(Object.isFrozen(marasi[space]));
+  }
+});
+
+test("an id that isn't one reaches no other route", async (t) => {
+  const kit = await open(t);
+  const calls = [
+    ["traffic", ["get", "get_metadata", "get_note", "set_highlight", "set_metadata", "set_note"]],
+    ["logbook", ["get_finding", "get_artifact", "update_finding", "delete_test_case", "link_finding", "create_finding_artifact", "delete_artifact"]],
+    ["launchpad", ["get", "update", "delete", "link", "unlink", "rename_entry", "move_entries"]],
+  ];
+  for (const [space, methods] of calls) {
+    for (const method of methods) {
+      for (const id of ["../service/stop", `${PAIR}/../../service/stop`, `${PAIR}\n`, "", null, { toString: "x" }, [PAIR]]) {
+        assert.equal((await refusalOf(kit.marasi[space][method](id, {}))).code, "invalid_argument", `${space}.${method}(${JSON.stringify(id)})`);
+      }
+    }
+  }
+  assert.equal((await refusalOf(kit.marasi.launchpad.unlink(PAD, "../x"))).code, "invalid_argument");
+  assert.deepEqual(sentTo(kit), []);
+});
+
+test("arguments the Lua API refuses are refused, and say which", async (t) => {
+  const kit = await open(t);
+  const { traffic, logbook, launchpad, scope } = kit.marasi;
+  const wrong = [
+    [() => traffic.list({ filter: "x" }), "unknown field filter"],
+    [() => traffic.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
+    [() => traffic.list({ direction: "up" }), 'direction must be "forward" or "backward"'],
+    [() => traffic.list("host = 1"), "options must be an object"],
+    [() => traffic.set_highlight(PAIR, 9), "highlight must be a whole number from 1 to 8"],
+    [() => traffic.set_metadata(PAIR, [1]), "metadata must be an object"],
+    [() => traffic.set_metadata(PAIR, { at: new Map() }), "metadata must hold only what JSON can"],
+    [() => logbook.create_finding({ severity: "High" }), "title is required"],
+    [() => logbook.update_finding(FINDING, { requests: [PAIR] }), "unknown field requests"],
+    [() => logbook.update_finding(FINDING, { title: "" }), "title is required"],
+    [() => logbook.create_finding_artifact(FINDING, { filename: "a", data: 5 }), "data must be a Uint8Array or a text"],
+    [() => logbook.create_finding_artifact(FINDING, { filename: "a", mime_type: "a\r\nb", data: "x" }), "mime_type must be plain text"],
+    [() => launchpad.create({}), "name is required"],
+    [() => launchpad.move_entries(PAD, { request_ids: [] }), "request_ids must name at least one"],
+    [() => scope.check(5), "url must be a text"],
+  ];
+  for (const [call, message] of wrong) assert.deepEqual(await refusalOf(call()), { code: "invalid_argument", message });
+  assert.deepEqual(sentTo(kit), []);
+});
+
+test("every call carries both tokens", async (t) => {
+  const kit = await open(t, { "GET /scope": { enabled: true, default: "out", rules: [] } });
+  assert.equal(await kit.marasi.scope.default_policy(), "out");
+  assert.deepEqual(sentTo(kit)[0].headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "ext.1" });
+});
+
+test("a pair's raw messages are its bytes, and a missing response has none", async (t) => {
+  const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const half = { requested_at: "2026-12-28T10:00:00.123456789+04:00" };
+  const kit = await open(t, {
+    [`GET /traffic/${PAIR}`]: { id: PAIR, metadata: { a: 1 }, request: { ...half, raw: Buffer.from(bytes).toString("base64") }, response: { status_code: -1, raw: null, responded_at: null } },
+  });
+  const { request, response } = await kit.marasi.traffic.get(PAIR);
+  assert.ok(request.raw instanceof Uint8Array);
+  assert.deepEqual(request.raw, bytes);
+  assert.equal(request.requested_at, "2026-12-28T06:00:00.123456789Z");
+  assert.deepEqual([response.raw, response.metadata, response.responded_at], [new Uint8Array(), { a: 1 }, null]);
+});
+
+test("clearing a note needs no note, but does need the pair", async (t) => {
+  const kit = await open(t, { [`GET /traffic/${PAIR}`]: { id: PAIR, note: "" } });
+  assert.equal(await kit.marasi.traffic.set_note(PAIR, null), null);
+  assert.equal((await refusalOf(kit.marasi.traffic.set_note(OTHER, ""))).code, "not_found");
+  assert.equal(await kit.marasi.traffic.get_note(PAIR), null);
+});
+
+test("a highlight on a pair that is gone is refused", async (t) => {
+  const kit = await open(t, { "POST /traffic/bulk/highlight": { count: 0 } });
+  assert.equal((await refusalOf(kit.marasi.traffic.set_highlight(PAIR, 3))).code, "not_found");
+  assert.equal(kit.client.calls.some(({ path }) => path.includes("bulk")), false);
+});
+
+test("an artifact's bytes survive both ways, and a text goes as UTF-8", async (t) => {
+  const bytes = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
+  const sent = [];
+  const meta = { id: PAIR, filename: "a.bin", mime_type: "image/png", size: 256, finding_id: FINDING, test_case_id: null, created_at: "2026-12-28T10:00:00Z" };
+  const kit = await open(t, {
+    [`POST /finding/${FINDING}/artifact`]: (query, body) => (sent.push([query, body]), meta),
+    [`GET /artifact/${PAIR}`]: meta,
+    [`GET /artifact/${PAIR}/content`]: () => sent[0][1],
+  });
+  const { logbook } = kit.marasi;
+  assert.deepEqual(await logbook.create_finding_artifact(FINDING, { filename: "a.bin", mime_type: "image/png", data: bytes }), meta);
+  assert.deepEqual(sent[0], [{ filename: "a.bin" }, bytes]);
+  assert.deepEqual(await logbook.get_artifact(PAIR), { ...meta, data: bytes });
+  // A view on part of a larger buffer sends that part only.
+  await logbook.create_finding_artifact(FINDING, { filename: "b", data: bytes.subarray(2, 4) });
+  await logbook.create_finding_artifact(FINDING, { filename: "c", data: "é" });
+  assert.deepEqual(sent.slice(1).map(([, body]) => [...body]), [[253, 252], [0xc3, 0xa9]]);
+});
+
+test("only null and \"\" take a finding out of its test case", async (t) => {
+  const bodies = [];
+  const kit = await open(t, { [`POST /finding/${FINDING}`]: (_, body) => (bodies.push(body), { id: FINDING }) });
+  for (const given of [{ test_case_id: null }, { test_case_id: "" }, { test_case_id: undefined, title: null, writeup: "" }]) await kit.marasi.logbook.update_finding(FINDING, given);
+  assert.deepEqual(bodies, [{ test_case_id: null }, { test_case_id: null }, { writeup: "" }]);
+});
+
+test("a url is in scope while the switch is off, whatever the rules say", async (t) => {
+  const answer = { in_scope: false, scope_enabled: true, rule: { id: 4 } };
+  const kit = await open(t, { "POST /scope/check": () => answer });
+  assert.deepEqual(await kit.marasi.scope.check("example.com"), [false, 4]);
+  answer.scope_enabled = false;
+  assert.deepEqual(await kit.marasi.scope.check("example.com"), [true, null]);
+});
+
+test("a setting has to be declared", async (t) => {
+  const kit = await openInterface({ routes: { [`GET /extensions/${ID}`]: { id: ID, settings: { limit: 5, "": 1 } } } });
+  t.after(kit.close);
+  assert.equal(await kit.marasi.settings.get("limit"), 5);
+  for (const key of ["constructor", "__proto__", "other"]) assert.equal((await refusalOf(kit.marasi.settings.get(key))).code, "unknown_setting");
+});
+
+test("traffic.on forwards only what was subscribed to", async (t) => {
+  const kit = await open(t);
+  const got = [];
+  const stop = kit.marasi.traffic.on("response", (data) => got.push(data));
+  kit.marasi.traffic.on("note.updated", (data) => got.push(data));
+  await kit.marasi.log("in order");
+  assert.equal(kit.service.listeners("traffic.request"), 0);
+  kit.service.emit("traffic.request", { id: PAIR });
+  kit.service.emit("traffic.response", { id: PAIR, status_code: 200 });
+  kit.service.emit("note.updated", { id: PAIR, note: "n" });
+  await kit.marasi.log("in order");
+  assert.deepEqual(got, [{ id: PAIR, status_code: 200 }, { id: PAIR, note: "n" }]);
+  stop();
+  await kit.marasi.log("in order");
+  assert.equal(kit.service.listeners("traffic.response"), 0);
+});
+
+test("a subscription that is refused says why, every time", async (t) => {
+  const kit = await openInterface({ permissions: ["traffic:read"] });
+  t.after(kit.close);
+  const errors = [];
+  kit.win.console.error = (err) => errors.push(err.code);
+  for (let i = 0; i < 2; i++) {
+    kit.marasi.traffic.on("project.opened", () => {})();
+    await kit.marasi.log("in order");
+  }
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  kit.marasi.traffic.on("request", () => {});
+  await kit.marasi.log("in order");
+  assert.deepEqual(errors, ["unknown_event", "unknown_event", "permission_denied"]);
+  assert.equal(kit.service.listeners("traffic.request"), 0);
+});
+
+test("nothing of another project is forwarded while the app still shows this one", async (t) => {
+  const kit = await open(t);
+  const got = [];
+  kit.marasi.traffic.on("request", ({ id }) => got.push(id));
+  await kit.marasi.log("in order");
+  kit.service.emit("project.opened", { project: "/p/two.marasi" });
+  kit.service.emit("traffic.request", { id: "theirs" });
+  kit.service.emit("project.opened", { project: kit.status.project });
+  kit.service.emit("traffic.request", { id: "ours" });
+  await kit.marasi.log("in order");
+  await settled();
+  assert.deepEqual(got, ["ours"]);
+});
