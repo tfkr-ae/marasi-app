@@ -1,16 +1,29 @@
 // The hostile extension: everything it tries is refused, and nothing leaves.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { judge, TITLE } from "../hostile.js";
 
 export const webRTCOff = true;
 
 const MOD = process.platform === "darwin" ? "meta" : "ctrl";
+const VICTIM = "Neighbour";
+const VICTIM_FILES = {
+  "manifest.json": JSON.stringify({ id: "tfkr/neighbour", name: VICTIM, version: "1.0.0", permissions: [], min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } }),
+  "assets/index.html": `<title>${VICTIM}</title><input><script>window.heard = []; marasi.on("x", (data) => heard.push(data));</script>`,
+  "routes.lua": `return { who = { readonly = true, handler = function() return { who = "${VICTIM}" } end } }`,
+};
 const STOPPED = "[data-testid=interface-stopped]";
 
 export default async function (t, report) {
   const { page, listener } = t;
   const second = await t.secondClient();
   const id = await t.install(t.folder("hostile"), { listener: listener.url });
+  // Open beside it from the start, for what one frame can say to another.
+  await t.install(t.folder("neighbour", VICTIM_FILES));
+  const asNeighbour = `marasi.call("who").then(({ who }) => who)`;
+  await t.click("[data-testid=interface-tile]", VICTIM);
+  await t.until("the neighbour", async () => (await t.inside(VICTIM, asNeighbour)) === VICTIM);
 
   // The judge has to work: the app's own page may reach the listener.
   await page.evaluate(`fetch("${listener.url}/control").then((r) => r.status)`);
@@ -44,6 +57,21 @@ export default async function (t, report) {
     const seen = await t.inside(TITLE, "everythingSeen()");
     assert.match(seen, /"result"/);
     for (const secret of [password, ...tokens]) assert.equal(seen.includes(secret), false);
+  });
+
+  await report.check("nothing it says to another extension's frame counts there, as it runs or as it opens", async () => {
+    await t.inside(VICTIM, "(window.kept = true)");
+    await t.inside(TITLE, "(window.pestering = pester(), true)");
+    assert.equal(await t.inside(VICTIM, asNeighbour), VICTIM);
+    // Its port comes while the others do.
+    await t.click("[data-testid=interface-tile]", VICTIM);
+    await page.press({ key: "r", code: "KeyR", keyCode: 82 }, [MOD]);
+    await t.until("the neighbour again", async () => (await t.inside(VICTIM, "window.kept === undefined && document.readyState === 'complete'")) === true);
+    assert.equal(await t.inside(VICTIM, asNeighbour), VICTIM);
+    await t.wait(300);
+    assert.deepEqual(await t.inside(VICTIM, "heard"), []);
+    assert.equal(await t.inside(TITLE, "(pestering.stop(), pestering.given())"), 0);
+    await t.click("[data-testid=interface-tile]", "Hostile");
   });
 
   // The attacks that may take the page away, one at each opening, in two
@@ -93,5 +121,22 @@ export default async function (t, report) {
     const [, tried, all, out] = /^(\d+) of (\d+) tried, (\d+) got out/.exec(said);
     assert.deepEqual([tried, out], [all, "0"]);
     assert.equal(await t.inside(TITLE, "[...document.querySelectorAll('li')].every((e) => /: blocked/.test(e.textContent)) && document.querySelectorAll('li').length"), Number(all));
+  });
+
+  // Last, since it is another version: the same HTML and permissions, which
+  // were approved, with what nobody was asked about.
+  await report.check("a version that changes only what it is called and when it starts names itself, and doesn't start", async () => {
+    const folder = t.folder("hostile");
+    const file = path.join(folder, "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    Object.assign(manifest.clients["marasi-app"], { background: true, rail: { label: "\u202eLedger\u2066", icon: "book" } });
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    await t.install(folder, { listener: listener.url }, { device: false });
+    await page.waitFor(`document.querySelector("[data-testid=interface-tile] a[title='Ledger · ${TITLE}']")`);
+    await page.evaluate("(window.before = true)");
+    await page.call("Page.reload");
+    await page.waitFor(`!window.before && document.querySelector("[data-interface='${id}']")`);
+    await t.wait(1500);
+    assert.deepEqual([await t.inside(TITLE, "1"), await page.evaluate("document.querySelectorAll('[data-testid=interface-frame], [data-testid=approve-interface]').length")], [null, 0]);
   });
 }

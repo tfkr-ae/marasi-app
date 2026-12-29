@@ -118,7 +118,7 @@
 			} catch (err) {
 				if (late()) return;
 				watched = null;
-				stopped = err?.code === "network_in_use" ? err.message : refusal("Interface not opened", err).text;
+				stopped = err?.code === "network_in_use" ? err.message : `Interface not opened: ${err.message}`;
 				return;
 			}
 		}

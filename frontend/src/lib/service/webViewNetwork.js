@@ -13,6 +13,7 @@ function originOf(url) {
 	return `${protocol}//${hostname}:${port || (protocol === "https:" ? 443 : 80)}`;
 }
 
+const notClosed = (why) => Object.assign(new Error(why), { code: "network_open" });
 const inUse = () => Object.assign(new Error("Interface stopped"), { code: "network_in_use" });
 
 /**
@@ -84,13 +85,14 @@ export function createWebViewNetwork({ limit, blocked = async () => "", settle, 
 		/**
 		 * Closes the network for an interface. It may run once this resolves,
 		 * to what to call when nothing of it is left. Throws when the network
-		 * can't be closed, or, with the code `network_in_use`, for a tool.
+		 * can't be closed (`network_open`, with why as its message), or for a
+		 * tool (`network_in_use`).
 		 * `stop()` takes the interface away and resolves once it is gone.
 		 */
 		async hold(stop) {
 			if (!(await limit)) {
 				const why = await blocked();
-				if (why) throw new Error(why);
+				if (why) throw notClosed(why);
 				return () => {};
 			}
 			if (tools) throw inUse();
@@ -101,7 +103,7 @@ export function createWebViewNetwork({ limit, blocked = async () => "", settle, 
 			} catch (err) {
 				holds.delete(hold);
 				tell().catch(() => {});
-				throw err;
+				throw notClosed(err.message);
 			}
 			if (hold.stopped) throw inUse();
 			hold.running = true;

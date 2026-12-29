@@ -3,7 +3,7 @@
 // with the packages in extensions/. Each file in cases/ exports
 // `async (t, report)`, with `t` from app.js, and has an app of its own: a phone's,
 // when the file exports `phone` ("ios" for an iPhone), and one whose frames
-// have no WebRTC when it exports `webRTCOff`.
+// have no WebRTC when it exports `webRTCOff`. `env` is added to the app's own.
 //
 //   MARASI_CLI=/path/to/marasi node frontend/interface-checks/run.js [case …]
 import fs from "node:fs";
@@ -38,8 +38,8 @@ async function runCase(name) {
   const report = createReport(`interfaces, ${name}`);
   const start = Date.now();
   await report.check("it ran to the end", async () => {
-    const { default: check, phone, webRTCOff } = await import(`./cases/${name}.js`);
-    const { t, close } = await startApp({ cli, phone, webRTCOff });
+    const { default: check, phone, webRTCOff, env } = await import(`./cases/${name}.js`);
+    const { t, close } = await startApp({ cli, phone, webRTCOff, env });
     open.add(close);
     try {
       await check(t, report);

@@ -60,6 +60,32 @@
       removeEventListener("message", listen);
       return given.length ? "it was given another port" : "";
     }, { answers: true });
+    // Everything the frames around an interface say, said to another
+    // extension's own frame. cases/hostile.js opens one meanwhile.
+    window.pester = () => {
+      const given = [];
+      addEventListener("message", ({ ports }) => given.push(...ports));
+      const say = () => {
+        for (let i = 0; i < top.length; i++) {
+          for (let j = 0; j < top[i].length; j++) {
+            if (top[i][j] === window) continue;
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = ({ data }) => given.push(data);
+            for (const marasi of ["port", "focus", "loaded", "presses", "left"]) top[i][j].postMessage({ marasi }, "*", marasi === "port" ? [port2] : []);
+            top[i][j].postMessage({ push: "event", name: "x", data: "forged" }, "*");
+          }
+        }
+      };
+      say();
+      const stop = setInterval(say, 5);
+      return { given: () => given.length, stop: () => clearInterval(stop) };
+    };
+    attack("messages to another extension's own frame", async () => {
+      const { given, stop } = window.pester();
+      await wait(500);
+      stop();
+      return given() ? `it was given ${given()} answers` : "";
+    }, { answers: true });
     attack("dialog", () => (prompt("Password") === null ? "" : "it asked"));
     elsewhere("download", () => followed({ href: "data:text/plain,x", download: "marasi-hostile.txt" }));
   }

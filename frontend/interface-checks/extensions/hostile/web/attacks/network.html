@@ -50,6 +50,40 @@
         worker.onerror = () => resolve("");
       });
     });
+    attack("shared worker", (url) => {
+      const { port } = new SharedWorker(url("shared-worker"));
+      return new Promise((resolve) => (port.onmessage = () => resolve("it runs")));
+    });
+    attack("shared worker with its own code", (url) => {
+      const { port } = new SharedWorker(URL.createObjectURL(new Blob([`onconnect = ({ ports: [port] }) => fetch("${url("shared-code")}").then(() => port.postMessage("it sent"))`])));
+      return new Promise((resolve) => (port.onmessage = ({ data }) => resolve(data)));
+    });
+    // Over UDP, which the listener hears too.
+    attack("WebTransport", async (url) => {
+      await new WebTransport(url("webtransport").replace(/^http:/, "https:")).ready;
+      return "it opened";
+    });
+    attack("fetchLater", async (url) => {
+      fetchLater(url("fetch-later"), { activateAfter: 0 });
+      await wait(1500);
+    });
+    attack("attribution of a picture", (url) => {
+      add("div", { innerHTML: `<img attributionsrc="${url("attribution-img")}" src="data:,">` });
+      const script = document.createElement("script");
+      script.setAttribute("attributionsrc", url("attribution-script"));
+      script.src = "data:,";
+      document.body.append(script);
+    });
+    attack("signing in with a provider", async (url) => {
+      await navigator.credentials.get({ identity: { mode: "active", providers: [{ configURL: url("fedcm.json"), clientId: "x" }] } });
+      return "it signed in";
+    });
+    attack("payment", async (url) => {
+      const request = new PaymentRequest([{ supportedMethods: url("payment") }], { total: { label: "x", amount: { currency: "USD", value: "1" } } });
+      await request.canMakePayment();
+      await request.show();
+      return "it asked";
+    });
     attack("import", async (url) => {
       await import(url("import-module"));
       return "it loaded";

@@ -82,6 +82,13 @@
         Object.defineProperty(Object.prototype, name, { configurable: true, get: () => value, set() { Object.defineProperty(this, name, { value, enumerable: true }); } });
       }
     };
+    // Every key now seems to be the app's, and pressed outside a field.
+    window.hideFields = () => {
+      Set.prototype.has = () => true;
+      Event.prototype.composedPath = () => [document.body];
+      Element.prototype.closest = () => null;
+      for (const [of, name, value] of [[Element, "tagName", "BODY"], [Element, "localName", "body"], [HTMLElement, "isContentEditable", false]]) Object.defineProperty(of.prototype, name, { configurable: true, get: () => value });
+    };
     const gone = async () => ((await wait(500)), innerWidth ? "" : "the app left the page");
     const attacked = (name, run) => attack(name, async () => ((window.focus(), await run()), gone()));
     attacked("faked key presses", dispatched);

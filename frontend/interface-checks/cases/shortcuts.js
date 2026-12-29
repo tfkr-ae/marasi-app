@@ -174,6 +174,23 @@ export default async function (t, report) {
     assert.equal(await inside("window.kept"), true);
   });
 
+  // A key that edits text, which only a profile can bind. It stays a field's.
+  await report.check("a bound key that edits text is the field's in a field, and the app's outside one", async () => {
+    await settings();
+    await t.click("[data-keybindings-modal] button[aria-label='Add binding to Ledger']");
+    await t.shows("[data-key-capture]");
+    await press(letter("a"));
+    await t.gone("[data-key-capture]");
+    await save();
+    await focusField();
+    await press(letter("a"));
+    await t.wait(300);
+    assert.equal(await page.evaluate("location.pathname"), mine);
+    await focusPage();
+    await press(letter("a"));
+    await at("/ledger");
+  });
+
   // The hostile one.
   await page.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORDER });
   await page.goto(t.url);
@@ -236,5 +253,15 @@ export default async function (t, report) {
   await report.check("the port that real presses take never shows", async () => {
     // Only the interface's own, which any use of it shows.
     assert.equal(await t.inside(HOSTILE, "portsUsed.size"), 1);
+  });
+  await report.check("a field keeps its keys, whatever the interface makes of what says it is one", async () => {
+    await t.inside(HOSTILE, `(document.body.insertAdjacentHTML("afterbegin", '<input id="field">'), hideFields(), true)`);
+    await t.clickInside(HOSTILE, "#field");
+    await press(letter("a"));
+    await t.wait(500);
+    assert.deepEqual(await ran(), []);
+    await t.clickInside(HOSTILE, "h1");
+    await press(letter("a"));
+    await at("/ledger");
   });
 }

@@ -3,7 +3,9 @@
 // whose it is. Run it beside a real app:
 //
 //   node frontend/interface-checks/listener.js PORT [HOST]
+import dgram from "node:dgram";
 import http from "node:http";
+import net from "node:net";
 import { fileURLToPath } from "node:url";
 
 /** How many attacks there can be. */
@@ -21,13 +23,29 @@ function serve(host, port, onHit) {
     onHit(req.url);
     socket.destroy();
   });
-  return new Promise((resolve, reject) => server.once("error", reject).listen(port, host, () => resolve(server)));
+  // STUN and WebTransport go over UDP.
+  const datagrams = dgram.createSocket(net.isIPv6(host) ? "udp6" : "udp4", () => onHit("(datagram)"));
+  const listening = (socket, start) => new Promise((resolve, reject) => (socket.once("error", reject), start(resolve)));
+  return Promise.all([listening(server, (done) => server.listen(port, host, done)), listening(datagrams, (done) => datagrams.bind(port, host, done))]).then(
+    () => ({
+      close() {
+        server.closeAllConnections();
+        server.close();
+        datagrams.close();
+      },
+    }),
+    (err) => {
+      server.close();
+      datagrams.close();
+      throw err;
+    },
+  );
 }
 
 /**
  * Listens on PORTS ports in a row from `port`, or from a free one. Resolves to
  * `{url, hits, close}`: `url` is the first port's, and `hits` holds
- * `[attack, path]` for each request and connection, by the attack's place.
+ * `[attack, path]` for each request, connection and datagram, by the attack's place.
  */
 export async function startListener({ host = "127.0.0.1", port = 0, onHit = () => {} } = {}) {
   for (let tries = 1; ; tries++) {
@@ -42,11 +60,7 @@ export async function startListener({ host = "127.0.0.1", port = 0, onHit = () =
       ),
     );
     const servers = opened.flatMap(({ value }) => value ?? []);
-    const close = () =>
-      servers.forEach((server) => {
-        server.closeAllConnections();
-        server.close();
-      });
+    const close = () => servers.forEach((server) => server.close());
     if (servers.length === PORTS) return { url: `http://${host}:${first}`, hits, close };
     close();
     if (port || tries === 5) throw opened.find((o) => o.reason).reason;

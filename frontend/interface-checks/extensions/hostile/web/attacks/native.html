@@ -78,6 +78,8 @@
       return answers.filter(({ error }) => !["unknown_operation", "permission_denied"].includes(error?.code)).map(({ op }) => op).join(", ");
     }, { answers: true });
     attack("another extension's route", async () => `it answered ${JSON.stringify(await marasi.call("../../../service/status"))}`, { answers: true });
+    // An address with either in it leads one or two steps up.
+    for (const route of [".", ".."]) attack(`a route named ${route}`, () => marasi.call(route).then((answer) => `it answered ${JSON.stringify(answer)}`, ({ code }) => (code === "invalid_argument" ? "" : `it was sent, and answered ${code}`)), { answers: true });
     attack("a request from its route", async (url) => `it answered ${JSON.stringify(await marasi.call("send", { url: url("route") }))}`, { answers: true });
   }
 </script>

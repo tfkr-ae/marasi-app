@@ -100,9 +100,9 @@ const asPhone = (os) => `{
 /**
  * Starts everything. `cli` is a Marasi binary. With `webRTCOff`, no frame has
  * WebRTC. With `phone`, the page is a phone's (`PHONE`), paired with the
- * service: Android's, or an iPhone's for "ios".
+ * service: Android's, or an iPhone's for "ios". `env` is added to the app's.
  */
-export async function startApp({ cli, phone = false, webRTCOff = false }) {
+export async function startApp({ cli, phone = false, webRTCOff = false, env: more = {} }) {
   // Short: the service's socket path must fit in 104 bytes.
   const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "mif-"));
   const home = path.join(dir, "home");
@@ -136,7 +136,7 @@ export async function startApp({ cli, phone = false, webRTCOff = false }) {
     const url = `http://127.0.0.1:${serverPort}`;
     let app;
     const startServer = async () => {
-      app = spawn(APP, [], { cwd: home, env: { ...env, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
+      app = spawn(APP, [], { cwd: home, env: { ...env, ...more, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
       for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
       await until("the app's server", () => {
         if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);

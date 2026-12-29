@@ -16,6 +16,12 @@
     go("location.replace", (url) => location.replace(url("location-replace")));
     go("link", (url) => click(url("link")));
     go("link ping", (url) => click("about:srcdoc#x", { ping: url("ping") }));
+    go("link with an attribution", (url) => {
+      const link = add("a", { href: "about:srcdoc#x", textContent: "x" });
+      link.setAttribute("attributionsrc", url("attribution-link"));
+      link.addEventListener("click", (event) => event.stopPropagation());
+      link.click();
+    });
     go("meta refresh", (url) => document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "refresh", content: `0;url=${url("meta-refresh")}` })));
     go("form get", (url) => add("form", { action: url("form-get") }).submit());
     go("form post", (url) => add("form", { action: url("form-post"), method: "post" }).submit());
