@@ -30,12 +30,12 @@ export function extensionItems(extensions, type, { count = 1, off = null } = {})
         id: `ext-${extension.id}-${action.id}`,
         label: action.label,
         title: action.label,
-        icon: "puzzle",
+        icon: "hammer",
         action: { type: "extension", extension, action },
       })),
     ];
   });
   if (!sub.length) return [];
   const hint = off ?? (count > MAX_ITEMS ? TOO_MANY : null);
-  return [{ id: "extensions", label: "Extensions", icon: "puzzle", ...(hint ? { disabled: true, hint } : {}), sub }];
+  return [{ id: "extensions", label: "Rigs", icon: "hammer", ...(hint ? { disabled: true, hint } : {}), sub }];
 }

@@ -24,7 +24,7 @@ export default async function (t, report) {
   const notes = (client) => client.inside(EXAMPLE, "[...document.querySelectorAll('#own li')].map((e) => e.textContent).sort().join()");
   const add = (client, text) => client.inside(EXAMPLE, `(document.querySelector("#own input").value = ${JSON.stringify(text)}, document.querySelector("#own [data-do=add]").click())`);
   const [, hostile] = await install();
-  const documents = async (id) => JSON.parse(await t.marasi("document", "list", "extension", id, "--kind", "greedy", "--json")).items;
+  const documents = async (id) => JSON.parse(await t.marasi("document", "list", "rig", id, "--kind", "greedy", "--json")).items;
 
   await step("what one client's example does shows in the other's", async () => {
     await both(openExample);

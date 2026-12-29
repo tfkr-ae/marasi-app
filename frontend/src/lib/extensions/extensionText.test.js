@@ -65,12 +65,12 @@ test("permissions the replaced version didn't have come first, as new", () => {
 
 test("a refusal is one short phrase, and a call the app has moved on from says nothing", () => {
   const coded = (code, message) => Object.assign(new Error(`POST /x: ${code}`), { code, body: { error: code, message } });
-  assert.deepEqual(refusal("Not turned on", coded("extension_changed", "long")), { kind: "warning", text: "Extension changed" });
+  assert.deepEqual(refusal("Not turned on", coded("rig_changed", "long")), { kind: "warning", text: "Rig changed" });
   assert.deepEqual(refusal("Not turned on", coded("project_changed", "long")), { kind: "warning", text: "Project changed" });
-  assert.deepEqual(refusal("Not turned on", coded("not_found")), { kind: "warning", text: "Extension is gone" });
+  assert.deepEqual(refusal("Not turned on", coded("not_found")), { kind: "warning", text: "Rig is gone" });
   assert.deepEqual(refusal("Not turned on", coded("lua_error", "hooks.lua:3: oops")), { kind: "error", text: "Not turned on: hooks.lua:3: oops" });
   assert.deepEqual(refusal("Not turned on", coded("internal_server_error")), { kind: "error", text: "Not turned on" });
-  const junk = coded("invalid_extension_archive", "invalid extension archive: reading zip archive: zip: not a valid zip file");
-  assert.deepEqual(refusal("Not installed", junk), { kind: "error", text: "Not an extension package" });
+  const junk = coded("invalid_rig_archive", "invalid rig archive: reading zip archive: zip: not a valid zip file");
+  assert.deepEqual(refusal("Not installed", junk), { kind: "error", text: "Not a rig package" });
   assert.equal(refusal("Not turned on", superseded("POST /x")), null);
 });

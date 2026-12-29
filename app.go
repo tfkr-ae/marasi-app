@@ -414,6 +414,14 @@ func (a *App) SetUnsavedLogbookEdits(ctx context.Context, unsaved bool) {
 	a.work.report(callingWindow(ctx), func(work *windowWork) { work.logbookEdits = unsaved })
 }
 
+// SetUnsavedWorkshopEdits records how many Workshop rigs hold unsaved
+// in-memory edits in the calling window. The frontend calls it whenever that
+// number changes, so quitting, closing the window or switching the project
+// can warn before the edits are lost.
+func (a *App) SetUnsavedWorkshopEdits(ctx context.Context, count int) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.workshopEdits = count })
+}
+
 // confirmLosingWork asks once before action discards unsaved Launchpad
 // drafts, Logbook edits or the tool pages' in-memory documents
 // (app_tool_documents.go), or cancels active Armory runs, naming whichever
@@ -477,6 +485,9 @@ func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (
 	if work.logbookEdits {
 		losses = append(losses, "The Logbook has unsaved edits. "+prompt.action+" will discard them.")
 	}
+	if workshop := workshopEditsMessage(work.workshopEdits); workshop != "" {
+		losses = append(losses, workshop+" "+prompt.action+" will discard them.")
+	}
 	if docs := toolDocumentsMessage(work.toolDocs, prompt.action); docs != "" {
 		losses = append(losses, docs)
 	}
@@ -519,6 +530,18 @@ func draftsMessage(count int) string {
 		return "1 launchpad has an unsaved draft."
 	default:
 		return fmt.Sprintf("%d launchpads have unsaved drafts.", count)
+	}
+}
+
+// workshopEditsMessage describes count rigs with unsaved Workshop edits, or is empty.
+func workshopEditsMessage(count int) string {
+	switch {
+	case count <= 0:
+		return ""
+	case count == 1:
+		return "1 rig has unsaved Workshop edits."
+	default:
+		return fmt.Sprintf("%d rigs have unsaved Workshop edits.", count)
 	}
 }
 

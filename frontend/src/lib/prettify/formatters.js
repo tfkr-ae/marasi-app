@@ -9,6 +9,7 @@ import { html } from "./html.js";
 import { js } from "./js.js";
 import { compactJson, json, ndjson, spaceMatters } from "./json.js";
 import { isSpace } from "./lines.js";
+import { lua } from "./lua.js";
 import { xml } from "./xml.js";
 
 /**
@@ -17,7 +18,7 @@ import { xml } from "./xml.js";
  * it with only ASCII whitespace between tokens added or removed. Text that is
  * cut short or invalid is laid out as far as it can be read.
  */
-export const FORMATTERS = { json, ndjson, form, js, css, xml, html };
+export const FORMATTERS = { json, ndjson, form, js, css, xml, html, lua };
 
 /** Whether a body of this format can be prettified. */
 export const canPrettify = (format) => Object.hasOwn(FORMATTERS, format ?? "");
@@ -67,7 +68,7 @@ export const keepBreaks = (text, changed) =>
   text.includes("\r\n") && !/\r(?!\n)|(?<!\r)\n/.test(text) ? changed.replace(/\r?\n/g, "\r\n") : changed;
 
 /** Whether `text`, a body to send, stays as it is: its whitespace could mean something to who receives it. */
-export const staysAsSent = (text, format) => (format === "json" ? spaceMatters(text) : isFramed(text));
+export const staysAsSent = (text, format) => (format === "lua" ? false : format === "json" ? spaceMatters(text) : isFramed(text));
 
 /** `prettify` for a text that will be sent. */
 export const prettifyToSend = (text, format) => (staysAsSent(text, format) ? text : keepBreaks(text, prettify(text, format)));

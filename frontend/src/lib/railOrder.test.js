@@ -15,7 +15,7 @@ import {
   visibleRailPages,
 } from "./railOrder.js";
 
-test("canonical built-in rail pages define the 10 reorderable pages below Home", () => {
+test("canonical built-in rail pages define the 11 reorderable pages below Home", () => {
   assert.equal(HOME_RAIL_PAGE.id, "home");
   assert.equal(HOME_RAIL_PAGE.route, "/");
   assert.deepEqual(DEFAULT_RAIL_ORDER, [
@@ -26,11 +26,15 @@ test("canonical built-in rail pages define the 10 reorderable pages below Home",
     "armory",
     "logbook",
     "extensions",
+    "workshop",
     "cyberchef",
     "excalidraw",
     "interact",
   ]);
   const byId = Object.fromEntries(BUILTIN_RAIL_PAGES.map((p) => [p.id, p]));
+  assert.equal(byId.workshop.label, "Workshop");
+  assert.equal(byId.workshop.route, "/workshop");
+  assert.equal(byId.workshop.actionId, "global.go-workshop");
   assert.equal(byId.interact.label, "Interactsh");
   assert.equal(byId.interact.actionId, "global.go-interact");
   for (const page of BUILTIN_RAIL_PAGES) {
@@ -44,7 +48,7 @@ test("canonical built-in rail pages define the 10 reorderable pages below Home",
 test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown ids, and deduplicates keeping first occurrence", () => {
   const saved = [
     "  Launchpad ",
-    "workshop", // a page earlier versions had
+    "legacy-page", // a page earlier versions had
     "CYBERCHEF",
     "ledger",
     "launchpad",
@@ -55,6 +59,7 @@ test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown i
     "checkpoint",
     "armory",
     "extensions",
+    "workshop",
     "compass",
     "ledger",
   ];
@@ -68,6 +73,7 @@ test("resolveRailOrder preserves custom order, normalizes ids, ignores unknown i
     "checkpoint",
     "armory",
     "extensions",
+    "workshop",
     "compass",
   ]);
 });
@@ -185,6 +191,7 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
     "armory",
     "compass",
     "extensions",
+    "workshop",
   ]);
 
   const withChef = projectBottomBar(custom, { chefShown: true });
@@ -194,7 +201,7 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
   );
   assert.deepEqual(
     withChef.more.map((p) => p.id),
-    ["interact", "excalidraw", "checkpoint", "armory", "compass", "extensions"],
+    ["interact", "excalidraw", "checkpoint", "armory", "compass", "extensions", "workshop"],
   );
 
   const withoutChef = projectBottomBar(custom, { chefShown: false });
@@ -204,7 +211,7 @@ test("projectBottomBar skips hidden CyberChef so 5 primary tabs stay full and om
   );
   assert.deepEqual(
     withoutChef.more.map((p) => p.id),
-    ["excalidraw", "checkpoint", "armory", "compass", "extensions"],
+    ["excalidraw", "checkpoint", "armory", "compass", "extensions", "workshop"],
   );
 });
 
@@ -220,9 +227,10 @@ test("railSlotDefaultKey returns digits 2-8 for slots 0-6, alt+shift+1..9 for sl
       ["armory", "6"],
       ["logbook", "7"],
       ["extensions", "8"],
-      ["cyberchef", "alt+shift+1"],
-      ["excalidraw", "alt+shift+2"],
-      ["interact", "alt+shift+3"],
+      ["workshop", "alt+shift+1"],
+      ["cyberchef", "alt+shift+2"],
+      ["excalidraw", "alt+shift+3"],
+      ["interact", "alt+shift+4"],
     ],
   );
   assert.equal(railSlotDefaultKey({ id: "extra9" }, 15), "alt+shift+9");

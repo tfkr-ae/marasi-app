@@ -17,11 +17,11 @@ const entry = (fields) => ({ ...reviewed, ui: "assets/index.html", ...fields });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 async function setup(fields = {}, allowed = readable(true)) {
-  const marasi = { html: HTML, served: 0, extension: { id: "n", name: "Notes", package_id: "acme/notes", status: "enabled", enabled: true, digest: "d1", extension_token: "t", permissions: ["traffic:read"], ...fields } };
+  const marasi = { html: HTML, served: 0, extension: { id: "n", name: "Notes", package_id: "acme/notes", status: "enabled", enabled: true, digest: "d1", rig_token: "t", permissions: ["traffic:read"], ...fields } };
   const routes = {
     "GET /service/status": () => ({ project: "/p/one.marasi", project_token: "run.1" }),
-    "GET /extensions": () => ({ items: [marasi.extension] }),
-    "GET /extensions/n/assets/index.html": () => {
+    "GET /rigs": () => ({ items: [marasi.extension] }),
+    "GET /rigs/n/assets/index.html": () => {
       marasi.served++;
       return typeof marasi.html === "string" ? new TextEncoder().encode(marasi.html) : marasi.html;
     },

@@ -12,7 +12,7 @@ export const STORE_KIND = "marasi.store";
 
 // The kinds these methods read but never write, and why.
 const RESERVED = new Map([
-  [SETTINGS_KIND, "Only the researcher can change extension settings"],
+  [SETTINGS_KIND, "Only the researcher can change rig settings"],
   [STORE_KIND, "A store's Document changes only through marasi.store"],
 ]);
 const MAX_IDS = 50;
@@ -25,7 +25,7 @@ const UPDATE = { ...CREATE, if_match: revision };
 
 const EVENTS = new Set(["created", "updated", "deleted", "attachment.created", "attachment.deleted"]);
 
-const own = (mount) => `/documents/extension/${mount.id}`;
+const own = (mount) => `/documents/rig/${mount.id}`;
 const at = (mount, doc) => `${own(mount)}/${id(doc, "id")}`;
 const file = (mount, doc, attachment) => `${at(mount, doc)}/attachments/${id(attachment, "attachment_id")}`;
 const toFile = (meta) => ({ ...meta, created_at: utc(meta.created_at) });
@@ -104,7 +104,7 @@ export const documents = {
       permission: null,
       listen(mount, name, forward) {
         if (!EVENTS.has(name)) throw refuse("unknown_event", `documents has no event ${name}, only: ${[...EVENTS].join(", ")}`);
-        return mount.app.service.on(`document.${name}`, (event) => event.owner_type === "extension" && event.owner_id === mount.id && forward(event));
+        return mount.app.service.on(`document.${name}`, (event) => event.owner_type === "rig" && event.owner_id === mount.id && forward(event));
       },
     },
   },

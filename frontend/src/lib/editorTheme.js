@@ -9,6 +9,7 @@
 import { EditorView } from "@codemirror/view";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { githubLight } from "@uiw/codemirror-theme-github";
+import { autocompleteTheme } from "./autocomplete/theme.js";
 import { showsFindButton, touchFind } from "./editorFindButton.js";
 import { searchPanelTheme } from "./editorSearch.js";
 
@@ -32,6 +33,7 @@ export function editorTheme(light, { findButton = true } = {}) {
     themes.set(key, [
       light ? githubLight : oneDark,
       searchPanelTheme(light),
+      autocompleteTheme(light),
       compactGutters,
       touchFind(light, mobile, findButton),
     ]);

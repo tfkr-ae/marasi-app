@@ -9,7 +9,7 @@ export const settings = {
       permission: null,
       async run(mount, key) {
         string(key, "key");
-        const { settings } = await send(mount, "GET", `/extensions/${mount.id}`);
+        const { settings } = await send(mount, "GET", `/rigs/${mount.id}`);
         if (!Object.hasOwn(settings ?? {}, key)) throw refuse("unknown_setting", `setting "${key}" is not declared in manifest.json`);
         return settings[key];
       },

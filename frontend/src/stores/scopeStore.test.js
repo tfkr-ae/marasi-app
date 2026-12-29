@@ -22,7 +22,7 @@ const scopeBody = () => ({
     ruleBody({ id: 4, action: "exclude", host: ".*\\.gstatic\\.com", owner: "global", owner_id: "6f1c-built", builtin: true, orphaned: false }),
     ruleBody({ id: 5, action: "include", host: "partner\\.test", owner: "global", owner_id: "77aa-mine", builtin: false, orphaned: false }),
     ruleBody({ id: 6, action: "exclude", host: "old\\.test", owner: "global", owner_id: "9d0e-gone", builtin: false, orphaned: true }),
-    ruleBody({ id: 7, action: "exclude", host: "tracker\\.test", owner: "extension", owner_id: PROBE }),
+    ruleBody({ id: 7, action: "exclude", host: "tracker\\.test", owner: "rig", owner_id: PROBE }),
   ],
 });
 
@@ -80,7 +80,7 @@ test("an extension's rule takes its name once the extensions are read", async ()
   const extensionNames = writable(new Map());
   const { store } = setup(undefined, extensionNames);
   await store.load();
-  assert.equal(section(store, "exclude").rules[1].ownerLabel, "Extension");
+  assert.equal(section(store, "exclude").rules[1].ownerLabel, "Rig");
   extensionNames.set(new Map([[PROBE, "probe"]]));
   assert.equal(section(store, "exclude").rules[1].ownerLabel, "probe");
 });
@@ -378,7 +378,7 @@ test("each owner allows its own edits: a project rule all, a global copy an edit
   assert.equal(allows(6)[1], true);
   assert.match(allows(6)[2], /this machine/);
   assert.deepEqual(allows(7).slice(0, 2), [false, false]);
-  assert.equal(allows(7)[2], "From the probe extension: on/off only.");
+  assert.equal(allows(7)[2], "From the probe rig: on/off only.");
 });
 
 const draft = (fields) => ({ action: "include", scheme: "", host: "", port: "", path: "", note: "", ...fields });
@@ -543,7 +543,7 @@ test("check queries POST /scope/check without mutating the Test strip and enrich
         return checkAnswer({
           in_scope: false,
           tested_url: body.url,
-          rule: ruleBody({ id: 7, action: "exclude", host: "tracker\\.test", owner: "extension", owner_id: PROBE }),
+          rule: ruleBody({ id: 7, action: "exclude", host: "tracker\\.test", owner: "rig", owner_id: PROBE }),
         });
       }
       if (body.url === "https://cdn.gstatic.com/") {

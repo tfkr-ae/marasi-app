@@ -5,10 +5,10 @@ import { ID, openInterface, refusalOf } from "./testKit.js";
 
 const DOC = "01980000-0000-7000-8000-000000000001";
 const FILE = "01980000-0000-7000-8000-000000000002";
-const OWN = `/documents/extension/${ID}`;
+const OWN = `/documents/rig/${ID}`;
 const doc = { id: DOC, kind: "note", name: "One", revision: 3, created_at: "2026-12-28T10:00:00Z", updated_at: "2026-12-28T10:00:00Z", body: { a: 1 } };
 
-const sentTo = (kit) => kit.client.calls.filter(({ path }) => path !== "/service/status" && path !== "/extensions");
+const sentTo = (kit) => kit.client.calls.filter(({ path }) => path !== "/service/status" && path !== "/rigs");
 async function open(t, routes = {}) {
   const kit = await openInterface({ routes });
   t.after(kit.close);
@@ -106,10 +106,10 @@ test("documents.on forwards the extension's own Documents only", async (t) => {
   const got = [];
   kit.marasi.documents.on("updated", ({ id }) => got.push(id));
   await kit.marasi.log("in order");
-  kit.service.emit("document.updated", { id: "mine", owner_type: "extension", owner_id: ID });
-  kit.service.emit("document.updated", { id: "theirs", owner_type: "extension", owner_id: "another" });
+  kit.service.emit("document.updated", { id: "mine", owner_type: "rig", owner_id: ID });
+  kit.service.emit("document.updated", { id: "theirs", owner_type: "rig", owner_id: "another" });
   kit.service.emit("document.updated", { id: "a client's", owner_type: "client", owner_id: ID });
-  kit.service.emit("document.created", { id: "new", owner_type: "extension", owner_id: ID });
+  kit.service.emit("document.created", { id: "new", owner_type: "rig", owner_id: ID });
   await kit.marasi.log("in order");
   assert.deepEqual(got, ["mine"]);
 });

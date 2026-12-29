@@ -12,7 +12,7 @@ export function createExtensionNames(client) {
     async load() {
       const run = generation;
       try {
-        const list = await client.get("/extensions");
+        const list = await client.get("/rigs");
         if (run === generation) names.set(new Map((list.items ?? []).map(({ id, name }) => [id, name])));
       } catch (err) {
         console.error("Reading the extensions' names failed:", err);

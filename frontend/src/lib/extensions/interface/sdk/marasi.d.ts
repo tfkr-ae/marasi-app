@@ -1,4 +1,4 @@
-// Marasi App's SDK for extension interfaces, version 1: `window.marasi`.
+// Marasi App's SDK for rig interfaces, version 1: `window.marasi`.
 //
 // The app puts it into every interface, so there is nothing to import. Keep
 // this file in your project for your editor and type checker. It comes from
@@ -8,7 +8,7 @@
 // `ready` and the namespaces' methods answer with a promise, but for the ones
 // that listen. A refused call rejects with a Marasi.SDKError, whose `code`
 // says why. Names, arguments and results are the Lua API's
-// (`marasi extension api`), with null for nil and a Uint8Array for bytes.
+// (`marasi rig api`), with null for nil and a Uint8Array for bytes.
 //
 // In JSDoc, name a type as `Marasi.PairSummary`.
 
@@ -22,13 +22,13 @@ declare namespace Marasi {
   interface SDK {
     /** Resolves once the app answers. Calls made before that wait by themselves. */
     ready(): Promise<void>;
-    /** Calls a route of the extension's own routes.lua. An empty Lua table can come back as `{}` where you expect `[]`. */
+    /** Calls a route of the rig's own routes.lua. An empty Lua table can come back as `{}` where you expect `[]`. */
     call<Result = any>(route: string, input?: unknown): Promise<Result>;
-    /** Runs `callback` with the payload of each of the extension's own events: what its Lua sent with `marasi:emit`. */
+    /** Runs `callback` with the payload of each of the rig's own events: what its Lua sent with `marasi:emit`. */
     on<Payload = any>(event: string, callback: (payload: Payload) => void): Unsubscribe;
     /** Runs `callback` when events may have been missed. Read again what you show. */
     on_resync(callback: () => void): Unsubscribe;
-    /** Writes to the extension's Logs tab. Uncaught errors, console.error and console.warn go there by themselves. */
+    /** Writes to the rig's Logs tab. Uncaught errors, console.error and console.warn go there by themselves. */
     log(message: string, level?: LogLevel): Promise<void>;
     /**
      * The store `name`: the same one each time, starting at `initial`. Svelte's
@@ -88,7 +88,7 @@ declare namespace Marasi {
     get(key: string): Promise<string | number | boolean>;
   }
 
-  // ---- Documents: the extension's own records in the project ----
+  // ---- Documents: the rig's own records in the project ----
 
   interface Documents {
     /** `kind` and `options.kind` are the same filter; `list(options)` works too. */
@@ -140,7 +140,7 @@ declare namespace Marasi {
   }
   interface DocumentMetadata {
     id: ID;
-    owner_type: "extension";
+    owner_type: "rig";
     owner_id: ID;
     kind: string;
     name: string;
@@ -169,7 +169,7 @@ declare namespace Marasi {
   }
   interface DocumentRef {
     id: ID;
-    owner_type: "extension";
+    owner_type: "rig";
     owner_id: ID;
     kind: string;
   }
@@ -184,7 +184,7 @@ declare namespace Marasi {
   // ---- The app's page ----
 
   interface UI {
-    /** Shows a short toast, with the extension's name before it. "neutral" by default. */
+    /** Shows a short toast, with the rig's name before it. "neutral" by default. */
     toast(message: string, kind?: ToastKind): Promise<void>;
     /** Goes to an item, or runs a query in the Ledger. Needs ui:navigate, and works only while the interface is on screen. */
     open(target: Target): Promise<void>;
@@ -556,7 +556,7 @@ declare namespace Marasi {
     path: string;
     enabled: boolean;
     note: string;
-    owner: "project" | "global" | "extension";
+    owner: "project" | "global" | "rig";
     owner_id: string;
     orphaned: boolean;
   }

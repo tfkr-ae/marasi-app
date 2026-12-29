@@ -16,8 +16,8 @@ async function setup(fn) {
   const slow = (body) => () => ((clock.ms += 100), body);
   const client = fakeServiceClient({
     "GET /service/status": slow({ project: "/p/one.marasi", project_token: "run.1" }),
-    "GET /extensions": slow({ items: [{ id: "alpha", name: "Alpha", status: "enabled", enabled: true, extension_token: "token-alpha" }] }),
-    "POST /extensions/alpha/fn/scan": async (_, body) => {
+    "GET /rigs": slow({ items: [{ id: "alpha", name: "Alpha", status: "enabled", enabled: true, rig_token: "token-alpha" }] }),
+    "POST /rigs/alpha/fn/scan": async (_, body) => {
       const answer = await fn(body);
       clock.ms += 14;
       return answer;
@@ -80,7 +80,7 @@ test("a call sends the input with both tokens and shows the answer, its status a
   assert.deepEqual([view().calling, view().input], [false, '{"ids":[]}']);
   const { body, headers } = client.calls.at(-1);
   assert.deepEqual(body, { ids: ["x"] });
-  assert.deepEqual(headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "token-alpha" });
+  assert.deepEqual(headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Rig-Token": "token-alpha" });
 });
 
 test("a refusal shows the extension's own code and message, and the time of the call alone", async () => {
@@ -92,9 +92,9 @@ test("a refusal shows the extension's own code and message, and the time of the 
   assert.deepEqual(view().result, { ok: false, status: 404, ms: 14, code: "not_found", message: "No such order" });
   // Marasi's own are in the app's words, without the code.
   for (const [status, body, message] of [
-    [503, { error: "extension_busy" }, "Extension is busy"],
+    [503, { error: "rig_busy" }, "Rig is busy"],
     [404, { error: "function_not_found" }, "Route is gone"],
-    [409, { error: "extension_changed", message: "the extension changed since its token was read" }, "Extension changed"],
+    [409, { error: "rig_changed", message: "the rig changed since its token was read" }, "Rig changed"],
     [500, { error: "internal_server_error" }, "Not called"],
   ]) {
     answer = { status, body };

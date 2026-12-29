@@ -13,7 +13,7 @@ export function toLog(log) {
     Level: log.level,
     Message: log.message,
     RequestID: log.request_id ?? null,
-    ExtensionID: log.extension_id ?? null,
+    ExtensionID: log.rig_id ?? null,
   };
 }
 

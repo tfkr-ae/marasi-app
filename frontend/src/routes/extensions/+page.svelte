@@ -91,17 +91,17 @@
 </script>
 
 <svelte:window on:keydown={onKeydown} />
-<MarasiMenu paletteTier="page" pageName="Extensions" pageEntries={menu} />
+<MarasiMenu paletteTier="page" pageName="Rigging" pageEntries={menu} />
 
 <div class="relative flex h-full min-h-0 overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="extensions-page">
 	<Dock
 		bind:this={dock}
 		state={layoutAreas.extensions_dock}
 		limits={LEDGER_DOCK}
-		stripLabel="Extensions"
-		expandLabel="Show extensions"
-		searchLabel="Search extensions"
-		collapseLabel="Collapse extensions"
+		stripLabel="Rigging"
+		expandLabel="Show rigs"
+		searchLabel="Search rigs"
+		collapseLabel="Collapse rigs"
 		{searchInput}
 	>
 		<ExtensionsDock bind:shown bind:searchInput />
@@ -113,13 +113,13 @@
 				{#key pkg.packageId}<LibraryPackage {pkg} />{/key}
 			</section>
 		{:else if $extensionLibrary.loaded}
-			<p class="flex-1 p-4 text-xs text-dim-60">No extensions yet</p>
+			<p class="flex-1 p-4 text-xs text-dim-60">No rigs yet</p>
 		{/if}
 	{:else if ext}
 		<section class="flex min-w-0 flex-1 flex-col" aria-label={ext.name}>
 			{#key ext.id}<ExtensionHeader {ext} />{/key}
 			<StateStrip {ext} actions={stripActions} />
-			<div class="flex h-9 flex-none items-stretch border-b border-surface-500/30 text-xs {$phoneWidth ? '' : 'px-2'}" role="tablist" aria-label="Extension">
+			<div class="flex h-9 flex-none items-stretch border-b border-surface-500/30 text-xs {$phoneWidth ? '' : 'px-2'}" role="tablist" aria-label="Rig">
 				{#each tabs as tab (tab.key)}
 					<button
 						type="button"
@@ -137,6 +137,6 @@
 			</div>
 		</section>
 	{:else if $extensionsStore.loaded}
-		<p class="flex-1 p-4 text-xs text-dim-60">No extensions yet</p>
+		<p class="flex-1 p-4 text-xs text-dim-60">No rigs yet</p>
 	{/if}
 </div>

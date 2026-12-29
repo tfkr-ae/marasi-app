@@ -15,13 +15,13 @@ const action = (id, on = "pair") => ({ id, label: id, on, route: id });
 
 function setup(installed) {
   const marasi = { extensions: installed, down: false };
-  const summary = ({ actions, clients, ...e }) => ({ name: e.id, status: "enabled", enabled: true, digest: `d-${e.id}`, extension_token: "t", ...e });
+  const summary = ({ actions, clients, ...e }) => ({ name: e.id, status: "enabled", enabled: true, digest: `d-${e.id}`, rig_token: "t", ...e });
   const routes = {
     "GET /service/status": () => ({ project: "/p/one.marasi", project_token: "run.1" }),
-    "GET /extensions": () => ({ items: marasi.extensions.map(summary) }),
+    "GET /rigs": () => ({ items: marasi.extensions.map(summary) }),
   };
   for (const { id } of installed) {
-    routes[`GET /extensions/${id}`] = () => {
+    routes[`GET /rigs/${id}`] = () => {
       if (marasi.down) return { status: 500, body: { error: "internal_server_error" } };
       const e = marasi.extensions.find((x) => x.id === id);
       return { ...summary(e), manifest: { id: `tfkr/${id}`, name: e.name, actions: e.actions, clients: e.clients } };
@@ -33,7 +33,7 @@ function setup(installed) {
   const actions = createExtensionActions(manifests);
   const allowed = writable(true);
   const interfaces = createExtensionInterfaces(manifests, allowed);
-  const reads = (id) => client.calls.filter((c) => c.path === `/extensions/${id}`).length;
+  const reads = (id) => client.calls.filter((c) => c.path === `/rigs/${id}`).length;
   const offered = () => get(actions).map((e) => [e.name, e.actions.map((a) => a.id)]);
   return { marasi, extensions, reads, offered, interfaces, allowed, summary };
 }

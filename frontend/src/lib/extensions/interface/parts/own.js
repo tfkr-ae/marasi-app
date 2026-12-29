@@ -34,7 +34,7 @@ export const own = {
     // The extension's own events only, so none passes for one of Marasi's.
     event: {
       permission: null,
-      listen: (mount, name, send) => mount.app.service.on("extension.event", ({ id, event, payload }) => id === mount.id && event === name && send(payload)),
+      listen: (mount, name, send) => mount.app.service.on("rig.event", ({ id, event, payload }) => id === mount.id && event === name && send(payload)),
     },
     // Events were missed: Marasi dropped some for this app, or the stream was
     // down. Then a restarted service may have new tokens, which are read
@@ -47,7 +47,7 @@ export const own = {
             .reload()
             .catch(() => {})
             .then(() => send(null));
-        const stops = [mount.app.service.on("extension.resync", () => send(null)), mount.app.service.on("stream.open", reopened)];
+        const stops = [mount.app.service.on("rig.resync", () => send(null)), mount.app.service.on("stream.open", reopened)];
         return () => stops.forEach((stop) => stop());
       },
     },

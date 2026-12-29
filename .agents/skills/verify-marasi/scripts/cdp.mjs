@@ -28,8 +28,10 @@ const routes = {
 	// "Templates" is the dock's header, or its strip label when collapsed.
 	armory: { selector: '[title="Armory"], [title^="Armory · "]', path: "/armory", expected: "Templates" },
 	logbook: { selector: '[title="Logbook"]', path: "/logbook", expected: "In progress" },
-	// The rail icon's title gains " · N need approval" while extensions wait.
-	extensions: { selector: '[title="Extensions"], [title^="Extensions · "]', path: "/extensions", page: "[data-testid=extensions-page]" },
+	// The rail icon's title gains " · N need approval" while rigs wait.
+	extensions: { selector: '[title="Rigging"], [title^="Rigging · "]', path: "/extensions", page: "[data-testid=extensions-page]" },
+	// The rail icon's title gains " · Bench hook active: ..." while a Bench hook runs.
+	workshop: { selector: '[title="Workshop"], [title^="Workshop · "]', path: "/workshop", page: "[data-testid=workshop-page]" },
 	// The frame is titled CyberChef too, so the rail's link is named by tag.
 	// Their tab names change with Rename and Delete, so these two wait for
 	// the page's own root element instead of text.

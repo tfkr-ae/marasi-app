@@ -10,7 +10,7 @@
 	import { observeSize } from "../observeSize.js";
 	import { tick } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { AlertTriangle, ArrowLeft, ArrowRight, BookCheck, Pencil, Puzzle, Trash2 } from "lucide-svelte";
+	import { AlertTriangle, ArrowLeft, ArrowRight, BookCheck, Hammer, Pencil, Trash2 } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { toastError, toastDone } from "../toasts.js";
 	import EvidenceSection from "./EvidenceSection.svelte";
@@ -197,8 +197,8 @@
 			aria-label="Edit"><span class="btn-content"><Pencil size={12} class="mr-1" /><span class="record-label">Edit</span></span></button
 		>
 		{#if onExtensions}
-			<button id="logbookExtensions" class="btn btn-sm flex-none px-2.5 {primary}" title="Extensions" aria-label="Extensions" aria-haspopup="menu" on:click={onExtensions}
-				><span class="flex h-5 items-center"><Puzzle size={14} aria-hidden="true" /></span></button
+			<button id="logbookExtensions" class="btn btn-sm flex-none px-2.5 {primary}" title="Rigs" aria-label="Rigs" aria-haspopup="menu" on:click={onExtensions}
+				><span class="flex h-5 items-center"><Hammer size={14} aria-hidden="true" /></span></button
 			>
 		{/if}
 		<button id="logbookDelete" class="btn btn-sm flex-none px-2.5 {primary}" title="Delete" aria-label="Delete" on:click={onDelete}

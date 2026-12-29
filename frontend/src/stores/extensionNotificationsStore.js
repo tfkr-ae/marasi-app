@@ -12,4 +12,4 @@ projectData.register("extensionNotifications", {
   load: extensionNotifications.load,
 });
 
-service.on("extension.event", extensionNotifications.onEvent);
+service.on("rig.event", extensionNotifications.onEvent);

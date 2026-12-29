@@ -118,7 +118,7 @@ The entry menu's Finding and Test case submenus sit between those and Rename… 
 - `link-finding`, `unlink-finding`, `link-test-case` and `unlink-test-case` carry `{ id, title }`. `runRecordAction` on the page calls the store's `linkEntriesToRecord` or `unlinkEntriesFromRecord(ids, kind, recordId)`, with `kind` "finding" or "test_case". `LINK_ACTIONS` maps each type to its direction, noun and kind. `changeLinks` words success and an unchanged result as the Ledger does (`linkedText`, `unchangedText`), but a failure always offers Retry: a launchpad's selection is always `{ ids }`, so the Ledger's case that builds a job can't happen, and the spec wants a retry.
 - The store sends an `{ ids }` selection to its API's `linkEntriesToRecord` or `unlinkEntriesFromRecord`, which `launchpadApi.js` sends to the service's link/unlink routes and `launchpadStore.js` wraps with `relinked` (`stores/relinked.js`, shared with the Ledger). `relinked` reloads that kind's list, so the checkmarks are right the next time the menu opens.
 
-The Extensions item follows them in this menu and in the launchpad menu; `runRecordAction` runs it on the entries' pairs (`extensions.md`).
+The Rigs item follows them in this menu and in the launchpad menu; `runRecordAction` runs it on the entries' pairs (`extensions.md`).
 
 ## The launchpad menu
 

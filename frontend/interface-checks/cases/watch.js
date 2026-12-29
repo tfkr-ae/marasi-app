@@ -31,7 +31,7 @@ export default async function (t, report) {
   // Whether the question showed at any time since.
   const watchForAsking = () => page.evaluate(`(() => { window.asked = false; window.askedBy?.disconnect(); window.askedBy = new MutationObserver(() => (window.asked ||= Boolean(document.querySelector("${ASK}")))); window.askedBy.observe(document.body, { childList: true, subtree: true }); })()`);
   const openIt = () => t.click("[data-testid=interface-tile]", TITLE);
-  const manage = () => t.click(".nav-rail a", "Extensions");
+  const manage = () => t.click(".nav-rail a", "Rigging");
 
   let watch = t.watch(folder);
   await step("the first Open asks, and the page says Development", async () => {
@@ -67,7 +67,7 @@ export default async function (t, report) {
   });
   await step("a normal push of the same version clears the mark, and what ran only as a watched one asks", async () => {
     await watch.stop();
-    await t.marasi("extension", "push", folder);
+    await t.marasi("rig", "push", folder);
     await asks();
     assert.equal(approvals(), 2);
     await manage();
@@ -82,7 +82,7 @@ export default async function (t, report) {
     await runs("three");
     await t.inside(TITLE, "(window.same = true)");
     await watch.stop();
-    await t.marasi("extension", "push", folder);
+    await t.marasi("rig", "push", folder);
     await manage();
     await t.gone(BADGE);
     assert.equal(await t.inside(TITLE, "window.same"), true);
@@ -90,8 +90,8 @@ export default async function (t, report) {
   await step("a normal update to a version that was only watched asks", async () => {
     await openIt();
     save("assets/index.html", html("two"));
-    await t.marasi("extension", "push", folder);
-    await t.marasi("extension", "approve", "tfkr/watched");
+    await t.marasi("rig", "push", folder);
+    await t.marasi("rig", "approve", "tfkr/watched");
     await asks();
     assert.equal(approvals(), 2);
   });

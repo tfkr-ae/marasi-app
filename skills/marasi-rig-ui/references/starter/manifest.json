@@ -1,0 +1,16 @@
+{
+  "id": "you/my-rig",
+  "name": "My Rig",
+  "version": "0.1.0",
+  "author": "You",
+  "description": "What it does, in one line.",
+  "permissions": ["traffic:read", "ui:navigate"],
+  "min_api_level": 1,
+  "clients": {
+    "marasi-app": {
+      "ui": "assets/web/index.html",
+      "sdk": 1,
+      "rail": { "label": "My Rig", "icon": "puzzle" }
+    }
+  }
+}

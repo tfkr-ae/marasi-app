@@ -28,14 +28,14 @@ const DROP_NOTICE_MS = 2000;
 /** How often a read starts over when the project keeps changing under it. */
 const READ_TRIES = 3;
 
-// Refusals that mean the extensions aren't what the app shows any more.
-const STALE = new Set(["project_changed", "extension_changed", "extension_removed", "extension_untrusted", "extension_already_installed", "extension_not_removed", "not_found"]);
+// Refusals that mean the rigs aren't what the app shows any more.
+const STALE = new Set(["project_changed", "rig_changed", "rig_removed", "rig_untrusted", "rig_already_installed", "rig_not_removed", "not_found"]);
 
-// Whether a refused call read the extensions again: what it was for has changed.
+// Whether a refused call read the rigs again: what it was for has changed.
 const isStale = (err) => STALE.has(err?.code);
 
 // Refusals that mean another client saved the settings since they were read.
-const CONFLICTS = new Set(["revision_conflict", "extension_settings_exist"]);
+const CONFLICTS = new Set(["revision_conflict", "rig_settings_exist"]);
 
 const byName = (a, b) => a.name.localeCompare(b.name) || a.packageId.localeCompare(b.packageId) || a.id.localeCompare(b.id);
 const isInstalled = (extension) => extension.status !== "removed";
@@ -304,14 +304,15 @@ export function createExtensionsStore(api, timers = globalThis) {
   const readWith = (what, send) => bound(what, (link) => send(link, { project: get(store).project?.token }));
 
   // A call answered with the installation (extensionsApi's change), which then shows.
-  async function change(id, what, send, options) {
+  async function change(id, what, send, { beforePut, ...options } = {}) {
     const since = seen;
     const { extension, details } = await call(id, what, send, options);
+    const shown = { ...extension, ...details };
+    if (beforePut) await beforePut(shown);
     if (!(changes.get(extension.id)?.at > since)) {
       put(extension);
       if (extension.id === watched()) follow();
     }
-    const shown = { ...extension, ...details };
     return { ...shown, savedKeys: await savedKeysOf(shown) };
   }
 
@@ -323,7 +324,7 @@ export function createExtensionsStore(api, timers = globalThis) {
     const shown = () => detailsOf(get(store), get(store).all.find((e) => e.id === id));
     if (!shown()) await readDetails(id);
     const details = shown();
-    if (!details) throw new Error("The extension's settings couldn't be read");
+    if (!details) throw new Error("The rig's settings couldn't be read");
     const settings = { ...details.settings, [key]: value };
     try {
       const settingsDocument = await call(id, "saving a setting", (link, tokens) =>
@@ -445,7 +446,7 @@ export function createExtensionsStore(api, timers = globalThis) {
       try {
         return { approved: true, extension: await change(id, "approving an extension", (link, tokens) => api.approve(link, tokens, id, digest, settings)) };
       } catch (err) {
-        if (err?.code !== "extension_changed") throw err;
+        if (err?.code !== "rig_changed") throw err;
         return { approved: false, extension: await details(id) };
       }
     },
@@ -463,6 +464,22 @@ export function createExtensionsStore(api, timers = globalThis) {
     callRoute: (id, name, input, options) => call(id, "calling an Extension route", (link, tokens) => api.callRoute(link, tokens, id, name, input), options),
     /** Reads one of `id`'s own files as text: `path` is as in the manifest, "assets/…". */
     asset: (id, path) => call(id, "reading an extension's file", (link, tokens) => api.asset(link, tokens, id, path)),
+    /** Reads all source files of `id` across all statuses (`GET /rigs/{id}/files`). */
+    files: (id) => readWith("reading a rig's source files", (link, tokens) => api.files(link, tokens, id)),
+    /** Downloads the `.marasi-rig` archive bytes of `id` (`GET /rigs/{id}/archive`). */
+    archive: (id) => readWith("exporting a rig archive", (link, tokens) => api.archive(link, tokens, id)),
+    /**
+     * Installs or saves an in-memory JSON `files` map (`POST /rigs`).
+     * Passing `rigToken` sends `X-Marasi-Rig-Token` so concurrent edits by
+     * another client fail with `409 rig_changed` instead of silently clobbering.
+     */
+    saveFiles: (files, { rigToken = "", at, beforePut, ...options } = {}) =>
+      change(
+        null,
+        "saving a rig",
+        (link, tokens) => api.install(link, { ...tokens, extension: rigToken }, { files }, options),
+        { at, beforePut },
+      ),
     /**
      * Saves one of `id`'s settings; its default resets it. Rejects as
      * `revision_conflict` when another client changed them since they were
@@ -504,9 +521,9 @@ export function createExtensionsStore(api, timers = globalThis) {
     },
     /** Reads the watched extension's logs again: some live lines were missed. */
     readLogs,
-    /** document.*: an extension's settings and saved data are its Documents. */
+    /** document.*: a rig's settings and saved data are its Documents. */
     onDocument({ owner_type, owner_id }) {
-      if (owner_type !== "extension" || owner_id !== watched() || documentTimer !== null) return;
+      if (owner_type !== "rig" || owner_id !== watched() || documentTimer !== null) return;
       documentTimer = timers.setTimeout(() => {
         documentTimer = null;
         const id = watched();

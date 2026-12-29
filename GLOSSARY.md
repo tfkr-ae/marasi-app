@@ -106,7 +106,7 @@ _Avoid_: override host, custom host, endpoint
 _Note_: The button that shows the target's controls is labelled "Advanced", which names only the button and what it shows.
 
 **Raw launch**:
-A launch that sends the draft's exact bytes straight to its launch target. Marasi doesn't parse or correct them, and extensions and Checkpoint don't see them. The request bar's **Raw** and **Hex** send one, and **HTTP** an ordinary launch.
+A launch that sends the draft's exact bytes straight to its launch target. Marasi doesn't parse or correct them, and rigs and Checkpoint don't see them. The request bar's **Raw** and **Hex** send one, and **HTTP** an ordinary launch.
 _Avoid_: advanced launch, raw mode, unparsed launch
 _Note_: The Raw of the response's Raw | Render is something else: the response as text.
 
@@ -142,7 +142,7 @@ _Avoid_: discard, cancel, block, reject
 ### Compass
 
 **Compass**:
-The app's view of the open project's scope, and of this machine's global scope rules. It is not an extension and has no Lua. Scope, scope rule, global scope rule, default policy, out of scope and scope check keep Marasi's meaning here.
+The app's view of the open project's scope, and of this machine's global scope rules. It is not a rig and has no Lua. Scope, scope rule, global scope rule, default policy, out of scope and scope check keep Marasi's meaning here.
 _Avoid_: compass extension, scope tester, Compass as a synonym for scope
 
 **Scope status**:
@@ -192,19 +192,45 @@ _Note_: decoding a body (base64, a JWT, percent-encoding) is not prettifying.
 A file attached to exactly one finding or test case, as Marasi defines it, such as a screenshot or a log. It is removed with its record. It is evidence: the Logbook shows it beside the record's linked pairs, and the record's report includes it.
 _Avoid_: artefact, attachment, upload, export
 
-### Extensions
+### Rigging
 
-**Extension interface**:
-The screen an extension brings for Marasi App, shown on a page of its own and kept isolated from the app: it reaches the project only through what the app hands it, within the permissions the extension was granted. The app labels it Interface. An extension can have none.
-_Avoid_: extension page (the Extensions page manages extensions), web UI, plugin UI, panel
+**Rigging**:
+The app's page for managing the open project's rigs and the instance's rig library.
+_Avoid_: extensions page, plugins page
+
+**Rig**:
+A packaged add-on installed in a project, as Marasi defines it, distributed as a `.marasi-rig` archive.
+_Avoid_: extension, plugin, script
+
+**Rig interface**:
+The screen a rig brings for Marasi App, shown on a page of its own and kept isolated from the app: it reaches the project only through what the app hands it, within the permissions the rig was granted. The app labels it Interface. A rig can have none.
+_Avoid_: rig page (the Rigging page manages rigs), extension interface, web UI, plugin UI, panel
 
 **Saved data**:
-What an extension stores in a project: its documents and its settings. API keys are not part of it; they are saved on the instance's machine. Uninstall keeps the saved data unless the researcher deletes it, and a removed copy's saved data can be restored when the same extension is added again, or left alone to start fresh.
+What a rig stores in a project: its documents and its settings. API keys are not part of it; they are saved on the instance's machine. Uninstall keeps the saved data unless the researcher deletes it, and a removed copy's saved data can be restored when the same rig is added again, or left alone to start fresh.
 _Avoid_: kept data, stored data, leftovers
 
 **Removed copy**:
-An extension that was uninstalled from the project and still has saved data there. A project can hold several of the same extension, told apart by when they were removed.
-_Avoid_: old version, uninstalled extension, backup
+A rig that was uninstalled from the project and still has saved data there. A project can hold several of the same rig, told apart by when they were removed.
+_Avoid_: old version, uninstalled rig, backup
+
+### Workshop
+
+**Workshop**:
+The app's page for writing ad-hoc Lua and authoring rigs, split into two modes: Bench and Rigs.
+_Avoid_: extension studio, IDE, playground
+
+**Bench**:
+Workshop's ad-hoc Lua mode for running script snippets and attaching a bench hook to live traffic, with the option to promote a snippet into a rig.
+_Avoid_: REPL, scratchpad (the Scratchpad is the service's default project), trials, console
+
+**Snippet**:
+A saved Lua script in Bench, either a script (run on demand) or a hook (attached to live traffic). Lives in the open project or in the instance's snippet library.
+_Avoid_: bench script on its own when either kind is meant, draft, scratchpad
+
+**Bench hook**:
+The single active Lua hook attached from Bench to the open project's live proxy traffic. Unlike a rig, it is not packaged; it stays attached until detached, and re-attaches on project reopen only when locally trusted.
+_Avoid_: temporary hook, live script, scratch hook, ad-hoc rig
 
 ### Excalidraw
 
@@ -272,7 +298,7 @@ What Home shows in place of the figures until the project has its first pair: th
 _Avoid_: onboarding, tour, wizard, getting started
 
 **Service log**:
-The running log of the connected Marasi service's own messages: its warnings, errors and extension output.
+The running log of the connected Marasi service's own messages: its warnings, errors and rig output.
 _Avoid_: log table, logs, proxy log; not to be confused with the Logbook
 
 ### Navigation

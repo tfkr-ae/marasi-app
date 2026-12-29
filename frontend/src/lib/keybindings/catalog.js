@@ -51,7 +51,7 @@ export function railSlotDefaultBinding(page, index, platform) {
   return `${platform === MACOS ? "meta" : "ctrl"}+${key}`;
 }
 
-// The 10 reorderable built-in navigation actions below Home. Their metadata
+// The 11 reorderable built-in navigation actions below Home. Their metadata
 // (label, description, keywords) lives on BUILTIN_RAIL_PAGES in railOrder.js.
 // Their order and default keys follow the app rail order: slots 2–8 take
 // primary+2..8, and overflow slots 9–17 take primary+alt+shift+1..9. Every
@@ -87,7 +87,7 @@ export function interfaceActionId(packageId) {
 // (docs/adr/2026-10-10-positional-extension-defaults-yield.md).
 function interfaceActions(interfaces) {
   return interfaces.map(({ packageId, label, name }, index) =>
-    action(interfaceActionId(packageId), label, `Open ${name}`, `extension, interface, ${name}`, index < INTERFACE_SLOTS ? primary(`alt+${index + 1}`) : { [MACOS]: [], [WINDOWS_LINUX]: [] }, {
+    action(interfaceActionId(packageId), label, `Open ${name}`, `rig, extension, interface, ${name}`, index < INTERFACE_SLOTS ? primary(`alt+${index + 1}`) : { [MACOS]: [], [WINDOWS_LINUX]: [] }, {
       group: "go",
       positionalDefault: true,
     }),
@@ -128,7 +128,7 @@ const TAIL_FACTORY_ACTIONS = [
   // Picks a connection in Connections, whose detail opens it in a window.
   action("global.open-in-new-window", "Open in New Window…", "Open a connection in a new window", "window, new, open, connection, remote, local", primary("alt+shift+o")),
   action("global.connections", "Connections…", "Switch or manage connections", "connection, connections, remote, local, service, switch", primary("9"), { group: "project" }),
-  action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, extension output", primary("alt+l"), { group: "project" }),
+  action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, rig output, extension output", primary("alt+l"), { group: "project" }),
   // Disabled on /cyberchef so Ctrl+Alt+C reaches CyberChef's Clear recipe on Windows/Linux.
   action("global.send-to-cyberchef", "Send to CyberChef", "Send the selection, or the whole editor, to CyberChef as input", "cyberchef, chef, send, decode, input", primary("alt+c"), { disabledOnRoutes: ["/cyberchef"] }),
   action("global.toggle-intercept", "Toggle Intercept", "Turn Intercept all on or off", "intercept, all, toggle, global", primary("shift+i"), { group: "browser" }),
@@ -328,13 +328,35 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-test", "Test URL", "Jump to the Test strip's URL field", "test, check, url, scope, in scope, out of scope", primary("t")],
   ]),
   ...pageActions("extensions", [
-    ["focus-search", "Search Extensions", "Jump to search input", "search, find, extensions", primary("s")],
-    ["toggle-sidebar", "Toggle Extensions Sidebar", "Collapse or expand the extensions sidebar", "sidebar, dock, extensions, collapse, expand", primary("\\")],
+    ["focus-search", "Search Rigs", "Jump to search input", "search, find, rigs, rigging, extensions", primary("s")],
+    ["toggle-sidebar", "Toggle Rigging Sidebar", "Collapse or expand the rigging sidebar", "sidebar, dock, rigs, rigging, extensions, collapse, expand", primary("\\")],
   ]),
-  // An extension's interface (/extension/<id>).
+  ...pageActions("workshop", [
+    ["focus-search", "Search Workshop", "Jump to the Workshop sidebar search", "search, find, snippets, rigs, workshop", primary("shift+\\")],
+    ["toggle-sidebar", "Toggle Workshop Sidebar", "Collapse or expand the Workshop sidebar", "sidebar, dock, workshop, collapse, expand", primary("\\")],
+    ["switch-mode", "Switch Bench / Rigs", "Switch Workshop between Bench and Rigs mode", "mode, bench, rigs, switch, toggle, workshop", primary("p")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the active editor", "prettify, raw, indent, lua, json, xml, html, javascript, css", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the active editor's lines", "toggle, linewrap", primary("shift+w")],
+  ]),
+  ...pageActions("workshop.bench", [
+    ["save", "Save Snippet", "Save the open snippet", "save, snippet, lua, bench, workshop", primary("s")],
+    ["new-snippet", "New Snippet", "Create a new Lua snippet in Bench", "new, create, snippet, script, hook, lua, bench", primary("n")],
+    ["run-or-attach", "Run or Attach", "Run the selected script snippet, or attach or detach the hook snippet", "run, stop, attach, detach, execute, lua, bench, hook", primary("enter")],
+    ["promote-to-rig", "Promote to Rig", "Convert the selected Bench snippet into an installed project Rig", "promote, rig, package, convert, snippet, bench", primary("shift+r")],
+  ]),
+  ...pageActions("workshop.rigs", [
+    ["save", "Save & Reload Rig", "Save files and reload the selected rig", "save, reload, rig, lua, html, workshop", primary("s")],
+    ["new-rig", "New Rig", "Create a new Rig from a starter template", "new, create, rig, template, workshop", primary("n")],
+    ["new-file", "New File", "Add a new Lua or asset file to the selected rig", "new, create, file, lua, asset, rig, workshop", primary("shift+n")],
+    ["reload-preview", "Reload Live Preview", "Reload the running rig interface in Live Preview", "reload, refresh, preview, interface, rig, workshop", primary("r")],
+    ["show-preview", "Show Live Preview", "Switch the rig workbench to Live Preview", "preview, interface, workbench, tab, rig, workshop", primary("shift+p")],
+    ["show-routes", "Show Route Tester", "Switch the rig workbench to Route Tester", "routes, tester, call, rpc, workbench, tab, rig, workshop", primary("shift+r")],
+    ["show-console", "Show Unified Console", "Switch the rig workbench to Unified Console", "console, logs, events, workbench, tab, rig, workshop", primary("shift+l")],
+  ]),
+  // A rig's interface (/extension/<id>).
   ...pageActions("interface", [
-    ["reload", "Reload Interface", "Start the interface again", "reload, restart, refresh, interface, extension", primary("r")],
-    ["manage", "Manage Extension", "Open it on the Extensions page", "manage, extension, settings, permissions, logs", primary("e")],
+    ["reload", "Reload Interface", "Start the interface again", "reload, restart, refresh, interface, rig, extension", primary("r")],
+    ["manage", "Manage Rig", "Open it on the Rigging page", "manage, rig, rigging, extension, settings, permissions, logs", primary("e")],
   ]),
   ...pageActions("cyberchef", [
     ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("enter")],

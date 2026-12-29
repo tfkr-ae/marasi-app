@@ -5,8 +5,8 @@
 	// library while the library has no copy of the package, and Uninstall. An
 	// extension that waits for approval has no switch: approving starts it.
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { BookmarkPlus } from "lucide-svelte";
-	import { primaryVariant } from "../launchpad/format.js";
+	import { BookmarkPlus, Toolbox } from "lucide-svelte";
+	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { phoneWidth } from "../platform.js";
 	import { extensionsApp } from "./app.js";
 	import { goToRoute } from "../navigation.js";
@@ -28,13 +28,16 @@
 		await addInstalledToLibrary(app, ext);
 		adding = false;
 	}
+	function openInWorkshop() {
+		goToRoute(`/workshop?mode=rigs&rig=${encodeURIComponent(ext.id)}`);
+	}
 	const uninstall = () => app.modalStore.trigger({ type: "component", component: "UninstallExtension", meta: { ext } });
 </script>
 
 <TitleBar item={ext} removeLabel="Uninstall" onRemove={uninstall}>
 	<!-- A phone has no room for it; the sidebar says it there. -->
 	{#if ext.development && !$phoneWidth}
-		<span class="badge variant-soft flex-none px-1.5 py-0.5 text-3xs" title="From extension push --watch" data-testid="development-badge">Development</span>
+		<span class="badge variant-soft flex-none px-1.5 py-0.5 text-3xs" title="From rig push --watch" data-testid="development-badge">Development</span>
 	{/if}
 	<span class="flex flex-none items-center gap-1.5 text-xs font-semibold" data-testid="extension-status">
 		<span class="h-2 w-2 rounded-full {status.dot}" title={status.label}></span>
@@ -53,6 +56,20 @@
 	{#if $extensionInterfaces.some((e) => e.id === ext.id)}
 		<button type="button" class="btn btn-sm flex-none {primaryVariant($modeCurrent)}" data-testid="open-interface" on:click={() => goToRoute(interfacePath(ext.id))}>Open</button>
 	{/if}
+	<button
+		type="button"
+		class="btn btn-sm flex-none {$phoneWidth ? 'px-2.5' : ''} {neutralVariant($modeCurrent)}"
+		title="Open in Workshop"
+		aria-label="Open in Workshop"
+		data-testid="open-in-workshop"
+		on:click={openInWorkshop}
+	>
+		{#if $phoneWidth}
+			<span class="flex h-5 items-center"><Toolbox size={14} aria-hidden="true" /></span>
+		{:else}
+			<span class="btn-content"><Toolbox size={13} class="mr-1" aria-hidden="true" />Open in Workshop</span>
+		{/if}
+	</button>
 	{#if !ext.libraryVersion}
 		<button
 			type="button"

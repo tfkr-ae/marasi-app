@@ -39,6 +39,10 @@ export const armoryDrawer = writable({ open: false });
 // `state.checkpointView`.
 export const checkpointView = writable("item");
 
+// The Workshop page's open mode, "bench" or "rigs". The page publishes it;
+// the workshop.bench and workshop.rigs contexts read it as `state.workshopMode`.
+export const workshopMode = writable("bench");
+
 // True while the keybinding settings modal records a shortcut. The
 // dispatcher state carries it as `state.capturing`, and the gate then lets
 // no menu action run.

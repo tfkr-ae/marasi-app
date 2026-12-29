@@ -43,7 +43,7 @@ export const loadSignals = Object.freeze({
 const signal = loadSignals;
 const loadParts = [
   { label: "Traffic", signals: [signal.traffic] },
-  { label: "Extensions", signals: [signal.extensions, signal.logs] },
+  { label: "Rigs", signals: [signal.extensions, signal.logs] },
   {
     label: "Scope & checkpoint",
     signals: [signal.scope, signal.checkpoint, signal.waypoints, signal.extensionList],
@@ -134,7 +134,7 @@ function eventLine(name, data) {
 // What the service waits for, as the Wait step's sentence names it.
 function waitName(wait) {
   if (wait.kind === "work") return `${wait.count} request${wait.count === 1 ? "" : "s"}`;
-  if (wait.kind === "extension") return wait.name;
+  if (wait.kind === "rig") return wait.name;
   return wait.summary || wait.type || "a held item";
 }
 

@@ -31,6 +31,7 @@
 		FlaskConical,
 		FolderInput,
 		Globe,
+		Hammer,
 		Shapes,
 		Highlighter,
 		Link,
@@ -129,6 +130,7 @@
 		forward: Forward,
 		"corner-down-right": CornerDownRight,
 		undo: RotateCcw,
+		hammer: Hammer,
 		puzzle: Puzzle,
 		x: X,
 	};

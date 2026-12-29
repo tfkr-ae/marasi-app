@@ -132,7 +132,7 @@
 	$: hex = view === "hex" ? draft.hex : null;
 	$: viewTitle = (text) => shortcutTooltip(text, "launchpad.toggle-raw", $menuDispatcher);
 	$: views = [
-		{ value: "http", label: "HTTP", title: viewTitle("Through the proxy, with extensions and Checkpoint. Marasi corrects its framing") },
+		{ value: "http", label: "HTTP", title: viewTitle("Through the proxy, with rigs and Checkpoint. Marasi corrects its framing") },
 		{ value: "raw", label: "Raw", title: viewTitle("The exact bytes, straight to the target") },
 		{ value: "hex", label: "Hex", title: "The exact bytes in hex, straight to the target" },
 	];

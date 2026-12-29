@@ -43,7 +43,7 @@ export default async function (t, report) {
   await step("Not now leaves its Lua running, and it asks again", async () => {
     await t.click(`${ASK} button`, "Not now");
     await t.shows("[data-testid=interface-declined]", "Needs approval");
-    assert.match(await t.marasi("extension", "call", id, "hi"), /"hi": ?1/);
+    assert.match(await t.marasi("rig", "call", id, "hi"), /"hi": ?1/);
     assert.equal(await text(), null);
     await t.click("[data-testid=interface-declined] button", "Review");
     await asks();
@@ -88,7 +88,7 @@ export default async function (t, report) {
     await t.inside(TITLE, "(window.kept = true)");
     await push("1.0.1", { lua: 2 });
     await t.until("the new version", async () => (await t.inside(TITLE, "window.kept === undefined")) === true);
-    assert.match(await t.marasi("extension", "call", id, "hi"), /"hi": ?2/);
+    assert.match(await t.marasi("rig", "call", id, "hi"), /"hi": ?2/);
     assert.equal(await asked(), false);
   });
   await step("a version with other HTML asks", async () => {
@@ -132,8 +132,8 @@ export default async function (t, report) {
   await step("approving the extension in the app approves its interface", async () => {
     const before = approvals();
     const folder = t.folder("notes", files({ version: "2.0.0", html: "three" }));
-    await t.marasi("extension", "push", folder, "--json");
-    await t.click(".nav-rail a", "Extensions");
+    await t.marasi("rig", "push", folder, "--json");
+    await t.click(".nav-rail a", "Rigging");
     await t.click("[data-testid=extension-strip] button", "Review");
     await t.click(`${PROMPT} button`, "Approve and start");
     await t.click("[data-testid=open-interface]");
@@ -142,9 +142,9 @@ export default async function (t, report) {
   });
   await step("so does approving one that is off, once it is turned on", async () => {
     const before = approvals();
-    await t.marasi("extension", "disable", "tfkr/notes");
-    await t.marasi("extension", "push", t.folder("notes", files({ version: "3.0.0", html: "four" })), "--json");
-    await t.click(".nav-rail a", "Extensions");
+    await t.marasi("rig", "disable", "tfkr/notes");
+    await t.marasi("rig", "push", t.folder("notes", files({ version: "3.0.0", html: "four" })), "--json");
+    await t.click(".nav-rail a", "Rigging");
     await t.click("[data-testid=extension-strip] button", "Review");
     await t.click(`${PROMPT} footer button:last-child`, "Approve");
     await t.shows("[data-testid=extension-status]", "Off");
@@ -169,7 +169,7 @@ export default async function (t, report) {
   };
   const SWITCH = "[data-testid=extension-overview] input[name='Start with the project']";
   const overview = async () => {
-    await t.click(".nav-rail a", "Extensions");
+    await t.click(".nav-rail a", "Rigging");
     await page.waitFor(`document.querySelector("${SWITCH}")`);
   };
   await step("a version that only asks to start with the project runs without asking when it is visited, and doesn't start", async () => {
@@ -210,7 +210,7 @@ export default async function (t, report) {
       made["manifest.json"] = made["manifest.json"].replace("tfkr/notes", "tfkr/notes-two");
       return t.install(t.folder("notes-two", made), {}, { device: false });
     };
-    await t.marasi("extension", "remove", "tfkr/notes");
+    await t.marasi("rig", "remove", "tfkr/notes");
     await other("1.0.0", { html: "five", ...starting });
     await t.click("[data-testid=interface-tile]", "Ledger");
     await asks();

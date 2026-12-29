@@ -138,9 +138,9 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  */
 export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, isFocused, wasUsed, handOver = true } = {}) {
   const status = { project: "/p/one.marasi", project_token: "run.1" };
-  const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", extension_token: "ext.1", permissions };
+  const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", rig_token: "ext.1", permissions };
   const listed = [summary];
-  const client = fakeServiceClient({ "GET /service/status": () => ({ ...status }), "GET /extensions": () => ({ items: listed.map((e) => ({ ...e })) }), ...routes });
+  const client = fakeServiceClient({ "GET /service/status": () => ({ ...status }), "GET /rigs": () => ({ items: listed.map((e) => ({ ...e })) }), ...routes });
   const instance = writable({ where: "local", returning: false });
   const api = createExtensionsApi(client, instance);
   const extensions = createExtensionsStore(api);

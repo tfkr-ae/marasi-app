@@ -84,7 +84,7 @@ export default async function (t, report) {
   // What the app's page and the example each look like, by the example's selector.
   async function compare(mode) {
     const isLight = mode === "light";
-    await t.click(".nav-rail a", "Extensions");
+    await t.click(".nav-rail a", "Rigging");
     await t.click("[data-testid=extension-row]", "Fields");
     await t.shows("[data-testid=extension-settings]", "Host");
     const real = {

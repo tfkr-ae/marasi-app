@@ -21,7 +21,7 @@ Keep the suite fast and free of junk:
 
 `scripts/check-tools.sh` is separate: the tool contract checks for the pinned CyberChef and Excalidraw, in headless Chrome through a test-only harness (`frontend/tool-harness`), plus their licences. Run it before bumping either pin and after changing the adapter, the tool pages or the cards; CI runs it on such pull requests and nightly (`.github/workflows/tools.yml`).
 
-`scripts/check-interfaces.sh` is separate too: the end-to-end checks of extension interfaces, in headless Chrome against a real Marasi service, with the example and hostile extensions (`frontend/interface-checks`). Run it after changing the sandbox, the bridge or the SDK, and before a Marasi or Wails update; CI runs it on such pull requests and nightly (`.github/workflows/interfaces.yml`).
+`scripts/check-interfaces.sh` is separate too: the end-to-end checks of rig interfaces, in headless Chrome against a real Marasi service, with the example and hostile rigs (`frontend/interface-checks`). Run it after changing the sandbox, the bridge or the SDK, and before a Marasi or Wails update; CI runs it on such pull requests and nightly (`.github/workflows/interfaces.yml`).
 
 `scripts/check-views.sh` checks the native web views those interfaces run in, which that build has none of: a real window on this system, looked at pixel by pixel. Run it after changing `interface_view*.go`, and before a Wails update; the same workflow runs it on macOS, Windows and Linux.
 
@@ -39,7 +39,7 @@ Maps live in `docs/agents/maps/`. Read the map there before you change or ask ab
 - `launchpad.md`: the Launchpad page, its entry menu, launches and their pending state, or unsaved drafts.
 - `logbook.md`: the Logbook page, its outline, filters, record view, inline fixes, the finding and test case modal and its edit session, or report export.
 - `checkpoint.md`: the Checkpoint page, its held items, edits, bulk Forward and Drop, the rail badge, or the interception rules.
-- `extensions.md`: the Extensions page, its store and tokens, an extension's settings, API keys, logs, saved data or uninstall, the Extension library, or an extension's interface: its page, sandbox, bridge and SDK.
+- `extensions.md`: the Rigging page, its store and tokens, a rig's settings, API keys, logs, saved data or uninstall, the Rig library, or a rig's interface: its page, sandbox, bridge and SDK.
 - `keybindings-and-menus.md`: a shortcut, a ⌘K menu item, the action catalog, menu contexts, or keybinding profiles.
 - `project-open.md`: startup, the scratchpad, opening or switching a project, or the opening screen.
 - `updates.md`: checking for, installing or relaunching into an update, channels, signing, or the release workflows.

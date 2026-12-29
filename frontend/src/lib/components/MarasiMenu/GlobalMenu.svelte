@@ -38,7 +38,8 @@
 		Settings,
 		Swords,
 		ChefHat,
-		Puzzle,
+		Hammer,
+		Toolbox,
 		CookingPot,
 		Sun,
 		ToggleLeft,
@@ -139,6 +140,7 @@
 		"global.go-armory": () => closeAndGoto("/armory"),
 		"global.go-logbook": () => closeAndGoto("/logbook"),
 		"global.go-extensions": () => closeAndGoto("/extensions"),
+		"global.go-workshop": () => closeAndGoto("/workshop"),
 		"global.go-cyberchef": () => closeAndGoto("/cyberchef"),
 		"global.go-excalidraw": () => closeAndGoto("/excalidraw"),
 		"global.go-interact": () =>
@@ -212,7 +214,8 @@
 		"global.go-launchpad": SendIcon,
 		"global.go-armory": Swords,
 		"global.go-logbook": BookOpenCheckIcon,
-		"global.go-extensions": Puzzle,
+		"global.go-extensions": Hammer,
+		"global.go-workshop": Toolbox,
 		"global.go-cyberchef": ChefHat,
 		"global.go-excalidraw": Brush,
 		"global.go-interact": ZapIcon,
@@ -303,13 +306,13 @@
 				interfaceIcons,
 			}),
 		);
-	// The project actions the running extensions offer, after the app's own.
+	// The project actions the running rigs offer, after the app's own.
 	$: extensionOptions = actionsOn($extensionActions, "project").map((chosen) => ({
 		key: `${chosen.extension.id}:${chosen.action.id}`,
 		name: `${shortName(chosen.extension.name)}: ${chosen.action.label}`,
-		subtitle: "Extension action",
-		keywords: `extension, ${chosen.extension.name}`,
-		icon: Puzzle,
+		subtitle: "Rig action",
+		keywords: `rig, extension, ${chosen.extension.name}`,
+		icon: Hammer,
 		run: () => runExtensionAction(chosen, null, { toastStore, modalStore }),
 	}));
 	$: globalMenuEntries.set([...menuOptions, ...extensionOptions]);

@@ -29,15 +29,15 @@ export default async function (t, report) {
     await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-tile]")`);
   };
   const overview = async () => {
-    await t.click(".nav-rail a", "Extensions");
+    await t.click(".nav-rail a", "Rigging");
     await t.shows("[data-testid=extension-overview]");
   };
 
   t.onStuck(async () => `the config says ${JSON.stringify(config().match(/interfaces_not_started:[^]*?(?=\n\S|$)/g))}, and the page ${await page.evaluate(`JSON.stringify({ at: location.pathname, visible: document.visibilityState, frames: document.querySelectorAll("[data-testid=interface-frame]").length })`)}`);
 
   await step("the extension's prompt says that it covers an interface that starts with the project", async () => {
-    await t.marasi("extension", "push", folder("1.0.0"), "--json");
-    await t.click(".nav-rail a", "Extensions");
+    await t.marasi("rig", "push", folder("1.0.0"), "--json");
+    await t.click(".nav-rail a", "Rigging");
     await t.click("[data-testid=extension-strip] button", "Review");
     await t.shows(PROMPT, "Approved on this device too");
     await t.shows(PROMPT, "Starts with the project");

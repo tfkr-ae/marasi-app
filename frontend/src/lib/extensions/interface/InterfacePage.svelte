@@ -18,6 +18,7 @@
 	import { innerDocument, viewDocument } from "./documents.js";
 	import { hostInterface } from "./host.js";
 	import { pageColour } from "./placement.js";
+	import { followSlotRect } from "./rehost.js";
 
 	/** The interface, from extensionInterfaces. */
 	export let entry;
@@ -25,6 +26,8 @@
 	export let active;
 	/** Whether it ever was. One with `background` that wasn't runs only if that was agreed to. */
 	export let visited;
+	/** Optional preview container element to re-host this running interface into (ADR 2026-12-29). */
+	export let slot = null;
 
 	const app = interfaceApp();
 	const { approvals, starts } = app;
@@ -137,7 +140,24 @@
 	// Whether it has stopped answering. It can't take the app with it.
 	let stuck = false;
 	let hosted = null;
+	let frameEl = null;
+	let slotRect = null;
+	let stopSlot = null;
+
+	function trackSlot(next) {
+		stopSlot?.();
+		stopSlot = null;
+		if (!next) {
+			slotRect = null;
+			return;
+		}
+		stopSlot = followSlotRect(next, (rect) => (slotRect = rect));
+	}
+	$: trackSlot(slot);
+	onDestroy(() => stopSlot?.());
+
 	function host(element, { views, inner }) {
+		frameEl = element;
 		hosted = hostInterface(element, {
 			views,
 			inner,
@@ -148,19 +168,22 @@
 			},
 			onStop: stop,
 			onStuck: (now) => (stuck = now),
-			onTab: (back) => leaveBy(element, back),
+			onTab: (back) => leaveBy(slot || element, back),
 		});
 		const stopColour = app.theme.subscribe(() => requestAnimationFrame(() => hosted?.background(pageColour())));
+		if (slot) hosted.rehost(slot);
 		hosted.show(shown);
 		return {
 			destroy() {
 				stopColour();
 				hosted.close();
 				hosted = null;
+				frameEl = null;
 				stuck = false;
 			},
 		};
 	}
+	$: hosted?.rehost(slot || frameEl);
 	$: hosted?.show(shown);
 	// Out of sight nobody can reload it, and it may be using a whole processor
 	// core. One that starts by itself would do so again at each start.
@@ -187,7 +210,22 @@
 	}
 </script>
 
-<div bind:this={page} class="interface-page relative h-full min-h-0" class:hidden={!active} data-testid="interface-page" data-interface={entry.id}>
+<div
+	bind:this={page}
+	class="interface-page relative h-full min-h-0"
+	class:interface-page-slotted={Boolean(slot)}
+	class:bg-surface-50={Boolean(slot) && (!running || stuck || Boolean(stopped) || Boolean(asking))}
+	class:dark:bg-surface-900={Boolean(slot) && (!running || stuck || Boolean(stopped) || Boolean(asking))}
+	class:hidden={!active || (Boolean(slot) && (!slotRect || slotRect.width <= 0 || slotRect.height <= 0))}
+	style:position={slot ? "fixed" : null}
+	style:left={slot && slotRect ? `${slotRect.x}px` : null}
+	style:top={slot && slotRect ? `${slotRect.y}px` : null}
+	style:width={slot && slotRect ? `${slotRect.width}px` : null}
+	style:height={slot && slotRect ? `${slotRect.height}px` : null}
+	style:z-index={slot ? 10 : null}
+	data-testid="interface-page"
+	data-interface={entry.id}
+>
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>
@@ -231,12 +269,12 @@
 	   bar does it (on its side, unfolded), the home indicator, and starts
 	   where iOS slid the page to (lib/keyboard.js). It can't do so itself: a
 	   frame knows neither. The page keeps its own colour around it. */
-	:global(html.mobile) .interface-page {
+	:global(html.mobile) .interface-page:not(.interface-page-slotted) {
 		padding-top: var(--keyboard-scroll, 0px);
 		padding-bottom: max(var(--keyboard-height, 0px), var(--safe-bottom) - var(--keyboard-scroll, 0px));
 	}
 	@media (max-width: 40rem) {
-		:global(html.mobile) .interface-page {
+		:global(html.mobile) .interface-page:not(.interface-page-slotted) {
 			padding-bottom: max(0px, var(--keyboard-height, 0px) - var(--bottom-bar-height, 0px));
 		}
 	}

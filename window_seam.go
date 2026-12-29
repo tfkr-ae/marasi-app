@@ -69,14 +69,15 @@ func callingWindow(ctx context.Context) uint {
 }
 
 // windowWork is what one window holds in memory only and would lose: its
-// dirty Launchpad drafts, whether the Logbook has unsaved edits, its tool
-// pages' non-empty documents by kind ("drawing", "recipe"), and the Armory
-// runs it shows as active.
+// dirty Launchpad drafts, whether the Logbook has unsaved edits, its dirty
+// Workshop rigs, its tool pages' non-empty documents by kind ("drawing",
+// "recipe"), and the Armory runs it shows as active.
 type windowWork struct {
-	drafts       int
-	logbookEdits bool
-	toolDocs     map[string]int
-	armoryRuns   int
+	drafts        int
+	logbookEdits  bool
+	workshopEdits int
+	toolDocs      map[string]int
+	armoryRuns    int
 }
 
 // windowsWork keeps each window's windowWork by window id. A report
@@ -117,6 +118,7 @@ func (w *windowsWork) combined() windowWork {
 	for _, work := range w.byWindow {
 		total.drafts += max(work.drafts, 0)
 		total.logbookEdits = total.logbookEdits || work.logbookEdits
+		total.workshopEdits += max(work.workshopEdits, 0)
 		for kind, count := range work.toolDocs {
 			total.toolDocs[kind] += count
 		}
@@ -127,7 +129,7 @@ func (w *windowsWork) combined() windowWork {
 
 // losesAnything reports whether work holds anything to lose.
 func (work windowWork) losesAnything() bool {
-	return work.drafts > 0 || work.logbookEdits || len(work.toolDocs) > 0 || work.armoryRuns > 0
+	return work.drafts > 0 || work.logbookEdits || work.workshopEdits > 0 || len(work.toolDocs) > 0 || work.armoryRuns > 0
 }
 
 // windowClosed forgets window id's unsaved work, and where it was, once it
