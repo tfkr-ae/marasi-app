@@ -5,8 +5,6 @@
 // A message is lines: its kind, then what the kind takes.
 //   call\n<id>\n<payload>   a Wails runtime call, answered {id, response}
 //   message\n<text>         a Wails window message
-//   limitNetwork\n<id>\n<limit>  what the web view may reach, answered the same way
-//                           (service/webViewNetwork.js)
 //   scanQr                  opens the QR scanner (connection/androidScan.js)
 //   setLightBars\n<bool>    dark status and navigation bar icons, or light
 //
@@ -41,7 +39,6 @@ export function connectAndroid(port) {
 				ask("call", JSON.stringify({ object, method, windowName, args: args ?? null, clientId })),
 		}),
 		send: (text) => port.postMessage(`message\n${text}`),
-		limitNetwork: (limit) => ask("limitNetwork", JSON.stringify(limit)),
 		scanQr: () => port.postMessage("scanQr"),
 		setLightBars: (light) => port.postMessage(`setLightBars\n${light}`),
 	};

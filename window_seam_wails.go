@@ -56,15 +56,17 @@ func readNormalBounds(win normalBoundsWindow, last WindowBounds) WindowBounds {
 	return last
 }
 
-// deniedPermissions refuses what no page or frame in Marasi needs. Windows
-// would otherwise allow every request without asking, and Linux the camera
-// and microphone. The app reads the clipboard through Go (nativeClipboard.js).
-var deniedPermissions = map[application.PermissionType]application.Permission{
+// permissions refuses what no page or frame in Marasi needs. Windows would
+// otherwise allow every request without asking, and Linux the camera and
+// microphone. The app's own page reads the clipboard, for Vim's "+p and
+// Excalidraw's Paste. No frame can: the browser gives that to one of another
+// origin only when its page says so.
+var permissions = map[application.PermissionType]application.Permission{
 	application.PermissionCamera:        application.PermissionDeny,
 	application.PermissionMicrophone:    application.PermissionDeny,
 	application.PermissionGeolocation:   application.PermissionDeny,
 	application.PermissionNotifications: application.PermissionDeny,
-	application.PermissionClipboardRead: application.PermissionDeny,
+	application.PermissionClipboardRead: application.PermissionAllow,
 }
 
 func (w *wailsWindows) open(spec WindowSpec) uint {
@@ -74,7 +76,7 @@ func (w *wailsWindows) open(spec WindowSpec) uint {
 		Width:            defaultWindowWidth,
 		Height:           defaultWindowHeight,
 		BackgroundColour: application.NewRGB(27, 38, 54),
-		Permissions:      deniedPermissions,
+		Permissions:      permissions,
 		// The Window tabs setting (window_tabs.go) picks whether macOS opens
 		// the window as a tab; a window keeps the mode it opened with.
 		Mac: application.MacWindow{TabbingMode: w.app.windowTabbingMode()},

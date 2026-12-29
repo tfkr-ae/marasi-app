@@ -14,7 +14,7 @@ A draft for App Store Connect, under App Review Information → Notes. Nothing s
 >
 > **Asked first.** With the setting on, no interface runs on the device before the user has approved it, in a prompt that shows what the extension may do. The app asks again when the page's content changes or it needs another permission. The one exception is an extension that the user is developing: its new versions run without asking while they add no permission.
 >
-> **What an interface can do.** It is HTML and JavaScript run by WebKit in a sandboxed frame, with a content policy that blocks network requests. It has no access to native code or iOS APIs, such as the camera, location, contacts or files. It reaches the user's project only through a fixed list of operations, each checked against the permissions the user approved. Its links open in the browser. For an extension that wasn't approved to send data out, the app shows the address and asks first.
+> **What an interface can do.** It is HTML and JavaScript run by WebKit in a sandboxed frame, with a content policy that blocks network requests; the approval prompt warns when an extension could still send project data out. It has no access to native code or iOS APIs, such as the camera, location, contacts or files. It reaches the user's project only through a fixed list of operations, each checked against the permissions the user approved. Its links open in the browser. For an extension that wasn't approved to send data out, the app shows the address and asks first.
 >
 > **To see one:** pair the app, open Extensions, tap Open Settings beside "Interfaces are off", and turn on Extension interfaces. Go back to Extensions, choose "Interface Example", tap Open, and approve it.
 

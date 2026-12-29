@@ -35,6 +35,28 @@ static BOOL onAppPage;
 }
 @end
 
+// Whether an interface is on screen. Without one, menus and previews are as
+// WebKit has them. Used on the main thread only.
+static BOOL linksKept;
+static NSHashTable<WKWebView *> *webViews;
+
+void marasiKeepLinksOfInterfaces(bool kept) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        linksKept = kept;
+        for (WKWebView *webView in webViews) webView.allowsLinkPreview = !kept;
+    });
+}
+
+// Follows `webView`, just made. Returns whether its previews can be turned off.
+bool marasiWatchLinkPreview(WKWebView *webView) {
+    if (webViews == nil) webViews = [NSHashTable weakObjectsHashTable];
+    [webViews addObject:webView];
+    webView.allowsLinkPreview = NO;
+    BOOL off = !webView.allowsLinkPreview;
+    webView.allowsLinkPreview = !linksKept;
+    return off;
+}
+
 static NSString *const NAMED = @"WKMenuItemIdentifier";
 
 // The items a frame's menu keeps, by WebKit's name for them: none of them takes
@@ -99,7 +121,7 @@ void marasiKeepFrameLinksIn(void) {
     SEL opens = @selector(willOpenMenu:withEvent:);
     __block void (*realOpens)(id, SEL, NSMenu *, NSEvent *) = (void *)takeOver(class, opens, ^(id view, NSMenu *menu, NSEvent *event) {
         realOpens(view, opens, menu, event);
-        if (!onAppPage) keepFrameItems(menu);
+        if (linksKept && !onAppPage) keepFrameItems(menu);
         onAppPage = NO;
     });
     SEL delegated = @selector(setNavigationDelegate:);

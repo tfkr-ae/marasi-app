@@ -95,7 +95,6 @@
 	import { applyTextSize, systemTextScale, textSize } from "../stores/textSizeStore.js";
 	import { watchSystemTextScale } from "../lib/systemTextScale.js";
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
-	import { readClipboardThroughGo } from "../lib/nativeClipboard.js";
 	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platform, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme, setLightMode } from "../lib/lightMode.js";
@@ -148,8 +147,6 @@
 		keybindingCapture,
 	} from "../lib/keybindings/app.js";
 	import { interactActivator } from "../lib/interact.js";
-	import { createNetworkTool } from "../lib/networkTool.js";
-	import { webViewNetwork } from "../lib/service/index.js";
 	let showInteract = false;
 
 	// Lazy-loaded persistent tool components (stay mounted inside {#key $pagesKey}
@@ -196,13 +193,7 @@
 		(view) => (ExcalidrawView = view),
 	);
 
-	// On a phone these two show once no interface runs and the network is open.
-	const networkTool = createNetworkTool(webViewNetwork);
-	onDestroy(() => networkTool.show(null));
-	$: networkTool.show(!$mobile ? null : $page.url.pathname === "/interact" ? "interact" : $page.url.pathname === "/cyberchef" && $chefShown ? "cyberchef" : null);
-	$: cyberchefActive = $page.url.pathname === "/cyberchef" && (!$mobile || !$chefShown || $networkTool === "cyberchef");
-	let interactMounted = false;
-	$: if (showInteract && (!$mobile || $networkTool === "interact")) interactMounted = true;
+	$: cyberchefActive = $page.url.pathname === "/cyberchef";
 	$: excalidrawActive = $page.url.pathname === "/excalidraw";
 	$: if (cyberchefActive && $appState.started) {
 		cyberchefVisitedKey = $pagesKey;
@@ -701,9 +692,6 @@
 		return menuDispatcher.isModalToggle(event, actionId, shortcutState());
 	}
 	let removeMenuShortcuts = () => {};
-	onMount(() => {
-		readClipboardThroughGo(navigator.clipboard);
-	});
 	// Mobile: a swipe down closes the open modal, drawer or menu.
 	onMount(() => {
 		let stop = () => {};
@@ -1089,7 +1077,7 @@
 						<InterfacePages path={$page.url.pathname} />
 					{/key}
 				</div>
-				{#if Interact && interactMounted}
+				{#if Interact && showInteract}
 					<svelte:component this={Interact} />
 				{/if}
 			</div>

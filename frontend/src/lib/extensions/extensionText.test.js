@@ -46,12 +46,12 @@ test("a long name is cut to 32 characters, so that what follows it shows", () =>
   assert.equal(shortName("n".repeat(33)), `${"n".repeat(31)}…`);
 });
 
-test("on Android, an interface with anything that reads project data brings the warning, and links still ask first", () => {
+test("on iOS and Android, an interface with anything that reads project data brings the warning, and links still ask first", () => {
   const warns = (permission, opens, platform) => approvalWarns([permission], { opens, platform });
   const reads = ["traffic:read", "hooks:read", "scope:read", "logbook:write", "launchpad:write", "future:read"];
-  assert.deepEqual(reads.map((p) => warns(p, true, "android")), reads.map(() => true));
+  assert.deepEqual(["ios", "android"].flatMap((phone) => reads.map((p) => warns(p, true, phone))), [...reads, ...reads].map(() => true));
   assert.deepEqual(["ui:navigate", "traffic:write", "scope:write"].map((p) => warns(p, true, "android")), [false, false, false]);
-  assert.deepEqual([warns("traffic:read", false, "android"), warns("traffic:read", true, "ios"), warns("traffic:read", true, "desktop")], [false, false, false]);
+  assert.deepEqual([warns("traffic:read", false, "android"), warns("traffic:read", true, "desktop")], [false, false]);
   assert.equal(warns("network", false, "desktop"), true);
   assert.equal(exfiltrates(reads), false);
 });

@@ -92,6 +92,8 @@ type App struct {
 	// windowsAt is each window's connection and page, as it reported them
 	// last (window_open.go).
 	windowsAt windowsAt
+	// frameLinks is the windows with an extension's interface on screen.
+	frameLinks frameLinks
 	// interfaces is what each window's page runs of the interfaces that can
 	// start with the project (interface_start.go).
 	interfaces interfaceWatch

@@ -9,11 +9,11 @@ import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
-import { CopyText, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { CopyText, InterfacesBlocked, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { openMenu } from "../../menuSwipe.js";
 import { mobile, phoneWidth } from "../../platform.js";
-import { service, webViewNetwork } from "../../service/index.js";
+import { service } from "../../service/index.js";
 import { followerFor } from "../actions.js";
 import { themeOf } from "./theme.js";
 
@@ -34,8 +34,8 @@ export const interfaceApp = (modalStore = getModalStore()) => ({
   // The guard of those that can start by themselves (InterfacePage).
   starts: interfaceStarts,
 
-  // Closes the web view to all but the service while an interface runs.
-  holdNetwork: webViewNetwork.hold,
+  // Why none may run in this web view, or "".
+  blocked: InterfacesBlocked,
 
   // The app's look.
   theme,

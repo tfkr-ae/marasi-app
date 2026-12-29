@@ -113,8 +113,6 @@ Interfaces need macOS 13.3 or later. On an older one the page says so.
 - **Gestures:** two fingers swiped down open the Marasi menu, with Reload and Manage. The rest are yours.
 - **Without the SDK's styles,** take care of tap flashes and touch sizes yourself.
 
-On a phone or tablet, going to Interactsh or CyberChef stops every open interface, which then shows Reload. What a store with `persist` holds is saved first, so keep there what should survive.
-
-On Android, the approval prompt warns that your extension can send project data outside Marasi if it has an interface and any permission that reads some, `network` or not. iOS needs version 17 or later.
+On iOS and Android, the approval prompt warns that your extension can send project data outside Marasi if it has an interface and any permission that reads some, `network` or not.
 
 On an iPhone or iPad, interfaces are off until the researcher turns them on in Settings.

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -109,10 +110,23 @@ func newComHandler(handle func(args *comObject)) *comObject {
 	}}
 }
 
+// linksKept is whether an interface is on screen. Without one, menus and new
+// windows are as WebView2 has them.
+var linksKept atomic.Bool
+
+func keepLinksOfInterfaces(kept bool) { linksKept.Store(kept) }
+
 var (
-	onMenu = newComHandler(func(args *comObject) { logged("a frame's menu", keepFrameItems(args)) })
-	// The app opens no window from its page: Go makes them.
-	onNewWindow  = newComHandler(func(args *comObject) { logged("a new window", args.call(newWindowPutHandled, 1)) })
+	onMenu = newComHandler(func(args *comObject) {
+		if linksKept.Load() {
+			logged("a frame's menu", keepFrameItems(args))
+		}
+	})
+	onNewWindow = newComHandler(func(args *comObject) {
+		if linksKept.Load() {
+			logged("a new window", args.call(newWindowPutHandled, 1))
+		}
+	})
 	onNavigation = newComHandler(func(args *comObject) { logged("where the page goes", stayOnPage(args)) })
 )
 

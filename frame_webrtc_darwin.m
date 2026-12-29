@@ -17,6 +17,7 @@ static id (*initWebView)(id, SEL, CGRect, WKWebViewConfiguration *);
 void marasiKeepFrameLinksIn(void);
 void marasiPrepareFrameLinks(WKWebViewConfiguration *configuration);
 bool marasiStaysOnPage(void);
+bool marasiWatchLinkPreview(WKWebView *webView);
 
 // Why an interface can't be kept offline here, or NULL once a web view is.
 static const char *blocked = "The web view can't be kept offline";
@@ -101,8 +102,8 @@ static void addFrameRules(WKUserContentController *controller) {
 // Sees that `webView`, just made, is as the frames in it need.
 static void checkWebView(WKWebView *webView) {
     // A force click on a link would load its page.
-    webView.allowsLinkPreview = NO;
-    if (preconnectIsOff(webView.configuration.preferences) && !webView.allowsLinkPreview) blocked = NULL;
+    BOOL previewsTurnOff = marasiWatchLinkPreview(webView);
+    if (preconnectIsOff(webView.configuration.preferences) && previewsTurnOff) blocked = NULL;
     else if (@available(macOS 13.3, *)) blocked = "The web view can't be kept offline";
     else blocked = "Needs macOS 13.3 or later";
 }

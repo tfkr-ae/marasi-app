@@ -11,9 +11,14 @@ package main
 // Linked File" in the menu, and a drop, would send the address, and what it
 // carries, with no question asked.
 
+// Whether an interface is on screen. Without one, all is as WebKitGTK has it.
+static gint kept = 0;
+
+static void keep_links_of_interfaces(gboolean keep) { g_atomic_int_set(&kept, keep); }
+
 // Items that take an address somewhere. WebKitGTK doesn't say which frame a
-// menu is for, so they go from the app's own page too, which has no use for
-// them. What is for text and fields isn't among them.
+// menu is for, so they go from the app's own page around an interface too.
+// What is for text and fields isn't among them.
 static gboolean takes_an_address(WebKitContextMenuAction action) {
 	switch (action) {
 	case WEBKIT_CONTEXT_MENU_ACTION_OPEN_LINK:
@@ -36,7 +41,7 @@ static gboolean (*context_menu)(WebKitWebView *, WebKitContextMenu *, WebKitHitT
 
 static gboolean context_menu_without_addresses(WebKitWebView *view, WebKitContextMenu *menu, WebKitHitTestResult *hit) {
 	GList *next;
-	for (GList *item = webkit_context_menu_get_items(menu); item != NULL; item = next) {
+	for (GList *item = g_atomic_int_get(&kept) ? webkit_context_menu_get_items(menu) : NULL; item != NULL; item = next) {
 		next = item->next;
 		if (takes_an_address(webkit_context_menu_item_get_stock_action(item->data))) {
 			webkit_context_menu_remove(menu, item->data);
@@ -61,7 +66,7 @@ static gboolean may_open(const char *uri) {
 }
 
 static gboolean decide_policy_on_page(WebKitWebView *view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type) {
-	if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+	if (g_atomic_int_get(&kept) && type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
 		WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
 		if (!may_open(webkit_uri_request_get_uri(webkit_navigation_action_get_request(action)))) {
 			webkit_policy_decision_ignore(decision);
@@ -83,3 +88,11 @@ static void keep_frame_links_in(void) {
 import "C"
 
 func keepFrameLinksIn() { C.keep_frame_links_in() }
+
+func keepLinksOfInterfaces(kept bool) {
+	keep := C.gboolean(0)
+	if kept {
+		keep = 1
+	}
+	C.keep_links_of_interfaces(keep)
+}

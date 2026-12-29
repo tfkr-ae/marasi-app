@@ -89,12 +89,13 @@ const readsProject = (permission) => permission.endsWith(":read") || permission 
 
 /**
  * Whether approving `permissions` needs the warning that project data can get
- * out. On Android an interface can put what it reads in a name it looks up
- * (docs/agents/maps/marasi-service.md), so there any that reads does. `opens`
+ * out. On iOS and Android an interface can put what it reads in the name of a
+ * host it connects to (docs/agents/maps/marasi-service.md), so there any that
+ * reads does. `opens`
  * is whether an interface is approved too. A link's prompt goes by
  * `exfiltrates` alone.
  */
-export const approvalWarns = (permissions, { opens, platform }) => exfiltrates(permissions) || (platform === "android" && opens && permissions.some(readsProject));
+export const approvalWarns = (permissions, { opens, platform }) => exfiltrates(permissions) || ((platform === "android" || platform === "ios") && opens && permissions.some(readsProject));
 
 /** An extension's `{documents, bytes, settings}` in words, "" with nothing saved. */
 export function savedText({ documents, bytes, settings }) {

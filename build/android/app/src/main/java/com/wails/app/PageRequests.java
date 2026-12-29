@@ -66,8 +66,8 @@ final class PageRequests {
 
     /**
      * Whether this is Interactsh's page (Interact.svelte), the one page of
-     * another site the app shows in a frame. MainActivity allows it only while
-     * the network is open, so while no extension's interface runs.
+     * another site the app shows in a frame. An extension's interface can't
+     * take a frame there: its policy refuses every one.
      */
     static boolean isInteractsh(Uri url, String method) {
         return "GET".equals(method) && "https".equals(url.getScheme())
