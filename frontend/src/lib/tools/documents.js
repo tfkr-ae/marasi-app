@@ -1,12 +1,19 @@
-// The app's tool documents (toolDocuments.js): one set per loaded project,
-// reported to Go so switching the project or quitting asks first while any
-// is non-empty: drawings and recipes. Add a kind here to give a page its own.
+// The app's tool documents (toolDocuments.js): backed by Marasi's project
+// document store under owner client / marasi-app (falling back to in-memory
+// mode on older services that return 404), registered with projectData, and
+// reported to Go so switching projects or quitting asks first while any
+// document has unsaved work (or exists in memory in 404 fallback mode).
 import { SetOpenToolDocuments } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-import { loadedProject } from "../../stores/projectStore.js";
+import { service } from "../service/index.js";
+import { projectData } from "../../stores/projectData.js";
+import { createToolDocumentsApi } from "../../stores/toolDocumentsApi.js";
 import { createToolDocuments, drawingKind, recipeKind } from "./toolDocuments.js";
 import { FALLBACK_VIEWPORT, createDrawingCards } from "./drawingCards.js";
 
-export const toolDocuments = createToolDocuments({ drawing: drawingKind, recipe: recipeKind });
+export const toolDocuments = createToolDocuments(
+  { drawing: drawingKind, recipe: recipeKind },
+  { api: createToolDocumentsApi(service) },
+);
 
 export const drawings = toolDocuments.kind("drawing");
 export const recipes = toolDocuments.kind("recipe");
@@ -24,12 +31,13 @@ export const drawingCards = createDrawingCards(drawings, {
     (typeof window === "undefined" ? FALLBACK_VIEWPORT : { width: window.innerWidth, height: window.innerHeight }),
 });
 
-loadedProject.subscribe((project) => {
-  if (project) toolDocuments.useProject(project.path);
+projectData.register("tool-documents", {
+  clear: toolDocuments.clear,
+  load: toolDocuments.load,
 });
 
-// Keeps Go told how many non-empty documents of each kind there are.
-// Returns the unsubscribe function.
+// Keeps Go told how many unsaved (or in-memory fallback) documents of each
+// kind there are. Returns the unsubscribe function.
 export function reportOpenToolDocuments() {
   const reported = {};
   return toolDocuments.openCounts.subscribe((counts) => {

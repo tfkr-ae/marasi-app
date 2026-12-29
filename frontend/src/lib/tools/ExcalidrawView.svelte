@@ -38,18 +38,36 @@
 	let stopApiChange = null;
 
 	$: current = $drawings.items.find((d) => d.id === $drawings.openId) ?? $drawings.items[0];
-	$: if (current) resetApi(current.id);
+	$: currentKey = current ? (current.clientKey ?? current.id) : null;
+	// Track the stable clientKey so promoting a local blank drawing to a server UUID never resets api or remounts.
+	$: if (currentKey) resetApi(currentKey);
+	$: if (active && current && !current.loaded && !current.loading) {
+		drawings.ensureLoaded(current.id).catch((err) => toastError(toastStore, "Drawing didn't load", err));
+	}
+
 	let apiDrawing = null;
-	function resetApi(id) {
-		if (apiDrawing === id) return;
-		apiDrawing = id;
+	function resetApi(key) {
+		if (apiDrawing === key) return;
+		apiDrawing = key;
 		api = null;
 		stopApiChange?.();
 		stopApiChange = null;
 	}
 
 	const rename = (id) => renameDocument(modalStore, drawings, id, "drawing");
-	const remove = (id) => deleteDocument(modalStore, drawings, id, "drawing", drawingKind.isEmpty);
+	const remove = (id) => {
+		if (current && (id === current.id || id === current.clientKey)) island?.flush();
+		return deleteDocument(modalStore, drawings, id, "drawing", drawingKind.isEmpty, { toastStore });
+	};
+	async function duplicateCurrent() {
+		if (!current) return;
+		island?.flush();
+		try {
+			await drawings.duplicate(current.id);
+		} catch (err) {
+			toastError(toastStore, "Duplicate failed", err);
+		}
+	}
 
 	function canvasSize() {
 		const box = host?.getBoundingClientRect();
@@ -104,7 +122,8 @@
 	}
 
 	function openAttach() {
-		if (!api || !lib) return;
+		if (!api || !lib || !current) return;
+		island?.flush();
 		const drawing = current;
 		const [readyApi, readyLib] = [api, lib];
 		modalStore.trigger({
@@ -130,7 +149,7 @@
 			handler: () => switchDocument(modalStore, drawings, "drawing", "excalidraw.switch-drawing"),
 		},
 		{ actionId: "excalidraw.rename-drawing", icon: Pencil, handler: () => rename(current.id) },
-		{ actionId: "excalidraw.duplicate-drawing", icon: Copy, handler: () => drawings.duplicate(current.id) },
+		{ actionId: "excalidraw.duplicate-drawing", icon: Copy, handler: duplicateCurrent },
 		{ actionId: "excalidraw.delete-drawing", icon: Trash2, handler: () => remove(current.id) },
 		{ actionId: "excalidraw.insert", icon: PanelRight, handler: () => (showInsert = !showInsert) },
 		{ actionId: "excalidraw.attach", icon: Paperclip, handler: openAttach },
@@ -149,7 +168,7 @@
 	$: if (active !== wasActive) {
 		wasActive = active;
 		if (active) {
-			if (current?.scene?.elements) {
+			if (current?.loaded && current?.scene?.elements) {
 				island?.syncExternalElements(current.scene.elements);
 			}
 			if (api) {
@@ -158,6 +177,7 @@
 			requestAnimationFrame(() => island?.refresh());
 		} else {
 			island?.flush();
+			if (current) drawings.flush(current.id);
 			const size = canvasSize();
 			if (size) setCanvasSize(size);
 			drawingPage.stopTracking();
@@ -167,6 +187,8 @@
 
 	onDestroy(() => {
 		unregisterMenu?.();
+		island?.flush();
+		if (current) drawings.flush(current.id);
 		const size = canvasSize();
 		if (size) setCanvasSize(size);
 		stopApiChange?.();
@@ -198,20 +220,29 @@
 	<div class="flex min-h-0 flex-1">
 		<!-- svelte-ignore a11y-no-static-element-interactions -->
 		<div class="relative min-w-0 flex-1" bind:this={host} on:dragover|capture={onDragOver} on:drop|capture={onDrop}>
-			{#key current.id}
-				<ExcalidrawIsland
-					bind:this={island}
-					drawing={current}
-					dark={!$modeCurrent}
-					onChange={drawings.change}
-					{onReady}
-					{embed}
-					onOpenLink={(link) => {
-						const source = sourceOfLink(link);
-						if (source) openSource(source, null);
-					}}
-				/>
-			{/key}
+			{#if current && current.loaded}
+				{#key currentKey}
+					<ExcalidrawIsland
+						bind:this={island}
+						drawing={current}
+						viewport={drawings.viewport(current.id)}
+						dark={!$modeCurrent}
+						onChange={drawings.change}
+						onViewport={drawings.setViewport}
+						onLeave={drawings.flush}
+						{onReady}
+						{embed}
+						onOpenLink={(link) => {
+							const source = sourceOfLink(link);
+							if (source) openSource(source, null);
+						}}
+					/>
+				{/key}
+			{:else}
+				<div class="absolute inset-0 flex items-center justify-center bg-surface-50/80 text-xs dark:bg-surface-900/80">
+					Loading drawing…
+				</div>
+			{/if}
 		</div>
 		{#if showInsert}
 			<aside class="flex w-80 max-w-[60%] shrink-0 flex-col border-l border-surface-500/30 bg-surface-50 dark:bg-surface-900">

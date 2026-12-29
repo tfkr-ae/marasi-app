@@ -8,14 +8,21 @@
 	// network or the file system is off.
 	import { onDestroy, onMount } from "svelte";
 
-	/** The drawing to show: { id, scene, files }. Remount (key it) to switch. */
+	/** The drawing to show: { id, clientKey?, scene, files }. Remount (key by clientKey) to switch. */
 	export let drawing;
 	export let dark = false;
+	/** Local-only viewport ({ scrollX, scrollY, zoom }), never persisted to Marasi. */
+	export let viewport = null;
 	/**
-	 * Called with the drawing's id and its new { scene, files }, at most every
-	 * 250 ms and on unmount. The id is the one this island mounted with.
+	 * Called with the drawing's id and its persisted { scene, files } when
+	 * elements, viewBackgroundColor, or files change (at most every 250 ms
+	 * and on unmount). Viewport-only changes do not trigger onChange.
 	 */
 	export let onChange = (_id, _content) => {};
+	/** Called when the local viewport (scrollX, scrollY, zoom) changes. */
+	export let onViewport = (_id, _viewport) => {};
+	/** Called on unmount after flushing any buffered edit, so persisted saves flush immediately. */
+	export let onLeave = (_id) => {};
 	/** Called once Excalidraw is up, with its imperative API and the library module. */
 	export let onReady = (_api, _lib) => {};
 	/**
@@ -26,7 +33,16 @@
 	export let embed = null;
 	/** Called with a marasi:// link Excalidraw would open. */
 	export let onOpenLink = (_link) => {};
-	const drawingId = drawing.id;
+
+	const currentDrawingId = () => drawing?.id;
+
+	function contentKey(elements, viewBackgroundColor, files) {
+		const els = (elements ?? []).map((el) =>
+			el?.versionNonce != null ? `${el.id}:${el.version ?? 0}:${el.versionNonce}` : JSON.stringify(el),
+		);
+		const fileKeys = Object.keys(files ?? {}).sort();
+		return JSON.stringify([els, viewBackgroundColor ?? null, fileKeys]);
+	}
 
 	let host;
 	let root;
@@ -38,6 +54,12 @@
 	let destroyed = false;
 	let failed = "";
 	let EmbedView = null;
+	let lastContentKey = contentKey(
+		(drawing.scene?.elements ?? []).filter((el) => el && !el.isDeleted),
+		drawing.scene?.appState?.viewBackgroundColor,
+		drawing.files ?? {},
+	);
+	let lastViewportKey = "";
 
 	// A React component that hosts one app-drawn embeddable in a div.
 	function embedView() {
@@ -76,10 +98,16 @@
 		const added = storedElements.filter((el) => el && !known.has(el.id));
 		if (!added.length) return;
 		const restored = lib.restoreElements(added, null);
+		const nextElements = [...existing, ...restored];
 		api.updateScene({
-			elements: [...existing, ...restored],
+			elements: nextElements,
 			captureUpdate: lib.CaptureUpdateAction.NEVER,
 		});
+		lastContentKey = contentKey(
+			lib.getNonDeletedElements(nextElements),
+			api.getAppState()?.viewBackgroundColor,
+			api.getFiles?.() ?? {},
+		);
 	}
 
 	// The main menu without its network and file items (open, save, export,
@@ -104,7 +132,11 @@
 				theme: dark ? lib.THEME.DARK : lib.THEME.LIGHT,
 				initialData: {
 					elements: drawing.scene?.elements ?? [],
-					appState: { ...(drawing.scene?.appState ?? {}), collaborators: new Map() },
+					appState: {
+						...(drawing.scene?.appState ?? {}),
+						...(viewport ?? {}),
+						collaborators: new Map(),
+					},
 					files: drawing.files ?? {},
 				},
 				excalidrawAPI: (excalidrawApi) => {
@@ -143,17 +175,29 @@
 
 	export function flush() {
 		clearTimeout(saveTimer);
-		if (!pending) return;
+		if (!pending || !lib) return;
 		const { elements, appState, files } = pending;
 		pending = null;
-		onChange(drawingId, {
+		const id = currentDrawingId();
+		const nextViewport = {
+			scrollX: appState.scrollX,
+			scrollY: appState.scrollY,
+			zoom: appState.zoom,
+		};
+		const vpKey = JSON.stringify([nextViewport.scrollX, nextViewport.scrollY, nextViewport.zoom?.value]);
+		if (vpKey !== lastViewportKey) {
+			lastViewportKey = vpKey;
+			onViewport(id, nextViewport);
+		}
+		const nonDeleted = lib.getNonDeletedElements(elements);
+		const nextContentKey = contentKey(nonDeleted, appState.viewBackgroundColor, files);
+		if (nextContentKey === lastContentKey) return;
+		lastContentKey = nextContentKey;
+		onChange(id, {
 			scene: {
-				elements: lib.getNonDeletedElements(elements),
+				elements: nonDeleted,
 				appState: {
 					viewBackgroundColor: appState.viewBackgroundColor,
-					scrollX: appState.scrollX,
-					scrollY: appState.scrollY,
-					zoom: appState.zoom,
 				},
 			},
 			files,
@@ -187,6 +231,7 @@
 	onDestroy(() => {
 		destroyed = true;
 		flush();
+		onLeave(currentDrawingId());
 		root?.unmount();
 	});
 </script>

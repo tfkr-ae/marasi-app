@@ -16,10 +16,12 @@
 	import { mobileCheck } from "../../platform.js";
 	import { installMenuSwipe } from "../../menuSwipe.js";
 
-	/** The open recipe ({ id, operations, inputs, sources? }). */
+	/** The open recipe ({ id, clientKey?, loaded?, operations, inputs, sources? }). */
 	export let recipe;
 	/** Whether the CyberChef page is currently visible; pauses background polling when hidden. */
 	export let active = true;
+	/** Optional lazy body loader for unloaded persisted recipes: (id) → Promise<recipe>. */
+	export let ensureLoaded = null;
 
 	const dispatch = createEventDispatcher();
 	// Skeleton's modal store, which the tool harness doesn't set up.
@@ -35,6 +37,7 @@
 	let frame;
 	let adapter = null;
 	let shownId = null;
+	let shownKey = null;
 	let loading = Promise.resolve();
 	let stopKeys = () => {};
 	let stopSwipe = () => {};
@@ -122,16 +125,32 @@
 	}
 
 	async function show(next) {
-		if (!adapter || next.id === shownId) return;
+		if (!adapter || !next) return;
+		const nextKey = next.clientKey ?? next.id;
+		if (nextKey === shownKey) {
+			// Local blank recipe promoted to a server UUID: keep CyberChef in place.
+			shownId = next.id;
+			return;
+		}
+		const prevId = shownId;
 		await snapshot();
+		if (prevId) dispatch("leave", { id: prevId });
 		shownId = null;
+		shownKey = null;
 		dispatch("loading", true);
 		try {
-			await adapter.load(next);
+			let target = next;
+			if (target.loaded === false && ensureLoaded) {
+				const loaded = await ensureLoaded(target.id);
+				if (!loaded) return;
+				target = loaded;
+			}
+			await adapter.load(target);
 			const tabs = await adapter.getInputTabs();
-			byTab = sourcesByTab(tabs.map((tab) => tab.num), next.sources);
-			shownId = next.id;
-			recorded = held(next.operations ?? [], tabs).key;
+			byTab = sourcesByTab(tabs.map((tab) => tab.num), target.sources);
+			shownId = target.id;
+			shownKey = target.clientKey ?? target.id;
+			recorded = held(target.operations ?? [], tabs).key;
 			tellOpen();
 		} catch (err) {
 			dispatch("error", { error: err, kind: "recipe" });
@@ -212,7 +231,10 @@
 			syncPoll(true);
 			requestAnimationFrame(() => fitColumns());
 		} else {
-			snapshot();
+			const leavingId = shownId;
+			snapshot().then(() => {
+				if (leavingId) dispatch("leave", { id: leavingId });
+			});
 			syncPoll(false);
 		}
 	}

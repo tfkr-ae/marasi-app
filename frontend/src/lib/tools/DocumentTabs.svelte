@@ -20,7 +20,7 @@
 	data-testid="document-tabs"
 >
 	<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" role="tablist">
-		{#each $documents.items as doc (doc.id)}
+		{#each $documents.items as doc (doc.clientKey ?? doc.id)}
 			{@const open = doc.id === $documents.openId}
 			<div
 				class="group flex shrink-0 items-center gap-1 pl-3 pr-1 {open

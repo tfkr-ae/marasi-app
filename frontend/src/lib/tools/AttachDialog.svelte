@@ -66,7 +66,8 @@
 	let confirming = null;
 	let busy = false;
 
-	$: doc = $documents.items.find((d) => d.id === docId);
+	$: resolvedId = documents.resolveId?.(docId) ?? docId;
+	$: doc = $documents.items.find((d) => d.id === resolvedId || d.clientKey === docId);
 	$: needle = filter.trim().toLowerCase();
 	$: rows = Object.keys(RECORD_KINDS)
 		.flatMap((kind) => recordsOf($logbookStore, kind).map((record) => ({ kind, record })))
@@ -94,6 +95,7 @@
 			const attached = await documentArtifacts.attach(target, chosen, file);
 			if (!project.live()) return;
 			documents.change(target.id, { attached });
+			await documents.flush?.(target.id);
 			toastDone(toastStore, `Attached ${file.name}`);
 			close();
 		} catch (err) {

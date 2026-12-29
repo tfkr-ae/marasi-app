@@ -6,27 +6,33 @@
 // the Ledger row menu passes the row it was opened on.
 import { goToRoute } from "../navigation.js";
 import { get } from "svelte/store";
-import { toastDone, toastJump } from "../toasts.js";
+import { toastDone, toastError, toastJump } from "../toasts.js";
 import { focusedPair, ledgerStore } from "../../stores/ledgerStore";
 import { drawingCards, drawings } from "./documents.js";
 
 /** global.add-to-drawing: the Ledger drawer's pair, while the Ledger is the page at `pathname`. */
 export function addOpenPairToDrawing(toastStore, pathname) {
-  addPairToDrawing(toastStore, pathname.startsWith("/ledger") ? focusedPair(get(ledgerStore)) : null);
+  return addPairToDrawing(toastStore, pathname.startsWith("/ledger") ? focusedPair(get(ledgerStore)) : null);
 }
 
 /**
  * Adds `pair` as a card on drawing `target` (a drawing id, "new", or null for
  * the last-opened drawing). The toast's Open opens that drawing.
  */
-export function addPairToDrawing(toastStore, pair, target = null) {
+export async function addPairToDrawing(toastStore, pair, target = null) {
   if (!pair) {
     toastDone(toastStore, "Open a pair first");
     return;
   }
-  const { drawing } = drawingCards.add({ kind: "pair", id: pair.ID }, { last: pair, target });
-  toastJump(toastStore, `Added #${pair.Number} to ${drawing.name}`, "Open", () => {
-    drawings.open(drawing.id);
-    goToRoute("/excalidraw");
-  });
+  try {
+    const added = await drawingCards.add({ kind: "pair", id: pair.ID }, { last: pair, target });
+    if (!added) return;
+    const { drawing } = added;
+    toastJump(toastStore, `Added #${pair.Number} to ${drawing.name}`, "Open", () => {
+      drawings.open(drawing.id);
+      goToRoute("/excalidraw");
+    });
+  } catch (err) {
+    toastError(toastStore, "Add to Drawing failed", err);
+  }
 }

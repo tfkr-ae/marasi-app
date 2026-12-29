@@ -2,6 +2,8 @@
 // collection. `noun` is "drawing" or "recipe".
 import { get } from "svelte/store";
 import { confirmModal, promptModal } from "../modals.js";
+import { toastError } from "../toasts.js";
+import { planDeleteDocument } from "./toolDocuments.js";
 import DocumentSwitcher from "./DocumentSwitcher.svelte";
 import DeleteDocument from "./DeleteDocument.svelte";
 
@@ -16,7 +18,8 @@ export function switchDocument(modalStore, documents, noun, toggleAction) {
 }
 
 export function renameDocument(modalStore, documents, id, noun) {
-  const doc = get(documents).items.find((d) => d.id === id);
+  const resolved = documents.resolveId?.(id) ?? id;
+  const doc = get(documents).items.find((d) => d.id === resolved || d.clientKey === id);
   if (!doc) return;
   modalStore.trigger(
     promptModal({
@@ -25,7 +28,7 @@ export function renameDocument(modalStore, documents, id, noun) {
       valueAttr: { type: "text", required: true },
       buttonTextSubmit: "Rename",
       response: (name) => {
-        if (typeof name === "string") documents.rename(id, name);
+        if (typeof name === "string") documents.rename(doc.id, name);
       },
     }),
   );
@@ -33,18 +36,36 @@ export function renameDocument(modalStore, documents, id, noun) {
 
 // An empty document goes at once; one with content asks first, and one
 // with Artifacts asks whether to remove them too (DeleteDocument.svelte).
-export function deleteDocument(modalStore, documents, id, noun, isEmpty) {
-  const doc = get(documents).items.find((d) => d.id === id);
-  if (!doc) return;
-  if (Object.keys(doc.attached ?? {}).length) {
+// Unopened persisted documents load their body on demand first so `attached`
+// and `isEmpty` are accurate.
+export async function deleteDocument(modalStore, documents, id, noun, isEmpty, { toastStore } = {}) {
+  let plan;
+  try {
+    plan = await planDeleteDocument(documents, id, isEmpty);
+  } catch (err) {
+    if (toastStore) toastError(toastStore, `Couldn't load ${noun}`, err);
+    return;
+  }
+  const { action, doc } = plan;
+  if (action === "none" || !doc) return;
+
+  const removeNow = async () => {
+    try {
+      await documents.remove(doc.id);
+    } catch (err) {
+      if (toastStore) toastError(toastStore, `Couldn't delete ${noun}`, err);
+    }
+  };
+
+  if (action === "artifacts") {
     modalStore.trigger({
       type: "component",
-      component: { ref: DeleteDocument, props: { documents, docId: id, noun } },
+      component: { ref: DeleteDocument, props: { documents, docId: doc.id, noun } },
     });
     return;
   }
-  if (isEmpty(doc)) {
-    documents.remove(id);
+  if (action === "delete") {
+    await removeNow();
     return;
   }
   modalStore.trigger(
@@ -53,7 +74,7 @@ export function deleteDocument(modalStore, documents, id, noun, isEmpty) {
       body: `${doc.name} will be gone.`,
       buttonTextConfirm: `Delete ${capitalised(noun)}`,
       response: (confirmed) => {
-        if (confirmed) documents.remove(id);
+        if (confirmed) removeNow();
       },
     }),
   );

@@ -31,7 +31,8 @@
 	let alsoRemove = false;
 	let busy = false;
 
-	$: doc = $documents.items.find((d) => d.id === docId);
+	$: resolvedId = documents.resolveId?.(docId) ?? docId;
+	$: doc = $documents.items.find((d) => d.id === resolvedId || d.clientKey === docId);
 	$: records = doc ? artifactRecords(doc, recordTitle) : [];
 
 	async function confirm() {
@@ -41,7 +42,7 @@
 		const target = doc;
 		try {
 			if (alsoRemove) await documentArtifacts.detachAll(target);
-			if (project.live()) documents.remove(target.id);
+			if (project.live()) await documents.remove(target.id);
 			close();
 		} catch (err) {
 			toastError(toastStore, "Couldn't remove the Artifacts", err);

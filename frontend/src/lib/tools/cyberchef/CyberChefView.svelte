@@ -41,11 +41,16 @@
 	const rename = (id) => renameDocument(modalStore, recipes, id, "recipe");
 	const remove = async (id) => {
 		await flush();
-		deleteDocument(modalStore, recipes, id, "recipe", recipeKind.isEmpty);
+		await deleteDocument(modalStore, recipes, id, "recipe", recipeKind.isEmpty, { toastStore });
 	};
 	const duplicate = async () => {
+		if (!current) return;
 		await flush();
-		recipes.duplicate(current.id);
+		try {
+			await recipes.duplicate(current.id);
+		} catch (err) {
+			toastError(toastStore, "Duplicate failed", err);
+		}
 	};
 	const switchRecipe = () => switchDocument(modalStore, recipes, "recipe", "cyberchef.switch-recipe");
 
@@ -128,7 +133,8 @@
 					formats: [],
 					makeFile: async () => {
 						await flush();
-						const recipe = get(recipes).items.find((r) => r.id === id);
+						const resolvedId = recipes.resolveId(id);
+						const recipe = get(recipes).items.find((r) => r.id === resolvedId);
 						return recipeFile(recipe, { output: await ready.currentOutput(), openTab: ready.openTab() });
 					},
 				},
@@ -156,7 +162,10 @@
 		unregisterMenu = null;
 		showInsert = false;
 	}
-	onDestroy(() => unregisterMenu?.());
+	onDestroy(() => {
+		unregisterMenu?.();
+		if (current) recipes.flush(current.id);
+	});
 </script>
 
 {#if active}
@@ -197,6 +206,7 @@
 						bind:this={frame}
 						recipe={current}
 						{active}
+						ensureLoaded={recipes.ensureLoaded}
 						on:ready={(event) => {
 							failed = false;
 							adapter = event.detail.adapter;
@@ -211,6 +221,7 @@
 								inputs: event.detail.inputs,
 								sources: event.detail.sources,
 							})}
+						on:leave={(event) => recipes.flush(event.detail.id)}
 						on:open={(event) => (openInput = event.detail)}
 						on:error={onError}
 						on:saveRecipe={() => rename(current.id)}
