@@ -18,13 +18,6 @@ export function webAddress(text) {
   return /^https?:$/.test(protocol) && href.length <= MAX_ADDRESS ? href : null;
 }
 
-/** webAddress's answer in parts: `{before, host, after}`, so that a name before an @ doesn't pass for the host. */
-export function splitAddress(address) {
-  const { protocol, username, password, host } = new URL(address);
-  const before = `${protocol}//${username || password ? `${username}${password && `:${password}`}@` : ""}`;
-  return { before, host, after: address.slice(before.length + host.length) };
-}
-
 /** `name` as a file name for the save dialog: no folders, no hidden file, nothing that shows as something else. */
 export function fileNameOf(name) {
   const safe = name

@@ -9,13 +9,14 @@ import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
-import { CopyText, InterfacesBlocked, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { CopyText, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { openMenu } from "../../menuSwipe.js";
 import { mobile, phoneWidth } from "../../platform.js";
 import { service } from "../../service/index.js";
 import { followerFor } from "../actions.js";
 import { themeOf } from "./theme.js";
+import { interfaceViews } from "./views.js";
 
 const theme = derived([modeCurrent, textScale, highlightPalette, phoneWidth], ([light, scale, palette, compact]) => themeOf({ light, scale, palette, compact }));
 
@@ -31,11 +32,11 @@ export const interfaceApp = (modalStore = getModalStore()) => ({
 
   // Whether it may run on this device (InterfacePage).
   approvals: interfaceApprovals,
-  // The guard of those that can start by themselves (InterfacePage).
+  // Whether it starts by itself (InterfacePage).
   starts: interfaceStarts,
 
-  // Why none may run in this web view, or "".
-  blocked: InterfacesBlocked,
+  // Where it runs.
+  views: interfaceViews,
 
   // The app's look.
   theme,

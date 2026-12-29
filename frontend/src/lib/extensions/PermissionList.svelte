@@ -4,12 +4,13 @@
 	// version it replaced, the new ones come first, marked. `opens` is for an
 	// approval that lets an interface run as well.
 	import { TriangleAlert } from "lucide-svelte";
-	import { platform } from "../platform.js";
 	import { approvalWarns, permissionRows, permissionText } from "./extensionText.js";
 
 	export let permissions = [];
 	export let replaced = null;
 	export let opens = false;
+
+	$: warns = approvalWarns(permissions, { opens });
 </script>
 
 {#if permissions.length}
@@ -25,9 +26,12 @@
 {:else}
 	<p class="text-xs text-dim-60">None</p>
 {/if}
-{#if approvalWarns(permissions, { opens, platform: $platform })}
+{#if warns}
 	<p class="mt-2 flex items-start gap-2 bg-warning-500/20 px-3 py-2 text-xs font-semibold">
 		<TriangleAlert size={14} class="mt-px flex-none text-warning-800 dark:text-warning-400" aria-hidden="true" />
-		Can send project data outside Marasi
+		<span>
+			Can send project data outside Marasi
+			{#if warns === "interface"}<span class="block font-normal">Its interface can read project data. Approve it only if you trust the author.</span>{/if}
+		</span>
 	</p>
 {/if}

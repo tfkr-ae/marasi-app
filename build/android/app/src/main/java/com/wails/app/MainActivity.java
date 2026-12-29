@@ -194,14 +194,6 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 boolean own = isOwnOrigin(request.getUrl());
-                // Marasi: a frame keeps the page it opened with.
-                if (PageRequests.isFrameNavigation(request)
-                        && !PageRequests.isFramePage(request.getUrl(), request.getMethod(), own)
-                        && !PageRequests.isInteractsh(request.getUrl(), request.getMethod())) {
-                    if (DEBUG) Log.w(TAG, "Kept a frame from going to " + request.getUrl());
-                    return PageRequests.stay();
-                }
-
                 // Handle wails.localhost requests
                 if (own) {
 
@@ -240,17 +232,6 @@ public class MainActivity extends AppCompatActivity {
                 return super.shouldInterceptRequest(view, request);
             }
 
-            // Marasi: a frame's navigation to anything but http(s), which
-            // shouldInterceptRequest sees instead: another app's link, a
-            // data: page, a blob.
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (request.isForMainFrame()) return super.shouldOverrideUrlLoading(view, request);
-                String scheme = request.getUrl().getScheme();
-                return !"https".equals(scheme) && !"http".equals(scheme)
-                        && !PageRequests.isOwnBlob(request.getUrl(), pageOrigin());
-            }
-
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
@@ -267,13 +248,15 @@ public class MainActivity extends AppCompatActivity {
         // (WailsMessageListener).
         java.util.Set<String> origins = Collections.singleton(pageOrigin());
         WebViewCompat.addWebMessageListener(webView, WailsMessageListener.NAME, origins,
-                new WailsMessageListener(bridge, new PageActions()));
+                new WailsMessageListener(bridge, new PageActions(),
+                        new InterfaceViews(findViewById(R.id.main_container), webView)));
 
-        // Marasi: scripts that run ahead of the page's own. Every frame loses
-        // WebRTC. The app's page gets the text scale, which it needs before
-        // it first draws and the asynchronous listener can't give in time.
-        turnOffFrameWebRTC();
-        WebViewCompat.addDocumentStartJavaScript(webView, "window.marasiTextScale=" + textScale() + ";", origins);
+        // Marasi: the text scale, which the page needs before it first draws
+        // and the asynchronous listener can't give in time. An older web view
+        // can't have it, and keeps the app's own size.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, "window.marasiTextScale=" + textScale() + ";", origins);
+        }
 
         // A WebChromeClient is required for HTML <input type="file"> elements to
         // work; without onShowFileChooser the WebView silently ignores clicks on
@@ -315,25 +298,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /**
-     * Marasi: removes WebRTC from every frame before its page's scripts run.
-     * WebRTC ignores a frame's Content Security Policy, and the web view has
-     * no setting for it.
-     */
-    private void turnOffFrameWebRTC() {
-        for (String name : new String[]{"webrtc_off.js", "no_javascript_frames.js"}) {
-            try (InputStream in = getAssets().open(name)) {
-                ByteArrayOutputStream script = new ByteArrayOutputStream();
-                byte[] buffer = new byte[4096];
-                for (int n; (n = in.read(buffer)) != -1; ) script.write(buffer, 0, n);
-                WebViewCompat.addDocumentStartJavaScript(webView, script.toString("UTF-8"),
-                        Collections.singleton("*"));
-            } catch (IOException e) {
-                throw new IllegalStateException(name + " is missing from the app", e);
-            }
-        }
-    }
-
     // Marasi: the page's origin: https://wails.localhost, or the dev server's
     // in a debug build that `wails3 dev` launched.
     private String pageOrigin() {
@@ -351,8 +315,7 @@ public class MainActivity extends AppCompatActivity {
     // Marasi: what the app needs of the phone's WebView, which Google Play
     // updates on its own. A phone that never updated it can't run the app.
     private static boolean webViewIsCurrent() {
-        return WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+        return WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
     }
 
     // Marasi: in place of the app when webViewIsCurrent is false. Android

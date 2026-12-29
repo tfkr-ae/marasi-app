@@ -4,9 +4,7 @@
 	// starts with the project, and stays until its extension is turned off or
 	// removed; a new version, or other permissions, mount afresh. The layout
 	// mounts this once per project, when it is open.
-	import { onDestroy } from "svelte";
 	import { FolderCog, RotateCw } from "lucide-svelte";
-	import { ShowsInterface } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../keybindings/app.js";
 	import { goToRoute } from "../../navigation.js";
@@ -42,13 +40,6 @@
 	// Why there is nothing at `path`, once that is known.
 	$: ext = $extensionsStore.installed.find((e) => e.id === id);
 	$: missing = !$interfacesAllowed ? INTERFACES_OFF : !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Extension is gone";
-
-	// The desktop keeps links in only then (frame_links.go). One call at a
-	// time: Go may answer two at once in either order.
-	let told = Promise.resolve();
-	const tell = (shown) => (told = told.then(() => ShowsInterface(shown)).catch((err) => console.error("Telling the app that an interface shows failed:", err)));
-	$: tell(Boolean(id));
-	onDestroy(() => tell(false));
 
 	function manage() {
 		if (ext) extensionsStore.select(id, "overview");

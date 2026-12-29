@@ -7,6 +7,8 @@
 //   message\n<text>         a Wails window message
 //   scanQr                  opens the QR scanner (connection/androidScan.js)
 //   setLightBars\n<bool>    dark status and navigation bar icons, or light
+//   view…\n<id>\n<more>     an extension interface's view (InterfaceViews.java),
+//                           answered {view: id, text | picture | failed}
 //
 // Wails' own Android transport needs the object addJavascriptInterface
 // exposes, which every frame would get too. lib/runtime.js hands Wails this
@@ -16,9 +18,12 @@
 export function connectAndroid(port) {
 	if (!port) return null;
 	const pending = new Map();
+	// What hears each open view.
+	const views = new Map();
 	let lastId = 0;
 	port.onmessage = (event) => {
-		const { id, response } = JSON.parse(event.data);
+		const { id, response, view, ...said } = JSON.parse(event.data);
+		if (view !== undefined) return views.get(view)?.(said);
 		const call = pending.get(id);
 		if (!call) return;
 		pending.delete(id);
@@ -32,6 +37,31 @@ export function connectAndroid(port) {
 			port.postMessage(`${kind}\n${id}\n${rest}`);
 			pending.set(id, { resolve, reject });
 		});
+	function openView({ id, page, hear, fail }) {
+		const tell = (what, more = "") => port.postMessage(`view${what}\n${id}\n${more}`);
+		let taken = () => {};
+		views.set(id, ({ text, picture, failed }) => {
+			if (text !== undefined) hear(text);
+			if (picture !== undefined) taken(picture);
+			if (failed !== undefined) fail(failed);
+		});
+		tell("Open", page);
+		return {
+			say: (text) => tell("Say", text),
+			place: (place) => tell("Place", JSON.stringify(place)),
+			focus: () => tell("Focus", "true"),
+			blur: () => tell("Focus", "false"),
+			picture: () =>
+				new Promise((resolve) => {
+					taken = resolve;
+					tell("Picture");
+				}),
+			close() {
+				tell("Close");
+				views.delete(id);
+			},
+		};
+	}
 	return {
 		/** A Wails RuntimeTransport for the runtime's `clientId`. */
 		transport: (clientId) => ({
@@ -39,6 +69,12 @@ export function connectAndroid(port) {
 				ask("call", JSON.stringify({ object, method, windowName, args: args ?? null, clientId })),
 		}),
 		send: (text) => port.postMessage(`message\n${text}`),
+		/** The views of extension interfaces (extensions/interface/views.js). */
+		views() {
+			// Those of the page before this one.
+			port.postMessage("viewCloseAll");
+			return { open: openView };
+		},
 		scanQr: () => port.postMessage("scanQr"),
 		setLightBars: (light) => port.postMessage(`setLightBars\n${light}`),
 	};

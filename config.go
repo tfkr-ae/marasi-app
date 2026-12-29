@@ -78,13 +78,9 @@ type Config struct {
 	// device, oldest first (interface_approval.go).
 	interfaceApprovals []InterfaceApproval
 	// interfacesOn and interfacesOff are the package IDs of the interfaces
-	// the researcher chose about, interfacesHeld those that don't start since
-	// the app stopped while they ran, and interfacesUnproven what the file
-	// says of the latter (interface_start.go).
-	interfacesOn       []string
-	interfacesOff      []string
-	interfacesHeld     []string
-	interfacesUnproven []string
+	// the researcher chose about (interface_start.go).
+	interfacesOn  []string
+	interfacesOff []string
 	// workspaceLayout is the saved sizes of the docks and drawers
 	// (workspace_layout.go). Empty when every area is at its defaults.
 	workspaceLayout WorkspaceLayout
@@ -250,8 +246,6 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	config.interfaceApprovals = parseInterfaceApprovals(documentValue(doc, interfaceApprovalsKey))
 	config.interfacesOn = parsePackageIDs(documentValue(doc, interfacesOnKey), interfacesOnKey)
 	config.interfacesOff = parsePackageIDs(documentValue(doc, interfacesOffKey), interfacesOffKey)
-	config.interfacesUnproven = parsePackageIDs(documentValue(doc, interfacesUnprovenKey), interfacesUnprovenKey)
-	config.interfacesHeld = config.interfacesUnproven
 	config.workspaceLayout = parseWorkspaceLayout(documentValue(doc, workspaceLayoutKey))
 	config.ledgerColumnLayouts = parseLedgerColumnLayouts(documentValue(doc, ledgerColumnLayoutKey))
 	config.savedQueries = parseSavedQueries(documentValue(doc, savedQueriesKey))

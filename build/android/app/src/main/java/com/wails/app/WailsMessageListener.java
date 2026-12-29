@@ -40,10 +40,12 @@ class WailsMessageListener implements WebViewCompat.WebMessageListener {
 
     private final WailsBridge bridge;
     private final Actions actions;
+    private final InterfaceViews views;
 
-    WailsMessageListener(WailsBridge bridge, Actions actions) {
+    WailsMessageListener(WailsBridge bridge, Actions actions, InterfaceViews views) {
         this.bridge = bridge;
         this.actions = actions;
+        this.views = views;
     }
 
     private static ExecutorService createExecutor() {
@@ -84,7 +86,7 @@ class WailsMessageListener implements WebViewCompat.WebMessageListener {
                 actions.setLightBars("true".equals(rest));
                 break;
             default:
-                Log.w(TAG, "Unknown message: " + parts[0]);
+                if (!views.handle(parts[0], rest, reply)) Log.w(TAG, "Unknown message: " + parts[0]);
         }
     }
 

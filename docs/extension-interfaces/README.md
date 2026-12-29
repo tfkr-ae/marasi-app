@@ -89,8 +89,8 @@ An interface can come from anyone and shows captured data, so it runs in a sandb
 
 | Left out | Why | Instead |
 |---|---|---|
-| Network: `fetch`, remote scripts, pictures, fonts | It could send the project's data anywhere, whatever was approved. | Build everything into the HTML file, with pictures and fonts as `data:` addresses. For a request, use a route of yours with the `network` permission. |
-| Opening a web address from code | An address can carry data. | A plain link, with a click: its own menu only copies. The researcher sees where it goes first, unless the extension has `network` or `hooks:write`. |
+| Network: `fetch`, remote scripts, pictures, fonts | Requests go through Marasi, which knows what may be reached. | Build everything into the HTML file, with pictures and fonts as `data:` addresses. For a request, use a route of yours with the `network` permission. |
+| Opening a web address from code | Only the researcher opens the browser. | A plain link, which opens with a click |
 | `localStorage`, cookies, IndexedDB | A sandboxed page has no storage of its own. | `marasi.store` or `documents` |
 | Forms that submit, `alert`, `confirm`, new windows, frames, workers | The sandbox has none. | Handle the click, and Enter in a field. |
 | `eval`, WebAssembly, `import()` of another file | Only the scripts in the file run. | |
@@ -100,11 +100,11 @@ An interface can come from anyone and shows captured data, so it runs in a sandb
 
 Going to another page stops the interface.
 
+This keeps an interface to what was approved, not your project's data inside it: a browser has ways out that no page policy closes. So the approval prompt says "Can send project data outside Marasi" for an extension with an interface and any permission that reads some, `network` or not. `network` is for your Lua code only.
+
+Each interface runs apart from the app and from every other one. If yours stops answering, the app says so and offers Reload.
+
 The app's shortcuts work inside an interface and win over yours. A focused text field keeps the keys that edit text.
-
-## On a Mac
-
-Interfaces need macOS 13.3 or later. On an older one the page says so.
 
 ## On a phone
 
@@ -113,6 +113,6 @@ Interfaces need macOS 13.3 or later. On an older one the page says so.
 - **Gestures:** two fingers swiped down open the Marasi menu, with Reload and Manage. The rest are yours.
 - **Without the SDK's styles,** take care of tap flashes and touch sizes yourself.
 
-On iOS and Android, the approval prompt warns that your extension can send project data outside Marasi if it has an interface and any permission that reads some, `network` or not.
+On Android, an interface needs a current Android System WebView.
 
 On an iPhone or iPad, interfaces are off until the researcher turns them on in Settings.

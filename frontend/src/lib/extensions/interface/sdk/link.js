@@ -11,7 +11,9 @@ export function createLink(win) {
   const callbacks = new Map();
   const keyOf = (source, name) => `${source}\n${name}`;
 
-  function receive({ id, result, error, push, name, data }) {
+  function receive({ id, result, error, push, name, data, ping }) {
+    // Whether this page still answers (host.js).
+    if (ping) return port.postMessage({ pong: ping });
     if (push !== undefined) {
       for (const callback of [...(callbacks.get(keyOf(push, name)) ?? [])]) {
         try {

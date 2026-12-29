@@ -81,9 +81,8 @@ android {
         main {
             // JNI libraries are in jniLibs folder
             jniLibs.srcDirs = ['src/main/jniLibs']
-            // Assets for the WebView. Marasi: resources/frames holds the
-            // scripts MainActivity runs in every frame.
-            assets.srcDirs = ['src/main/assets', '../../../resources/frames']
+            // Assets for the WebView
+            assets.srcDirs = ['src/main/assets']
         }
     }
 

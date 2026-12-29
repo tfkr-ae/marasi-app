@@ -26,12 +26,10 @@ export const interfacesSettingPath = "/settings?section=extensions";
 
 /**
  * The strips under an extension's header, `[{key, tone, text, mono}]`. The
- * page gives a strip its buttons by `key` (StateStrip.svelte). `held` is
- * whether its interface wasn't started, because the app stopped while it ran
- * (createInterfaceStarts.js), and `interfacesOff` whether this app runs none
- * (interfacesAllowed).
+ * page gives a strip its buttons by `key` (StateStrip.svelte).
+ * `interfacesOff` is whether this app runs no interfaces (interfacesAllowed).
  */
-export function stripsOf(extension, { held = false, interfacesOff = false } = {}) {
+export function stripsOf(extension, { interfacesOff = false } = {}) {
   const strips = [];
   if (extension.status === "untrusted") strips.push({ key: "approval", tone: "warning", text: "Needs approval" });
   if (extension.status === "error") strips.push({ key: "error", tone: "error", text: extension.error || "Didn't load", mono: Boolean(extension.error) });
@@ -41,7 +39,6 @@ export function stripsOf(extension, { held = false, interfacesOff = false } = {}
   const ui = interfaceOf(extension.manifest);
   if (ui?.problem) strips.push({ key: "interface", tone: "warning", text: ui.problem });
   else if (ui && interfacesOff) strips.push({ key: "interfaces-off", tone: "neutral", text: INTERFACES_OFF });
-  else if (ui?.background && held && extension.status === "enabled") strips.push({ key: "held", tone: "warning", text: "Interface not started: Marasi App stopped while it ran" });
   if (extension.differsFromLibrary) strips.push({ key: "library", tone: "neutral", text: "Differs from library" });
   return strips;
 }
@@ -60,7 +57,7 @@ const PERMISSIONS = {
   "launchpad:write": "Create, change and delete launchpads",
   "scope:read": "Read the scope rules",
   "scope:write": "Add and change its own scope rules",
-  network: "Make its own network requests",
+  network: "Make network requests from its Lua code",
   "ui:navigate": "Ask to open pages in the app",
 };
 
@@ -80,22 +77,21 @@ export function permissionRows(permissions, replaced = null) {
 // The permissions Marasi's catalog gives an exfiltration warning.
 const EXFILTRATION = new Set(["network", "hooks:write"]);
 
-/** Whether any of `permissions` can send project data outside Marasi. */
-export const exfiltrates = (permissions) => permissions.some((p) => EXFILTRATION.has(p));
-
 // Those that hand an interface project data. Updating a finding, a test case
 // or a launchpad answers with all of it.
 const readsProject = (permission) => permission.endsWith(":read") || permission === "logbook:write" || permission === "launchpad:write";
 
 /**
- * Whether approving `permissions` needs the warning that project data can get
- * out. On iOS and Android an interface can put what it reads in the name of a
- * host it connects to (docs/agents/maps/marasi-service.md), so there any that
- * reads does. `opens`
- * is whether an interface is approved too. A link's prompt goes by
- * `exfiltrates` alone.
+ * Why approving `permissions` needs the warning that project data can get out:
+ * "interface" when an interface that is approved too (`opens`) can read some,
+ * "extension" when the extension's own code can send it, or "". Nothing keeps
+ * data in an interface: a browser has more ways out than a policy closes, such
+ * as the name of a host it looks up.
  */
-export const approvalWarns = (permissions, { opens, platform }) => exfiltrates(permissions) || ((platform === "android" || platform === "ios") && opens && permissions.some(readsProject));
+export function approvalWarns(permissions, { opens }) {
+  if (opens && permissions.some(readsProject)) return "interface";
+  return permissions.some((p) => EXFILTRATION.has(p)) ? "extension" : "";
+}
 
 /** An extension's `{documents, bytes, settings}` in words, "" with nothing saved. */
 export function savedText({ documents, bytes, settings }) {

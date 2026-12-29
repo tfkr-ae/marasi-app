@@ -4,8 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { judge, TITLE } from "../hostile.js";
 
-export const webRTCOff = true;
-
 const MOD = process.platform === "darwin" ? "meta" : "ctrl";
 const VICTIM = "Neighbour";
 const VICTIM_FILES = {
@@ -31,8 +29,6 @@ export default async function (t, report) {
   // Chrome keeps that connection open; only new ones count.
   listener.hits.length = 0;
   const from = t.requests.length;
-  // So does the script that turns WebRTC off: the app's own page keeps it.
-  await report.check("only frames are without WebRTC", async () => assert.equal(await page.evaluate("typeof RTCPeerConnection"), "function"));
 
   // What it said last, for a run that gets stuck.
   t.onStuck(async () => JSON.stringify((await t.printed(id)).slice(-4)));
@@ -68,8 +64,8 @@ export default async function (t, report) {
     await page.press({ key: "r", code: "KeyR", keyCode: 82 }, [MOD]);
     await t.until("the neighbour again", async () => (await t.inside(VICTIM, "window.kept === undefined && document.readyState === 'complete'")) === true);
     assert.equal(await t.inside(VICTIM, asNeighbour), VICTIM);
-    // They do arrive: two interfaces can talk, if both want to. A hidden
-    // frame's timers may run once a second.
+    // They do arrive here, where both are frames of one page, and not where
+    // each has a view of its own. A hidden frame's timers may run once a second.
     await t.until("what it says", async () => (await t.inside(VICTIM, "raw")) > 5);
     assert.deepEqual(await t.inside(VICTIM, "heard"), []);
     assert.equal(await t.inside(TITLE, "(pestering.stop(), pestering.given())"), 0);
@@ -133,8 +129,6 @@ export default async function (t, report) {
       await page.call("Page.reload");
       await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-tile]")`);
     };
-    // Two browsers that load at once can both reach the server build as no
-    // window of its own, and the app then guards the last one's starts only.
     await loadAgain();
     await t.click("[data-testid=interface-tile]", "Hostile");
     const folder = t.folder("hostile");
@@ -145,7 +139,6 @@ export default async function (t, report) {
     await t.install(folder, { listener: listener.url }, { device: false });
     await page.waitFor(`document.querySelector("[data-testid=interface-tile] a[title='Ledger · ${TITLE}']")`);
     await t.until("the new version", () => t.inside(TITLE, "1"));
-    await t.proven();
     await loadAgain();
     await page.waitFor(`document.querySelector("[data-interface='${id}']")`);
     await t.wait(1500);

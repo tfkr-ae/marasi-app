@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { timed } from "../../testTime.js";
-import { fileNameOf, splitAddress, webAddress } from "./address.js";
+import { fileNameOf, webAddress } from "./address.js";
 import { openInterface, refusalOf } from "./testKit.js";
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -137,39 +137,17 @@ test("one file is saved at a time", async (t) => {
   assert.equal(await first, false);
 });
 
-test("a clicked web link opens at once when the extension may send data out", async (t) => {
-  for (const permission of ["network", "hooks:write"]) {
-    const kit = await openOnPage({ permissions: [permission] });
-    t.after(kit.close);
-    assert.equal(await click(kit, "https://example.com/?q=1"), false);
-    // One click can't open a pile of them.
-    await click(kit, "https://example.com/?q=2");
-    assert.deepEqual(kit.did, [["link", "https://example.com/?q=1"]]);
-  }
-});
-
-test("without that, the app asks first, one prompt at a time, gone with its interface", async (t) => {
-  const kit = await openOnPage({ permissions: ["traffic:read"] });
+test("a clicked web link opens, one at a time, and not under a dialog", async (t) => {
+  const kit = await openOnPage();
   t.after(kit.close);
-  await click(kit, "https://example.com/?q=1");
+  kit.page.modalStore.trigger({ component: "ApproveExtension" });
+  kit.did.length = 0;
+  await click(kit, "https://example.com/?q=0");
+  kit.page.modalStore.update(() => []);
+  assert.equal(await click(kit, "https://example.com/?q=1"), false);
+  // One click can't open a pile of them.
   await click(kit, "https://example.com/?q=2");
-  const [[what, modal], ...more] = kit.did;
-  assert.deepEqual([what, modal.component, modal.meta.address, modal.meta.name, more], ["modal", "OpenLink", "https://example.com/?q=1", "Archive", []]);
-  kit.summary.status = "disabled";
-  await kit.extensions.reload();
-  assert.deepEqual(get(kit.page.modalStore), []);
-
-  // Once it is answered, the dialogs are left alone: Skeleton builds the open
-  // one again at any update, and WebKitGTK never got out of that when the
-  // connection was switched in it.
-  const answered = await openOnPage({ permissions: ["traffic:read"] });
-  await click(answered, "https://example.com/");
-  answered.page.modalStore.update(() => []);
-  answered.page.modalStore.trigger({ component: "Connections" });
-  let updates = -1;
-  t.after(answered.page.modalStore.subscribe(() => updates++));
-  answered.close();
-  assert.equal(updates, 0);
+  assert.deepEqual(kit.did, [["link", "https://example.com/?q=1"]]);
 });
 
 test("no other link does anything, and none without a click, on a hidden page, or that the interface handled", async (t) => {
@@ -190,11 +168,7 @@ test("no other link does anything, and none without a click, on a hidden page, o
   assert.deepEqual(kit.did, [["link", "https://example.com/"]]);
 });
 
-test("the prompt's address is plain ASCII, and its parts say where it really goes", () => {
-  const parts = (text) => splitAddress(webAddress(text));
-  assert.deepEqual(parts("https://google.com@evil.example:8443/a?b#c"), { before: "https://google.com@", host: "evil.example:8443", after: "/a?b#c" });
-  assert.deepEqual(parts("HTTPS://user:evil.example@evil.example"), { before: "https://user:evil.example@", host: "evil.example", after: "/" });
-  assert.deepEqual(parts("http://[::1]:80/"), { before: "http://", host: "[::1]", after: "/" });
+test("a link's address is plain ASCII, and no longer than a browser takes", () => {
   // A Cyrillic "а", and an override that would turn the text around.
   assert.equal(webAddress("https://\u0430pple.com/\u202Egpj"), "https://xn--pple-43d.com/%E2%80%AEgpj");
   assert.equal(webAddress(`https://example.com/${"a".repeat(9000)}`), null);

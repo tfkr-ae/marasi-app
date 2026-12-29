@@ -5,8 +5,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { judge, TITLE } from "../hostile.js";
 
-export const webRTCOff = true;
-
 export default async function (t, report) {
   const folder = t.folder("hostile");
   const file = path.join(folder, "manifest.json");
@@ -31,5 +29,5 @@ export default async function (t, report) {
     assert.equal((await fetch(`${url}/service/status`)).status, 401);
   });
   await judge(t, { check: (name, run) => (name === "blocked: a request from its route" ? null : report.check(name, run)) }, id, { leaving: false });
-  await report.check("it opened nothing by itself, though its links need no prompt", () => assert.deepEqual(t.outside(), []));
+  await report.check("it opened nothing by itself", () => assert.deepEqual(t.outside(), []));
 }

@@ -1,60 +1,183 @@
-// The app's side of an interface's frame: it hands over the port once the
-// interface has loaded, and closes it for good when the interface leaves its
-// page.
+// The app's side of an interface's view: it opens one, keeps it where the
+// interface's page is, hands the interface its port once it has loaded, and
+// closes all of it for good when the interface leaves its page.
+import { followPlace } from "./placement.js";
+import { createWire } from "./wire.js";
+
+/** How long a view that goes may take to say what must not be lost. */
+const LEAVING_MS = 1000;
+/** How often the interface on screen is asked whether it answers, how long until it counts as stuck, and how long it may take to load. */
+const PING_MS = 2000;
+const STUCK_MS = 8000;
+const LOADING_MS = 20000;
+
+/** A stand-in for a MessagePort, over the wire. */
+function portOver(send) {
+  const listeners = new Set();
+  let handler = null;
+  return {
+    port: {
+      postMessage: send,
+      set onmessage(next) {
+        handler = next;
+      },
+      addEventListener: (type, listener) => type === "message" && listeners.add(listener),
+      removeEventListener: (type, listener) => listeners.delete(listener),
+      close() {
+        handler = null;
+        listeners.clear();
+      },
+    },
+    deliver(data) {
+      handler?.({ data });
+      for (const listener of [...listeners]) listener({ data });
+    },
+  };
+}
 
 /**
- * Hosts the interface in `frame`, the outer iframe. `open(port, {wasUsed, presses})`
- * answers it (bridge.js) and returns `{close}`. `onStop` runs once, when the
- * interface stopped by itself. Returns what closes it.
+ * Hosts the interface in the place of `element`, in a view from `views`
+ * (views.js). `documentWith(key)` gives the view's page and `inner` the
+ * interface's: `{html, id}`.
+ *
+ * `open(port, {wasUsed, presses, isFocused})` answers it (bridge.js) and
+ * returns `{close}`. `onStop(why)` runs once, when the interface stopped by
+ * itself, with why if it never opened,
+ * and `onStuck(stuck)` when it stops answering, or answers again. Returns
+ * `{show(shown), background(colour), close()}`.
  *
  * `wasUsed()` resolves to whether the researcher clicked or pressed a key in
- * the interface in the last few seconds. The outer frame says so (relay.js),
- * whose word the interface can't fake. `presses` is the port for the keys
- * pressed in it (sdk/presses.js).
+ * the interface in the last few seconds. The app's page in the view says so
+ * (relay.js), whose word the interface can't fake. `presses` is the port for
+ * the keys pressed in it (sdk/presses.js).
  */
-export function hostFrame(frame, { win = window, open, onStop }) {
-  let bridge = null;
-  let loads = 0;
-  let closed = false;
-  let asked = 0;
+export function hostInterface(element, { views, documentWith, inner, open, onStop, onStuck = () => {}, onTab = () => {} }) {
+  const key = crypto.getRandomValues(new Uint32Array(4)).join("");
   const asking = new Map();
+  let asked = 0;
+  let bridge = null;
+  let closed = false;
+  let shown = false;
+  let focused = false;
+  let stuck = false;
+  let heardAt = Date.now();
+  const link = portOver((message) => wire.say({ link: message }));
+  const presses = portOver(() => {});
+
+  const view = views.open({ id: key, element, page: documentWith(key), hear: (text) => wire.hear(text), fail: (why) => stop(`Interface not opened: ${why}`) });
+  // What is said before the view's page listens would be lost.
+  let early = [];
+  const wire = createWire(key, { send: (text) => (early ? early.push(text) : view.say(text)), receive });
+  const place = followPlace(element, view, {
+    // A menu or a dialog has the keyboard.
+    onCover: () => focused && view.blur(),
+    onShown: (now) => wire.say({ shown: now }),
+    // Back from behind a menu or a dialog, with the focus it had.
+    onUncover: () => document.activeElement === element && view.focus(),
+  });
 
   const wasUsed = () =>
     new Promise((resolve) => {
       asking.set(++asked, resolve);
-      frame.contentWindow?.postMessage({ marasi: "used?", id: asked }, "*");
+      wire.say({ used: asked });
     });
 
+  // The page's own focus follows the view's, so that what gives it back to
+  // where it was (overlayIsolation.js) gives it back here.
+  let following = false;
+  const onFocus = ({ target }) => target === element && !following && view.focus();
+  element.addEventListener("focus", onFocus);
+  function follow(now) {
+    focused = now;
+    if (!now || element.contains(document.activeElement)) return;
+    following = true;
+    element.focus({ preventScroll: true });
+    following = false;
+  }
+
+  function setStuck(now) {
+    if (stuck === now) return;
+    stuck = now;
+    place.hide(now);
+    onStuck(now);
+  }
+  let pinged = 0;
+  const pings = setInterval(() => {
+    if (!shown || document.hidden) {
+      heardAt = Date.now();
+      return;
+    }
+    // The SDK answers, in the interface's own frame: the browser may run that
+    // in another process than the page around it.
+    if (bridge) link.port.postMessage({ ping: ++pinged });
+    if (Date.now() - heardAt > (bridge ? STUCK_MS : LOADING_MS)) setStuck(true);
+  }, PING_MS);
+
+  let gone = null;
   function close() {
     if (closed) return;
     closed = true;
-    win.removeEventListener("message", onMessage);
-    frame.removeEventListener("load", onLoad);
+    clearInterval(pings);
+    element.removeEventListener("focus", onFocus);
+    place.stop();
+    if (focused) view.blur();
     bridge?.close();
+    wire.say({ close: true });
+    // What the interface sends as it goes ends with its link's last word.
+    gone = setTimeout(end, bridge && !stuck ? LEAVING_MS : 0);
   }
-  function stop() {
+  function end() {
+    clearTimeout(gone);
+    view.close();
+  }
+  function stop(why) {
     if (closed) return;
     close();
-    onStop();
+    onStop(why);
   }
-  function onMessage({ source, data, ports }) {
-    // Every frame's messages come here, so only the outer frame's count.
-    if (source !== frame.contentWindow) return;
-    if (data?.marasi === "left") stop();
-    if (data?.marasi === "used") {
-      asking.get(data.id)?.(data.used === true);
-      asking.delete(data.id);
+
+  function answers() {
+    heardAt = Date.now();
+    setStuck(false);
+  }
+  function receive(message) {
+    if (message.up && early) {
+      const waiting = early;
+      early = null;
+      waiting.forEach(view.say);
+      wire.say({ open: inner });
     }
-    if (data?.marasi !== "loaded" || bridge) return;
-    const { port1, port2 } = new MessageChannel();
-    bridge = open(port1, { wasUsed, presses: ports[0] });
-    frame.contentWindow.postMessage({ marasi: "port" }, "*", [port2]);
+    if (message.loaded && !bridge && !closed) {
+      bridge = open(link.port, { wasUsed, presses: presses.port, isFocused: () => focused });
+      place.ready();
+      answers();
+    }
+    if (message.link?.pong) answers();
+    else if (message.link) link.deliver(message.link);
+    if (message.press && !closed) presses.deliver(message.press);
+    if (message.used) {
+      asking.get(message.used)?.(message.yes === true);
+      asking.delete(message.used);
+    }
+    if (closed) {
+      if (message.link?.end) end();
+      return;
+    }
+    if (typeof message.focused === "boolean") follow(message.focused);
+    if (message.tab) onTab(message.tab === "before");
+    if (message.left) stop();
   }
-  function onLoad() {
-    loads += 1;
-    if (loads > 1) stop();
-  }
-  win.addEventListener("message", onMessage);
-  frame.addEventListener("load", onLoad);
-  return close;
+
+  return {
+    /** Whether it is on screen. */
+    show(now) {
+      shown = now;
+      heardAt = Date.now();
+      if (!now && focused) view.blur();
+      place.show(now);
+    },
+    /** The app's own colour, for an interface that has none. */
+    background: (colour) => wire.say({ background: colour }),
+    close,
+  };
 }
