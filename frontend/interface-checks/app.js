@@ -250,6 +250,8 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
       cliConfig: config,
       /** The port of Marasi's proxy, on 127.0.0.1. */
       proxyPort,
+      /** Waits until the app has seen every started interface run well: one whose page loads again before that is held. */
+      proven: () => until("the interfaces to be proven", () => !/^interfaces_unproven:/m.test(fs.readFileSync(path.join(appConfig, "marasi_appconfig.yaml"), "utf8")), { stuck }),
       /** Moves fingers in the page along `paths`, each `[[x, y], …]`, all as long. */
       async touch(...paths) {
         const at = (step) => paths.map((path, id) => ({ x: path[step][0], y: path[step][1], id }));

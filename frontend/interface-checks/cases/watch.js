@@ -102,6 +102,7 @@ export default async function (t, report) {
     save("manifest.json", manifest(["network", "traffic:read"], { background: true }));
     save("assets/index.html", html("five"));
     await runs("five");
+    await t.proven();
     await page.evaluate("(window.before = true)");
     await page.call("Page.reload");
     await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-page]")`);

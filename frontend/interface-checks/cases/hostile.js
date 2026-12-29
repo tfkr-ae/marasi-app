@@ -135,6 +135,8 @@ export default async function (t, report) {
     fs.writeFileSync(file, JSON.stringify(manifest));
     await t.install(folder, { listener: listener.url }, { device: false });
     await page.waitFor(`document.querySelector("[data-testid=interface-tile] a[title='Ledger · ${TITLE}']")`);
+    await t.until("the new version", () => t.inside(TITLE, "1"));
+    await t.proven();
     await page.evaluate("(window.before = true)");
     await page.call("Page.reload");
     await page.waitFor(`!window.before && document.querySelector("[data-interface='${id}']")`);
