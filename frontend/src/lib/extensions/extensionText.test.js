@@ -66,6 +66,7 @@ test("permissions the replaced version didn't have come first, as new", () => {
 test("a refusal is one short phrase, and a call the app has moved on from says nothing", () => {
   const coded = (code, message) => Object.assign(new Error(`POST /x: ${code}`), { code, body: { error: code, message } });
   assert.deepEqual(refusal("Not turned on", coded("rig_changed", "long")), { kind: "warning", text: "Rig changed" });
+  assert.deepEqual(refusal("Not approved", coded("rig_settings_changed", "long")), { kind: "warning", text: "Settings changed" });
   assert.deepEqual(refusal("Not turned on", coded("project_changed", "long")), { kind: "warning", text: "Project changed" });
   assert.deepEqual(refusal("Not turned on", coded("not_found")), { kind: "warning", text: "Rig is gone" });
   assert.deepEqual(refusal("Not turned on", coded("lua_error", "hooks.lua:3: oops")), { kind: "error", text: "Not turned on: hooks.lua:3: oops" });

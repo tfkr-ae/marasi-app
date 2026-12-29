@@ -50,8 +50,9 @@ function setup(extensions = [summary("zeta"), summary("alpha")]) {
     "GET /service/status": () => ({ project: marasi.path, project_token: marasi.token }),
     "GET /rigs": checked(null, () => ({ items: marasi.extensions })),
   };
+  const settingsToken = () => (marasi.settingsDoc ? `${marasi.settingsDoc.id}.${marasi.settingsDoc.revision}` : "none");
   for (const id of ["alpha", "zeta", "beta"]) {
-    routes[`GET /rigs/${id}`] = checked(id, () => ({ ...find(id), manifest: manifest(id), index: { hooks: [], routes: {} }, settings: marasi.settings }));
+    routes[`GET /rigs/${id}`] = checked(id, () => ({ ...find(id), manifest: manifest(id), index: { hooks: [], routes: {} }, settings: marasi.settings, settings_token: settingsToken() }));
     routes[`GET /rigs/${id}/logs`] = checked(id, () => ({ items: marasi.logs[id] ?? [] }));
     // The settings Document, checked by its revision as Marasi does.
     const saveSettings = (body) => {
@@ -80,10 +81,11 @@ function setup(extensions = [summary("zeta"), summary("alpha")]) {
       Object.assign(find(id), { enabled, status: enabled ? "enabled" : "disabled", rig_token: enabled ? `token-${id}` : undefined });
       return { ...find(id), manifest: manifest(id) };
     });
-    routes[`POST /rigs/${id}/approve`] = checked(id, (_, { digest }) => {
+    routes[`POST /rigs/${id}/approve`] = checked(id, (_, { digest, settings_token }) => {
       if (digest !== find(id).digest) return refusal(409, "rig_changed");
+      if (settings_token !== undefined && settings_token !== settingsToken()) return refusal(409, "rig_settings_changed");
       Object.assign(find(id), { status: "enabled", rig_token: `token-${id}` });
-      return { ...find(id), manifest: manifest(id) };
+      return { ...find(id), manifest: manifest(id), settings: marasi.settings, settings_token: settingsToken() };
     });
     routes[`DELETE /rigs/${id}`] = checked(id, ({ delete_data }) => {
       const gone = { ...find(id), state: "removed", status: "removed", enabled: false, rig_token: undefined };
@@ -247,6 +249,41 @@ test("approving starts only the version that was shown; a changed one is handed 
   assert.deepEqual(
     client.calls.filter((c) => c.path.endsWith("/approve")).map((c) => c.body),
     [{ digest: "sha256:alpha" }, { digest: "sha256:new", settings: { colour: 5 } }],
+  );
+});
+
+test("approving with a stale settings token refuses with the current settings, for both none and saved settings", async () => {
+  const { store, marasi, client, view } = setup([summary("alpha", { status: "untrusted", rig_token: undefined })]);
+  await store.load();
+  const shown = await store.details("alpha");
+  assert.equal(shown.settingsToken, "none");
+
+  // None -> saved settings after the read.
+  marasi.settings = { colour: 7, header: "Authorization" };
+  marasi.settingsDoc = { id: "s1", kind: "marasi.settings", body_size: 2, revision: 1 };
+  const firstRefusal = await store.approve("alpha", shown.digest, { settingsToken: shown.settingsToken });
+  assert.deepEqual([firstRefusal.approved, firstRefusal.extension.settings.colour, firstRefusal.extension.settingsToken], [false, 7, "s1.1"]);
+  assert.equal(view().installed[0].status, "untrusted");
+
+  // Saved -> changed settings after the second read.
+  marasi.settings = { colour: 8, header: "X-Other" };
+  marasi.settingsDoc = { id: "s1", kind: "marasi.settings", body_size: 2, revision: 2 };
+  const secondRefusal = await store.approve("alpha", firstRefusal.extension.digest, { settingsToken: firstRefusal.extension.settingsToken });
+  assert.deepEqual([secondRefusal.approved, secondRefusal.extension.settings, secondRefusal.extension.settingsToken], [false, { colour: 8, header: "X-Other" }, "s1.2"]);
+  assert.equal(view().installed[0].status, "untrusted");
+
+  const { approved, extension } = await store.approve("alpha", secondRefusal.extension.digest, {
+    settings: { colour: 8, header: "X-Other" },
+    settingsToken: secondRefusal.extension.settingsToken,
+  });
+  assert.deepEqual([approved, extension.status, view().waiting], [true, "enabled", []]);
+  assert.deepEqual(
+    client.calls.filter((c) => c.path.endsWith("/approve")).map((c) => c.body),
+    [
+      { digest: "sha256:alpha", settings_token: "none" },
+      { digest: "sha256:alpha", settings_token: "s1.1" },
+      { digest: "sha256:alpha", settings: { colour: 8, header: "X-Other" }, settings_token: "s1.2" },
+    ],
   );
 });
 
