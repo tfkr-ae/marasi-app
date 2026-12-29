@@ -51,6 +51,7 @@ export const SERVICE_EVENTS = [
   "checkpoint.forwarded",
   "checkpoint.dropped",
   "checkpoint.updated",
+  "checkpoint.script.updated",
   // Scope and rigs
   "scope.updated",
   "scope.globals.updated",

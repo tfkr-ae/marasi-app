@@ -30,9 +30,9 @@ A project switch is refused while items are held (the project store reads `GET /
 
 ## Rules
 
-The rules are the project's Checkpoint script (`GET /checkpoint/script`), not a rig. `Update rules` sends it with `PUT /checkpoint/script`; Marasi stores it only once it loads, and refuses with `lua_error` otherwise, whose message the page toasts until dismissed. No event announces a change, so another client's shows after a resync.
+The rules are the project's Checkpoint script (`GET /checkpoint/script`), not a rig. `Update rules` sends it with `PUT /checkpoint/script`; Marasi stores it only once it loads, and refuses with `lua_error` otherwise, whose message the page toasts until dismissed. `checkpoint.script.updated` announces updates, resets, enable changes and trust revocations, and `checkpointStore.js` feeds it to `checkpointRules.onUpdated(toRules(event))`, keeping any unapplied editor edits.
 
-Rules this instance machine never approved, as in a project someone shared, have the status `untrusted_script`: they hold nothing, while Intercept all and Stream intercept still work. The Rules tab shows ●, the empty Items view says `Rules need approval`, and Approve calls `POST /checkpoint/script/approve`. That route names no version, so `approve` reads the rules again first and shows them instead when they changed. `Update rules` approves what it stores.
+Rules this instance machine never approved, as in a project someone shared, have the status `untrusted_script`: they hold nothing, while Intercept all and Stream intercept still work. The Rules tab shows ●, the empty Items view says `Rules need approval`, and Approve calls `POST /checkpoint/script/approve` with `{"digest": <reviewedDigest>}`. When the script changed on the service since it was reviewed, Marasi refuses with `409 checkpoint_script_changed` without approving it; `approve` re-reads `GET /checkpoint/script` so the new rules are shown instead, returns `false`, and the page toasts `Rules changed, review them again`. `Update rules` approves what it stores.
 
 The rules run in a VM of their own with `marasi.strings`, `.regex`, `.encoding`, `.crypto` and `.utils` (without `sleep`), and read-only requests, responses and messages. Lua's own `string` library is missing, so `string.sub` and `path:find` fail. Match a path with equality, a table lookup or `marasi.strings`:
 
