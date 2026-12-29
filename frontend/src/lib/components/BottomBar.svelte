@@ -68,7 +68,7 @@
 		if (!viewport) return;
 		// The keyboard takes the bottom of the screen: the visual viewport
 		// comes up well short of the page. (iOS's innerHeight shrinks with it.)
-		const measure = () => (keyboard = keyboardOf(viewport, Math.max(document.documentElement.clientHeight, window.innerHeight)).height > 0);
+		const measure = () => (keyboard = keyboardOf(viewport, Math.max(document.documentElement.clientHeight, window.innerHeight)).up);
 		viewport.addEventListener("resize", measure);
 		return () => {
 			viewport.removeEventListener("resize", measure);

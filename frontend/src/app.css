@@ -466,7 +466,7 @@ html.mobile .logbook-pair-expanded {
 html.mobile .modal-backdrop {
 	top: var(--keyboard-scroll, 0px);
 	bottom: var(--keyboard-height, 0px);
-	padding-bottom: max(0px, var(--safe-bottom) - var(--keyboard-height, 0px)) !important;
+	padding-bottom: max(0px, var(--safe-bottom) - var(--keyboard-height, 0px) - var(--keyboard-scroll, 0px)) !important;
 }
 html.mobile .modal-backdrop :is(input, textarea, select) {
 	scroll-margin-block: 1.5rem;
