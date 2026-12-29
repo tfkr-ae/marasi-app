@@ -12,6 +12,17 @@
 import { derived, get, writable } from "svelte/store";
 import { isSuperseded } from "../service/errors.js";
 import { DOCUMENT_KINDS, toDocumentMeta } from "../../stores/toolDocumentsApi.js";
+import {
+  contentFingerprint,
+  createAttachmentTracker,
+  createDocumentWithAttachments,
+  duplicatedInMemoryFields,
+  hydratePersistedBody,
+  needsAttachmentUpload,
+  preparePersistedBody,
+  pruneUnreferencedAttachments,
+  shellBodyForCreate,
+} from "./documentAttachments.js";
 
 const DEFAULT_AUTOSAVE_MS = 500;
 const DOCUMENT_OWNER_TYPE = "client";
@@ -63,13 +74,15 @@ export const drawingKind = {
     attached: body?.attached ?? {},
   }),
   normalizeFields(fields) {
-    if (!fields || !("scene" in fields) || !fields.scene) return { fields, viewport: null };
-    const viewport = extractViewport(fields.scene.appState);
+    if (!fields) return { fields, viewport: null };
+    const next = "files" in fields && fields.files ? { ...fields, files: { ...fields.files } } : fields;
+    if (!("scene" in next) || !next.scene) return { fields: next, viewport: null };
+    const viewport = extractViewport(next.scene.appState);
     const scene = {
-      elements: nonDeletedElements(fields.scene.elements),
-      appState: persistedDrawingAppState(fields.scene.appState),
+      elements: nonDeletedElements(next.scene.elements),
+      appState: persistedDrawingAppState(next.scene.appState),
     };
-    return { fields: { ...fields, scene }, viewport };
+    return { fields: { ...next, scene }, viewport };
   },
 };
 
@@ -233,7 +246,8 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
         dirtyName: false,
         flushRequested: false,
         deleted: false,
-        lastSerializedBody: doc && kind.toBody ? JSON.stringify(kind.toBody(doc)) : null,
+        attachments: createAttachmentTracker(),
+        lastSerializedBody: doc ? contentFingerprint(kindName, doc, kind) : null,
       };
       runtimes.set(clientKey, rt);
     }
@@ -346,19 +360,27 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     replaceByKey(doc.clientKey, (d) => ({ ...d, loading: true }));
 
     const task = (async () => {
+      const isLive = () => boundEpoch === epoch && (!link || link.live());
       try {
         while (true) {
           const current = findByKey(doc.clientKey);
-          if (!current || boundEpoch !== epoch || (link && !link.live())) return null;
+          if (!current || !isLive()) return null;
           const full = await api.get(current.id, link);
-          if (boundEpoch !== epoch || (link && !link.live())) return null;
+          if (!isLive()) return null;
+          const hydrated = await hydratePersistedBody(kindName, full.body, kind, {
+            docId: current.id,
+            tracker: rt.attachments,
+            api,
+            link,
+            isLive,
+          });
+          if (hydrated.stale || !isLive()) return null;
           const latest = findByKey(doc.clientKey);
           if (!latest) return null;
           if (isDirtyDoc(latest)) {
             replaceByKey(doc.clientKey, (d) => ({ ...d, loading: false }));
             return latest;
           }
-          const parsed = kind.fromBody ? kind.fromBody(full.body) : {};
           let updated = null;
           replaceByKey(doc.clientKey, (d) => {
             updated = {
@@ -367,14 +389,14 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
               revision: full.revision,
               createdAt: full.createdAt,
               updatedAt: full.updatedAt,
-              ...parsed,
+              ...hydrated.fields,
               loaded: true,
               loading: false,
             };
             return updated;
           });
-          if (updated && kind.toBody) {
-            rt.lastSerializedBody = JSON.stringify(kind.toBody(updated));
+          if (updated) {
+            rt.lastSerializedBody = contentFingerprint(kindName, updated, kind);
             rt.savedVersion = rt.version;
           }
           if ((rt.desiredRevision ?? 0) > full.revision) continue;
@@ -404,14 +426,23 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     const link = api.bind?.();
 
     const task = (async () => {
+      const isLive = () => boundEpoch === epoch && (!link || link.live());
       try {
         while (true) {
           const current = findByKey(clientKey);
-          if (!current || boundEpoch !== epoch || (link && !link.live())) return null;
+          if (!current || !isLive()) return null;
           if (isDirtyDoc(current) || get(store).openId !== current.id) return null;
 
           const full = await api.get(current.id, link);
-          if (boundEpoch !== epoch || (link && !link.live())) return null;
+          if (!isLive()) return null;
+          const hydrated = await hydratePersistedBody(kindName, full.body, kind, {
+            docId: current.id,
+            tracker: rt.attachments,
+            api,
+            link,
+            isLive,
+          });
+          if (hydrated.stale || !isLive()) return null;
           const latest = findByKey(clientKey);
           if (!latest || isDirtyDoc(latest)) return null;
 
@@ -420,7 +451,6 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
             return latest;
           }
 
-          const parsed = kind.fromBody ? kind.fromBody(full.body) : {};
           let updated = null;
           replaceByKey(clientKey, (d) => {
             updated = {
@@ -429,15 +459,15 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
               revision: full.revision,
               createdAt: full.createdAt,
               updatedAt: full.updatedAt,
-              ...parsed,
+              ...hydrated.fields,
               loaded: true,
               loading: false,
               remoteVersion: (d.remoteVersion ?? 0) + 1,
             };
             return updated;
           });
-          if (updated && kind.toBody) {
-            rt.lastSerializedBody = JSON.stringify(kind.toBody(updated));
+          if (updated) {
+            rt.lastSerializedBody = contentFingerprint(kindName, updated, kind);
             rt.savedVersion = rt.version;
           }
           if ((rt.desiredRevision ?? 0) > full.revision) continue;
@@ -487,32 +517,45 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     const link = api.bind?.();
 
     const task = (async () => {
+      const isLive = () => boundEpoch === epoch && (!link || link.live());
       try {
         while (rt.version > rt.savedVersion && !rt.deleted) {
-          if (boundEpoch !== epoch || (link && !link.live())) return { ok: true, stale: true };
+          if (!isLive()) return { ok: true, stale: true };
           const doc = findByKey(clientKey);
           if (!doc) return { ok: true };
 
           const targetVersion = rt.version;
           const sendName = rt.dirtyName;
           const sendContent = rt.dirtyContent;
-          const body = kind.toBody ? kind.toBody(doc) : {};
 
           replaceByKey(clientKey, (d) => ({ ...d, saving: true }));
 
           if (!doc.persisted) {
             const oldId = doc.id;
+            const withAttachments = needsAttachmentUpload(kindName, doc, rt.attachments);
+            const initialBody = withAttachments
+              ? shellBodyForCreate(kindName, doc, kind)
+              : (
+                  await preparePersistedBody(kindName, doc, kind, {
+                    docId: null,
+                    tracker: rt.attachments,
+                    api,
+                    link,
+                    isLive,
+                  })
+                ).body;
+            if (!isLive()) return { ok: true, stale: true };
             inFlightCreates++;
             let created;
             try {
               created = await api.create(
-                { kind: kind.serviceKind, name: doc.name, body },
+                { kind: kind.serviceKind, name: doc.name, body: initialBody },
                 link,
               );
             } finally {
               inFlightCreates = Math.max(0, inFlightCreates - 1);
             }
-            if (boundEpoch !== epoch || (link && !link.live())) return { ok: true, stale: true };
+            if (!isLive()) return { ok: true, stale: true };
             seenCreatedIds.add(created.id);
             for (let i = deferredCreates.length - 1; i >= 0; i--) {
               if (deferredCreates[i].meta.id === created.id) deferredCreates.splice(i, 1);
@@ -543,6 +586,49 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
               ),
             }));
             flushDeferredCreates(boundEpoch);
+            if (withAttachments) {
+              const prepared = await preparePersistedBody(kindName, doc, kind, {
+                docId: created.id,
+                tracker: rt.attachments,
+                api,
+                link,
+                isLive,
+              });
+              if (prepared.stale || !isLive()) return { ok: true, stale: true };
+              if (rt.deleted) return { ok: true };
+              rt.inFlightWrite = {
+                expectedRevision: created.revision != null ? created.revision + 1 : null,
+              };
+              let updated;
+              try {
+                updated = await api.update(
+                  created.id,
+                  { body: prepared.body, revision: created.revision },
+                  link,
+                );
+              } catch (err) {
+                rt.inFlightWrite = null;
+                throw err;
+              }
+              if (!isLive()) {
+                rt.inFlightWrite = null;
+                return { ok: true, stale: true };
+              }
+              replaceByKey(clientKey, (d) => ({
+                ...d,
+                revision: updated.revision,
+                updatedAt: updated.updatedAt,
+              }));
+              rt.inFlightWrite = null;
+              await pruneUnreferencedAttachments(
+                created.id,
+                prepared.referencedAttachmentIds,
+                rt.attachments,
+                api,
+                link,
+                isLive,
+              );
+            }
           } else if (sendName && !sendContent) {
             const baseRevision = doc.revision;
             rt.inFlightWrite = { expectedRevision: baseRevision != null ? baseRevision + 1 : null };
@@ -553,7 +639,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
               rt.inFlightWrite = null;
               throw err;
             }
-            if (boundEpoch !== epoch || (link && !link.live())) {
+            if (!isLive()) {
               rt.inFlightWrite = null;
               return { ok: true, stale: true };
             }
@@ -564,20 +650,29 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
             }));
             rt.inFlightWrite = null;
           } else {
+            const prepared = await preparePersistedBody(kindName, doc, kind, {
+              docId: doc.id,
+              tracker: rt.attachments,
+              api,
+              link,
+              isLive,
+            });
+            if (prepared.stale || !isLive()) return { ok: true, stale: true };
+            if (rt.deleted) return { ok: true };
             const baseRevision = doc.revision;
             rt.inFlightWrite = { expectedRevision: baseRevision != null ? baseRevision + 1 : null };
             let updated;
             try {
               updated = await api.update(
                 doc.id,
-                { body, ...(sendName ? { name: doc.name } : {}), revision: baseRevision },
+                { body: prepared.body, ...(sendName ? { name: doc.name } : {}), revision: baseRevision },
                 link,
               );
             } catch (err) {
               rt.inFlightWrite = null;
               throw err;
             }
-            if (boundEpoch !== epoch || (link && !link.live())) {
+            if (!isLive()) {
               rt.inFlightWrite = null;
               return { ok: true, stale: true };
             }
@@ -587,6 +682,14 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
               updatedAt: updated.updatedAt,
             }));
             rt.inFlightWrite = null;
+            await pruneUnreferencedAttachments(
+              doc.id,
+              prepared.referencedAttachmentIds,
+              rt.attachments,
+              api,
+              link,
+              isLive,
+            );
           }
 
           rt.savedVersion = targetVersion;
@@ -1002,45 +1105,54 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       return (async () => {
         const boundEpoch = epoch;
         const link = api.bind?.();
+        const isLive = () => boundEpoch === epoch && (!link || link.live());
         let source = findDoc(doc.clientKey);
         if (!source) return null;
         if (!source.loaded) {
           source = await ensureLoaded(source.id);
-          if (!source || boundEpoch !== epoch || (link && !link.live())) return null;
+          if (!source || !isLive()) return null;
         }
         await flush(source.id);
-        if (boundEpoch !== epoch || (link && !link.live())) return null;
+        if (!isLive()) return null;
         source = findDoc(source.clientKey);
         if (!source) return null;
 
-        const copyBody = kind.toBody ? kind.toBody({ ...source, attached: {} }) : {};
+        const copySource = { ...source, attached: {} };
+        const copyTracker = createAttachmentTracker();
         const copyName = `${source.name} copy`;
         inFlightCreates++;
-        let created;
+        let res;
         try {
-          created = await api.create({ kind: kind.serviceKind, name: copyName, body: copyBody }, link);
+          res = await createDocumentWithAttachments(kindName, copySource, kind, {
+            name: copyName,
+            tracker: copyTracker,
+            api,
+            link,
+            isLive,
+          });
         } catch (err) {
           inFlightCreates = Math.max(0, inFlightCreates - 1);
           flushDeferredCreates(boundEpoch);
           throw err;
         }
         inFlightCreates = Math.max(0, inFlightCreates - 1);
-        if (boundEpoch !== epoch || (link && !link.live())) return null;
-        seenCreatedIds.add(created.id);
+        if (res.stale || !isLive()) return null;
+        seenCreatedIds.add(res.document.id);
         for (let i = deferredCreates.length - 1; i >= 0; i--) {
-          if (deferredCreates[i].meta.id === created.id) deferredCreates.splice(i, 1);
+          if (deferredCreates[i].meta.id === res.document.id) deferredCreates.splice(i, 1);
         }
 
-        const parsed = kind.fromBody ? kind.fromBody(created.body) : {};
+        const fields = duplicatedInMemoryFields(kindName, copySource, kind);
         const made = {
-          ...fromMeta(created),
-          ...parsed,
+          ...fromMeta(res.document),
+          ...fields,
           attached: {},
           loaded: true,
           loading: false,
         };
         const rt = runtimeFor(made.clientKey, made);
-        if (kind.toBody) rt.lastSerializedBody = JSON.stringify(kind.toBody(made));
+        rt.attachments = copyTracker;
+        rt.lastSerializedBody = contentFingerprint(kindName, made, kind);
         store.update((state) => {
           const items = [...state.items, made].sort(compareCreatedAsc);
           return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
@@ -1105,7 +1217,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
         viewports.set(doc.clientKey, { ...(viewports.get(doc.clientKey) ?? {}), ...normalized.viewport });
       }
       const nextDoc = { ...doc, ...normalized.fields };
-      const serialized = kind.toBody ? JSON.stringify(kind.toBody(nextDoc)) : null;
+      const serialized = contentFingerprint(kindName, nextDoc, kind);
 
       if (!isPersistedMode()) {
         if (serialized !== null) rt.lastSerializedBody = serialized;
