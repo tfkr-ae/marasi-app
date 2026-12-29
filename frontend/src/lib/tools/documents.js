@@ -42,6 +42,7 @@ service.on("document.updated", toolDocuments.onDocumentUpdated);
 service.on("document.deleted", toolDocuments.onDocumentDeleted);
 
 export const onRemoteToolDocumentDeleted = toolDocuments.onRemoteDeleted;
+export const onRemoteToolDocumentRenamed = toolDocuments.onRemoteRenamed;
 
 // Keeps Go told how many unsaved (or in-memory fallback) documents of each
 // kind there are. Returns the unsubscribe function.

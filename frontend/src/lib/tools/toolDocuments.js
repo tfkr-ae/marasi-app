@@ -22,13 +22,16 @@ import {
   preparePersistedBody,
   pruneUnreferencedAttachments,
   shellBodyForCreate,
+  syncTrackerWithServerAttachments,
 } from "./documentAttachments.js";
 
 const DEFAULT_AUTOSAVE_MS = 500;
+const MAX_CONCURRENCY_RETRIES = 5;
 const DOCUMENT_OWNER_TYPE = "client";
 const DOCUMENT_OWNER_ID = "marasi-app";
 
 const isNotFound = (err) => err?.status === 404 || err?.code === "not_found";
+const isConflict = (err) => err?.status === 412 || err?.code === "revision_conflict";
 
 function extractViewport(appState) {
   if (!appState || typeof appState !== "object") return null;
@@ -169,7 +172,11 @@ export async function planDeleteDocument(documents, id, isEmpty) {
   return { action: "confirm", doc };
 }
 
-function createCollection(kindName, kind, { newId, newKey, api, getMode, autosaveMs, notifyRemoteDeleted }) {
+function createCollection(
+  kindName,
+  kind,
+  { newId, newKey, api, getMode, autosaveMs, notifyRemoteDeleted, notifyRemoteRenamed },
+) {
   const blankDocument = (number) => {
     const id = newId(kindName);
     const clientKey = newKey(kindName);
@@ -187,6 +194,8 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       updatedAt: null,
       dirty: false,
       saving: false,
+      conflict: null,
+      detached: false,
       saveError: null,
       ...kind.blank(),
     };
@@ -206,6 +215,8 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     updatedAt: meta.updatedAt ?? null,
     dirty: false,
     saving: false,
+    conflict: null,
+    detached: false,
     saveError: null,
     ...kind.blank(),
   });
@@ -244,6 +255,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
         savedVersion: 0,
         dirtyContent: false,
         dirtyName: false,
+        previousNameBeforeRename: null,
         flushRequested: false,
         deleted: false,
         attachments: createAttachmentTracker(),
@@ -485,17 +497,73 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     return task;
   }
 
+  const isPausedDoc = (doc) => Boolean(doc?.conflict || doc?.detached);
+
+  const enterConflict = (clientKey, serverRevision = null) => {
+    const rt = runtimes.get(clientKey);
+    clearTimer(rt);
+    if (rt) rt.flushRequested = false;
+    replaceByKey(clientKey, (d) => {
+      if (d.detached) return d;
+      const prevRev = d.conflict?.serverRevision ?? null;
+      const nextRev =
+        serverRevision != null && prevRev != null
+          ? Math.max(prevRev, serverRevision)
+          : (serverRevision ?? prevRev);
+      return {
+        ...d,
+        conflict: { serverRevision: nextRev },
+        saving: false,
+        saveError: null,
+        dirty: true,
+      };
+    });
+  };
+
+  const enterDetached = (clientKey) => {
+    const rt = runtimes.get(clientKey);
+    clearTimer(rt);
+    if (rt) rt.flushRequested = false;
+    replaceByKey(clientKey, (d) => ({
+      ...d,
+      detached: true,
+      conflict: null,
+      saving: false,
+      saveError: null,
+      dirty: true,
+    }));
+  };
+
   function scheduleSave(clientKey, { immediate = false } = {}) {
     if (!isPersistedMode()) return Promise.resolve({ ok: true });
+    const doc = findByKey(clientKey);
+    if (isPausedDoc(doc)) {
+      const rt = runtimes.get(clientKey);
+      clearTimer(rt);
+      if (rt) rt.flushRequested = false;
+      return Promise.resolve({
+        ok: false,
+        conflict: Boolean(doc.conflict),
+        detached: Boolean(doc.detached),
+      });
+    }
     const rt = runtimeFor(clientKey);
     clearTimer(rt);
     if (rt.inFlight) {
       if (immediate) rt.flushRequested = true;
       return rt.inFlight.then(() => {
+        const after = findByKey(clientKey);
+        if (isPausedDoc(after)) {
+          return {
+            ok: false,
+            conflict: Boolean(after.conflict),
+            detached: Boolean(after.detached),
+          };
+        }
         if (immediate && rt.version > rt.savedVersion && !rt.deleted) {
           return scheduleSave(clientKey, { immediate: true });
         }
-        return { ok: !findByKey(clientKey)?.saveError };
+        return { ok: !after?.saveError };
       });
     }
     if (immediate) {
@@ -523,6 +591,13 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
           if (!isLive()) return { ok: true, stale: true };
           const doc = findByKey(clientKey);
           if (!doc) return { ok: true };
+          if (isPausedDoc(doc)) {
+            return {
+              ok: false,
+              conflict: Boolean(doc.conflict),
+              detached: Boolean(doc.detached),
+            };
+          }
 
           const targetVersion = rt.version;
           const sendName = rt.dirtyName;
@@ -630,25 +705,173 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
               );
             }
           } else if (sendName && !sendContent) {
-            const baseRevision = doc.revision;
-            rt.inFlightWrite = { expectedRevision: baseRevision != null ? baseRevision + 1 : null };
-            let meta;
-            try {
-              meta = await api.rename(doc.id, doc.name, { revision: baseRevision }, link);
-            } catch (err) {
-              rt.inFlightWrite = null;
-              throw err;
+            const desiredName = doc.name;
+            const previousName = rt.previousNameBeforeRename;
+            let baseRevision = doc.revision;
+            let remoteRenamed = false;
+
+            for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
+              rt.inFlightWrite = {
+                expectedRevision: baseRevision != null ? baseRevision + 1 : null,
+                kind: "rename",
+              };
+              try {
+                const meta = await api.rename(doc.id, desiredName, { revision: baseRevision }, link);
+                if (!isLive()) {
+                  rt.inFlightWrite = null;
+                  return { ok: true, stale: true };
+                }
+                rt.inFlightWrite = null;
+                rt.previousNameBeforeRename = null;
+                replaceByKey(clientKey, (d) => ({
+                  ...d,
+                  name: meta.name,
+                  revision: meta.revision,
+                  updatedAt: meta.updatedAt,
+                }));
+                break;
+              } catch (err) {
+                rt.inFlightWrite = null;
+                if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+                  return { ok: true, stale: true };
+                }
+                if (isNotFound(err)) {
+                  rt.previousNameBeforeRename = null;
+                  enterDetached(clientKey);
+                  return { ok: false, detached: true, error: err };
+                }
+                if (!isConflict(err)) throw err;
+
+                // Clean rename hit 412: re-read latest server document.
+                const latest = await api.get(doc.id, link);
+                if (!isLive()) return { ok: true, stale: true };
+
+                const latestDoc = findByKey(clientKey);
+                if (!latestDoc) return { ok: true };
+
+                const remoteNameChanged = previousName != null && latest.name !== previousName;
+                const isOpenLoaded = latestDoc.loaded && get(store).openId === latestDoc.id;
+
+                if (remoteNameChanged) {
+                  let hydratedFields = null;
+                  if (isOpenLoaded) {
+                    const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
+                      docId: latestDoc.id,
+                      tracker: rt.attachments,
+                      api,
+                      link,
+                      isLive,
+                    });
+                    if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+                    hydratedFields = hydrated.fields;
+                  }
+                  let adopted = null;
+                  replaceByKey(clientKey, (d) => {
+                    adopted = {
+                      ...d,
+                      name: latest.name,
+                      revision: latest.revision,
+                      createdAt: latest.createdAt ?? d.createdAt,
+                      updatedAt: latest.updatedAt ?? d.updatedAt,
+                      ...(hydratedFields
+                        ? {
+                            ...hydratedFields,
+                            loaded: true,
+                            remoteVersion: (d.remoteVersion ?? 0) + 1,
+                          }
+                        : d.loaded
+                          ? { loaded: false }
+                          : {}),
+                      dirty: false,
+                      saving: false,
+                      conflict: null,
+                      saveError: null,
+                    };
+                    return adopted;
+                  });
+                  rt.previousNameBeforeRename = null;
+                  rt.dirtyName = false;
+                  rt.savedVersion = targetVersion;
+                  rt.flushRequested = false;
+                  rt.desiredRevision = latest.revision;
+                  if (adopted && hydratedFields) {
+                    rt.lastSerializedBody = contentFingerprint(kindName, adopted, kind);
+                  } else if (latestDoc.loaded) {
+                    rt.lastSerializedBody = null;
+                  }
+                  notifyRemoteRenamed({
+                    kind: kindName,
+                    id: latestDoc.id,
+                    name: latest.name,
+                    previousName,
+                    attemptedName: desiredName,
+                    message: `${latest.name} was renamed on another client`,
+                  });
+                  remoteRenamed = true;
+                  break;
+                }
+
+                // Remote name is unchanged (remote only edited body).
+                if (rt.dirtyContent || attempt === MAX_CONCURRENCY_RETRIES) {
+                  rt.previousNameBeforeRename = null;
+                  enterConflict(clientKey, latest.revision);
+                  return { ok: false, conflict: true, error: err };
+                }
+
+                let hydratedFields = null;
+                if (isOpenLoaded) {
+                  const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
+                    docId: latestDoc.id,
+                    tracker: rt.attachments,
+                    api,
+                    link,
+                    isLive,
+                  });
+                  if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+                  hydratedFields = hydrated.fields;
+                }
+                if (rt.dirtyContent) {
+                  rt.previousNameBeforeRename = null;
+                  enterConflict(clientKey, latest.revision);
+                  return { ok: false, conflict: true, error: err };
+                }
+
+                let synced = null;
+                replaceByKey(clientKey, (d) => {
+                  synced = {
+                    ...d,
+                    revision: latest.revision,
+                    createdAt: latest.createdAt ?? d.createdAt,
+                    updatedAt: latest.updatedAt ?? d.updatedAt,
+                    ...(hydratedFields
+                      ? {
+                          ...hydratedFields,
+                          loaded: true,
+                          remoteVersion: (d.remoteVersion ?? 0) + 1,
+                        }
+                      : d.loaded
+                        ? { loaded: false }
+                        : {}),
+                  };
+                  return synced;
+                });
+                rt.desiredRevision = latest.revision;
+                if (synced && hydratedFields) {
+                  rt.lastSerializedBody = contentFingerprint(kindName, synced, kind);
+                } else if (latestDoc.loaded) {
+                  rt.lastSerializedBody = null;
+                }
+                baseRevision = latest.revision;
+              }
             }
-            if (!isLive()) {
-              rt.inFlightWrite = null;
-              return { ok: true, stale: true };
+
+            if (remoteRenamed) {
+              if (rt.version > rt.savedVersion && !rt.deleted) {
+                replaceByKey(clientKey, (d) => ({ ...d, dirty: true }));
+                scheduleSave(clientKey, { immediate: false });
+              }
+              return { ok: false, remoteRenamed: true };
             }
-            replaceByKey(clientKey, (d) => ({
-              ...d,
-              revision: meta.revision,
-              updatedAt: meta.updatedAt,
-            }));
-            rt.inFlightWrite = null;
           } else {
             const prepared = await preparePersistedBody(kindName, doc, kind, {
               docId: doc.id,
@@ -721,6 +944,14 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
         }
         flushDeferredCreates(boundEpoch);
         rt.flushRequested = false;
+        if (isConflict(err)) {
+          enterConflict(clientKey, err?.body?.revision ?? null);
+          return { ok: false, conflict: true, error: err };
+        }
+        if (isNotFound(err)) {
+          enterDetached(clientKey);
+          return { ok: false, detached: true, error: err };
+        }
         replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
         return { ok: false, error: err };
       } finally {
@@ -735,6 +966,9 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
   async function flush(id) {
     const doc = findDoc(id);
     if (!doc || !isPersistedMode()) return { ok: true };
+    if (isPausedDoc(doc)) {
+      return { ok: false, conflict: Boolean(doc.conflict), detached: Boolean(doc.detached) };
+    }
     const rt = runtimeFor(doc.clientKey, doc);
     clearTimer(rt);
     if (rt.inFlight || rt.version > rt.savedVersion) {
@@ -749,12 +983,722 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     await Promise.all(items.map((doc) => flush(doc.id)));
   }
 
+  async function keepMine(id) {
+    const doc = findDoc(id);
+    if (!doc || !doc.conflict || !isPersistedMode()) return { ok: false };
+    const clientKey = doc.clientKey;
+    const rt = runtimeFor(clientKey, doc);
+    if (rt.inFlight) await rt.inFlight;
+
+    const boundEpoch = epoch;
+    const link = api.bind?.();
+    const isLive = () => boundEpoch === epoch && (!link || link.live());
+
+    const task = (async () => {
+      try {
+        const startDoc = findByKey(clientKey);
+        if (!startDoc || !startDoc.conflict || !isLive()) return { ok: false };
+        replaceByKey(clientKey, (d) => ({ ...d, saving: true, saveError: null }));
+
+        const [latest, serverAttachments] = await Promise.all([
+          api.get(startDoc.id, link),
+          api.listAttachments ? api.listAttachments(startDoc.id, link) : Promise.resolve([]),
+        ]);
+        if (!isLive()) return { ok: true, stale: true };
+
+        syncTrackerWithServerAttachments(rt.attachments, serverAttachments);
+
+        const current = findByKey(clientKey);
+        if (!current || !isLive()) return { ok: true, stale: true };
+        const targetVersion = rt.version;
+        const prepared = await preparePersistedBody(kindName, current, kind, {
+          docId: current.id,
+          tracker: rt.attachments,
+          api,
+          link,
+          isLive,
+        });
+        if (prepared.stale || !isLive()) return { ok: true, stale: true };
+
+        const includeName = rt.dirtyName || current.name !== latest.name;
+        rt.inFlightWrite = {
+          expectedRevision: latest.revision != null ? latest.revision + 1 : null,
+          kind: "update",
+        };
+        let updated;
+        try {
+          updated = await api.update(
+            current.id,
+            {
+              body: prepared.body,
+              ...(includeName ? { name: current.name } : {}),
+              revision: latest.revision,
+            },
+            link,
+          );
+        } catch (err) {
+          rt.inFlightWrite = null;
+          throw err;
+        }
+        if (!isLive()) {
+          rt.inFlightWrite = null;
+          return { ok: true, stale: true };
+        }
+        rt.inFlightWrite = null;
+
+        replaceByKey(clientKey, (d) => ({
+          ...d,
+          name: updated.name,
+          revision: updated.revision,
+          updatedAt: updated.updatedAt,
+          conflict: null,
+          detached: false,
+          saving: false,
+          saveError: null,
+        }));
+
+        await pruneUnreferencedAttachments(
+          current.id,
+          prepared.referencedAttachmentIds,
+          rt.attachments,
+          api,
+          link,
+          isLive,
+        );
+        if (!isLive()) return { ok: true, stale: true };
+
+        rt.savedVersion = targetVersion;
+        const after = findByKey(clientKey);
+        if (after && !after.conflict && !after.detached) {
+          if (rt.version === rt.savedVersion) {
+            rt.dirtyContent = false;
+            rt.dirtyName = false;
+            rt.flushRequested = false;
+            replaceByKey(clientKey, (d) => ({ ...d, dirty: false }));
+          } else {
+            replaceByKey(clientKey, (d) => ({ ...d, dirty: true }));
+            scheduleSave(clientKey, { immediate: false });
+          }
+        }
+        return { ok: true };
+      } catch (err) {
+        if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+          return { ok: true, stale: true };
+        }
+        if (isConflict(err)) {
+          enterConflict(clientKey, err?.body?.revision ?? null);
+          return { ok: false, conflict: true, error: err };
+        }
+        if (isNotFound(err)) {
+          enterDetached(clientKey);
+          return { ok: false, detached: true, error: err };
+        }
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err }));
+        return { ok: false, error: err };
+      } finally {
+        if (rt.inFlight === task) rt.inFlight = null;
+      }
+    })();
+
+    rt.inFlight = task;
+    return task;
+  }
+
+  async function loadTheirs(id) {
+    const doc = findDoc(id);
+    if (!doc || !doc.conflict || !isPersistedMode()) return { ok: false };
+    const clientKey = doc.clientKey;
+    const rt = runtimeFor(clientKey, doc);
+    if (rt.inFlight) await rt.inFlight;
+
+    const boundEpoch = epoch;
+    const link = api.bind?.();
+    const isLive = () => boundEpoch === epoch && (!link || link.live());
+
+    const task = (async () => {
+      try {
+        const startDoc = findByKey(clientKey);
+        if (!startDoc || !startDoc.conflict || !isLive()) return { ok: false };
+        replaceByKey(clientKey, (d) => ({ ...d, saving: true, saveError: null }));
+
+        const full = await api.get(startDoc.id, link);
+        if (!isLive()) return { ok: true, stale: true };
+        const hydrated = await hydratePersistedBody(kindName, full.body, kind, {
+          docId: startDoc.id,
+          tracker: rt.attachments,
+          api,
+          link,
+          isLive,
+        });
+        if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+
+        clearTimer(rt);
+        let updated = null;
+        replaceByKey(clientKey, (d) => {
+          updated = {
+            ...d,
+            name: full.name,
+            revision: full.revision,
+            createdAt: full.createdAt,
+            updatedAt: full.updatedAt,
+            ...hydrated.fields,
+            loaded: true,
+            loading: false,
+            dirty: false,
+            saving: false,
+            conflict: null,
+            detached: false,
+            saveError: null,
+            remoteVersion: (d.remoteVersion ?? 0) + 1,
+          };
+          return updated;
+        });
+        if (updated) {
+          rt.lastSerializedBody = contentFingerprint(kindName, updated, kind);
+          rt.savedVersion = rt.version;
+          rt.dirtyContent = false;
+          rt.dirtyName = false;
+          rt.flushRequested = false;
+          rt.desiredRevision = full.revision;
+        }
+        return { ok: true, document: updated };
+      } catch (err) {
+        if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+          return { ok: true, stale: true };
+        }
+        if (isNotFound(err)) {
+          enterDetached(clientKey);
+          return { ok: false, detached: true, error: err };
+        }
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err }));
+        return { ok: false, error: err };
+      } finally {
+        if (rt.inFlight === task) rt.inFlight = null;
+      }
+    })();
+
+    rt.inFlight = task;
+    return task;
+  }
+
+  async function saveMineAsCopy(id) {
+    const doc = findDoc(id);
+    if (!doc || !doc.conflict || !isPersistedMode()) return { ok: false };
+    const clientKey = doc.clientKey;
+    const rt = runtimeFor(clientKey, doc);
+    if (rt.inFlight) await rt.inFlight;
+
+    const boundEpoch = epoch;
+    const link = api.bind?.();
+    const isLive = () => boundEpoch === epoch && (!link || link.live());
+
+    const task = (async () => {
+      try {
+        const startDoc = findByKey(clientKey);
+        if (!startDoc || !startDoc.conflict || !isLive()) return { ok: false };
+        replaceByKey(clientKey, (d) => ({ ...d, saving: true, saveError: null }));
+
+        const copySource = { ...startDoc, attached: {} };
+        const copyTracker = createAttachmentTracker();
+        const copyName = `${startDoc.name} (copy)`;
+        inFlightCreates++;
+        let res;
+        try {
+          res = await createDocumentWithAttachments(kindName, copySource, kind, {
+            name: copyName,
+            tracker: copyTracker,
+            api,
+            link,
+            isLive,
+          });
+        } catch (err) {
+          inFlightCreates = Math.max(0, inFlightCreates - 1);
+          flushDeferredCreates(boundEpoch);
+          throw err;
+        }
+        inFlightCreates = Math.max(0, inFlightCreates - 1);
+        if (res.stale || !isLive()) return { ok: true, stale: true };
+
+        seenCreatedIds.add(res.document.id);
+        for (let i = deferredCreates.length - 1; i >= 0; i--) {
+          if (deferredCreates[i].meta.id === res.document.id) deferredCreates.splice(i, 1);
+        }
+
+        const fields = duplicatedInMemoryFields(kindName, copySource, kind);
+        const made = {
+          ...fromMeta(res.document),
+          ...fields,
+          attached: {},
+          loaded: true,
+          loading: false,
+        };
+        const copyRt = runtimeFor(made.clientKey, made);
+        copyRt.attachments = copyTracker;
+        copyRt.lastSerializedBody = contentFingerprint(kindName, made, kind);
+
+        store.update((state) => {
+          const items = [...state.items, made].sort(compareCreatedAsc);
+          return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
+        });
+        flushDeferredCreates(boundEpoch);
+
+        // Reload the original document to the server's latest revision and clear its conflict.
+        try {
+          const full = await api.get(startDoc.id, link);
+          if (!isLive()) return { ok: true, stale: true };
+          const hydrated = await hydratePersistedBody(kindName, full.body, kind, {
+            docId: startDoc.id,
+            tracker: rt.attachments,
+            api,
+            link,
+            isLive,
+          });
+          if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+          clearTimer(rt);
+          let reloaded = null;
+          replaceByKey(clientKey, (d) => {
+            reloaded = {
+              ...d,
+              name: full.name,
+              revision: full.revision,
+              createdAt: full.createdAt,
+              updatedAt: full.updatedAt,
+              ...hydrated.fields,
+              loaded: true,
+              loading: false,
+              dirty: false,
+              saving: false,
+              conflict: null,
+              detached: false,
+              saveError: null,
+              remoteVersion: (d.remoteVersion ?? 0) + 1,
+            };
+            return reloaded;
+          });
+          if (reloaded) {
+            rt.lastSerializedBody = contentFingerprint(kindName, reloaded, kind);
+            rt.savedVersion = rt.version;
+            rt.dirtyContent = false;
+            rt.dirtyName = false;
+            rt.flushRequested = false;
+            rt.desiredRevision = full.revision;
+          }
+        } catch (reloadErr) {
+          if (boundEpoch !== epoch || isSuperseded(reloadErr) || (link && !link.live())) {
+            return { ok: true, stale: true };
+          }
+          if (isNotFound(reloadErr)) {
+            // Original was deleted on server after copy was already created: drop it cleanly.
+            clearTimer(rt);
+            rt.deleted = true;
+            viewports.delete(clientKey);
+            runtimes.delete(clientKey);
+            store.update((state) => ({
+              ...state,
+              items: state.items.filter((d) => d.clientKey !== clientKey),
+            }));
+          } else {
+            clearTimer(rt);
+            rt.lastSerializedBody = null;
+            rt.savedVersion = rt.version;
+            rt.dirtyContent = false;
+            rt.dirtyName = false;
+            rt.flushRequested = false;
+            replaceByKey(clientKey, (d) => ({
+              ...d,
+              loaded: false,
+              dirty: false,
+              saving: false,
+              conflict: null,
+              saveError: null,
+            }));
+          }
+        }
+
+        return { ok: true, copy: made };
+      } catch (err) {
+        if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+          return { ok: true, stale: true };
+        }
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err }));
+        return { ok: false, error: err };
+      } finally {
+        if (rt.inFlight === task) rt.inFlight = null;
+      }
+    })();
+
+    rt.inFlight = task;
+    return task;
+  }
+
+  async function setAttached(id, key, entry) {
+    const doc = findDoc(id);
+    if (!doc) return { ok: false };
+    const clientKey = doc.clientKey;
+    const rt = runtimeFor(clientKey, doc);
+    const applyLocalAttached = (target) => ({
+      ...target,
+      attached: { ...(target.attached ?? {}), [key]: entry },
+    });
+
+    if (!isPersistedMode()) {
+      let nextDoc = null;
+      replaceByKey(clientKey, (d) => {
+        nextDoc = applyLocalAttached(d);
+        return nextDoc;
+      });
+      if (nextDoc) rt.lastSerializedBody = contentFingerprint(kindName, nextDoc, kind);
+      return { ok: true };
+    }
+
+    if (isPausedDoc(doc)) {
+      let nextDoc = null;
+      replaceByKey(clientKey, (d) => {
+        nextDoc = applyLocalAttached(d);
+        return nextDoc;
+      });
+      if (nextDoc) rt.lastSerializedBody = contentFingerprint(kindName, nextDoc, kind);
+      rt.version++;
+      return {
+        ok: false,
+        conflict: Boolean(doc.conflict),
+        detached: Boolean(doc.detached),
+      };
+    }
+
+    if (!doc.persisted) {
+      let nextDoc = null;
+      replaceByKey(clientKey, (d) => {
+        nextDoc = { ...applyLocalAttached(d), dirty: true, saveError: null };
+        return nextDoc;
+      });
+      if (nextDoc) rt.lastSerializedBody = contentFingerprint(kindName, nextDoc, kind);
+      rt.version++;
+      rt.dirtyContent = true;
+      return scheduleSave(clientKey, { immediate: true });
+    }
+
+    if (rt.inFlight) await rt.inFlight;
+    const currentAfterWait = findByKey(clientKey);
+    if (!currentAfterWait) return { ok: false };
+    if (isPausedDoc(currentAfterWait)) {
+      let nextDoc = null;
+      replaceByKey(clientKey, (d) => {
+        nextDoc = applyLocalAttached(d);
+        return nextDoc;
+      });
+      if (nextDoc) rt.lastSerializedBody = contentFingerprint(kindName, nextDoc, kind);
+      rt.version++;
+      return {
+        ok: false,
+        conflict: Boolean(currentAfterWait.conflict),
+        detached: Boolean(currentAfterWait.detached),
+      };
+    }
+
+    const hasLocalEdits = Boolean(
+      currentAfterWait.dirty ||
+        rt.version > rt.savedVersion ||
+        rt.dirtyContent ||
+        rt.dirtyName,
+    );
+    if (hasLocalEdits) {
+      let nextDoc = null;
+      replaceByKey(clientKey, (d) => {
+        nextDoc = { ...applyLocalAttached(d), dirty: true, saveError: null };
+        return nextDoc;
+      });
+      if (nextDoc) rt.lastSerializedBody = contentFingerprint(kindName, nextDoc, kind);
+      rt.version++;
+      rt.dirtyContent = true;
+      return scheduleSave(clientKey, { immediate: true });
+    }
+
+    // Clean persisted Document: attach immediately and silently merge on 412.
+    const boundEpoch = epoch;
+    const link = api.bind?.();
+    const isLive = () => boundEpoch === epoch && (!link || link.live());
+
+    if (!currentAfterWait.loaded) {
+      const loaded = await ensureLoaded(currentAfterWait.id);
+      if (!loaded || !isLive()) return { ok: true, stale: true };
+    }
+    const startVersion = rt.version;
+
+    const task = (async () => {
+      try {
+        let current = findByKey(clientKey);
+        if (!current || !isLive()) return { ok: true, stale: true };
+        replaceByKey(clientKey, (d) => ({
+          ...applyLocalAttached(d),
+          saving: true,
+          saveError: null,
+        }));
+        current = findByKey(clientKey);
+        if (!current || !isLive()) return { ok: true, stale: true };
+        rt.lastSerializedBody = contentFingerprint(kindName, current, kind);
+
+        for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
+          current = findByKey(clientKey);
+          if (!current || !isLive()) return { ok: true, stale: true };
+          const prepared = await preparePersistedBody(kindName, current, kind, {
+            docId: current.id,
+            tracker: rt.attachments,
+            api,
+            link,
+            isLive,
+          });
+          if (prepared.stale || !isLive()) return { ok: true, stale: true };
+
+          const baseRevision = current.revision;
+          rt.inFlightWrite = {
+            expectedRevision: baseRevision != null ? baseRevision + 1 : null,
+            kind: "attach",
+          };
+          try {
+            const updated = await api.update(
+              current.id,
+              { body: prepared.body, revision: baseRevision },
+              link,
+            );
+            if (!isLive()) {
+              rt.inFlightWrite = null;
+              return { ok: true, stale: true };
+            }
+            rt.inFlightWrite = null;
+            replaceByKey(clientKey, (d) => ({
+              ...d,
+              revision: updated.revision,
+              updatedAt: updated.updatedAt,
+              saving: false,
+              saveError: null,
+              dirty: rt.version > startVersion,
+            }));
+            if (rt.version > startVersion) {
+              scheduleSave(clientKey, { immediate: false });
+            }
+            return { ok: true };
+          } catch (err) {
+            rt.inFlightWrite = null;
+            if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+              return { ok: true, stale: true };
+            }
+            if (isNotFound(err)) {
+              enterDetached(clientKey);
+              return { ok: false, detached: true, error: err };
+            }
+            if (!isConflict(err)) throw err;
+
+            // If local edits arrived while attaching, or retries exhausted, enter conflict preserving attached[key].
+            if (
+              rt.version > startVersion ||
+              rt.dirtyContent ||
+              rt.dirtyName ||
+              attempt === MAX_CONCURRENCY_RETRIES
+            ) {
+              enterConflict(clientKey, err?.body?.revision ?? null);
+              return { ok: false, conflict: true, error: err };
+            }
+
+            // Silently re-read latest server state, hydrate, merge attached[key], and retry PUT.
+            const latest = await api.get(current.id, link);
+            if (!isLive()) return { ok: true, stale: true };
+            const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
+              docId: current.id,
+              tracker: rt.attachments,
+              api,
+              link,
+              isLive,
+            });
+            if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+
+            if (rt.version > startVersion || rt.dirtyContent || rt.dirtyName) {
+              enterConflict(clientKey, latest.revision);
+              return { ok: false, conflict: true, error: err };
+            }
+
+            let merged = null;
+            replaceByKey(clientKey, (d) => {
+              merged = {
+                ...d,
+                name: latest.name,
+                revision: latest.revision,
+                createdAt: latest.createdAt,
+                updatedAt: latest.updatedAt,
+                ...hydrated.fields,
+                attached: { ...(hydrated.fields.attached ?? {}), [key]: entry },
+                loaded: true,
+                loading: false,
+                saving: true,
+                remoteVersion: (d.remoteVersion ?? 0) + 1,
+              };
+              return merged;
+            });
+            if (merged) {
+              rt.lastSerializedBody = contentFingerprint(kindName, merged, kind);
+              rt.desiredRevision = latest.revision;
+            }
+          }
+        }
+        return { ok: false, conflict: true };
+      } catch (err) {
+        if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+          return { ok: true, stale: true };
+        }
+        if (isNotFound(err)) {
+          enterDetached(clientKey);
+          return { ok: false, detached: true, error: err };
+        }
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
+        return { ok: false, error: err };
+      } finally {
+        if (rt.inFlight === task) rt.inFlight = null;
+      }
+    })();
+
+    rt.inFlight = task;
+    return task;
+  }
+
+  async function saveDetachedAsNew(id) {
+    const doc = findDoc(id);
+    if (!doc || !doc.detached || !isPersistedMode()) return { ok: false };
+    const clientKey = doc.clientKey;
+    const rt = runtimeFor(clientKey, doc);
+    if (rt.inFlight) await rt.inFlight;
+
+    const boundEpoch = epoch;
+    const link = api.bind?.();
+    const isLive = () => boundEpoch === epoch && (!link || link.live());
+
+    const task = (async () => {
+      try {
+        const startDoc = findByKey(clientKey);
+        if (!startDoc || !startDoc.detached || !isLive()) return { ok: false };
+        replaceByKey(clientKey, (d) => ({ ...d, saving: true, saveError: null }));
+
+        const oldId = startDoc.id;
+        const targetVersion = rt.version;
+        const newTracker = createAttachmentTracker();
+        inFlightCreates++;
+        let res;
+        try {
+          res = await createDocumentWithAttachments(kindName, startDoc, kind, {
+            name: startDoc.name,
+            tracker: newTracker,
+            api,
+            link,
+            isLive,
+          });
+        } catch (err) {
+          inFlightCreates = Math.max(0, inFlightCreates - 1);
+          flushDeferredCreates(boundEpoch);
+          throw err;
+        }
+        inFlightCreates = Math.max(0, inFlightCreates - 1);
+        if (res.stale || !isLive()) return { ok: true, stale: true };
+
+        seenCreatedIds.add(res.document.id);
+        for (let i = deferredCreates.length - 1; i >= 0; i--) {
+          if (deferredCreates[i].meta.id === res.document.id) deferredCreates.splice(i, 1);
+        }
+
+        aliases.set(oldId, res.document.id);
+        aliases.set(clientKey, res.document.id);
+        rt.attachments = newTracker;
+        rt.savedVersion = targetVersion;
+
+        let promoted = null;
+        store.update((state) => {
+          const items = state.items
+            .map((d) => {
+              if (d.clientKey !== clientKey) return d;
+              promoted = {
+                ...d,
+                id: res.document.id,
+                persisted: true,
+                revision: res.document.revision,
+                createdAt: res.document.createdAt,
+                updatedAt: res.document.updatedAt,
+                detached: false,
+                conflict: null,
+                saving: false,
+                saveError: null,
+                dirty: rt.version > rt.savedVersion,
+              };
+              return promoted;
+            })
+            .sort(compareCreatedAsc);
+          return {
+            ...state,
+            items,
+            openId: state.openId === oldId ? res.document.id : state.openId,
+            made: Math.max(state.made, items.length),
+          };
+        });
+        flushDeferredCreates(boundEpoch);
+
+        if (promoted) {
+          rt.lastSerializedBody = contentFingerprint(kindName, promoted, kind);
+        }
+        if (rt.version === rt.savedVersion) {
+          rt.dirtyContent = false;
+          rt.dirtyName = false;
+          rt.flushRequested = false;
+        } else if (!rt.deleted) {
+          scheduleSave(clientKey, { immediate: false });
+        }
+
+        return { ok: true, document: promoted };
+      } catch (err) {
+        if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+          return { ok: true, stale: true };
+        }
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
+        return { ok: false, error: err };
+      } finally {
+        if (rt.inFlight === task) rt.inFlight = null;
+      }
+    })();
+
+    rt.inFlight = task;
+    return task;
+  }
+
+  function discardDetached(id) {
+    const doc = findDoc(id);
+    if (!doc) return;
+    const rt = runtimes.get(doc.clientKey);
+    clearTimer(rt);
+    if (rt) rt.deleted = true;
+    viewports.delete(doc.clientKey);
+    runtimes.delete(doc.clientKey);
+    store.update((state) => {
+      const index = state.items.findIndex((d) => d.clientKey === doc.clientKey);
+      if (index === -1) return state;
+      const items = state.items.filter((d) => d.clientKey !== doc.clientKey);
+      if (!items.length) {
+        const next = blankDocument(state.made + 1);
+        return { items: [next], openId: next.id, made: state.made + 1 };
+      }
+      const openId =
+        state.openId === doc.id ? items[Math.min(index, items.length - 1)].id : state.openId;
+      return { ...state, items, openId };
+    });
+  }
+
   return {
     subscribe: (run) => store.subscribe(({ items, openId }) => run({ items, openId })),
     resolveId,
     ensureLoaded,
     flush,
     flushAll,
+    setAttached,
+    keepMine,
+    loadTheirs,
+    saveMineAsCopy,
+    saveDetachedAsNew,
+    discardDetached,
     viewport(id) {
       const doc = findDoc(id);
       if (!doc) return null;
@@ -821,9 +1765,15 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       // Echo / stale suppression (covers both SSE-before-HTTP and HTTP-before-SSE).
       if (doc.revision != null && meta.revision <= doc.revision) return;
       if (rt.inFlightWrite && meta.revision === rt.inFlightWrite.expectedRevision) return;
+      if (rt.inFlightWrite && (rt.inFlightWrite.kind === "rename" || rt.inFlightWrite.kind === "attach")) {
+        return;
+      }
 
-      // Preserve dirty local drafts (Ticket 04 turns this into the conflict bar).
-      if (isDirtyDoc(doc)) return;
+      if (doc.detached) return;
+      if (isDirtyDoc(doc)) {
+        enterConflict(doc.clientKey, meta.revision);
+        return;
+      }
 
       // Unloaded tab: refresh metadata only (and note desiredRevision if a load is in flight).
       if (!doc.loaded) {
@@ -876,8 +1826,11 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       const doc = findDoc(id);
       if (!doc || !doc.persisted) return;
 
-      // Preserve dirty local drafts (Ticket 04 turns this into the detached draft banner).
-      if (isDirtyDoc(doc)) return;
+      // Dirty local drafts become detached unsaved drafts with Save as new / Discard.
+      if (isDirtyDoc(doc)) {
+        enterDetached(doc.clientKey);
+        return;
+      }
 
       const wasOpen = get(store).openId === doc.id;
       const deletedName = doc.name;
@@ -940,9 +1893,19 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
           const meta = metaById.get(doc.id);
           if (!meta) {
-            // Vanished on server: preserve if dirty, drop cleanly otherwise.
+            // Vanished on server: detach if dirty, drop cleanly otherwise.
             if (isDirtyDoc(doc)) {
-              kept.push(doc);
+              const rt = runtimes.get(doc.clientKey);
+              clearTimer(rt);
+              if (rt) rt.flushRequested = false;
+              kept.push({
+                ...doc,
+                detached: true,
+                conflict: null,
+                saving: false,
+                saveError: null,
+                dirty: true,
+              });
             } else {
               const rt = runtimes.get(doc.clientKey);
               clearTimer(rt);
@@ -955,7 +1918,22 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
           seenIds.add(doc.id);
           if (isDirtyDoc(doc)) {
-            kept.push(doc);
+            if (!doc.detached && doc.revision != null && meta.revision > doc.revision) {
+              const rt = runtimes.get(doc.clientKey);
+              clearTimer(rt);
+              if (rt) rt.flushRequested = false;
+              const prevRev = doc.conflict?.serverRevision ?? null;
+              const nextRev = prevRev != null ? Math.max(prevRev, meta.revision) : meta.revision;
+              kept.push({
+                ...doc,
+                conflict: { serverRevision: nextRev },
+                saving: false,
+                saveError: null,
+                dirty: true,
+              });
+            } else {
+              kept.push(doc);
+            }
             continue;
           }
 
@@ -1063,10 +2041,32 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       const doc = findDoc(id);
       if (!doc || trimmed === doc.name) return Promise.resolve(doc);
       const rt = runtimeFor(doc.clientKey, doc);
+      const prevName = doc.name;
+      const isCleanPersisted =
+        isPersistedMode() &&
+        doc.persisted &&
+        !isPausedDoc(doc) &&
+        !doc.dirty &&
+        !rt.dirtyContent &&
+        !rt.dirtyName &&
+        !rt.inFlight;
+      if (isCleanPersisted) {
+        rt.previousNameBeforeRename = prevName;
+      } else {
+        rt.previousNameBeforeRename = null;
+      }
       replaceByKey(doc.clientKey, (d) => ({ ...d, name: trimmed }));
       if (!isPersistedMode()) return Promise.resolve(findByKey(doc.clientKey));
       rt.version++;
       rt.dirtyName = true;
+      if (isPausedDoc(doc)) {
+        replaceByKey(doc.clientKey, (d) => ({ ...d, dirty: true }));
+        return Promise.resolve({
+          ok: false,
+          conflict: Boolean(doc.conflict),
+          detached: Boolean(doc.detached),
+        });
+      }
       replaceByKey(doc.clientKey, (d) => ({ ...d, dirty: true, saveError: null }));
       return scheduleSave(doc.clientKey, { immediate: true });
     },
@@ -1094,6 +2094,8 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
             updatedAt: null,
             dirty: false,
             saving: false,
+            conflict: null,
+            detached: false,
             saveError: null,
           };
           const items = [...state.items];
@@ -1185,7 +2187,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
         });
       };
 
-      if (!isPersistedMode() || !doc.persisted) {
+      if (!isPersistedMode() || !doc.persisted || doc.detached) {
         removeLocal();
         return Promise.resolve();
       }
@@ -1247,7 +2249,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
 export function createToolDocuments(
   kinds,
-  { api = null, autosaveMs = DEFAULT_AUTOSAVE_MS, onRemoteDeleted = null } = {},
+  { api = null, autosaveMs = DEFAULT_AUTOSAVE_MS, onRemoteDeleted = null, onRemoteRenamed = null } = {},
 ) {
   let nextId = 1;
   let nextKey = 1;
@@ -1264,6 +2266,12 @@ export function createToolDocuments(
     for (const listener of [...remoteDeletedListeners]) listener(info);
   };
 
+  const remoteRenamedListeners = new Set();
+  if (typeof onRemoteRenamed === "function") remoteRenamedListeners.add(onRemoteRenamed);
+  const notifyRemoteRenamed = (info) => {
+    for (const listener of [...remoteRenamedListeners]) listener(info);
+  };
+
   const collections = Object.fromEntries(
     Object.entries(kinds).map(([name, kind]) => [
       name,
@@ -1274,6 +2282,7 @@ export function createToolDocuments(
         getMode: () => get(mode),
         autosaveMs,
         notifyRemoteDeleted,
+        notifyRemoteRenamed,
       }),
     ]),
   );
@@ -1379,6 +2388,10 @@ export function createToolDocuments(
     onRemoteDeleted(listener) {
       remoteDeletedListeners.add(listener);
       return () => remoteDeletedListeners.delete(listener);
+    },
+    onRemoteRenamed(listener) {
+      remoteRenamedListeners.add(listener);
+      return () => remoteRenamedListeners.delete(listener);
     },
     // Retained for standalone in-memory callers and existing unit tests.
     useProject(path) {

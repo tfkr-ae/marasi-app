@@ -160,10 +160,9 @@ timed("deleting an image prunes its attachment after PUT (not on failed PUT) and
   assert.equal(failed.ok, false);
   assert.equal(marasi.attachmentsOf(savedId).length, 1, "failed PUT must not prune attachment");
 
-  // Restore server revision and retry save: PUT succeeds and prunes AFTER PUT.
-  serverDoc.revision = savedRev;
+  // Resolve the 412 conflict with Keep mine: PUT succeeds and prunes AFTER PUT.
   const callCountBeforePrune = client.calls.length;
-  const retried = await drawings.flush(savedId);
+  const retried = await drawings.keepMine(savedId);
   assert.equal(retried.ok, true);
   assert.deepEqual(marasi.docs.get(savedId).body.files, {});
   assert.equal(marasi.attachmentsOf(savedId).length, 0, "unreferenced attachment pruned after PUT");

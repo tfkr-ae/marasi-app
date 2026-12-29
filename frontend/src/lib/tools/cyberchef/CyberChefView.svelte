@@ -9,6 +9,7 @@
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
 	import { registerMenuActions } from "../../keybindings/app.js";
 	import DocumentTabs from "../DocumentTabs.svelte";
+	import DocumentStatusBanner from "../DocumentStatusBanner.svelte";
 	import InsertPanel from "../InsertPanel.svelte";
 	import AttachDialog from "../AttachDialog.svelte";
 	import ChefFrame from "./ChefFrame.svelte";
@@ -19,7 +20,7 @@
 	import { chefInbox, drainInbox, pairInput, swapInput } from "./send.js";
 	import { recipeFile } from "./recipeFile.js";
 	import { ledgerStore } from "../../../stores/ledgerStore.js";
-	import { toastDone, toastError } from "../../toasts.js";
+	import { toastDone, toastError, toastWarning } from "../../toasts.js";
 	import { confirmModal } from "../../modals.js";
 	import { neutralVariant, primaryVariant } from "../../launchpad/format.js";
 	import { chefShown } from "../../platform.js";
@@ -35,6 +36,7 @@
 	let adapter = null;
 	let loading = true;
 	let failed = false;
+	let resolving = false;
 
 	const flush = () => frame?.flush();
 
@@ -53,6 +55,34 @@
 		}
 	};
 	const switchRecipe = () => switchDocument(modalStore, recipes, "recipe", "cyberchef.switch-recipe");
+
+	async function runResolution(label, action, { flushBefore = false } = {}) {
+		if (!current || resolving) return;
+		resolving = true;
+		try {
+			if (flushBefore) await flush();
+			const targetId = current?.id;
+			if (!targetId) return;
+			const res = await action(targetId);
+			if (res && !res.ok && res.error) {
+				if (res.conflict) toastWarning(toastStore, "Changed again on another client");
+				else if (!res.detached) toastError(toastStore, label, res.error);
+			}
+		} catch (err) {
+			toastError(toastStore, label, err);
+		} finally {
+			resolving = false;
+		}
+	}
+
+	const keepMine = () => runResolution("Keep mine failed", recipes.keepMine, { flushBefore: true });
+	const loadTheirs = () => runResolution("Load theirs failed", recipes.loadTheirs);
+	const saveCopy = () => runResolution("Save copy failed", recipes.saveMineAsCopy, { flushBefore: true });
+	const saveAsNew = () => runResolution("Save as new failed", recipes.saveDetachedAsNew, { flushBefore: true });
+	const discardDetached = () => {
+		if (!current || resolving) return;
+		recipes.discardDetached(current.id);
+	};
 
 	let inserting = Promise.resolve();
 	$: if (active && adapter && $chefInbox.length) {
@@ -196,6 +226,16 @@
 				on:click={openAttach}>Attach…</button
 			>
 		</DocumentTabs>
+		<DocumentStatusBanner
+			doc={current}
+			noun="recipe"
+			busy={resolving}
+			onKeepMine={keepMine}
+			onLoadTheirs={loadTheirs}
+			onSaveCopy={saveCopy}
+			onSaveAsNew={saveAsNew}
+			onDiscard={discardDetached}
+		/>
 		<div class="flex min-h-0 flex-1">
 			<div class="flex min-w-0 flex-1 flex-col">
 				{#if openInput.source && adapter && !loading}

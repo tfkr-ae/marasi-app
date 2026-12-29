@@ -92,10 +92,15 @@
 		const target = doc;
 		try {
 			const file = await makeFile($format);
+			const key = recordKey(chosen.kind, chosen.id);
 			const attached = await documentArtifacts.attach(target, chosen, file);
 			if (!project.live()) return;
-			documents.change(target.id, { attached });
-			await documents.flush?.(target.id);
+			if (documents.setAttached) {
+				await documents.setAttached(target.id, key, attached[key]);
+			} else {
+				documents.change(target.id, { attached });
+				await documents.flush?.(target.id);
+			}
 			toastDone(toastStore, `Attached ${file.name}`);
 			close();
 		} catch (err) {

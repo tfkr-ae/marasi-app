@@ -70,7 +70,11 @@
 	import { findingStore } from "../stores/findingStore.js";
 	import { testCaseStore } from "../stores/testCaseStore.js";
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
-	import { onRemoteToolDocumentDeleted, reportOpenToolDocuments } from "../lib/tools/documents.js";
+	import {
+		onRemoteToolDocumentDeleted,
+		onRemoteToolDocumentRenamed,
+		reportOpenToolDocuments,
+	} from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
 	import { reportUnsavedWorkshopEdits } from "../stores/workshopRigsStore.js";
 	import {
@@ -753,6 +757,9 @@
 		const stopToolDocumentToasts = onRemoteToolDocumentDeleted(({ message }) =>
 			toastDone(toastStore, message),
 		);
+		const stopToolDocumentRenameToasts = onRemoteToolDocumentRenamed(({ message }) =>
+			toastWarning(toastStore, message),
+		);
 		const stopReportingWorkshopEdits = reportUnsavedWorkshopEdits();
 		on("update-available", onUpdateAvailable);
 		on(QUIT_QUESTION_EVENT, onQuitQuestion);
@@ -821,6 +828,7 @@
 			stopReportingLogbookEdits();
 			stopReportingToolDocuments();
 			stopToolDocumentToasts();
+			stopToolDocumentRenameToasts();
 			stopReportingWorkshopEdits();
 			removeMenuShortcuts();
 			stopAbandonToasts?.();

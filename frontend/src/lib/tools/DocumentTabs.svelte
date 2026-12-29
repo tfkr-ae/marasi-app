@@ -40,6 +40,13 @@
 						onRename(doc.id);
 					}}>{doc.name}</button
 				>
+				{#if doc.conflict || doc.detached}
+					<span
+						class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning-500"
+						title={doc.conflict ? "Conflict — needs resolution" : "Deleted on another client"}
+						aria-label={doc.conflict ? "Conflict" : "Deleted on another client"}
+					></span>
+				{/if}
 				{#if hasArtifacts(doc)}
 					<Paperclip size="11" class="opacity-60" aria-label="Has Artifacts" />
 				{/if}

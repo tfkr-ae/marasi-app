@@ -10,6 +10,7 @@
 	import { registerMenuActions } from "../keybindings/app.js";
 	import { goToRoute } from "../navigation.js";
 	import DocumentTabs from "./DocumentTabs.svelte";
+	import DocumentStatusBanner from "./DocumentStatusBanner.svelte";
 	import ExcalidrawIsland from "./ExcalidrawIsland.svelte";
 	import InsertPanel from "./InsertPanel.svelte";
 	import AttachDialog from "./AttachDialog.svelte";
@@ -24,7 +25,7 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { ledgerStore } from "../../stores/ledgerStore.js";
-	import { toastError } from "../toasts.js";
+	import { toastError, toastWarning } from "../toasts.js";
 
 	export let active = true;
 
@@ -35,6 +36,7 @@
 	let api = null;
 	let lib = null;
 	let showInsert = false;
+	let resolving = false;
 	let stopApiChange = null;
 
 	$: current = $drawings.items.find((d) => d.id === $drawings.openId) ?? $drawings.items[0];
@@ -85,6 +87,33 @@
 			toastError(toastStore, "Duplicate failed", err);
 		}
 	}
+
+	async function runResolution(label, action, { flushBefore = false } = {}) {
+		if (!current || resolving) return;
+		if (flushBefore) island?.flush();
+		const targetId = current.id;
+		resolving = true;
+		try {
+			const res = await action(targetId);
+			if (res && !res.ok && res.error) {
+				if (res.conflict) toastWarning(toastStore, "Changed again on another client");
+				else if (!res.detached) toastError(toastStore, label, res.error);
+			}
+		} catch (err) {
+			toastError(toastStore, label, err);
+		} finally {
+			resolving = false;
+		}
+	}
+
+	const keepMine = () => runResolution("Keep mine failed", drawings.keepMine, { flushBefore: true });
+	const loadTheirs = () => runResolution("Load theirs failed", drawings.loadTheirs);
+	const saveCopy = () => runResolution("Save copy failed", drawings.saveMineAsCopy, { flushBefore: true });
+	const saveAsNew = () => runResolution("Save as new failed", drawings.saveDetachedAsNew, { flushBefore: true });
+	const discardDetached = () => {
+		if (!current || resolving) return;
+		drawings.discardDetached(current.id);
+	};
 
 	function canvasSize() {
 		const box = host?.getBoundingClientRect();
@@ -234,6 +263,16 @@
 			on:click={openAttach}>Attach…</button
 		>
 	</DocumentTabs>
+	<DocumentStatusBanner
+		doc={current}
+		noun="drawing"
+		busy={resolving}
+		onKeepMine={keepMine}
+		onLoadTheirs={loadTheirs}
+		onSaveCopy={saveCopy}
+		onSaveAsNew={saveAsNew}
+		onDiscard={discardDetached}
+	/>
 	<div class="flex min-h-0 flex-1">
 		<!-- svelte-ignore a11y-no-static-element-interactions -->
 		<div class="relative min-w-0 flex-1" bind:this={host} on:dragover|capture={onDragOver} on:drop|capture={onDrop}>

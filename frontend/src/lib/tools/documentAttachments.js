@@ -553,6 +553,24 @@ export function duplicatedInMemoryFields(kindName, source, kind) {
 }
 
 /**
+ * Reconciles `tracker` against the server's authoritative attachment list for a
+ * Document (used by Keep mine): forgets local mappings whose attachments were
+ * already deleted on the server so `preparePersistedBody` re-uploads them, and
+ * records remote-only attachments in `knownAttachmentIds` so pruning cleans
+ * them up after `PUT` succeeds.
+ */
+export function syncTrackerWithServerAttachments(tracker, serverAttachments) {
+  const serverIds = new Set((serverAttachments ?? []).map((att) => att.id));
+  for (const [fileId, desc] of tracker.drawingFiles.entries()) {
+    if (!serverIds.has(desc.attachmentId)) tracker.drawingFiles.delete(fileId);
+  }
+  for (const [hash, desc] of tracker.recipeInputsByHash.entries()) {
+    if (!serverIds.has(desc.attachmentId)) tracker.recipeInputsByHash.delete(hash);
+  }
+  tracker.knownAttachmentIds = serverIds;
+}
+
+/**
  * Deletes any Document attachments on `docId` that are no longer referenced by
  * the just-saved body, and forgets their local mappings so Undo re-uploads cleanly.
  */
