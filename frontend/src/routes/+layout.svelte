@@ -1062,35 +1062,38 @@
 			</AppRail>
 
 			<!-- Content area -->
-			<div id="content" class="flex-1 overflow-auto">
-				<div class="sticky top-0 z-20"><ConnectionBanner /></div>
-				<!-- The service has another project open than the pages show, or
-				     Marasi is stopped: they stay visible but read-only until the
-				     banner's Load it or Start. -->
-				<div
-					class="contents"
-					class:held-pages={pagesHeld($connectionStore.phase)}
-					inert={pagesHeld($connectionStore.phase)}
-					data-testid="pages"
-				>
-					{#key $pagesKey}
-						<slot />
-						{#if CyberChefView && cyberchefVisitedKey === $pagesKey}
-							<div class="h-full min-h-0" class:hidden={!cyberchefActive}>
-								<svelte:component this={CyberChefView} active={cyberchefActive} />
-							</div>
-						{/if}
-						{#if ExcalidrawView && excalidrawVisitedKey === $pagesKey}
-							<div class="h-full min-h-0" class:hidden={!excalidrawActive}>
-								<svelte:component this={ExcalidrawView} active={excalidrawActive} />
-							</div>
-						{/if}
-						<InterfacePages path={$page.url.pathname} />
-					{/key}
+			<div id="content" class="flex flex-1 flex-col overflow-hidden">
+				<div class="flex-none"><ConnectionBanner /></div>
+				<!-- The pages take what the banner leaves, and scroll on their own. -->
+				<div class="min-h-0 flex-1 overflow-auto">
+					<!-- The service has another project open than the pages show, or
+					     Marasi is stopped: they stay visible but read-only until the
+					     banner's Load it or Start. -->
+					<div
+						class="contents"
+						class:held-pages={pagesHeld($connectionStore.phase)}
+						inert={pagesHeld($connectionStore.phase)}
+						data-testid="pages"
+					>
+						{#key $pagesKey}
+							<slot />
+							{#if CyberChefView && cyberchefVisitedKey === $pagesKey}
+								<div class="h-full min-h-0" class:hidden={!cyberchefActive}>
+									<svelte:component this={CyberChefView} active={cyberchefActive} />
+								</div>
+							{/if}
+							{#if ExcalidrawView && excalidrawVisitedKey === $pagesKey}
+								<div class="h-full min-h-0" class:hidden={!excalidrawActive}>
+									<svelte:component this={ExcalidrawView} active={excalidrawActive} />
+								</div>
+							{/if}
+							<InterfacePages path={$page.url.pathname} />
+						{/key}
+					</div>
+					{#if Interact && showInteract}
+						<svelte:component this={Interact} />
+					{/if}
 				</div>
-				{#if Interact && showInteract}
-					<svelte:component this={Interact} />
-				{/if}
 			</div>
 			{#if $mobile}
 				<BottomBar primary={barPrimary} more={barMore} onConnections={openConnections} />

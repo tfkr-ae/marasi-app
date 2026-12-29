@@ -121,7 +121,7 @@ export function followPlace(element, view, { onCover = () => {}, onUncover = () 
     const now = isCovered();
     if (now && !covered) cover();
     else if (!now && covered) uncover();
-    else if (!covered) measure();
+    else measure();
   }
   // Until the page has been still for a while: toasts and sheets slide.
   function run() {
