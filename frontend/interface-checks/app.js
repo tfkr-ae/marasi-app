@@ -23,15 +23,26 @@ const run = promisify(execFile);
 const WEBRTC_OFF = fs.readFileSync(path.join(ROOT, "resources/frames/webrtc_off.js"), "utf8");
 /** How long a wait may take. Only a failure takes that long, so it is for a busy machine. */
 const LIMIT_MS = 60000;
+// Else Chrome can run an interface's timers once a second, though it is on
+// screen, after the page around it was mounted afresh.
+const UNTHROTTLED = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const freePort = () =>
+// Below the ports a system gives out by itself (from 32768 on Linux), and none
+// twice: one of those could go to another case, or to a connection, before what
+// it is for listens on it.
+let nextPort = 10000 + Math.floor(Math.random() * 8000);
+const isFree = (port) =>
   new Promise((resolve) => {
-    const server = net.createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
+    const server = net.createServer().once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
   });
+async function freePort() {
+  for (;;) {
+    const port = nextPort++;
+    if (await isFree(port)) return port;
+  }
+}
 
 async function until(what, check, { timeoutMs = LIMIT_MS, stuck } = {}) {
   for (const start = Date.now(); Date.now() - start < timeoutMs; await wait(50)) {
@@ -41,6 +52,9 @@ async function until(what, check, { timeoutMs = LIMIT_MS, stuck } = {}) {
   throw new Error(`timed out waiting for ${what}${stuck ? `; ${await stuck()}` : ""}`);
 }
 
+// Whether an animation that ends still runs on an element or around it.
+const MOVING = `(e) => document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target?.contains(e))`;
+
 /** What a case does in one browser's `page`. */
 function clientOf(page, until) {
   const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
@@ -48,8 +62,9 @@ function clientOf(page, until) {
     page,
     /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
     async click(selector, text) {
-      const where = `(() => { const e = ${find(selector, text)}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
-      // Not while it is still moving into place, or under something else.
+      const where = `(() => { const e = ${find(selector, text)}; if (!e || (${MOVING})(e)) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
+      // Not while it is still moving into place, or under something else. On a
+      // busy machine two looks can both come before the next frame.
       let last = null;
       const at = await until(`${selector} with "${text ?? ""}"`, async () => {
         const now = await page.evaluate(where);
@@ -116,7 +131,9 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
 
   const outside = path.join(dir, "outside.jsonl");
   const password = randomBytes(18).toString("base64url");
-  const env = { ...process.env, HOME: home };
+  // Go takes the config folder from XDG_CONFIG_HOME on Linux, if it is set, as
+  // GitHub's runners do: without a folder of its own, every case's app shares one.
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
   const marasi = async (...args) => {
     const call = run(cli, ["--config-dir", config, ...args], { env });
     call.child.stdin.end();
@@ -154,7 +171,7 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
     // The app turns preconnect off in every web view (browser_preferences.go),
     // which no page can do, so this browser has it off as WebView2 does.
     const browser = async (options) => {
-      const chrome = await launchChrome({ script: webRTCOff ? WEBRTC_OFF : null, preferences: { net: { network_prediction_options: 2 } }, ...options });
+      const chrome = await launchChrome({ script: webRTCOff ? WEBRTC_OFF : null, preferences: { net: { network_prediction_options: 2 } }, switches: UNTHROTTLED, ...options });
       stops.push(() => chrome.close());
       return chrome;
     };

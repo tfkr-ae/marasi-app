@@ -1243,9 +1243,15 @@
 	/* The rail still scrolls when its tiles overflow it, but without a
 	   scrollbar: one would take its width from the tiles and clip labels. */
 	:global(.nav-rail) {
+		/* Its own width, also where a font makes a label wider than that. */
+		grid-template-columns: minmax(0, 1fr);
 		overflow-x: hidden;
 		overflow-y: auto;
 		scrollbar-width: none;
+	}
+	:global(.nav-rail [data-rail-page] .app-rail-label) {
+		display: flex;
+		justify-content: center;
 	}
 	:global(.nav-rail::-webkit-scrollbar) {
 		display: none;

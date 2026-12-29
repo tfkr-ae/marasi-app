@@ -9,6 +9,10 @@ const MAC = process.platform === "darwin";
 const MOD = MAC ? "meta" : "ctrl";
 const letter = (key) => ({ key, code: `Key${key.toUpperCase()}`, keyCode: key.toUpperCase().charCodeAt(0) });
 const digit = (key) => ({ key, code: `Digit${key}`, keyCode: key.charCodeAt(0) });
+// A key that neither the app, a field nor Chrome has a use for. One the app leaves alone
+// goes on to Chrome, which on Linux opens its downloads for Ctrl+J, in a tab
+// over the app's.
+const FREE = letter("m");
 const ESCAPE = { key: "Escape", code: "Escape", keyCode: 27 };
 
 // The number the app calls one of its Go methods by.
@@ -150,11 +154,11 @@ export default async function (t, report) {
     await settings();
     await t.click("[data-keybindings-modal] button[aria-label='Add binding to Ledger']");
     await t.shows("[data-key-capture]");
-    await press(letter("j"));
+    await press(FREE);
     await t.gone("[data-key-capture]");
     await save();
     await focusField();
-    await press(letter("j"));
+    await press(FREE);
     await at("/ledger");
   });
   await report.check("another active profile applies at once", async () => {
@@ -167,8 +171,8 @@ export default async function (t, report) {
     await save();
     await focusPage();
     await forget();
-    await press(letter("j"));
-    assert.match(await got(), /\+j$/);
+    await press(FREE);
+    assert.match(await got(), /\+m$/);
     await press(digit("3"));
     await at("/ledger");
     assert.equal(await inside("window.kept"), true);
