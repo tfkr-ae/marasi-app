@@ -41,6 +41,13 @@ export const WORKSPACE_AREAS = {
   armory_dock: dockArea(ARMORY_DOCK),
   logbook_dock: dockArea(LEDGER_DOCK),
   extensions_dock: dockArea(LEDGER_DOCK),
+  workshop_dock: dockArea(LEDGER_DOCK),
+  workshop_split: {
+    defaults: { split: 0.56 },
+    sanitize: (raw = {}) => ({
+      split: isNumber(raw.split) ? Math.round(clamp(raw.split, 0.25, 0.78) * 1000) / 1000 : 0.56,
+    }),
+  },
   ledger_drawer: {
     defaults: { split: DRAWER_SPLIT.default, leftExpanded: false, rightExpanded: false },
     sanitize: (raw = {}) => ({

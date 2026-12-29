@@ -62,6 +62,15 @@ export const SERVICE_EVENTS = [
   "rig.log",
   "rig.event",
   "rig.resync",
+  // Workshop (Bench snippets, runs and hook)
+  "workshop.snippet.created",
+  "workshop.snippet.updated",
+  "workshop.snippet.deleted",
+  "workshop.run.completed",
+  "workshop.hook.attached",
+  "workshop.hook.detached",
+  "workshop.hook.pending",
+  "workshop.hook.log",
   // Documents, which hold a rig's saved data and settings
   "document.created",
   "document.updated",

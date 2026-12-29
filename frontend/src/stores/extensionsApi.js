@@ -128,9 +128,15 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       const extension = { ...toExtension(item), ...toDetails(item) };
       return { ...extension, savedKeys: await savedKeys(link, tokens, extension) };
     },
-    /** Installs `{bytes}`, a package file's, or `{packageId}`, the library's (extensionsStore.install). */
-    install(link, tokens, { bytes, packageId }, { reattachFrom, replace, awaitApproval }) {
-      const options = { ...(reattachFrom ? { reattach_from: reattachFrom } : {}), ...(replace ? { replace } : {}), ...(awaitApproval ? { await_approval: true } : {}) };
+    /** Installs `{bytes}`, a package file's, `{packageId}`, the library's, or `{files}`, JSON authoring files (extensionsStore.install). */
+    install(link, tokens, { bytes, packageId, files }, { reattachFrom, replace, approve, awaitApproval } = {}) {
+      const options = {
+        ...(reattachFrom ? { reattach_from: reattachFrom } : {}),
+        ...(replace ? { replace } : {}),
+        ...(approve ? { approve: true } : {}),
+        ...(awaitApproval ? { await_approval: true } : {}),
+      };
+      if (files) return change(link, tokens, "POST", "/rigs", { body: { files, ...options } });
       return change(link, tokens, "POST", "/rigs", packageId ? { body: { package_id: packageId, ...options } } : { query: options, raw: bytes, contentType: PACKAGE_FILE });
     },
     /** Approves the package `digest` of `id`, saving `settings` with it when given. */

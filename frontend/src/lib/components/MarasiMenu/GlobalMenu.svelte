@@ -39,6 +39,7 @@
 		Swords,
 		ChefHat,
 		Hammer,
+		Toolbox,
 		CookingPot,
 		Sun,
 		ToggleLeft,
@@ -139,6 +140,7 @@
 		"global.go-armory": () => closeAndGoto("/armory"),
 		"global.go-logbook": () => closeAndGoto("/logbook"),
 		"global.go-extensions": () => closeAndGoto("/extensions"),
+		"global.go-workshop": () => closeAndGoto("/workshop"),
 		"global.go-cyberchef": () => closeAndGoto("/cyberchef"),
 		"global.go-excalidraw": () => closeAndGoto("/excalidraw"),
 		"global.go-interact": () =>
@@ -213,6 +215,7 @@
 		"global.go-armory": Swords,
 		"global.go-logbook": BookOpenCheckIcon,
 		"global.go-extensions": Hammer,
+		"global.go-workshop": Toolbox,
 		"global.go-cyberchef": ChefHat,
 		"global.go-excalidraw": Brush,
 		"global.go-interact": ZapIcon,

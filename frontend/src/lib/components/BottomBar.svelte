@@ -123,6 +123,7 @@
 							{#if item.dot}
 								<span
 									class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {item.dot}"
+									data-testid="bottom-bar-more-{item.id}-dot"
 								></span>
 							{/if}
 						</span>
@@ -163,6 +164,12 @@
 							class="badge-icon variant-filled-primary absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none ring-2 ring-surface-50 dark:ring-surface-800"
 							>{item.badge}</span
 						>
+					{/if}
+					{#if item.dot}
+						<span
+							class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {item.dot}"
+							data-testid="bottom-bar-{item.id}-dot"
+						></span>
 					{/if}
 				</span>
 			</button>

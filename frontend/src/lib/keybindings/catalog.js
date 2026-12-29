@@ -51,7 +51,7 @@ export function railSlotDefaultBinding(page, index, platform) {
   return `${platform === MACOS ? "meta" : "ctrl"}+${key}`;
 }
 
-// The 10 reorderable built-in navigation actions below Home. Their metadata
+// The 11 reorderable built-in navigation actions below Home. Their metadata
 // (label, description, keywords) lives on BUILTIN_RAIL_PAGES in railOrder.js.
 // Their order and default keys follow the app rail order: slots 2–8 take
 // primary+2..8, and overflow slots 9–17 take primary+alt+shift+1..9. Every
@@ -330,6 +330,15 @@ const TAIL_FACTORY_ACTIONS = [
   ...pageActions("extensions", [
     ["focus-search", "Search Rigs", "Jump to search input", "search, find, rigs, rigging, extensions", primary("s")],
     ["toggle-sidebar", "Toggle Rigging Sidebar", "Collapse or expand the rigging sidebar", "sidebar, dock, rigs, rigging, extensions, collapse, expand", primary("\\")],
+  ]),
+  ...pageActions("workshop", [
+    ["save", "Save", "Save the open snippet or rig", "save, snippet, rig, lua, workshop", primary("s")],
+    ["focus-search", "Search Workshop", "Jump to the Workshop sidebar search", "search, find, snippets, rigs, workshop", primary("shift+\\")],
+    ["toggle-sidebar", "Toggle Workshop Sidebar", "Collapse or expand the Workshop sidebar", "sidebar, dock, workshop, collapse, expand", primary("\\")],
+    ["new-snippet", "New Snippet", "Create a new Lua snippet in Bench", "new, create, snippet, script, hook, lua, bench", primary("n")],
+    ["run-or-attach", "Run or Attach", "Run the selected script snippet, or attach/detach the hook snippet", "run, stop, attach, detach, execute, lua, bench, hook", primary("enter")],
+    ["toggle-prettify", "Toggle Prettify", "Prettify the active editor", "prettify, raw, indent, lua, json, xml, html, javascript, css", primary("shift+j")],
+    ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the active editor's lines", "toggle, linewrap", primary("shift+w")],
   ]),
   // A rig's interface (/extension/<id>).
   ...pageActions("interface", [

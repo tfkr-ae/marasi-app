@@ -99,6 +99,7 @@ export const CONTEXTS = [
     ["logbook", "Logbook"],
     ["compass", "Compass"],
     ["extensions", "Rigging"],
+    ["workshop", "Workshop"],
     ["cyberchef", "CyberChef"],
     ["excalidraw", "Excalidraw"],
   ].map(([id, label]) => ({

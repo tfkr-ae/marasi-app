@@ -81,6 +81,8 @@
 	import { followerFor } from "../lib/extensions/actions.js";
 	import { reviewExtension } from "../lib/extensions/approval.js";
 	import { waitingBadge, waitingText } from "../lib/extensions/waiting.js";
+	import { workshopIndicator } from "../lib/workshop/workshopIndicator.js";
+	import { workshopStore } from "../stores/workshopStore.js";
 	import { interfaceIcon } from "../lib/extensions/interface/icons.js";
 	import InterfacePages from "../lib/extensions/interface/InterfacePages.svelte";
 	import { interfaceIdOf, interfacePath, reopenablePath } from "../lib/extensions/interface/route.js";
@@ -253,6 +255,9 @@
 	// The Extensions icon's badge: how many wait for approval (see waitingBadge).
 	const waitingExtensions = select(extensionsStore, (s) => s.waiting.length);
 	$: approvalBadge = waitingBadge($waitingExtensions);
+	// The Workshop icon's live Bench hook indicator dot (see workshopIndicator).
+	const workshopHook = select(workshopStore, (s) => s.hook);
+	$: workshopDot = workshopIndicator($workshopHook);
 	// A project opened with extensions that wait says so in one toast, once it shows.
 	// The project is passed only so that another one asks again.
 	$: if ($appState.started && $connectionStore.phase === "connected" && $connectionStore.loaded) toastWaiting($loadedProject);
@@ -277,23 +282,28 @@
 		checkpoint: heldBadge.title,
 		armory: runningBadge.title,
 		extensions: approvalBadge.title,
+		workshop: workshopDot.title,
 	};
 	$: barBadges = {
 		checkpoint: heldBadge.label,
 		armory: runningBadge.label,
 		extensions: approvalBadge.label,
 	};
+	$: barDots = {
+		workshop: workshopDot.dot,
+	};
 	function openRailPage(item) {
 		if (item.id === "interact") return openInteract();
 		return goToRoute(item.route);
 	}
-	function toBottomBarItem(item, badges) {
+	function toBottomBarItem(item, badges, dots) {
 		return {
 			id: item.id,
 			label: item.label,
 			icon: RAIL_ICONS[item.id],
 			path: item.route,
 			...(badges[item.id] ? { badge: badges[item.id] } : {}),
+			...(dots[item.id] ? { dot: dots[item.id] } : {}),
 			go: () => openRailPage(item),
 		};
 	}
@@ -437,11 +447,11 @@
 	// resolved rail order: Home + first 4 visible pages in the bar, the rest
 	// under More in rail order, followed by Settings.
 	$: barPrimary = bottomBarSplit.primary.map((item) =>
-		toBottomBarItem(item, barBadges),
+		toBottomBarItem(item, barBadges, barDots),
 	);
 	$: barMore = [
 		...bottomBarSplit.more.map((item) =>
-			toBottomBarItem(item, barBadges),
+			toBottomBarItem(item, barBadges, barDots),
 		),
 		...$extensionInterfaces.map(({ id, name, label, title, icon }) => ({
 			id: `extension-${id}`,
@@ -903,7 +913,7 @@
 						>
 							<svelte:fragment slot="lead">
 								<div
-									class="{item.id === 'checkpoint' || item.id === 'armory' || item.id === 'extensions' ? 'relative ' : ''}flex justify-center items-center w-full"
+									class="{item.id === 'checkpoint' || item.id === 'armory' || item.id === 'extensions' || item.id === 'workshop' ? 'relative ' : ''}flex justify-center items-center w-full"
 								>
 									<svelte:component this={RAIL_ICONS[item.id]} size="20" />
 									{#if item.id === "checkpoint" && heldBadge.label}
@@ -924,6 +934,12 @@
 											data-testid="extensions-badge"
 											aria-label={approvalBadge.title}
 										>{approvalBadge.label}</span>
+									{:else if item.id === "workshop" && workshopDot.active}
+										<span
+											class="pointer-events-none absolute left-1/2 -top-1 ml-2 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {workshopDot.dot}"
+											data-testid="workshop-hook-dot"
+											aria-label="Bench hook active"
+										></span>
 									{/if}
 								</div>
 							</svelte:fragment>
