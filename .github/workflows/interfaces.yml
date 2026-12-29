@@ -25,7 +25,7 @@ on:
       - frontend/src/lib/launchpad/format.js
       - frontend/src/lib/logbook/severityColors.js
       - frontend/interface-checks/**
-      - extension-starter/**
+      - skills/marasi-rig-ui/references/**
       - frontend/tool-checks/chrome.js
       - frontend/tool-checks/report.js
       - frontend/src/lib/keybindings/**

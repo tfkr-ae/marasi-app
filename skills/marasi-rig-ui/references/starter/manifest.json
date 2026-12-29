@@ -1,6 +1,6 @@
 {
-  "id": "you/my-extension",
-  "name": "My Extension",
+  "id": "you/my-rig",
+  "name": "My Rig",
   "version": "0.1.0",
   "author": "You",
   "description": "What it does, in one line.",
@@ -10,7 +10,7 @@
     "marasi-app": {
       "ui": "assets/web/index.html",
       "sdk": 1,
-      "rail": { "label": "My Ext", "icon": "puzzle" }
+      "rail": { "label": "My Rig", "icon": "puzzle" }
     }
   }
 }

@@ -1,4 +1,4 @@
-// The starter (extension-starter/), as an author has it: a clean copy,
+// The starter (skills/marasi-rig-ui/references/starter/), as an author has it: a clean copy,
 // installed from its lockfile, built to one HTML file, and pushed at each save.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -8,8 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-const STARTER = fileURLToPath(new URL("../../../extension-starter", import.meta.url));
-const TITLE = "My Extension";
+const STARTER = fileURLToPath(new URL("../../../skills/marasi-rig-ui/references/starter", import.meta.url));
+const TITLE = "My Rig";
 const run = promisify(execFile);
 // npm is a script of its own on Windows.
 const shell = process.platform === "win32";
@@ -72,7 +72,7 @@ export default async function (t, report) {
       await capture("/first");
       const said = start(process.env.MARASI_CLI, ["--config-dir", t.cliConfig, "rig", "push", "--watch"]);
       await t.until("the push", () => /enabled/.test(said()));
-      await t.click("[data-testid=interface-tile]", "My Ext");
+      await t.click("[data-testid=interface-tile]", "My Rig");
       await t.click("[data-testid=approve-interface] button", "Approve and open");
       await t.until("the request", async () => (await cells())?.length === 1);
       assert.match((await cells())[0].join(" "), /^\/first 404 m-num m-status-4xx/);
@@ -86,7 +86,7 @@ export default async function (t, report) {
       const watch = start("npm", ["run", "dev"], { shell });
       await t.until("the first build", () => /built in/.test(watch()));
       const app = path.join(folder, "src/App.svelte");
-      fs.writeFileSync(app, fs.readFileSync(app, "utf8").replace("<h1>My Extension</h1>", "<h1>Saved</h1>"));
+      fs.writeFileSync(app, fs.readFileSync(app, "utf8").replace("<h1>My Rig</h1>", "<h1>Saved</h1>"));
       await t.until("the new version", async () => {
         // The device may ask again for other HTML.
         await t.page.evaluate(`[...document.querySelectorAll("[data-testid=approve-interface] button")].find((e) => e.textContent.includes("Approve and open"))?.click()`);

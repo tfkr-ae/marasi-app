@@ -1,0 +1,95 @@
+---
+name: marasi-rig-ui
+description: Build a Marasi App Rig interface (custom HTML/CSS/JS GUI page for a Marasi rig, extension, or plugin). Use when authoring, styling, debugging, or bundling a Rig interface (`clients["marasi-app"]`), calling `window.marasi`, styling with `.m-*` classes, declaring permissions, or building a single-file Vite/Svelte UI. For Lua hooks, routes, or the `marasi` CLI, use `marasi skill`.
+---
+
+# Marasi Rig UI
+
+A **Rig interface** is a single self-contained HTML file that a Marasi rig brings to Marasi App as a rail page (and previews live in **Workshop → Rigs**). It runs in a sandboxed view and talks to the open project only through `window.marasi`.
+
+For Lua authoring (`hooks.lua`, `routes.lua`, colon-call `marasi.*` APIs like `marasi.strings:has_prefix(...)` and `req:headers():get(...)`) or CLI commands (`marasi rig ...`, `marasi workshop ...`), run `marasi skill` and `marasi rig api`.
+
+## References
+
+- [`references/guide.md`](references/guide.md) — full manifest schema, permission matrix, state persistence, sandbox table, and phone layout behavior. Read before changing manifest fields, permissions, `background`, or mobile behavior.
+- [`references/styles.md`](references/styles.md) — every `.m-*` class, `--m-*` CSS variable, and keyboard/ARIA pattern for tabs, segments, and grids. Read before styling or writing custom CSS.
+- [`references/marasi.d.ts`](references/marasi.d.ts) — complete TypeScript definitions for `window.marasi`. Read before calling SDK methods or reading event payloads.
+- [`references/starter/`](references/starter/) — ready-to-copy Vite + Svelte single-file Rig template (`manifest.json`, `routes.lua`, `vite.config.js`, `src/App.svelte`). Copy when scaffolding a new Rig interface.
+
+## Workflow
+
+1. **Scaffold the rig.** Copy [`references/starter/`](references/starter/) for a bundled UI, or author a single HTML asset directly in **Workshop → Rigs** for a small interface. Declare `clients["marasi-app"]` in `manifest.json`:
+   ```json
+   "clients": {
+     "marasi-app": {
+       "ui": "assets/web/index.html",
+       "sdk": 1,
+       "styles": true,
+       "background": false,
+       "rail": { "label": "Archive", "icon": "archive" }
+     }
+   }
+   ```
+   Keep `ui` under `assets/`, `sdk: 1`, and `rail.label` to a short word (at most 20 characters shown). `rail.icon` is a Lucide icon name supported by the app (unknown names fall back to `puzzle`).
+2. **Declare minimal permissions.** List only the `permissions` in `manifest.json` that Lua or the interface calls. The researcher reviews every permission on approval, and adding one requires re-approval.
+3. **Implement with `window.marasi` and `.m-*` classes.** Follow the sandbox, SDK, and theme rules below.
+4. **Verify and ship.** Run `npm run check && npm run build` and confirm `assets/web/index.html` is the sole built file with no external `<script src>`, `<link href>`, or `<img src>` references. Exercise the interface live via `npm run dev` + `marasi rig push --watch` (or **Workshop → Rigs**), inspect the rig's **Logs** tab for `Interface` errors, and pack with `marasi rig pack` (`.marasi-rig`).
+
+## Sandbox and CSP
+
+Rig interfaces render untrusted traffic and run inside a double-sandboxed web view/frame with a strict CSP:
+
+- **One self-contained HTML file.** Network calls (`fetch`, remote scripts, images, fonts) are blocked. Inline all JS and CSS, and embed images or fonts as `data:` URIs.
+- **Delegate privileged work to Lua.** Secrets (`marasi:secrets()`), outbound HTTP (`network` permission), launches, scope mutations, `state`, `emit`, and `request_builder` stay on the Marasi instance. Expose them via `routes.lua` and call them with `marasi.call(route, input)`.
+- **No browser storage, forms, dialogs, or workers.** `localStorage`, cookies, IndexedDB, form submission, `alert`/`confirm`, popups, subframes, workers, `eval`, WebAssembly, and dynamic external `import()` are disabled. Persist state with `marasi.store` or `marasi.documents`, handle clicks and `Enter` in inputs instead of form submits, and use plain `<a href="https://...">` links for external URLs (opened only on user click).
+- **Escape captured traffic.** Traffic is untrusted: render it as text, never through `{@html}` or `innerHTML`.
+- **Navigation and hangs.** Navigating the frame stops the interface. App shortcuts win over page shortcuts (focused text fields keep text-editing keys). An unresponsive interface is flagged on screen and stopped after ~30 s when hidden.
+
+## `window.marasi` SDK
+
+Marasi App injects `window.marasi` before your HTML runs — import nothing, and keep `marasi.d.ts` in your project for type checking.
+
+- **Lua-aligned shapes.** Method names, option fields, and responses match `marasi rig api`, using `null` for Lua `nil`, `Uint8Array` for raw bytes, and arrays for multi-return calls (`const [inScope, ruleId] = await marasi.scope.check(url)`).
+- **Calling `routes.lua`.** `await marasi.call("hosts", { limit: 10 })` runs a route handler. Empty Lua tables serialize as `{}` — normalize list fields with `Array.from(...)`.
+- **Errors.** Refused calls reject with `Marasi.SDKError` carrying `.code` (`permission_denied`, `invalid_argument`, `not_found`, or custom codes from `marasi:error(code, message)`).
+- **State and events.** `marasi.store(name, initial, { persist: true })` returns a Svelte-compatible store (`$store`) synced to the project (last-write-wins; await `store.ready` before mutating fields and watch `store.error`). Use `marasi.documents` for structured records. Listen with `marasi.on`, `marasi.traffic.on`, and `marasi.documents.on`, and re-read displayed state in `marasi.on_resync` (each returns an unsubscribe function).
+- **User activation.** `marasi.ui.copy`, `marasi.ui.save_file`, and external link clicks work only immediately after a user click or key press.
+- **Logging.** Uncaught errors, `console.error`, `console.warn`, and `marasi.log(msg, level)` appear in the rig's **Logs** tab marked `Interface`.
+
+## Permissions and approval
+
+Lua and the interface share `manifest.json`'s `permissions`:
+
+| Permission | Enables on `window.marasi` |
+|---|---|
+| None | `ready`, `call`, `on`, `on_resync`, `log`, `store`, `settings`, `documents`, `ui` (except `ui.open`) |
+| `ui:navigate` | `ui.open` |
+| `traffic:read` / `traffic:write` | `traffic` reads & `traffic.on` / highlight, metadata, note writes |
+| `logbook:read` / `logbook:write` | `logbook` reads / creates, updates, deletes, links, artifacts |
+| `launchpad:read` / `launchpad:write` | `launchpad` reads / creates, updates, deletes, links, moves |
+| `scope:read` | `scope` (`rules`, `check`, `default_policy`, `enabled`) |
+
+Each device approves a Rig interface separately by the SHA-256 of its HTML, so CLI approval (`marasi rig approve`) still prompts on first open in Marasi App. `marasi rig push --watch` marks builds as development so reloads run without re-prompting while permissions stay within the package's last approval. `background: true` starts the interface hidden on project open once approved with background consent (toggled per device on **Rigging**). On iOS, Rig interfaces require enabling Settings → Rigging → Rig interfaces.
+
+## Styling and mobile
+
+- With `styles: true` (default), Marasi injects `.m-*` classes (`m-page`, `m-toolbar`, `m-panes`, `m-pane`, `m-table`, `m-btn`, `m-input`, `m-badge-*`, `m-method-*`, `m-status-*`, `m-highlight-1..8`) and `--m-*` variables inside `@layer marasi`, so your own rules override cleanly.
+- Style exclusively with `--m-*` variables (`--m-page`, `--m-panel`, `--m-line`, `--m-text`, etc.) so both light and dark modes (`data-m-theme`) stay legible. Read `marasi.ui.theme` (`mode`, `text_scale`, `highlights`, `compact`) and subscribe via `marasi.ui.on_theme`.
+- On phones (~360–430 px wide), Marasi already clears status bars, bottom bars, home indicators, and the keyboard — fill the viewport without `env(safe-area-inset-*)`. Give one table column `m-fill` and constrain wide columns with `max-width` so tables never overflow horizontally; switch layouts when `marasi.ui.theme.compact` is `true`.
+
+## Vite single-file build
+
+Bundle with `vite-plugin-singlefile` targeting `assets/web`:
+
+```js
+export default defineConfig({
+  plugins: [svelte(), viteSingleFile()],
+  build: {
+    outDir: "assets/web",
+    emptyOutDir: false, // keeps assets/web/index.html present while `push --watch` reads it
+    modulePreload: false,
+  },
+});
+```
+
+Keep `src/`, `node_modules/`, and build config out of the packed `.marasi-rig` archive. During development, run `npm run dev` (`vite build --watch`) alongside `marasi rig push --watch` to hot-reload every save into the open project.

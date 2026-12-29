@@ -48,7 +48,7 @@
 
 <main class="m-page">
   <header class="m-toolbar">
-    <h1>My Extension</h1>
+    <h1>My Rig</h1>
     <input class="m-input filter" aria-label="Filter" placeholder="Filter" autocapitalize="off" autocomplete="off" spellcheck="false" bind:value={$view.query} oninput={readSoon} />
     {#if error}<span class="m-error" role="alert">{error}</span>{/if}
   </header>

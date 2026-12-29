@@ -1,4 +1,4 @@
-# Styles for an extension interface
+# Styles for a Rig interface
 
 Every interface gets these classes and CSS variables from Marasi App, unless its manifest says `"styles": false`. They look like the app's own pages, and follow light and dark, text size and the researcher's highlight colours by themselves.
 

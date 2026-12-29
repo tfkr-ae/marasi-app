@@ -221,9 +221,9 @@ The app can't see a key pressed in the view, so the interface passes it on.
 
 ### For authors
 
-- **The guide** is `docs/extension-interfaces/README.md`, and `styles.md` beside it lists every class and variable.
-- **The types** of `window.marasi` are `sdk/marasi.d.ts`, by hand. `types.test.js` holds them to the SDK's methods, option fields and events, and the `types` case to what a real Marasi answers and to the Lua API's options.
-- **The starter** is `extension-starter/`: Vite and Svelte, its dependencies pinned, with copies of the types and `styles.md`, which `interfaceTheme.test.js` compares. The `starter` case installs, builds and pushes a clean copy with `push --watch`. It needs the npm registry, or npm's cache.
+- **The skill & guide** are `skills/marasi-rig-ui/SKILL.md` and `skills/marasi-rig-ui/references/guide.md`, with `styles.md` beside them listing every class and variable.
+- **The types** of `window.marasi` are `sdk/marasi.d.ts`, by hand, copied to `skills/marasi-rig-ui/references/marasi.d.ts` and `skills/marasi-rig-ui/references/starter/marasi.d.ts` (compared by `interfaceTheme.test.js`). `types.test.js` holds them to the SDK's methods, option fields and events, and the `types` case to what a real Marasi answers and to the Lua API's options.
+- **The starter** is `skills/marasi-rig-ui/references/starter/`: Vite and Svelte, its dependencies pinned, with copies of the types and `styles.md`, which `interfaceTheme.test.js` compares. The `starter` case installs, builds and pushes a clean copy with `push --watch`. It needs the npm registry, or npm's cache.
 
 ### Adding to it
 
@@ -237,11 +237,11 @@ Each kind of thing has a file of its own, and one line in a list. The lists have
 | Unit tests, with the SDK, a real port and a fake Marasi | `<name>.test.js`, over `openInterface` (`testKit.js`) | |
 | End-to-end checks | `frontend/interface-checks/cases/<name>.js` | |
 | The example's use of it | `interface-checks/extensions/example/web/parts/<name>.html` | |
-| A method's type, and its option fields and events | `sdk/marasi.d.ts`, then `cp` it to `extension-starter/` | |
+| A method's type, and its option fields and events | `sdk/marasi.d.ts`, then `cp` it to `skills/marasi-rig-ui/references/` and `skills/marasi-rig-ui/references/starter/` | |
 | The hostile rig's attacks | `interface-checks/extensions/hostile/web/attacks/<name>.html` | |
 
 - **Permissions:** add what an example needs to its `manifest.json`, and leave the hostile one without any.
-- **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. List it in `docs/extension-interfaces/styles.md` too, and `cp` that to `extension-starter/`. Use the variables, never a colour of your own.
+- **Styles:** a class goes into `sdk/styles.css` with a comment that says what it is for, and into the example's `look.html`, which a test holds to every class. List it in `skills/marasi-rig-ui/references/styles.md` too, and `cp` that to `skills/marasi-rig-ui/references/starter/`. Use the variables, never a colour of your own.
 - **Global actions:** a new one can be faked by a rig, so it must not delete data or send it out without asking.
 
 ### Checking it

@@ -40,7 +40,7 @@ Lua rules that decide which requests, responses and messages are intercepted
 ### Application File Format
 SQLite-based application file format stores:
 - Complete request/response data with timing
-- Extension management and settings
+- Rig management and settings
 - Launchpad entries for request replay
 - Comprehensive logging system
 - User notes and hostname waypoints
@@ -79,9 +79,9 @@ wails3 dev
 2. Continue with the scratchpad project / create a new project
 3. Begin intercepting and analyzing web traffic
 
-## Extensions
+## Rigs
 
-An extension can bring a page of its own to the app. [The guide](docs/extension-interfaces/README.md) says how, and [`extension-starter/`](extension-starter) is a project to copy.
+A rig can bring a page of its own to Marasi App. The [`skills/marasi-rig-ui/`](skills/marasi-rig-ui/SKILL.md) agent skill holds the [interface guide](skills/marasi-rig-ui/references/guide.md), [styles reference](skills/marasi-rig-ui/references/styles.md), [SDK types](skills/marasi-rig-ui/references/marasi.d.ts), and the [Vite + Svelte starter](skills/marasi-rig-ui/references/starter) to copy.
 
 # GitHub Discussion
 Use the [GitHub Discussion](https://github.com/tfkr-ae/marasi-app/discussions) to provide feedback, ask questions or discuss the project.

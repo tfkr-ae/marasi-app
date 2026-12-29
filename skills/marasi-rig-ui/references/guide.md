@@ -1,11 +1,11 @@
-# Writing an extension interface
+# Writing a Rig interface
 
-An extension can bring a page of its own to Marasi App: one HTML file, opened from the app rail. It works with the open project through `window.marasi`, within the permissions the researcher approved.
+A rig can bring a page of its own to Marasi App: one HTML file, opened from the app rail (or previewed live in Workshop). It works with the open project through `window.marasi`, within the permissions the researcher approved.
 
-- [`extension-starter/`](../../extension-starter) is a Vite and Svelte project to copy. Any other tool works too, as long as it builds one HTML file.
-- [`marasi.d.ts`](../../frontend/src/lib/extensions/interface/sdk/marasi.d.ts) has every method, with its arguments and results.
+- [`starter/`](starter) is a Vite and Svelte project to copy. Any other tool works too, as long as it builds one HTML file.
+- [`marasi.d.ts`](marasi.d.ts) has every method, with its arguments and results.
 - [`styles.md`](styles.md) lists the classes and CSS variables.
-- `marasi extension api` shows what the extension's Lua can do.
+- `marasi rig api` shows what the rig's Lua can do (and `marasi skill` covers Lua hooks, routes, and CLI workflows).
 
 ## The manifest
 
@@ -28,12 +28,12 @@ An interface is an entry in `manifest.json`:
 | `ui` | The HTML file, under `assets/`. |
 | `sdk` | The SDK's version: `1`. An app that doesn't know the version doesn't open the interface. |
 | `styles` | `false` leaves out Marasi's styles. `true` by default. |
-| `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. When you add it to a version that was already approved, nobody is asked again, and it starts by itself only once the researcher turns on its switch on the Extensions page. |
-| `rail` | The tile's `label` and `icon`. The extension's name and a puzzle piece by default. Keep the label to a word: at most 20 characters show, and the app adds the extension's name where there is room. |
+| `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. When you add it to a version that was already approved, nobody is asked again, and it starts by itself only once the researcher turns on its switch on the Rigging page. |
+| `rail` | The tile's `label` and `icon`. The rig's name and a puzzle piece by default. Keep the label to a word: at most 20 characters show, and the app adds the rig's name where there is room. |
 
-`icon` is the name of a [Lucide](https://lucide.dev/icons) icon. The app has those listed in [`icons.js`](../../frontend/src/lib/extensions/interface/icons.js).
+`icon` is the name of a [Lucide](https://lucide.dev/icons) icon. The app has those listed in [`icons.js`](../../../frontend/src/lib/extensions/interface/icons.js).
 
-A mistake in the entry shows on the Extensions page. The extension's Lua runs all the same.
+A mistake in the entry shows on the Rigging page. The rig's Lua runs all the same.
 
 ## Permissions
 
@@ -65,12 +65,12 @@ try {
 }
 ```
 
-- **Names are Lua's.** Arguments and results are those of `marasi extension api`, with `null` for `nil` and a `Uint8Array` for bytes. Where Lua gives two values there is an array: `const [in_scope, rule_id] = await marasi.scope.check(url)`.
-- **Your own Lua** is one call away: `await marasi.call("hosts", { limit: 10 })` runs that route of `routes.lua`. An error made with `marasi:error(code, message)` arrives with that `code`. An empty Lua table can arrive as `{}`, so use `Array.from(…)` where you expect a list.
+- **Names are Lua's.** Arguments and results are those of `marasi rig api`, with `null` for `nil` and a `Uint8Array` for bytes. Where Lua gives two values there is an array: `const [in_scope, rule_id] = await marasi.scope.check(url)`.
+- **Your own Lua** is one call away: `await marasi.call("hosts", { limit: 10 })` runs that route of `routes.lua`. In Lua, call library functions and object methods with `:` (such as `marasi.strings:has_prefix(s, prefix)` and `req:headers():get("Host")`). An error made with `marasi:error(code, message)` arrives with that `code`. An empty Lua table can arrive as `{}`, so use `Array.from(…)` where you expect a list.
 - **Events:** `marasi.on` hears your own, sent with `marasi:emit`. `traffic.on` and `documents.on` hear Marasi's. In `on_resync`, read again what you show, since events may have been missed. Each gives back a function that stops it.
 - **Copying, saving a file and links** work only straight after a click or key press.
 - **`ui.theme`** has dark or light, the text size, the highlight colours and whether the app has its phone layout. The names the researcher gave the highlights aren't in it.
-- **Errors** that nothing catches, `console.error`, `console.warn` and `marasi.log` show in the extension's Logs tab, marked Interface.
+- **Errors** that nothing catches, `console.error`, `console.warn` and `marasi.log` show in the rig's Logs tab, marked Interface.
 
 ## What lasts
 
@@ -96,11 +96,11 @@ An interface can come from anyone and shows captured data, so it runs in a sandb
 | `eval`, WebAssembly, `import()` of another file | Only the scripts in the file run. | |
 | `secrets` | A key stays on Marasi's machine, out of the web page. | A route that uses it |
 | `state`, `emit`, `request_builder` | They belong to the running Lua. | A route |
-| Launches and scope changes | Marasi records which extension made them, which it can do only for its Lua. | A route |
+| Launches and scope changes | Marasi records which rig made them, which it can do only for its Lua. | A route |
 
 Going to another page stops the interface.
 
-This keeps an interface to what was approved, not your project's data inside it: a browser has ways out that no page policy closes. So the approval prompt says "Can send project data outside Marasi" for an extension with an interface and any permission that reads some, `network` or not. `network` is for your Lua code only.
+This keeps an interface to what was approved, not your project's data inside it: a browser has ways out that no page policy closes. So the approval prompt says "Can send project data outside Marasi" for a rig with an interface and any permission that reads some, `network` or not. `network` is for your Lua code only.
 
 Each interface runs apart from the app and from every other one. If yours stops answering, the app says so and offers Reload. Out of sight, it is stopped after half a minute, and no longer starts with the project until the researcher turns that on again.
 
@@ -115,4 +115,4 @@ The app's shortcuts work inside an interface and win over yours. A focused text 
 
 On Android, an interface needs a current Android System WebView.
 
-On an iPhone or iPad, interfaces are off until the researcher turns them on in Settings.
+On an iPhone or iPad, Rig interfaces are off until the researcher turns them on in Settings → Rigging.
