@@ -176,6 +176,8 @@ export default async function (t, report) {
 
   // A key that edits text, which only a profile can bind. It stays a field's.
   await report.check("a bound key that edits text is the field's in a field, and the app's outside one", async () => {
+    await open();
+    await focusPage();
     await settings();
     await t.click("[data-keybindings-modal] button[aria-label='Add binding to Ledger']");
     await t.shows("[data-key-capture]");
