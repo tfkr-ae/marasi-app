@@ -17,6 +17,7 @@ import { mobile } from "../lib/platform.js";
 import { marasiConfig } from "../stores.js";
 import { connectionStore } from "./connectionStore.js";
 import { interfaceStores } from "./interfaceStoresStore.js";
+import { toolDocuments } from "../lib/tools/documents.js";
 import { createLocalCLIStore, followLocalConnection } from "./createLocalCLIStore.js";
 
 export const localCLIStore = createLocalCLIStore({
@@ -28,7 +29,7 @@ export const localCLIStore = createLocalCLIStore({
   clearCLIPath: () => ClearCLIPath(),
   installCarriedCLI: () => InstallCarriedCLI(),
   restartLocalInstance: async (id) => {
-    await interfaceStores.saveBeforeLeaving();
+    await Promise.all([toolDocuments.saveBeforeLeaving(), interfaceStores.saveBeforeLeaving()]);
     return RestartLocalInstance(id);
   },
   setWhenQuitting: async (value) => {

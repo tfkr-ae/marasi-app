@@ -102,6 +102,11 @@ type App struct {
 	armoryCancelMu      sync.Mutex
 	armoryCancelReply   map[uint]chan string
 	armoryCancelTimeout time.Duration
+	// toolDocsFlushReply waits for the frontend's answer to a tool-documents
+	// flush (app_tool_documents.go); toolDocsFlushTimeout bounds it (0 is the default).
+	toolDocsFlushMu      sync.Mutex
+	toolDocsFlushReply   map[uint]chan struct{}
+	toolDocsFlushTimeout time.Duration
 
 	// Updates (update.go). build is the running build, from the build-time
 	// buildChannel and version; tests set their own.
@@ -348,6 +353,9 @@ func (a *App) windowClosing(id uint, cancel func()) {
 		}
 		return
 	}
+	if a.work.window(id).toolDocsPending {
+		a.flushToolDocuments([]uint{id})
+	}
 	confirmed, err := a.confirmLosingWindowWork(id, "Close Window")
 	if err != nil {
 		log.Printf("cancelling the window's active Armory runs: %v", err)
@@ -422,13 +430,15 @@ func (a *App) SetUnsavedWorkshopEdits(ctx context.Context, count int) {
 	a.work.report(callingWindow(ctx), func(work *windowWork) { work.workshopEdits = count })
 }
 
-// confirmLosingWork asks once before action discards unsaved Launchpad
-// drafts, Logbook edits or the tool pages' in-memory documents
-// (app_tool_documents.go), or cancels active Armory runs, naming whichever
-// applies. It returns
-// true when there is nothing to lose, or the user goes ahead and any active
-// Armory runs were cancelled.
+// confirmLosingWork flushes any windows with pending tool-document saves, then
+// asks once before action discards unsaved Launchpad drafts, Logbook edits,
+// Workshop edits, or tool documents (app_tool_documents.go), or cancels active
+// Armory runs, naming whichever applies. It returns true when there is nothing
+// to lose, or the user goes ahead and any active Armory runs were cancelled.
 func (a *App) confirmLosingWork(action string) (bool, error) {
+	if pending := a.work.withPendingToolDocs(); len(pending) > 0 {
+		a.flushToolDocuments(pending)
+	}
 	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"}, a.work.combined(), a.work.withArmoryRuns())
 }
 
@@ -488,7 +498,7 @@ func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (
 	if workshop := workshopEditsMessage(work.workshopEdits); workshop != "" {
 		losses = append(losses, workshop+" "+prompt.action+" will discard them.")
 	}
-	if docs := toolDocumentsMessage(work.toolDocs, prompt.action); docs != "" {
+	if docs := toolDocumentsMessage(work.toolDocs, work.toolDocsMemory, work.toolDocsPending, prompt.action); docs != "" {
 		losses = append(losses, docs)
 	}
 	hasRuns := work.armoryRuns > 0

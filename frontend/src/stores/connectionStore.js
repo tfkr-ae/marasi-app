@@ -25,6 +25,7 @@ import { get } from "svelte/store";
 import { createConnectionStore } from "./createConnectionStore.js";
 import { connectionServiceApi } from "./connectionServiceApi.js";
 import { interfaceStores } from "./interfaceStoresStore.js";
+import { toolDocuments } from "../lib/tools/documents.js";
 import { loadedProject, projectStore, resyncProject } from "./projectStore.js";
 import { activeConnectionId, activeInstance, instanceOf } from "./activeConnection.js";
 import { trackRecents } from "./recentProjects.js";
@@ -56,15 +57,26 @@ export const connectionStore = createConnectionStore({
   // After a stream reset (expired or invalid) or a service without a run ID.
   resync: () => resyncProject(),
   // After a reconnect that found another project or a restarted service:
-  // the unsaved-work prompt, then the full load (the pages remount).
-  confirmSwitch: () => ConfirmProjectSwitch(),
-  // Leaving the current connection for another: asks about unsaved work and,
-  // if cancelling Armory runs fails (e.g. dead service), offers Switch Anyway.
-  confirmLeave: () => ConfirmConnectionSwitch(),
-  // The interfaces' persisted stores, which can be up to 300 ms behind.
-  saveStores: () => interfaceStores.saveBeforeLeaving(),
-  // Another client opened `project`: the same prompt, naming it.
-  confirmFollow: (project) => ConfirmFollowProject(projectName(project)),
+  // flush pending tool-document saves first, then ask Go if unsaved work remains.
+  confirmSwitch: async () => {
+    await toolDocuments.saveBeforeLeaving();
+    return ConfirmProjectSwitch();
+  },
+  // Leaving the current connection for another: flush pending tool-document
+  // saves first, then ask Go about unsaved work and Armory runs.
+  confirmLeave: async () => {
+    await toolDocuments.saveBeforeLeaving();
+    return ConfirmConnectionSwitch();
+  },
+  // The interfaces' persisted stores and any pending tool-document saves.
+  saveStores: async () => {
+    await Promise.all([toolDocuments.saveBeforeLeaving(), interfaceStores.saveBeforeLeaving()]);
+  },
+  // Another client opened `project`: flush pending tool-document saves, then ask Go.
+  confirmFollow: async (project) => {
+    await toolDocuments.saveBeforeLeaving();
+    return ConfirmFollowProject(projectName(project));
+  },
   // Before the first load: a service other than the Marasi release this
   // build was made with waits on the start screen for Install (a local one,
   // where this platform carries the CLI) or Update (a remote), or Continue.

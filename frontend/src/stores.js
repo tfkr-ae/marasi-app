@@ -27,6 +27,7 @@ import "./stores/jobsStore";
 import "./stores/joinedResponseStore";
 import "./stores/pairRowsStore";
 import "./stores/trafficListStore";
+import "./lib/tools/documents.js";
 import { wrapStartsOn } from "./lib/lineWrap.js";
 import { createPaneToggle } from "./lib/paneToggles.js";
 import { textSizeFrom } from "./lib/textSize.js";

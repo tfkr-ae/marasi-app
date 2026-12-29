@@ -25,34 +25,53 @@ export function sceneView(appState, size) {
 export function createDrawingCards(drawings, { viewport }) {
   const lastCards = new Map();
 
+  const keyOf = (drawingId) => {
+    const doc = drawings.find
+      ? drawings.find(drawingId)
+      : get(drawings).items.find((d) => d.id === drawingId || d.clientKey === drawingId);
+    return doc?.clientKey ?? (drawings.resolveId?.(drawingId) ?? drawingId);
+  };
+
   return {
-    lastCardId: (drawingId) => lastCards.get(drawingId) ?? null,
+    lastCardId: (drawingId) => lastCards.get(keyOf(drawingId)) ?? null,
     noteAdded(drawingId, elementId) {
-      lastCards.set(drawingId, elementId);
+      lastCards.set(keyOf(drawingId), elementId);
     },
     /**
-     * Adds a card for `source` to drawing `target`'s stored scene, which the
-     * page shows when it next opens: a drawing id, "new" for a new drawing
-     * (which opens), or null for the last-opened drawing. An id no drawing
-     * has falls back to the last-opened one. `last` is a pair's row.
-     * Returns { drawing, element }.
+     * Adds a card for `source` to drawing `target`'s stored scene, fetching
+     * an unopened persisted drawing's body on demand first so existing
+     * elements are preserved. `target` is a drawing id, "new" for a new
+     * drawing (which opens), or null for the last-opened drawing. An id no
+     * drawing has falls back to the last-opened one. `last` is a pair's row.
+     * Returns `{ drawing, element }`, or `null` if the project changed while
+     * loading.
      */
-    add(source, { last = null, target = null } = {}) {
-      const drawing =
+    async add(source, { last = null, target = null } = {}) {
+      let drawing =
         target === "new"
           ? drawings.create()
-          : (target != null && get(drawings).items.find((doc) => doc.id === target)) || drawings.current();
+          : (target != null &&
+              (drawings.find ? drawings.find(target) : get(drawings).items.find((doc) => doc.id === target))) ||
+            drawings.current();
+      if (!drawing) return null;
+      if (drawing.loaded === false && drawings.ensureLoaded) {
+        const project = drawings.bind?.();
+        drawing = await drawings.ensureLoaded(drawing.id);
+        if (!drawing || (project && !project.live())) return null;
+      }
+      const key = drawing.clientKey ?? drawing.id;
       const elements = drawing.scene?.elements ?? [];
+      const viewAppState = drawings.viewport?.(drawing.id) ?? drawing.scene?.appState;
       const at = placeCard({
         elements,
-        view: sceneView(drawing.scene?.appState, viewport()),
-        lastId: lastCards.get(drawing.id) ?? null,
+        view: sceneView(viewAppState, viewport()),
+        lastId: lastCards.get(key) ?? null,
       });
       const element = newCardElement(source, at, { last });
       drawings.change(drawing.id, {
         scene: { appState: {}, ...drawing.scene, elements: [...elements, element] },
       });
-      lastCards.set(drawing.id, element.id);
+      lastCards.set(key, element.id);
       return { drawing, element };
     },
   };

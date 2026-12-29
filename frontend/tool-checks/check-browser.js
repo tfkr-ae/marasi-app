@@ -137,6 +137,95 @@ await report.check("⌘/ opens Excalidraw's help dialog", async () => {
   }
 });
 
+await report.check("excalidraw keeps viewport local and applies remote scenes in place without remounting or resetting viewport", async () => {
+  await page.evaluate(`harness.excalidrawSync([{ type: "rectangle", x: 100, y: 100, width: 120, height: 80 }])`);
+  await page.waitFor(`document.querySelector(".excalidraw canvas")`, { message: "Excalidraw sync didn't mount" });
+  // Settle initial mount render and clear any startup notifications.
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  await page.evaluate("harness.syncSnapshot()");
+  await page.evaluate("harness.syncClearChanges()");
+
+  // 1. Pan and zoom -> emits viewport update only, ZERO persisted scene onChange calls.
+  await page.evaluate("harness.syncPanZoom({ scrollX: -320, scrollY: 145, zoom: 1.75 })");
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  const afterPan = await page.evaluate("harness.syncSnapshot()");
+  if (afterPan.sceneChangeCount !== 0) {
+    throw new Error(`panning/zooming emitted ${afterPan.sceneChangeCount} persisted scene changes`);
+  }
+  if (afterPan.viewportChangeCount === 0) {
+    throw new Error("panning/zooming did not report local viewport change");
+  }
+  if (
+    Math.abs(afterPan.viewport.scrollX - -320) > 1 ||
+    Math.abs(afterPan.viewport.scrollY - 145) > 1 ||
+    Math.abs(afterPan.viewport.zoom - 1.75) > 0.01
+  ) {
+    throw new Error(`viewport did not stick: ${JSON.stringify(afterPan.viewport)}`);
+  }
+
+  // 2. Apply remote scene update in place while a local edit debounce is pending (clears pending, preserves viewport, no remount, no echoed onChange).
+  const becamePending = await page.evaluate("harness.syncTouchLocalPending()");
+  if (!becamePending) {
+    throw new Error("local Excalidraw edit did not report pending=true");
+  }
+  const tinyPng =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  await page.evaluate(
+    `harness.syncApplyRemote(
+      [
+        { type: "rectangle", x: 100, y: 100, width: 120, height: 80 },
+        { type: "text", x: 300, y: 200, text: "Remote sync" },
+      ],
+      {
+        viewBackgroundColor: "#f5f5f5",
+        files: { "remote-file-1": { id: "remote-file-1", mimeType: "image/png", dataURL: ${JSON.stringify(tinyPng)}, created: 1700000000000 } },
+      },
+    )`,
+  );
+  if (await page.evaluate("harness.syncPending()")) {
+    throw new Error("applyRemoteScene left ExcalidrawIsland pending=true");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  if (await page.evaluate("harness.syncPending()")) {
+    throw new Error("applyRemoteScene onChange flipped ExcalidrawIsland back to pending=true");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const afterRemote = await page.evaluate("harness.syncSnapshot()");
+
+  if (afterRemote.mounts !== 1) {
+    throw new Error(`Excalidraw remounted (${afterRemote.mounts} mounts)`);
+  }
+  if (
+    Math.abs(afterRemote.viewport.scrollX - -320) > 1 ||
+    Math.abs(afterRemote.viewport.scrollY - 145) > 1 ||
+    Math.abs(afterRemote.viewport.zoom - 1.75) > 0.01
+  ) {
+    throw new Error(`remote scene reset local viewport: ${JSON.stringify(afterRemote.viewport)}`);
+  }
+  if (afterRemote.elements.length !== 2 || !afterRemote.elements.some((e) => e.text === "Remote sync")) {
+    throw new Error(`remote elements didn't apply: ${JSON.stringify(afterRemote.elements)}`);
+  }
+  if (afterRemote.viewBackgroundColor !== "#f5f5f5") {
+    throw new Error(`viewBackgroundColor became ${afterRemote.viewBackgroundColor}`);
+  }
+  if (!afterRemote.fileIds.includes("remote-file-1")) {
+    throw new Error(`remote file was not added: ${JSON.stringify(afterRemote.fileIds)}`);
+  }
+  if (afterRemote.sceneChangeCount !== 0) {
+    throw new Error(`applying remote scene echoed ${afterRemote.sceneChangeCount} local scene changes`);
+  }
+
+  // 3. Undo does not revert the remote scene update (applied outside undo history).
+  await page.evaluate(`document.querySelector(".excalidraw-container").focus()`);
+  await page.press(KEYS.z, [MOD]);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const afterUndo = await page.evaluate("harness.syncSnapshot()");
+  if (!afterUndo.elements.some((e) => e.text === "Remote sync")) {
+    throw new Error("undo reverted a remote scene update (not applied with CaptureUpdateAction.NEVER)");
+  }
+  return `mounts=${afterRemote.mounts}, viewport preserved, 0 echoed writes`;
+});
+
 // A finding as the Logbook store holds it, delivered as its service events
 // would. Its card is the app's own (CardView through cardEmbed.js).
 const FINDING = { ID: 7, Title: "SQL injection in /login", Severity: "High", WriteUp: "", Requests: [], Artifacts: [] };
@@ -581,6 +670,101 @@ await report.check("CyberChef's Save and Load buttons are intercepted", async ()
   for (const id of ["save-modal", "load-modal"]) {
     if (await page.evaluate(shown(id))) throw new Error(`CyberChef's own ${id} opened`);
   }
+});
+
+await report.check("cyberchef remote reload preserves the open input tab index when it still exists and clamps when tabs shrink", async () => {
+  // Load a 3-tab recipe through ChefFrame and switch to middle tab (index 1).
+  await page.evaluate(
+    `harness.reloadChefRecipe({
+      id: "seed",
+      clientKey: "seed",
+      remoteVersion: 1,
+      operations: [{ op: "To Base64", args: ["A-Za-z0-9+/="] }],
+      inputs: ["tab-0", "tab-1", "tab-2"],
+    })`,
+  );
+  const initialTabs = await page.evaluate(`harness.chef().getInputTabs()`);
+  if (initialTabs.length !== 3) throw new Error(`expected 3 tabs, got ${JSON.stringify(initialTabs)}`);
+  // Select middle tab (index 1) via CyberChef's tab bar.
+  await page.evaluate(
+    `(() => {
+      const w = ${chefWin};
+      w.app.manager.input.changeTab(${initialTabs[1].num}, true);
+    })()`,
+  );
+  await page.waitFor(`harness.chef().openTab() === ${initialTabs[1].num}`, {
+    timeoutMs: 3000,
+    message: "middle tab did not activate",
+  });
+  await page.evaluate("harness.clearChefChanges()");
+
+  // Apply a remote update with 3 updated tabs -> index 1 must stay open, with no echoed change event.
+  await page.evaluate(
+    `harness.reloadChefRecipe({
+      id: "seed",
+      clientKey: "seed",
+      remoteVersion: 2,
+      operations: [{ op: "To Hex", args: ["Space", 0] }],
+      inputs: ["tab-0-v2", "tab-1-v2", "tab-2-v2"],
+    })`,
+  );
+  const afterUpdate = await page.evaluate(`(async () => {
+    const tabs = await harness.chef().getInputTabs();
+    const open = harness.chef().openTab();
+    const ops = harness.chef().getRecipe().map((o) => o.op);
+    const changes = await harness.flushChefChanges();
+    return { tabs, open, openIndex: tabs.findIndex((t) => t.num === open), ops, changes };
+  })()`);
+  if (JSON.stringify(afterUpdate.tabs.map((t) => t.text)) !== JSON.stringify(["tab-0-v2", "tab-1-v2", "tab-2-v2"])) {
+    throw new Error(`inputs became ${JSON.stringify(afterUpdate.tabs)}`);
+  }
+  if (afterUpdate.openIndex !== 1) {
+    throw new Error(`expected open tab index 1, got ${afterUpdate.openIndex} (${JSON.stringify(afterUpdate)})`);
+  }
+  if (JSON.stringify(afterUpdate.ops) !== JSON.stringify(["To Hex"])) {
+    throw new Error(`ops became ${JSON.stringify(afterUpdate.ops)}`);
+  }
+  if (afterUpdate.changes !== 0) {
+    throw new Error(`remote reload echoed ${afterUpdate.changes} change events`);
+  }
+
+  // Apply a remote update that shrinks tabs to 1 -> clamps cleanly to index 0.
+  await page.evaluate(
+    `harness.reloadChefRecipe({
+      id: "seed",
+      clientKey: "seed",
+      remoteVersion: 3,
+      operations: [{ op: "To Hex", args: ["Space", 0] }],
+      inputs: ["only-tab"],
+    })`,
+  );
+  const afterShrink = await page.evaluate(`(async () => {
+    const tabs = await harness.chef().getInputTabs();
+    const open = harness.chef().openTab();
+    return { tabs, openIndex: tabs.findIndex((t) => t.num === open) };
+  })()`);
+  if (JSON.stringify(afterShrink.tabs.map((t) => t.text)) !== JSON.stringify(["only-tab"]) || afterShrink.openIndex !== 0) {
+    throw new Error(`shrink reload gave ${JSON.stringify(afterShrink)}`);
+  }
+  if (await page.evaluate("harness.chefPending()")) {
+    throw new Error("reloadChefRecipe left ChefFrame pending=true");
+  }
+
+  // Trigger a CyberChef edit (statechange) -> pending turns true immediately before the 500 ms poll, then clears on flush().
+  const pendingAfterEdit = await page.evaluate(`(() => {
+    const w = ${chefWin};
+    w.app.setInput("edited-live");
+    w.dispatchEvent(w.app.manager.statechange);
+    return harness.chefPending();
+  })()`);
+  if (!pendingAfterEdit) {
+    throw new Error("ChefFrame did not report pending=true on CyberChef statechange");
+  }
+  await page.evaluate("harness.flushChefChanges()");
+  if (await page.evaluate("harness.chefPending()")) {
+    throw new Error("ChefFrame did not clear pending=false after flush()");
+  }
+  return "kept index 1 across 3-tab reload, clamped to 0 on shrink, 0 echoed changes, pending buffer tracked";
 });
 
 await report.check("cyberchef writes nothing to the app origin's localStorage (load, theme switch, bake)", async () => {

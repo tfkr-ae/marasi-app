@@ -3,7 +3,7 @@
 ## Sub-features
 
 - The `@excalidraw/excalidraw` component (pinned) mounted in the page as a React island (`ExcalidrawIsland.svelte`), with its fonts from the app (`/excalidraw-assets/`) and its online features off
-- Drawings: the project's in-memory documents as tabs, with New, Switch, Rename, Duplicate and Delete
+- Drawings: persisted per project in Marasi's document store (`marasi-app.drawing`, pasted images as Document attachments, viewport local per window) as tabs, with New, Switch, Rename, Duplicate, Delete, live multi-client sync, and inline conflict/detached banners (`DocumentStatusBanner.svelte`); falls back to in-memory mode on older 404 services
 - Cards: pairs, findings and test cases as embeddables drawn by the app (`CardView.svelte` through `cardEmbed.js`), live, sized to their content, taking arrow bindings over their whole area
 - The Insert panel (Traffic, Findings, Test cases), Add to Drawing, and Attach… (SVG or PNG, scene embedded, cards light)
 - ⌘K on the canvas, and Excalidraw Shortcuts (`⌘/`) for its help dialog
@@ -55,7 +55,7 @@ A wait can't count cards: check the screenshot, where the new card sits under th
 
 ## Gotchas
 
-- Drawings live in memory per project; a relaunch starts at `Drawing 1`. Add to Drawing goes to the last-opened drawing, so the toast names it.
+- Drawings persist per project in Marasi's document store (blank tabs stay unsaved until edited, renamed, or attached; older services returning 404 fall back to in-memory mode). Pending saves flush automatically before switching projects or quitting; Add to Drawing goes to the last-opened drawing, so the toast names it.
 - The canvas keeps ⌘D, ⌘=, ⌘-, ⌘0, ⌘G and ⌘⇧G while it has focus (gate.js); every other key, ⌘K included, reaches Marasi.
 - Excalidraw reads its asset path when its module first loads. Anything that imports `@excalidraw/excalidraw` before the island sets `EXCALIDRAW_ASSET_PATH` sends the fonts to esm.sh; check-tools.sh fails on that. In this map, look for `esm.sh` in a drive's `-network.json`.
 - The fonts' OFL text is served at `/excalidraw-assets/fonts/LICENSE.txt`, and Settings → About's Licences list credits Excalidraw (MIT, the fonts' OFL); check-tools.sh proves both ship.

@@ -53,6 +53,8 @@ let island = null;
 let chef = null;
 // The cards mode's Excalidraw: { api, lib }.
 let up = null;
+// The sync-check mode's Excalidraw state.
+let syncState = null;
 
 // The app's light or dark mode, as the layout sets it: Tailwind's dark
 // class and Skeleton's modeCurrent (true in light).
@@ -263,11 +265,110 @@ window.harness = {
 		};
 	},
 
+	/**
+	 * Mounts ExcalidrawIsland with onChange/onViewport spies for verifying
+	 * viewport locality and in-place remote scene updates without remounting.
+	 */
+	async excalidrawSync(skeletons = []) {
+		reset("/excalidraw");
+		setMode(false);
+		const excalidrawMod = await import("@excalidraw/excalidraw");
+		const elements = excalidrawMod.convertToExcalidrawElements(skeletons);
+		syncState = {
+			api: null,
+			lib: null,
+			mounts: 0,
+			sceneChanges: [],
+			viewportChanges: [],
+			pending: false,
+		};
+		island = new ExcalidrawIsland({
+			target: stage,
+			props: {
+				drawing: {
+					id: "sync-doc",
+					clientKey: "sync-slot-1",
+					scene: { elements, appState: { viewBackgroundColor: "#ffffff" } },
+					files: {},
+				},
+				dark: false,
+				onReady: (api, lib) => {
+					syncState.api = api;
+					syncState.lib = lib;
+					syncState.mounts++;
+				},
+				onChange: (id, content) => syncState.sceneChanges.push({ id, content }),
+				onViewport: (id, vp) => syncState.viewportChanges.push({ id, vp }),
+				onPending: (p) => {
+					syncState.pending = Boolean(p);
+				},
+			},
+		});
+		await until(() => syncState?.api, "Excalidraw sync harness didn't mount");
+		teardown = () => {
+			island.$destroy();
+			island = null;
+			syncState = null;
+		};
+	},
+
+	/** Updates only the local viewport on the sync island and flushes its debounce. */
+	syncPanZoom({ scrollX, scrollY, zoom }) {
+		syncState.api.updateScene({ appState: { scrollX, scrollY, zoom: { value: zoom } } });
+		island.flush();
+	},
+
+	/** Triggers a real local Excalidraw content onChange without flushing its 250ms debounce. */
+	async syncTouchLocalPending() {
+		const extra = syncState.lib.convertToExcalidrawElements([
+			{ type: "rectangle", x: 10, y: 10, width: 40, height: 40 },
+		]);
+		syncState.api.updateScene({
+			elements: [...syncState.api.getSceneElementsIncludingDeleted(), ...extra],
+		});
+		await until(() => syncState.pending, "local Excalidraw edit did not report pending=true", 1500);
+		return syncState.pending;
+	},
+
+	/** Reads ExcalidrawIsland's current reported pending flag without flushing. */
+	syncPending() {
+		return Boolean(syncState?.pending);
+	},
+
+	/** Applies a remote scene in place via ExcalidrawIsland.applyRemoteScene. */
+	syncApplyRemote(skeletons, { viewBackgroundColor, files = {} } = {}) {
+		const elements = syncState.lib.convertToExcalidrawElements(skeletons);
+		const appState = viewBackgroundColor !== undefined ? { viewBackgroundColor } : {};
+		island.applyRemoteScene({ elements, appState }, files);
+	},
+
+	/** Flushes ExcalidrawIsland's buffered onChange timer and inspects sync state. */
+	syncSnapshot() {
+		island.flush();
+		const { scrollX, scrollY, zoom, viewBackgroundColor } = syncState.api.getAppState();
+		return {
+			mounts: syncState.mounts,
+			viewport: { scrollX, scrollY, zoom: zoom.value },
+			viewBackgroundColor,
+			elements: syncState.api.getSceneElements().map((e) => ({ id: e.id, type: e.type, text: e.text })),
+			fileIds: Object.keys(syncState.api.getFiles?.() ?? {}).sort(),
+			sceneChangeCount: syncState.sceneChanges.length,
+			viewportChangeCount: syncState.viewportChanges.length,
+			lastViewport: syncState.viewportChanges.at(-1)?.vp ?? null,
+		};
+	},
+
+	syncClearChanges() {
+		syncState.sceneChanges.length = 0;
+		syncState.viewportChanges.length = 0;
+	},
+
 	/** Mounts the app's CyberChef frame on `recipe`; resolves once it is ready. */
 	cyberchef(recipe) {
 		reset("/cyberchef");
-		chef = { adapter: null };
+		chef = { adapter: null, frame: null, changes: [], pending: false };
 		const frame = new ChefFrame({ target: stage, props: { recipe } });
+		chef.frame = frame;
 		const ready = new Promise((resolve, reject) => {
 			frame.$on("ready", (event) => {
 				chef.adapter = event.detail.adapter;
@@ -275,12 +376,36 @@ window.harness = {
 			});
 			frame.$on("error", (event) => reject(event.detail.error));
 		});
+		frame.$on("change", (event) => chef?.changes.push(event.detail));
+		frame.$on("pending", (event) => {
+			if (chef) chef.pending = Boolean(event.detail);
+		});
 		for (const name of ["saveRecipe", "loadRecipe", "error"]) frame.$on(name, () => record(name));
 		teardown = () => {
 			frame.$destroy();
 			chef = null;
 		};
 		return ready;
+	},
+
+	chefPending() {
+		return Boolean(chef?.pending);
+	},
+
+	/** Updates the mounted ChefFrame's recipe prop (e.g. bumped remoteVersion) and waits until settled. */
+	async reloadChefRecipe(recipe) {
+		chef.frame.$set({ recipe });
+		await chef.frame.settled();
+	},
+
+	/** Flushes ChefFrame's snapshot and returns the number of emitted `change` events. */
+	async flushChefChanges() {
+		await chef.frame.flush();
+		return chef.changes.length;
+	},
+
+	clearChefChanges() {
+		chef.changes.length = 0;
 	},
 
 	/** The adapter ChefFrame made, for the adapter checks. */

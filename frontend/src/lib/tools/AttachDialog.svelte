@@ -36,9 +36,10 @@
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { primaryVariant, neutralVariant } from "../launchpad/format.js";
-	import { toastError, toastDone } from "../toasts.js";
+	import { toastDone } from "../toasts.js";
 	import { documentArtifacts, recordTitle } from "./toolItems.js";
 	import { recordKey } from "./documentArtifacts.js";
+	import { toastDocumentError } from "./documentResolution.js";
 	import { RECORD_KINDS, recordLabel, recordName, recordsOf } from "./recordKinds.js";
 
 	/** A toolDocuments collection. */
@@ -66,7 +67,7 @@
 	let confirming = null;
 	let busy = false;
 
-	$: doc = $documents.items.find((d) => d.id === docId);
+	$: doc = documents.find ? documents.find(docId, $documents) : $documents.items.find((d) => d.id === docId || d.clientKey === docId);
 	$: needle = filter.trim().toLowerCase();
 	$: rows = Object.keys(RECORD_KINDS)
 		.flatMap((kind) => recordsOf($logbookStore, kind).map((record) => ({ kind, record })))
@@ -91,13 +92,19 @@
 		const target = doc;
 		try {
 			const file = await makeFile($format);
+			const key = recordKey(chosen.kind, chosen.id);
 			const attached = await documentArtifacts.attach(target, chosen, file);
 			if (!project.live()) return;
-			documents.change(target.id, { attached });
+			if (documents.setAttached) {
+				await documents.setAttached(target.id, key, attached[key]);
+			} else {
+				documents.change(target.id, { attached });
+				await documents.flush?.(target.id);
+			}
 			toastDone(toastStore, `Attached ${file.name}`);
 			close();
 		} catch (err) {
-			toastError(toastStore, "Attach failed", err);
+			toastDocumentError(toastStore, "Attach failed", err);
 			confirming = null;
 		} finally {
 			busy = false;

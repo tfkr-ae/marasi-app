@@ -70,7 +70,13 @@
 	import { findingStore } from "../stores/findingStore.js";
 	import { testCaseStore } from "../stores/testCaseStore.js";
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
-	import { reportOpenToolDocuments } from "../lib/tools/documents.js";
+	import {
+		TOOL_DOCUMENTS_FLUSH_EVENT,
+		onRemoteToolDocumentDeleted,
+		onRemoteToolDocumentRenamed,
+		reportOpenToolDocuments,
+		toolDocuments,
+	} from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
 	import { reportUnsavedWorkshopEdits } from "../stores/workshopRigsStore.js";
 	import {
@@ -112,13 +118,14 @@
 		AnswerQuitQuestion,
 		OpenFileDialog,
 		ReportWindowState,
+		ToolDocumentsFlushed,
 	} from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { startSpec } from "../lib/startSpec.js";
 	import { Moon, Sun } from "lucide-svelte";
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
-	import { showToast, toastError, toastJump, toastWarning } from "../lib/toasts.js";
+	import { showToast, toastDone, toastError, toastJump, toastWarning } from "../lib/toasts.js";
 	import { railOrder, railPages, saveRailOrder } from "../stores/railOrderStore.js";
 	import BottomBar from "../lib/components/BottomBar.svelte";
 	import { closeTopOverlay, isolateOverlays } from "../lib/overlayIsolation.js";
@@ -750,6 +757,26 @@
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
 		const stopReportingToolDocuments = reportOpenToolDocuments();
+		const stopToolDocumentsFlush = on(TOOL_DOCUMENTS_FLUSH_EVENT, () => {
+			toolDocuments
+				.saveBeforeLeaving()
+				.catch((err) => console.error("Flushing tool documents failed:", err))
+				.finally(() => {
+					ToolDocumentsFlushed().catch((err) =>
+						console.error("Answering the tool-documents flush failed:", err),
+					);
+				});
+		});
+		const onPageHideToolDocuments = () => {
+			toolDocuments.saveBeforeLeaving({ timeoutMs: 0 });
+		};
+		window.addEventListener("pagehide", onPageHideToolDocuments);
+		const stopToolDocumentToasts = onRemoteToolDocumentDeleted(({ message, wasOpen }) => {
+			if (wasOpen) toastDone(toastStore, message);
+		});
+		const stopToolDocumentRenameToasts = onRemoteToolDocumentRenamed(({ message }) =>
+			toastWarning(toastStore, message),
+		);
 		const stopReportingWorkshopEdits = reportUnsavedWorkshopEdits();
 		on("update-available", onUpdateAvailable);
 		on(QUIT_QUESTION_EVENT, onQuitQuestion);
@@ -817,6 +844,10 @@
 			stopReportingDrafts();
 			stopReportingLogbookEdits();
 			stopReportingToolDocuments();
+			stopToolDocumentsFlush();
+			window.removeEventListener("pagehide", onPageHideToolDocuments);
+			stopToolDocumentToasts();
+			stopToolDocumentRenameToasts();
 			stopReportingWorkshopEdits();
 			removeMenuShortcuts();
 			stopAbandonToasts?.();

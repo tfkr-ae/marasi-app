@@ -6,8 +6,8 @@
 	import { onDestroy } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
-	import { toastError } from "../toasts.js";
 	import { artifactRecords } from "./documentArtifacts.js";
+	import { toastDocumentError } from "./documentResolution.js";
 	import { documentArtifacts, recordTitle } from "./toolItems.js";
 
 	/** A toolDocuments collection. */
@@ -31,7 +31,7 @@
 	let alsoRemove = false;
 	let busy = false;
 
-	$: doc = $documents.items.find((d) => d.id === docId);
+	$: doc = documents.find ? documents.find(docId, $documents) : $documents.items.find((d) => d.id === docId || d.clientKey === docId);
 	$: records = doc ? artifactRecords(doc, recordTitle) : [];
 
 	async function confirm() {
@@ -39,12 +39,15 @@
 		busy = true;
 		const project = documents.bind();
 		const target = doc;
+		let stage = "detach";
 		try {
 			if (alsoRemove) await documentArtifacts.detachAll(target);
-			if (project.live()) documents.remove(target.id);
+			stage = "delete";
+			if (project.live()) await documents.remove(target.id);
 			close();
 		} catch (err) {
-			toastError(toastStore, "Couldn't remove the Artifacts", err);
+			const label = stage === "detach" ? "Couldn't remove the Artifacts" : `Couldn't delete the ${noun}`;
+			toastDocumentError(toastStore, label, err, noun);
 		} finally {
 			busy = false;
 		}
