@@ -1028,13 +1028,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Marasi: what the page asks of Android directly (lib/androidNative.js).
     // Marasi: the page and turn that set the web view's network last.
     private static int networkPage;
     private static int networkTurn;
     // Read on the web view's own threads.
     private static volatile boolean networkOpen = true;
 
+    // Marasi: what the page asks of Android directly (lib/androidNative.js).
     private class PageActions implements WailsMessageListener.Actions {
         @Override
         public void scanQr() {

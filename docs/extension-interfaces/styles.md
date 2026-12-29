@@ -47,7 +47,7 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 | `m-btn-primary` | With `m-btn`: the page's main action. |
 | `m-btn-tertiary` | With `m-btn`: test cases only. |
 | `m-icon-btn` | A square button with only an icon. Give it an `aria-label`. `aria-pressed="true"` shows it as on. |
-| `m-segments` | Around a few buttons, one of which is chosen with `aria-checked="true"` or `aria-pressed="true"`. |
+| `m-segments` | Around a few buttons, one of which is chosen: `role="radiogroup"` with a label on it, `role="radio"` and `aria-checked` on each button. See [Keys](#keys). |
 
 ## Fields
 
@@ -66,9 +66,83 @@ The sandbox lets no form submit. Handle the button's click, and Enter in the fie
 
 | Class | For |
 |---|---|
-| `m-table` | A `table` of dense rows, whose heading stays in view. `aria-selected="true"` on a `tr` picks it. |
+| `m-table` | A `table` of dense rows, whose heading stays in view. For rows that can be picked, give it `role="grid"` and a label, and each `tr` in its `tbody` an `aria-selected`. |
 | `m-num` | A `th` or `td` in it that holds a number. |
-| `m-tabs` | Around buttons with `role="tab"`. `aria-selected="true"` is the open one. |
+| `m-fill` | The `th` and `td` of the column that takes the room the others leave, and cuts what doesn't fit. |
+| `m-tabs` | `role="tablist"` with a label, around buttons with `role="tab"`, `aria-selected` and `aria-controls`: the id of what the tab shows, which has `role="tabpanel"`. |
+
+A long path or host widens a column until the table scrolls sideways. Give one column `m-fill`, and any other that can grow a `max-width`. A button in a cell is easy to hit when it fills it:
+
+```html
+<table class="m-table">
+  <thead><tr><th>Method</th><th>Host</th><th class="m-fill">Path</th></tr></thead>
+  <tbody>
+    <tr><td>GET</td><td style="max-width: 12rem">api.example.com</td><td class="m-fill open"><button title="Open in the Ledger">/orders</button></td></tr>
+  </tbody>
+</table>
+<style>
+  .open { padding: 0 }
+  .open button { display: block; width: 100%; padding: 0 6px; overflow: hidden; background: none; line-height: inherit; text-align: left; text-overflow: ellipsis }
+  @media (pointer: coarse) { .open button { line-height: 2rem } }
+</style>
+```
+
+## Keys
+
+Segments, tabs and rows that can be picked are one stop for Tab each. Arrow keys move inside, and pick. The styles show the picked one by its attribute, and your code sets it:
+
+```html
+<div class="m-tabs" role="tablist" aria-label="Archive">
+  <button role="tab" id="tab-requests" aria-controls="requests" aria-selected="true">Requests</button>
+  <button role="tab" id="tab-rules" aria-controls="rules" aria-selected="false" tabindex="-1">Rules</button>
+</div>
+<div id="requests" role="tabpanel" aria-labelledby="tab-requests">…</div>
+<div id="rules" role="tabpanel" aria-labelledby="tab-rules" hidden>…</div>
+
+<div class="m-segments" role="radiogroup" aria-label="View">
+  <button role="radio" aria-checked="true">Raw</button>
+  <button role="radio" aria-checked="false" tabindex="-1">Render</button>
+</div>
+
+<table class="m-table" role="grid" aria-label="Requests">
+  <tbody>
+    <tr aria-selected="true" tabindex="0"><td>/orders</td></tr>
+    <tr aria-selected="false" tabindex="-1"><td>/feed</td></tr>
+  </tbody>
+</table>
+
+<script>
+  // `group` holds the items, and `picked` is "aria-selected" or "aria-checked".
+  function pickable(group, picked, onPick = () => {}) {
+    const pick = (item) => {
+      for (const one of group.children) {
+        one.setAttribute(picked, String(one === item));
+        one.tabIndex = one === item ? 0 : -1;
+      }
+      onPick(item);
+    };
+    group.addEventListener("click", ({ target }) => {
+      const item = target.closest(`[${picked}]`);
+      if (item) pick(item);
+    });
+    group.addEventListener("keydown", (event) => {
+      const items = [...group.children];
+      const at = items.indexOf(event.target.closest(`[${picked}]`));
+      const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+      if (at < 0 || to === undefined) return;
+      event.preventDefault();
+      const item = items.at(to % items.length);
+      pick(item);
+      item.focus();
+    });
+  }
+  pickable(document.querySelector("[role=tablist]"), "aria-selected", (tab) => {
+    for (const panel of document.querySelectorAll("[role=tabpanel]")) panel.hidden = panel.id !== tab.getAttribute("aria-controls");
+  });
+  pickable(document.querySelector("[role=radiogroup]"), "aria-checked");
+  pickable(document.querySelector("[role=grid] tbody"), "aria-selected");
+</script>
+```
 
 ## Badges, dots and highlights
 

@@ -28,8 +28,8 @@ An interface is an entry in `manifest.json`:
 | `ui` | The HTML file, under `assets/`. |
 | `sdk` | The SDK's version: `1`. An app that doesn't know the version doesn't open the interface. |
 | `styles` | `false` leaves out Marasi's styles. `true` by default. |
-| `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. |
-| `rail` | The tile's `label` and `icon`. The extension's name and a puzzle piece by default. |
+| `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. When you add it to a version that was already approved, nobody is asked again, and it starts by itself only once the researcher turns on its switch on the Extensions page. |
+| `rail` | The tile's `label` and `icon`. The extension's name and a puzzle piece by default. Keep the label to a word: at most 32 characters show, and the app adds the extension's name where there is room. |
 
 `icon` is the name of a [Lucide](https://lucide.dev/icons) icon. The app has those listed in [`icons.js`](../../frontend/src/lib/extensions/interface/icons.js).
 
@@ -90,7 +90,7 @@ An interface can come from anyone and shows captured data, so it runs in a sandb
 | Left out | Why | Instead |
 |---|---|---|
 | Network: `fetch`, remote scripts, pictures, fonts | It could send the project's data anywhere, whatever was approved. | Build everything into the HTML file, with pictures and fonts as `data:` addresses. For a request, use a route of yours with the `network` permission. |
-| Opening a web address from code | An address can carry data. | A plain link. The researcher sees where it goes first, unless the extension has `network` or `hooks:write`. |
+| Opening a web address from code | An address can carry data. | A plain link, with a click: its own menu only copies. The researcher sees where it goes first, unless the extension has `network` or `hooks:write`. |
 | `localStorage`, cookies, IndexedDB | A sandboxed page has no storage of its own. | `marasi.store` or `documents` |
 | Forms that submit, `alert`, `confirm`, new windows, frames, workers | The sandbox has none. | Handle the click, and Enter in a field. |
 | `eval`, WebAssembly, `import()` of another file | Only the scripts in the file run. | |
@@ -101,6 +101,10 @@ An interface can come from anyone and shows captured data, so it runs in a sandb
 Going to another page stops the interface.
 
 The app's shortcuts work inside an interface and win over yours. A focused text field keeps the keys that edit text.
+
+## On a Mac
+
+Interfaces need macOS 13.3 or later. On an older one the page says so.
 
 ## On a phone
 
