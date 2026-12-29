@@ -18,7 +18,10 @@ import {
   createDocumentWithAttachments,
   duplicatedInMemoryFields,
   hydratePersistedBody,
+  isNotFound,
   needsAttachmentUpload,
+  nonDeletedElements,
+  persistedDrawingAppState,
   preparePersistedBody,
   pruneUnreferencedAttachments,
   shellBodyForCreate,
@@ -31,8 +34,22 @@ const MAX_CONCURRENCY_RETRIES = 5;
 const DOCUMENT_OWNER_TYPE = "client";
 const DOCUMENT_OWNER_ID = "marasi-app";
 
-const isNotFound = (err) => err?.status === 404 || err?.code === "not_found";
 const isConflict = (err) => err?.status === 412 || err?.code === "revision_conflict";
+
+function formatLoadError(err) {
+  if (!err) return null;
+  const code = err?.code || (err?.status ? `http_${err.status}` : "load_failed");
+  const transient = code === "unreachable" || code === "timeout";
+  let message;
+  if (code === "unreachable") {
+    message = "Couldn't reach Marasi";
+  } else if (code === "timeout") {
+    message = "Load timed out";
+  } else {
+    message = serviceErrorMessage(err, "Couldn't load");
+  }
+  return { code, message, transient };
+}
 
 /**
  * Formats a save or attachment-upload failure into a quiet, human-readable
@@ -75,17 +92,6 @@ function extractViewport(appState) {
   if (appState.scrollY !== undefined) vp.scrollY = appState.scrollY;
   if (appState.zoom !== undefined) vp.zoom = appState.zoom;
   return Object.keys(vp).length ? vp : null;
-}
-
-function persistedDrawingAppState(appState) {
-  if (!appState || typeof appState !== "object") return {};
-  return appState.viewBackgroundColor !== undefined
-    ? { viewBackgroundColor: appState.viewBackgroundColor }
-    : {};
-}
-
-function nonDeletedElements(elements) {
-  return Array.isArray(elements) ? elements.filter((el) => el && !el.isDeleted) : [];
 }
 
 export const drawingKind = {
@@ -194,8 +200,12 @@ function hasAttached(doc) {
  * Returns `{ action: "none" | "artifacts" | "delete" | "confirm", doc }`.
  */
 export async function planDeleteDocument(documents, id, isEmpty) {
-  const resolved = documents.resolveId?.(id) ?? id;
-  let doc = get(documents).items.find((d) => d.id === resolved || d.clientKey === id) ?? null;
+  let doc = documents.find
+    ? documents.find(id)
+    : (() => {
+        const resolved = documents.resolveId?.(id) ?? id;
+        return get(documents).items.find((d) => d.id === resolved || d.clientKey === id) ?? null;
+      })();
   if (!doc) return { action: "none", doc: null };
   if (doc.loaded === false && documents.ensureLoaded) {
     const project = documents.bind?.();
@@ -223,6 +233,7 @@ function createCollection(
       persisted: false,
       loaded: true,
       loading: false,
+      loadError: null,
       revision: null,
       remoteVersion: 0,
       createdAt: null,
@@ -244,6 +255,7 @@ function createCollection(
     persisted: true,
     loaded: false,
     loading: false,
+    loadError: null,
     revision: meta.revision ?? 1,
     remoteVersion: 0,
     createdAt: meta.createdAt ?? null,
@@ -323,9 +335,9 @@ function createCollection(
     return cur;
   };
 
-  const findDoc = (id) => {
+  const findDoc = (id, state = get(store)) => {
     const resolved = resolveId(id);
-    const { items } = get(store);
+    const items = state?.items ?? [];
     return items.find((d) => d.id === resolved || d.clientKey === id) ?? null;
   };
 
@@ -348,9 +360,57 @@ function createCollection(
         doc.saveError ||
         doc.conflict ||
         doc.detached ||
-        (rt && (rt.version > rt.savedVersion || rt.dirtyContent || rt.dirtyName || rt.inFlight)),
+        (rt && (rt.version > rt.savedVersion || rt.dirtyContent || rt.dirtyName || rt.inFlightWrite)),
     );
   };
+
+  const removeLocalDocument = (clientKey, docId, { createBlankIfEmpty = true } = {}) => {
+    const rt = runtimes.get(clientKey);
+    clearTimer(rt);
+    if (rt) rt.deleted = true;
+    viewports.delete(clientKey);
+    runtimes.delete(clientKey);
+    store.update((state) => {
+      const index = state.items.findIndex((d) => d.clientKey === clientKey);
+      if (index === -1) return state;
+      const items = state.items.filter((d) => d.clientKey !== clientKey);
+      if (!items.length) {
+        if (!createBlankIfEmpty) return { ...state, items };
+        const next = blankDocument(state.made + 1);
+        return { items: [next], openId: next.id, made: state.made + 1 };
+      }
+      const openId =
+        state.openId === docId ? items[Math.min(index, items.length - 1)].id : state.openId;
+      return { ...state, items, openId };
+    });
+  };
+
+  const stripDeferredCreate = (id) => {
+    for (let i = deferredCreates.length - 1; i >= 0; i--) {
+      if (deferredCreates[i].meta.id === id) deferredCreates.splice(i, 1);
+    }
+  };
+
+  const markCreated = (id) => {
+    seenCreatedIds.add(id);
+    stripDeferredCreate(id);
+  };
+
+  const markAbandoned = (id) => {
+    seenCreatedIds.add(id);
+    stripDeferredCreate(id);
+    localDeletingIds.add(id);
+  };
+
+  async function withTrackedCreate(boundEpoch, fn) {
+    inFlightCreates++;
+    try {
+      return await fn({ onCreated: markCreated, onAbandon: markAbandoned });
+    } finally {
+      inFlightCreates = Math.max(0, inFlightCreates - 1);
+      flushDeferredCreates(boundEpoch);
+    }
+  }
 
   const isUntouchedSoleBlank = (state) => {
     if (state.items.length !== 1) return false;
@@ -404,7 +464,7 @@ function createCollection(
 
     const boundEpoch = epoch;
     const link = api.bind?.();
-    replaceByKey(doc.clientKey, (d) => ({ ...d, loading: true }));
+    replaceByKey(doc.clientKey, (d) => ({ ...d, loading: true, loadError: null }));
 
     const task = (async () => {
       const isLive = () => boundEpoch === epoch && (!link || link.live());
@@ -425,7 +485,7 @@ function createCollection(
           const latest = findByKey(doc.clientKey);
           if (!latest) return null;
           if (isDirtyDoc(latest)) {
-            replaceByKey(doc.clientKey, (d) => ({ ...d, loading: false }));
+            replaceByKey(doc.clientKey, (d) => ({ ...d, loading: false, loadError: null }));
             return latest;
           }
           let updated = null;
@@ -439,19 +499,25 @@ function createCollection(
               ...hydrated.fields,
               loaded: true,
               loading: false,
+              loadError: null,
             };
             return updated;
           });
           if (updated) {
             rt.lastSerializedBody = contentFingerprint(kindName, updated, kind);
             rt.savedVersion = rt.version;
+            rt.previousNameBeforeRename = null;
           }
           if ((rt.desiredRevision ?? 0) > full.revision) continue;
           return updated;
         }
       } catch (err) {
         if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) return null;
-        replaceByKey(doc.clientKey, (d) => ({ ...d, loading: false }));
+        replaceByKey(doc.clientKey, (d) => ({
+          ...d,
+          loading: false,
+          loadError: formatLoadError(err),
+        }));
         throw err;
       } finally {
         if (rt.loadingPromise === task) rt.loadingPromise = null;
@@ -509,6 +575,7 @@ function createCollection(
               ...hydrated.fields,
               loaded: true,
               loading: false,
+              loadError: null,
               remoteVersion: (d.remoteVersion ?? 0) + 1,
             };
             return updated;
@@ -516,6 +583,7 @@ function createCollection(
           if (updated) {
             rt.lastSerializedBody = contentFingerprint(kindName, updated, kind);
             rt.savedVersion = rt.version;
+            rt.previousNameBeforeRename = null;
           }
           if ((rt.desiredRevision ?? 0) > full.revision) continue;
           return updated;
@@ -537,7 +605,10 @@ function createCollection(
   const enterConflict = (clientKey, serverRevision = null) => {
     const rt = runtimes.get(clientKey);
     clearTimer(rt);
-    if (rt) rt.flushRequested = false;
+    if (rt) {
+      rt.flushRequested = false;
+      rt.previousNameBeforeRename = null;
+    }
     replaceByKey(clientKey, (d) => {
       if (d.detached) return d;
       const prevRev = d.conflict?.serverRevision ?? null;
@@ -558,7 +629,10 @@ function createCollection(
   const enterDetached = (clientKey) => {
     const rt = runtimes.get(clientKey);
     clearTimer(rt);
-    if (rt) rt.flushRequested = false;
+    if (rt) {
+      rt.flushRequested = false;
+      rt.previousNameBeforeRename = null;
+    }
     replaceByKey(clientKey, (d) => ({
       ...d,
       detached: true,
@@ -640,6 +714,8 @@ function createCollection(
 
           replaceByKey(clientKey, (d) => ({ ...d, saving: true }));
 
+          let pendingPrune = null;
+
           if (!doc.persisted) {
             const oldId = doc.id;
             const withAttachments = needsAttachmentUpload(kindName, doc, rt.attachments);
@@ -655,139 +731,232 @@ function createCollection(
                   })
                 ).body;
             if (!isLive()) return { ok: true, stale: true };
-            inFlightCreates++;
-            let created;
-            try {
-              created = await api.create(
+
+            const createResult = await withTrackedCreate(boundEpoch, async ({ onCreated, onAbandon }) => {
+              const created = await api.create(
                 { kind: kind.serviceKind, name: doc.name, body: initialBody },
                 link,
               );
-            } finally {
-              inFlightCreates = Math.max(0, inFlightCreates - 1);
-            }
-            if (!isLive()) return { ok: true, stale: true };
-            seenCreatedIds.add(created.id);
-            for (let i = deferredCreates.length - 1; i >= 0; i--) {
-              if (deferredCreates[i].meta.id === created.id) deferredCreates.splice(i, 1);
-            }
-            if (rt.deleted) {
-              // Document was deleted locally while POST was in flight; clean up on server.
-              localDeletingIds.add(created.id);
-              api.remove(created.id, link).catch(() => {});
-              flushDeferredCreates(boundEpoch);
-              return { ok: true };
-            }
-            aliases.set(oldId, created.id);
-            aliases.set(clientKey, created.id);
-            store.update((state) => ({
-              ...state,
-              openId: state.openId === oldId ? created.id : state.openId,
-              items: state.items.map((d) =>
-                d.clientKey === clientKey
-                  ? {
-                      ...d,
-                      id: created.id,
-                      persisted: true,
-                      revision: created.revision,
-                      createdAt: created.createdAt,
-                      updatedAt: created.updatedAt,
-                    }
-                  : d,
-              ),
-            }));
-            flushDeferredCreates(boundEpoch);
-            if (withAttachments) {
-              const prepared = await preparePersistedBody(kindName, doc, kind, {
-                docId: created.id,
-                tracker: rt.attachments,
-                api,
-                link,
-                isLive,
-              });
-              if (prepared.stale || !isLive()) return { ok: true, stale: true };
-              if (rt.deleted) return { ok: true };
-              rt.inFlightWrite = {
-                expectedRevision: created.revision != null ? created.revision + 1 : null,
+              onCreated(created.id);
+              const abandonShell = async () => {
+                onAbandon(created.id);
+                await api.remove(created.id, link).catch(() => {});
               };
-              let updated;
-              try {
-                updated = await api.update(
-                  created.id,
-                  { body: prepared.body, revision: created.revision },
-                  link,
-                );
-              } catch (err) {
-                rt.inFlightWrite = null;
-                throw err;
-              }
               if (!isLive()) {
-                rt.inFlightWrite = null;
-                return { ok: true, stale: true };
+                await abandonShell();
+                return { stale: true };
               }
-              replaceByKey(clientKey, (d) => ({
-                ...d,
-                revision: updated.revision,
-                updatedAt: updated.updatedAt,
+              if (rt.deleted) {
+                await abandonShell();
+                return { deleted: true };
+              }
+
+              let finalMeta = created;
+              let pruneTask = null;
+              if (withAttachments) {
+                try {
+                  const prepared = await preparePersistedBody(kindName, doc, kind, {
+                    docId: created.id,
+                    tracker: rt.attachments,
+                    api,
+                    link,
+                    isLive,
+                  });
+                  if (prepared.stale || !isLive()) {
+                    rt.attachments = createAttachmentTracker();
+                    await abandonShell();
+                    return { stale: true };
+                  }
+                  if (rt.deleted) {
+                    rt.attachments = createAttachmentTracker();
+                    await abandonShell();
+                    return { deleted: true };
+                  }
+                  rt.inFlightWrite = {
+                    expectedRevision: created.revision != null ? created.revision + 1 : null,
+                  };
+                  let updated;
+                  try {
+                    updated = await api.update(
+                      created.id,
+                      { body: prepared.body, revision: created.revision },
+                      link,
+                    );
+                  } finally {
+                    rt.inFlightWrite = null;
+                  }
+                  if (!isLive()) return { stale: true };
+                  if (rt.deleted) {
+                    await abandonShell();
+                    return { deleted: true };
+                  }
+                  finalMeta = updated;
+                  pruneTask = {
+                    docId: created.id,
+                    referencedAttachmentIds: prepared.referencedAttachmentIds,
+                  };
+                } catch (err) {
+                  rt.attachments = createAttachmentTracker();
+                  await abandonShell();
+                  throw err;
+                }
+              }
+
+              aliases.set(oldId, created.id);
+              aliases.set(clientKey, created.id);
+              rt.savedVersion = targetVersion;
+              const caughtUp = rt.version === rt.savedVersion;
+              if (caughtUp) {
+                rt.dirtyContent = false;
+                rt.dirtyName = false;
+                rt.flushRequested = false;
+              }
+              rt.previousNameBeforeRename = null;
+              store.update((state) => ({
+                ...state,
+                openId: state.openId === oldId ? created.id : state.openId,
+                items: state.items.map((d) =>
+                  d.clientKey === clientKey
+                    ? {
+                        ...d,
+                        id: created.id,
+                        persisted: true,
+                        revision: finalMeta.revision,
+                        createdAt: created.createdAt,
+                        updatedAt: finalMeta.updatedAt,
+                        dirty: !caughtUp,
+                        saving: false,
+                        saveError: null,
+                        conflict: null,
+                      }
+                    : d,
+                ),
               }));
-              rt.inFlightWrite = null;
-              await pruneUnreferencedAttachments(
-                created.id,
-                prepared.referencedAttachmentIds,
-                rt.attachments,
-                api,
-                link,
-                isLive,
-              );
-            }
+              return { ok: true, pruneTask };
+            });
+
+            if (createResult?.stale) return { ok: true, stale: true };
+            if (createResult?.deleted) return { ok: true };
+            pendingPrune = createResult?.pruneTask ?? null;
           } else if (sendName && !sendContent) {
             const desiredName = doc.name;
             const previousName = rt.previousNameBeforeRename;
             let baseRevision = doc.revision;
             let remoteRenamed = false;
 
-            for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
-              rt.inFlightWrite = {
-                expectedRevision: baseRevision != null ? baseRevision + 1 : null,
-                kind: "rename",
-              };
-              try {
-                const meta = await api.rename(doc.id, desiredName, { revision: baseRevision }, link);
-                if (!isLive()) {
-                  rt.inFlightWrite = null;
-                  return { ok: true, stale: true };
-                }
-                rt.inFlightWrite = null;
-                rt.previousNameBeforeRename = null;
-                replaceByKey(clientKey, (d) => ({
-                  ...d,
-                  name: meta.name,
-                  revision: meta.revision,
-                  updatedAt: meta.updatedAt,
-                }));
-                break;
-              } catch (err) {
-                rt.inFlightWrite = null;
-                if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
-                  return { ok: true, stale: true };
-                }
-                if (isNotFound(err)) {
+            try {
+              for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
+                rt.inFlightWrite = {
+                  expectedRevision: baseRevision != null ? baseRevision + 1 : null,
+                  kind: "rename",
+                };
+                try {
+                  const meta = await api.rename(doc.id, desiredName, { revision: baseRevision }, link);
+                  if (!isLive()) return { ok: true, stale: true };
                   rt.previousNameBeforeRename = null;
-                  enterDetached(clientKey);
-                  return { ok: false, detached: true, error: err };
-                }
-                if (!isConflict(err)) throw err;
+                  rt.savedVersion = targetVersion;
+                  const caughtUp = rt.version === rt.savedVersion;
+                  if (caughtUp) {
+                    rt.dirtyContent = false;
+                    rt.dirtyName = false;
+                    rt.flushRequested = false;
+                  }
+                  replaceByKey(clientKey, (d) => ({
+                    ...d,
+                    name: meta.name,
+                    revision: meta.revision,
+                    updatedAt: meta.updatedAt,
+                    conflict: null,
+                    dirty: !caughtUp,
+                    saving: false,
+                    saveError: null,
+                  }));
+                  break;
+                } catch (err) {
+                  if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+                    return { ok: true, stale: true };
+                  }
+                  if (isNotFound(err)) {
+                    enterDetached(clientKey);
+                    return { ok: false, detached: true, error: err };
+                  }
+                  if (!isConflict(err)) throw err;
 
-                // Clean rename hit 412: re-read latest server document.
-                const latest = await api.get(doc.id, link);
-                if (!isLive()) return { ok: true, stale: true };
+                  // Clean rename hit 412: keep inFlightWrite active during recovery GET/hydrate.
+                  const latest = await api.get(doc.id, link);
+                  if (!isLive()) return { ok: true, stale: true };
 
-                const latestDoc = findByKey(clientKey);
-                if (!latestDoc) return { ok: true };
+                  const latestDoc = findByKey(clientKey);
+                  if (!latestDoc) return { ok: true };
 
-                const remoteNameChanged = previousName != null && latest.name !== previousName;
-                const isOpenLoaded = latestDoc.loaded && get(store).openId === latestDoc.id;
+                  const remoteNameChanged = previousName != null && latest.name !== previousName;
+                  const isOpenLoaded = latestDoc.loaded && get(store).openId === latestDoc.id;
 
-                if (remoteNameChanged) {
+                  if (remoteNameChanged) {
+                    let hydratedFields = null;
+                    if (isOpenLoaded) {
+                      const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
+                        docId: latestDoc.id,
+                        tracker: rt.attachments,
+                        api,
+                        link,
+                        isLive,
+                      });
+                      if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+                      hydratedFields = hydrated.fields;
+                    }
+                    let adopted = null;
+                    replaceByKey(clientKey, (d) => {
+                      adopted = {
+                        ...d,
+                        name: latest.name,
+                        revision: latest.revision,
+                        createdAt: latest.createdAt ?? d.createdAt,
+                        updatedAt: latest.updatedAt ?? d.updatedAt,
+                        ...(hydratedFields
+                          ? {
+                              ...hydratedFields,
+                              loaded: true,
+                              remoteVersion: (d.remoteVersion ?? 0) + 1,
+                            }
+                          : d.loaded
+                            ? { loaded: false }
+                            : {}),
+                        dirty: false,
+                        saving: false,
+                        conflict: null,
+                        saveError: null,
+                      };
+                      return adopted;
+                    });
+                    rt.previousNameBeforeRename = null;
+                    rt.dirtyName = false;
+                    rt.savedVersion = targetVersion;
+                    rt.flushRequested = false;
+                    rt.desiredRevision = latest.revision;
+                    if (adopted && hydratedFields) {
+                      rt.lastSerializedBody = contentFingerprint(kindName, adopted, kind);
+                    } else if (latestDoc.loaded) {
+                      rt.lastSerializedBody = null;
+                    }
+                    notifyRemoteRenamed({
+                      kind: kindName,
+                      id: latestDoc.id,
+                      name: latest.name,
+                      previousName,
+                      attemptedName: desiredName,
+                      message: `${latest.name} was renamed on another client`,
+                    });
+                    remoteRenamed = true;
+                    break;
+                  }
+
+                  // Remote name is unchanged (remote only edited body).
+                  if (rt.dirtyContent || attempt === MAX_CONCURRENCY_RETRIES) {
+                    enterConflict(clientKey, latest.revision);
+                    return { ok: false, conflict: true, error: err };
+                  }
+
                   let hydratedFields = null;
                   if (isOpenLoaded) {
                     const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
@@ -800,11 +969,15 @@ function createCollection(
                     if (hydrated.stale || !isLive()) return { ok: true, stale: true };
                     hydratedFields = hydrated.fields;
                   }
-                  let adopted = null;
+                  if (rt.dirtyContent) {
+                    enterConflict(clientKey, latest.revision);
+                    return { ok: false, conflict: true, error: err };
+                  }
+
+                  let synced = null;
                   replaceByKey(clientKey, (d) => {
-                    adopted = {
+                    synced = {
                       ...d,
-                      name: latest.name,
                       revision: latest.revision,
                       createdAt: latest.createdAt ?? d.createdAt,
                       updatedAt: latest.updatedAt ?? d.updatedAt,
@@ -817,87 +990,20 @@ function createCollection(
                         : d.loaded
                           ? { loaded: false }
                           : {}),
-                      dirty: false,
-                      saving: false,
-                      conflict: null,
-                      saveError: null,
                     };
-                    return adopted;
+                    return synced;
                   });
-                  rt.previousNameBeforeRename = null;
-                  rt.dirtyName = false;
-                  rt.savedVersion = targetVersion;
-                  rt.flushRequested = false;
                   rt.desiredRevision = latest.revision;
-                  if (adopted && hydratedFields) {
-                    rt.lastSerializedBody = contentFingerprint(kindName, adopted, kind);
+                  if (synced && hydratedFields) {
+                    rt.lastSerializedBody = contentFingerprint(kindName, synced, kind);
                   } else if (latestDoc.loaded) {
                     rt.lastSerializedBody = null;
                   }
-                  notifyRemoteRenamed({
-                    kind: kindName,
-                    id: latestDoc.id,
-                    name: latest.name,
-                    previousName,
-                    attemptedName: desiredName,
-                    message: `${latest.name} was renamed on another client`,
-                  });
-                  remoteRenamed = true;
-                  break;
+                  baseRevision = latest.revision;
                 }
-
-                // Remote name is unchanged (remote only edited body).
-                if (rt.dirtyContent || attempt === MAX_CONCURRENCY_RETRIES) {
-                  rt.previousNameBeforeRename = null;
-                  enterConflict(clientKey, latest.revision);
-                  return { ok: false, conflict: true, error: err };
-                }
-
-                let hydratedFields = null;
-                if (isOpenLoaded) {
-                  const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
-                    docId: latestDoc.id,
-                    tracker: rt.attachments,
-                    api,
-                    link,
-                    isLive,
-                  });
-                  if (hydrated.stale || !isLive()) return { ok: true, stale: true };
-                  hydratedFields = hydrated.fields;
-                }
-                if (rt.dirtyContent) {
-                  rt.previousNameBeforeRename = null;
-                  enterConflict(clientKey, latest.revision);
-                  return { ok: false, conflict: true, error: err };
-                }
-
-                let synced = null;
-                replaceByKey(clientKey, (d) => {
-                  synced = {
-                    ...d,
-                    revision: latest.revision,
-                    createdAt: latest.createdAt ?? d.createdAt,
-                    updatedAt: latest.updatedAt ?? d.updatedAt,
-                    ...(hydratedFields
-                      ? {
-                          ...hydratedFields,
-                          loaded: true,
-                          remoteVersion: (d.remoteVersion ?? 0) + 1,
-                        }
-                      : d.loaded
-                        ? { loaded: false }
-                        : {}),
-                  };
-                  return synced;
-                });
-                rt.desiredRevision = latest.revision;
-                if (synced && hydratedFields) {
-                  rt.lastSerializedBody = contentFingerprint(kindName, synced, kind);
-                } else if (latestDoc.loaded) {
-                  rt.lastSerializedBody = null;
-                }
-                baseRevision = latest.revision;
               }
+            } finally {
+              rt.inFlightWrite = null;
             }
 
             if (remoteRenamed) {
@@ -926,41 +1032,57 @@ function createCollection(
                 { body: prepared.body, ...(sendName ? { name: doc.name } : {}), revision: baseRevision },
                 link,
               );
-            } catch (err) {
+            } finally {
               rt.inFlightWrite = null;
-              throw err;
             }
-            if (!isLive()) {
-              rt.inFlightWrite = null;
-              return { ok: true, stale: true };
+            if (!isLive()) return { ok: true, stale: true };
+            if (sendName) rt.previousNameBeforeRename = null;
+            rt.savedVersion = targetVersion;
+            const caughtUp = rt.version === rt.savedVersion;
+            if (caughtUp) {
+              rt.dirtyContent = false;
+              rt.dirtyName = false;
+              rt.flushRequested = false;
             }
             replaceByKey(clientKey, (d) => ({
               ...d,
               revision: updated.revision,
               updatedAt: updated.updatedAt,
+              dirty: !caughtUp,
+              saving: false,
+              saveError: null,
+              conflict: null,
             }));
-            rt.inFlightWrite = null;
+            pendingPrune = {
+              docId: doc.id,
+              referencedAttachmentIds: prepared.referencedAttachmentIds,
+            };
+          }
+
+          if (pendingPrune) {
             await pruneUnreferencedAttachments(
-              doc.id,
-              prepared.referencedAttachmentIds,
+              pendingPrune.docId,
+              pendingPrune.referencedAttachmentIds,
               rt.attachments,
               api,
               link,
               isLive,
             );
+            if (!isLive()) return { ok: true, stale: true };
           }
 
-          rt.savedVersion = targetVersion;
+          const afterCommit = findByKey(clientKey);
+          if (!afterCommit || isPausedDoc(afterCommit)) {
+            return afterCommit
+              ? { ok: false, conflict: Boolean(afterCommit.conflict), detached: Boolean(afterCommit.detached) }
+              : { ok: true };
+          }
 
           if (rt.version === rt.savedVersion) {
-            rt.dirtyContent = false;
-            rt.dirtyName = false;
-            rt.flushRequested = false;
-            replaceByKey(clientKey, (d) => ({ ...d, dirty: false, saving: false, saveError: null }));
             return { ok: true };
           }
 
-          // More edits arrived while this write was in flight.
+          // More edits arrived while this write (or pruning) was in flight.
           if (rt.flushRequested) {
             continue;
           }
@@ -1110,7 +1232,15 @@ function createCollection(
           return { ok: true, stale: true };
         }
         rt.inFlightWrite = null;
+        if (includeName) rt.previousNameBeforeRename = null;
 
+        rt.savedVersion = targetVersion;
+        const caughtUp = rt.version === rt.savedVersion;
+        if (caughtUp) {
+          rt.dirtyContent = false;
+          rt.dirtyName = false;
+          rt.flushRequested = false;
+        }
         replaceByKey(clientKey, (d) => ({
           ...d,
           name: updated.name,
@@ -1120,6 +1250,7 @@ function createCollection(
           detached: false,
           saving: false,
           saveError: null,
+          dirty: !caughtUp,
         }));
 
         await pruneUnreferencedAttachments(
@@ -1132,18 +1263,10 @@ function createCollection(
         );
         if (!isLive()) return { ok: true, stale: true };
 
-        rt.savedVersion = targetVersion;
         const after = findByKey(clientKey);
-        if (after && !after.conflict && !after.detached) {
-          if (rt.version === rt.savedVersion) {
-            rt.dirtyContent = false;
-            rt.dirtyName = false;
-            rt.flushRequested = false;
-            replaceByKey(clientKey, (d) => ({ ...d, dirty: false }));
-          } else {
-            replaceByKey(clientKey, (d) => ({ ...d, dirty: true }));
-            scheduleSave(clientKey, { immediate: false });
-          }
+        if (after && !after.conflict && !after.detached && rt.version > rt.savedVersion) {
+          replaceByKey(clientKey, (d) => ({ ...d, dirty: true }));
+          scheduleSave(clientKey, { immediate: false });
         }
         return { ok: true };
       } catch (err) {
@@ -1224,6 +1347,7 @@ function createCollection(
           rt.savedVersion = rt.version;
           rt.dirtyContent = false;
           rt.dirtyName = false;
+          rt.previousNameBeforeRename = null;
           rt.flushRequested = false;
           rt.desiredRevision = full.revision;
         }
@@ -1268,46 +1392,38 @@ function createCollection(
         const copySource = { ...startDoc, attached: {} };
         const copyTracker = createAttachmentTracker();
         const copyName = `${startDoc.name} (copy)`;
-        inFlightCreates++;
-        let res;
-        try {
-          res = await createDocumentWithAttachments(kindName, copySource, kind, {
+        const createdCopy = await withTrackedCreate(boundEpoch, async ({ onCreated, onAbandon }) => {
+          const res = await createDocumentWithAttachments(kindName, copySource, kind, {
             name: copyName,
             tracker: copyTracker,
             api,
             link,
             isLive,
+            onCreated,
+            onAbandon,
           });
-        } catch (err) {
-          inFlightCreates = Math.max(0, inFlightCreates - 1);
-          flushDeferredCreates(boundEpoch);
-          throw err;
-        }
-        inFlightCreates = Math.max(0, inFlightCreates - 1);
-        if (res.stale || !isLive()) return { ok: true, stale: true };
+          if (res.stale || !isLive()) return { stale: true };
 
-        seenCreatedIds.add(res.document.id);
-        for (let i = deferredCreates.length - 1; i >= 0; i--) {
-          if (deferredCreates[i].meta.id === res.document.id) deferredCreates.splice(i, 1);
-        }
+          const fields = duplicatedInMemoryFields(kindName, copySource, kind);
+          const made = {
+            ...fromMeta(res.document),
+            ...fields,
+            attached: {},
+            loaded: true,
+            loading: false,
+          };
+          const copyRt = runtimeFor(made.clientKey, made);
+          copyRt.attachments = copyTracker;
+          copyRt.lastSerializedBody = contentFingerprint(kindName, made, kind);
 
-        const fields = duplicatedInMemoryFields(kindName, copySource, kind);
-        const made = {
-          ...fromMeta(res.document),
-          ...fields,
-          attached: {},
-          loaded: true,
-          loading: false,
-        };
-        const copyRt = runtimeFor(made.clientKey, made);
-        copyRt.attachments = copyTracker;
-        copyRt.lastSerializedBody = contentFingerprint(kindName, made, kind);
-
-        store.update((state) => {
-          const items = [...state.items, made].sort(compareCreatedAsc);
-          return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
+          store.update((state) => {
+            const items = [...state.items, made].sort(compareCreatedAsc);
+            return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
+          });
+          return { stale: false, made };
         });
-        flushDeferredCreates(boundEpoch);
+        if (createdCopy.stale || !isLive()) return { ok: true, stale: true };
+        const made = createdCopy.made;
 
         // Reload the original document to the server's latest revision and clear its conflict.
         try {
@@ -1356,14 +1472,7 @@ function createCollection(
           }
           if (isNotFound(reloadErr)) {
             // Original was deleted on server after copy was already created: drop it cleanly.
-            clearTimer(rt);
-            rt.deleted = true;
-            viewports.delete(clientKey);
-            runtimes.delete(clientKey);
-            store.update((state) => ({
-              ...state,
-              items: state.items.filter((d) => d.clientKey !== clientKey),
-            }));
+            removeLocalDocument(clientKey, startDoc.id, { createBlankIfEmpty: false });
           } else {
             clearTimer(rt);
             rt.lastSerializedBody = null;
@@ -1506,107 +1615,107 @@ function createCollection(
         if (!current || !isLive()) return { ok: true, stale: true };
         rt.lastSerializedBody = contentFingerprint(kindName, current, kind);
 
-        for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
-          current = findByKey(clientKey);
-          if (!current || !isLive()) return { ok: true, stale: true };
-          const prepared = await preparePersistedBody(kindName, current, kind, {
-            docId: current.id,
-            tracker: rt.attachments,
-            api,
-            link,
-            isLive,
-          });
-          if (prepared.stale || !isLive()) return { ok: true, stale: true };
-
-          const baseRevision = current.revision;
-          rt.inFlightWrite = {
-            expectedRevision: baseRevision != null ? baseRevision + 1 : null,
-            kind: "attach",
-          };
-          try {
-            const updated = await api.update(
-              current.id,
-              { body: prepared.body, revision: baseRevision },
-              link,
-            );
-            if (!isLive()) {
-              rt.inFlightWrite = null;
-              return { ok: true, stale: true };
-            }
-            rt.inFlightWrite = null;
-            replaceByKey(clientKey, (d) => ({
-              ...d,
-              revision: updated.revision,
-              updatedAt: updated.updatedAt,
-              saving: false,
-              saveError: null,
-              dirty: rt.version > startVersion,
-            }));
-            if (rt.version > startVersion) {
-              scheduleSave(clientKey, { immediate: false });
-            }
-            return { ok: true };
-          } catch (err) {
-            rt.inFlightWrite = null;
-            if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
-              return { ok: true, stale: true };
-            }
-            if (isNotFound(err)) {
-              enterDetached(clientKey);
-              return { ok: false, detached: true, error: err };
-            }
-            if (!isConflict(err)) throw err;
-
-            // If local edits arrived while attaching, or retries exhausted, enter conflict preserving attached[key].
-            if (
-              rt.version > startVersion ||
-              rt.dirtyContent ||
-              rt.dirtyName ||
-              attempt === MAX_CONCURRENCY_RETRIES
-            ) {
-              enterConflict(clientKey, err?.body?.revision ?? null);
-              return { ok: false, conflict: true, error: err };
-            }
-
-            // Silently re-read latest server state, hydrate, merge attached[key], and retry PUT.
-            const latest = await api.get(current.id, link);
-            if (!isLive()) return { ok: true, stale: true };
-            const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
+        try {
+          for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt++) {
+            current = findByKey(clientKey);
+            if (!current || !isLive()) return { ok: true, stale: true };
+            const baseRevision = current.revision;
+            rt.inFlightWrite = {
+              expectedRevision: baseRevision != null ? baseRevision + 1 : null,
+              kind: "attach",
+            };
+            const prepared = await preparePersistedBody(kindName, current, kind, {
               docId: current.id,
               tracker: rt.attachments,
               api,
               link,
               isLive,
             });
-            if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+            if (prepared.stale || !isLive()) return { ok: true, stale: true };
 
-            if (rt.version > startVersion || rt.dirtyContent || rt.dirtyName) {
-              enterConflict(clientKey, latest.revision);
-              return { ok: false, conflict: true, error: err };
-            }
-
-            let merged = null;
-            replaceByKey(clientKey, (d) => {
-              merged = {
+            try {
+              const updated = await api.update(
+                current.id,
+                { body: prepared.body, revision: baseRevision },
+                link,
+              );
+              if (!isLive()) return { ok: true, stale: true };
+              replaceByKey(clientKey, (d) => ({
                 ...d,
-                name: latest.name,
-                revision: latest.revision,
-                createdAt: latest.createdAt,
-                updatedAt: latest.updatedAt,
-                ...hydrated.fields,
-                attached: { ...(hydrated.fields.attached ?? {}), [key]: entry },
-                loaded: true,
-                loading: false,
-                saving: true,
-                remoteVersion: (d.remoteVersion ?? 0) + 1,
-              };
-              return merged;
-            });
-            if (merged) {
-              rt.lastSerializedBody = contentFingerprint(kindName, merged, kind);
-              rt.desiredRevision = latest.revision;
+                revision: updated.revision,
+                updatedAt: updated.updatedAt,
+                conflict: null,
+                saving: false,
+                saveError: null,
+                dirty: rt.version > startVersion,
+              }));
+              if (rt.version > startVersion) {
+                scheduleSave(clientKey, { immediate: false });
+              }
+              return { ok: true };
+            } catch (err) {
+              if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
+                return { ok: true, stale: true };
+              }
+              if (isNotFound(err)) {
+                enterDetached(clientKey);
+                return { ok: false, detached: true, error: err };
+              }
+              if (!isConflict(err)) throw err;
+
+              // If local edits arrived while attaching, or retries exhausted, enter conflict preserving attached[key].
+              if (
+                rt.version > startVersion ||
+                rt.dirtyContent ||
+                rt.dirtyName ||
+                attempt === MAX_CONCURRENCY_RETRIES
+              ) {
+                enterConflict(clientKey, err?.body?.revision ?? null);
+                return { ok: false, conflict: true, error: err };
+              }
+
+              // Silently re-read latest server state (keeping inFlightWrite active), hydrate, merge attached[key], and retry PUT.
+              const latest = await api.get(current.id, link);
+              if (!isLive()) return { ok: true, stale: true };
+              const hydrated = await hydratePersistedBody(kindName, latest.body, kind, {
+                docId: current.id,
+                tracker: rt.attachments,
+                api,
+                link,
+                isLive,
+              });
+              if (hydrated.stale || !isLive()) return { ok: true, stale: true };
+
+              if (rt.version > startVersion || rt.dirtyContent || rt.dirtyName) {
+                enterConflict(clientKey, latest.revision);
+                return { ok: false, conflict: true, error: err };
+              }
+
+              let merged = null;
+              replaceByKey(clientKey, (d) => {
+                merged = {
+                  ...d,
+                  name: latest.name,
+                  revision: latest.revision,
+                  createdAt: latest.createdAt,
+                  updatedAt: latest.updatedAt,
+                  ...hydrated.fields,
+                  attached: { ...(hydrated.fields.attached ?? {}), [key]: entry },
+                  loaded: true,
+                  loading: false,
+                  saving: true,
+                  remoteVersion: (d.remoteVersion ?? 0) + 1,
+                };
+                return merged;
+              });
+              if (merged) {
+                rt.lastSerializedBody = contentFingerprint(kindName, merged, kind);
+                rt.desiredRevision = latest.revision;
+              }
             }
           }
+        } finally {
+          rt.inFlightWrite = null;
         }
         return { ok: false, conflict: true };
       } catch (err) {
@@ -1651,63 +1760,55 @@ function createCollection(
         const oldId = startDoc.id;
         const targetVersion = rt.version;
         const newTracker = createAttachmentTracker();
-        inFlightCreates++;
-        let res;
-        try {
-          res = await createDocumentWithAttachments(kindName, startDoc, kind, {
+        const promotedResult = await withTrackedCreate(boundEpoch, async ({ onCreated, onAbandon }) => {
+          const res = await createDocumentWithAttachments(kindName, startDoc, kind, {
             name: startDoc.name,
             tracker: newTracker,
             api,
             link,
             isLive,
+            onCreated,
+            onAbandon,
           });
-        } catch (err) {
-          inFlightCreates = Math.max(0, inFlightCreates - 1);
-          flushDeferredCreates(boundEpoch);
-          throw err;
-        }
-        inFlightCreates = Math.max(0, inFlightCreates - 1);
-        if (res.stale || !isLive()) return { ok: true, stale: true };
+          if (res.stale || !isLive()) return { stale: true };
 
-        seenCreatedIds.add(res.document.id);
-        for (let i = deferredCreates.length - 1; i >= 0; i--) {
-          if (deferredCreates[i].meta.id === res.document.id) deferredCreates.splice(i, 1);
-        }
+          aliases.set(oldId, res.document.id);
+          aliases.set(clientKey, res.document.id);
+          rt.attachments = newTracker;
+          rt.savedVersion = targetVersion;
 
-        aliases.set(oldId, res.document.id);
-        aliases.set(clientKey, res.document.id);
-        rt.attachments = newTracker;
-        rt.savedVersion = targetVersion;
-
-        let promoted = null;
-        store.update((state) => {
-          const items = state.items
-            .map((d) => {
-              if (d.clientKey !== clientKey) return d;
-              promoted = {
-                ...d,
-                id: res.document.id,
-                persisted: true,
-                revision: res.document.revision,
-                createdAt: res.document.createdAt,
-                updatedAt: res.document.updatedAt,
-                detached: false,
-                conflict: null,
-                saving: false,
-                saveError: null,
-                dirty: rt.version > rt.savedVersion,
-              };
-              return promoted;
-            })
-            .sort(compareCreatedAsc);
-          return {
-            ...state,
-            items,
-            openId: state.openId === oldId ? res.document.id : state.openId,
-            made: Math.max(state.made, items.length),
-          };
+          let promoted = null;
+          store.update((state) => {
+            const items = state.items
+              .map((d) => {
+                if (d.clientKey !== clientKey) return d;
+                promoted = {
+                  ...d,
+                  id: res.document.id,
+                  persisted: true,
+                  revision: res.document.revision,
+                  createdAt: res.document.createdAt,
+                  updatedAt: res.document.updatedAt,
+                  detached: false,
+                  conflict: null,
+                  saving: false,
+                  saveError: null,
+                  dirty: rt.version > rt.savedVersion,
+                };
+                return promoted;
+              })
+              .sort(compareCreatedAsc);
+            return {
+              ...state,
+              items,
+              openId: state.openId === oldId ? res.document.id : state.openId,
+              made: Math.max(state.made, items.length),
+            };
+          });
+          return { stale: false, promoted };
         });
-        flushDeferredCreates(boundEpoch);
+        if (promotedResult.stale || !isLive()) return { ok: true, stale: true };
+        const promoted = promotedResult.promoted;
 
         if (promoted) {
           rt.lastSerializedBody = contentFingerprint(kindName, promoted, kind);
@@ -1740,33 +1841,25 @@ function createCollection(
   function discardDetached(id) {
     const doc = findDoc(id);
     if (!doc) return;
-    const rt = runtimes.get(doc.clientKey);
-    clearTimer(rt);
-    if (rt) rt.deleted = true;
-    viewports.delete(doc.clientKey);
-    runtimes.delete(doc.clientKey);
-    store.update((state) => {
-      const index = state.items.findIndex((d) => d.clientKey === doc.clientKey);
-      if (index === -1) return state;
-      const items = state.items.filter((d) => d.clientKey !== doc.clientKey);
-      if (!items.length) {
-        const next = blankDocument(state.made + 1);
-        return { items: [next], openId: next.id, made: state.made + 1 };
-      }
-      const openId =
-        state.openId === doc.id ? items[Math.min(index, items.length - 1)].id : state.openId;
-      return { ...state, items, openId };
-    });
+    removeLocalDocument(doc.clientKey, doc.id);
   }
 
   return {
     subscribe: (run) => store.subscribe(({ items, openId }) => run({ items, openId })),
     resolveId,
+    find: findDoc,
     ensureLoaded,
     flush,
     flushAll,
     retrySave,
     _retryTransient: retryTransient,
+    _clearLoadErrors() {
+      store.update((state) =>
+        state.items.some((d) => d.loadError)
+          ? { ...state, items: state.items.map((d) => (d.loadError ? { ...d, loadError: null } : d)) }
+          : state,
+      );
+    },
     setAttached,
     keepMine,
     loadTheirs,
@@ -1908,24 +2001,7 @@ function createCollection(
 
       const wasOpen = get(store).openId === doc.id;
       const deletedName = doc.name;
-      const rt = runtimes.get(doc.clientKey);
-      clearTimer(rt);
-      if (rt) rt.deleted = true;
-      viewports.delete(doc.clientKey);
-      runtimes.delete(doc.clientKey);
-
-      store.update((state) => {
-        const index = state.items.findIndex((d) => d.clientKey === doc.clientKey);
-        if (index === -1) return state;
-        const items = state.items.filter((d) => d.clientKey !== doc.clientKey);
-        if (!items.length) {
-          const next = blankDocument(state.made + 1);
-          return { items: [next], openId: next.id, made: state.made + 1 };
-        }
-        const openId =
-          state.openId === doc.id ? items[Math.min(index, items.length - 1)].id : state.openId;
-        return { ...state, items, openId };
-      });
+      removeLocalDocument(doc.clientKey, doc.id);
 
       notifyRemoteDeleted({
         kind: kindName,
@@ -2023,6 +2099,7 @@ function createCollection(
                 revision: meta.revision,
                 createdAt: meta.createdAt ?? doc.createdAt,
                 updatedAt: meta.updatedAt ?? doc.updatedAt,
+                loadError: null,
               });
             } else if (state.openId !== doc.id) {
               rt.lastSerializedBody = null;
@@ -2033,6 +2110,7 @@ function createCollection(
                 createdAt: meta.createdAt ?? doc.createdAt,
                 updatedAt: meta.updatedAt ?? doc.updatedAt,
                 loaded: false,
+                loadError: null,
               });
             } else {
               toReload.push({ clientKey: doc.clientKey, revision: meta.revision });
@@ -2041,6 +2119,7 @@ function createCollection(
                 name: meta.name,
                 createdAt: meta.createdAt ?? doc.createdAt,
                 updatedAt: meta.updatedAt ?? doc.updatedAt,
+                loadError: null,
               });
             }
           } else {
@@ -2049,6 +2128,7 @@ function createCollection(
               name: meta.name,
               createdAt: meta.createdAt ?? doc.createdAt,
               updatedAt: meta.updatedAt ?? doc.updatedAt,
+              loadError: null,
             });
           }
         }
@@ -2105,7 +2185,7 @@ function createCollection(
       store.update((state) => (state.items.some((doc) => doc.id === resolved) ? { ...state, openId: resolved } : state));
       const target = findDoc(resolved);
       if (target && !target.loaded && isPersistedMode()) {
-        return ensureLoaded(target.id);
+        return ensureLoaded(target.id).catch(() => null);
       }
       return Promise.resolve(target);
     },
@@ -2116,16 +2196,10 @@ function createCollection(
       if (!doc || trimmed === doc.name) return Promise.resolve(doc);
       const rt = runtimeFor(doc.clientKey, doc);
       const prevName = doc.name;
-      const isCleanPersisted =
-        isPersistedMode() &&
-        doc.persisted &&
-        !isPausedDoc(doc) &&
-        !doc.dirty &&
-        !rt.dirtyContent &&
-        !rt.dirtyName &&
-        !rt.inFlight;
-      if (isCleanPersisted) {
-        rt.previousNameBeforeRename = prevName;
+      if (isPersistedMode() && doc.persisted && !isPausedDoc(doc) && !rt.dirtyContent) {
+        if (rt.previousNameBeforeRename === null && !rt.dirtyName) {
+          rt.previousNameBeforeRename = prevName;
+        }
       } else {
         rt.previousNameBeforeRename = null;
       }
@@ -2196,45 +2270,35 @@ function createCollection(
         const copySource = { ...source, attached: {} };
         const copyTracker = createAttachmentTracker();
         const copyName = `${source.name} copy`;
-        inFlightCreates++;
-        let res;
-        try {
-          res = await createDocumentWithAttachments(kindName, copySource, kind, {
+        return withTrackedCreate(boundEpoch, async ({ onCreated, onAbandon }) => {
+          const res = await createDocumentWithAttachments(kindName, copySource, kind, {
             name: copyName,
             tracker: copyTracker,
             api,
             link,
             isLive,
+            onCreated,
+            onAbandon,
           });
-        } catch (err) {
-          inFlightCreates = Math.max(0, inFlightCreates - 1);
-          flushDeferredCreates(boundEpoch);
-          throw err;
-        }
-        inFlightCreates = Math.max(0, inFlightCreates - 1);
-        if (res.stale || !isLive()) return null;
-        seenCreatedIds.add(res.document.id);
-        for (let i = deferredCreates.length - 1; i >= 0; i--) {
-          if (deferredCreates[i].meta.id === res.document.id) deferredCreates.splice(i, 1);
-        }
+          if (res.stale || !isLive()) return null;
 
-        const fields = duplicatedInMemoryFields(kindName, copySource, kind);
-        const made = {
-          ...fromMeta(res.document),
-          ...fields,
-          attached: {},
-          loaded: true,
-          loading: false,
-        };
-        const rt = runtimeFor(made.clientKey, made);
-        rt.attachments = copyTracker;
-        rt.lastSerializedBody = contentFingerprint(kindName, made, kind);
-        store.update((state) => {
-          const items = [...state.items, made].sort(compareCreatedAsc);
-          return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
+          const fields = duplicatedInMemoryFields(kindName, copySource, kind);
+          const made = {
+            ...fromMeta(res.document),
+            ...fields,
+            attached: {},
+            loaded: true,
+            loading: false,
+          };
+          const rt = runtimeFor(made.clientKey, made);
+          rt.attachments = copyTracker;
+          rt.lastSerializedBody = contentFingerprint(kindName, made, kind);
+          store.update((state) => {
+            const items = [...state.items, made].sort(compareCreatedAsc);
+            return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
+          });
+          return made;
         });
-        flushDeferredCreates(boundEpoch);
-        return made;
       })();
     },
     remove(id) {
@@ -2244,25 +2308,8 @@ function createCollection(
       clearTimer(rt);
       rt.deleted = true;
 
-      const removeLocal = () => {
-        viewports.delete(doc.clientKey);
-        runtimes.delete(doc.clientKey);
-        store.update((state) => {
-          const index = state.items.findIndex((d) => d.clientKey === doc.clientKey);
-          if (index === -1) return state;
-          const items = state.items.filter((d) => d.clientKey !== doc.clientKey);
-          if (!items.length) {
-            const next = blankDocument(state.made + 1);
-            return { items: [next], openId: next.id, made: state.made + 1 };
-          }
-          const openId =
-            state.openId === doc.id ? items[Math.min(index, items.length - 1)].id : state.openId;
-          return { ...state, items, openId };
-        });
-      };
-
       if (!isPersistedMode() || !doc.persisted || doc.detached) {
-        removeLocal();
+        removeLocalDocument(doc.clientKey, doc.id);
         return Promise.resolve();
       }
 
@@ -2281,7 +2328,7 @@ function createCollection(
           }
         }
         if (boundEpoch !== epoch || (link && !link.live())) return;
-        removeLocal();
+        removeLocalDocument(doc.clientKey, doc.id);
       })();
     },
     change(id, fields) {
@@ -2474,6 +2521,7 @@ export function createToolDocuments(
     },
     async onStreamOpen() {
       if (get(mode) !== "persisted") return;
+      for (const collection of Object.values(collections)) collection._clearLoadErrors();
       await Promise.all(Object.values(collections).map((c) => c._retryTransient()));
     },
     async flushAll() {

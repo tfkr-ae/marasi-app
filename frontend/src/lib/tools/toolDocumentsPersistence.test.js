@@ -532,3 +532,47 @@ test("concurrent ensureLoaded calls for the same unopened doc deduplicate into o
   const getCalls = client.calls.filter((c) => c.method === "GET" && c.path.endsWith(`/${saved.id}`));
   assert.equal(getCalls.length, 1, "only one GET issued for concurrent ensureLoaded");
 });
+
+test("failed lazy load sets loadError without unhandled rejection on open(), and clears on retry, stream.open, and resync", async () => {
+  const { marasi, documents, drawings } = setupPersisted();
+  const saved = marasi.seed({
+    kind: DRAWING_SERVICE_KIND,
+    name: "Flaky",
+    body: { scene: { elements: [{ id: "e1", isDeleted: false }], appState: {} }, files: {}, attached: {} },
+  });
+  await documents.load();
+
+  marasi.beforeRequest = ({ method, path }) => {
+    if (method === "GET" && path.endsWith(`/${saved.id}`)) {
+      throw new Error("boom");
+    }
+  };
+
+  // open() must not reject when background ensureLoaded fails; loadError is stored on the doc.
+  const openRes = await drawings.open(saved.id);
+  assert.equal(openRes, null);
+  const failed = drawings.find(saved.id);
+  assert.equal(failed.loaded, false);
+  assert.equal(failed.loading, false);
+  assert.ok(failed.loadError, "loadError recorded on failed ensureLoaded");
+  assert.equal(typeof failed.loadError.message, "string");
+
+  // stream.open clears loadError so a reconnected view can retry cleanly.
+  await documents.onStreamOpen();
+  assert.equal(drawings.find(saved.id).loadError, null, "stream.open clears loadError");
+
+  // Fail again, then verify resync() clears loadError.
+  await assert.rejects(() => drawings.ensureLoaded(saved.id));
+  assert.ok(drawings.find(saved.id).loadError);
+  await documents.resync();
+  assert.equal(drawings.find(saved.id).loadError, null, "resync clears loadError");
+
+  // Fail again, then succeed on explicit retry.
+  await assert.rejects(() => drawings.ensureLoaded(saved.id));
+  assert.ok(drawings.find(saved.id).loadError);
+  marasi.beforeRequest = null;
+  const loaded = await drawings.ensureLoaded(saved.id);
+  assert.equal(loaded.loaded, true);
+  assert.equal(loaded.loadError, null);
+  assert.deepEqual(loaded.scene.elements.map((e) => e.id), ["e1"]);
+});

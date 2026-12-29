@@ -24,7 +24,7 @@ const MIME_EXTENSIONS = Object.freeze({
   "image/vnd.microsoft.icon": "ico",
 });
 
-const isNotFound = (err) => err?.status === 404 || err?.code === "not_found";
+export const isNotFound = (err) => err?.status === 404 || err?.code === "not_found";
 
 const SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -125,7 +125,7 @@ function decodeDataUrl(dataURL, fallbackMime) {
   return { mimeType, bytes };
 }
 
-function nonDeletedElements(elements) {
+export function nonDeletedElements(elements) {
   return Array.isArray(elements) ? elements.filter((el) => el && !el.isDeleted) : [];
 }
 
@@ -141,7 +141,7 @@ function referencedFileIds(doc) {
   return ids;
 }
 
-function persistedDrawingAppState(appState) {
+export function persistedDrawingAppState(appState) {
   if (!appState || typeof appState !== "object") return {};
   return appState.viewBackgroundColor !== undefined
     ? { viewBackgroundColor: appState.viewBackgroundColor }
@@ -472,7 +472,7 @@ export async function createDocumentWithAttachments(
   kindName,
   doc,
   kind,
-  { name, tracker, api, link, isLive },
+  { name, tracker, api, link, isLive, onCreated = null, onAbandon = null },
 ) {
   const withAttachments = needsAttachmentUpload(kindName, doc, tracker);
   if (!withAttachments) {
@@ -485,7 +485,12 @@ export async function createDocumentWithAttachments(
     });
     if (prepared.stale || (isLive && !isLive())) return { stale: true };
     const created = await api.create({ kind: kind.serviceKind, name, body: prepared.body }, link);
-    if (isLive && !isLive()) return { stale: true };
+    onCreated?.(created.id);
+    if (isLive && !isLive()) {
+      onAbandon?.(created.id);
+      await api.remove(created.id, link).catch(() => {});
+      return { stale: true };
+    }
     return { stale: false, document: created };
   }
 
@@ -493,8 +498,13 @@ export async function createDocumentWithAttachments(
     { kind: kind.serviceKind, name, body: shellBodyForCreate(kindName, doc, kind) },
     link,
   );
+  onCreated?.(created.id);
+  const cleanupShell = async () => {
+    onAbandon?.(created.id);
+    await api.remove(created.id, link).catch(() => {});
+  };
   if (isLive && !isLive()) {
-    api.remove(created.id, link).catch(() => {});
+    await cleanupShell();
     return { stale: true };
   }
   try {
@@ -506,7 +516,7 @@ export async function createDocumentWithAttachments(
       isLive,
     });
     if (prepared.stale || (isLive && !isLive())) {
-      api.remove(created.id, link).catch(() => {});
+      await cleanupShell();
       return { stale: true };
     }
     const updated = await api.update(
@@ -517,7 +527,7 @@ export async function createDocumentWithAttachments(
     if (isLive && !isLive()) return { stale: true };
     return { stale: false, document: updated };
   } catch (err) {
-    api.remove(created.id, link).catch(() => {});
+    await cleanupShell();
     throw err;
   }
 }

@@ -771,9 +771,9 @@
 			toolDocuments.saveBeforeLeaving({ timeoutMs: 0 });
 		};
 		window.addEventListener("pagehide", onPageHideToolDocuments);
-		const stopToolDocumentToasts = onRemoteToolDocumentDeleted(({ message }) =>
-			toastDone(toastStore, message),
-		);
+		const stopToolDocumentToasts = onRemoteToolDocumentDeleted(({ message, wasOpen }) => {
+			if (wasOpen) toastDone(toastStore, message);
+		});
 		const stopToolDocumentRenameToasts = onRemoteToolDocumentRenamed(({ message }) =>
 			toastWarning(toastStore, message),
 		);

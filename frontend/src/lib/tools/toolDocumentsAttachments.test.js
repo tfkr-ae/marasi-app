@@ -494,3 +494,103 @@ timed("enforces 20 MiB attachment limit (413 attachment_too_large) and 5 MiB bod
   assert.equal(marasi.docs.size >= 1, true);
   assert.equal(drawings.current().persisted, false);
 });
+
+timed("failed attachment upload on duplicate cleans up shell document and suppresses phantom tab and delete toast", async () => {
+  const marasi = createFakeDocumentStore();
+  const deletedEvents = [];
+  const client = marasi.connect();
+  const api = createToolDocumentsApi(client);
+  const documents = createToolDocuments(
+    { drawing: drawingKind, recipe: recipeKind },
+    { api, onRemoteDeleted: (info) => deletedEvents.push(info) },
+  );
+  client.on("document.created", documents.onDocumentCreated);
+  client.on("document.updated", documents.onDocumentUpdated);
+  client.on("document.deleted", documents.onDocumentDeleted);
+
+  await documents.load();
+  const drawings = documents.kind("drawing");
+
+  const imgBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+  drawings.change(drawings.current().id, {
+    scene: {
+      elements: [{ id: "img-1", type: "image", fileId: "f1", isDeleted: false }],
+      appState: {},
+    },
+    files: { f1: pngFile("f1", imgBytes) },
+  });
+  await drawings.flush(drawings.current().id);
+  const origId = drawings.current().id;
+
+  // Fail attachment upload during duplicate (with realistic async network latency on DELETE).
+  marasi.maxAttachmentBytes = 2;
+  marasi.writeDelayMs = 10;
+  await assert.rejects(() => drawings.duplicate(origId));
+
+  // Immediately after duplicate rejects, there must be NO phantom copy tab and NO bogus toast.
+  assert.equal(get(drawings).items.length, 1, "no phantom copy tab leaked immediately after failure");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(marasi.docs.size, 1, "failed duplicate shell Document deleted from server");
+  assert.equal(get(drawings).items.length, 1, "no phantom copy tab leaked");
+  assert.equal(get(drawings).items[0].id, origId);
+  assert.equal(deletedEvents.length, 0, "no bogus remote-deleted toast fired");
+});
+
+timed("first-save 413 attachment_too_large on blank tab deletes empty shell, suppresses echoes, keeps persisted: false, and saves cleanly after shrink", async () => {
+  const marasi = createFakeDocumentStore({ maxAttachmentBytes: 256 });
+  const deletedEvents = [];
+  const client = marasi.connect();
+  const api = createToolDocumentsApi(client);
+  const documents = createToolDocuments(
+    { drawing: drawingKind, recipe: recipeKind },
+    { api, onRemoteDeleted: (info) => deletedEvents.push(info) },
+  );
+  client.on("document.created", documents.onDocumentCreated);
+  client.on("document.updated", documents.onDocumentUpdated);
+  client.on("document.deleted", documents.onDocumentDeleted);
+
+  await documents.load();
+  const drawings = documents.kind("drawing");
+  const initialId = drawings.current().id;
+  const initialKey = drawings.current().clientKey;
+
+  const bigImg = new Uint8Array(400).fill(0x42);
+  drawings.change(initialId, {
+    scene: {
+      elements: [{ id: "img-big", type: "image", fileId: "big-file", isDeleted: false }],
+      appState: {},
+    },
+    files: { "big-file": pngFile("big-file", bigImg) },
+  });
+
+  const failed = await drawings.flush(initialId);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.error.code, "attachment_too_large");
+
+  // Shell doc must be deleted from server; local doc stays persisted: false with clientKey & content intact.
+  assert.equal(marasi.docs.size, 0, "empty shell Document cleaned up on server");
+  assert.equal(deletedEvents.length, 0, "no bogus remote-deleted toast fired");
+  assert.equal(get(drawings).items.length, 1, "no phantom tab created");
+  const afterFail = drawings.current();
+  assert.equal(afterFail.persisted, false, "local tab reverted to persisted: false");
+  assert.equal(afterFail.clientKey, initialKey, "clientKey preserved");
+  assert.equal(afterFail.saveError.code, "attachment_too_large");
+  assert.deepEqual(afterFail.scene.elements.map((e) => e.id), ["img-big"]);
+
+  // Shrinking the image allows clean first save onto a new server Document.
+  const smallImg = new Uint8Array(32).fill(0x11);
+  drawings.change(afterFail.id, {
+    scene: {
+      elements: [{ id: "img-small", type: "image", fileId: "small-file", isDeleted: false }],
+      appState: {},
+    },
+    files: { "small-file": pngFile("small-file", smallImg) },
+  });
+  const ok = await drawings.flush(afterFail.id);
+  assert.equal(ok.ok, true);
+  assert.equal(marasi.docs.size, 1);
+  assert.equal(drawings.current().persisted, true);
+  assert.equal(drawings.current().clientKey, initialKey);
+  assert.equal(drawings.current().saveError, null);
+  assert.equal(marasi.attachmentsOf(drawings.current().id).length, 1);
+});

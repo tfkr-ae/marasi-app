@@ -17,6 +17,7 @@
 	import { createCardEmbed } from "./cardEmbed.js";
 	import { drawingCards, drawings, setCanvasSize, toolDocuments } from "./documents.js";
 	import { deleteDocument, renameDocument, switchDocument } from "./documentPrompts.js";
+	import { createDocumentResolution, toastDocumentError } from "./documentResolution.js";
 	import { drawingKind } from "./toolDocuments.js";
 	import { DRAG_TYPE, sourceOfLink } from "./cards.js";
 	import { createDrawingPage } from "./drawingPage.js";
@@ -25,7 +26,7 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { ledgerStore } from "../../stores/ledgerStore.js";
-	import { toastError, toastWarning } from "../toasts.js";
+	import { toastError } from "../toasts.js";
 
 	export let active = true;
 
@@ -36,15 +37,14 @@
 	let api = null;
 	let lib = null;
 	let showInsert = false;
-	let resolving = false;
 	let stopApiChange = null;
 
 	$: current = $drawings.items.find((d) => d.id === $drawings.openId) ?? $drawings.items[0];
 	$: currentKey = current ? (current.clientKey ?? current.id) : null;
 	// Track the stable clientKey so promoting a local blank drawing to a server UUID never resets api or remounts.
 	$: if (currentKey) resetApi(currentKey);
-	$: if (active && current && !current.loaded && !current.loading) {
-		drawings.ensureLoaded(current.id).catch((err) => toastError(toastStore, "Drawing didn't load", err));
+	$: if (active && current && !current.loaded && !current.loading && !current.loadError) {
+		drawings.ensureLoaded(current.id).catch(() => {});
 	}
 
 	let apiDrawing = null;
@@ -84,42 +84,28 @@
 		if (current && (id === current.id || id === current.clientKey)) island?.flush();
 		return deleteDocument(modalStore, drawings, id, "drawing", drawingKind.isEmpty, { toastStore });
 	};
+	const retryLoad = () => {
+		if (!current) return;
+		drawings.ensureLoaded(current.id).catch(() => {});
+	};
 	async function duplicateCurrent() {
 		if (!current) return;
 		island?.flush();
 		try {
 			await drawings.duplicate(current.id);
 		} catch (err) {
-			toastError(toastStore, "Duplicate failed", err);
+			toastDocumentError(toastStore, "Duplicate failed", err, "drawing");
 		}
 	}
 
-	async function runResolution(label, action, { flushBefore = false } = {}) {
-		if (!current || resolving) return;
-		if (flushBefore) island?.flush();
-		const targetId = current.id;
-		resolving = true;
-		try {
-			const res = await action(targetId);
-			if (res && !res.ok && res.error) {
-				if (res.conflict) toastWarning(toastStore, "Changed again on another client");
-				else if (!res.detached) toastError(toastStore, label, res.error);
-			}
-		} catch (err) {
-			toastError(toastStore, label, err);
-		} finally {
-			resolving = false;
-		}
-	}
-
-	const keepMine = () => runResolution("Keep mine failed", drawings.keepMine, { flushBefore: true });
-	const loadTheirs = () => runResolution("Load theirs failed", drawings.loadTheirs);
-	const saveCopy = () => runResolution("Save copy failed", drawings.saveMineAsCopy, { flushBefore: true });
-	const saveAsNew = () => runResolution("Save as new failed", drawings.saveDetachedAsNew, { flushBefore: true });
-	const discardDetached = () => {
-		if (!current || resolving) return;
-		drawings.discardDetached(current.id);
-	};
+	const resolution = createDocumentResolution({
+		documents: drawings,
+		kindName: "drawing",
+		toastStore,
+		getCurrent: () => current,
+		flush: () => island?.flush(),
+	});
+	const { activeAction } = resolution;
 
 	function canvasSize() {
 		const box = host?.getBoundingClientRect();
@@ -273,13 +259,12 @@
 	</DocumentTabs>
 	<DocumentStatusBanner
 		doc={current}
-		noun="drawing"
-		busy={resolving}
-		onKeepMine={keepMine}
-		onLoadTheirs={loadTheirs}
-		onSaveCopy={saveCopy}
-		onSaveAsNew={saveAsNew}
-		onDiscard={discardDetached}
+		activeAction={$activeAction}
+		onKeepMine={resolution.keepMine}
+		onLoadTheirs={resolution.loadTheirs}
+		onSaveCopy={resolution.saveCopy}
+		onSaveAsNew={resolution.saveAsNew}
+		onDiscard={resolution.discardDetached}
 	/>
 	<div class="flex min-h-0 flex-1">
 		<!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -303,8 +288,29 @@
 						}}
 					/>
 				{/key}
+			{:else if current?.loadError}
+				<div
+					class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-50/80 p-4 text-center text-xs dark:bg-surface-900/80"
+					data-testid="drawing-load-error"
+				>
+					<span role="status" aria-live="polite">
+						Couldn't load drawing: {current.loadError.message}
+					</span>
+					<button
+						type="button"
+						class="btn btn-sm rounded-none {neutralVariant($modeCurrent)}"
+						disabled={Boolean(current.loading)}
+						on:click={retryLoad}
+					>
+						Retry
+					</button>
+				</div>
 			{:else}
-				<div class="absolute inset-0 flex items-center justify-center bg-surface-50/80 text-xs dark:bg-surface-900/80">
+				<div
+					class="absolute inset-0 flex items-center justify-center bg-surface-50/80 text-xs dark:bg-surface-900/80"
+					role="status"
+					aria-live="polite"
+				>
 					Loading drawing…
 				</div>
 			{/if}

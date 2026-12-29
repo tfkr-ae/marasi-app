@@ -26,9 +26,10 @@ export function createDrawingCards(drawings, { viewport }) {
   const lastCards = new Map();
 
   const keyOf = (drawingId) => {
-    const resolved = drawings.resolveId?.(drawingId) ?? drawingId;
-    const doc = get(drawings).items.find((d) => d.id === resolved || d.clientKey === drawingId);
-    return doc?.clientKey ?? resolved;
+    const doc = drawings.find
+      ? drawings.find(drawingId)
+      : get(drawings).items.find((d) => d.id === drawingId || d.clientKey === drawingId);
+    return doc?.clientKey ?? (drawings.resolveId?.(drawingId) ?? drawingId);
   };
 
   return {
@@ -46,11 +47,11 @@ export function createDrawingCards(drawings, { viewport }) {
      * loading.
      */
     async add(source, { last = null, target = null } = {}) {
-      const resolvedTarget = target != null && target !== "new" ? (drawings.resolveId?.(target) ?? target) : target;
       let drawing =
-        resolvedTarget === "new"
+        target === "new"
           ? drawings.create()
-          : (resolvedTarget != null && get(drawings).items.find((doc) => doc.id === resolvedTarget)) ||
+          : (target != null &&
+              (drawings.find ? drawings.find(target) : get(drawings).items.find((doc) => doc.id === target))) ||
             drawings.current();
       if (!drawing) return null;
       if (drawing.loaded === false && drawings.ensureLoaded) {

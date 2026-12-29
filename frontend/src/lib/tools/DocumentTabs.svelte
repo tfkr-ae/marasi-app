@@ -4,7 +4,9 @@
 	// document with Artifacts shows a paperclip; a failed save shows a quiet
 	// inline reason with a Retry button. The page's own buttons (Insert,
 	// Attach…) go in the default slot, on the right.
-	import { Paperclip, Plus, X } from "lucide-svelte";
+	import { AlertCircle, AlertTriangle, Paperclip, Plus, X } from "lucide-svelte";
+	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { neutralVariant } from "../launchpad/format.js";
 
 	/** A toolDocuments collection (toolDocuments.js). */
 	export let documents;
@@ -49,19 +51,23 @@
 				>
 				{#if doc.conflict || doc.detached}
 					<span
-						class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning-500"
+						class="inline-flex shrink-0 items-center text-warning-500"
 						title={doc.conflict ? "Conflict — needs resolution" : "Deleted on another client"}
-						aria-label={doc.conflict ? "Conflict" : "Deleted on another client"}
-					></span>
+					>
+						<AlertTriangle size="12" aria-hidden="true" />
+						<span class="sr-only">{doc.conflict ? "Conflict — needs resolution" : "Deleted on another client"}</span>
+					</span>
 				{:else if doc.saveError}
-					<span
-						class="h-1.5 w-1.5 shrink-0 rounded-full bg-error-500"
-						title={doc.saveError.message}
-						aria-label={doc.saveError.message}
-					></span>
+					<span class="inline-flex shrink-0 items-center text-error-500" title={doc.saveError.message}>
+						<AlertCircle size="12" aria-hidden="true" />
+						<span class="sr-only">{doc.saveError.message}</span>
+					</span>
 				{/if}
 				{#if hasArtifacts(doc)}
-					<Paperclip size="11" class="opacity-60" aria-label="Has Artifacts" />
+					<span class="inline-flex shrink-0 items-center text-dim-60" title="Has Artifacts">
+						<Paperclip size="11" aria-hidden="true" />
+						<span class="sr-only">Has Artifacts</span>
+					</span>
 				{/if}
 				<button
 					type="button"
@@ -83,25 +89,26 @@
 	</div>
 	{#if saveError}
 		<div
-			class="flex max-w-full flex-wrap items-center gap-1.5 px-3 py-1 text-error-700 dark:text-error-300"
-			role="status"
-			aria-live="polite"
+			class="flex min-w-0 max-w-full items-center gap-1.5 px-3 py-1 text-error-700 dark:text-error-300"
 			data-testid="document-save-error"
 		>
-			<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-error-500" aria-hidden="true"></span>
+			<AlertCircle size="12" class="shrink-0 text-error-500" aria-hidden="true" />
 			<span
 				class="min-w-0 truncate"
+				role="status"
+				aria-live="polite"
 				title={saveError.message}
 				data-testid="document-save-error-message">{saveError.message}</span
 			>
 			<button
 				type="button"
-				class="rounded-none border border-error-500/40 bg-error-500/10 px-1.5 py-0.5 text-xs font-medium text-error-700 hover:bg-error-500/20 disabled:opacity-50 dark:border-error-400/40 dark:bg-error-500/15 dark:text-error-200 dark:hover:bg-error-500/25 {focusRing}"
+				class="btn btn-sm shrink-0 rounded-none py-0.5 {neutralVariant($modeCurrent)} {focusRing}"
 				disabled={Boolean(current?.saving)}
+				aria-busy={Boolean(current?.saving)}
 				data-testid="document-save-retry"
 				on:click={() => onRetry(current.id)}
 			>
-				Retry
+				{current?.saving ? "Retrying…" : "Retry"}
 			</button>
 		</div>
 	{/if}

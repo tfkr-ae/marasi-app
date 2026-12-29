@@ -280,6 +280,7 @@ window.harness = {
 			mounts: 0,
 			sceneChanges: [],
 			viewportChanges: [],
+			pending: false,
 		};
 		island = new ExcalidrawIsland({
 			target: stage,
@@ -298,6 +299,9 @@ window.harness = {
 				},
 				onChange: (id, content) => syncState.sceneChanges.push({ id, content }),
 				onViewport: (id, vp) => syncState.viewportChanges.push({ id, vp }),
+				onPending: (p) => {
+					syncState.pending = Boolean(p);
+				},
 			},
 		});
 		await until(() => syncState?.api, "Excalidraw sync harness didn't mount");
@@ -312,6 +316,23 @@ window.harness = {
 	syncPanZoom({ scrollX, scrollY, zoom }) {
 		syncState.api.updateScene({ appState: { scrollX, scrollY, zoom: { value: zoom } } });
 		island.flush();
+	},
+
+	/** Triggers a real local Excalidraw content onChange without flushing its 250ms debounce. */
+	async syncTouchLocalPending() {
+		const extra = syncState.lib.convertToExcalidrawElements([
+			{ type: "rectangle", x: 10, y: 10, width: 40, height: 40 },
+		]);
+		syncState.api.updateScene({
+			elements: [...syncState.api.getSceneElementsIncludingDeleted(), ...extra],
+		});
+		await until(() => syncState.pending, "local Excalidraw edit did not report pending=true", 1500);
+		return syncState.pending;
+	},
+
+	/** Reads ExcalidrawIsland's current reported pending flag without flushing. */
+	syncPending() {
+		return Boolean(syncState?.pending);
 	},
 
 	/** Applies a remote scene in place via ExcalidrawIsland.applyRemoteScene. */
@@ -345,7 +366,7 @@ window.harness = {
 	/** Mounts the app's CyberChef frame on `recipe`; resolves once it is ready. */
 	cyberchef(recipe) {
 		reset("/cyberchef");
-		chef = { adapter: null, frame: null, changes: [] };
+		chef = { adapter: null, frame: null, changes: [], pending: false };
 		const frame = new ChefFrame({ target: stage, props: { recipe } });
 		chef.frame = frame;
 		const ready = new Promise((resolve, reject) => {
@@ -356,12 +377,19 @@ window.harness = {
 			frame.$on("error", (event) => reject(event.detail.error));
 		});
 		frame.$on("change", (event) => chef?.changes.push(event.detail));
+		frame.$on("pending", (event) => {
+			if (chef) chef.pending = Boolean(event.detail);
+		});
 		for (const name of ["saveRecipe", "loadRecipe", "error"]) frame.$on(name, () => record(name));
 		teardown = () => {
 			frame.$destroy();
 			chef = null;
 		};
 		return ready;
+	},
+
+	chefPending() {
+		return Boolean(chef?.pending);
 	},
 
 	/** Updates the mounted ChefFrame's recipe prop (e.g. bumped remoteVersion) and waits until settled. */

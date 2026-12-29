@@ -16,11 +16,12 @@
 	import ChefSourceBar from "./ChefSourceBar.svelte";
 	import { recipes, toolDocuments } from "../documents.js";
 	import { deleteDocument, renameDocument, switchDocument } from "../documentPrompts.js";
+	import { createDocumentResolution, toastDocumentError } from "../documentResolution.js";
 	import { recipeKind } from "../toolDocuments.js";
 	import { chefInbox, drainInbox, pairInput, swapInput } from "./send.js";
 	import { recipeFile } from "./recipeFile.js";
 	import { ledgerStore } from "../../../stores/ledgerStore.js";
-	import { toastDone, toastError, toastWarning } from "../../toasts.js";
+	import { toastDone, toastError } from "../../toasts.js";
 	import { confirmModal } from "../../modals.js";
 	import { neutralVariant, primaryVariant } from "../../launchpad/format.js";
 	import { chefShown } from "../../platform.js";
@@ -36,7 +37,6 @@
 	let adapter = null;
 	let loading = true;
 	let failed = false;
-	let resolving = false;
 
 	const flush = () => frame?.flush();
 	const unregisterFlush = toolDocuments.registerFlushSource(() => frame?.flush());
@@ -45,6 +45,10 @@
 	const retrySave = async (id) => {
 		await flush();
 		return recipes.retrySave(id);
+	};
+	const retryLoad = () => {
+		if (!current) return;
+		recipes.ensureLoaded(current.id).catch(() => {});
 	};
 	const remove = async (id) => {
 		await flush();
@@ -56,38 +60,19 @@
 		try {
 			await recipes.duplicate(current.id);
 		} catch (err) {
-			toastError(toastStore, "Duplicate failed", err);
+			toastDocumentError(toastStore, "Duplicate failed", err, "recipe");
 		}
 	};
 	const switchRecipe = () => switchDocument(modalStore, recipes, "recipe", "cyberchef.switch-recipe");
 
-	async function runResolution(label, action, { flushBefore = false } = {}) {
-		if (!current || resolving) return;
-		resolving = true;
-		try {
-			if (flushBefore) await flush();
-			const targetId = current?.id;
-			if (!targetId) return;
-			const res = await action(targetId);
-			if (res && !res.ok && res.error) {
-				if (res.conflict) toastWarning(toastStore, "Changed again on another client");
-				else if (!res.detached) toastError(toastStore, label, res.error);
-			}
-		} catch (err) {
-			toastError(toastStore, label, err);
-		} finally {
-			resolving = false;
-		}
-	}
-
-	const keepMine = () => runResolution("Keep mine failed", recipes.keepMine, { flushBefore: true });
-	const loadTheirs = () => runResolution("Load theirs failed", recipes.loadTheirs);
-	const saveCopy = () => runResolution("Save copy failed", recipes.saveMineAsCopy, { flushBefore: true });
-	const saveAsNew = () => runResolution("Save as new failed", recipes.saveDetachedAsNew, { flushBefore: true });
-	const discardDetached = () => {
-		if (!current || resolving) return;
-		recipes.discardDetached(current.id);
-	};
+	const resolution = createDocumentResolution({
+		documents: recipes,
+		kindName: "recipe",
+		toastStore,
+		getCurrent: () => current,
+		flush,
+	});
+	const { activeAction } = resolution;
 
 	let inserting = Promise.resolve();
 	$: if (active && adapter && $chefInbox.length) {
@@ -100,11 +85,11 @@
 
 	function onError(event) {
 		if (event.detail?.kind === "recipe") {
-			toastError(toastStore, "Recipe didn't load", event.detail.error);
+			if (!current?.loadError) toastDocumentError(toastStore, "Recipe didn't load", event.detail.error, "recipe");
 			return;
 		}
 		failed = true;
-		toastError(toastStore, "CyberChef didn't load", event.detail.error);
+		toastDocumentError(toastStore, "CyberChef didn't load", event.detail.error, "recipe");
 	}
 
 	let showInsert = false;
@@ -168,8 +153,7 @@
 					formats: [],
 					makeFile: async () => {
 						await flush();
-						const resolvedId = recipes.resolveId(id);
-						const recipe = get(recipes).items.find((r) => r.id === resolvedId);
+						const recipe = recipes.find(id);
 						return recipeFile(recipe, { output: await ready.currentOutput(), openTab: ready.openTab() });
 					},
 				},
@@ -199,6 +183,7 @@
 	}
 	onDestroy(() => {
 		unregisterFlush();
+		toolDocuments.setEditorPending("cyberchef", false);
 		unregisterMenu?.();
 		if (current) recipes.flush(current.id);
 	});
@@ -234,13 +219,12 @@
 		</DocumentTabs>
 		<DocumentStatusBanner
 			doc={current}
-			noun="recipe"
-			busy={resolving}
-			onKeepMine={keepMine}
-			onLoadTheirs={loadTheirs}
-			onSaveCopy={saveCopy}
-			onSaveAsNew={saveAsNew}
-			onDiscard={discardDetached}
+			activeAction={$activeAction}
+			onKeepMine={resolution.keepMine}
+			onLoadTheirs={resolution.loadTheirs}
+			onSaveCopy={resolution.saveCopy}
+			onSaveAsNew={resolution.saveAsNew}
+			onDiscard={resolution.discardDetached}
 		/>
 		<div class="flex min-h-0 flex-1">
 			<div class="flex min-w-0 flex-1 flex-col">
@@ -261,6 +245,7 @@
 							loading = event.detail;
 							if (event.detail && adapter) failed = false;
 						}}
+						on:pending={(event) => toolDocuments.setEditorPending("cyberchef", event.detail)}
 						on:change={(event) =>
 							recipes.change(event.detail.id, {
 								operations: event.detail.operations,
@@ -273,8 +258,29 @@
 						on:saveRecipe={() => rename(current.id)}
 						on:loadRecipe={switchRecipe}
 					/>
-					{#if loading || failed}
-						<div class="absolute inset-0 flex items-center justify-center bg-surface-50/80 text-xs dark:bg-surface-900/80">
+					{#if !loading && !failed && current?.loadError}
+						<div
+							class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-50/80 p-4 text-center text-xs dark:bg-surface-900/80"
+							data-testid="recipe-load-error"
+						>
+							<span role="status" aria-live="polite">
+								Couldn't load recipe: {current.loadError.message}
+							</span>
+							<button
+								type="button"
+								class="btn btn-sm rounded-none {neutralVariant($modeCurrent)}"
+								disabled={Boolean(current.loading)}
+								on:click={retryLoad}
+							>
+								Retry
+							</button>
+						</div>
+					{:else if loading || failed}
+						<div
+							class="absolute inset-0 flex items-center justify-center bg-surface-50/80 text-xs dark:bg-surface-900/80"
+							role="status"
+							aria-live="polite"
+						>
 							{failed ? "CyberChef didn't load" : "Loading CyberChef…"}
 						</div>
 					{/if}

@@ -40,13 +40,23 @@
 	let shownKey = null;
 	let shownRemoteVersion = 0;
 	let loading = Promise.resolve();
+	let loadingRecipe = false;
+	let pendingReported = false;
+	let activitySeq = 0;
 	let stopKeys = () => {};
 	let stopSwipe = () => {};
+	let stopState = () => {};
 	let resizes;
 	let poll;
 	// The shown recipe's input sources, by input tab number.
 	let byTab = new Map();
 	let openKey = "";
+
+	function setPending(next) {
+		if (pendingReported === next) return;
+		pendingReported = next;
+		dispatch("pending", next);
+	}
 
 	function applyTheme(dark, scale) {
 		const doc = frame?.contentDocument;
@@ -81,24 +91,30 @@
 	}
 
 	// Records what CyberChef holds for the recipe it shows, when that changed.
-	// It is keyed on the shown recipe, not the `recipe` prop: the tabs open
-	// another recipe first, and the one being left is recorded on the way.
+	// Guarded on `shownKey` (stable across local-to-UUID promotion) rather than
+	// `shownId`, so an in-flight snapshot or flush is never dropped when a blank
+	// recipe promotes to a server UUID.
 	let recorded = "";
 	async function snapshot() {
-		const id = shownId;
-		if (!adapter || !id) return;
+		const key = shownKey;
+		if (!adapter || !key) return;
+		const seq = activitySeq;
 		try {
 			const operations = adapter.getRecipe();
 			const tabs = await adapter.getInputTabs();
-			if (id !== shownId) return;
+			if (key !== shownKey) return;
+			const id = shownId;
+			if (!id) return;
 			// A removed tab's source goes with it.
 			const nums = tabs.map((tab) => tab.num);
 			for (const num of byTab.keys()) if (!nums.includes(num)) byTab.delete(num);
 			tellOpen();
 			const now = held(operations, tabs);
-			if (now.key === recorded) return;
-			recorded = now.key;
-			dispatch("change", { id, ...now.recipe });
+			if (now.key !== recorded) {
+				recorded = now.key;
+				dispatch("change", { id, ...now.recipe });
+			}
+			if (seq === activitySeq) setPending(false);
 		} catch {
 			// The frame is going away.
 		}
@@ -128,10 +144,14 @@
 	async function reloadInPlace(next) {
 		if (!adapter || !next) return;
 		const prevId = shownId;
+		const prevKey = shownKey;
+		loadingRecipe = true;
+		setPending(false);
 		dispatch("loading", true);
 		try {
 			let target = next;
 			if (target.loaded === false && ensureLoaded) {
+				if (target.loadError) return;
 				const loaded = await ensureLoaded(target.id);
 				if (!loaded) return;
 				target = loaded;
@@ -143,6 +163,7 @@
 
 			// Pause background snapshot polling while CyberChef clears and reloads tabs.
 			shownId = null;
+			shownKey = null;
 			await adapter.load(target, { openIndex });
 			const tabs = await adapter.getInputTabs();
 			byTab = sourcesByTab(tabs.map((tab) => tab.num), target.sources);
@@ -150,11 +171,14 @@
 			shownKey = target.clientKey ?? target.id;
 			shownRemoteVersion = target.remoteVersion ?? 0;
 			recorded = held(adapter.getRecipe(), tabs).key;
+			setPending(false);
 			tellOpen();
 		} catch (err) {
 			if (shownId === null) shownId = prevId;
+			if (shownKey === null) shownKey = prevKey;
 			dispatch("error", { error: err, kind: "recipe" });
 		} finally {
+			loadingRecipe = false;
 			dispatch("loading", false);
 		}
 	}
@@ -171,12 +195,15 @@
 			}
 			return;
 		}
+		if (next.loaded === false && next.loadError) return;
 		const prevId = shownId;
 		await snapshot();
 		if (prevId) dispatch("leave", { id: prevId });
 		shownId = null;
 		shownKey = null;
 		shownRemoteVersion = 0;
+		loadingRecipe = true;
+		setPending(false);
 		dispatch("loading", true);
 		try {
 			let target = next;
@@ -192,10 +219,12 @@
 			shownKey = target.clientKey ?? target.id;
 			shownRemoteVersion = target.remoteVersion ?? 0;
 			recorded = held(adapter.getRecipe(), tabs).key;
+			setPending(false);
 			tellOpen();
 		} catch (err) {
 			dispatch("error", { error: err, kind: "recipe" });
 		} finally {
+			loadingRecipe = false;
 			dispatch("loading", false);
 		}
 	}
@@ -238,6 +267,12 @@
 		adapter = next;
 		stopKeys();
 		stopKeys = forwardMenuShortcuts(win);
+		stopState();
+		stopState = next.onStateChange(() => {
+			if (loadingRecipe || !shownKey) return;
+			activitySeq++;
+			setPending(true);
+		});
 		interceptRecipeButtons(win, frame.contentDocument);
 		// The frame's touches never reach the app's window, so the swipe
 		// that opens the Marasi menu is installed in the frame as well. Not
@@ -281,7 +316,7 @@
 	}
 
 	$: applyTheme(!$modeCurrent, $textScale);
-	$: if (adapter && recipe) loading = loading.then(() => show(recipe));
+	$: if (adapter && recipe && !recipe.loadError) loading = loading.then(() => show(recipe));
 
 	/**
 	 * Resolves once CyberChef shows the recipe it was last given, so text
@@ -310,8 +345,10 @@
 
 	onDestroy(() => {
 		clearInterval(poll);
+		setPending(false);
 		stopKeys();
 		stopSwipe();
+		stopState();
 		resizes?.disconnect();
 	});
 </script>

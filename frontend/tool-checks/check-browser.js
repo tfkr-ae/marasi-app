@@ -163,7 +163,11 @@ await report.check("excalidraw keeps viewport local and applies remote scenes in
     throw new Error(`viewport did not stick: ${JSON.stringify(afterPan.viewport)}`);
   }
 
-  // 2. Apply remote scene update in place (new elements + background color + file).
+  // 2. Apply remote scene update in place while a local edit debounce is pending (clears pending, preserves viewport, no remount, no echoed onChange).
+  const becamePending = await page.evaluate("harness.syncTouchLocalPending()");
+  if (!becamePending) {
+    throw new Error("local Excalidraw edit did not report pending=true");
+  }
   const tinyPng =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   await page.evaluate(
@@ -178,7 +182,14 @@ await report.check("excalidraw keeps viewport local and applies remote scenes in
       },
     )`,
   );
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  if (await page.evaluate("harness.syncPending()")) {
+    throw new Error("applyRemoteScene left ExcalidrawIsland pending=true");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  if (await page.evaluate("harness.syncPending()")) {
+    throw new Error("applyRemoteScene onChange flipped ExcalidrawIsland back to pending=true");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 250));
   const afterRemote = await page.evaluate("harness.syncSnapshot()");
 
   if (afterRemote.mounts !== 1) {
@@ -735,7 +746,25 @@ await report.check("cyberchef remote reload preserves the open input tab index w
   if (JSON.stringify(afterShrink.tabs.map((t) => t.text)) !== JSON.stringify(["only-tab"]) || afterShrink.openIndex !== 0) {
     throw new Error(`shrink reload gave ${JSON.stringify(afterShrink)}`);
   }
-  return "kept index 1 across 3-tab reload, clamped to 0 on shrink, 0 echoed changes";
+  if (await page.evaluate("harness.chefPending()")) {
+    throw new Error("reloadChefRecipe left ChefFrame pending=true");
+  }
+
+  // Trigger a CyberChef edit (statechange) -> pending turns true immediately before the 500 ms poll, then clears on flush().
+  const pendingAfterEdit = await page.evaluate(`(() => {
+    const w = ${chefWin};
+    w.app.setInput("edited-live");
+    w.dispatchEvent(w.app.manager.statechange);
+    return harness.chefPending();
+  })()`);
+  if (!pendingAfterEdit) {
+    throw new Error("ChefFrame did not report pending=true on CyberChef statechange");
+  }
+  await page.evaluate("harness.flushChefChanges()");
+  if (await page.evaluate("harness.chefPending()")) {
+    throw new Error("ChefFrame did not clear pending=false after flush()");
+  }
+  return "kept index 1 across 3-tab reload, clamped to 0 on shrink, 0 echoed changes, pending buffer tracked";
 });
 
 await report.check("cyberchef writes nothing to the app origin's localStorage (load, theme switch, bake)", async () => {

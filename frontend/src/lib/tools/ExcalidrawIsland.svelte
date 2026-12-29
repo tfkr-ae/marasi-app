@@ -105,6 +105,7 @@
 		if (!api || !lib) return;
 		clearTimeout(saveTimer);
 		pending = null;
+		setPending(false);
 		const nextFiles = files && typeof files === "object" ? files : {};
 		const fileList = Object.values(nextFiles).filter((f) => f && f.id && f.dataURL);
 		if (fileList.length) {
@@ -219,7 +220,14 @@
 				},
 				onChange: (elements, appState, files) => {
 					pending = { elements, appState, files };
-					setPending(true);
+					if (lib) {
+						const nextContentKey = contentKey(
+							lib.getNonDeletedElements(elements),
+							appState.viewBackgroundColor,
+							files,
+						);
+						if (nextContentKey !== lastContentKey) setPending(true);
+					}
 					clearTimeout(saveTimer);
 					saveTimer = setTimeout(flush, 250);
 				},

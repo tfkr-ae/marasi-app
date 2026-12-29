@@ -6,9 +6,10 @@
 // the Ledger row menu passes the row it was opened on.
 import { goToRoute } from "../navigation.js";
 import { get } from "svelte/store";
-import { toastDone, toastError, toastJump } from "../toasts.js";
+import { toastDone, toastJump } from "../toasts.js";
 import { focusedPair, ledgerStore } from "../../stores/ledgerStore";
 import { drawingCards, drawings } from "./documents.js";
+import { toastDocumentError } from "./documentResolution.js";
 
 /** global.add-to-drawing: the Ledger drawer's pair, while the Ledger is the page at `pathname`. */
 export function addOpenPairToDrawing(toastStore, pathname) {
@@ -33,6 +34,6 @@ export async function addPairToDrawing(toastStore, pair, target = null) {
       goToRoute("/excalidraw");
     });
   } catch (err) {
-    toastError(toastStore, "Add to Drawing failed", err);
+    toastDocumentError(toastStore, "Add to Drawing failed", err, "drawing");
   }
 }

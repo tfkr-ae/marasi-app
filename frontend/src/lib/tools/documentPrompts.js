@@ -2,7 +2,7 @@
 // collection. `noun` is "drawing" or "recipe".
 import { get } from "svelte/store";
 import { confirmModal, promptModal } from "../modals.js";
-import { toastError } from "../toasts.js";
+import { toastDocumentError } from "./documentResolution.js";
 import { planDeleteDocument } from "./toolDocuments.js";
 import DocumentSwitcher from "./DocumentSwitcher.svelte";
 import DeleteDocument from "./DeleteDocument.svelte";
@@ -18,8 +18,9 @@ export function switchDocument(modalStore, documents, noun, toggleAction) {
 }
 
 export function renameDocument(modalStore, documents, id, noun) {
-  const resolved = documents.resolveId?.(id) ?? id;
-  const doc = get(documents).items.find((d) => d.id === resolved || d.clientKey === id);
+  const doc = documents.find
+    ? documents.find(id)
+    : get(documents).items.find((d) => d.id === id || d.clientKey === id);
   if (!doc) return;
   modalStore.trigger(
     promptModal({
@@ -43,7 +44,7 @@ export async function deleteDocument(modalStore, documents, id, noun, isEmpty, {
   try {
     plan = await planDeleteDocument(documents, id, isEmpty);
   } catch (err) {
-    if (toastStore) toastError(toastStore, `Couldn't load ${noun}`, err);
+    toastDocumentError(toastStore, `Couldn't load ${noun}`, err, noun);
     return;
   }
   const { action, doc } = plan;
@@ -53,7 +54,7 @@ export async function deleteDocument(modalStore, documents, id, noun, isEmpty, {
     try {
       await documents.remove(doc.id);
     } catch (err) {
-      if (toastStore) toastError(toastStore, `Couldn't delete ${noun}`, err);
+      toastDocumentError(toastStore, `Couldn't delete ${noun}`, err, noun);
     }
   };
 

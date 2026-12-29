@@ -188,3 +188,43 @@ for (const oneOutput of [false, true]) timed(`a bake that a recipe change cancel
   chef.win.dispatchEvent(chef.app.manager.statechange);
   assert.equal(await adapter.bake(), "d29ybGQ=");
 });
+
+timed("onStateChange fires on CyberChef statechange, input, and change events and stops after unsubscribe", async () => {
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const makeTarget = (map) => ({
+    addEventListener(type, fn) {
+      if (!map.has(type)) map.set(type, new Set());
+      map.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      map.get(type)?.delete(fn);
+    },
+    fire(type) {
+      for (const fn of map.get(type) ?? []) fn({ type });
+    },
+  });
+  const winTarget = makeTarget(winListeners);
+  const docTarget = makeTarget(docListeners);
+  const chef = fakeChef();
+  chef.win.addEventListener = winTarget.addEventListener;
+  chef.win.removeEventListener = winTarget.removeEventListener;
+  chef.win.document = docTarget;
+
+  const adapter = chefAdapter(chef.win);
+  let count = 0;
+  const stop = adapter.onStateChange(() => {
+    count++;
+  });
+
+  winTarget.fire("statechange");
+  docTarget.fire("input");
+  docTarget.fire("change");
+  assert.equal(count, 3);
+
+  stop();
+  winTarget.fire("statechange");
+  docTarget.fire("input");
+  docTarget.fire("change");
+  assert.equal(count, 3, "unsubscribe removes all listeners");
+});

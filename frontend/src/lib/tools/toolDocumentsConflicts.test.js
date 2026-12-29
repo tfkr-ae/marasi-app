@@ -798,6 +798,206 @@ timed(
   },
 );
 
+test("SSE document.updated arriving during clean Rename 412 recovery does not leave the renamed doc stuck in conflict", async () => {
+  const { marasi, a, b } = setupTwoClients();
+  const doc = marasi.seed({
+    kind: DRAWING_SERVICE_KIND,
+    name: "Original",
+    body: { scene: { elements: [{ id: "e1", isDeleted: false }], appState: {} }, files: {}, attached: {} },
+  });
+  await Promise.all([a.documents.load(), b.documents.load()]);
+  await Promise.all([a.drawings.open(doc.id), b.drawings.open(doc.id)]);
+
+  // B saves rev 2 while A missed that SSE event so A's clean rename hits 412.
+  a.stopEvents();
+  b.drawings.change(doc.id, {
+    scene: { elements: [{ id: "e1", isDeleted: false }, { id: "b2", isDeleted: false }], appState: {} },
+  });
+  await b.drawings.flush(doc.id);
+
+  // Re-wire A's SSE and intercept the 412 recovery GET to deliver a concurrent remote update mid-recovery.
+  const stopAgain = wireEvents(a.client, a.documents);
+  let injected = false;
+  marasi.beforeRequest = ({ method, path }) => {
+    if (!injected && method === "GET" && path.endsWith(`/${doc.id}`)) {
+      injected = true;
+      a.client.emit("document.updated", {
+        id: doc.id,
+        owner_type: "client",
+        owner_id: "marasi-app",
+        kind: DRAWING_SERVICE_KIND,
+        name: "Original",
+        revision: 2,
+        created_at: marasi.docs.get(doc.id).created_at,
+        updated_at: marasi.docs.get(doc.id).updated_at,
+      });
+    }
+  };
+
+  const res = await a.drawings.rename(doc.id, "Clean Renamed");
+  marasi.beforeRequest = null;
+  stopAgain();
+
+  assert.equal(res.ok, true);
+  const after = a.drawings.current();
+  assert.equal(after.name, "Clean Renamed");
+  assert.equal(after.conflict, null, "clean rename 412 recovery must not leave doc in conflict");
+  assert.equal(after.dirty, false);
+  assert.equal(after.revision, 3);
+});
+
+test("SSE document.updated arriving during clean Attach 412 recovery does not leave the attached doc stuck in conflict", async () => {
+  const { marasi, a, b } = setupTwoClients();
+  const doc = marasi.seed({
+    kind: DRAWING_SERVICE_KIND,
+    name: "Attach Target",
+    body: { scene: { elements: [{ id: "e1", isDeleted: false }], appState: {} }, files: {}, attached: {} },
+  });
+  await Promise.all([a.documents.load(), b.documents.load()]);
+  await Promise.all([a.drawings.open(doc.id), b.drawings.open(doc.id)]);
+
+  a.stopEvents();
+  b.drawings.change(doc.id, {
+    scene: { elements: [{ id: "e1", isDeleted: false }, { id: "b2", isDeleted: false }], appState: {} },
+  });
+  await b.drawings.flush(doc.id);
+
+  const stopAgain = wireEvents(a.client, a.documents);
+  let injected = false;
+  marasi.beforeRequest = ({ method, path }) => {
+    if (!injected && method === "GET" && path.endsWith(`/${doc.id}`)) {
+      injected = true;
+      a.client.emit("document.updated", {
+        id: doc.id,
+        owner_type: "client",
+        owner_id: "marasi-app",
+        kind: DRAWING_SERVICE_KIND,
+        name: "Attach Target",
+        revision: 2,
+        created_at: marasi.docs.get(doc.id).created_at,
+        updated_at: marasi.docs.get(doc.id).updated_at,
+      });
+    }
+  };
+
+  const entry = { kind: "finding", recordId: "5", artifactId: "art-5", filename: "a.svg" };
+  const res = await a.drawings.setAttached(doc.id, "finding:5", entry);
+  marasi.beforeRequest = null;
+  stopAgain();
+
+  assert.equal(res.ok, true);
+  const after = a.drawings.current();
+  assert.equal(after.conflict, null, "clean attach 412 recovery must not leave doc in conflict");
+  assert.equal(after.dirty, false);
+  assert.equal(after.revision, 3);
+  assert.deepEqual(after.attached["finding:5"], entry);
+});
+
+test("SSE document.updated arriving during post-PUT attachment pruning reloads cleanly instead of entering a false conflict", async () => {
+  const { marasi, a, b } = setupTwoClients();
+  await Promise.all([a.documents.load(), b.documents.load()]);
+
+  // Create a drawing with image A on Client A.
+  const localA = a.drawings.current().id;
+  a.drawings.change(localA, {
+    scene: {
+      elements: [{ id: "img-a", type: "image", fileId: "file-a", isDeleted: false }],
+      appState: { viewBackgroundColor: "#ffffff" },
+    },
+    files: { "file-a": { id: "file-a", mimeType: "image/png", dataURL: TINY_PNG_A, created: 1 } },
+  });
+  await a.drawings.flush(localA);
+  const docId = a.drawings.current().id;
+  await b.drawings.open(docId);
+
+  // Pause DELETE /attachments/... during A's pruning so B can save rev N+1 while A is pruning!
+  let releasePrune;
+  let enteredPrune;
+  const pruneEntered = new Promise((resolve) => (enteredPrune = resolve));
+  const pruneGate = new Promise((resolve) => (releasePrune = resolve));
+  marasi.beforeRequest = async ({ method, path }) => {
+    if (method === "DELETE" && path.includes("/attachments/")) {
+      enteredPrune();
+      await pruneGate;
+    }
+  };
+
+  // Client A removes image A -> PUT succeeds, then starts pruning file-a.
+  a.drawings.change(docId, {
+    scene: { elements: [{ id: "rect-a", type: "rectangle", isDeleted: false }], appState: { viewBackgroundColor: "#ffffff" } },
+    files: {},
+  });
+  const flushA = a.drawings.flush(docId);
+  await pruneEntered;
+
+  // While A is mid-prune (its PUT already succeeded!), Client B saves rev N+1.
+  marasi.beforeRequest = null;
+  // Wait microtasks so B's clean reload of A's PUT lands first, or update directly from B.
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  b.drawings.change(docId, {
+    scene: {
+      elements: [
+        { id: "rect-a", type: "rectangle", isDeleted: false },
+        { id: "rect-b", type: "ellipse", isDeleted: false },
+      ],
+      appState: { viewBackgroundColor: "#ffffff" },
+    },
+    files: {},
+  });
+  await b.drawings.flush(docId);
+
+  releasePrune();
+  await flushA;
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+
+  const afterA = a.drawings.current();
+  assert.equal(afterA.conflict, null, "remote update during attachment pruning must not enter false conflict");
+  assert.equal(afterA.dirty, false);
+  assert.equal(afterA.revision, marasi.docs.get(docId).revision);
+  assert.deepEqual(afterA.scene.elements.map((e) => e.id), ["rect-a", "rect-b"]);
+});
+
+test("consecutive offline renames preserve previousNameBeforeRename so a concurrent remote rename is detected on reconnect", async () => {
+  const { marasi, a, b, renamedA } = setupTwoClients();
+  const doc = marasi.seed({
+    kind: RECIPE_SERVICE_KIND,
+    name: "Original Name",
+    body: { operations: [], inputs: ["v1"], sources: [], attached: {} },
+  });
+  await Promise.all([a.documents.load(), b.documents.load()]);
+  await Promise.all([a.recipes.open(doc.id), b.recipes.open(doc.id)]);
+
+  // Client A goes offline (SSE stopped + POST /rename fails with unreachable).
+  a.stopEvents();
+  marasi.beforeRequest = ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/rename")) {
+      const err = new Error("offline");
+      err.code = "unreachable";
+      throw err;
+    }
+  };
+
+  // Client A renames twice while offline: Original Name -> Local 1 -> Local 2.
+  const first = await a.recipes.rename(doc.id, "Local 1");
+  assert.equal(first.ok, false);
+  const second = await a.recipes.rename(doc.id, "Local 2");
+  assert.equal(second.ok, false);
+
+  // Meanwhile Client B renames Original Name -> Remote Winner.
+  marasi.beforeRequest = null;
+  await b.recipes.rename(doc.id, "Remote Winner");
+  assert.equal(marasi.docs.get(doc.id).name, "Remote Winner");
+
+  // Client A reconnects and retries -> MUST detect concurrent remote rename instead of overwriting it!
+  const retryRes = await a.recipes.retrySave(doc.id);
+  assert.equal(retryRes.ok, false);
+  assert.equal(retryRes.remoteRenamed, true);
+  assert.equal(marasi.docs.get(doc.id).name, "Remote Winner", "remote rename must not be silently overwritten");
+  assert.equal(a.recipes.current().name, "Remote Winner");
+  assert.equal(renamedA.length, 1);
+  assert.equal(renamedA[0].name, "Remote Winner");
+});
+
 
 
 

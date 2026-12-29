@@ -3,7 +3,7 @@
 ## Sub-features
 
 - CyberChef's own UI, built from its pinned tag (`frontend/cyberchef/build.js`) and served by the app at `/tools/cyberchef/`, in a frame the app controls (`ChefFrame.svelte`, `chefAdapter.js`)
-- Recipes: the project's in-memory documents as tabs (`toolDocuments`), with New, Switch, Rename, Duplicate and Delete
+- Recipes: persisted per project in Marasi's document store (`marasi-app.recipe`, >512 KiB inputs spilled as Document attachments) as tabs (`toolDocuments`), with New, Switch, Rename, Duplicate, Delete, live multi-client sync, and inline conflict/detached banners (`DocumentStatusBanner.svelte`); falls back to in-memory mode on older 404 services
 - Send to CyberChef from any editor but the Ledger query editor, and the Insert panel (traffic only, a click inserts the request), with the From bar (`[data-testid=cyberchef-source-bar]`) over the frame for an input inserted from a pair
 - Attach… a recipe (input, operations, output) to a finding or test case as an Artifact
 - Marasi's keys inside the frame, CyberChef's own Ctrl+Alt keys, and its Save and Load buttons turned into Rename and Switch
@@ -60,7 +60,7 @@ The row click puts the request in the empty input tab and shows the From bar (`F
 
 ## Gotchas
 
-- Recipes live in memory per project. Switching the project or quitting with a non-empty recipe asks first (project-open.md); a relaunch starts at `Recipe 1` again.
+- Recipes persist per project in Marasi's document store (blank tabs stay unsaved until edited, renamed, or attached; older services returning 404 fall back to in-memory mode). Pending saves flush automatically before switching projects or quitting, and only genuinely unsaved/failed/conflicted/detached recipes (or non-empty ones in 404 fallback mode) prompt (project-open.md).
 - CyberChef's Save and Load recipe buttons (and Ctrl+Alt+L) open Rename and Switch; its local storage never holds recipes. Its own shortcuts are Ctrl+Alt+letter on every platform: Ctrl+Alt+Space bakes, and Ctrl+Alt+B toggles a breakpoint (v11.6.0).
 - `{"key":"ctrl+alt+space"}` reaches the frame when it has focus, but the result is only visible in a screenshot; check-tools.sh proves the bake.
 - Attach… needs a finding or test case to attach to (logbook.md); the Artifact is one text file with the input, the operations and the output.

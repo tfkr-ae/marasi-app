@@ -36,9 +36,10 @@
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { logbookStore } from "../../stores/logbookStore.js";
 	import { primaryVariant, neutralVariant } from "../launchpad/format.js";
-	import { toastError, toastDone } from "../toasts.js";
+	import { toastDone } from "../toasts.js";
 	import { documentArtifacts, recordTitle } from "./toolItems.js";
 	import { recordKey } from "./documentArtifacts.js";
+	import { toastDocumentError } from "./documentResolution.js";
 	import { RECORD_KINDS, recordLabel, recordName, recordsOf } from "./recordKinds.js";
 
 	/** A toolDocuments collection. */
@@ -66,8 +67,7 @@
 	let confirming = null;
 	let busy = false;
 
-	$: resolvedId = documents.resolveId?.(docId) ?? docId;
-	$: doc = $documents.items.find((d) => d.id === resolvedId || d.clientKey === docId);
+	$: doc = documents.find ? documents.find(docId, $documents) : $documents.items.find((d) => d.id === docId || d.clientKey === docId);
 	$: needle = filter.trim().toLowerCase();
 	$: rows = Object.keys(RECORD_KINDS)
 		.flatMap((kind) => recordsOf($logbookStore, kind).map((record) => ({ kind, record })))
@@ -104,7 +104,7 @@
 			toastDone(toastStore, `Attached ${file.name}`);
 			close();
 		} catch (err) {
-			toastError(toastStore, "Attach failed", err);
+			toastDocumentError(toastStore, "Attach failed", err);
 			confirming = null;
 		} finally {
 			busy = false;

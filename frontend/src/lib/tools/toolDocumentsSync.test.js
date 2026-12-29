@@ -454,7 +454,7 @@ test("remote document.deleted removes a clean tab, selects neighbor or fresh bla
   await Promise.all([a.documents.load(), b.documents.load()]);
   assert.equal(b.drawings.current().id, second.id);
 
-  // Client A deletes the currently open clean drawing on Client B -> moves focus to neighbor and toasts.
+  // Client A deletes the currently open clean drawing on Client B -> moves focus to neighbor and toasts with wasOpen: true.
   await a.drawings.remove(second.id);
   assert.deepEqual(
     get(b.drawings).items.map((d) => d.id),
@@ -463,7 +463,18 @@ test("remote document.deleted removes a clean tab, selects neighbor or fresh bla
   assert.equal(get(b.drawings).openId, first.id, "moved focus to adjacent tab");
   assert.equal(deletedB.length, 1);
   assert.equal(deletedB[0].name, "Second");
+  assert.equal(deletedB[0].wasOpen, true, "open remote delete sets wasOpen: true");
   assert.equal(deletedB[0].message, "Second was deleted on another client");
+
+  // Client A creates and deletes a background drawing that Client B never opened -> wasOpen: false.
+  const bgLocal = a.drawings.create();
+  await a.drawings.rename(bgLocal.id, "Background");
+  const bgId = a.drawings.current().id;
+  assert.equal(get(b.drawings).openId, first.id, "background doc stays unopened on B");
+  await a.drawings.remove(bgId);
+  assert.equal(deletedB.length, 2);
+  assert.equal(deletedB[1].name, "Background");
+  assert.equal(deletedB[1].wasOpen, false, "background remote delete sets wasOpen: false");
 
   // Client A deletes the last remaining clean drawing -> Client B opens a fresh unsaved blank tab and toasts.
   await a.drawings.remove(first.id);
@@ -471,8 +482,9 @@ test("remote document.deleted removes a clean tab, selects neighbor or fresh bla
   assert.equal(afterLast.items.length, 1);
   assert.equal(afterLast.items[0].persisted, false, "fresh local blank tab created");
   assert.equal(afterLast.openId, afterLast.items[0].id);
-  assert.equal(deletedB.length, 2);
-  assert.equal(deletedB[1].message, "First was deleted on another client");
+  assert.equal(deletedB.length, 3);
+  assert.equal(deletedB[2].wasOpen, true);
+  assert.equal(deletedB[2].message, "First was deleted on another client");
 
   // Client B has unsaved local edits on `dirtyRecipe`; Client A deletes it -> B preserves its local draft.
   await b.recipes.ensureLoaded(dirtyRecipe.id);
@@ -483,7 +495,7 @@ test("remote document.deleted removes a clean tab, selects neighbor or fresh bla
   assert.equal(bRecipeState.items.length, 1);
   assert.equal(bRecipeState.items[0].id, dirtyRecipe.id, "dirty draft preserved after remote delete");
   assert.deepEqual(bRecipeState.items[0].inputs, ["unsaved"]);
-  assert.equal(deletedB.length, 2, "dirty draft does not show the clean-deleted toast");
+  assert.equal(deletedB.length, 3, "dirty draft does not show the clean-deleted toast");
 });
 
 test("resync reconciles in place after missed events without remounting or losing viewports, dirty edits, or local-only drafts", async () => {
@@ -636,4 +648,57 @@ test("resync reconciles in place after missed events without remounting or losin
   );
   assert.deepEqual(rState.items[0].inputs, ["my local advanced edit"]);
   assert.deepEqual(rState.items[1].inputs, ["my local vanished edit"]);
+});
+
+test("remote document.updated hydrates newly attached Drawing images live on the open tab while suppressing own 2-step attachment echo", async () => {
+  const { a, b } = setupTwoClients();
+  await Promise.all([a.documents.load(), b.documents.load()]);
+
+  const tinyPng =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const localA = a.drawings.current().id;
+  a.drawings.change(localA, {
+    scene: {
+      elements: [{ id: "img-1", type: "image", fileId: "file-1", isDeleted: false }],
+      appState: { viewBackgroundColor: "#ffffff" },
+    },
+    files: {
+      "file-1": { id: "file-1", mimeType: "image/png", dataURL: tinyPng, created: 1700000000000 },
+    },
+  });
+  await a.drawings.flush(localA);
+  await flushMicrotasks();
+
+  // Client A's 2-step create (POST shell + upload + PUT) suppressed its own echoes.
+  assert.equal(get(a.drawings).items.length, 1);
+  assert.equal(a.drawings.current().remoteVersion, 0);
+  const sharedId = a.drawings.current().id;
+
+  // Client B loads the shared drawing and keeps it open.
+  await b.drawings.ensureLoaded(sharedId);
+  assert.equal(b.drawings.current().files["file-1"]?.dataURL, tinyPng);
+
+  // Client A pastes a second image -> Client B reloads body + hydrates the new attachment live.
+  const secondPng =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  a.drawings.change(sharedId, {
+    scene: {
+      elements: [
+        { id: "img-1", type: "image", fileId: "file-1", isDeleted: false },
+        { id: "img-2", type: "image", fileId: "file-2", isDeleted: false },
+      ],
+      appState: { viewBackgroundColor: "#ffffff" },
+    },
+    files: {
+      "file-1": { id: "file-1", mimeType: "image/png", dataURL: tinyPng, created: 1700000000000 },
+      "file-2": { id: "file-2", mimeType: "image/png", dataURL: secondPng, created: 1700000001000 },
+    },
+  });
+  await a.drawings.flush(sharedId);
+  await flushMicrotasks();
+
+  const openB = b.drawings.current();
+  assert.equal(openB.remoteVersion, 1);
+  assert.equal(openB.files["file-1"]?.dataURL, tinyPng);
+  assert.equal(openB.files["file-2"]?.dataURL, secondPng);
 });

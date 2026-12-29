@@ -316,5 +316,22 @@ export function chefAdapter(win) {
       if ((await activeInput()) === "") setInput(text);
       else await addInputTab(text);
     },
+
+    /**
+     * Subscribes to CyberChef statechange and DOM input/change events inside
+     * the frame so the host can report pending buffered edits before the next
+     * snapshot poll. Returns an unsubscribe function.
+     */
+    onStateChange(listener) {
+      const handler = () => listener();
+      win.addEventListener?.("statechange", handler);
+      win.document?.addEventListener?.("input", handler, true);
+      win.document?.addEventListener?.("change", handler, true);
+      return () => {
+        win.removeEventListener?.("statechange", handler);
+        win.document?.removeEventListener?.("input", handler, true);
+        win.document?.removeEventListener?.("change", handler, true);
+      };
+    },
   };
 }

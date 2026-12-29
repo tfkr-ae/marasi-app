@@ -6,10 +6,8 @@
 
 	/** Current document ({ id, name, conflict, detached, saving }). */
 	export let doc = null;
-	/** "drawing" or "recipe", for copy. */
-	export let noun = "document";
-	/** True while a resolution action is running. */
-	export let busy = false;
+	/** Currently running resolution action: "keep" | "theirs" | "copy" | "saveNew" | "discard" | null. */
+	export let activeAction = null;
 	export let onKeepMine = () => {};
 	export let onLoadTheirs = () => {};
 	export let onSaveCopy = () => {};
@@ -20,81 +18,82 @@
 		"focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-500";
 	$: primary = `btn btn-sm rounded-none py-0.5 ${focusRing} ${primaryVariant($modeCurrent)}`;
 	$: neutral = `btn btn-sm rounded-none py-0.5 ${focusRing} ${neutralVariant($modeCurrent)}`;
-	$: disabled = busy || Boolean(doc?.saving);
+	$: disabled = Boolean(activeAction) || Boolean(doc?.saving);
 </script>
 
 {#if doc?.conflict}
 	<div
 		class="flex flex-wrap items-center gap-2 border-b border-surface-500/20 bg-warning-500/20 px-3 py-1.5 text-xs"
-		role="status"
-		aria-live="polite"
 		data-testid="document-conflict-banner"
 	>
 		<span class="h-2 w-2 shrink-0 rounded-full bg-warning-500" aria-hidden="true"></span>
-		<span class="min-w-0 flex-1">
-			<span class="font-semibold">Changed on another client.</span>
-			<span class="opacity-80">Autosave is paused until you resolve this {noun}.</span>
+		<span class="min-w-0 flex-1" role="status" aria-live="polite">
+			<span class="font-semibold">Changed on another client</span>
+			<span class="text-dim-80"> · autosave paused</span>
 		</span>
 		<div class="flex flex-wrap items-center gap-1.5">
 			<button
 				type="button"
 				class={primary}
 				{disabled}
+				aria-busy={activeAction === "keep"}
 				data-testid="conflict-keep-mine"
 				on:click={onKeepMine}
 			>
-				Keep mine
+				{activeAction === "keep" ? "Saving…" : "Keep mine"}
 			</button>
 			<button
 				type="button"
 				class={neutral}
 				{disabled}
+				aria-busy={activeAction === "theirs"}
 				data-testid="conflict-load-theirs"
 				on:click={onLoadTheirs}
 			>
-				Load theirs
+				{activeAction === "theirs" ? "Loading…" : "Load theirs"}
 			</button>
 			<button
 				type="button"
 				class={neutral}
 				{disabled}
+				aria-busy={activeAction === "copy"}
 				data-testid="conflict-save-copy"
 				on:click={onSaveCopy}
 			>
-				Save mine as a copy
+				{activeAction === "copy" ? "Saving…" : "Save mine as a copy"}
 			</button>
 		</div>
 	</div>
 {:else if doc?.detached}
 	<div
 		class="flex flex-wrap items-center gap-2 border-b border-surface-500/20 bg-warning-500/20 px-3 py-1.5 text-xs"
-		role="status"
-		aria-live="polite"
 		data-testid="document-detached-banner"
 	>
 		<span class="h-2 w-2 shrink-0 rounded-full bg-warning-500" aria-hidden="true"></span>
-		<span class="min-w-0 flex-1">
-			<span class="font-semibold">Deleted on another client.</span>
-			<span class="opacity-80">Your unsaved edits are still here.</span>
+		<span class="min-w-0 flex-1" role="status" aria-live="polite">
+			<span class="font-semibold">Deleted on another client</span>
+			<span class="text-dim-80"> · local edits kept</span>
 		</span>
 		<div class="flex flex-wrap items-center gap-1.5">
 			<button
 				type="button"
 				class={primary}
 				{disabled}
+				aria-busy={activeAction === "saveNew"}
 				data-testid="detached-save-new"
 				on:click={onSaveAsNew}
 			>
-				Save as new
+				{activeAction === "saveNew" ? "Saving…" : "Save as new"}
 			</button>
 			<button
 				type="button"
 				class={neutral}
 				{disabled}
+				aria-busy={activeAction === "discard"}
 				data-testid="detached-discard"
 				on:click={onDiscard}
 			>
-				Discard
+				{activeAction === "discard" ? "Discarding…" : "Discard"}
 			</button>
 		</div>
 	</div>
