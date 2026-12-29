@@ -4,18 +4,21 @@
 // `--keyboard-scroll`, how far iOS slid the page up under the status bar.
 // Android's MainActivity sets the first itself, and never slides the page.
 
-/** iOS floats its field bar (the arrows and the tick) over the page, above the keyboard. */
-const FIELD_BAR_PX = 64;
 /** Less than this is no keyboard. */
 const KEYBOARD_MIN_PX = 120;
 
 const HEIGHT = "--keyboard-height";
 const SCROLL = "--keyboard-scroll";
 
-/** What the visual viewport `{height, offsetTop}` says of a page `pageHeight` high, in px: `{height, scroll}`. */
+/**
+ * What the visual viewport `{height, offsetTop}` says of a page `pageHeight`
+ * high, in px: `{up, height, scroll}`. The viewport already ends above the
+ * field bar (the arrows and the tick) that iOS floats over the keyboard.
+ * `height` can be 0 with the keyboard up, once iOS slid the page by all of it.
+ */
 export function keyboardOf({ height, offsetTop }, pageHeight) {
-  if (pageHeight - height <= KEYBOARD_MIN_PX) return { height: 0, scroll: 0 };
-  return { height: Math.max(0, pageHeight - height - offsetTop) + FIELD_BAR_PX, scroll: Math.max(0, offsetTop) };
+  if (pageHeight - height <= KEYBOARD_MIN_PX) return { up: false, height: 0, scroll: 0 };
+  return { up: true, height: Math.max(0, pageHeight - height - offsetTop), scroll: Math.max(0, offsetTop) };
 }
 
 /**
@@ -40,10 +43,11 @@ export function followKeyboard(platform, win = window) {
   let shown = "";
   const observer = new win.MutationObserver(() => {
     const height = root.style.getPropertyValue(HEIGHT);
-    if (height === shown) return;
-    shown = height;
+    const up = parseFloat(height) > 0 || parseFloat(root.style.getPropertyValue(SCROLL)) > 0;
+    if (`${up} ${height}` === shown) return;
+    shown = `${up} ${height}`;
     const field = doc.activeElement;
-    if (parseFloat(height) > 0 && field?.closest?.(".modal-backdrop")) field.scrollIntoView({ block: "nearest" });
+    if (up && field?.closest?.(".modal-backdrop")) field.scrollIntoView({ block: "nearest" });
   });
   observer.observe(root, { attributes: true, attributeFilter: ["style"] });
   return () => {

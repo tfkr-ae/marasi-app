@@ -266,7 +266,7 @@
 	   frame knows neither. The page keeps its own colour around it. */
 	:global(html.mobile) .interface-page {
 		padding-top: var(--keyboard-scroll, 0px);
-		padding-bottom: max(var(--keyboard-height, 0px), var(--safe-bottom));
+		padding-bottom: max(var(--keyboard-height, 0px), var(--safe-bottom) - var(--keyboard-scroll, 0px));
 	}
 	@media (max-width: 40rem) {
 		:global(html.mobile) .interface-page {
