@@ -34,6 +34,18 @@ export function toDocument(item) {
   };
 }
 
+/** Maps a Marasi DocumentAttachmentMetadata object to camelCase fields. */
+export function toAttachmentMeta(item) {
+  return {
+    id: item.id,
+    documentId: item.document_id,
+    filename: item.filename,
+    mimeType: item.mime_type,
+    size: item.size ?? 0,
+    createdAt: item.created_at ?? null,
+  };
+}
+
 function ifMatchHeaders(revision) {
   return revision != null ? { headers: { "If-Match": `"${revision}"` } } : undefined;
 }
@@ -93,6 +105,37 @@ export function createToolDocumentsApi(client) {
     /** Deletes a Document by id. */
     async remove(id, link = client) {
       return link.del(docPath(id));
+    },
+
+    /** Lists immutable Document attachments on `id`. */
+    async listAttachments(id, link = client) {
+      const res = await link.get(`${docPath(id)}/attachments`);
+      return (res?.items ?? []).map(toAttachmentMeta);
+    },
+
+    /** Uploads raw bytes as an immutable Document attachment on `id`. */
+    async createAttachment(id, { filename, contentType, bytes }, link = client) {
+      return toAttachmentMeta(
+        await link.request("POST", `${docPath(id)}/attachments`, {
+          query: { filename },
+          raw: bytes,
+          contentType,
+        }),
+      );
+    },
+
+    /** Downloads raw bytes (`Uint8Array`) of a Document attachment on `id`. */
+    async getAttachmentContent(id, attachmentId, link = client) {
+      return link.request(
+        "GET",
+        `${docPath(id)}/attachments/${encodeURIComponent(attachmentId)}/content`,
+        { as: "bytes" },
+      );
+    },
+
+    /** Deletes an immutable Document attachment from `id`. */
+    async deleteAttachment(id, attachmentId, link = client) {
+      return link.del(`${docPath(id)}/attachments/${encodeURIComponent(attachmentId)}`);
     },
   };
 }

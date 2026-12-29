@@ -7,8 +7,11 @@ import { serviceError, superseded } from "../service/errors.js";
 export const DOCUMENT_OWNER_PATH = "/documents/client/marasi-app";
 export const DRAWING_SERVICE_KIND = "marasi-app.drawing";
 export const RECIPE_SERVICE_KIND = "marasi-app.recipe";
+export const MAX_DOCUMENT_BODY_BYTES = 5 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 const makeUuid = (n) => `01980000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const makeAttUuid = (n) => `01980000-0000-7000-9000-${String(n).padStart(12, "0")}`;
 
 function parseIfMatch(headers) {
   const raw = headers?.["If-Match"] ?? headers?.["if-match"];
@@ -18,26 +21,49 @@ function parseIfMatch(headers) {
   return Number.isInteger(num) && num > 0 ? num : NaN;
 }
 
-function metaOf(doc) {
-  const { body, ...meta } = doc;
-  return {
-    ...meta,
-    body_size: body === undefined ? 0 : Buffer.byteLength(JSON.stringify(body), "utf8"),
-  };
+function attMetaOf(att) {
+  const { bytes, ...meta } = att;
+  return { ...meta };
+}
+
+function toUint8Array(raw) {
+  if (raw == null) return new Uint8Array(0);
+  if (raw instanceof Uint8Array) return new Uint8Array(raw);
+  if (raw instanceof ArrayBuffer) return new Uint8Array(raw.slice(0));
+  if (typeof raw === "string") return new Uint8Array(Buffer.from(raw, "utf8"));
+  return new Uint8Array(raw);
 }
 
 /**
  * Creates a fake Marasi client document store supporting one or more bound
  * service clients (`store.connect()`).
  */
-export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {}) {
+export function createFakeDocumentStore({
+  notFound = false,
+  pageSize = 200,
+  maxBodyBytes = MAX_DOCUMENT_BODY_BYTES,
+  maxAttachmentBytes = MAX_ATTACHMENT_BYTES,
+} = {}) {
   const docs = new Map();
+  const attachmentsByDoc = new Map();
   const writes = [];
+  const attachmentWrites = [];
   const clients = [];
   let nextSeq = 1;
+  let nextAttSeq = 1;
   let clockMs = Date.parse("2026-12-30T10:00:00.000Z");
   let writeDelayMs = 0;
   let writeGate = null;
+
+  const metaOf = (doc) => {
+    const { body, ...meta } = doc;
+    const attMap = attachmentsByDoc.get(doc.id);
+    return {
+      ...meta,
+      attachment_count: attMap ? attMap.size : meta.attachment_count ?? 0,
+      body_size: body === undefined ? 0 : Buffer.byteLength(JSON.stringify(body), "utf8"),
+    };
+  };
 
   const tickIso = () => {
     clockMs += 1000;
@@ -50,15 +76,55 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
 
   const store = {
     docs,
+    attachmentsByDoc,
     writes,
+    attachmentWrites,
     clients,
     notFound,
     pageSize,
+    maxBodyBytes,
+    maxAttachmentBytes,
     get writeDelayMs() {
       return writeDelayMs;
     },
     set writeDelayMs(ms) {
       writeDelayMs = ms;
+    },
+
+    /** Returns all current attachments stored on `docId` (with copied bytes). */
+    attachmentsOf(docId) {
+      const map = attachmentsByDoc.get(docId);
+      if (!map) return [];
+      return [...map.values()].map((att) => ({ ...attMetaOf(att), bytes: new Uint8Array(att.bytes) }));
+    },
+
+    /** Seeds a Document attachment directly onto an existing Document. */
+    seedAttachment(
+      docId,
+      {
+        id = makeAttUuid(nextAttSeq++),
+        filename,
+        mime_type = "application/octet-stream",
+        bytes,
+        created_at = tickIso(),
+      },
+    ) {
+      const doc = docs.get(docId);
+      if (!doc) throw new Error(`Cannot seed attachment on missing document ${docId}`);
+      const data = toUint8Array(bytes);
+      const att = {
+        id,
+        document_id: docId,
+        filename,
+        mime_type,
+        size: data.byteLength,
+        created_at,
+        bytes: data,
+      };
+      if (!attachmentsByDoc.has(docId)) attachmentsByDoc.set(docId, new Map());
+      attachmentsByDoc.get(docId).set(id, att);
+      doc.attachment_count = attachmentsByDoc.get(docId).size;
+      return { ...attMetaOf(att), bytes: new Uint8Array(data) };
     },
 
     /** Pauses the next write (`POST`/`PUT`/`DELETE`) until the returned `release()` is called. */
@@ -122,12 +188,14 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
         throw serviceError({ method, path, status, body });
       };
 
-      async function request(method, path, { query = {}, body, raw, headers = {} } = {}) {
+      async function request(method, path, { query = {}, body, raw, contentType, headers = {} } = {}) {
         calls.push({
           method,
           path,
           query: structuredClone(query),
           body: body !== undefined ? structuredClone(body) : undefined,
+          ...(raw !== undefined ? { rawSize: raw?.byteLength ?? 0 } : {}),
+          ...(contentType ? { contentType } : {}),
           ...(Object.keys(headers).length ? { headers: { ...headers } } : {}),
         });
 
@@ -139,6 +207,16 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
         }
 
         const suffix = path.slice(DOCUMENT_OWNER_PATH.length);
+
+        const enforceBodyLimit = (payloadBody) => {
+          const size = Buffer.byteLength(JSON.stringify(payloadBody ?? null), "utf8");
+          if (size > store.maxBodyBytes) {
+            fail(method, path, 413, {
+              error: "document_too_large",
+              message: "Document body exceeds maximum size",
+            });
+          }
+        };
 
         // GET /documents/client/marasi-app
         if (method === "GET" && (suffix === "" || suffix === "/")) {
@@ -170,6 +248,7 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
           if (input.data_version === null) {
             fail(method, path, 400, { error: "bad_request", message: "data_version cannot be null" });
           }
+          enforceBodyLimit(input.body);
           const now = tickIso();
           const doc = {
             id: makeUuid(nextSeq++),
@@ -189,6 +268,101 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
           const full = structuredClone({ ...metaOf(doc), body: doc.body });
           emit("document.created", metaOf(doc));
           return full;
+        }
+
+        // /documents/client/marasi-app/{id}/attachments/{attId}/content
+        const attContentMatch = /^\/([^/]+)\/attachments\/([^/]+)\/content$/.exec(suffix);
+        if (method === "GET" && attContentMatch) {
+          const id = decodeURIComponent(attContentMatch[1]);
+          const attId = decodeURIComponent(attContentMatch[2]);
+          const att = attachmentsByDoc.get(id)?.get(attId);
+          if (!docs.has(id) || !att) {
+            fail(method, path, 404, { error: "not_found", message: "Attachment not found" });
+          }
+          return new Uint8Array(att.bytes);
+        }
+
+        // /documents/client/marasi-app/{id}/attachments/{attId}
+        const attItemMatch = /^\/([^/]+)\/attachments\/([^/]+)$/.exec(suffix);
+        if (attItemMatch) {
+          const id = decodeURIComponent(attItemMatch[1]);
+          const attId = decodeURIComponent(attItemMatch[2]);
+          const doc = docs.get(id);
+          const attMap = attachmentsByDoc.get(id);
+          const att = attMap?.get(attId);
+          if (method === "GET") {
+            if (!doc || !att) fail(method, path, 404, { error: "not_found", message: "Attachment not found" });
+            return structuredClone(attMetaOf(att));
+          }
+          if (method === "DELETE") {
+            if (!doc || !att) fail(method, path, 404, { error: "not_found", message: "Attachment not found" });
+            attMap.delete(attId);
+            attachmentWrites.push({ method: "DELETE", documentId: id, id: attId });
+            emit("document.attachment.deleted", {
+              id: attId,
+              document_id: id,
+              owner_type: "client",
+              owner_id: "marasi-app",
+              kind: doc.kind,
+            });
+            return { id: attId, document_id: id };
+          }
+        }
+
+        // /documents/client/marasi-app/{id}/attachments
+        const attListMatch = /^\/([^/]+)\/attachments$/.exec(suffix);
+        if (attListMatch) {
+          const id = decodeURIComponent(attListMatch[1]);
+          const doc = docs.get(id);
+          if (method === "GET") {
+            if (!doc) fail(method, path, 404, { error: "not_found", message: "Document not found" });
+            const items = [...(attachmentsByDoc.get(id)?.values() ?? [])].map((att) => structuredClone(attMetaOf(att)));
+            return { items };
+          }
+          if (method === "POST") {
+            if (!doc) fail(method, path, 404, { error: "not_found", message: "Document not found" });
+            const filename = String(query.filename ?? "").trim();
+            if (!filename || /[/\\]/.test(filename)) {
+              fail(method, path, 400, { error: "bad_request", message: "filename is required" });
+            }
+            const bytes = toUint8Array(raw);
+            if (bytes.byteLength > store.maxAttachmentBytes) {
+              fail(method, path, 413, {
+                error: "attachment_too_large",
+                message: "Attachment exceeds maximum size",
+              });
+            }
+            const mimeType =
+              String(contentType || headers["Content-Type"] || headers["content-type"] || "application/octet-stream").trim() ||
+              "application/octet-stream";
+            const att = {
+              id: makeAttUuid(nextAttSeq++),
+              document_id: id,
+              filename,
+              mime_type: mimeType,
+              size: bytes.byteLength,
+              created_at: tickIso(),
+              bytes,
+            };
+            if (!attachmentsByDoc.has(id)) attachmentsByDoc.set(id, new Map());
+            attachmentsByDoc.get(id).set(att.id, att);
+            attachmentWrites.push({
+              method: "POST",
+              documentId: id,
+              id: att.id,
+              filename: att.filename,
+              mimeType: att.mime_type,
+              size: att.size,
+            });
+            const meta = attMetaOf(att);
+            emit("document.attachment.created", {
+              ...meta,
+              owner_type: "client",
+              owner_id: "marasi-app",
+              kind: doc.kind,
+            });
+            return structuredClone(meta);
+          }
         }
 
         // POST /documents/client/marasi-app/{id}/rename
@@ -248,6 +422,7 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
             }
             const nextName = input.name !== undefined ? String(input.name).trim() : existing.name;
             if (!nextName) fail(method, path, 400, { error: "bad_request", message: "name cannot be empty" });
+            enforceBodyLimit(input.body);
             const updated = {
               ...existing,
               name: nextName,
@@ -273,6 +448,7 @@ export function createFakeDocumentStore({ notFound = false, pageSize = 200 } = {
             const existing = docs.get(id);
             if (!existing) fail(method, path, 404, { error: "not_found", message: "Document not found" });
             docs.delete(id);
+            attachmentsByDoc.delete(id);
             writes.push({ method: "DELETE", id });
             emit("document.deleted", {
               id,

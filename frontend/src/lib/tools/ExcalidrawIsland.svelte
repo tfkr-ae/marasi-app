@@ -200,7 +200,7 @@
 					viewBackgroundColor: appState.viewBackgroundColor,
 				},
 			},
-			files,
+			files: files ? { ...files } : {},
 		});
 	}
 
