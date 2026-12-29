@@ -26,11 +26,12 @@
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import { rigContract } from "../../lib/autocomplete/contract.js";
+	import { toastRefusal } from "../../lib/extensions/extensionText.js";
 	import { useMenuActions, workshopMode } from "../../lib/keybindings/app.js";
 	import { FACTORY_ACTIONS } from "../../lib/keybindings/catalog.js";
 	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
 	import { phoneWidth } from "../../lib/platform.js";
-	import { toastDone, toastError } from "../../lib/toasts.js";
+	import { toastDone } from "../../lib/toasts.js";
 	import BenchWorkspace from "../../lib/workshop/BenchWorkspace.svelte";
 	import RigWorkspace from "../../lib/workshop/RigWorkspace.svelte";
 	import WorkshopDock from "../../lib/workshop/WorkshopDock.svelte";
@@ -95,17 +96,21 @@
 	}
 
 	async function handlePromote(snippet) {
+		const at = extensionsStore.bind();
 		try {
 			const existingPackageIds = ($extensionsStore.installed ?? []).map((r) => r.packageId).filter(Boolean);
 			const { rig, packageId, mainFile } = await workshopStore.promoteSnippet(snippet, { existingPackageIds });
+			if (!at.live()) return;
 			await extensionsStore.reload();
+			if (!at.live()) return;
 			workshopStore.setMode("rigs");
 			if (rig?.id) {
 				await workshopRigsStore.selectRig(rig.id, { file: mainFile });
+				if (!at.live()) return;
 			}
-			toastDone(toastStore, `Promoted "${snippet.name}" to Rig (${packageId})`);
+			toastDone(toastStore, `Promoted "${snippet.name}" (${packageId})`);
 		} catch (err) {
-			toastError(toastStore, "Failed to promote snippet to Rig", err);
+			toastRefusal(toastStore, "Could not promote snippet", err);
 		}
 	}
 

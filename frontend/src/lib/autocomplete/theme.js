@@ -11,7 +11,8 @@ const common = {
     borderRadius: "0",
     fontFamily: "var(--theme-font-family-base)",
     fontSize: "0.75rem",
-    boxShadow: "0 8px 20px rgb(0 0 0 / 0.16)",
+    // DESIGN.md Panel shadow token (popovers / menus)
+    boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
   },
   ".cm-tooltip.cm-tooltip-autocomplete": {
     borderRadius: "0",

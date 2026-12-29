@@ -4,7 +4,7 @@
 // and Promote to Rig.
 import { derived, get, writable } from "svelte/store";
 import { latestRequest } from "../lib/latestRequest.js";
-import { isSuperseded, superseded } from "../lib/service/errors.js";
+import { isSuperseded, serviceErrorMessage, superseded } from "../lib/service/errors.js";
 import { buildPromoteRigPayload } from "../lib/workshop/promote.js";
 import { toHookStatus, toLogEntry, toRun, toSnippet } from "./workshopApi.js";
 
@@ -561,7 +561,7 @@ export function createWorkshopStore(api, { newId = defaultNewId } = {}) {
         return status;
       } catch (err) {
         if (!isSuperseded(err)) {
-          update({ hookError: err?.message || String(err) });
+          update({ hookError: serviceErrorMessage(err, "Could not attach hook") });
         }
         throw err;
       } finally {
@@ -584,7 +584,7 @@ export function createWorkshopStore(api, { newId = defaultNewId } = {}) {
         return status;
       } catch (err) {
         if (!isSuperseded(err)) {
-          update({ hookError: err?.message || String(err) });
+          update({ hookError: serviceErrorMessage(err, "Could not attach hook") });
         }
         throw err;
       } finally {
@@ -623,7 +623,7 @@ export function createWorkshopStore(api, { newId = defaultNewId } = {}) {
         { existingPackageIds },
       );
       const rig = await withProject("promoting snippet to rig", (link, token) =>
-        api.installRigFiles(link, token, { files: payload.files, approve: true }),
+        api.installRig(link, token, payload.files, { approve: true }),
       );
       return { rig, packageId: payload.packageId, mainFile: payload.mainFile };
     },
@@ -686,7 +686,7 @@ export function createWorkshopStore(api, { newId = defaultNewId } = {}) {
         if (hook.session && event.session_id && hook.session.id === event.session_id) {
           const updatedSession = {
             ...hook.session,
-            hits: hook.session.hits + (event.source === "hook" ? 0 : 0),
+            errors: hook.session.errors + (entry.level === "error" ? 1 : 0),
             logs: [...(hook.session.logs ?? []), entry].slice(-MAX_LIVE_FEED),
           };
           hook = { ...hook, session: updatedSession };

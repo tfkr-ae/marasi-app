@@ -294,11 +294,14 @@
 	$: barDots = {
 		workshop: workshopDot.dot,
 	};
+	$: barDotTitles = {
+		workshop: workshopDot.active ? workshopDot.title : "",
+	};
 	function openRailPage(item) {
 		if (item.id === "interact") return openInteract();
 		return goToRoute(item.route);
 	}
-	function toBottomBarItem(item, badges, dots) {
+	function toBottomBarItem(item, badges, dots, dotTitles) {
 		return {
 			id: item.id,
 			label: item.label,
@@ -306,6 +309,7 @@
 			path: item.route,
 			...(badges[item.id] ? { badge: badges[item.id] } : {}),
 			...(dots[item.id] ? { dot: dots[item.id] } : {}),
+			...(dotTitles[item.id] ? { dotTitle: dotTitles[item.id] } : {}),
 			go: () => openRailPage(item),
 		};
 	}
@@ -449,11 +453,11 @@
 	// resolved rail order: Home + first 4 visible pages in the bar, the rest
 	// under More in rail order, followed by Settings.
 	$: barPrimary = bottomBarSplit.primary.map((item) =>
-		toBottomBarItem(item, barBadges, barDots),
+		toBottomBarItem(item, barBadges, barDots, barDotTitles),
 	);
 	$: barMore = [
 		...bottomBarSplit.more.map((item) =>
-			toBottomBarItem(item, barBadges, barDots),
+			toBottomBarItem(item, barBadges, barDots, barDotTitles),
 		),
 		...$extensionInterfaces.map(({ id, name, label, title, icon }) => ({
 			id: `extension-${id}`,
@@ -944,8 +948,9 @@
 										<span
 											class="pointer-events-none absolute left-1/2 -top-1 ml-2 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {workshopDot.dot}"
 											data-testid="workshop-hook-dot"
-											aria-label="Bench hook active"
+											aria-hidden="true"
 										></span>
+										<span class="sr-only">Bench hook active</span>
 									{/if}
 								</div>
 							</svelte:fragment>

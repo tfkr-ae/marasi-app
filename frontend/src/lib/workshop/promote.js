@@ -109,12 +109,14 @@ export function buildPromoteRigPayload(snippet, { existingPackageIds = [] } = {}
 export function defaultSnippetCode(kind) {
   if (kind === "hook") {
     return [
-      "function processRequest(req)",
-      "  local path = req:url():path()",
-      "  if marasi.strings:has_prefix(path, \"/api/\") then",
-      "    print(\"Intercepted \" .. req:method() .. \" \" .. path)",
-      "  end",
-      "end",
+      "return {",
+      "  request = function(req)",
+      "    local path = req:url():path()",
+      "    if marasi.strings:has_prefix(path, \"/api/\") then",
+      "      print(\"Intercepted \" .. req:method() .. \" \" .. path)",
+      "    end",
+      "  end,",
+      "}",
       "",
     ].join("\n");
   }

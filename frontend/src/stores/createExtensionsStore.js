@@ -304,14 +304,15 @@ export function createExtensionsStore(api, timers = globalThis) {
   const readWith = (what, send) => bound(what, (link) => send(link, { project: get(store).project?.token }));
 
   // A call answered with the installation (extensionsApi's change), which then shows.
-  async function change(id, what, send, options) {
+  async function change(id, what, send, { beforePut, ...options } = {}) {
     const since = seen;
     const { extension, details } = await call(id, what, send, options);
+    const shown = { ...extension, ...details };
+    if (beforePut) await beforePut(shown);
     if (!(changes.get(extension.id)?.at > since)) {
       put(extension);
       if (extension.id === watched()) follow();
     }
-    const shown = { ...extension, ...details };
     return { ...shown, savedKeys: await savedKeysOf(shown) };
   }
 
@@ -467,19 +468,17 @@ export function createExtensionsStore(api, timers = globalThis) {
     files: (id) => readWith("reading a rig's source files", (link, tokens) => api.files(link, tokens, id)),
     /** Downloads the `.marasi-rig` archive bytes of `id` (`GET /rigs/{id}/archive`). */
     archive: (id) => readWith("exporting a rig archive", (link, tokens) => api.archive(link, tokens, id)),
-    /** Dry-run validates a JSON `files` map (`POST /rigs/validate`). */
-    validateFiles: (files) => readWith("validating rig files", (link, tokens) => api.validateFiles(link, tokens, files)),
     /**
      * Installs or saves an in-memory JSON `files` map (`POST /rigs`).
      * Passing `rigToken` sends `X-Marasi-Rig-Token` so concurrent edits by
      * another client fail with `409 rig_changed` instead of silently clobbering.
      */
-    saveFiles: (files, { rigToken = "", at, ...options } = {}) =>
+    saveFiles: (files, { rigToken = "", at, beforePut, ...options } = {}) =>
       change(
         null,
         "saving a rig",
         (link, tokens) => api.install(link, { ...tokens, extension: rigToken }, { files }, options),
-        { at },
+        { at, beforePut },
       ),
     /**
      * Saves one of `id`'s settings; its default resets it. Rejects as

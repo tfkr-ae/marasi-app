@@ -5,18 +5,16 @@
 	// - Word wrap toggle and Prettify (via `lib/prettify/client.js`, undoable)
 	// - Immediate change dispatch (zero debounce lag) and Vim mode support
 	import { createEventDispatcher, onDestroy, onMount } from "svelte";
-	import { basicSetup } from "codemirror";
-	import { Compartment, EditorState } from "@codemirror/state";
-	import { EditorView, keymap } from "@codemirror/view";
-	import { indentWithTab } from "@codemirror/commands";
-	import { indentUnit } from "@codemirror/language";
+	import { EditorView } from "@codemirror/view";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { autocompleteTheme, workshopAutocomplete } from "../autocomplete/autocomplete.js";
-	import { COMPACT_EDITOR_THEME, luaLanguage } from "../editorLua.js";
-	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { prettify as runPrettify } from "../prettify/client.js";
 	import { marasiConfig } from "../../stores.js";
+	import {
+		buildWorkshopEditorState,
+		createWorkshopCompartments,
+		workshopCompartmentValues,
+	} from "./editorExtensions.js";
 
 	/** Unique identity of the active snippet (`scope:id`); changing it resets undo history. */
 	export let docId = "";
@@ -36,46 +34,27 @@
 	let currentDocId = docId;
 	let lastText = value;
 
-	const themeComp = new Compartment();
-	const acComp = new Compartment();
-	const wrapComp = new Compartment();
-	const vimComp = new Compartment();
-	const roComp = new Compartment();
+	const compartments = createWorkshopCompartments();
 
-	const fillTheme = EditorView.theme({
-		"&": { height: "100%" },
-		".cm-scroller": { overflow: "auto", overscrollBehavior: "contain" },
+	$: values = workshopCompartmentValues({
+		light: $modeCurrent,
+		lang: "lua",
+		acKind: "lua",
+		vm,
+		wrap,
+		vimExtension: $marasiConfig?.VimEnabled ? editorVim() : [],
+		readonly,
 	});
 
-	$: activeTheme = editorTheme($modeCurrent);
-	$: activeAc = workshopAutocomplete({ kind: "lua", vm });
-	$: activeWrap = wrap ? EditorView.lineWrapping : [];
-	$: activeVim = $marasiConfig?.VimEnabled ? editorVim() : [];
-	$: activeRo = [EditorView.editable.of(!readonly), EditorState.readOnly.of(readonly)];
-
 	function buildState(text) {
-		return EditorState.create({
+		return buildWorkshopEditorState({
 			doc: text,
-			extensions: [
-				indentUnit.of("  "),
-				basicSetup,
-				keymap.of([indentWithTab]),
-				luaLanguage,
-				COMPACT_EDITOR_THEME,
-				autocompleteTheme,
-				fillTheme,
-				themeComp.of(activeTheme),
-				acComp.of(activeAc),
-				wrapComp.of(activeWrap),
-				vimComp.of(activeVim),
-				roComp.of(activeRo),
-				EditorView.updateListener.of((update) => {
-					if (!update.docChanged) return;
-					const next = update.state.doc.toString();
-					lastText = next;
-					dispatch("change", next);
-				}),
-			],
+			compartments,
+			values,
+			onChange: (next) => {
+				lastText = next;
+				dispatch("change", next);
+			},
 		});
 	}
 
@@ -133,11 +112,11 @@
 	$: if (view) {
 		view.dispatch({
 			effects: [
-				themeComp.reconfigure(activeTheme),
-				acComp.reconfigure(activeAc),
-				wrapComp.reconfigure(activeWrap),
-				vimComp.reconfigure(activeVim),
-				roComp.reconfigure(activeRo),
+				compartments.theme.reconfigure(values.theme),
+				compartments.ac.reconfigure(values.ac),
+				compartments.wrap.reconfigure(values.wrap),
+				compartments.vim.reconfigure(values.vim),
+				compartments.ro.reconfigure(values.ro),
 			],
 		});
 	}
@@ -151,5 +130,9 @@
 	}
 	.bench-editor :global(.cm-focused) {
 		outline: none;
+	}
+	.bench-editor :global(.cm-focused:has(:focus-visible)) {
+		outline: 2px solid rgb(var(--color-primary-500));
+		outline-offset: -2px;
 	}
 </style>

@@ -149,8 +149,8 @@ export function isImageMime(mimeType = "", path = "") {
   return IMAGE_EXT.test(String(path ?? ""));
 }
 
-/** Returns a file entry comparison result (works for both strings and binary objects). */
-function sameEntry(a, b) {
+/** Returns whether two file entries are equal (works for both strings and binary objects). */
+export function sameFileEntry(a, b) {
   if (a === b) return true;
   if (isBinaryFileEntry(a) && isBinaryFileEntry(b)) {
     return (
@@ -170,16 +170,11 @@ export function dirtyPathsOf(baseFiles = {}, currentFiles = {}, readonlyFiles = 
     if (isReadOnlyFile(path, readonlyFiles)) continue;
     if (!Object.hasOwn(baseFiles, path) || !Object.hasOwn(currentFiles, path)) {
       dirty.add(path);
-    } else if (!sameEntry(baseFiles[path], currentFiles[path])) {
+    } else if (!sameFileEntry(baseFiles[path], currentFiles[path])) {
       dirty.add(path);
     }
   }
   return dirty;
-}
-
-/** Whether two file maps have identical editable files (ignoring `index.json`). */
-export function filesEqual(baseFiles, currentFiles, readonlyFiles = ["index.json"]) {
-  return dirtyPathsOf(baseFiles, currentFiles, readonlyFiles).size === 0;
 }
 
 /**

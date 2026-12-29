@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {
   dirtyPathsOf,
   fileLanguage,
-  filesEqual,
   isBinaryFileEntry,
   isImageMime,
   isProtectedFile,
   isReadOnlyFile,
   looksLikeMinifiedHtml,
+  sameFileEntry,
   serializeFilesForSave,
   sortRigFilePaths,
   validateRigFilePath,
@@ -127,7 +127,7 @@ test("serializeFilesForSave omits index.json and preserves binary assets verbati
   assert.deepEqual(payload["assets/icon.png"], bin);
 });
 
-test("dirtyPathsOf and filesEqual detect edits, additions, deletions, and ignore index.json", () => {
+test("dirtyPathsOf and sameFileEntry detect edits, additions, deletions, and ignore index.json", () => {
   const base = {
     "manifest.json": '{"id":"local/a"}',
     "index.json": '{"hooks":[]}',
@@ -138,7 +138,7 @@ test("dirtyPathsOf and filesEqual detect edits, additions, deletions, and ignore
     ...base,
     "index.json": '{"hooks":["request"]}',
   };
-  assert.equal(filesEqual(base, same), true);
+  assert.equal(sameFileEntry(base["assets/icon.png"], { ...base["assets/icon.png"] }), true);
   assert.deepEqual([...dirtyPathsOf(base, same)], []);
 
   const changed = {
@@ -146,7 +146,6 @@ test("dirtyPathsOf and filesEqual detect edits, additions, deletions, and ignore
     "hooks.lua": "return { request = function() end }",
     "lib/util.lua": "return {}",
   };
-  assert.equal(filesEqual(base, changed), false);
   assert.deepEqual([...dirtyPathsOf(base, changed)].sort(), [
     "assets/icon.png",
     "hooks.lua",

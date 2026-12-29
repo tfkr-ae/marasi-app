@@ -166,8 +166,6 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
     },
     /** Downloads the `.marasi-rig` zip bytes of `id` (`GET /rigs/{id}/archive`). */
     archive: (link, tokens, id) => call(link, tokens, "GET", `/rigs/${id}/archive`, { as: "bytes" }),
-    /** Dry-run validates an in-memory `files` map via `POST /rigs/validate`. */
-    validateFiles: (link, tokens, files) => call(link, tokens, "POST", "/rigs/validate", { body: { files } }),
     /** Saves the API key `key` of a package on the instance machine. */
     saveKey: (link, tokens, packageId, key, value) => call(link, tokens, "PUT", `${secretsPath(packageId)}/${encodeURIComponent(key)}`, { body: { value } }),
     /**

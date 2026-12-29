@@ -13,9 +13,21 @@
 	export let onDetach = () => {};
 
 	let showCode = false;
+	let activeAction = "";
+	$: if (!busy) activeAction = "";
 	$: shortDigest = hook?.codeDigest ? hook.codeDigest.slice(0, 12) : "";
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
+
+	function clickDetach() {
+		activeAction = "detach";
+		onDetach();
+	}
+
+	function clickTrust() {
+		activeAction = "trust";
+		onTrustAndAttach();
+	}
 </script>
 
 {#if hook?.status === "untrusted_pending"}
@@ -30,7 +42,7 @@
 				<ShieldAlert size={15} class="mt-0.5 flex-none text-warning-800 dark:text-warning-400" aria-hidden="true" />
 				<div class="min-w-0 flex-1">
 					<p class="font-semibold text-warning-800 dark:text-warning-400">
-						Bench hook "{hook.snippetName || "Unnamed hook"}" is waiting for trust — zero Lua has run
+						Bench hook &ldquo;{hook.snippetName || "Unnamed hook"}&rdquo; pending trust &middot; not running
 					</p>
 					<div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-dim-70">
 						{#if shortDigest}
@@ -41,6 +53,7 @@
 								type="button"
 								class="inline-flex items-center gap-0.5 font-semibold underline hover:text-current"
 								aria-expanded={showCode}
+								aria-controls="workshop-pending-code"
 								on:click={() => (showCode = !showCode)}
 							>
 								{#if showCode}<ChevronDown size={12} aria-hidden="true" />{:else}<ChevronRight size={12} aria-hidden="true" />{/if}
@@ -56,24 +69,25 @@
 					class="btn btn-sm {neutral}"
 					disabled={busy}
 					data-testid="workshop-pending-detach"
-					on:click={onDetach}
+					on:click={clickDetach}
 				>
-					Detach
+					{busy && activeAction === "detach" ? "Detaching…" : "Detach"}
 				</button>
 				<button
 					type="button"
 					class="btn btn-sm {primary}"
 					disabled={busy}
 					data-testid="workshop-pending-trust"
-					on:click={onTrustAndAttach}
+					on:click={clickTrust}
 				>
-					Trust &amp; Attach
+					{busy && activeAction === "trust" ? "Attaching…" : "Trust & Attach"}
 				</button>
 			</div>
 		</div>
 		{#if showCode && hook.code}
 			<pre
-				class="mt-2 max-h-48 overflow-auto border border-surface-500/30 bg-surface-50 p-2 font-mono text-2xs whitespace-pre-wrap break-words dark:bg-surface-900"
+				id="workshop-pending-code"
+				class="mt-2 max-h-48 overflow-auto overscroll-contain border border-surface-500/30 bg-surface-50 p-2 font-mono text-2xs whitespace-pre-wrap break-words dark:bg-surface-900"
 				data-testid="workshop-pending-code"
 			>{hook.code}</pre>
 		{/if}

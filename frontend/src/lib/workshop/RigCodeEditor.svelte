@@ -1,27 +1,20 @@
 <script>
 	// Multi-language CodeMirror 6 editor for Workshop → Rigs:
 	// - Syntax highlighting for Lua, JSON, HTML, CSS, JS, XML, and plain text
-	// - Live contract / manifest / SDK / CSS autocomplete (`workshopAutocomplete` + `autocompleteTheme`)
+	// - Live contract / manifest / SDK / CSS autocomplete (`workshopAutocomplete`)
 	// - Word wrap toggle and undoable Prettify (`lib/prettify/client.js`)
 	// - Read-only support for `index.json` and locked minified HTML files
 	import { createEventDispatcher, onDestroy, onMount } from "svelte";
-	import { basicSetup } from "codemirror";
-	import { Compartment, EditorState } from "@codemirror/state";
-	import { EditorView, keymap } from "@codemirror/view";
-	import { indentWithTab } from "@codemirror/commands";
-	import { indentUnit } from "@codemirror/language";
-	import { css } from "@codemirror/lang-css";
-	import { html } from "@codemirror/lang-html";
-	import { javascript } from "@codemirror/lang-javascript";
-	import { json } from "@codemirror/lang-json";
-	import { xml } from "@codemirror/lang-xml";
+	import { EditorView } from "@codemirror/view";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { autocompleteTheme, workshopAutocomplete } from "../autocomplete/autocomplete.js";
-	import { COMPACT_EDITOR_THEME, luaLanguage } from "../editorLua.js";
-	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { prettify as runPrettify } from "../prettify/client.js";
 	import { marasiConfig } from "../../stores.js";
+	import {
+		buildWorkshopEditorState,
+		createWorkshopCompartments,
+		workshopCompartmentValues,
+	} from "./editorExtensions.js";
 
 	/** Unique identity of the active file (`rigId:path`); changing it resets undo history. */
 	export let docId = "";
@@ -47,67 +40,27 @@
 	let currentDocId = docId;
 	let lastText = value;
 
-	const themeComp = new Compartment();
-	const langComp = new Compartment();
-	const acComp = new Compartment();
-	const wrapComp = new Compartment();
-	const vimComp = new Compartment();
-	const roComp = new Compartment();
+	const compartments = createWorkshopCompartments();
 
-	const fillTheme = EditorView.theme({
-		"&": { height: "100%" },
-		".cm-scroller": { overflow: "auto", overscrollBehavior: "contain" },
+	$: values = workshopCompartmentValues({
+		light: $modeCurrent,
+		lang,
+		acKind,
+		vm,
+		wrap,
+		vimExtension: $marasiConfig?.VimEnabled ? editorVim() : [],
+		readonly,
 	});
 
-	function languageExtension(kind) {
-		switch (kind) {
-			case "lua":
-				return luaLanguage;
-			case "json":
-				return json();
-			case "html":
-				return html();
-			case "css":
-				return css();
-			case "js":
-				return javascript();
-			case "xml":
-				return xml();
-			default:
-				return [];
-		}
-	}
-
-	$: activeTheme = editorTheme($modeCurrent);
-	$: activeLang = languageExtension(lang);
-	$: activeAc = !readonly && acKind ? workshopAutocomplete({ kind: acKind, vm }) : [];
-	$: activeWrap = wrap ? EditorView.lineWrapping : [];
-	$: activeVim = $marasiConfig?.VimEnabled ? editorVim() : [];
-	$: activeRo = [EditorView.editable.of(!readonly), EditorState.readOnly.of(readonly)];
-
 	function buildState(text) {
-		return EditorState.create({
+		return buildWorkshopEditorState({
 			doc: text,
-			extensions: [
-				indentUnit.of("  "),
-				basicSetup,
-				keymap.of([indentWithTab]),
-				COMPACT_EDITOR_THEME,
-				autocompleteTheme,
-				fillTheme,
-				themeComp.of(activeTheme),
-				langComp.of(activeLang),
-				acComp.of(activeAc),
-				wrapComp.of(activeWrap),
-				vimComp.of(activeVim),
-				roComp.of(activeRo),
-				EditorView.updateListener.of((update) => {
-					if (!update.docChanged) return;
-					const next = update.state.doc.toString();
-					lastText = next;
-					dispatch("change", next);
-				}),
-			],
+			compartments,
+			values,
+			onChange: (next) => {
+				lastText = next;
+				dispatch("change", next);
+			},
 		});
 	}
 
@@ -162,12 +115,12 @@
 	$: if (view) {
 		view.dispatch({
 			effects: [
-				themeComp.reconfigure(activeTheme),
-				langComp.reconfigure(activeLang),
-				acComp.reconfigure(activeAc),
-				wrapComp.reconfigure(activeWrap),
-				vimComp.reconfigure(activeVim),
-				roComp.reconfigure(activeRo),
+				compartments.theme.reconfigure(values.theme),
+				compartments.lang.reconfigure(values.lang),
+				compartments.ac.reconfigure(values.ac),
+				compartments.wrap.reconfigure(values.wrap),
+				compartments.vim.reconfigure(values.vim),
+				compartments.ro.reconfigure(values.ro),
 			],
 		});
 	}
@@ -181,5 +134,9 @@
 	}
 	.rig-editor :global(.cm-focused) {
 		outline: none;
+	}
+	.rig-editor :global(.cm-focused:has(:focus-visible)) {
+		outline: 2px solid rgb(var(--color-primary-500));
+		outline-offset: -2px;
 	}
 </style>

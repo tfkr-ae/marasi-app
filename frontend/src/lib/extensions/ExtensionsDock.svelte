@@ -71,7 +71,7 @@
 		title="Rigging"
 		count={shown.length === all.length ? all.length : `${shown.length} of ${all.length}`}
 		searchValue={search}
-		searchPlaceholder="Search rigs"
+		searchPlaceholder="Search rigs…"
 		onSearch={(value) => (search = value)}
 		bind:searchInput
 		{actions}

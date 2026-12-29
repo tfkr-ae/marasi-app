@@ -33,9 +33,9 @@
 			<AlertTriangle size={14} class="flex-none text-warning-800 dark:text-warning-400" aria-hidden="true" />
 			<span class="min-w-0 font-medium">
 				{#if session.removedExternally}
-					This rig was removed from the project while you had unsaved edits.
+					Rig removed in project · local edits kept
 				{:else}
-					This rig changed in the project while you had unsaved edits.
+					Rig changed in project · local edits kept
 				{/if}
 			</span>
 		</div>
@@ -58,7 +58,7 @@
 					data-testid="workshop-conflict-overwrite"
 					on:click={onOverwrite}
 				>
-					Overwrite with my edits
+					Overwrite with local edits
 				</button>
 			{/if}
 		</div>
@@ -74,8 +74,8 @@
 		<div class="flex min-w-0 flex-1 items-center gap-2">
 			<ShieldAlert size={14} class="flex-none text-warning-800 dark:text-warning-400" aria-hidden="true" />
 			<span class="min-w-0">
-				<span class="font-semibold">Untrusted rig.</span>
-				Saving updates package files without running Lua or interface HTML until approved.
+				<span class="font-semibold">Untrusted rig</span>
+				&middot; saving updates files without running Lua or HTML
 			</span>
 		</div>
 		<div class="ml-auto flex flex-none flex-wrap gap-2">
@@ -94,7 +94,7 @@
 
 {#if session?.saveError || session?.loadError || (rig?.status === "error" && rig?.error)}
 	<div
-		class="max-h-32 flex-none overflow-auto border-b border-surface-500/30 bg-error-500/15 px-3 py-2 font-mono text-2xs whitespace-pre-wrap break-words text-error-600 dark:text-error-400"
+		class="max-h-32 flex-none overflow-auto overscroll-contain border-b border-surface-500/30 bg-error-500/15 px-3 py-2 font-mono text-2xs whitespace-pre-wrap break-words text-error-600 dark:text-error-400"
 		role="alert"
 		data-testid="workshop-rig-error-banner"
 	>
@@ -109,7 +109,7 @@
 		data-testid="workshop-minified-banner"
 	>
 		<span class="min-w-0 flex-1 text-dim-70">
-			<span class="font-mono font-semibold text-current">{activeFile}</span> looks bundled or minified and opened read-only.
+			<span class="font-mono font-semibold text-current">{activeFile}</span> looks minified &middot; read-only
 		</span>
 		<div class="ml-auto flex flex-none flex-wrap gap-2">
 			<button

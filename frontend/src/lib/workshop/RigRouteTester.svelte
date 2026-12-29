@@ -30,11 +30,12 @@
 </script>
 
 {#if route}
-	<div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-route-tester">
+	<div class="route-tester flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-route-tester">
 		<!-- Route picker + Call bar -->
 		<div class="flex flex-none flex-wrap items-center gap-2 border-b border-surface-500/30 bg-surface-50 px-3 py-1.5 text-xs dark:bg-surface-900">
 			<select
-				class="select field-focus h-7 !w-auto min-w-[8rem] max-w-full flex-1 border-0 py-0.5 font-mono text-2xs ring-0 focus:border-0 focus:ring-0 sm:max-w-[14rem]"
+				name="route"
+				class="route-select select field-focus h-7 !w-auto min-w-[8rem] max-w-full flex-1 border-0 py-0.5 font-mono text-2xs ring-0 focus:border-0 focus:ring-0 sm:max-w-[14rem]"
 				aria-label="Route"
 				title={route.name}
 				value={route.name}
@@ -57,7 +58,7 @@
 			{/if}
 			<button
 				type="button"
-				class="btn btn-sm h-7 flex-none px-2.5 text-xs {primaryVariant($modeCurrent)}"
+				class="route-action-btn btn btn-sm h-7 flex-none px-2.5 text-xs {primaryVariant($modeCurrent)}"
 				disabled={Boolean(blocked)}
 				title={blocked || "Call route"}
 				data-testid="workshop-route-call"
@@ -65,27 +66,28 @@
 			>
 				{#if calling}
 					<LoaderCircle size={13} class="mr-1 animate-spin" aria-hidden="true" />
+					Calling…
 				{:else}
 					<Play size={12} class="mr-1" aria-hidden="true" />
+					Call
 				{/if}
-				Call
 			</button>
 		</div>
 
 		<!-- Stacked Input (top) & Response (bottom) -->
 		<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
 			<section class="flex h-[42%] min-h-[7rem] flex-none flex-col border-b border-surface-500/30" aria-label="Route JSON input">
-				<div class="flex h-7 flex-none items-center justify-between gap-2 border-b border-surface-500/20 bg-surface-100 pl-3 pr-1 dark:bg-surface-800">
+				<div class="flex min-h-[1.75rem] flex-none items-center justify-between gap-2 border-b border-surface-500/20 bg-surface-100 pl-3 pr-1 dark:bg-surface-800">
 					<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">JSON Input</span>
 					<div class="flex items-center gap-2">
 						{#if invalid}
-							<span class="text-3xs font-semibold text-error-600 dark:text-error-400" data-testid="workshop-route-invalid">Not valid JSON</span>
+							<span class="text-3xs font-semibold text-error-600 dark:text-error-400" role="alert" data-testid="workshop-route-invalid">Not valid JSON</span>
 						{:else}
 							<span class="text-3xs text-dim-50">JSON</span>
 						{/if}
 						<button
 							type="button"
-							class="inline-flex h-6 items-center gap-1 px-1.5 text-2xs text-dim-70 hover:bg-primary-500/10 hover:text-current disabled:cursor-not-allowed disabled:text-dim-40"
+							class="route-bar-btn inline-flex h-6 items-center gap-1 px-1.5 text-2xs text-dim-70 hover:bg-primary-500/10 hover:text-current disabled:cursor-not-allowed disabled:text-dim-40"
 							disabled={invalid}
 							title="Prettify JSON input"
 							aria-label="Prettify JSON input"
@@ -97,7 +99,7 @@
 						</button>
 					</div>
 				</div>
-				<div class="min-h-0 flex-1 overflow-auto dark:bg-[#282c34]">
+				<div class="min-h-0 flex-1 overflow-auto overscroll-contain dark:bg-[#282c34]">
 					<MessageEditor
 						id="workshop-route-input:{rig.id}:{route.name}"
 						findKey="workshop:route-input"
@@ -113,7 +115,7 @@
 				<div class="flex h-7 flex-none items-center justify-between gap-2 border-b border-surface-500/20 bg-surface-100 px-3 dark:bg-surface-800">
 					<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">Response</span>
 					{#if meta}
-						<span class="font-mono text-2xs" data-testid="workshop-route-status">
+						<span class="font-mono text-2xs tabular-nums" data-testid="workshop-route-status">
 							{#if meta.status}
 								<span class={statusClass(meta.status)}>{meta.status}</span>
 								<span class="mx-1 text-dim-60">·</span>
@@ -122,7 +124,7 @@
 						</span>
 					{/if}
 				</div>
-				<div class="min-h-0 flex-1 overflow-auto dark:bg-[#282c34]" aria-live="polite">
+				<div class="min-h-0 flex-1 overflow-auto overscroll-contain dark:bg-[#282c34]" aria-live="polite">
 					{#if result?.ok}
 						<MessageEditor
 							id="workshop-route-result:{rig.id}:{route.name}"
@@ -143,7 +145,7 @@
 						</div>
 					{:else}
 						<p class="p-3 text-xs text-dim-60">
-							{calling ? "Calling…" : rig.status === "enabled" ? "No result yet — press Call to invoke this route." : "Rig is not running."}
+							{calling ? "Calling…" : rig.status === "enabled" ? "No result yet" : "Rig is off"}
 						</p>
 					{/if}
 				</div>
@@ -151,12 +153,20 @@
 		</div>
 	</div>
 {:else if rig?.index !== undefined}
-	<div class="flex h-full min-h-0 flex-col items-center justify-center gap-2 p-6 text-center text-xs" data-testid="workshop-route-empty">
+	<div class="flex h-full min-h-0 flex-col items-center justify-center gap-2 overflow-y-auto overscroll-contain p-6 text-center text-xs" data-testid="workshop-route-empty">
 		<p class="font-bold">No routes exported</p>
 		<p class="max-w-sm text-dim-60">
-			Export functions in <span class="font-mono">routes.lua</span> and Save &amp; Reload to test them here.
+			Export routes in <span class="font-mono">routes.lua</span>, then Save &amp; Reload.
 		</p>
 	</div>
 {:else}
 	<p class="p-4 text-xs text-dim-60">Loading routes…</p>
 {/if}
+
+<style>
+	:global(html.mobile) .route-select,
+	:global(html.mobile) .route-action-btn,
+	:global(html.mobile) .route-bar-btn {
+		min-height: 2.25rem;
+	}
+</style>

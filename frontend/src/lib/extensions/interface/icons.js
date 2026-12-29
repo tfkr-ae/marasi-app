@@ -18,5 +18,7 @@ const ICONS = {
   wrench: Wrench, zap: Zap,
 };
 
+export { RAIL_ICON_NAMES } from "./iconNames.js";
+
 /** The icon component for a manifest's `rail.icon`. */
 export const interfaceIcon = (name) => (Object.hasOwn(ICONS, name) ? ICONS[name] : Puzzle);

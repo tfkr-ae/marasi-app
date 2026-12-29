@@ -31,7 +31,7 @@
 	} from "lucide-svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
 	import { extensionsApp } from "../extensions/app.js";
-	import { STATUS } from "../extensions/extensionText.js";
+	import { STATUS, toastRefusal } from "../extensions/extensionText.js";
 	import { pickFile } from "../extensions/pickFile.js";
 	import { addInstalledToLibrary } from "../extensions/toLibrary.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
@@ -140,7 +140,7 @@
 			toastDone(toastStore, `Created "${name}"`);
 			if ($phoneWidth) dock?.collapse();
 		} catch (err) {
-			toastError(toastStore, "Failed to create snippet", err);
+			toastRefusal(toastStore, "Could not create snippet", err);
 		} finally {
 			busy = false;
 		}
@@ -163,7 +163,7 @@
 			await workshopStore.updateSnippet(snippet.scope, snippet.id, { name: trimmed });
 			toastDone(toastStore, `Renamed to "${trimmed}"`);
 		} catch (err) {
-			toastError(toastStore, "Failed to rename snippet", err);
+			toastRefusal(toastStore, "Could not rename snippet", err);
 		}
 	}
 
@@ -180,11 +180,11 @@
 			if (copied) {
 				toastDone(
 					toastStore,
-					targetScope === "library" ? `Copied "${snippet.name}" to snippet library` : `Copied "${snippet.name}" to project`,
+					targetScope === "library" ? "Copied to library" : "Copied to project",
 				);
 			}
 		} catch (err) {
-			toastError(toastStore, "Failed to copy snippet", err);
+			toastRefusal(toastStore, "Could not copy snippet", err);
 		}
 	}
 
@@ -193,7 +193,7 @@
 		modalStore.trigger(
 			confirmModal({
 				title: "Delete snippet",
-				body: `Delete "${snippet.name}" from ${snippet.scope === "library" ? "the snippet library" : "this project"}?`,
+				body: `Delete "${snippet.name}" from ${snippet.scope === "library" ? "the library" : "this project"}?`,
 				buttonTextConfirm: "Delete",
 				response: async (confirmed) => {
 					if (!confirmed) return;
@@ -201,7 +201,7 @@
 						await workshopStore.deleteSnippet(snippet.scope, snippet.id);
 						toastDone(toastStore, `Deleted "${snippet.name}"`);
 					} catch (err) {
-						toastError(toastStore, "Failed to delete snippet", err);
+						toastRefusal(toastStore, "Could not delete snippet", err);
 					}
 				},
 			}),
@@ -277,7 +277,7 @@
 		modalStore.trigger(
 			confirmModal({
 				title: "Delete file",
-				body: `Delete "${path}" from ${selectedRig.name}? Save the rig to apply this removal.`,
+				body: `Delete "${path}" from ${selectedRig.name}? Save the rig to apply.`,
 				buttonTextConfirm: "Delete",
 				response: (confirmed) => {
 					if (!confirmed) return;
@@ -296,8 +296,8 @@
 				const res = await importPickedAsset(workshopRigsStore, rigId, file);
 				if (res.ok) toastDone(toastStore, `Added ${res.path}`);
 				else toastError(toastStore, res.error || "Could not add asset");
-			} catch (err) {
-				toastError(toastStore, "Could not read asset file", err);
+			} catch {
+				toastError(toastStore, "Could not read asset file");
 			}
 		});
 	}
@@ -314,9 +314,9 @@
 		exportingRig = true;
 		try {
 			const path = await workshopRigsStore.exportRig(selectedRig.id);
-			if (path) toastDone(toastStore, `Exported ${selectedRig.name} (.marasi-rig)`);
+			if (path) toastDone(toastStore, `Exported ${selectedRig.name}`);
 		} catch (err) {
-			toastError(toastStore, "Failed to export rig archive", err);
+			toastRefusal(toastStore, "Could not export rig", err);
 		} finally {
 			exportingRig = false;
 		}
@@ -352,7 +352,7 @@
 			: null;
 </script>
 
-<div class="flex h-full min-h-0 flex-col">
+<div class="workshop-dock flex h-full min-h-0 flex-col">
 	<DockHeader
 		title="Workshop"
 		count={mode === "bench"
@@ -371,7 +371,7 @@
 			<div class="flex bg-surface-500/10 text-2xs" role="group" aria-label="Workshop mode">
 				<button
 					type="button"
-					class="h-7 flex-1 whitespace-nowrap px-2 font-semibold {mode === 'bench' ? primary : 'hover:bg-surface-500/10'}"
+					class="dock-mode-btn h-7 flex-1 whitespace-nowrap px-2 font-semibold {mode === 'bench' ? primary : 'hover:bg-surface-500/10'}"
 					aria-pressed={mode === "bench"}
 					data-testid="workshop-mode-bench"
 					on:click={() => workshopStore.setMode("bench")}
@@ -380,7 +380,7 @@
 				</button>
 				<button
 					type="button"
-					class="h-7 flex-1 whitespace-nowrap px-2 font-semibold {mode === 'rigs' ? primary : 'hover:bg-surface-500/10'}"
+					class="dock-mode-btn h-7 flex-1 whitespace-nowrap px-2 font-semibold {mode === 'rigs' ? primary : 'hover:bg-surface-500/10'}"
 					aria-pressed={mode === "rigs"}
 					data-testid="workshop-mode-rigs"
 					on:click={() => workshopStore.setMode("rigs")}
@@ -401,8 +401,10 @@
 				<input
 					bind:this={createInput}
 					type="text"
+					name="snippetName"
+					autocomplete="off"
 					class="field-focus h-8 w-full border-0 bg-surface-500/10 px-2 text-xs focus:ring-0"
-					placeholder="Snippet name"
+					placeholder="Snippet name…"
 					aria-label="Snippet name"
 					bind:value={newName}
 					on:keydown={(e) => e.key === "Escape" && (creating = false)}
@@ -411,13 +413,13 @@
 					<div class="flex flex-1 bg-surface-500/10 text-2xs" role="group" aria-label="Snippet kind">
 						<button
 							type="button"
-							class="h-7 flex-1 px-2 {newKind === 'script' ? primary : 'hover:bg-surface-500/10'}"
+							class="dock-mode-btn h-7 flex-1 px-2 {newKind === 'script' ? primary : 'hover:bg-surface-500/10'}"
 							aria-pressed={newKind === "script"}
 							on:click={() => (newKind = "script")}
 						>Script</button>
 						<button
 							type="button"
-							class="h-7 flex-1 px-2 {newKind === 'hook' ? primary : 'hover:bg-surface-500/10'}"
+							class="dock-mode-btn h-7 flex-1 px-2 {newKind === 'hook' ? primary : 'hover:bg-surface-500/10'}"
 							aria-pressed={newKind === "hook"}
 							on:click={() => (newKind = "hook")}
 						>Hook</button>
@@ -425,13 +427,13 @@
 					<div class="flex flex-1 bg-surface-500/10 text-2xs" role="group" aria-label="Snippet scope">
 						<button
 							type="button"
-							class="h-7 flex-1 px-2 {newScope === 'project' ? primary : 'hover:bg-surface-500/10'}"
+							class="dock-mode-btn h-7 flex-1 px-2 {newScope === 'project' ? primary : 'hover:bg-surface-500/10'}"
 							aria-pressed={newScope === "project"}
 							on:click={() => (newScope = "project")}
 						>Project</button>
 						<button
 							type="button"
-							class="h-7 flex-1 px-2 {newScope === 'library' ? primary : 'hover:bg-surface-500/10'}"
+							class="dock-mode-btn h-7 flex-1 px-2 {newScope === 'library' ? primary : 'hover:bg-surface-500/10'}"
 							aria-pressed={newScope === "library"}
 							on:click={() => (newScope = "library")}
 						>Library</button>
@@ -439,39 +441,40 @@
 				</div>
 				<div class="flex justify-end gap-2">
 					<button type="button" class="btn btn-sm {neutral}" on:click={() => (creating = false)}>Cancel</button>
-					<button type="submit" class="btn btn-sm {primary}" disabled={busy}>Create</button>
+					<button type="submit" class="btn btn-sm {primary}" disabled={busy}>{busy ? "Creating…" : "Create"}</button>
 				</div>
 			</form>
 		{/if}
 
-		<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+		<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
 			{#each [
 				{ scope: "project", label: "Project snippets", items: shownProject, total: allProject.length },
 				{ scope: "library", label: "Snippet library", items: shownLibrary, total: allLibrary.length },
 			] as group (group.scope)}
 				<div class="border-b border-surface-500/20">
-					<div class="flex h-7 items-center justify-between bg-surface-100/70 px-3 dark:bg-surface-800/70">
-						<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">
+					<div class="flex min-h-[1.75rem] items-center justify-between bg-surface-100/70 px-3 dark:bg-surface-800/70">
+						<span class="text-3xs font-bold uppercase tracking-wider tabular-nums text-dim-60">
 							{group.label} ({group.items.length})
 						</span>
 						<button
 							type="button"
-							class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+							class="dock-compact-btn inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
 							title="New {group.scope} snippet"
+							aria-label="New {group.scope} snippet"
 							on:click={() => openCreate(kindFilter === "hook" ? "hook" : "script", group.scope)}
 						>
 							<Plus size={11} aria-hidden="true" />New
 						</button>
 					</div>
 					{#if group.items.length}
-						<div role="listbox" aria-label={group.label}>
+						<ul aria-label={group.label}>
 							{#each group.items as snippet (snippet.id)}
 								{@const key = snippetKey(snippet.scope, snippet.id)}
 								{@const isPicked = selected && selected.id === snippet.id && selected.scope === snippet.scope}
 								{@const attached = isSnippetAttached(snippet, $workshopStore.hook)}
 								{@const pending = isSnippetPending(snippet, $workshopStore.hook)}
 								{@const dirty = Object.hasOwn($workshopStore.drafts, key) && $workshopStore.drafts[key] !== snippet.code}
-								<div
+								<li
 									class="snippet-row group flex items-center gap-1.5 border-b border-surface-500/15 border-l-[3px] px-2.5 py-1.5 text-xs {isPicked
 										? 'border-l-primary-500 bg-primary-500/15'
 										: 'border-l-transparent hover:bg-surface-500/10'}"
@@ -481,23 +484,24 @@
 											<input
 												bind:this={renameInput}
 												type="text"
+												name="renameSnippet"
+												autocomplete="off"
 												class="field-focus h-6 min-w-0 flex-1 border-0 bg-surface-500/15 px-1.5 text-xs focus:ring-0"
 												aria-label="Rename snippet"
 												bind:value={renameText}
 												on:keydown={(e) => e.key === "Escape" && cancelRename()}
 											/>
-											<button type="submit" class="inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Save name">
+											<button type="submit" class="dock-icon-btn inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Save name">
 												<Check size={13} aria-hidden="true" />
 											</button>
-											<button type="button" class="inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Cancel rename" on:click={cancelRename}>
+											<button type="button" class="dock-icon-btn inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Cancel rename" on:click={cancelRename}>
 												<X size={13} aria-hidden="true" />
 											</button>
 										</form>
 									{:else}
 										<button
 											type="button"
-											role="option"
-											aria-selected={isPicked}
+											aria-current={isPicked ? "true" : undefined}
 											data-dock-pick
 											class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
 											on:click={() => workshopStore.selectSnippet(snippet.scope, snippet.id)}
@@ -510,19 +514,22 @@
 												{snippet.kind === "hook" ? "HOOK" : "SCR"}
 											</span>
 											{#if attached}
-												<span class="h-2 w-2 flex-none rounded-full bg-success-500" title="Attached Bench hook" aria-label="Attached"></span>
+												<span class="h-2 w-2 flex-none rounded-full bg-success-500" title="Attached Bench hook" aria-hidden="true"></span>
+												<span class="sr-only">Attached</span>
 											{:else if pending}
-												<span class="h-2 w-2 flex-none rounded-full bg-warning-500" title="Pending trust" aria-label="Pending trust"></span>
+												<span class="h-2 w-2 flex-none rounded-full bg-warning-500" title="Pending trust" aria-hidden="true"></span>
+												<span class="sr-only">Pending trust</span>
 											{/if}
 											<span class="min-w-0 flex-1 truncate font-medium">{snippet.name}</span>
 											{#if dirty}
-												<span class="flex-none text-2xs text-primary-500" title="Unsaved changes" aria-label="Unsaved">●</span>
+												<span class="flex-none text-2xs text-primary-500" title="Unsaved changes" aria-hidden="true">●</span>
+												<span class="sr-only">Unsaved</span>
 											{/if}
 										</button>
 										<div class="flex flex-none items-center gap-0.5 {$phoneWidth || isPicked ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}">
 											<button
 												type="button"
-												class="inline-flex h-6 w-6 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
+												class="dock-icon-btn inline-flex h-6 w-6 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
 												title="Rename snippet"
 												aria-label="Rename {snippet.name}"
 												on:click={(e) => startRename(snippet, e)}
@@ -531,7 +538,7 @@
 											</button>
 											<button
 												type="button"
-												class="inline-flex h-6 w-6 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
+												class="dock-icon-btn inline-flex h-6 w-6 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
 												title={snippet.scope === "library" ? "Copy to project" : "Copy to library"}
 												aria-label={snippet.scope === "library" ? `Copy ${snippet.name} to project` : `Copy ${snippet.name} to library`}
 												on:click={(e) => copyBetweenScopes(snippet, e)}
@@ -540,7 +547,7 @@
 											</button>
 											<button
 												type="button"
-												class="inline-flex h-6 w-6 items-center justify-center text-dim-70 hover:bg-error-500/20 hover:text-error-600 dark:hover:text-error-400"
+												class="dock-icon-btn inline-flex h-6 w-6 items-center justify-center text-dim-70 hover:bg-error-500/20 hover:text-error-600 dark:hover:text-error-400"
 												title="Delete snippet"
 												aria-label="Delete {snippet.name}"
 												on:click={(e) => confirmDelete(snippet, e)}
@@ -549,9 +556,9 @@
 											</button>
 										</div>
 									{/if}
-								</div>
+								</li>
 							{/each}
-						</div>
+						</ul>
 					{:else if $workshopStore.loaded}
 						<p class="px-3 py-2 text-2xs text-dim-50">
 							{search || kindFilter !== "all" ? "No matching snippets" : `No ${group.scope} snippets yet`}
@@ -592,15 +599,16 @@
 		<!-- Rigs Mode Dock -->
 		<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
 			<!-- Project rigs list -->
-			<div class="{$phoneWidth ? 'min-h-0 flex-1' : 'max-h-[42%] flex-none border-b border-surface-500/30'} overflow-y-auto overflow-x-hidden">
-				<div class="flex h-7 items-center justify-between bg-surface-100/70 px-3 dark:bg-surface-800/70">
-					<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">
+			<div class="{$phoneWidth ? 'min-h-0 flex-1' : 'max-h-[42%] flex-none border-b border-surface-500/30'} overflow-y-auto overflow-x-hidden overscroll-contain">
+				<div class="flex min-h-[1.75rem] items-center justify-between bg-surface-100/70 px-3 dark:bg-surface-800/70">
+					<span class="text-3xs font-bold uppercase tracking-wider tabular-nums text-dim-60">
 						Project rigs ({shownRigs.length})
 					</span>
 					<button
 						type="button"
-						class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+						class="dock-compact-btn inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
 						title="New Rig"
+						aria-label="New Rig"
 						data-testid="workshop-dock-new-rig"
 						on:click={() => {
 							if ($phoneWidth) dock?.collapse();
@@ -632,7 +640,8 @@
 									<div class="flex items-center gap-1">
 										<span class="truncate font-semibold">{rig.name}</span>
 										{#if dirty}
-											<span class="flex-none text-2xs text-primary-500" title="Unsaved edits" aria-label="Unsaved">●</span>
+											<span class="flex-none text-2xs text-primary-500" title="Unsaved edits" aria-hidden="true">●</span>
+											<span class="sr-only">Unsaved</span>
 										{/if}
 									</div>
 									<div class="truncate font-mono text-3xs text-dim-60">{rig.packageId} · {rig.version}</div>
@@ -642,7 +651,7 @@
 					</div>
 				{:else if $extensionsStore.loaded}
 					<p class="p-4 text-center text-xs text-dim-60">
-						{rigSearch ? "No matching rigs" : "No rigs installed in this project yet."}
+						{rigSearch ? "No matching rigs" : "No rigs yet"}
 					</p>
 				{/if}
 			</div>
@@ -650,15 +659,16 @@
 			{#if !$phoneWidth && selectedRig}
 				<!-- Desktop Package File Tree -->
 				<div class="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="workshop-file-tree">
-					<div class="flex h-7 flex-none items-center justify-between border-b border-surface-500/20 bg-surface-100/70 px-3 dark:bg-surface-800/70">
-						<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">
+					<div class="flex min-h-[1.75rem] flex-none items-center justify-between border-b border-surface-500/20 bg-surface-100/70 px-3 dark:bg-surface-800/70">
+						<span class="text-3xs font-bold uppercase tracking-wider tabular-nums text-dim-60">
 							Package files ({rigOrderedPaths.length})
 						</span>
 						<div class="flex items-center gap-1">
 							<button
 								type="button"
-								class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+								class="dock-compact-btn inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
 								title="New file (hooks.lua, routes.lua, lib/*.lua, assets/*)"
+								aria-label="New file"
 								data-testid="workshop-new-file-btn"
 								on:click={openCreateFile}
 							>
@@ -666,8 +676,9 @@
 							</button>
 							<button
 								type="button"
-								class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+								class="dock-compact-btn inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
 								title="Upload binary or text asset into assets/"
+								aria-label="Upload asset"
 								data-testid="workshop-upload-asset-btn"
 								on:click={uploadRigAsset}
 							>
@@ -685,15 +696,19 @@
 							<input
 								bind:this={newFileInput}
 								type="text"
+								name="newFilePath"
+								autocomplete="off"
+								spellcheck="false"
+								autocapitalize="off"
 								class="field-focus h-7 w-full border-0 bg-surface-500/10 px-2 font-mono text-2xs focus:ring-0"
-								placeholder="lib/util.lua or assets/app.css"
+								placeholder="lib/util.lua or assets/app.css…"
 								aria-label="New file path"
 								bind:value={newFilePath}
 								on:input={() => (newFileError = "")}
 								on:keydown={(e) => e.key === "Escape" && (creatingFile = false)}
 							/>
 							{#if newFileError}
-								<p class="text-3xs text-error-600 dark:text-error-400">{newFileError}</p>
+								<p class="text-3xs text-error-600 dark:text-error-400" role="alert">{newFileError}</p>
 							{/if}
 							<div class="flex justify-end gap-1.5">
 								<button type="button" class="btn btn-sm h-6 px-2 text-2xs {neutral}" on:click={() => (creatingFile = false)}>Cancel</button>
@@ -702,11 +717,11 @@
 						</form>
 					{/if}
 
-					<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+					<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
 						{#if rigSession?.loading}
-							<p class="px-3 py-3 text-2xs text-dim-50">Loading files…</p>
+							<p class="px-3 py-3 text-2xs text-dim-50" role="status">Loading files…</p>
 						{:else if rigOrderedPaths.length}
-							<div role="listbox" aria-label="Rig package files">
+							<ul aria-label="Rig package files">
 								{#each rigOrderedPaths as path (path)}
 									{@const entry = rigSession?.files?.[path]}
 									{@const picked = path === rigActiveFile}
@@ -715,7 +730,7 @@
 									{@const protectedFile = isProtectedFile(path)}
 									{@const canMutate = !ro && !protectedFile}
 									{@const Icon = fileIcon(path, entry)}
-									<div
+									<li
 										class="group flex items-center gap-1 border-b border-surface-500/10 border-l-[3px] px-2.5 py-1 text-xs {picked
 											? 'border-l-primary-500 bg-primary-500/15'
 											: 'border-l-transparent hover:bg-surface-500/10'}"
@@ -726,28 +741,31 @@
 													<input
 														bind:this={renameFileInput}
 														type="text"
+														name="renameFilePath"
+														autocomplete="off"
+														spellcheck="false"
+														autocapitalize="off"
 														class="field-focus h-6 min-w-0 flex-1 border-0 bg-surface-500/15 px-1.5 font-mono text-2xs focus:ring-0"
 														aria-label="Rename file"
 														bind:value={renameFileText}
 														on:input={() => (renameFileError = "")}
 														on:keydown={(e) => e.key === "Escape" && cancelRenameFile()}
 													/>
-													<button type="submit" class="inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Save path">
+													<button type="submit" class="dock-icon-btn inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Save path">
 														<Check size={12} aria-hidden="true" />
 													</button>
-													<button type="button" class="inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Cancel rename" on:click={cancelRenameFile}>
+													<button type="button" class="dock-icon-btn inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Cancel rename" on:click={cancelRenameFile}>
 														<X size={12} aria-hidden="true" />
 													</button>
 												</div>
 												{#if renameFileError}
-													<p class="text-3xs text-error-600 dark:text-error-400">{renameFileError}</p>
+													<p class="text-3xs text-error-600 dark:text-error-400" role="alert">{renameFileError}</p>
 												{/if}
 											</form>
 										{:else}
 											<button
 												type="button"
-												role="option"
-												aria-selected={picked}
+												aria-current={picked ? "true" : undefined}
 												class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
 												title={path}
 												on:click={() => workshopRigsStore.selectFile(selectedRig.id, path)}
@@ -755,14 +773,15 @@
 												<Icon size={12} class="flex-none text-dim-60" aria-hidden="true" />
 												<span class="min-w-0 flex-1 truncate font-mono text-2xs {ro ? 'text-dim-60' : ''}">{path}</span>
 												{#if dirty}
-													<span class="flex-none text-2xs text-primary-500" title="Unsaved changes" aria-label="Unsaved">●</span>
+													<span class="flex-none text-2xs text-primary-500" title="Unsaved changes" aria-hidden="true">●</span>
+													<span class="sr-only">Unsaved</span>
 												{/if}
 											</button>
 											{#if canMutate}
 												<div class="flex flex-none items-center gap-0.5 {picked ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}">
 													<button
 														type="button"
-														class="inline-flex h-5 w-5 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
+														class="dock-icon-btn inline-flex h-5 w-5 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
 														title="Rename {path}"
 														aria-label="Rename {path}"
 														on:click={(e) => startRenameFile(path, e)}
@@ -771,7 +790,7 @@
 													</button>
 													<button
 														type="button"
-														class="inline-flex h-5 w-5 items-center justify-center text-dim-70 hover:bg-error-500/20 hover:text-error-600 dark:hover:text-error-400"
+														class="dock-icon-btn inline-flex h-5 w-5 items-center justify-center text-dim-70 hover:bg-error-500/20 hover:text-error-600 dark:hover:text-error-400"
 														title="Delete {path}"
 														aria-label="Delete {path}"
 														on:click={(e) => confirmDeleteFile(path, e)}
@@ -781,9 +800,9 @@
 												</div>
 											{/if}
 										{/if}
-									</div>
+									</li>
 								{/each}
-							</div>
+							</ul>
 						{/if}
 					</div>
 				</div>
@@ -801,7 +820,11 @@
 							on:click={handleAddRigToLibrary}
 						>
 							<BookmarkPlus size={13} class="mr-1" aria-hidden="true" />
-							{selectedRig.libraryVersion ? "Update library" : "Add to library"}
+							{#if addingLibrary}
+								{selectedRig.libraryVersion ? "Updating…" : "Adding…"}
+							{:else}
+								{selectedRig.libraryVersion ? "Update library" : "Add to library"}
+							{/if}
 						</button>
 						<button
 							type="button"
@@ -810,7 +833,7 @@
 							on:click={handleExportRig}
 						>
 							<Download size={13} class="mr-1" aria-hidden="true" />
-							Export
+							{exportingRig ? "Exporting…" : "Export"}
 						</button>
 					</div>
 				</div>
@@ -818,3 +841,14 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	:global(html.mobile) .dock-mode-btn,
+	:global(html.mobile) .dock-compact-btn {
+		min-height: 2.25rem;
+	}
+	:global(html.mobile) .dock-icon-btn {
+		min-width: 2.25rem;
+		min-height: 2.25rem;
+	}
+</style>

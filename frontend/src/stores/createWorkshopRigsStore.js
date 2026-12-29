@@ -23,11 +23,14 @@ import {
   isProtectedFile,
   isReadOnlyFile,
   looksLikeMinifiedHtml,
+  sameFileEntry,
   serializeFilesForSave,
   sortRigFilePaths,
   validateRigFilePath,
 } from "../lib/workshop/rigFiles.js";
 import { buildNewRigFiles } from "../lib/workshop/rigTemplates.js";
+
+const isTrustedStatus = (status) => status === "enabled" || status === "disabled";
 
 function pickInitialFile(files, preferred = null) {
   if (preferred && Object.hasOwn(files, preferred)) return preferred;
@@ -150,6 +153,7 @@ export function createWorkshopRigsStore({
               conflict: false,
               removedExternally: false,
               latestToken: null,
+              trustedInSession: false,
             },
       },
     }));
@@ -161,6 +165,8 @@ export function createWorkshopRigsStore({
       const files = cloneFiles(data.files);
       const prevSelected = force ? null : existing?.selectedFile;
       const selectedFile = pickInitialFile(files, preferredFile ?? prevSelected);
+      const trustedInSession =
+        isTrustedStatus(data.status) || Boolean(existing?.trustedInSession && data.status !== "untrusted");
       const nextSession = {
         id: rigId,
         loading: false,
@@ -180,6 +186,7 @@ export function createWorkshopRigsStore({
         conflict: false,
         removedExternally: false,
         latestToken: data.token,
+        trustedInSession,
       };
       store.update((state) => ({
         ...state,
@@ -431,19 +438,121 @@ export function createWorkshopRigsStore({
     },
 
     /**
+     * Re-checks open rig sessions against the server (e.g. after a stream reset):
+     * refreshes clean sessions in place, marks dirty sessions with `externalChange`
+     * if digest/token changed, or marks/removes sessions whose rig was deleted.
+     */
+    async resync() {
+      const run = generation;
+      const ids = Object.keys(get(store).sessions);
+      for (const rigId of ids) {
+        if (run !== generation) return;
+        const before = get(store).sessions[rigId];
+        if (!before || before.loading || before.saving) continue;
+        try {
+          const fresh = await extensions.files(rigId);
+          if (run !== generation) return;
+          const current = get(store).sessions[rigId];
+          if (!current || current.loading || current.saving) continue;
+          const nextTrusted = isTrustedStatus(fresh.status)
+            ? true
+            : fresh.status === "untrusted"
+              ? false
+              : Boolean(current.trustedInSession);
+          const changed =
+            (Boolean(fresh.digest) && fresh.digest !== current.baseDigest) ||
+            (Boolean(fresh.token) && Boolean(current.baseToken) && fresh.token !== current.baseToken);
+
+          if (isSessionDirty(current)) {
+            patchSession(rigId, (s) => ({
+              ...s,
+              status: fresh.status,
+              latestToken: fresh.token,
+              trustedInSession: nextTrusted,
+              ...(changed ? { externalChange: true, conflict: true } : {}),
+            }));
+          } else {
+            const nextBase = cloneFiles(fresh.files);
+            const nextWorking = cloneFiles(fresh.files);
+            const nextSelected = Object.hasOwn(nextWorking, current.selectedFile)
+              ? current.selectedFile
+              : pickInitialFile(nextWorking);
+            patchSession(rigId, (s) => ({
+              ...s,
+              status: fresh.status,
+              packageId: fresh.packageId,
+              baseDigest: fresh.digest,
+              baseToken: fresh.token,
+              latestToken: fresh.token,
+              baseFiles: nextBase,
+              files: nextWorking,
+              readonlyFiles: fresh.readonlyFiles,
+              selectedFile: nextSelected,
+              conflict: false,
+              externalChange: false,
+              removedExternally: false,
+              trustedInSession: nextTrusted,
+            }));
+          }
+        } catch (err) {
+          if (run !== generation || isSuperseded(err)) return;
+          if (err?.code === "not_found" || err?.code === "rig_removed") {
+            const current = get(store).sessions[rigId];
+            if (!current) continue;
+            if (isSessionDirty(current)) {
+              patchSession(rigId, (s) => ({ ...s, removedExternally: true, conflict: true }));
+            } else {
+              store.update((state) => {
+                const sessions = { ...state.sessions };
+                delete sessions[rigId];
+                return { ...state, sessions };
+              });
+            }
+          }
+        }
+      }
+    },
+
+    /**
      * Saves the rig's in-memory files via JSON `POST /rigs`:
-     * - Approved / Workshop-created rigs (`status !== "untrusted"`): `replace: true, approve: true`
-     *   plus automatic local device HTML approval when an interface is declared.
-     * - `untrusted` rigs: `replace: true, await_approval: true` (never runs Lua or approves HTML).
+     * - Approved / Workshop-created rigs (`enabled` / `disabled`, or created/approved
+     *   in this session): `replace: true, approve: true` plus local device HTML approval.
+     * - `untrusted` or untrusted `error` rigs: `replace: true, await_approval: true`
+     *   (never runs Lua or approves HTML).
+     * - Refuses in-place `manifest.json` `id` (`package_id`) changes locally.
+     * - Preserves concurrent keystrokes typed while `saveRig` is in flight as dirty edits.
      * - Handles `409 rig_changed` conflicts cleanly without losing local edits.
      */
     async saveRig(rigId, { overwrite = false } = {}) {
       const session = get(store).sessions[rigId];
       if (!session || session.saving) return { saved: false };
 
+      // Refuse in-place `manifest.json` package ID changes before calling POST /rigs.
+      if (typeof session.files["manifest.json"] === "string" && session.packageId) {
+        let parsedManifest = null;
+        try {
+          parsedManifest = JSON.parse(session.files["manifest.json"]);
+        } catch {
+          // Let Marasi report JSON syntax errors on save.
+        }
+        if (
+          parsedManifest &&
+          typeof parsedManifest === "object" &&
+          typeof parsedManifest.id === "string" &&
+          parsedManifest.id.trim() !== session.packageId
+        ) {
+          const message = "Package ID cannot be changed in place";
+          patchSession(rigId, (s) => ({ ...s, saveError: message }));
+          return { saved: false, error: message };
+        }
+      }
+
       const rigSummary = get(extensions).installed.find((r) => r.id === rigId);
       const currentStatus = rigSummary?.status ?? session.status;
-      const isUntrusted = currentStatus === "untrusted";
+      // Only hot-reload rigs already approved (`enabled` / `disabled`) or created/approved
+      // in this Workshop session; an `error`-status rig from a shared project may be untrusted.
+      const isApproved = isTrustedStatus(currentStatus) || Boolean(session.trustedInSession);
+      const shouldHoldUntrusted = !isApproved;
 
       // If an external change arrived for a rig without a rig_token (disabled/untrusted/error),
       // stop before overwriting unless the user explicitly clicked Overwrite.
@@ -464,16 +573,28 @@ export function createWorkshopRigsStore({
           rigToken = latest.token ?? "";
         }
 
-        const payloadFiles = serializeFilesForSave(session.files, session.readonlyFiles);
-        const saveOptions = isUntrusted
+        const currentSession = get(store).sessions[rigId] ?? session;
+        const submittedFiles = cloneFiles(currentSession.files);
+        const submittedReadonly = currentSession.readonlyFiles;
+        const payloadFiles = serializeFilesForSave(submittedFiles, submittedReadonly);
+        let htmlApproved = false;
+        const beforePut = !shouldHoldUntrusted
+          ? async (shown) => {
+              htmlApproved = true;
+              await approveSavedInterface(shown, payloadFiles).catch((err) => {
+                console.error("Approving saved rig interface failed:", err);
+              });
+            }
+          : undefined;
+        const saveOptions = shouldHoldUntrusted
           ? { replace: true, awaitApproval: true, rigToken }
-          : { replace: true, approve: true, rigToken };
+          : { replace: true, approve: true, rigToken, beforePut };
 
         const saved = await extensions.saveFiles(payloadFiles, saveOptions);
         if (run !== generation) return { saved: false };
 
-        // Auto-approve local device HTML only for approved/hot-reloaded saves (never untrusted).
-        if (!isUntrusted) {
+        // Fallback when a custom store stub does not invoke `beforePut`.
+        if (!shouldHoldUntrusted && !htmlApproved) {
           await approveSavedInterface(saved, payloadFiles).catch((err) => {
             console.error("Approving saved rig interface failed:", err);
           });
@@ -484,7 +605,24 @@ export function createWorkshopRigsStore({
         if (run !== generation) return { saved: false };
         const nextBase = cloneFiles(fresh.files);
         const nextWorking = cloneFiles(fresh.files);
-        const prevSelected = get(store).sessions[rigId]?.selectedFile;
+
+        // Preserve any concurrent edits, additions, or deletions made while saveRig was in flight.
+        const latestSession = get(store).sessions[rigId];
+        const liveFiles = latestSession?.files ?? submittedFiles;
+        for (const [path, liveEntry] of Object.entries(liveFiles)) {
+          if (isReadOnlyFile(path, fresh.readonlyFiles)) continue;
+          if (!Object.hasOwn(submittedFiles, path) || !sameFileEntry(liveEntry, submittedFiles[path])) {
+            nextWorking[path] = isBinaryFileEntry(liveEntry) ? { ...liveEntry } : String(liveEntry ?? "");
+          }
+        }
+        for (const path of Object.keys(submittedFiles)) {
+          if (isReadOnlyFile(path, submittedReadonly) || isReadOnlyFile(path, fresh.readonlyFiles)) continue;
+          if (!Object.hasOwn(liveFiles, path)) {
+            delete nextWorking[path];
+          }
+        }
+
+        const prevSelected = latestSession?.selectedFile;
         const nextSelected = Object.hasOwn(nextWorking, prevSelected)
           ? prevSelected
           : pickInitialFile(nextWorking);
@@ -505,9 +643,10 @@ export function createWorkshopRigsStore({
           conflict: false,
           externalChange: false,
           removedExternally: false,
+          trustedInSession: !shouldHoldUntrusted || isTrustedStatus(fresh.status),
         }));
 
-        return { saved: true, rig: saved, untrusted: isUntrusted };
+        return { saved: true, rig: saved, untrusted: shouldHoldUntrusted };
       } catch (err) {
         if (run !== generation || isSuperseded(err)) {
           patchSession(rigId, (s) => ({ ...s, saving: false }));
@@ -531,15 +670,32 @@ export function createWorkshopRigsStore({
 
     /** Creates a new Rig from a starter template, installs it immediately as approved, and selects it. */
     async createRig({ template, name, packageId, description = "" }) {
+      const run = generation;
       const built = buildNewRigFiles({ template, name, packageId, description });
-      const created = await extensions.saveFiles(built.files, { approve: true });
-      await approveSavedInterface(created, built.files).catch((err) => {
-        console.error("Approving new rig interface failed:", err);
+      let htmlApproved = false;
+      const created = await extensions.saveFiles(built.files, {
+        approve: true,
+        beforePut: async (shown) => {
+          htmlApproved = true;
+          await approveSavedInterface(shown, built.files).catch((err) => {
+            console.error("Approving new rig interface failed:", err);
+          });
+        },
       });
+      if (run !== generation) return null;
+      if (!htmlApproved) {
+        await approveSavedInterface(created, built.files).catch((err) => {
+          console.error("Approving new rig interface failed:", err);
+        });
+        if (run !== generation) return null;
+      }
       await extensions.reload().catch(() => {});
+      if (run !== generation) return null;
       store.update((s) => ({ ...s, selectedRigId: created.id }));
       extensions.select(created.id);
       await loadRig(created.id, { force: true, preferredFile: built.initialFile });
+      if (run !== generation) return null;
+      patchSession(created.id, (s) => ({ ...s, trustedInSession: true }));
       return created;
     },
 
@@ -581,6 +737,11 @@ export function createWorkshopRigsStore({
           ...s,
           status: nextStatus,
           latestToken: nextToken,
+          trustedInSession: isTrustedStatus(nextStatus)
+            ? true
+            : nextStatus === "untrusted"
+              ? false
+              : s.trustedInSession,
           ...(isSessionDirty(s) ? {} : { baseToken: nextToken }),
         }));
         return;
@@ -593,6 +754,11 @@ export function createWorkshopRigsStore({
           externalChange: true,
           conflict: true,
           latestToken: nextToken,
+          trustedInSession: isTrustedStatus(nextStatus)
+            ? true
+            : nextStatus === "untrusted"
+              ? false
+              : s.trustedInSession,
         }));
       } else {
         await loadRig(event.id, { force: true });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { followPlace, holesIn, OVER, pathAround } from "./placement.js";
+import { COVERS, followPlace, holesIn, OVER, pathAround } from "./placement.js";
 
 test("a toast's part of the view is a hole, from the view's own corner, and one beside it is none", () => {
   const view = [76, 0, 1076, 700];
@@ -158,6 +158,102 @@ test("OVER includes .cm-tooltip so floating CodeMirror popups punch holes over n
   assert.equal(resized.x, 540);
   assert.equal(resized.width, 510);
   assert.deepEqual(resized.holes, [[0, 60, 160, 200]]);
+
+  place.stop();
+});
+
+test("COVERS includes .lp-dock.dock-pull so in-flight mobile dock swipes hide native views", () => {
+  assert.match(COVERS, /\.lp-dock\.dock-pull\b/);
+
+  let nowMs = 0;
+  let nextFrame = 1;
+  const frames = new Map();
+  let dockPulling = false;
+  let mutationCb = null;
+  let coveredCalls = 0;
+  let uncoveredCalls = 0;
+
+  class FakeResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  class FakeMutationObserver {
+    constructor(cb) {
+      mutationCb = cb;
+    }
+    observe() {}
+    disconnect() {}
+  }
+
+  const slotEl = {
+    rect: { left: 44, top: 60, right: 390, bottom: 700 },
+    parentElement: {},
+    getBoundingClientRect() {
+      return this.rect;
+    },
+    closest: () => null,
+  };
+  const placements = [];
+  const docEl = { classList: { toggle() {} } };
+  const env = {
+    doc: {
+      documentElement: docEl,
+      body: { prepend() {} },
+      createElement: () => ({ className: "", style: {} }),
+      querySelector: (sel) => (sel === COVERS && dockPulling ? {} : null),
+      querySelectorAll: () => [],
+    },
+    win: {
+      innerWidth: 390,
+      visualViewport: null,
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    ResizeObserver: FakeResizeObserver,
+    MutationObserver: FakeMutationObserver,
+    requestAnimationFrame: (cb) => {
+      const id = nextFrame++;
+      frames.set(id, cb);
+      return id;
+    },
+    cancelAnimationFrame: (id) => frames.delete(id),
+    now: () => nowMs,
+  };
+
+  const stepFrame = () => {
+    nowMs += 16;
+    const pending = [...frames.entries()];
+    frames.clear();
+    for (const [, cb] of pending) cb(nowMs);
+  };
+
+  const place = followPlace(
+    slotEl,
+    { place: (p) => placements.push(p) },
+    {
+      onCover: () => coveredCalls++,
+      onUncover: () => uncoveredCalls++,
+      env,
+    },
+  );
+  place.ready();
+  place.show(true);
+  assert.equal(placements.at(-1).shown, true);
+
+  // Starting a mobile dock swipe adds `.lp-dock.dock-pull` -> view hides cleanly.
+  dockPulling = true;
+  mutationCb([{ type: "attributes", attributeName: "class", target: {} }]);
+  stepFrame();
+  assert.equal(coveredCalls, 1);
+  assert.equal(placements.at(-1).shown, false);
+
+  // Ending the swipe removes `.dock-pull` -> view uncovers cleanly.
+  dockPulling = false;
+  mutationCb([{ type: "attributes", attributeName: "class", target: {} }]);
+  stepFrame();
+  assert.equal(uncoveredCalls, 1);
+  assert.equal(placements.at(-1).shown, true);
 
   place.stop();
 });

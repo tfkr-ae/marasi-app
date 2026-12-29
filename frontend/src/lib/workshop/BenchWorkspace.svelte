@@ -6,7 +6,7 @@
 	// - Desktop: draggable Editor | Output & History split (`layoutAreas.workshop_split`)
 	// - Phone (`phoneWidth`): `Code | Output | History` tabs
 	import { onDestroy } from "svelte";
-	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import {
 		Copy,
 		Hammer,
@@ -20,9 +20,11 @@
 		Unplug,
 		WrapText,
 	} from "lucide-svelte";
+	import { toastRefusal } from "../extensions/extensionText.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { shortcutTooltip } from "../ledger/drawerPresentation.js";
+	import { confirmModal } from "../modals.js";
 	import { phoneWidth } from "../platform.js";
 	import { startResizeDrag } from "../resizeDrag.js";
 	import { toastDone, toastError } from "../toasts.js";
@@ -32,13 +34,21 @@
 	import BenchEditor from "./BenchEditor.svelte";
 	import BenchOutputPane from "./BenchOutputPane.svelte";
 	import PendingHookBanner from "./PendingHookBanner.svelte";
-	import { clampWorkshopSplit, isSnippetAttached } from "./benchView.js";
+	import { clampWorkshopSplit, handleTablistKeydown, isSnippetAttached } from "./benchView.js";
 
 	export let onNewSnippet = () => {};
 	export let onPromote = () => {};
 
+	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const splitArea = layoutAreas.workshop_split;
+
+	const MOBILE_TABS = [
+		{ key: "code", label: "Code" },
+		{ key: "output", label: "Output" },
+		{ key: "history", label: "History" },
+	];
+	const MOBILE_TAB_KEYS = MOBILE_TABS.map((t) => t.key);
 
 	let editorRef;
 	let splitHostEl;
@@ -48,6 +58,7 @@
 	let outputTab = "output";
 	let mobileTab = "code"; // "code" | "output" | "history"
 	let saving = false;
+	let copying = false;
 	let promoting = false;
 
 	$: primary = primaryVariant($modeCurrent);
@@ -77,8 +88,8 @@
 		if (!selected || !editorRef) return;
 		try {
 			await editorRef.prettifyLua();
-		} catch (err) {
-			toastError(toastStore, "Could not prettify Lua", err);
+		} catch {
+			toastError(toastStore, "Could not prettify Lua");
 		}
 	}
 
@@ -95,10 +106,25 @@
 			await workshopStore.saveSnippet(selected.scope, selected.id);
 			toastDone(toastStore, `Saved "${selected.name}"`);
 		} catch (err) {
-			toastError(toastStore, "Failed to save snippet", err);
+			toastRefusal(toastStore, "Could not save snippet", err);
 		} finally {
 			saving = false;
 		}
+	}
+
+	function confirmRevert() {
+		if (!selected || !dirty) return;
+		const { scope, id, name } = selected;
+		modalStore.trigger(
+			confirmModal({
+				title: "Revert changes",
+				body: `Discard unsaved changes to "${name}"?`,
+				buttonTextConfirm: "Revert",
+				response: (confirmed) => {
+					if (confirmed) workshopStore.revertDraft(scope, id);
+				},
+			}),
+		);
 	}
 
 	/** Runs/stops a script snippet, or attaches/detaches a hook snippet (`⌘↩`). */
@@ -120,7 +146,7 @@
 		try {
 			await workshopStore.runScript({ snippet: selected, code: selectedCode });
 		} catch (err) {
-			toastError(toastStore, "Script run failed", err);
+			toastRefusal(toastStore, "Script run failed", err);
 		}
 	}
 
@@ -128,7 +154,7 @@
 		try {
 			await workshopStore.stopRun();
 		} catch (err) {
-			toastError(toastStore, "Failed to stop script", err);
+			toastRefusal(toastStore, "Could not stop script", err);
 		}
 	}
 
@@ -138,9 +164,9 @@
 		else outputTab = "output";
 		try {
 			await workshopStore.attachHook({ snippet: selected, code: selectedCode });
-			toastDone(toastStore, `Attached Bench hook "${selected.name}"`);
+			toastDone(toastStore, `Attached "${selected.name}"`);
 		} catch (err) {
-			toastError(toastStore, "Failed to attach Bench hook", err);
+			toastRefusal(toastStore, "Could not attach hook", err);
 		}
 	}
 
@@ -149,30 +175,33 @@
 			await workshopStore.detachHook();
 			toastDone(toastStore, "Detached Bench hook");
 		} catch (err) {
-			toastError(toastStore, "Failed to detach Bench hook", err);
+			toastRefusal(toastStore, "Could not detach hook", err);
 		}
 	}
 
 	async function handleTrustPending() {
 		try {
 			await workshopStore.trustAndAttachPending();
-			toastDone(toastStore, `Trusted & attached "${hook.snippetName || "Bench hook"}"`);
+			toastDone(toastStore, `Attached "${hook.snippetName || "Bench hook"}"`);
 		} catch (err) {
-			toastError(toastStore, "Failed to attach pending hook", err);
+			toastRefusal(toastStore, "Could not attach hook", err);
 		}
 	}
 
 	async function handleCopyScope() {
-		if (!selected) return;
+		if (!selected || copying) return;
 		const target = selected.scope === "library" ? "project" : "library";
+		copying = true;
 		try {
 			await workshopStore.copySnippet(selected.scope, selected.id, target);
 			toastDone(
 				toastStore,
-				target === "library" ? `Copied "${selected.name}" to snippet library` : `Copied "${selected.name}" to project`,
+				target === "library" ? "Copied to library" : "Copied to project",
 			);
 		} catch (err) {
-			toastError(toastStore, "Failed to copy snippet", err);
+			toastRefusal(toastStore, "Could not copy snippet", err);
+		} finally {
+			copying = false;
 		}
 	}
 
@@ -188,27 +217,47 @@
 
 	function handleLoadSnapshot(runId) {
 		if (workshopStore.loadRunSnapshot(runId)) {
-			toastDone(toastStore, "Loaded run snapshot into editor");
+			toastDone(toastStore, "Loaded snapshot");
 			if ($phoneWidth) mobileTab = "code";
 		}
 	}
 
-	async function handleClearRuns() {
-		try {
-			await workshopStore.clearRuns();
-			toastDone(toastStore, "Cleared run history");
-		} catch (err) {
-			toastError(toastStore, "Failed to clear run history", err);
-		}
+	function handleClearRuns() {
+		modalStore.trigger(
+			confirmModal({
+				title: "Clear run history",
+				body: "Clear all recorded script runs for this project?",
+				buttonTextConfirm: "Clear",
+				response: async (confirmed) => {
+					if (!confirmed) return;
+					try {
+						await workshopStore.clearRuns();
+						toastDone(toastStore, "Cleared run history");
+					} catch (err) {
+						toastRefusal(toastStore, "Could not clear run history", err);
+					}
+				},
+			}),
+		);
 	}
 
-	async function handleClearSessions() {
-		try {
-			await workshopStore.clearHookSessions();
-			toastDone(toastStore, "Cleared hook history");
-		} catch (err) {
-			toastError(toastStore, "Failed to clear hook history", err);
-		}
+	function handleClearSessions() {
+		modalStore.trigger(
+			confirmModal({
+				title: "Clear hook history",
+				body: "Clear all recorded hook sessions for this project?",
+				buttonTextConfirm: "Clear",
+				response: async (confirmed) => {
+					if (!confirmed) return;
+					try {
+						await workshopStore.clearHookSessions();
+						toastDone(toastStore, "Cleared hook history");
+					} catch (err) {
+						toastRefusal(toastStore, "Could not clear hook history", err);
+					}
+				},
+			}),
+		);
 	}
 
 	function startSplitResize(event) {
@@ -249,7 +298,7 @@
 	onDestroy(() => stopDrag?.());
 </script>
 
-<div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-bench">
+<div class="bench-workspace flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-bench">
 	<PendingHookBanner
 		{hook}
 		busy={$workshopStore.hookBusy}
@@ -271,7 +320,8 @@
 					</span>
 				{/if}
 				{#if dirty}
-					<span class="flex-none text-2xs font-semibold text-primary-500" title="Unsaved changes">●</span>
+					<span class="flex-none text-2xs font-semibold text-primary-500" title="Unsaved changes" aria-hidden="true">●</span>
+					<span class="sr-only">Unsaved changes</span>
 				{/if}
 			</div>
 
@@ -281,7 +331,8 @@
 						type="button"
 						class="btn btn-sm {neutral}"
 						title="Revert unsaved changes"
-						on:click={() => workshopStore.revertDraft(selected.scope, selected.id)}
+						aria-label="Revert unsaved changes"
+						on:click={confirmRevert}
 					>
 						<RotateCcw size={13} aria-hidden="true" />
 						{#if !$phoneWidth}<span class="ml-1">Revert</span>{/if}
@@ -295,7 +346,7 @@
 						on:click={saveCurrent}
 					>
 						<Save size={13} aria-hidden="true" />
-						<span class="ml-1">Save</span>
+						<span class="ml-1">{saving ? "Saving…" : "Save"}</span>
 					</button>
 				{/if}
 
@@ -309,7 +360,7 @@
 							on:click={handleDetach}
 						>
 							<Unplug size={13} class="mr-1" aria-hidden="true" />
-							Detach
+							{$workshopStore.hookBusy ? "Detaching…" : "Detach"}
 						</button>
 					{:else}
 						<button
@@ -320,7 +371,11 @@
 							on:click={handleAttach}
 						>
 							<Plug size={13} class="mr-1" aria-hidden="true" />
-							{anyHookAttached ? "Replace Hook" : "Attach"}
+							{#if $workshopStore.hookBusy}
+								Attaching…
+							{:else}
+								{anyHookAttached ? "Replace Hook" : "Attach"}
+							{/if}
 						</button>
 					{/if}
 				{:else if activeRun}
@@ -332,7 +387,7 @@
 						on:click={handleStop}
 					>
 						<Square size={12} class="mr-1" aria-hidden="true" />
-						Stop
+						{$workshopStore.stoppingRun ? "Stopping…" : "Stop"}
 					</button>
 				{:else}
 					<button
@@ -350,12 +405,17 @@
 					<button
 						type="button"
 						class="btn btn-sm {neutral}"
+						disabled={copying}
 						title={selected.scope === "library" ? "Copy snippet to this project" : "Copy snippet to library"}
 						data-testid="workshop-copy-scope"
 						on:click={handleCopyScope}
 					>
 						<Copy size={13} class="mr-1" aria-hidden="true" />
-						{selected.scope === "library" ? "Copy to project" : "Copy to library"}
+						{#if copying}
+							Copying…
+						{:else}
+							{selected.scope === "library" ? "Copy to project" : "Copy to library"}
+						{/if}
 					</button>
 					<button
 						type="button"
@@ -366,14 +426,14 @@
 						on:click={handlePromote}
 					>
 						<Hammer size={13} class="mr-1" aria-hidden="true" />
-						Promote to Rig
+						{promoting ? "Promoting…" : "Promote to Rig"}
 					</button>
 				{/if}
 			</div>
 		</header>
 
 		{#if $workshopStore.hookError && isHook}
-			<div class="max-h-28 flex-none overflow-auto border-b border-surface-500/30 bg-error-500/15 px-3 py-1.5 font-mono text-2xs whitespace-pre-wrap break-words text-error-600 dark:text-error-400" role="alert">
+			<div class="max-h-28 flex-none overflow-auto overscroll-contain border-b border-surface-500/30 bg-error-500/15 px-3 py-1.5 font-mono text-2xs whitespace-pre-wrap break-words text-error-600 dark:text-error-400" role="alert">
 				{$workshopStore.hookError}
 			</div>
 		{/if}
@@ -381,17 +441,17 @@
 		{#if $phoneWidth}
 			<!-- Phone Bench Tabs: Code | Output | History -->
 			<div class="flex h-9 flex-none border-b border-surface-500/30 bg-surface-50 text-xs dark:bg-surface-900" role="tablist" aria-label="Bench views" data-testid="workshop-mobile-tabs">
-				{#each [
-					{ key: "code", label: "Code" },
-					{ key: "output", label: "Output" },
-					{ key: "history", label: "History" },
-				] as tabItem (tabItem.key)}
+				{#each MOBILE_TABS as tabItem (tabItem.key)}
 					<button
 						type="button"
 						role="tab"
+						id="workshop-bench-mobile-tab-{tabItem.key}"
 						aria-selected={mobileTab === tabItem.key}
-						class="relative flex flex-1 items-center justify-center font-semibold {mobileTab === tabItem.key ? '' : 'text-dim-60'}"
+						aria-controls={tabItem.key === "code" ? "workshop-bench-editor-panel" : "workshop-bench-output-panel"}
+						tabindex={mobileTab === tabItem.key ? 0 : -1}
+						class="relative flex flex-1 items-center justify-center font-semibold {mobileTab === tabItem.key ? '' : 'text-dim-60 hover:text-current'}"
 						on:click={() => (mobileTab = tabItem.key)}
+						on:keydown={(e) => handleTablistKeydown(e, MOBILE_TAB_KEYS, mobileTab, (k) => (mobileTab = k))}
 					>
 						{tabItem.label}
 						{#if mobileTab === tabItem.key}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
@@ -404,20 +464,23 @@
 		<div class="relative flex min-h-0 flex-1 overflow-hidden" bind:this={splitHostEl}>
 			<!-- Editor Pane -->
 			<div
+				id="workshop-bench-editor-panel"
+				role={$phoneWidth ? "tabpanel" : undefined}
+				aria-labelledby={$phoneWidth ? "workshop-bench-mobile-tab-code" : undefined}
 				class="flex min-h-0 min-w-0 flex-col {$phoneWidth ? (mobileTab === 'code' ? 'flex-1' : 'hidden') : 'flex-none border-r border-surface-500/30'}"
 				style={$phoneWidth ? "" : `width: ${(editorSplit * 100).toFixed(2)}%`}
 			>
-				<div class="flex h-8 flex-none items-center justify-between border-b border-surface-500/20 bg-surface-100 pl-3 pr-1 dark:bg-surface-800">
+				<div class="flex min-h-[2rem] flex-none items-center justify-between border-b border-surface-500/20 bg-surface-100 pl-3 pr-1 dark:bg-surface-800">
 					<div class="flex min-w-0 items-center gap-2">
 						<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">Lua</span>
 						<span class="truncate font-mono text-3xs text-dim-50">
-							{isHook ? "Hooks VM · processRequest / processResponse" : "Routes VM · return value as JSON"}
+							{isHook ? "Hooks VM · request / response / ws_message / stream_message" : "Routes VM · JSON return"}
 						</span>
 					</div>
 					<div class="flex flex-none items-stretch self-stretch">
 						<button
 							type="button"
-							class="inline-flex h-full w-7 items-center justify-center text-dim-70 hover:bg-primary-500/10 hover:text-current"
+							class="editor-bar-btn inline-flex h-full w-7 items-center justify-center text-dim-70 hover:bg-primary-500/10 hover:text-current"
 							title={prettifyTitle}
 							aria-label="Prettify Lua"
 							data-testid="workshop-prettify"
@@ -427,7 +490,7 @@
 						</button>
 						<button
 							type="button"
-							class="inline-flex h-full w-7 items-center justify-center hover:bg-primary-500/10 {$lineWrap ? 'text-primary-500' : 'text-dim-70 hover:text-current'}"
+							class="editor-bar-btn inline-flex h-full w-7 items-center justify-center hover:bg-primary-500/10 {$lineWrap ? 'text-primary-500' : 'text-dim-70 hover:text-current'}"
 							title={wrapTitle}
 							aria-label="Wrap lines"
 							aria-pressed={$lineWrap}
@@ -461,7 +524,7 @@
 						aria-valuenow={Math.round(editorSplit * 100)}
 						aria-valuemin={25}
 						aria-valuemax={78}
-						class="resize-handle resize-handle-col absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+						class="resize-handle resize-handle-col touch-none absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
 						class:resizing={dragging}
 						on:pointerdown={startSplitResize}
 						on:keydown={onSplitKeydown}
@@ -470,7 +533,12 @@
 			{/if}
 
 			<!-- Output / History Pane -->
-			<div class="min-h-0 min-w-0 flex-1 {$phoneWidth && mobileTab === 'code' ? 'hidden' : 'flex flex-col'}">
+			<div
+				id="workshop-bench-output-panel"
+				role={$phoneWidth ? "tabpanel" : undefined}
+				aria-labelledby={$phoneWidth && mobileTab !== "code" ? `workshop-bench-mobile-tab-${mobileTab}` : undefined}
+				class="min-h-0 min-w-0 flex-1 {$phoneWidth && mobileTab === 'code' ? 'hidden' : 'flex flex-col'}"
+			>
 				<BenchOutputPane
 					kind={selected.kind}
 					tab={effectiveOutputTab}
@@ -491,10 +559,10 @@
 			</div>
 		</div>
 	{:else if $workshopStore.loaded}
-		<div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+		<div class="flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto overscroll-contain p-6 text-center">
 			<p class="text-sm font-bold">No snippets yet</p>
 			<p class="max-w-sm text-xs text-dim-60">
-				Create a script snippet to query project traffic or a hook snippet to inspect and modify live proxy traffic.
+				Create a script to query traffic or a hook to inspect live requests.
 			</p>
 			<div class="flex flex-wrap justify-center gap-2">
 				<button type="button" class="btn btn-sm {primary}" on:click={() => onNewSnippet("script")}>
@@ -507,3 +575,10 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	:global(html.mobile) .editor-bar-btn {
+		min-width: 2.25rem;
+		min-height: 2.25rem;
+	}
+</style>

@@ -296,6 +296,20 @@ test("SSE events sync snippets, hook status, and bounded live feed ring", async 
   });
   assert.equal(get(store).hook.status, "attached");
 
+  // Push an error log entry and verify live session error counter increments (while hits stay honest).
+  store.onHookLog({
+    session_id: "sess-live",
+    snippet_id: "lib-1",
+    snippet_name: "Strip Auth Header",
+    scope: "library",
+    time: "2026-12-29T10:02:59Z",
+    level: "error",
+    source: "hook",
+    text: "attempt to index nil",
+  });
+  assert.equal(get(store).hook.session.errors, 1);
+  assert.equal(get(store).hook.session.hits, 3);
+
   // Push more than MAX_LIVE_FEED log entries to verify ring cap.
   for (let i = 0; i < MAX_LIVE_FEED + 25; i++) {
     store.onHookLog({
@@ -346,8 +360,16 @@ test("promoteSnippet installs a Rig via JSON POST /rigs with approve: true and n
   stop();
 });
 
-test("clear resets project state and resync preserves local selection, filter, and dirty drafts", async () => {
-  const { store } = setup();
+test("clear resets project state and resync replaces server data while preserving local selection, filter, and dirty drafts", async () => {
+  let serverSnippets = [sampleProjectSnippet()];
+  let serverRuns = [sampleRun()];
+  let serverHook = { status: "detached" };
+
+  const { store } = setup({
+    "GET /workshop/snippets": () => ({ items: serverSnippets }),
+    "GET /workshop/runs": () => ({ items: serverRuns }),
+    "GET /workshop/hook": () => serverHook,
+  });
   await store.load();
   const stop = store.watch();
   await store.ready();
@@ -356,15 +378,53 @@ test("clear resets project state and resync preserves local selection, filter, a
   store.setKindFilter("script");
   store.setDraft("project", "snip-1", "return { edited = true }");
 
+  // Mutate server responses before resyncing to prove server data is actually replaced.
+  serverSnippets = [
+    sampleProjectSnippet({ name: "List Traffic (Updated)", code: "return { server = 2 }" }),
+    sampleProjectSnippet({ id: "snip-2", name: "From Other Client", code: "return { remote = true }" }),
+  ];
+  serverRuns = [sampleRun({ id: "run-2", snippet_name: "Remote Run" }), sampleRun()];
+  serverHook = {
+    status: "attached",
+    snippet_id: "lib-1",
+    snippet_name: "Strip Auth Header",
+    scope: "library",
+    hooks: ["request"],
+    session: sampleSession({ id: "sess-resync" }),
+  };
+
   await store.resync();
-  assert.equal(get(store).search, "traffic");
-  assert.equal(get(store).kindFilter, "script");
-  assert.equal(get(store).selectedCode, "return { edited = true }");
-  assert.equal(get(store).selectedDirty, true);
+  const after = get(store);
+  assert.equal(after.projectSnippets.length, 2);
+  assert.equal(after.projectSnippets.find((s) => s.id === "snip-1").name, "List Traffic (Updated)");
+  assert.equal(after.runs.length, 2);
+  assert.equal(after.hook.status, "attached");
+  // Local UI state and dirty draft persist across resync.
+  assert.equal(after.search, "traffic");
+  assert.equal(after.kindFilter, "script");
+  assert.equal(after.selected.id, "snip-1");
+  assert.equal(after.selectedCode, "return { edited = true }");
+  assert.equal(after.selectedDirty, true);
 
   store.clear();
   assert.equal(get(store).loaded, false);
   assert.equal(get(store).projectSnippets.length, 0);
   assert.equal(get(store).hook.status, "detached");
+  stop();
+});
+
+test("attachHook formats refusal with serviceErrorMessage without raw route or error code prefix", async () => {
+  const { store } = setup({
+    "POST /workshop/hook/attach": () => ({
+      status: 400,
+      body: { error: "lua_error", message: "hooks.lua:2: unexpected symbol" },
+    }),
+  });
+  await store.load();
+  const stop = store.watch();
+  await store.ready();
+
+  await assert.rejects(() => store.attachHook({ code: "bad lua" }));
+  assert.equal(get(store).hookError, "hooks.lua:2: unexpected symbol");
   stop();
 });

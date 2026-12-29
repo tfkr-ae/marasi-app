@@ -246,6 +246,26 @@ test("live contract hydration surfaces newly added server APIs, hooks, multi-per
   const hookSpecial = complete(hooksSource, "marasi:hook_", LUA_EXT).find((o) => o.label === "hook_special");
   assert.match(hookSpecial.info, /hooks:write, network/);
   assert.ok(labels(hooksSource, "on_fu", LUA_EXT).includes("on_future_event"));
+  const futureHook = hydrated.hooks.find((h) => h.name === "on_future_event");
+  assert.ok(futureHook?.snippet);
+  assert.equal(futureHook.snippet.label, "on_future_event");
+  // Fallback hook snippets must insert table-field syntax (`name = function(...) ... end,`), not legacy global functions.
+  let insertedHook = "";
+  const hookState = EditorState.create({ doc: "on_fu" });
+  futureHook.snippet.apply(
+    {
+      state: hookState,
+      dispatch: (spec) => {
+        const next = spec?.state ?? hookState.update(spec).state;
+        insertedHook = next.doc.toString();
+      },
+    },
+    futureHook.snippet,
+    0,
+    5,
+  );
+  assert.match(insertedHook, /^on_future_event = function\(payload\)/);
+  assert.match(insertedHook, /end,$/);
   assert.ok(!labels(hooksSource, "marasi:", LUA_EXT).includes("route_special"));
   assert.ok(labels(routesSource, "marasi:", LUA_EXT).includes("route_special"));
   assert.ok(!labels(routesSource, "marasi:", LUA_EXT).includes("hook_special"));

@@ -2,7 +2,7 @@
 // project & library snippets CRUD, cancellable script runs + history,
 // Bench hook attach/detach/status + session history, and JSON POST /rigs for Promote to Rig.
 
-import { toExtension } from "./extensionsApi.js";
+import { createExtensionsApi } from "./extensionsApi.js";
 
 /** Maps a snippet response object into the frontend shape. */
 export function toSnippet(raw, scope) {
@@ -79,6 +79,7 @@ function projectHeaders(token) {
 
 /** Builds the Workshop API over `client` (`lib/service/client.js`). */
 export function createWorkshopApi(client) {
+  const extensions = createExtensionsApi(client);
   const projectReq = (link, token, method, path, { headers, ...options } = {}) =>
     link.request(method, path, {
       ...options,
@@ -186,14 +187,8 @@ export function createWorkshopApi(client) {
     clearHookSessions: (link, token) =>
       projectReq(link, token, "DELETE", "/workshop/hook/sessions"),
 
-    // Promote to Rig (JSON files install on POST /rigs; approve: true marks development on server)
-    async installRigFiles(link, token, { files, replace = false, approve = true, awaitApproval = false }) {
-      const body = { files };
-      if (replace) body.replace = true;
-      if (approve) body.approve = true;
-      if (awaitApproval) body.await_approval = true;
-      const item = await projectReq(link, token, "POST", "/rigs", { body });
-      return toExtension(item);
-    },
+    // Promote to Rig reuses extensionsApi.install (`POST /rigs` with JSON `files`).
+    installRig: async (link, token, files, options = {}) =>
+      (await extensions.install(link, { project: token }, { files }, options)).extension,
   };
 }

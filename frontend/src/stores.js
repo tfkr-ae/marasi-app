@@ -12,6 +12,7 @@ import "./stores/launchpadStore";
 import "./stores/checkpointStore";
 import "./stores/scopeStore.js";
 import "./stores/extensionsStore.js";
+import "./stores/rigEventsStore.js";
 import "./stores/workshopStore.js";
 import { readHighlights } from "./stores/highlightsStore";
 import { readHiddenHeaders } from "./stores/hiddenHeadersStore";

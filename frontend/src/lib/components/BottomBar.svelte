@@ -109,6 +109,8 @@
 						class="relative flex flex-col items-center gap-1 py-3 text-2xs font-semibold leading-tight {on
 							? 'bg-primary-active-token'
 							: ''}"
+						title={item.dotTitle || item.label}
+						aria-label={item.dotTitle || undefined}
 						aria-current={on ? "page" : undefined}
 						on:click={() => choose(item)}
 					>
@@ -124,6 +126,7 @@
 								<span
 									class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {item.dot}"
 									data-testid="bottom-bar-more-{item.id}-dot"
+									aria-hidden="true"
 								></span>
 							{/if}
 						</span>
@@ -151,8 +154,8 @@
 			<button
 				type="button"
 				class={tab(on)}
-				title={item.label}
-				aria-label={item.label}
+				title={item.dotTitle || item.label}
+				aria-label={item.dotTitle || item.label}
 				aria-current={on ? "page" : undefined}
 				data-testid="bottom-bar-{item.id}"
 				on:click={() => choose(item)}
@@ -169,6 +172,7 @@
 						<span
 							class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {item.dot}"
 							data-testid="bottom-bar-{item.id}-dot"
+							aria-hidden="true"
 						></span>
 					{/if}
 				</span>

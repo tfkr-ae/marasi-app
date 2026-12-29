@@ -5,7 +5,7 @@
 // see-through there.
 
 /** What covers a view whole while it is there. */
-export const COVERS = "dialog[open], .modal-backdrop, .drawer-backdrop, .bottom-bar-backdrop, [data-covers-page]";
+export const COVERS = "dialog[open], .modal-backdrop, .drawer-backdrop, .bottom-bar-backdrop, .lp-dock.dock-pull, [data-covers-page]";
 /** What gets a hole. */
 export const OVER = ".snackbar-wrapper [data-testid=toast], .cm-tooltip";
 /** How long after a change the page may still move. */
@@ -170,8 +170,17 @@ export function followPlace(element, view, { onCover = () => {}, onUncover = () 
 
   const sizes = new ResizeObs(changed);
   observeTarget(sizes, current, doc);
-  const nodes = new MutationObs(changed);
-  nodes.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "inert", "style"] });
+  const nodes = new MutationObs((records) => {
+    if (
+      Array.isArray(records) &&
+      records.length > 0 &&
+      records.every((r) => r.type === "attributes" && r.attributeName === "class" && r.target === doc.documentElement)
+    ) {
+      return;
+    }
+    changed();
+  });
+  nodes.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "inert", "style", "class"] });
   const events = [
     [win, "resize", changed],
     [win, "scroll", changed],

@@ -192,7 +192,7 @@ function hookSnippetOf(h) {
     .split(",")
     .map((p) => p.split(":")[0].replace(/\?$/, "").trim())
     .filter(Boolean);
-  return snippetCompletion(`function ${h.name}(${paramNames.join(", ")})\n    \${1}\nend`, {
+  return snippetCompletion(`${h.name} = function(${paramNames.join(", ")})\n  \${1}\nend,`, {
     label: h.name,
     type: "function",
     detail: `${parsed.argLabel} -> hook`,

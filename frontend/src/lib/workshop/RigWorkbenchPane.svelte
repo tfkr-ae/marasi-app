@@ -7,6 +7,7 @@
 	import { phoneWidth } from "../platform.js";
 	import { interfaceLogs } from "../../stores/interfaceLogsStore.js";
 	import { rigEvents } from "../../stores/rigEventsStore.js";
+	import { handleTablistKeydown } from "./benchView.js";
 	import RigConsolePane from "./RigConsolePane.svelte";
 	import RigLivePreview from "./RigLivePreview.svelte";
 	import RigRouteTester from "./RigRouteTester.svelte";
@@ -24,6 +25,8 @@
 
 	let livePreviewRef;
 
+	const TAB_KEYS = ["preview", "routes", "console"];
+
 	$: routeCount = Object.keys(rig?.index?.routes ?? {}).length;
 	$: consoleCount =
 		(rig?.logs?.length ?? 0) +
@@ -39,26 +42,36 @@
 	{#if !$phoneWidth}
 		<div class="flex h-8 flex-none items-stretch border-b border-surface-500/30 bg-surface-100 text-xs dark:bg-surface-800" role="tablist" aria-label="Rig workbench">
 			{#each [
-				{ key: "preview", label: "Preview" },
-				{ key: "routes", label: routeCount ? `Routes (${routeCount})` : "Routes" },
-				{ key: "console", label: consoleCount ? `Console (${consoleCount})` : "Console" },
+				{ key: "preview", label: "Preview", count: 0 },
+				{ key: "routes", label: "Routes", count: routeCount },
+				{ key: "console", label: "Console", count: consoleCount },
 			] as item (item.key)}
 				<button
 					type="button"
 					role="tab"
+					id="workshop-workbench-tab-{item.key}"
 					aria-selected={tab === item.key}
-					class="relative flex items-center px-3 font-semibold whitespace-nowrap {tab === item.key ? '' : 'text-dim-60 hover:text-current'}"
+					aria-controls="workshop-workbench-panel"
+					tabindex={tab === item.key ? 0 : -1}
+					class="relative flex items-center gap-1 px-3 font-semibold whitespace-nowrap {tab === item.key ? '' : 'text-dim-60 hover:text-current'}"
 					data-testid="workshop-workbench-tab-{item.key}"
 					on:click={() => onSelectTab(item.key)}
+					on:keydown={(e) => handleTablistKeydown(e, TAB_KEYS, tab, onSelectTab)}
 				>
-					{item.label}
+					<span>{item.label}</span>
+					{#if item.count > 0}<span class="tabular-nums text-dim-60">({item.count})</span>{/if}
 					{#if tab === item.key}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
 				</button>
 			{/each}
 		</div>
 	{/if}
 
-	<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+	<div
+		id="workshop-workbench-panel"
+		role={!$phoneWidth ? "tabpanel" : undefined}
+		aria-labelledby={!$phoneWidth ? `workshop-workbench-tab-${tab}` : undefined}
+		class="flex min-h-0 flex-1 flex-col overflow-hidden"
+	>
 		{#if tab === "preview"}
 			<RigLivePreview
 				bind:this={livePreviewRef}

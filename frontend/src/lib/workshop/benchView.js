@@ -48,3 +48,23 @@ export function clampWorkshopSplit(ratio) {
   const value = Number.isFinite(ratio) ? ratio : 0.56;
   return Math.round(Math.min(0.78, Math.max(0.25, value)) * 1000) / 1000;
 }
+
+/**
+ * Handles ArrowLeft / ArrowRight / Home / End navigation on a horizontal
+ * WAI-ARIA `role="tablist"`, selecting the target tab and moving focus to it.
+ */
+export function handleTablistKeydown(event, keys, activeKey, onSelect) {
+  if (!keys?.length) return;
+  const idx = Math.max(0, keys.indexOf(activeKey));
+  let nextIdx = -1;
+  if (event.key === "ArrowRight") nextIdx = (idx + 1) % keys.length;
+  else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + keys.length) % keys.length;
+  else if (event.key === "Home") nextIdx = 0;
+  else if (event.key === "End") nextIdx = keys.length - 1;
+  if (nextIdx < 0 || nextIdx === idx) return;
+  event.preventDefault();
+  onSelect(keys[nextIdx]);
+  const list = event.currentTarget?.closest?.('[role="tablist"]');
+  const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+  tabs[nextIdx]?.focus?.();
+}

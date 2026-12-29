@@ -5,14 +5,17 @@
 	// source filter pills, Clear action, auto-scroll, and wrapped rows (zero
 	// horizontal scroll).
 	import { afterUpdate, beforeUpdate } from "svelte";
+	import { getModalStore } from "@skeletonlabs/skeleton";
 	import { Trash2 } from "lucide-svelte";
 	import { shortTime } from "../launchpad/format.js";
+	import { confirmModal } from "../modals.js";
 	import { interfaceLogs } from "../../stores/interfaceLogsStore.js";
 	import { rigEvents } from "../../stores/rigEventsStore.js";
 	import { CONSOLE_FILTERS, mergeConsoleEntries } from "./rigConsole.js";
 
 	export let rig;
 
+	const modalStore = getModalStore();
 	const NEAR_END_PX = 24;
 
 	let filter = "all"; // "all" | "lua" | "event" | "interface"
@@ -37,11 +40,23 @@
 	});
 
 	function clearConsole() {
-		if (!rig?.id) return;
-		const nextSet = new Set(clearedKeys ?? []);
-		for (const entry of merged.entries) nextSet.add(entry.key);
-		clearedByRig = { ...clearedByRig, [rig.id]: nextSet };
-		rigEvents.clearRig(rig.id);
+		if (!rig?.id || merged.entries.length === 0) return;
+		const rigId = rig.id;
+		const snapshotKeys = merged.entries.map((entry) => entry.key);
+		modalStore.trigger(
+			confirmModal({
+				title: "Clear console",
+				body: "Clear console output for this rig?",
+				buttonTextConfirm: "Clear",
+				response: (confirmed) => {
+					if (!confirmed) return;
+					const nextSet = new Set(clearedByRig[rigId] ?? []);
+					for (const key of snapshotKeys) nextSet.add(key);
+					clearedByRig = { ...clearedByRig, [rigId]: nextSet };
+					rigEvents.clearRig(rigId);
+				},
+			}),
+		);
 	}
 
 	const TAG_CLASS = {
@@ -63,7 +78,7 @@
 	}
 </script>
 
-<div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-console">
+<div class="rig-console flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-console">
 	<!-- Source Filter Pills + Clear -->
 	<div class="flex min-h-[2rem] flex-none flex-wrap items-center justify-between gap-2 border-b border-surface-500/20 bg-surface-100 px-3 py-1 dark:bg-surface-800">
 		<div class="flex flex-wrap items-center border border-surface-500/25 bg-surface-50 dark:bg-surface-900" role="group" aria-label="Console source filter">
@@ -74,18 +89,18 @@
 					type="button"
 					aria-pressed={active}
 					data-testid="workshop-console-filter-{item.key}"
-					class="h-[1.375rem] px-2 text-3xs font-semibold uppercase tracking-wider whitespace-nowrap {active
+					class="console-bar-btn h-[1.375rem] px-2 text-3xs font-semibold uppercase tracking-wider whitespace-nowrap {active
 						? 'bg-surface-200 text-primary-500 dark:bg-surface-700'
 						: 'text-dim-60 hover:text-current'}"
 					on:click={() => (filter = item.key)}
 				>
-					{item.label}{#if count > 0}<span class="ml-1 font-mono text-dim-60">{count}</span>{/if}
+					{item.label}{#if count > 0}<span class="ml-1 font-mono tabular-nums text-dim-60">{count}</span>{/if}
 				</button>
 			{/each}
 		</div>
 		<button
 			type="button"
-			class="inline-flex h-6 flex-none items-center gap-1 px-2 text-2xs text-dim-70 hover:bg-surface-500/15 hover:text-current disabled:cursor-not-allowed disabled:text-dim-40"
+			class="console-bar-btn inline-flex h-6 flex-none items-center gap-1 px-2 text-2xs text-dim-70 hover:bg-surface-500/15 hover:text-current disabled:cursor-not-allowed disabled:text-dim-40"
 			disabled={merged.entries.length === 0}
 			title="Clear console output for this rig"
 			data-testid="workshop-console-clear"
@@ -99,7 +114,10 @@
 	<!-- Chronological Wrapped Feed -->
 	<div
 		bind:this={listEl}
-		class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+		class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
+		role="log"
+		aria-live="polite"
+		aria-label="Rig console output"
 		data-testid="workshop-console-feed"
 	>
 		{#if merged.filtered.length}
@@ -116,13 +134,13 @@
 		{:else}
 			<p class="p-4 text-xs text-dim-60" data-testid="workshop-console-empty">
 				{#if filter === "all"}
-					No Lua logs, emitted events, or interface messages yet.
+					No console output
 				{:else if filter === "lua"}
-					No Lua logs for this rig yet.
+					No Lua logs
 				{:else if filter === "event"}
-					No live <span class="font-mono">rig.event</span> emissions recorded yet.
+					No <span class="font-mono">rig.event</span> emissions
 				{:else}
-					No interface log messages on this device yet.
+					No interface logs
 				{/if}
 			</p>
 		{/if}
@@ -135,11 +153,18 @@
 		grid-template-columns: auto 4.25rem minmax(0, 1fr);
 		gap: 0.5rem;
 		align-items: baseline;
+		content-visibility: auto;
+		contain-intrinsic-size: auto 1.5rem;
 	}
 	.console-text {
 		min-width: 0;
 		overflow-wrap: anywhere;
 		word-break: break-word;
 		white-space: pre-wrap;
+	}
+	:global(html.mobile) .console-bar-btn {
+		min-height: 2.25rem;
+		padding-left: 0.625rem;
+		padding-right: 0.625rem;
 	}
 </style>

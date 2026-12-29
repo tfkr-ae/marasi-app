@@ -20,7 +20,7 @@ export const workshopRigsStore = createWorkshopRigsStore({
 projectData.register("workshopRigs", {
   clear: () => workshopRigsStore.clear(),
   load: () => Promise.resolve(),
-  resync: () => Promise.resolve(),
+  resync: () => workshopRigsStore.resync(),
 });
 
 for (const name of ["rig.added", "rig.updated", "rig.enabled"]) {

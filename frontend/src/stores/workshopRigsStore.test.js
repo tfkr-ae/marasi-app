@@ -166,7 +166,7 @@ function setup(initialRigs) {
     },
   };
 
-  for (const id of ["rig-a", "rig-u", "rig-new-1", "rig-new-2"]) {
+  for (const id of ["rig-a", "rig-u", "rig-err", "rig-new-1", "rig-new-2"]) {
     routes[`GET /rigs/${id}`] = () => {
       const r = find(id);
       if (!r) return { status: 404, body: { error: "not_found", message: "not found" } };
@@ -466,4 +466,154 @@ test("selectedRig exposes hydrated manifest, index, and logs from extensionsStor
   } finally {
     stopWatch();
   }
+});
+
+test("error-status rig from a shared project saves with await_approval=true and never auto-approves HTML", async () => {
+  const brokenManifest = JSON.stringify({
+    id: "foreign/broken",
+    name: "Broken Foreign Rig",
+    version: "0.1.0",
+    permissions: ["hooks:write"],
+    min_api_level: 1,
+    clients: { "marasi-app": { ui: "assets/web/index.html", sdk: 1 } },
+  });
+  const { marasi, extensions, rigsStore, approvedHtml, view } = setup([
+    {
+      id: "rig-err",
+      name: "Broken Foreign Rig",
+      package_id: "foreign/broken",
+      version: "0.1.0",
+      status: "error",
+      enabled: false,
+      digest: "e".repeat(64),
+      rig_token: "",
+      permissions: ["hooks:write"],
+      development: false,
+      files: {
+        "manifest.json": brokenManifest,
+        "index.json": "{}",
+        "hooks.lua": "syntax error !!!",
+        "assets/web/index.html": "<html><body>Broken</body></html>",
+      },
+    },
+  ]);
+
+  await extensions.load();
+  await rigsStore.selectRig("rig-err");
+  rigsStore.editFile("rig-err", "hooks.lua", "return { request = function(req) end }\n");
+
+  const res = await rigsStore.saveRig("rig-err");
+  assert.equal(res.saved, true);
+  assert.equal(res.untrusted, true);
+  assert.equal(marasi.postCalls[0].body.await_approval, true);
+  assert.equal(marasi.postCalls[0].body.approve, undefined);
+  assert.equal(approvedHtml.length, 0);
+  assert.equal(view().session.status, "untrusted");
+});
+
+test("concurrent edits, new files, and deletions made while saveRig is in flight are preserved as dirty edits", async () => {
+  let releasePost;
+  const postGate = new Promise((resolve) => (releasePost = resolve));
+  const { marasi, extensions, rigsStore, view } = setup();
+  const origSaveFiles = extensions.saveFiles.bind(extensions);
+  extensions.saveFiles = async (files, opts) => {
+    await postGate;
+    return origSaveFiles(files, opts);
+  };
+
+  await extensions.load();
+  await rigsStore.selectRig("rig-a");
+
+  rigsStore.editFile("rig-a", "hooks.lua", "-- v1\nreturn {}\n");
+  const savePromise = rigsStore.saveRig("rig-a");
+
+  // While saveRig is in flight, user types v2 into hooks.lua and creates lib/live.lua.
+  await Promise.resolve();
+  rigsStore.editFile("rig-a", "hooks.lua", "-- v2 typed during save\nreturn {}\n");
+  rigsStore.createFile("rig-a", "lib/live.lua", "return { live = true }\n");
+
+  releasePost();
+  const res = await savePromise;
+  assert.equal(res.saved, true);
+  assert.equal(marasi.rigs[0].files["hooks.lua"], "-- v1\nreturn {}\n");
+  // Server baseFiles holds v1, while working files keep v2 + lib/live.lua as dirty edits!
+  assert.equal(view().session.baseFiles["hooks.lua"], "-- v1\nreturn {}\n");
+  assert.equal(view().session.files["hooks.lua"], "-- v2 typed during save\nreturn {}\n");
+  assert.equal(view().session.files["lib/live.lua"], "return { live = true }\n");
+  assert.equal(view().isDirty, true);
+  assert.deepEqual([...view().dirtyPaths].sort(), ["hooks.lua", "lib/live.lua"]);
+});
+
+test("saveRig refuses in-place manifest.json package ID changes locally without calling POST /rigs", async () => {
+  const { marasi, extensions, rigsStore, view } = setup();
+  await extensions.load();
+  await rigsStore.selectRig("rig-a");
+
+  const mutatedManifest = JSON.stringify({ ...JSON.parse(MANIFEST_A), id: "acme/renamed-id" }, null, 2);
+  rigsStore.editFile("rig-a", "manifest.json", mutatedManifest);
+
+  const res = await rigsStore.saveRig("rig-a");
+  assert.equal(res.saved, false);
+  assert.equal(res.error, "Package ID cannot be changed in place");
+  assert.equal(view().session.saveError, "Package ID cannot be changed in place");
+  assert.equal(marasi.postCalls.length, 0);
+});
+
+test("resync refreshes clean rig sessions, flags dirty changed sessions, and handles removed rigs", async () => {
+  const { marasi, extensions, rigsStore, view } = setup();
+  await extensions.load();
+  await rigsStore.selectRig("rig-a");
+  await rigsStore.selectRig("rig-u");
+
+  // Keep rig-a clean, make rig-u dirty.
+  rigsStore.editFile("rig-u", "hooks.lua", "-- dirty local edit\nreturn {}\n");
+
+  // Server updates both rigs while offline/reset.
+  marasi.rigs[0].digest = "9".repeat(64);
+  marasi.rigs[0].rig_token = "tok-a-resync";
+  marasi.rigs[0].files["hooks.lua"] = "-- server resynced clean rig\nreturn {}\n";
+
+  marasi.rigs[1].digest = "8".repeat(64);
+  marasi.rigs[1].files["hooks.lua"] = "-- server changed dirty rig\nreturn {}\n";
+
+  await rigsStore.resync();
+
+  // Clean rig-a is updated in place with server files.
+  assert.equal(view().sessions["rig-a"].files["hooks.lua"], "-- server resynced clean rig\nreturn {}\n");
+  assert.equal(view().sessions["rig-a"].baseDigest, "9".repeat(64));
+  assert.equal(view().sessions["rig-a"].conflict, false);
+
+  // Dirty rig-u keeps local edits and surfaces conflict / externalChange.
+  assert.equal(view().sessions["rig-u"].files["hooks.lua"], "-- dirty local edit\nreturn {}\n");
+  assert.equal(view().sessions["rig-u"].externalChange, true);
+  assert.equal(view().sessions["rig-u"].conflict, true);
+
+  // If clean rig-a is removed on the server, resync drops its session cleanly.
+  marasi.rigs = marasi.rigs.filter((r) => r.id !== "rig-a");
+  await rigsStore.resync();
+  assert.equal(view().sessions["rig-a"], undefined);
+});
+
+test("createRig bails cleanly when clear() runs across awaits", async () => {
+  let releasePost;
+  const postGate = new Promise((resolve) => (releasePost = resolve));
+  const { extensions, rigsStore, view } = setup();
+  const origSaveFiles = extensions.saveFiles.bind(extensions);
+  extensions.saveFiles = async (files, opts) => {
+    await postGate;
+    return origSaveFiles(files, opts);
+  };
+
+  await extensions.load();
+  const creating = rigsStore.createRig({
+    template: "minimal-lua",
+    name: "Interrupted Rig",
+    packageId: "local/interrupted",
+  });
+  rigsStore.clear();
+  releasePost();
+  const result = await creating;
+  assert.equal(result, null);
+  assert.equal(view().selectedRigId, null);
+  assert.deepEqual(view().sessions, {});
 });

@@ -69,6 +69,8 @@ test("defaultSnippetCode provides valid colon-call Marasi Lua starters for scrip
   const script = defaultSnippetCode("script");
   const hook = defaultSnippetCode("hook");
   assert.match(script, /marasi:/);
-  assert.match(hook, /function processRequest\(req\)/);
-  assert.match(hook, /req:/);
+  assert.match(hook, /return\s*\{[\s\S]*request\s*=\s*function\(req\)/);
+  assert.doesNotMatch(hook, /function processRequest/);
+  assert.match(hook, /req:url\(\):path\(\)/);
+  assert.match(hook, /marasi\.strings:has_prefix/);
 });

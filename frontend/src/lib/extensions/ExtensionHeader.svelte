@@ -11,8 +11,6 @@
 	import { extensionsApp } from "./app.js";
 	import { goToRoute } from "../navigation.js";
 	import { extensionInterfaces } from "../../stores/extensionInterfacesStore.js";
-	import { workshopRigsStore } from "../../stores/workshopRigsStore.js";
-	import { workshopStore } from "../../stores/workshopStore.js";
 	import { STATUS } from "./extensionText.js";
 	import { interfacePath } from "./interface/route.js";
 	import SaveSwitch from "./SaveSwitch.svelte";
@@ -31,8 +29,6 @@
 		adding = false;
 	}
 	function openInWorkshop() {
-		workshopStore.setMode("rigs");
-		workshopRigsStore.selectRig(ext.id);
 		goToRoute(`/workshop?mode=rigs&rig=${encodeURIComponent(ext.id)}`);
 	}
 	const uninstall = () => app.modalStore.trigger({ type: "component", component: "UninstallExtension", meta: { ext } });
