@@ -452,9 +452,11 @@
 		...bottomBarSplit.more.map((item) =>
 			toBottomBarItem(item, barBadges),
 		),
-		...$extensionInterfaces.map(({ id, title, icon }) => ({
+		...$extensionInterfaces.map(({ id, name, label, title, icon }) => ({
 			id: `extension-${id}`,
-			label: title,
+			label,
+			// Whose page it is, when the label is another name.
+			note: title === label ? "" : name,
 			icon: interfaceIcon(icon),
 			path: interfacePath(id),
 			go: () => goToRoute(interfacePath(id)),

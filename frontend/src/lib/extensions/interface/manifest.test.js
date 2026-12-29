@@ -21,7 +21,7 @@ test("an interface is read from the app's clients entry, with defaults for what 
 test("a label shows as it is drawn, short, and beside the extension's name", () => {
   const { label, title } = read({ ...entry, rail: { label: " \u202eLed\u200dger\u0000\n\u2066 " } }, "Evil\u202e Tool");
   assert.deepEqual([label, title], ["Ledger", "Ledger · Evil Tool"]);
-  assert.equal([...read({ ...entry, rail: { label: "é".repeat(99) } }).label].length, 32);
+  assert.equal([...read({ ...entry, rail: { label: "é".repeat(99) } }).label].length, 20);
   assert.equal(read(entry, "x".repeat(99)).title, `${"x".repeat(31)}…`);
 });
 

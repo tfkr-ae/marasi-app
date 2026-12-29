@@ -10,11 +10,12 @@ const NEWER_APP = "Needs a newer Marasi App";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isBoolean = (value) => value === undefined || typeof value === "boolean";
 const isName = (value) => value === undefined || (typeof value === "string" && value.trim() !== "");
-/** As much of a label as is ever shown. */
-const MAX_LABEL = 32;
+/** As much of a label as is ever shown: short, so that the name after it shows too. */
+const MAX_LABEL = 20;
+const MAX_NAME = 32;
 /** `text` as it is drawn: nothing that can't be seen, or turns the text around it. */
 export const plainName = (text) => text.replace(/\p{Cc}/gu, " ").replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim();
-const cut = (text) => (text.length > MAX_LABEL ? `${[...text].slice(0, MAX_LABEL - 1).join("").trimEnd()}…` : text);
+const cut = (text, max) => ([...text].length > max ? `${[...text].slice(0, max - 1).join("").trimEnd()}…` : text);
 
 const isLabel = (value) => value === undefined || (isName(value) && plainName(value) !== "");
 const isPage = (value) => typeof value === "string" && /^assets\/.+\.html?$/i.test(value) && !value.split("/").some((part) => ["", ".", ".."].includes(part));
@@ -49,15 +50,15 @@ export function interfaceOf(manifest) {
   if (versioned && app.sdk > SDK_VERSION) return { problem: NEWER_APP };
   const problem = problemOf(app);
   if (problem) return { problem: `Interface: ${problem}` };
-  const name = plainName(manifest.name ?? "") || (manifest.id ?? "");
-  const label = cut(plainName(app.rail?.label ?? name));
+  const name = cut(plainName(manifest.name ?? "") || (manifest.id ?? ""), MAX_NAME);
+  const label = app.rail?.label === undefined ? name : cut(plainName(app.rail.label), MAX_LABEL);
   return {
     problem: "",
     ui: app.ui,
     styles: app.styles ?? true,
     background: app.background ?? false,
     label,
-    title: label === cut(name) ? label : `${label} · ${cut(name)}`,
+    title: label === name ? label : `${label} · ${name}`,
     icon: app.rail?.icon?.trim() ?? "",
   };
 }

@@ -111,7 +111,7 @@
     padding: 0 6px;
     overflow: hidden;
     background: none;
-    line-height: 1.375rem;
+    line-height: 1.3125rem;
     text-align: left;
     text-overflow: ellipsis;
     cursor: pointer;

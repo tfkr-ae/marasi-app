@@ -29,7 +29,7 @@ An interface is an entry in `manifest.json`:
 | `sdk` | The SDK's version: `1`. An app that doesn't know the version doesn't open the interface. |
 | `styles` | `false` leaves out Marasi's styles. `true` by default. |
 | `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. When you add it to a version that was already approved, nobody is asked again, and it starts by itself only once the researcher turns on its switch on the Extensions page. |
-| `rail` | The tile's `label` and `icon`. The extension's name and a puzzle piece by default. Keep the label to a word: at most 32 characters show, and the app adds the extension's name where there is room. |
+| `rail` | The tile's `label` and `icon`. The extension's name and a puzzle piece by default. Keep the label to a word: at most 20 characters show, and the app adds the extension's name where there is room. |
 
 `icon` is the name of a [Lucide](https://lucide.dev/icons) icon. The app has those listed in [`icons.js`](../../frontend/src/lib/extensions/interface/icons.js).
 

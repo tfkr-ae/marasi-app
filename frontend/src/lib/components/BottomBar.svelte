@@ -106,7 +106,7 @@
 					{@const on = isAt(item, path)}
 					<button
 						type="button"
-						class="relative flex flex-col items-center justify-center gap-1 py-3 text-2xs font-semibold leading-tight {on
+						class="relative flex flex-col items-center gap-1 py-3 text-2xs font-semibold leading-tight {on
 							? 'bg-primary-active-token'
 							: ''}"
 						aria-current={on ? "page" : undefined}
@@ -127,12 +127,13 @@
 							{/if}
 						</span>
 						<span class="max-w-full truncate px-1">{item.label}</span>
+						{#if item.note}<span class="max-w-full truncate px-1 text-3xs font-normal text-dim-60">{item.note}</span>{/if}
 					</button>
 				{/each}
 				<!-- The Color Scheme switch, as the grid's last tile. -->
 				<button
 					type="button"
-					class="flex flex-col items-center justify-center gap-1 py-3 text-2xs font-semibold leading-tight"
+					class="flex flex-col items-center gap-1 py-3 text-2xs font-semibold leading-tight"
 					aria-label="Color Scheme: {$modeCurrent ? 'light' : 'dark'}"
 					on:click={toggleScheme}
 				>
