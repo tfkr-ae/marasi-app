@@ -128,6 +128,15 @@ export default async function (t, report) {
   // Last, since it is another version: the same HTML and permissions, which
   // were approved, with what nobody was asked about.
   await report.check("a version that changes only what it is called and when it starts names itself, and doesn't start", async () => {
+    const loadAgain = async () => {
+      await page.evaluate("(window.before = true)");
+      await page.call("Page.reload");
+      await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-tile]")`);
+    };
+    // Two browsers that load at once can both reach the server build as no
+    // window of its own, and the app then guards the last one's starts only.
+    await loadAgain();
+    await t.click("[data-testid=interface-tile]", "Hostile");
     const folder = t.folder("hostile");
     const file = path.join(folder, "manifest.json");
     const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -137,9 +146,8 @@ export default async function (t, report) {
     await page.waitFor(`document.querySelector("[data-testid=interface-tile] a[title='Ledger · ${TITLE}']")`);
     await t.until("the new version", () => t.inside(TITLE, "1"));
     await t.proven();
-    await page.evaluate("(window.before = true)");
-    await page.call("Page.reload");
-    await page.waitFor(`!window.before && document.querySelector("[data-interface='${id}']")`);
+    await loadAgain();
+    await page.waitFor(`document.querySelector("[data-interface='${id}']")`);
     await t.wait(1500);
     assert.deepEqual([await t.inside(TITLE, "1"), await page.evaluate("document.querySelectorAll('[data-testid=interface-frame], [data-testid=approve-interface]').length")], [null, 0]);
   });
