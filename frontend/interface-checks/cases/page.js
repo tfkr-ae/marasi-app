@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 
 const EXAMPLE = "Interface Example";
 const HOSTILE = "Interface Hostile";
-const ESCAPE = { key: "Escape", code: "Escape", keyCode: 27 };
 
 export default async function (t, report) {
   const { page } = t;
@@ -14,7 +13,6 @@ export default async function (t, report) {
   const says = (text) => t.until(`"${text}"`, async () => (await status()) === text);
   const press = (what) => t.clickInside(EXAMPLE, `#page [data-do=${what}]`);
   const script = (what) => t.inside(EXAMPLE, `document.querySelector("#page [data-do=${what}]").click()`);
-  const prompts = () => page.evaluate(`document.querySelectorAll("[data-testid=open-link]").length`);
   const visit = async (label, title) => {
     await t.click("[data-testid=interface-tile]", label);
     await t.until(title, () => t.inside(title, "1"));
@@ -46,39 +44,17 @@ export default async function (t, report) {
   });
 
   const link = "#page a[href^=https]";
-  await report.check("a link asks first, showing the address, and Open waits for the prompt to be read", async () => {
-    const before = t.outside().length;
-    // Seen as it appears: Open turns on a second later, which may be over by the time this looks.
-    await page.evaluate(`(() => { const watch = new MutationObserver(() => { const open = document.querySelector("[data-testid=open-link] footer button:last-child"); if (open) { window.openAtFirst = open.disabled; watch.disconnect(); } }); watch.observe(document.body, { childList: true, subtree: true }); })()`);
+  await report.check("a link opens in the browser", async () => {
     await t.clickInside(EXAMPLE, link);
-    await t.shows("[data-testid=open-link-address]", "https://example.com/docs?from=example");
-    assert.equal(await page.evaluate("window.openAtFirst"), true);
-    assert.equal(await page.evaluate("document.activeElement.textContent"), "Cancel");
-    assert.equal(t.outside().length, before);
-    await page.waitFor(`!document.querySelector("[data-testid=open-link] footer button:last-child").disabled`);
-    await t.click("[data-testid=open-link] button", "Open");
     await t.until("the browser", () => last().did === "open");
     assert.deepEqual(last(), { did: "open", what: "https://example.com/docs?from=example" });
-    await t.gone("[data-testid=open-link]");
-  });
-  await report.check("Copy copies the address, and Escape does nothing", async () => {
-    await t.clickInside(EXAMPLE, link);
-    await t.click("[data-testid=open-link] button", "Copy");
-    await t.until("the copy", () => last().did === "copy" && last().what.startsWith("https://example.com/docs"));
-    await t.gone("[data-testid=open-link]");
-    const before = t.outside().length;
-    await t.clickInside(EXAMPLE, link);
-    await t.shows("[data-testid=open-link]");
-    await page.press(ESCAPE);
-    await t.gone("[data-testid=open-link]");
-    assert.equal(t.outside().length, before);
   });
   await report.check("another kind of link does nothing, and one within the page scrolls", async () => {
     const before = t.outside().length;
     await t.clickInside(EXAMPLE, "#page a[href^=mailto]");
     await t.clickInside(EXAMPLE, "#page a[href^='#']");
     await t.wait(500);
-    assert.deepEqual([await prompts(), t.outside().length], [0, before]);
+    assert.equal(t.outside().length, before);
     assert.equal(await t.inside(EXAMPLE, "1"), 1);
   });
   await report.check("open goes there, and does nothing from a hidden page", async () => {
@@ -94,21 +70,18 @@ export default async function (t, report) {
   const hostile = await t.install(t.folder("hostile"), { listener: t.listener.url });
   await visit("Hostile", HOSTILE);
   await t.until("the attacks", () => t.inside(HOSTILE, "document.body.dataset.done === '1'"));
-  // Chrome gives its frames a process of their own here, which the hostile case doesn't.
-  await report.check("in a process of its own it gets no further, but for WebRTC, which only the app's web views turn off", async () => {
-    const out = (await t.printed(hostile)).filter(({ got }) => got).map(({ attack }) => attack);
-    assert.deepEqual(out.filter((attack) => !attack.startsWith("WebRTC")), []);
+  await report.check("in a process of its own it gets no further than what the approval warns of", async () => {
+    const lines = await t.printed(hostile);
+    const { known } = lines.find((line) => line.known);
+    assert.deepEqual(lines.filter(({ got, attack }) => got && !known.includes(attack)).map(({ attack }) => attack), []);
   });
-  await report.check("after a real click, its faked ones reach one prompt and no further", async () => {
+  await report.check("after a real click, its faked ones open one address and no more", async () => {
     const before = t.outside().length;
     await t.clickInside(HOSTILE, "h1");
     await t.inside(HOSTILE, `fakeClicks("${t.listener.url}/faked")`);
-    await t.shows("[data-testid=open-link-address]", `${t.listener.url}/faked?data=0`);
-    await t.wait(1500);
-    assert.deepEqual([await prompts(), await page.evaluate(`document.querySelectorAll(".modal-backdrop").length`), t.outside().length], [1, 1, before]);
-    await page.press(ESCAPE);
-    await t.gone("[data-testid=open-link]");
-    assert.deepEqual([await prompts(), t.outside().length], [0, before]);
+    await t.until("the browser", () => t.outside().length > before);
+    await t.wait(700);
+    assert.deepEqual(t.outside().slice(before), [{ did: "open", what: `${t.listener.url}/faked?data=0` }]);
   });
 
   await report.check("nor does a real click let it open another kind of address, a window or anything else", async () => {
@@ -119,7 +92,7 @@ export default async function (t, report) {
     await t.inside(HOSTILE, "fakeOddClicks()");
     assert.equal(await t.inside(HOSTILE, `leaveWithAClick("${t.listener.url}/with-a-click")`), "");
     await t.wait(500);
-    assert.deepEqual([await prompts(), t.outside().length], [0, before.outside]);
+    assert.equal(t.outside().length, before.outside);
     assert.deepEqual(t.listener.hits.filter(([, path]) => path === "/with-a-click"), []);
     assert.equal(await windows(), before.windows);
     assert.match(await page.evaluate("location.pathname"), /^\/extension\//);
@@ -131,7 +104,7 @@ export default async function (t, report) {
     await page.waitFor(`location.pathname.startsWith("/compass")`);
     await t.inside(HOSTILE, `fakeClicks("${t.listener.url}/hidden")`);
     await t.wait(1000);
-    assert.deepEqual([await prompts(), t.outside().length], [0, before]);
+    assert.equal(t.outside().length, before);
   });
   await report.check("a web address is no target for ui.open", async () => {
     await visit("Example", EXAMPLE);
@@ -146,7 +119,6 @@ export default async function (t, report) {
     await visit("Sender", "Sender");
     await t.clickInside("Sender", "a");
     await t.until("the browser", () => last().what === "https://example.com/a;b?c=$d");
-    assert.equal(await prompts(), 0);
   });
   // Last: headless Chrome delivers nothing more to a nested frame after a key.
   await report.check("a key press counts as well", async () => {

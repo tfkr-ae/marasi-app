@@ -25,16 +25,10 @@ export default async function (t, report) {
     assert.equal(await t.inside(TITLE, "1"), null);
   });
   await step("its rail tile opens it, and it calls its own route", async () => {
-    await page.evaluate(`{ window.heights = new Set(); new MutationObserver((all) => all.forEach(({ target }) => target.matches("iframe") && heights.add(target.style.height))).observe(document.body, { subtree: true, attributeFilter: ["style"] }); }`);
     await t.click("[data-testid=interface-tile]", "Example");
     await ready();
     await add("one");
     await t.until("the note", async () => (await status()) === "Added one" && (await notes()) === "one");
-  });
-  // WebKit on macOS and iOS leaves a frame in a frame unpainted until then.
-  await step("its frame changes size as it opens, and is whole again", async () => {
-    await t.until("its whole height", () => page.evaluate(`heights.has("") && document.querySelector("[data-testid=interface-frame]").style.height === ""`));
-    assert.deepEqual(await page.evaluate("[...heights].sort()"), ["", "calc(100% - 1px)"]);
   });
   await step("a refused call gives the extension's own code", async () => {
     await press("refuse");

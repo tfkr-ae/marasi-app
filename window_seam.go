@@ -136,7 +136,7 @@ func (work windowWork) losesAnything() bool {
 func (a *App) windowClosed(id uint) {
 	a.work.drop(id)
 	a.windowsAt.drop(id)
-	a.interfacesLeft(id)
+	a.closeViewsOf(id)
 	a.endClosing(id)
 	a.windowsChanged()
 }

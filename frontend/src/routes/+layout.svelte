@@ -95,7 +95,6 @@
 	import { applyTextSize, systemTextScale, textSize } from "../stores/textSizeStore.js";
 	import { watchSystemTextScale } from "../lib/systemTextScale.js";
 	import { off, on, setWindowTitle } from "../lib/runtime.js";
-	import { readClipboardThroughGo } from "../lib/nativeClipboard.js";
 	import { pageName, windowTitle } from "../lib/windowTitle.js";
 	import { chefShown, mobile, mobileCheck, platform, platformCheck } from "../lib/platform.js";
 	import { applyColourScheme, setLightMode } from "../lib/lightMode.js";
@@ -148,8 +147,6 @@
 		keybindingCapture,
 	} from "../lib/keybindings/app.js";
 	import { interactActivator } from "../lib/interact.js";
-	import { createNetworkTool } from "../lib/networkTool.js";
-	import { webViewNetwork } from "../lib/service/index.js";
 	let showInteract = false;
 
 	// Lazy-loaded persistent tool components (stay mounted inside {#key $pagesKey}
@@ -196,13 +193,7 @@
 		(view) => (ExcalidrawView = view),
 	);
 
-	// On a phone these two show once no interface runs and the network is open.
-	const networkTool = createNetworkTool(webViewNetwork);
-	onDestroy(() => networkTool.show(null));
-	$: networkTool.show(!$mobile ? null : $page.url.pathname === "/interact" ? "interact" : $page.url.pathname === "/cyberchef" && $chefShown ? "cyberchef" : null);
-	$: cyberchefActive = $page.url.pathname === "/cyberchef" && (!$mobile || !$chefShown || $networkTool === "cyberchef");
-	let interactMounted = false;
-	$: if (showInteract && (!$mobile || $networkTool === "interact")) interactMounted = true;
+	$: cyberchefActive = $page.url.pathname === "/cyberchef";
 	$: excalidrawActive = $page.url.pathname === "/excalidraw";
 	$: if (cyberchefActive && $appState.started) {
 		cyberchefVisitedKey = $pagesKey;
@@ -518,7 +509,6 @@
 		UpstreamProxy: lazyModal(() => import("../lib/components/UpstreamProxyModal.svelte")),
 		UpstreamProxyCA: lazyModal(() => import("../lib/components/UpstreamProxyCAModal.svelte")),
 		UninstallExtension: lazyModal(() => import("../lib/extensions/UninstallModal.svelte")),
-		OpenLink: lazyModal(() => import("../lib/extensions/OpenLinkModal.svelte")),
 		ApproveExtension: lazyModal(() => import("../lib/extensions/ApprovalModal.svelte")),
 		CompassRule: lazyModal(() => import("../lib/compass/RuleModal.svelte")),
 		ExportReport: lazyModal(() => import("../lib/logbook/ExportReview.svelte")),
@@ -701,9 +691,6 @@
 		return menuDispatcher.isModalToggle(event, actionId, shortcutState());
 	}
 	let removeMenuShortcuts = () => {};
-	onMount(() => {
-		readClipboardThroughGo(navigator.clipboard);
-	});
 	// Mobile: a swipe down closes the open modal, drawer or menu.
 	onMount(() => {
 		let stop = () => {};
@@ -822,6 +809,18 @@
 		};
 	});
 	$: document.documentElement.classList.toggle("has-nav-rail", Boolean($appState.started));
+	// A page opened by a shortcut can have its tile out of the rail's view.
+	$: showRailTile($page.url.pathname);
+	const showRailTile = (path) =>
+		tick().then(() => {
+			const pages = document.querySelector(".nav-rail .app-bar-default");
+			const tile = [...(pages?.querySelectorAll("a") ?? [])].find((e) => e.getAttribute("href") === path);
+			if (!tile) return;
+			// Not scrollIntoView, which stops short of the tile's end in WebKit.
+			const [pane, { top, bottom }] = [pages.getBoundingClientRect(), tile.getBoundingClientRect()];
+			if (top < pane.top) pages.scrollTop += top - pane.top;
+			else if (bottom > pane.bottom) pages.scrollTop += bottom - pane.bottom;
+		});
 	onDestroy(() => document.documentElement.classList.remove("has-nav-rail"));
 </script>
 
@@ -1089,7 +1088,7 @@
 						<InterfacePages path={$page.url.pathname} />
 					{/key}
 				</div>
-				{#if Interact && interactMounted}
+				{#if Interact && showInteract}
 					<svelte:component this={Interact} />
 				{/if}
 			</div>
@@ -1178,7 +1177,7 @@
 <!-- The opening screen covers the app rather than replacing it, so the open
      project's pages stay mounted, exactly as they were, if the open fails. -->
 {#if $opening && $openingShown}
-	<div class="fixed inset-0 z-[998] overflow-auto bg-surface-50-900-token safe-area-pad">
+	<div data-covers-page class="fixed inset-0 z-[998] overflow-auto bg-surface-50-900-token safe-area-pad">
 		<OpeningScreen
 			state={$opening}
 			browse={filePickerShown($connectionStore.connection)}
@@ -1245,15 +1244,22 @@
 	:global(.nav-rail) {
 		/* Its own width, also where a font makes a label wider than that. */
 		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		overflow: hidden;
+	}
+	/* Only the pages scroll: Connections, the Color Scheme and Settings stay
+	   at the bottom, however many extensions have a tile. */
+	:global(.nav-rail .app-bar-default) {
 		overflow-x: hidden;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		scrollbar-width: none;
 	}
 	:global(.nav-rail [data-rail-page] .app-rail-label) {
 		display: flex;
 		justify-content: center;
 	}
-	:global(.nav-rail::-webkit-scrollbar) {
+	:global(.nav-rail .app-bar-default::-webkit-scrollbar) {
 		display: none;
 	}
 

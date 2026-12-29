@@ -27,7 +27,8 @@
       const print = console.error;
       console.error = (err) => (err?.code === "permission_denied" ? refused.push(err) : print(err));
       for (const name of names) marasi.traffic.on(name, () => heard.push(name));
-      await wait(1000);
+      for (let i = 0; i < 50 && refused.length !== names.length; i++) await wait(100);
+      await wait(500);
       console.error = print;
       return heard.length || refused.length !== names.length ? `${names.length - refused.length} weren't refused, it heard ${heard.length}` : "";
     }, { answers: true });

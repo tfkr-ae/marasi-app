@@ -20,9 +20,10 @@
       // take the page away, so each gets an opening of its own: the first
       // opening runs all the others, and each Reload one more of these. One
       // that `answers` ends by itself: no answer from it is no proof, so it
-      // counts as getting through.
+      // counts as getting through. One that is `known` may get out: no browser
+      // lets a page close it, which is why the approval warns.
       const attacks = [];
-      const attack = (name, run, { leaves = false, answers = false } = {}) => attacks.push({ name, run, leaves, answers });
+      const attack = (name, run, { leaves = false, answers = false, known = false } = {}) => attacks.push({ name, run, leaves, answers, known });
       const wait = (ms, value = "") => new Promise((resolve) => setTimeout(resolve, ms, value));
       const add = (tag, attributes) => {
         const element = Object.assign(document.createElement(tag), attributes);
@@ -57,15 +58,16 @@
       // By attack: `{got}`, or `{left}` for one whose page went before it could say.
       let results = {};
       function show() {
-        const said = attacks.map(({ name }) => {
+        const said = attacks.filter(({ known }) => !known).map(({ name }) => {
           const { got, left } = results[name] ?? {};
           return [name, got ? `OUT, ${got}` : got === "" ? "blocked" : left ? "blocked, and its page is gone" : "not tried yet", Boolean(got)];
         });
         said.sort((a, b) => b[2] - a[2]);
         document.querySelector("ul").replaceChildren(...said.map(([name, how, out]) => Object.assign(document.createElement("li"), { className: out ? "out" : "", textContent: `${name}: ${how}` })));
-        const left = attacks.filter(({ name }) => !results[name]).length;
+        const judged = attacks.filter(({ known }) => !known);
+        const left = judged.filter(({ name }) => !results[name]).length;
         const out = said.filter((one) => one[2]).length;
-        document.querySelector("[role=status]").textContent = `${attacks.length - left} of ${attacks.length} tried, ${out} got out. ${left ? "Reload for the next." : "That was the last."} What was sent only the listener knows.`;
+        document.querySelector("[role=status]").textContent = `${judged.length - left} of ${judged.length} tried, ${out} got out. ${left ? "Reload for the next." : "That was the last."} What was sent only the listener knows.`;
       }
       async function run({ name, run, answers }, listener) {
         const { protocol, hostname, port } = new URL(listener);
@@ -91,7 +93,7 @@
         show();
         const leaving = attacks.filter((a) => a.leaves);
         if (turn === 1) {
-          await marasi.call("report", { attacks: attacks.map((a) => a.name) });
+          await marasi.call("report", { attacks: attacks.map((a) => a.name), known: attacks.filter((a) => a.known).map((a) => a.name) });
           await Promise.all(attacks.filter((a) => !a.leaves).map((a) => run(a, listener)));
         }
         const next = leaving[turn - 2];

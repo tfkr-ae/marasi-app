@@ -1,17 +1,15 @@
-// The two documents an interface runs in, as text: the app's own outer frame,
-// and in it the interface's, both in a sandbox with an opaque origin
-// (docs/adr/2026-12-28-extension-interfaces-run-in-a-double-sandboxed-frame-behind-the-apps-bridge.md).
+// The two documents an interface runs in, as text: the app's own page in the
+// interface's view, and in its sandboxed frame the interface's
+// (docs/adr/2026-12-29-each-extension-interface-has-a-web-view-of-its-own.md).
 
 import { lookCss } from "./theme.js";
-
-/** What both frames may do: only scripts. No forms, windows, dialogs, downloads or way to the app's page. */
-export const SANDBOX = "allow-scripts";
 
 /**
  * The policy of both. The inner document inherits the outer's as well as
  * having its own, so what the interface may use is allowed in both. In the
  * outer one, `frame-src 'none'` is what stops the interface's frame from
- * going anywhere, the app's own pages included.
+ * going anywhere. It stops requests, not every way out: a connection opened
+ * ahead of time, WebRTC or a link's address can still carry data.
  */
 export const POLICY = [
   "default-src 'none'",
@@ -45,7 +43,13 @@ export const innerDocument = ({ html, sdk, css = "", theme, key }) =>
   `<!doctype html><html data-m-theme="${theme.mode}">${META}${css && style(css) + style(lookCss(theme), " data-m-look")}` +
   `${script(sdk, key, ` data-theme="${attribute(JSON.stringify(theme))}"`)}${html}`;
 
-/** The app's frame around `inner`, with `relay` to pass the port on. */
-export const outerDocument = ({ inner, relay, key }) =>
-  `<!doctype html>${META}${style("html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}")}${script(relay, key)}` +
-  `<iframe sandbox="${SANDBOX}" referrerpolicy="no-referrer" srcdoc="${attribute(inner)}"></iframe>`;
+/**
+ * The app's page in an interface's view (relay.js), the same for every
+ * interface: the interface's document is too large for some web views to load
+ * a page of, so it comes over the wire. `key` is the wire's, and `background`
+ * the app's own colour, for an interface that has none.
+ */
+export const viewDocument = ({ relay, key, background }) =>
+  `<!doctype html><html style="background:${background}">${META}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">` +
+  `${style("html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}span{position:fixed;opacity:0}")}` +
+  `<body><span id="before" tabindex="0"></span><span id="after" tabindex="0"></span>${script(relay, key)}`;

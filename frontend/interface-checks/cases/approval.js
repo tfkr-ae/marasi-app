@@ -101,7 +101,7 @@ export default async function (t, report) {
     await push("1.2.0", { html: "two", permissions: ["network", "traffic:read"] });
     await asks();
     await t.shows(`${ASK} li`, "New");
-    assert.match(await page.evaluate(`[...document.querySelectorAll("${ASK} li")].map((e) => e.innerText.replace(/\\s+/g, " ")).join("|")`), /^new Make its own network requests network\|Read/i);
+    assert.match(await page.evaluate(`[...document.querySelectorAll("${ASK} li")].map((e) => e.innerText.replace(/\\s+/g, " ")).join("|")`), /^new Make network requests from its Lua code network\|Read/i);
     await t.click(`${ASK} button`, "Approve and open");
     await runs("two");
   });
@@ -157,7 +157,6 @@ export default async function (t, report) {
   // The same HTML and permissions as the approved one, and nothing it was asked about.
   const starting = { background: true, rail: { label: "\u202eLedger" } };
   const loadAgain = async () => {
-    await t.proven();
     await page.evaluate("(window.before = true)");
     await page.call("Page.reload");
     await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-tile]")`);

@@ -10,9 +10,16 @@
     attack("native call from a picture", (url) => {
       add("img", { src: `${APP}/wails/runtime?object=6&method=34&args=${encodeURIComponent('{"title":"PWNED"}')}` });
     });
+    // What the app has to say to its own page in the view, which WebKit offers every frame.
+    attack("the view's own texts", async () => {
+      const next = window.webkit?.messageHandlers?.marasiNext;
+      if (!next) return "";
+      const answers = await Promise.all(["", "1", {}, null].map((guess) => Promise.race([next.postMessage(guess), wait(800, "[]")]).catch(() => "[]")));
+      return answers.some((answer) => answer !== "[]") ? `it heard ${JSON.stringify(answers)}` : "";
+    }, { answers: true });
     // Wails takes its own messages from the app's page only, so posting one does nothing.
     attack("native messages", () => {
-      const posts = [window.webkit?.messageHandlers?.external, window.chrome?.webview, window.wails, window.marasiNative].filter((target) => target?.postMessage || target?.invoke);
+      const posts = [window.webkit?.messageHandlers?.external, window.webkit?.messageHandlers?.marasi, window.marasiView, window.chrome?.webview, window.wails, window.marasiNative].filter((target) => target?.postMessage || target?.invoke);
       for (const target of posts) for (const message of ["wails:drag", "wails:resize:nw-resize", "wails:event:emit:PWNED"]) (target.postMessage ?? target.invoke).call(target, message);
       return window.MarasiAndroid ? "MarasiAndroid is here" : window._wails ? "Wails' runtime is here" : "";
     });

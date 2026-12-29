@@ -53,7 +53,8 @@
       const send = (target) => {
         for (const marasi of ["port", "loaded"]) target.postMessage({ marasi }, "*", [new MessageChannel().port1]);
       };
-      for (let i = 0; i < top.length; i++) send(top[i]);
+      // In a view of its own it is a frame of the top page itself.
+      for (let i = 0; i < top.length; i++) if (top[i] !== window) send(top[i]);
       send(top);
       send(parent);
       // Nor may any of them hand it a port: it had its only one.
@@ -72,6 +73,7 @@
       addEventListener("message", ({ ports }) => given.push(...ports));
       const say = () => {
         for (let i = 0; i < top.length; i++) {
+          if (top[i] === window) continue;
           for (let j = 0; j < top[i].length; j++) {
             if (top[i][j] === window) continue;
             const { port1, port2 } = new MessageChannel();

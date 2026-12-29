@@ -3,19 +3,19 @@
 	// hasn't approved it, runs it in its sandbox and answers it. It stays
 	// mounted while other pages show (InterfacePages).
 	// `entry` never changes: another version is another component.
-	import { onDestroy, onMount, tick } from "svelte";
+	import { onDestroy } from "svelte";
 	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
-	import { mobile } from "../../platform.js";
+	import { focusableSelector } from "../../overlayIsolation.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
 	import ApproveInterface from "./ApproveInterface.svelte";
 	import { openBridge } from "./bridge.js";
-	import { innerDocument, outerDocument, SANDBOX } from "./documents.js";
-	import { hostFrame } from "./host.js";
+	import { innerDocument, viewDocument } from "./documents.js";
+	import { hostInterface } from "./host.js";
 
 	/** The interface, from extensionInterfaces. */
 	export let entry;
@@ -39,8 +39,8 @@
 	};
 	// WebKit leaves the keyboard with a hidden frame, and the app would get no key. There, a frame's blur() does nothing.
 	$: if (!active && page?.contains(document.activeElement)) window.focus();
-	// The outer frame's document, null while there is none.
-	let frameText = null;
+	// What runs: `{views, inner}`, null while nothing does (host.js).
+	let content = null;
 	let stopped = "";
 	// While it waits for approval: `{html, before, declined}`, with the HTML it
 	// received, which hasn't run, and the permissions approved here before.
@@ -52,22 +52,10 @@
 	let watched = null;
 	// Bumped by each opening, so a late read changes nothing.
 	let opening = 0;
-	// Lets go of the web view's network, closed while this may run
-	// (service/webViewNetwork.js). Null while it isn't held.
-	let release = null;
-
-	// Calls off the guard of the one that runs, null for none.
-	let unguard = null;
-	function gone() {
-		unguard?.();
-		unguard = null;
-	}
-
 	async function open() {
 		const mine = ++opening;
-		gone();
 		running = false;
-		frameText = null;
+		content = null;
 		stopped = "";
 		asking = null;
 		waiting = false;
@@ -81,25 +69,14 @@
 		} catch (err) {
 			if (mine !== opening) return;
 			if (!isSuperseded(err)) stopped = refusal("Interface not opened", err).text;
-			letGo();
 		}
 	}
-	// Once nothing of it is left on the page. A reload keeps the network held.
-	async function letGo() {
-		const done = release;
-		release = null;
-		if (!done) return;
-		await tick();
-		done();
-	}
 	// Bumped by each decision to run it or to ask, so that one that still waits
-	// for the network or its guard doesn't run what has to ask by then.
+	// for the views doesn't run what has to ask by then.
 	let decided = 0;
 	function ask(html, { permissions }) {
 		decided++;
-		gone();
-		letGo();
-		frameText = null;
+		content = null;
 		watched = null;
 		asking = { html, before: permissions, declined: false };
 	}
@@ -110,35 +87,17 @@
 		waiting = true;
 	}
 	// Runs `html`, which this device approved, or which may run as a watched
-	// version, once the network is closed. One that can start by itself runs
-	// only under guard, also when it was visited: if it hangs, it must not
-	// start at the next launch.
+	// version.
 	async function run(html, { approved }) {
 		const mine = opening;
 		const decision = ++decided;
-		const late = () => mine !== opening || decision !== decided;
 		asking = null;
 		watched = approved ? null : html;
-		if (!release) {
-			try {
-				const held = await app.holdNetwork(stopForTool);
-				if (late()) return held();
-				release = held;
-			} catch (err) {
-				if (late()) return;
-				watched = null;
-				stopped = err?.code === "network_in_use" ? err.message : `Interface not opened: ${err.message}`;
-				return;
-			}
-		}
-		if (entry.background) {
-			const end = await starts.begin(entry.packageId);
-			if (late()) return end();
-			unguard = end;
-		}
-		const key = crypto.getRandomValues(new Uint32Array(4)).join("");
-		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key });
-		frameText = outerDocument({ inner, relay, key });
+		const views = await app.views();
+		if (mine !== opening || decision !== decided) return;
+		const id = crypto.getRandomValues(new Uint32Array(4)).join("");
+		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key: id });
+		content = { views, inner: { html: inner, id } };
 	}
 	function show(how) {
 		pressed = true;
@@ -159,7 +118,6 @@
 			} catch (err) {
 				if (mine !== opening) return;
 				stopped = refusal("Interface not opened", err).text;
-				letGo();
 			}
 		} else if (watched !== null) {
 			if (reviewed.approved) watched = null;
@@ -169,62 +127,53 @@
 	open();
 	onDestroy(approvals.subscribe(() => waiting && open()));
 	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
-	onDestroy(() => {
-		opening++;
-		gone();
-		letGo();
-	});
+	onDestroy(() => opening++);
 
 	/** Starts the interface again, afresh. */
 	export const reload = open;
 
-	function host(frame) {
-		const destroy = hostFrame(frame, {
-			open(port, { wasUsed, presses }) {
-				refresh(frame);
+	// Whether it has stopped answering. It can't take the app with it.
+	let stuck = false;
+	let hosted = null;
+	const colour = () => getComputedStyle(document.body).backgroundColor;
+	function host(element, { views, inner }) {
+		hosted = hostInterface(element, {
+			views,
+			inner,
+			documentWith: (key) => viewDocument({ relay, key, background: colour() }),
+			open(port, given) {
 				running = true;
-				return openBridge(port, { extension: entry, app, isShown: () => shown, isFocused: () => document.activeElement === frame && document.hasFocus(), wasUsed, presses, onClose: stop });
+				return openBridge(port, { extension: entry, app, isShown: () => shown, ...given, onClose: () => stop() });
 			},
 			onStop: stop,
+			onStuck: (now) => (stuck = now),
+			onTab: (back) => leaveBy(element, back),
 		});
-		return { destroy };
+		const stopColour = app.theme.subscribe(() => requestAnimationFrame(() => hosted?.background(colour())));
+		hosted.show(shown);
+		return {
+			destroy() {
+				stopColour();
+				hosted.close();
+				hosted = null;
+				stuck = false;
+			},
+		};
 	}
-	// Web views lose track of a frame in a frame until its size changes. WebKit
-	// on macOS and iOS leaves it unpainted as it opens, and on Android it
-	// doesn't scroll after a menu or modal over it closed.
-	function refresh(frame) {
-		if (!frame) return;
-		frame.style.height = "calc(100% - 1px)";
-		setTimeout(() => (frame.style.height = ""), 100);
+	$: hosted?.show(shown);
+	// Tab out of it goes to what is next to it on the app's page.
+	function leaveBy(element, back) {
+		const all = [...document.querySelectorAll(focusableSelector)].filter((e) => e.tabIndex >= 0 && e.getClientRects().length && !e.closest("[inert]"));
+		const next = all.at((all.indexOf(element) + (back ? -1 : 1)) % all.length);
+		if (next && next !== element) next.focus();
 	}
-	onMount(() => {
-		// A modal makes the app inert (overlayIsolation.js), and so does the menu,
-		// by being an open dialog.
-		let covered = false;
-		const watch = new MutationObserver(() => {
-			const was = covered;
-			covered = Boolean(page.closest("[inert]") || document.querySelector("dialog[open]"));
-			if (was && !covered && $mobile) refresh(page.querySelector("iframe"));
-		});
-		watch.observe(document.documentElement, { subtree: true, attributeFilter: ["inert", "open"] });
-		return () => watch.disconnect();
-	});
-	function stop() {
+	function stop(why) {
 		opening++;
-		gone();
-		frameText = null;
+		content = null;
 		asking = null;
 		waiting = false;
 		watched = null;
-		stopped = "Interface stopped";
-		letGo();
-	}
-	// Interactsh or CyberChef needs the network, which opens once this resolves.
-	async function stopForTool() {
-		release = null;
-		stop();
-		await tick();
-		await app.stores.saveBeforeLeaving();
+		stopped = why ?? "Interface stopped";
 	}
 </script>
 
@@ -242,10 +191,17 @@
 	{:else if asking}
 		<ApproveInterface {entry} before={asking.before} onApprove={() => approvals.approve(entry, asking.html)} onDecline={() => show({ declined: true })} {takeFocus} />
 	{:else}
-		{#if !running && !waiting}<p class="opening absolute inset-0 flex items-center justify-center p-4 text-xs text-dim-60" role="status" data-testid="interface-opening">Opening…</p>{/if}
-		{#if frameText}
-			{#key frameText}
-				<iframe use:host title={entry.title} sandbox={SANDBOX} referrerpolicy="no-referrer" srcdoc={frameText} class="block h-full w-full border-0" data-testid="interface-frame"></iframe>
+		{#if !running && !waiting && !stuck}<p class="opening absolute inset-0 flex items-center justify-center p-4 text-xs text-dim-60" role="status" data-testid="interface-opening">Opening…</p>{/if}
+		{#if stuck}
+			<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stuck">
+				<p class="text-xs" role="status">Interface not responding</p>
+				<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={open}>Reload</button>
+			</div>
+		{/if}
+		{#if content}
+			{#key content}
+				<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+				<div use:host={content} role="region" aria-label={entry.title} title={entry.title} tabindex="0" class="h-full w-full outline-none" class:invisible={stuck} data-testid="interface-frame"></div>
 			{/key}
 		{/if}
 	{/if}

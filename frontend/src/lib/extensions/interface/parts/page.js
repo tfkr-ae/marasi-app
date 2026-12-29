@@ -5,13 +5,12 @@
 // own mark that the researcher used the interface in the last few seconds
 // (relay.js), which no code in the interface can set. It says nothing of what
 // they meant. A hostile interface can wait for any click and then copy, open
-// a save dialog or follow a link of its choice. So a file still goes through
-// the save dialog, and a link through the prompt unless the extension was
-// approved to send data out.
+// a save dialog or follow a link of its choice. A file still goes through the
+// save dialog. A link opens: its address can carry data, as the approval says.
 import { get } from "svelte/store";
 import { encodeBase64Bytes } from "../../../service/bytes.js";
 import { showToast, toastError, TOAST_KINDS } from "../../../toasts.js";
-import { exfiltrates, shortName } from "../../extensionText.js";
+import { shortName } from "../../extensionText.js";
 import { toResult } from "../../openTarget.js";
 import { fileNameOf, webAddress } from "../address.js";
 import { bytes, filled, isNil, oneOf, string } from "../arguments.js";
@@ -23,10 +22,10 @@ const NEXT_LINK_MS = 1000;
 /** As much of a message as a toast could show. */
 const MAX_TOAST = 500;
 
-// By mount: its toaster, its link prompt, and when it last opened a link.
+// By mount: its toaster, and when it last opened a link.
 const states = new WeakMap();
 function stateOf(mount) {
-  if (!states.has(mount)) states.set(mount, { toaster: createToaster(mount.app.page.toastStore), prompt: null, linkAt: -Infinity });
+  if (!states.has(mount)) states.set(mount, { toaster: createToaster(mount.app.page.toastStore), linkAt: -Infinity });
   return states.get(mount);
 }
 
@@ -78,19 +77,11 @@ async function followLink(mount, href) {
   const address = webAddress(href);
   if (!address) throw refuse("invalid_argument", "Only a whole http or https address opens");
   await used(mount, "A link");
-  const { modalStore, openLink, copyText } = mount.app.page;
   if (modalOpen(mount)) throw refuse("busy", "A dialog is open");
   const state = stateOf(mount);
-  const { name, permissions } = mount.extension() ?? { permissions: [] };
-  if (!name) return;
-  if (!exfiltrates(permissions)) {
-    state.prompt = { type: "component", component: "OpenLink", meta: { address, name, openLink, copyText } };
-    modalStore.trigger(state.prompt);
-    return;
-  }
   if (Date.now() - state.linkAt < NEXT_LINK_MS) throw refuse("busy", "A link was just opened");
   state.linkAt = Date.now();
-  await openLink(address).catch((err) => toastError(state.toaster, "Link not opened", err));
+  await mount.app.page.openLink(address).catch((err) => toastError(state.toaster, "Link not opened", err));
 }
 
 export const page = {
@@ -102,12 +93,5 @@ export const page = {
     // What the SDK sends for a clicked link; it offers no method for it.
     "ui.link": { permission: null, run: followLink },
   },
-  start: (mount) => () => {
-    const state = states.get(mount);
-    state?.toaster.stop();
-    if (!state?.prompt) return;
-    // Only while it is there: an update builds the open dialog again, whoever's it is.
-    const { modalStore } = mount.app.page;
-    if (get(modalStore).includes(state.prompt)) modalStore.update((queue) => queue.filter((modal) => modal !== state.prompt));
-  },
+  start: (mount) => () => states.get(mount)?.toaster.stop(),
 };

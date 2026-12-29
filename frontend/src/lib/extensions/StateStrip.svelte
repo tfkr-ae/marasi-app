@@ -10,12 +10,11 @@
 	export let ext;
 	export let actions = {};
 	/** Whether its interface wasn't started (stripsOf). */
-	export let held = false;
 
 	const TONES = { warning: "bg-warning-500/20", error: "bg-error-500/15", neutral: "bg-surface-100 dark:bg-surface-800" };
 </script>
 
-{#each stripsOf(ext, { held, interfacesOff: !$interfacesAllowed }) as strip (strip.key)}
+{#each stripsOf(ext, { interfacesOff: !$interfacesAllowed }) as strip (strip.key)}
 	<div
 		class="ext-strip flex max-h-40 flex-none flex-wrap items-center gap-2 overflow-auto border-b border-surface-500/30 px-4 py-2 text-xs {TONES[strip.tone]}"
 		data-testid="extension-strip"

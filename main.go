@@ -43,8 +43,6 @@ func main() {
 		LogLevel:       slog.LevelError,
 	}
 	modifyOptionsForIOS(&opts)
-	turnOffFrameWebRTC(&opts)
-	turnOffFramePreconnect()
 	wails := application.New(opts)
 	app.wails = wails
 	quitOnSignal(app)

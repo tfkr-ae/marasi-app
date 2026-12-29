@@ -91,7 +91,7 @@ Make one on a second config dir, whose instance has its own approvals: start a s
 
 ```bash
 node frontend/interface-checks/packages.js "$MARASI_VERIFY_STATE_DIR"/packages
-node frontend/interface-checks/listener.js 24000 127.0.0.1 &   # every hit is a line; there must be none
+node frontend/interface-checks/listener.js 24000 127.0.0.1 &   # every hit is a line; "(connected)" alone is a connection opened ahead of time, which the approval warns of
 marasi() { "$MARASI_VERIFY_STATE_DIR"/bin/marasi --config-dir "$MARASI_VERIFY_STATE_DIR"/marasi "$@" </dev/null; }
 marasi extension push "$MARASI_VERIFY_STATE_DIR"/packages/example
 marasi extension push "$MARASI_VERIFY_STATE_DIR"/packages/hostile

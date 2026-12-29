@@ -17,10 +17,6 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 // APP_SERVER runs another build, such as one broken on purpose.
 const APP = process.env.APP_SERVER || path.join(ROOT, "bin", "marasi-app-server");
 const run = promisify(execFile);
-// What the app's web views run in every frame, for a case that exports
-// `webRTCOff`. The server build's page is in the researcher's own browser,
-// which keeps WebRTC (frame_webrtc_other.go), as it does in the other cases.
-const WEBRTC_OFF = fs.readFileSync(path.join(ROOT, "resources/frames/webrtc_off.js"), "utf8");
 /** How long a wait may take. Only a failure takes that long, so it is for a busy machine. */
 const LIMIT_MS = 60000;
 // Else Chrome can run an interface's timers once a second, though it is on
@@ -113,11 +109,10 @@ const asPhone = (os) => `{
 }`;
 
 /**
- * Starts everything. `cli` is a Marasi binary. With `webRTCOff`, no frame has
- * WebRTC. With `phone`, the page is a phone's (`PHONE`), paired with the
+ * Starts everything. `cli` is a Marasi binary.  With `phone`, the page is a phone's (`PHONE`), paired with the
  * service: Android's, or an iPhone's for "ios". `env` is added to the app's.
  */
-export async function startApp({ cli, phone = false, webRTCOff = false, env: more = {} }) {
+export async function startApp({ cli, phone = false, env: more = {} }) {
   // Short: the service's socket path must fit in 104 bytes.
   const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "mif-"));
   const home = path.join(dir, "home");
@@ -168,10 +163,8 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
 
     const listener = await startListener();
     stops.push(() => listener.close());
-    // The app turns preconnect off in every web view (browser_preferences.go),
-    // which no page can do, so this browser has it off as WebView2 does.
     const browser = async (options) => {
-      const chrome = await launchChrome({ script: webRTCOff ? WEBRTC_OFF : null, preferences: { net: { network_prediction_options: 2 } }, switches: UNTHROTTLED, ...options });
+      const chrome = await launchChrome({ switches: UNTHROTTLED, ...options });
       stops.push(() => chrome.close());
       return chrome;
     };
@@ -267,8 +260,6 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
       cliConfig: config,
       /** The port of Marasi's proxy, on 127.0.0.1. */
       proxyPort,
-      /** Waits until the app has seen every started interface run well: one whose page loads again before that is held. */
-      proven: () => until("the interfaces to be proven", () => !/^interfaces_unproven:/m.test(fs.readFileSync(path.join(appConfig, "marasi_appconfig.yaml"), "utf8")), { stuck }),
       /** Moves fingers in the page along `paths`, each `[[x, y], …]`, all as long. */
       async touch(...paths) {
         const at = (step) => paths.map((path, id) => ({ x: path[step][0], y: path[step][1], id }));

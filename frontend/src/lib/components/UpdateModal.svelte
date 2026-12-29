@@ -81,10 +81,10 @@
 
 {#if $modalStore[0] && update}
 	<div
-		class="card w-modal-wide shadow-xl text-surface-900-50-token flex overflow-hidden"
-		style="min-height: 24rem"
+		class="card w-modal-wide shadow-xl text-surface-900-50-token flex max-h-[85vh] overflow-hidden"
+		style="min-height: min(24rem, 85vh)"
 	>
-		<aside class="w-72 shrink-0 border-r border-surface-300 dark:border-surface-600 p-4 flex flex-col">
+		<aside class="w-72 shrink-0 border-r border-surface-300 dark:border-surface-600 p-4 flex flex-col overflow-y-auto">
 			<h2 class="text-base font-bold">Update</h2>
 			<ol class="mt-4" aria-label="Update steps">
 				{#each panel.steps as step, i (step.id)}
@@ -155,7 +155,10 @@
 				</button>
 			</header>
 
-			<div class="mt-3 flex-1 overflow-y-auto text-sm" aria-live="polite">
+			<!-- Only this scrolls, so long notes leave the buttons in reach.
+			     Focusable, so the keys can scroll it. -->
+			<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+			<div class="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain text-sm" aria-live="polite" tabindex="0" role="region" aria-label={failure ? "Failed" : panel.heading}>
 				{#if failure}
 					<aside class="alert variant-soft-error" role="alert">
 						<AlertTriangle size={18} />
