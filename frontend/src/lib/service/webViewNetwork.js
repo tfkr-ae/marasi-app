@@ -17,13 +17,14 @@ const inUse = () => Object.assign(new Error("Interface stopped"), { code: "netwo
 
 /**
  * `limit` resolves to what tells the app's native side, null on a desktop,
- * where nothing here does anything. It takes `{closed, origins, page, turn}`
+ * where the web view connects nowhere by itself. There, `blocked()` resolves to
+ * why that isn't so, or "". `limit` takes `{closed, origins, page, turn}`
  * and resolves once that holds. The native side outlives the page, so the number
  * `page()` gives, larger for each later page, and `turn` let it drop a message that comes
  * late. `settle` resolves once the web view has dealt with what the page's
  * frames asked of it so far.
  */
-export function createWebViewNetwork({ limit, settle, page }) {
+export function createWebViewNetwork({ limit, blocked = async () => "", settle, page }) {
 	const origins = new Set();
 	// The interfaces that run, or are about to. The network is open only
 	// while there are none.
@@ -87,7 +88,11 @@ export function createWebViewNetwork({ limit, settle, page }) {
 		 * `stop()` takes the interface away and resolves once it is gone.
 		 */
 		async hold(stop) {
-			if (!(await limit)) return () => {};
+			if (!(await limit)) {
+				const why = await blocked();
+				if (why) throw new Error(why);
+				return () => {};
+			}
 			if (tools) throw inUse();
 			const hold = { stop, running: false, stopped: false };
 			holds.add(hold);

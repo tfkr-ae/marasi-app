@@ -23,4 +23,5 @@ func turnOffFramePreconnect() {
 	if err != nil {
 		handleWailsError(fmt.Errorf("turning preconnect off: %w", err))
 	}
+	framePreconnectOff.Store(err == nil)
 }

@@ -166,6 +166,11 @@ test("a desktop's web view is left alone, and a tool stops nothing", async () =>
   assert.deepEqual([view.told.length, view.running.size], [0, 2]);
 });
 
+test("on a desktop that couldn't turn early connections off, an interface doesn't run and says why", async () => {
+  const network = createWebViewNetwork({ limit: Promise.resolve(null), blocked: async () => "Needs macOS 13.3 or later" });
+  await assert.rejects(network.hold(async () => {}), { message: "Needs macOS 13.3 or later" });
+});
+
 test("reopened counts each time the network opens after it was closed", async () => {
   const { view, network } = setup();
   const seen = [];

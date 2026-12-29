@@ -8,32 +8,68 @@
 #import <WebKit/WebKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <stdbool.h>
 
 static NSString *frameScriptSource;
 static id (*initWebView)(id, SEL, CGRect, WKWebViewConfiguration *);
 
 #if TARGET_OS_OSX
+void marasiKeepFrameLinksIn(void);
+void marasiPrepareFrameLinks(WKWebViewConfiguration *configuration);
+bool marasiStaysOnPage(void);
+
+// Why an interface can't be kept offline here, or NULL once a web view is.
+static const char *blocked = "The web view can't be kept offline";
+
+static id preconnectFeature(void) {
+    SEL list = NSSelectorFromString(@"_features");
+    if (![WKPreferences respondsToSelector:list]) return nil;
+    for (id feature in ((id (*)(id, SEL))objc_msgSend)([WKPreferences class], list)) {
+        if ([[feature valueForKey:@"key"] isEqual:@"LinkPreconnect"]) return feature;
+    }
+    return nil;
+}
+
 // A page's Content Security Policy doesn't cover <link rel="preconnect"> or
-// dns-prefetch, so a
-// frame with no network could still open a connection to a host whose name
-// carries data. WebKit has a switch for it, but no public one. iOS needs
-// another way: the App Store takes no private API.
+// dns-prefetch, so a frame with no network could still open a connection to a
+// host whose name carries data. WebKit has a switch for it, but no public one,
+// and none that the app can find before macOS 13.3. iOS needs another way: the
+// App Store takes no private API.
 static void turnOffPreconnect(WKPreferences *preferences) {
     SEL lookups = NSSelectorFromString(@"_setDNSPrefetchingEnabled:");
     if ([preferences respondsToSelector:lookups]) {
         ((void (*)(id, SEL, BOOL))objc_msgSend)(preferences, lookups, NO);
     }
-    SEL list = NSSelectorFromString(@"_features");
+    id feature = preconnectFeature();
     SEL set = NSSelectorFromString(@"_setEnabled:forFeature:");
-    if ([WKPreferences respondsToSelector:list] && [preferences respondsToSelector:set]) {
-        NSArray *features = ((id (*)(id, SEL))objc_msgSend)([WKPreferences class], list);
-        for (id feature in features) {
-            if (![[feature valueForKey:@"key"] isEqual:@"LinkPreconnect"]) continue;
-            ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, set, NO, feature);
-            return;
-        }
+    if (feature != nil && [preferences respondsToSelector:set]) {
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, set, NO, feature);
     }
-    NSLog(@"Marasi: this WebKit has no switch for preconnect, so an extension interface can open connections");
+}
+
+// Whether both are off, as the web view's own preferences say.
+static BOOL preconnectIsOff(WKPreferences *preferences) {
+    SEL lookups = NSSelectorFromString(@"_dnsPrefetchingEnabled");
+    // Newer WebKit looks no name up for a link, and may drop the switch.
+    if ([preferences respondsToSelector:lookups] && ((BOOL (*)(id, SEL))objc_msgSend)(preferences, lookups)) return NO;
+    id feature = preconnectFeature();
+    SEL get = NSSelectorFromString(@"_isEnabledForFeature:");
+    return feature != nil && [preferences respondsToSelector:get] &&
+        !((BOOL (*)(id, SEL, id))objc_msgSend)(preferences, get, feature);
+}
+
+// Sees that `webView`, just made, is as the frames in it need.
+static void checkWebView(WKWebView *webView) {
+    // A force click on a link would load its page.
+    webView.allowsLinkPreview = NO;
+    if (preconnectIsOff(webView.configuration.preferences) && !webView.allowsLinkPreview) blocked = NULL;
+    else if (@available(macOS 13.3, *)) blocked = "The web view can't be kept offline";
+    else blocked = "Needs macOS 13.3 or later";
+}
+
+const char *marasiInterfacesBlocked(void) {
+    if (blocked != NULL) return blocked;
+    return marasiStaysOnPage() ? NULL : "The web view can't be kept offline";
 }
 #endif
 
@@ -50,8 +86,13 @@ static id initWebViewWithFrameScript(id self, SEL _cmd, CGRect frame, WKWebViewC
     [configuration.userContentController addUserScript:script];
 #if TARGET_OS_OSX
     turnOffPreconnect(configuration.preferences);
-#endif
+    marasiPrepareFrameLinks(configuration);
+    id webView = initWebView(self, _cmd, frame, configuration);
+    checkWebView(webView);
+    return webView;
+#else
     return initWebView(self, _cmd, frame, configuration);
+#endif
 }
 
 void marasiAddFrameScript(const char *source) {
@@ -59,4 +100,7 @@ void marasiAddFrameScript(const char *source) {
     Method method = class_getInstanceMethod([WKWebView class], @selector(initWithFrame:configuration:));
     initWebView = (id (*)(id, SEL, CGRect, WKWebViewConfiguration *))method_setImplementation(
         method, (IMP)initWebViewWithFrameScript);
+#if TARGET_OS_OSX
+    marasiKeepFrameLinksIn();
+#endif
 }

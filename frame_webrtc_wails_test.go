@@ -11,7 +11,7 @@ import (
 )
 
 // On Windows the frame script reaches Wails' web view through its unexported
-// names (frame_webrtc_windows.go), which the compiler can't check. This reads
+// names (frame_webrtc_windows.go, frame_links_windows.go), which the compiler can't check. This reads
 // them from the Wails version go.mod pins, on any system.
 func TestWailsKeepsTheWebViewFrameScriptsNeed(t *testing.T) {
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/wailsapp/wails/v3").Output()
@@ -23,6 +23,7 @@ func TestWailsKeepsTheWebViewFrameScriptsNeed(t *testing.T) {
 	for _, field := range []struct{ file, typeName, name, want string }{
 		{filepath.Join(application, "webview_window.go"), "WebviewWindow", "impl", "webviewWindowImpl"},
 		{filepath.Join(application, "webview_window_windows.go"), "windowsWebviewWindow", "chromium", "*edge.Chromium"},
+		{filepath.Join(wails, "internal", "webview2", "pkg", "edge", "chromium.go"), "Chromium", "webview", "*ICoreWebView2"},
 	} {
 		if got := structField(t, field.file, field.typeName, field.name); got != field.want {
 			t.Errorf("%s.%s is %q, want %q", field.typeName, field.name, got, field.want)

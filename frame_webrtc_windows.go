@@ -87,6 +87,11 @@ func addFrameScript(windowID string, scripted map[uint]unsafe.Pointer) error {
 			return fmt.Errorf("window %d's web view takes no script", id)
 		}
 		chromium.Init(frameWebRTCOff)
+		err := keepFrameLinksIn(field)
+		if err != nil {
+			handleWailsError(fmt.Errorf("keeping links in frames: %w", err))
+		}
+		frameLinksKept.Store(err == nil)
 		scripted[uint(id)] = webView
 		return nil
 	})
