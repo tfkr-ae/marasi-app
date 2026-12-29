@@ -89,8 +89,12 @@ export default async function (t, report) {
     await t.shows("[data-testid=interface-missing]", "Off");
     assert.equal(await t.inside(TITLE, "1"), null);
     await t.click(".nav-rail a", "Ledger");
+    // Turned on while its page still shows, it would rightly run.
+    await t.gone("[data-testid=interface-missing]");
     await t.marasi("extension", "enable", id);
     await t.shows("[data-testid=interface-tile]", "Example");
+    // As long as it would have taken to come back.
+    await t.wait(1000);
     assert.equal(await t.inside(TITLE, "1"), null);
   });
 
