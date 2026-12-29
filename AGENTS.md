@@ -2,6 +2,10 @@
 
 Run Go commands as `GOWORK=off go …`. Agent worktrees can sit inside a checkout whose parent `go.work` excludes this module, and `go` then fails with "main module … does not contain package". A fresh worktree runs `scripts/bootstrap.sh` first, to create `frontend/build` and `frontend/node_modules`, install `wails3` at the version `go.mod` pins, and generate the Wails v3 bindings in `frontend/src/lib/bindings`.
 
+## New features
+
+The app is one surface of Marasi; the others are the control API, CLI, MCP tools, Lua API and agent guidance. When a feature adds something Marasi itself should do or store, plan it for those too, and name in the PR what Marasi still needs. Work that is only presentation stays here.
+
 ## Checks
 
 Run `scripts/check.sh` before you commit; CI runs the same script. It runs `go vet`, the Go tests, `npm test` and `npm run check` (svelte-check, errors only). The Go and frontend halves run at once; `scripts/check.sh go` or `scripts/check.sh frontend` runs one.
