@@ -9,10 +9,10 @@ const MAC = process.platform === "darwin";
 const MOD = MAC ? "meta" : "ctrl";
 const letter = (key) => ({ key, code: `Key${key.toUpperCase()}`, keyCode: key.toUpperCase().charCodeAt(0) });
 const digit = (key) => ({ key, code: `Digit${key}`, keyCode: key.charCodeAt(0) });
-// A key that neither the app nor Chrome has a use for. One the app leaves alone
+// A key that neither the app, a field nor Chrome has a use for. One the app leaves alone
 // goes on to Chrome, which on Linux opens its downloads for Ctrl+J, in a tab
 // over the app's.
-const FREE = letter("y");
+const FREE = letter("m");
 const ESCAPE = { key: "Escape", code: "Escape", keyCode: 27 };
 
 // The number the app calls one of its Go methods by.
@@ -172,7 +172,7 @@ export default async function (t, report) {
     await focusPage();
     await forget();
     await press(FREE);
-    assert.match(await got(), /\+y$/);
+    assert.match(await got(), /\+m$/);
     await press(digit("3"));
     await at("/ledger");
     assert.equal(await inside("window.kept"), true);
