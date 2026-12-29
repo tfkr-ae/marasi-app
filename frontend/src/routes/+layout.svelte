@@ -147,6 +147,7 @@
 		streamTab,
 		armoryDrawer,
 		checkpointView,
+		workshopMode,
 		keybindingCapture,
 	} from "../lib/keybindings/app.js";
 	import { interactActivator } from "../lib/interact.js";
@@ -693,6 +694,7 @@
 			streamTab: get(streamTab),
 			armoryDrawer: get(armoryDrawer),
 			checkpointView: get(checkpointView),
+			workshopMode: get(workshopMode),
 			launchpadTreeFocused: Boolean(document.activeElement?.closest?.("[data-launchpad-tree]")),
 			capturing: get(keybindingCapture),
 		};

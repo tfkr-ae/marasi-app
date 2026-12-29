@@ -8,7 +8,7 @@
 	// - Phone (`phoneWidth`): `Code | Preview | Routes | Console` tabs, with a
 	//   horizontal scrollable package file bar + touch swipe (`swipePanes`) inside `Code`.
 	import { onDestroy, tick } from "svelte";
-	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getDrawerStore, getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import {
 		BookmarkPlus,
 		Download,
@@ -24,7 +24,7 @@
 	} from "lucide-svelte";
 	import { extensionsApp } from "../extensions/app.js";
 	import { reviewExtension } from "../extensions/approval.js";
-	import { STATUS } from "../extensions/extensionText.js";
+	import { STATUS, toastRefusal } from "../extensions/extensionText.js";
 	import { pickFile } from "../extensions/pickFile.js";
 	import { addInstalledToLibrary } from "../extensions/toLibrary.js";
 	import { menuDispatcher } from "../keybindings/app.js";
@@ -37,6 +37,7 @@
 	import { startResizeDrag } from "../resizeDrag.js";
 	import { toastDone, toastError } from "../toasts.js";
 	import { lineWrap, paneWrap } from "../../stores.js";
+	import { extensionsStore } from "../../stores/extensionsStore.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { workshopRigsStore } from "../../stores/workshopRigsStore.js";
 	import { clampWorkshopSplit } from "./benchView.js";
@@ -50,11 +51,14 @@
 	export let onNewRig = () => {};
 
 	const app = extensionsApp();
+	const drawerStore = getDrawerStore();
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 	const splitArea = layoutAreas.workshop_split;
+	const dockArea = layoutAreas.workshop_dock;
 
 	let editorRef;
+	let workbenchRef;
 	let splitHostEl;
 	let mobileFileBarEl;
 	let dragging = false;
@@ -82,6 +86,8 @@
 	$: workbenchTab = $workshopRigsStore.workbenchTab;
 	$: mobileTab = $workshopRigsStore.mobileTab;
 	$: effectiveWorkbenchTab = $phoneWidth ? (mobileTab === "code" ? workbenchTab : mobileTab) : workbenchTab;
+	$: previewVisible = $phoneWidth ? mobileTab === "preview" : workbenchTab === "preview";
+	$: previewOccluded = $modalStore.length > 0 || $drawerStore.open || ($phoneWidth && !$dockArea.collapsed);
 	$: activeFileIndex = Math.max(0, orderedPaths.indexOf(activeFile));
 
 	$: prettifyTitle = shortcutTooltip("Prettify file", "workshop.toggle-prettify", $menuDispatcher);
@@ -119,6 +125,22 @@
 	/** Toggles line wrapping. */
 	export function toggleWrap() {
 		paneWrap.toggle();
+	}
+
+	/** Reloads the selected rig's Live Preview interface. */
+	export function reloadPreview() {
+		workbenchRef?.reloadPreview();
+	}
+
+	/** Switches the Rig workbench tab on desktop or mobile (`"preview" | "routes" | "console"`). */
+	export function showWorkbenchTab(next) {
+		workshopRigsStore.setWorkbenchTab(next);
+		if ($phoneWidth) workshopRigsStore.setMobileTab(next);
+	}
+
+	/** Opens the new-file prompt (used by `⌘⇧N` on mobile where the desktop file tree is hidden). */
+	export function openNewFile() {
+		promptNewFileMobile();
 	}
 
 	/** Saves & reloads the active rig (`⌘S`). */
@@ -162,6 +184,16 @@
 			if (!res.saved) return;
 		}
 		await reviewExtension(app, rig.id);
+	}
+
+	async function handleEnableRig() {
+		if (!rig) return;
+		try {
+			await extensionsStore.setEnabled(rig.id, true);
+			toastDone(toastStore, `Enabled "${rig.name}"`);
+		} catch (err) {
+			toastRefusal(toastStore, "Could not enable rig", err);
+		}
 	}
 
 	async function handleAddToLibrary() {
@@ -393,7 +425,8 @@
 						type="button"
 						role="tab"
 						aria-selected={mobileTab === tabItem.key}
-						class="relative flex flex-1 items-center justify-center font-semibold {mobileTab === tabItem.key ? '' : 'text-dim-60'}"
+						data-testid="workshop-rigs-mobile-tab-{tabItem.key}"
+						class="relative flex min-w-0 flex-1 items-center justify-center truncate px-1 font-semibold {mobileTab === tabItem.key ? '' : 'text-dim-60'}"
 						on:click={() => workshopRigsStore.setMobileTab(tabItem.key)}
 					>
 						{tabItem.label}
@@ -575,9 +608,15 @@
 			<!-- Workbench Split Pane (Preview | Routes | Console) -->
 			<div class="min-h-0 min-w-0 flex-1 {$phoneWidth && mobileTab === 'code' ? 'hidden' : 'flex flex-col'}">
 				<RigWorkbenchPane
+					bind:this={workbenchRef}
 					{rig}
+					sessionFiles={session?.files ?? null}
 					tab={effectiveWorkbenchTab}
+					{previewVisible}
+					occluded={previewOccluded}
 					onSelectTab={(next) => workshopRigsStore.setWorkbenchTab(next)}
+					onApprove={handleApproveAndRun}
+					onEnable={handleEnableRig}
 				/>
 			</div>
 		</div>

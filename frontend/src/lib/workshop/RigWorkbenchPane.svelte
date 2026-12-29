@@ -1,28 +1,38 @@
 <script>
 	// Workbench right-hand split pane for Workshop → Rigs:
 	// `Preview | Routes | Console` tabs.
-	// - Preview: clean placeholder slot ready for Ticket 10's Live Preview re-hosting
-	// - Routes: reuses Rigging's `RoutesTab`
-	// - Console: reuses Rigging's `LogsTab`
-	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { ExternalLink, Eye } from "lucide-svelte";
-	import { openableInterface } from "../extensions/interface/manifest.js";
-	import { interfacePath } from "../extensions/interface/route.js";
-	import LogsTab from "../extensions/LogsTab.svelte";
-	import RoutesTab from "../extensions/RoutesTab.svelte";
-	import { primaryVariant } from "../launchpad/format.js";
-	import { goToRoute } from "../navigation.js";
+	// - Preview: Live Preview re-hosting the rig's single running InterfacePage / native web view
+	// - Routes: Workshop Route Tester sharing `extensionRoutes` with Rigging's Routes tab
+	// - Console: Unified Console merging `rig.log`, live `rig.event`, and `interfaceLogs`
 	import { phoneWidth } from "../platform.js";
-	import { extensionInterfaces } from "../../stores/extensionInterfacesStore.js";
+	import { interfaceLogs } from "../../stores/interfaceLogsStore.js";
+	import { rigEvents } from "../../stores/rigEventsStore.js";
+	import RigConsolePane from "./RigConsolePane.svelte";
+	import RigLivePreview from "./RigLivePreview.svelte";
+	import RigRouteTester from "./RigRouteTester.svelte";
 
 	export let rig = null;
+	export let sessionFiles = null;
 	export let tab = "preview"; // "preview" | "routes" | "console"
+	/** True while the Live Preview pane is on screen (desktop Preview tab or phone Preview tab). */
+	export let previewVisible = false;
+	/** True while a modal, drawer, or mobile slide-over dock covers the preview slot. */
+	export let occluded = false;
 	export let onSelectTab = () => {};
+	export let onApprove = () => {};
+	export let onEnable = () => {};
+
+	let livePreviewRef;
 
 	$: routeCount = Object.keys(rig?.index?.routes ?? {}).length;
-	$: logCount = rig?.logs?.length ?? 0;
-	$: uiEntry = rig?.manifest ? openableInterface(rig.manifest) : null;
-	$: canOpenInterface = Boolean(rig && $extensionInterfaces.some((e) => e.id === rig.id));
+	$: consoleCount =
+		(rig?.logs?.length ?? 0) +
+		(rig?.id ? ($rigEvents[rig.id]?.length ?? 0) + ($interfaceLogs[rig.id]?.length ?? 0) : 0);
+
+	/** Reloads the running Rig interface in Live Preview. */
+	export function reloadPreview() {
+		livePreviewRef?.reload();
+	}
 </script>
 
 <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-workbench">
@@ -31,13 +41,13 @@
 			{#each [
 				{ key: "preview", label: "Preview" },
 				{ key: "routes", label: routeCount ? `Routes (${routeCount})` : "Routes" },
-				{ key: "console", label: logCount ? `Console (${logCount})` : "Console" },
+				{ key: "console", label: consoleCount ? `Console (${consoleCount})` : "Console" },
 			] as item (item.key)}
 				<button
 					type="button"
 					role="tab"
 					aria-selected={tab === item.key}
-					class="relative flex items-center px-3 font-semibold {tab === item.key ? '' : 'text-dim-60 hover:text-current'}"
+					class="relative flex items-center px-3 font-semibold whitespace-nowrap {tab === item.key ? '' : 'text-dim-60 hover:text-current'}"
 					data-testid="workshop-workbench-tab-{item.key}"
 					on:click={() => onSelectTab(item.key)}
 				>
@@ -48,51 +58,23 @@
 		</div>
 	{/if}
 
-	<div class="min-h-0 flex-1 overflow-hidden">
+	<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
 		{#if tab === "preview"}
-			<div
-				class="flex h-full min-h-0 flex-col items-center justify-center gap-3 p-6 text-center text-xs"
-				data-testid="workshop-preview-slot"
-			>
-				<Eye size={20} class="text-dim-50" aria-hidden="true" />
-				{#if uiEntry}
-					<p class="font-semibold">Rig interface: <span class="font-mono">{uiEntry.ui}</span></p>
-					{#if rig?.status === "untrusted"}
-						<p class="max-w-sm text-dim-60">
-							Approve this rig before previewing its interface.
-						</p>
-					{:else if canOpenInterface}
-						<p class="max-w-sm text-dim-60">
-							Inline Live Preview mounts here in the next phase. You can open the running interface now.
-						</p>
-						<button
-							type="button"
-							class="btn btn-sm {primaryVariant($modeCurrent)}"
-							on:click={() => goToRoute(interfacePath(rig.id))}
-						>
-							<ExternalLink size={13} class="mr-1" aria-hidden="true" />
-							Open interface
-						</button>
-					{:else}
-						<p class="max-w-sm text-dim-60">
-							Enable this rig to run its interface.
-						</p>
-					{/if}
-				{:else}
-					<p class="font-semibold">No Rig interface declared</p>
-					<p class="max-w-sm text-dim-60">
-						Add <span class="font-mono">clients["marasi-app"].ui</span> in <span class="font-mono">manifest.json</span> to build an interactive UI for this rig.
-					</p>
-				{/if}
-			</div>
+			<RigLivePreview
+				bind:this={livePreviewRef}
+				{rig}
+				{sessionFiles}
+				visible={previewVisible && tab === "preview"}
+				{occluded}
+				{onApprove}
+				{onEnable}
+			/>
 		{:else if tab === "routes"}
 			{#if rig}
-				{#key rig.id}<RoutesTab ext={rig} />{/key}
+				{#key rig.id}<RigRouteTester {rig} />{/key}
 			{/if}
-		{:else}
-			{#if rig}
-				{#key rig.id}<LogsTab ext={rig} />{/key}
-			{/if}
+		{:else if rig}
+			{#key rig.id}<RigConsolePane {rig} />{/key}
 		{/if}
 	</div>
 </div>

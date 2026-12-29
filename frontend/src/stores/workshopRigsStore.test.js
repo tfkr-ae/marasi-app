@@ -452,3 +452,18 @@ test("minified HTML defaults to locked until unlocked per session, and clear() r
   assert.equal(view().dirtyCount, 0);
   assert.deepEqual(view().dirtyRigIds, []);
 });
+
+test("selectedRig exposes hydrated manifest, index, and logs from extensionsStore.selected while watching", async () => {
+  const { extensions, rigsStore, view } = setup();
+  const stopWatch = extensions.watch();
+  try {
+    await extensions.load();
+    await rigsStore.selectRig("rig-a");
+    assert.equal(view().selectedRig.id, "rig-a");
+    assert.equal(view().selectedRig.manifest?.id, "acme/alpha");
+    assert.ok(view().selectedRig.index);
+    assert.ok(Array.isArray(view().selectedRig.logs));
+  } finally {
+    stopWatch();
+  }
+});

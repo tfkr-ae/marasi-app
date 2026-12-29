@@ -3,17 +3,33 @@
 	// Standard Marasi Dock + DockHeader (`Bench | Rigs` mode switcher) beside
 	// BenchWorkspace (snippets, Run/Stop, Bench hook, History, Promote to Rig)
 	// and RigWorkspace (multi-file Rig authoring, `+ New Rig`, Save & Reload,
-	// conflict handling, Workbench split, and mobile swipeable package file bar).
-	import { onMount } from "svelte";
+	// conflict handling, Live Preview / Route Tester / Unified Console workbench,
+	// and mobile swipeable package file bar).
+	import { onDestroy, onMount } from "svelte";
 	import { page } from "$app/stores";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
-	import { PanelLeft, Play, Plus, Save, Search } from "lucide-svelte";
+	import {
+		ArrowLeftRight,
+		Eye,
+		FilePlus2,
+		Hammer,
+		PanelLeft,
+		Play,
+		Plus,
+		RotateCw,
+		Route,
+		Save,
+		Search,
+		Terminal,
+	} from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import { rigContract } from "../../lib/autocomplete/contract.js";
-	import { useMenuActions } from "../../lib/keybindings/app.js";
+	import { useMenuActions, workshopMode } from "../../lib/keybindings/app.js";
+	import { FACTORY_ACTIONS } from "../../lib/keybindings/catalog.js";
 	import { paneToggleMenu } from "../../lib/paneToggleMenu.js";
+	import { phoneWidth } from "../../lib/platform.js";
 	import { toastDone, toastError } from "../../lib/toasts.js";
 	import BenchWorkspace from "../../lib/workshop/BenchWorkspace.svelte";
 	import RigWorkspace from "../../lib/workshop/RigWorkspace.svelte";
@@ -33,6 +49,11 @@
 	let rigWorkspace;
 	let searchInput;
 	let lastQueryHandled = "";
+
+	// Publish Workshop's active mode so `workshop.bench` and `workshop.rigs`
+	// keybinding contexts follow it (same pattern as Checkpoint's Items | Rules).
+	$: workshopMode.set($workshopStore.mode);
+	onDestroy(() => workshopMode.set("bench"));
 
 	onMount(() => {
 		const stopWorkshop = workshopStore.watch();
@@ -66,7 +87,11 @@
 	}
 
 	function openNewRigModal() {
-		modalStore.trigger({ type: "component", component: "NewWorkshopRig" });
+		modalStore.trigger({
+			type: "component",
+			component: "NewWorkshopRig",
+			toggleAction: "workshop.rigs.new-rig",
+		});
 	}
 
 	async function handlePromote(snippet) {
@@ -85,42 +110,100 @@
 	}
 
 	const menu = [
-		{
-			actionId: "workshop.save",
-			icon: Save,
-			handler: () => ($workshopStore.mode === "rigs" ? rigWorkspace?.saveCurrent() : benchWorkspace?.saveCurrent()),
-		},
+		// Shared `workshop` actions
 		{ actionId: "workshop.focus-search", icon: Search, handler: () => dock?.expand(true) },
 		{ actionId: "workshop.toggle-sidebar", icon: PanelLeft, handler: () => dock?.toggle() },
 		{
-			actionId: "workshop.new-snippet",
-			icon: Plus,
-			handler: () => {
-				if ($workshopStore.mode === "rigs") {
-					openNewRigModal();
-				} else {
-					dock?.expand();
-					workshopDock?.openCreate();
-				}
-			},
-		},
-		{
-			actionId: "workshop.run-or-attach",
-			icon: Play,
-			handler: () => {
-				if ($workshopStore.mode === "bench") benchWorkspace?.runOrToggleHook();
-			},
+			actionId: "workshop.switch-mode",
+			icon: ArrowLeftRight,
+			handler: () => workshopStore.setMode($workshopStore.mode === "bench" ? "rigs" : "bench"),
 		},
 		...paneToggleMenu("workshop", {
 			onPrettify: () =>
 				$workshopStore.mode === "rigs" ? rigWorkspace?.prettifyActive() : benchWorkspace?.prettifyActive(),
 			onWrap: () => ($workshopStore.mode === "rigs" ? rigWorkspace?.toggleWrap() : benchWorkspace?.toggleWrap()),
 		}),
+		// `workshop.bench` actions
+		{
+			actionId: "workshop.bench.save",
+			icon: Save,
+			handler: () => benchWorkspace?.saveCurrent(),
+		},
+		{
+			actionId: "workshop.bench.new-snippet",
+			icon: Plus,
+			handler: () => {
+				dock?.expand();
+				workshopDock?.openCreate();
+			},
+		},
+		{
+			actionId: "workshop.bench.run-or-attach",
+			icon: Play,
+			handler: () => benchWorkspace?.runOrToggleHook(),
+		},
+		{
+			actionId: "workshop.bench.promote-to-rig",
+			icon: Hammer,
+			handler: () => {
+				const selected = $workshopStore.selected;
+				if (selected) handlePromote(selected);
+			},
+		},
+		// `workshop.rigs` actions
+		{
+			actionId: "workshop.rigs.save",
+			icon: Save,
+			handler: () => rigWorkspace?.saveCurrent(),
+		},
+		{
+			actionId: "workshop.rigs.new-rig",
+			icon: Plus,
+			handler: openNewRigModal,
+		},
+		{
+			actionId: "workshop.rigs.new-file",
+			icon: FilePlus2,
+			handler: () => {
+				if ($phoneWidth) {
+					rigWorkspace?.openNewFile();
+				} else {
+					dock?.expand();
+					workshopDock?.openCreateFile();
+				}
+			},
+		},
+		{
+			actionId: "workshop.rigs.reload-preview",
+			icon: RotateCw,
+			handler: () => rigWorkspace?.reloadPreview(),
+		},
+		{
+			actionId: "workshop.rigs.show-preview",
+			icon: Eye,
+			handler: () => rigWorkspace?.showWorkbenchTab("preview"),
+		},
+		{
+			actionId: "workshop.rigs.show-routes",
+			icon: Route,
+			handler: () => rigWorkspace?.showWorkbenchTab("routes"),
+		},
+		{
+			actionId: "workshop.rigs.show-console",
+			icon: Terminal,
+			handler: () => rigWorkspace?.showWorkbenchTab("console"),
+		},
 	];
 	useMenuActions(menu);
+
+	// ⌘K shows shared Workshop actions plus the active mode's actions.
+	const contextOf = new Map(FACTORY_ACTIONS.map((action) => [action.id, action.context]));
+	$: menuEntries = menu.filter((entry) =>
+		["workshop", `workshop.${$workshopStore.mode}`].includes(contextOf.get(entry.actionId)),
+	);
 </script>
 
-<MarasiMenu paletteTier="page" pageName="Workshop" pageEntries={menu} />
+<MarasiMenu paletteTier="page" pageName="Workshop" pageEntries={menuEntries} />
 
 <div class="relative flex h-full min-h-0 overflow-hidden bg-surface-50 dark:bg-surface-900" data-testid="workshop-page">
 	<Dock

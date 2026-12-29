@@ -99,7 +99,6 @@ export const CONTEXTS = [
     ["logbook", "Logbook"],
     ["compass", "Compass"],
     ["extensions", "Rigging"],
-    ["workshop", "Workshop"],
     ["cyberchef", "CyberChef"],
     ["excalidraw", "Excalidraw"],
   ].map(([id, label]) => ({
@@ -109,6 +108,28 @@ export const CONTEXTS = [
     page: label,
     state: "Page",
     isEligible: onRoute(`/${id}`),
+  })),
+  // Workshop: shared page actions work in either Bench or Rigs mode; mode-specific
+  // actions sit in workshop.bench and workshop.rigs (state.workshopMode).
+  {
+    id: "workshop",
+    tier: "page",
+    label: "Workshop",
+    page: "Workshop",
+    state: "Every mode",
+    isEligible: onRoute("/workshop"),
+  },
+  ...[
+    ["bench", "Bench", "Bench mode"],
+    ["rigs", "Rigs", "Rigs mode"],
+  ].map(([mode, label, state]) => ({
+    id: `workshop.${mode}`,
+    tier: "page",
+    label: `Workshop ${label}`,
+    page: "Workshop",
+    state,
+    overlaps: ["workshop"],
+    isEligible: (s) => onRoute("/workshop")(s) && (s.workshopMode ?? "bench") === mode,
   })),
   // An extension's interface, on a page of its own. Keys pressed inside its
   // frame come through interfaceShortcuts.js.

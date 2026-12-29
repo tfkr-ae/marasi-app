@@ -332,13 +332,26 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-sidebar", "Toggle Rigging Sidebar", "Collapse or expand the rigging sidebar", "sidebar, dock, rigs, rigging, extensions, collapse, expand", primary("\\")],
   ]),
   ...pageActions("workshop", [
-    ["save", "Save", "Save the open snippet or rig", "save, snippet, rig, lua, workshop", primary("s")],
     ["focus-search", "Search Workshop", "Jump to the Workshop sidebar search", "search, find, snippets, rigs, workshop", primary("shift+\\")],
     ["toggle-sidebar", "Toggle Workshop Sidebar", "Collapse or expand the Workshop sidebar", "sidebar, dock, workshop, collapse, expand", primary("\\")],
-    ["new-snippet", "New Snippet", "Create a new Lua snippet in Bench", "new, create, snippet, script, hook, lua, bench", primary("n")],
-    ["run-or-attach", "Run or Attach", "Run the selected script snippet, or attach/detach the hook snippet", "run, stop, attach, detach, execute, lua, bench, hook", primary("enter")],
+    ["switch-mode", "Switch Bench / Rigs", "Switch Workshop between Bench and Rigs mode", "mode, bench, rigs, switch, toggle, workshop", primary("p")],
     ["toggle-prettify", "Toggle Prettify", "Prettify the active editor", "prettify, raw, indent, lua, json, xml, html, javascript, css", primary("shift+j")],
     ["toggle-word-wrap", "Toggle Word Wrap", "Wrap the active editor's lines", "toggle, linewrap", primary("shift+w")],
+  ]),
+  ...pageActions("workshop.bench", [
+    ["save", "Save Snippet", "Save the open snippet", "save, snippet, lua, bench, workshop", primary("s")],
+    ["new-snippet", "New Snippet", "Create a new Lua snippet in Bench", "new, create, snippet, script, hook, lua, bench", primary("n")],
+    ["run-or-attach", "Run or Attach", "Run the selected script snippet, or attach or detach the hook snippet", "run, stop, attach, detach, execute, lua, bench, hook", primary("enter")],
+    ["promote-to-rig", "Promote to Rig", "Convert the selected Bench snippet into an installed project Rig", "promote, rig, package, convert, snippet, bench", primary("shift+r")],
+  ]),
+  ...pageActions("workshop.rigs", [
+    ["save", "Save & Reload Rig", "Save files and reload the selected rig", "save, reload, rig, lua, html, workshop", primary("s")],
+    ["new-rig", "New Rig", "Create a new Rig from a starter template", "new, create, rig, template, workshop", primary("n")],
+    ["new-file", "New File", "Add a new Lua or asset file to the selected rig", "new, create, file, lua, asset, rig, workshop", primary("shift+n")],
+    ["reload-preview", "Reload Live Preview", "Reload the running rig interface in Live Preview", "reload, refresh, preview, interface, rig, workshop", primary("r")],
+    ["show-preview", "Show Live Preview", "Switch the rig workbench to Live Preview", "preview, interface, workbench, tab, rig, workshop", primary("shift+p")],
+    ["show-routes", "Show Route Tester", "Switch the rig workbench to Route Tester", "routes, tester, call, rpc, workbench, tab, rig, workshop", primary("shift+r")],
+    ["show-console", "Show Unified Console", "Switch the rig workbench to Unified Console", "console, logs, events, workbench, tab, rig, workshop", primary("shift+l")],
   ]),
   // A rig's interface (/extension/<id>).
   ...pageActions("interface", [

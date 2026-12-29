@@ -196,11 +196,13 @@ export function createWorkshopRigsStore({
 
   const view = derived([store, extensions], ([state, extState]) => {
     const installed = extState.installed ?? [];
-    const selectedRig =
+    const picked =
       installed.find((r) => r.id === state.selectedRigId) ??
       extState.selected ??
       installed[0] ??
       null;
+    const selectedRig =
+      picked && extState.selected?.id === picked.id ? extState.selected : picked;
     const session = selectedRig ? state.sessions[selectedRig.id] ?? null : null;
 
     const dirtyRigIds = [];

@@ -626,6 +626,7 @@ function everyContextState() {
     on("/extension/one"),
     { ...on("/checkpoint"), checkpointView: "rules" },
     { ...on("/launchpad"), launchpadTreeFocused: true },
+    { ...on("/workshop"), workshopMode: "rigs" },
   ];
 }
 
@@ -934,4 +935,44 @@ test("an extension's interface has Reload and Manage on its own page, and ⌘⌥
   }
   assert.deepEqual(dispatcher.bindingsFor("global.open-extension.tfkr.ext-9"), ["meta+alt+9"]);
   assert.deepEqual(dispatcher.bindingsFor("global.open-extension.tfkr.ext-10"), []);
+});
+
+test("Workshop splits shared, Bench, and Rigs shortcuts by workshopMode", () => {
+  const dispatcher = mac();
+  const bench = { ...on("/workshop"), workshopMode: "bench" };
+  const rigs = { ...on("/workshop"), workshopMode: "rigs" };
+
+  // Shared Workshop actions work in both modes and from editors/fields.
+  for (const state of [bench, rigs]) {
+    assert.equal(dispatcher.resolve(cmd("\\", "Backslash"), state), "workshop.toggle-sidebar");
+    assert.equal(dispatcher.resolve(cmdShift("|", "Backslash"), state), "workshop.focus-search");
+    assert.equal(dispatcher.resolve(cmd("p", "KeyP"), state), "workshop.switch-mode");
+    assert.equal(dispatcher.resolve(cmdShift("J", "KeyJ"), state), "workshop.toggle-prettify");
+    assert.equal(dispatcher.resolve(cmdShift("W", "KeyW"), state), "workshop.toggle-word-wrap");
+  }
+
+  // Bench mode defaults (and omitted workshopMode defaults to bench).
+  for (const state of [bench, on("/workshop")]) {
+    assert.equal(dispatcher.resolve(cmd("s", "KeyS"), state), "workshop.bench.save");
+    assert.equal(dispatcher.resolve(cmd("n", "KeyN"), state), "workshop.bench.new-snippet");
+    assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), state), "workshop.bench.run-or-attach");
+    assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), state), "workshop.bench.promote-to-rig");
+    assert.equal(dispatcher.resolve(cmd("r", "KeyR"), state), null);
+    assert.equal(dispatcher.resolve(cmdShift("N", "KeyN"), state), null);
+  }
+
+  // Rigs mode defaults.
+  assert.equal(dispatcher.resolve(cmd("s", "KeyS"), rigs), "workshop.rigs.save");
+  assert.equal(dispatcher.resolve(cmd("n", "KeyN"), rigs), "workshop.rigs.new-rig");
+  assert.equal(dispatcher.resolve(cmdShift("N", "KeyN"), rigs), "workshop.rigs.new-file");
+  assert.equal(dispatcher.resolve(cmd("r", "KeyR"), rigs), "workshop.rigs.reload-preview");
+  assert.equal(dispatcher.resolve(cmdShift("P", "KeyP"), rigs), "workshop.rigs.show-preview");
+  assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), rigs), "workshop.rigs.show-routes");
+  assert.equal(dispatcher.resolve(cmdShift("L", "KeyL"), rigs), "workshop.rigs.show-console");
+  assert.equal(dispatcher.resolve(cmd("Enter", "Enter"), rigs), null);
+
+  // Overlapping conflict domain: both mode contexts conflict with shared `workshop`, not with each other.
+  assert.ok(contextsConflict(CONTEXTS, "workshop.bench", "workshop"));
+  assert.ok(contextsConflict(CONTEXTS, "workshop.rigs", "workshop"));
+  assert.ok(!contextsConflict(CONTEXTS, "workshop.bench", "workshop.rigs"));
 });

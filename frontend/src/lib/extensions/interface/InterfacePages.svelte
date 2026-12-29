@@ -4,6 +4,7 @@
 	// starts with the project, and stays until its extension is turned off or
 	// removed; a new version, or other permissions, mount afresh. The layout
 	// mounts this once per project, when it is open.
+	import { onDestroy } from "svelte";
 	import { FolderCog, RotateCw } from "lucide-svelte";
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../keybindings/app.js";
@@ -53,6 +54,7 @@
 		{ actionId: "interface.manage", icon: FolderCog, handler: manage },
 	];
 	useMenuActions(menu);
+	onDestroy(interfaceHost.onReload((rid) => pages[rid]?.reload()));
 </script>
 
 {#if id}<MarasiMenu paletteTier="page" pageName={entry?.title ?? "Interface"} pageEntries={menu} />{/if}

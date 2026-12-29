@@ -17,6 +17,7 @@ const cut = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2]
 export function createInterfaceHostRegistry() {
   let state = null;
   const store = writable(null);
+  const reloadListeners = new Set();
 
   function set(next) {
     state = next;
@@ -37,6 +38,16 @@ export function createInterfaceHostRegistry() {
     /** Clears any active slot claim. */
     clear() {
       if (state) set(null);
+    },
+    /** Subscribes to explicit reload requests (e.g. from Workshop Live Preview). */
+    onReload(fn) {
+      reloadListeners.add(fn);
+      return () => reloadListeners.delete(fn);
+    },
+    /** Requests a clean reload of rig `id`'s single mounted InterfacePage. */
+    requestReload(id) {
+      if (!id) return;
+      for (const fn of reloadListeners) fn(id);
     },
   };
 }

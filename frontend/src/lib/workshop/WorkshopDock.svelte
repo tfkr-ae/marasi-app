@@ -209,7 +209,9 @@
 	}
 
 	// ---- Rigs file tree handlers ----
-	async function openCreateFile() {
+	export async function openCreateFile() {
+		if (mode !== "rigs") workshopStore.setMode("rigs");
+		if (!selectedRig) return;
 		creatingFile = true;
 		newFilePath = "lib/";
 		newFileError = "";

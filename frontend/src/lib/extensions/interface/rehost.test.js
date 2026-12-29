@@ -181,6 +181,15 @@ test("interface host registry claims, hands off, and token-guards release", () =
   releaseB();
   assert.equal(get(registry), null);
   assert.deepEqual(hostFor(get(registry), "rig-1", false), { active: false, slot: null });
+
+  // Reload requests notify subscribers without tearing down or altering slot state.
+  const reloaded = [];
+  const stopReload = registry.onReload((id) => reloaded.push(id));
+  registry.requestReload("rig-1");
+  registry.requestReload("");
+  stopReload();
+  registry.requestReload("rig-2");
+  assert.deepEqual(reloaded, ["rig-1"]);
 });
 
 // ---- rAF slot rect tracking ----
