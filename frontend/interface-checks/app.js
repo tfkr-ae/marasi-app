@@ -23,15 +23,26 @@ const run = promisify(execFile);
 const WEBRTC_OFF = fs.readFileSync(path.join(ROOT, "resources/frames/webrtc_off.js"), "utf8");
 /** How long a wait may take. Only a failure takes that long, so it is for a busy machine. */
 const LIMIT_MS = 60000;
+// Else Chrome can run an interface's timers once a second, though it is on
+// screen, after the page around it was mounted afresh.
+const UNTHROTTLED = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const freePort = () =>
+// Below the ports a system gives out by itself (from 32768 on Linux), and none
+// twice: one of those could go to another case, or to a connection, before what
+// it is for listens on it.
+let nextPort = 10000 + Math.floor(Math.random() * 8000);
+const isFree = (port) =>
   new Promise((resolve) => {
-    const server = net.createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
+    const server = net.createServer().once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
   });
+async function freePort() {
+  for (;;) {
+    const port = nextPort++;
+    if (await isFree(port)) return port;
+  }
+}
 
 async function until(what, check, { timeoutMs = LIMIT_MS, stuck } = {}) {
   for (const start = Date.now(); Date.now() - start < timeoutMs; await wait(50)) {
@@ -156,7 +167,7 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
     // The app turns preconnect off in every web view (browser_preferences.go),
     // which no page can do, so this browser has it off as WebView2 does.
     const browser = async (options) => {
-      const chrome = await launchChrome({ script: webRTCOff ? WEBRTC_OFF : null, preferences: { net: { network_prediction_options: 2 } }, ...options });
+      const chrome = await launchChrome({ script: webRTCOff ? WEBRTC_OFF : null, preferences: { net: { network_prediction_options: 2 } }, switches: UNTHROTTLED, ...options });
       stops.push(() => chrome.close());
       return chrome;
     };

@@ -33,9 +33,9 @@ function chromeBinary() {
  * the profile starts with, and `touch` gives every target a touch screen.
  * `script` runs at document start in every frame, as a web view's own does.
  * Sandboxed frames then share the page's process, since Chrome would miss
- * some of those in a process of their own.
+ * some of those in a process of their own. `switches` are more of Chrome's own.
  */
-export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null, touch = false, script = null } = {}) {
+export async function launchChrome({ width = 1600, height = 900, cpuThrottle = Number(process.env.TOOL_CHECKS_CPU_THROTTLE) || 1, cores = Number(process.env.TOOL_CHECKS_CORES) || 0, preferences = null, touch = false, script = null, switches = [] } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "marasi-tool-checks-"));
   if (preferences) {
     fs.mkdirSync(path.join(profile, "Default"));
@@ -59,6 +59,7 @@ export async function launchChrome({ width = 1600, height = 900, cpuThrottle = N
     // As a phone's: over the page, not beside it.
     ...(touch ? ["--hide-scrollbars"] : []),
     ...(script ? ["--disable-features=IsolateSandboxedIframes"] : []),
+    ...switches,
     "about:blank",
   ];
   const child = spawn(chromeBinary(), args, { stdio: ["ignore", "ignore", "pipe"] });
