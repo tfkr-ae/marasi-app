@@ -158,6 +158,18 @@ test("without that, the app asks first, one prompt at a time, gone with its inte
   kit.summary.status = "disabled";
   await kit.extensions.reload();
   assert.deepEqual(get(kit.page.modalStore), []);
+
+  // Once it is answered, the dialogs are left alone: Skeleton builds the open
+  // one again at any update, and WebKitGTK never got out of that when the
+  // connection was switched in it.
+  const answered = await openOnPage({ permissions: ["traffic:read"] });
+  await click(answered, "https://example.com/");
+  answered.page.modalStore.update(() => []);
+  answered.page.modalStore.trigger({ component: "Connections" });
+  let updates = -1;
+  t.after(answered.page.modalStore.subscribe(() => updates++));
+  answered.close();
+  assert.equal(updates, 0);
 });
 
 test("no other link does anything, and none without a click, on a hidden page, or that the interface handled", async (t) => {

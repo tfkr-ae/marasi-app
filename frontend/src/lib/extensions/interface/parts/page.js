@@ -105,6 +105,8 @@ export const page = {
   start: (mount) => () => {
     const state = states.get(mount);
     state?.toaster.stop();
-    if (state?.prompt) mount.app.page.modalStore.update((queue) => queue.filter((modal) => modal !== state.prompt));
+    // Only while it is there: an update builds the open dialog again, whoever's it is.
+    const { modalStore } = mount.app.page;
+    if (get(modalStore).includes(state?.prompt)) modalStore.update((queue) => queue.filter((modal) => modal !== state.prompt));
   },
 };

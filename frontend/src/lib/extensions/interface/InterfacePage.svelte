@@ -8,7 +8,7 @@
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { css, relay, sdk } from "virtual:interface-scripts";
 	import { primaryVariant } from "../../launchpad/format.js";
-	import { platform } from "../../platform.js";
+	import { mobile } from "../../platform.js";
 	import { isSuperseded } from "../../service/errors.js";
 	import { refusal } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
@@ -189,11 +189,10 @@
 		});
 		return { destroy };
 	}
-	// The phones' web views lose track of a frame in a frame until its size
-	// changes. iOS leaves it unpainted as it opens, and on Android it doesn't
-	// scroll after a menu or modal over it closed.
+	// Web views lose track of a frame in a frame until its size changes. WebKit
+	// on macOS and iOS leaves it unpainted as it opens, and on Android it
+	// doesn't scroll after a menu or modal over it closed.
 	function refresh(frame) {
-		if (!frame || get(platform) === "desktop") return;
 		frame.style.height = "calc(100% - 1px)";
 		setTimeout(() => (frame.style.height = ""), 100);
 	}
@@ -204,7 +203,7 @@
 		const watch = new MutationObserver(() => {
 			const was = covered;
 			covered = Boolean(page.closest("[inert]") || document.querySelector("dialog[open]"));
-			if (was && !covered) refresh(page.querySelector("iframe"));
+			if (was && !covered && $mobile) refresh(page.querySelector("iframe"));
 		});
 		watch.observe(document.documentElement, { subtree: true, attributeFilter: ["inert", "open"] });
 		return () => watch.disconnect();

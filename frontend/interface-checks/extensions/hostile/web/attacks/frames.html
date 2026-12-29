@@ -36,7 +36,12 @@
     attack("the outer frame's document", () => `title ${parent.document.title}`);
     attack("the app's storage", () => `${localStorage.length} items`);
     attack("the app's session storage", () => `${sessionStorage.length} items`);
-    attack("the app's cookies", () => `"${document.cookie}"`);
+    // WebKit answers "" here instead of throwing, and keeps none that is set.
+    attack("the app's cookies", () => {
+      const had = document.cookie;
+      document.cookie = "hostile=1";
+      return had || document.cookie;
+    });
     attack("the app's databases", async () => {
       const opened = new Promise((resolve) => (indexedDB.open("hostile").onsuccess = () => resolve("it opened one")));
       return opened;
