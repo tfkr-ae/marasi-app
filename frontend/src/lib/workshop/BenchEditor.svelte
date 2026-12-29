@@ -31,8 +31,8 @@
 
 	let hostEl;
 	let view = null;
-	let currentDocId = docId;
-	let lastText = value;
+	const tracked = { docId, text: value };
+	let applyingExternal = false;
 
 	const compartments = createWorkshopCompartments();
 
@@ -52,7 +52,8 @@
 			compartments,
 			values,
 			onChange: (next) => {
-				lastText = next;
+				if (applyingExternal) return;
+				tracked.text = next;
 				dispatch("change", next);
 			},
 		});
@@ -68,7 +69,6 @@
 		if (!view) return;
 		const current = view.state.doc.toString();
 		if (current === nextText) return;
-		lastText = nextText;
 		view.dispatch({
 			changes: { from: 0, to: current.length, insert: nextText },
 		});
@@ -84,9 +84,32 @@
 		return true;
 	}
 
+	function syncFromProps(nextDocId, nextValue) {
+		if (!view) return;
+		if (nextDocId !== tracked.docId) {
+			tracked.docId = nextDocId;
+			tracked.text = nextValue;
+			view.setState(buildState(nextValue));
+			return;
+		}
+		if (nextValue !== tracked.text) {
+			const current = view.state.doc.toString();
+			tracked.text = nextValue;
+			if (current === nextValue) return;
+			applyingExternal = true;
+			try {
+				view.dispatch({
+					changes: { from: 0, to: current.length, insert: nextValue },
+				});
+			} finally {
+				applyingExternal = false;
+			}
+		}
+	}
+
 	onMount(() => {
-		currentDocId = docId;
-		lastText = value;
+		tracked.docId = docId;
+		tracked.text = value;
 		view = new EditorView({
 			parent: hostEl,
 			state: buildState(value),
@@ -100,14 +123,8 @@
 
 	// Switching snippets loads a fresh EditorState (clean undo stack).
 	// External updates to the same snippet (e.g. Load snapshot / Revert / SSE)
-	// update the document cleanly without losing focus/config.
-	$: if (view && docId !== currentDocId) {
-		currentDocId = docId;
-		lastText = value;
-		view.setState(buildState(value));
-	} else if (view && value !== lastText) {
-		replaceText(value);
-	}
+	// update the document cleanly without losing focus/config or reverting user typing.
+	$: if (view) syncFromProps(docId, value);
 
 	$: if (view) {
 		view.dispatch({
