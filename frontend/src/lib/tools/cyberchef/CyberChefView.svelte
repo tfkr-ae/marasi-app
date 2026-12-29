@@ -14,7 +14,7 @@
 	import AttachDialog from "../AttachDialog.svelte";
 	import ChefFrame from "./ChefFrame.svelte";
 	import ChefSourceBar from "./ChefSourceBar.svelte";
-	import { recipes } from "../documents.js";
+	import { recipes, toolDocuments } from "../documents.js";
 	import { deleteDocument, renameDocument, switchDocument } from "../documentPrompts.js";
 	import { recipeKind } from "../toolDocuments.js";
 	import { chefInbox, drainInbox, pairInput, swapInput } from "./send.js";
@@ -39,8 +39,13 @@
 	let resolving = false;
 
 	const flush = () => frame?.flush();
+	const unregisterFlush = toolDocuments.registerFlushSource(() => frame?.flush());
 
 	const rename = (id) => renameDocument(modalStore, recipes, id, "recipe");
+	const retrySave = async (id) => {
+		await flush();
+		return recipes.retrySave(id);
+	};
 	const remove = async (id) => {
 		await flush();
 		await deleteDocument(modalStore, recipes, id, "recipe", recipeKind.isEmpty, { toastStore });
@@ -193,6 +198,7 @@
 		showInsert = false;
 	}
 	onDestroy(() => {
+		unregisterFlush();
 		unregisterMenu?.();
 		if (current) recipes.flush(current.id);
 	});
@@ -209,7 +215,7 @@
 	</div>
 {:else}
 	<div class="flex h-full min-h-0 flex-col" data-testid="cyberchef-page">
-		<DocumentTabs documents={recipes} noun="recipe" onRename={rename} onDelete={remove}>
+		<DocumentTabs documents={recipes} noun="recipe" onRename={rename} onDelete={remove} onRetry={retrySave}>
 			<button type="button" class="btn btn-sm {neutralVariant($modeCurrent)}" on:click={duplicate}>Duplicate</button>
 			<button
 				type="button"

@@ -84,6 +84,7 @@ export function createFakeDocumentStore({
     pageSize,
     maxBodyBytes,
     maxAttachmentBytes,
+    beforeRequest: null,
     get writeDelayMs() {
       return writeDelayMs;
     },
@@ -198,6 +199,10 @@ export function createFakeDocumentStore({
           ...(contentType ? { contentType } : {}),
           ...(Object.keys(headers).length ? { headers: { ...headers } } : {}),
         });
+
+        if (store.beforeRequest) {
+          await store.beforeRequest({ method, path, query, body, raw, contentType, headers });
+        }
 
         if (!path.startsWith(DOCUMENT_OWNER_PATH)) {
           fail(method, path, 404, { error: "not_found", message: "Not found" });

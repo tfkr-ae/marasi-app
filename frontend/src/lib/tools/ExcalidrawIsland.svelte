@@ -23,6 +23,8 @@
 	export let onViewport = (_id, _viewport) => {};
 	/** Called on unmount after flushing any buffered edit, so persisted saves flush immediately. */
 	export let onLeave = (_id) => {};
+	/** Called when the 250 ms editor change buffer transitions between pending and flushed. */
+	export let onPending = (_pending) => {};
 	/** Called once Excalidraw is up, with its imperative API and the library module. */
 	export let onReady = (_api, _lib) => {};
 	/**
@@ -51,7 +53,14 @@
 	let api = null;
 	let saveTimer;
 	let pending = null;
+	let pendingReported = false;
 	let destroyed = false;
+
+	function setPending(next) {
+		if (pendingReported === next) return;
+		pendingReported = next;
+		onPending(next);
+	}
 	let failed = "";
 	let EmbedView = null;
 	let lastContentKey = contentKey(
@@ -210,6 +219,7 @@
 				},
 				onChange: (elements, appState, files) => {
 					pending = { elements, appState, files };
+					setPending(true);
 					clearTimeout(saveTimer);
 					saveTimer = setTimeout(flush, 250);
 				},
@@ -219,9 +229,13 @@
 
 	export function flush() {
 		clearTimeout(saveTimer);
-		if (!pending || !lib) return;
+		if (!pending || !lib) {
+			setPending(false);
+			return;
+		}
 		const { elements, appState, files } = pending;
 		pending = null;
+		setPending(false);
 		const id = currentDrawingId();
 		const nextViewport = {
 			scrollX: appState.scrollX,

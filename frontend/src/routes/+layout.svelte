@@ -71,9 +71,11 @@
 	import { testCaseStore } from "../stores/testCaseStore.js";
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
 	import {
+		TOOL_DOCUMENTS_FLUSH_EVENT,
 		onRemoteToolDocumentDeleted,
 		onRemoteToolDocumentRenamed,
 		reportOpenToolDocuments,
+		toolDocuments,
 	} from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
 	import { reportUnsavedWorkshopEdits } from "../stores/workshopRigsStore.js";
@@ -116,6 +118,7 @@
 		AnswerQuitQuestion,
 		OpenFileDialog,
 		ReportWindowState,
+		ToolDocumentsFlushed,
 	} from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 	import { startSpec } from "../lib/startSpec.js";
 	import { Moon, Sun } from "lucide-svelte";
@@ -754,6 +757,20 @@
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
 		const stopReportingToolDocuments = reportOpenToolDocuments();
+		const stopToolDocumentsFlush = on(TOOL_DOCUMENTS_FLUSH_EVENT, () => {
+			toolDocuments
+				.saveBeforeLeaving()
+				.catch((err) => console.error("Flushing tool documents failed:", err))
+				.finally(() => {
+					ToolDocumentsFlushed().catch((err) =>
+						console.error("Answering the tool-documents flush failed:", err),
+					);
+				});
+		});
+		const onPageHideToolDocuments = () => {
+			toolDocuments.saveBeforeLeaving({ timeoutMs: 0 });
+		};
+		window.addEventListener("pagehide", onPageHideToolDocuments);
 		const stopToolDocumentToasts = onRemoteToolDocumentDeleted(({ message }) =>
 			toastDone(toastStore, message),
 		);
@@ -827,6 +844,8 @@
 			stopReportingDrafts();
 			stopReportingLogbookEdits();
 			stopReportingToolDocuments();
+			stopToolDocumentsFlush();
+			window.removeEventListener("pagehide", onPageHideToolDocuments);
 			stopToolDocumentToasts();
 			stopToolDocumentRenameToasts();
 			stopReportingWorkshopEdits();

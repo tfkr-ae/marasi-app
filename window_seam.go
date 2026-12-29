@@ -68,16 +68,20 @@ func callingWindow(ctx context.Context) uint {
 	return noWindow
 }
 
-// windowWork is what one window holds in memory only and would lose: its
-// dirty Launchpad drafts, whether the Logbook has unsaved edits, its dirty
-// Workshop rigs, its tool pages' non-empty documents by kind ("drawing",
-// "recipe"), and the Armory runs it shows as active.
+// windowWork is what one window holds that would be lost: its dirty Launchpad
+// drafts, whether the Logbook has unsaved edits, its dirty Workshop rigs, its
+// tool pages' unsaved documents by kind ("drawing", "recipe") plus whether the
+// window is in legacy in-memory fallback mode or has pending saves to flush,
+// and the Armory runs it shows as active.
 type windowWork struct {
-	drafts        int
-	logbookEdits  bool
-	workshopEdits int
-	toolDocs      map[string]int
-	armoryRuns    int
+	drafts           int
+	logbookEdits     bool
+	workshopEdits    int
+	toolDocs         map[string]int
+	toolDocsMemory   map[string]int
+	toolDocsInMemory bool
+	toolDocsPending  bool
+	armoryRuns       int
 }
 
 // windowsWork keeps each window's windowWork by window id. A report
@@ -114,22 +118,34 @@ func (w *windowsWork) drop(id uint) {
 func (w *windowsWork) combined() windowWork {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	total := windowWork{toolDocs: map[string]int{}}
+	total := windowWork{
+		toolDocs:       map[string]int{},
+		toolDocsMemory: map[string]int{},
+	}
 	for _, work := range w.byWindow {
 		total.drafts += max(work.drafts, 0)
 		total.logbookEdits = total.logbookEdits || work.logbookEdits
 		total.workshopEdits += max(work.workshopEdits, 0)
-		for kind, count := range work.toolDocs {
-			total.toolDocs[kind] += count
+		if work.toolDocsInMemory {
+			for kind, count := range work.toolDocs {
+				total.toolDocsMemory[kind] += count
+			}
+		} else {
+			for kind, count := range work.toolDocs {
+				total.toolDocs[kind] += count
+			}
 		}
+		total.toolDocsPending = total.toolDocsPending || work.toolDocsPending
 		total.armoryRuns += max(work.armoryRuns, 0)
 	}
 	return total
 }
 
-// losesAnything reports whether work holds anything to lose.
+// losesAnything reports whether work holds anything to lose or flush.
 func (work windowWork) losesAnything() bool {
-	return work.drafts > 0 || work.logbookEdits || work.workshopEdits > 0 || len(work.toolDocs) > 0 || work.armoryRuns > 0
+	return work.drafts > 0 || work.logbookEdits || work.workshopEdits > 0 ||
+		len(work.toolDocs) > 0 || len(work.toolDocsMemory) > 0 ||
+		work.toolDocsPending || work.armoryRuns > 0
 }
 
 // windowClosed forgets window id's unsaved work, and where it was, once it
@@ -150,9 +166,30 @@ func (w *windowsWork) window(id uint) windowWork {
 	own := windowWork{}
 	if work := w.byWindow[id]; work != nil {
 		own = *work
-		own.toolDocs = maps.Clone(work.toolDocs)
+		if work.toolDocsInMemory {
+			own.toolDocs = nil
+			own.toolDocsMemory = maps.Clone(work.toolDocs)
+		} else {
+			own.toolDocs = maps.Clone(work.toolDocs)
+			own.toolDocsMemory = nil
+		}
 	}
 	return own
+}
+
+// withPendingToolDocs returns the windows that report pending tool-document
+// saves to flush before deciding whether to prompt.
+func (w *windowsWork) withPendingToolDocs() []uint {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var ids []uint
+	for id, work := range w.byWindow {
+		if work.toolDocsPending {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // withArmoryRuns returns the windows that show active Armory runs.

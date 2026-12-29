@@ -10,7 +10,7 @@
 // those fields. `clientKey` is a stable local identity that never changes when
 // a blank draft promotes to a server UUID, so mounted editors never remount.
 import { derived, get, writable } from "svelte/store";
-import { isSuperseded } from "../service/errors.js";
+import { isSuperseded, serviceErrorMessage } from "../service/errors.js";
 import { DOCUMENT_KINDS, toDocumentMeta } from "../../stores/toolDocumentsApi.js";
 import {
   contentFingerprint,
@@ -26,12 +26,47 @@ import {
 } from "./documentAttachments.js";
 
 const DEFAULT_AUTOSAVE_MS = 500;
+const DEFAULT_LEAVE_MS = 2000;
 const MAX_CONCURRENCY_RETRIES = 5;
 const DOCUMENT_OWNER_TYPE = "client";
 const DOCUMENT_OWNER_ID = "marasi-app";
 
 const isNotFound = (err) => err?.status === 404 || err?.code === "not_found";
 const isConflict = (err) => err?.status === 412 || err?.code === "revision_conflict";
+
+/**
+ * Formats a save or attachment-upload failure into a quiet, human-readable
+ * structured error `{ code, message, transient }`. Transient errors
+ * (`unreachable`, `timeout`) auto-retry on `stream.open` and `resync()`;
+ * non-transient refusals (such as 413 size limits) wait until content changes
+ * or the user clicks Retry.
+ */
+export function formatSaveError(kindName, err) {
+  if (!err) return null;
+  if (
+    typeof err === "object" &&
+    typeof err.code === "string" &&
+    typeof err.message === "string" &&
+    typeof err.transient === "boolean"
+  ) {
+    return err;
+  }
+  const code = err?.code || (err?.status ? `http_${err.status}` : "save_failed");
+  const transient = code === "unreachable" || code === "timeout";
+  let message;
+  if (code === "unreachable") {
+    message = "Couldn't reach Marasi";
+  } else if (code === "timeout") {
+    message = "Save timed out";
+  } else if (code === "attachment_too_large") {
+    message = kindName === "drawing" ? "Image exceeds 20 MiB limit" : "Input exceeds 20 MiB limit";
+  } else if (code === "document_too_large") {
+    message = kindName === "drawing" ? "Drawing exceeds 5 MiB limit" : "Recipe exceeds 5 MiB limit";
+  } else {
+    message = serviceErrorMessage(err, "Couldn't save");
+  }
+  return { code, message, transient };
+}
 
 function extractViewport(appState) {
   if (!appState || typeof appState !== "object") return null;
@@ -952,7 +987,8 @@ function createCollection(
           enterDetached(clientKey);
           return { ok: false, detached: true, error: err };
         }
-        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
+        const formatted = formatSaveError(kindName, err);
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: formatted, dirty: true }));
         return { ok: false, error: err };
       } finally {
         if (rt.inFlight === task) rt.inFlight = null;
@@ -969,12 +1005,41 @@ function createCollection(
     if (isPausedDoc(doc)) {
       return { ok: false, conflict: Boolean(doc.conflict), detached: Boolean(doc.detached) };
     }
+    if (doc.saveError) {
+      return { ok: false, error: doc.saveError };
+    }
     const rt = runtimeFor(doc.clientKey, doc);
     clearTimer(rt);
     if (rt.inFlight || rt.version > rt.savedVersion) {
       return scheduleSave(doc.clientKey, { immediate: true });
     }
     return { ok: true };
+  }
+
+  async function retrySave(id) {
+    const doc = findDoc(id);
+    if (!doc || !isPersistedMode()) return { ok: true };
+    if (isPausedDoc(doc)) {
+      return { ok: false, conflict: Boolean(doc.conflict), detached: Boolean(doc.detached) };
+    }
+    const rt = runtimeFor(doc.clientKey, doc);
+    if (!doc.saveError && !doc.dirty && !rt.inFlight && rt.version <= rt.savedVersion) {
+      return { ok: true };
+    }
+    if (rt.version <= rt.savedVersion) {
+      rt.version = rt.savedVersion + 1;
+      rt.dirtyContent = true;
+    }
+    replaceByKey(doc.clientKey, (d) => ({ ...d, dirty: true, saveError: null }));
+    return scheduleSave(doc.clientKey, { immediate: true });
+  }
+
+  async function retryTransient() {
+    if (!isPersistedMode()) return;
+    const { items } = get(store);
+    const targets = items.filter((doc) => !isPausedDoc(doc) && doc.saveError?.transient === true);
+    if (!targets.length) return;
+    await Promise.all(targets.map((doc) => retrySave(doc.id)));
   }
 
   async function flushAll() {
@@ -1093,7 +1158,8 @@ function createCollection(
           enterDetached(clientKey);
           return { ok: false, detached: true, error: err };
         }
-        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err }));
+        const formatted = formatSaveError(kindName, err);
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: formatted }));
         return { ok: false, error: err };
       } finally {
         if (rt.inFlight === task) rt.inFlight = null;
@@ -1170,7 +1236,8 @@ function createCollection(
           enterDetached(clientKey);
           return { ok: false, detached: true, error: err };
         }
-        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err }));
+        const formatted = formatSaveError(kindName, err);
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: formatted }));
         return { ok: false, error: err };
       } finally {
         if (rt.inFlight === task) rt.inFlight = null;
@@ -1320,7 +1387,8 @@ function createCollection(
         if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
           return { ok: true, stale: true };
         }
-        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err }));
+        const formatted = formatSaveError(kindName, err);
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: formatted }));
         return { ok: false, error: err };
       } finally {
         if (rt.inFlight === task) rt.inFlight = null;
@@ -1549,7 +1617,10 @@ function createCollection(
           enterDetached(clientKey);
           return { ok: false, detached: true, error: err };
         }
-        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
+        const formatted = formatSaveError(kindName, err);
+        rt.version = Math.max(rt.version, rt.savedVersion + 1);
+        rt.dirtyContent = true;
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: formatted, dirty: true }));
         return { ok: false, error: err };
       } finally {
         if (rt.inFlight === task) rt.inFlight = null;
@@ -1654,7 +1725,8 @@ function createCollection(
         if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
           return { ok: true, stale: true };
         }
-        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
+        const formatted = formatSaveError(kindName, err);
+        replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: formatted, dirty: true }));
         return { ok: false, error: err };
       } finally {
         if (rt.inFlight === task) rt.inFlight = null;
@@ -1693,6 +1765,8 @@ function createCollection(
     ensureLoaded,
     flush,
     flushAll,
+    retrySave,
+    _retryTransient: retryTransient,
     setAttached,
     keepMine,
     loadTheirs,
@@ -2299,6 +2373,10 @@ export function createToolDocuments(
     return byServiceKind.get(payload.kind) ?? null;
   };
 
+  const editorPending = writable(new Set());
+  const flushSources = new Set();
+  let reportSync = null;
+
   const openCounts = derived([mode, ...Object.values(collections)], ([currentMode, ...states]) =>
     Object.fromEntries(
       Object.keys(collections).map((name, i) => [
@@ -2306,10 +2384,23 @@ export function createToolDocuments(
         states[i].items.filter((doc) =>
           currentMode === "memory"
             ? !kinds[name].isEmpty(doc)
-            : Boolean(doc.dirty || doc.saveError || doc.conflict || doc.detached),
+            : Boolean(doc.dirty || doc.saving || doc.saveError || doc.conflict || doc.detached),
         ).length,
       ]),
     ),
+  );
+
+  const pendingSaves = derived(
+    [mode, editorPending, ...Object.values(collections)],
+    ([currentMode, pendingEditors, ...states]) => {
+      if (currentMode !== "persisted") return false;
+      if (pendingEditors.size > 0) return true;
+      return states.some((state) =>
+        state.items.some(
+          (doc) => !doc.conflict && !doc.detached && !doc.saveError && Boolean(doc.dirty || doc.saving),
+        ),
+      );
+    },
   );
 
   return {
@@ -2320,10 +2411,22 @@ export function createToolDocuments(
       return collection;
     },
     openCounts,
+    pendingSaves,
+    setEditorPending(key, pending) {
+      editorPending.update((set) => {
+        const has = set.has(key);
+        if (Boolean(pending) === has) return set;
+        const next = new Set(set);
+        if (pending) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
     clear() {
       loadEpoch++;
       project = null;
       mode.set(api ? "persisted" : "memory");
+      editorPending.set(new Set());
       for (const collection of Object.values(collections)) collection.reset();
     },
     async load() {
@@ -2358,6 +2461,8 @@ export function createToolDocuments(
         if (myEpoch !== loadEpoch || (link && !link.live())) return;
         mode.set("persisted");
         await Promise.all(entries.map(([name], i) => collections[name]._resyncMetadata(lists[i])));
+        if (myEpoch !== loadEpoch || (link && !link.live())) return;
+        await Promise.all(Object.values(collections).map((c) => c._retryTransient()));
       } catch (err) {
         if (myEpoch !== loadEpoch || isSuperseded(err) || (link && !link.live())) return;
         if (isNotFound(err)) {
@@ -2367,8 +2472,63 @@ export function createToolDocuments(
         throw err;
       }
     },
+    async onStreamOpen() {
+      if (get(mode) !== "persisted") return;
+      await Promise.all(Object.values(collections).map((c) => c._retryTransient()));
+    },
     async flushAll() {
       await Promise.all(Object.values(collections).map((c) => c.flushAll()));
+    },
+    registerFlushSource(fn) {
+      if (typeof fn !== "function") return () => {};
+      flushSources.add(fn);
+      return () => flushSources.delete(fn);
+    },
+    setReportSync(fn) {
+      reportSync = typeof fn === "function" ? fn : null;
+    },
+    async saveBeforeLeaving({ timeoutMs = DEFAULT_LEAVE_MS } = {}) {
+      let timedOut = false;
+      const run = async () => {
+        if (flushSources.size) {
+          await Promise.all(
+            [...flushSources].map((fn) =>
+              Promise.resolve()
+                .then(() => fn())
+                .catch(() => {}),
+            ),
+          );
+        }
+        await Promise.all(Object.values(collections).map((c) => c.flushAll()));
+      };
+      if (timeoutMs > 0) {
+        let timer = null;
+        try {
+          await Promise.race([
+            run(),
+            new Promise((resolve) => {
+              timer = setTimeout(() => {
+                timedOut = true;
+                resolve();
+              }, timeoutMs);
+            }),
+          ]);
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+        }
+      } else {
+        await run();
+      }
+      if (reportSync) {
+        try {
+          await reportSync();
+        } catch {}
+      }
+      return {
+        timedOut,
+        unsaved: get(openCounts),
+        pending: get(pendingSaves),
+      };
     },
     onDocumentCreated(payload) {
       const collection = collectionForEvent(payload);

@@ -15,7 +15,7 @@
 	import InsertPanel from "./InsertPanel.svelte";
 	import AttachDialog from "./AttachDialog.svelte";
 	import { createCardEmbed } from "./cardEmbed.js";
-	import { drawingCards, drawings, setCanvasSize } from "./documents.js";
+	import { drawingCards, drawings, setCanvasSize, toolDocuments } from "./documents.js";
 	import { deleteDocument, renameDocument, switchDocument } from "./documentPrompts.js";
 	import { drawingKind } from "./toolDocuments.js";
 	import { DRAG_TYPE, sourceOfLink } from "./cards.js";
@@ -73,7 +73,13 @@
 		}
 	}
 
+	const unregisterFlush = toolDocuments.registerFlushSource(() => island?.flush());
+
 	const rename = (id) => renameDocument(modalStore, drawings, id, "drawing");
+	const retrySave = (id) => {
+		island?.flush();
+		return drawings.retrySave(id);
+	};
 	const remove = (id) => {
 		if (current && (id === current.id || id === current.clientKey)) island?.flush();
 		return deleteDocument(modalStore, drawings, id, "drawing", drawingKind.isEmpty, { toastStore });
@@ -232,6 +238,8 @@
 	}
 
 	onDestroy(() => {
+		unregisterFlush();
+		toolDocuments.setEditorPending("excalidraw", false);
 		unregisterMenu?.();
 		island?.flush();
 		if (current) drawings.flush(current.id);
@@ -247,7 +255,7 @@
 {/if}
 
 <div class="flex h-full min-h-0 flex-col" data-testid="excalidraw-page">
-	<DocumentTabs documents={drawings} noun="drawing" onRename={rename} onDelete={remove}>
+	<DocumentTabs documents={drawings} noun="drawing" onRename={rename} onDelete={remove} onRetry={retrySave}>
 		<button
 			type="button"
 			class="btn btn-sm {showInsert ? primaryVariant($modeCurrent) : neutralVariant($modeCurrent)}"
@@ -286,6 +294,7 @@
 						onChange={drawings.change}
 						onViewport={drawings.setViewport}
 						onLeave={drawings.flush}
+						onPending={(pending) => toolDocuments.setEditorPending("excalidraw", pending)}
 						{onReady}
 						{embed}
 						onOpenLink={(link) => {
