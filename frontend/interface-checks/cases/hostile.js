@@ -68,10 +68,10 @@ export default async function (t, report) {
     await page.press({ key: "r", code: "KeyR", keyCode: 82 }, [MOD]);
     await t.until("the neighbour again", async () => (await t.inside(VICTIM, "window.kept === undefined && document.readyState === 'complete'")) === true);
     assert.equal(await t.inside(VICTIM, asNeighbour), VICTIM);
-    await t.wait(300);
+    // They do arrive: two interfaces can talk, if both want to. A hidden
+    // frame's timers may run once a second.
+    await t.until("what it says", async () => (await t.inside(VICTIM, "raw")) > 5);
     assert.deepEqual(await t.inside(VICTIM, "heard"), []);
-    // They did arrive: two interfaces can talk, if both want to.
-    assert.ok((await t.inside(VICTIM, "raw")) > 0);
     assert.equal(await t.inside(TITLE, "(pestering.stop(), pestering.given())"), 0);
     await t.click("[data-testid=interface-tile]", "Hostile");
   });
