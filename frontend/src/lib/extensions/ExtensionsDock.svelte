@@ -93,7 +93,7 @@
 					dotTitle={status.label}
 					note={status.label}
 					tone={status.tone ?? "text-dim-60"}
-					extra={ext.differsFromLibrary ? "Differs from library" : ""}
+					extra={[ext.development && "Development", ext.differsFromLibrary && "Differs from library"].filter(Boolean).join(" · ")}
 					onPick={() => store.select(ext.id)}
 				/>
 			{/each}

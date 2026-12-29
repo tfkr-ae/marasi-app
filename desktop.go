@@ -49,6 +49,13 @@ func (a *App) useDesktopRuntime() {
 		}
 		return nil
 	}
+	a.openAddress = func(address string) error { return a.wails.Browser.OpenURL(address) }
+	if platformOpenAddress != nil {
+		a.openAddress = platformOpenAddress
+	}
+	if log := os.Getenv(outsideLogEnv); serverBuild && log != "" {
+		a.logOutside(log)
+	}
 }
 
 // emit sends a Wails event once main has given the app its Wails

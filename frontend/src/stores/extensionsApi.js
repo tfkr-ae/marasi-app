@@ -7,7 +7,7 @@ import { readable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 
 /** The Document kind that holds an extension's settings, which Marasi reads. */
-const SETTINGS_KIND = "marasi.settings";
+export const SETTINGS_KIND = "marasi.settings";
 const SETTINGS_NAME = "Extension settings";
 
 const DOCUMENT_PAGE = 500;
@@ -37,6 +37,8 @@ export function toExtension(item) {
     error: item.error_message ?? "",
     differsFromLibrary: item.differs_from_library === true,
     libraryVersion: item.library_version ?? "",
+    /** Whether `extension push --watch` put this version here. It can change with the same digest. */
+    development: item.development === true,
     /** When it was last installed, replaced or removed. */
     updatedAt: item.updated_at ?? "",
   };
@@ -136,6 +138,11 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
     uninstall: async (link, tokens, id, { deleteData }) => toExtension(await call(link, tokens, "DELETE", `/extensions/${id}`, deleteData ? { query: { delete_data: true } } : {})),
     /** Calls `id`'s Extension route `name` with `input`, which JSON can hold. */
     callRoute: (link, tokens, id, name, input) => call(link, tokens, "POST", `/extensions/${id}/fn/${encodeURIComponent(name)}`, { body: input }),
+    /** One of `id`'s own files, `path` as the manifest names it, as text. Marasi serves them while it is enabled. */
+    async asset(link, tokens, id, path) {
+      const bytes = await call(link, tokens, "GET", `/extensions/${id}/${path.split("/").map(encodeURIComponent).join("/")}`, { as: "bytes" });
+      return new TextDecoder().decode(bytes);
+    },
     /** Saves the API key `key` of a package on the instance machine. */
     saveKey: (link, tokens, packageId, key, value) => call(link, tokens, "PUT", `${secretsPath(packageId)}/${encodeURIComponent(key)}`, { body: { value } }),
     /**

@@ -79,5 +79,9 @@ wails3 dev
 2. Continue with the scratchpad project / create a new project
 3. Begin intercepting and analyzing web traffic
 
+## Extensions
+
+An extension can bring a page of its own to the app. [The guide](docs/extension-interfaces/README.md) says how, and [`extension-starter/`](extension-starter) is a project to copy.
+
 # GitHub Discussion
 Use the [GitHub Discussion](https://github.com/tfkr-ae/marasi-app/discussions) to provide feedback, ask questions or discuss the project.

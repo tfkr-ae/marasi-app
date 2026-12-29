@@ -64,6 +64,16 @@ final class PageRequests {
                 && path.startsWith(TOOLS) && !isDisguised(path);
     }
 
+    /**
+     * Whether this is Interactsh's page (Interact.svelte), the one page of
+     * another site the app shows in a frame. MainActivity allows it only while
+     * the network is open, so while no extension's interface runs.
+     */
+    static boolean isInteractsh(Uri url, String method) {
+        return "GET".equals(method) && "https".equals(url.getScheme())
+                && "app.interactsh.com".equals(url.getAuthority());
+    }
+
     /** Whether a frame may load a page that isn't http(s): only the app's own blobs, such as a PDF artifact. */
     static boolean isOwnBlob(Uri url, String origin) {
         return url.toString().startsWith("blob:" + origin + "/");

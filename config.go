@@ -43,6 +43,10 @@ type Config struct {
 	WhenQuitting   string `mapstructure:"when_quitting"` // "ask", "keep" or "stop": whether quitting stops owned runs (quit_question.go); anything else reads as "ask"
 	WindowTabs     string `mapstructure:"window_tabs"`   // "system", "always" or "never": whether macOS opens a new connection window as a tab (window_tabs.go); anything else reads as "system"
 
+	// IOSExtensionInterfaces is whether extension interfaces run in the iOS
+	// app. The other apps always run them (interface/mayRun.js).
+	IOSExtensionInterfaces bool `mapstructure:"ios_extension_interfaces"`
+
 	// TestCaseProfile holds the parsed test cases profile.
 	// Ignored by the main application viper instance.
 	TestCaseProfile TestCaseProfile `mapstructure:"-"`
@@ -70,6 +74,17 @@ type Config struct {
 	// railOrder is the saved app-wide rail order of built-in page ids below
 	// Home (rail_order.go). Empty when uncustomized (omitted from YAML).
 	railOrder []string
+	// interfaceApprovals are the extension interfaces approved on this
+	// device, oldest first (interface_approval.go).
+	interfaceApprovals []InterfaceApproval
+	// interfacesOn and interfacesOff are the package IDs of the interfaces
+	// the researcher chose about, interfacesHeld those that don't start since
+	// the app stopped while they ran, and interfacesUnproven what the file
+	// says of the latter (interface_start.go).
+	interfacesOn       []string
+	interfacesOff      []string
+	interfacesHeld     []string
+	interfacesUnproven []string
 	// workspaceLayout is the saved sizes of the docks and drawers
 	// (workspace_layout.go). Empty when every area is at its defaults.
 	workspaceLayout WorkspaceLayout
@@ -106,8 +121,12 @@ type Config struct {
 
 const appConfigName = "marasi_appconfig"
 
+// iosInterfacesKey is the flag of Config.IOSExtensionInterfaces.
+const iosInterfacesKey = "ios_extension_interfaces"
+
 var configDefaults = map[string]any{
 	"vim_enabled":     false,
+	iosInterfacesKey:  false,
 	"default_address": "127.0.0.1",
 	"syntax_mode":     "auto",
 	"prettify":        true,
@@ -228,6 +247,11 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	config.hiddenHeaders = parseHiddenHeaders(documentValue(doc, hiddenHeadersConfigKey))
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
 	config.railOrder = parseRailOrder(documentValue(doc, railOrderKey))
+	config.interfaceApprovals = parseInterfaceApprovals(documentValue(doc, interfaceApprovalsKey))
+	config.interfacesOn = parsePackageIDs(documentValue(doc, interfacesOnKey), interfacesOnKey)
+	config.interfacesOff = parsePackageIDs(documentValue(doc, interfacesOffKey), interfacesOffKey)
+	config.interfacesUnproven = parsePackageIDs(documentValue(doc, interfacesUnprovenKey), interfacesUnprovenKey)
+	config.interfacesHeld = config.interfacesUnproven
 	config.workspaceLayout = parseWorkspaceLayout(documentValue(doc, workspaceLayoutKey))
 	config.ledgerColumnLayouts = parseLedgerColumnLayouts(documentValue(doc, ledgerColumnLayoutKey))
 	config.savedQueries = parseSavedQueries(documentValue(doc, savedQueriesKey))

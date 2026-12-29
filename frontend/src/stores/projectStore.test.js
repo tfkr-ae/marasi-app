@@ -72,7 +72,7 @@ function serviceRoutes(client, { held = [], events = [], refuse = null, listed =
 
 // The project store over the fake client, with the native prompt answering
 // `confirm`, a load that records what it loaded, and timers run by hand.
-function setup({ held, events, refuse, listed, confirm = true, load = async () => {}, recents = [] } = {}) {
+function setup({ held, events, refuse, listed, confirm = true, load = async () => {}, recents = [], loaded = scratchpad } = {}) {
   const routes = {};
   const client = fakeClient(routes);
   Object.assign(routes, serviceRoutes(client, { held, events, refuse, listed }));
@@ -95,7 +95,7 @@ function setup({ held, events, refuse, listed, confirm = true, load = async () =
     setTimeout: (fn) => timers.push(fn),
     clearTimeout: () => {},
   });
-  store.loaded(scratchpad);
+  if (loaded) store.loaded(loaded);
   return { client, store, loads, prompts, timers, confirm: prompt };
 }
 
@@ -492,6 +492,33 @@ test("the app's own open isn't followed as another client's", async () => {
   assert.deepEqual(opened, []);
   assert.deepEqual(failed, []);
   assert.deepEqual(get(store).loaded, { name: "acme", path: acme });
+});
+
+test("a project another client opens while one loads is handed on once that load ends", async () => {
+  let during;
+  const { client, store, opened } = following({
+    load: async () => {
+      for (const path of during) client.emit("project.opened", { project: path });
+      assert.deepEqual(opened, [], "not before");
+    },
+  });
+
+  during = [scratchpad];
+  await store.reload(acme);
+  assert.deepEqual(opened.splice(0), [scratchpad], "it was switched back meanwhile");
+
+  during = [acme, scratchpad];
+  await store.reload(scratchpad);
+  await store.reload(scratchpad);
+  assert.deepEqual(opened, [], "it ended on the one that loaded");
+});
+
+test("a project another client opens during the first load is handed on after it too", async () => {
+  const { client, store, opened } = following({ loaded: null, load: async () => client.emit("project.opened", { project: acme }) });
+
+  await store.loadService(scratchpad);
+
+  assert.deepEqual(opened, [acme]);
 });
 
 test("events for the loaded project aren't a switch, and close a followed screen", () => {

@@ -299,6 +299,12 @@ export function isolateOverlays(appRoot, stores) {
     });
   }
 
+  // A frame takes the focus without a focusin here, only a blur of the window.
+  function rememberFrame() {
+    const focused = document.activeElement;
+    if (!activeOverlay && focused?.tagName === "IFRAME" && appRoot.contains(focused)) lastBackgroundFocus = focused;
+  }
+
   function scheduleSync() {
     if (syncPending) return;
     syncPending = true;
@@ -311,7 +317,8 @@ export function isolateOverlays(appRoot, stores) {
   function handleFocusIn(event) {
     const overlay = activeOverlay;
     if (!overlay) {
-      if (appRoot.contains(event.target)) lastBackgroundFocus = event.target;
+      // The menu is in the app's root, and has the focus before it is noticed.
+      if (appRoot.contains(event.target) && !event.target.closest(overlaySelector)) lastBackgroundFocus = event.target;
       return;
     }
 
@@ -407,6 +414,7 @@ export function isolateOverlays(appRoot, stores) {
     attributeFilter: ["open"],
   });
   document.addEventListener("focusin", handleFocusIn);
+  window.addEventListener("blur", rememberFrame);
   window.addEventListener("keydown", handleKeydown, true);
   syncOverlay();
 
@@ -419,6 +427,7 @@ export function isolateOverlays(appRoot, stores) {
       unsubscribeToast();
       dialogObserver.disconnect();
       document.removeEventListener("focusin", handleFocusIn);
+      window.removeEventListener("blur", rememberFrame);
       window.removeEventListener("keydown", handleKeydown, true);
       setAppInert(appRoot, false);
       for (const overlay of document.querySelectorAll(overlaySelector)) {

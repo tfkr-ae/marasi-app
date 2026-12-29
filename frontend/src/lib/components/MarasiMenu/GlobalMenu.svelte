@@ -6,7 +6,7 @@
 	// that every Marasi menu lists (globalMenuEntries), and renders the global
 	// Marasi menu used where a page has no menu of its own.
 	import { goToRoute } from "../../navigation.js";
-	import { onMount } from "svelte";
+	import { onDestroy, onMount } from "svelte";
 	import { get } from "svelte/store";
 	import {
 		getDrawerStore,
@@ -84,6 +84,7 @@
 	import { setLightMode } from "../../lightMode.js";
 	import {
 		buildCatalog,
+		interfaceActionId,
 	} from "../../keybindings/catalog.js";
 	import { OPEN_MENU } from "../../keybindings/keymap.js";
 	import { page } from "$app/stores";
@@ -99,6 +100,9 @@
 	import { runExtensionAction } from "../../extensions/actions.js";
 	import { shortName } from "../../extensions/extensionText.js";
 	import { extensionActions } from "../../../stores/extensionActionsStore.js";
+	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
+	import { interfaceIcon } from "../../extensions/interface/icons.js";
+	import { interfacePath } from "../../extensions/interface/route.js";
 
 	const drawerStore = getDrawerStore();
 	const modalStore = getModalStore();
@@ -240,7 +244,17 @@
 	$: menuDispatcher.configure({
 		platform: platformFromDesktopOS($marasiConfig.DesktopOS),
 	});
-	$: menuDispatcher.configure({ catalog: buildCatalog({ railOrder: $railOrder }) });
+	$: menuDispatcher.configure({ catalog: buildCatalog({ railOrder: $railOrder, interfaces: $extensionInterfaces }) });
+	// Going to each extension's interface: its handler and its icon.
+	let unregisterInterfaces = [];
+	$: {
+		unregisterInterfaces.forEach((unregister) => unregister());
+		unregisterInterfaces = $extensionInterfaces.map(({ id, packageId }) =>
+			menuDispatcher.register(interfaceActionId(packageId), () => closeAndGoto(interfacePath(id))),
+		);
+	}
+	onDestroy(() => unregisterInterfaces.forEach((unregister) => unregister()));
+	$: interfaceIcons = Object.fromEntries($extensionInterfaces.map(({ packageId, icon }) => [interfaceActionId(packageId), interfaceIcon(icon)]));
 	// The saved profile: the dispatcher resolves its active variant for the
 	// current platform, or keeps factory shortcuts and reports a problem.
 	$: if ($keybindingState) {
@@ -255,7 +269,7 @@
 		toastWarning(toastStore, `Keybindings: ${reportedKeybindingProblem}`);
 	}
 
-	function entry(action, { intercept, listenerActive }) {
+	function entry(action, { intercept, listenerActive, interfaceIcons }) {
 		let name = action.label;
 		if (action.id === "global.toggle-intercept") {
 			name = intercept ? "Toggle Intercept Off" : "Toggle Intercept On";
@@ -267,7 +281,7 @@
 			name,
 			subtitle: action.description,
 			keywords: action.keywords,
-			icon: icons[action.id],
+			icon: icons[action.id] ?? interfaceIcons[action.id],
 		};
 	}
 
@@ -286,6 +300,7 @@
 			entry(action, {
 				intercept: $interceptFlag,
 				listenerActive: $listenerActive,
+				interfaceIcons,
 			}),
 		);
 	// The project actions the running extensions offer, after the app's own.

@@ -24,6 +24,7 @@ import { service } from "../lib/service/index.js";
 import { get } from "svelte/store";
 import { createConnectionStore } from "./createConnectionStore.js";
 import { connectionServiceApi } from "./connectionServiceApi.js";
+import { interfaceStores } from "./interfaceStoresStore.js";
 import { loadedProject, projectStore, resyncProject } from "./projectStore.js";
 import { activeConnectionId, activeInstance, instanceOf } from "./activeConnection.js";
 import { trackRecents } from "./recentProjects.js";
@@ -60,6 +61,8 @@ export const connectionStore = createConnectionStore({
   // Leaving the current connection for another: asks about unsaved work and,
   // if cancelling Armory runs fails (e.g. dead service), offers Switch Anyway.
   confirmLeave: () => ConfirmConnectionSwitch(),
+  // The interfaces' persisted stores, which can be up to 300 ms behind.
+  saveStores: () => interfaceStores.saveBeforeLeaving(),
   // Another client opened `project`: the same prompt, naming it.
   confirmFollow: (project) => ConfirmFollowProject(projectName(project)),
   // Before the first load: a service other than the Marasi release this

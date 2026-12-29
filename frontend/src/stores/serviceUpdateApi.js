@@ -90,16 +90,17 @@ function normalizeUpdateError(err) {
   throw err;
 }
 
-export function createServiceUpdateApi(client) {
+/** `beforeInstall` runs before an install, which restarts the service. */
+export function createServiceUpdateApi(client, { beforeInstall = async () => {} } = {}) {
   return {
     bind: () => client.bind(),
     getUpdate: (link = client) => link.get("/update").then(toUpdateSnapshot, normalizeUpdateError),
     checkUpdate: (link = client) => link.post("/update/check").then(toUpdateSnapshot, normalizeUpdateError),
-    installUpdate: (link = client) => link.post("/update/install").then(toInstallStart, normalizeUpdateError),
+    installUpdate: (link = client) => beforeInstall().then(() => link.post("/update/install")).then(toInstallStart, normalizeUpdateError),
     cancelInstall: (link = client) => link.del("/update/install").catch(normalizeUpdateError),
     setChannel: (channel, link = client) =>
       link.put("/update/channel", { channel }).then(toUpdateSnapshot, normalizeUpdateError),
     reinstallUpdate: (link = client) =>
-      link.post("/update/reinstall", { confirm: true }).then(toInstallStart, normalizeUpdateError),
+      beforeInstall().then(() => link.post("/update/reinstall", { confirm: true })).then(toInstallStart, normalizeUpdateError),
   };
 }

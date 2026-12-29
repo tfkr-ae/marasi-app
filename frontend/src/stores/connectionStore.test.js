@@ -220,6 +220,7 @@ function fakeApi({ connectLocal, readStatus, confirmSwitch, confirmFollow, loadP
   const calls = [];
   let onDrop = null;
   let onReset = null;
+  let onOpen = null;
   const api = {
     connectLocal: async (id) => {
       calls.push(["connectLocal", id]);
@@ -234,6 +235,7 @@ function fakeApi({ connectLocal, readStatus, confirmSwitch, confirmFollow, loadP
       calls.push(handlers.resume ? "resumeEvents" : "openEvents");
       onDrop = handlers.onDrop;
       onReset = handlers.onReset;
+      onOpen = handlers.onOpen;
     },
     closeEvents: () => calls.push("closeEvents"),
     loadProject: async (loaded, options) => {
@@ -268,7 +270,7 @@ function fakeApi({ connectLocal, readStatus, confirmSwitch, confirmFollow, loadP
       timer.fn();
     },
   };
-  return { api, calls, timers, drop: () => onDrop?.({ status: null }), reset: (reason) => onReset?.(reason) };
+  return { api, calls, timers, drop: () => onDrop?.({ status: null }), reset: (reason) => onReset?.(reason), streamOpens: () => onOpen?.() };
 }
 
 // The calls minus the write holds around a project change.
@@ -544,6 +546,22 @@ test("a project another client opened loads in full once the guard agrees", asyn
     ["reloadProject", other],
   ]);
   assert.equal(get(store).project, other);
+});
+
+test("a switch made while the stream was closed for the prompt is found once the stream opens", async () => {
+  let project = other;
+  const { store, calls, streamOpens } = await connectedStore({ readStatus: () => ({ ...status, project }) });
+  store.followSwitch(other);
+  await reached(store, "connected");
+  await settle();
+  assert.equal(get(store).project, other);
+
+  project = "/p/third.marasi";
+  streamOpens();
+  await settle();
+
+  assert.equal(get(store).project, "/p/third.marasi");
+  assert.deepEqual(calls.at(-1), ["reloadProject", "/p/third.marasi"]);
 });
 
 test("staying on a project another client replaced keeps the declined-load state until Load it", async () => {

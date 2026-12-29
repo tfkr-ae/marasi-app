@@ -11,4 +11,8 @@ func modifyOptionsForIOS(opts *application.Options) {
 	// The page itself never scrolls (its panes do), so disable web view
 	// overscroll bounce: a sideways drag would otherwise move the whole screen.
 	opts.IOS.DisableBounce = true
+	// A long press on a link would load its page in a preview. In an
+	// extension's interface that sends the address, and what it carries,
+	// without the question a tap asks.
+	opts.IOS.DisableLinkPreview = true
 }

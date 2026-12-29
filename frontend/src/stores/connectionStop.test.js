@@ -204,3 +204,41 @@ test("a failed Start shows the error, and Retry starts the instance on the same 
   await reached(store, "connected");
   assert.deepEqual(calls[0], ["startLocal", "local", "/p/engagement.marasi"]);
 });
+
+test("what is still to be saved is saved before a stop, a restart and a switch, and a switch meanwhile ends the first two", async () => {
+  const lab = { id: "lab", kind: "remote", name: "Lab", url: "http://10.0.0.5:9000" };
+  for (const [act, then] of [
+    ["stop", ["stopLocal", "local"]],
+    ["restart", "restartService"],
+    ["switchTo", ["use", lab.url]],
+  ]) {
+    for (const overtaken of act === "switchTo" ? [false] : [false, true]) {
+      const { api, calls, timers } = fakeApi();
+      let saved;
+      Object.assign(api, {
+        listConnections: async () => ({ connections: [initialConnection().connection, lab], activeId: "local" }),
+        connectionPassword: async () => "pw",
+        setActive: async () => {},
+        clearStores: async () => {},
+        confirmSwitch: async () => true,
+        restartService: async () => calls.push("restartService"),
+        saveStores: () => (calls.push("save"), new Promise((resolve) => (saved = resolve))),
+      });
+      const store = createConnectionStore(api, timers);
+      store.start();
+      await reached(store, "connected");
+      await settle();
+      calls.length = 0;
+      store[act]("lab");
+      await settle();
+      await settle();
+      const went = () => calls.some((call) => JSON.stringify(call) === JSON.stringify(then));
+      assert.deepEqual([calls.includes("save"), went()], [true, false], act);
+      if (overtaken) store.dispatch({ type: "SWITCH_CONFIRMED", id: "lab" });
+      saved();
+      await settle();
+      await settle();
+      assert.equal(went(), !overtaken, `${act}, overtaken: ${overtaken}`);
+    }
+  }
+});

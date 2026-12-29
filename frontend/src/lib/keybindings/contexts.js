@@ -1,6 +1,7 @@
 // Menu contexts: Marasi-defined pages and interface states that decide which
 // menu actions are eligible. Each context has a tier; when several eligible
 // contexts bind the same key, the most specific tier wins.
+import { interfaceIdOf } from "../extensions/interface/route.js";
 import { canOpenDrawerMessages } from "../messages/open.js";
 import { kindContexts, MESSAGE_KINDS } from "../messages/kinds.js";
 
@@ -108,6 +109,16 @@ export const CONTEXTS = [
     state: "Page",
     isEligible: onRoute(`/${id}`),
   })),
+  // An extension's interface, on a page of its own. Keys pressed inside its
+  // frame come through interfaceShortcuts.js.
+  {
+    id: "interface",
+    tier: "page",
+    label: "Interface",
+    page: "Interface",
+    state: "Page",
+    isEligible: (state) => interfaceIdOf(state.route ?? "") !== null && !state.modal,
+  },
   // The Checkpoint workspace's Items | Rules switch; the page reports the
   // open view as `state.checkpointView`. Each view takes the keys that run
   // and edit what it shows (⌘↩, ⌘E), and the page context

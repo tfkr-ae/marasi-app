@@ -47,6 +47,16 @@ test("answers settle their own call in any order, text and failures included", a
   assert.equal(await text, "android");
 });
 
+test("limiting the network waits for the app's answer", async () => {
+  const { port, sent, answer } = fakeListener();
+  const limited = connectAndroid(port).limitNetwork({ closed: true, origins: ["http://box:9000"] });
+  const [kind, id, limit] = sent[0].split("\n");
+  assert.equal(kind, "limitNetwork");
+  assert.deepEqual(JSON.parse(limit), { closed: true, origins: ["http://box:9000"] });
+  answer(`{"id":"${id}","response":{"ok":false,"error":"no proxy"}}`);
+  await assert.rejects(limited, { message: "no proxy" });
+});
+
 test("a call whose message can't be sent fails", async () => {
   const native = connectAndroid({ postMessage: () => { throw new Error("gone"); } });
   await assert.rejects(callOn(native, 0, 1, "", null), /gone/);

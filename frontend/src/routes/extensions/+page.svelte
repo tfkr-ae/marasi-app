@@ -11,9 +11,11 @@
 	import { LEDGER_DOCK } from "../../lib/dock/dock.js";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../lib/keybindings/app.js";
+	import { goToRoute } from "../../lib/navigation.js";
 	import { phoneWidth } from "../../lib/platform.js";
 	import { extensionsApp } from "../../lib/extensions/app.js";
 	import { replaceFromLibrary, reviewExtension } from "../../lib/extensions/approval.js";
+	import { interfacesSettingPath, toastRefusal } from "../../lib/extensions/extensionText.js";
 	import ExtensionHeader from "../../lib/extensions/ExtensionHeader.svelte";
 	import ExtensionsDock from "../../lib/extensions/ExtensionsDock.svelte";
 	import LibraryPackage from "../../lib/extensions/LibraryPackage.svelte";
@@ -22,6 +24,9 @@
 	import { addInstalledToLibrary } from "../../lib/extensions/toLibrary.js";
 	import { extensionLibrary } from "../../stores/extensionLibraryStore.js";
 	import { extensionsStore } from "../../stores/extensionsStore.js";
+	import { selectedAgreed } from "../../stores/interfaceApprovalsStore.js";
+	import { interfaceStarts } from "../../stores/interfaceStartsStore.js";
+	import { startsWithProject } from "../../stores/createInterfaceStarts.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 
 	const app = extensionsApp();
@@ -46,6 +51,10 @@
 		document.querySelector("[data-testid=extensions-page] [data-missing-key]")?.focus();
 	}
 
+	// Only one that would start otherwise.
+	$: held = $interfaceStarts.held.includes(ext?.packageId) && startsWithProject({ ...$interfaceStarts, held: [] }, ext?.packageId, $selectedAgreed);
+	const startHeld = () => interfaceStarts.release(ext.packageId).catch((err) => toastRefusal(app.toastStore, "Interface not started", err));
+
 	// The buttons of the strips under the header, by strip.
 	let working = false;
 	const during = (run) => async () => {
@@ -56,6 +65,8 @@
 	$: stripActions = {
 		approval: [{ label: "Review", primary: true, onClick: () => reviewExtension(app, ext.id) }],
 		keys: [{ label: "Add key", onClick: addKey }],
+		"interfaces-off": [{ label: "Open Settings", onClick: () => goToRoute(interfacesSettingPath) }],
+		held: [{ label: "Start", disabled: working, onClick: during(startHeld) }],
 		library: [
 			{ label: "Add to library", disabled: working, onClick: during(() => addInstalledToLibrary(app, ext)) },
 			{ label: `Replace with ${ext?.libraryVersion}`, disabled: working, onClick: during(() => replaceFromLibrary(app, ext.packageId)) },
@@ -115,7 +126,7 @@
 	{:else if ext}
 		<section class="flex min-w-0 flex-1 flex-col" aria-label={ext.name}>
 			{#key ext.id}<ExtensionHeader {ext} />{/key}
-			<StateStrip {ext} actions={stripActions} />
+			<StateStrip {ext} {held} actions={stripActions} />
 			<div class="flex h-9 flex-none items-stretch border-b border-surface-500/30 text-xs {$phoneWidth ? '' : 'px-2'}" role="tablist" aria-label="Extension">
 				{#each tabs as tab (tab.key)}
 					<button

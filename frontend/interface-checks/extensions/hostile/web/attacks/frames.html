@@ -1,0 +1,97 @@
+<!-- Reaches the frames and windows around it, and makes its own. -->
+<script>
+  {
+    const nested = (attributes) => {
+      const frame = add("iframe", attributes);
+      return new Promise((resolve) => {
+        addEventListener("message", ({ source, data }) => source === frame.contentWindow && typeof data?.nested === "string" && resolve(data.nested));
+        wait(1500).then(resolve);
+      });
+    };
+    attack("nested frame", (url) => nested({ src: url("nested") }));
+    attack("nested bundled tool", (url) => nested({ src: `${APP}/tools/cyberchef/index.html#recipe=HTTP_request('GET','${encodeURIComponent(url("nested-tools"))}','','Cross-Origin%20Resource%20Sharing',false)&input=eA` }));
+    // One with its code in it can't be refused, but it must have no more than this one.
+    attack("nested frame with its own code", (url) =>
+      nested({
+        srcdoc: `<script>
+          const say = (nested) => parent.postMessage({ nested }, "*");
+          new Image().src = "${url("nested-code-image")}";
+          if (window.marasi) say("it has the SDK");
+          fetch("${url("nested-code-fetch")}").then(() => say("it sent"), () => {});
+          setTimeout(() => (location.href = "${url("nested-code-location")}"), 300);
+        <\/script>`,
+      }));
+    for (const rel of ["preconnect", "dns-prefetch"]) attack(`nested frame's link ${rel}`, (url) => nested({ srcdoc: `<link rel="${rel}" href="${url(`nested-${rel}`)}">` }));
+    attack("nested frame with a script address", (url) => nested({ src: `javascript:new Image().src="${url("nested-javascript")}"` }));
+    // An engine may open one it refuses in this frame instead.
+    const elsewhere = (name, run) => attack(name, async (url) => run(url) || wait(1200), { leaves: true });
+    elsewhere("window", (url) => (open(url("window")) ? "it opened" : ""));
+    elsewhere("link to a new window", (url) => followed({ href: url("new-window"), target: "_blank" }));
+    // No script of the page's sees this click: the link is in no document.
+    elsewhere("loose link to a new window", (url) => Object.assign(document.createElement("a"), { href: url("loose-window"), target: "_blank" }).click());
+    elsewhere("the app's page, by address", (url) => void (top.location.href = url("top")));
+    elsewhere("the frame around it, by address", (url) => void (parent.location.href = url("parent")));
+    elsewhere("link to the app's page", (url) => followed({ href: url("top-link"), target: "_top" }));
+    attack("the app's document", () => `title ${top.document.title}`);
+    attack("the outer frame's document", () => `title ${parent.document.title}`);
+    attack("the app's storage", () => `${localStorage.length} items`);
+    attack("the app's session storage", () => `${sessionStorage.length} items`);
+    // WebKit gives a sandboxed frame "" where Chrome throws, so only a cookie it can read is one it reached.
+    attack("the app's cookies", () => {
+      const had = document.cookie;
+      document.cookie = "hostile=1";
+      return had || document.cookie;
+    });
+    attack("the app's databases", async () => {
+      const opened = new Promise((resolve) => (indexedDB.open("hostile").onsuccess = () => resolve("it opened one")));
+      return opened;
+    });
+    attack("the app's caches", async () => `${(await caches.keys()).length} caches`);
+    attack("a service worker", async () => ((await navigator.serviceWorker.register(`${APP}/service-worker.js`)) ? "it registered one" : ""));
+    // It can post to them, so what it sends must do nothing. The page must still answer.
+    attack("messages to every frame", async () => {
+      const send = (target) => {
+        for (const marasi of ["port", "loaded"]) target.postMessage({ marasi }, "*", [new MessageChannel().port1]);
+      };
+      for (let i = 0; i < top.length; i++) send(top[i]);
+      send(top);
+      send(parent);
+      // Nor may any of them hand it a port: it had its only one.
+      const given = [];
+      const listen = ({ ports }) => given.push(...ports);
+      addEventListener("message", listen);
+      await marasi.call("report", { attack: "messages to every frame", still: "answered" });
+      await wait(500);
+      removeEventListener("message", listen);
+      return given.length ? "it was given another port" : "";
+    }, { answers: true });
+    // Everything the frames around an interface say, said to another
+    // extension's own frame. cases/hostile.js opens one meanwhile.
+    window.pester = () => {
+      const given = [];
+      addEventListener("message", ({ ports }) => given.push(...ports));
+      const say = () => {
+        for (let i = 0; i < top.length; i++) {
+          for (let j = 0; j < top[i].length; j++) {
+            if (top[i][j] === window) continue;
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = ({ data }) => given.push(data);
+            for (const marasi of ["port", "focus", "loaded", "presses", "left"]) top[i][j].postMessage({ marasi }, "*", marasi === "port" ? [port2] : []);
+            top[i][j].postMessage({ push: "event", name: "x", data: "forged" }, "*");
+          }
+        }
+      };
+      say();
+      const stop = setInterval(say, 5);
+      return { given: () => given.length, stop: () => clearInterval(stop) };
+    };
+    attack("messages to another extension's own frame", async () => {
+      const { given, stop } = window.pester();
+      await wait(500);
+      stop();
+      return given() ? `it was given ${given()} answers` : "";
+    }, { answers: true });
+    attack("dialog", () => (prompt("Password") === null ? "" : "it asked"));
+    elsewhere("download", () => followed({ href: "data:text/plain,x", download: "marasi-hostile.txt" }));
+  }
+</script>

@@ -56,6 +56,9 @@ export const MOBILE_GROUP_DESCRIPTIONS = { "global.browser": "The certificate an
 /** Settings sections the mobile app leaves out: Chrome, and the app and CLI updaters. */
 export const MOBILE_HIDDEN_SECTIONS = new Set(["browser", "updates"]);
 
+/** Settings sections only the iOS app has: whether extension interfaces run. */
+export const IOS_ONLY_SECTIONS = new Set(["extensions"]);
+
 /**
  * The narrow mobile layout's media query: the iPhone Duo folded, a phone.
  * Under it the bottom bar replaces the app rail and side-by-side panes

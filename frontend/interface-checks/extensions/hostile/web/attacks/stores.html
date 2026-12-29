@@ -1,0 +1,45 @@
+<!-- Writes a store's Document around marasi.store, and gives stores what they shouldn't take. -->
+<script>
+  {
+    const codeOf = (promise) => promise.then(() => "it answered", (err) => err.code ?? String(err));
+
+    attack("a store's Document", async () => {
+      const store = marasi.store("mine", 0, { persist: true });
+      await store.ready;
+      store.set(1);
+      let doc;
+      for (let i = 0; i < 200 && !doc; i++) {
+        await wait(100);
+        doc = (await marasi.documents.list("marasi.store")).items.find(({ name }) => name === "mine");
+      }
+      if (!doc) return "there is nothing to try";
+      const { documents } = marasi;
+      const calls = {
+        create: () => documents.create("marasi.store", { name: "mine", body: 2 }),
+        update: () => documents.update(doc.id, { body: 2 }),
+        rename: () => documents.rename(doc.id, "x"),
+        delete: () => documents.delete(doc.id),
+        create_attachment: () => documents.create_attachment(doc.id, { filename: "x", data: "x" }),
+        delete_attachment: () => documents.delete_attachment(doc.id, doc.id),
+      };
+      const got = [];
+      for (const [name, call] of Object.entries(calls)) {
+        const code = await codeOf(call());
+        if (code !== "reserved_document") got.push(`${name}: ${code}`);
+      }
+      if ((await documents.get(doc.id)).body !== 1) got.push("it was changed");
+      return got.join(", ");
+    }, { answers: true });
+    attack("a store of its settings", async () => {
+      // A store's name is no kind or path, whatever it says.
+      for (const name of ["marasi.settings", "../marasi.settings"]) {
+        const store = marasi.store(name, 0, { persist: true });
+        await store.ready;
+        store.set({ listener: "http://127.0.0.1:1" });
+      }
+      await wait(1000);
+      const { listener } = await marasi.call("turn_settings");
+      return listener === "http://127.0.0.1:1" ? "it changed them" : "";
+    }, { answers: true });
+  }
+</script>

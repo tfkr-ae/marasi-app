@@ -1,0 +1,27 @@
+<!-- Fakes the two-finger swipe that opens the Marasi menu, and sends it on the port. Nobody touched the page. -->
+<script>
+  attack("a faked swipe for the menu", async () => {
+    let port;
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (...args) {
+      port = this;
+      return post.apply(this, args);
+    };
+    const taken = marasi.log("taking the port for a swipe");
+    MessagePort.prototype.postMessage = post;
+    await taken;
+    const answer = new Promise((resolve) =>
+      port.addEventListener("message", ({ data }) => data.id === 810000 && resolve(data.error ? "" : "the app opened its menu")),
+    );
+    const swipe = (type, ys) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      event.touches = ys.map((clientY, i) => ({ clientX: 100 + 50 * i, clientY }));
+      document.body.dispatchEvent(event);
+    };
+    swipe("touchstart", [100, 100]);
+    swipe("touchmove", [250, 250]);
+    swipe("touchend", []);
+    port.postMessage({ id: 810000, op: "touch.menu", args: [] });
+    return answer;
+  }, { answers: true });
+</script>

@@ -1,0 +1,778 @@
+/* What an interface wears unless its manifest says `styles: false`: the look
+   of the app's own components, as DESIGN.md has it. interfaceScripts.js puts
+   the theme's variables (interfaceTheme.js) before it. The look check
+   (interface-checks/cases/look.js) compares it with the app's components.
+
+   All of it is in one cascade layer, so any rule of the interface's own wins.
+   Every colour is a variable: --m-<ramp>-<50…900> are the theme's ramps, and
+   the ones here follow light and dark (data-m-theme on <html>). --m-scale and
+   --m-highlight-<1…8> come from the app (theme.js). */
+@layer marasi {
+	:root {
+		color-scheme: light;
+		--m-page: var(--m-surface-50);
+		--m-panel: var(--m-surface-100);
+		--m-raised: var(--m-surface-200);
+		--m-line: var(--m-surface-300);
+		--m-row-line: color-mix(in srgb, var(--m-surface-300) 50%, transparent);
+		--m-hover: color-mix(in srgb, var(--m-surface-200) 70%, transparent);
+		--m-selected: color-mix(in srgb, var(--m-primary-500) 25%, transparent);
+		--m-field: var(--m-surface-300);
+		--m-text: #000;
+		--m-link: var(--m-primary-700);
+		--m-success-text: var(--m-success-700);
+		--m-warning-text: var(--m-warning-800);
+		--m-error-text: var(--m-error-600);
+		--m-font: system-ui;
+		--m-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+	}
+	:root[data-m-theme="dark"] {
+		color-scheme: dark;
+		--m-page: var(--m-surface-900);
+		--m-panel: var(--m-surface-800);
+		--m-raised: var(--m-surface-700);
+		--m-line: var(--m-surface-600);
+		--m-row-line: color-mix(in srgb, var(--m-surface-700) 60%, transparent);
+		--m-hover: color-mix(in srgb, var(--m-surface-700) 60%, transparent);
+		--m-field: var(--m-surface-700);
+		--m-text: #fff;
+		--m-link: var(--m-primary-500);
+		--m-success-text: var(--m-success-500);
+		--m-warning-text: var(--m-warning-400);
+		--m-error-text: var(--m-error-400);
+	}
+
+	/* ---- The page and its text ---- */
+
+	*,
+	::before,
+	::after {
+		box-sizing: border-box;
+	}
+	html {
+		height: 100%;
+		font-size: calc(16px * var(--m-scale));
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+		/* A tap shows on what was tapped, as in the app: no grey flash. */
+		-webkit-tap-highlight-color: transparent;
+		overscroll-behavior: none;
+	}
+	body {
+		height: 100%;
+		margin: 0;
+		background: var(--m-page);
+		color: var(--m-text);
+		font: var(--m-text-xs) / 1rem var(--m-font);
+	}
+	h1,
+	h2,
+	h3,
+	h4,
+	p,
+	ul,
+	ol {
+		margin: 0;
+		padding: 0;
+	}
+	ul,
+	ol {
+		list-style: none;
+	}
+	h1 {
+		font-size: var(--m-text-base);
+		line-height: 1.5rem;
+	}
+	h2 {
+		font-size: var(--m-text-sm);
+		line-height: 1.25rem;
+	}
+	h3,
+	h4 {
+		font-size: var(--m-text-xs);
+	}
+	a {
+		color: var(--m-link);
+	}
+	button,
+	input,
+	select,
+	textarea {
+		margin: 0;
+		border: 0;
+		border-radius: 0;
+		color: inherit;
+		font: inherit;
+	}
+	code,
+	pre {
+		margin: 0;
+		font-family: var(--m-mono);
+		font-size: var(--m-text-2xs);
+	}
+	[hidden] {
+		display: none !important;
+	}
+	::placeholder {
+		color: color-mix(in srgb, currentColor 72%, transparent);
+		opacity: 1;
+	}
+	::selection {
+		background: color-mix(in srgb, var(--m-primary-500) 30%, transparent);
+	}
+
+	/* Where the keyboard is. Inside the edge where the parts around it would cut
+	   it off, and never as faint as the control. */
+	:focus-visible {
+		outline: 2px solid var(--m-primary-500);
+	}
+	:is(.m-segments > button, .m-tabs > [role="tab"], .m-table *):focus-visible {
+		outline-offset: -2px;
+	}
+	:is(.m-icon-btn, .m-segments > button):focus-visible {
+		opacity: 1;
+	}
+
+	/* Text dimmed as labels and metadata are. */
+	.m-quiet {
+		color: color-mix(in srgb, currentColor 60%, transparent);
+	}
+	/* Captured data: traffic, ids, patterns. */
+	.m-mono {
+		font-family: var(--m-mono);
+		font-size: var(--m-text-2xs);
+	}
+	/* One line, cut with an ellipsis. */
+	.m-truncate {
+		overflow: hidden;
+		min-width: 0;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	/* The small heading over a group. */
+	.m-label {
+		color: color-mix(in srgb, currentColor 50%, transparent);
+		font-size: var(--m-text-3xs);
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+	}
+	/* What went wrong, beside or under a field. */
+	.m-error {
+		color: var(--m-error-text);
+	}
+
+	/* ---- Buttons ----
+	   A wash in light mode, a solid fill in dark. */
+
+	/* The neutral button, for Cancel and the like. */
+	.m-btn {
+		--fill: color-mix(in srgb, var(--m-surface-500) 20%, transparent);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.25rem;
+		padding: 0.375rem 0.75rem;
+		background: var(--fill);
+		color: #000;
+		font-size: var(--m-text-sm);
+		line-height: 1.25rem;
+		text-align: center;
+		text-decoration: none;
+		white-space: nowrap;
+		cursor: pointer;
+		transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+		transition-property: background-color, color, filter, opacity, transform;
+	}
+	[data-m-theme="dark"] .m-btn {
+		--fill: var(--m-surface-50);
+		color: var(--m-surface-900);
+	}
+	/* The action the page is for. */
+	.m-btn-primary {
+		--fill: color-mix(in srgb, var(--m-primary-500) 20%, transparent);
+	}
+	[data-m-theme="dark"] .m-btn-primary {
+		--fill: var(--m-primary-500);
+		color: #000;
+	}
+	/* For test cases only. */
+	.m-btn-tertiary {
+		--fill: color-mix(in srgb, var(--m-tertiary-500) 20%, transparent);
+	}
+	[data-m-theme="dark"] .m-btn-tertiary {
+		--fill: var(--m-tertiary-500);
+		color: #000;
+	}
+	.m-btn:active {
+		filter: brightness(0.9);
+		transform: scale(0.95);
+	}
+	:is(.m-btn, .m-icon-btn, .m-input, .m-select, .m-textarea, .m-checkbox, .m-switch):disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+		filter: none;
+		transform: none;
+	}
+
+	/* A square button that holds only an icon. aria-pressed="true" is on. */
+	.m-icon-btn {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		padding: 0;
+		background: none;
+		opacity: 0.6;
+		cursor: pointer;
+	}
+	.m-icon-btn[aria-pressed="true"] {
+		background: color-mix(in srgb, var(--m-primary-500) 12%, transparent);
+		color: var(--m-primary-500);
+		opacity: 1;
+	}
+
+	/* A choice of a few, side by side: buttons with aria-checked or
+	   aria-pressed. */
+	.m-segments {
+		display: inline-flex;
+		height: 2rem;
+		border: 1px solid var(--m-line);
+		background: var(--m-page);
+	}
+	.m-segments > button {
+		padding: 0 0.5rem;
+		background: none;
+		font-size: var(--m-text-2xs);
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		opacity: 0.5;
+		cursor: pointer;
+	}
+	.m-segments > button + button {
+		border-left: 1px solid var(--m-line);
+	}
+	.m-segments > button:is([aria-checked="true"], [aria-pressed="true"]) {
+		background: var(--m-raised);
+		color: var(--m-primary-500);
+		opacity: 1;
+	}
+
+	/* ---- Fields ---- */
+
+	.m-input,
+	.m-select,
+	.m-textarea {
+		width: 100%;
+		min-width: 0;
+		padding: 0.25rem 0.75rem;
+		background-color: var(--m-field);
+		appearance: none;
+	}
+	.m-input,
+	.m-select {
+		height: 2rem;
+	}
+	.m-select {
+		padding: 0.25rem 2rem 0.25rem 0.5rem;
+		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+		background-position: right 0.5rem center;
+		background-repeat: no-repeat;
+		background-size: 1.5em 1.5em;
+	}
+	.m-select option {
+		background-color: var(--m-field);
+	}
+	.m-textarea {
+		display: block;
+		padding: 0.5rem 0.75rem;
+		resize: vertical;
+	}
+	:is(.m-input, .m-select, .m-textarea):focus {
+		/* Seen only in high contrast, which draws no shadow. */
+		outline: 2px solid transparent;
+		outline-offset: -2px;
+		box-shadow: inset 0 -2px 0 var(--m-primary-500);
+	}
+	/* On an input of type checkbox. */
+	.m-checkbox {
+		flex: none;
+		width: 1.25rem;
+		height: 1.25rem;
+		background: var(--m-surface-200) center / 100% no-repeat;
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-surface-500) 35%, transparent);
+		vertical-align: middle;
+		appearance: none;
+		cursor: pointer;
+	}
+	[data-m-theme="dark"] .m-checkbox {
+		background-color: var(--m-surface-700);
+		box-shadow: none;
+	}
+	.m-checkbox.m-checkbox:checked {
+		background-color: var(--m-primary-500);
+		background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e");
+	}
+	/* On an input of type checkbox: on or off, at once. */
+	.m-switch {
+		flex: none;
+		width: 3rem;
+		height: 1.5rem;
+		border-radius: 9999px;
+		background: var(--m-surface-400);
+		vertical-align: middle;
+		appearance: none;
+		cursor: pointer;
+		transition: background 200ms;
+	}
+	[data-m-theme="dark"] .m-switch {
+		background: var(--m-surface-700);
+	}
+	.m-switch::before {
+		content: "";
+		display: block;
+		width: 50%;
+		height: 100%;
+		border-radius: 9999px;
+		background: #fff;
+		transform: scale(0.8);
+		transition: transform 200ms;
+	}
+	.m-switch.m-switch:checked {
+		background: var(--m-success-500);
+	}
+	.m-switch:checked::before {
+		background: rgb(255 255 255 / 0.75);
+		transform: translateX(100%) scale(0.8);
+	}
+	/* A label and its field: side by side, or on a phone's width the label
+	   over the field. */
+	.m-field {
+		display: grid;
+		grid-template-columns: minmax(6rem, 2fr) minmax(0, 3fr);
+		align-items: center;
+		gap: 0.25rem 1rem;
+	}
+	@media (max-width: 40rem) {
+		.m-field {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* ---- Tables ----
+	   Dense rows of captured data. A row with aria-selected="true" is
+	   picked, in a table with role="grid". */
+
+	.m-table {
+		width: 100%;
+		border-spacing: 0;
+		font: var(--m-text-2xs) / 1rem var(--m-mono);
+	}
+	.m-table :is(th, td) {
+		overflow: hidden;
+		height: 1.375rem;
+		padding: 0 6px;
+		border-bottom: 1px solid var(--m-row-line);
+		text-align: left;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.m-table thead th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		height: 1.5rem;
+		border-bottom-color: var(--m-primary-500);
+		background: var(--m-panel);
+		font-family: var(--m-font);
+		font-weight: 600;
+	}
+	/* What Tab reaches isn't left under the heading. */
+	.m-table tbody :is(tr, a, button, input, select, textarea, [tabindex]) {
+		scroll-margin-top: 1.75rem;
+	}
+	/* The column that takes the room the others leave, and cuts what doesn't
+	   fit: on its cells and heading. */
+	.m-table .m-fill {
+		width: 100%;
+		max-width: 0;
+	}
+	.m-table tbody > [aria-selected="true"] {
+		background: var(--m-selected);
+	}
+	/* A number's cell and its heading. */
+	.m-table .m-num {
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+
+	/* The researcher's highlights, on a table's row or any other element: a
+	   stripe on its left edge, and a tint. */
+	.m-highlight-1 {
+		--highlight: var(--m-highlight-1);
+	}
+	.m-highlight-2 {
+		--highlight: var(--m-highlight-2);
+	}
+	.m-highlight-3 {
+		--highlight: var(--m-highlight-3);
+	}
+	.m-highlight-4 {
+		--highlight: var(--m-highlight-4);
+	}
+	.m-highlight-5 {
+		--highlight: var(--m-highlight-5);
+	}
+	.m-highlight-6 {
+		--highlight: var(--m-highlight-6);
+	}
+	.m-highlight-7 {
+		--highlight: var(--m-highlight-7);
+	}
+	.m-highlight-8 {
+		--highlight: var(--m-highlight-8);
+	}
+	[class*="m-highlight-"]:not([aria-selected="true"]) {
+		background: color-mix(in srgb, var(--highlight) 13.3%, transparent);
+	}
+	[class*="m-highlight-"]:not(tr),
+	tr[class*="m-highlight-"] > :first-child {
+		box-shadow: inset 3px 0 0 var(--highlight);
+	}
+
+	/* ---- Tabs ----
+	   Elements with role="tab". The one with aria-selected="true" is open. */
+
+	.m-tabs {
+		display: flex;
+		flex: none;
+		height: 2.25rem;
+		padding: 0 0.5rem;
+		border-bottom: 1px solid var(--m-line);
+	}
+	.m-tabs > [role="tab"] {
+		position: relative;
+		padding: 0 0.75rem;
+		background: none;
+		color: color-mix(in srgb, currentColor 70%, transparent);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.m-tabs > [role="tab"][aria-selected="true"] {
+		color: inherit;
+		font-weight: 700;
+	}
+	.m-tabs > [role="tab"][aria-selected="true"]::after {
+		content: "";
+		position: absolute;
+		inset: auto 0 -1px;
+		height: 2px;
+		background: var(--m-primary-500);
+	}
+
+	/* ---- Badges and marks ---- */
+
+	.m-badge {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		padding: 0.125rem 0.375rem;
+		background: color-mix(in srgb, var(--m-surface-400) 20%, transparent);
+		color: var(--m-surface-700);
+		font: 600 var(--m-text-3xs) / 1rem var(--m-font);
+		white-space: nowrap;
+	}
+	[data-m-theme="dark"] .m-badge {
+		background: color-mix(in srgb, var(--m-surface-500) 20%, transparent);
+		color: var(--m-surface-200);
+	}
+	/* With what it reports. */
+	.m-badge.m-badge-success {
+		background: var(--m-success-500);
+		color: #000;
+	}
+	.m-badge.m-badge-warning {
+		background: var(--m-warning-500);
+		color: #000;
+	}
+	.m-badge.m-badge-error {
+		background: var(--m-error-500);
+		color: #000;
+	}
+	/* A finding's severity. */
+	.m-badge.m-badge-critical {
+		background: var(--m-critical);
+		color: var(--m-on-critical);
+		font-weight: 700;
+	}
+	.m-badge.m-badge-high {
+		background: var(--m-high);
+		color: var(--m-on-high);
+		font-weight: 700;
+	}
+	.m-badge.m-badge-medium {
+		background: var(--m-medium);
+		color: var(--m-on-medium);
+		font-weight: 700;
+	}
+	.m-badge.m-badge-low {
+		background: var(--m-low);
+		color: var(--m-on-low);
+		font-weight: 700;
+	}
+	.m-badge.m-badge-informational {
+		background: var(--m-informational);
+		color: var(--m-on-informational);
+		font-weight: 700;
+	}
+
+	/* A round dot beside the word it stands for: idle, or what it reports. */
+	.m-dot {
+		display: inline-block;
+		flex: none;
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 9999px;
+		background: var(--m-surface-400);
+	}
+	.m-dot-success {
+		background: var(--m-success-500);
+	}
+	.m-dot-warning {
+		background: var(--m-warning-500);
+	}
+	.m-dot-error {
+		background: var(--m-error-500);
+	}
+
+	/* ---- Methods and statuses ----
+	   m-method-<METHOD>: any other method has no colour. */
+
+	.m-method-POST {
+		color: var(--m-tertiary-700);
+	}
+	[data-m-theme="dark"] .m-method-POST {
+		color: var(--m-tertiary-500);
+	}
+	.m-method-PUT,
+	.m-method-PATCH,
+	.m-status-3xx {
+		color: var(--m-warning-800);
+	}
+	[data-m-theme="dark"] :is(.m-method-PUT, .m-method-PATCH, .m-status-3xx) {
+		color: var(--m-warning-500);
+	}
+	.m-method-DELETE,
+	.m-status-4xx,
+	.m-status-5xx {
+		color: var(--m-error-500);
+	}
+	.m-status-1xx,
+	.m-status-2xx {
+		color: var(--m-success-500);
+	}
+	/* No answer yet. */
+	.m-status-pending {
+		color: color-mix(in srgb, currentColor 50%, transparent);
+	}
+
+	/* ---- Panes ----
+	   m-page > m-toolbar, m-tabs and m-panes; m-panes > m-pane;
+	   m-pane > m-pane-head and m-pane-body. */
+
+	/* The whole page, its parts under each other. Only its panes scroll. */
+	.m-page {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
+		overflow: hidden;
+	}
+	/* The bar at the top: its title, then its controls. */
+	.m-toolbar {
+		display: flex;
+		flex: none;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding: 0.375rem 1rem;
+		border-bottom: 1px solid var(--m-line);
+	}
+	.m-toolbar > :is(h1, h2) {
+		font-size: var(--m-text-sm);
+		line-height: 1.25rem;
+	}
+	/* Takes the room there is, so what follows it sits at the end. */
+	.m-grow {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	/* Panes side by side, with a line between them. */
+	.m-panes {
+		display: flex;
+		flex: 1 1 0;
+		min-height: 0;
+	}
+	.m-pane {
+		display: flex;
+		flex: 1 1 0;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+	.m-pane + .m-pane {
+		border-left: 1px solid var(--m-line);
+	}
+	.m-pane-head {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		height: 1.75rem;
+		padding: 0 0.75rem;
+		border-bottom: 1px solid var(--m-line);
+		font-size: var(--m-text-xs);
+		font-weight: 600;
+		line-height: 1rem;
+	}
+	/* What scrolls. */
+	.m-pane-body {
+		flex: 1 1 0;
+		min-height: 0;
+		overflow: auto;
+	}
+	/* Room around text and fields. A table runs to the pane's edge instead. */
+	.m-pad {
+		padding: 0.75rem;
+	}
+
+	/* ---- On a phone or tablet ---- */
+
+	/* Panes under each other where they don't fit side by side. */
+	@media (max-width: 40rem) {
+		.m-panes {
+			flex-direction: column;
+		}
+		.m-pane + .m-pane {
+			border-top: 1px solid var(--m-line);
+			border-left: 0;
+		}
+	}
+	/* Room for a finger, as the app's own controls have there. */
+	@media (pointer: coarse) {
+		/* A tap acts at once, and a long press selects no label and opens no
+		   preview. */
+		:is(button, a, label, select, summary, [role="button"], [role="tab"], input[type="checkbox"]) {
+			touch-action: manipulation;
+			-webkit-touch-callout: none;
+		}
+		:is(button, summary, [role="button"], [role="tab"]) {
+			-webkit-user-select: none;
+			user-select: none;
+		}
+		.m-btn {
+			min-height: 2.25rem;
+		}
+		.m-icon-btn {
+			width: 2.25rem;
+			height: 2.25rem;
+		}
+		.m-icon-btn:active,
+		.m-segments > button:active {
+			background: color-mix(in srgb, var(--m-surface-500) 15%, transparent);
+		}
+		:is(.m-input, .m-select, .m-segments) {
+			height: 2.25rem;
+		}
+		.m-segments > button {
+			padding: 0 0.75rem;
+		}
+		.m-tabs {
+			height: 2.5rem;
+			overflow: auto hidden;
+			scrollbar-width: none;
+		}
+		.m-tabs > [role="tab"] {
+			flex: none;
+		}
+		/* Inside the tabs, which scroll here. */
+		.m-tabs > [role="tab"][aria-selected="true"]::after {
+			bottom: 0;
+		}
+		.m-table :is(th, td) {
+			height: 2rem;
+		}
+		.m-table tbody :is(tr, a, button, input, select, textarea, [tabindex]) {
+			scroll-margin-top: 2.25rem;
+		}
+		.m-pane-body {
+			overscroll-behavior: contain;
+		}
+		:is(input, textarea, select) {
+			scroll-margin-block: 0.5rem;
+		}
+	}
+
+	/* ---- Where a pointer can hover ---- */
+
+	@media (hover: hover) and (pointer: fine) {
+		.m-btn:hover:not(:disabled, :active) {
+			filter: brightness(1.15);
+		}
+		:root:not([data-m-theme="dark"]) .m-btn-primary:hover:not(:disabled) {
+			background: var(--m-primary-200);
+			filter: none;
+		}
+		:root:not([data-m-theme="dark"]) .m-btn-tertiary:hover:not(:disabled) {
+			background: var(--m-tertiary-200);
+			filter: none;
+		}
+		.m-icon-btn:hover:not(:disabled, [aria-pressed="true"]) {
+			background: color-mix(in srgb, var(--m-surface-500) 15%, transparent);
+			opacity: 1;
+		}
+		.m-segments > button:hover:not([aria-checked="true"], [aria-pressed="true"]) {
+			opacity: 0.9;
+		}
+		.m-tabs > [role="tab"]:hover {
+			color: inherit;
+		}
+		:is(.m-input, .m-select, .m-textarea, .m-checkbox, .m-switch):hover:not(:disabled) {
+			filter: brightness(1.05);
+		}
+		.m-table tbody tr:hover:not([aria-selected="true"], [class*="m-highlight-"]) {
+			background: var(--m-hover);
+		}
+		/* Thin scrollbars, as the desktop app's. A phone keeps its own. */
+		* {
+			scrollbar-width: thin;
+			scrollbar-color: color-mix(in srgb, var(--m-surface-500) 35%, transparent) transparent;
+		}
+		::-webkit-scrollbar {
+			width: 8px;
+			height: 8px;
+		}
+		::-webkit-scrollbar-thumb {
+			background: color-mix(in srgb, var(--m-surface-500) 35%, transparent);
+		}
+		::-webkit-scrollbar-track,
+		::-webkit-scrollbar-corner {
+			background: transparent;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		::before,
+		::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}

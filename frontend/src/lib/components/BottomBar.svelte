@@ -17,10 +17,11 @@
 	import { phaseLabel, phaseTone } from "../connection/status.js";
 	import { pageSheet } from "../overlayIsolation.js";
 	import { observeSize } from "../observeSize.js";
+	import { keyboardOf } from "../keyboard.js";
 
 	/** The bar's pages: { id, label, icon, path, go, badge? }. */
 	export let primary = [];
-	/** The More sheet's pages, the same shape; `dot` marks one (an update). */
+	/** The More sheet's pages, the same shape; `dot` marks one (an update), and `note` is a line under its label. */
 	export let more = [];
 	export let onConnections = () => {};
 
@@ -66,8 +67,8 @@
 		const viewport = window.visualViewport;
 		if (!viewport) return;
 		// The keyboard takes the bottom of the screen: the visual viewport
-		// comes up well short of the window.
-		const measure = () => (keyboard = window.innerHeight - viewport.height > 120);
+		// comes up well short of the page. (iOS's innerHeight shrinks with it.)
+		const measure = () => (keyboard = keyboardOf(viewport, Math.max(document.documentElement.clientHeight, window.innerHeight)).up);
 		viewport.addEventListener("resize", measure);
 		return () => {
 			viewport.removeEventListener("resize", measure);
@@ -105,7 +106,7 @@
 					{@const on = isAt(item, path)}
 					<button
 						type="button"
-						class="relative flex flex-col items-center justify-center gap-1 py-3 text-2xs font-semibold leading-tight {on
+						class="relative flex flex-col items-center gap-1 py-3 text-2xs font-semibold leading-tight {on
 							? 'bg-primary-active-token'
 							: ''}"
 						aria-current={on ? "page" : undefined}
@@ -126,12 +127,13 @@
 							{/if}
 						</span>
 						<span class="max-w-full truncate px-1">{item.label}</span>
+						{#if item.note}<span class="max-w-full truncate px-1 text-3xs font-normal text-dim-60">{item.note}</span>{/if}
 					</button>
 				{/each}
 				<!-- The Color Scheme switch, as the grid's last tile. -->
 				<button
 					type="button"
-					class="flex flex-col items-center justify-center gap-1 py-3 text-2xs font-semibold leading-tight"
+					class="flex flex-col items-center gap-1 py-3 text-2xs font-semibold leading-tight"
 					aria-label="Color Scheme: {$modeCurrent ? 'light' : 'dark'}"
 					on:click={toggleScheme}
 				>

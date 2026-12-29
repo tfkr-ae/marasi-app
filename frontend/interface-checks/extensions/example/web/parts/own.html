@@ -1,0 +1,50 @@
+<!-- The extension's own routes, events and log. -->
+<section id="own">
+  <h2>Notes</h2>
+  <div class="row">
+    <input name="text" class="m-input" style="width: 14rem" aria-label="Note" />
+    <button type="button" class="m-btn m-btn-primary" data-do="add">Add</button>
+    <button type="button" class="m-btn" data-do="refuse">Refuse</button>
+    <button type="button" class="m-btn" data-do="throw">Throw</button>
+  </div>
+  <ul></ul>
+  <p role="status"></p>
+</section>
+<script>
+  {
+    const section = document.querySelector("#own");
+    const list = section.querySelector("ul");
+    const status = section.querySelector("[role=status]");
+    const say = (text) => (status.textContent = text);
+
+    async function show() {
+      const { names } = await marasi.call("notes");
+      list.replaceChildren(...Array.from(names, (name) => Object.assign(document.createElement("li"), { textContent: name })));
+    }
+    async function add() {
+      const input = section.querySelector("input");
+      await marasi.call("add_note", { text: input.value });
+      input.value = "";
+    }
+    // The sandbox lets no form submit, so take the click and Enter here.
+    section.querySelector("[data-do=add]").addEventListener("click", add);
+    section.querySelector("input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") add();
+    });
+    section.querySelector("[data-do=refuse]").addEventListener("click", () => marasi.call("refuse").catch((err) => say(`${err.code}: ${err.message}`)));
+    section.querySelector("[data-do=throw]").addEventListener("click", () => {
+      throw new Error("Thrown by the example");
+    });
+
+    marasi.on("note_added", ({ text }) => {
+      say(`Added ${text}`);
+      show();
+    });
+    marasi.on_resync(show);
+    marasi.ready().then(async () => {
+      await show();
+      marasi.log("The example is ready");
+      section.dataset.ready = "";
+    });
+  }
+</script>

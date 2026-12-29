@@ -495,3 +495,11 @@ test("a project or connection switch leaves nothing behind", async () => {
   await assert.rejects(store.setEnabled("alpha", true), isSuperseded);
   assert.equal(client.calls.length, sent);
 });
+
+test("an extension's own file is read as text, by its path in the manifest, with both tokens", async () => {
+  const { store, client, routes } = setup();
+  await store.load();
+  routes["GET /extensions/alpha/assets/web/my%20page.html"] = () => new TextEncoder().encode("<b>é</b>");
+  assert.equal(await store.asset("alpha", "assets/web/my page.html"), "<b>é</b>");
+  assert.deepEqual(client.calls.at(-1).headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "token-alpha" });
+});

@@ -101,6 +101,15 @@ jobs:
     with:
       ref: ${{ needs.prepare.outputs.sha }}
 
+  # The interface checks on the same commit (interfaces.yml). Like tools, they
+  # don't hold up the nightly.
+  interfaces:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    uses: ./.github/workflows/interfaces.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
   # The formatters' conformance checks on the same commit (prettify.yml).
   # Like tools, they don't hold up the nightly.
   prettify:
