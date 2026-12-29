@@ -116,7 +116,9 @@ export async function startApp({ cli, phone = false, webRTCOff = false, env: mor
 
   const outside = path.join(dir, "outside.jsonl");
   const password = randomBytes(18).toString("base64url");
-  const env = { ...process.env, HOME: home };
+  // Go takes the config folder from XDG_CONFIG_HOME on Linux, if it is set, as
+  // GitHub's runners do: without a folder of its own, every case's app shares one.
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
   const marasi = async (...args) => {
     const call = run(cli, ["--config-dir", config, ...args], { env });
     call.child.stdin.end();
