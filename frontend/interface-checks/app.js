@@ -52,6 +52,9 @@ async function until(what, check, { timeoutMs = LIMIT_MS, stuck } = {}) {
   throw new Error(`timed out waiting for ${what}${stuck ? `; ${await stuck()}` : ""}`);
 }
 
+// Whether an animation that ends still runs on an element or around it.
+const MOVING = `(e) => document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target?.contains(e))`;
+
 /** What a case does in one browser's `page`. */
 function clientOf(page, until) {
   const find = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length).find((e) => e.textContent.includes(${JSON.stringify(text ?? "")}))`;
@@ -59,8 +62,9 @@ function clientOf(page, until) {
     page,
     /** Clicks the visible element that matches `selector` and holds `text`, in the app's page. */
     async click(selector, text) {
-      const where = `(() => { const e = ${find(selector, text)}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
-      // Not while it is still moving into place, or under something else.
+      const where = `(() => { const e = ${find(selector, text)}; if (!e || (${MOVING})(e)) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }; return e.contains(document.elementFromPoint(at.x, at.y)) && at; })()`;
+      // Not while it is still moving into place, or under something else. On a
+      // busy machine two looks can both come before the next frame.
       let last = null;
       const at = await until(`${selector} with "${text ?? ""}"`, async () => {
         const now = await page.evaluate(where);
