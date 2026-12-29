@@ -21,7 +21,7 @@
 
 	/** The bar's pages: { id, label, icon, path, go, badge? }. */
 	export let primary = [];
-	/** The More sheet's pages, the same shape; `dot` marks one (an update). */
+	/** The More sheet's pages, the same shape; `dot` marks one (an update), and `note` is a line under its label. */
 	export let more = [];
 	export let onConnections = () => {};
 
