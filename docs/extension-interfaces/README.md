@@ -102,7 +102,7 @@ Going to another page stops the interface.
 
 This keeps an interface to what was approved, not your project's data inside it: a browser has ways out that no page policy closes. So the approval prompt says "Can send project data outside Marasi" for an extension with an interface and any permission that reads some, `network` or not. `network` is for your Lua code only.
 
-Each interface runs apart from the app and from every other one. If yours stops answering, the app says so and offers Reload.
+Each interface runs apart from the app and from every other one. If yours stops answering, the app says so and offers Reload. Out of sight, it is stopped after half a minute, and no longer starts with the project until the researcher turns that on again.
 
 The app's shortcuts work inside an interface and win over yours. A focused text field keeps the keys that edit text.
 

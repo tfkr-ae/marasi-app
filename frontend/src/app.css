@@ -602,3 +602,24 @@ html.mobile .drawer pre {
 	}
 }
 
+/* While an extension's interface is on screen, the page has no background of its
+   own: .page-backdrop draws it, all but where the interface is, which shows
+   through while something covers it (extensions/interface/placement.js). */
+.page-backdrop {
+	display: none;
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background-color: rgb(var(--color-surface-50));
+}
+html.dark .page-backdrop {
+	background-color: rgb(var(--color-surface-900));
+}
+html.see-through,
+html.see-through body {
+	background: transparent !important;
+}
+html.see-through .page-backdrop {
+	display: block;
+}

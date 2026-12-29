@@ -8,9 +8,9 @@
 // texts go to `hear`. `fail(why)` says that it can't be opened. It gives
 // - `say(text)`: gives it a text,
 // - `place({x, y, width, height, shown, holes, page})`: where it lies, in the
-//   app's page's px, `page` px wide,
+//   app's page's px, `page` px wide: over the page (`shown`), or behind it. A
+//   frame has none,
 // - `focus()`, and `blur()`, which gives the focus back to the app's page,
-// - `picture()`: resolves to how it looks, as an address, or "",
 // - `close()`.
 import { androidNative } from "../../androidNative.js";
 import {
@@ -19,7 +19,6 @@ import {
   FocusInterfaceView,
   InterfaceViews,
   OpenInterfaceView,
-  PictureOfInterfaceView,
   PlaceInterfaceView,
   TellInterfaceView,
 } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
@@ -47,7 +46,6 @@ function goViews() {
         place: (place) => inTurn(() => PlaceInterfaceView(id, place)),
         focus: () => inTurn(() => FocusInterfaceView(id, true)),
         blur: () => inTurn(() => FocusInterfaceView(id, false)),
-        picture: () => opened.then(() => PictureOfInterfaceView(id)),
         close() {
           hear.delete(id);
           inTurn(() => CloseInterfaceView(id));
@@ -72,10 +70,8 @@ export const frameViews = {
     element.append(frame);
     return {
       say: (text) => loaded.then(() => frame.contentWindow?.postMessage(text, "*")),
-      place() {},
       focus: () => frame.focus(),
       blur: () => window.focus(),
-      picture: async () => "",
       close() {
         window.removeEventListener("message", listen);
         frame.remove();

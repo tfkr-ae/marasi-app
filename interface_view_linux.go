@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"math"
@@ -57,40 +56,37 @@ var (
 	g_type_query                  func(class uintptr, query *gTypeQuery)
 	g_type_register_static_simple func(parent uintptr, name string, classSize uint32, classInit uintptr, instanceSize uint32, instanceInit uintptr, flags uint32) uintptr
 	g_type_check_instance_is_a    func(object, class uintptr) bool
-	g_bytes_get_data              func(bytes uintptr, size *uintptr) uintptr
-	g_bytes_unref                 func(bytes uintptr)
 
-	gtk_widget_get_type           func() uintptr
-	gtk_overlay_get_type          func() uintptr
-	gtk_overlay_new               func() uintptr
-	gtk_overlay_set_child         func(overlay, child uintptr)
-	gtk_window_get_child          func(window uintptr) uintptr
-	gtk_window_set_child          func(window, child uintptr)
-	gtk_window_get_focus          func(window uintptr) uintptr
-	gtk_widget_get_first_child    func(widget uintptr) uintptr
-	gtk_widget_get_next_sibling   func(widget uintptr) uintptr
-	gtk_widget_get_parent         func(widget uintptr) uintptr
-	gtk_widget_set_parent         func(widget, parent uintptr)
-	gtk_widget_unparent           func(widget uintptr)
-	gtk_widget_insert_before      func(widget, parent, next uintptr)
-	gtk_widget_insert_after       func(widget, parent, previous uintptr)
-	gtk_widget_get_width          func(widget uintptr) int32
-	gtk_widget_get_height         func(widget uintptr) int32
-	gtk_widget_set_overflow       func(widget uintptr, overflow int32)
-	gtk_widget_size_allocate      func(widget uintptr, at *gtkRectangle, baseline int32)
-	gtk_widget_measure            func(widget uintptr, orientation, size int32, minimum, natural, minimumBaseline, naturalBaseline *int32)
-	gtk_widget_queue_allocate     func(widget uintptr)
-	gtk_widget_queue_draw         func(widget uintptr)
-	gtk_widget_grab_focus         func(widget uintptr) bool
-	gtk_widget_compute_point      func(widget, target uintptr, point, out *gskPoint) bool
-	gtk_widget_snapshot_child     func(widget, child, snapshot uintptr)
-	gtk_snapshot_push_clip        func(snapshot uintptr, rect *gskRect)
-	gtk_snapshot_pop              func(snapshot uintptr)
-	gdk_texture_save_to_png_bytes func(texture uintptr) uintptr
-	jsc_value_is_string           func(value uintptr) bool
-	jsc_value_to_string           func(value uintptr) uintptr
-	jsc_value_get_context         func(value uintptr) uintptr
-	jsc_value_new_string          func(context uintptr, text string) uintptr
+	gtk_widget_get_type         func() uintptr
+	gtk_overlay_get_type        func() uintptr
+	gtk_overlay_new             func() uintptr
+	gtk_overlay_set_child       func(overlay, child uintptr)
+	gtk_window_get_child        func(window uintptr) uintptr
+	gtk_window_set_child        func(window, child uintptr)
+	gtk_window_get_focus        func(window uintptr) uintptr
+	gtk_widget_get_first_child  func(widget uintptr) uintptr
+	gtk_widget_get_next_sibling func(widget uintptr) uintptr
+	gtk_widget_get_parent       func(widget uintptr) uintptr
+	gtk_widget_set_parent       func(widget, parent uintptr)
+	gtk_widget_unparent         func(widget uintptr)
+	gtk_widget_insert_before    func(widget, parent, next uintptr)
+	gtk_widget_insert_after     func(widget, parent, previous uintptr)
+	gtk_widget_get_width        func(widget uintptr) int32
+	gtk_widget_get_height       func(widget uintptr) int32
+	gtk_widget_set_overflow     func(widget uintptr, overflow int32)
+	gtk_widget_size_allocate    func(widget uintptr, at *gtkRectangle, baseline int32)
+	gtk_widget_measure          func(widget uintptr, orientation, size int32, minimum, natural, minimumBaseline, naturalBaseline *int32)
+	gtk_widget_queue_allocate   func(widget uintptr)
+	gtk_widget_queue_draw       func(widget uintptr)
+	gtk_widget_grab_focus       func(widget uintptr) bool
+	gtk_widget_compute_point    func(widget, target uintptr, point, out *gskPoint) bool
+	gtk_widget_snapshot_child   func(widget, child, snapshot uintptr)
+	gtk_snapshot_push_clip      func(snapshot uintptr, rect *gskRect)
+	gtk_snapshot_pop            func(snapshot uintptr)
+	jsc_value_is_string         func(value uintptr) bool
+	jsc_value_to_string         func(value uintptr) uintptr
+	jsc_value_get_context       func(value uintptr) uintptr
+	jsc_value_new_string        func(context uintptr, text string) uintptr
 
 	webkit_web_view_get_type                                               func() uintptr
 	webkit_user_content_manager_new                                        func() uintptr
@@ -102,8 +98,6 @@ var (
 	webkit_script_message_reply_ref                                        func(reply uintptr) uintptr
 	webkit_script_message_reply_unref                                      func(reply uintptr)
 	webkit_script_message_reply_return_value                               func(reply, value uintptr)
-	webkit_web_view_get_snapshot                                           func(view uintptr, region, options int32, cancel, done, data uintptr)
-	webkit_web_view_get_snapshot_finish                                    func(view, result, err uintptr) uintptr
 	webkit_navigation_policy_decision_get_navigation_action                func(decision uintptr) uintptr
 	webkit_navigation_action_get_request                                   func(action uintptr) uintptr
 	webkit_uri_request_get_uri                                             func(request uintptr) string
@@ -121,7 +115,6 @@ var loadLinuxViews = sync.OnceValue(func() error {
 			"g_free": &g_free, "g_object_ref": &g_object_ref, "g_object_ref_sink": &g_object_ref_sink, "g_object_unref": &g_object_unref, "g_object_new": &g_object_new, "g_object_new_with_properties": &g_object_new_with_properties,
 			"g_signal_connect_data": &g_signal_connect_data, "g_signal_handler_disconnect": &g_signal_handler_disconnect, "g_type_query": &g_type_query,
 			"g_type_register_static_simple": &g_type_register_static_simple, "g_type_check_instance_is_a": &g_type_check_instance_is_a,
-			"g_bytes_get_data": &g_bytes_get_data, "g_bytes_unref": &g_bytes_unref,
 		}},
 		{"libgtk-4.so.1", map[string]any{
 			"gtk_widget_get_type": &gtk_widget_get_type, "gtk_overlay_get_type": &gtk_overlay_get_type, "gtk_overlay_new": &gtk_overlay_new, "gtk_overlay_set_child": &gtk_overlay_set_child,
@@ -131,7 +124,7 @@ var loadLinuxViews = sync.OnceValue(func() error {
 			"gtk_widget_get_width": &gtk_widget_get_width, "gtk_widget_get_height": &gtk_widget_get_height, "gtk_widget_set_overflow": &gtk_widget_set_overflow,
 			"gtk_widget_size_allocate": &gtk_widget_size_allocate, "gtk_widget_measure": &gtk_widget_measure, "gtk_widget_queue_allocate": &gtk_widget_queue_allocate, "gtk_widget_queue_draw": &gtk_widget_queue_draw,
 			"gtk_widget_grab_focus": &gtk_widget_grab_focus, "gtk_widget_compute_point": &gtk_widget_compute_point, "gtk_widget_snapshot_child": &gtk_widget_snapshot_child,
-			"gtk_snapshot_push_clip": &gtk_snapshot_push_clip, "gtk_snapshot_pop": &gtk_snapshot_pop, "gdk_texture_save_to_png_bytes": &gdk_texture_save_to_png_bytes,
+			"gtk_snapshot_push_clip": &gtk_snapshot_push_clip, "gtk_snapshot_pop": &gtk_snapshot_pop,
 		}},
 		{"libjavascriptcoregtk-6.0.so.1", map[string]any{"jsc_value_get_context": &jsc_value_get_context, "jsc_value_new_string": &jsc_value_new_string, "jsc_value_is_string": &jsc_value_is_string, "jsc_value_to_string": &jsc_value_to_string}},
 		{"libwebkitgtk-6.0.so.4", map[string]any{
@@ -140,7 +133,6 @@ var loadLinuxViews = sync.OnceValue(func() error {
 			"webkit_network_session_new_ephemeral":                        &webkit_network_session_new_ephemeral, "webkit_web_view_load_html": &webkit_web_view_load_html, "webkit_web_view_terminate_web_process": &webkit_web_view_terminate_web_process,
 			"webkit_user_content_manager_register_script_message_handler_with_reply": &webkit_user_content_manager_register_script_message_handler_with_reply,
 			"webkit_script_message_reply_ref":                                        &webkit_script_message_reply_ref, "webkit_script_message_reply_unref": &webkit_script_message_reply_unref, "webkit_script_message_reply_return_value": &webkit_script_message_reply_return_value,
-			"webkit_web_view_get_snapshot": &webkit_web_view_get_snapshot, "webkit_web_view_get_snapshot_finish": &webkit_web_view_get_snapshot_finish,
 			"webkit_navigation_policy_decision_get_navigation_action": &webkit_navigation_policy_decision_get_navigation_action, "webkit_navigation_action_get_request": &webkit_navigation_action_get_request,
 			"webkit_uri_request_get_uri": &webkit_uri_request_get_uri, "webkit_policy_decision_ignore": &webkit_policy_decision_ignore, "webkit_permission_request_deny": &webkit_permission_request_deny,
 		}},
@@ -174,6 +166,7 @@ type linuxView struct {
 	// What is connected, by object.
 	signals map[uintptr][]uint64
 	closed  bool
+	over    bool
 }
 
 // linuxPanes is the open views by their pane, for GTK's calls. Used on the main
@@ -181,20 +174,24 @@ type linuxView struct {
 var linuxPanes = map[uintptr]*linuxView{}
 
 // The pane is a widget of the app's own class, so that a view can have holes:
-// they aren't drawn, and a click in one goes to what is below. A class is a
-// table that GTK 4 keeps as it is: these are the places in it, on 64 bits.
-const (
-	widgetClassSize   = 408
-	classSizeAllocate = 200
-	classMeasure      = 232
-	classSnapshot     = 320
-	classContains     = 328
-)
+// they aren't drawn, and a click in one goes to what is below. This is
+// GtkWidgetClass, as gtkwidget.h has it and GTK 4 keeps it.
+type gtkWidgetClass struct {
+	parent                                                      [17]uintptr // GInitiallyUnownedClass
+	show, hide, mapped, unmap, realize, unrealize, root, unroot uintptr
+	sizeAllocate, stateFlagsChanged, directionChanged           uintptr
+	getRequestMode, measure, mnemonicActivate, grabFocus, focus uintptr
+	setFocusChild, moveFocus, keynavFailed, queryTooltip        uintptr
+	computeExpand, cssChanged, systemSettingChanged             uintptr
+	snapshot, contains                                          uintptr
+	private                                                     uintptr
+	padding                                                     [8]uintptr
+}
 
 var paneClass = sync.OnceValues(func() (uintptr, error) {
 	var query gTypeQuery
 	g_type_query(gtk_widget_get_type(), &query)
-	if unsafe.Sizeof(uintptr(0)) != 8 || query.classSize != widgetClassSize {
+	if uintptr(query.classSize) != unsafe.Sizeof(gtkWidgetClass{}) {
 		return 0, fmt.Errorf("this GTK's widgets have another layout (%d)", query.classSize)
 	}
 	allocate := purego.NewCallback(func(pane uintptr, width, height, baseline int32) uintptr {
@@ -228,10 +225,8 @@ var paneClass = sync.OnceValues(func() (uintptr, error) {
 		}
 		return 0
 	})
-	initialise := purego.NewCallback(func(class, _ uintptr) uintptr {
-		for place, method := range map[uintptr]uintptr{classSizeAllocate: allocate, classMeasure: measure, classSnapshot: snapshot, classContains: contains} {
-			*(*uintptr)(unsafe.Add(*(*unsafe.Pointer)(unsafe.Pointer(&class)), place)) = method
-		}
+	initialise := purego.NewCallback(func(class *gtkWidgetClass, _ uintptr) uintptr {
+		class.sizeAllocate, class.measure, class.snapshot, class.contains = allocate, measure, snapshot, contains
 		return 0
 	})
 	return g_type_register_static_simple(gtk_widget_get_type(), "MarasiPane", query.classSize, initialise, query.instanceSize, 0, 0), nil
@@ -274,7 +269,7 @@ func partsWithout(width, height float32, holes []gskRect) []gskRect {
 
 // What GTK and WebKit call, once each: purego makes only so many. `data` is
 // the pane.
-var linuxSignals = sync.OnceValue(func() (calls struct{ position, message, next, decide, permission, picture uintptr }) {
+var linuxSignals = sync.OnceValue(func() (calls struct{ position, message, next, decide, permission uintptr }) {
 	calls.position = purego.NewCallback(func(_, child uintptr, at *gtkRectangle, _ uintptr) uintptr {
 		v := linuxPanes[child]
 		if v == nil {
@@ -330,34 +325,8 @@ var linuxSignals = sync.OnceValue(func() (calls struct{ position, message, next,
 		webkit_permission_request_deny(request)
 		return 1
 	})
-	calls.picture = purego.NewCallback(func(view, result, id uintptr) uintptr {
-		done := linuxPictures[id]
-		delete(linuxPictures, id)
-		texture := webkit_web_view_get_snapshot_finish(view, result, 0)
-		address := ""
-		if texture != 0 {
-			address = pngOf(texture)
-			g_object_unref(texture)
-		}
-		go done(address)
-		return 0
-	})
 	return calls
 })
-
-// linuxPictures is who waits for a picture, by number. Used on the main thread only.
-var (
-	linuxPictures  = map[uintptr]func(address string){}
-	linuxPictureID uintptr
-)
-
-func pngOf(texture uintptr) string {
-	png := gdk_texture_save_to_png_bytes(texture)
-	defer g_bytes_unref(png)
-	var size uintptr
-	data := g_bytes_get_data(png, &size)
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(unsafe.Slice(*(**byte)(unsafe.Pointer(&data)), size))
-}
 
 // textIn is a JavaScript text's.
 func textIn(value uintptr) string {
@@ -379,13 +348,15 @@ func goString(text uintptr) string {
 }
 
 func openNativeView(window application.Window, key, page string, hear func(text string)) (nativeView, error) {
+	if window == nil || window.NativeWindow() == nil {
+		return nil, errors.New("the window has no page")
+	}
+	// The app's page then shows what is behind it, where it has no background.
+	window.SetBackgroundColour(seeThroughColour)
 	view := &linuxView{key: key, hear: hear, signals: map[uintptr][]uint64{}}
 	err := application.InvokeSyncWithError(func() error {
 		if err := loadLinuxViews(); err != nil {
 			return err
-		}
-		if window == nil || window.NativeWindow() == nil {
-			return errors.New("the window has no page")
 		}
 		return view.open(uintptr(window.NativeWindow()), page)
 	})
@@ -423,7 +394,8 @@ func (v *linuxView) open(window uintptr, page string) error {
 	v.connect(v.view, "decide-policy", calls.decide)
 	v.connect(v.view, "permission-request", calls.permission)
 	gtk_widget_set_parent(v.view, v.pane)
-	// The first child is drawn first, so it is behind the page.
+	// The first child is drawn first, so it is behind the page, and behind the
+	// others, one of which may show through that.
 	gtk_widget_insert_after(v.pane, overlay, 0)
 	webkit_web_view_load_html(v.view, page, 0)
 	return nil
@@ -497,14 +469,30 @@ func (v *linuxView) place(p ViewPlace) {
 		for _, h := range p.Holes {
 			v.holes = append(v.holes, gskRect{float32(h[0] * scale), float32(h[1] * scale), float32((h[2] - h[0]) * scale), float32((h[3] - h[1]) * scale)})
 		}
-		if p.Shown {
-			gtk_widget_insert_before(v.pane, overlay, 0)
-		} else if gtk_widget_get_first_child(overlay) != v.pane {
-			gtk_widget_insert_after(v.pane, overlay, 0)
+		if p.Shown != v.over {
+			next := uintptr(0)
+			if !p.Shown {
+				next = held(v.page, overlay)
+			}
+			gtk_widget_insert_before(v.pane, overlay, next)
+			v.over = p.Shown
 		}
 		gtk_widget_queue_allocate(overlay)
+		// The pane too: GTK keeps what it drew of one, holes and all.
+		gtk_widget_queue_draw(v.pane)
 		gtk_widget_queue_draw(overlay)
 	})
+}
+
+// held is the child of overlay that page is in.
+func held(page, overlay uintptr) uintptr {
+	for {
+		parent := gtk_widget_get_parent(page)
+		if parent == overlay || parent == 0 {
+			return page
+		}
+		page = parent
+	}
 }
 
 func (v *linuxView) focus(on bool) {
@@ -514,18 +502,6 @@ func (v *linuxView) focus(on bool) {
 		} else {
 			gtk_widget_grab_focus(v.page)
 		}
-	})
-}
-
-func (v *linuxView) picture(done func(address string)) {
-	application.InvokeAsync(func() {
-		if v.closed {
-			done("")
-			return
-		}
-		linuxPictureID++
-		linuxPictures[linuxPictureID] = done
-		webkit_web_view_get_snapshot(v.view, 0, 0, 0, linuxSignals().picture, linuxPictureID)
 	})
 }
 

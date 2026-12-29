@@ -69,6 +69,20 @@ export default async function (t, report) {
     await runs();
     assert.equal(await hidden(), true);
   });
+  await step("one that hangs out of sight is stopped, and doesn't start with the project any more", async () => {
+    // Longer than the app waits. One without an end would hold up the checks too.
+    await t.inside(TITLE, "(setTimeout(() => { for (const end = Date.now() + 40000; Date.now() < end; ); }, 100), 1)");
+    await t.shows("[data-testid=toast]", `${TITLE} stopped responding. It no longer starts with the project`);
+    await t.until("the switch to be saved", () => /interfaces_not_started:\s*\n\s*- tfkr\/watcher/.test(config()));
+    assert.equal(await page.evaluate("document.querySelectorAll('[data-testid=interface-frame]').length"), 0);
+    await loadAgain();
+    await t.wait(1000);
+    assert.equal(await mounted(), 0);
+    await t.click("[data-testid=interface-tile]", TITLE);
+    await runs();
+    await overview();
+    await t.click("[data-testid=extension-overview] label", "Start with the project");
+  });
   await step("one this device hasn't approved asks nothing and runs nothing until it is visited", async () => {
     await t.install(folder("2.0.0", "<p>new</p>"), {}, { device: false });
     await t.until("the new version to wait", async () => (await mounted()) === 1 && !(await page.evaluate("document.querySelectorAll('[data-testid=interface-frame]').length")));

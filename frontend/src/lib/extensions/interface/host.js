@@ -6,10 +6,10 @@ import { createWire } from "./wire.js";
 
 /** How long a view that goes may take to say what must not be lost. */
 const LEAVING_MS = 1000;
-/** How often the interface on screen is asked whether it answers, how long until it counts as stuck, and how long it may take to load. */
+/** How often an interface is asked whether it answers. */
 const PING_MS = 2000;
-const STUCK_MS = 8000;
-const LOADING_MS = 20000;
+/** After how many times without an answer it counts as stuck: on screen, while it loads, and out of sight, where it is stopped for that. */
+const MISSED = { shown: 4, loading: 10, hidden: 15 };
 
 /** A stand-in for a MessagePort, over the wire. */
 function portOver(send) {
@@ -60,7 +60,9 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   let shown = false;
   let focused = false;
   let stuck = false;
-  let heardAt = Date.now();
+  // Times asked since it last answered. Not the time: that goes on while the
+  // computer sleeps, and neither side does.
+  let missed = 0;
   const link = portOver((message) => wire.say({ link: message }));
   const presses = portOver(() => {});
 
@@ -103,14 +105,16 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   }
   let pinged = 0;
   const pings = setInterval(() => {
-    if (!shown || document.hidden) {
-      heardAt = Date.now();
+    // A browser may let both sleep while the window is out of sight.
+    if (document.hidden) {
+      missed = 0;
       return;
     }
+    if (missed >= (shown ? (bridge ? MISSED.shown : MISSED.loading) : MISSED.hidden)) setStuck(true);
+    missed += 1;
     // The SDK answers, in the interface's own frame: the browser may run that
     // in another process than the page around it.
     if (bridge) link.port.postMessage({ ping: ++pinged });
-    if (Date.now() - heardAt > (bridge ? STUCK_MS : LOADING_MS)) setStuck(true);
   }, PING_MS);
 
   let gone = null;
@@ -137,7 +141,7 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   }
 
   function answers() {
-    heardAt = Date.now();
+    missed = 0;
     setStuck(false);
   }
   function receive(message) {
@@ -171,8 +175,8 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   return {
     /** Whether it is on screen. */
     show(now) {
+      if (shown !== now) missed = 0;
       shown = now;
-      heardAt = Date.now();
       if (!now && focused) view.blur();
       place.show(now);
     },
