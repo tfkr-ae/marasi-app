@@ -185,19 +185,17 @@
 </div>
 
 <style>
+	/* The page scrolls inside the frame, below the connection banner and, on a
+	   phone, above the bottom bar. */
 	.home {
-		height: 100vh;
+		height: 100%;
 		overflow-y: auto;
 	}
-	/* The phone app: the page scrolls inside the frame, above the bottom bar,
-	   full width so its edges line up with the connection banner's (px-4). */
-	.home.mobile-home {
-		height: 100%;
-	}
+	/* The phone app: full width, so its edges line up with the banner's (px-4). */
 	.mobile-home .container {
 		max-width: none;
 	}
-	/* Docked, the page is a column as tall as the window, and the Service log
+	/* Docked, the page is a column as tall as the frame, and the Service log
 	   takes what the overview leaves, scrolling its own lines. A short window
 	   keeps it at least 16rem, and the page scrolls instead. */
 	.container.docked {

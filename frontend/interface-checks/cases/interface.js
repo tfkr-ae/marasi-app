@@ -131,4 +131,14 @@ export default async function (t, report) {
     await page.waitFor(`!document.querySelector("[data-testid=interface-tile]")`);
     assert.equal(await t.inside("Leaver", "1"), null);
   });
+  await step("the connection banner goes above it, and it ends where the window does", async () => {
+    await t.install(t.folder("under", page0("<title>Leaver</title>x")));
+    await t.click("[data-testid=interface-tile]", "Leaver");
+    await t.until("it", () => t.inside("Leaver", "1"));
+    await t.marasi("service", "stop");
+    await t.shows("[data-testid=connection-banner]");
+    const [banner, frame, height] = await page.evaluate(`[...["[data-testid=connection-banner]", "[data-testid=interface-frame]"].map((s) => { const { top, bottom } = document.querySelector(s).getBoundingClientRect(); return { top, bottom }; }), innerHeight]`);
+    assert.equal(frame.top, banner.bottom);
+    assert.equal(frame.bottom, height);
+  });
 }
