@@ -4,26 +4,60 @@
 	// - In Bench mode: search, `All | Scripts | Hooks` filter, `+ Snippet` inline
 	//   creator, Project & Snippet library sections with inline rename, copy
 	//   between scopes, delete, and phone-accessible secondary actions.
-	// - In Rigs mode: installed rigs preview list (Ticket 09 fleshes out full Rig editing).
+	// - In Rigs mode:
+	//     * Desktop: Project rigs list + selected rig's Package files tree (create,
+	//       upload binary/text asset, inline rename, delete, protected manifest.json,
+	//       read-only index.json).
+	//     * Phone (`phoneWidth`): clean Project rigs list + bottom `Add to library`
+	//       and `Export .marasi-rig` actions (package file bar lives inside `Code` tab).
 	import { getContext, tick } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { ArrowUpRight, Check, Copy, Hammer, Pencil, Plus, Trash2, X } from "lucide-svelte";
+	import {
+		BookmarkPlus,
+		Check,
+		Copy,
+		Download,
+		FileArchive,
+		FileCode2,
+		FileJson,
+		FileText,
+		Hammer,
+		Lock,
+		Pencil,
+		Plus,
+		Trash2,
+		Upload,
+		X,
+	} from "lucide-svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
+	import { extensionsApp } from "../extensions/app.js";
 	import { STATUS } from "../extensions/extensionText.js";
+	import { pickFile } from "../extensions/pickFile.js";
+	import { addInstalledToLibrary } from "../extensions/toLibrary.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { confirmModal } from "../modals.js";
 	import { phoneWidth } from "../platform.js";
 	import { toastDone, toastError } from "../toasts.js";
 	import { extensionsStore } from "../../stores/extensionsStore.js";
 	import { snippetKey } from "../../stores/createWorkshopStore.js";
+	import { workshopRigsStore } from "../../stores/workshopRigsStore.js";
 	import { workshopStore } from "../../stores/workshopStore.js";
 	import { filterSnippets, isSnippetAttached, isSnippetPending } from "./benchView.js";
 	import { defaultSnippetCode } from "./promote.js";
+	import {
+		isBinaryFileEntry,
+		isProtectedFile,
+		isReadOnlyFile,
+		validateRigFilePath,
+	} from "./rigFiles.js";
+	import { importPickedAsset } from "./uploadAsset.js";
 
 	export let searchInput = null;
 	export let onPromote = () => {};
+	export let onNewRig = () => {};
 
 	const dock = getContext("dock");
+	const app = extensionsApp();
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
 
@@ -46,8 +80,14 @@
 	$: shownRigs = ($extensionsStore.installed ?? []).filter((r) =>
 		!rigSearch || `${r.name} ${r.packageId}`.toLowerCase().includes(rigSearch),
 	);
+	$: selectedRig = $workshopRigsStore.selectedRig;
+	$: rigSession = $workshopRigsStore.session;
+	$: rigDirtyIds = new Set($workshopRigsStore.dirtyRigIds);
+	$: rigDirtyPaths = $workshopRigsStore.dirtyPaths;
+	$: rigOrderedPaths = $workshopRigsStore.orderedPaths;
+	$: rigActiveFile = $workshopRigsStore.activeFile;
 
-	// Inline creation form state
+	// Bench inline creation form state
 	let creating = false;
 	let newName = "";
 	let newKind = "script";
@@ -55,10 +95,24 @@
 	let createInput;
 	let busy = false;
 
-	// Inline rename state
+	// Bench inline rename state
 	let renamingKey = null;
 	let renameText = "";
 	let renameInput;
+
+	// Rigs file tree inline create / rename state
+	let creatingFile = false;
+	let newFilePath = "";
+	let newFileError = "";
+	let newFileInput;
+
+	let renamingFile = null;
+	let renameFileText = "";
+	let renameFileError = "";
+	let renameFileInput;
+
+	let addingLibrary = false;
+	let exportingRig = false;
 
 	export async function openCreate(kind = "script", scope = "project") {
 		if (mode !== "bench") workshopStore.setMode("bench");
@@ -154,10 +208,132 @@
 		);
 	}
 
-	$: benchActions =
+	// ---- Rigs file tree handlers ----
+	async function openCreateFile() {
+		creatingFile = true;
+		newFilePath = "lib/";
+		newFileError = "";
+		await tick();
+		newFileInput?.focus();
+		newFileInput?.setSelectionRange(newFilePath.length, newFilePath.length);
+	}
+
+	function submitCreateFile() {
+		if (!selectedRig) return;
+		const check = validateRigFilePath(newFilePath);
+		if (!check.ok) {
+			newFileError = check.error;
+			return;
+		}
+		const res = workshopRigsStore.createFile(selectedRig.id, check.path);
+		if (!res.ok) {
+			newFileError = res.error;
+			return;
+		}
+		creatingFile = false;
+		newFilePath = "";
+		newFileError = "";
+	}
+
+	async function startRenameFile(path, event) {
+		event?.stopPropagation();
+		renamingFile = path;
+		renameFileText = path;
+		renameFileError = "";
+		await tick();
+		renameFileInput?.focus();
+		renameFileInput?.select();
+	}
+
+	function commitRenameFile(oldPath) {
+		if (!selectedRig) return;
+		const next = renameFileText.trim();
+		if (!next || next === oldPath) {
+			renamingFile = null;
+			renameFileError = "";
+			return;
+		}
+		const res = workshopRigsStore.renameFile(selectedRig.id, oldPath, next);
+		if (!res.ok) {
+			renameFileError = res.error;
+			return;
+		}
+		renamingFile = null;
+		renameFileText = "";
+		renameFileError = "";
+	}
+
+	function cancelRenameFile() {
+		renamingFile = null;
+		renameFileText = "";
+		renameFileError = "";
+	}
+
+	function confirmDeleteFile(path, event) {
+		event?.stopPropagation();
+		if (!selectedRig) return;
+		modalStore.trigger(
+			confirmModal({
+				title: "Delete file",
+				body: `Delete "${path}" from ${selectedRig.name}? Save the rig to apply this removal.`,
+				buttonTextConfirm: "Delete",
+				response: (confirmed) => {
+					if (!confirmed) return;
+					const res = workshopRigsStore.deleteFile(selectedRig.id, path);
+					if (!res.ok) toastError(toastStore, res.error);
+				},
+			}),
+		);
+	}
+
+	function uploadRigAsset() {
+		if (!selectedRig) return;
+		const rigId = selectedRig.id;
+		pickFile(async (file) => {
+			try {
+				const res = await importPickedAsset(workshopRigsStore, rigId, file);
+				if (res.ok) toastDone(toastStore, `Added ${res.path}`);
+				else toastError(toastStore, res.error || "Could not add asset");
+			} catch (err) {
+				toastError(toastStore, "Could not read asset file", err);
+			}
+		});
+	}
+
+	async function handleAddRigToLibrary() {
+		if (!selectedRig || addingLibrary) return;
+		addingLibrary = true;
+		await addInstalledToLibrary(app, selectedRig);
+		addingLibrary = false;
+	}
+
+	async function handleExportRig() {
+		if (!selectedRig || exportingRig) return;
+		exportingRig = true;
+		try {
+			const path = await workshopRigsStore.exportRig(selectedRig.id);
+			if (path) toastDone(toastStore, `Exported ${selectedRig.name} (.marasi-rig)`);
+		} catch (err) {
+			toastError(toastStore, "Failed to export rig archive", err);
+		} finally {
+			exportingRig = false;
+		}
+	}
+
+	function fileIcon(path, entry) {
+		if (isReadOnlyFile(path, rigSession?.readonlyFiles)) return Lock;
+		if (isBinaryFileEntry(entry)) return FileArchive;
+		if (path.endsWith(".json")) return FileJson;
+		if (path.endsWith(".lua") || path.endsWith(".html") || path.endsWith(".css") || path.endsWith(".js")) {
+			return FileCode2;
+		}
+		return FileText;
+	}
+
+	$: headerActions =
 		mode === "bench"
 			? [{ label: "New snippet", icon: Plus, compact: true, onClick: () => openCreate(kindFilter === "hook" ? "hook" : "script", "project") }]
-			: [];
+			: [{ label: "New rig", icon: Plus, compact: true, onClick: onNewRig }];
 
 	$: kindSegments =
 		mode === "bench"
@@ -186,7 +362,7 @@
 		searchPlaceholder={mode === "bench" ? "Search snippets…" : "Search rigs…"}
 		onSearch={(value) => workshopStore.setSearch(value)}
 		bind:searchInput
-		actions={benchActions}
+		actions={headerActions}
 		segments={kindSegments}
 	>
 		<svelte:fragment slot="controls">
@@ -411,36 +587,231 @@
 			</div>
 		{/if}
 	{:else}
-		<!-- Rigs mode stub list (Ticket 09 adds full file tree & rig editor) -->
-		<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-			{#if shownRigs.length}
-				<div role="listbox" aria-label="Project rigs">
-					{#each shownRigs as rig (rig.id)}
-						{@const status = STATUS[rig.status] ?? STATUS.disabled}
-						{@const picked = rig.id === $extensionsStore.selected?.id}
+		<!-- Rigs Mode Dock -->
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+			<!-- Project rigs list -->
+			<div class="{$phoneWidth ? 'min-h-0 flex-1' : 'max-h-[42%] flex-none border-b border-surface-500/30'} overflow-y-auto overflow-x-hidden">
+				<div class="flex h-7 items-center justify-between bg-surface-100/70 px-3 dark:bg-surface-800/70">
+					<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">
+						Project rigs ({shownRigs.length})
+					</span>
+					<button
+						type="button"
+						class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+						title="New Rig"
+						data-testid="workshop-dock-new-rig"
+						on:click={() => {
+							if ($phoneWidth) dock?.collapse();
+							onNewRig();
+						}}
+					>
+						<Plus size={11} aria-hidden="true" />Rig
+					</button>
+				</div>
+
+				{#if shownRigs.length}
+					<div role="listbox" aria-label="Project rigs">
+						{#each shownRigs as rig (rig.id)}
+							{@const status = STATUS[rig.status] ?? STATUS.disabled}
+							{@const picked = rig.id === selectedRig?.id}
+							{@const dirty = rigDirtyIds.has(rig.id)}
+							<button
+								type="button"
+								role="option"
+								aria-selected={picked}
+								data-dock-pick
+								class="flex w-full items-center gap-2 border-b border-surface-500/15 border-l-[3px] px-3 py-1.5 text-left text-xs {picked
+									? 'border-l-primary-500 bg-primary-500/15'
+									: 'border-l-transparent hover:bg-surface-500/10'}"
+								on:click={() => workshopRigsStore.selectRig(rig.id)}
+							>
+								<span class="h-2 w-2 flex-none rounded-full {status.dot}" title={status.label} aria-hidden="true"></span>
+								<div class="min-w-0 flex-1">
+									<div class="flex items-center gap-1">
+										<span class="truncate font-semibold">{rig.name}</span>
+										{#if dirty}
+											<span class="flex-none text-2xs text-primary-500" title="Unsaved edits" aria-label="Unsaved">●</span>
+										{/if}
+									</div>
+									<div class="truncate font-mono text-3xs text-dim-60">{rig.packageId} · {rig.version}</div>
+								</div>
+							</button>
+						{/each}
+					</div>
+				{:else if $extensionsStore.loaded}
+					<p class="p-4 text-center text-xs text-dim-60">
+						{rigSearch ? "No matching rigs" : "No rigs installed in this project yet."}
+					</p>
+				{/if}
+			</div>
+
+			{#if !$phoneWidth && selectedRig}
+				<!-- Desktop Package File Tree -->
+				<div class="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="workshop-file-tree">
+					<div class="flex h-7 flex-none items-center justify-between border-b border-surface-500/20 bg-surface-100/70 px-3 dark:bg-surface-800/70">
+						<span class="text-3xs font-bold uppercase tracking-wider text-dim-60">
+							Package files ({rigOrderedPaths.length})
+						</span>
+						<div class="flex items-center gap-1">
+							<button
+								type="button"
+								class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+								title="New file (hooks.lua, routes.lua, lib/*.lua, assets/*)"
+								data-testid="workshop-new-file-btn"
+								on:click={openCreateFile}
+							>
+								<Plus size={11} aria-hidden="true" />File
+							</button>
+							<button
+								type="button"
+								class="inline-flex h-5 items-center gap-0.5 px-1 text-3xs font-semibold text-dim-70 hover:bg-surface-500/15 hover:text-current"
+								title="Upload binary or text asset into assets/"
+								data-testid="workshop-upload-asset-btn"
+								on:click={uploadRigAsset}
+							>
+								<Upload size={11} aria-hidden="true" />Asset
+							</button>
+						</div>
+					</div>
+
+					{#if creatingFile}
+						<form
+							class="flex-none space-y-1.5 border-b border-surface-500/30 bg-surface-100 p-2.5 text-xs dark:bg-surface-800"
+							on:submit|preventDefault={submitCreateFile}
+							data-testid="workshop-new-file-form"
+						>
+							<input
+								bind:this={newFileInput}
+								type="text"
+								class="field-focus h-7 w-full border-0 bg-surface-500/10 px-2 font-mono text-2xs focus:ring-0"
+								placeholder="lib/util.lua or assets/app.css"
+								aria-label="New file path"
+								bind:value={newFilePath}
+								on:input={() => (newFileError = "")}
+								on:keydown={(e) => e.key === "Escape" && (creatingFile = false)}
+							/>
+							{#if newFileError}
+								<p class="text-3xs text-error-600 dark:text-error-400">{newFileError}</p>
+							{/if}
+							<div class="flex justify-end gap-1.5">
+								<button type="button" class="btn btn-sm h-6 px-2 text-2xs {neutral}" on:click={() => (creatingFile = false)}>Cancel</button>
+								<button type="submit" class="btn btn-sm h-6 px-2 text-2xs {primary}">Add</button>
+							</div>
+						</form>
+					{/if}
+
+					<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+						{#if rigSession?.loading}
+							<p class="px-3 py-3 text-2xs text-dim-50">Loading files…</p>
+						{:else if rigOrderedPaths.length}
+							<div role="listbox" aria-label="Rig package files">
+								{#each rigOrderedPaths as path (path)}
+									{@const entry = rigSession?.files?.[path]}
+									{@const picked = path === rigActiveFile}
+									{@const dirty = rigDirtyPaths.has(path)}
+									{@const ro = isReadOnlyFile(path, rigSession?.readonlyFiles)}
+									{@const protectedFile = isProtectedFile(path)}
+									{@const canMutate = !ro && !protectedFile}
+									{@const Icon = fileIcon(path, entry)}
+									<div
+										class="group flex items-center gap-1 border-b border-surface-500/10 border-l-[3px] px-2.5 py-1 text-xs {picked
+											? 'border-l-primary-500 bg-primary-500/15'
+											: 'border-l-transparent hover:bg-surface-500/10'}"
+									>
+										{#if renamingFile === path}
+											<form class="flex min-w-0 flex-1 flex-col gap-1" on:submit|preventDefault={() => commitRenameFile(path)}>
+												<div class="flex items-center gap-1">
+													<input
+														bind:this={renameFileInput}
+														type="text"
+														class="field-focus h-6 min-w-0 flex-1 border-0 bg-surface-500/15 px-1.5 font-mono text-2xs focus:ring-0"
+														aria-label="Rename file"
+														bind:value={renameFileText}
+														on:input={() => (renameFileError = "")}
+														on:keydown={(e) => e.key === "Escape" && cancelRenameFile()}
+													/>
+													<button type="submit" class="inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Save path">
+														<Check size={12} aria-hidden="true" />
+													</button>
+													<button type="button" class="inline-flex h-6 w-6 flex-none items-center justify-center hover:bg-surface-500/20" aria-label="Cancel rename" on:click={cancelRenameFile}>
+														<X size={12} aria-hidden="true" />
+													</button>
+												</div>
+												{#if renameFileError}
+													<p class="text-3xs text-error-600 dark:text-error-400">{renameFileError}</p>
+												{/if}
+											</form>
+										{:else}
+											<button
+												type="button"
+												role="option"
+												aria-selected={picked}
+												class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+												title={path}
+												on:click={() => workshopRigsStore.selectFile(selectedRig.id, path)}
+											>
+												<Icon size={12} class="flex-none text-dim-60" aria-hidden="true" />
+												<span class="min-w-0 flex-1 truncate font-mono text-2xs {ro ? 'text-dim-60' : ''}">{path}</span>
+												{#if dirty}
+													<span class="flex-none text-2xs text-primary-500" title="Unsaved changes" aria-label="Unsaved">●</span>
+												{/if}
+											</button>
+											{#if canMutate}
+												<div class="flex flex-none items-center gap-0.5 {picked ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}">
+													<button
+														type="button"
+														class="inline-flex h-5 w-5 items-center justify-center text-dim-70 hover:bg-surface-500/20 hover:text-current"
+														title="Rename {path}"
+														aria-label="Rename {path}"
+														on:click={(e) => startRenameFile(path, e)}
+													>
+														<Pencil size={11} aria-hidden="true" />
+													</button>
+													<button
+														type="button"
+														class="inline-flex h-5 w-5 items-center justify-center text-dim-70 hover:bg-error-500/20 hover:text-error-600 dark:hover:text-error-400"
+														title="Delete {path}"
+														aria-label="Delete {path}"
+														on:click={(e) => confirmDeleteFile(path, e)}
+													>
+														<Trash2 size={11} aria-hidden="true" />
+													</button>
+												</div>
+											{/if}
+										{/if}
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				</div>
+			{/if}
+
+			{#if $phoneWidth && selectedRig}
+				<!-- Mobile Rigs Dock Footer: Add to library & Export .marasi-rig -->
+				<div class="flex-none space-y-1.5 border-t border-surface-500/30 bg-surface-100 p-3 dark:bg-surface-800" data-testid="workshop-mobile-rig-actions">
+					<div class="truncate text-3xs font-bold uppercase tracking-wider text-dim-60">Selected: {selectedRig.name}</div>
+					<div class="flex flex-wrap gap-2">
 						<button
 							type="button"
-							role="option"
-							aria-selected={picked}
-							data-dock-pick
-							class="flex w-full items-center gap-2 border-b border-surface-500/15 border-l-[3px] px-3 py-2 text-left text-xs {picked
-								? 'border-l-primary-500 bg-primary-500/15'
-								: 'border-l-transparent hover:bg-surface-500/10'}"
-							on:click={() => extensionsStore.select(rig.id)}
+							class="btn btn-sm flex-1 {neutral}"
+							disabled={addingLibrary}
+							on:click={handleAddRigToLibrary}
 						>
-							<span class="h-2 w-2 flex-none rounded-full {status.dot}" title={status.label} aria-hidden="true"></span>
-							<div class="min-w-0 flex-1">
-								<div class="truncate font-semibold">{rig.name}</div>
-								<div class="truncate font-mono text-3xs text-dim-60">{rig.packageId} · {rig.version}</div>
-							</div>
-							<ArrowUpRight size={13} class="flex-none text-dim-50" aria-hidden="true" />
+							<BookmarkPlus size={13} class="mr-1" aria-hidden="true" />
+							{selectedRig.libraryVersion ? "Update library" : "Add to library"}
 						</button>
-					{/each}
+						<button
+							type="button"
+							class="btn btn-sm flex-1 {neutral}"
+							disabled={exportingRig}
+							on:click={handleExportRig}
+						>
+							<Download size={13} class="mr-1" aria-hidden="true" />
+							Export
+						</button>
+					</div>
 				</div>
-			{:else if $extensionsStore.loaded}
-				<p class="p-4 text-center text-xs text-dim-60">
-					{rigSearch ? "No matching rigs" : "No rigs installed in this project yet."}
-				</p>
 			{/if}
 		</div>
 	{/if}

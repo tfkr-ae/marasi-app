@@ -72,6 +72,7 @@
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
 	import { reportOpenToolDocuments } from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
+	import { reportUnsavedWorkshopEdits } from "../stores/workshopRigsStore.js";
 	import {
 		checkpointItemContext,
 		checkpointStore,
@@ -520,6 +521,7 @@
 		UpstreamProxyCA: lazyModal(() => import("../lib/components/UpstreamProxyCAModal.svelte")),
 		UninstallExtension: lazyModal(() => import("../lib/extensions/UninstallModal.svelte")),
 		ApproveExtension: lazyModal(() => import("../lib/extensions/ApprovalModal.svelte")),
+		NewWorkshopRig: lazyModal(() => import("../lib/workshop/NewRigModal.svelte")),
 		CompassRule: lazyModal(() => import("../lib/compass/RuleModal.svelte")),
 		ExportReport: lazyModal(() => import("../lib/logbook/ExportReview.svelte")),
 		Connections: lazyModal(() => import("../lib/connection/ConnectionsModal.svelte")),
@@ -742,6 +744,7 @@
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
 		const stopReportingToolDocuments = reportOpenToolDocuments();
+		const stopReportingWorkshopEdits = reportUnsavedWorkshopEdits();
 		on("update-available", onUpdateAvailable);
 		on(QUIT_QUESTION_EVENT, onQuitQuestion);
 		on("update-progress", onUpdateProgress);
@@ -808,6 +811,7 @@
 			stopReportingDrafts();
 			stopReportingLogbookEdits();
 			stopReportingToolDocuments();
+			stopReportingWorkshopEdits();
 			removeMenuShortcuts();
 			stopAbandonToasts?.();
 			stopNotifications?.();

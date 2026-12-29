@@ -151,6 +151,23 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       const bytes = await call(link, tokens, "GET", `/rigs/${id}/${path.split("/").map(encodeURIComponent).join("/")}`, { as: "bytes" });
       return new TextDecoder().decode(bytes);
     },
+    /** All source files of `id` (`GET /rigs/{id}/files`), available across all installed statuses without starting a Lua VM. */
+    async files(link, tokens, id) {
+      const res = await call(link, tokens, "GET", `/rigs/${id}/files`);
+      return {
+        id: res.id ?? id,
+        packageId: res.package_id ?? "",
+        status: res.status ?? "disabled",
+        digest: res.digest ?? "",
+        token: res.rig_token ?? "",
+        files: res.files ?? {},
+        readonlyFiles: Array.isArray(res.readonly_files) ? res.readonly_files : ["index.json"],
+      };
+    },
+    /** Downloads the `.marasi-rig` zip bytes of `id` (`GET /rigs/{id}/archive`). */
+    archive: (link, tokens, id) => call(link, tokens, "GET", `/rigs/${id}/archive`, { as: "bytes" }),
+    /** Dry-run validates an in-memory `files` map via `POST /rigs/validate`. */
+    validateFiles: (link, tokens, files) => call(link, tokens, "POST", "/rigs/validate", { body: { files } }),
     /** Saves the API key `key` of a package on the instance machine. */
     saveKey: (link, tokens, packageId, key, value) => call(link, tokens, "PUT", `${secretsPath(packageId)}/${encodeURIComponent(key)}`, { body: { value } }),
     /**

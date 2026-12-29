@@ -11,7 +11,7 @@
 	import { indentWithTab } from "@codemirror/commands";
 	import { indentUnit } from "@codemirror/language";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { workshopAutocomplete } from "../autocomplete/autocomplete.js";
+	import { autocompleteTheme, workshopAutocomplete } from "../autocomplete/autocomplete.js";
 	import { COMPACT_EDITOR_THEME, luaLanguage } from "../editorLua.js";
 	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
@@ -62,6 +62,7 @@
 				keymap.of([indentWithTab]),
 				luaLanguage,
 				COMPACT_EDITOR_THEME,
+				autocompleteTheme,
 				fillTheme,
 				themeComp.of(activeTheme),
 				acComp.of(activeAc),

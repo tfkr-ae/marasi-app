@@ -463,6 +463,24 @@ export function createExtensionsStore(api, timers = globalThis) {
     callRoute: (id, name, input, options) => call(id, "calling an Extension route", (link, tokens) => api.callRoute(link, tokens, id, name, input), options),
     /** Reads one of `id`'s own files as text: `path` is as in the manifest, "assets/…". */
     asset: (id, path) => call(id, "reading an extension's file", (link, tokens) => api.asset(link, tokens, id, path)),
+    /** Reads all source files of `id` across all statuses (`GET /rigs/{id}/files`). */
+    files: (id) => readWith("reading a rig's source files", (link, tokens) => api.files(link, tokens, id)),
+    /** Downloads the `.marasi-rig` archive bytes of `id` (`GET /rigs/{id}/archive`). */
+    archive: (id) => readWith("exporting a rig archive", (link, tokens) => api.archive(link, tokens, id)),
+    /** Dry-run validates a JSON `files` map (`POST /rigs/validate`). */
+    validateFiles: (files) => readWith("validating rig files", (link, tokens) => api.validateFiles(link, tokens, files)),
+    /**
+     * Installs or saves an in-memory JSON `files` map (`POST /rigs`).
+     * Passing `rigToken` sends `X-Marasi-Rig-Token` so concurrent edits by
+     * another client fail with `409 rig_changed` instead of silently clobbering.
+     */
+    saveFiles: (files, { rigToken = "", at, ...options } = {}) =>
+      change(
+        null,
+        "saving a rig",
+        (link, tokens) => api.install(link, { ...tokens, extension: rigToken }, { files }, options),
+        { at },
+      ),
     /**
      * Saves one of `id`'s settings; its default resets it. Rejects as
      * `revision_conflict` when another client changed them since they were
