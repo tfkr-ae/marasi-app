@@ -119,6 +119,8 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       const status = await link.get("/service/status");
       return { path: status.project ?? "", token: status.project_token ?? "" };
     },
+    /** The service's live Rig authoring contract (`GET /rigs/contract`). */
+    contract: (link) => link.get("/rigs/contract"),
     list: async (link, tokens) => ((await call(link, tokens, "GET", "/rigs")).items ?? []).map(toExtension),
     savedKeys,
     async details(link, tokens, id) {

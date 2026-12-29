@@ -51,7 +51,8 @@ function portOver(send) {
  * (relay.js), whose word the interface can't fake. `presses` is the port for
  * the keys pressed in it (sdk/presses.js).
  */
-export function hostInterface(element, { views, documentWith, inner, open, onStop, onStuck = () => {}, onTab = () => {} }) {
+export function hostInterface(element, { views, documentWith, inner, open, onStop, onStuck = () => {}, onTab = () => {}, env = {} }) {
+  const doc = env.doc ?? document;
   const key = crypto.getRandomValues(new Uint32Array(4)).join("");
   const asking = new Map();
   let asked = 0;
@@ -60,6 +61,7 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   let shown = false;
   let focused = false;
   let stuck = false;
+  let targetEl = element;
   // Times asked since it last answered. Not the time: that goes on while the
   // computer sleeps, and neither side does.
   let missed = 0;
@@ -75,7 +77,8 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
     onCover: () => focused && view.blur(),
     onShown: (now) => wire.say({ shown: now }),
     // Back from behind a menu or a dialog, with the focus it had.
-    onUncover: () => document.activeElement === element && view.focus(),
+    onUncover: () => doc.activeElement === targetEl && view.focus(),
+    env,
   });
 
   const wasUsed = () =>
@@ -87,13 +90,13 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   // The page's own focus follows the view's, so that what gives it back to
   // where it was (overlayIsolation.js) gives it back here.
   let following = false;
-  const onFocus = ({ target }) => target === element && !following && view.focus();
-  element.addEventListener("focus", onFocus);
+  const onFocus = ({ target }) => target === targetEl && !following && view.focus();
+  targetEl.addEventListener("focus", onFocus);
   function follow(now) {
     focused = now;
-    if (!now || element.contains(document.activeElement)) return;
+    if (!now || targetEl.contains(doc.activeElement)) return;
     following = true;
-    element.focus({ preventScroll: true });
+    targetEl.focus({ preventScroll: true });
     following = false;
   }
 
@@ -106,7 +109,7 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   let pinged = 0;
   const pings = setInterval(() => {
     // A browser may let both sleep while the window is out of sight.
-    if (document.hidden) {
+    if (doc.hidden) {
       missed = 0;
       return;
     }
@@ -122,7 +125,7 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
     if (closed) return;
     closed = true;
     clearInterval(pings);
-    element.removeEventListener("focus", onFocus);
+    targetEl.removeEventListener("focus", onFocus);
     place.stop();
     if (focused) view.blur();
     bridge?.close();
@@ -179,6 +182,15 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
       shown = now;
       if (!now && focused) view.blur();
       place.show(now);
+    },
+    /** Moves this running view to track `nextElement` (or back to its page element when null) without reloading. */
+    rehost(nextElement) {
+      const next = nextElement || element;
+      if (closed || next === targetEl) return;
+      targetEl.removeEventListener("focus", onFocus);
+      targetEl = next;
+      targetEl.addEventListener("focus", onFocus);
+      place.target(targetEl);
     },
     /** The app's own colour, for an interface that has none. */
     background: (colour) => wire.say({ background: colour }),

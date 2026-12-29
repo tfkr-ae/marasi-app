@@ -1,0 +1,346 @@
+// CodeMirror autocomplete source for Rig interface files (HTML, CSS, JS):
+// - `window.marasi.*` / `marasi.*` SDK methods and namespaces (sdk/marasi.d.ts)
+// - `.m-*` CSS utility classes and `--m-*` CSS variables (sdk/styles.css)
+import { snippetCompletion } from "@codemirror/autocomplete";
+
+/**
+ * Every member of `window.marasi` (kept in sync with `sdk/marasi.d.ts` by
+ * `workshopAutocomplete.test.js`).
+ */
+export const SDK_METHODS = {
+  ready: { type: "method", args: "()", detail: "() -> Promise<void>", info: "Resolves once the app answers." },
+  call: { type: "method", args: '("${1:route}", ${2:input})', detail: "(route, input?) -> Promise", info: "Calls a route in routes.lua." },
+  on: { type: "method", args: '("${1:event}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to marasi:emit events." },
+  on_resync: { type: "method", args: "(() => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Called when events may have been missed." },
+  log: { type: "method", args: '("${1:message}", "${2:info}")', detail: "(message, level?) -> Promise", info: "Writes to the rig's Logs tab." },
+  store: { type: "method", args: '("${1:name}", ${2:initial}, { persist: ${3:true} })', detail: "(name, initial, opts?) -> Store", info: "Creates or returns a named store." },
+  settings: {
+    type: "namespace",
+    detail: "Settings",
+    info: "Read-only access to manifest.json settings.",
+    children: {
+      get: { type: "method", args: '("${1:key}")', detail: "(key) -> Promise<value>", info: "Reads a declared setting value." },
+    },
+  },
+  documents: {
+    type: "namespace",
+    detail: "Documents",
+    info: "The rig's own stored documents.",
+    children: {
+      list: { type: "method", args: '("${1:kind}")', detail: "(kind?, opts?) -> Promise<DocumentPage>", info: "Lists this rig's documents." },
+      get: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Document>", info: "Gets a document by ID." },
+      batch_get: { type: "method", args: "([${1:ids}])", detail: "(ids) -> Promise<Document[]>", info: "Gets up to 50 documents by ID." },
+      create: { type: "method", args: '("${1:kind}", { name: "${2:name}", body: ${3:{}} })', detail: "(kind, opts) -> Promise<Document>", info: "Creates a new document." },
+      update: { type: "method", args: '("${1:id}", { body: ${2:{}} })', detail: "(id, opts) -> Promise<Document>", info: "Updates a document." },
+      rename: { type: "method", args: '("${1:id}", "${2:name}")', detail: "(id, name, opts?) -> Promise<Meta>", info: "Renames a document." },
+      delete: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<{ id }>", info: "Deletes a document." },
+      list_attachments: { type: "method", args: '("${1:doc_id}")', detail: "(doc_id) -> Promise<Attachment[]>", info: "Lists attachments on a document." },
+      get_attachment: { type: "method", args: '("${1:doc_id}", "${2:att_id}")', detail: "(doc_id, att_id) -> Promise", info: "Gets an attachment and its Uint8Array data." },
+      create_attachment: { type: "method", args: '("${1:doc_id}", { filename: "${2:file}", data: ${3:data} })', detail: "(doc_id, file) -> Promise<Attachment>", info: "Adds a binary attachment." },
+      delete_attachment: { type: "method", args: '("${1:doc_id}", "${2:att_id}")', detail: "(doc_id, att_id) -> Promise", info: "Deletes an attachment." },
+      on: { type: "method", args: '("${1:updated}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to document events." },
+    },
+  },
+  ui: {
+    type: "namespace",
+    detail: "UI",
+    info: "Toasts, navigation, clipboard, file save, and theme.",
+    children: {
+      toast: { type: "method", args: '("${1:message}", "${2:neutral}")', detail: "(msg, kind?) -> Promise<void>", info: "Shows a toast in Marasi App." },
+      open: { type: "method", args: '({ type: "${1:pair}", id: ${2:id} })', detail: "(target) -> Promise<void>", info: "Opens a pair, finding, test case, launchpad, or query. Needs ui:navigate." },
+      copy: { type: "method", args: "(${1:text})", detail: "(text) -> Promise<void>", info: "Copies text straight after a user gesture." },
+      save_file: { type: "method", args: '("${1:name}", ${2:data})', detail: "(name, data) -> Promise<boolean>", info: "Opens Save dialog straight after a user gesture." },
+      theme: { type: "property", detail: "Theme", info: "Current { mode, text_scale, highlights, compact }." },
+      on_theme: { type: "method", args: "((theme) => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Runs when theme or text size changes." },
+    },
+  },
+  traffic: {
+    type: "namespace",
+    detail: "Traffic",
+    info: "Read/annotate project traffic (traffic:read / traffic:write).",
+    children: {
+      list: { type: "method", args: '({ query: "${1}", limit: ${2:50} })', detail: "(opts?) -> Promise<PairPage>", info: "Lists traffic pairs." },
+      get: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Pair>", info: "Gets a pair with raw request/response bytes." },
+      count: { type: "method", args: '({ query: "${1}" })', detail: "(opts?) -> Promise<PairCount>", info: "Counts matching traffic pairs." },
+      get_metadata: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Metadata>", info: "Gets a pair's metadata." },
+      get_note: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<string | null>", info: "Gets a pair's note." },
+      set_highlight: { type: "method", args: '("${1:id}", ${2:1})', detail: "(id, 1..8 | null) -> Promise<void>", info: "Sets or clears a pair's highlight." },
+      set_metadata: { type: "method", args: '("${1:id}", ${2:{}})', detail: "(id, metadata) -> Promise<void>", info: "Replaces a pair's metadata." },
+      set_note: { type: "method", args: '("${1:id}", "${2:note}")', detail: "(id, note) -> Promise<void>", info: "Sets or clears a pair's note." },
+      on: { type: "method", args: '("${1:request}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to traffic events." },
+    },
+  },
+  logbook: {
+    type: "namespace",
+    detail: "Logbook",
+    info: "Findings, test cases, and artifacts (logbook:read / logbook:write).",
+    children: {
+      list_findings: { type: "method", args: "()", detail: "() -> Promise<Finding[]>", info: "Lists all findings." },
+      get_finding: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Finding>", info: "Gets a finding with items and artifacts." },
+      create_finding: { type: "method", args: '({ title: "${1:title}", severity: "${2:Medium}" })', detail: "(fields) -> Promise<Finding>", info: "Creates a finding." },
+      update_finding: { type: "method", args: '("${1:id}", { title: "${2:title}" })', detail: "(id, fields) -> Promise<Finding>", info: "Updates a finding." },
+      delete_finding: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<void>", info: "Deletes a finding." },
+      link_finding: { type: "method", args: '("${1:finding_id}", "${2:request_id}")', detail: "(finding_id, req_id) -> Promise", info: "Links a pair to a finding." },
+      unlink_finding: { type: "method", args: '("${1:finding_id}", "${2:request_id}")', detail: "(finding_id, req_id) -> Promise", info: "Unlinks a pair from a finding." },
+      create_finding_artifact: { type: "method", args: '("${1:finding_id}", { filename: "${2:file}", data: ${3:data} })', detail: "(finding_id, file) -> Promise<Artifact>", info: "Attaches an artifact to a finding." },
+      list_test_cases: { type: "method", args: "()", detail: "() -> Promise<TestCase[]>", info: "Lists all test cases." },
+      get_test_case: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<TestCase>", info: "Gets a test case with items and artifacts." },
+      create_test_case: { type: "method", args: '({ title: "${1:title}" })', detail: "(fields) -> Promise<TestCase>", info: "Creates a test case." },
+      update_test_case: { type: "method", args: '("${1:id}", { title: "${2:title}" })', detail: "(id, fields) -> Promise<TestCase>", info: "Updates a test case." },
+      delete_test_case: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<void>", info: "Deletes a test case." },
+      link_test_case: { type: "method", args: '("${1:test_case_id}", "${2:request_id}")', detail: "(tc_id, req_id) -> Promise", info: "Links a pair to a test case." },
+      unlink_test_case: { type: "method", args: '("${1:test_case_id}", "${2:request_id}")', detail: "(tc_id, req_id) -> Promise", info: "Unlinks a pair from a test case." },
+      create_test_case_artifact: { type: "method", args: '("${1:test_case_id}", { filename: "${2:file}", data: ${3:data} })', detail: "(tc_id, file) -> Promise<Artifact>", info: "Attaches an artifact to a test case." },
+      get_artifact: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Artifact & { data }>", info: "Gets an artifact and its bytes." },
+      delete_artifact: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<void>", info: "Deletes an artifact." },
+    },
+  },
+  launchpad: {
+    type: "namespace",
+    detail: "Launchpad",
+    info: "Launchpads and entries (launchpad:read / launchpad:write).",
+    children: {
+      list: { type: "method", args: "()", detail: "() -> Promise<LaunchpadListItem[]>", info: "Lists launchpads." },
+      get: { type: "method", args: '("${1:id}")', detail: "(id, opts?) -> Promise<Launchpad>", info: "Gets a launchpad and its entries." },
+      create: { type: "method", args: '("${1:name}")', detail: "(name, desc?) -> Promise<Summary>", info: "Creates a launchpad." },
+      update: { type: "method", args: '("${1:id}", { name: "${2:name}" })', detail: "(id, fields) -> Promise<Summary>", info: "Updates a launchpad." },
+      delete: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<void>", info: "Deletes a launchpad." },
+      link: { type: "method", args: '("${1:launchpad_id}", "${2:request_id}")', detail: "(lp_id, req_id) -> Promise<void>", info: "Links a pair to a launchpad." },
+      unlink: { type: "method", args: '("${1:launchpad_id}", "${2:request_id}")', detail: "(lp_id, req_id) -> Promise<void>", info: "Unlinks a pair from a launchpad." },
+      rename_entry: { type: "method", args: '("${1:launchpad_id}", "${2:request_id}", "${3:name}")', detail: "(lp_id, req_id, name) -> Promise", info: "Renames a launchpad entry." },
+      move_entries: { type: "method", args: '("${1:launchpad_id}", { request_ids: ["${2:id}"] })', detail: "(lp_id, opts) -> Promise<ID[]>", info: "Moves or reorders launchpad entries." },
+    },
+  },
+  scope: {
+    type: "namespace",
+    detail: "Scope",
+    info: "Read project scope (scope:read).",
+    children: {
+      rules: { type: "method", args: "()", detail: "() -> Promise<ScopeRule[]>", info: "Lists scope rules." },
+      check: { type: "method", args: '("${1:https://example.com}")', detail: "(url) -> Promise<[in_scope, rule_id]>", info: "Checks whether a URL is in scope." },
+      default_policy: { type: "method", args: "()", detail: '() -> Promise<"in" | "out">', info: "Returns the default policy." },
+      enabled: { type: "method", args: "()", detail: "() -> Promise<boolean>", info: "Returns whether scope filtering is enabled." },
+    },
+  },
+};
+
+/**
+ * Every `.m-*` class defined in `sdk/styles.css` (kept in sync by
+ * `workshopAutocomplete.test.js`).
+ */
+export const SDK_CLASSES = {
+  "m-page": "Full-height root layout container",
+  "m-toolbar": "Top bar holding title and controls",
+  "m-grow": "Flex spacer pushing trailing controls right",
+  "m-panes": "Side-by-side panes (stacks on narrow screens)",
+  "m-pane": "Single pane with head and scrollable body",
+  "m-pane-head": "Pane title bar",
+  "m-pane-body": "Scrollable pane content area",
+  "m-pad": "Standard padding around text and fields",
+  "m-quiet": "Dimmed metadata / secondary text",
+  "m-mono": "Monospace captured data (ids, paths, traffic)",
+  "m-truncate": "Single-line ellipsis truncation",
+  "m-label": "Uppercase group heading label",
+  "m-error": "Error text beside or under a field",
+  "m-btn": "Neutral button",
+  "m-btn-primary": "Primary action button (pair with m-btn)",
+  "m-btn-tertiary": "Tertiary button for test cases (pair with m-btn)",
+  "m-icon-btn": "Square icon-only button",
+  "m-segments": "Segmented radio/toggle button group",
+  "m-field": "Label + input field layout",
+  "m-input": "Text input field",
+  "m-select": "Select dropdown field",
+  "m-textarea": "Multi-line text input",
+  "m-checkbox": "Checkbox input",
+  "m-switch": "Toggle switch (input[type=checkbox] role=switch)",
+  "m-table": "Dense data table with sticky header",
+  "m-num": "Right-aligned numeric table cell",
+  "m-fill": "Expanding table column with truncation",
+  "m-tabs": "Tab list bar (role=tablist)",
+  "m-badge": "Small neutral badge",
+  "m-badge-success": "Success badge (pair with m-badge)",
+  "m-badge-warning": "Warning badge (pair with m-badge)",
+  "m-badge-error": "Error badge (pair with m-badge)",
+  "m-badge-critical": "Critical severity badge",
+  "m-badge-high": "High severity badge",
+  "m-badge-medium": "Medium severity badge",
+  "m-badge-low": "Low severity badge",
+  "m-badge-informational": "Informational severity badge",
+  "m-dot": "Neutral status dot",
+  "m-dot-success": "Success status dot (pair with m-dot)",
+  "m-dot-warning": "Warning status dot (pair with m-dot)",
+  "m-dot-error": "Error status dot (pair with m-dot)",
+  "m-highlight-1": "Highlight colour 1",
+  "m-highlight-2": "Highlight colour 2",
+  "m-highlight-3": "Highlight colour 3",
+  "m-highlight-4": "Highlight colour 4",
+  "m-highlight-5": "Highlight colour 5",
+  "m-highlight-6": "Highlight colour 6",
+  "m-highlight-7": "Highlight colour 7",
+  "m-highlight-8": "Highlight colour 8",
+  "m-method-POST": "POST HTTP method colour",
+  "m-method-PUT": "PUT HTTP method colour",
+  "m-method-PATCH": "PATCH HTTP method colour",
+  "m-method-DELETE": "DELETE HTTP method colour",
+  "m-status-1xx": "1xx status code colour",
+  "m-status-2xx": "2xx status code colour",
+  "m-status-3xx": "3xx status code colour",
+  "m-status-4xx": "4xx status code colour",
+  "m-status-5xx": "5xx status code colour",
+  "m-status-pending": "Pending status colour",
+};
+
+/** CSS custom properties exposed by the Rig interface stylesheet. */
+export const SDK_VARS = {
+  "--m-page": "Page background",
+  "--m-panel": "Panel surface background",
+  "--m-raised": "Raised surface background",
+  "--m-line": "Divider / border line colour",
+  "--m-row-line": "Subtle table row divider colour",
+  "--m-hover": "Row hover background",
+  "--m-selected": "Selected row background",
+  "--m-field": "Input field fill background",
+  "--m-text": "Primary text colour",
+  "--m-link": "Link colour",
+  "--m-success-text": "Success text colour",
+  "--m-warning-text": "Warning text colour",
+  "--m-error-text": "Error text colour",
+  "--m-font": "UI sans font family",
+  "--m-mono": "Monospace font family",
+  "--m-text-3xs": "0.625rem dense badge/count size",
+  "--m-text-2xs": "0.6875rem dense table/mono size",
+  "--m-text-xs": "0.75rem body text size",
+  "--m-text-sm": "0.875rem section heading size",
+  "--m-text-base": "1rem page title size",
+  "--m-scale": "User text scale multiplier",
+  "--m-critical": "Critical severity background",
+  "--m-high": "High severity background",
+  "--m-medium": "Medium severity background",
+  "--m-low": "Low severity background",
+  "--m-informational": "Informational severity background",
+  "--m-on-critical": "Text on critical severity",
+  "--m-on-high": "Text on high severity",
+  "--m-on-medium": "Text on medium severity",
+  "--m-on-low": "Text on low severity",
+  "--m-on-informational": "Text on informational severity",
+  "--m-highlight-1": "Highlight 1 colour",
+  "--m-highlight-2": "Highlight 2 colour",
+  "--m-highlight-3": "Highlight 3 colour",
+  "--m-highlight-4": "Highlight 4 colour",
+  "--m-highlight-5": "Highlight 5 colour",
+  "--m-highlight-6": "Highlight 6 colour",
+  "--m-highlight-7": "Highlight 7 colour",
+  "--m-highlight-8": "Highlight 8 colour",
+};
+
+function completeSdk(context) {
+  const match = context.matchBefore(/(?:window\.)?marasi(?:\.[a-zA-Z0-9_]*)*/);
+  if (!match) return null;
+  const raw = match.text.startsWith("window.") ? match.text.slice("window.".length) : match.text;
+  const dot = raw.lastIndexOf(".");
+  if (dot < 0) return null;
+
+  const prefix = raw.slice(0, dot);
+  const suffix = raw.slice(dot + 1);
+  const from = context.pos - suffix.length;
+
+  const parts = prefix.split(".");
+  if (parts[0] !== "marasi") return null;
+
+  let entries = null;
+  if (parts.length === 1) {
+    entries = SDK_METHODS;
+  } else if (parts.length === 2 && SDK_METHODS[parts[1]]?.children) {
+    entries = SDK_METHODS[parts[1]].children;
+  }
+  if (!entries) return null;
+
+  const options = Object.entries(entries)
+    .filter(([name]) => name.startsWith(suffix))
+    .map(([name, item]) => {
+      if (item.type === "method") {
+        return snippetCompletion(`${name}${item.args}`, {
+          label: name,
+          type: "method",
+          detail: item.detail,
+          info: item.info,
+          boost: 95,
+        });
+      }
+      return {
+        label: name,
+        type: item.type === "namespace" ? "namespace" : "property",
+        detail: item.detail,
+        info: item.info,
+        boost: 95,
+      };
+    });
+
+  return options.length ? { from, options, validFor: /^[a-zA-Z0-9_]*$/ } : null;
+}
+
+function completeCss(context) {
+  const varMatch = context.matchBefore(/--m-[a-zA-Z0-9_-]*/);
+  if (varMatch) {
+    const options = Object.entries(SDK_VARS)
+      .filter(([name]) => name.startsWith(varMatch.text))
+      .map(([name, desc]) => ({ label: name, type: "variable", detail: desc, boost: 90 }));
+    if (options.length) return { from: varMatch.from, options, validFor: /^--m-[a-zA-Z0-9_-]*$/ };
+  }
+
+  const classMatch = context.matchBefore(/\.m-[a-zA-Z0-9_-]*/);
+  if (classMatch) {
+    const prefix = classMatch.text.slice(1);
+    const options = Object.entries(SDK_CLASSES)
+      .filter(([name]) => name.startsWith(prefix))
+      .map(([name, desc]) => ({ label: `.${name}`, type: "class", detail: desc, boost: 90 }));
+    if (options.length) return { from: classMatch.from, options, validFor: /^\.m-[a-zA-Z0-9_-]*$/ };
+  }
+
+  return null;
+}
+
+function completeHtmlClassAttr(context) {
+  // Look back within the current line/tag for `class="...` or `class='...`
+  const before = context.state.doc.sliceString(Math.max(0, context.pos - 200), context.pos);
+  const attr = before.match(/\bclass\s*=\s*(["'])([^"']*)$/);
+  if (!attr) return null;
+  const tail = attr[2];
+  const tokenMatch = tail.match(/(?:^|\s)(m-[a-zA-Z0-9_-]*|m-?)$/);
+  if (!tokenMatch) return null;
+  const prefix = tokenMatch[1];
+  const from = context.pos - prefix.length;
+  const options = Object.entries(SDK_CLASSES)
+    .filter(([name]) => name.startsWith(prefix))
+    .map(([name, desc]) => ({ label: name, type: "class", detail: desc, boost: 95 }));
+  return options.length ? { from, options, validFor: /^m-[a-zA-Z0-9_-]*$/ } : null;
+}
+
+// Detects whether `pos` in an HTML document is inside `<script>...</script>` or `<style>...</style>`.
+function htmlSectionAt(doc, pos) {
+  const before = doc.slice(0, pos).toLowerCase();
+  const lastScriptOpen = before.lastIndexOf("<script");
+  const lastScriptClose = before.lastIndexOf("</script");
+  if (lastScriptOpen > lastScriptClose && before.indexOf(">", lastScriptOpen) !== -1) return "script";
+
+  const lastStyleOpen = before.lastIndexOf("<style");
+  const lastStyleClose = before.lastIndexOf("</style");
+  if (lastStyleOpen > lastStyleClose && before.indexOf(">", lastStyleOpen) !== -1) return "style";
+
+  return "html";
+}
+
+/**
+ * Creates a CodeMirror completion source for Rig interface files (`html`, `css`, or `js`).
+ */
+export function createInterfaceCompletionSource({ kind = "html" } = {}) {
+  return function completeInterface(context) {
+    if (kind === "js") return completeSdk(context);
+    if (kind === "css") return completeCss(context);
+
+    const section = htmlSectionAt(context.state.doc.toString(), context.pos);
+    if (section === "script") return completeSdk(context);
+    if (section === "style") return completeCss(context);
+    return completeHtmlClassAttr(context);
+  };
+}
