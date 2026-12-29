@@ -34,7 +34,14 @@ export const drawingCards = createDrawingCards(drawings, {
 projectData.register("tool-documents", {
   clear: toolDocuments.clear,
   load: toolDocuments.load,
+  resync: toolDocuments.resync,
 });
+
+service.on("document.created", toolDocuments.onDocumentCreated);
+service.on("document.updated", toolDocuments.onDocumentUpdated);
+service.on("document.deleted", toolDocuments.onDocumentDeleted);
+
+export const onRemoteToolDocumentDeleted = toolDocuments.onRemoteDeleted;
 
 // Keeps Go told how many unsaved (or in-memory fallback) documents of each
 // kind there are. Returns the unsubscribe function.

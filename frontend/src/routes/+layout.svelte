@@ -70,7 +70,7 @@
 	import { findingStore } from "../stores/findingStore.js";
 	import { testCaseStore } from "../stores/testCaseStore.js";
 	import { reportUnsavedDrafts } from "../stores/launchpadStore";
-	import { reportOpenToolDocuments } from "../lib/tools/documents.js";
+	import { onRemoteToolDocumentDeleted, reportOpenToolDocuments } from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
 	import { reportUnsavedWorkshopEdits } from "../stores/workshopRigsStore.js";
 	import {
@@ -118,7 +118,7 @@
 	import { RAIL_ICONS } from "../lib/railIcons.js";
 	import { projectBottomBar, visibleRailPages } from "../lib/railOrder.js";
 	import { createRailDragController } from "../lib/railDrag.js";
-	import { showToast, toastError, toastJump, toastWarning } from "../lib/toasts.js";
+	import { showToast, toastDone, toastError, toastJump, toastWarning } from "../lib/toasts.js";
 	import { railOrder, railPages, saveRailOrder } from "../stores/railOrderStore.js";
 	import BottomBar from "../lib/components/BottomBar.svelte";
 	import { closeTopOverlay, isolateOverlays } from "../lib/overlayIsolation.js";
@@ -750,6 +750,9 @@
 		const stopReportingDrafts = reportUnsavedDrafts();
 		const stopReportingLogbookEdits = reportLogbookEdits();
 		const stopReportingToolDocuments = reportOpenToolDocuments();
+		const stopToolDocumentToasts = onRemoteToolDocumentDeleted(({ message }) =>
+			toastDone(toastStore, message),
+		);
 		const stopReportingWorkshopEdits = reportUnsavedWorkshopEdits();
 		on("update-available", onUpdateAvailable);
 		on(QUIT_QUESTION_EVENT, onQuitQuestion);
@@ -817,6 +820,7 @@
 			stopReportingDrafts();
 			stopReportingLogbookEdits();
 			stopReportingToolDocuments();
+			stopToolDocumentToasts();
 			stopReportingWorkshopEdits();
 			removeMenuShortcuts();
 			stopAbandonToasts?.();

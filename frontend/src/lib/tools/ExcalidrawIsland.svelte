@@ -88,6 +88,44 @@
 	}
 
 	/**
+	 * Applies a remote update to the mounted canvas in place outside undo
+	 * history, preserving the local viewport (scrollX, scrollY, zoom) and
+	 * suppressing a re-emitted onChange for the remote content.
+	 */
+	export function applyRemoteScene(scene, files = {}) {
+		if (!api || !lib) return;
+		clearTimeout(saveTimer);
+		pending = null;
+		const nextFiles = files && typeof files === "object" ? files : {};
+		const fileList = Object.values(nextFiles).filter((f) => f && f.id && f.dataURL);
+		if (fileList.length) {
+			api.addFiles(fileList);
+		}
+		const rawElements = Array.isArray(scene?.elements) ? scene.elements : [];
+		const restored = lib.restoreElements(rawElements, null);
+		const nextAppState = {};
+		if (scene?.appState?.viewBackgroundColor !== undefined) {
+			nextAppState.viewBackgroundColor = scene.appState.viewBackgroundColor;
+		}
+		const expectedBg =
+			nextAppState.viewBackgroundColor !== undefined
+				? nextAppState.viewBackgroundColor
+				: api.getAppState?.()?.viewBackgroundColor;
+		const addedFiles = Object.fromEntries(fileList.map((f) => [f.id, f]));
+		const expectedFiles = { ...(api.getFiles?.() ?? {}), ...addedFiles };
+		lastContentKey = contentKey(
+			lib.getNonDeletedElements(restored),
+			expectedBg,
+			expectedFiles,
+		);
+		api.updateScene({
+			elements: restored,
+			...(Object.keys(nextAppState).length ? { appState: nextAppState } : {}),
+			captureUpdate: lib.CaptureUpdateAction.NEVER,
+		});
+	}
+
+	/**
 	 * Merges any elements added to the stored drawing while the canvas was hidden
 	 * (for example, Add to Drawing from the Ledger or Launchpad) without remounting.
 	 */
@@ -142,6 +180,12 @@
 				excalidrawAPI: (excalidrawApi) => {
 					if (api === excalidrawApi) return;
 					api = excalidrawApi;
+					const settledAppState = api.getAppState?.() ?? {};
+					lastContentKey = contentKey(
+						lib.getNonDeletedElements(api.getSceneElements()),
+						settledAppState.viewBackgroundColor,
+						api.getFiles?.() ?? {},
+					);
 					onReady(api, lib);
 				},
 				validateEmbeddable: (link) => Boolean(embed?.accepts(link)),

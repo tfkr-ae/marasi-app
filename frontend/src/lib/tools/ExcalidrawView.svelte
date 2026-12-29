@@ -54,6 +54,23 @@
 		stopApiChange = null;
 	}
 
+	let appliedRemoteKey = null;
+	let appliedRemoteVersion = 0;
+	$: if (current) {
+		const key = current.clientKey ?? current.id;
+		const version = current.remoteVersion ?? 0;
+		if (key !== appliedRemoteKey) {
+			appliedRemoteKey = key;
+			appliedRemoteVersion = version;
+		} else if (version !== appliedRemoteVersion) {
+			appliedRemoteVersion = version;
+			if (current.loaded) {
+				island?.applyRemoteScene(current.scene, current.files);
+				if (active && api) drawingPage.trackPairs(api.getSceneElements());
+			}
+		}
+	}
+
 	const rename = (id) => renameDocument(modalStore, drawings, id, "drawing");
 	const remove = (id) => {
 		if (current && (id === current.id || id === current.clientKey)) island?.flush();

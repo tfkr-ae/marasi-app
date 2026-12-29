@@ -38,6 +38,7 @@
 	let adapter = null;
 	let shownId = null;
 	let shownKey = null;
+	let shownRemoteVersion = 0;
 	let loading = Promise.resolve();
 	let stopKeys = () => {};
 	let stopSwipe = () => {};
@@ -124,12 +125,50 @@
 		dispatch("open", { num, source });
 	}
 
+	async function reloadInPlace(next) {
+		if (!adapter || !next) return;
+		const prevId = shownId;
+		dispatch("loading", true);
+		try {
+			let target = next;
+			if (target.loaded === false && ensureLoaded) {
+				const loaded = await ensureLoaded(target.id);
+				if (!loaded) return;
+				target = loaded;
+			}
+			const prevTabs = await adapter.getInputTabs();
+			const activeNum = adapter.openTab();
+			const activeIndex = prevTabs.findIndex((tab) => tab.num === activeNum);
+			const openIndex = activeIndex >= 0 ? activeIndex : null;
+
+			// Pause background snapshot polling while CyberChef clears and reloads tabs.
+			shownId = null;
+			await adapter.load(target, { openIndex });
+			const tabs = await adapter.getInputTabs();
+			byTab = sourcesByTab(tabs.map((tab) => tab.num), target.sources);
+			shownId = target.id;
+			shownKey = target.clientKey ?? target.id;
+			shownRemoteVersion = target.remoteVersion ?? 0;
+			recorded = held(adapter.getRecipe(), tabs).key;
+			tellOpen();
+		} catch (err) {
+			if (shownId === null) shownId = prevId;
+			dispatch("error", { error: err, kind: "recipe" });
+		} finally {
+			dispatch("loading", false);
+		}
+	}
+
 	async function show(next) {
 		if (!adapter || !next) return;
 		const nextKey = next.clientKey ?? next.id;
+		const nextRemoteVersion = next.remoteVersion ?? 0;
 		if (nextKey === shownKey) {
 			// Local blank recipe promoted to a server UUID: keep CyberChef in place.
 			shownId = next.id;
+			if (nextRemoteVersion !== shownRemoteVersion) {
+				await reloadInPlace(next);
+			}
 			return;
 		}
 		const prevId = shownId;
@@ -137,6 +176,7 @@
 		if (prevId) dispatch("leave", { id: prevId });
 		shownId = null;
 		shownKey = null;
+		shownRemoteVersion = 0;
 		dispatch("loading", true);
 		try {
 			let target = next;
@@ -150,7 +190,8 @@
 			byTab = sourcesByTab(tabs.map((tab) => tab.num), target.sources);
 			shownId = target.id;
 			shownKey = target.clientKey ?? target.id;
-			recorded = held(target.operations ?? [], tabs).key;
+			shownRemoteVersion = target.remoteVersion ?? 0;
+			recorded = held(adapter.getRecipe(), tabs).key;
 			tellOpen();
 		} catch (err) {
 			dispatch("error", { error: err, kind: "recipe" });

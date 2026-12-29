@@ -11,9 +11,11 @@
 // a blank draft promotes to a server UUID, so mounted editors never remount.
 import { derived, get, writable } from "svelte/store";
 import { isSuperseded } from "../service/errors.js";
-import { DOCUMENT_KINDS } from "../../stores/toolDocumentsApi.js";
+import { DOCUMENT_KINDS, toDocumentMeta } from "../../stores/toolDocumentsApi.js";
 
 const DEFAULT_AUTOSAVE_MS = 500;
+const DOCUMENT_OWNER_TYPE = "client";
+const DOCUMENT_OWNER_ID = "marasi-app";
 
 const isNotFound = (err) => err?.status === 404 || err?.code === "not_found";
 
@@ -154,7 +156,7 @@ export async function planDeleteDocument(documents, id, isEmpty) {
   return { action: "confirm", doc };
 }
 
-function createCollection(kindName, kind, { newId, newKey, api, getMode, autosaveMs }) {
+function createCollection(kindName, kind, { newId, newKey, api, getMode, autosaveMs, notifyRemoteDeleted }) {
   const blankDocument = (number) => {
     const id = newId(kindName);
     const clientKey = newKey(kindName);
@@ -167,6 +169,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       loaded: true,
       loading: false,
       revision: null,
+      remoteVersion: 0,
       createdAt: null,
       updatedAt: null,
       dirty: false,
@@ -185,6 +188,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     loaded: false,
     loading: false,
     revision: meta.revision ?? 1,
+    remoteVersion: 0,
     createdAt: meta.createdAt ?? null,
     updatedAt: meta.updatedAt ?? null,
     dirty: false,
@@ -207,6 +211,11 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
   const viewports = new Map();
   // Per-document async runtime state, keyed by clientKey.
   const runtimes = new Map();
+  // Echo-suppression tracking for this client's own POST/DELETE mutations.
+  let inFlightCreates = 0;
+  const deferredCreates = [];
+  const seenCreatedIds = new Set();
+  const localDeletingIds = new Set();
 
   const runtimeFor = (clientKey, doc = null) => {
     let rt = runtimes.get(clientKey);
@@ -214,7 +223,10 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       rt = {
         timer: null,
         inFlight: null,
+        inFlightWrite: null,
         loadingPromise: null,
+        reloadingPromise: null,
+        desiredRevision: 0,
         version: 0,
         savedVersion: 0,
         dirtyContent: false,
@@ -266,6 +278,62 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
   const isPersistedMode = () => Boolean(api) && getMode() === "persisted";
 
+  const isDirtyDoc = (doc) => {
+    if (!doc) return false;
+    const rt = runtimes.get(doc.clientKey);
+    return Boolean(
+      doc.dirty ||
+        doc.saving ||
+        doc.saveError ||
+        doc.conflict ||
+        doc.detached ||
+        (rt && (rt.version > rt.savedVersion || rt.dirtyContent || rt.dirtyName || rt.inFlight)),
+    );
+  };
+
+  const isUntouchedSoleBlank = (state) => {
+    if (state.items.length !== 1) return false;
+    const only = state.items[0];
+    return !only.persisted && !isDirtyDoc(only) && kind.isEmpty(only) && !hasAttached(only);
+  };
+
+  const applyRemoteCreated = (meta) => {
+    if (!isPersistedMode() || !meta?.id) return;
+    if (seenCreatedIds.has(meta.id) || localDeletingIds.has(meta.id)) return;
+    if (get(store).items.some((d) => d.id === meta.id)) return;
+
+    const made = fromMeta(meta);
+    store.update((state) => {
+      if (state.items.some((d) => d.id === meta.id)) return state;
+      if (isUntouchedSoleBlank(state)) {
+        const replaced = state.items[0];
+        clearTimer(runtimes.get(replaced.clientKey));
+        viewports.delete(replaced.clientKey);
+        runtimes.delete(replaced.clientKey);
+        return {
+          items: [made],
+          openId: made.id,
+          made: Math.max(state.made, maxBlankNumber([made], kind.noun)),
+        };
+      }
+      const items = [...state.items, made].sort(compareCreatedAsc);
+      return {
+        ...state,
+        items,
+        made: Math.max(state.made, items.length, maxBlankNumber(items, kind.noun)),
+      };
+    });
+  };
+
+  const flushDeferredCreates = (boundEpoch) => {
+    if (inFlightCreates > 0 || boundEpoch !== epoch) return;
+    while (deferredCreates.length) {
+      const entry = deferredCreates.shift();
+      if (entry.epoch !== epoch) continue;
+      applyRemoteCreated(entry.meta);
+    }
+  };
+
   async function ensureLoaded(id) {
     const doc = findDoc(id);
     if (!doc) return null;
@@ -279,28 +347,39 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
     const task = (async () => {
       try {
-        const full = await api.get(doc.id, link);
-        if (boundEpoch !== epoch || (link && !link.live())) return null;
-        const parsed = kind.fromBody ? kind.fromBody(full.body) : {};
-        let updated = null;
-        replaceByKey(doc.clientKey, (d) => {
-          updated = {
-            ...d,
-            name: full.name,
-            revision: full.revision,
-            createdAt: full.createdAt,
-            updatedAt: full.updatedAt,
-            ...parsed,
-            loaded: true,
-            loading: false,
-          };
+        while (true) {
+          const current = findByKey(doc.clientKey);
+          if (!current || boundEpoch !== epoch || (link && !link.live())) return null;
+          const full = await api.get(current.id, link);
+          if (boundEpoch !== epoch || (link && !link.live())) return null;
+          const latest = findByKey(doc.clientKey);
+          if (!latest) return null;
+          if (isDirtyDoc(latest)) {
+            replaceByKey(doc.clientKey, (d) => ({ ...d, loading: false }));
+            return latest;
+          }
+          const parsed = kind.fromBody ? kind.fromBody(full.body) : {};
+          let updated = null;
+          replaceByKey(doc.clientKey, (d) => {
+            updated = {
+              ...d,
+              name: full.name,
+              revision: full.revision,
+              createdAt: full.createdAt,
+              updatedAt: full.updatedAt,
+              ...parsed,
+              loaded: true,
+              loading: false,
+            };
+            return updated;
+          });
+          if (updated && kind.toBody) {
+            rt.lastSerializedBody = JSON.stringify(kind.toBody(updated));
+            rt.savedVersion = rt.version;
+          }
+          if ((rt.desiredRevision ?? 0) > full.revision) continue;
           return updated;
-        });
-        if (updated && kind.toBody) {
-          rt.lastSerializedBody = JSON.stringify(kind.toBody(updated));
-          rt.savedVersion = rt.version;
         }
-        return updated;
       } catch (err) {
         if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) return null;
         replaceByKey(doc.clientKey, (d) => ({ ...d, loading: false }));
@@ -311,6 +390,68 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
     })();
 
     rt.loadingPromise = task;
+    return task;
+  }
+
+  function reloadCleanOpen(clientKey, targetRevision = 0) {
+    const doc = findByKey(clientKey);
+    if (!doc || !doc.persisted || !isPersistedMode()) return Promise.resolve(null);
+    const rt = runtimeFor(clientKey, doc);
+    rt.desiredRevision = Math.max(rt.desiredRevision ?? 0, targetRevision ?? 0);
+    if (rt.reloadingPromise) return rt.reloadingPromise;
+
+    const boundEpoch = epoch;
+    const link = api.bind?.();
+
+    const task = (async () => {
+      try {
+        while (true) {
+          const current = findByKey(clientKey);
+          if (!current || boundEpoch !== epoch || (link && !link.live())) return null;
+          if (isDirtyDoc(current) || get(store).openId !== current.id) return null;
+
+          const full = await api.get(current.id, link);
+          if (boundEpoch !== epoch || (link && !link.live())) return null;
+          const latest = findByKey(clientKey);
+          if (!latest || isDirtyDoc(latest)) return null;
+
+          if (latest.revision != null && full.revision < latest.revision) {
+            if ((rt.desiredRevision ?? 0) > full.revision) continue;
+            return latest;
+          }
+
+          const parsed = kind.fromBody ? kind.fromBody(full.body) : {};
+          let updated = null;
+          replaceByKey(clientKey, (d) => {
+            updated = {
+              ...d,
+              name: full.name,
+              revision: full.revision,
+              createdAt: full.createdAt,
+              updatedAt: full.updatedAt,
+              ...parsed,
+              loaded: true,
+              loading: false,
+              remoteVersion: (d.remoteVersion ?? 0) + 1,
+            };
+            return updated;
+          });
+          if (updated && kind.toBody) {
+            rt.lastSerializedBody = JSON.stringify(kind.toBody(updated));
+            rt.savedVersion = rt.version;
+          }
+          if ((rt.desiredRevision ?? 0) > full.revision) continue;
+          return updated;
+        }
+      } catch (err) {
+        if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) return null;
+        return null;
+      } finally {
+        if (rt.reloadingPromise === task) rt.reloadingPromise = null;
+      }
+    })();
+
+    rt.reloadingPromise = task;
     return task;
   }
 
@@ -361,14 +502,26 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
           if (!doc.persisted) {
             const oldId = doc.id;
-            const created = await api.create(
-              { kind: kind.serviceKind, name: doc.name, body },
-              link,
-            );
+            inFlightCreates++;
+            let created;
+            try {
+              created = await api.create(
+                { kind: kind.serviceKind, name: doc.name, body },
+                link,
+              );
+            } finally {
+              inFlightCreates = Math.max(0, inFlightCreates - 1);
+            }
             if (boundEpoch !== epoch || (link && !link.live())) return { ok: true, stale: true };
+            seenCreatedIds.add(created.id);
+            for (let i = deferredCreates.length - 1; i >= 0; i--) {
+              if (deferredCreates[i].meta.id === created.id) deferredCreates.splice(i, 1);
+            }
             if (rt.deleted) {
               // Document was deleted locally while POST was in flight; clean up on server.
+              localDeletingIds.add(created.id);
               api.remove(created.id, link).catch(() => {});
+              flushDeferredCreates(boundEpoch);
               return { ok: true };
             }
             aliases.set(oldId, created.id);
@@ -389,26 +542,51 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
                   : d,
               ),
             }));
+            flushDeferredCreates(boundEpoch);
           } else if (sendName && !sendContent) {
-            const meta = await api.rename(doc.id, doc.name, { revision: doc.revision }, link);
-            if (boundEpoch !== epoch || (link && !link.live())) return { ok: true, stale: true };
+            const baseRevision = doc.revision;
+            rt.inFlightWrite = { expectedRevision: baseRevision != null ? baseRevision + 1 : null };
+            let meta;
+            try {
+              meta = await api.rename(doc.id, doc.name, { revision: baseRevision }, link);
+            } catch (err) {
+              rt.inFlightWrite = null;
+              throw err;
+            }
+            if (boundEpoch !== epoch || (link && !link.live())) {
+              rt.inFlightWrite = null;
+              return { ok: true, stale: true };
+            }
             replaceByKey(clientKey, (d) => ({
               ...d,
               revision: meta.revision,
               updatedAt: meta.updatedAt,
             }));
+            rt.inFlightWrite = null;
           } else {
-            const updated = await api.update(
-              doc.id,
-              { body, ...(sendName ? { name: doc.name } : {}), revision: doc.revision },
-              link,
-            );
-            if (boundEpoch !== epoch || (link && !link.live())) return { ok: true, stale: true };
+            const baseRevision = doc.revision;
+            rt.inFlightWrite = { expectedRevision: baseRevision != null ? baseRevision + 1 : null };
+            let updated;
+            try {
+              updated = await api.update(
+                doc.id,
+                { body, ...(sendName ? { name: doc.name } : {}), revision: baseRevision },
+                link,
+              );
+            } catch (err) {
+              rt.inFlightWrite = null;
+              throw err;
+            }
+            if (boundEpoch !== epoch || (link && !link.live())) {
+              rt.inFlightWrite = null;
+              return { ok: true, stale: true };
+            }
             replaceByKey(clientKey, (d) => ({
               ...d,
               revision: updated.revision,
               updatedAt: updated.updatedAt,
             }));
+            rt.inFlightWrite = null;
           }
 
           rt.savedVersion = targetVersion;
@@ -438,6 +616,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
         if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) {
           return { ok: true, stale: true };
         }
+        flushDeferredCreates(boundEpoch);
         rt.flushRequested = false;
         replaceByKey(clientKey, (d) => ({ ...d, saving: false, saveError: err, dirty: true }));
         return { ok: false, error: err };
@@ -489,6 +668,10 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       aliases.clear();
       viewports.clear();
       runtimes.clear();
+      inFlightCreates = 0;
+      deferredCreates.length = 0;
+      seenCreatedIds.clear();
+      localDeletingIds.clear();
       store.set(fresh());
     },
     _loadMetadata(metas) {
@@ -497,6 +680,10 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       aliases.clear();
       viewports.clear();
       runtimes.clear();
+      inFlightCreates = 0;
+      deferredCreates.length = 0;
+      seenCreatedIds.clear();
+      localDeletingIds.clear();
       if (!metas.length) {
         store.set(fresh());
         return;
@@ -505,6 +692,238 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
       const openId = pickMostRecentlyUpdated(items);
       const made = Math.max(items.length, maxBlankNumber(items, kind.noun));
       store.set({ items, openId, made });
+    },
+    _onDocumentCreated(meta) {
+      if (!isPersistedMode() || !meta?.id) return;
+      if (seenCreatedIds.has(meta.id) || localDeletingIds.has(meta.id)) return;
+      if (inFlightCreates > 0) {
+        if (!deferredCreates.some((e) => e.meta.id === meta.id)) {
+          deferredCreates.push({ meta, epoch });
+        }
+        return;
+      }
+      applyRemoteCreated(meta);
+    },
+    _onDocumentUpdated(meta) {
+      if (!isPersistedMode() || !meta?.id) return;
+      const deferred = deferredCreates.find((e) => e.meta.id === meta.id);
+      if (deferred) {
+        deferred.meta = { ...deferred.meta, ...meta };
+        return;
+      }
+      const doc = findDoc(meta.id);
+      if (!doc || !doc.persisted) return;
+      const rt = runtimeFor(doc.clientKey, doc);
+
+      // Echo / stale suppression (covers both SSE-before-HTTP and HTTP-before-SSE).
+      if (doc.revision != null && meta.revision <= doc.revision) return;
+      if (rt.inFlightWrite && meta.revision === rt.inFlightWrite.expectedRevision) return;
+
+      // Preserve dirty local drafts (Ticket 04 turns this into the conflict bar).
+      if (isDirtyDoc(doc)) return;
+
+      // Unloaded tab: refresh metadata only (and note desiredRevision if a load is in flight).
+      if (!doc.loaded) {
+        if (doc.loading) {
+          rt.desiredRevision = Math.max(rt.desiredRevision ?? 0, meta.revision);
+        }
+        replaceByKey(doc.clientKey, (d) => ({
+          ...d,
+          name: meta.name,
+          revision: meta.revision,
+          createdAt: meta.createdAt ?? d.createdAt,
+          updatedAt: meta.updatedAt ?? d.updatedAt,
+        }));
+        return;
+      }
+
+      // Loaded background tab: refresh metadata and mark stale so opening it re-fetches.
+      if (get(store).openId !== doc.id) {
+        rt.lastSerializedBody = null;
+        replaceByKey(doc.clientKey, (d) => ({
+          ...d,
+          name: meta.name,
+          revision: meta.revision,
+          createdAt: meta.createdAt ?? d.createdAt,
+          updatedAt: meta.updatedAt ?? d.updatedAt,
+          loaded: false,
+        }));
+        return;
+      }
+
+      // Clean loaded open tab: deduplicate if already reloading this revision or newer.
+      if (rt.reloadingPromise && meta.revision <= (rt.desiredRevision ?? 0)) return;
+      replaceByKey(doc.clientKey, (d) => ({
+        ...d,
+        name: meta.name,
+        createdAt: meta.createdAt ?? d.createdAt,
+        updatedAt: meta.updatedAt ?? d.updatedAt,
+      }));
+      reloadCleanOpen(doc.clientKey, meta.revision);
+    },
+    _onDocumentDeleted(id) {
+      if (!isPersistedMode() || !id) return;
+      if (localDeletingIds.has(id)) return;
+      for (let i = deferredCreates.length - 1; i >= 0; i--) {
+        if (deferredCreates[i].meta.id === id) {
+          deferredCreates.splice(i, 1);
+          return;
+        }
+      }
+      const doc = findDoc(id);
+      if (!doc || !doc.persisted) return;
+
+      // Preserve dirty local drafts (Ticket 04 turns this into the detached draft banner).
+      if (isDirtyDoc(doc)) return;
+
+      const wasOpen = get(store).openId === doc.id;
+      const deletedName = doc.name;
+      const rt = runtimes.get(doc.clientKey);
+      clearTimer(rt);
+      if (rt) rt.deleted = true;
+      viewports.delete(doc.clientKey);
+      runtimes.delete(doc.clientKey);
+
+      store.update((state) => {
+        const index = state.items.findIndex((d) => d.clientKey === doc.clientKey);
+        if (index === -1) return state;
+        const items = state.items.filter((d) => d.clientKey !== doc.clientKey);
+        if (!items.length) {
+          const next = blankDocument(state.made + 1);
+          return { items: [next], openId: next.id, made: state.made + 1 };
+        }
+        const openId =
+          state.openId === doc.id ? items[Math.min(index, items.length - 1)].id : state.openId;
+        return { ...state, items, openId };
+      });
+
+      notifyRemoteDeleted({
+        kind: kindName,
+        id: doc.id,
+        name: deletedName,
+        wasOpen,
+        message: `${deletedName} was deleted on another client`,
+      });
+    },
+    async _resyncMetadata(metas) {
+      if (!isPersistedMode()) return;
+      const metaById = new Map(metas.map((m) => [m.id, m]));
+      const seenIds = new Set();
+      const toReload = [];
+
+      store.update((state) => {
+        if (isUntouchedSoleBlank(state) && metas.length > 0) {
+          const replaced = state.items[0];
+          clearTimer(runtimes.get(replaced.clientKey));
+          viewports.delete(replaced.clientKey);
+          runtimes.delete(replaced.clientKey);
+          const items = metas.map(fromMeta).sort(compareCreatedAsc);
+          return {
+            items,
+            openId: pickMostRecentlyUpdated(items),
+            made: Math.max(state.made, items.length, maxBlankNumber(items, kind.noun)),
+          };
+        }
+
+        const prevOpenIndex = state.items.findIndex((d) => d.id === state.openId);
+        const kept = [];
+
+        for (const doc of state.items) {
+          // Always preserve local-only drafts across resync.
+          if (!doc.persisted) {
+            kept.push(doc);
+            continue;
+          }
+
+          const meta = metaById.get(doc.id);
+          if (!meta) {
+            // Vanished on server: preserve if dirty, drop cleanly otherwise.
+            if (isDirtyDoc(doc)) {
+              kept.push(doc);
+            } else {
+              const rt = runtimes.get(doc.clientKey);
+              clearTimer(rt);
+              if (rt) rt.deleted = true;
+              viewports.delete(doc.clientKey);
+              runtimes.delete(doc.clientKey);
+            }
+            continue;
+          }
+
+          seenIds.add(doc.id);
+          if (isDirtyDoc(doc)) {
+            kept.push(doc);
+            continue;
+          }
+
+          const rt = runtimeFor(doc.clientKey, doc);
+          if (doc.revision != null && meta.revision > doc.revision) {
+            if (!doc.loaded) {
+              if (doc.loading) {
+                rt.desiredRevision = Math.max(rt.desiredRevision ?? 0, meta.revision);
+              }
+              kept.push({
+                ...doc,
+                name: meta.name,
+                revision: meta.revision,
+                createdAt: meta.createdAt ?? doc.createdAt,
+                updatedAt: meta.updatedAt ?? doc.updatedAt,
+              });
+            } else if (state.openId !== doc.id) {
+              rt.lastSerializedBody = null;
+              kept.push({
+                ...doc,
+                name: meta.name,
+                revision: meta.revision,
+                createdAt: meta.createdAt ?? doc.createdAt,
+                updatedAt: meta.updatedAt ?? doc.updatedAt,
+                loaded: false,
+              });
+            } else {
+              toReload.push({ clientKey: doc.clientKey, revision: meta.revision });
+              kept.push({
+                ...doc,
+                name: meta.name,
+                createdAt: meta.createdAt ?? doc.createdAt,
+                updatedAt: meta.updatedAt ?? doc.updatedAt,
+              });
+            }
+          } else {
+            kept.push({
+              ...doc,
+              name: meta.name,
+              createdAt: meta.createdAt ?? doc.createdAt,
+              updatedAt: meta.updatedAt ?? doc.updatedAt,
+            });
+          }
+        }
+
+        // Insert newly created remote documents in created_at ascending order.
+        for (const meta of metas) {
+          if (seenIds.has(meta.id) || localDeletingIds.has(meta.id)) continue;
+          kept.push(fromMeta(meta));
+        }
+
+        if (!kept.length) {
+          const next = blankDocument(state.made + 1);
+          return { items: [next], openId: next.id, made: state.made + 1 };
+        }
+
+        const items = kept.sort(compareCreatedAsc);
+        const openStillPresent = items.some((d) => d.id === state.openId);
+        const openId = openStillPresent
+          ? state.openId
+          : items[Math.min(Math.max(prevOpenIndex, 0), items.length - 1)].id;
+        return {
+          items,
+          openId,
+          made: Math.max(state.made, items.length, maxBlankNumber(items, kind.noun)),
+        };
+      });
+
+      if (toReload.length) {
+        await Promise.all(toReload.map(({ clientKey, revision }) => reloadCleanOpen(clientKey, revision)));
+      }
     },
     bind() {
       const bound = epoch;
@@ -596,8 +1015,21 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
         const copyBody = kind.toBody ? kind.toBody({ ...source, attached: {} }) : {};
         const copyName = `${source.name} copy`;
-        const created = await api.create({ kind: kind.serviceKind, name: copyName, body: copyBody }, link);
+        inFlightCreates++;
+        let created;
+        try {
+          created = await api.create({ kind: kind.serviceKind, name: copyName, body: copyBody }, link);
+        } catch (err) {
+          inFlightCreates = Math.max(0, inFlightCreates - 1);
+          flushDeferredCreates(boundEpoch);
+          throw err;
+        }
+        inFlightCreates = Math.max(0, inFlightCreates - 1);
         if (boundEpoch !== epoch || (link && !link.live())) return null;
+        seenCreatedIds.add(created.id);
+        for (let i = deferredCreates.length - 1; i >= 0; i--) {
+          if (deferredCreates[i].meta.id === created.id) deferredCreates.splice(i, 1);
+        }
 
         const parsed = kind.fromBody ? kind.fromBody(created.body) : {};
         const made = {
@@ -613,6 +1045,7 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
           const items = [...state.items, made].sort(compareCreatedAsc);
           return { ...state, items, openId: made.id, made: Math.max(state.made, items.length) };
         });
+        flushDeferredCreates(boundEpoch);
         return made;
       })();
     },
@@ -647,12 +1080,14 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
 
       const boundEpoch = epoch;
       const link = api.bind?.();
+      localDeletingIds.add(doc.id);
       return (async () => {
         try {
           await api.remove(doc.id, link);
         } catch (err) {
           if (boundEpoch !== epoch || isSuperseded(err) || (link && !link.live())) return;
           if (!isNotFound(err)) {
+            localDeletingIds.delete(doc.id);
             rt.deleted = false;
             throw err;
           }
@@ -698,7 +1133,10 @@ function createCollection(kindName, kind, { newId, newKey, api, getMode, autosav
   };
 }
 
-export function createToolDocuments(kinds, { api = null, autosaveMs = DEFAULT_AUTOSAVE_MS } = {}) {
+export function createToolDocuments(
+  kinds,
+  { api = null, autosaveMs = DEFAULT_AUTOSAVE_MS, onRemoteDeleted = null } = {},
+) {
   let nextId = 1;
   let nextKey = 1;
   const newId = (kindName) => `${kindName}-${nextId++}`;
@@ -707,6 +1145,12 @@ export function createToolDocuments(kinds, { api = null, autosaveMs = DEFAULT_AU
   const mode = writable(api ? "persisted" : "memory");
   let project = null;
   let loadEpoch = 0;
+
+  const remoteDeletedListeners = new Set();
+  if (typeof onRemoteDeleted === "function") remoteDeletedListeners.add(onRemoteDeleted);
+  const notifyRemoteDeleted = (info) => {
+    for (const listener of [...remoteDeletedListeners]) listener(info);
+  };
 
   const collections = Object.fromEntries(
     Object.entries(kinds).map(([name, kind]) => [
@@ -717,9 +1161,22 @@ export function createToolDocuments(kinds, { api = null, autosaveMs = DEFAULT_AU
         api,
         getMode: () => get(mode),
         autosaveMs,
+        notifyRemoteDeleted,
       }),
     ]),
   );
+
+  const byServiceKind = new Map(
+    Object.entries(kinds).map(([name, kind]) => [kind.serviceKind, collections[name]]),
+  );
+
+  const collectionForEvent = (payload) => {
+    if (!payload || get(mode) !== "persisted") return null;
+    if (payload.owner_type !== DOCUMENT_OWNER_TYPE || payload.owner_id !== DOCUMENT_OWNER_ID) {
+      return null;
+    }
+    return byServiceKind.get(payload.kind) ?? null;
+  };
 
   const openCounts = derived([mode, ...Object.values(collections)], ([currentMode, ...states]) =>
     Object.fromEntries(
@@ -770,8 +1227,46 @@ export function createToolDocuments(kinds, { api = null, autosaveMs = DEFAULT_AU
         throw err;
       }
     },
+    async resync() {
+      if (!api) return;
+      const myEpoch = loadEpoch;
+      const link = api.bind?.();
+      const entries = Object.entries(kinds);
+      try {
+        const lists = await Promise.all(entries.map(([, kind]) => api.listMetadata(kind.serviceKind, link)));
+        if (myEpoch !== loadEpoch || (link && !link.live())) return;
+        mode.set("persisted");
+        await Promise.all(entries.map(([name], i) => collections[name]._resyncMetadata(lists[i])));
+      } catch (err) {
+        if (myEpoch !== loadEpoch || isSuperseded(err) || (link && !link.live())) return;
+        if (isNotFound(err)) {
+          mode.set("memory");
+          return;
+        }
+        throw err;
+      }
+    },
     async flushAll() {
       await Promise.all(Object.values(collections).map((c) => c.flushAll()));
+    },
+    onDocumentCreated(payload) {
+      const collection = collectionForEvent(payload);
+      if (!collection) return;
+      collection._onDocumentCreated(toDocumentMeta(payload));
+    },
+    onDocumentUpdated(payload) {
+      const collection = collectionForEvent(payload);
+      if (!collection) return;
+      collection._onDocumentUpdated(toDocumentMeta(payload));
+    },
+    onDocumentDeleted(payload) {
+      const collection = collectionForEvent(payload);
+      if (!collection || !payload?.id) return;
+      collection._onDocumentDeleted(payload.id);
+    },
+    onRemoteDeleted(listener) {
+      remoteDeletedListeners.add(listener);
+      return () => remoteDeletedListeners.delete(listener);
     },
     // Retained for standalone in-memory callers and existing unit tests.
     useProject(path) {

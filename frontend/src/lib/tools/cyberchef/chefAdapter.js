@@ -289,14 +289,26 @@ export function chefAdapter(win) {
       return current() ? getOutput() : bake();
     },
 
-    /** Shows a recipe: its operations, then each input in its own tab. */
-    async load(recipe) {
+    /**
+     * Shows a recipe: its operations, then each input in its own tab.
+     * When `openIndex` is a valid tab index in the loaded recipe, re-selects
+     * that input tab so remote reloads do not lose the user's open tab.
+     */
+    async load(recipe, { openIndex = null } = {}) {
       await settled();
       await clearInputs();
       app().setRecipeConfig(recipe.operations ?? []);
       const [first = "", ...rest] = recipe.inputs ?? [];
       setInput(first);
       for (const text of rest) await addInputTab(text);
+      if (openIndex != null && Number.isInteger(openIndex) && openIndex >= 0) {
+        const nums = await inputNums();
+        if (openIndex < nums.length && activeTab() !== nums[openIndex]) {
+          const targetNum = nums[openIndex];
+          inputs().changeTab(targetNum, true);
+          await until(() => activeTab() === targetNum, 5000, `CyberChef did not open input ${targetNum}`);
+        }
+      }
     },
 
     /** Fills the open input tab when it is empty, else adds a tab for `text`. */
