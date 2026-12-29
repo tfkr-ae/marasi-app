@@ -103,6 +103,9 @@ jobs:
           cache: true
       - if: runner.os == 'Linux'
         run: sudo apt-get -yq update && sudo apt-get -yq install libgtk-4-dev libwebkitgtk-6.0-dev xvfb imagemagick dbus-x11
+      # Else Ubuntu refuses WebKit's own sandbox, and no page starts.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The app embeds its page, which this check doesn't show.
       - run: mkdir -p frontend/build && touch frontend/build/index.html
       - if: runner.os != 'Linux'
