@@ -91,6 +91,9 @@ export function mimeType(value, what) {
   return value;
 }
 
+/** The fields of a file to attach, for `fields`. */
+export const FILE = { filename: filled, mime_type: mimeType, data: bytes };
+
 /** A Document's revision, `3`, `"3"` or `"\"3\""`, as an If-Match header has it. */
 export function revision(value, what) {
   const [, digits] = /^"?([1-9]\d*)"?$/.exec(typeof value === "number" ? String(value) : string(value, what)) ?? [];

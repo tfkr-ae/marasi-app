@@ -22,6 +22,9 @@
 //   confirmSwitch() -> bool                          the unsaved-work prompt (Go)
 //   confirmLeave() -> bool                           the prompt when leaving a
 //                                                    connection (Go)
+//   saveStores()                                     optional: save what is still
+//                                                    to be saved, before the app
+//                                                    leaves the service or stops it
 //   confirmFollow(project) -> bool                   the same prompt, for a project
 //                                                    another client opened (Go)
 //   loadDeclined()                                   the prompt kept the pages
@@ -924,6 +927,8 @@ export function createConnectionStore(api, timers = globalThis) {
     }
   }
 
+  const saveStores = () => logged("Saving the stores before leaving failed:", async () => api.saveStores?.());
+
   async function perform(step, session) {
     switch (step.type) {
       case "start-local":
@@ -974,7 +979,9 @@ export function createConnectionStore(api, timers = globalThis) {
         // The user's choice, not an attempt's outcome: a yes switches
         // whichever attempt is current (SWITCH_CONFIRMED checks the id).
         const agreed = await logged("Asking about unsaved work failed:", () => (api.confirmLeave ?? api.confirmSwitch)());
-        if (agreed) dispatch({ type: "SWITCH_CONFIRMED", id: step.id });
+        if (!agreed) return;
+        await saveStores();
+        dispatch({ type: "SWITCH_CONFIRMED", id: step.id });
         return;
       }
       case "set-active":
@@ -1139,6 +1146,8 @@ export function createConnectionStore(api, timers = globalThis) {
         return;
       }
       case "restart-service": {
+        await saveStores();
+        if (!current(session)) return;
         try {
           await api.restartService(api.bind?.());
         } catch (err) {
@@ -1167,6 +1176,8 @@ export function createConnectionStore(api, timers = globalThis) {
       case "stop-service":
         // A remote stops via POST /service/stop; a refusal shows as the
         // service's other refusals do, and the connection stays.
+        await saveStores();
+        if (!current(session)) return;
         try {
           await (step.type === "stop-service" ? api.stopService(api.bind()) : api.stopLocal(step.id));
         } catch (err) {

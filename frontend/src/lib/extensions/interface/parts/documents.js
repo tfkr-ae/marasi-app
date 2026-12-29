@@ -1,7 +1,7 @@
 // The extension's own Documents. Marasi's Lua API names the methods, arguments
 // and results. The owner in every address is the extension the bridge was
 // opened for, never one the interface names.
-import { boolean, bytes, fields, filled, id, integer, json, listOf, mimeType, revision, string, whole } from "../arguments.js";
+import { boolean, fields, FILE, id, integer, json, listOf, revision, string, whole } from "../arguments.js";
 import { refuse } from "../refusal.js";
 import { send } from "../request.js";
 import { toDocument, utc } from "../shapes.js";
@@ -22,7 +22,6 @@ const LIST = { kind: string, cursor: string, include_body: boolean, limit: integ
 const body = Object.assign((value, what) => json(value, what), { takesNull: true });
 const CREATE = { name: string, body, data_version: integer };
 const UPDATE = { ...CREATE, if_match: revision };
-const FILE = { filename: filled, mime_type: mimeType, data: bytes };
 
 const EVENTS = new Set(["created", "updated", "deleted", "attachment.created", "attachment.deleted"]);
 

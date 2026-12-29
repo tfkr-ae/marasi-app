@@ -16,6 +16,7 @@ import {
 import { mobile } from "../lib/platform.js";
 import { marasiConfig } from "../stores.js";
 import { connectionStore } from "./connectionStore.js";
+import { interfaceStores } from "./interfaceStoresStore.js";
 import { createLocalCLIStore, followLocalConnection } from "./createLocalCLIStore.js";
 
 export const localCLIStore = createLocalCLIStore({
@@ -26,7 +27,10 @@ export const localCLIStore = createLocalCLIStore({
   useCLIPath: (path) => UseCLIPath(path),
   clearCLIPath: () => ClearCLIPath(),
   installCarriedCLI: () => InstallCarriedCLI(),
-  restartLocalInstance: (id) => RestartLocalInstance(id),
+  restartLocalInstance: async (id) => {
+    await interfaceStores.saveBeforeLeaving();
+    return RestartLocalInstance(id);
+  },
   setWhenQuitting: async (value) => {
     const config = await SetFlag("when_quitting", value);
     marasiConfig.set(config);

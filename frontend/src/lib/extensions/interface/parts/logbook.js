@@ -1,7 +1,7 @@
 // Findings, test cases and their artifacts. Marasi's Lua API names the
 // methods, arguments and results, but has none for artifacts yet: those are
 // shaped like an attachment of a Document.
-import { bytes, fields, filled, id, listOf, mimeType, number, string } from "../arguments.js";
+import { fields, FILE, filled, id, listOf, number, string } from "../arguments.js";
 import { send } from "../request.js";
 import { toArtifact, toFullRecord, toRecord } from "../shapes.js";
 
@@ -11,7 +11,6 @@ const WRITE = "logbook:write";
 // Null and "" take the finding out of its test case.
 const testCase = Object.assign((value, what) => (value === null || value === "" ? null : id(value, what)), { takesNull: true });
 
-const FILE = { filename: filled, mime_type: mimeType, data: bytes };
 const RECORDS = {
   finding: {
     path: "/finding",
