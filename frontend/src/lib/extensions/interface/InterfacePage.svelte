@@ -10,7 +10,8 @@
 	import { primaryVariant } from "../../launchpad/format.js";
 	import { focusableSelector } from "../../overlayIsolation.js";
 	import { isSuperseded } from "../../service/errors.js";
-	import { refusal } from "../extensionText.js";
+	import { showToast } from "../../toasts.js";
+	import { refusal, shortName } from "../extensionText.js";
 	import { interfaceApp } from "./app.js";
 	import ApproveInterface from "./ApproveInterface.svelte";
 	import { openBridge } from "./bridge.js";
@@ -161,6 +162,15 @@
 		};
 	}
 	$: hosted?.show(shown);
+	// Out of sight nobody can reload it, and it may be using a whole processor
+	// core. One that starts by itself would do so again at each start.
+	$: if (stuck && !shown) endStuck();
+	function endStuck() {
+		stop("Interface stopped: not responding");
+		const starting = entry.background && !$starts.off.includes(entry.packageId);
+		showToast(app.page.toastStore, "warning", `${shortName(entry.name)} stopped responding${starting ? ". It no longer starts with the project" : ""}`);
+		if (starting) app.starts.turn(entry.packageId, false).catch((err) => console.error("Turning an interface's start off failed:", err));
+	}
 	// Tab out of it goes to what is next to it on the app's page.
 	function leaveBy(element, back) {
 		const all = [...document.querySelectorAll(focusableSelector)].filter((e) => e.tabIndex >= 0 && e.getClientRects().length && !e.closest("[inert]"));

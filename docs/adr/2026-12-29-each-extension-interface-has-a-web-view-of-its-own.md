@@ -12,7 +12,7 @@ Wails has one web view a window, so the app makes these itself, with public API 
 
 **Consequences:**
 
-- The guard that kept an interface from starting again after it froze the app is gone.
+- The guard that kept an interface from starting again after it froze the app is gone. One that hangs out of sight is stopped after half a minute, since it can keep a processor core busy, and no longer starts with the project.
 - The server build, whose page is in the researcher's own browser, still uses frames. `scripts/check-interfaces.sh` runs on that, so it checks all but the native part.
 - Each open interface costs a process.
 
