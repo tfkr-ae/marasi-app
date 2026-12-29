@@ -235,8 +235,8 @@ _Avoid_: temporary hook, live script, scratch hook, ad-hoc rig
 ### Excalidraw
 
 **Drawing**:
-A named Excalidraw document in a project. A project can have many, and the researcher switches between them. Attaching a drawing to a finding or test case adds an Artifact of it there, and attaching it again replaces that Artifact. Deleting a drawing leaves its Artifacts unless the researcher asks to remove them.
-_Avoid_: diagram, canvas, scene, board
+A named Excalidraw Document stored in the open project, shared live across connected clients; its pasted images are stored as Document attachments rather than inside its body. A project can have many, and the researcher switches between them. Attaching a drawing to a finding or test case adds an Artifact of it there, and attaching it again replaces that Artifact, even across restarts. Deleting a drawing leaves its Artifacts unless the researcher asks to remove them.
+_Avoid_: diagram, canvas, scene, board, tool document
 
 **Card**:
 A pair, finding or test case placed on a drawing. It shows its source's current details, in the app's own colours, and opens its source. The researcher owns its position and width, and arrows can connect to it. A card whose source is deleted stays on the drawing, marked deleted.
@@ -249,8 +249,8 @@ _Avoid_: side, direction, half
 ### CyberChef
 
 **Recipe**:
-A named CyberChef document in a project: its operations and its inputs, with each input's source when it has one. A project can have many, and the researcher switches between them. Its output is never kept, because CyberChef works it out again. Attaching a recipe to a finding or test case adds an Artifact with its input, operations and output.
-_Avoid_: bake, chef session, saved recipe (CyberChef's own, which the app does not use)
+A named CyberChef Document stored in the open project, shared live across connected clients: its operations and its inputs (with large inputs stored as Document attachments), plus each input's source when it has one. A project can have many, and the researcher switches between them. Its output is never kept, because CyberChef works it out again. Attaching a recipe to a finding or test case adds an Artifact with its input, operations and output, and attaching it again replaces that Artifact.
+_Avoid_: bake, chef session, saved recipe (CyberChef's own, which the app does not use), tool document
 
 **Source** (of an input):
 The pair and part a CyberChef input came from by Insert or a row or entry menu's Send to CyberChef, and whether it holds only the body. Text sent to CyberChef from an editor, typed or pasted has none.
