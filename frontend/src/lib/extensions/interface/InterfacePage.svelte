@@ -193,6 +193,7 @@
 	// on macOS and iOS leaves it unpainted as it opens, and on Android it
 	// doesn't scroll after a menu or modal over it closed.
 	function refresh(frame) {
+		if (!frame) return;
 		frame.style.height = "calc(100% - 1px)";
 		setTimeout(() => (frame.style.height = ""), 100);
 	}
