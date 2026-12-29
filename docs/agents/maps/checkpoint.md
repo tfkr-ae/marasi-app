@@ -30,7 +30,7 @@ A project switch is refused while items are held (the project store reads `GET /
 
 ## Rules
 
-The rules are the project's Checkpoint script (`GET /checkpoint/script`), not an extension. `Update rules` sends it with `PUT /checkpoint/script`; Marasi stores it only once it loads, and refuses with `lua_error` otherwise, whose message the page toasts until dismissed. No event announces a change, so another client's shows after a resync.
+The rules are the project's Checkpoint script (`GET /checkpoint/script`), not a rig. `Update rules` sends it with `PUT /checkpoint/script`; Marasi stores it only once it loads, and refuses with `lua_error` otherwise, whose message the page toasts until dismissed. No event announces a change, so another client's shows after a resync.
 
 Rules this instance machine never approved, as in a project someone shared, have the status `untrusted_script`: they hold nothing, while Intercept all and Stream intercept still work. The Rules tab shows ●, the empty Items view says `Rules need approval`, and Approve calls `POST /checkpoint/script/approve`. That route names no version, so `approve` reads the rules again first and shows them instead when they changed. `Update rules` approves what it stores.
 

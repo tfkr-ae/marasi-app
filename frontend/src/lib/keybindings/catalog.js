@@ -87,7 +87,7 @@ export function interfaceActionId(packageId) {
 // (docs/adr/2026-10-10-positional-extension-defaults-yield.md).
 function interfaceActions(interfaces) {
   return interfaces.map(({ packageId, label, name }, index) =>
-    action(interfaceActionId(packageId), label, `Open ${name}`, `extension, interface, ${name}`, index < INTERFACE_SLOTS ? primary(`alt+${index + 1}`) : { [MACOS]: [], [WINDOWS_LINUX]: [] }, {
+    action(interfaceActionId(packageId), label, `Open ${name}`, `rig, extension, interface, ${name}`, index < INTERFACE_SLOTS ? primary(`alt+${index + 1}`) : { [MACOS]: [], [WINDOWS_LINUX]: [] }, {
       group: "go",
       positionalDefault: true,
     }),
@@ -128,7 +128,7 @@ const TAIL_FACTORY_ACTIONS = [
   // Picks a connection in Connections, whose detail opens it in a window.
   action("global.open-in-new-window", "Open in New Window…", "Open a connection in a new window", "window, new, open, connection, remote, local", primary("alt+shift+o")),
   action("global.connections", "Connections…", "Switch or manage connections", "connection, connections, remote, local, service, switch", primary("9"), { group: "project" }),
-  action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, extension output", primary("alt+l"), { group: "project" }),
+  action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, rig output, extension output", primary("alt+l"), { group: "project" }),
   // Disabled on /cyberchef so Ctrl+Alt+C reaches CyberChef's Clear recipe on Windows/Linux.
   action("global.send-to-cyberchef", "Send to CyberChef", "Send the selection, or the whole editor, to CyberChef as input", "cyberchef, chef, send, decode, input", primary("alt+c"), { disabledOnRoutes: ["/cyberchef"] }),
   action("global.toggle-intercept", "Toggle Intercept", "Turn Intercept all on or off", "intercept, all, toggle, global", primary("shift+i"), { group: "browser" }),
@@ -328,13 +328,13 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-test", "Test URL", "Jump to the Test strip's URL field", "test, check, url, scope, in scope, out of scope", primary("t")],
   ]),
   ...pageActions("extensions", [
-    ["focus-search", "Search Extensions", "Jump to search input", "search, find, extensions", primary("s")],
-    ["toggle-sidebar", "Toggle Extensions Sidebar", "Collapse or expand the extensions sidebar", "sidebar, dock, extensions, collapse, expand", primary("\\")],
+    ["focus-search", "Search Rigs", "Jump to search input", "search, find, rigs, rigging, extensions", primary("s")],
+    ["toggle-sidebar", "Toggle Rigging Sidebar", "Collapse or expand the rigging sidebar", "sidebar, dock, rigs, rigging, extensions, collapse, expand", primary("\\")],
   ]),
-  // An extension's interface (/extension/<id>).
+  // A rig's interface (/extension/<id>).
   ...pageActions("interface", [
-    ["reload", "Reload Interface", "Start the interface again", "reload, restart, refresh, interface, extension", primary("r")],
-    ["manage", "Manage Extension", "Open it on the Extensions page", "manage, extension, settings, permissions, logs", primary("e")],
+    ["reload", "Reload Interface", "Start the interface again", "reload, restart, refresh, interface, rig, extension", primary("r")],
+    ["manage", "Manage Rig", "Open it on the Rigging page", "manage, rig, rigging, extension, settings, permissions, logs", primary("e")],
   ]),
   ...pageActions("cyberchef", [
     ["bake", "Bake", "Run the recipe on the open input", "bake, run, recipe", primary("enter")],

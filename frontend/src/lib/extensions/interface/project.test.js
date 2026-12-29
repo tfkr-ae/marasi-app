@@ -29,7 +29,7 @@ const METHODS = {
 const GATED = Object.entries(METHODS).flatMap(([permission, names]) => Object.entries(names).flatMap(([space, methods]) => methods.map((method) => ({ permission, space, method }))));
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
-const sentTo = (kit) => kit.client.calls.filter(({ path }) => path !== "/service/status" && path !== "/extensions");
+const sentTo = (kit) => kit.client.calls.filter(({ path }) => path !== "/service/status" && path !== "/rigs");
 /** Opens one that may do everything, over `routes`. */
 async function open(t, routes = {}) {
   const kit = await openInterface({ permissions: Object.keys(METHODS), routes });
@@ -103,7 +103,7 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
 test("every call carries both tokens", async (t) => {
   const kit = await open(t, { "GET /scope": { enabled: true, default: "out", rules: [] } });
   assert.equal(await kit.marasi.scope.default_policy(), "out");
-  assert.deepEqual(sentTo(kit)[0].headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "ext.1" });
+  assert.deepEqual(sentTo(kit)[0].headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Rig-Token": "ext.1" });
 });
 
 test("a pair's raw messages are its bytes, and a missing response has none", async (t) => {
@@ -167,7 +167,7 @@ test("a url is in scope while the switch is off, whatever the rules say", async 
 });
 
 test("a setting has to be declared", async (t) => {
-  const kit = await openInterface({ routes: { [`GET /extensions/${ID}`]: { id: ID, settings: { limit: 5, "": 1 } } } });
+  const kit = await openInterface({ routes: { [`GET /rigs/${ID}`]: { id: ID, settings: { limit: 5, "": 1 } } } });
   t.after(kit.close);
   assert.equal(await kit.marasi.settings.get("limit"), 5);
   for (const key of ["constructor", "__proto__", "other"]) assert.equal((await refusalOf(kit.marasi.settings.get(key))).code, "unknown_setting");

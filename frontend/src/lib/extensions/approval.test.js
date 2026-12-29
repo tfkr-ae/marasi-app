@@ -37,7 +37,7 @@ test("a refused install says so, and one the app has moved on from says nothing"
   const { app, seen } = setup();
   const refused = Object.assign(new Error("no"), { code: "archive_too_large", body: { message: "too large" } });
   await startInstall(app, () => Promise.reject(refused));
-  await startInstall(app, () => Promise.reject(superseded("POST /extensions")));
+  await startInstall(app, () => Promise.reject(superseded("POST /rigs")));
   assert.deepEqual(seen, { selected: [], prompts: [], toasts: ["Not installed: too large"] });
 });
 

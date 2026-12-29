@@ -39,7 +39,7 @@
 	$: mounted = $extensionInterfaces.filter((e) => visited.has(e.id));
 	// Why there is nothing at `path`, once that is known.
 	$: ext = $extensionsStore.installed.find((e) => e.id === id);
-	$: missing = !$interfacesAllowed ? INTERFACES_OFF : !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Extension is gone";
+	$: missing = !$interfacesAllowed ? INTERFACES_OFF : !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Rig is gone";
 
 	function manage() {
 		if (ext) extensionsStore.select(id, "overview");

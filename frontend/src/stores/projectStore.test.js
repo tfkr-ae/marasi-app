@@ -123,7 +123,7 @@ test("loading the service's project names the part it waits on now, and clears i
   finish();
   await loading;
 
-  assert.deepEqual(seen, ["Traffic", "Extensions"]);
+  assert.deepEqual(seen, ["Traffic", "Rigs"]);
   assert.equal(get(store).startupPart, null);
 });
 
@@ -227,7 +227,7 @@ test("the load reports its parts to the opening screen", async () => {
 
   await store.open({ name: "acme" });
 
-  assert.equal(openingScreen(during.opening).load.part, "Extensions");
+  assert.equal(openingScreen(during.opening).load.part, "Rigs");
 });
 
 test("a quick switch never shows the screen; a slow one shows it once the delay passes", async () => {

@@ -61,11 +61,11 @@ export const BUILTIN_RAIL_PAGES = Object.freeze([
   }),
   Object.freeze({
     id: "extensions",
-    label: "Extensions",
+    label: "Rigging",
     route: "/extensions",
     actionId: "global.go-extensions",
-    description: "Manage this project's extensions",
-    keywords: "extensions, plugins, lua, install",
+    description: "Manage this project's rigs",
+    keywords: "rigging, rigs, extensions, plugins, lua, install",
   }),
   Object.freeze({
     id: "cyberchef",

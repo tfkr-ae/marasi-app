@@ -27,9 +27,9 @@ async function setup({ answer = () => ({}), routes = {}, confirm } = {}) {
   const sent = [];
   const client = fakeServiceClient({
     "GET /service/status": () => ({ project: "/p/one.marasi", project_token: marasi.token }),
-    "GET /extensions": () => ({ items: [{ id: "auto", name: "Auto", status: "enabled", enabled: true, digest: marasi.digest, extension_token: "t1" }] }),
-    "POST /extensions/auto/fn/mark": (_, body, headers) => {
-      sent.push({ body, token: headers["X-Marasi-Extension-Token"] });
+    "GET /rigs": () => ({ items: [{ id: "auto", name: "Auto", status: "enabled", enabled: true, digest: marasi.digest, rig_token: "t1" }] }),
+    "POST /rigs/auto/fn/mark": (_, body, headers) => {
+      sent.push({ body, token: headers["X-Marasi-Rig-Token"] });
       return answer(body);
     },
     ...routes,
@@ -174,7 +174,7 @@ test("a choice made over another version of the extension or in another project 
   });
   await other.run({}, { query: "" });
   assert.deepEqual([sent, other.sent], [[], []]);
-  assert.deepEqual([...said(), ...other.said()], ["Extension changed", "Project changed"]);
+  assert.deepEqual([...said(), ...other.said()], ["Rig changed", "Project changed"]);
 });
 
 const records = {
@@ -262,8 +262,8 @@ test("a refusal shows the extension's own message, else why Marasi refused", asy
   for (const [status, body, text] of [
     [404, { error: "not_found", message: "No token in this request" }, "Auto: No token in this request"],
     [400, { error: "lua_error", message: "routes.lua:3: boom" }, "Auto: routes.lua:3: boom"],
-    [409, { error: "extension_changed", message: "the extension changed since its token was read" }, "Extension changed"],
-    [409, { error: "extension_disabled" }, "Extension is off"],
+    [409, { error: "rig_changed", message: "the rig changed since its token was read" }, "Rig changed"],
+    [409, { error: "rig_disabled" }, "Rig is off"],
     [500, { error: "internal_server_error" }, "Auto: Mark failed"],
   ]) {
     const { run, said } = await setup(refuse(status, body));

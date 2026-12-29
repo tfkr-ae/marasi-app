@@ -106,7 +106,7 @@ _Avoid_: override host, custom host, endpoint
 _Note_: The button that shows the target's controls is labelled "Advanced", which names only the button and what it shows.
 
 **Raw launch**:
-A launch that sends the draft's exact bytes straight to its launch target. Marasi doesn't parse or correct them, and extensions and Checkpoint don't see them. The request bar's **Raw** and **Hex** send one, and **HTTP** an ordinary launch.
+A launch that sends the draft's exact bytes straight to its launch target. Marasi doesn't parse or correct them, and rigs and Checkpoint don't see them. The request bar's **Raw** and **Hex** send one, and **HTTP** an ordinary launch.
 _Avoid_: advanced launch, raw mode, unparsed launch
 _Note_: The Raw of the response's Raw | Render is something else: the response as text.
 
@@ -142,7 +142,7 @@ _Avoid_: discard, cancel, block, reject
 ### Compass
 
 **Compass**:
-The app's view of the open project's scope, and of this machine's global scope rules. It is not an extension and has no Lua. Scope, scope rule, global scope rule, default policy, out of scope and scope check keep Marasi's meaning here.
+The app's view of the open project's scope, and of this machine's global scope rules. It is not a rig and has no Lua. Scope, scope rule, global scope rule, default policy, out of scope and scope check keep Marasi's meaning here.
 _Avoid_: compass extension, scope tester, Compass as a synonym for scope
 
 **Scope status**:
@@ -298,7 +298,7 @@ What Home shows in place of the figures until the project has its first pair: th
 _Avoid_: onboarding, tour, wizard, getting started
 
 **Service log**:
-The running log of the connected Marasi service's own messages: its warnings, errors and extension output.
+The running log of the connected Marasi service's own messages: its warnings, errors and rig output.
 _Avoid_: log table, logs, proxy log; not to be confused with the Logbook
 
 ### Navigation

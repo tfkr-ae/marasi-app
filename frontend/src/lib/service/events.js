@@ -51,18 +51,18 @@ export const SERVICE_EVENTS = [
   "checkpoint.forwarded",
   "checkpoint.dropped",
   "checkpoint.updated",
-  // Scope and extensions
+  // Scope and rigs
   "scope.updated",
   "scope.globals.updated",
   "proto.schema.changed",
-  "extension.added",
-  "extension.updated",
-  "extension.enabled",
-  "extension.removed",
-  "extension.log",
-  "extension.event",
-  "extension.resync",
-  // Documents, which hold an extension's saved data and settings
+  "rig.added",
+  "rig.updated",
+  "rig.enabled",
+  "rig.removed",
+  "rig.log",
+  "rig.event",
+  "rig.resync",
+  // Documents, which hold a rig's saved data and settings
   "document.created",
   "document.updated",
   "document.deleted",

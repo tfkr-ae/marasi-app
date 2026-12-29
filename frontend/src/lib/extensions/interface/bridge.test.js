@@ -6,7 +6,7 @@ import { openBridge } from "./bridge.js";
 import { ID, messageFrom, openInterface, refusalOf } from "./testKit.js";
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
-const CALL = `POST /extensions/${ID}/fn/list`;
+const CALL = `POST /rigs/${ID}/fn/list`;
 
 // Sends one message on the port itself, as code that skips the SDK would.
 async function raw(kit, message) {
@@ -26,7 +26,7 @@ test("a call reaches the extension's own route with both tokens, and waits for t
   await kit.marasi.ready();
   assert.deepEqual(await kit.marasi.call("list"), { got: {} });
   const { headers } = kit.client.calls.find((c) => c.path.includes("/fn/"));
-  assert.deepEqual(headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Extension-Token": "ext.1" });
+  assert.deepEqual(headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Rig-Token": "ext.1" });
 });
 
 test("a route named . or .. is refused, and sends nothing", async (t) => {
@@ -62,7 +62,7 @@ test("an operation or a source that isn't listed is refused, and sends nothing",
   for (const op of ["fetch", "constructor", "__proto__", "approve", null, { op: "call" }]) {
     assert.equal((await raw(kit, { id: 90, op, args: [] })).error.code, "unknown_operation", String(op));
   }
-  assert.equal((await raw(kit, { id: 91, op: "listen", args: ["extension.log", "x"] })).error.code, "unknown_source");
+  assert.equal((await raw(kit, { id: 91, op: "listen", args: ["rig.log", "x"] })).error.code, "unknown_source");
   assert.equal(kit.client.calls.length, sent);
 });
 
@@ -99,22 +99,22 @@ test("only the extension's own events are forwarded, and only while something li
   const stops = [kit.marasi.on("saved", (data) => got.push(["a", data])), kit.marasi.on("saved", (data) => got.push(["b", data]))];
   await kit.marasi.ready();
   await settled();
-  kit.service.emit("extension.event", { id: ID, event: "saved", payload: { n: 1 } });
-  kit.service.emit("extension.event", { id: ID, event: "other", payload: { n: 2 } });
-  kit.service.emit("extension.event", { id: "another", event: "saved", payload: { n: 3 } });
+  kit.service.emit("rig.event", { id: ID, event: "saved", payload: { n: 1 } });
+  kit.service.emit("rig.event", { id: ID, event: "other", payload: { n: 2 } });
+  kit.service.emit("rig.event", { id: "another", event: "saved", payload: { n: 3 } });
   await kit.marasi.log("in order");
   assert.deepEqual(got, [["a", { n: 1 }], ["b", { n: 1 }]]);
   for (const stop of stops) (stop(), stop());
   await kit.marasi.log("in order");
-  assert.equal(kit.service.listeners("extension.event"), 0);
+  assert.equal(kit.service.listeners("rig.event"), 0);
 });
 
 test("missed events are told once the new tokens are there", async (t) => {
-  const kit = await openInterface({ routes: { [CALL]: (_q, _b, headers) => headers["X-Marasi-Extension-Token"] } });
+  const kit = await openInterface({ routes: { [CALL]: (_q, _b, headers) => headers["X-Marasi-Rig-Token"] } });
   t.after(kit.close);
   const heard = new Promise((resolve) => kit.marasi.on_resync(() => resolve(kit.marasi.call("list"))));
   await kit.marasi.log("listening");
-  kit.summary.extension_token = "ext.2";
+  kit.summary.rig_token = "ext.2";
   kit.service.emit("stream.open", null);
   assert.equal(await heard, "ext.2");
 });
@@ -169,7 +169,7 @@ for (const [what, end] of Object.entries(ends)) {
     await kit.marasi.call("list");
     await end(kit);
     assert.equal(kit.closed(), 1);
-    assert.equal(kit.service.listeners("extension.event"), 0);
+    assert.equal(kit.service.listeners("rig.event"), 0);
     const sent = kit.client.calls.length;
     kit.marasi.call("list");
     await settled();

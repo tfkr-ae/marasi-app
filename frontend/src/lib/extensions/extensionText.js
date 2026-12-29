@@ -102,16 +102,16 @@ export function savedText({ documents, bytes, settings }) {
 const CHANGED = {
   project_changed: "Project changed",
   connection_changed: "Connection changed",
-  extension_changed: "Extension changed",
-  extension_untrusted: "Needs approval",
-  extension_disabled: "Extension is off",
-  extension_error: "Extension has an error",
-  extension_busy: "Extension is busy",
-  extension_removed: "Extension is gone",
-  extension_already_installed: "Already in this project",
-  extension_not_removed: "Already in this project",
+  rig_changed: "Rig changed",
+  rig_untrusted: "Needs approval",
+  rig_disabled: "Rig is off",
+  rig_error: "Rig has an error",
+  rig_busy: "Rig is busy",
+  rig_removed: "Rig is gone",
+  rig_already_installed: "Already in this project",
+  rig_not_removed: "Already in this project",
   function_not_found: "Route is gone",
-  not_found: "Extension is gone",
+  not_found: "Rig is gone",
   revision_conflict: "Changed elsewhere",
 };
 
@@ -123,14 +123,14 @@ export function refusal(what, err) {
   if (isSuperseded(err)) return null;
   if (CHANGED[err?.code]) return { kind: "warning", text: CHANGED[err.code] };
   // Marasi's text on one is about the zip inside.
-  if (err?.code === "invalid_extension_archive") return { kind: "error", text: "Not an extension package" };
+  if (err?.code === "invalid_rig_archive") return { kind: "error", text: "Not a rig package" };
   const why = serviceErrorMessage(err, "");
   return { kind: "error", text: why ? `${what}: ${why}` : what };
 }
 
-// Refusals of a call to an Extension route that are Marasi's, though they
+// Refusals of a call to a Rig route that are Marasi's, though they
 // come with a message.
-const MOVED_ON = new Set(["project_changed", "extension_changed", "superseded"]);
+const MOVED_ON = new Set(["project_changed", "rig_changed", "superseded"]);
 
 /**
  * The `{code, message}` an extension refused a call to its route with, or null

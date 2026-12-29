@@ -34,7 +34,7 @@
 <TitleBar item={ext} removeLabel="Uninstall" onRemove={uninstall}>
 	<!-- A phone has no room for it; the sidebar says it there. -->
 	{#if ext.development && !$phoneWidth}
-		<span class="badge variant-soft flex-none px-1.5 py-0.5 text-3xs" title="From extension push --watch" data-testid="development-badge">Development</span>
+		<span class="badge variant-soft flex-none px-1.5 py-0.5 text-3xs" title="From rig push --watch" data-testid="development-badge">Development</span>
 	{/if}
 	<span class="flex flex-none items-center gap-1.5 text-xs font-semibold" data-testid="extension-status">
 		<span class="h-2 w-2 rounded-full {status.dot}" title={status.label}></span>

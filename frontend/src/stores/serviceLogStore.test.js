@@ -11,8 +11,8 @@ const serviceRoutes = () => ({
   // Newest first, as the service pages them.
   "GET /logs": {
     items: [
-      { id: "l2", timestamp: "2026-11-06T22:14:34+04:00", level: "WARN", message: "second", context: {}, request_id: "r1", extension_id: "e1" },
-      { id: "l1", timestamp: "2026-11-06T22:14:33+04:00", level: "INFO", message: "first", context: {}, request_id: null, extension_id: null },
+      { id: "l2", timestamp: "2026-11-06T22:14:34+04:00", level: "WARN", message: "second", context: {}, request_id: "r1", rig_id: "e1" },
+      { id: "l1", timestamp: "2026-11-06T22:14:33+04:00", level: "INFO", message: "first", context: {}, request_id: null, rig_id: null },
     ],
     next_cursor: null,
   },
@@ -43,7 +43,7 @@ test("populate reads the log oldest first, in the fields the Service log reads",
 test("a log line from the stream is added after the others", async () => {
   const { store } = setup();
   await store.populate();
-  store.onLogs([{ id: "l3", timestamp: "2026-11-06T22:15:00+04:00", level: "ERROR", message: "live", context: {}, request_id: null, extension_id: null }]);
+  store.onLogs([{ id: "l3", timestamp: "2026-11-06T22:15:00+04:00", level: "ERROR", message: "live", context: {}, request_id: null, rig_id: null }]);
   assert.deepEqual(
     get(store).logs.map((log) => log.ID),
     ["l1", "l2", "l3"],

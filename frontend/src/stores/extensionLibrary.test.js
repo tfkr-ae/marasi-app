@@ -48,39 +48,39 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
   const byPackage = (id) => marasi.library.find((p) => p.package_id === id);
   const routes = {
     "GET /service/status": () => ({ project: marasi.path, project_token: "run.1" }),
-    "GET /extensions": () => ({ items: marasi.extensions }),
-    "GET /extensions/library": () => ({ items: marasi.library }),
-    "POST /extensions/library": (_, body) => {
+    "GET /rigs": () => ({ items: marasi.extensions }),
+    "GET /rigs/library": () => ({ items: marasi.library }),
+    "POST /rigs/library": (_, body) => {
       const added = pack(body.installation_id ? find(body.installation_id).version : "file");
       marasi.library = [...marasi.library.filter((p) => p.package_id !== PKG), added];
       return added;
     },
-    [`DELETE /extensions/library/${PKG}`]: () => {
+    [`DELETE /rigs/library/${PKG}`]: () => {
       marasi.library = [];
       return { package_id: PKG };
     },
-    [`POST /extensions/library/${PKG}/auto-include`]: (_, { auto_include }) => Object.assign(byPackage(PKG), { auto_include }),
-    [`GET /extensions/library/${PKG}/secrets`]: () => ({ items: Object.keys(marasi.secrets).map((key) => ({ key })) }),
-    [`PUT /extensions/library/${PKG}/secrets/API_KEY`]: (_, { value }) => {
+    [`POST /rigs/library/${PKG}/auto-include`]: (_, { auto_include }) => Object.assign(byPackage(PKG), { auto_include }),
+    [`GET /rigs/library/${PKG}/secrets`]: () => ({ items: Object.keys(marasi.secrets).map((key) => ({ key })) }),
+    [`PUT /rigs/library/${PKG}/secrets/API_KEY`]: (_, { value }) => {
       marasi.secrets.API_KEY = value;
       return { key: "API_KEY" };
     },
-    "POST /extensions/validate": (_, bytes) => {
-      if (bytes !== FILE) return { valid: false, errors: [{ code: "invalid_extension_archive" }], warnings: [] };
+    "POST /rigs/validate": (_, bytes) => {
+      if (bytes !== FILE) return { valid: false, errors: [{ code: "invalid_rig_archive" }], warnings: [] };
       const { digest, manifest } = pack("1");
       return { valid: true, digest, manifest, errors: [], warnings: [] };
     },
     // An upload has its options in the query, a library package in its body.
-    "POST /extensions": (query, sent) => {
+    "POST /rigs": (query, sent) => {
       const uploaded = sent instanceof Uint8Array;
-      if (uploaded && sent !== FILE) return refusal(400, "invalid_extension_archive");
+      if (uploaded && sent !== FILE) return refusal(400, "invalid_rig_archive");
       const body = uploaded ? query : sent;
       marasi.installs.push(body);
       marasi.uploads += uploaded;
       const { version, digest } = uploaded ? pack("1") : byPackage(body.package_id);
       const installed = marasi.extensions.find((e) => e.status !== "removed");
       if (body.replace && body.reattach_from) return refusal(400, "bad_request");
-      if (installed && !body.replace) return refusal(409, "extension_already_installed");
+      if (installed && !body.replace) return refusal(409, "rig_already_installed");
       const id = body.reattach_from ?? (body.replace && installed ? installed.id : `new-${marasi.installs.length}`);
       if (body.replace && installed?.digest === digest) return put(installed);
       const holds = body.await_approval || body.reattach_from || (marasi.documents[id] ?? []).length > 0 || !marasi.trusted.includes(digest);
@@ -88,17 +88,17 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     },
   };
   for (const id of ["old", "older", "empty", "mine", "new-1"]) {
-    routes[`GET /extensions/${id}`] = () => (find(id) ? detail(find(id)) : refusal(404, "not_found"));
-    routes[`POST /extensions/${id}/approve`] = (_, body) => {
+    routes[`GET /rigs/${id}`] = () => (find(id) ? detail(find(id)) : refusal(404, "not_found"));
+    routes[`POST /rigs/${id}/approve`] = (_, body) => {
       marasi.approvals.push([id, body]);
-      if (body.digest !== find(id).digest) return refusal(409, "extension_changed");
+      if (body.digest !== find(id).digest) return refusal(409, "rig_changed");
       // Merged over what is saved, whatever the prompt showed.
       if (body.settings) marasi.documents[id] = [...(marasi.documents[id] ?? []).filter((d) => d.kind !== "marasi.settings"), saved("s9", { ...savedBody(id), ...body.settings })];
       return put({ ...find(id), status: "enabled" });
     };
-    routes[`GET /documents/extension/${id}`] = () => ({ items: (marasi.documents[id] ?? []).map(({ body, ...meta }) => meta) });
-    for (const doc of documents[id] ?? []) routes[`GET /documents/extension/${id}/${doc.id}`] = doc;
-    routes[`DELETE /extensions/${id}`] = ({ delete_data }) => {
+    routes[`GET /documents/rig/${id}`] = () => ({ items: (marasi.documents[id] ?? []).map(({ body, ...meta }) => meta) });
+    for (const doc of documents[id] ?? []) routes[`GET /documents/rig/${id}/${doc.id}`] = doc;
+    routes[`DELETE /rigs/${id}`] = ({ delete_data }) => {
       const gone = removed(id);
       marasi.extensions = marasi.extensions.filter((e) => e.id !== id);
       if (delete_data) delete marasi.documents[id];
@@ -208,7 +208,7 @@ test("saved data is what removed copies left, newest first, and can be deleted o
 
   // Restored by another client meanwhile: it is installed, not left behind.
   store.onChanged(installation("older", { status: "untrusted" }));
-  await assert.rejects(lib.deleteSaved("older"), { code: "extension_changed" });
+  await assert.rejects(lib.deleteSaved("older"), { code: "rig_changed" });
   assert.deepEqual(Object.keys(marasi.documents), ["older"]);
 });
 
@@ -259,7 +259,7 @@ test("a reconnect to the same project still adds a picked file, once", async () 
     "still under way": async ({ drop, reconnect }) => (drop(), void setImmediate(reconnect)),
     "of a restarted service": async ({ drop, reconnect, reload }) => (drop(), reconnect(), await reload()),
     "noticed only after a call got no answer": async ({ routes, drop, reconnect }) => {
-      for (const path of ["POST /extensions", "POST /extensions/library"]) {
+      for (const path of ["POST /rigs", "POST /rigs/library"]) {
         const answer = routes[path];
         routes[path] = () => {
           routes[path] = answer;
@@ -270,7 +270,7 @@ test("a reconnect to the same project still adds a picked file, once", async () 
     },
     // The answer is lost, not what was asked.
     "after it was sent": async ({ routes, drop, reconnect }) => {
-      for (const path of ["POST /extensions", "POST /extensions/library"]) {
+      for (const path of ["POST /rigs", "POST /rigs/library"]) {
         const answer = routes[path];
         routes[path] = (...sent) => {
           routes[path] = answer;
@@ -307,7 +307,7 @@ test("a file that is no package says so, with saved data in the project or witho
     const { app, marasi, prompts, toasts } = await opened(options);
     assert.equal(await installFile(app, async () => new Uint8Array([1])), false);
     assert.equal(await installFile(app, () => Promise.reject(new Error("unreadable"))), false);
-    assert.deepEqual([marasi.installs, prompts, toasts[0], toasts.length], [[], [], "Not an extension package", 2]);
+    assert.deepEqual([marasi.installs, prompts, toasts[0], toasts.length], [[], [], "Not a rig package", 2]);
   }
 });
 
@@ -352,15 +352,15 @@ test("approving installs with the chosen copy's data, or fresh, and starts it on
 
 test("a fresh start whose approval fails waits, instead of running with the defaults", async () => {
   const { marasi, routes, store, prompt, shown, toasts } = await prompted(SOURCES[0], { trusted: ["sha256:1"] });
-  const approve = routes["POST /extensions/new-1/approve"];
-  routes["POST /extensions/new-1/approve"] = { status: 500, body: { error: "internal_server_error" } };
+  const approve = routes["POST /rigs/new-1/approve"];
+  routes["POST /rigs/new-1/approve"] = { status: 500, body: { error: "internal_server_error" } };
   prompt.choose(null);
   prompt.setValue("colour", 8);
   await prompt.approve();
   assert.deepEqual([marasi.ran, get(store).waiting.map((e) => e.id), toasts], [[], ["new-1"], ["Not approved"]]);
   // The prompt stays with what was typed, for another try at the same copy.
   assert.deepEqual([shown().done, shown().copies, shown().values.colour], [false, [], 8]);
-  routes["POST /extensions/new-1/approve"] = approve;
+  routes["POST /rigs/new-1/approve"] = approve;
   await prompt.approve();
   assert.deepEqual([shown().done, marasi.installs.length, marasi.ran], [true, 1, ["sha256:1"]]);
 });
@@ -370,7 +370,7 @@ test("a library version that changed while it was shown is installed but not app
   marasi.library = [pack("2")];
   await prompt.approve();
   const { ext, notice, done } = shown();
-  assert.deepEqual([ext.id, ext.digest, ext.status, notice, done], ["old", "sha256:2", "untrusted", "Extension changed", false]);
+  assert.deepEqual([ext.id, ext.digest, ext.status, notice, done], ["old", "sha256:2", "untrusted", "Rig changed", false]);
   assert.deepEqual([marasi.approvals, marasi.ran], [[], []]);
 });
 
@@ -409,11 +409,11 @@ test("approving covers the interface of the version it was for, and nothing else
 
   // It fails, another version comes, and another client approves that one.
   const moved = await reviewed();
-  moved.routes["POST /extensions/mine/approve"] = { status: 500, body: { error: "internal_server_error" } };
+  moved.routes["POST /rigs/mine/approve"] = { status: 500, body: { error: "internal_server_error" } };
   await moved.prompt.approve();
   moved.marasi.extensions = [installation("mine", { version: "2", digest: "sha256:2", status: "untrusted" })];
   await moved.prompt.approve();
-  assert.equal(moved.shown().notice, "Extension changed");
+  assert.equal(moved.shown().notice, "Rig changed");
   moved.store.onChanged(installation("mine", { version: "2", digest: "sha256:2" }));
   assert.deepEqual([moved.shown().done, moved.covered], [true, []]);
 });
@@ -438,21 +438,21 @@ test("Not now installs what was picked, a fresh start too, and it waits", async 
 
 test("a failed install keeps the prompt and its choice; only closing it again gives that up", async () => {
   const { marasi, routes, prompt, shown, toasts } = await prompted();
-  const install = routes["POST /extensions"];
-  routes["POST /extensions"] = { status: 500, body: { error: "internal_server_error" } };
+  const install = routes["POST /rigs"];
+  routes["POST /rigs"] = { status: 500, body: { error: "internal_server_error" } };
   prompt.choose("older");
   await prompt.approve();
   await prompt.close();
   await prompt.notNow();
   assert.deepEqual([shown().done, shown().restore, toasts], [false, "older", ["Not approved", "Not added", "Not added"]]);
   const again = await prompted();
-  again.routes["POST /extensions"] = { status: 500, body: { error: "internal_server_error" } };
+  again.routes["POST /rigs"] = { status: 500, body: { error: "internal_server_error" } };
   await again.prompt.close();
   assert.equal(again.shown().done, false);
   await again.prompt.close();
   assert.equal(again.shown().done, true);
 
-  routes["POST /extensions"] = install;
+  routes["POST /rigs"] = install;
   await prompt.notNow();
   assert.deepEqual([shown().done, marasi.installs.map((i) => i.reattach_from)], [true, ["older"]]);
 });
@@ -460,9 +460,9 @@ test("a failed install keeps the prompt and its choice; only closing it again gi
 test("an approval under way can't be closed, and one whose prompt was taken away approves nothing", async () => {
   const hold = (routes) => {
     let release;
-    const answer = routes["POST /extensions"];
+    const answer = routes["POST /rigs"];
     const wait = new Promise((resolve) => (release = resolve));
-    routes["POST /extensions"] = async (...sent) => (await wait, answer(...sent));
+    routes["POST /rigs"] = async (...sent) => (await wait, answer(...sent));
     return release;
   };
   const stays = await prompted();
@@ -562,7 +562,7 @@ test("a service that restarted refuses the old tokens, and the approval goes on 
   for (const open of [reviewed, prompted]) {
     const { marasi, routes, prompt, shown, toasts } = await open();
     routes["GET /service/status"] = { project: marasi.path, project_token: "run.2" };
-    for (const path of Object.keys(routes).filter((p) => p.startsWith("POST /extensions") || p.startsWith("GET /extensions/"))) {
+    for (const path of Object.keys(routes).filter((p) => p.startsWith("POST /rigs") || p.startsWith("GET /rigs/"))) {
       const answer = routes[path];
       routes[path] = (query, body, headers) => (headers["X-Marasi-Project-Token"] === "run.2" ? answer(query, body, headers) : refusal(409, "project_changed"));
     }
@@ -573,12 +573,12 @@ test("a service that restarted refuses the old tokens, and the approval goes on 
 
 test("an approval cut off by a lost connection stays open, says so and can be tried again", async () => {
   const { marasi, routes, store, prompt, shown, toasts, drop, reconnect } = await reviewed();
-  const approve = routes["POST /extensions/mine/approve"];
+  const approve = routes["POST /rigs/mine/approve"];
   let arrived;
   const sent = new Promise((resolve) => (arrived = resolve));
   let release;
   // It never reached Marasi.
-  routes["POST /extensions/mine/approve"] = () => (arrived(), new Promise((resolve) => (release = resolve)));
+  routes["POST /rigs/mine/approve"] = () => (arrived(), new Promise((resolve) => (release = resolve)));
   prompt.setValue("colour", 8);
   const approving = prompt.approve();
   await sent;
@@ -588,7 +588,7 @@ test("an approval cut off by a lost connection stays open, says so and can be tr
   release({});
   await approving;
   assert.deepEqual([shown().busy, shown().done, shown().notice, shown().values.colour, toasts], [false, false, "Connection lost", 8, []]);
-  routes["POST /extensions/mine/approve"] = approve;
+  routes["POST /rigs/mine/approve"] = approve;
   await store.resync();
   await prompt.approve();
   assert.deepEqual([shown().done, marasi.approvals.length, toasts], [true, 1, ["Notes is running"]]);
@@ -596,7 +596,7 @@ test("an approval cut off by a lost connection stays open, says so and can be tr
 
 test("an approval that went through before the connection was lost says so once that shows", async () => {
   const { store, routes, prompt, shown, toasts, drop, reconnect } = await reviewed();
-  const release = held(routes, "POST /extensions/mine/approve");
+  const release = held(routes, "POST /rigs/mine/approve");
   const approving = prompt.approve();
   await settled();
   drop();
@@ -610,7 +610,7 @@ test("an approval that went through before the connection was lost says so once 
 
 test("an install over saved data cut off by a lost connection goes on with the copy it made", async () => {
   const { marasi, store, routes, prompt, shown, toasts, drop, reconnect } = await prompted();
-  const release = held(routes, "POST /extensions");
+  const release = held(routes, "POST /rigs");
   const approving = prompt.approve();
   await settled();
   drop();
@@ -627,7 +627,7 @@ test("an install over saved data cut off by a lost connection goes on with the c
 test("an approval whose project or instance was left ends, says so, and only then closes", async () => {
   for (const [said, leave] of [["Project changed", ({ reload }) => reload("/p/two.marasi")], ["Connection changed", ({ switchTo }) => switchTo("laptop")]]) {
     const all = await reviewed();
-    const release = held(all.routes, "GET /extensions/mine");
+    const release = held(all.routes, "GET /rigs/mine");
     const approving = all.prompt.approve();
     await settled();
     await leave(all);

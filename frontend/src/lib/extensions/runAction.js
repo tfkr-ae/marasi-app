@@ -53,7 +53,7 @@ export async function runAction({ extension, action }, selection, { extensions, 
   function changed() {
     const now = get(extensions);
     if (now.project?.token !== project?.token) return "project_changed";
-    return now.installed.find((e) => e.id === extension.id)?.digest === extension.digest ? null : "extension_changed";
+    return now.installed.find((e) => e.id === extension.id)?.digest === extension.digest ? null : "rig_changed";
   }
 
   let running = false;

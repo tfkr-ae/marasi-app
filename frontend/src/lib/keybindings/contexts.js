@@ -98,7 +98,7 @@ export const CONTEXTS = [
     ["checkpoint", "Checkpoint"],
     ["logbook", "Logbook"],
     ["compass", "Compass"],
-    ["extensions", "Extensions"],
+    ["extensions", "Rigging"],
     ["cyberchef", "CyberChef"],
     ["excalidraw", "Excalidraw"],
   ].map(([id, label]) => ({

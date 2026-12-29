@@ -126,7 +126,7 @@
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
 		{ id: "content-types", name: "Content Types", hint: "Types the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
-		{ id: "extensions", name: "Extensions", hint: "Extension interfaces", icon: RAIL_ICONS.extensions },
+		{ id: "extensions", name: "Rigging", hint: "Rig interfaces", icon: RAIL_ICONS.extensions },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
@@ -1724,17 +1724,17 @@
 					</div>
 				{/each}
 			{:else if section === "extensions"}
-				<h3 class="text-sm font-bold">Extensions</h3>
+				<h3 class="text-sm font-bold">Rigging</h3>
 				<div class={row}>
 					<div>
-						<p>Extension interfaces</p>
-						<p class="text-xs opacity-70">Let extensions open pages of their own</p>
+						<p>Rig interfaces</p>
+						<p class="text-xs opacity-70">Let rigs open pages of their own</p>
 					</div>
 					<div class="{control} justify-end">
 						<!-- Not bound: interfaces run only once it is saved. -->
 						<SlideToggle
 							name="extension-interfaces"
-							label="Extension interfaces"
+							label="Rig interfaces"
 							active="bg-primary-500"
 							checked={$marasiConfig.IOSExtensionInterfaces}
 							on:change={(event) => setFlag("ios_extension_interfaces", String(event.target.checked))}

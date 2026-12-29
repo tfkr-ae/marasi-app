@@ -109,20 +109,20 @@ export default async function (t, report) {
     await t.hold(PHONE);
     await swipeDown();
     await t.shows("dialog[open] button", "Reload Interface");
-    await t.shows("dialog[open] button", "Manage Extension");
+    await t.shows("dialog[open] button", "Manage Rig");
     await shoot("menu");
     await inside("(window.kept = true)");
     await t.click("dialog[open] button", "Reload Interface");
     await t.until("a fresh one", async () => (await inside("window.kept !== true && marasi.ready().then(() => true)")) === true);
     await swipeDown();
-    await t.click("dialog[open] button", "Manage Extension");
+    await t.click("dialog[open] button", "Manage Rig");
     await t.until("the Extensions page", async () => (await where()) === "/extensions");
   });
 
   await report.check("Back closes the menu, then leaves the interface", async () => {
     const back = () => page.evaluate("window.marasiBack()");
     await more();
-    await t.click(".bottom-bar-sheet button", "Extensions");
+    await t.click(".bottom-bar-sheet button", "Rigging");
     await openExample();
     await swipeDown();
     await t.shows("dialog[open] button", "Reload Interface");

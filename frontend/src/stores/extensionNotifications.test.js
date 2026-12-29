@@ -44,7 +44,7 @@ function setup({ muted = [] } = {}) {
   const changed = { status: 409, body: { error: "project_changed" } };
   const routes = {
     "GET /service/status": () => ({ project: "/p/one.marasi", project_token: marasi.token }),
-    "GET /extensions": { items: [] },
+    "GET /rigs": { items: [] },
     "GET /client-settings/marasi-app": async () => {
       const items = [...marasi.muted].map((id) => ({ key: PREFIX + id, value: true }));
       await marasi.reading;

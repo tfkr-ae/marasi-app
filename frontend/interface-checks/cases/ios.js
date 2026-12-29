@@ -61,15 +61,15 @@ export default async function (t, report) {
   let id;
 
   await step("the prompt covers only the Lua, which runs, and nothing of the interface shows", async () => {
-    ({ id } = JSON.parse(await t.marasi("extension", "push", folder, "--json")));
-    await openPage("Extensions");
+    ({ id } = JSON.parse(await t.marasi("rig", "push", folder, "--json")));
+    await openPage("Rigging");
     await t.click(`${STRIP} button`, "Review");
     await t.shows(PROMPT, "Read stored requests and responses");
     const said = await page.evaluate(`document.querySelector("${PROMPT}").textContent`);
     assert.doesNotMatch(said, /interface|Starts with the project/i);
     await shoot("ios-prompt-off");
     await t.click(`${PROMPT} button`, "Approve");
-    await t.until("its Lua to run", async () => /"hi": ?1/.test(await t.marasi("extension", "call", id, "hi").catch(() => "")));
+    await t.until("its Lua to run", async () => /"hi": ?1/.test(await t.marasi("rig", "call", id, "hi").catch(() => "")));
     await t.gone(PROMPT);
     assert.deepEqual([await count("[data-testid=open-interface]"), await count("[data-testid=interface-page]"), await tiles()], [0, 0, 0]);
     assert.doesNotMatch(config(), /interface_approvals/);
@@ -82,16 +82,16 @@ export default async function (t, report) {
     await t.click("[role=tab]", "Overview");
     await shoot("ios-extensions-off");
     await t.click(`${STRIP} button`, "Open Settings");
-    await t.shows(".settings-section", "Extension interfaces");
-    assert.equal(await page.evaluate(`document.querySelector("[aria-label='Extension interfaces']").getAttribute("aria-checked")`), "false");
+    await t.shows(".settings-section", "Rig interfaces");
+    assert.equal(await page.evaluate(`document.querySelector("[aria-label='Rig interfaces']").getAttribute("aria-checked")`), "false");
     await shoot("ios-setting-off");
   });
   await step("turned on, it has its tile, and asks at its first Open", async () => {
-    await t.click("[aria-label='Extension interfaces'] label");
+    await t.click("[aria-label='Rig interfaces'] label");
     await t.until("the setting to be saved", () => /ios_extension_interfaces: "?true/.test(config()));
     await shoot("ios-setting-on");
     assert.equal(await tiles(), 1);
-    await openPage("Extensions");
+    await openPage("Rigging");
     await t.gone(STRIP);
     await t.click("[role=tab]", "Settings");
     await t.shows("[aria-label='Start with the project']");
@@ -110,14 +110,14 @@ export default async function (t, report) {
   });
   await step("turned off, it stops at once and stays off when the app loads again", async () => {
     await openPage("Settings");
-    await t.click(".settings-nav button", "Extension interfaces");
-    await t.shows("[aria-label='Extension interfaces']");
+    await t.click(".settings-nav button", "Rig interfaces");
+    await t.shows("[aria-label='Rig interfaces']");
     assert.equal(await text(), "on");
-    await t.click("[aria-label='Extension interfaces'] label");
+    await t.click("[aria-label='Rig interfaces'] label");
     await t.until("it to stop", async () => (await count("[data-testid=interface-page]")) === 0 && (await text()) === null);
     assert.equal(await tiles(), 0);
     await loadAgain();
-    await openPage("Extensions");
+    await openPage("Rigging");
     await t.shows(STRIP, "Interfaces are off");
     await t.wait(1000);
     assert.deepEqual([await count("[data-testid=interface-page]"), await tiles()], [0, 0]);

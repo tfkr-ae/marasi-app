@@ -14,5 +14,5 @@ projectData.register("extensions", {
   load: extensionNames.load,
 });
 
-service.on("extension.added", extensionNames.onChanged);
-service.on("extension.updated", extensionNames.onChanged);
+service.on("rig.added", extensionNames.onChanged);
+service.on("rig.updated", extensionNames.onChanged);

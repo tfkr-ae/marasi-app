@@ -98,7 +98,7 @@ export default async function (t, report) {
     await report.check("the SDK has the Lua API's methods, with the same permissions", async () => {
       const sdk = await inside(`return ${JSON.stringify(SPACES)}.flatMap((space) => Object.keys(marasi[space]).map((name) => space + "." + name))`);
       const lua = [];
-      for (const space of SPACES) lua.push(...[...(await t.marasi("extension", "api", space)).matchAll(/^([a-z]+):([a-z_]+)\(/gm)].map(([, of, name]) => `${of}.${name}`));
+      for (const space of SPACES) lua.push(...[...(await t.marasi("rig", "api", space)).matchAll(/^([a-z]+):([a-z_]+)\(/gm)].map(([, of, name]) => `${of}.${name}`));
       assert.deepEqual(sdk.filter((name) => !SDK_ONLY.includes(name)).sort(), lua.filter((name) => !LUA_ONLY.includes(name)).sort());
     });
 

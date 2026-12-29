@@ -39,7 +39,7 @@ export default async function (t, report) {
     if (failed) throw new Error(`"${name}" failed`);
   };
   const saved = async (id, name) => {
-    const { items } = JSON.parse(await t.marasi("document", "list", "extension", id, "--kind", "marasi.store", "--include-body", "--json"));
+    const { items } = JSON.parse(await t.marasi("document", "list", "rig", id, "--kind", "marasi.store", "--include-body", "--json"));
     return items.filter((doc) => doc.name === name).map(({ body }) => body);
   };
   const n = () => t.inside(PLAIN, "count.ready.then(() => window.n)");
@@ -75,7 +75,7 @@ export default async function (t, report) {
     const from = t.requests.length;
     await t.inside(PLAIN, `(async () => { for (let i = 1; i <= 60; i++) { count.set({ n: i }); await new Promise((r) => setTimeout(r, 15)); } })()`);
     await t.until("the last one", async () => (await saved(id, "count"))[0]?.n === 60);
-    const writes = t.requests.slice(from).filter(({ url, status }) => url.includes(`/documents/extension/${id}`) && status).length;
+    const writes = t.requests.slice(from).filter(({ url, status }) => url.includes(`/documents/rig/${id}`) && status).length;
     // Each may bring reads of the same Documents by the Extensions page's store.
     assert.ok(writes < 40, `${writes} requests for 60 changes`);
   });
@@ -159,7 +159,7 @@ export default async function (t, report) {
       window.fetch = async (...args) => {
         const { pathname } = new URL(args[0]?.url ?? args[0], location);
         const body = String(args[1]?.body ?? "");
-        const write = args[1]?.method === "PUT" && pathname.startsWith("/documents/extension/${id}/") && /"n":(\\d+)/.exec(body)?.[1];
+        const write = args[1]?.method === "PUT" && pathname.startsWith("/documents/rig/${id}/") && /"n":(\\d+)/.exec(body)?.[1];
         if (write) order.push(write);
         if (pathname === "/project/open") order.push("open");
         if (write === "90") await leaving;
@@ -209,10 +209,10 @@ export default async function (t, report) {
     assert.equal((await saved(id, "count")).length, 1);
   });
   await step("what Lua writes shows in both, and nothing else stops them", async () => {
-    await t.marasi("extension", "call", id, "put", "--input", JSON.stringify({ name: "count", body: { n: 7 } }));
+    await t.marasi("rig", "call", id, "put", "--input", JSON.stringify({ name: "count", body: { n: 7 } }));
     await t.until("both", async () => (await t.inside(PLAIN, "window.n")) === 7 && (await there("window.n")) === 7);
     // Not what it expects: its own subscriber fails, the store goes on.
-    await t.marasi("extension", "call", id, "put", "--input", JSON.stringify({ name: "count", body: { list: [1] } }));
+    await t.marasi("rig", "call", id, "put", "--input", JSON.stringify({ name: "count", body: { list: [1] } }));
     await t.until("the odd one", async () => (await t.inside(PLAIN, "window.n === undefined")) === true);
     await t.inside(PLAIN, "count.set({ n: 8 })");
     await t.until("both again", async () => (await there("window.n")) === 8);

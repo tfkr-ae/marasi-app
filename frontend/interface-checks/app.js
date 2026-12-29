@@ -218,7 +218,7 @@ export async function startApp({ cli, phone = false, env: more = {} }) {
           if (value && typeof value === "object") for (const [name, item] of Object.entries(value)) collect(item, name);
           else if (value && /_token$/.test(key)) found.push(value);
         };
-        for (const command of [["service", "status"], ["extension", "list"]]) collect(JSON.parse(await marasi(...command, "--json")));
+        for (const command of [["service", "status"], ["rig", "list"]]) collect(JSON.parse(await marasi(...command, "--json")));
         return { password, tokens: found };
       },
       /** Every request any frame made: `{url, status}`. */
@@ -245,9 +245,9 @@ export async function startApp({ cli, phone = false, env: more = {} }) {
       onStuck: (tell) => (stuck = tell),
       /** Runs the Marasi CLI against this instance. */
       marasi,
-      /** Starts `marasi extension push --watch` on a package folder. `stop()` interrupts it and resolves once it has ended. */
+      /** Starts `marasi rig push --watch` on a package folder. `stop()` interrupts it and resolves once it has ended. */
       watch(folder) {
-        const watching = spawn(cli, ["--config-dir", config, "extension", "push", folder, "--watch"], { env, stdio: "ignore" });
+        const watching = spawn(cli, ["--config-dir", config, "rig", "push", folder, "--watch"], { env, stdio: "ignore" });
         const ended = new Promise((resolve) => watching.once("exit", resolve));
         const stop = () => {
           watching.kill("SIGINT");
@@ -275,18 +275,18 @@ export async function startApp({ cli, phone = false, env: more = {} }) {
        * app's config, unless `device` is off: then its page asks first.
        */
       async install(folder, settings = {}, { device = true } = {}) {
-        const { id } = JSON.parse(await marasi("extension", "push", folder, "--json"));
+        const { id } = JSON.parse(await marasi("rig", "push", folder, "--json"));
         const manifest = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8"));
         const { ui, background = false } = manifest.clients?.["marasi-app"] ?? {};
         if (device && ui) await approveInterface(manifest.id, fs.readFileSync(path.join(folder, ui), "utf8"), manifest.permissions, background);
-        await marasi("extension", "approve", id, ...Object.entries(settings).flatMap(([key, value]) => ["--set", `${key}=${value}`]));
+        await marasi("rig", "approve", id, ...Object.entries(settings).flatMap(([key, value]) => ["--set", `${key}=${value}`]));
         return id;
       },
       /** The package folder of extensions/`name`, or of `files` (`{path: text}`), made for this run. */
       folder: (name, files) => (files ? writePackage(path.join(dir, "packages", name), files) : buildPackage(name, path.join(dir, "packages", name))),
       /** What `id` printed, one JSON value per line, oldest first. */
       printed: async (id) =>
-        JSON.parse(await marasi("extension", "logs", id, "--json"))
+        JSON.parse(await marasi("rig", "logs", id, "--json"))
           .items.filter(({ source }) => source === "print")
           .map(({ text }) => JSON.parse(text)),
     };

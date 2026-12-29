@@ -11,8 +11,8 @@ import {
   BookOpenCheckIcon,
   Brush,
   ChefHat,
+  Hammer,
   HomeIcon,
-  Puzzle,
   Swords,
 } from "lucide-svelte";
 
@@ -24,7 +24,7 @@ export const RAIL_ICONS = Object.freeze({
   launchpad: SendIcon,
   armory: Swords,
   logbook: BookOpenCheckIcon,
-  extensions: Puzzle,
+  extensions: Hammer,
   cyberchef: ChefHat,
   excalidraw: Brush,
   interact: ZapIcon,

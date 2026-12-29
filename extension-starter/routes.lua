@@ -1,5 +1,5 @@
 -- What the interface can ask of Lua, with marasi.call("hosts").
--- `marasi extension api` lists what Lua can do.
+-- `marasi rig api` lists what Lua can do.
 return {
   hosts = {
     description = "Count the newest 500 requests by host.",

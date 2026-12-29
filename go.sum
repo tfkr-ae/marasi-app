@@ -56,8 +56,8 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 github.com/subosito/gotenv v1.6.0 h1:9NlTDc1FTs4qu0DDq7AEtTPNw6SVm7uBMsUCUjABIf8=
 github.com/subosito/gotenv v1.6.0/go.mod h1:Dk4QP5c2W3ibzajGcXpNraDfq2IrhjMIvMSWPKKo0FU=
-github.com/tfkr-ae/marasi v0.0.0-20261228180431-d5602ad14007 h1:oQOY10lcsvB2O9JdyV5MYDl07CqTmG4Avl1NvTs5zH8=
-github.com/tfkr-ae/marasi v0.0.0-20261228180431-d5602ad14007/go.mod h1:C+8QsaA3CccLLUFn5iIMCq4ZcHPU37ZoKEcvMRhYuHM=
+github.com/tfkr-ae/marasi v0.0.0-20261229140948-816f4697a4ea h1:DUTYqpdU/37ilBhKg3TQvCe7V3nEuIgJptbauk8A1AQ=
+github.com/tfkr-ae/marasi v0.0.0-20261229140948-816f4697a4ea/go.mod h1:pFAOERViqAAGO3gl5YqxXJzmU3rmtPO5TZIR9f6Iar0=
 github.com/wailsapp/go-webview2 v1.0.23 h1:jmv8qhz1lHibCc79bMM/a/FqOnnzOGEisLav+a0b9P0=
 github.com/wailsapp/go-webview2 v1.0.23/go.mod h1:qJmWAmAmaniuKGZPWwne+uor3AHMB5PFhqiK0Bbj8kc=
 github.com/wailsapp/wails/v3 v3.1.0 h1:ld0AXSicXiTTsIvmTq3qNn9FzCP8vIHRSJdkRLgaAo8=

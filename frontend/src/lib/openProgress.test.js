@@ -57,7 +57,7 @@ test("the service waiting on the open project's work says what it waits for", ()
   const state = replay(acme(), [
     opening(),
     waiting([
-      { kind: "extension", name: "compass" },
+      { kind: "rig", name: "compass" },
       { kind: "work", count: 2 },
       { kind: "checkpoint", id: "c1", type: "request", summary: "GET /login HTTP/1.1" },
     ]),
@@ -82,8 +82,8 @@ test("the Load step says which part of the project is loading and how many of th
 
   const load = (...parts) => openingScreen(parts.reduce(withLoadPart, ready));
   assert.deepEqual(load("traffic").load, { part: "Traffic", done: 0, total: 5 });
-  assert.deepEqual(load("traffic", "extensions").load, { part: "Extensions", done: 1, total: 5 });
-  assert.equal(load("traffic", "extensions", "logs").load.part, "Extensions");
+  assert.deepEqual(load("traffic", "extensions").load, { part: "Rigs", done: 1, total: 5 });
+  assert.equal(load("traffic", "extensions", "logs").load.part, "Rigs");
   assert.deepEqual(load("traffic", "extensions", "logs", "scope").load, { part: "Scope & checkpoint", done: 2, total: 5 });
   assert.equal(load("traffic", "extensions", "logs", "scope").sentence, "Loading scope & checkpoint.");
   assert.deepEqual(load("scope", "checkpoint", "waypoints", "extension-list").load.done, 2);

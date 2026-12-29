@@ -70,7 +70,7 @@ export default async function (t, report) {
     });
     await step("push --watch puts it in the project, and it shows the traffic", async () => {
       await capture("/first");
-      const said = start(process.env.MARASI_CLI, ["--config-dir", t.cliConfig, "extension", "push", "--watch"]);
+      const said = start(process.env.MARASI_CLI, ["--config-dir", t.cliConfig, "rig", "push", "--watch"]);
       await t.until("the push", () => /enabled/.test(said()));
       await t.click("[data-testid=interface-tile]", "My Ext");
       await t.click("[data-testid=approve-interface] button", "Approve and open");

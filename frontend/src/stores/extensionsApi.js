@@ -6,12 +6,12 @@
 import { readable } from "svelte/store";
 import { isSuperseded } from "../lib/service/errors.js";
 
-/** The Document kind that holds an extension's settings, which Marasi reads. */
+/** The Document kind that holds a rig's settings, which Marasi reads. */
 export const SETTINGS_KIND = "marasi.settings";
-const SETTINGS_NAME = "Extension settings";
+const SETTINGS_NAME = "Rig settings";
 
 const DOCUMENT_PAGE = 500;
-const LIBRARY = "/extensions/library";
+const LIBRARY = "/rigs/library";
 const PACKAGE_FILE = "application/zip";
 
 /**
@@ -31,7 +31,7 @@ export function toExtension(item) {
     status: item.status,
     enabled: item.enabled === true,
     digest: item.digest ?? "",
-    token: item.extension_token ?? "",
+    token: item.rig_token ?? "",
     permissions: item.permissions ?? [],
     replacedPermissions: item.replaced_permissions ?? null,
     error: item.error_message ?? "",
@@ -73,13 +73,13 @@ export function toDetails(item) {
 export const toLine = ({ time, level, source, text }) => ({ time, level, source, text });
 
 const secretsPath = (packageId) => `${LIBRARY}/${packageId}/secrets`;
-const documentsPath = (id) => `/documents/extension/${id}`;
+const documentsPath = (id) => `/documents/rig/${id}`;
 
 /** The headers that carry `{project, extension}`, the tokens of a call. */
 export function headersOf({ project = "", extension = "" } = {}) {
   return {
     ...(project ? { "X-Marasi-Project-Token": project } : {}),
-    ...(extension ? { "X-Marasi-Extension-Token": extension } : {}),
+    ...(extension ? { "X-Marasi-Rig-Token": extension } : {}),
   };
 }
 
@@ -119,28 +119,28 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       const status = await link.get("/service/status");
       return { path: status.project ?? "", token: status.project_token ?? "" };
     },
-    list: async (link, tokens) => ((await call(link, tokens, "GET", "/extensions")).items ?? []).map(toExtension),
+    list: async (link, tokens) => ((await call(link, tokens, "GET", "/rigs")).items ?? []).map(toExtension),
     savedKeys,
     async details(link, tokens, id) {
-      const item = await call(link, tokens, "GET", `/extensions/${id}`);
+      const item = await call(link, tokens, "GET", `/rigs/${id}`);
       const extension = { ...toExtension(item), ...toDetails(item) };
       return { ...extension, savedKeys: await savedKeys(link, tokens, extension) };
     },
     /** Installs `{bytes}`, a package file's, or `{packageId}`, the library's (extensionsStore.install). */
     install(link, tokens, { bytes, packageId }, { reattachFrom, replace, awaitApproval }) {
       const options = { ...(reattachFrom ? { reattach_from: reattachFrom } : {}), ...(replace ? { replace } : {}), ...(awaitApproval ? { await_approval: true } : {}) };
-      return change(link, tokens, "POST", "/extensions", packageId ? { body: { package_id: packageId, ...options } } : { query: options, raw: bytes, contentType: PACKAGE_FILE });
+      return change(link, tokens, "POST", "/rigs", packageId ? { body: { package_id: packageId, ...options } } : { query: options, raw: bytes, contentType: PACKAGE_FILE });
     },
     /** Approves the package `digest` of `id`, saving `settings` with it when given. */
-    approve: (link, tokens, id, digest, settings) => change(link, tokens, "POST", `/extensions/${id}/approve`, { body: { digest, ...(settings ? { settings } : {}) } }),
-    enable: (link, tokens, id, enabled) => change(link, tokens, "POST", `/extensions/${id}/enable`, { body: { enabled } }),
-    /** Uninstalls `id`, or deletes what a removed one left. Resolves to the extension. */
-    uninstall: async (link, tokens, id, { deleteData }) => toExtension(await call(link, tokens, "DELETE", `/extensions/${id}`, deleteData ? { query: { delete_data: true } } : {})),
-    /** Calls `id`'s Extension route `name` with `input`, which JSON can hold. */
-    callRoute: (link, tokens, id, name, input) => call(link, tokens, "POST", `/extensions/${id}/fn/${encodeURIComponent(name)}`, { body: input }),
+    approve: (link, tokens, id, digest, settings) => change(link, tokens, "POST", `/rigs/${id}/approve`, { body: { digest, ...(settings ? { settings } : {}) } }),
+    enable: (link, tokens, id, enabled) => change(link, tokens, "POST", `/rigs/${id}/enable`, { body: { enabled } }),
+    /** Uninstalls `id`, or deletes what a removed one left. Resolves to the rig. */
+    uninstall: async (link, tokens, id, { deleteData }) => toExtension(await call(link, tokens, "DELETE", `/rigs/${id}`, deleteData ? { query: { delete_data: true } } : {})),
+    /** Calls `id`'s Rig route `name` with `input`, which JSON can hold. */
+    callRoute: (link, tokens, id, name, input) => call(link, tokens, "POST", `/rigs/${id}/fn/${encodeURIComponent(name)}`, { body: input }),
     /** One of `id`'s own files, `path` as the manifest names it, as text. Marasi serves them while it is enabled. */
     async asset(link, tokens, id, path) {
-      const bytes = await call(link, tokens, "GET", `/extensions/${id}/${path.split("/").map(encodeURIComponent).join("/")}`, { as: "bytes" });
+      const bytes = await call(link, tokens, "GET", `/rigs/${id}/${path.split("/").map(encodeURIComponent).join("/")}`, { as: "bytes" });
       return new TextDecoder().decode(bytes);
     },
     /** Saves the API key `key` of a package on the instance machine. */
@@ -166,7 +166,7 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       const doc = items?.find((d) => d.kind === SETTINGS_KIND);
       return doc ? (await call(link, tokens, "GET", `${documentsPath(id)}/${doc.id}`)).body : {};
     },
-    logs: async (link, tokens, id) => ((await call(link, tokens, "GET", `/extensions/${id}/logs`)).items ?? []).map(toLine),
+    logs: async (link, tokens, id) => ((await call(link, tokens, "GET", `/rigs/${id}/logs`)).items ?? []).map(toLine),
     /**
      * What `id` keeps in the project: `{documents, bytes, settings}`.
      * `settings` is whether any were saved; their Document isn't counted.
@@ -196,7 +196,7 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
     setAutoInclude: (link, tokens, packageId, on) => call(link, tokens, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } }),
     /** The package in a file's bytes, neither installed nor saved. Null for one Marasi can't read. */
     async packageOf(link, tokens, bytes) {
-      const { digest, manifest, index } = await call(link, tokens, "POST", "/extensions/validate", { raw: bytes, contentType: PACKAGE_FILE });
+      const { digest, manifest, index } = await call(link, tokens, "POST", "/rigs/validate", { raw: bytes, contentType: PACKAGE_FILE });
       return digest && manifest ? toPackage({ package_id: manifest.id, version: manifest.version, digest, manifest, index }) : null;
     },
   };

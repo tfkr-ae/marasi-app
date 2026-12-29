@@ -25,7 +25,7 @@ const SECTIONS = [
 /** Who a rule came from, as the Owner column reads it. */
 function ownerLabel(rule, extensionNames) {
   if (rule.owner === "project") return "Project";
-  if (rule.owner === "extension") return extensionNames.get(rule.ownerId) ?? "Extension";
+  if (rule.owner === "rig") return extensionNames.get(rule.ownerId) ?? "Rig";
   if (rule.orphaned) return "Orphaned";
   return rule.builtin ? "Built-in" : "Global";
 }
@@ -43,8 +43,8 @@ function ownerLabel(rule, extensionNames) {
  */
 function ruleAccess(rule, ownerLabel) {
   if (rule.owner === "project") return { edit: true, remove: true, locked: "", note: "" };
-  if (rule.owner === "extension") {
-    return { edit: false, remove: false, locked: `From the ${ownerLabel} extension: on/off only.`, note: "" };
+  if (rule.owner === "rig") {
+    return { edit: false, remove: false, locked: `From the ${ownerLabel} rig: on/off only.`, note: "" };
   }
   if (rule.orphaned) return { edit: false, remove: true, locked: "A copy of a global rule this machine no longer has. Turn it off or delete it.", note: "" };
   return { edit: true, remove: false, locked: "", note: "Global: edits reach other projects as they next open." };

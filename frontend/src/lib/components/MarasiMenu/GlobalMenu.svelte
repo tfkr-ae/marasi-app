@@ -38,7 +38,7 @@
 		Settings,
 		Swords,
 		ChefHat,
-		Puzzle,
+		Hammer,
 		CookingPot,
 		Sun,
 		ToggleLeft,
@@ -212,7 +212,7 @@
 		"global.go-launchpad": SendIcon,
 		"global.go-armory": Swords,
 		"global.go-logbook": BookOpenCheckIcon,
-		"global.go-extensions": Puzzle,
+		"global.go-extensions": Hammer,
 		"global.go-cyberchef": ChefHat,
 		"global.go-excalidraw": Brush,
 		"global.go-interact": ZapIcon,
@@ -303,13 +303,13 @@
 				interfaceIcons,
 			}),
 		);
-	// The project actions the running extensions offer, after the app's own.
+	// The project actions the running rigs offer, after the app's own.
 	$: extensionOptions = actionsOn($extensionActions, "project").map((chosen) => ({
 		key: `${chosen.extension.id}:${chosen.action.id}`,
 		name: `${shortName(chosen.extension.name)}: ${chosen.action.label}`,
-		subtitle: "Extension action",
-		keywords: `extension, ${chosen.extension.name}`,
-		icon: Puzzle,
+		subtitle: "Rig action",
+		keywords: `rig, extension, ${chosen.extension.name}`,
+		icon: Hammer,
 		run: () => runExtensionAction(chosen, null, { toastStore, modalStore }),
 	}));
 	$: globalMenuEntries.set([...menuOptions, ...extensionOptions]);

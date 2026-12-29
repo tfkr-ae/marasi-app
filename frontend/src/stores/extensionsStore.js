@@ -26,12 +26,12 @@ projectData.register("installedExtensions", {
   resync: extensionsStore.resync,
 });
 
-for (const name of ["extension.added", "extension.updated", "extension.enabled"]) service.on(name, extensionsStore.onChanged);
-service.on("extension.removed", extensionsStore.onRemoved);
-service.on("extension.log", queueLog);
+for (const name of ["rig.added", "rig.updated", "rig.enabled"]) service.on(name, extensionsStore.onChanged);
+service.on("rig.removed", extensionsStore.onRemoved);
+service.on("rig.log", queueLog);
 // Log lines are live only: they are missed while the stream is down, or when
 // Marasi drops some for a client that falls behind.
-for (const name of ["extension.resync", "stream.open"]) service.on(name, extensionsStore.readLogs);
+for (const name of ["rig.resync", "stream.open"]) service.on(name, extensionsStore.readLogs);
 for (const name of ["document.created", "document.updated", "document.deleted", "document.attachment.created", "document.attachment.deleted"]) {
   service.on(name, extensionsStore.onDocument);
 }

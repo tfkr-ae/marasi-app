@@ -92,7 +92,7 @@ export function createApprovalPrompt({ store, toastStore, interfaces }, { ext, c
   function asShown(fresh) {
     const { ext: shown, values } = now();
     if (fresh.digest !== shown.digest) {
-      show(fresh, { keys: {}, notice: "Extension changed" });
+      show(fresh, { keys: {}, notice: "Rig changed" });
       return false;
     }
     const moved = declaredSettings(shown).filter(({ key }) => fresh.settings[key] !== shown.settings[key]);

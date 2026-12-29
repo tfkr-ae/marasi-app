@@ -25,7 +25,14 @@ if [ -z "${MARASI_CLI:-}" ]; then
 	MARASI_CLI=$bin/marasi
 	if [ ! -x "$MARASI_CLI" ]; then
 		step "build Marasi $version"
-		(cd / && GOWORK=off GOBIN="$bin" go install "github.com/tfkr-ae/marasi/cmd/marasi@$version")
+		dir=$(GOWORK=off go list -m -f '{{.Dir}}' github.com/tfkr-ae/marasi)
+		if [ -z "$dir" ] || [ ! -d "$dir" ]; then
+			GOWORK=off go mod download github.com/tfkr-ae/marasi
+			dir=$(GOWORK=off go list -m -f '{{.Dir}}' github.com/tfkr-ae/marasi)
+		fi
+		mkdir -p "$bin"
+		# Build from the pinned module directory so replace directives in marasi's go.mod apply.
+		(cd "$dir" && GOWORK=off go build -o "$MARASI_CLI" ./cmd/marasi)
 	fi
 fi
 export MARASI_CLI

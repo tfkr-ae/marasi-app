@@ -46,7 +46,7 @@ export default async function (t, report) {
   });
   await step("⌘K has Reload and Manage, and Reload starts it afresh", async () => {
     await page.press({ key: "k", code: "KeyK", keyCode: 75 }, [MOD]);
-    await t.shows("dialog[open]", "Manage Extension");
+    await t.shows("dialog[open]", "Manage Rig");
     await t.click("dialog[open] button", "Reload Interface");
     await t.until("a fresh one", async () => (await t.inside(TITLE, "window.kept === undefined")) === true);
     await ready();
@@ -85,13 +85,13 @@ export default async function (t, report) {
     await ready();
   });
   await step("turning it off ends it, and it stays off until it is visited again", async () => {
-    await t.marasi("extension", "disable", id);
+    await t.marasi("rig", "disable", id);
     await t.shows("[data-testid=interface-missing]", "Off");
     assert.equal(await t.inside(TITLE, "1"), null);
     await t.click(".nav-rail a", "Ledger");
     // Turned on while its page still shows, it would rightly run.
     await t.gone("[data-testid=interface-missing]");
-    await t.marasi("extension", "enable", id);
+    await t.marasi("rig", "enable", id);
     await t.shows("[data-testid=interface-tile]", "Example");
     // As long as it would have taken to come back.
     await t.wait(1000);
@@ -118,11 +118,11 @@ export default async function (t, report) {
   const bad = { id: "tfkr/bad", name: "Bad", version: "1.0.0", permissions: [], min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 9 } } };
   await step("one this app can't open says so on the Extensions page, and its Lua runs", async () => {
     const badId = await t.install(t.folder("bad", { "manifest.json": JSON.stringify(bad), "assets/index.html": "x", "routes.lua": "return { hi = { handler = function() return { hi = 1 } end } }" }));
-    await t.click(".nav-rail a", "Extensions");
+    await t.click(".nav-rail a", "Rigging");
     await t.click("[data-testid=extension-row]", "Bad");
     await t.shows("[data-testid=extension-strip]", "Needs a newer Marasi App");
     assert.equal(await page.evaluate(`Boolean(document.querySelector("[data-testid=open-interface]"))`), false);
-    assert.match(await t.marasi("extension", "call", badId, "hi"), /"hi": ?1/);
+    assert.match(await t.marasi("rig", "call", badId, "hi"), /"hi": ?1/);
   });
   await step("changing project ends it", async () => {
     await t.click("[data-testid=interface-tile]", "Leaver");

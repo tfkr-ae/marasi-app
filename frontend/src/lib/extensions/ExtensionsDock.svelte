@@ -30,7 +30,7 @@
 		const place = store.place();
 		const add = inLibrary ? addFileToLibrary : installFile;
 		// A phone's file picker doesn't know the type, and would offer nothing.
-		pickFile((file) => picked(file, add, place), { accept: $mobile ? "" : ".marasi-ext" });
+		pickFile((file) => picked(file, add, place), { accept: $mobile ? "" : ".marasi-rig" });
 	}
 	async function picked(file, add, place) {
 		const bytes = async () => new Uint8Array(await file.arrayBuffer());
@@ -68,17 +68,17 @@
 
 <div class="flex h-full min-h-0 flex-col">
 	<DockHeader
-		title="Extensions"
+		title="Rigging"
 		count={shown.length === all.length ? all.length : `${shown.length} of ${all.length}`}
 		searchValue={search}
-		searchPlaceholder="Search extensions"
+		searchPlaceholder="Search rigs"
 		onSearch={(value) => (search = value)}
 		bind:searchInput
 		{actions}
 		{segments}
 	/>
 	<div class="min-h-0 flex-1 overflow-auto">
-		<div role="listbox" aria-label="Extensions">
+		<div role="listbox" aria-label="Rigs">
 		{#if inLibrary}
 			{#each shown as pkg (pkg.packageId)}
 				<DockRow item={pkg} on={pkg.packageId === $library.selected?.packageId} note={pkg.autoInclude ? "New projects" : ""} onPick={() => library.select(pkg.packageId)} />
@@ -100,7 +100,7 @@
 		{/if}
 		</div>
 		{#if !shown.length && (inLibrary ? $library : $store).loaded}
-			<p class="p-4 text-center text-xs text-dim-60">{text ? "No matching extensions" : "No extensions yet"}</p>
+			<p class="p-4 text-center text-xs text-dim-60">{text ? "No matching rigs" : "No rigs yet"}</p>
 		{/if}
 	</div>
 	{#if copies.length}

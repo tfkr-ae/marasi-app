@@ -6,7 +6,7 @@ import { derived, get } from "svelte/store";
 import { timed } from "../../testTime.js";
 import { ID, openInterface } from "./testKit.js";
 
-const OWN = `/documents/extension/${ID}`;
+const OWN = `/documents/rig/${ID}`;
 const IDS = [1, 2, 3, 4].map((n) => `01980000-0000-7000-8000-00000000000${n}`);
 const LIMIT = 200;
 
@@ -23,7 +23,7 @@ function documents() {
   let made = 0;
   const marasi = { docs, clients, writes, down: false, slow: 0, before: null };
   const meta = ({ body, ...doc }) => doc;
-  const tell = (event, doc) => clients.forEach((kit) => kit.service.emit(`document.${event}`, { ...meta(doc), owner_type: "extension", owner_id: ID }));
+  const tell = (event, doc) => clients.forEach((kit) => kit.service.emit(`document.${event}`, { ...meta(doc), owner_type: "rig", owner_id: ID }));
   const missing = { status: 404, body: { error: "not_found", message: "Not found" } };
   const tooLarge = { status: 413, body: { error: "document_too_large", message: "document body exceeds maximum size" } };
   const answer = (run) => async (...args) => {
@@ -268,7 +268,7 @@ saved("one that hangs as it closes holds the next up for a second at most", asyn
 });
 
 saved("a new version, or turning it off, saves too; an uninstall doesn't", async (marasi) => {
-  for (const [change, last] of [[{ digest: "d2", extension_token: "ext.2" }, 2], [{ status: "disabled", enabled: false, extension_token: "" }, 2], [null, 1]]) {
+  for (const [change, last] of [[{ digest: "d2", rig_token: "ext.2" }, 2], [{ status: "disabled", enabled: false, rig_token: "" }, 2], [null, 1]]) {
     marasi.docs.clear();
     const kit = await marasi.open();
     const count = kit.marasi.store("count", 0, { persist: true });

@@ -102,7 +102,7 @@ export default async function (t, report) {
       let compared = 0;
       for (const space of SPACES) {
         const [, type] = [...types].find(([name]) => name.toLowerCase() === space);
-        const lua = new Map([...(await t.marasi("extension", "api", space)).matchAll(/^[a-z]+:([a-z_]+)\(.*?\{([^}]*)\}/gm)].map(([, method, fields]) => [method, fields.split(", ").map((field) => field.split(":")[0]).sort()]));
+        const lua = new Map([...(await t.marasi("rig", "api", space)).matchAll(/^[a-z]+:([a-z_]+)\(.*?\{([^}]*)\}/gm)].map(([, method, fields]) => [method, fields.split(", ").map((field) => field.split(":")[0]).sort()]));
         for (const method of type.members.filter(ts.isMethodSignature)) {
           const wanted = lua.get(method.name.text);
           if (!wanted) continue;

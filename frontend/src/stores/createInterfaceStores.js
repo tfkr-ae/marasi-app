@@ -15,7 +15,7 @@ const LEAVE_MS = 1000;
 /** As many as Marasi lists at once. */
 const PAGE = 500;
 // Refused before anything was done, and the tokens read again since.
-const STALE = new Set(["project_changed", "extension_changed"]);
+const STALE = new Set(["project_changed", "rig_changed"]);
 
 /** What reads and writes `name`'s Document for `mount`, also once its bridge has closed. */
 function documentOf(mount, name) {
@@ -24,11 +24,11 @@ function documentOf(mount, name) {
   const owner = {
     call: (what, request) =>
       mount.call(what, (link, tokens) => {
-        if (!get(extensions).installed.some(({ id }) => id === mount.id)) throw refuse("closed", "The extension was removed");
+        if (!get(extensions).installed.some(({ id }) => id === mount.id)) throw refuse("closed", "The rig was removed");
         return request(link, tokens);
       }),
   };
-  const path = `/documents/extension/${mount.id}`;
+  const path = `/documents/rig/${mount.id}`;
   const request = async (...args) => {
     try {
       return await send(owner, ...args);
@@ -207,7 +207,7 @@ export function createInterfaceStores({ timers = globalThis } = {}) {
       const last = kept.get(key);
       const store = keepStore(documentOf(mount, name), { tell, timers, after: last?.closed });
       const { service } = mount.app;
-      const mine = (event) => event.owner_type === "extension" && event.owner_id === mount.id && event.kind === STORE_KIND;
+      const mine = (event) => event.owner_type === "rig" && event.owner_id === mount.id && event.kind === STORE_KIND;
       const stops = [
         ...["created", "updated", "deleted"].map((event) => service.on(`document.${event}`, (doc) => mine(doc) && store.heard(doc, name))),
         service.on("stream.open", store.retry),

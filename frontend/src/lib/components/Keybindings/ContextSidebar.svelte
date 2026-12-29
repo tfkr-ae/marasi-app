@@ -1,7 +1,7 @@
 <script>
 	// Two columns styled like Marasi menu items: pages (with the app rail's
 	// icons), then the selected page's states. Selecting a page selects its first state.
-	import { Globe, Puzzle, Radio } from "lucide-svelte";
+	import { Globe, Hammer, Radio } from "lucide-svelte";
 	import { pagesOf } from "../../keybindings/settings.js";
 	import { RAIL_ICONS } from "../../railIcons.js";
 	import CountSlot from "./CountSlot.svelte";
@@ -12,11 +12,13 @@
 
 	const icons = {
 		Global: Globe,
+		Rigging: RAIL_ICONS.extensions,
+		Interface: Hammer,
 		WebSocket: Radio,
 	};
 
 	function pageIcon(page) {
-		return icons[page.page] ?? RAIL_ICONS[page.page.toLowerCase()] ?? Puzzle;
+		return icons[page.page] ?? RAIL_ICONS[page.page.toLowerCase()] ?? Hammer;
 	}
 
 	$: pages = pagesOf(groups);

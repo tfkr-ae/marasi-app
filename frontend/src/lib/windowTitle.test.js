@@ -22,6 +22,7 @@ test("with nothing known the title is the app's name", () => {
 test("the page is named as the rail names it", () => {
   assert.equal(pageName("/"), "Home");
   assert.equal(pageName("/logbook"), "Logbook");
+  assert.equal(pageName("/extensions"), "Rigging");
   assert.equal(pageName("/interact"), "Interactsh");
   assert.equal(pageName("/settings"), "Settings");
 });

@@ -143,7 +143,7 @@ export function createExtensionLibrary(api, extensions) {
     /** Deletes what a removed copy left behind. The same call would uninstall one that was restored since. */
     async deleteSaved(id) {
       if (!get(extensions).removed.some((copy) => copy.id === id)) {
-        throw new ServiceError("deleting saved data: extension_changed: it is installed again or gone", { status: 409, code: "extension_changed", ids: [] });
+        throw new ServiceError("deleting saved data: rig_changed: it is installed again or gone", { status: 409, code: "rig_changed", ids: [] });
       }
       await extensions.uninstall(id, { deleteData: true });
     },
