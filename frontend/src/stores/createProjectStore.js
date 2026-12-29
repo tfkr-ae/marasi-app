@@ -119,6 +119,10 @@ export function createProjectStore(api, timers = globalThis) {
   let behind = null;
   // The overtaken opens, `{name, path}` in order, whose last event is due.
   let overtaken = [];
+  // The project another client opened while a run was under way, or before
+  // the first load ended, or null: it is handed on once that ends.
+  let meanwhile = null;
+  let handOn = () => {};
   // Whether uncover() took the own open's screen down.
   let uncovered = false;
   const superseded = { status: "superseded" };
@@ -249,6 +253,7 @@ export function createProjectStore(api, timers = globalThis) {
     });
     return () => {
       if (own === live) own = null;
+      if (live()) endMeanwhile();
       stopEvents();
       timers.clearTimeout(timer);
       if (!live() && screenOf === run) {
@@ -256,6 +261,14 @@ export function createProjectStore(api, timers = globalThis) {
         patch({ opening: null, shown: false });
       }
     };
+  }
+
+  // Hands on the project another client opened meanwhile, unless it is the
+  // one that loaded.
+  function endMeanwhile() {
+    const path = meanwhile;
+    meanwhile = null;
+    if (path && path !== get(store).loaded?.path) handOn(path);
   }
 
   // Stops following another client's open; `close` takes its screen down.
@@ -272,19 +285,25 @@ export function createProjectStore(api, timers = globalThis) {
    * the app's own opens; `opened(path)` hands on a project the service
    * opened instead of the loaded one, whose load (after the unsaved-work
    * prompt) is the connection store's, and `failed(name, error)` reports an
-   * open that failed, after which the service keeps the loaded project.
+   * open that failed, after which the service keeps the loaded project. One
+   * opened while the app loads another is handed on after that.
    */
   function follow({ opened = () => {}, failed = () => {} } = {}) {
+    handOn = opened;
     return api.onProjectEvent((event, data) => {
       // A rename, duplicate or delete is followChanges'.
       if (changeEvents.has(event)) return;
       const path = typeof data?.project === "string" ? data.project : null;
       if (endsOvertaken(event, path)) return;
+      if (!path) return;
       const { loaded, opening } = get(store);
-      if (own?.() || !path || !loaded) return;
+      const ours = opening && (opening.path ? opening.path === path : opening.name === projectName(path));
+      if (own?.() || !loaded) {
+        if (event === "project.opened") meanwhile = ours ? null : path;
+        return;
+      }
       // A late event of the app's own failed open, whose screen still
       // shows. A failed open never sends project.opened.
-      const ours = opening && (opening.path ? opening.path === path : opening.name === projectName(path));
       if (!followed && ours && event !== "project.opened") return;
       if (path === loaded.path) {
         if (event === "project.opened") endFollowed({ close: true });
@@ -400,6 +419,7 @@ export function createProjectStore(api, timers = globalThis) {
     if (!live()) return superseded;
     const project = projectAt(path);
     patch({ loaded: project });
+    endMeanwhile();
     return project;
   }
 
@@ -466,6 +486,7 @@ export function createProjectStore(api, timers = globalThis) {
       loadEnded();
       behind = null;
       overtaken = [];
+      meanwhile = null;
       endFollowed();
       screenOf = 0;
       patch({ opening: null, shown: false, startupPart: null });
