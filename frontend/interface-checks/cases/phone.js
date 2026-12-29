@@ -19,12 +19,7 @@ export default async function (t, report) {
   const { page } = t;
   const inside = (expression) => t.inside(TITLE, expression);
   const box = (selector) => page.evaluate(`(({ left, top, right, bottom }) => ({ left, top, right, bottom }))([...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length)?.getBoundingClientRect() ?? {})`);
-  // Not while the app has it 1 px shorter, for a moment as it opens and after
-  // something covered it (InterfacePage's refresh).
-  const frame = async () => {
-    await t.until("the frame's own size", () => page.evaluate(`[...document.querySelectorAll("[data-testid=interface-frame]")].filter((e) => e.getClientRects().length).every((e) => !e.style.height)`));
-    return box("[data-testid=interface-frame]");
-  };
+  const frame = () => box("[data-testid=interface-frame]");
   const where = () => page.evaluate("location.pathname");
   async function shoot(name) {
     if (!SHOTS) return;
@@ -40,13 +35,9 @@ export default async function (t, report) {
     await t.shows("[data-testid=interface-frame]");
     await t.until("the example", () => inside("marasi.ready().then(() => true)"));
   }
-  /**
-   * Waits until touches reach the interface: once Chrome has drawn it, and the
-   * app is through with changing its size, as it does after something covered
-   * it (InterfacePage's refresh).
-   */
+  /** Waits until touches reach the interface: it is drawn, and nothing covers it. */
   async function touchable() {
-    await t.until("the interface to be drawn", () => page.evaluate(`(() => { const frame = [...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length); return Boolean(frame) && !frame.style.height && !frame.closest("[inert]") && !document.querySelector("dialog[open]"); })()`));
+    await t.until("the interface to be drawn", () => page.evaluate(`(() => { const frame = [...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length); return Boolean(frame) && !frame.closest("[inert]") && !document.querySelector("dialog[open]"); })()`));
     await inside("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
     await t.wait(300);
   }

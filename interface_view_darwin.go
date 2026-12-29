@@ -287,6 +287,9 @@ func (v *appleView) open(page string) {
 		scroll := send(v.view, "scrollView")
 		send(scroll, "setContentInsetAdjustmentBehavior:", never)
 		send(scroll, "setScrollEnabled:", false)
+		// A long press on a link would load its page in a preview, which sends
+		// the address, and what it carries, without the click that opens it.
+		send(v.view, "setAllowsLinkPreview:", false)
 	} else {
 		send(v.view, "setWantsLayer:", true)
 	}
