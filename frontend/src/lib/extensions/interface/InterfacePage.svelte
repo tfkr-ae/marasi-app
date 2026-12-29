@@ -17,6 +17,7 @@
 	import { openBridge } from "./bridge.js";
 	import { innerDocument, viewDocument } from "./documents.js";
 	import { hostInterface } from "./host.js";
+	import { pageColour } from "./placement.js";
 
 	/** The interface, from extensionInterfaces. */
 	export let entry;
@@ -136,12 +137,11 @@
 	// Whether it has stopped answering. It can't take the app with it.
 	let stuck = false;
 	let hosted = null;
-	const colour = () => getComputedStyle(document.body).backgroundColor;
 	function host(element, { views, inner }) {
 		hosted = hostInterface(element, {
 			views,
 			inner,
-			documentWith: (key) => viewDocument({ relay, key, background: colour() }),
+			documentWith: (key) => viewDocument({ relay, key, background: pageColour() }),
 			open(port, given) {
 				running = true;
 				return openBridge(port, { extension: entry, app, isShown: () => shown, ...given, onClose: () => stop() });
@@ -150,7 +150,7 @@
 			onStuck: (now) => (stuck = now),
 			onTab: (back) => leaveBy(element, back),
 		});
-		const stopColour = app.theme.subscribe(() => requestAnimationFrame(() => hosted?.background(colour())));
+		const stopColour = app.theme.subscribe(() => requestAnimationFrame(() => hosted?.background(pageColour())));
 		hosted.show(shown);
 		return {
 			destroy() {

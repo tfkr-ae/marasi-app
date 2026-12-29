@@ -22,7 +22,8 @@ type ViewPlace struct {
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
 	// Shown is whether it lies over the page. Else it is behind it, where it
-	// goes on running.
+	// goes on running: right behind it when it showed last, since the page may
+	// be see-through there.
 	Shown bool `json:"shown"`
 	// Holes are the parts, each left, top, right and bottom from the view's
 	// corner, that show the page and leave it its clicks.
@@ -39,8 +40,6 @@ type nativeView interface {
 	place(place ViewPlace)
 	// focus gives the view the keyboard, or gives it back to the page.
 	focus(on bool)
-	// picture calls done once with a PNG or JPEG address of how it looks, or "".
-	picture(done func(address string))
 	close()
 }
 
@@ -144,28 +143,6 @@ func (a *App) FocusInterfaceView(id string, on bool) error {
 	}
 	view.focus(on)
 	return nil
-}
-
-// PictureOfInterfaceView returns how view id looks, as a data: address, or ""
-// when it can't say. A stuck view may never answer, until it is closed.
-func (a *App) PictureOfInterfaceView(ctx context.Context, id string) (string, error) {
-	view, err := a.interfaceViews.get(id)
-	if err != nil {
-		return "", err
-	}
-	taken := make(chan string, 1)
-	view.picture(func(address string) {
-		select {
-		case taken <- address:
-		default:
-		}
-	})
-	select {
-	case address := <-taken:
-		return address, nil
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
 }
 
 // CloseInterfaceView closes view id, and ends what runs in it.

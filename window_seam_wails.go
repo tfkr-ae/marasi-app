@@ -69,13 +69,20 @@ var permissions = map[application.PermissionType]application.Permission{
 	application.PermissionClipboardRead: application.PermissionAllow,
 }
 
+// windowColour is a window's before its page draws. seeThroughColour is the
+// same, with a web view that draws no background of its own.
+var (
+	windowColour     = application.NewRGB(27, 38, 54)
+	seeThroughColour = application.NewRGBA(27, 38, 54, 0)
+)
+
 func (w *wailsWindows) open(spec WindowSpec) uint {
 	options := application.WebviewWindowOptions{
 		Title:            windowTitle,
 		URL:              windowURL(spec),
 		Width:            defaultWindowWidth,
 		Height:           defaultWindowHeight,
-		BackgroundColour: application.NewRGB(27, 38, 54),
+		BackgroundColour: windowColour,
 		Permissions:      permissions,
 		// The Window tabs setting (window_tabs.go) picks whether macOS opens
 		// the window as a tab; a window keeps the mode it opened with.

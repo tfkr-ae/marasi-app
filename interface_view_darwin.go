@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"runtime"
@@ -45,19 +44,12 @@ var (
 	cgPathCreateMutable          func() uintptr
 	cgPathAddRect                func(path, transform uintptr, rect cgRect)
 	cgPathRelease                func(path uintptr)
-	uiImageJPEGRepresentation    func(image objc.ID, quality float64) objc.ID
 	classGetMethodImplementation func(class objc.Class, method objc.SEL) uintptr
 	appleFunctions               = map[string]map[string]any{
 		"/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics": {"CGPathCreateMutable": &cgPathCreateMutable, "CGPathAddRect": &cgPathAddRect, "CGPathRelease": &cgPathRelease},
 		"/usr/lib/libobjc.A.dylib":                                       {"class_getMethodImplementation": &classGetMethodImplementation},
 	}
 )
-
-func init() {
-	if onIOS {
-		appleFunctions["/System/Library/Frameworks/UIKit.framework/UIKit"] = map[string]any{"UIImageJPEGRepresentation": &uiImageJPEGRepresentation}
-	}
-}
 
 // send calls a method that returns an object, or nothing that counts.
 func send(to objc.ID, method string, args ...any) objc.ID {
@@ -85,12 +77,12 @@ func isA(object objc.ID, name string) bool {
 // appleView is a WKWebView of an interface's and its delegate. Its fields are
 // used on the main thread only.
 type appleView struct {
-	app, view, delegate objc.ID
-	key                 string
-	hear                func(text string)
-	texts               viewTexts
-	holes               []cgRect
-	loaded, closed      bool
+	app, view, delegate  objc.ID
+	key                  string
+	hear                 func(text string)
+	texts                viewTexts
+	holes                []cgRect
+	loaded, closed, over bool
 }
 
 // appleViews is the open views, by web view and by delegate, for WebKit's calls.
@@ -204,10 +196,16 @@ var appleClasses = sync.OnceValue(func() error {
 	return nil
 })
 
+// appleBlock is how a block starts, by Clang's block ABI.
+type appleBlock struct {
+	class           uintptr
+	flags, reserved int32
+	invoke          uintptr
+}
+
 // answerBlock calls a block of WebKit's with what it takes.
 func answerBlock(block objc.ID, answer ...objc.ID) {
-	// A block is a class, flags and then its function.
-	function := *(*uintptr)(unsafe.Add(*(*unsafe.Pointer)(unsafe.Pointer(&block)), 16))
+	function := (*(**appleBlock)(unsafe.Pointer(&block))).invoke
 	args := []uintptr{uintptr(block)}
 	for _, each := range answer {
 		args = append(args, uintptr(each))
@@ -292,12 +290,40 @@ func (v *appleView) open(page string) {
 	} else {
 		send(v.view, "setWantsLayer:", true)
 	}
-	v.stack(false)
+	seeThroughApp(v.app)
+	// Behind the others, one of which may show through the page.
+	if parent := send(v.app, "superview"); onIOS {
+		send(parent, "insertSubview:atIndex:", v.view, 0)
+	} else {
+		send(parent, "addSubview:positioned:relativeTo:", v.view, -1, objc.ID(0))
+	}
 	send(v.view, "loadHTMLString:baseURL:", nsString(page), objc.ID(0))
 }
 
-// stack puts the view over the app's, or behind it.
+// seeThroughApp has the app's web view draw no background of its own, so that
+// what is behind it shows where its page has none.
+func seeThroughApp(app objc.ID) {
+	if onIOS {
+		clear := send(class("UIColor"), "clearColor")
+		send(app, "setOpaque:", false)
+		send(app, "setBackgroundColor:", clear)
+		send(send(app, "scrollView"), "setBackgroundColor:", clear)
+		return
+	}
+	// macOS has no public way. Where this one is gone, an interface is blank
+	// while something covers it.
+	const private = "_setDrawsBackground:"
+	if objc.Send[bool](app, objc.RegisterName("respondsToSelector:"), objc.RegisterName(private)) {
+		send(app, private, false)
+	}
+}
+
+// stack puts the view over the app's, or right behind it.
 func (v *appleView) stack(over bool) {
+	if over == v.over {
+		return
+	}
+	v.over = over
 	parent := send(v.app, "superview")
 	switch {
 	case onIOS && over:
@@ -379,43 +405,6 @@ func (v *appleView) focus(on bool) {
 			send(v.view, "endEditing:", true)
 		}
 	})
-}
-
-func (v *appleView) picture(done func(address string)) {
-	application.InvokeAsync(func() {
-		if size := objc.Send[cgRect](v.view, objc.RegisterName("bounds")).Size; v.closed || size.Width < 1 || size.Height < 1 {
-			done("")
-			return
-		}
-		var block objc.Block
-		block = objc.NewBlock(func(_ objc.Block, image, _ objc.ID) {
-			address := jpegOf(image)
-			go done(address)
-			// Not while it runs.
-			application.InvokeAsync(block.Release)
-		})
-		send(v.view, "takeSnapshotWithConfiguration:completionHandler:", objc.ID(0), block)
-	})
-}
-
-// jpegOf is an NSImage or a UIImage as a data: address, "" for none.
-func jpegOf(image objc.ID) string {
-	if image == 0 {
-		return ""
-	}
-	var data objc.ID
-	if onIOS {
-		data = uiImageJPEGRepresentation(image, 0.9)
-	} else {
-		const jpeg = 3
-		bitmap := send(class("NSBitmapImageRep"), "imageRepWithData:", send(image, "TIFFRepresentation"))
-		data = send(bitmap, "representationUsingType:properties:", jpeg, send(class("NSDictionary"), "dictionary"))
-	}
-	length := objc.Send[uint](data, objc.RegisterName("length"))
-	if length == 0 {
-		return ""
-	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(unsafe.Slice(objc.Send[*byte](data, objc.RegisterName("bytes")), length))
 }
 
 func (v *appleView) close() {

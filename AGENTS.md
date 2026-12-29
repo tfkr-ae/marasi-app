@@ -23,6 +23,8 @@ Keep the suite fast and free of junk:
 
 `scripts/check-interfaces.sh` is separate too: the end-to-end checks of extension interfaces, in headless Chrome against a real Marasi service, with the example and hostile extensions (`frontend/interface-checks`). Run it after changing the sandbox, the bridge or the SDK, and before a Marasi or Wails update; CI runs it on such pull requests and nightly (`.github/workflows/interfaces.yml`).
 
+`scripts/check-views.sh` checks the native web views those interfaces run in, which that build has none of: a real window on this system, looked at pixel by pixel. Run it after changing `interface_view*.go`, and before a Wails update; the same workflow runs it on macOS, Windows and Linux.
+
 `scripts/check-prettify.sh` is separate too: the conformance suites for the app's formatters (`frontend/src/lib/prettify`), downloaded at pinned commits. Run it after changing a formatter; CI runs it on such pull requests and nightly (`.github/workflows/prettify.yml`).
 
 ## Building the app

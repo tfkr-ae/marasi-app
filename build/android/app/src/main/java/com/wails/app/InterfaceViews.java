@@ -2,12 +2,11 @@ package com.wails.app;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.os.Build;
-import android.util.Base64;
 import android.view.MotionEvent;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -29,7 +28,6 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -87,9 +85,6 @@ final class InterfaceViews {
             case "viewFocus":
                 ("true".equals(given) ? pane.view : app).requestFocus();
                 break;
-            case "viewPicture":
-                answer(reply, id, "picture", pictureOf(pane));
-                break;
             case "viewClose":
                 close(id);
                 break;
@@ -140,7 +135,9 @@ final class InterfaceViews {
                 });
         // The app keeps it clear of the bars and the keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(view, (of, insets) -> WindowInsetsCompat.CONSUMED);
-        // The first child is drawn first, so it is behind the app's page.
+        // It shows what is behind it, where its page has no background.
+        app.setBackgroundColor(Color.TRANSPARENT);
+        // The first child is drawn first, so it is behind the app's page, and the others.
         container.addView(pane, 0, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         view.loadDataWithBaseURL(null, page, "text/html", "UTF-8", null);
@@ -183,21 +180,12 @@ final class InterfaceViews {
             if (place.getBoolean("shown")) {
                 if (container.getChildAt(container.getChildCount() - 1) != pane) pane.bringToFront();
             } else if (container.indexOfChild(pane) > container.indexOfChild(app)) {
+                // So it is right behind the page, which may be see-through there.
                 app.bringToFront();
             }
         } catch (JSONException e) {
             throw new IllegalArgumentException(e);
         }
-    }
-
-    private static String pictureOf(Pane pane) {
-        if (pane.getWidth() == 0 || pane.getHeight() == 0) return "";
-        Bitmap bitmap = Bitmap.createBitmap(pane.getWidth(), pane.getHeight(), Bitmap.Config.ARGB_8888);
-        pane.view.draw(new Canvas(bitmap));
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out);
-        bitmap.recycle();
-        return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
     }
 
     private void close(String id) {

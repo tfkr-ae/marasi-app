@@ -4,6 +4,8 @@ name: Interfaces
 # the app's server build in headless Chrome, against a real Marasi service. On
 # pull requests that touch the sandbox, the bridge, the SDK, the extensions
 # stores or the pinned Marasi and Wails, and from the nightly (nightly.yml).
+# And the check of their native views on each desktop system (check-views.sh),
+# which that build has none of.
 on:
   pull_request:
     paths:
@@ -11,6 +13,8 @@ on:
       - assets.go
       - interface_approval.go
       - interface_start.go
+      - interface_view*.go
+      - window_seam_wails.go
       - open_link.go
       - runtime_guard.go
       - frontend/interfaceScripts.js
@@ -31,6 +35,7 @@ on:
       - frontend/src/stores/*xtension*.js
       - frontend/src/stores/*nterface*.js
       - scripts/check-interfaces.sh
+      - scripts/check-views.sh
       - .github/workflows/interfaces.yml
   workflow_call:
     inputs:
@@ -77,3 +82,30 @@ jobs:
       - name: Chrome
         run: echo "CHROME_BIN=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
       - run: sh scripts/check-interfaces.sh
+
+  check-views:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - if: runner.os == 'Linux'
+        run: sudo apt-get -yq update && sudo apt-get -yq install libgtk-4-dev libwebkitgtk-6.0-dev xvfb imagemagick dbus-x11
+      # The app embeds its page, which this check doesn't show.
+      - run: mkdir -p frontend/build && touch frontend/build/index.html
+      - if: runner.os != 'Linux'
+        run: sh scripts/check-views.sh
+      - if: runner.os == 'Linux'
+        run: LIBGL_ALWAYS_SOFTWARE=1 dbus-run-session xvfb-run -a -s "-screen 0 1280x1024x24" sh scripts/check-views.sh
