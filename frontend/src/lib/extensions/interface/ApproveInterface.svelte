@@ -16,6 +16,8 @@
 	export let before;
 	export let onApprove;
 	export let onDecline;
+	/** An action that gives it the focus when a button that was pressed led here. */
+	export let takeFocus;
 
 	const toastStore = getToastStore();
 	let busy = false;
@@ -33,7 +35,7 @@
 </script>
 
 <div class="flex h-full overflow-auto p-4" data-testid="approve-interface">
-	<section class="card m-auto w-full max-w-lg" aria-label="Approve {entry.name}'s interface">
+	<section use:takeFocus tabindex="-1" class="card m-auto w-full max-w-lg outline-none" aria-label="Approve {entry.name}'s interface">
 		<header class="border-b border-surface-500/30 p-4">
 			<h2 class="break-words text-base font-bold">Approve {entry.name}'s interface?</h2>
 			<p class="break-all font-mono text-2xs leading-4 text-dim-60">{entry.packageId}</p>

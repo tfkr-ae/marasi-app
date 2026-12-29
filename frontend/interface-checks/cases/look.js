@@ -187,4 +187,38 @@ export default async function (t, report) {
     await open("Own");
     assert.equal(await t.until("it", () => t.inside("Own", "getComputedStyle(document.querySelector('button')).color")), "rgb(1, 2, 3)");
   });
+  await report.check("the keyboard's place shows: over a sticky heading, whole, and on fields in high contrast", async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => `<tr><td><button>${i}</button></td></tr>`).join("");
+    const html = `<title>Focus</title><body><input class="m-input"><button class="m-icon-btn">i</button><div class="m-tabs" role="tablist"><button role="tab" aria-selected="true">T</button></div><div class="m-segments"><button aria-checked="false">S</button></div><div class="m-pane-body" style="height: 200px"><table class="m-table"><thead><tr><th>#</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    await t.install(t.folder("plain", page0("focus", html)));
+    await open("Focus");
+    await t.until("it", () => t.inside("Focus", "document.querySelectorAll('tr').length === 61"));
+    // The keyboard was used last, or no ring would show.
+    await t.clickInside("Focus", "input");
+    await page.press({ key: "Tab", code: "Tab", keyCode: 9 });
+    const seen = await t.inside("Focus", `(() => {
+      const look = (selector) => { const e = document.querySelector(selector); e.focus(); const s = getComputedStyle(e); return [s.outlineStyle, s.outlineOffset, s.opacity].join(" "); };
+      return { field: look("input"), icon: look(".m-icon-btn"), tab: look("[role=tab]"), segment: look(".m-segments button"), row: look("td button") };
+    })()`);
+    assert.deepEqual(seen, { field: "solid -2px 1", icon: "solid 0px 1", tab: "solid -2px 1", segment: "solid -2px 1", row: "solid -2px 1" });
+    const under = await t.inside("Focus", `(() => {
+      const buttons = [...document.querySelectorAll("td button")];
+      buttons.at(-1).focus();
+      return [40, 20, 3].map((i) => (buttons[i].focus(), buttons[i].getBoundingClientRect().top - document.querySelector("th").getBoundingClientRect().bottom));
+    })()`);
+    assert.ok(under.every((px) => px >= 0), `under the heading by ${under}`);
+  });
+  await report.check("the class list's own example works by the keyboard", async () => {
+    await open("Example");
+    const press = (key) => page.press({ key, code: key, keyCode: { ArrowRight: 39, ArrowDown: 40, End: 35 }[key] });
+    await t.clickInside(TITLE, "#look h2");
+    await inside("(document.querySelector('#look [role=tab]').focus(), true)");
+    await press("ArrowRight");
+    assert.equal(await inside("document.activeElement.textContent.slice(0, 20) + document.querySelector('#look-rules').hidden + document.querySelector('#look-requests').hidden"), "Rulesfalsetrue");
+    await press("ArrowRight");
+    await inside("(document.querySelector('#look [role=grid] tr[aria-selected=true]').focus(), true)");
+    await press("ArrowDown");
+    await press("End");
+    assert.deepEqual(await inside("[...document.querySelectorAll('#look tbody tr')].map((e) => [e.ariaSelected, e.tabIndex, e === document.activeElement].join())"), [...Array(6).fill("false,-1,false"), "true,0,true"]);
+  });
 }

@@ -94,8 +94,37 @@ export default async function (t, report) {
       });
       await t.until("the kept filter", async () => (await cells())?.map(([at]) => at).join() === "/first");
     });
+    await step("a long path and host fit a phone's width, and the whole of a path's cell opens it", async () => {
+      await capture(`/${"long-".repeat(60)}`);
+      await t.inside(TITLE, `(() => { const field = document.querySelector("input"); field.value = ""; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await t.until("the long one", async () => (await cells())?.some(([at]) => at.startsWith("/long-")));
+      const { width, height } = await t.page.evaluate("({ width: innerWidth, height: innerHeight })");
+      for (const now of [390, width]) {
+        await t.page.call("Emulation.setDeviceMetricsOverride", { width: now, height, deviceScaleFactor: 1, mobile: false });
+        await t.wait(300);
+        const [over, gap, column] = await t.inside(TITLE, `(() => {
+          const body = document.querySelector(".requests .m-pane-body");
+          document.querySelector(".requests .host").textContent = "a-very-long-host-name.".repeat(8);
+          const [cell, button] = [document.querySelector("td.open"), document.querySelector("td.open button")].map((e) => e.getBoundingClientRect());
+          return [body.scrollWidth - body.clientWidth, cell.width - button.width + cell.height - button.height, cell.width];
+        })()`);
+        assert.equal(over, 0, `at ${now} px`);
+        // The row's line, under the button.
+        assert.ok(gap <= 2, `${gap} px of the cell are beside the button`);
+        assert.ok(column > 60, `the path has ${column} px`);
+      }
+      await t.page.call("Emulation.clearDeviceMetricsOverride");
+      await t.page.call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    });
+    await step("with nothing to show, it says so", async () => {
+      const filter = (text) => t.inside(TITLE, `(() => { const field = document.querySelector("input"); field.value = ${JSON.stringify(text)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await filter('path = "/none"');
+      await t.until("the empty state", () => t.inside(TITLE, `document.querySelector(".requests").textContent.includes("No requests")`));
+      await filter('path = "/first"');
+      await t.until("the request again", async () => (await cells())?.length === 1);
+    });
     await step("a request opens in the Ledger", async () => {
-      await t.clickInside(TITLE, ".open");
+      await t.clickInside(TITLE, ".open button");
       await t.page.waitFor(`location.pathname === "/ledger"`, { message: "it isn't the Ledger" });
     });
   } finally {

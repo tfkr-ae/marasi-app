@@ -20,7 +20,7 @@
     </button>
     <div class="m-segments" role="radiogroup" aria-label="View">
       <button type="button" role="radio" aria-checked="true">Raw</button>
-      <button type="button" role="radio" aria-checked="false">Render</button>
+      <button type="button" role="radio" aria-checked="false" tabindex="-1">Render</button>
     </div>
   </div>
 
@@ -72,28 +72,29 @@
   <h3>Tabs, panes and a table</h3>
   <div style="display: flex; flex-direction: column; height: 18rem; border: 1px solid var(--m-line)">
     <div class="m-tabs" role="tablist" aria-label="Example">
-      <button type="button" role="tab" aria-selected="true">Requests</button>
-      <button type="button" role="tab" aria-selected="false">Rules</button>
+      <button type="button" role="tab" id="look-tab-requests" aria-controls="look-requests" aria-selected="true">Requests</button>
+      <button type="button" role="tab" id="look-tab-rules" aria-controls="look-rules" aria-selected="false" tabindex="-1">Rules</button>
     </div>
-    <div class="m-panes">
+    <div id="look-rules" class="m-pad" role="tabpanel" aria-labelledby="look-tab-rules" hidden>No rules</div>
+    <div id="look-requests" class="m-panes" role="tabpanel" aria-labelledby="look-tab-requests">
       <section class="m-pane" style="flex-grow: 2" aria-label="Requests">
         <div class="m-pane-head">
           <span class="m-grow m-truncate">Requests</span>
           <span class="m-mono m-quiet">7</span>
         </div>
         <div class="m-pane-body">
-          <table class="m-table">
+          <table class="m-table" role="grid" aria-label="Requests">
             <thead>
-              <tr><th class="m-num">#</th><th>Method</th><th>Host</th><th>Path</th><th class="m-num">Status</th><th class="m-num">Size</th></tr>
+              <tr><th class="m-num">#</th><th>Method</th><th>Host</th><th class="m-fill">Path</th><th class="m-num">Status</th><th class="m-num">Size</th></tr>
             </thead>
             <tbody>
-              <tr><td class="m-num m-quiet">1</td><td class="m-method-GET">GET</td><td>api.example.com</td><td>/orders?page=2</td><td class="m-num m-status-2xx">200</td><td class="m-num m-quiet">1.2 KB</td></tr>
-              <tr aria-selected="true"><td class="m-num m-quiet">2</td><td class="m-method-POST">POST</td><td>api.example.com</td><td>/orders</td><td class="m-num m-status-2xx">201</td><td class="m-num m-quiet">312 B</td></tr>
-              <tr><td class="m-num m-quiet">3</td><td class="m-method-PUT">PUT</td><td>api.example.com</td><td>/orders/17</td><td class="m-num m-status-3xx">303</td><td class="m-num m-quiet">0 B</td></tr>
-              <tr class="m-highlight-5"><td class="m-num m-quiet">4</td><td class="m-method-PATCH">PATCH</td><td>api.example.com</td><td>/orders/17</td><td class="m-num m-status-4xx">403</td><td class="m-num m-quiet">87 B</td></tr>
-              <tr><td class="m-num m-quiet">5</td><td class="m-method-DELETE">DELETE</td><td>api.example.com</td><td>/orders/17</td><td class="m-num m-status-5xx">500</td><td class="m-num m-quiet">2.4 KB</td></tr>
-              <tr><td class="m-num m-quiet">6</td><td class="m-method-GET">GET</td><td>api.example.com</td><td>/feed</td><td class="m-num m-status-1xx">101</td><td class="m-num m-quiet">0 B</td></tr>
-              <tr><td class="m-num m-quiet">7</td><td class="m-method-GET">GET</td><td>api.example.com</td><td>/export</td><td class="m-num m-status-pending">…</td><td class="m-num m-quiet"></td></tr>
+              <tr aria-selected="false" tabindex="-1"><td class="m-num m-quiet">1</td><td class="m-method-GET">GET</td><td>api.example.com</td><td class="m-fill">/orders?page=2</td><td class="m-num m-status-2xx">200</td><td class="m-num m-quiet">1.2 KB</td></tr>
+              <tr aria-selected="true" tabindex="0"><td class="m-num m-quiet">2</td><td class="m-method-POST">POST</td><td>api.example.com</td><td class="m-fill">/orders</td><td class="m-num m-status-2xx">201</td><td class="m-num m-quiet">312 B</td></tr>
+              <tr aria-selected="false" tabindex="-1"><td class="m-num m-quiet">3</td><td class="m-method-PUT">PUT</td><td>api.example.com</td><td class="m-fill">/orders/17</td><td class="m-num m-status-3xx">303</td><td class="m-num m-quiet">0 B</td></tr>
+              <tr class="m-highlight-5" aria-selected="false" tabindex="-1"><td class="m-num m-quiet">4</td><td class="m-method-PATCH">PATCH</td><td>api.example.com</td><td class="m-fill">/orders/17</td><td class="m-num m-status-4xx">403</td><td class="m-num m-quiet">87 B</td></tr>
+              <tr aria-selected="false" tabindex="-1"><td class="m-num m-quiet">5</td><td class="m-method-DELETE">DELETE</td><td>api.example.com</td><td class="m-fill">/orders/17</td><td class="m-num m-status-5xx">500</td><td class="m-num m-quiet">2.4 KB</td></tr>
+              <tr aria-selected="false" tabindex="-1"><td class="m-num m-quiet">6</td><td class="m-method-GET">GET</td><td>api.example.com</td><td class="m-fill">/feed</td><td class="m-num m-status-1xx">101</td><td class="m-num m-quiet">0 B</td></tr>
+              <tr aria-selected="false" tabindex="-1"><td class="m-num m-quiet">7</td><td class="m-method-GET">GET</td><td>api.example.com</td><td class="m-fill">/export</td><td class="m-num m-status-pending">…</td><td class="m-num m-quiet"></td></tr>
             </tbody>
           </table>
         </div>
@@ -115,12 +116,34 @@
     show(marasi.ui.theme);
     marasi.ui.on_theme(show);
 
-    // One of a group is picked at a time.
-    for (const [group, picked] of [["[role=tablist]", "aria-selected"], ["[role=radiogroup]", "aria-checked"]]) {
-      section.querySelector(group).addEventListener("click", ({ target }) => {
-        const chosen = target.closest(`[${picked}]`);
-        if (chosen) for (const one of chosen.parentElement.children) one.setAttribute(picked, String(one === chosen));
+    // `group` holds the items, and `picked` is "aria-selected" or "aria-checked".
+    function pickable(group, picked, onPick = () => {}) {
+      const pick = (item) => {
+        for (const one of group.children) {
+          one.setAttribute(picked, String(one === item));
+          one.tabIndex = one === item ? 0 : -1;
+        }
+        onPick(item);
+      };
+      group.addEventListener("click", ({ target }) => {
+        const item = target.closest(`[${picked}]`);
+        if (item) pick(item);
+      });
+      group.addEventListener("keydown", (event) => {
+        const items = [...group.children];
+        const at = items.indexOf(event.target.closest(`[${picked}]`));
+        const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+        if (at < 0 || to === undefined) return;
+        event.preventDefault();
+        const item = items.at(to % items.length);
+        pick(item);
+        item.focus();
       });
     }
+    pickable(section.querySelector("[role=tablist]"), "aria-selected", (tab) => {
+      for (const panel of section.querySelectorAll("[role=tabpanel]")) panel.hidden = panel.id !== tab.getAttribute("aria-controls");
+    });
+    pickable(section.querySelector("[role=radiogroup]"), "aria-checked");
+    pickable(section.querySelector("[role=grid] tbody"), "aria-selected");
   }
 </script>

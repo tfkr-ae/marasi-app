@@ -49,6 +49,14 @@ export default async function (t, report) {
     await asks();
     assert.equal(approvals(), 0);
   });
+  await step("each of the two gives the focus to what replaced it", async () => {
+    const focused = () => page.evaluate(`document.activeElement.textContent.trim().slice(0, 30)`);
+    await t.click(`${ASK} button`, "Not now");
+    await t.until("Review", async () => (await focused()) === "Review");
+    await t.click("[data-testid=interface-declined] button", "Review");
+    await t.until("the question", async () => (await focused()).startsWith("Approve Notes's interface?"));
+    assert.equal(await page.evaluate(`document.activeElement.closest("${ASK}") !== null`), true);
+  });
   await step("once approved it runs, after the app loads again too", async () => {
     await t.click(`${ASK} button`, "Approve and open");
     await runs("one");
@@ -58,6 +66,23 @@ export default async function (t, report) {
     await page.waitFor(`!window.before && document.querySelector("[data-testid=interface-tile]")`);
     await t.click("[data-testid=interface-tile]", TITLE);
     await runs("one");
+  });
+  await step("one that takes a while says Opening…", async () => {
+    await page.evaluate(`(() => {
+      const real = (window.realFetch = window.fetch);
+      window.fetch = async (...args) => {
+        if (String(args[0]?.url ?? args[0]).endsWith("/assets/index.html")) await new Promise((resolve) => (window.answer = resolve));
+        return real(...args);
+      };
+    })()`);
+    await reload();
+    const shown = `(() => { const e = document.querySelector("[data-testid=interface-opening]"); return e ? getComputedStyle(e).visibility : "gone"; })()`;
+    await page.waitFor("window.answer");
+    assert.equal(await page.evaluate(shown), "hidden", "it flashes");
+    await page.waitFor(`${shown} === "visible"`);
+    await page.evaluate("(window.fetch = window.realFetch, answer())");
+    await runs("one");
+    assert.equal(await page.evaluate(shown), "gone");
   });
   await step("a version with other Lua and the same HTML runs without asking", async () => {
     await t.inside(TITLE, "(window.kept = true)");

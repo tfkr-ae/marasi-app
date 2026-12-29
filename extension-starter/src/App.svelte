@@ -7,6 +7,7 @@
   /** @type {{ host: string, count: number }[]} */
   let hosts = $state.raw([]);
   let error = $state("");
+  let loaded = $state(false);
   let reads = 0;
 
   async function read() {
@@ -19,6 +20,7 @@
       // Lua's empty table isn't an array.
       hosts = Array.from(counted.hosts);
       error = "";
+      loaded = true;
     } catch (err) {
       if (mine === reads) error = err instanceof Error ? err.message : String(err);
     }
@@ -47,7 +49,7 @@
 <main class="m-page">
   <header class="m-toolbar">
     <h1>My Extension</h1>
-    <input class="m-input filter" aria-label="Filter" placeholder="Filter" bind:value={$view.query} oninput={readSoon} />
+    <input class="m-input filter" aria-label="Filter" placeholder="Filter" autocapitalize="off" autocomplete="off" spellcheck="false" bind:value={$view.query} oninput={readSoon} />
     {#if error}<span class="m-error" role="alert">{error}</span>{/if}
   </header>
   <div class="m-panes">
@@ -56,7 +58,7 @@
       <div class="m-pane-body">
         <table class="m-table">
           <thead>
-            <tr><th class="m-num">#</th><th>Method</th><th class="m-num">Status</th><th>Host</th><th>Path</th></tr>
+            <tr><th class="m-num">#</th><th>Method</th><th class="m-num">Status</th><th>Host</th><th class="m-fill">Path</th></tr>
           </thead>
           <tbody>
             {#each pairs as pair (pair.id)}
@@ -64,12 +66,13 @@
                 <td class="m-num m-quiet">{pair.number}</td>
                 <td class="m-method-{pair.method}">{pair.method}</td>
                 <td class="m-num {statusClass(pair.status_code)}">{pair.status_code < 0 ? "…" : pair.status_code}</td>
-                <td>{pair.host}</td>
-                <td><button class="open" title="Open in the Ledger" onclick={() => open(pair)}>{pair.path}</button></td>
+                <td class="host">{pair.host}</td>
+                <td class="m-fill open"><button title="Open in the Ledger" onclick={() => open(pair)}>{pair.path}</button></td>
               </tr>
             {/each}
           </tbody>
         </table>
+        {#if loaded && !pairs.length}<p class="m-pad m-quiet">No requests</p>{/if}
       </div>
     </section>
     <section class="m-pane" aria-label="Hosts">
@@ -78,10 +81,11 @@
         <table class="m-table">
           <tbody>
             {#each hosts as { host, count } (host)}
-              <tr><td>{host}</td><td class="m-num">{count}</td></tr>
+              <tr><td class="m-fill">{host}</td><td class="m-num">{count}</td></tr>
             {/each}
           </tbody>
         </table>
+        {#if loaded && !hosts.length}<p class="m-pad m-quiet">No hosts</p>{/if}
       </div>
     </section>
   </div>
@@ -94,16 +98,37 @@
   .requests {
     flex-grow: 3;
   }
+  .host {
+    max-width: 14rem;
+  }
+  /* The button fills its cell, so all of it can be pressed. */
   .open {
     padding: 0;
+  }
+  .open button {
+    display: block;
+    width: 100%;
+    padding: 0 6px;
+    overflow: hidden;
     background: none;
+    line-height: 1.375rem;
+    text-align: left;
+    text-overflow: ellipsis;
     cursor: pointer;
   }
-  .open:hover {
+  .open button:hover {
     text-decoration: underline;
+  }
+  @media (pointer: coarse) {
+    .open button {
+      line-height: 2rem;
+    }
   }
   /* A phone: one pane over the other. */
   @media (max-width: 40rem) {
+    .host {
+      max-width: 7rem;
+    }
     .m-panes {
       flex-direction: column;
     }

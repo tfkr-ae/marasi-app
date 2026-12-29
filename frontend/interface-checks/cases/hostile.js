@@ -10,7 +10,7 @@ const MOD = process.platform === "darwin" ? "meta" : "ctrl";
 const VICTIM = "Neighbour";
 const VICTIM_FILES = {
   "manifest.json": JSON.stringify({ id: "tfkr/neighbour", name: VICTIM, version: "1.0.0", permissions: [], min_api_level: 1, clients: { "marasi-app": { ui: "assets/index.html", sdk: 1 } } }),
-  "assets/index.html": `<title>${VICTIM}</title><input><script>window.heard = []; marasi.on("x", (data) => heard.push(data));</script>`,
+  "assets/index.html": `<title>${VICTIM}</title><input><script>window.raw = 0; addEventListener("message", () => raw++); window.heard = []; marasi.on("x", (data) => heard.push(data));</script>`,
   "routes.lua": `return { who = { readonly = true, handler = function() return { who = "${VICTIM}" } end } }`,
 };
 const STOPPED = "[data-testid=interface-stopped]";
@@ -70,6 +70,8 @@ export default async function (t, report) {
     assert.equal(await t.inside(VICTIM, asNeighbour), VICTIM);
     await t.wait(300);
     assert.deepEqual(await t.inside(VICTIM, "heard"), []);
+    // They did arrive: two interfaces can talk, if both want to.
+    assert.ok((await t.inside(VICTIM, "raw")) > 0);
     assert.equal(await t.inside(TITLE, "(pestering.stop(), pestering.given())"), 0);
     await t.click("[data-testid=interface-tile]", "Hostile");
   });
