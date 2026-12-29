@@ -102,7 +102,7 @@ marasi extension approve tfkr/interface-hostile --set listener=http://127.0.0.1:
 - Each asks once on this device: `[data-testid=interface-tile]`, then Approve and open in `[data-testid=approve-interface]`.
 - The interface is in a frame of another origin, so the driver's selectors don't reach inside. Click by coordinates, look at a screenshot, or evaluate in the frame's own CDP context (`evaluateInFrames` in `frontend/tool-checks/chrome.js`).
 - `⌘R` is Reload Interface and `⌘E` Manage Extension while it shows. The hostile one tries its next attack at each Reload, and its first line counts them.
-- In this build the hostile page says OUT for WebRTC and may reach the listener with it: the server build runs in an ordinary browser, and only the app's own web views turn WebRTC off. A connection opened ahead of time (`link preconnect`, a refused navigation) reaches it too, unless Chrome has `net.network_prediction_options` at 2. Nothing else may.
+- Two things may reach the listener, in this build and in the app: WebRTC, which the hostile page leaves out of its list, and a connection opened ahead of time (`link preconnect`, a refused navigation). The app limits neither; the approval warns of both. Nothing else may.
 
 ## Two clients and phone width
 
