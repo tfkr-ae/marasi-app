@@ -128,7 +128,7 @@ export function createApprovalPrompt({ store, toastStore, interfaces }, { ext, c
 
   // The keys are saved before the approval, so that it starts with them, and
   // the settings with it. Marasi merges those over what is saved, so what is
-  // saved is read again just before.
+  // saved is read again just before and checked with its settingsToken.
   const approve = () =>
     run("Not approved", async () => {
       if (now().copies.length) await install();
@@ -143,9 +143,14 @@ export function createApprovalPrompt({ store, toastStore, interfaces }, { ext, c
       if (!asShown(fresh)) return;
       const { ext: shown, values } = now();
       approvalSent = shown;
-      const { approved, extension } = await here(() => store.approve(id, shown.digest, { settings: reviewedSettings(declaredSettings(shown), shown.settings, values) }));
+      const { approved, extension } = await here(() =>
+        store.approve(id, shown.digest, {
+          settings: reviewedSettings(declaredSettings(shown), shown.settings, values),
+          settingsToken: fresh.settingsToken,
+        }),
+      );
       if (approved || extension.status !== "untrusted") finish(extension);
-      else asShown(extension);
+      else if (asShown(extension)) set({ ext: extension, notice: "Settings changed" });
     });
 
   /** Leaves it waiting in the list. If that fails, the prompt stays with its choice. */

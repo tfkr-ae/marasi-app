@@ -437,16 +437,21 @@ export function createExtensionsStore(api, timers = globalThis) {
      */
     install: (from, { at, ...options } = {}) => change(null, "installing an extension", (link, tokens) => api.install(link, tokens, from, options), { at }),
     /**
-     * Approves `id` as reviewed: `digest` is the version that was shown, and
-     * `settings` the values to save with it. Resolves to `{approved: true,
-     * extension}`, or, with another version there now, approves nothing and
-     * resolves to `{approved: false, extension}` with that one to review.
+     * Approves `id` as reviewed: `digest` is the version that was shown,
+     * `settings` the values to save with it, and `settingsToken` the saved
+     * settings precondition from `details(id)`. Resolves to `{approved: true,
+     * extension}`, or, when the version or saved settings changed since they
+     * were reviewed, approves nothing and resolves to `{approved: false,
+     * extension}` with the current one to review.
      */
-    async approve(id, digest, { settings } = {}) {
+    async approve(id, digest, { settings, settingsToken } = {}) {
       try {
-        return { approved: true, extension: await change(id, "approving an extension", (link, tokens) => api.approve(link, tokens, id, digest, settings)) };
+        return {
+          approved: true,
+          extension: await change(id, "approving an extension", (link, tokens) => api.approve(link, tokens, id, digest, { settings, settingsToken })),
+        };
       } catch (err) {
-        if (err?.code !== "rig_changed") throw err;
+        if (err?.code !== "rig_changed" && err?.code !== "rig_settings_changed") throw err;
         return { approved: false, extension: await details(id) };
       }
     },

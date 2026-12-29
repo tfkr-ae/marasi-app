@@ -43,8 +43,18 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     if (extension.status === "enabled") marasi.ran.push(extension.digest);
     return detail(extension);
   };
-  const savedBody = (id) => marasi.documents[id]?.find((d) => d.kind === "marasi.settings")?.body;
-  const detail = (extension) => ({ ...extension, manifest: pack(extension.version).manifest, settings: currentSettings(settings, savedBody(extension.id)) });
+  const settingsDoc = (id) => marasi.documents[id]?.find((d) => d.kind === "marasi.settings");
+  const savedBody = (id) => settingsDoc(id)?.body;
+  const settingsToken = (id) => {
+    const doc = settingsDoc(id);
+    return doc ? `${doc.id}.${doc.revision ?? 1}` : "none";
+  };
+  const detail = (extension) => ({
+    ...extension,
+    manifest: pack(extension.version).manifest,
+    settings: currentSettings(settings, savedBody(extension.id)),
+    settings_token: settingsToken(extension.id),
+  });
   const byPackage = (id) => marasi.library.find((p) => p.package_id === id);
   const routes = {
     "GET /service/status": () => ({ project: marasi.path, project_token: "run.1" }),
@@ -92,8 +102,12 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     routes[`POST /rigs/${id}/approve`] = (_, body) => {
       marasi.approvals.push([id, body]);
       if (body.digest !== find(id).digest) return refusal(409, "rig_changed");
+      if (body.settings_token !== undefined && body.settings_token !== settingsToken(id)) return refusal(409, "rig_settings_changed");
       // Merged over what is saved, whatever the prompt showed.
-      if (body.settings) marasi.documents[id] = [...(marasi.documents[id] ?? []).filter((d) => d.kind !== "marasi.settings"), saved("s9", { ...savedBody(id), ...body.settings })];
+      if (body.settings) {
+        const rev = (settingsDoc(id)?.revision ?? 0) + 1;
+        marasi.documents[id] = [...(marasi.documents[id] ?? []).filter((d) => d.kind !== "marasi.settings"), saved("s9", { ...savedBody(id), ...body.settings }, rev)];
+      }
       return put({ ...find(id), status: "enabled" });
     };
     routes[`GET /documents/rig/${id}`] = () => ({ items: (marasi.documents[id] ?? []).map(({ body, ...meta }) => meta) });
@@ -149,7 +163,7 @@ async function opened(options) {
 }
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 const note = (id, body_size = 1000) => ({ id, kind: "notes", body_size });
-const saved = (id, body) => ({ id, kind: "marasi.settings", body_size: 20, body });
+const saved = (id, body, revision = 1) => ({ id, kind: "marasi.settings", body_size: 20, revision, body });
 
 // Data two uninstalls left behind, and a copy that left none.
 const leftBehind = () => ({
@@ -343,7 +357,7 @@ test("approving installs with the chosen copy's data, or fresh, and starts it on
       await prompt.approve();
       assert.deepEqual([shown().done, shown().busy, toasts], [true, false, ["Notes is running"]]);
       assert.deepEqual([marasi.installs, marasi.uploads], [[{ ...source.from, ...chosen, await_approval: true }], source.uploads]);
-      assert.deepEqual([marasi.approvals, marasi.ran], [[[id, { digest: "sha256:1", settings: { colour: 8 } }]], ["sha256:1"]]);
+      assert.deepEqual([marasi.approvals, marasi.ran], [[[id, { digest: "sha256:1", settings: { colour: 8 }, settings_token: "none" }]], ["sha256:1"]]);
       // What is typed for one copy is for the package.
       assert.deepEqual(marasi.secrets, { API_KEY: "s3cret" });
     }
@@ -386,12 +400,79 @@ test("a setting changed since the prompt showed it is shown, and approved only w
   const { marasi, prompt, shown } = await reviewed({ mine: [saved("s1", { colour: 5 })] });
   prompt.setValue("colour", 6);
   // The prompt shows the header at its default, which isn't sent.
-  marasi.documents.mine = [saved("s1", { colour: 5, header: "X-Theirs" })];
+  marasi.documents.mine = [saved("s1", { colour: 5, header: "X-Theirs" }, 2)];
   await prompt.approve();
   assert.deepEqual([marasi.approvals, shown().notice, shown().done], [[], "Settings changed", false]);
   assert.deepEqual([shown().values, shown().ext.settings], [{ colour: 6, header: "X-Theirs" }, { colour: 5, header: "X-Theirs" }]);
   await prompt.approve();
-  assert.deepEqual([marasi.approvals, shown().done], [[["mine", { digest: "sha256:1", settings: { colour: 6, header: "X-Theirs" } }]], true]);
+  assert.deepEqual([marasi.approvals, shown().done], [[["mine", { digest: "sha256:1", settings: { colour: 6, header: "X-Theirs" }, settings_token: "s1.2" }]], true]);
+});
+
+test("a 409 rig_settings_changed refusal on approval re-reads settings, shows Settings changed, and succeeds on retry", async () => {
+  // Helper that mutates settings right as POST /rigs/mine/approve arrives (after the pre-approve GET).
+  const raceOnce = (routes, mutate) => {
+    const original = routes["POST /rigs/mine/approve"];
+    routes["POST /rigs/mine/approve"] = (...args) => {
+      routes["POST /rigs/mine/approve"] = original;
+      mutate();
+      return original(...args);
+    };
+  };
+
+  // Case 1: no settings saved at read ("none"), another client saves a setting before approve commits.
+  {
+    const { marasi, routes, prompt, shown } = await reviewed();
+    prompt.setValue("colour", 6);
+    raceOnce(routes, () => {
+      marasi.documents.mine = [saved("s1", { header: "X-Theirs" }, 1)];
+    });
+    await prompt.approve();
+    assert.deepEqual([shown().notice, shown().done, marasi.ran], ["Settings changed", false, []]);
+    assert.deepEqual([shown().values, shown().ext.settings, shown().ext.settingsToken], [{ colour: 6, header: "X-Theirs" }, { colour: 3, header: "X-Theirs" }, "s1.1"]);
+
+    await prompt.approve();
+    assert.deepEqual([shown().done, marasi.ran], [true, ["sha256:1"]]);
+    assert.deepEqual(marasi.approvals, [
+      ["mine", { digest: "sha256:1", settings: { colour: 6 }, settings_token: "none" }],
+      ["mine", { digest: "sha256:1", settings: { colour: 6, header: "X-Theirs" }, settings_token: "s1.1" }],
+    ]);
+  }
+
+  // Case 2: saved settings at read ("s1.1"), another client updates a setting before approve commits.
+  {
+    const { marasi, routes, prompt, shown } = await reviewed({ mine: [saved("s1", { colour: 5 }, 1)] });
+    prompt.setValue("colour", 6);
+    raceOnce(routes, () => {
+      marasi.documents.mine = [saved("s1", { colour: 5, header: "X-Updated" }, 2)];
+    });
+    await prompt.approve();
+    assert.deepEqual([shown().notice, shown().done, marasi.ran], ["Settings changed", false, []]);
+    assert.deepEqual([shown().values, shown().ext.settings, shown().ext.settingsToken], [{ colour: 6, header: "X-Updated" }, { colour: 5, header: "X-Updated" }, "s1.2"]);
+
+    await prompt.approve();
+    assert.deepEqual([shown().done, marasi.ran], [true, ["sha256:1"]]);
+    assert.deepEqual(marasi.approvals, [
+      ["mine", { digest: "sha256:1", settings: { colour: 6 }, settings_token: "s1.1" }],
+      ["mine", { digest: "sha256:1", settings: { colour: 6, header: "X-Updated" }, settings_token: "s1.2" }],
+    ]);
+  }
+
+  // Case 3: settings document changed without changing effective values (e.g. default saved); still updates ext and shows notice.
+  {
+    const { marasi, routes, prompt, shown } = await reviewed();
+    raceOnce(routes, () => {
+      marasi.documents.mine = [saved("s1", { colour: 3 }, 1)];
+    });
+    await prompt.approve();
+    assert.deepEqual([shown().notice, shown().done, marasi.ran, shown().ext.settingsToken], ["Settings changed", false, [], "s1.1"]);
+
+    await prompt.approve();
+    assert.deepEqual([shown().done, marasi.ran], [true, ["sha256:1"]]);
+    assert.deepEqual(marasi.approvals, [
+      ["mine", { digest: "sha256:1", settings_token: "none" }],
+      ["mine", { digest: "sha256:1", settings_token: "s1.1" }],
+    ]);
+  }
 });
 
 test("approving covers the interface of the version it was for, and nothing else does", async () => {
@@ -421,7 +502,7 @@ test("approving covers the interface of the version it was for, and nothing else
 test("approving untouched defaults saves none of them", async () => {
   const { marasi, prompt } = await reviewed();
   await prompt.approve();
-  assert.deepEqual([marasi.approvals, marasi.documents], [[["mine", { digest: "sha256:1" }]], {}]);
+  assert.deepEqual([marasi.approvals, marasi.documents], [[["mine", { digest: "sha256:1", settings_token: "none" }]], {}]);
 });
 
 test("Not now installs what was picked, a fresh start too, and it waits", async () => {

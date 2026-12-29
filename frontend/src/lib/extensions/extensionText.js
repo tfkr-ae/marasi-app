@@ -103,6 +103,7 @@ const CHANGED = {
   project_changed: "Project changed",
   connection_changed: "Connection changed",
   rig_changed: "Rig changed",
+  rig_settings_changed: "Settings changed",
   rig_untrusted: "Needs approval",
   rig_disabled: "Rig is off",
   rig_error: "Rig has an error",

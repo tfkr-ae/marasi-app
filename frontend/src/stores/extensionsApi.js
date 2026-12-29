@@ -60,12 +60,13 @@ export function toPackage({ package_id, version, digest, manifest, index, auto_i
   };
 }
 
-/** What only GET /extensions/{id} and a write's answer hold: `manifest`, `index` and the current value of each setting. */
+/** What only GET /extensions/{id} and a write's answer hold: `manifest`, `index`, the current value of each setting and `settingsToken`. */
 export function toDetails(item) {
   return {
     manifest: item.manifest ?? null,
     index: item.index ?? null,
     settings: item.settings ?? {},
+    settingsToken: item.settings_token ?? "",
   };
 }
 
@@ -139,8 +140,15 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       if (files) return change(link, tokens, "POST", "/rigs", { body: { files, ...options } });
       return change(link, tokens, "POST", "/rigs", packageId ? { body: { package_id: packageId, ...options } } : { query: options, raw: bytes, contentType: PACKAGE_FILE });
     },
-    /** Approves the package `digest` of `id`, saving `settings` with it when given. */
-    approve: (link, tokens, id, digest, settings) => change(link, tokens, "POST", `/rigs/${id}/approve`, { body: { digest, ...(settings ? { settings } : {}) } }),
+    /** Approves the package `digest` of `id`, saving `settings` and checking `settingsToken` when given. */
+    approve: (link, tokens, id, digest, { settings, settingsToken } = {}) =>
+      change(link, tokens, "POST", `/rigs/${id}/approve`, {
+        body: {
+          digest,
+          ...(settings ? { settings } : {}),
+          ...(settingsToken ? { settings_token: settingsToken } : {}),
+        },
+      }),
     enable: (link, tokens, id, enabled) => change(link, tokens, "POST", `/rigs/${id}/enable`, { body: { enabled } }),
     /** Uninstalls `id`, or deletes what a removed one left. Resolves to the rig. */
     uninstall: async (link, tokens, id, { deleteData }) => toExtension(await call(link, tokens, "DELETE", `/rigs/${id}`, deleteData ? { query: { delete_data: true } } : {})),
