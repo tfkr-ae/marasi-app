@@ -98,24 +98,16 @@ export function createWebSocketApi(client) {
     return conn.id;
   }
 
-  async function messagesOf(connectionId) {
-    const items = [];
-    let cursor;
-    do {
-      const page = await client.get(`/websocket/${connectionId}/message`, { limit: MESSAGE_PAGE, cursor });
-      items.push(...(page.items ?? []));
-      cursor = page.next_cursor ?? undefined;
-    } while (cursor);
-    // Newest first from the service; oldest first for the modal.
-    return items.reverse().map(toMessage);
-  }
-
   const flags = () => client.get("/checkpoint");
 
   return {
-    async GetWebSocketMessages(requestId) {
-      const conn = await connectionOf(requestId);
-      return conn ? messagesOf(conn.id) : [];
+    bind: () => client.bind?.() ?? null,
+    // One page of a connection's messages, the newest without a `cursor`:
+    // { items, cursor }, items oldest first, cursor null after the oldest.
+    async GetWebSocketMessagesPage(connectionId, cursor, link = client) {
+      const page = await link.get(`/websocket/${connectionId}/message`, { limit: MESSAGE_PAGE, cursor: cursor ?? undefined });
+      // Newest first from the service; oldest first for the modal.
+      return { items: (page.items ?? []).reverse().map(toMessage), cursor: page.next_cursor ?? null };
     },
     // The connection's messages that match AIP-160 query `q`, oldest first,
     // up to the search cap; none while no connection is stored.
@@ -128,8 +120,8 @@ export function createWebSocketApi(client) {
       );
       return { ...found, items: found.items.reverse().map(toMessage) };
     },
-    GetWebSocketConnection: async (requestId) => {
-      const conn = await connectionOf(requestId);
+    GetWebSocketConnection: async (requestId, link = client) => {
+      const conn = await connectionOf(requestId, link);
       return conn ? toConnection(conn) : null;
     },
     // By the connection's own id, for a held message whose upgrade has no

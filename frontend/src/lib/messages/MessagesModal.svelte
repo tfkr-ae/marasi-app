@@ -112,7 +112,7 @@
 			<div class="flex min-w-0 items-center gap-2">
 				<svelte:component this={$header.icon} size={18} class={$header.iconClass} />
 				<h2 class="truncate text-base font-bold">{$header.title}</h2>
-				<span class="shrink-0 text-xs opacity-70">{$header.count}</span>
+				<span class="shrink-0 text-xs opacity-70 tabular-nums">{$header.count}</span>
 				{#if $header.chip}
 					<span class="chip variant-soft-primary shrink-0 text-xs" title={$header.chipTitle}>
 						<Loader size={12} class="animate-spin" />

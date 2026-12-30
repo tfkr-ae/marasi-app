@@ -27,6 +27,8 @@
 	export let sourceKey;
 	export let loading = false;
 	export let error = "";
+	/** Optional action shown beside `error` so a failed read can retry from anywhere in the list. */
+	export let onRetry = null;
 	/** The message's direction value; sorting the Dir column sorts by it. */
 	export let directionOf = (message) => message.Direction;
 	/** Whether a message goes the request (client) way: an up arrow. */
@@ -56,6 +58,10 @@
 	 * message `gapBefore` names (the first one past them), or after the
 	 * list when it names none. */
 	export let gap = false;
+	/** Whether the messages left are older than all of `messages`: the slot is
+	 * then above the list, rows landing there leave what the reader sees in
+	 * place, and no message is selected until one is chosen or none are left. */
+	export let gapFirst = false;
 	/** What the list says when it has no messages. */
 	export let emptyText = "No messages yet";
 	export let gapBefore = null;
@@ -75,6 +81,19 @@
 	let rowHeight = 29;
 	let scrollRaf = 0;
 	let resizeObserver = null;
+	let gapRow;
+	let heldSource;
+	let heldRows = [];
+	let heldGap = false;
+	let selectedHint = -1;
+
+	function findRowIndex(list, id, hint = -1) {
+		if (hint >= 0 && hint < list.length && list[hint].ID === id) return hint;
+		for (let i = 0; i < list.length; i++) {
+			if (list[i].ID === id) return i;
+		}
+		return -1;
+	}
 
 	function syncViewport() {
 		if (!tableScroller) return;
@@ -82,7 +101,7 @@
 		if (h > 0) viewportHeight = h;
 		const firstRow = tableScroller.querySelector("tbody tr:not([data-gap]):not([data-spacer])");
 		const measured = firstRow?.getBoundingClientRect().height ?? 0;
-		if (measured >= 20 && measured <= 80 && Math.abs(measured - rowHeight) >= 1) {
+		if (measured >= 20 && measured <= 80 && Math.abs(measured - rowHeight) >= 0.05) {
 			rowHeight = measured;
 		}
 	}
@@ -93,7 +112,11 @@
 		resizeObserver = null;
 		observedScroller = tableScroller;
 		if (tableScroller) {
-			resizeObserver = new ResizeObserver(() => syncViewport());
+			resizeObserver = new ResizeObserver(() => {
+				syncViewport();
+				// The error line takes height from the list.
+				if (autoScroll) scrollToBottom();
+			});
 			resizeObserver.observe(tableScroller);
 			syncViewport();
 		}
@@ -110,6 +133,10 @@
 	}
 
 	async function scrollToBottom() {
+		if (scrollRaf) {
+			cancelAnimationFrame(scrollRaf);
+			scrollRaf = 0;
+		}
 		await tick();
 		if (!tableScroller) return;
 		tableScroller.scrollTop = tableScroller.scrollHeight;
@@ -170,13 +197,18 @@
 	}
 
 	export function selectPrevious() {
-		const index = selected ? (rowIndexById.get(selected.ID) ?? -1) : -1;
+		// With none selected, the newest.
+		const index = selected ? findRowIndex(rows, selected.ID, selectedHint) : rows.length;
+		if (index > 0) selectedHint = index - 1;
 		selectAtIndex(rows, index - 1);
 	}
 
 	export function selectNext() {
-		const index = selected ? (rowIndexById.get(selected.ID) ?? -1) : -1;
-		if (index >= 0) selectAtIndex(rows, index + 1);
+		const index = selected ? findRowIndex(rows, selected.ID, selectedHint) : -1;
+		if (index >= 0) {
+			selectedHint = index + 1;
+			selectAtIndex(rows, index + 1);
+		}
 	}
 
 	// The header: # and Dir sort (by id, by direction); the kind's columns
@@ -194,7 +226,9 @@
 	];
 
 	$: rows = sortMessages(messages, sorting, directionOf);
-	$: rowIndexById = new Map(rows.map((row, i) => [row.ID, i]));
+	// Newest first, older messages land at the end.
+	$: gapAbove = gap && gapFirst && !(sorting?.id === "ID" && sorting.desc);
+	$: scrollTop = holdPlace(rows, gapAbove, sourceKey);
 	$: virtualized = rows.length > VIRTUAL_THRESHOLD;
 	$: visibleStart = virtualized ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN) : 0;
 	$: visibleEnd = virtualized
@@ -204,6 +238,58 @@
 	$: topPad = virtualized ? visibleStart * rowHeight : 0;
 	$: bottomPad = virtualized ? Math.max(0, (rows.length - visibleEnd) * rowHeight) : 0;
 
+	// The list's scroll position once `next` is drawn: moved with the row at
+	// its top when messages landed above it.
+	function holdPlace(next, gapNow, source) {
+		const before = heldRows;
+		const hadGap = heldGap;
+		const sameSource = source === heldSource;
+		heldSource = source;
+		heldRows = next;
+		heldGap = gapNow;
+		if (!sameSource) return 0;
+		if (!(hadGap || gapNow) || !tableScroller || !before.length || next.length < before.length) return scrollTop;
+		const delta = next.length - before.length;
+		// Following the bottom needs no DOM read: keep the virtualized window at
+		// the end and let scrollToBottom snap after tick().
+		if (autoScroll) {
+			return Math.max(0, scrollTop + delta * rowHeight);
+		}
+		const at = tableScroller.scrollTop;
+		const gapHeight = hadGap ? (gapRow?.offsetHeight ?? 0) : 0;
+		const top = Math.max(0, Math.min(before.length - 1, Math.floor(Math.max(0, at - gapHeight) / rowHeight)));
+		const anchorId = before[top].ID;
+		const nextIndex = findRowIndex(next, anchorId, top + delta);
+		const moved = (nextIndex >= 0 ? nextIndex : top) - top;
+		if (!moved && hadGap === gapNow) return scrollTop;
+		const place = Math.max(0, at + moved * rowHeight - (hadGap && !gapNow ? gapHeight : 0));
+		const scrollerTop = tableScroller.getBoundingClientRect().top;
+		const anchorEl = tableScroller.querySelector(`tr[data-msg-id="${CSS.escape(anchorId)}"]`);
+		const anchorRelTop = anchorEl ? anchorEl.getBoundingClientRect().top - scrollerTop : null;
+		settlePlace(anchorId, anchorRelTop, place);
+		return place;
+	}
+
+	async function settlePlace(anchorId, anchorRelTop, fallbackPlace) {
+		if (scrollRaf) {
+			cancelAnimationFrame(scrollRaf);
+			scrollRaf = 0;
+		}
+		await tick();
+		if (!tableScroller || autoScroll) return;
+		if (anchorRelTop !== null) {
+			const afterEl = tableScroller.querySelector(`tr[data-msg-id="${CSS.escape(anchorId)}"]`);
+			if (afterEl) {
+				const delta = afterEl.getBoundingClientRect().top - tableScroller.getBoundingClientRect().top - anchorRelTop;
+				if (Math.abs(delta) > 0.5) tableScroller.scrollTop += delta;
+				scrollTop = tableScroller.scrollTop;
+				return;
+			}
+		}
+		tableScroller.scrollTop = fallbackPlace;
+		scrollTop = tableScroller.scrollTop;
+	}
+
 	const onSelect = (message) => {
 		narrowPane = "detail";
 		select(message);
@@ -211,9 +297,22 @@
 
 	$: {
 		if (rows.length === 0) {
+			selectedHint = -1;
 			select(null);
-		} else if (!selected || !rowIndexById.has(selected.ID)) {
+		} else if (gap && gapFirst) {
+			// The oldest message isn't known yet, and a selected search match
+			// may be one still to land.
+		} else if (!selected) {
+			selectedHint = 0;
 			select(rows[0]);
+		} else {
+			const idx = findRowIndex(rows, selected.ID, selectedHint);
+			if (idx >= 0) {
+				selectedHint = idx;
+			} else {
+				selectedHint = 0;
+				select(rows[0]);
+			}
 		}
 	}
 
@@ -239,7 +338,12 @@
 
 <div class="flex h-full min-h-0 w-full min-w-0 flex-col">
 	{#if error}
-		<div class="mb-2 text-sm text-error-500">{error}</div>
+		<div class="mb-2 flex items-center gap-2 text-sm text-error-500" role="alert">
+			<span>{error}</span>
+			{#if onRetry}
+				<button class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={onRetry}>Retry</button>
+			{/if}
+		</div>
 	{/if}
 
 	{#if loading && messages.length === 0}
@@ -296,6 +400,11 @@
 							</tr>
 						</thead>
 						<tbody>
+							{#if gapAbove}
+								<tr data-gap bind:this={gapRow}>
+									<td colspan={headers.length} class="!p-0 font-sans"><slot name="gap" /></td>
+								</tr>
+							{/if}
 							{#if topPad > 0}
 								<tr data-spacer aria-hidden="true">
 									<td colspan={headers.length} class="!border-0 !p-0" style="height: {topPad}px;"></td>
@@ -334,7 +443,7 @@
 							{/if}
 						</tbody>
 					</table>
-					{#if gap && gapBefore == null}
+					{#if gap && !gapAbove && gapBefore == null}
 						<div class="font-sans"><slot name="gap" /></div>
 					{/if}
 				</div>
@@ -399,7 +508,7 @@
 		font-size: 0.6875rem;
 		line-height: 1rem;
 	}
-	.msg-table :global(tbody td) {
+	.msg-table :global(tbody tr:not([data-gap]) td) {
 		padding-top: 0.375rem !important;
 		padding-bottom: 0.375rem !important;
 	}

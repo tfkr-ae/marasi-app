@@ -48,6 +48,13 @@ service.on("websocket.closed", (event) => {
   webSocketStore.clearInterceptions(conn.RequestID);
 });
 
+// A dropped connection ends the modal's read of its messages; it goes on here
+// when the stream reopens or the browser regains connectivity.
+service.on("stream.open", () => webSocketStore.resumeReads());
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => webSocketStore.resumeReads());
+}
+
 // The modal's Checkpoint tab: a held message joins its connection's queue,
 // and leaves it wherever it was forwarded or dropped.
 service.on("checkpoint.held", (item) => {

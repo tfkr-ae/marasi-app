@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { serviceError } from "../lib/service/errors.js";
 import { createWebSocketApi, toConnection, toMessage, toProgress, toHeldMessage } from "./webSocketApi.js";
-import { createWebSocketStore } from "./createWebSocketStore.js";
+import { createWebSocketStore, OLDER_FAILED, READ_FAILED } from "./createWebSocketStore.js";
 
 const b64 = (text) => Buffer.from(text).toString("base64");
 const unb64 = (data) => Buffer.from(data, "base64").toString();
@@ -233,4 +233,191 @@ test("resync reads the open connections again, keeping messages already shown", 
   assert.deepEqual(state.interceptionsByRequestId.up1.map((m) => m.ID), ["h2"]);
   assert.equal(state.connectionsByRequestId.up1.State, "closed");
   assert.equal(state.wsInterceptEnabled, true);
+});
+
+// Deferred promises for controlling each message page in flight.
+function gatedPages(messages, pageSize = 2) {
+  const service = fakeService({ messages, pageSize });
+  const baseGet = service.client.get;
+  const pending = [];
+  service.client.get = (path, query) => {
+    if (path !== "/websocket/conn1/message") return baseGet(path, query);
+    return new Promise((resolve, reject) => {
+      pending.push({
+        cursor: query?.cursor ?? null,
+        deliver: () => baseGet(path, query).then(resolve, reject),
+        fail: (err) => reject(err),
+      });
+    });
+  };
+  const nextPage = async () => {
+    for (let i = 0; i < 10 && pending.length === 0; i++) await Promise.resolve();
+    assert.ok(pending.length > 0, "expected a message page request in flight");
+    return pending.shift();
+  };
+  const store = createWebSocketStore(createWebSocketApi(service.client));
+  return { service, store, pending, nextPage };
+}
+
+test("populate lands the newest page first, merges live messages without duplicates, and prepends older pages", async () => {
+  const { store, nextPage } = gatedPages([6, 5, 4, 3, 2, 1].map(message), 2);
+  store.open("up1");
+  const loading = store.populate("up1");
+
+  // Page 1 lands immediately with the newest messages while older ones are still loading.
+  const p1 = await nextPage();
+  assert.equal(p1.cursor, null);
+  p1.deliver();
+  const p2 = await nextPage();
+  assert.equal(p2.cursor, "m4");
+  assert.deepEqual(get(store).messagesByRequestId.up1.map((m) => m.ID), ["m5", "m6"]);
+  assert.equal(get(store).historyByRequestId.up1.loading, true);
+  assert.equal(get(store).historyByRequestId.up1.hasMore, true);
+
+  // Live messages arrive mid-load: a duplicate of m6 and a new m7.
+  store.onLiveEvents([
+    { message: toMessage(message(6)) },
+    { message: toMessage(message(7)) },
+  ]);
+
+  p2.deliver();
+  const p3 = await nextPage();
+  p3.deliver();
+  await loading;
+
+  const state = get(store);
+  assert.deepEqual(state.messagesByRequestId.up1.map((m) => m.ID), ["m1", "m2", "m3", "m4", "m5", "m6", "m7"]);
+  assert.equal(state.historyByRequestId.up1.loading, false);
+  assert.equal(state.historyByRequestId.up1.hasMore, false);
+  assert.equal(state.historyByRequestId.up1.cursor, null);
+  assert.equal(state.historyByRequestId.up1.error, "");
+});
+
+test("a failed later page keeps what was read, reports OLDER_FAILED, and resumeReads continues from the cursor", async () => {
+  const { service, store, nextPage } = gatedPages([6, 5, 4, 3, 2, 1].map(message), 2);
+  store.open("up1");
+  const first = store.populate("up1");
+
+  (await nextPage()).deliver();
+  const p2 = await nextPage();
+  p2.fail(new TypeError("Failed to fetch"));
+  await first;
+
+  const afterFail = get(store);
+  assert.deepEqual(afterFail.messagesByRequestId.up1.map((m) => m.ID), ["m5", "m6"]);
+  assert.equal(afterFail.historyByRequestId.up1.loading, false);
+  assert.equal(afterFail.historyByRequestId.up1.hasMore, true);
+  assert.equal(afterFail.historyByRequestId.up1.cursor, "m4");
+  assert.equal(afterFail.historyByRequestId.up1.error, OLDER_FAILED);
+
+  // Resuming starts at the saved cursor (does not re-fetch page 1).
+  const pageCallsBefore = service.calls.filter(([, p]) => p === "/websocket/conn1/message").length;
+  const resumed = store.resumeReads();
+  const retryP2 = await nextPage();
+  assert.equal(retryP2.cursor, "m4");
+  retryP2.deliver();
+  (await nextPage()).deliver();
+  await resumed;
+
+  const afterResume = get(store);
+  assert.deepEqual(afterResume.messagesByRequestId.up1.map((m) => m.ID), ["m1", "m2", "m3", "m4", "m5", "m6"]);
+  assert.equal(afterResume.historyByRequestId.up1.hasMore, false);
+  assert.equal(afterResume.historyByRequestId.up1.error, "");
+  const pageCallsAfter = service.calls.filter(([, p]) => p === "/websocket/conn1/message").length;
+  assert.equal(pageCallsAfter - pageCallsBefore, 2);
+});
+
+test("a failed first page reports READ_FAILED and retry loads the messages", async () => {
+  const { store, nextPage } = gatedPages([2, 1].map(message), 2);
+  store.open("up1");
+  const first = store.populate("up1");
+  (await nextPage()).fail(new TypeError("Failed to fetch"));
+  await first;
+
+  assert.deepEqual(get(store).messagesByRequestId.up1, []);
+  assert.equal(get(store).historyByRequestId.up1.error, READ_FAILED);
+  assert.equal(get(store).historyByRequestId.up1.hasMore, true);
+
+  const retry = store.populate("up1");
+  (await nextPage()).deliver();
+  await retry;
+
+  assert.deepEqual(get(store).messagesByRequestId.up1.map((m) => m.ID), ["m1", "m2"]);
+  assert.equal(get(store).historyByRequestId.up1.error, "");
+  assert.equal(get(store).historyByRequestId.up1.hasMore, false);
+});
+
+test("closing the modal or clearing the store stops further pages and drops in-flight answers", async () => {
+  for (const stop of ["close", "clear"]) {
+    const { store, pending, nextPage } = gatedPages([6, 5, 4, 3, 2, 1].map(message), 2);
+    store.open("up1");
+    const loading = store.populate("up1");
+
+    (await nextPage()).deliver();
+    const p2 = await nextPage();
+    if (stop === "close") store.close("up1");
+    else store.clear();
+
+    p2.deliver();
+    await loading;
+
+    assert.equal("up1" in get(store).messagesByRequestId, false);
+    assert.equal("up1" in get(store).historyByRequestId, false);
+    assert.equal(pending.length, 0, "no further page requested after " + stop);
+  }
+});
+
+test("loading 50,000 messages across 100 pages batches landings linearly", async () => {
+  const total = 50_000;
+  const pageSize = 500;
+  const base = {
+    connection_id: "conn1",
+    request_id: "up1",
+    direction: "client",
+    opcode: 1,
+    frame_count: 1,
+    compressed: false,
+    payload: "",
+    is_binary: false,
+    created_at: "2026-11-06T22:00:01+04:00",
+    metadata: {},
+  };
+  const pageOf = (start) => {
+    const len = Math.min(pageSize, total - start);
+    const items = new Array(len);
+    for (let i = 0; i < len; i++) {
+      items[i] = { ...base, id: `m${String(total - start - i).padStart(6, "0")}` };
+    }
+    const nextIdx = start + len;
+    return {
+      items,
+      next_cursor: nextIdx < total ? `m${String(total - nextIdx).padStart(6, "0")}` : null,
+    };
+  };
+  const client = {
+    get: async (path, query) => {
+      if (path === "/traffic/up1/websocket") return connection();
+      if (path === "/websocket/conn1/message") {
+        const start = query?.cursor ? total - Number(query.cursor.slice(1)) : 0;
+        return pageOf(start);
+      }
+      throw new Error("unexpected path " + path);
+    },
+  };
+  const store = createWebSocketStore(createWebSocketApi(client));
+  let updates = 0;
+  const unsubscribe = store.subscribe(() => updates++);
+  const start = process.cpuUsage();
+  await store.populate("up1");
+  const { user, system } = process.cpuUsage(start);
+  const elapsed = (user + system) / 1000;
+  unsubscribe();
+
+  const loaded = get(store).messagesByRequestId.up1;
+  assert.equal(loaded.length, total);
+  assert.equal(loaded[0].ID, "m000001");
+  assert.equal(loaded[total - 1].ID, "m050000");
+  // Geometric batching avoids 100 full-list copies (O(N) landings, not O(N^2)).
+  assert.ok(updates <= 12, `expected <= 12 store updates across 100 pages, got ${updates}`);
+  assert.ok(elapsed < 500, `expected linear CPU time for 50,000 messages, got ${elapsed.toFixed(1)} ms`);
 });
