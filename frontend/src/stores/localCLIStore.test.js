@@ -128,7 +128,15 @@ test("createLocalCLIStore installCarried updates located CLI and delegates resta
   });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(locateCalls, beforeRemote + 1);
+
+  // A failed local connection reads the CLI again, once
+  const failed = { phase: "failed", connection: { id: "local", kind: "local" }, runId: "run-2" };
+  conn.set(failed);
+  conn.set({ ...failed });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(locateCalls, beforeRemote + 2);
   stop();
+  conn.set({ ...failed, phase: "connected", restartSupported: true });
 
   // installCarried updates cli immediately and triggers service restart
   const outcome = await store.installCarried({

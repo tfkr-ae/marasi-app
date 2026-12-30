@@ -3,6 +3,7 @@
 // phase adds its label and tone here.
 
 import { projectName } from "../openProgress.js";
+import { showsUpdateIndicator } from "../updates.js";
 import { cliMissing } from "./cli.js";
 
 const labels = {
@@ -132,3 +133,16 @@ export const startupOffersProjectSwitch = ({ phase, loadFailed = false, cliMisma
  */
 export const startupOffersContinue = ({ phase, loadFailed = false, project = null }) =>
   phase === "failed" && Boolean(loadFailed) && Boolean(project);
+
+/**
+ * What the start screen offers for the app's own update, which needs no
+ * connection: "open" (the update panel) once an update is known, "check"
+ * when the app is stuck before its first load, or null. Never on a phone or
+ * in a development build, which don't update themselves.
+ */
+export function startupUpdateAction({ phase, cliMismatch = null }, updateState, { slow = false, mobile = false } = {}) {
+  if (mobile || !updateState || updateState.Status === "unavailable") return null;
+  if (showsUpdateIndicator(updateState)) return "open";
+  const stuck = phase === "failed" || phase === "auth-failed" || (phase === "connected" && (slow || Boolean(cliMismatch)));
+  return stuck ? "check" : null;
+}

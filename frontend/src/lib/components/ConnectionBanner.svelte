@@ -15,6 +15,7 @@
 	import { mobile } from "../platform.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { localCLIStore } from "../../stores/localCLIStore.js";
+	import { connectionErrorText } from "../connection/cli.js";
 	import { proactiveCarriedUpgrade } from "../connection/carried.js";
 	import { connectionActionBanner } from "../connection/indicators.js";
 	import { installCarriedWithToast } from "../connection/manage.js";
@@ -83,7 +84,7 @@
 	     reason shows here as well as in the connection's details. -->
 	<div class="flex items-center gap-3 bg-error-500/15 px-4 py-1.5 text-xs" data-testid="connection-banner">
 		<span class="h-2 w-2 rounded-full bg-error-500"></span>
-		<span class="min-w-0 flex-1 truncate" title={$connectionStore.error}>{name}: {$connectionStore.error}</span>
+		<span class="min-w-0 flex-1 truncate" title={connectionErrorText($connectionStore.error)}>{name}: {connectionErrorText($connectionStore.error)}</span>
 		<button type="button" class={neutral} on:click={() => connectionStore.retry()}>Retry</button>
 	</div>
 {:else if $connectionStore.phase === "stopped"}

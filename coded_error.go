@@ -14,6 +14,10 @@ const (
 	// the frontend offers to restart it with the app's CLI
 	// (RestartLocalInstance). The cause names its version.
 	codeInstanceOutdated = "instance_outdated"
+	// codeInstanceStartFailed: the local instance wasn't running and the CLI
+	// couldn't start it, so nothing runs there; the frontend offers the
+	// carried CLI when the installed one is another version.
+	codeInstanceStartFailed = "instance_start_failed"
 	// codeChromeLaunchFailed: the Chrome launcher couldn't start Chrome,
 	// such as when no Chrome executable is found; the frontend shows why.
 	codeChromeLaunchFailed = "chrome_launch_failed"
