@@ -28,7 +28,7 @@ func TestDraftsLogbookWorkshopArmoryAndToolDocumentsShareOneDialog(t *testing.T)
 	app.SetActiveArmoryRunCount(from(1), 1)
 	dialog := withDialog(app, "Cancel")
 
-	app.ConfirmProjectSwitch(from(1))
+	app.ConfirmProjectSwitch(from(1), 2)
 	if len(dialog.asked) != 1 {
 		t.Fatalf("wanted one dialog, got %d", len(dialog.asked))
 	}
@@ -39,6 +39,7 @@ func TestDraftsLogbookWorkshopArmoryAndToolDocumentsShareOneDialog(t *testing.T)
 		"2 rigs have unsaved Workshop edits",
 		"3 drawings have unsaved changes",
 		"Armory runs",
+		"Switch Project will close 2 open WebSockets.",
 	} {
 		if !strings.Contains(message, want) {
 			t.Fatalf("wanted %q in combined dialog, got %q", want, message)
@@ -52,7 +53,7 @@ func TestPersistedDocumentKindsAreNamedTogether(t *testing.T) {
 	app.SetOpenToolDocuments(from(1), "drawing", 1)
 	dialog := withDialog(app, "Cancel")
 
-	app.ConfirmProjectSwitch(from(1))
+	app.ConfirmProjectSwitch(from(1), 0)
 	if len(dialog.asked) != 1 || !strings.Contains(dialog.asked[0].Message, "1 drawing and 2 recipes have unsaved changes") {
 		t.Fatalf("wanted both kinds in one sentence, got %v", dialog.asked)
 	}
@@ -73,7 +74,7 @@ func TestLegacyInMemoryFallbackPreservesMemoryWording(t *testing.T) {
 
 	app.SetOpenToolDocuments(from(1), "drawing", 2)
 	app.SetOpenToolDocuments(from(1), "recipe", 1)
-	app.ConfirmProjectSwitch(from(1))
+	app.ConfirmProjectSwitch(from(1), 0)
 	if len(dialog.asked) != 2 || !strings.Contains(dialog.asked[1].Message, "2 drawings and 1 recipe exist only in memory") {
 		t.Fatalf("wanted legacy plural memory wording, got %v", dialog.asked)
 	}
@@ -88,7 +89,7 @@ func TestNoOpenDrawingsNeverAsks(t *testing.T) {
 	if app.hasWorkToLose() {
 		t.Fatal("wanted no work to lose once the drawings are clean")
 	}
-	if confirmed, _ := app.ConfirmProjectSwitch(from(1)); !confirmed || len(dialog.asked) != 0 {
+	if confirmed, _ := app.ConfirmProjectSwitch(from(1), 0); !confirmed || len(dialog.asked) != 0 {
 		t.Fatalf("wanted the switch without asking, got %v and %d dialogs", confirmed, len(dialog.asked))
 	}
 }

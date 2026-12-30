@@ -49,9 +49,9 @@ export async function resyncProject() {
 
 export const projectStore = createProjectStore(
   createProjectApi(service, {
-    async confirmSwitch() {
+    async confirmSwitch(openWebSockets = 0) {
       await toolDocuments.saveBeforeLeaving();
-      if (!(await ConfirmProjectSwitch())) return false;
+      if (!(await ConfirmProjectSwitch(openWebSockets))) return false;
       await interfaceStores.saveBeforeLeaving();
       return true;
     },

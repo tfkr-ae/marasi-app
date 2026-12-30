@@ -278,7 +278,7 @@ func (a *App) ProjectFileExists(path string) bool {
 // (for example because the service is unreachable), it tells the researcher
 // why and offers to switch anyway.
 func (a *App) ConfirmConnectionSwitch(ctx context.Context) (bool, error) {
-	confirmed, err := a.confirmLosingWindowWork(callingWindow(ctx), "Switch Connection")
+	confirmed, err := a.confirmLosingWindowWork(callingWindow(ctx), "Switch Connection", 0)
 	if err != nil {
 		log.Printf("cancelling active Armory runs before switching connection: %v", err)
 		return a.confirmArmoryCancelFailed("Switch Anyway", "Switch connection", err), nil
@@ -287,11 +287,19 @@ func (a *App) ConfirmConnectionSwitch(ctx context.Context) (bool, error) {
 }
 
 // ConfirmProjectSwitch asks before a project switch loses the window's unsaved
-// work or cancels its active Armory runs (askLosingWork), and reports whether
-// the switch goes ahead. The frontend opens the project on the service once it
-// does.
-func (a *App) ConfirmProjectSwitch(ctx context.Context) (bool, error) {
-	return a.confirmLosingWindowWork(callingWindow(ctx), "Switch Project")
+// work, cancels its active Armory runs, or closes open recorded WebSockets
+// (askLosingWork), and reports whether the switch goes ahead. The frontend
+// opens the project on the service once it does.
+func (a *App) ConfirmProjectSwitch(ctx context.Context, openWebSockets int) (bool, error) {
+	return a.confirmLosingWindowWork(callingWindow(ctx), "Switch Project", openWebSockets)
+}
+
+// ConfirmServiceRestart asks before restarting the connected service loses the
+// window's unsaved work, cancels its active Armory runs, or closes open
+// recorded WebSockets (askLosingWork), and reports whether the restart goes
+// ahead.
+func (a *App) ConfirmServiceRestart(ctx context.Context, openWebSockets int) (bool, error) {
+	return a.confirmLosingWindowWork(callingWindow(ctx), "Restart Marasi", openWebSockets)
 }
 
 // ServiceShutdown is called when Wails shuts the app down, after the quit
@@ -356,7 +364,7 @@ func (a *App) windowClosing(id uint, cancel func()) {
 	if a.work.window(id).toolDocsPending {
 		a.flushToolDocuments([]uint{id})
 	}
-	confirmed, err := a.confirmLosingWindowWork(id, "Close Window")
+	confirmed, err := a.confirmLosingWindowWork(id, "Close Window", 0)
 	if err != nil {
 		log.Printf("cancelling the window's active Armory runs: %v", err)
 		if !a.confirmArmoryCancelFailed("Close Anyway", "Close window", err) {
@@ -443,10 +451,11 @@ func (a *App) confirmLosingWork(action string) (bool, error) {
 }
 
 // confirmLosingWindowWork is confirmLosingWork for window id's work alone:
-// it names only that window's work and cancels only its Armory runs.
-func (a *App) confirmLosingWindowWork(id uint, action string) (bool, error) {
+// it names only that window's work and cancels only its Armory runs, plus any
+// open recorded WebSockets the action would close on the service.
+func (a *App) confirmLosingWindowWork(id uint, action string, openWebSockets int) (bool, error) {
 	work, runsIn := a.windowWork(id)
-	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?"}, work, runsIn)
+	return a.askLosingWork(lossPrompt{action: action, cancel: "Cancel", end: " Continue?", openWebSockets: openWebSockets}, work, runsIn)
 }
 
 // windowWork is window id's work and, when it has active Armory runs, the
@@ -475,10 +484,12 @@ func (a *App) ConfirmFollowProject(ctx context.Context, project string) (bool, e
 }
 
 // lossPrompt is what askLosingWork asks: lead opens the message, action is
-// the title and the button that goes ahead, cancel the one that doesn't, and
-// end closes the message.
+// the title and the button that goes ahead, cancel the one that doesn't, end
+// closes the message, and openWebSockets is the count of open recorded
+// WebSockets the action will close (0 when none or already closed).
 type lossPrompt struct {
 	lead, action, cancel, end string
+	openWebSockets            int
 }
 
 // askLosingWork asks prompt about work, and once the researcher goes ahead
@@ -504,6 +515,9 @@ func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (
 	hasRuns := work.armoryRuns > 0
 	if hasRuns {
 		losses = append(losses, prompt.action+" will cancel all active Armory runs.")
+	}
+	if ws := openWebSocketsMessage(prompt.openWebSockets, prompt.action); ws != "" {
+		losses = append(losses, ws)
 	}
 	if len(losses) == lead {
 		return true, nil
@@ -552,6 +566,19 @@ func workshopEditsMessage(count int) string {
 		return "1 rig has unsaved Workshop edits."
 	default:
 		return fmt.Sprintf("%d rigs have unsaved Workshop edits.", count)
+	}
+}
+
+// openWebSocketsMessage describes count open recorded WebSockets that action
+// will close, or is empty when count is not positive.
+func openWebSocketsMessage(count int, action string) string {
+	switch {
+	case count <= 0:
+		return ""
+	case count == 1:
+		return action + " will close 1 open WebSocket."
+	default:
+		return fmt.Sprintf("%s will close %d open WebSockets.", action, count)
 	}
 }
 

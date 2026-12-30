@@ -20,6 +20,8 @@
 //   serviceStopped()                                 the stop took the proxy
 //                                                    listener with it
 //   confirmSwitch() -> bool                          the unsaved-work prompt (Go)
+//   confirmRestart(openWS) -> bool                   the unsaved-work prompt before
+//                                                    restarting the service (Go)
 //   confirmLeave() -> bool                           the prompt when leaving a
 //                                                    connection (Go)
 //   saveStores()                                     optional: save what is still
@@ -101,6 +103,8 @@
 import { get, writable } from "svelte/store";
 import { isIPv6 } from "../lib/launchpad/sending.js";
 import { apiWarning } from "../lib/service/apiLevel.js";
+import { isSuperseded } from "../lib/service/errors.js";
+import { openWebSocketCount } from "../lib/service/status.js";
 
 /** The state before the app starts reaching a service. */
 export function initialConnection() {
@@ -1145,7 +1149,20 @@ export function createConnectionStore(api, timers = globalThis) {
         return;
       }
       case "confirm-restart": {
-        const agreed = await logged("Asking about unsaved work failed:", () => api.confirmSwitch());
+        let openWebSockets = 0;
+        if (api.readStatus) {
+          try {
+            const status = await api.readStatus(statusWait, api.bind?.());
+            openWebSockets = openWebSocketCount(status);
+          } catch (err) {
+            if (!current(session) || isSuperseded(err)) return;
+            console.error("Reading open WebSockets before restart failed:", err);
+          }
+        }
+        if (!current(session)) return;
+        const agreed = await logged("Asking about unsaved work failed:", () =>
+          (api.confirmRestart ?? api.confirmSwitch)(openWebSockets),
+        );
         settle(session, { type: agreed ? "RESTART_CONFIRMED" : "RESTART_CANCELLED" });
         return;
       }

@@ -11,6 +11,7 @@ import {
   ConfirmConnectionSwitch,
   ConfirmFollowProject,
   ConfirmProjectSwitch,
+  ConfirmServiceRestart,
   ConnectLocal,
   ConnectionPassword,
   ListConnections,
@@ -61,9 +62,16 @@ export const connectionStore = createConnectionStore({
   resync: () => resyncProject(),
   // After a reconnect that found another project or a restarted service:
   // flush pending tool-document saves first, then ask Go if unsaved work remains.
+  // The service already switched or restarted, so no WebSockets are closed here.
   confirmSwitch: async () => {
     await toolDocuments.saveBeforeLeaving();
-    return ConfirmProjectSwitch();
+    return ConfirmProjectSwitch(0);
+  },
+  // Before restarting the connected service: flush pending tool-document saves,
+  // then ask Go about unsaved work, Armory runs, and open recorded WebSockets.
+  confirmRestart: async (openWebSockets = 0) => {
+    await toolDocuments.saveBeforeLeaving();
+    return ConfirmServiceRestart(openWebSockets);
   },
   // Leaving the current connection for another: flush pending tool-document
   // saves first, then ask Go about unsaved work and Armory runs.

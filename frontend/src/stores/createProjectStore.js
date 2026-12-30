@@ -6,7 +6,8 @@
 //   bind() -> link                   the service client bound to its
 //                                    connection now (client.js)
 //   heldCheckpointIDs(link) -> [id]  GET /checkpoint
-//   confirmSwitch() -> bool          the native unsaved-work prompt (Go)
+//   openWebSockets(link) -> number   GET /service/status open_websockets (0 when absent)
+//   confirmSwitch(openWS) -> bool    the native unsaved-work prompt (Go)
 //   open({name} | {path}, link, {signal}) -> path  POST /project/open;
 //                                    aborting it cancels the open
 //   openProject(link) -> path        the project the service has open
@@ -173,7 +174,17 @@ export function createProjectStore(api, timers = globalThis) {
     }
     if (!asking()) return superseded;
     if (held.length) return { status: "held", ids: held };
-    const agreed = await api.confirmSwitch();
+    let openWebSockets = 0;
+    if (api.openWebSockets) {
+      try {
+        openWebSockets = await api.openWebSockets(link);
+      } catch (error) {
+        if (!asking() || isSuperseded(error)) return superseded;
+        console.error("Reading open WebSockets failed:", error);
+      }
+    }
+    if (!asking()) return superseded;
+    const agreed = await api.confirmSwitch(openWebSockets);
     if (!asking()) return superseded;
     if (!agreed) return { status: "cancelled" };
 

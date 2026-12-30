@@ -23,7 +23,7 @@ func TestProjectSwitchWithMultipleUnsavedWorkshopRigsAsksInThePlural(t *testing.
 	app.SetUnsavedWorkshopEdits(from(1), 3)
 	dialog := withDialog(app, "Cancel")
 
-	confirmed, err := app.ConfirmProjectSwitch(from(1))
+	confirmed, err := app.ConfirmProjectSwitch(from(1), 0)
 	if err != nil || confirmed {
 		t.Fatalf("wanted switch cancelled, got confirmed=%v err=%v", confirmed, err)
 	}
@@ -41,7 +41,7 @@ func TestClearingUnsavedWorkshopEditsNeverAsks(t *testing.T) {
 	if app.hasWorkToLose() {
 		t.Fatal("wanted no work to lose once Workshop edits are saved")
 	}
-	if confirmed, _ := app.ConfirmProjectSwitch(from(1)); !confirmed || len(dialog.asked) != 0 {
+	if confirmed, _ := app.ConfirmProjectSwitch(from(1), 0); !confirmed || len(dialog.asked) != 0 {
 		t.Fatalf("wanted the switch without asking, got %v and %d dialogs", confirmed, len(dialog.asked))
 	}
 }
@@ -55,11 +55,11 @@ func TestWindowCloseOnlyChecksClosingWindowWorkshopEdits(t *testing.T) {
 	dialog := withDialog(app, "Cancel")
 
 	// Closing the first window (which has no unsaved Workshop edits) should not ask.
-	if confirmed, err := app.confirmLosingWindowWork(first, "Close Window"); err != nil || !confirmed || len(dialog.asked) != 0 {
+	if confirmed, err := app.confirmLosingWindowWork(first, "Close Window", 0); err != nil || !confirmed || len(dialog.asked) != 0 {
 		t.Fatalf("wanted first window to close without asking, got confirmed=%v err=%v dialogs=%d", confirmed, err, len(dialog.asked))
 	}
 	// Closing the second window asks about its unsaved Workshop edits.
-	if confirmed, err := app.confirmLosingWindowWork(second, "Close Window"); err != nil || confirmed || len(dialog.asked) != 1 {
+	if confirmed, err := app.confirmLosingWindowWork(second, "Close Window", 0); err != nil || confirmed || len(dialog.asked) != 1 {
 		t.Fatalf("wanted second window close to ask, got confirmed=%v err=%v dialogs=%d", confirmed, err, len(dialog.asked))
 	}
 }

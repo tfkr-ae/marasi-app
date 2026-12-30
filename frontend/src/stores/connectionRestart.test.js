@@ -28,6 +28,7 @@ async function setup({
   owned = true,
   routes = {},
   confirmSwitch = () => true,
+  confirmRestart = null,
 } = {}) {
   const requests = [];
   const calls = [];
@@ -69,10 +70,18 @@ async function setup({
       claimed.push([id, runId]);
       ownedRunId = runId;
     },
-    confirmSwitch: async () => {
+    confirmSwitch: async (openWebSockets) => {
       calls.push("confirmSwitch");
-      return confirmSwitch();
+      return confirmSwitch(openWebSockets);
     },
+    ...(confirmRestart
+      ? {
+          confirmRestart: async (openWebSockets) => {
+            calls.push(["confirmRestart", openWebSockets]);
+            return confirmRestart(openWebSockets);
+          },
+        }
+      : {}),
     confirmFollow: async () => true,
     setActive: async (id) => calls.push(["setActive", id]),
     clearStores: async () => calls.push("clearStores"),
@@ -269,10 +278,55 @@ test("cancelling the unsaved-work guard leaves the service untouched", async () 
   await settle();
 
   assert.deepEqual(calls, ["confirmSwitch"]);
-  assert.equal(requests.length, 0);
+  assert.deepEqual(requests.filter((r) => r.method === "POST"), []);
   assert.equal(get(store).phase, "connected");
   assert.equal(get(store).restarting, false);
   assert.equal(get(store).runId, "run-1");
+});
+
+test("restart reads open_websockets from /service/status and passes it to confirmRestart", async () => {
+  const seen = [];
+  const { store, requests, calls } = await setup({
+    activeId: "local",
+    owned: true,
+    confirmRestart: (count) => {
+      seen.push(count);
+      return false;
+    },
+    routes: {
+      "GET /service/status": () => ({ ...baseStatus, open_websockets: 2 }),
+      "POST /service/restart": () => {
+        throw new Error("should not restart when cancelled");
+      },
+    },
+  });
+
+  store.restart();
+  await settle();
+  await settle();
+
+  assert.deepEqual(seen, [2]);
+  assert.deepEqual(calls, [["confirmRestart", 2]]);
+  assert.deepEqual(requests.filter((r) => r.method === "POST"), []);
+  assert.equal(get(store).restarting, false);
+
+  // Older service omitting open_websockets passes 0.
+  const olderSeen = [];
+  const older = await setup({
+    activeId: "local",
+    owned: true,
+    confirmRestart: (count) => {
+      olderSeen.push(count);
+      return false;
+    },
+    routes: {
+      "GET /service/status": () => baseStatus,
+    },
+  });
+  older.store.restart();
+  await settle();
+  await settle();
+  assert.deepEqual(olderSeen, [0]);
 });
 
 test("409 checkpoint_items_held opens the held-items modal, stays connected, and never forces restart", async () => {
