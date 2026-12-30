@@ -56,7 +56,7 @@ function fakeApi({ traffic = [], exclusion = [], queries = {}, changed, refuse =
       const count = db.filter(
         (p) =>
           match(query)(p) &&
-          !hidden(p) &&
+          (options.IgnoreExclusion || !hidden(p)) &&
           (!options.AsOf || p.ID <= options.AsOf) &&
           (!after || p.ID > after),
       ).length;
@@ -321,11 +321,33 @@ test("finding evidence: listed pairs check the findings, ⌘A counts the query's
     return { Count: 3, Capped: false };
   };
   assert.equal(await store.findingEvidence({ query: "", exclusion: [], as_of: idOf(4) }, findings), 3);
-  assert.equal(await store.findingEvidence({ query: "a OR b", exclusion: [], as_of: idOf(4) }, findings), 3);
+  assert.equal(await store.findingEvidence({ query: "a OR b", exclusion: ["image/*"], as_of: idOf(4) }, findings), 3);
   assert.deepEqual(api.calls.slice(-2), [
-    ["countTraffic", "finding:*", "", { AsOf: idOf(4) }],
-    ["countTraffic", "(a OR b) AND finding:*", "", { AsOf: idOf(4) }],
+    ["countTraffic", "finding:*", "", { AsOf: idOf(4), IgnoreExclusion: true }],
+    ["countTraffic", "(a OR b) AND finding:*", "", { AsOf: idOf(4), IgnoreExclusion: false }],
   ]);
+});
+
+test("a delete's counts cover the pairs the Ledger hides, and a count that can't be read is null", async () => {
+  const mine = (p) => p.Host === "api.acme.test";
+  const { store, api } = await storeWith({
+    traffic: [pair(1), pair(2, { ContentType: "image/png" }), pair(3, { Host: "www.acme.test" })],
+    exclusion: ["image/png"],
+    queries: { "host:api": mine, "(host:api) AND finding:*": (p) => mine(p) && p.ID === idOf(2) },
+  });
+  const selection = { query: "host:api", exclusion: [], as_of: idOf(9) };
+  assert.deepEqual(await store.deletionCounts(selection), { count: 2, capped: false, evidence: 1 });
+
+  api.countTraffic = async (query) => {
+    if (query.includes("finding")) return { Count: 1, Capped: false };
+    throw new Error("disk full");
+  };
+  assert.deepEqual(await store.deletionCounts(selection), { count: null, capped: false, evidence: 1 });
+  api.countTraffic = async (query) => {
+    if (!query.includes("finding")) return { Count: 100000, Capped: true };
+    throw new Error("disk full");
+  };
+  assert.deepEqual(await store.deletionCounts(selection), { count: 100000, capped: true, evidence: null });
 });
 
 test("a highlight on a ⌘A selection goes to Marasi as the query and paints the loaded rows", async () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatCount, linkedText, matchCountText, matchNoun, plural, requestCount, unchangedText } from "./counts.js";
+import { deletionText, evidenceText, formatCount, linkedText, matchCountText, matchNoun, plural, requestCount, unchangedText } from "./counts.js";
 
 test("a count reads as a number, 100,000+ past the cap, a dash when unknown and ! when invalid", () => {
   assert.equal(matchCountText({ count: 1234, capped: false }), "1,234");
@@ -61,4 +61,19 @@ test("a link or unlink says how many requests it changed and which record", () =
     linkedText({ type: "unlink", noun: "test case", name: "Auth" }, 1),
     'Unlinked 1 request from test case "Auth"',
   );
+});
+
+test("a deletion names its requests and evidence, and still says the requests go when they weren't counted", () => {
+  const text = (count, evidence, capped = false) => deletionText("this run", { count, capped, evidence });
+  assert.equal(
+    text(4812, 2),
+    "Delete this run and its 4,812 requests? 2 of them are evidence in a finding. This can't be undone.",
+  );
+  assert.equal(text(8, 0), "Delete this run and its 8 requests? This can't be undone.");
+  assert.equal(text(8, null), "Delete this run and its 8 requests? This can't be undone.");
+  assert.equal(text(1, 1), "Delete this run and its 1 request? 1 of them is evidence in a finding. This can't be undone.");
+  assert.equal(text(100000, 0, true), "Delete this run and its 100,000+ requests? This can't be undone.");
+  assert.equal(text(0, 0), "Delete this run? This can't be undone.");
+  assert.equal(text(null, null), "Delete this run and its requests? This can't be undone.");
+  assert.equal(evidenceText(0), "");
 });

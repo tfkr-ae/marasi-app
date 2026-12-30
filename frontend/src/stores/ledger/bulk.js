@@ -126,8 +126,31 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
       return selection.ids.filter((id) => linked.has(String(id))).length;
     }
     const text = selection.query.trim() ? `(${selection.query}) AND finding:*` : "finding:*";
-    const counted = await api.countTraffic(text, "", { AsOf: selection.as_of });
+    const counted = await countSelected(selection, text);
     return counted.QueryError ? 0 : counted.Count;
+  }
+
+  // Counts `text` as the query selection does: a selection that excludes
+  // nothing counts what the Ledger hides too.
+  const countSelected = (selection, text) =>
+    api.countTraffic(text, "", { AsOf: selection.as_of, IgnoreExclusion: !selection.exclusion.length });
+
+  /**
+   * What deleting a query selection takes with it, for its confirmation:
+   * { count, capped, evidence }, how many pairs, whether Marasi capped that
+   * count, and how many are evidence in a finding. A number that couldn't be
+   * read is null.
+   */
+  async function deletionCounts(selection) {
+    const unread = (err) => {
+      if (!isSuperseded(err)) console.error("Counting the requests to delete failed:", err);
+      return null;
+    };
+    const [counted, evidence] = await Promise.all([
+      countSelected(selection, selection.query).catch(unread),
+      findingEvidence(selection).catch(unread),
+    ]);
+    return { count: counted?.Count ?? null, capped: counted?.Capped ?? false, evidence };
   }
 
   // A launchpad named for its pairs: "Request N", or "N requests".
@@ -206,6 +229,7 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
     clearNotes: (selection) => changed(api.clearNotes(selection)),
     deleteFromProject,
     findingEvidence,
+    deletionCounts,
     /** One Armory template per pair; `results` holds the templates made. */
     sendToArmory: (ids) => eachPair(ids, (id, action) => action.step(() => api.sendToArmory(id))),
   };

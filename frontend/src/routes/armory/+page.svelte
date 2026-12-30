@@ -69,8 +69,12 @@
 		runTrafficNewLabel,
 		runTrafficRows,
 		runTrafficTotal,
+		wholeRunSelection,
 	} from "../../stores/createArmoryRunTraffic.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
+	import { deleteTraffic } from "../../stores/deleteTraffic.js";
+	import { deletionText } from "../../lib/ledger/counts.js";
+	import { toastLaunchingRefusal } from "../../lib/launchPending.js";
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
@@ -292,7 +296,11 @@
 
 	$: mobileArmoryFullscreen = Boolean(openRow && $mobile && drawerMaximised);
 	$: document.documentElement.classList.toggle("has-mobile-fullscreen", mobileArmoryFullscreen);
-	onDestroy(() => document.documentElement.classList.remove("has-mobile-fullscreen"));
+	let left = false;
+	onDestroy(() => {
+		left = true;
+		document.documentElement.classList.remove("has-mobile-fullscreen");
+	});
 
 	const notify = (message, kind = "neutral") => showToast(toastStore, kind, message);
 
@@ -493,15 +501,32 @@
 		}
 	}
 
-	function deleteRun(run) {
+	// True while a delete's requests are counted for its confirmation, so a
+	// second click doesn't ask twice.
+	let countingDelete = false;
+
+	// Deletes a run and every request it sent, once confirmed.
+	async function deleteRun(run) {
+		if (countingDelete) return;
+		countingDelete = true;
+		const counts = await ledgerStore.deletionCounts(wholeRunSelection(run.ID));
+		countingDelete = false;
+		if (left) return;
 		modalStore.trigger(
 			confirmModal({
 				title: "Delete Run",
-				body: "Delete this run and its Armory history?",
+				body: deletionText("this run", counts),
+				buttonTextConfirm: "Delete",
 				response: async (confirmed) => {
 					if (!confirmed) return;
+					let failure = "Failed to delete the run";
+					const deleteRequests = async (selection) => {
+						failure = "Failed to delete the run's requests";
+						await deleteTraffic(selection);
+						failure = "Deleted the run's requests, but not the run";
+					};
 					try {
-						await armoryStore.deleteRun(run.ID);
+						await armoryStore.deleteRun(run.ID, { deleteRequests });
 						if (selectedRunId === run.ID) {
 							const remaining =
 								$armoryStore.runsByTemplate[
@@ -514,7 +539,9 @@
 							);
 						}
 					} catch (error) {
-						reportRunError(error);
+						if (toastLaunchingRefusal(toastStore, error, "deleted")) return;
+						if (RUN_REFUSALS[error?.code]) reportRunError(error);
+						else toastError(toastStore, failure, error);
 					}
 				},
 			}),

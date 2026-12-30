@@ -5,7 +5,7 @@ import { get } from "svelte/store";
 import { canOpenDrawerMessages, messagesModal } from "../messages/open.js";
 import { messageSearchFrom } from "../ledgerQueryFields.js";
 import { curlCommand, markdownTable, narrowQuery, pairURL, similarIDs } from "./rowMenu.js";
-import { linkedText, plural, requestCount, unchangedText } from "./counts.js";
+import { evidenceText, linkedText, plural, requestCount, unchangedText } from "./counts.js";
 import { LAUNCHPADS_EACH_MAX, sameID } from "./pairs.js";
 import { pairsText } from "./copiedText.js";
 import { confirmModal, promptModal } from "../modals.js";
@@ -20,8 +20,8 @@ import {
 import { incompleteJobs, incompleteText } from "./selectionIncomplete.js";
 import { toastLaunchingRefusal } from "../launchPending.js";
 import { BROWSER_VIEW_COPIED, browserViewURL } from "../browserView.js";
-import { sitemapStore } from "../../stores/sitemapStore";
 import { launchpadStore } from "../../stores/launchpadStore";
+import { deleteTraffic } from "../../stores/deleteTraffic.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { highlightPalette } from "../../stores/highlightsStore";
 import { findingStore } from "../../stores/findingStore";
@@ -298,18 +298,13 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		} catch (error) {
 			console.error("Checking for finding evidence failed:", error);
 		}
-		const warning = evidence
-			? ` ${evidence === 1 ? "1 of them is" : `${evidence.toLocaleString()} of them are`} evidence in a finding.`
-			: "";
 		confirm(
 			"Delete from project?",
-			`Delete ${what} from the project? Their notes, links, WebSocket messages and logs go too. This can't be undone.${warning}`,
+			`Delete ${what} from the project? Their notes, links, WebSocket messages and logs go too. This can't be undone.${evidenceText(evidence)}`,
 			"Delete",
 			async function remove() {
 				try {
-					const count = await ledgerStore.deleteFromProject(target.selection);
-					refreshLaunchpads();
-					sitemapStore.reload();
+					const count = await deleteTraffic(target.selection);
 					if (!count) return unchanged(target, { type: "delete" });
 					toastDone(toastStore, `Deleted ${requestCount(count)}`);
 				} catch (error) {

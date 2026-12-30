@@ -3,8 +3,9 @@
 // a fake service client or a fake API.
 import { get, writable } from "svelte/store";
 import { clampDrawerSplit } from "./createLedgerStore.js";
-import { createRunTrafficView } from "./createArmoryRunTraffic.js";
+import { createRunTrafficView, wholeRunSelection } from "./createArmoryRunTraffic.js";
 import { boundAction } from "../lib/service/boundAction.js";
+import { ServiceError } from "../lib/service/errors.js";
 import { isActiveRun, isPausedRun, toFailedAttempt, toRun, toTemplate, toWordlists } from "./armoryApi.js";
 
 /** How long cancelling the active runs waits for them to stop. */
@@ -493,11 +494,24 @@ export function createArmoryStore(api) {
     /** Resumes a paused run, which sends its kept queue. */
     resumeRun: (id) => runCommand(ResumeArmoryRun, id),
 
-    deleteRun: async (id) => {
+    /**
+     * Deletes every request the run sent, through `deleteRequests(selection)`
+     * (stores/deleteTraffic.js), then the run: one action on the connection
+     * it began on. The run is read first, and an active one is refused with
+     * run_active before any request goes. Rejects with the first failure,
+     * which leaves the run, so deleting it again finishes the job.
+     */
+    deleteRun: async (id, { deleteRequests }) => {
+      const action = boundAction(api.bind?.());
+      if (isActiveRun(await action.step(() => refreshRun(id)))) {
+        throw new ServiceError(`deleting run ${id}: run_active`, { code: "run_active", ids: [] });
+      }
+      await action.step(() => deleteRequests(wholeRunSelection(id)));
       try {
-        await DeleteArmoryRun(id);
+        await action.step(() => DeleteArmoryRun(id));
       } catch (err) {
         if (STALE_RUN_CODES.has(err?.code)) await refreshRun(id).catch(() => {});
+        await runTraffic.onPairsDeleted(id).catch(() => {});
         throw err;
       }
       removeRun(id);
