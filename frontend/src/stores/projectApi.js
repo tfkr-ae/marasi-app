@@ -5,6 +5,7 @@
 // `recentProjects` (the projects opened on the active connection, from app
 // config), `renameRecentProject` (moves one of them) and
 // `removeRecentProject` (drops one) too.
+import { openWebSocketCount } from "../lib/service/status.js";
 import { folderOf } from "./projectNames.js";
 
 const projectEvents = [
@@ -48,6 +49,8 @@ export function createProjectApi(
       (await link.post("/project/open", target, undefined, { signal })).project,
     /** The path of the project the service has open. */
     openProject: async (link = client) => (await link.get("/service/status")).project,
+    /** The number of open recorded WebSockets on the service, or 0 when unreported. */
+    openWebSockets: async (link = client) => openWebSocketCount(await link.get("/service/status")),
     /**
      * The projects to offer, `{projects, manages}`. `projects` is
      * `[{name, path, modifiedAt, size, pairs}]`: those opened on this

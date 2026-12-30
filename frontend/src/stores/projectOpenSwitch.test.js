@@ -163,6 +163,8 @@ it("an open whose unsaved-work prompt answers after a switch to B never reaches 
   await settle();
   fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
   await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/a-current.marasi"));
+  await settle();
   fake.connectionStore.switchTo("beta");
   await settle();
   prompt.resolve(true);
@@ -170,6 +172,27 @@ it("an open whose unsaved-work prompt answers after a switch to B never reaches 
   assert.deepEqual(await opening, { status: "superseded" });
   await settle();
   assert.deepEqual(opensOn(fake, "b"), []);
+});
+
+it("an open whose /service/status check answers after a switch to B never prompts or reaches B", async () => {
+  let prompted = 0;
+  const fake = setup({ confirmOpen: async () => (++prompted, true) });
+  await onAlpha(fake);
+
+  const opening = fake.projectStore.open({ path: "/chosen-on-a.marasi" });
+  await settle();
+  fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
+  await settle();
+  assert.ok(fake.service.has("GET", "http://a:9000/service/status"));
+  fake.connectionStore.switchTo("beta");
+  await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", { ...statusOf("/a-current.marasi"), open_websockets: 2 });
+
+  assert.deepEqual(await opening, { status: "superseded" });
+  await settle();
+  assert.equal(prompted, 0);
+  assert.deepEqual(opensOn(fake, "b"), []);
+  assert.deepEqual(opensOn(fake, "a"), []);
 });
 
 it("a stale open goes nowhere once the switch began, though the client hasn't reached B yet", async () => {
@@ -199,6 +222,8 @@ it("a failed open's screen closes on a switch, and its Try again opens nothing o
   await settle();
   fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
   await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/a-current.marasi"));
+  await settle();
   fake.service.refuse("POST", "http://a:9000/project/open", 500);
   assert.equal((await opening).status, "failed");
   assert.equal(get(fake.projectStore).shown, true);
@@ -222,6 +247,8 @@ it("an open abandoned by a switch never keeps B from following another client's 
   const opening = fake.projectStore.open({ path: "/a-next.marasi" });
   await settle();
   fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
+  await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/a-current.marasi"));
   await settle();
   assert.ok(fake.service.has("POST", "http://a:9000/project/open"), "A's open waits for its answer");
 
@@ -269,6 +296,8 @@ it("if switching away from a failed first load fails too, staying returns to the
   await settle();
   fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
   await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/broken.marasi"));
+  await settle();
   fake.service.refuse("POST", "http://a:9000/project/open", 500);
   assert.equal((await first).status, "failed");
   assert.equal(get(fake.projectStore).shown, true);
@@ -285,6 +314,8 @@ it("if switching away from a failed first load fails too, staying returns to the
   const second = fake.projectStore.open({ name: "fresh" });
   await settle();
   fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
+  await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/broken.marasi"));
   await settle();
   fake.service.reply("POST", "http://a:9000/project/open", { project: "/cfg/projects/fresh.marasi" });
   assert.equal((await second).status, "opened");
@@ -311,6 +342,8 @@ it("switching projects during a hanging first load supersedes it so its late fai
   const opening = fake.projectStore.open({ path: "/good.marasi" });
   await settle();
   fake.service.reply("GET", "http://a:9000/checkpoint", { items: [] });
+  await settle();
+  fake.service.reply("GET", "http://a:9000/service/status", statusOf("/hanging.marasi"));
   await settle();
   fake.service.reply("POST", "http://a:9000/project/open", { project: "/good.marasi" });
   assert.equal((await opening).status, "opened");

@@ -174,7 +174,7 @@ func TestASwitchOrFollowAsksOnlyAboutTheCallingWindow(t *testing.T) {
 	answerArmoryCancels(app, windows)
 	dialog := withDialog(app, "Switch Project")
 
-	if ok, err := app.ConfirmProjectSwitch(from(first)); !ok || err != nil {
+	if ok, err := app.ConfirmProjectSwitch(from(first), 0); !ok || err != nil {
 		t.Fatalf("wanted the switch to go ahead, got %v, %v", ok, err)
 	}
 	if len(dialog.asked) != 1 {

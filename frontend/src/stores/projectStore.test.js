@@ -52,9 +52,10 @@ function fakeClient(routes = {}) {
 
 // The routes of a service with the scratchpad open and nothing held, whose
 // open of `path` publishes `events` before answering.
-function serviceRoutes(client, { held = [], events = [], refuse = null, listed = null } = {}) {
+function serviceRoutes(client, { held = [], events = [], refuse = null, listed = null, status = null } = {}) {
   return {
     "GET /checkpoint": () => ({ items: held.map((id) => ({ id })), intercept: false, websocket_intercept: false }),
+    "GET /service/status": () => status ?? { project: scratchpad, open_websockets: 0 },
     "GET /project/list": () => ({
       items: listed ?? [
         { name: "acme", project: acme, modified_at: "2026-11-06T09:00:00+04:00" },
@@ -72,17 +73,19 @@ function serviceRoutes(client, { held = [], events = [], refuse = null, listed =
 
 // The project store over the fake client, with the native prompt answering
 // `confirm`, a load that records what it loaded, and timers run by hand.
-function setup({ held, events, refuse, listed, confirm = true, load = async () => {}, recents = [], loaded = scratchpad } = {}) {
+function setup({ held, events, refuse, listed, status, confirm = true, load = async () => {}, recents = [], loaded = scratchpad } = {}) {
   const routes = {};
   const client = fakeClient(routes);
-  Object.assign(routes, serviceRoutes(client, { held, events, refuse, listed }));
+  Object.assign(routes, serviceRoutes(client, { held, events, refuse, listed, status }));
   const loads = [];
   const prompts = [];
+  const promptedWebSockets = [];
   const timers = [];
   const prompt = { answer: async () => confirm };
   const api = createProjectApi(client, {
-    confirmSwitch: async () => {
+    confirmSwitch: async (openWebSockets) => {
       prompts.push("Switch Project");
+      promptedWebSockets.push(openWebSockets);
       return prompt.answer();
     },
     loadProject: async (path, part) => {
@@ -96,7 +99,7 @@ function setup({ held, events, refuse, listed, confirm = true, load = async () =
     clearTimeout: () => {},
   });
   if (loaded) store.loaded(loaded);
-  return { client, store, loads, prompts, timers, confirm: prompt };
+  return { client, store, loads, prompts, promptedWebSockets, timers, confirm: prompt };
 }
 
 const locked = () =>
@@ -140,13 +143,14 @@ test("a failed load of the service's project clears its part", async () => {
 });
 
 test("opening a project by name opens it on the service, loads it and reports it opened", async () => {
-  const { client, store, loads, prompts } = setup();
+  const { client, store, loads, prompts, promptedWebSockets } = setup();
 
   const result = await store.open({ name: "acme" });
 
   assert.deepEqual(result, { status: "opened", project: { name: "acme", path: acme } });
-  assert.deepEqual(client.calls, ["GET /checkpoint", 'POST /project/open {"name":"acme"}']);
+  assert.deepEqual(client.calls, ["GET /checkpoint", "GET /service/status", 'POST /project/open {"name":"acme"}']);
   assert.deepEqual(prompts, ["Switch Project"]);
+  assert.deepEqual(promptedWebSockets, [0]);
   assert.deepEqual(loads, [acme]);
   assert.deepEqual(get(store).loaded, { name: "acme", path: acme });
   assert.equal(get(store).opening, null, "the opening screen closes");
@@ -182,9 +186,37 @@ test("a switch cancelled at the unsaved-work prompt opens nothing and shows noth
   const result = await store.open({ name: "acme" });
 
   assert.deepEqual(result, { status: "cancelled" });
-  assert.deepEqual(client.calls, ["GET /checkpoint"]);
+  assert.deepEqual(client.calls, ["GET /checkpoint", "GET /service/status"]);
   assert.equal(get(store).opening, null);
   assert.equal(get(store).shown, false);
+});
+
+test("opening a project passes open_websockets from /service/status to confirmSwitch, and treats absent or invalid values as 0", async () => {
+  const two = setup({ status: { project: scratchpad, open_websockets: 2 }, confirm: false });
+  assert.deepEqual(await two.store.open({ name: "acme" }), { status: "cancelled" });
+  assert.deepEqual(two.promptedWebSockets, [2]);
+
+  const older = setup({ status: { project: scratchpad } });
+  assert.equal((await older.store.open({ name: "acme" })).status, "opened");
+  assert.deepEqual(older.promptedWebSockets, [0]);
+
+  const nullCount = setup({ status: { project: scratchpad, open_websockets: null } });
+  assert.equal((await nullCount.store.open({ name: "acme" })).status, "opened");
+  assert.deepEqual(nullCount.promptedWebSockets, [0]);
+
+  // If /service/status fails unexpectedly, fall back to 0 so the switch can still proceed.
+  const failing = setup();
+  failing.client.routes["GET /service/status"] = () => {
+    throw new Error("status hiccup");
+  };
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await failing.store.open({ name: "acme" })).status, "opened");
+  } finally {
+    console.error = origError;
+  }
+  assert.deepEqual(failing.promptedWebSockets, [0]);
 });
 
 test("the opening screen follows the service's project events while the open runs", async () => {

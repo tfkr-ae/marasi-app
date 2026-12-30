@@ -76,7 +76,7 @@ func TestSwitchProjectRefusedWhenTheRunsWontCancel(t *testing.T) {
 	frontend.problem = "POST /armory/run/r1/cancel: internal_server_error: HTTP 500"
 	withDialog(app, "Switch Project")
 
-	confirmed, err := app.ConfirmProjectSwitch(from(1))
+	confirmed, err := app.ConfirmProjectSwitch(from(1), 0)
 	if confirmed || err == nil || !strings.Contains(err.Error(), "internal_server_error") {
 		t.Fatalf("wanted the switch refused with the frontend's problem, got %v %v", confirmed, err)
 	}
