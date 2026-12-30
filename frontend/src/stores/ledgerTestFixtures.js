@@ -10,10 +10,13 @@ export function fakeApi({ liveView = [], exclusion = [], results = {} } = {}) {
     setExclusion: async (types) => {
       exclusion = [...types];
     },
-    queryTraffic: async ({ Query }) =>
-      Query === ""
+    queryTraffic: async ({ Query }) => ({
+      ...(Query === ""
         ? { Items: listed().map((pair) => ({ ...pair })), NextCursor: null, AsOf: "z", IndexComplete: true }
-        : results[Query] ?? { Items: [], NextCursor: null, IndexComplete: true },
+        : results[Query] ?? { Items: [], NextCursor: null, IndexComplete: true }),
+      Excluded: { types: [...exclusion], sources: [] },
+    }),
+    newestID: async () => "z",
     countTraffic: async (query, after, { IgnoreExclusion } = {}) => ({
       Count: query === "" ? (IgnoreExclusion ? liveView.length : listed().length) : 0,
       Capped: false,

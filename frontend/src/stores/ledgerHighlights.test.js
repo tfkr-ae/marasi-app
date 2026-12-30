@@ -20,7 +20,7 @@ function fakeApi({ traffic = [], queries = {}, changed = 0 } = {}) {
     queryTraffic: async (req) => {
       calls.push(["queryTraffic", req.Query]);
       const items = traffic.filter(match(req.Query)).map((pair) => ({ ...pair }));
-      return { Items: items, NextCursor: null, PrevCursor: null, AsOf: "p9", IndexComplete: true };
+      return { Items: items, NextCursor: null, PrevCursor: null, AsOf: "p9", IndexComplete: true, Excluded: { types: [], sources: [] } };
     },
     countTraffic: async () => ({ Count: traffic.length, Capped: false, IndexComplete: true }),
     setHighlight: async (selection, highlight) => {
@@ -90,8 +90,8 @@ test("a failed highlight leaves the rows as they were", async () => {
 test("highlighting repaints the drawer's pair when a jump opened it outside the loaded rows", async () => {
   const api = fakeApi({ traffic: [pair("b"), pair("a")], changed: 1 });
   api.queryTraffic = async (req) => {
-    if (req.Query.startsWith("number")) return { Items: [pair("z", { Number: 9 })], NextCursor: null, AsOf: "p9", IndexComplete: true };
-    return { Items: [pair("b"), pair("a")], NextCursor: null, PrevCursor: null, AsOf: "p9", IndexComplete: true };
+    if (req.Query.startsWith("number")) return { Items: [pair("z", { Number: 9 })], NextCursor: null, AsOf: "p9", IndexComplete: true, Excluded: { types: [], sources: [] } };
+    return { Items: [pair("b"), pair("a")], NextCursor: null, PrevCursor: null, AsOf: "p9", IndexComplete: true, Excluded: { types: [], sources: [] } };
   };
   const store = createLedgerStore(api);
   await store.populate();

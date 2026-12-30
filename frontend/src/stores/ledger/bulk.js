@@ -5,7 +5,7 @@ import { LAUNCHPADS_EACH_MAX } from "../../lib/ledger/pairs.js";
 import { requestCount } from "../../lib/ledger/counts.js";
 import { incompleteJobs } from "../../lib/ledger/selectionIncomplete.js";
 import { pendingLaunchIDs } from "../../lib/launchPending.js";
-import { coveredRows, sameList, tableRows } from "./state.js";
+import { coveredRows, sameExcluded, tableRows } from "./state.js";
 
 /**
  * Bulk changes through `api`. The rows are read again in place afterwards
@@ -64,8 +64,7 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
     if (selection.ids) return selection.ids.map(String);
     const sameResults =
       selection.query === core.current.query.ranQuery &&
-      sameList(selection.exclusion, core.current.exclusion) &&
-      sameList(selection.source_exclusion ?? [], core.current.sourceExclusion);
+      sameExcluded({ types: selection.exclusion, sources: selection.source_exclusion ?? [] }, core.current.results.excluded);
     return sameResults ? coveredRows(core.current, selection.as_of) : [];
   }
 

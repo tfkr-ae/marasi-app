@@ -14,6 +14,9 @@ export function createProjectList(client, { key, normalize, getDefault, setDefau
   const settings = createClientSettings(client);
   // A promise of { list, own }, or null until read.
   let cached = null;
+  // Bumped by forget(), so a write that ends after it isn't taken for the
+  // list read since, which may be another project's.
+  let version = 0;
 
   async function load() {
     const setting = await settings.get(key);
@@ -43,8 +46,9 @@ export function createProjectList(client, { key, normalize, getDefault, setDefau
     /** Gives the project its own list. */
     async set(values) {
       const list = normalize(values);
+      const asked = version;
       await settings.set(key, list);
-      cached = Promise.resolve({ list, own: true });
+      cached = asked === version ? Promise.resolve({ list, own: true }) : null;
     },
     /** Drops the project's own list, so it follows the app default. */
     async reset() {
@@ -58,6 +62,7 @@ export function createProjectList(client, { key, normalize, getDefault, setDefau
     },
     /** Reads the project's list afresh on next use. */
     forget() {
+      version++;
       cached = null;
     },
   };

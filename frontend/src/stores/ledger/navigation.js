@@ -118,6 +118,7 @@ export function createNavigation(core, api, win, sel) {
       page = await api.queryTraffic(
         pageRequest(core.current.query.ranQuery, core.current.sort, {
           AsOf: r.shownAsOf ?? r.asOf ?? "",
+          Exclusion: r.excluded,
           Direction: end ? "backward" : "forward",
         }),
       );
@@ -149,7 +150,6 @@ export function createNavigation(core, api, win, sel) {
         hidden: prev.hidden,
         newCount: prev.newCount,
         newCapped: prev.newCapped,
-        newHidden: prev.newHidden,
         reset: win.nextReset(),
       };
     });
@@ -184,7 +184,7 @@ export function createNavigation(core, api, win, sel) {
   async function onePair(condition, orderBy) {
     const r = core.current.results;
     const page = await api.queryTraffic({
-      ...pageRequest(withinQuery(condition), core.current.sort, { AsOf: r.shownAsOf ?? r.asOf ?? "", Limit: 1 }),
+      ...pageRequest(withinQuery(condition), core.current.sort, { AsOf: r.shownAsOf ?? r.asOf ?? "", Exclusion: r.excluded, Limit: 1 }),
       OrderBy: orderBy,
     });
     return page.QueryError ? null : (page.Items?.[0] ?? null);
@@ -247,7 +247,8 @@ export function createNavigation(core, api, win, sel) {
       return { pair };
     }
     const { desc } = core.current.sort;
-    const asOf = core.current.results.shownAsOf ?? core.current.results.asOf ?? "";
+    const { excluded: Exclusion } = core.current.results;
+    const AsOf = core.current.results.shownAsOf ?? core.current.results.asOf ?? "";
     // From N on (N first), and up to N (N last), read backward. These are
     // two walks joined at N, which Marasi's cursors don't promise to line
     // up in general (a pair can keep its pre-response place within one
@@ -259,9 +260,9 @@ export function createNavigation(core, api, win, sel) {
     let after, before, above;
     try {
       [after, before, above] = await Promise.all([
-        api.queryTraffic(pageRequest(from, core.current.sort, { AsOf: asOf })),
-        api.queryTraffic(pageRequest(upTo, core.current.sort, { AsOf: asOf, Direction: "backward" })),
-        api.countTraffic(withinQuery(`number ${desc ? ">" : "<"} ${number}`), "", { AsOf: asOf }),
+        api.queryTraffic(pageRequest(from, core.current.sort, { AsOf, Exclusion })),
+        api.queryTraffic(pageRequest(upTo, core.current.sort, { AsOf, Exclusion, Direction: "backward" })),
+        api.countTraffic(withinQuery(`number ${desc ? ">" : "<"} ${number}`), "", { AsOf, Exclusion }),
       ]);
     } catch (err) {
       console.error("Reading traffic failed:", err);
@@ -283,7 +284,6 @@ export function createNavigation(core, api, win, sel) {
       shownAsOf: r.shownAsOf ?? after.AsOf ?? null,
       count: r.count,
       hidden: r.hidden,
-      newHidden: r.newHidden,
       reset: win.nextReset(),
     }));
     return { pair };

@@ -4,11 +4,13 @@
 // service does (snake_case, refusals as ServiceErrors).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { get } from "svelte/store";
 import { fakeServiceClient as fakeClient } from "./fakeServiceClient.js";
 import { createLedgerApi, toUpgradeEvent } from "./ledgerApi.js";
 import { toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { createExclusion } from "./contentTypeExclusion.js";
 import { createSourceExclusion } from "./sourceExclusion.js";
+import { createLedgerStore, selectionSpec } from "./createLedgerStore.js";
 
 const notFound = { status: 404, body: { error: "not_found" } };
 
@@ -186,34 +188,69 @@ test("reads and counts leave out the hidden sources, unless the exclusion is ign
   assert.deepEqual(client.calls.at(-1).query, { direction: "forward", limit: 10 });
   await api.countTraffic("", "", { IgnoreExclusion: true });
   assert.deepEqual(client.calls.at(-1).query, {});
+  assert.equal(await api.newestID(), "", "a project without requests");
   await api.countTraffic("", "", { Exclusion: { types: [], sources: ["launchpad"] } });
   assert.deepEqual(client.calls.at(-1).query, { exclude_source: ["launchpad"] });
 });
 
-test("hidden sources: the default until the project keeps its own, saved apart from the content types", async () => {
-  let stored = notFound;
+// The store and its api together: what ⌘A leaves out is what the rows did,
+// whichever reads of the settings failed on the way.
+test("⌘A leaves out what its rows left out, after a failed read of what the project hides", async () => {
+  const down = { status: 500, body: { error: "internal" } };
+  const types = "/client-settings/marasi-app/ledger.exclusion";
+  let answers = { types: down, sources: down };
   const { api, client } = setup(
     {
-      [`GET ${SOURCES_KEY}`]: () => stored,
-      [`PUT ${SOURCES_KEY}`]: (_, body) => (stored = { value: body.value }),
+      [`GET ${types}`]: () => answers.types,
+      [`GET ${SOURCES_KEY}`]: () => answers.sources,
+      "GET /traffic": { items: [summary(1)], next_cursor: null, prev_cursor: null, as_of: "01900001" },
+      "GET /traffic/count": { count: 1, capped: false },
     },
     undefined,
     { defaultSources: ["armory"] },
   );
-  assert.deepEqual(await api.getSources(), { sources: ["armory"], own: false, supported: true });
-  await api.setSources([]);
-  assert.deepEqual(stored, { value: [] });
-  assert.deepEqual(client.calls.filter((c) => c.method === "PUT").map((c) => c.path), [SOURCES_KEY]);
-  assert.deepEqual(await api.getSources(), { sources: [], own: true, supported: true });
+  const store = createLedgerStore(api);
+  await store.populate();
+  store.selectAll();
+  assert.equal(selectionSpec(get(store)), null, "no rows, and nothing says what they leave out");
 
-  // Another client's choice, read after a reconnect; one this app doesn't
-  // know would fail every read.
-  stored = { value: ["launchpad", "later"] };
+  const leftOut = () => {
+    const { exclude = [], exclude_source = [] } = client.calls.filter((call) => call.path === "/traffic" && call.query.limit > 1).at(-1).query;
+    return { exclusion: exclude, source_exclusion: exclude_source };
+  };
+  const selected = () => {
+    store.selectAll();
+    const { exclusion, source_exclusion } = selectionSpec(get(store));
+    return { exclusion, source_exclusion };
+  };
+  answers = { types: notFound, sources: notFound };
+  await store.runQuery("note:*");
+  assert.deepEqual(leftOut(), { exclusion: ["image/*"], source_exclusion: ["armory"] });
+  assert.deepEqual(selected(), leftOut());
+  await store.settled();
+  assert.deepEqual([get(store).sourceExclusion, get(store).sourcesFailed, get(store).exclusionFailed], [["armory"], false, false], "the menu agrees");
+
+  // Another client changes both; the resync can't read them, a later read can.
+  answers = { types: down, sources: down };
+  await store.resync();
+  assert.deepEqual(selected(), { exclusion: ["image/*"], source_exclusion: ["armory"] });
+  answers = { types: { value: ["text/css"] }, sources: { value: ["launchpad"] } };
+  await store.runQuery("note:*");
+  assert.deepEqual(selected(), { exclusion: ["text/css"], source_exclusion: ["launchpad"] });
+  assert.deepEqual(selected(), leftOut());
+});
+
+test("a list saved as the project switches isn't taken for the next project's", async () => {
+  let answer;
+  const saving = new Promise((resolve) => (answer = resolve));
+  let stored = notFound;
+  const { api } = setup({ [`GET ${SOURCES_KEY}`]: () => stored, [`PUT ${SOURCES_KEY}`]: () => saving });
+  const save = api.setSources(["armory"]);
   api.forgetExclusion();
+  stored = { value: ["launchpad"] };
+  answer({});
+  await save;
   assert.deepEqual((await api.getSources()).sources, ["launchpad"]);
-  stored = { value: "armory" };
-  api.forgetExclusion();
-  await assert.rejects(api.getSources(), /not a list/);
 });
 
 test("a Marasi without the option hides no source and is never asked to", async () => {
@@ -392,18 +429,15 @@ test("the exclusion: the app default until the project keeps its own, and back",
   assert.deepEqual(await api.getExclusion(), ["video/*"]);
 });
 
-test("the hidden sources: the app default until the project keeps its own, and back", async () => {
-  let stored;
-  const { api } = setup(
+test("the hidden sources: the app default until the project keeps its own, apart from its content types, and back", async () => {
+  let stored = notFound;
+  const { api, client } = setup(
     {
-      [`GET ${SOURCES_KEY}`]: () => (stored ? { key: "ledger.source_exclusion", value: stored } : notFound),
-      [`PUT ${SOURCES_KEY}`]: (_, body) => {
-        stored = body.value;
-        return { key: "ledger.source_exclusion", value: stored };
-      },
+      [`GET ${SOURCES_KEY}`]: () => stored,
+      [`PUT ${SOURCES_KEY}`]: (_, body) => (stored = { value: body.value }),
       [`DELETE ${SOURCES_KEY}`]: () => {
-        stored = undefined;
-        return { client: "marasi-app", key: "ledger.source_exclusion" };
+        stored = notFound;
+        return {};
       },
     },
     undefined,
@@ -413,14 +447,23 @@ test("the hidden sources: the app default until the project keeps its own, and b
 
   // Hiding neither is a choice, so the default doesn't reach the project.
   await api.setSources([]);
+  assert.deepEqual(stored, { value: [] });
+  assert.deepEqual(client.calls.filter((c) => c.method === "PUT").map((c) => c.path), [SOURCES_KEY]);
   await api.setDefaultSources(["launchpad", "armory"]);
   assert.deepEqual(await api.getDefaultSources(), ["armory", "launchpad"]);
   assert.deepEqual(await api.getSources(), { sources: [], own: true, supported: true });
 
   await api.resetSources();
   assert.deepEqual(await api.getSources(), { sources: ["armory", "launchpad"], own: false, supported: true });
-  await api.setDefaultSources([]);
-  assert.deepEqual(await api.getSources(), { sources: [], own: false, supported: true });
+
+  // Another client's choice, read after a reconnect; one this app doesn't
+  // know would fail every read.
+  stored = { value: ["launchpad", "later"] };
+  api.forgetExclusion();
+  assert.deepEqual((await api.getSources()).sources, ["launchpad"]);
+  stored = { value: "armory" };
+  api.forgetExclusion();
+  await assert.rejects(api.getSources(), /not a list/);
 });
 
 test("countContentTypes reads the project's content types and the sitemap job's state", async () => {

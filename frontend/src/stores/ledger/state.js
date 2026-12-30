@@ -38,11 +38,14 @@ export function emptyResults() {
     indexComplete: true,
     // { count, capped } once counted; null until then.
     count: null,
-    // Pairs the exclusions hide from these results, up to `shownAsOf`; null
+    // What these rows left out, as their page says: { types, sources }, or
+    // null before the first page. Everything about the results (counts, later
+    // pages, live pairs, ⌘A, the sitemap) goes by it, never by the project's
+    // setting, which can change or fail to load after the rows were read.
+    excluded: null,
+    // How many pairs that hides from the results, new ones included; null
     // when unknown.
     hidden: null,
-    // Hidden pairs captured after `shownAsOf`; null when unknown.
-    newHidden: 0,
     // Matches captured after `as_of` that the table doesn't show.
     newCount: 0,
     newCapped: false,
@@ -103,10 +106,11 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     selection: emptySelection(),
     // The focused pair's row, kept while its page is out of the window.
     focusRow: null,
-    // Content types the table hides: exact types and major/* values.
+    // The project's setting, which the Hidden menu edits (what the rows left
+    // out is `results.excluded`). Content types: exact types and major/*
+    // values.
     exclusion: [],
-    // Sources the table hides (lib/ledger/sources.js); [] when Marasi can't
-    // hide any.
+    // Sources (lib/ledger/sources.js); [] when Marasi can't hide any.
     sourceExclusion: [],
     // True once the project's exclusions have loaded (or failed to).
     exclusionLoaded: false,
@@ -262,6 +266,11 @@ export function sameList(a, b) {
   return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
 }
 
+/** Whether two of results' `excluded` leave out the same pairs. */
+export function sameExcluded(a, b) {
+  return a === b || (a != null && b != null && sameList(a.types, b.types) && sameList(a.sources, b.sources));
+}
+
 // The selection only holds pairs the results list: when a query, an
 // exclusion or a project switch removes some, they leave the selection.
 // When the focused pair leaves, the focus moves to the last one left, and
@@ -271,10 +280,7 @@ export function prunedSelection(state) {
   // A ⌘A selection lasts while the query and exclusions it was made under do.
   if (selection.query) {
     const { text, exclusion, sources } = selection.query;
-    const same =
-      text === state.query.ranQuery &&
-      sameList(exclusion, state.exclusion) &&
-      sameList(sources, state.sourceExclusion);
+    const same = text === state.query.ranQuery && sameExcluded({ types: exclusion, sources }, state.results.excluded);
     return same ? selection : emptySelection();
   }
   if (selection.ids.size === 0) return selection;

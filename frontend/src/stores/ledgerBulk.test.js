@@ -52,8 +52,9 @@ function fakeApi({ traffic = [], exclusion = [], sources = [], queries = {}, cha
       const rows = db
         .filter((p) => p.ID <= asOf && match(req.Query)(p) && !hidden(p))
         .sort((a, b) => (a.ID < b.ID ? 1 : -1));
-      return { Items: rows.map((p) => ({ ...p })), NextCursor: null, PrevCursor: null, AsOf: asOf || null, IndexComplete: true };
+      return { Items: rows.map((p) => ({ ...p })), NextCursor: null, PrevCursor: null, AsOf: asOf || null, IndexComplete: true, Excluded: { types: [...exclusion], sources: [...sources] } };
     },
+    newestID: async () => newest(),
     countTraffic: async (query, after, options = {}) => {
       calls.push(["countTraffic", query, after, { ...options }]);
       const left = options.Exclusion ? leaves(options.Exclusion.types, options.Exclusion.sources) : hidden;
@@ -144,7 +145,7 @@ test("⌘A counts its selection when the table's count may be out of date", asyn
   store.forgetCount();
   store.selectAll();
   await store.settled();
-  assert.deepEqual(api.calls.at(-1), ["countTraffic", "host:api", "", { AsOf: idOf(3) }]);
+  assert.deepEqual(api.calls.at(-1), ["countTraffic", "host:api", "", { AsOf: idOf(3), Exclusion: { types: [], sources: [] } }]);
   assert.equal(allSelectedLabel(get(store)), "All 2 matching selected");
 });
 

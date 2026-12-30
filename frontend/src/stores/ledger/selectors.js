@@ -31,8 +31,7 @@ export function newMatchesKind(state) {
  * query's results, or null when unknown.
  */
 export function hiddenCount(state) {
-  const { hidden, newHidden } = state.results;
-  return hidden == null || newHidden == null ? null : hidden + newHidden;
+  return state.results.hidden;
 }
 
 /**

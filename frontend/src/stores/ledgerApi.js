@@ -31,7 +31,9 @@ export function toUpgradeEvent(conn) {
 
 export function createLedgerApi(client, { exclusion, sources }) {
   const hides = createLedgerExclusion(exclusion, sources);
-  const excluded = (ignore) => (ignore ? null : hides.effective());
+  // What a read leaves out: nothing, a list of its own, or what the project hides.
+  const excluded = async ({ IgnoreExclusion, Exclusion }) =>
+    IgnoreExclusion ? { types: [], sources: [] } : (Exclusion ?? (await hides.effective()));
   // A bulk change: resolves to how many pairs changed.
   const bulk = async (route, body) => (await client.post(`/traffic/bulk/${route}`, body)).count;
 
@@ -39,18 +41,26 @@ export function createLedgerApi(client, { exclusion, sources }) {
     /** The client bound to its connection now, for a multi-step action (boundAction.js). */
     bind: () => client.bind?.(),
     // A page of the live view or of a query's results:
-    // { Query, OrderBy, Cursor, Direction, AsOf, Limit, IgnoreExclusion }.
-    queryTraffic: async (request, options) => readTraffic(client, request, await excluded(request.IgnoreExclusion), options),
+    // { Query, OrderBy, Cursor, Direction, AsOf, Limit, IgnoreExclusion,
+    // Exclusion }. Its `Excluded` is what it left out, { types, sources }:
+    // `Exclusion` when given, as later pages of the same results pass, else
+    // what the project hides now.
+    queryTraffic: async (request, options) => {
+      const Excluded = await excluded(request);
+      return { ...(await readTraffic(client, request, Excluded, options)), Excluded };
+    },
+    /** The id of the newest pair in the project, "" when it has none. */
+    newestID: async (options) => (await client.get("/traffic", { limit: 1 }, options)).as_of ?? "",
     // after: "" counts every match, else only pairs captured after that id.
     // options: { AsOf, IgnoreExclusion, Exclusion }; AsOf counts only pairs up
-    // to it, and Exclusion, { types, sources }, stands in for what the Ledger
-    // hides, as a selection's own does.
+    // to it, and Exclusion, { types, sources }, stands in for what the project
+    // hides, as the results' and a selection's own do.
     // callOptions: optional `{ signal }` for HTTP cancellation.
     countTraffic: async (query, after, options = {}, callOptions) =>
       countTraffic(
         client,
         { query, after, asOf: options.AsOf, matchedIn: options.MatchedIn ?? [] },
-        options.Exclusion ?? (await excluded(options.IgnoreExclusion)),
+        await excluded(options),
         callOptions,
       ),
     /** Reads the project's exclusions afresh on the next read. */

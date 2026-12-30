@@ -1,5 +1,5 @@
-// The Ledger store: the rows the table shows, the query, the sort, the
-// content-type exclusion and new matches. Every backend call goes through
+// The Ledger store: the rows the table shows, the query, the sort, what the
+// Ledger hides (content types and sources) and new matches. Every backend call goes through
 // the injected `api` (ledgerApi.js maps the service to it), so this module
 // loads under node --test.
 //
@@ -92,7 +92,10 @@ export function createLedgerStore(api) {
     if (next === current) return;
     // A fresh read of the results drops the selected pairs it doesn't list.
     // Pages leaving the window as the researcher scrolls drop nothing.
-    if (next.results.reset !== current.results.reset) {
+    if (
+      next.results.reset !== current.results.reset ||
+      (next.selection.query && next.results.excluded !== current.results.excluded)
+    ) {
       next = { ...next, selection: prunedSelection(next) };
     }
     // A ⌘A selection covers every loaded row up to its as_of.
@@ -153,11 +156,11 @@ export function createLedgerStore(api) {
     track,
   };
 
-  const win = createWindow(core, api, { exclusionLoaded: () => exclusion.loaded() });
+  const win = createWindow(core, api, { onFreshPage: () => exclusion.retryFailed() });
   const exclusion = createExclusion(core, api, win);
   const query = createQuery(core, api, win);
   const sel = createSelection(core, api, { knownCount: win.knownCount });
-  const live = createLive(core, api, win, sel);
+  const live = createLive(core, api, win, { setSelection: sel.setSelection, loadTypeCounts: exclusion.loadTypeCounts });
   const nav = createNavigation(core, api, win, sel);
   const bulk = createBulk(core, api, {
     refresh: win.refresh,
