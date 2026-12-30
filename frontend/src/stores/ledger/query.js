@@ -5,7 +5,7 @@ import { DEFAULT_SORT, emptyQueryState } from "./state.js";
 import { isLiveNewestFirst, isQueryActive } from "./selectors.js";
 
 /** How long the query box waits after the last keystroke before running. */
-export const QUERY_DELAY_MS = 700;
+export const QUERY_DELAY_MS = 150;
 
 // Fields a header click sorts newest first rather than ascending.
 const NEWEST_FIRST_FIELDS = new Set(["number", "requested_at"]);
@@ -54,6 +54,8 @@ export function createQuery(core, api, win) {
       clearQuery({ keepText: true });
       return;
     }
+    latestRequest++;
+    win.cancelQueryRead?.();
     update((state) => ({ ...state, queryPending: true }));
     delayTimer = setTimeout(() => runQuery(text), QUERY_DELAY_MS);
   }

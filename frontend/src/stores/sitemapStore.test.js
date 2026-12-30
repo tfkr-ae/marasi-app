@@ -6,8 +6,10 @@ import {
   hostCountLabel,
   sitemapRows,
   sitemapScope,
+  visibleLevelsOf,
   EXPAND_ALL_LIMIT,
   FETCH_SIZE,
+  SCROLL_SETTLE_MS,
   STEP,
   WINDOWS,
   sitemapWindow,
@@ -471,19 +473,162 @@ test("showing more of a level doesn't mark its counts stale", async () => {
   await store.settled();
 });
 
-test("a reload reads every open level in one call, in groups of 64", async () => {
+test("a reload reads visible open levels first, leaving off-screen levels stale until scrolled into view", async () => {
   const names = Array.from({ length: 70 }, (_, i) => `${API}/n${i}`);
   const tree = { "": [child(API, 70, { hasChildren: true })], [API]: names.map((n) => child(n, 1, { hasChildren: true })) };
+  for (const n of names) tree[n] = [child(`${n}/leaf`, 1)];
+  const api = fakeApi({ tree });
+  const store = await loadedStore(api);
+  store.setWindow(names.length);
+  store.toggle(API);
+  for (const n of names) store.toggle(n);
+  await store.settled();
+
+  // Report a small visible slice at the top of the tree.
+  store.setVisible(["", API, names[0], names[1]]);
+  const beforeReload = api.levelCalls.length;
+  store.setContext({ ...LIVE, query: "note:*", asOf: "pair-9" });
+  await store.settled();
+
+  assert.deepEqual(
+    api.levelCalls.slice(beforeReload).map((c) => c.Nodes),
+    [["", API, names[0], names[1]]],
+    "only the roots and visible open levels read on reload",
+  );
+  const rowFor = (name) => sitemapRows(get(store)).find((r) => r.kind === "node" && r.node.Name === name);
+  assert.equal(rowFor(`${names[0]}/leaf`).stale, false, "visible open level is fresh");
+  assert.equal(rowFor(`${names[50]}/leaf`).stale, true, "off-screen open level keeps its rows marked stale");
+
+  // Scrolling down lazily fetches only the newly visible stale levels.
+  const beforeScroll = api.levelCalls.length;
+  store.setVisible(["", names[50], names[51]]);
+  await store.settled();
+  assert.deepEqual(
+    api.levelCalls.slice(beforeScroll).map((c) => c.Nodes),
+    [[names[50], names[51]]],
+    "already-fresh roots are not reread on scroll",
+  );
+  assert.equal(rowFor(`${names[50]}/leaf`).stale, false);
+  assert.equal(rowFor(`${names[60]}/leaf`).stale, true);
+
+  // If more than 64 open levels are visible at once, they still batch in groups of 64.
+  const beforeBig = api.levelCalls.length;
+  store.setVisible(["", API, ...names]);
+  await store.settled();
+  assert.deepEqual(
+    api.levelCalls.slice(beforeBig).map((c) => c.Nodes.length),
+    [64, 2],
+    "remaining 66 stale levels batch in groups of 64",
+  );
+  assert.ok(sitemapRows(get(store)).every((r) => !r.stale));
+});
+
+test("scroll-deferred setVisible coalesces rapid scrolling, and a collapsed dock reloads only roots until reopened", async (t) => {
+  const names = Array.from({ length: 10 }, (_, i) => `${API}/n${i}`);
+  const tree = { "": [child(API, 10, { hasChildren: true })], [API]: names.map((n) => child(n, 1, { hasChildren: true })) };
   for (const n of names) tree[n] = [child(`${n}/leaf`, 1)];
   const api = fakeApi({ tree });
   const store = await loadedStore(api);
   store.toggle(API);
   for (const n of names) store.toggle(n);
   await store.settled();
+
+  // Dock collapses (unmounts): reload fetches only roots.
+  store.setVisible([]);
+  const beforeCollapsed = api.levelCalls.length;
   store.setContext({ ...LIVE, query: "note:*", asOf: "pair-9" });
   await store.settled();
-  assert.deepEqual(api.levelCalls.slice(-2).map((c) => c.Nodes.length), [64, 8]);
-  assert.ok(sitemapRows(get(store)).every((r) => !r.stale));
+  assert.deepEqual(api.levelCalls.slice(beforeCollapsed).map((c) => c.Nodes), [[""]]);
+
+  // Rapid scrolling while stale coalesces to one call for the final viewport.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const beforeScroll = api.levelCalls.length;
+  store.setVisible(["", names[1], names[2]], { defer: true });
+  t.mock.timers.tick(SCROLL_SETTLE_MS - 1);
+  store.setVisible(["", names[7], names[8]], { defer: true });
+  t.mock.timers.tick(SCROLL_SETTLE_MS - 1);
+  assert.equal(api.levelCalls.length, beforeScroll, "rapid scroll updates wait for settle");
+  t.mock.timers.tick(1);
+  t.mock.timers.reset();
+  await store.settled();
+
+  assert.deepEqual(
+    api.levelCalls.slice(beforeScroll).map((c) => c.Nodes),
+    [[names[7], names[8]]],
+    "only the final scroll viewport is fetched",
+  );
+});
+
+test("Find, In scope, showMore and offline failures handle stale off-screen levels cleanly", async () => {
+  const OTHER = "https://other.test";
+  const api = fakeApi({
+    tree: {
+      "": [
+        child(API, 5, { hasChildren: true, inScope: false }),
+        child(OTHER, 3, { hasChildren: true, inScope: true }),
+      ],
+      [API]: [child(V2, 5, { hasChildren: true, inScope: false })],
+      [V2]: many(V2, FETCH_SIZE + 5),
+      [OTHER]: [child(`${OTHER}/secret`, 3, { inScope: true })],
+    },
+  });
+  const store = await loadedStore(api);
+  store.toggle(API);
+  store.toggle(V2);
+  store.toggle(OTHER);
+  await store.settled();
+
+  // Only API is in view during the reload; OTHER and V2 remain stale off screen.
+  store.setVisible(["", API]);
+  store.setContext({ ...LIVE, query: "note:*", asOf: "pair-9" });
+  await store.settled();
+  assert.equal(get(store).levels[OTHER].stale, true);
+  assert.equal(get(store).levels[V2].stale, true);
+
+  // Switching to In scope (or typing in Find) brings OTHER into visibleRows.
+  store.setScope("in_scope");
+  const inScopeVisible = visibleLevelsOf(sitemapRows(get(store), "secret"));
+  const beforeFind = api.levelCalls.length;
+  store.setVisible(inScopeVisible);
+  await store.settled();
+  assert.deepEqual(api.levelCalls.slice(beforeFind).map((c) => c.Nodes), [[OTHER]]);
+  assert.equal(get(store).levels[OTHER].stale, false);
+
+  // showMore on a stale level reads page 1 fresh instead of sending an old cursor.
+  const beforeMore = api.levelCalls.length;
+  store.showMore(V2);
+  await store.settled();
+  assert.deepEqual(api.levelCalls[beforeMore].Nodes, [V2]);
+  assert.deepEqual(api.levelCalls[beforeMore].Cursors, {});
+  assert.equal(get(store).levels[V2].stale, false);
+
+  // An offline failure on a lazy read keeps old counts visibly stale without retry-looping.
+  store.setScope("all");
+  store.setVisible(["", API]);
+  store.setContext({ ...LIVE, query: "status_code >= 500", asOf: "pair-10" });
+  await store.settled();
+  const realRead = api.listSitemapLevels;
+  let failReads = 0;
+  api.listSitemapLevels = async () => {
+    failReads++;
+    throw new Error("offline");
+  };
+  store.setVisible(["", OTHER]);
+  await store.settled();
+  assert.equal(failReads, 1);
+  assert.equal(get(store).levels[OTHER].failed, true);
+  assert.equal(get(store).levels[OTHER].stale, true, "existing counts stay stale after a failed reload");
+
+  // Re-reporting the same viewport does not retry in a loop until an explicit reload.
+  store.setVisible(["", OTHER]);
+  await store.settled();
+  assert.equal(failReads, 1);
+
+  api.listSitemapLevels = realRead;
+  store.reload();
+  await store.settled();
+  assert.equal(get(store).levels[OTHER].failed, false);
+  assert.equal(get(store).levels[OTHER].stale, false);
 });
 
 test("an older reload's answer arriving after a newer one's is dropped", async () => {

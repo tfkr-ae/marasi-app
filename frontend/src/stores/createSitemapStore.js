@@ -26,6 +26,10 @@ export const STEP = 50;
 export const SITEMAP_SETTLE_MS = 400;
 /** Levels per ListSitemapLevels call: Marasi's MaxSitemapLevels. */
 const MAX_LEVELS = 64;
+/** Rows covered by a reload when no viewport has reported its visible rows yet. */
+export const DEFAULT_VISIBLE_ROWS = 50;
+/** How long scroll-driven lazy reloads wait to coalesce rapid scrolling. */
+export const SCROLL_SETTLE_MS = 60;
 /** Nodes one Expand all opens; pressing it again carries on from there. */
 export const EXPAND_ALL_LIMIT = 512;
 /** Pairs whose response is still awaited, kept to count their 5xx. */
@@ -167,6 +171,7 @@ export function sitemapRows(state, find = "", { isPartial, isIncluded, hasInclud
       const childLevel = state.levels[node.Name];
       rows.push({
         kind: "node",
+        parent,
         node,
         depth,
         open,
@@ -178,7 +183,7 @@ export function sitemapRows(state, find = "", { isPartial, isIncluded, hasInclud
       });
       if (!open || !node.HasChildren) continue;
       if (!childLevel || (childLevel.loading && childLevel.children.length === 0)) {
-        rows.push({ kind: "loading", depth: depth + 1 });
+        rows.push({ kind: "loading", parent: node.Name, depth: depth + 1 });
       } else if (childLevel.failed && childLevel.children.length === 0) {
         rows.push({ kind: "failed", parent: node.Name, depth: depth + 1 });
       } else {
@@ -192,6 +197,20 @@ export function sitemapRows(state, find = "", { isPartial, isIncluded, hasInclud
   };
   walk("", 0, needle !== "");
   return rows;
+}
+
+/**
+ * The level names (always starting with "") needed to render `rows` cleanly:
+ * each row's parent level, plus any open branch row whose own children sit
+ * directly below it (even when its cached children are currently empty).
+ */
+export function visibleLevelsOf(rows) {
+  const seen = new Set([""]);
+  for (const row of rows) {
+    if (row.parent) seen.add(row.parent);
+    if (row.kind === "node" && row.open && row.node.HasChildren) seen.add(row.node.Name);
+  }
+  return [...seen];
 }
 
 // The names from an origin down to `leaf`: origin, origin/a, origin/a/b, …
@@ -229,8 +248,18 @@ export function createSitemapStore(api) {
   // dropped and aborted on the service.
   let generation = 0;
   let genAbort = new AbortController();
+  // Visible level names reported by the dock (`null` until a view attaches,
+  // `[]` while collapsed/unmounted). Off-screen open levels stay stale after a
+  // reload and fetch lazily once they scroll into view.
+  let visible = null;
+  let lazyTimer = null;
+  let busyCount = 0;
+
   function nextGeneration() {
     generation++;
+    busyCount = 0;
+    clearTimeout(lazyTimer);
+    lazyTimer = null;
     genAbort.abort();
     genAbort = new AbortController();
     return { gen: generation, signal: genAbort.signal };
@@ -263,27 +292,112 @@ export function createSitemapStore(api) {
     };
   }
 
+  function isReady() {
+    const { ready, query, asOf } = current.context;
+    return ready && (!query || Boolean(asOf));
+  }
+
+  function fetchInGroups(names, gen, signal) {
+    if (names.length === 0) return Promise.resolve();
+    const groups = [];
+    for (let i = 0; i < names.length; i += MAX_LEVELS) groups.push(names.slice(i, i + MAX_LEVELS));
+    return Promise.all(groups.map((group) => fetchLevels(group, gen, signal)));
+  }
+
+  function reloadTargets() {
+    const candidates =
+      visible !== null
+        ? visible
+        : visibleLevelsOf(sitemapRows(current).slice(0, DEFAULT_VISIBLE_ROWS));
+    const seen = new Set([""]);
+    for (const name of candidates) {
+      if (name && current.open[name]) seen.add(name);
+    }
+    return [...seen];
+  }
+
+  function staleVisibleTargets() {
+    if (!visible || visible.length === 0) return [];
+    const out = [];
+    for (const name of visible) {
+      const level = current.levels[name];
+      if (name !== "" && !current.open[name] && !level?.stale) continue;
+      if (!level || (level.stale && !level.loading && !level.failed)) out.push(name);
+    }
+    return out;
+  }
+
+  function fetchStaleGroups(names, gen, signal) {
+    if (names.length === 0) return Promise.resolve();
+    busyCount++;
+    return track(
+      (async () => {
+        try {
+          await fetchInGroups(names, gen, signal);
+        } finally {
+          if (gen === generation) {
+            busyCount = Math.max(0, busyCount - 1);
+            if (busyCount === 0 && lazyTimer === null) flushStaleVisible();
+          }
+        }
+      })(),
+    );
+  }
+
+  function flushStaleVisible() {
+    clearTimeout(lazyTimer);
+    lazyTimer = null;
+    if (!isReady() || busyCount > 0) return Promise.resolve();
+    const needed = staleVisibleTargets();
+    if (needed.length === 0) return Promise.resolve();
+    return fetchStaleGroups(needed, generation, genAbort.signal);
+  }
+
   /**
-   * Reads the origins and every open level again, keeping how many each
-   * shows; their counts show as stale until the answer lands. One
-   * ListSitemapLevels call reads them all (Marasi resolves the query once
-   * for the lot), in groups of MAX_LEVELS; a newer reload's answer wins.
-   * Closed levels are dropped and read when they next open.
+   * Reports the level names currently in view (`visibleLevelsOf(visibleRows)`),
+   * or `[]` when the dock is hidden. Any open level in view that is still stale
+   * from a reload (or missing) is fetched; `defer: true` coalesces rapid
+   * scrolling by `SCROLL_SETTLE_MS`.
+   */
+  function setVisible(names, { defer = false } = {}) {
+    visible = names == null ? null : [...new Set(names)];
+    if (!visible || visible.length === 0) {
+      clearTimeout(lazyTimer);
+      lazyTimer = null;
+      return Promise.resolve();
+    }
+    if (!isReady() || staleVisibleTargets().length === 0) return Promise.resolve();
+    if (defer) {
+      clearTimeout(lazyTimer);
+      lazyTimer = setTimeout(() => {
+        lazyTimer = null;
+        flushStaleVisible();
+      }, SCROLL_SETTLE_MS);
+      lazyTimer.unref?.();
+      return Promise.resolve();
+    }
+    return flushStaleVisible();
+  }
+
+  /**
+   * Reads the origins and visible open levels again, keeping how many each
+   * shows; every open level's counts show as stale until its read lands.
+   * Off-screen open levels stay stale and read lazily once they scroll into
+   * view (`setVisible`). One ListSitemapLevels call reads each batch (up to
+   * MAX_LEVELS); a newer reload's answer wins. Closed levels are dropped and
+   * read when they next open.
    */
   function reload() {
     const { gen, signal } = nextGeneration();
-    const { ready, query, asOf } = current.context;
     const names = ["", ...Object.keys(current.levels).filter((name) => name !== "" && current.open[name])];
     const levels = {};
     for (const name of names) {
       const level = current.levels[name];
-      if (level) levels[name] = level.children.length ? { ...level, stale: true } : level;
+      if (level) levels[name] = { ...level, loading: false, failed: false, stale: true };
     }
     update((state) => ({ ...state, levels }));
-    if (!ready || (query && !asOf)) return Promise.resolve();
-    const groups = [];
-    for (let i = 0; i < names.length; i += MAX_LEVELS) groups.push(names.slice(i, i + MAX_LEVELS));
-    return Promise.all(groups.map((group) => fetchLevels(group, gen, signal)));
+    if (!isReady()) return Promise.resolve();
+    return fetchStaleGroups(reloadTargets(), gen, signal);
   }
 
   // Reads a page of each of `names` in one call: the first page replaces
@@ -325,7 +439,15 @@ export function createSitemapStore(api) {
           console.error("Reading the sitemap levels failed:", err);
           update((state) => {
             const next = { ...state.levels };
-            for (const name of names) next[name] = { ...next[name], loading: false, failed: true, stale: false };
+            for (const name of names) {
+              const prev = next[name];
+              next[name] = {
+                ...prev,
+                loading: false,
+                failed: true,
+                stale: Boolean(prev?.stale && prev?.children?.length),
+              };
+            }
             return { ...state, levels: next };
           });
         }),
@@ -370,16 +492,21 @@ export function createSitemapStore(api) {
     if ((sitemapScope(current) === "matching") !== (before === "matching")) reload();
   }
 
-  /** Opens or closes a node; its children load the first time it opens. */
+  /** Opens or closes a node; its children load the first time it opens or when stale. */
   function toggle(name) {
     const open = !current.open[name];
     update((state) => ({ ...state, open: { ...state.open, [name]: open } }));
-    if (open && !current.levels[name]) fetchLevels([name], generation, genAbort.signal);
+    if (!open || !isReady()) return;
+    const level = current.levels[name];
+    if (!level || level.failed || (level.stale && !level.loading)) {
+      fetchLevels([name], generation, genAbort.signal);
+    }
   }
 
   /**
-   * Opens `names` and reads the levels among them that haven't loaded, in
-   * groups of MAX_LEVELS. A reload that is still to come reads them otherwise.
+   * Opens `names` and reads the levels among them that haven't loaded (or are
+   * stale), in groups of MAX_LEVELS. A reload that is still to come reads them
+   * otherwise.
    */
   async function openNodes(names, gen, signal) {
     update((state) => {
@@ -387,12 +514,12 @@ export function createSitemapStore(api) {
       for (const name of names) open[name] = true;
       return { ...state, open };
     });
-    const { ready, query, asOf } = current.context;
-    if (!ready || (query && !asOf)) return;
-    const unread = names.filter((name) => !current.levels[name] || current.levels[name].failed);
-    const groups = [];
-    for (let i = 0; i < unread.length; i += MAX_LEVELS) groups.push(unread.slice(i, i + MAX_LEVELS));
-    await Promise.all(groups.map((group) => fetchLevels(group, gen, signal)));
+    if (!isReady()) return;
+    const unread = names.filter((name) => {
+      const level = current.levels[name];
+      return !level || level.failed || (level.stale && !level.loading);
+    });
+    await fetchInGroups(unread, gen, signal);
   }
 
   /**
@@ -478,6 +605,10 @@ export function createSitemapStore(api) {
     if (!level) return;
     const more = level.more + STEP;
     updateLevel(name, (l) => ({ ...l, more }));
+    if (level.stale) {
+      if (!level.loading && isReady()) fetchLevels([name], generation, genAbort.signal);
+      return;
+    }
     if (current.window + more > level.children.length && level.cursor && !level.loading) {
       fetchLevels([name], generation, genAbort.signal, { [name]: level.cursor });
     }
@@ -631,6 +762,7 @@ export function createSitemapStore(api) {
     subscribe,
     setContext,
     setScope,
+    setVisible,
     reload,
     toggle,
     expandSubtree,
