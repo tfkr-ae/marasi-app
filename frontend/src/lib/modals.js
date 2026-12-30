@@ -19,6 +19,25 @@ export function confirmModal(options) {
 }
 
 /**
+ * Asks with a confirm modal and resolves to whether it was confirmed. Closed
+ * any other way, such as by a connection switch, which clears the modals
+ * without an answer, it resolves to false.
+ */
+export function askModal(modalStore, options) {
+  return new Promise((resolve) => {
+    const modal = confirmModal({ ...options, response: (ok) => resolve(ok === true) });
+    modalStore.trigger(modal);
+    let stop = null;
+    const seen = (queue) => {
+      if (queue.includes(modal)) return;
+      resolve(false);
+      stop?.();
+    };
+    stop = modalStore.subscribe(seen);
+  });
+}
+
+/**
  * A Skeleton prompt modal with `title` and `body` escaped as text. `value`
  * stays unescaped because Skeleton binds it directly to the `<input>`.
  */

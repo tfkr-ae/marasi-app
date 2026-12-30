@@ -81,7 +81,8 @@
 	import { linkedTo } from "../../lib/ledger/drawer.js";
 	import { newRecord } from "../../lib/logbook/recordEditor.js";
 	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
-	import { confirmModal } from "../../lib/modals.js";
+	import { askModal, confirmModal } from "../../lib/modals.js";
+	import { runWarning } from "../../lib/scopeWarning.js";
 	import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
 	import { deletionFailure } from "../../lib/armory/deletion.js";
 	import { armoryMenuFor, pairTarget, runArmoryAction } from "../../lib/armory/rowMenu.js";
@@ -145,6 +146,7 @@
 	let validationReady = false;
 	let validationTimer;
 	let validationRequest = 0;
+	let validationAbort;
 	let settingsOpen = savedSettingsOpen;
 	let drawerMaximised = false;
 	let drawerExpanded = savedDrawerExpanded;
@@ -271,6 +273,8 @@
 		concurrent,
 	) {
 		clearTimeout(validationTimer);
+		validationAbort?.abort();
+		const abort = (validationAbort = new AbortController());
 		const request = ++validationRequest;
 		validationError = "";
 		validating = !!templateId;
@@ -278,12 +282,16 @@
 
 		validationTimer = setTimeout(async () => {
 			try {
-				await armoryStore.validateRun({
-					rawTemplate: template,
-					attackType: type,
-					wordlists,
-					maxConcurrent: concurrent,
-				});
+				await armoryStore.validateRun(
+					{
+						rawTemplate: template,
+						attackType: type,
+						useHTTPS,
+						wordlists,
+						maxConcurrent: concurrent,
+					},
+					{ signal: abort.signal },
+				);
 			} catch (error) {
 				if (request === validationRequest)
 					validationError = String(error);
@@ -298,6 +306,8 @@
 	let destroyed = false;
 	onDestroy(() => {
 		destroyed = true;
+		clearTimeout(validationTimer);
+		validationAbort?.abort();
 		document.documentElement.classList.remove("has-mobile-fullscreen");
 	});
 
@@ -435,8 +445,16 @@
 		});
 	}
 
+	// Asks before a run that leaves the scope, or whose URLs Marasi couldn't
+	// all check. Resolves to whether to start it.
+	async function confirmScope(scope) {
+		const warning = runWarning(scope);
+		if (!warning) return true;
+		return !destroyed && askModal(modalStore, { ...warning, buttonTextConfirm: "Start anyway" });
+	}
+
 	async function createRun(start) {
-		if (!selectedTemplate || validating || validationError) return;
+		if (!selectedTemplate || launching || validating || validationError) return;
 		templateEditor?.cancelPrettify();
 		launching = true;
 		const templateId = selectedTemplate.ID;
@@ -444,6 +462,7 @@
 			const run = await armoryStore.launchRun(
 				{
 					templateId,
+					rawTemplate,
 					attackType,
 					useHTTPS,
 					wordlists: selectedWordlists,
@@ -452,6 +471,7 @@
 				{
 					save: saveTemplate,
 					start,
+					confirmScope,
 					created: (made) => {
 						selectedRunId = made.ID;
 						armoryStore.selectRun(templateId, made.ID);
@@ -479,14 +499,22 @@
 		selectRun(run);
 	}
 
+	// The draft run being checked or asked about, so a second press doesn't
+	// ask twice.
+	let startingRunId = null;
+
 	async function startRun(run) {
+		if (startingRunId) return;
+		startingRunId = run.ID;
 		try {
-			await armoryStore.startRun(run.ID);
+			if (!(await armoryStore.startRun(run.ID, { confirmScope }))) return;
 			if (run.TemplateID === selectedTemplateId) selectedRunId = run.ID;
 			armoryStore.selectRun(run.TemplateID, run.ID);
 			notify("Run started");
 		} catch (error) {
 			reportError(error);
+		} finally {
+			startingRunId = null;
 		}
 	}
 

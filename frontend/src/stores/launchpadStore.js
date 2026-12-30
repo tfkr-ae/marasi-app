@@ -29,6 +29,7 @@ export {
   selectedEntryIds,
   sendOf,
   sendProblemOf,
+  launchURLOf,
   sentOf,
   sentText,
   viewOf,

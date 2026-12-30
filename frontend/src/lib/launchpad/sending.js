@@ -128,6 +128,26 @@ export function sendProblem({ raw, useHttps, send }) {
   return null;
 }
 
+// The path a request's first line names, without its query, "/" for none. A
+// raw launch can hold anything, so what a URL can't is escaped.
+function pathOf(raw) {
+  const target = /^\S+[ \t]+(\S+)/.exec((raw ?? "").split("\n", 1)[0])?.[1] ?? "";
+  const path = (/^[a-z][a-z0-9+.-]*:\/\/[^/?]*(.*)$/i.exec(target)?.[1] ?? target).split("?")[0];
+  if (!path.startsWith("/")) return "/";
+  return path.replace(/%(?![0-9a-f]{2})/gi, "%25").replace(/#/g, "%23").replace(/[\x00-\x1f\x7f]/g, encodeURIComponent);
+}
+
+/**
+ * The URL a draft { raw, useHttps, send } launches to, for a scope check:
+ * where it connects, whatever its Host says, and the path without the query,
+ * which scope never matches. `connection`, a launch connection, takes the
+ * place of the target. Null when it names no host.
+ */
+export function launchURL({ raw, useHttps, send = null, connection = null }) {
+  const at = connection ? { host: connection.Host, port: connection.Port, tls: connection.TLS } : targetOf({ raw, useHttps, send });
+  return at ? `${at.tls ? "https" : "http"}://${targetText({ host: at.host, port: at.port ?? null })}${pathOf(raw)}` : null;
+}
+
 /** Why no connection can be opened to where a draft would go, as `sendProblem`, or null. */
 export const connectProblem = (draft) => sendProblem(draft) ?? (targetOf(draft) ? null : { field: "target", text: "No Host to follow" });
 
