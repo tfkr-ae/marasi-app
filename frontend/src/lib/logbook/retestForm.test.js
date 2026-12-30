@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildRetestPayload,
   formatRetestTimestamp,
   fromLocalDateTimeInput,
+  retestChangedElsewhere,
   retestEditDirty,
   retestRequestsDiff,
   toLocalDateTimeInput,
@@ -73,4 +75,57 @@ test("retestRequestsDiff reports added, removed, dirty state, and summary phrase
     dirty: true,
     summary: ["+2 requests", "−1 request"],
   });
+});
+
+test("buildRetestPayload omits TestedAt when untouched on create or edit and sends RFC 3339 UTC ISO when modified", () => {
+  const initialLocal = "2026-06-10T16:20";
+  // Untouched create: omits TestedAt so the service stamps exact current UTC time.
+  const untouchedCreate = buildRetestPayload({
+    status: "Fixed",
+    note: "Verified patch",
+    testedAtLocal: initialLocal,
+    initialTestedAtLocal: initialLocal,
+  });
+  assert.deepEqual(untouchedCreate, { Status: "Fixed", Note: "Verified patch" });
+  assert.equal("TestedAt" in untouchedCreate, false);
+
+  // Untouched edit: omits TestedAt so sub-minute precision and sort order are preserved.
+  const untouchedEdit = buildRetestPayload({
+    status: "Partial",
+    note: "Updated note",
+    testedAtLocal: initialLocal,
+    initialTestedAtLocal: initialLocal,
+  });
+  assert.deepEqual(untouchedEdit, { Status: "Partial", Note: "Updated note" });
+  assert.equal("TestedAt" in untouchedEdit, false);
+
+  // Modified timestamp: sends RFC 3339 UTC ISO.
+  const modified = buildRetestPayload({
+    status: "Vulnerable",
+    note: "Backdated",
+    testedAtLocal: "2026-06-10T16:25",
+    initialTestedAtLocal: initialLocal,
+  });
+  assert.deepEqual(modified, {
+    Status: "Vulnerable",
+    Note: "Backdated",
+    TestedAt: new Date(2026, 5, 10, 16, 25, 0).toISOString(),
+  });
+});
+
+test("retestChangedElsewhere detects remote status, note, or timestamp changes relative to initial snapshot", () => {
+  const tested = new Date(2026, 5, 10, 16, 20, 45);
+  const initial = {
+    status: "Vulnerable",
+    note: "Initial note",
+    testedAtLocal: "2026-06-10T16:20",
+  };
+  const same = { Status: "Vulnerable", Note: "Initial note", TestedAt: tested.toISOString() };
+  assert.equal(retestChangedElsewhere(initial, same), false);
+  assert.equal(retestChangedElsewhere(initial, { ...same, Status: "Fixed" }), true);
+  assert.equal(retestChangedElsewhere(initial, { ...same, Note: "Remote edit" }), true);
+  assert.equal(
+    retestChangedElsewhere(initial, { ...same, TestedAt: new Date(2026, 5, 10, 16, 21, 0).toISOString() }),
+    true,
+  );
 });

@@ -56,7 +56,7 @@
 			>
 				{tab.label}
 				{#if tab.missing}<AlertTriangle size={11} class="text-warning-700 dark:text-warning-400" />{/if}
-				{#if tab.key === "Findings"}<span class="text-3xs font-normal opacity-60">{links.length}</span>{:else if tab.count != null}<span class="text-3xs font-normal opacity-60" data-retest-tab-count>{tab.count}</span>{/if}
+				{#if tab.key === "Findings"}<span class="text-3xs font-normal tabular-nums opacity-60">{links.length}</span>{:else if tab.count != null}<span class="text-3xs font-normal tabular-nums text-dim-60" data-retest-tab-count>{tab.count}</span>{/if}
 				{#if active === tab.key}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
 			</button>
 		{/each}
@@ -71,7 +71,7 @@
 				data-text-panel={tab.key}
 			>
 				{#if tab.key === "Findings"}
-					<LinkedRecords {kind} {links} {wide} {onOpen} />
+					<LinkedRecords {store} {kind} {links} {wide} {onOpen} />
 				{:else}
 					<RecordText
 						{store}

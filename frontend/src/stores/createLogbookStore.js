@@ -769,19 +769,16 @@ export function createLogbookStore(api, timers = globalThis) {
       artifactCache.set(key, hit);
       return hit;
     }
-    const atEpoch = epoch;
     const pending = Promise.resolve()
       .then(() => api.getArtifact(id))
       .catch((error) => {
         if (artifactCache.get(key) === pending) artifactCache.delete(key);
         throw error;
       });
-    if (atEpoch === epoch) {
-      artifactCache.set(key, pending);
-      if (artifactCache.size > ARTIFACT_CACHE_LIMIT) {
-        const oldest = artifactCache.keys().next().value;
-        artifactCache.delete(oldest);
-      }
+    artifactCache.set(key, pending);
+    if (artifactCache.size > ARTIFACT_CACHE_LIMIT) {
+      const oldest = artifactCache.keys().next().value;
+      artifactCache.delete(oldest);
     }
     return pending;
   }
@@ -1643,9 +1640,9 @@ export function createLogbookStore(api, timers = globalThis) {
         advance({ ...placed, Requests: [...draft.Requests], TestCaseID: draft.TestCaseID }, placed);
       }
       if (FIELDS[kind].some(([key]) => !same(original[key], draft[key]))) {
-        await action.step(() => calls.save({ ...draft, Requests: original.Requests, Artifacts: undefined }));
+        const { Requests, Artifacts, Retests, ...fields } = draft;
+        await action.step(() => calls.save({ ...fields, Requests: original.Requests, Artifacts: undefined }));
         // Every field went, the score with the vector among them.
-        const { Requests, Artifacts, ...fields } = draft;
         advance(fields);
       }
       for (const request of missingFrom(draft.Requests, original.Requests)) {
@@ -1677,7 +1674,15 @@ export function createLogbookStore(api, timers = globalThis) {
       patchMine({ saving: false, error });
       return { ok: false, error };
     }
-    keep(kind, original);
+    const liveFinding =
+      kind === "finding"
+        ? get(store).findings.find((r) => sameID(r.ID, original.ID))
+        : null;
+    const savedRecord =
+      kind === "finding" && liveFinding
+        ? { ...original, Retests: liveFinding.Retests ?? [] }
+        : original;
+    keep(kind, savedRecord);
     let closed = false;
     store.update((state) => {
       if (state[slot]?.saveId !== saveId) return state;

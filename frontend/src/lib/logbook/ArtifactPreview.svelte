@@ -96,7 +96,8 @@
 		copiedTimer = setTimeout(() => (copied = false), 1500);
 	}
 
-	const quiet = "flex-none p-0.5 opacity-60 hover:opacity-100";
+	const quiet =
+		"flex-none p-0.5 text-dim-60 hover:text-surface-900 focus-visible:text-surface-900 dark:hover:text-surface-50 dark:focus-visible:text-surface-50";
 </script>
 
 {#if artifact}
@@ -122,19 +123,24 @@
 					data-copy-markdown
 					on:click={copyMarkdown}
 				>
-					{#if copied}<Check size={12} class="text-success-600 dark:text-success-400" />{:else}<Copy size={12} />{/if}
+					{#if copied}<Check size={12} class="text-success-600 dark:text-success-400" aria-hidden="true" />{:else}<Copy size={12} aria-hidden="true" />{/if}
 				</button>
 			{/if}
 			<button type="button" class={quiet} title="Download" aria-label="Download" on:click={download}
-				><Download size={12} /></button
+				><Download size={12} aria-hidden="true" /></button
 			>
 			{#if onClose}
-				<button type="button" class={quiet} title="Close (Esc)" aria-label="Close" on:click={onClose}
-					><X size={13} /></button
-				>
+				<button
+					type="button"
+					class={quiet}
+					title="Close (Esc)"
+					aria-label="Close"
+					data-artifact-inspect-close
+					on:click={onClose}
+				><X size={13} aria-hidden="true" /></button>
 			{/if}
 		</div>
-		<div class="min-h-0 flex-1 {kind === 'text' ? '' : 'overflow-auto'} bg-surface-100/60 dark:bg-surface-900/60">
+		<div class="min-h-0 flex-1 {kind === 'text' ? '' : 'overflow-auto overscroll-contain'} bg-surface-100/60 dark:bg-surface-900/60">
 			{#if loaded === undefined}
 				<p class="p-8 text-center text-2xs opacity-50">Loading…</p>
 			{:else if loaded === null}

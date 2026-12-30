@@ -141,7 +141,7 @@
 		if (!at) return true;
 		if (
 			at.closest(
-				".logbook-evidence-expanded, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, .logbook-retest-link-popover, .logbook-retest-form, .cm-editor, .logbook-markdown-editor, textarea, input, select",
+				".logbook-evidence-expanded, .logbook-artifact-inspect, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, .logbook-retest-link-popover, .logbook-retest-form, .cm-editor, .logbook-markdown-editor, textarea, input, select",
 			)
 		)
 			return false;
@@ -294,7 +294,14 @@
 					/>
 				</div>
 				{#if kind === "finding"}
-					<div bind:this={panes.retests} class="logbook-phone-pane h-full {paneWidthClass} flex-none overflow-auto px-4 py-3" data-phone-pane="retests" aria-hidden={tab !== "retests"}>
+					<div
+						bind:this={panes.retests}
+						class="logbook-phone-pane h-full {paneWidthClass} flex-none overflow-auto px-4 py-3"
+						role="tabpanel"
+						data-phone-pane="retests"
+						aria-hidden={tab !== "retests"}
+						inert={tab !== "retests" || undefined}
+					>
 						{#key `${kind}:${record.ID}`}
 							<RetestsSection {store} finding={record} {width} />
 						{/key}

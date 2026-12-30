@@ -359,3 +359,38 @@ test("this app's own deleteRetest suppresses its echoed finding.retest.deleted e
   assert.deepEqual(await deleting, { ok: true });
   assert.deepEqual(get(store).findings[0].Retests, []);
 });
+
+test("a finding.retest.created event arriving while saveIn is in flight is preserved when save resolves", async () => {
+  let releaseSave;
+  const savedPayloads = [];
+  const api = {
+    listFindings: async () => [finding()],
+    listTestCases: async () => [],
+    saveFinding: (payload) => {
+      savedPayloads.push(payload);
+      return new Promise((resolve) => (releaseSave = () => resolve(payload)));
+    },
+  };
+  const store = createLogbookStore(api);
+  const events = logbookEvents(store);
+  await store.populate();
+
+  store.edit("finding", F1);
+  store.updateDraft({ WriteUp: "Updated writeup" });
+  const saving = store.save();
+
+  // While saveFinding is awaiting the network, a retest arrives via SSE.
+  events["finding.retest.created"](retestEvent({ id: RT1, status: "Fixed", note: "Concurrent retest" }));
+  assert.deepEqual(get(store).findings[0].Retests.map((r) => r.ID), [RT1]);
+
+  releaseSave();
+  const result = await saving;
+  assert.equal(result.ok, true);
+  assert.equal("Retests" in savedPayloads[0], false, "saveFinding must not send Retests");
+  assert.equal(get(store).findings[0].WriteUp, "Updated writeup");
+  assert.deepEqual(
+    get(store).findings[0].Retests.map((r) => [r.ID, r.Status, r.Note]),
+    [[RT1, "Fixed", "Concurrent retest"]],
+    "concurrent retest must survive saveIn completion",
+  );
+});

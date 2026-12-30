@@ -12,6 +12,7 @@
 	import { lineWrap, marasiConfig } from "../../stores.js";
 	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import { editorVim } from "../editorVimApp.js";
+	import { mobile } from "../platform.js";
 	import { formatSize, previewOf } from "./artifacts.js";
 	import { artifactMarkdown } from "./markdown.js";
 	import {
@@ -60,11 +61,14 @@
 	let rootEl;
 	let hostEl;
 	let pickerWrapEl;
+	let insertBtnEl;
+	let pickerMenuEl;
 	let view = null;
 	let mode = "write";
 	let pickerOpen = false;
 	const tracked = { docId, text: value ?? "" };
 	let applyingExternal = false;
+	let appliedValues = null;
 
 	$: savedArtifacts = savedArtifactsOf(artifacts);
 	$: pendingArtifactCount = (artifacts ?? []).length - savedArtifacts.length;
@@ -141,6 +145,53 @@
 		}
 	}
 
+	function openPicker() {
+		if (insertDisabled) return;
+		pickerOpen = true;
+		tick().then(() => {
+			const first = pickerMenuEl?.querySelector?.('[role="menuitem"]');
+			if (first instanceof HTMLElement) first.focus();
+		});
+	}
+
+	function closePicker({ restoreFocus = false } = {}) {
+		pickerOpen = false;
+		if (restoreFocus) tick().then(() => insertBtnEl?.focus());
+	}
+
+	function onInsertButtonKeydown(event) {
+		if (event.key === "ArrowDown" && !pickerOpen && !insertDisabled) {
+			event.preventDefault();
+			openPicker();
+		}
+	}
+
+	function onPickerKeydown(event) {
+		if (!pickerOpen) return;
+		const items = [...(pickerMenuEl?.querySelectorAll?.('[role="menuitem"]') ?? [])];
+		if (!items.length) return;
+		const idx = items.indexOf(document.activeElement);
+		if (event.key === "ArrowDown") {
+			event.preventDefault();
+			items[(idx + 1) % items.length]?.focus();
+		} else if (event.key === "ArrowUp") {
+			event.preventDefault();
+			items[(idx - 1 + items.length) % items.length]?.focus();
+		} else if (event.key === "Home") {
+			event.preventDefault();
+			items[0]?.focus();
+		} else if (event.key === "End") {
+			event.preventDefault();
+			items[items.length - 1]?.focus();
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			closePicker({ restoreFocus: true });
+		} else if (event.key === "Tab") {
+			closePicker();
+		}
+	}
+
 	function setMode(nextMode) {
 		mode = nextMode;
 		pickerOpen = false;
@@ -155,6 +206,7 @@
 			tracked.text = safeNext;
 			mode = "write";
 			pickerOpen = false;
+			appliedValues = values;
 			view.setState(buildState(safeNext));
 			return;
 		}
@@ -176,14 +228,14 @@
 	function onWindowPointerDown(event) {
 		if (!pickerOpen) return;
 		if (pickerWrapEl?.contains(event.target)) return;
-		pickerOpen = false;
+		closePicker();
 	}
 
 	function onRootKeydown(event) {
 		if (event.key === "Escape" && pickerOpen) {
 			event.preventDefault();
 			event.stopPropagation();
-			pickerOpen = false;
+			closePicker({ restoreFocus: true });
 			return;
 		}
 		if (event.defaultPrevented) return;
@@ -204,11 +256,12 @@
 	onMount(() => {
 		tracked.docId = docId;
 		tracked.text = value ?? "";
+		appliedValues = values;
 		view = new EditorView({
 			parent: hostEl,
 			state: buildState(value ?? ""),
 		});
-		if (autofocus) tick().then(() => view?.focus());
+		if (autofocus && !$mobile) tick().then(() => view?.focus());
 	});
 
 	onDestroy(() => {
@@ -218,7 +271,8 @@
 
 	$: if (view) syncFromProps(docId, value);
 
-	$: if (view) {
+	$: if (view && values !== appliedValues) {
+		appliedValues = values;
 		view.dispatch({
 			effects: [
 				compartments.theme.reconfigure(values.theme),
@@ -252,6 +306,7 @@
 		<span class="flex-1"></span>
 		<div bind:this={pickerWrapEl} class="relative flex-none">
 			<button
+				bind:this={insertBtnEl}
 				type="button"
 				class="inline-flex h-[1.375rem] items-center gap-1 px-1.5 text-2xs font-medium {insertDisabled
 					? 'cursor-not-allowed text-dim-40'
@@ -261,28 +316,32 @@
 				aria-haspopup="menu"
 				aria-expanded={pickerOpen}
 				data-insert-artifact
-				on:click={() => (pickerOpen = !pickerOpen)}
+				on:click={() => (pickerOpen ? closePicker() : openPicker())}
+				on:keydown={onInsertButtonKeydown}
 			>
-				<Paperclip size={11} class="flex-none" />
+				<Paperclip size={11} class="flex-none" aria-hidden="true" />
 				<span>Insert artifact</span>
 				{#if savedArtifacts.length}
-					<span class="text-3xs text-dim-60">({savedArtifacts.length})</span>
+					<span class="text-3xs tabular-nums text-dim-60">({savedArtifacts.length})</span>
 				{/if}
-				<ChevronDown size={11} class="flex-none" />
+				<ChevronDown size={11} class="flex-none" aria-hidden="true" />
 			</button>
 			{#if pickerOpen}
+				<!-- svelte-ignore a11y-interactive-supports-focus -->
 				<div
-					class="absolute right-0 top-full z-30 mt-1 max-h-56 min-w-[15rem] max-w-[min(24rem,calc(100vw-2rem))] overflow-auto border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
+					bind:this={pickerMenuEl}
+					class="absolute right-0 top-full z-30 mt-1 max-h-56 min-w-[15rem] max-w-[min(24rem,calc(100vw-2rem))] overflow-auto overscroll-contain border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
 					role="menu"
 					aria-label="Insert artifact"
 					data-artifact-picker
+					on:keydown={onPickerKeydown}
 				>
 					<button
 						type="button"
 						class="sr-only"
 						tabindex="-1"
 						data-artifact-picker-close
-						on:click={() => (pickerOpen = false)}>Close</button
+						on:click={() => closePicker({ restoreFocus: true })}>Close</button
 					>
 					{#each savedArtifacts as artifact (artifact.ID)}
 						<button
@@ -293,9 +352,9 @@
 							on:mousedown|preventDefault
 							on:click={() => insertArtifact(artifact)}
 						>
-							<svelte:component this={ICONS[previewOf(artifact)]} size={13} class="flex-none text-primary-500" />
+							<svelte:component this={ICONS[previewOf(artifact)]} size={13} class="flex-none text-primary-500" aria-hidden="true" />
 							<span class="min-w-0 flex-1 truncate font-medium" title={artifact.Filename}>{artifact.Filename}</span>
-							<span class="flex-none font-mono text-3xs text-dim-60">
+							<span class="flex-none font-mono text-3xs tabular-nums text-dim-60">
 								{artifact.MimeType || "file"}{#if artifact.Size != null} · {formatSize(artifact.Size)}{/if}
 							</span>
 						</button>
@@ -313,7 +372,7 @@
 
 	{#if mode === "preview"}
 		<div
-			class="logbook-markdown-preview w-full overflow-auto px-3 py-2 {autoGrow ? 'min-h-[5.5rem]' : ''} {fill ? 'min-h-0 flex-1' : ''}"
+			class="logbook-markdown-preview w-full overflow-auto overscroll-contain px-3 py-2 {autoGrow ? 'min-h-[5.5rem]' : ''} {fill ? 'min-h-0 flex-1' : ''}"
 			style={bodyStyle}
 			data-markdown-preview
 		>

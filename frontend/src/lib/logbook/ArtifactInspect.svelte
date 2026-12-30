@@ -3,6 +3,7 @@
 	// inside rendered Logbook Markdown. Reuses ArtifactPreview (Fit/Actual size
 	// zoom, Copy Markdown, Download, plus text/PDF/video viewing) inside a
 	// fixed backdrop registered with pageSheet for mobile back/close handling.
+	import { onDestroy, onMount, tick } from "svelte";
 	import { pageSheet } from "../overlayIsolation.js";
 	import ArtifactPreview from "./ArtifactPreview.svelte";
 
@@ -11,6 +12,22 @@
 	/** readArtifact(id) and downloadArtifact(id), as the Logbook store has them. */
 	export let store;
 	export let onClose = () => {};
+
+	let dialogEl;
+	let previousFocus = null;
+
+	onMount(() => {
+		previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		tick().then(() => {
+			const closeBtn = dialogEl?.querySelector?.("[data-artifact-inspect-close]");
+			if (closeBtn instanceof HTMLElement) closeBtn.focus();
+			else dialogEl?.focus();
+		});
+	});
+
+	onDestroy(() => {
+		if (previousFocus && previousFocus.isConnected) previousFocus.focus();
+	});
 
 	function onKeydown(event) {
 		if (event.key !== "Escape") return;
@@ -38,7 +55,9 @@
 		on:mousedown={onClose}
 	></div>
 	<div
-		class="logbook-artifact-inspect-dialog relative flex h-[min(85vh,52rem)] w-[min(92vw,72rem)] flex-col bg-surface-50 shadow-2xl ring-1 ring-surface-500/30 dark:bg-surface-900"
+		bind:this={dialogEl}
+		tabindex="-1"
+		class="logbook-artifact-inspect-dialog relative flex h-[min(85vh,52rem)] w-[min(92vw,72rem)] flex-col overscroll-contain bg-surface-50 shadow-2xl ring-1 ring-surface-500/30 dark:bg-surface-900"
 		role="dialog"
 		aria-modal="true"
 		aria-label={artifact?.Filename || "Inspect artifact"}

@@ -71,13 +71,15 @@
 				</button>
 				<button
 					type="button"
-					class="flex-none p-0.5 {isCopied ? 'opacity-100' : 'opacity-40 hover:opacity-100'}"
+					class="flex-none p-0.5 {isCopied
+						? ''
+						: 'text-dim-60 hover:text-surface-900 focus-visible:text-surface-900 dark:hover:text-surface-50 dark:focus-visible:text-surface-50'}"
 					title={isCopied ? "Copied Markdown" : "Copy Markdown"}
 					aria-label="Copy Markdown"
 					data-copy-markdown={artifact.ID}
 					on:click={() => copyMarkdown(artifact)}
 				>
-					{#if isCopied}<Check size={11} class="text-success-600 dark:text-success-400" />{:else}<Copy size={11} />{/if}
+					{#if isCopied}<Check size={11} class="text-success-600 dark:text-success-400" aria-hidden="true" />{:else}<Copy size={11} aria-hidden="true" />{/if}
 				</button>
 			</div>
 		{/if}

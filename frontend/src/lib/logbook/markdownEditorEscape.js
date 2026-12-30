@@ -7,12 +7,18 @@ import { EditorView } from "@codemirror/view";
 import { Vim, getCM } from "@replit/codemirror-vim";
 
 /**
- * Returns true if an active MarkdownEditor inside `root` consumed Escape
- * (closing its picker, autocomplete popup, search panel, or exiting Vim
- * insert/visual/ex mode).
+ * Returns true if an active MarkdownEditor (or an inline ArtifactInspect
+ * lightbox opened from its Preview) inside `root` consumed Escape (closing the
+ * artifact inspect overlay, picker, autocomplete popup, search panel, or
+ * exiting Vim insert/visual/ex mode).
  */
 export function consumeMarkdownEditorEscape(root) {
   if (!root) return false;
+  const inspectClose = root.querySelector?.("[data-artifact-inspect-overlay] [data-artifact-inspect-close]");
+  if (inspectClose) {
+    inspectClose.click();
+    return true;
+  }
   const openPicker = root.querySelector?.("[data-artifact-picker-close]");
   if (openPicker) {
     openPicker.click();

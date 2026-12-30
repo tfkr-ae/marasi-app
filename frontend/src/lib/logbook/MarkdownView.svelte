@@ -155,6 +155,7 @@
 		font-weight: 700;
 		line-height: 1.3;
 		margin: 0.85em 0 0.35em;
+		text-wrap: balance;
 	}
 	.logbook-markdown :global(h1) {
 		font-size: 1.35em;
@@ -282,6 +283,14 @@
 		background: rgb(var(--color-surface-500) / 0.06);
 		cursor: zoom-in;
 		max-width: 100%;
+		transition:
+			border-color 120ms ease,
+			background-color 120ms ease;
+	}
+	.logbook-markdown :global(.md-artifact-image-btn:hover),
+	.logbook-markdown :global(.md-artifact-image-btn:focus-visible) {
+		border-color: rgb(var(--color-primary-500) / 0.7);
+		background: rgb(var(--color-primary-500) / 0.12);
 	}
 	.logbook-markdown :global(.md-artifact-image) {
 		display: block;

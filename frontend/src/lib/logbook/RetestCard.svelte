@@ -3,9 +3,11 @@
 	// tested_at timestamp, inline edit/delete controls, offline-safe rendered
 	// Markdown note (with click-to-edit prose and inline artifact:<id>
 	// rendering), and its own linked request/response pairs section.
+	import { tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Pencil, Trash2 } from "lucide-svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
+	import { serviceErrorMessage } from "../service/errors.js";
 	import MarkdownView from "./MarkdownView.svelte";
 	import { INTERACTIVE_TEXT_TARGET, clickEdits } from "./recordPlaces.js";
 	import { RETEST_BADGE } from "./retestColors.js";
@@ -25,11 +27,26 @@
 	let deleting = false;
 	let deleteError = null;
 	let selectionAtPress = "";
+	let deleteBtnEl;
+	let cancelDeleteBtnEl;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: timestamp = formatRetestTimestamp(retest?.TestedAt);
 	$: hasNote = !!retest?.Note?.trim();
+	$: deleteErrorText = deleteError ? serviceErrorMessage(deleteError, "Couldn't delete retest") : "";
+
+	function startConfirmDelete() {
+		confirmDelete = true;
+		deleteError = null;
+		tick().then(() => cancelDeleteBtnEl?.focus());
+	}
+
+	function cancelConfirmDelete() {
+		confirmDelete = false;
+		deleteError = null;
+		tick().then(() => deleteBtnEl?.focus());
+	}
 
 	const selected = () => window.getSelection?.()?.toString() ?? "";
 
@@ -69,21 +86,19 @@
 		<span class="flex-1"></span>
 
 		{#if confirmDelete}
-			<span class="flex items-center gap-1.5 text-2xs">
-				{#if deleteError}
-					<span class="max-w-[14rem] truncate text-error-500" role="alert" title={String(deleteError)}>{String(deleteError)}</span>
+			<span class="flex flex-wrap items-center gap-1.5 text-2xs">
+				{#if deleteErrorText}
+					<span class="break-words text-error-500" role="alert">{deleteErrorText}</span>
 				{:else}
 					<span class="font-medium text-dim-80">Delete?</span>
 				{/if}
 				<button
+					bind:this={cancelDeleteBtnEl}
 					type="button"
 					class="btn btn-sm h-6 px-2 py-0 text-2xs {neutral}"
 					data-retest-delete-cancel
 					disabled={deleting}
-					on:click={() => {
-						confirmDelete = false;
-						deleteError = null;
-					}}>Cancel</button
+					on:click={cancelConfirmDelete}>Cancel</button
 				>
 				<button
 					type="button"
@@ -101,18 +116,16 @@
 					title="Edit retest"
 					aria-label="Edit retest"
 					data-retest-edit={retest.ID}
-					on:click={() => (editing = true)}><Pencil size={12} /></button
+					on:click={() => (editing = true)}><Pencil size={12} aria-hidden="true" /></button
 				>
 				<button
+					bind:this={deleteBtnEl}
 					type="button"
 					class="btn btn-sm h-6 px-1.5 py-0 text-2xs {primary}"
 					title="Delete retest"
 					aria-label="Delete retest"
 					data-retest-delete={retest.ID}
-					on:click={() => {
-						confirmDelete = true;
-						deleteError = null;
-					}}><Trash2 size={12} /></button
+					on:click={startConfirmDelete}><Trash2 size={12} aria-hidden="true" /></button
 				>
 			</div>
 		{/if}

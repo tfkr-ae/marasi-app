@@ -32,17 +32,17 @@
 		<div class="logbook-text-empty flex items-center gap-3 border border-dashed border-surface-500/40 px-3 py-3">
 			<p class="flex-1 text-xs text-dim-50">No retests yet</p>
 			<button type="button" class="btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}" data-retest-add on:click={startAdd}>
-				<Plus size={12} />Add retest
+				<Plus size={12} aria-hidden="true" />Add retest
 			</button>
 		</div>
 	{:else}
 		<div class="flex items-center gap-2">
-			<span class="flex-1 text-2xs text-dim-60">
+			<span class="flex-1 text-2xs tabular-nums text-dim-60">
 				{retests.length} {retests.length === 1 ? "retest" : "retests"}
 			</span>
 			{#if !adding}
 				<button type="button" class="btn btn-sm gap-1 px-2.5 py-0.5 text-2xs {primary}" data-retest-add on:click={startAdd}>
-					<Plus size={12} />Retest
+					<Plus size={12} aria-hidden="true" />Retest
 				</button>
 			{/if}
 		</div>

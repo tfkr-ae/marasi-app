@@ -10,6 +10,7 @@
 	import { changesOf, logbookStore } from "../../stores/logbookStore.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
+	import { mobile } from "../platform.js";
 	import { toastDone, toastError } from "../toasts.js";
 	import MarkdownEditor from "./MarkdownEditor.svelte";
 	import { consumeMarkdownEditorEscape } from "./markdownEditorEscape.js";
@@ -79,6 +80,11 @@
 
 	// Esc: the innermost thing gives way first.
 	function onEscape() {
+		const inspectClose = modalEl?.querySelector?.("[data-artifact-inspect-overlay] [data-artifact-inspect-close]");
+		if (inspectClose) {
+			inspectClose.click();
+			return;
+		}
 		if (session?.confirming) logbookStore.keepEditing();
 		else if (consumeMarkdownEditorEscape(modalEl)) return;
 		else if (expanded) expanded = null;
@@ -160,7 +166,7 @@
 					artifacts={session.draft.Artifacts ?? []}
 					store={logbookStore}
 					fill
-					autofocus
+					autofocus={!$mobile}
 					readonly={session.saving}
 					on:change={(e) => logbookStore.updateDraft({ [expanded]: e.detail })}
 				/>

@@ -70,6 +70,35 @@ export function retestEditDirty(retest, draft) {
   return (draft.testedAtLocal ?? "") !== toLocalDateTimeInput(retest.TestedAt);
 }
 
+/**
+ * Whether `retest` changed elsewhere relative to the initial snapshot taken
+ * when the edit form opened (`initialStatus`, `initialNote`, `initialTestedAtLocal`).
+ */
+export function retestChangedElsewhere(initial, retest) {
+  if (!initial || !retest) return false;
+  if ((retest.Status ?? "") !== (initial.status ?? "")) return true;
+  if ((retest.Note ?? "") !== (initial.note ?? "")) return true;
+  return toLocalDateTimeInput(retest.TestedAt) !== (initial.testedAtLocal ?? "");
+}
+
+/**
+ * Builds the create/update retest fields payload. Omits `TestedAt` unless
+ * `testedAtLocal` changed from `initialTestedAtLocal`, so untouched creates
+ * let Marasi stamp exact UTC time and untouched edits preserve sub-minute
+ * precision.
+ */
+export function buildRetestPayload({ status, note, testedAtLocal, initialTestedAtLocal }) {
+  const payload = {
+    Status: status,
+    Note: note,
+  };
+  if (testedAtLocal !== initialTestedAtLocal) {
+    const iso = fromLocalDateTimeInput(testedAtLocal);
+    if (iso) payload.TestedAt = iso;
+  }
+  return payload;
+}
+
 /** Summarizes staged additions and removals on a retest's linked requests. */
 export function retestRequestsDiff(originalIds, draftIds) {
   const orig = originalIds ?? [];

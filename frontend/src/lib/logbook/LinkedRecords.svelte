@@ -6,8 +6,10 @@
 	import { BookCheck, ChevronDown, ChevronRight, CornerDownRight, Plus } from "lucide-svelte";
 	import { SEVERITY_BADGE } from "./severityColors.js";
 	import { completenessOf, logbookStore } from "../../stores/logbookStore";
+	import MarkdownView from "./MarkdownView.svelte";
 	import { newRecord } from "./recordEditor.js";
 
+	export let store = logbookStore;
 	/** The open record's kind: "finding" or "testCase". */
 	export let kind;
 	/** [{ kind, record }], from linkedOf. */
@@ -31,12 +33,12 @@
 	const fieldsOf = (link) =>
 		link.kind === "finding"
 			? [
-					["Writeup", link.record.WriteUp],
-					["Treatment plan", link.record.TreatmentPlan],
+					{ label: "Writeup", text: link.record.WriteUp, markdown: true },
+					{ label: "Treatment plan", text: link.record.TreatmentPlan, markdown: true },
 				]
 			: [
-					["Description", link.record.Description],
-					["Note", link.record.Note],
+					{ label: "Description", text: link.record.Description, markdown: false },
+					{ label: "Note", text: link.record.Note, markdown: true },
 				];
 	const heading = "mb-1 text-3xs font-bold uppercase tracking-wider opacity-50";
 
@@ -77,12 +79,16 @@
 				</button>
 				{#if open}
 					<div class="space-y-3 border-t border-surface-500/20 px-3 py-2.5">
-						{#each fieldsOf(link) as [label, text]}
-							<div>
-								<div class={heading}>{label}</div>
-								<p class="whitespace-pre-wrap break-words text-xs leading-relaxed {text?.trim() ? '' : 'italic opacity-50'}">
-									{text?.trim() || "Empty"}
-								</p>
+						{#each fieldsOf(link) as field}
+							<div class="min-w-0">
+								<div class={heading}>{field.label}</div>
+								{#if !field.text?.trim()}
+									<p class="text-xs italic leading-relaxed opacity-50">Empty</p>
+								{:else if field.markdown}
+									<MarkdownView text={field.text} artifacts={link.record.Artifacts ?? []} {store} />
+								{:else}
+									<p class="whitespace-pre-wrap break-words text-xs leading-relaxed">{field.text}</p>
+								{/if}
 							</div>
 						{/each}
 						<div class="flex items-center gap-3 pt-1">
@@ -126,12 +132,16 @@
 			</div>
 			{#if open}
 				<div class="grid gap-4 border-t border-surface-500/20 px-3 py-2.5 {wide ? 'grid-cols-2' : ''}">
-					{#each fieldsOf(link) as [label, text]}
-						<div>
-							<div class={heading}>{label}</div>
-							<p class="whitespace-pre-wrap text-xs leading-relaxed {text?.trim() ? '' : 'italic opacity-50'}">
-								{text?.trim() || "Empty"}
-							</p>
+					{#each fieldsOf(link) as field}
+						<div class="min-w-0">
+							<div class={heading}>{field.label}</div>
+							{#if !field.text?.trim()}
+								<p class="text-xs italic leading-relaxed opacity-50">Empty</p>
+							{:else if field.markdown}
+								<MarkdownView text={field.text} artifacts={link.record.Artifacts ?? []} {store} />
+							{:else}
+								<p class="whitespace-pre-wrap break-words text-xs leading-relaxed">{field.text}</p>
+							{/if}
 						</div>
 					{/each}
 				</div>
