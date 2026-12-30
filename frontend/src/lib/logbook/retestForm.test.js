@@ -6,6 +6,7 @@ import {
   fromLocalDateTimeInput,
   retestChangedElsewhere,
   retestEditDirty,
+  retestNoteSnippet,
   retestRequestsDiff,
   toLocalDateTimeInput,
 } from "./retestForm.js";
@@ -128,4 +129,18 @@ test("retestChangedElsewhere detects remote status, note, or timestamp changes r
     retestChangedElsewhere(initial, { ...same, TestedAt: new Date(2026, 5, 10, 16, 21, 0).toISOString() }),
     true,
   );
+});
+
+test("retestNoteSnippet strips Markdown syntax into a concise single-line preview", () => {
+  assert.equal(retestNoteSnippet(""), "");
+  assert.equal(retestNoteSnippet("   \n\t "), "");
+  assert.equal(
+    retestNoteSnippet("## Retest summary\n\nDirect `GET /profile?id=2` still returned **200 OK**."),
+    "Retest summary Direct GET /profile?id=2 still returned 200 OK.",
+  );
+  assert.equal(
+    retestNoteSnippet("Server returns `403`.\n\n![Verified 403](artifact:abc-123)\nSee [report](https://example.com)."),
+    "Server returns 403. Verified 403 See report.",
+  );
+  assert.equal(retestNoteSnippet("- First item\n- Second item\n> Quoted line"), "First item Second item Quoted line");
 });

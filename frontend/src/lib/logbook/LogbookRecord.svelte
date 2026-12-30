@@ -141,17 +141,31 @@
 		if (!at) return true;
 		if (
 			at.closest(
-				".logbook-evidence-expanded, .logbook-artifact-inspect, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, .logbook-retest-link-popover, .logbook-retest-form, .cm-editor, .logbook-markdown-editor, textarea, input, select",
+				".logbook-evidence-expanded, .logbook-artifact-inspect, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, .logbook-retest-ribbon, .logbook-retest-link-popover, .logbook-retest-form, .cm-editor, .logbook-markdown-editor, textarea, input, select",
 			)
 		)
 			return false;
 		const stage = at.closest(".logbook-pair-stage");
-		if (!stage) return true;
-		return tabsTakeSwipe({
-			dx,
-			paneIndex: Number(stage.style.getPropertyValue("--pane-index")) || 0,
-			paneCount: stage.querySelectorAll(":scope > section").length,
-		});
+		if (
+			stage &&
+			!tabsTakeSwipe({
+				dx,
+				paneIndex: Number(stage.style.getPropertyValue("--pane-index")) || 0,
+				paneCount: stage.querySelectorAll(":scope > section").length,
+			})
+		)
+			return false;
+		const retestPager = at.closest(".logbook-retest-pager");
+		if (
+			retestPager &&
+			!tabsTakeSwipe({
+				dx,
+				paneIndex: Number(retestPager.style.getPropertyValue("--retest-index")) || 0,
+				paneCount: Number(retestPager.dataset.retestCount) || 1,
+			})
+		)
+			return false;
+		return true;
 	}
 
 	// The page's keys for the linked requests (EvidenceSection); on a phone
@@ -298,7 +312,7 @@
 				{#if kind === "finding"}
 					<div
 						bind:this={panes.retests}
-						class="logbook-phone-pane h-full {paneWidthClass} flex-none overflow-auto px-4 py-3"
+						class="logbook-phone-pane flex h-full {paneWidthClass} flex-none flex-col"
 						role="tabpanel"
 						data-phone-pane="retests"
 						aria-hidden={tab !== "retests"}

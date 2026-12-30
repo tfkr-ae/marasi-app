@@ -112,3 +112,21 @@ export function retestRequestsDiff(originalIds, draftIds) {
   if (removed.length) summary.push(`−${plural(removed.length, "request")}`);
   return { added, removed, dirty: added.length > 0 || removed.length > 0, summary };
 }
+
+/**
+ * Produces a concise single-line plain-text summary of a Markdown retest note
+ * for collapsed desktop retest cards.
+ */
+export function retestNoteSnippet(note) {
+  if (typeof note !== "string") return "";
+  const trimmed = note.trim();
+  if (!trimmed) return "";
+  return trimmed
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, "$1")
+    .replace(/^[ \t]*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)/gm, "")
+    .replace(/[*_~`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
