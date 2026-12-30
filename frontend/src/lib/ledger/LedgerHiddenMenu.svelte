@@ -44,8 +44,11 @@
 	let findBox;
 	let root;
 	let panel;
+	let button;
 	// What had focus when show() opened the menu; Escape gives it back.
 	let opener = null;
+	// The last change, until the rows and counts have been read again.
+	let changing = Promise.resolve();
 	let idleOpen = false;
 
 	$: primary = primaryVariant($modeCurrent);
@@ -108,7 +111,7 @@
 
 	function change(next) {
 		if (sameExclusion(next, $exclusion)) return;
-		ledgerStore.saveExclusion(next).catch((err) => {
+		changing = ledgerStore.saveExclusion(next).catch((err) => {
 			console.error("Saving the content-type exclusion failed:", err);
 			toastError(toastStore, "Failed to save hidden content types");
 		});
@@ -116,7 +119,7 @@
 
 	function toggleSource(id) {
 		const next = $sourceExclusion.includes(id) ? $sourceExclusion.filter((s) => s !== id) : [...$sourceExclusion, id];
-		ledgerStore.saveSources(next).catch((err) => {
+		changing = ledgerStore.saveSources(next).catch((err) => {
 			console.error("Saving the hidden sources failed:", err);
 			toastError(toastStore, "Failed to save hidden sources");
 		});
@@ -124,7 +127,7 @@
 
 	// Two checkboxes put it back, so unlike the content types' it asks nothing.
 	function resetSources() {
-		ledgerStore.resetSources().catch((err) => {
+		changing = ledgerStore.resetSources().catch((err) => {
 			console.error("Resetting the hidden sources failed:", err);
 			toastError(toastStore, "Failed to reset hidden sources");
 		});
@@ -156,13 +159,28 @@
 		if (open && root && !root.contains(e.target)) setOpen(false);
 	}
 
+	// Focuses `from`, or what stands for it once it is gone: a change here
+	// removes the status bar's "N hidden" and draws it anew, or not at all.
+	function focusBack(from) {
+		const back = from.isConnected ? from : (document.getElementById("ledgerStatusHidden") ?? button);
+		back?.focus();
+	}
+
+	async function giveBack(from) {
+		focusBack(from);
+		// It can also go just after, when the change is still being read.
+		await changing;
+		await tick();
+		if (!from.isConnected && document.activeElement === document.body) focusBack(from);
+	}
+
 	function onKeydown(e) {
 		if (e.key === "Escape" && open) {
 			e.preventDefault();
 			e.stopPropagation();
 			const back = opener;
 			setOpen(false);
-			back?.focus();
+			if (back) giveBack(back);
 		}
 	}
 
@@ -179,6 +197,7 @@
 <div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token" bind:this={root}>
 	<button
 		id="ledgerHiddenButton"
+		bind:this={button}
 		type="button"
 		class="flex items-center gap-1.5 px-3 text-sm hover:bg-surface-200-700-token {open
 			? 'bg-surface-200-700-token'
