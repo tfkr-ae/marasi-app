@@ -10,6 +10,8 @@
 import { derived, get, writable } from "svelte/store";
 import { DEFAULT_HIGHLIGHTS, effectivePalette } from "../lib/ledger/highlights.js";
 import { boundAction } from "../lib/service/boundAction.js";
+import { APP_CLIENT } from "./clientSettingsApi.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 
 const LABEL_PREFIX = "ledger.highlight.";
 
@@ -38,6 +40,22 @@ export function createHighlightsStore(api) {
   // Increases on every load and clear, so late results for an earlier
   // project are dropped.
   let generation = 0;
+  const ownWrites = createEchoTracker();
+  const keyReads = new Map();
+  const nextKeyRead = (number) => {
+    const seq = (keyReads.get(number) ?? 0) + 1;
+    keyReads.set(number, seq);
+    return seq;
+  };
+  const parseHighlightNumber = (key) => {
+    if (!key?.startsWith(LABEL_PREFIX)) return null;
+    const number = Number(key.slice(LABEL_PREFIX.length));
+    return Number.isInteger(number) && number >= 1 && number <= 8 ? number : null;
+  };
+  const getSetting = (key) =>
+    api.getClientSetting
+      ? api.getClientSetting(key)
+      : api.listClientSettings(key).then((items) => items?.find((item) => item.key === key) ?? null);
 
   async function readApp() {
     try {
@@ -104,16 +122,32 @@ export function createHighlightsStore(api) {
       // The project's own label goes with the app label, so the new one
       // shows: on the connection the rename began on (boundAction.js).
       const action = boundAction(api.bind?.());
-      await optimistic(projectLabels, withoutLabel(number), async () => {
-        await save(next);
-        await action.step(() => api.deleteClientSetting(key));
-      });
+      nextKeyRead(number);
+      const echo = ownWrites.begin(key);
+      try {
+        await optimistic(projectLabels, withoutLabel(number), async () => {
+          await save(next);
+          await action.step(() => api.deleteClientSetting(key));
+        });
+        echo.done();
+      } catch (error) {
+        echo.cancel();
+        throw error;
+      }
       return;
     }
-    if (text) {
-      await optimistic(projectLabels, { ...labels, [number]: text }, () => api.setClientSetting(key, text));
-    } else {
-      await optimistic(projectLabels, withoutLabel(number), () => api.deleteClientSetting(key));
+    nextKeyRead(number);
+    const echo = ownWrites.begin(key);
+    try {
+      if (text) {
+        await optimistic(projectLabels, { ...labels, [number]: text }, () => api.setClientSetting(key, text));
+      } else {
+        await optimistic(projectLabels, withoutLabel(number), () => api.deleteClientSetting(key));
+      }
+      echo.done();
+    } catch (error) {
+      echo.cancel();
+      throw error;
     }
   }
 
@@ -143,7 +177,36 @@ export function createHighlightsStore(api) {
     /** Forgets the last project's labels. */
     clear() {
       generation++;
+      ownWrites.clear();
+      keyReads.clear();
       projectLabels.set({});
+    },
+    /** client_setting.updated: rereads only the named highlight label. */
+    async onSettingUpdated({ client, key } = {}) {
+      if (client !== APP_CLIENT) return;
+      const number = parseHighlightNumber(key);
+      if (number === null || ownWrites.take(key)) return;
+      const at = generation;
+      const seq = nextKeyRead(number);
+      try {
+        const setting = await getSetting(key);
+        if (at !== generation || keyReads.get(number) !== seq) return;
+        if (typeof setting?.value === "string") {
+          projectLabels.set({ ...get(projectLabels), [number]: setting.value });
+        } else {
+          projectLabels.set(withoutLabel(number));
+        }
+      } catch (error) {
+        if (at === generation) console.error("Reading a highlight label failed:", error);
+      }
+    },
+    /** client_setting.deleted: drops the named project highlight label. */
+    onSettingDeleted({ client, key } = {}) {
+      if (client !== APP_CLIENT) return;
+      const number = parseHighlightNumber(key);
+      if (number === null || ownWrites.take(key)) return;
+      nextKeyRead(number);
+      projectLabels.set(withoutLabel(number));
     },
   };
 }

@@ -17,6 +17,8 @@
 import { writable } from "svelte/store";
 import { COUNT_DELAY_MS, createMatchCounts } from "./createMatchCounts.js";
 import { boundAction } from "../lib/service/boundAction.js";
+import { APP_CLIENT } from "./clientSettingsApi.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 
 /** The client-setting key prefix of the project's saved queries. */
 export const PROJECT_QUERY_PREFIX = "ledger.saved_query.";
@@ -146,16 +148,49 @@ export function createSavedQueriesStore(
 
   const byOrder = (entries) => [...entries].sort((a, b) => a.order - b.order);
   const without = (entries, entry) => entries.filter((q) => q.id !== entry.id);
+  const ownWrites = createEchoTracker();
+  const keyReads = new Map();
+  const nextKeyRead = (id) => {
+    const seq = (keyReads.get(id) ?? 0) + 1;
+    keyReads.set(id, seq);
+    return seq;
+  };
+  const getSetting = (key) =>
+    api.getClientSetting
+      ? api.getClientSetting(key)
+      : api.listClientSettings(key).then((items) => items?.find((item) => item.key === key) ?? null);
 
   // The writable sources' backends. `put` writes `entry` and `remove`
   // deletes it, given the source's list as it now stands in the menu.
   const backends = {
     project: {
-      put: (entry) => {
-        const { name, query, order } = entry;
-        return api.setClientSetting(projectKey(entry), { name, query, order });
+      put: async (entry) => {
+        const key = projectKey(entry);
+        nextKeyRead(entry.id);
+        const echo = ownWrites.begin(key);
+        try {
+          const { name, query, order } = entry;
+          const res = await api.setClientSetting(key, { name, query, order });
+          echo.done();
+          return res;
+        } catch (error) {
+          echo.cancel();
+          throw error;
+        }
       },
-      remove: (entry) => api.deleteClientSetting(projectKey(entry)),
+      remove: async (entry) => {
+        const key = projectKey(entry);
+        nextKeyRead(entry.id);
+        const echo = ownWrites.begin(key);
+        try {
+          const res = await api.deleteClientSetting(key);
+          echo.done();
+          return res;
+        } catch (error) {
+          echo.cancel();
+          throw error;
+        }
+      },
     },
     app: {
       put: (entry, entries) => writeApp(entries),
@@ -353,6 +388,43 @@ export function createSavedQueriesStore(
     scheduleCounts: counts.schedule,
     countsChanged: counts.changed,
     setCountsOpen: counts.setOpen,
-    clearCounts: counts.clear,
+    clearCounts() {
+      projectRun++;
+      ownWrites.clear();
+      keyReads.clear();
+      counts.clear();
+    },
+    /** client_setting.updated: rereads only the named project saved query. */
+    async onSettingUpdated({ client, key } = {}) {
+      if (client !== APP_CLIENT || !key?.startsWith(PROJECT_QUERY_PREFIX)) return;
+      if (ownWrites.take(key)) return;
+      const id = key.slice(PROJECT_QUERY_PREFIX.length);
+      if (!id) return;
+      const run = projectRun;
+      const seq = nextKeyRead(id);
+      try {
+        const setting = await getSetting(key);
+        if (run !== projectRun || keyReads.get(id) !== seq) return;
+        const parsed = parseProjectQueries(setting ? [setting] : []);
+        const rest = current.queries.project.filter((q) => q.id !== id);
+        setSource("project", parsed.length ? byOrder([...rest, parsed[0]]) : rest);
+        counts.changed();
+      } catch (error) {
+        if (run === projectRun) console.error("reading a project saved query:", error);
+      }
+    },
+    /** client_setting.deleted: drops the named project saved query. */
+    onSettingDeleted({ client, key } = {}) {
+      if (client !== APP_CLIENT || !key?.startsWith(PROJECT_QUERY_PREFIX)) return;
+      if (ownWrites.take(key)) return;
+      const id = key.slice(PROJECT_QUERY_PREFIX.length);
+      if (!id) return;
+      nextKeyRead(id);
+      const next = current.queries.project.filter((q) => q.id !== id);
+      if (next.length !== current.queries.project.length) {
+        setSource("project", next);
+        counts.changed();
+      }
+    },
   };
 }

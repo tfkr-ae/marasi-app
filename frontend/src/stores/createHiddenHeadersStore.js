@@ -9,6 +9,8 @@
 import { derived, get, writable } from "svelte/store";
 import { boundAction } from "../lib/service/boundAction.js";
 import { isSuperseded } from "../lib/service/errors.js";
+import { APP_CLIENT } from "./clientSettingsApi.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 import {
   SEEDED_HIDDEN_HEADERS,
   compileHeaderMatcher,
@@ -61,6 +63,7 @@ export function createHiddenHeadersStore(api) {
 
   let generation = 0;
   let projectReadFailed = false;
+  const ownWrites = createEchoTracker();
 
   function takeApp(raw) {
     const cfg = readAppShape(raw);
@@ -113,13 +116,27 @@ export function createHiddenHeadersStore(api) {
   async function saveProject(headers) {
     const next = normalizeHeaderRules(headers);
     const action = boundAction(api.bind?.());
-    await optimistic(projectHeaders, next, () => action.step(() => api.setClientSetting(HIDDEN_HEADERS_KEY, next)));
+    const echo = ownWrites.begin(HIDDEN_HEADERS_KEY);
+    try {
+      await optimistic(projectHeaders, next, () => action.step(() => api.setClientSetting(HIDDEN_HEADERS_KEY, next)));
+      echo.done();
+    } catch (error) {
+      echo.cancel();
+      throw error;
+    }
     return next;
   }
 
   async function resetProject() {
     const action = boundAction(api.bind?.());
-    await optimistic(projectHeaders, null, () => action.step(() => api.deleteClientSetting(HIDDEN_HEADERS_KEY)));
+    const echo = ownWrites.begin(HIDDEN_HEADERS_KEY);
+    try {
+      await optimistic(projectHeaders, null, () => action.step(() => api.deleteClientSetting(HIDDEN_HEADERS_KEY)));
+      echo.done();
+    } catch (error) {
+      echo.cancel();
+      throw error;
+    }
   }
 
   /**
@@ -208,8 +225,24 @@ export function createHiddenHeadersStore(api) {
 
   function clear() {
     generation++;
+    ownWrites.clear();
     projectReadFailed = false;
     projectLoaded.set(false);
+    projectHeaders.set(null);
+  }
+
+  async function onSettingUpdated({ client, key } = {}) {
+    if (client !== APP_CLIENT || key !== HIDDEN_HEADERS_KEY) return;
+    if (ownWrites.take(key)) return;
+    await loadProject();
+  }
+
+  function onSettingDeleted({ client, key } = {}) {
+    if (client !== APP_CLIENT || key !== HIDDEN_HEADERS_KEY) return;
+    if (ownWrites.take(key)) return;
+    generation++;
+    projectReadFailed = false;
+    projectLoaded.set(true);
     projectHeaders.set(null);
   }
 
@@ -231,5 +264,7 @@ export function createHiddenHeadersStore(api) {
     loadProject,
     resync: loadProject,
     clear,
+    onSettingUpdated,
+    onSettingDeleted,
   };
 }

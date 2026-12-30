@@ -66,9 +66,10 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
       return added;
     },
     [`DELETE /rigs/library/${PKG}`]: () => {
-      marasi.library = [];
+      marasi.library = marasi.library.filter((p) => p.package_id !== PKG);
       return { package_id: PKG };
     },
+    [`GET /rigs/library/${PKG}`]: () => byPackage(PKG) ?? refusal(404, "not_found"),
     [`POST /rigs/library/${PKG}/auto-include`]: (_, { auto_include }) => Object.assign(byPackage(PKG), { auto_include }),
     [`GET /rigs/library/${PKG}/secrets`]: () => ({ items: Object.keys(marasi.secrets).map((key) => ({ key })) }),
     [`PUT /rigs/library/${PKG}/secrets/API_KEY`]: (_, { value }) => {
@@ -728,5 +729,65 @@ test("a resync reads the library again and keeps the selection; a project switch
   assert.deepEqual([view().packages.map((p) => p.version), view().selected.name], [["3", "1"], "Other"]);
   lib.clear();
   assert.deepEqual([view().loaded, view().packages, view().selected], [false, [], null]);
+  stop();
+});
+
+test("rig.library events read only the named package, refresh matching installed rigs, and ignore own echoes", async () => {
+  const other = pack("1", { package_id: "acme/other", manifest: { id: "acme/other", name: "Other", version: "1" } });
+  const { lib, store, marasi, routes, client, view, stop } = await opened({
+    library: [],
+    extensions: [installation("mine", { version: "1", digest: "sha256:1", differs_from_library: false })],
+  });
+  routes["GET /rigs/library/acme/other"] = () => marasi.library.find((p) => p.package_id === "acme/other") ?? refusal(404, "not_found");
+
+  // External add of an unrelated package: only GET /rigs/library/acme/other runs (no GET /rigs/library or GET /rigs/mine).
+  marasi.library.push(other);
+  const beforeAdd = client.calls.length;
+  await lib.onLibraryChanged({ package_id: "acme/other" });
+  assert.deepEqual(
+    client.calls.slice(beforeAdd).map((c) => `${c.method} ${c.path}`),
+    ["GET /rigs/library/acme/other"],
+  );
+  assert.deepEqual(view().packages.map((p) => p.packageId), ["acme/other"]);
+
+  // External add of a newer version of PKG: reads only GET /rigs/library/acme/notes AND GET /rigs/mine.
+  marasi.library.push(pack("2"));
+  marasi.extensions[0].differs_from_library = true;
+  const beforeMatch = client.calls.length;
+  await lib.onLibraryChanged({ package_id: PKG });
+  assert.deepEqual(
+    client.calls.slice(beforeMatch).map((c) => `${c.method} ${c.path}`).sort(),
+    [`GET /rigs/library/${PKG}`, "GET /rigs/mine"],
+  );
+  assert.equal(get(store).installed[0].differsFromLibrary, true);
+
+  // External removal drops PKG without reading GET /rigs/library, and refreshes GET /rigs/mine.
+  marasi.library = marasi.library.filter((p) => p.package_id !== PKG);
+  marasi.extensions[0].differs_from_library = false;
+  const beforeRem = client.calls.length;
+  await lib.onLibraryRemoved({ package_id: PKG });
+  assert.deepEqual(
+    client.calls.slice(beforeRem).map((c) => `${c.method} ${c.path}`),
+    ["GET /rigs/mine"],
+  );
+  assert.deepEqual(view().packages.map((p) => p.packageId), ["acme/other"]);
+  assert.equal(get(store).installed[0].differsFromLibrary, false);
+
+  // Own addFile / setAutoInclude / remove suppress their echoes with zero extra GETs.
+  await lib.addFile(FILE);
+  const afterOwnAdd = client.calls.length;
+  await lib.onLibraryChanged({ package_id: PKG });
+  assert.equal(client.calls.length, afterOwnAdd);
+
+  await lib.setAutoInclude(PKG, true);
+  const afterOwnAuto = client.calls.length;
+  await lib.onLibraryChanged({ package_id: PKG });
+  assert.equal(client.calls.length, afterOwnAuto);
+
+  await lib.remove(PKG);
+  const afterOwnRem = client.calls.length;
+  await lib.onLibraryRemoved({ package_id: PKG });
+  assert.equal(client.calls.length, afterOwnRem);
+
   stop();
 });

@@ -10,8 +10,9 @@ import { shortName } from "../lib/extensions/extensionText.js";
 import { toResult } from "../lib/extensions/openTarget.js";
 import { isSuperseded } from "../lib/service/errors.js";
 import { toastDone, toastJump } from "../lib/toasts.js";
-import { createClientSettings } from "./clientSettingsApi.js";
+import { APP_CLIENT, createClientSettings } from "./clientSettingsApi.js";
 import { headersOf } from "./extensionsApi.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 
 const MUTED_PREFIX = "extension.muted.";
 /** How long an extension's toast stays before a newer notification replaces it. */
@@ -26,6 +27,13 @@ export function createExtensionNotifications(client, call) {
   let saved = 0;
   let loaded = false;
   let screen = null;
+  const ownWrites = createEchoTracker();
+  const keyReads = new Map();
+  const nextKeyRead = (id) => {
+    const seq = (keyReads.get(id) ?? 0) + 1;
+    keyReads.set(id, seq);
+    return seq;
+  };
   // By extension: `toast` on screen, standing for `count` notifications;
   // `next`, the newest that waits, with `waiting` of them; and the timer.
   const lanes = new Map();
@@ -99,6 +107,8 @@ export function createExtensionNotifications(client, call) {
     clear() {
       generation++;
       loaded = false;
+      ownWrites.clear();
+      keyReads.clear();
       for (const id of [...lanes.keys()]) drop(id);
       muted.set(new Set());
     },
@@ -106,21 +116,57 @@ export function createExtensionNotifications(client, call) {
     /** Mutes `id` in this project, or not. Rejects, taking it back, when it isn't saved. */
     async setMuted(id, on) {
       const run = generation;
+      const key = MUTED_PREFIX + id;
+      nextKeyRead(id);
+      const echo = ownWrites.begin(key);
       mute(id, on);
       if (on) drop(id);
       try {
         await call(null, "muting an extension", (link, tokens) => {
           const settings = createClientSettings(link);
           const options = { headers: headersOf(tokens) };
-          return on ? settings.set(MUTED_PREFIX + id, true, options) : settings.delete(MUTED_PREFIX + id, options);
+          return on ? settings.set(key, true, options) : settings.delete(key, options);
         });
+        echo.done();
         saved++;
         // A read may have landed while it was being saved.
         if (run === generation) mute(id, on);
       } catch (err) {
+        echo.cancel();
         if (run === generation) mute(id, !on);
         throw err;
       }
+    },
+
+    /** client_setting.updated: rereads only the named mute key when another client changed it. */
+    async onSettingUpdated({ client: name, key } = {}) {
+      if (name !== APP_CLIENT || !key?.startsWith(MUTED_PREFIX)) return;
+      if (ownWrites.take(key)) return;
+      const id = key.slice(MUTED_PREFIX.length);
+      if (!id) return;
+      const run = generation;
+      const seq = nextKeyRead(id);
+      const before = saved;
+      try {
+        const setting = await createClientSettings(client).get(key);
+        if (run !== generation || keyReads.get(id) !== seq || before !== saved) return;
+        const isMuted = setting?.value === true;
+        mute(id, isMuted);
+        if (isMuted) drop(id);
+      } catch (err) {
+        if (run !== generation || isSuperseded(err)) return;
+        console.error("Reading a muted extension setting failed:", err);
+      }
+    },
+
+    /** client_setting.deleted: unmutes the named rig when another client removed its mute. */
+    onSettingDeleted({ client: name, key } = {}) {
+      if (name !== APP_CLIENT || !key?.startsWith(MUTED_PREFIX)) return;
+      if (ownWrites.take(key)) return;
+      const id = key.slice(MUTED_PREFIX.length);
+      if (!id) return;
+      nextKeyRead(id);
+      mute(id, false);
     },
 
     /** extension.event: only `notify` is for the researcher. */

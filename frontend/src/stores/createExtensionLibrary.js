@@ -4,13 +4,15 @@
 // (`extensions`), whose `call` carries the tokens and stops at a project or
 // connection switch.
 //
-// Marasi announces no library change, so the library is read when a page
-// shows it (`watch`, `reload`) and after each write, together with the
-// project's extensions, which say whether they differ from it.
+// Marasi announces library changes with `rig.library.added`, `.updated` and
+// `.removed`: while watched, each external event reads only the named package
+// (or drops it on removal) and refreshes any installed rig with that package
+// ID, while ignoring the echo of this client's own writes.
 import { derived, get, writable } from "svelte/store";
 import { currentSettings, hasSaved } from "../lib/extensions/savedData.js";
 import { latestRequest } from "../lib/latestRequest.js";
 import { isSuperseded, ServiceError } from "../lib/service/errors.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 
 const newestFirst = (a, b) => b.updatedAt.localeCompare(a.updatedAt);
 const byName = (a, b) => a.name.localeCompare(b.name) || a.packageId.localeCompare(b.packageId);
@@ -27,18 +29,68 @@ export function createExtensionLibrary(api, extensions) {
   let stopFollowing = () => {};
   let reading = new Set();
   const latest = latestRequest();
+  const ownWrites = createEchoTracker();
+  let eventSeq = 0;
+  const packageEvents = new Map();
+  const pkgReads = new Map();
+  const pkgReadFor = (packageId) => {
+    let req = pkgReads.get(packageId);
+    if (!req) {
+      req = latestRequest();
+      pkgReads.set(packageId, req);
+    }
+    return req;
+  };
+  const upsertPackage = (pkg) =>
+    store.update((state) => ({
+      ...state,
+      packages: [...state.packages.filter((p) => p.packageId !== pkg.packageId), pkg].sort(byName),
+    }));
+  const removePackageLocally = (packageId) =>
+    store.update((state) => ({
+      ...state,
+      packages: state.packages.filter((p) => p.packageId !== packageId),
+    }));
 
   async function read() {
     const run = generation;
     const live = latest.start();
+    const since = eventSeq;
     try {
       const packages = await extensions.call(null, "reading the library", api.packages);
-      if (run === generation && live()) update({ loaded: true, packages: packages.sort(byName) });
+      if (run !== generation || !live()) return;
+      let merged = packages;
+      for (const [packageId, entry] of packageEvents) {
+        if (entry.at <= since) continue;
+        merged = merged.filter((p) => p.packageId !== packageId);
+        if (entry.pkg) merged.push(entry.pkg);
+      }
+      update({ loaded: true, packages: merged.sort(byName) });
     } catch (err) {
       if (!isSuperseded(err)) throw err;
     }
   }
   const reload = () => read().catch((err) => console.error("Reading the extension library failed:", err));
+
+  async function readPackage(packageId) {
+    const run = generation;
+    const live = pkgReadFor(packageId).start();
+    try {
+      const pkg = await extensions.call(null, "reading a library package", (link, tokens) => api.package(link, tokens, packageId));
+      if (run !== generation || !live()) return;
+      packageEvents.set(packageId, { at: ++eventSeq, pkg });
+      if (pkg) upsertPackage(pkg);
+      else removePackageLocally(packageId);
+    } catch (err) {
+      if (!isSuperseded(err)) console.error("Reading a library package failed:", err);
+    }
+  }
+
+  function applyLibraryChange(packageId) {
+    const tasks = [extensions.refreshPackage(packageId)];
+    if (watchers > 0) tasks.push(readPackage(packageId));
+    return Promise.all(tasks);
+  }
 
   // Reads what the removed copies hold, each once.
   async function readSaved({ removed }) {
@@ -60,17 +112,64 @@ export function createExtensionLibrary(api, extensions) {
     );
   }
 
-  // A library write (`send`, as extensionsStore.call takes it), for the installed extension `id` when it is about one.
-  // What it changed shows once both are read again.
-  async function write(id, what, send, options) {
-    const answer = await extensions.call(id, what, send, options);
-    await Promise.all([reload(), extensions.reload().catch((err) => console.error("Reading the extensions again failed:", err))]);
+  async function add(id, from, options) {
+    const knownPkgId = id ? get(extensions).installed.find((e) => e.id === id)?.packageId ?? "*" : "*";
+    const echo = ownWrites.begin(knownPkgId);
+    let added;
+    try {
+      added = await extensions.call(id, "adding to the library", (link, tokens) => api.addPackage(link, tokens, from), options);
+    } catch (err) {
+      for (const missed of echo.cancel()) applyLibraryChange(missed);
+      throw err;
+    }
+    const missed = echo.done(added.packageId);
+    pkgReadFor(added.packageId).start();
+    packageEvents.set(added.packageId, { at: ++eventSeq, pkg: added });
+    upsertPackage(added);
+    update({ selectedId: added.packageId });
+    await extensions.refreshPackage(added.packageId);
+    for (const pkgId of missed) applyLibraryChange(pkgId);
+    return added;
+  }
+
+  async function remove(packageId) {
+    const echo = ownWrites.begin(packageId);
+    let answer;
+    try {
+      answer = await extensions.call(null, "removing from the library", (link, tokens) => api.removePackage(link, tokens, packageId));
+      echo.done();
+    } catch (err) {
+      echo.cancel();
+      throw err;
+    }
+    pkgReadFor(packageId).start();
+    packageEvents.set(packageId, { at: ++eventSeq, pkg: null });
+    removePackageLocally(packageId);
+    await extensions.refreshPackage(packageId);
     return answer;
   }
-  async function add(id, from, options) {
-    const added = await write(id, "adding to the library", (link, tokens) => api.addPackage(link, tokens, from), options);
-    update({ selectedId: added.packageId });
-    return added;
+
+  async function setAutoInclude(packageId, on) {
+    const echo = ownWrites.begin(packageId);
+    let updated;
+    try {
+      updated = await extensions.call(null, "changing the library", (link, tokens) => api.setAutoInclude(link, tokens, packageId, on));
+      echo.done();
+    } catch (err) {
+      echo.cancel();
+      throw err;
+    }
+    pkgReadFor(packageId).start();
+    if (updated) {
+      packageEvents.set(packageId, { at: ++eventSeq, pkg: updated });
+      upsertPackage(updated);
+    } else {
+      store.update((state) => ({
+        ...state,
+        packages: state.packages.map((p) => (p.packageId === packageId ? { ...p, autoInclude: on } : p)),
+      }));
+    }
+    return updated;
   }
 
   const view = derived([store, extensions], ([state, { removed }]) => ({
@@ -108,6 +207,9 @@ export function createExtensionLibrary(api, extensions) {
     /** Forgets the project and its instance. */
     clear() {
       generation++;
+      ownWrites.clear();
+      packageEvents.clear();
+      pkgReads.clear();
       reading = new Set();
       store.set(initial());
     },
@@ -118,8 +220,22 @@ export function createExtensionLibrary(api, extensions) {
     /** Copies the package of installed extension `id` into the library. */
     addInstalled: (id) => add(id, { id }),
     /** Removes a package from the library; projects that use it keep theirs. */
-    remove: (packageId) => write(null, "removing from the library", (link, tokens) => api.removePackage(link, tokens, packageId)),
-    setAutoInclude: (packageId, on) => write(null, "changing the library", (link, tokens) => api.setAutoInclude(link, tokens, packageId, on)),
+    remove,
+    setAutoInclude,
+
+    /** rig.library.added / rig.library.updated: reads only the named package and refreshes any installed rig with it. */
+    onLibraryChanged({ package_id } = {}) {
+      if (!package_id || ownWrites.take(package_id)) return;
+      return applyLibraryChange(package_id);
+    },
+    /** rig.library.removed: drops the named package and refreshes any installed rig with it. */
+    onLibraryRemoved({ package_id } = {}) {
+      if (!package_id || ownWrites.take(package_id)) return;
+      pkgReadFor(package_id).start();
+      packageEvents.set(package_id, { at: ++eventSeq, pkg: null });
+      if (watchers > 0) removePackageLocally(package_id);
+      return extensions.refreshPackage(package_id);
+    },
 
     /**
      * The package in a file's bytes, as one of `packages`, without installing

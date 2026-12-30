@@ -61,8 +61,7 @@
 	};
 	function show(place) {
 		store.setPlace(place);
-		// Another client's change to the library isn't announced.
-		if (place === "library") library.reload();
+		if (place === "library" && !$library.loaded) library.reload();
 	}
 </script>
 

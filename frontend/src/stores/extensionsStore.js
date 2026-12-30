@@ -35,3 +35,6 @@ for (const name of ["rig.resync", "stream.open"]) service.on(name, extensionsSto
 for (const name of ["document.created", "document.updated", "document.deleted", "document.attachment.created", "document.attachment.deleted"]) {
   service.on(name, extensionsStore.onDocument);
 }
+for (const name of ["rig.secret.updated", "rig.secret.removed"]) {
+  service.on(name, extensionsStore.onSecretChanged);
+}

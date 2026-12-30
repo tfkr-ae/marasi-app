@@ -295,6 +295,7 @@ export function createLedgerStore(api) {
 
     saveExclusion: exclusion.saveExclusion,
     reloadExclusion: exclusion.reloadExclusion,
+    onExclusionSetting: exclusion.reloadOne,
     resetExclusion: exclusion.resetExclusion,
     saveSources: exclusion.saveSources,
     resetSources: exclusion.resetSources,

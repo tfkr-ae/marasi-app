@@ -53,6 +53,7 @@ function setup({ muted = [] } = {}) {
   };
   for (const id of ["a", "b"]) {
     const path = `/client-settings/marasi-app/${PREFIX}${id}`;
+    routes[`GET ${path}`] = () => (marasi.muted.has(id) ? { client: "marasi-app", key: PREFIX + id, value: true } : { status: 404, body: { error: "not_found" } });
     routes[`PUT ${path}`] = (_, { value }, headers) => marasi.answer ?? (mine(headers) ? (marasi.muted.add(id), { value }) : changed);
     routes[`DELETE ${path}`] = (_, __, headers) => marasi.answer ?? (mine(headers) ? (marasi.muted.delete(id), {}) : changed);
   }
@@ -62,7 +63,7 @@ function setup({ muted = [] } = {}) {
   const extensions = createExtensionsStore(createExtensionsApi(client));
   const notifications = createExtensionNotifications(client, extensions.call);
   notifications.showOn(toastStore, (open) => went.push(open));
-  return { marasi, notifications, toastStore, went };
+  return { marasi, client, notifications, toastStore, went };
 }
 
 test("a notification is a toast with the extension's name, and Show only goes to its open when pressed", async () => {
@@ -166,4 +167,50 @@ test("another project shows none of the last one's notifications or mutes", asyn
   await notifications.load();
   notifications.onEvent(notify("b", "New project"));
   assert.deepEqual(toastStore.texts(), ["B: New project"]);
+});
+
+test("another client's mute event rereads only that key, stops its notifications, and ignores own write echoes", async () => {
+  const { marasi, client, notifications, toastStore } = setup();
+  await notifications.load();
+  notifications.onEvent(notify("a", "Live"));
+  assert.deepEqual(toastStore.texts(), ["A: Live"]);
+
+  // Another client mutes `a`: only that key is read, its open toast closes, and later notifies stay silent.
+  marasi.muted.add("a");
+  const before = client.calls.length;
+  await notifications.onSettingUpdated({ client: "marasi-app", key: `${PREFIX}a` });
+  assert.deepEqual(
+    client.calls.slice(before).map((c) => `${c.method} ${c.path}`),
+    [`GET /client-settings/marasi-app/${PREFIX}a`],
+  );
+  assert.deepEqual([...get(notifications)], ["a"]);
+  assert.deepEqual(toastStore.texts(), []);
+  notifications.onEvent(notify("a", "Silenced"));
+  assert.deepEqual(toastStore.texts(), []);
+
+  // Unrelated client or unrelated key does nothing.
+  const beforeOther = client.calls.length;
+  await notifications.onSettingUpdated({ client: "other-app", key: `${PREFIX}b` });
+  await notifications.onSettingUpdated({ client: "marasi-app", key: "editor.hidden_headers" });
+  assert.equal(client.calls.length, beforeOther);
+
+  // Another client unmutes `a`: deleted event unmutes immediately without any GET.
+  marasi.muted.delete("a");
+  const beforeDel = client.calls.length;
+  notifications.onSettingDeleted({ client: "marasi-app", key: `${PREFIX}a` });
+  assert.equal(client.calls.length, beforeDel);
+  assert.deepEqual([...get(notifications)], []);
+  notifications.onEvent(notify("a", "Heard again"));
+  assert.deepEqual(toastStore.texts(), ["A: Heard again"]);
+
+  // Own write echoes (both update and delete) are ignored with zero GETs.
+  await notifications.setMuted("b", true);
+  const afterOwnPut = client.calls.length;
+  await notifications.onSettingUpdated({ client: "marasi-app", key: `${PREFIX}b` });
+  assert.equal(client.calls.length, afterOwnPut);
+
+  await notifications.setMuted("b", false);
+  const afterOwnDel = client.calls.length;
+  notifications.onSettingDeleted({ client: "marasi-app", key: `${PREFIX}b` });
+  assert.equal(client.calls.length, afterOwnDel);
 });

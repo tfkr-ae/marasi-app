@@ -4,6 +4,7 @@
 // follows the default. It is read once and kept until a write or `forget()`
 // (a project switch or a resync), so reads don't each cost a settings call.
 import { createClientSettings } from "./clientSettingsApi.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 
 /**
  * The list over `client`, kept under the client setting `key`. `normalize`
@@ -17,6 +18,7 @@ export function createProjectList(client, { key, normalize, getDefault, setDefau
   // Bumped by forget(), so a write that ends after it isn't taken for the
   // list read since, which may be another project's.
   let version = 0;
+  const ownWrites = createEchoTracker();
 
   async function load() {
     const setting = await settings.get(key);
@@ -47,12 +49,26 @@ export function createProjectList(client, { key, normalize, getDefault, setDefau
     async set(values) {
       const list = normalize(values);
       const asked = version;
-      await settings.set(key, list);
+      const echo = ownWrites.begin(key);
+      try {
+        await settings.set(key, list);
+        echo.done();
+      } catch (err) {
+        echo.cancel();
+        throw err;
+      }
       cached = asked === version ? Promise.resolve({ list, own: true }) : null;
     },
     /** Drops the project's own list, so it follows the app default. */
     async reset() {
-      await settings.delete(key);
+      const echo = ownWrites.begin(key);
+      try {
+        await settings.delete(key);
+        echo.done();
+      } catch (err) {
+        echo.cancel();
+        throw err;
+      }
       cached = null;
     },
     getDefault: async () => (await getDefault()) ?? [],
@@ -60,9 +76,17 @@ export function createProjectList(client, { key, normalize, getDefault, setDefau
       await setDefault(normalize(values));
       cached = null;
     },
+    /** Consumes one pending echo for this key, returning true if it was our own write. */
+    takeOwnEcho: () => ownWrites.take(key),
+    /** Drops only the cached value so the next read fetches afresh without clearing pending echoes. */
+    invalidate() {
+      version++;
+      cached = null;
+    },
     /** Reads the project's list afresh on next use. */
     forget() {
       version++;
+      ownWrites.clear();
       cached = null;
     },
   };

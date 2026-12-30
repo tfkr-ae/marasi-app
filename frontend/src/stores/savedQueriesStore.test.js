@@ -617,3 +617,27 @@ test("a failed project-query write after switching projects does not overwrite t
   await assert.rejects(pendingSave, /timeout/);
   assert.deepEqual(names(group(store, "project").items), ["Project B"]);
 });
+
+test("client_setting events reread only the named project saved query and ignore own echoes", async () => {
+  const settings = { ...projectSetting("q1", "First", 'host = "a"', 0) };
+  const api = fakeApi({ settings });
+  api.getClientSetting = async (key) => {
+    api.calls.push(["getClientSetting", key]);
+    return key in api.settings ? { client: "marasi-app", key, value: structuredClone(api.settings[key]) } : null;
+  };
+  const store = await loadedStore(api);
+
+  api.settings["ledger.saved_query.q2"] = { name: "Second", query: "status_code >= 500", order: 1 };
+  const before = api.calls.length;
+  await store.onSettingUpdated({ client: "marasi-app", key: "ledger.saved_query.q2" });
+  assert.deepEqual(api.calls.slice(before), [["getClientSetting", "ledger.saved_query.q2"]]);
+  assert.deepEqual(names(group(store, "project").items), ["First", "Second"]);
+
+  store.onSettingDeleted({ client: "marasi-app", key: "ledger.saved_query.q1" });
+  assert.deepEqual(names(group(store, "project").items), ["Second"]);
+
+  const own = await store.save("Mine", 'method = "POST"', "project");
+  const afterOwn = api.calls.length;
+  await store.onSettingUpdated({ client: "marasi-app", key: `ledger.saved_query.${own.id}` });
+  assert.equal(api.calls.length, afterOwn);
+});

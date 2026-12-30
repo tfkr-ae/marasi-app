@@ -9,7 +9,7 @@ import { activeProject, resetProject } from "../stores.js";
 import { createProjectApi } from "./projectApi.js";
 import { createProjectStore } from "./createProjectStore.js";
 import { projectData } from "./projectData.js";
-import { clearClientSettingsCache, primeClientSettings } from "./clientSettingsApi.js";
+import { APP_CLIENT, clearClientSettingsCache, primeClientSettings } from "./clientSettingsApi.js";
 import { activeConnectionId } from "./activeConnection.js";
 import { interfaceStores } from "./interfaceStoresStore.js";
 import { toolDocuments } from "../lib/tools/documents.js";
@@ -75,3 +75,11 @@ export const pagesKey = derived(projectStore, (state) => state.generation);
 
 // The window, Home and the report name the loaded project.
 loadedProject.subscribe((project) => project && activeProject.set(project.name));
+
+// Drop any primed client-settings snapshot if another client writes while a
+// project load or resync is still in flight.
+for (const name of ["client_setting.updated", "client_setting.deleted"]) {
+  service.on(name, (event) => {
+    if (event?.client === APP_CLIENT) clearClientSettingsCache(service);
+  });
+}

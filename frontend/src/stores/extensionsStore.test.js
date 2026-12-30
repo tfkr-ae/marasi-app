@@ -540,3 +540,38 @@ test("an extension's own file is read as text, by its path in the manifest, with
   assert.equal(await store.asset("alpha", "assets/web/my page.html"), "<b>é</b>");
   assert.deepEqual(client.calls.at(-1).headers, { "X-Marasi-Project-Token": "run.1", "X-Marasi-Rig-Token": "token-alpha" });
 });
+
+test("rig.secret events reread only the watched rig's saved keys and ignore own saveKey echoes", async () => {
+  const { store, marasi, client, view } = await watching();
+  assert.deepEqual(view().selected.savedKeys, []);
+
+  // Another client sets API_KEY: only GET /rigs/library/acme/alpha/secrets runs.
+  marasi.secrets.API_KEY = "from-other";
+  const beforeSet = client.calls.length;
+  await store.onSecretChanged({ package_id: "acme/alpha", key: "API_KEY" });
+  assert.deepEqual(
+    client.calls.slice(beforeSet).map((c) => `${c.method} ${c.path}`),
+    ["GET /rigs/library/acme/alpha/secrets"],
+  );
+  assert.deepEqual(view().selected.savedKeys, ["API_KEY"]);
+
+  // Another client removes API_KEY: savedKeys updates to empty.
+  delete marasi.secrets.API_KEY;
+  await store.onSecretChanged({ package_id: "acme/alpha", key: "API_KEY" });
+  assert.deepEqual(view().selected.savedKeys, []);
+
+  // Secret change for an unwatched package does nothing.
+  const beforeOther = client.calls.length;
+  await store.onSecretChanged({ package_id: "acme/zeta", key: "API_KEY" });
+  assert.equal(client.calls.length, beforeOther);
+
+  // Own saveKey suppresses its own SSE echo with zero extra GETs.
+  const beforeOwn = client.calls.length;
+  await store.saveKey("alpha", "API_KEY", "s3cret");
+  await store.onSecretChanged({ package_id: "acme/alpha", key: "API_KEY" });
+  assert.deepEqual(
+    client.calls.slice(beforeOwn).map((c) => `${c.method} ${c.path}`),
+    ["PUT /rigs/library/acme/alpha/secrets/API_KEY"],
+  );
+  assert.deepEqual(view().selected.savedKeys, ["API_KEY"]);
+});

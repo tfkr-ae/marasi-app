@@ -51,6 +51,7 @@ export function createApprovalPrompt({ store, toastStore, interfaces }, { ext, c
     const made = installSent && choice.length && waiting.find((e) => e.packageId === shown.packageId);
     if (made) set({ ext: { ...shown, id: made.id }, copies: [] });
   }
+  const sameKeys = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((k, i) => k === b[i]));
   // Never closes it while busy: run checks again once that has ended.
   function check() {
     if (now().busy || now().done) return;
@@ -59,6 +60,10 @@ export function createApprovalPrompt({ store, toastStore, interfaces }, { ext, c
     // The project is being read again.
     if (!state.loaded) return;
     adopt(state);
+    const { ext: shown } = now();
+    if (state.selected?.packageId === shown.packageId && Array.isArray(state.selected.savedKeys) && !sameKeys(state.selected.savedKeys, shown.savedKeys)) {
+      set({ ext: { ...shown, savedKeys: state.selected.savedKeys } });
+    }
     if (stillWaits(state)) return;
     const approved = approvalSent && state.installed.find((e) => e.id === now().ext.id);
     if (approved) finish(approved);

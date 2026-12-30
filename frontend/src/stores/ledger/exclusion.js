@@ -203,10 +203,29 @@ export function createExclusion(core, api, win) {
     if (follows && version === projectVersion) await reread();
   }
 
+  // Rereads only the changed exclusion list after another client edits its
+  // client setting, and reloads the rows when the effective list changed.
+  async function reloadOne(which) {
+    const target = which === "sources" ? sources : types;
+    if (which === "sources") api.invalidateSources?.();
+    else api.invalidateExclusion?.();
+    const version = projectVersion;
+    const before = core.current[target.fields.list];
+    try {
+      const next = await target.read();
+      if (version !== projectVersion) return;
+      update((state) => ({ ...state, ...next, [target.fields.failed]: false }));
+      if (!sameList(core.current[target.fields.list], before)) await target.reread();
+    } catch (err) {
+      if (version === projectVersion) console.error(`Loading the ${target.name} failed:`, err);
+    }
+  }
+
   return {
     populate,
     resync,
     reloadExclusion,
+    reloadOne,
     retryFailed,
     loadTypeCounts,
 

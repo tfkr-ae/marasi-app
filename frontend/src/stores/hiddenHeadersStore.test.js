@@ -47,7 +47,7 @@ function setup({ initialApp = null, initialProject = null } = {}) {
   };
 
   const store = createHiddenHeadersStore(createHiddenHeadersApi(client, appConfig));
-  return { store, clientSettings, getAppCfg: () => appCfg };
+  return { store, client, clientSettings, getAppCfg: () => appCfg };
 }
 
 test("follows app default until project overrides, and resets back cleanly", async () => {
@@ -236,4 +236,37 @@ test("a failed initial project read refuses hideHeader for the project rather th
   await store.loadProject();
   await assert.rejects(() => store.hideHeader("x-a"), /Could not read this project's hidden headers/);
   assert.equal(wrote, false);
+});
+
+test("client_setting events update project hidden headers live and ignore own write echoes", async () => {
+  const { store, client, clientSettings } = setup({
+    initialApp: { Enabled: true, Headers: ["etag"] },
+  });
+  await store.readApp();
+  await store.loadProject();
+
+  // Another client writes editor.hidden_headers.
+  clientSettings.set(HIDDEN_HEADERS_KEY, { key: HIDDEN_HEADERS_KEY, value: ["x-other"] });
+  const before = client.calls.length;
+  await store.onSettingUpdated({ client: "marasi-app", key: HIDDEN_HEADERS_KEY });
+  assert.equal(client.calls.length - before, 1);
+  assert.deepEqual(get(store.effectiveHeaders), ["x-other"]);
+
+  // Another client deletes editor.hidden_headers: reverts to app default without GET.
+  clientSettings.delete(HIDDEN_HEADERS_KEY);
+  const beforeDel = client.calls.length;
+  store.onSettingDeleted({ client: "marasi-app", key: HIDDEN_HEADERS_KEY });
+  assert.equal(client.calls.length, beforeDel);
+  assert.deepEqual(get(store.effectiveHeaders), ["etag"]);
+
+  // Own write echoes are ignored with zero extra GETs.
+  await store.saveProject(["x-mine"]);
+  const afterOwnPut = client.calls.length;
+  await store.onSettingUpdated({ client: "marasi-app", key: HIDDEN_HEADERS_KEY });
+  assert.equal(client.calls.length, afterOwnPut);
+
+  await store.resetProject();
+  const afterOwnDel = client.calls.length;
+  store.onSettingDeleted({ client: "marasi-app", key: HIDDEN_HEADERS_KEY });
+  assert.equal(client.calls.length, afterOwnDel);
 });
