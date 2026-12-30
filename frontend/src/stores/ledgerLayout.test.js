@@ -47,6 +47,11 @@ test("the table lists query results as marasi returns them; with no exclusion no
 test("next and previous move the selection down and up the table and stop at its ends", async () => {
   const store = await storeWith([pair("a"), pair("b"), pair("c")]);
   // The table reads c, b, a.
+  assert.equal(store.rowAt("b", -1)?.ID, "c");
+  assert.equal(store.rowAt("b", 1)?.ID, "a");
+  assert.equal(store.rowAt("a", 1), undefined);
+  assert.equal(store.rowAt("missing", 1), undefined);
+
   store.stepSelection(1);
   assert.equal(get(store).selection.focus, "c", "with nothing selected, next starts at the top");
   store.stepSelection(1);

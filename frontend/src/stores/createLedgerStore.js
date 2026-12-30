@@ -43,6 +43,7 @@ import {
   findRowByID,
   initialState,
   prunedSelection,
+  rowIndexByID,
   tableRows,
   tableRowsMeta,
   withQueryRows,
@@ -311,6 +312,11 @@ export function createLedgerStore(api) {
     /** The request pickers' options: the newest pairs matching `text`. */
     searchRequests: (text) => searchRequests(api.queryTraffic, text),
     getDetails: (id, options) => api.getRawDetails(id, options),
+    /** The loaded row `offset` rows below the one with this ID, or undefined. */
+    rowAt: (id, offset) => {
+      const at = rowIndexByID(current, id);
+      return at < 0 ? undefined : tableRows(current)[at + offset];
+    },
     getMetadata: (id) => api.getMetadata(id),
     getNote: (id) => api.getNote(id),
     saveNote: bulk.saveNote,
