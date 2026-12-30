@@ -305,7 +305,7 @@
       "uuid"
     ]
   },
-  "marasi": "v0.0.0-20261230072519-ba2367a92170",
+  "marasi": "v0.0.0-20261230084019-b07082ea021f",
   "types": {
     "RequestBuilder": [
       "add_header",
@@ -382,18 +382,29 @@
     ],
     "logbook": [
       "create_finding",
+      "create_finding_artifact",
+      "create_finding_retest",
       "create_test_case",
+      "create_test_case_artifact",
+      "delete_artifact",
       "delete_finding",
+      "delete_finding_retest",
       "delete_test_case",
+      "get_artifact",
       "get_finding",
+      "get_finding_retest",
       "get_test_case",
       "link_finding",
+      "link_finding_retest",
       "link_test_case",
+      "list_finding_retests",
       "list_findings",
       "list_test_cases",
       "unlink_finding",
+      "unlink_finding_retest",
       "unlink_test_case",
       "update_finding",
+      "update_finding_retest",
       "update_test_case"
     ],
     "regexp": [
