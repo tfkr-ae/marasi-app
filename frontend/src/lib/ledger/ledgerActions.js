@@ -20,7 +20,7 @@ import {
 import { incompleteJobs, incompleteText } from "./selectionIncomplete.js";
 import { toastLaunchingRefusal } from "../launchPending.js";
 import { BROWSER_VIEW_COPIED, browserViewURL } from "../browserView.js";
-import { launchpadStore } from "../../stores/launchpadStore";
+import { refreshLaunchpads } from "../../stores/launchpadStore";
 import { deleteTraffic } from "../../stores/deleteTraffic.js";
 import { UNTITLED_LAUNCHPAD } from "../launchpad/format.js";
 import { highlightPalette } from "../../stores/highlightsStore";
@@ -161,10 +161,6 @@ export function createLedgerActions({ toastStore, modalStore, isDrawerOpen, show
 		const first = result.results[0];
 		toastJump(`${describe(pairs)} sent to Armory${failures(result)}`, "Jump to Armory", `/armory?id=${first.ID}`);
 	}
-
-	// The launchpad list in the menu learns about launchpads made here.
-	const refreshLaunchpads = () =>
-		launchpadStore.populate().catch((err) => console.error("Refreshing launchpads failed:", err));
 
 	async function sendToNewLaunchpad(target) {
 		try {

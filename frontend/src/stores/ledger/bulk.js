@@ -125,10 +125,12 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
       const linked = new Set(findings.flatMap((finding) => (finding.Requests ?? []).map(String)));
       return selection.ids.filter((id) => linked.has(String(id))).length;
     }
-    const text = selection.query.trim() ? `(${selection.query}) AND finding:*` : "finding:*";
-    const counted = await countSelected(selection, text);
+    const counted = await countEvidence(selection);
     return counted.QueryError ? 0 : counted.Count;
   }
+
+  const countEvidence = (selection) =>
+    countSelected(selection, selection.query.trim() ? `(${selection.query}) AND finding:*` : "finding:*");
 
   // Counts `text` as the query selection does: a selection that excludes
   // nothing counts what the Ledger hides too.
@@ -142,15 +144,21 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
    * read is null.
    */
   async function deletionCounts(selection) {
-    const unread = (err) => {
-      if (!isSuperseded(err)) console.error("Counting the requests to delete failed:", err);
-      return null;
+    const read = async (counting) => {
+      try {
+        const counted = await counting;
+        if (counted.QueryError) throw new Error(counted.QueryError.Message);
+        return counted;
+      } catch (err) {
+        if (!isSuperseded(err)) console.error("Counting the requests to delete failed:", err);
+        return null;
+      }
     };
     const [counted, evidence] = await Promise.all([
-      countSelected(selection, selection.query).catch(unread),
-      findingEvidence(selection).catch(unread),
+      read(countSelected(selection, selection.query)),
+      read(countEvidence(selection)),
     ]);
-    return { count: counted?.Count ?? null, capped: counted?.Capped ?? false, evidence };
+    return { count: counted?.Count ?? null, capped: counted?.Capped ?? false, evidence: evidence?.Count ?? null };
   }
 
   // A launchpad named for its pairs: "Request N", or "N requests".

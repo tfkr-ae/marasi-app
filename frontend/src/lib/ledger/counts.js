@@ -24,23 +24,23 @@ export function evidenceText(evidence) {
 }
 
 /**
- * Several deletionCounts as one, for a delete that covers them all. A number
- * that one of them couldn't read is null.
+ * What a delete of `what` ("this run") and its requests asks. `all` holds the
+ * Ledger store's deletionCounts for each run it covers. A null count, which
+ * couldn't be read, still says the requests go, and null evidence that it
+ * couldn't be checked.
  */
-export function totalDeletionCounts(all) {
-  const total = (key) => (all.some((counts) => counts[key] == null) ? null : all.reduce((sum, counts) => sum + counts[key], 0));
-  return { count: total("count"), capped: all.some((counts) => counts.capped), evidence: total("evidence") };
-}
-
-/**
- * What a delete of `what` ("this run") and its requests asks, from the
- * Ledger store's deletionCounts: a null count, which couldn't be read,
- * still says the requests go.
- */
-export function deletionText(what, { count, capped = false, evidence }) {
+export function deletionText(what, all) {
+  const count = all.some((counts) => counts.count == null) ? null : all.reduce((sum, counts) => sum + counts.count, 0);
+  const capped = all.some((counts) => counts.capped);
   const requests =
     count === 0 ? "" : count == null ? " and its requests" : ` and its ${formatCount(count, capped)} ${count === 1 ? "request" : "requests"}`;
-  return `Delete ${what}${requests}?${evidenceText(evidence)} This can't be undone.`;
+
+  const evidence = all.reduce((sum, counts) => sum + (counts.evidence ?? 0), 0);
+  const unchecked = all.some((counts) => counts.evidence == null && counts.count !== 0);
+  let warning = evidenceText(evidence);
+  if (unchecked && !evidence) warning = " Couldn't check them for evidence in a finding.";
+  else if (unchecked) warning = ` At least${warning.slice(0, -1)}; couldn't check them all.`;
+  return `Delete ${what}${requests}?${warning} This can't be undone.`;
 }
 
 /** "match" or "matches" for `count`; `more` means there could be more. */

@@ -154,16 +154,13 @@ export function runQuery(runId, narrowing = "", filter = "") {
   return [run, filter, narrowing].filter(Boolean).reduce((query, part) => `${query} AND (${part})`);
 }
 
-// An as_of no pair's id is above.
-const EVERY_PAIR = "ffffffff-ffff-ffff-ffff-ffffffffffff";
-
 /**
- * Every pair the run sent, as a Selection in Marasi's shape: whatever its
- * traffic is filtered to, however many rows are read, and whatever the
- * Ledger hides.
+ * Every pair the run sent up to the pair `asOf`, as a Selection in Marasi's
+ * shape: whatever its traffic is filtered to, however many rows are read, and
+ * whatever the Ledger hides.
  */
-export function wholeRunSelection(runId) {
-  return { query: runQuery(runId), exclusion: [], as_of: EVERY_PAIR };
+export function wholeRunSelection(runId, asOf) {
+  return { query: runQuery(runId), exclusion: [], as_of: asOf };
 }
 
 // Values by number, the pairs with no value last.

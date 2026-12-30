@@ -5,7 +5,7 @@
 import { goToRoute } from "../navigation.js";
 import { runArmoryAction, pairTarget } from "../armory/rowMenu.js";
 import { ledgerStore } from "../../stores/ledgerStore";
-import { launchpadStore } from "../../stores/launchpadStore";
+import { refreshLaunchpads } from "../../stores/launchpadStore";
 import { BROWSER_VIEW_COPIED, browserViewURL } from "../browserView.js";
 import { addPairToDrawing } from "../tools/addToDrawing.js";
 import { sendPairToChef } from "../tools/cyberchef/sendAction.js";
@@ -74,7 +74,7 @@ export async function runPairAction(action, { pair, details, textFor, toastStore
       newRecord: (kind, options) => newRecord(modalStore, kind, options),
     });
     if (action.type === "new-launchpad" || action.type === "add-to-launchpad") {
-      launchpadStore.populate().catch((error) => console.error("Refreshing launchpads failed:", error));
+      refreshLaunchpads();
     }
     done(outcome);
   } catch (error) {

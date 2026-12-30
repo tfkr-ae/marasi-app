@@ -348,6 +348,8 @@ test("a delete's counts cover the pairs the Ledger hides, and a count that can't
     throw new Error("disk full");
   };
   assert.deepEqual(await store.deletionCounts(selection), { count: 100000, capped: true, evidence: null });
+  api.countTraffic = async () => ({ Count: 0, Capped: false, QueryError: { Message: "no such field" } });
+  assert.deepEqual(await store.deletionCounts(selection), { count: null, capped: false, evidence: null });
 });
 
 test("a highlight on a ⌘A selection goes to Marasi as the query and paints the loaded rows", async () => {

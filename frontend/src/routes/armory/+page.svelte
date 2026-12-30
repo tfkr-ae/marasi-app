@@ -69,13 +69,11 @@
 		runTrafficNewLabel,
 		runTrafficRows,
 		runTrafficTotal,
-		wholeRunSelection,
 	} from "../../stores/createArmoryRunTraffic.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { deleteTraffic } from "../../stores/deleteTraffic.js";
-	import { deletionText, totalDeletionCounts } from "../../lib/ledger/counts.js";
-	import { toastLaunchingRefusal } from "../../lib/launchPending.js";
-	import { launchpadStore } from "../../stores/launchpadStore";
+	import { deletionText } from "../../lib/ledger/counts.js";
+	import { launchpadStore, refreshLaunchpads } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { extensionActions } from "../../stores/extensionActionsStore.js";
@@ -85,6 +83,7 @@
 	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
 	import { confirmModal } from "../../lib/modals.js";
 	import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
+	import { deletionFailure } from "../../lib/armory/deletion.js";
 	import { armoryMenuFor, pairTarget, runArmoryAction } from "../../lib/armory/rowMenu.js";
 	import RowMenu from "../../lib/ledger/RowMenu.svelte";
 	import ArmoryDock from "../../lib/armory/ArmoryDock.svelte";
@@ -296,9 +295,9 @@
 
 	$: mobileArmoryFullscreen = Boolean(openRow && $mobile && drawerMaximised);
 	$: document.documentElement.classList.toggle("has-mobile-fullscreen", mobileArmoryFullscreen);
-	let left = false;
+	let destroyed = false;
 	onDestroy(() => {
-		left = true;
+		destroyed = true;
 		document.documentElement.classList.remove("has-mobile-fullscreen");
 	});
 
@@ -380,64 +379,60 @@
 		}
 	}
 
-	// What deleting the template takes with it, over every run it has; null
-	// for one with an active run, which can't be deleted.
-	async function templateDeletionCounts(template) {
-		let runs;
-		try {
-			runs = await armoryStore.loadRuns(template.ID);
-		} catch (error) {
-			console.error("Reading the template's runs failed:", error);
-			return { count: null, evidence: null };
-		}
-		if (runs.some(isActiveRun)) return null;
-		return totalDeletionCounts(
-			await Promise.all(runs.map((run) => ledgerStore.deletionCounts(wholeRunSelection(run.ID)))),
-		);
+	// True while a delete's requests are counted for its confirmation, so a
+	// second click doesn't ask twice.
+	let countingDelete = false;
+
+	function reportDeletion(kind, outcome) {
+		const failure = deletionFailure(kind, outcome);
+		if (!failure) return;
+		if (failure.error) toastError(toastStore, failure.message, failure.error);
+		else notify(failure.message, failure.kind);
 	}
 
-	// Deletes the selected template, its runs and every request they sent,
-	// once confirmed.
-	async function deleteTemplate() {
-		if (!selectedTemplate || countingDelete) return;
-		const template = selectedTemplate;
+	// Asks about a "run" or "template", which the question calls `what`, and
+	// deletes it with every request it sent once confirmed.
+	async function confirmDelete(kind, id, what, title, onDeleted) {
+		if (countingDelete) return;
 		countingDelete = true;
-		const counts = await templateDeletionCounts(template);
-		countingDelete = false;
-		// Gone while it was counted: deleted elsewhere, or another project opened.
-		if (left || !$armoryStore.templates.some(({ ID }) => ID === template.ID)) return;
-		if (!counts) return notify(TEMPLATE_ACTIVE);
+		let plan;
+		try {
+			plan = await armoryStore.planDelete(kind, id, {
+				countRequests: ledgerStore.deletionCounts,
+				deleteRequests: deleteTraffic,
+			});
+		} catch (error) {
+			return reportDeletion(kind, { error });
+		} finally {
+			countingDelete = false;
+		}
+		if (destroyed || !plan) return;
 		modalStore.trigger(
 			confirmModal({
-				title: "Delete Template",
-				body: deletionText(`"${template.Name}"`, counts),
+				title,
+				body: deletionText(what, plan.counts),
 				buttonTextConfirm: "Delete",
 				response: async (confirmed) => {
 					if (!confirmed) return;
-					let failure = "Failed to delete the template";
-					let deleted = 0;
-					const deleteRequests = async (selection) => {
-						failure = "Failed to delete all of the template's requests";
-						deleted += await deleteTraffic(selection);
-						failure = "Deleted the template's requests, but not the template";
-					};
-					try {
-						await armoryStore.deleteTemplate(template.ID, { deleteRequests });
-						if (selectedTemplateId !== template.ID) return;
-						selectedTemplateId = null;
-						selectedRunId = null;
-						name = "";
-						description = "";
-						rawTemplate = "";
-					} catch (error) {
-						if (error?.code === "template_has_active_run") return notify(TEMPLATE_ACTIVE);
-						// Its text says nothing was deleted.
-						if (!deleted && toastLaunchingRefusal(toastStore, error, "deleted")) return;
-						toastError(toastStore, failure, error);
-					}
+					const outcome = await plan.confirm();
+					if (outcome.error) reportDeletion(kind, outcome);
+					else onDeleted();
 				},
 			}),
 		);
+	}
+
+	function deleteTemplate() {
+		if (!selectedTemplate) return;
+		const { ID, Name } = selectedTemplate;
+		confirmDelete("template", ID, `"${Name}"`, "Delete Template", () => {
+			if (selectedTemplateId !== ID) return;
+			selectedTemplateId = null;
+			selectedRunId = null;
+			name = "";
+			description = "";
+			rawTemplate = "";
+		});
 	}
 
 	async function createRun(start) {
@@ -500,10 +495,7 @@
 		run_not_in_progress: "Run is no longer in progress",
 		run_not_paused: "Run is not paused",
 		run_not_active: "Run has already finished",
-		run_active: "Cancel the run before deleting it",
 	};
-
-	const TEMPLATE_ACTIVE = "Cancel the template's runs before deleting it";
 
 	function reportRunError(error) {
 		const refusal = RUN_REFUSALS[error?.code];
@@ -538,51 +530,13 @@
 		}
 	}
 
-	// True while a delete's requests are counted for its confirmation, so a
-	// second click doesn't ask twice.
-	let countingDelete = false;
-
-	// Deletes a run and every request it sent, once confirmed.
-	async function deleteRun(run) {
-		if (countingDelete) return;
-		countingDelete = true;
-		const counts = await ledgerStore.deletionCounts(wholeRunSelection(run.ID));
-		countingDelete = false;
-		if (left) return;
-		modalStore.trigger(
-			confirmModal({
-				title: "Delete Run",
-				body: deletionText("this run", counts),
-				buttonTextConfirm: "Delete",
-				response: async (confirmed) => {
-					if (!confirmed) return;
-					let failure = "Failed to delete the run";
-					const deleteRequests = async (selection) => {
-						failure = "Failed to delete the run's requests";
-						await deleteTraffic(selection);
-						failure = "Deleted the run's requests, but not the run";
-					};
-					try {
-						await armoryStore.deleteRun(run.ID, { deleteRequests });
-						if (selectedRunId === run.ID) {
-							const remaining =
-								$armoryStore.runsByTemplate[
-									selectedTemplateId
-								] || [];
-							selectedRunId = remaining[0]?.ID ?? null;
-							armoryStore.selectRun(
-								selectedTemplateId,
-								selectedRunId,
-							);
-						}
-					} catch (error) {
-						if (toastLaunchingRefusal(toastStore, error, "deleted")) return;
-						if (RUN_REFUSALS[error?.code]) reportRunError(error);
-						else toastError(toastStore, failure, error);
-					}
-				},
-			}),
-		);
+	function deleteRun(run) {
+		confirmDelete("run", run.ID, "this run", "Delete Run", () => {
+			if (selectedRunId !== run.ID) return;
+			const remaining = $armoryStore.runsByTemplate[selectedTemplateId] || [];
+			selectedRunId = remaining[0]?.ID ?? null;
+			armoryStore.selectRun(selectedTemplateId, selectedRunId);
+		});
 	}
 
 	function adjacent(items, currentId, direction) {
@@ -724,9 +678,6 @@
 	function notifyJump(message, path) {
 		toastJump(toastStore, message, "Jump to Launchpad", () => goToRoute(path));
 	}
-
-	const refreshLaunchpads = () =>
-		launchpadStore.populate().catch((err) => console.error("Refreshing launchpads failed:", err));
 
 	// What each action reports: [the failure toast, the success toast].
 	const ROW_ACTION_TOASTS = {

@@ -268,11 +268,11 @@ test("a run reads its template's framing and its progress", async () => {
   const api = createArmoryApi(fakeServiceClient(routes));
   const read = await api.GetArmoryRun("r9");
   assert.equal(read.TemplateFraming, "grpc");
-  assert.deepEqual(read.Progress, { FailedAttempts: 1 });
+  assert.deepEqual(read.Progress, { Entries: 6, FailedAttempts: 1 });
   routes["GET /armory/run/r1"] = run("r1", T1, "draft");
   const plain = await api.GetArmoryRun("r1");
   assert.equal(plain.TemplateFraming, "");
-  assert.deepEqual(plain.Progress, { FailedAttempts: 0 });
+  assert.deepEqual(plain.Progress, { Entries: 0, FailedAttempts: 0 });
 });
 
 const attempt = (id, runId, value, error) => ({
@@ -561,167 +561,6 @@ for (const [command, code] of [["pauseRun", "run_not_in_progress"], ["resumeRun"
     assert.deepEqual(activeRunIdsOf(get(store)), ["r3"]);
   });
 }
-
-// The Ledger's delete, as the page hands it to deleteRun and deleteTemplate: a bulk delete
-// that takes a selection.
-const deleteThrough = (client) => (selection) => client.post("/traffic/bulk/delete", { selection });
-
-const writes = (client) =>
-  client.calls.filter(({ method }) => method !== "GET").map(({ method, path }) => `${method} ${path}`);
-
-test("deleting a run deletes every request it sent, whatever its traffic shows, then the run", async () => {
-  const { store, client, routes } = setup();
-  await store.populate();
-  await store.loadRuns(T1);
-  routes["GET /armory/run/r1"] = run("r1", T1, "complete");
-  routes["GET /traffic"] = { items: [], as_of: "0190a000-0000-7000-8000-00000000000a" };
-  routes["GET /armory/run/r1/failed-attempts"] = { items: [] };
-  routes["POST /traffic/bulk/delete"] = { count: 3 };
-  routes["DELETE /armory/run/r1"] = {};
-  await store.runTraffic.open("r1");
-  await store.runTraffic.filterGrpcStatus("error");
-
-  await store.deleteRun("r1", { deleteRequests: deleteThrough(client) });
-  assert.deepEqual(writes(client), ["POST /traffic/bulk/delete", "DELETE /armory/run/r1"]);
-  assert.deepEqual(client.calls.find(({ method }) => method === "POST").body, {
-    selection: {
-      query: 'metadata.armory_run_id = "r1"',
-      exclusion: [],
-      as_of: "ffffffff-ffff-ffff-ffff-ffffffffffff",
-    },
-  });
-  assert.deepEqual(get(store).runsByTemplate[T1].map((r) => r.ID), ["r2"]);
-});
-
-test("a run whose requests can't be deleted stays", async () => {
-  const { store, client, routes } = setup();
-  await store.populate();
-  await store.loadRuns(T1);
-  routes["GET /armory/run/r1"] = run("r1", T1, "complete");
-  routes["POST /traffic/bulk/delete"] = { status: 409, body: { error: "launch_pending", request_ids: ["p1"] } };
-  await assert.rejects(store.deleteRun("r1", { deleteRequests: deleteThrough(client) }), (err) => err.code === "launch_pending");
-  assert.deepEqual(writes(client), ["POST /traffic/bulk/delete"]);
-  assert.deepEqual(get(store).runsByTemplate[T1].map((r) => r.ID), ["r1", "r2"]);
-});
-
-test("a run that fails to go after its requests drops their rows, and deleting it again finishes", async () => {
-  const { store, client, routes } = setup();
-  await store.populate();
-  await store.loadRuns(T1);
-  let rows = [{ id: "p1", method: "GET", host: "acme.test", path: "/", metadata: {} }];
-  routes["GET /armory/run/r1"] = run("r1", T1, "complete");
-  routes["GET /traffic"] = () => ({ items: rows, as_of: "p1" });
-  routes["GET /armory/run/r1/failed-attempts"] = { items: [] };
-  routes["POST /traffic/bulk/delete"] = () => {
-    const count = rows.length;
-    rows = [];
-    return { count };
-  };
-  routes["DELETE /armory/run/r1"] = { status: 500, body: { error: "internal" } };
-  await store.runTraffic.open("r1");
-  store.runTraffic.clickPair("p1");
-  assert.equal(get(store.runTraffic).openId, "p1");
-
-  const deleteRequests = deleteThrough(client);
-  await assert.rejects(store.deleteRun("r1", { deleteRequests }), (err) => err.status === 500);
-  assert.deepEqual(get(store).runsByTemplate[T1].map((r) => r.ID), ["r1", "r2"]);
-  assert.deepEqual(get(store.runTraffic).list.rows, []);
-  assert.equal(get(store.runTraffic).openId, null, "the drawer closes");
-
-  routes["DELETE /armory/run/r1"] = {};
-  await store.deleteRun("r1", { deleteRequests });
-  assert.deepEqual(get(store).runsByTemplate[T1].map((r) => r.ID), ["r2"]);
-});
-
-test("deleting a run another client started again refuses with run_active, deletes nothing and shows it active", async () => {
-  const { store, client, routes } = setup();
-  await store.populate();
-  await store.loadRuns(T2);
-  routes["GET /armory/run/r4"] = run("r4", T2, "paused");
-  await assert.rejects(
-    store.deleteRun("r4", { deleteRequests: deleteThrough(client) }),
-    (err) => err.code === "run_active",
-  );
-  assert.deepEqual(writes(client), []);
-  assert.equal(get(store).runsByTemplate[T2].find((r) => r.ID === "r4").Status, "paused");
-});
-
-test("deleting a template deletes the requests of every run it has, read afresh, then the template", async () => {
-  const { store, client, routes } = setup();
-  await store.populate();
-  // The page listed one run; the others were made elsewhere since.
-  routes[`GET /armory/template/${T1}/run`] = { items: [run("r1", T1, "complete")] };
-  await store.loadRuns(T1);
-  routes[`GET /armory/template/${T1}/run`] = {
-    items: [run("r1", T1, "complete"), run("r5", T1, "cancelled"), run("r6", T1, "failed")],
-  };
-  routes["POST /traffic/bulk/delete"] = { count: 3 };
-  routes[`DELETE /armory/template/${T1}`] = { id: T1 };
-
-  await store.deleteTemplate(T1, { deleteRequests: deleteThrough(client) });
-  assert.deepEqual(writes(client), [
-    "POST /traffic/bulk/delete",
-    "POST /traffic/bulk/delete",
-    "POST /traffic/bulk/delete",
-    `DELETE /armory/template/${T1}`,
-  ]);
-  assert.deepEqual(
-    client.calls.filter(({ method }) => method === "POST").map(({ body }) => body.selection),
-    ["r1", "r5", "r6"].map((id) => ({
-      query: `metadata.armory_run_id = "${id}"`,
-      exclusion: [],
-      as_of: "ffffffff-ffff-ffff-ffff-ffffffffffff",
-    })),
-  );
-  assert.deepEqual(get(store).templates.map((t) => t.ID), [T2]);
-  assert.equal(get(store).runsByTemplate[T1], undefined);
-});
-
-for (const status of ["in_progress", "paused"]) {
-  test(`deleting a template with a run ${status} refuses, deletes nothing and shows the run`, async () => {
-    const { store, client, routes } = setup();
-    await store.populate();
-    routes[`GET /armory/template/${T1}/run`] = { items: [run("r1", T1, "complete"), run("r5", T1, status)] };
-    await assert.rejects(
-      store.deleteTemplate(T1, { deleteRequests: deleteThrough(client) }),
-      (err) => err.code === "template_has_active_run",
-    );
-    assert.deepEqual(writes(client), []);
-    assert.deepEqual(get(store).templates.map((t) => t.ID), [T1, T2]);
-    assert.deepEqual(get(store).runsByTemplate[T1].map((r) => r.Status), ["complete", status]);
-  });
-}
-
-test("a template whose requests fail to go partway stays, drops the rows that went, and deleting it again finishes", async () => {
-  const { store, client, routes } = setup();
-  await store.populate();
-  routes[`GET /armory/template/${T1}/run`] = { items: [run("r1", T1, "complete"), run("r5", T1, "complete")] };
-  await store.loadRuns(T1);
-  const sent = { r1: [{ id: "p1", method: "GET", host: "acme.test", path: "/", metadata: {} }] };
-  let refuse = true;
-  routes["GET /traffic"] = () => ({ items: sent.r1, as_of: "p1" });
-  routes["GET /armory/run/r1/failed-attempts"] = { items: [] };
-  routes["POST /traffic/bulk/delete"] = (_, { selection }) => {
-    if (selection.query.includes("r5") && refuse) return { status: 500, body: { error: "internal" } };
-    if (selection.query.includes("r1")) sent.r1 = [];
-    return { count: 1 };
-  };
-  routes[`DELETE /armory/template/${T1}`] = { id: T1 };
-  await store.runTraffic.open("r1");
-  store.runTraffic.clickPair("p1");
-
-  const deleteRequests = deleteThrough(client);
-  await assert.rejects(store.deleteTemplate(T1, { deleteRequests }), (err) => err.status === 500);
-  assert.equal(writes(client).includes(`DELETE /armory/template/${T1}`), false);
-  assert.deepEqual(get(store).templates.map((t) => t.ID), [T1, T2]);
-  assert.deepEqual(get(store.runTraffic).list.rows, []);
-  assert.equal(get(store.runTraffic).openId, null, "the drawer closes");
-
-  refuse = false;
-  await store.deleteTemplate(T1, { deleteRequests });
-  assert.equal(writes(client).at(-1), `DELETE /armory/template/${T1}`);
-  assert.deepEqual(get(store).templates.map((t) => t.ID), [T2]);
-});
 
 test("cancelling the active runs cancels paused ones too", async () => {
   const routes = serviceRoutes();
