@@ -15,7 +15,7 @@
 	import { observeSize } from "../observeSize.js";
 	import { isSitemapExcluded } from "./sitemap.js";
 	import { createScopeMatcher } from "./sitemapScope.js";
-	import { hostCountLabel, sitemapRows, sitemapScope, STEP } from "../../stores/sitemapStore";
+	import { hostCountLabel, sitemapRows, sitemapScope, STEP, visibleLevelsOf } from "../../stores/sitemapStore";
 	import DockHeader from "../dock/DockHeader.svelte";
 	import SitemapRow from "./SitemapRow.svelte";
 
@@ -155,6 +155,18 @@
 		};
 	})();
 	$: visibleRows = virtualized ? rows.slice(windowSlice.start, windowSlice.end) : rows;
+	$: visibleLevels = visibleLevelsOf(visibleRows);
+	let lastVisibleKey = null;
+	let lastScrollTop = 0;
+	$: {
+		const scrolled = scrollTop !== lastScrollTop;
+		lastScrollTop = scrollTop;
+		const key = visibleLevels.join("\n");
+		if (key !== lastVisibleKey) {
+			lastVisibleKey = key;
+			store.setVisible?.(visibleLevels, { defer: scrolled });
+		}
+	}
 
 	// The ghost rows' bars, as in the table's ghost rows.
 	const ghostBar = "block h-2 animate-pulse bg-surface-300 dark:bg-surface-600";
@@ -233,6 +245,7 @@
 	}
 	onDestroy(() => {
 		if (scrollFrame) cancelAnimationFrame(scrollFrame);
+		store.setVisible?.([]);
 		if (policyListening && typeof window !== "undefined") {
 			policyListening = false;
 			window.removeEventListener("pointerdown", onWindowPointerDown, true);

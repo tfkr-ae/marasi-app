@@ -110,6 +110,9 @@ export function createWindow(core, api, { onFreshPage }) {
   // True while a fresh set of results is being read; pages for the old
   // window don't load meanwhile.
   let reading = false;
+  // True while the current first-page read or its follow-up count belongs to a
+  // non-empty query (as opposed to the live view's initial load).
+  let activeReadIsQuery = false;
   // The generation of the latest first-page read.
   let firstPageGen = 0;
 
@@ -388,6 +391,7 @@ export function createWindow(core, api, { onFreshPage }) {
     firstPageGen = gen;
     loadingForward = loadingBackward = false;
     reading = true;
+    activeReadIsQuery = text.trim() !== "";
     const signal = readAbort.start();
     countAbort.abort();
     if (!core.current.querying) update((state) => ({ ...state, querying: true }));
@@ -651,6 +655,7 @@ export function createWindow(core, api, { onFreshPage }) {
     const moves = hiddenMoves;
     loadingForward = loadingBackward = false;
     reading = true;
+    activeReadIsQuery = core.current.query.ranQuery.trim() !== "";
     const signal = readAbort.start();
     countAbort.abort();
     let page;
@@ -710,6 +715,22 @@ export function createWindow(core, api, { onFreshPage }) {
     readInPlace,
     goToTop,
 
+    /**
+     * Cancels an in-flight query read or its follow-up count when the
+     * researcher resumes typing, so a superseded mid-word query neither
+     * flashes stale rows nor keeps Marasi's reader pool busy. Leaves an
+     * initial live-view load alone.
+     */
+    cancelQueryRead: () => {
+      if (!activeReadIsQuery) return;
+      generation++;
+      reading = false;
+      loadingForward = loadingBackward = false;
+      readAbort.abort();
+      countAbort.abort();
+      if (core.current.querying) update((state) => ({ ...state, querying: false }));
+    },
+
     // A read that replaces the window (a jump): it bumps the generation, so
     // pages and counts read for the old window are dropped, and holds off
     // paging until `endRead`.
@@ -717,6 +738,7 @@ export function createWindow(core, api, { onFreshPage }) {
       const gen = ++generation;
       loadingForward = loadingBackward = false;
       reading = true;
+      activeReadIsQuery = false;
       abortAll();
       return gen;
     },
@@ -745,6 +767,7 @@ export function createWindow(core, api, { onFreshPage }) {
       hiddenArrived = false;
       forgetCount();
       reading = false;
+      activeReadIsQuery = false;
       newMatches.cancel();
       hiddenPairs.cancel();
       clearTimeout(retryTimer);

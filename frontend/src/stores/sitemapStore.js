@@ -12,7 +12,7 @@ import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
 import { projectData } from "./projectData.js";
 import { loadSignals } from "../lib/openProgress.js";
 
-export { hostCountLabel, sitemapRows, sitemapScope, STEP } from "./createSitemapStore.js";
+export { hostCountLabel, sitemapRows, sitemapScope, STEP, visibleLevelsOf } from "./createSitemapStore.js";
 
 export const sitemapStore = createSitemapStore(createSitemapApi(service));
 

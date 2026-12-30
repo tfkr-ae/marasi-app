@@ -15,6 +15,7 @@ import {
   NEW_MATCHES_DELAY_MS,
   NEW_MATCHES_MAX_WAIT_MS,
   PAGE_SIZE,
+  QUERY_DELAY_MS,
   MAX_WINDOW_ROWS,
   RETRY_MAX_MS,
   tableRows,
@@ -556,6 +557,73 @@ test("clearing the query returns to the live view from the top", async () => {
   assert.equal(state.queryText, "");
   assert.equal(isQueryActive(state.query), false);
   assert.deepEqual(ids(state), [idOf(3), idOf(2), idOf(1)]);
+});
+
+test("typing supersedes and aborts an in-flight mid-word query without flashing stale results or cancelling a live-view load", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({
+    traffic: pairs(4),
+    queries: {
+      quo: (p) => p.Number <= 3,
+      quok: (p) => p.Number === 1,
+    },
+  });
+  const realQuery = api.queryTraffic;
+  const pending = [];
+  api.queryTraffic = (req, options) =>
+    new Promise((resolve, reject) => {
+      pending.push({ req, signal: options?.signal, resolve: () => resolve(realQuery(req, options)), reject });
+    });
+
+  const store = createLedgerStore(api);
+  const populating = store.populate();
+  assert.equal(pending.length, 1);
+
+  // Typing before the debounce fires must not abort an in-flight initial live-view load.
+  store.setQueryText("q");
+  store.scheduleQuery("q");
+  assert.equal(pending[0].signal?.aborted, false, "live-view load is left alone");
+  pending.shift().resolve();
+  await populating;
+  store.setQueryText("");
+  store.scheduleQuery("");
+  await store.settled();
+  assert.deepEqual(ids(get(store)), [idOf(4), idOf(3), idOf(2), idOf(1)]);
+
+  // Pause long enough for "quo" to fire, then resume typing "quok" while "quo" is still in flight.
+  store.setQueryText("quo");
+  store.scheduleQuery("quo");
+  assert.equal(get(store).queryPending, true);
+  t.mock.timers.tick(QUERY_DELAY_MS - 1);
+  assert.equal(pending.length, 0, "does not fire before QUERY_DELAY_MS");
+  t.mock.timers.tick(1);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].req.Query, "quo");
+  assert.equal(get(store).querying, true);
+
+  const countCallsBefore = countCalls(api).length;
+  store.setQueryText("quok");
+  store.scheduleQuery("quok");
+  assert.equal(pending[0].signal?.aborted, true, "superseded mid-word query is aborted immediately");
+  assert.equal(get(store).querying, false);
+  assert.equal(get(store).queryPending, true);
+
+  // Even if the superseded response resolves instead of rejecting, it never flashes or counts.
+  pending.shift().resolve();
+  await Promise.resolve();
+  assert.equal(get(store).query.ranQuery, "", "stale mid-word query never became ranQuery");
+  assert.deepEqual(ids(get(store)), [idOf(4), idOf(3), idOf(2), idOf(1)], "stale rows never flashed");
+  assert.equal(countCalls(api).length, countCallsBefore, "superseded query kicked off no count");
+
+  t.mock.timers.tick(QUERY_DELAY_MS);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].req.Query, "quok");
+  pending.shift().resolve();
+  t.mock.timers.reset();
+  await store.settled();
+
+  assert.equal(get(store).query.ranQuery, "quok");
+  assert.deepEqual(ids(get(store)), [idOf(1)]);
 });
 
 test("a pair keeps its number under any query or sort, gaps included", async () => {

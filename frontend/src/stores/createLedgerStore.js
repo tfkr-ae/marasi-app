@@ -85,6 +85,7 @@ export {
   RETRY_MAX_MS,
 } from "./ledger/window.js";
 export { EVENT_SETTLE_MS, FLUSH_INTERVAL_MS } from "./ledger/live.js";
+export { QUERY_DELAY_MS } from "./ledger/query.js";
 
 export function createLedgerStore(api) {
   let current = initialState();
