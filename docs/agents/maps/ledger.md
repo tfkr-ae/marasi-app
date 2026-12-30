@@ -53,7 +53,7 @@ A bulk change acts on a selection in Marasi's shape: `selectionSpec` gives a lis
 - `selection_incomplete`, read by `incompleteJobs` in `selectionIncomplete.js`;
 - `launch_pending`, read by `pendingLaunchIDs` in `launchPending.js`.
 
-Every delete of requests goes through `deleteTraffic(selection)` (`stores/deleteTraffic.js`): the Ledger store's `deleteFromProject`, then the launchpads and the sitemap read again. The row menu's Delete and an Armory run's delete (see `ui.md`) use it. `deletionCounts(selection)` gives a query selection's count and finding evidence for a confirmation, null for one it couldn't read, and `deletionText` in `counts.js` words it. A selection with an empty `exclusion` also counts the pairs the Ledger hides.
+Every delete of requests goes through `deleteTraffic(selection)` (`stores/deleteTraffic.js`): the Ledger store's `deleteFromProject`, then the launchpads and the sitemap read again. The row menu's Delete and an Armory run's or template's delete (see `ui.md`) use it. `deletionCounts(selection)` gives a query selection's count and finding evidence for a confirmation, null for one it couldn't read, and `deletionText` in `counts.js` words it (`totalDeletionCounts` first adds up several, as for a template's runs). A selection with an empty `exclusion` also counts the pairs the Ledger hides.
 
 A count of zero is reported by `unchanged`, with its text from `unchangedText` in `counts.js`.
 

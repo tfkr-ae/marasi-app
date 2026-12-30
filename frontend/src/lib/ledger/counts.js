@@ -24,6 +24,15 @@ export function evidenceText(evidence) {
 }
 
 /**
+ * Several deletionCounts as one, for a delete that covers them all. A number
+ * that one of them couldn't read is null.
+ */
+export function totalDeletionCounts(all) {
+  const total = (key) => (all.some((counts) => counts[key] == null) ? null : all.reduce((sum, counts) => sum + counts[key], 0));
+  return { count: total("count"), capped: all.some((counts) => counts.capped), evidence: total("evidence") };
+}
+
+/**
  * What a delete of `what` ("this run") and its requests asks, from the
  * Ledger store's deletionCounts: a null count, which couldn't be read,
  * still says the requests go.

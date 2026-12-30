@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deletionText, evidenceText, formatCount, linkedText, matchCountText, matchNoun, plural, requestCount, unchangedText } from "./counts.js";
+import { deletionText, evidenceText, formatCount, linkedText, matchCountText, matchNoun, plural, requestCount, totalDeletionCounts, unchangedText } from "./counts.js";
 
 test("a count reads as a number, 100,000+ past the cap, a dash when unknown and ! when invalid", () => {
   assert.equal(matchCountText({ count: 1234, capped: false }), "1,234");
@@ -76,4 +76,18 @@ test("a deletion names its requests and evidence, and still says the requests go
   assert.equal(text(0, 0), "Delete this run? This can't be undone.");
   assert.equal(text(null, null), "Delete this run and its requests? This can't be undone.");
   assert.equal(evidenceText(0), "");
+
+  // A template's runs are counted one by one and asked about once.
+  const runs = (...all) => deletionText('"Login"', totalDeletionCounts(all));
+  const counted = { count: 300, capped: false, evidence: 1 };
+  assert.equal(
+    runs(counted, { count: 0, capped: false, evidence: 0 }, { count: 12, capped: false, evidence: 1 }),
+    `Delete "Login" and its 312 requests? 2 of them are evidence in a finding. This can't be undone.`,
+  );
+  assert.equal(
+    runs(counted, { count: 100000, capped: true, evidence: 0 }),
+    `Delete "Login" and its 100,300+ requests? 1 of them is evidence in a finding. This can't be undone.`,
+  );
+  assert.equal(runs(counted, { count: null, capped: false, evidence: null }), `Delete "Login" and its requests? This can't be undone.`);
+  assert.equal(runs(), `Delete "Login"? This can't be undone.`);
 });

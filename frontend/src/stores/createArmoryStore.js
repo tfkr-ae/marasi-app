@@ -444,8 +444,35 @@ export function createArmoryStore(api) {
       }));
     },
 
-    deleteTemplate: async (id) => {
-      await DeleteArmoryTemplate(id);
+    /**
+     * Deletes the requests of every run the template has, through
+     * `deleteRequests(selection)` as deleteRun does, then the template with
+     * its runs. The runs are read first, and while one is active nothing
+     * goes: it rejects with template_has_active_run, Marasi's own refusal.
+     * Rejects with the first failure, which leaves the template, so deleting
+     * it again finishes the job.
+     */
+    deleteTemplate: async (id, { deleteRequests }) => {
+      const action = boundAction(api.bind?.());
+      const runs = await action.step(() => loadRuns(id));
+      if (runs.some(isActiveRun)) {
+        throw new ServiceError(`deleting template ${id}: template_has_active_run`, {
+          code: "template_has_active_run",
+          ids: [],
+        });
+      }
+      const emptied = [];
+      try {
+        for (const run of runs) {
+          await action.step(() => deleteRequests(wholeRunSelection(run.ID)));
+          emptied.push(run.ID);
+        }
+        await action.step(() => DeleteArmoryTemplate(id));
+      } catch (err) {
+        if (err?.code === "template_has_active_run") await loadRuns(id).catch(() => {});
+        await Promise.all(emptied.map((runId) => runTraffic.onPairsDeleted(runId).catch(() => {})));
+        throw err;
+      }
       removeTemplate(id);
     },
 

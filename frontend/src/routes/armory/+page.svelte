@@ -73,7 +73,7 @@
 	} from "../../stores/createArmoryRunTraffic.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { deleteTraffic } from "../../stores/deleteTraffic.js";
-	import { deletionText } from "../../lib/ledger/counts.js";
+	import { deletionText, totalDeletionCounts } from "../../lib/ledger/counts.js";
 	import { toastLaunchingRefusal } from "../../lib/launchPending.js";
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
@@ -380,25 +380,60 @@
 		}
 	}
 
-	function deleteTemplate() {
-		if (!selectedTemplate) return;
+	// What deleting the template takes with it, over every run it has; null
+	// for one with an active run, which can't be deleted.
+	async function templateDeletionCounts(template) {
+		let runs;
+		try {
+			runs = await armoryStore.loadRuns(template.ID);
+		} catch (error) {
+			console.error("Reading the template's runs failed:", error);
+			return { count: null, evidence: null };
+		}
+		if (runs.some(isActiveRun)) return null;
+		return totalDeletionCounts(
+			await Promise.all(runs.map((run) => ledgerStore.deletionCounts(wholeRunSelection(run.ID)))),
+		);
+	}
+
+	// Deletes the selected template, its runs and every request they sent,
+	// once confirmed.
+	async function deleteTemplate() {
+		if (!selectedTemplate || countingDelete) return;
+		const template = selectedTemplate;
+		countingDelete = true;
+		const counts = await templateDeletionCounts(template);
+		countingDelete = false;
+		// Gone while it was counted: deleted elsewhere, or another project opened.
+		if (left || !$armoryStore.templates.some(({ ID }) => ID === template.ID)) return;
+		if (!counts) return notify(TEMPLATE_ACTIVE);
 		modalStore.trigger(
 			confirmModal({
 				title: "Delete Template",
-				body: `Delete ${selectedTemplate.Name}?`,
+				body: deletionText(`"${template.Name}"`, counts),
+				buttonTextConfirm: "Delete",
 				response: async (confirmed) => {
 					if (!confirmed) return;
+					let failure = "Failed to delete the template";
+					let deleted = 0;
+					const deleteRequests = async (selection) => {
+						failure = "Failed to delete all of the template's requests";
+						deleted += await deleteTraffic(selection);
+						failure = "Deleted the template's requests, but not the template";
+					};
 					try {
-						await armoryStore.deleteTemplate(
-							selectedTemplate.ID,
-						);
+						await armoryStore.deleteTemplate(template.ID, { deleteRequests });
+						if (selectedTemplateId !== template.ID) return;
 						selectedTemplateId = null;
 						selectedRunId = null;
 						name = "";
 						description = "";
 						rawTemplate = "";
 					} catch (error) {
-						reportError(error);
+						if (error?.code === "template_has_active_run") return notify(TEMPLATE_ACTIVE);
+						// Its text says nothing was deleted.
+						if (!deleted && toastLaunchingRefusal(toastStore, error, "deleted")) return;
+						toastError(toastStore, failure, error);
 					}
 				},
 			}),
@@ -467,6 +502,8 @@
 		run_not_active: "Run has already finished",
 		run_active: "Cancel the run before deleting it",
 	};
+
+	const TEMPLATE_ACTIVE = "Cancel the template's runs before deleting it";
 
 	function reportRunError(error) {
 		const refusal = RUN_REFUSALS[error?.code];
