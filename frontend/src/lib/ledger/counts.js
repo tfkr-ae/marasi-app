@@ -17,6 +17,32 @@ export function requestCount(n) {
   return plural(n, "request");
 }
 
+/** " 2 of them are evidence in a finding.", to end a delete's question; "" for none. */
+export function evidenceText(evidence) {
+  if (!evidence) return "";
+  return ` ${evidence === 1 ? "1 of them is" : `${evidence.toLocaleString()} of them are`} evidence in a finding.`;
+}
+
+/**
+ * What a delete of `what` ("this run") and its requests asks. `all` holds the
+ * Ledger store's deletionCounts for each run it covers. A null count, which
+ * couldn't be read, still says the requests go, and null evidence that it
+ * couldn't be checked.
+ */
+export function deletionText(what, all) {
+  const count = all.some((counts) => counts.count == null) ? null : all.reduce((sum, counts) => sum + counts.count, 0);
+  const capped = all.some((counts) => counts.capped);
+  const requests =
+    count === 0 ? "" : count == null ? " and its requests" : ` and its ${formatCount(count, capped)} ${count === 1 ? "request" : "requests"}`;
+
+  const evidence = all.reduce((sum, counts) => sum + (counts.evidence ?? 0), 0);
+  const unchecked = all.some((counts) => counts.evidence == null && counts.count !== 0);
+  let warning = evidenceText(evidence);
+  if (unchecked && !evidence) warning = " Couldn't check them for evidence in a finding.";
+  else if (unchecked) warning = ` At least${warning.slice(0, -1)}; couldn't check them all.`;
+  return `Delete ${what}${requests}?${warning} This can't be undone.`;
+}
+
 /** "match" or "matches" for `count`; `more` means there could be more. */
 export function matchNoun(count, more = false) {
   return count === 1 && !more ? "match" : "matches";

@@ -71,7 +71,9 @@
 		runTrafficTotal,
 	} from "../../stores/createArmoryRunTraffic.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
-	import { launchpadStore } from "../../stores/launchpadStore";
+	import { deleteTraffic } from "../../stores/deleteTraffic.js";
+	import { deletionText } from "../../lib/ledger/counts.js";
+	import { launchpadStore, refreshLaunchpads } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { extensionActions } from "../../stores/extensionActionsStore.js";
@@ -81,6 +83,7 @@
 	import { toastError, toastJump, showToast } from "../../lib/toasts.js";
 	import { confirmModal } from "../../lib/modals.js";
 	import { UNTITLED_LAUNCHPAD } from "../../lib/launchpad/format.js";
+	import { deletionFailure } from "../../lib/armory/deletion.js";
 	import { armoryMenuFor, pairTarget, runArmoryAction } from "../../lib/armory/rowMenu.js";
 	import RowMenu from "../../lib/ledger/RowMenu.svelte";
 	import ArmoryDock from "../../lib/armory/ArmoryDock.svelte";
@@ -292,7 +295,11 @@
 
 	$: mobileArmoryFullscreen = Boolean(openRow && $mobile && drawerMaximised);
 	$: document.documentElement.classList.toggle("has-mobile-fullscreen", mobileArmoryFullscreen);
-	onDestroy(() => document.documentElement.classList.remove("has-mobile-fullscreen"));
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+		document.documentElement.classList.remove("has-mobile-fullscreen");
+	});
 
 	const notify = (message, kind = "neutral") => showToast(toastStore, kind, message);
 
@@ -372,29 +379,60 @@
 		}
 	}
 
-	function deleteTemplate() {
-		if (!selectedTemplate) return;
+	// True while a delete's requests are counted for its confirmation, so a
+	// second click doesn't ask twice.
+	let countingDelete = false;
+
+	function reportDeletion(kind, outcome) {
+		const failure = deletionFailure(kind, outcome);
+		if (!failure) return;
+		if (failure.error) toastError(toastStore, failure.message, failure.error);
+		else notify(failure.message, failure.kind);
+	}
+
+	// Asks about a "run" or "template", which the question calls `what`, and
+	// deletes it with every request it sent once confirmed.
+	async function confirmDelete(kind, id, what, title, onDeleted) {
+		if (countingDelete) return;
+		countingDelete = true;
+		let plan;
+		try {
+			plan = await armoryStore.planDelete(kind, id, {
+				countRequests: ledgerStore.deletionCounts,
+				deleteRequests: deleteTraffic,
+			});
+		} catch (error) {
+			return reportDeletion(kind, { error });
+		} finally {
+			countingDelete = false;
+		}
+		if (destroyed || !plan) return;
 		modalStore.trigger(
 			confirmModal({
-				title: "Delete Template",
-				body: `Delete ${selectedTemplate.Name}?`,
+				title,
+				body: deletionText(what, plan.counts),
+				buttonTextConfirm: "Delete",
 				response: async (confirmed) => {
 					if (!confirmed) return;
-					try {
-						await armoryStore.deleteTemplate(
-							selectedTemplate.ID,
-						);
-						selectedTemplateId = null;
-						selectedRunId = null;
-						name = "";
-						description = "";
-						rawTemplate = "";
-					} catch (error) {
-						reportError(error);
-					}
+					const outcome = await plan.confirm();
+					if (outcome.error) reportDeletion(kind, outcome);
+					else onDeleted();
 				},
 			}),
 		);
+	}
+
+	function deleteTemplate() {
+		if (!selectedTemplate) return;
+		const { ID, Name } = selectedTemplate;
+		confirmDelete("template", ID, `"${Name}"`, "Delete Template", () => {
+			if (selectedTemplateId !== ID) return;
+			selectedTemplateId = null;
+			selectedRunId = null;
+			name = "";
+			description = "";
+			rawTemplate = "";
+		});
 	}
 
 	async function createRun(start) {
@@ -457,7 +495,6 @@
 		run_not_in_progress: "Run is no longer in progress",
 		run_not_paused: "Run is not paused",
 		run_not_active: "Run has already finished",
-		run_active: "Cancel the run before deleting it",
 	};
 
 	function reportRunError(error) {
@@ -494,31 +531,12 @@
 	}
 
 	function deleteRun(run) {
-		modalStore.trigger(
-			confirmModal({
-				title: "Delete Run",
-				body: "Delete this run and its Armory history?",
-				response: async (confirmed) => {
-					if (!confirmed) return;
-					try {
-						await armoryStore.deleteRun(run.ID);
-						if (selectedRunId === run.ID) {
-							const remaining =
-								$armoryStore.runsByTemplate[
-									selectedTemplateId
-								] || [];
-							selectedRunId = remaining[0]?.ID ?? null;
-							armoryStore.selectRun(
-								selectedTemplateId,
-								selectedRunId,
-							);
-						}
-					} catch (error) {
-						reportRunError(error);
-					}
-				},
-			}),
-		);
+		confirmDelete("run", run.ID, "this run", "Delete Run", () => {
+			if (selectedRunId !== run.ID) return;
+			const remaining = $armoryStore.runsByTemplate[selectedTemplateId] || [];
+			selectedRunId = remaining[0]?.ID ?? null;
+			armoryStore.selectRun(selectedTemplateId, selectedRunId);
+		});
 	}
 
 	function adjacent(items, currentId, direction) {
@@ -660,9 +678,6 @@
 	function notifyJump(message, path) {
 		toastJump(toastStore, message, "Jump to Launchpad", () => goToRoute(path));
 	}
-
-	const refreshLaunchpads = () =>
-		launchpadStore.populate().catch((err) => console.error("Refreshing launchpads failed:", err));
 
 	// What each action reports: [the failure toast, the success toast].
 	const ROW_ACTION_TOASTS = {

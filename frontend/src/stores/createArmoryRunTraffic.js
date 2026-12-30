@@ -154,6 +154,15 @@ export function runQuery(runId, narrowing = "", filter = "") {
   return [run, filter, narrowing].filter(Boolean).reduce((query, part) => `${query} AND (${part})`);
 }
 
+/**
+ * Every pair the run sent up to the pair `asOf`, as a Selection in Marasi's
+ * shape: whatever its traffic is filtered to, however many rows are read, and
+ * whatever the Ledger hides.
+ */
+export function wholeRunSelection(runId, asOf) {
+  return { query: runQuery(runId), exclusion: [], as_of: asOf };
+}
+
 // Values by number, the pairs with no value last.
 function byValue(a, b) {
   if (a === "" || b === "") return (a === "") - (b === "");
@@ -949,6 +958,16 @@ export function createRunTrafficView(api) {
     },
 
     readFailedAttempts,
+
+    /**
+     * The pairs of run `runId` were deleted: when it is the run shown, the
+     * drawer closes, the Selection empties and the rows are read again.
+     */
+    onPairsDeleted(runId) {
+      if (current.runId == null || String(runId) !== String(current.runId)) return Promise.resolve();
+      update((state) => ({ ...state, openId: null, openRow: null, selection: emptySelection() }));
+      return this.showNew();
+    },
 
     /** An armory.failed_attempt.created event, for run `runId`. */
     onFailedAttempt(runId, attempt) {

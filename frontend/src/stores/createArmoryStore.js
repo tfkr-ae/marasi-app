@@ -3,6 +3,7 @@
 // a fake service client or a fake API.
 import { get, writable } from "svelte/store";
 import { clampDrawerSplit } from "./createLedgerStore.js";
+import { planDeletion } from "./armoryDeletion.js";
 import { createRunTrafficView } from "./createArmoryRunTraffic.js";
 import { boundAction } from "../lib/service/boundAction.js";
 import { isActiveRun, isPausedRun, toFailedAttempt, toRun, toTemplate, toWordlists } from "./armoryApi.js";
@@ -81,7 +82,7 @@ export function activeCountsOf(state) {
 }
 
 /** Refusals that mean the run moved on before the command reached it. */
-const STALE_RUN_CODES = new Set(["run_not_in_progress", "run_not_paused", "run_not_active", "run_active"]);
+const STALE_RUN_CODES = new Set(["run_not_in_progress", "run_not_paused", "run_not_active"]);
 
 export function createArmoryStore(api) {
   const {
@@ -344,6 +345,52 @@ export function createArmoryStore(api) {
     return Object.keys(activeRuns);
   }
 
+  // An action that also ends once another project's data is loaded.
+  function projectAction() {
+    const link = api.bind?.();
+    const version = projectStateVersion;
+    return boundAction({ live: () => version === projectStateVersion && (link?.live() ?? true) });
+  }
+
+  // What planDelete needs to know about each kind of record.
+  const deletions = {
+    run: {
+      activeCode: "run_active",
+      readRuns: async (id) => [await refreshRun(id)],
+      remove: (id) => DeleteArmoryRun(id),
+      forget: removeRun,
+      held: (state, id) => Object.values(state.runsByTemplate).some((runs) => runs.some((run) => run.ID === id)),
+    },
+    template: {
+      activeCode: "template_has_active_run",
+      readRuns: loadRuns,
+      remove: (id) => DeleteArmoryTemplate(id),
+      forget: removeTemplate,
+      held: (state, id) => state.templates.some((template) => template.ID === id),
+    },
+  };
+
+  /**
+   * Plans the delete of a `kind` ("run" or "template") with every request it
+   * sent, for its confirmation: planDeletion's { counts, confirm }
+   * (armoryDeletion.js), or null when it was deleted while it was counted.
+   */
+  async function planDelete(kind, id, { countRequests, deleteRequests }) {
+    const { activeCode, readRuns, remove, forget, held } = deletions[kind];
+    const plan = await planDeletion({
+      action: projectAction(),
+      activeCode,
+      readRuns: () => readRuns(id),
+      newestPair: async (runId) => (await QueryArmoryRunTraffic(runId, { Limit: 1 })).AsOf,
+      remove: () => remove(id),
+      forget: () => forget(id),
+      countRequests,
+      deleteRequests,
+      onRequestsDeleted: (runIds) => Promise.all(runIds.map((runId) => runTraffic.onPairsDeleted(runId).catch(() => {}))),
+    });
+    return held(get({ subscribe }), id) ? plan : null;
+  }
+
   return {
     subscribe,
     runTraffic,
@@ -443,10 +490,7 @@ export function createArmoryStore(api) {
       }));
     },
 
-    deleteTemplate: async (id) => {
-      await DeleteArmoryTemplate(id);
-      removeTemplate(id);
-    },
+    planDelete,
 
     loadRuns,
 
@@ -492,16 +536,6 @@ export function createArmoryStore(api) {
     pauseRun: (id) => runCommand(PauseArmoryRun, id),
     /** Resumes a paused run, which sends its kept queue. */
     resumeRun: (id) => runCommand(ResumeArmoryRun, id),
-
-    deleteRun: async (id) => {
-      try {
-        await DeleteArmoryRun(id);
-      } catch (err) {
-        if (STALE_RUN_CODES.has(err?.code)) await refreshRun(id).catch(() => {});
-        throw err;
-      }
-      removeRun(id);
-    },
 
     cancelActiveRuns,
 

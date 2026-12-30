@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatCount, linkedText, matchCountText, matchNoun, plural, requestCount, unchangedText } from "./counts.js";
+import { deletionText, formatCount, linkedText, matchCountText, matchNoun, plural, requestCount, unchangedText } from "./counts.js";
 
 test("a count reads as a number, 100,000+ past the cap, a dash when unknown and ! when invalid", () => {
   assert.equal(matchCountText({ count: 1234, capped: false }), "1,234");
@@ -61,4 +61,37 @@ test("a link or unlink says how many requests it changed and which record", () =
     linkedText({ type: "unlink", noun: "test case", name: "Auth" }, 1),
     'Unlinked 1 request from test case "Auth"',
   );
+});
+
+test("a deletion names its requests and evidence, and says what couldn't be read", () => {
+  const counted = (count, evidence, capped = false) => ({ count, capped, evidence });
+  const text = (...all) => deletionText("this run", all);
+  assert.equal(
+    text(counted(4812, 2)),
+    "Delete this run and its 4,812 requests? 2 of them are evidence in a finding. This can't be undone.",
+  );
+  assert.equal(text(counted(8, 0)), "Delete this run and its 8 requests? This can't be undone.");
+  assert.equal(text(counted(1, 1)), "Delete this run and its 1 request? 1 of them is evidence in a finding. This can't be undone.");
+  assert.equal(text(counted(100000, 0, true)), "Delete this run and its 100,000+ requests? This can't be undone.");
+  assert.equal(text(counted(0, 0)), "Delete this run? This can't be undone.");
+  assert.equal(
+    text(counted(8, null)),
+    "Delete this run and its 8 requests? Couldn't check them for evidence in a finding. This can't be undone.",
+  );
+  assert.equal(
+    text(counted(null, null)),
+    "Delete this run and its requests? Couldn't check them for evidence in a finding. This can't be undone.",
+  );
+
+  // A template's runs are counted one by one and asked about once.
+  assert.equal(
+    text(counted(300, 1), counted(0, 0), counted(100000, 1, true)),
+    "Delete this run and its 100,300+ requests? 2 of them are evidence in a finding. This can't be undone.",
+  );
+  assert.equal(
+    text(counted(300, 2), counted(12, null)),
+    "Delete this run and its 312 requests? At least 2 of them are evidence in a finding; couldn't check them all. This can't be undone.",
+  );
+  assert.equal(text(counted(300, 0), counted(0, null)), "Delete this run and its 300 requests? This can't be undone.");
+  assert.equal(text(), "Delete this run? This can't be undone.");
 });

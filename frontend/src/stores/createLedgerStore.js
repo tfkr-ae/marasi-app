@@ -321,6 +321,7 @@ export function createLedgerStore(api) {
     clearNotes: bulk.clearNotes,
     deleteFromProject: bulk.deleteFromProject,
     findingEvidence: bulk.findingEvidence,
+    deletionCounts: bulk.deletionCounts,
     sendToArmory: bulk.sendToArmory,
   };
 }
