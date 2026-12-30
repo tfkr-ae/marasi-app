@@ -133,7 +133,7 @@ export function createQuery(core, api, win) {
     },
 
     /**
-     * Counts the pairs `query` matches, minus the content-type exclusion:
+     * Counts the pairs `query` matches, minus what the Ledger hides:
      * { count, capped }, or null when it failed. Counts stop at marasi's
      * cap, 100,000; `capped` means more matched.
      */

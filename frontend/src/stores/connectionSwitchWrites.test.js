@@ -11,6 +11,7 @@ import { isSuperseded } from "../lib/service/errors.js";
 import { createLedgerApi } from "./ledgerApi.js";
 import { createLedgerStore } from "./createLedgerStore.js";
 import { createExclusion } from "./contentTypeExclusion.js";
+import { createSourceExclusion } from "./sourceExclusion.js";
 import { createArmoryApi } from "./armoryApi.js";
 import { createArmoryStore } from "./createArmoryStore.js";
 import { get, writable } from "svelte/store";
@@ -31,7 +32,10 @@ const appConfig = { getDefaultExclusion: async () => [], setDefaultExclusion: as
 
 function ledgerOver(service) {
   const armory = createArmoryStore(createArmoryApi(service.client));
-  const api = createLedgerApi(service.client, { exclusion: createExclusion(service.client, appConfig) });
+  const api = createLedgerApi(service.client, {
+    exclusion: createExclusion(service.client, appConfig),
+    sources: createSourceExclusion(service.client, { getDefaultSources: async () => [] }),
+  });
   // As ledgerStore.js wires it: Armory templates go through their store.
   return createLedgerStore({ ...api, sendToArmory: (id) => armory.createTemplateFromRequest(id) });
 }
@@ -232,7 +236,7 @@ test("Saved query move to the app: a switch while the app copy saves removes not
         saveAppSavedQueries: async (list) => (appQueries.splice(0, Infinity, ...list), service.switchNow(), list),
         setHiddenBuiltins: async () => {},
       },
-      exclusion: { effective: async () => [] },
+      exclusion: { effective: async () => ({ types: [], sources: [] }) },
     }),
     { timers: { setTimeout: () => 0, clearTimeout: () => {} } },
   );

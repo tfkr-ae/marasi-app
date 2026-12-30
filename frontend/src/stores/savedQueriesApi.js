@@ -1,7 +1,7 @@
 // The saved queries' api: app-wide queries and hidden built-ins stay in the
 // app config (Go bindings, passed in as `appConfig`); the project's own are
-// client settings on the service. Match counts leave out the project's
-// content-type exclusion, as the Ledger's do.
+// client settings on the service. Match counts leave out what the
+// Ledger hides (`exclusion`, createLedgerExclusion), as its own do.
 import { createClientSettings } from "./clientSettingsApi.js";
 import { countTraffic } from "./trafficApi.js";
 

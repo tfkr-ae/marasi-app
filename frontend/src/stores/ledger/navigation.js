@@ -64,7 +64,7 @@ export function createNavigation(core, api, win, sel) {
 
   /**
    * ⌘] / ⌘[: the results' pair with the next higher (`step` > 0) or lower
-   * number, under the query, the type exclusion and the as_of the table
+   * number, under the query, the exclusions and the as_of the table
    * shows, so a step never lands on a pair the filtered list leaves out. It
    * goes on from a pair opened outside the results too. A loaded pair is
    * selected in the table; any other opens on its own. Returns { pair },
@@ -149,6 +149,7 @@ export function createNavigation(core, api, win, sel) {
         hidden: prev.hidden,
         newCount: prev.newCount,
         newCapped: prev.newCapped,
+        newHidden: prev.newHidden,
         reset: win.nextReset(),
       };
     });
@@ -189,7 +190,7 @@ export function createNavigation(core, api, win, sel) {
     return page.QueryError ? null : (page.Items?.[0] ?? null);
   }
 
-  // Pair `number` wherever it is: outside the query, the type exclusion and
+  // Pair `number` wherever it is: outside the query, the exclusions and
   // the results' as_of. Null when the project has no such pair.
   async function anyPair(number) {
     const page = await api.queryTraffic({
@@ -207,14 +208,14 @@ export function createNavigation(core, api, win, sel) {
    * only the sort and the row, so the edges of the two reads keep paging the
    * same results); else the pair alone, selected and in the drawer while
    * the table stays as it is. A pair the results don't hold (the query or
-   * the type filter leaves it out) opens on its own the same way. Returns
+   * an exclusion leaves it out) opens on its own the same way. Returns
    * { pair }, { reason: "missing" } when the project has no pair N,
    * { reason: "failed", error } when reading failed, or { reason: "superseded" }.
    */
   async function goToNumber(number) {
     const found = await jumpWithin(number);
     if (found.pair || found.reason === "failed" || found.reason === "superseded") return found;
-    // Not in these results (the query, the type filter, or newer than them):
+    // Not in these results (the query, an exclusion, or newer than them):
     // it opens on its own, and the table stays as it is.
     let pair = null;
     try {
@@ -282,6 +283,7 @@ export function createNavigation(core, api, win, sel) {
       shownAsOf: r.shownAsOf ?? after.AsOf ?? null,
       count: r.count,
       hidden: r.hidden,
+      newHidden: r.newHidden,
       reset: win.nextReset(),
     }));
     return { pair };

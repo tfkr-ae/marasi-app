@@ -1,74 +1,75 @@
-// The content-type exclusion: loading it with the project (populate, resync), saving it, the app default, and the Hidden menu's counts.
+// What the Ledger hides, by content type and by source: loading both with the project (populate, resync), saving them, the app default, and the Hidden menu's counts.
+import { normalizeSources } from "../../lib/ledger/sources.js";
 import { normalizeExclusion } from "../contentTypeExclusion.js";
+import { sameList } from "./state.js";
 
-/** The exclusion over the window `win`, which reads the results again after a change. */
+/** The exclusions over the window `win`, which reads the results again after a change. */
 export function createExclusion(core, api, win) {
   const { update, track } = core;
   const { reload, refresh, countNewMatches } = win;
 
-  // Bumped on a project switch, so the old project's exclusion is dropped.
+  // Bumped on a project switch, so the old project's exclusions are dropped.
   let projectVersion = 0;
-  // Settles once the project's exclusion has loaded; counts wait for it.
+  // Settles once the project's exclusions have loaded; counts wait for it.
   let exclusionLoaded = Promise.resolve();
 
-  // Loads the project's first page and content-type exclusion. Each arrives
-  // on its own; a failure leaves the other in place.
-  async function populate() {
+  // Reads the project's content types and sources into the state. Each
+  // arrives on its own: one that can't be read keeps what was there and is
+  // marked failed, so nothing overwrites the project's own list. Resolves to
+  // whether both were read and whether either changed; null after a project
+  // switch.
+  async function readStored() {
     const version = projectVersion;
-    const fresh = () => version === projectVersion;
-    exclusionLoaded = api
-      .getExclusion()
-      .then((exclusion) => {
-        if (fresh()) update((state) => ({ ...state, exclusion: exclusion ?? [], exclusionLoaded: true, exclusionFailed: false }));
-      })
-      .catch((err) => {
-        console.error("Loading the content-type exclusion failed:", err);
-        if (fresh()) update((state) => ({ ...state, exclusionLoaded: true, exclusionFailed: true }));
-      });
-    await Promise.all([
-      reload(),
-      exclusionLoaded,
-      api
-        .hasOwnExclusion()
-        .then((own) => {
-          if (fresh()) update((state) => ({ ...state, ownExclusion: own }));
-        })
-        .catch((err) => console.error("Reading whether the project has its own exclusion failed:", err)),
+    const [types, sources] = await Promise.allSettled([
+      Promise.all([api.getExclusion(), api.hasOwnExclusion()]),
+      api.getSources(),
     ]);
+    if (version !== projectVersion) return null;
+    const before = core.current;
+    const next = { exclusionLoaded: true, exclusionFailed: types.status === "rejected", sourcesFailed: sources.status === "rejected" };
+    if (next.exclusionFailed) console.error("Loading the content-type exclusion failed:", types.reason);
+    else [next.exclusion, next.ownExclusion] = [types.value[0] ?? [], types.value[1]];
+    if (next.sourcesFailed) console.error("Loading the hidden sources failed:", sources.reason);
+    else {
+      next.sourceExclusion = sources.value.sources;
+      next.ownSources = sources.value.own;
+      next.sourcesSupported = sources.value.supported;
+    }
+    update((state) => ({ ...state, ...next }));
+    return {
+      ok: !next.exclusionFailed && !next.sourcesFailed,
+      changed:
+        !sameList(core.current.exclusion, before.exclusion) ||
+        !sameList(core.current.sourceExclusion, before.sourceExclusion),
+    };
+  }
+
+  // Loads the project's first page and exclusions. Each arrives on its own; a
+  // failure leaves the others in place.
+  async function populate() {
+    exclusionLoaded = readStored();
+    await Promise.all([reload(), exclusionLoaded]);
   }
 
   /**
    * Brings the Ledger up to date after a stream reset (expired or invalid), in
-   * place: the project's exclusion is read again (another client may have
-   * changed it), the rows are read again where they are, as after a bulk
+   * place: the project's exclusions are read again (another client may have
+   * changed them), the rows are read again where they are, as after a bulk
    * change, and the matches captured meanwhile are counted. The scroll,
    * selection, drawer, query and sort stay. A changed exclusion reads the
    * results again from the top instead, as saving one does.
    */
   async function resync() {
-    const version = projectVersion;
     api.forgetExclusion?.();
-    let exclusion = core.current.exclusion;
-    let ownExclusion = core.current.ownExclusion;
-    let exclusionFailed = core.current.exclusionFailed;
-    try {
-      [exclusion, ownExclusion] = await Promise.all([api.getExclusion(), api.hasOwnExclusion()]);
-      exclusionFailed = false;
-    } catch (err) {
-      console.error("Reading the content-type exclusion failed:", err);
-    }
-    if (version !== projectVersion) return;
-    exclusion = exclusion ?? [];
-    const changedExclusion =
-      exclusion.length !== core.current.exclusion.length || exclusion.some((type, i) => type !== core.current.exclusion[i]);
-    update((state) => ({ ...state, exclusion, ownExclusion, exclusionLoaded: true, exclusionFailed }));
+    const read = await readStored();
+    if (!read) return;
     if (core.current.typeCounts.loaded) track(loadTypeCounts());
-    if (changedExclusion) {
+    if (read.changed) {
       await reload();
       return;
     }
     await refresh();
-    await track(countNewMatches());
+    await track(countNewMatches({ hidden: true }));
   }
 
   // Stores a new exclusion. The caller reads the results again so they
@@ -90,6 +91,7 @@ export function createExclusion(core, api, win) {
         ...state,
         typeCounts: {
           counts: result?.Counts ?? [],
+          sources: result?.Sources ?? {},
           complete: result?.Complete?.sitemap ?? true,
           loaded: true,
         },
@@ -99,33 +101,23 @@ export function createExclusion(core, api, win) {
     }
   }
 
-  // Retries reading the project's exclusion after an initial read failure.
+  /**
+   * Retries reading the project's exclusions after a read failed, and reads
+   * the results again when that changes them. Resolves to whether both were
+   * read.
+   */
   async function reloadExclusion() {
-    const version = projectVersion;
     api.forgetExclusion?.();
-    try {
-      const [exclusion, ownExclusion] = await Promise.all([api.getExclusion(), api.hasOwnExclusion()]);
-      if (version !== projectVersion) return false;
-      update((state) => ({
-        ...state,
-        exclusion: exclusion ?? [],
-        ownExclusion,
-        exclusionLoaded: true,
-        exclusionFailed: false,
-      }));
-      return true;
-    } catch (err) {
-      console.error("Loading the content-type exclusion failed:", err);
-      if (version === projectVersion) update((state) => ({ ...state, exclusionLoaded: true, exclusionFailed: true }));
-      return false;
-    }
+    const read = await readStored();
+    if (read && (read.changed || core.current.results.failed)) track(reload());
+    return read?.ok ?? false;
   }
 
   return {
     populate,
     resync,
     reloadExclusion,
-    // Settles once the project's exclusion has loaded.
+    // Settles once the project's exclusions have loaded.
     loaded: () => exclusionLoaded,
 
     // Gives the project its own content-type exclusion, normalised as Marasi
@@ -153,6 +145,25 @@ export function createExclusion(core, api, win) {
       await api.resetExclusion();
       const next = (await api.getExclusion()) ?? [];
       update((state) => ({ ...state, exclusion: next, ownExclusion: false, exclusionLoaded: true, exclusionFailed: false }));
+      await reload();
+    },
+    // Gives the project its own hidden sources, and reads the results again
+    // from the top as saveExclusion does. The menu's counts leave them out
+    // too, so those are read again. Refuses to write over a choice it
+    // couldn't read.
+    saveSources: async (list) => {
+      if (core.current.sourcesFailed) throw new Error("Couldn't read hidden sources");
+      const { sourceExclusion, ownSources } = core.current;
+      const version = projectVersion;
+      const next = normalizeSources(list);
+      update((state) => ({ ...state, sourceExclusion: next, ownSources: true }));
+      try {
+        await api.setSources(next);
+      } catch (err) {
+        if (version === projectVersion) update((state) => ({ ...state, sourceExclusion, ownSources }));
+        throw err;
+      }
+      if (core.current.typeCounts.loaded) track(loadTypeCounts());
       await reload();
     },
     loadTypeCounts,
@@ -183,11 +194,11 @@ export function createExclusion(core, api, win) {
       if (follows) await reload();
     },
 
-    // A project switch: the old project's exclusion is dropped.
+    // A project switch: the old project's exclusions are dropped.
     reset: () => {
       projectVersion++;
       exclusionLoaded = Promise.resolve();
-      // The next project has its own exclusion.
+      // The next project has its own exclusions.
       api.forgetExclusion?.();
     },
   };

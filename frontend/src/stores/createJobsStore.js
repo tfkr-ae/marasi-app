@@ -29,6 +29,7 @@ const JOB_NAMES = {
   sitemap: "Sitemap",
   intercepted_count: "Intercepted count",
   index_body_cut: "Body search cut",
+  traffic_source: "Request sources",
 };
 
 /** A job's display name. */

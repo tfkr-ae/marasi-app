@@ -72,7 +72,7 @@ export function createSelection(core, api, { knownCount }) {
 
   /**
    * ⌘A: selects the whole query, not just the loaded rows: its text, the
-   * exclusion and the newest pair shown as its as_of, so new matches stay
+   * exclusions and the newest pair shown as its as_of, so new matches stay
    * out. The top row is focused. The selection's count arrives after.
    */
   function selectAll() {
@@ -82,6 +82,7 @@ export function createSelection(core, api, { knownCount }) {
     const query = {
       text: core.current.query.ranQuery,
       exclusion: [...core.current.exclusion],
+      sources: [...core.current.sourceExclusion],
       asOf,
       count: count ?? null,
     };

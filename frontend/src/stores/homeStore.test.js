@@ -510,8 +510,9 @@ test("countInterceptedMark refreshes Home's O(1) dashboard when traffic arrived 
   assert.equal(home.isDashboardStale(), true);
 
   let fallbackCalls = 0;
+  const hides = writable({ exclusionLoaded: true, exclusion: [], sourceExclusion: [] });
   const ledger = {
-    subscribe: writable({ exclusionLoaded: true, exclusion: [] }).subscribe,
+    subscribe: hides.subscribe,
     countQuery: async () => {
       fallbackCalls++;
       return { count: 99, capped: false };
@@ -521,4 +522,8 @@ test("countInterceptedMark refreshes Home's O(1) dashboard when traffic arrived 
   assert.deepEqual(counted, { count: 5, capped: false });
   assert.equal(fallbackCalls, 0);
   assert.equal(home.isDashboardStale(), false);
+
+  // The dashboard counts a hidden source's requests too.
+  hides.set({ exclusionLoaded: true, exclusion: [], sourceExclusion: ["armory"] });
+  assert.deepEqual(await countInterceptedMark("metadata.intercepted = true", {}, { ledger, home }), { count: 99, capped: false });
 });

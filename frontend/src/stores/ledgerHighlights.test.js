@@ -16,6 +16,7 @@ function fakeApi({ traffic = [], queries = {}, changed = 0 } = {}) {
     calls,
     getExclusion: async () => [],
     hasOwnExclusion: async () => false,
+    getSources: async () => ({ sources: [], own: false, supported: true }),
     queryTraffic: async (req) => {
       calls.push(["queryTraffic", req.Query]);
       const items = traffic.filter(match(req.Query)).map((pair) => ({ ...pair }));

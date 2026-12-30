@@ -38,9 +38,11 @@ export function emptyResults() {
     indexComplete: true,
     // { count, capped } once counted; null until then.
     count: null,
-    // Pairs the content-type exclusion hides from these results; null when
-    // unknown.
+    // Pairs the exclusions hide from these results, up to `shownAsOf`; null
+    // when unknown.
     hidden: null,
+    // Hidden pairs captured after `shownAsOf`; null when unknown.
+    newHidden: 0,
     // Matches captured after `as_of` that the table doesn't show.
     newCount: 0,
     newCapped: false,
@@ -89,7 +91,7 @@ export function emptySelection() {
     // selected, so the drawer can show it without reloading.
     incomingResponse: null,
     // After ⌘A, the whole query instead of listed pairs: { text, exclusion,
-    // asOf, count }, where `count` is { count, capped } once counted. `ids`
+    // sources, asOf, count }, where `count` is { count, capped } once counted. `ids`
     // then holds the loaded rows it covers. null otherwise.
     query: null,
   };
@@ -103,7 +105,10 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     focusRow: null,
     // Content types the table hides: exact types and major/* values.
     exclusion: [],
-    // True once the project's exclusion has loaded (or failed to).
+    // Sources the table hides (lib/ledger/sources.js); [] when Marasi can't
+    // hide any.
+    sourceExclusion: [],
+    // True once the project's exclusions have loaded (or failed to).
     exclusionLoaded: false,
     // True when reading the project's exclusion failed, so callers don't
     // treat the fallback `[]` as the stored list and overwrite it.
@@ -111,11 +116,17 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     // True when the project keeps its own exclusion, false when it follows
     // the app default, null until known.
     ownExclusion: null,
+    // The same for the hidden sources, which are read and saved apart.
+    sourcesFailed: false,
+    ownSources: null,
+    // False on a Marasi that can't hide sources, null until known.
+    sourcesSupported: null,
     // The app default exclusion, once loaded for Settings.
     defaultExclusion: null,
-    // The Hidden menu's pair counts per content type (CountContentTypes'
-    // Counts), loaded when the menu opens. `complete` is the sitemap job's.
-    typeCounts: { counts: [], complete: true, loaded: false },
+    // The Hidden menu's pair counts, loaded when the menu opens: per content
+    // type (CountContentTypes' Counts), without the hidden sources' pairs,
+    // and per source, { [id]: count }. `complete` is the sitemap job's.
+    typeCounts: { counts: [], sources: {}, complete: true, loaded: false },
     // The table's sort; it outlasts a project switch.
     sort,
     // The text in the query box.
@@ -244,19 +255,24 @@ export function locate(chunks, index) {
   return null;
 }
 
+/** Whether two exclusion lists hold the same values in the same order. */
+export function sameList(a, b) {
+  return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
+}
+
 // The selection only holds pairs the results list: when a query, an
 // exclusion or a project switch removes some, they leave the selection.
 // When the focused pair leaves, the focus moves to the last one left, and
 // with none left the drawer closes.
 export function prunedSelection(state) {
   const selection = state.selection;
-  // A ⌘A selection lasts while the query and exclusion it was made under do.
+  // A ⌘A selection lasts while the query and exclusions it was made under do.
   if (selection.query) {
-    const { text, exclusion } = selection.query;
+    const { text, exclusion, sources } = selection.query;
     const same =
       text === state.query.ranQuery &&
-      exclusion.length === state.exclusion.length &&
-      exclusion.every((type, i) => type === state.exclusion[i]);
+      sameList(exclusion, state.exclusion) &&
+      sameList(sources, state.sourceExclusion);
     return same ? selection : emptySelection();
   }
   if (selection.ids.size === 0) return selection;

@@ -34,7 +34,7 @@ export function orderBy(sort) {
 
 /**
  * The window over `api`. `exclusionLoaded()` settles once the project's
- * exclusion has loaded; counts wait for it. Navigation's jumps read a fresh
+ * exclusions have loaded; counts wait for it. Navigation's jumps read a fresh
  * window themselves through `beginRead`, `isLatest`, `endRead`, `nextReset`
  * and `viewport`.
  */
@@ -113,12 +113,14 @@ export function createWindow(core, api, { exclusionLoaded }) {
     };
   }
 
-  // The last count read: its query, as_of and exclusion, and what Marasi
+  // The last count read: its query, as_of and exclusions, and what Marasi
   // answered. A read of the same results (a re-sort, or ⌘A on them) uses it
   // instead of counting again; forgetCount drops it after any change that
   // can move a count without moving the as_of (countChanges.js).
   let lastCount = null;
-  const countKey = (query, asOf, exclusion) => JSON.stringify([query, asOf, [...exclusion].sort()]);
+  const countKey = (query, asOf) =>
+    JSON.stringify([query, asOf, [...core.current.exclusion].sort(), [...core.current.sourceExclusion].sort()]);
+  const hidesAny = () => core.current.exclusion.length > 0 || core.current.sourceExclusion.length > 0;
 
   /** Drops the remembered count, after a change that may alter it. */
   function forgetCount() {
@@ -126,36 +128,57 @@ export function createWindow(core, api, { exclusionLoaded }) {
   }
 
   /**
-   * The remembered count of `query` at `asOf` under the current exclusion,
+   * The remembered count of `query` at `asOf` under the current exclusions,
    * as { count, capped }, or null when it isn't known exactly.
    */
   function knownCount(query, asOf) {
-    if (!lastCount || lastCount.key !== countKey(query, asOf, core.current.exclusion)) return null;
+    if (!lastCount || lastCount.key !== countKey(query, asOf)) return null;
     return { count: lastCount.counted.Count, capped: lastCount.counted.Capped };
   }
 
-  // Counts the results, and the pairs among them the exclusion hides. The
+  // The pairs live traffic has added to the results and to the hidden ones
+  // since the project opened, so a count that lands after more arrived can
+  // add them.
+  let joined = { shown: 0, hidden: 0 };
+
+  /**
+   * `results` with `shown` more pairs in its count and `hidden` more among
+   * those it hides, as live traffic changes them.
+   */
+  function join(results, shown, hidden) {
+    joined = { shown: joined.shown + shown, hidden: joined.hidden + hidden };
+    const { count } = results;
+    return {
+      ...results,
+      count: count && !count.capped ? { ...count, count: count.count + shown } : count,
+      hidden: results.hidden == null ? null : results.hidden + hidden,
+    };
+  }
+
+  // Counts the results, and the pairs among them the exclusions hide. The
   // count never holds up the rows. With `reuse`, a count already read for
   // these very results is used again.
   async function loadCount(gen, { reuse = false } = {}) {
     await exclusionLoaded();
     if (gen !== generation) return;
-    const { query, results, exclusion } = core.current;
+    const { query, results } = core.current;
     const asOf = results.shownAsOf ?? "";
-    const key = countKey(query.ranQuery, asOf, exclusion);
+    const key = countKey(query.ranQuery, asOf);
+    const hides = hidesAny();
+    const from = joined;
     const show = (counted, all) => {
-      const hidden = !exclusion.length
+      const hidden = !hides
         ? 0
         : !all || all.Capped || counted.Capped || all.QueryError
           ? null
-          : all.Count - counted.Count;
+          : all.Count - counted.Count + joined.hidden - from.hidden;
       updateResults((r) => ({
         ...r,
         // matchedIn: each lane's count over the whole results (LANES order),
         // provisional while the search index is behind; null when Marasi
         // sent none (lib/ledger/matchedIn.js counts the loaded rows then).
         count: {
-          count: counted.Count,
+          count: counted.Count + (counted.Capped ? 0 : joined.shown - from.shown),
           capped: counted.Capped,
           matchedIn: counted.MatchedIn,
           indexComplete: counted.IndexComplete,
@@ -180,7 +203,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
       // reported as null anyway, so skip the second 100k-row IgnoreExclusion
       // scan on large projects (100k–1M pairs).
       let all = null;
-      if (exclusion.length && !counted.Capped) {
+      if (hides && !counted.Capped) {
         all = await api.countTraffic(query.ranQuery, "", { AsOf: asOf, IgnoreExclusion: true }, { signal });
         if (gen !== generation) return;
       }
@@ -391,32 +414,49 @@ export function createWindow(core, api, { exclusionLoaded }) {
     newMatchesTimer = newMatchesMaxTimer = null;
   }
 
-  /** Counts the matches captured after the newest pair the table shows. */
-  async function countNewMatches() {
+  // Whether hidden pairs may have arrived that no count has covered.
+  let hiddenArrived = false;
+
+  /**
+   * Counts the matches captured after the newest pair the table shows, and
+   * those the exclusions hide too when `hidden` ones may be among them.
+   */
+  async function countNewMatches({ hidden = false } = {}) {
     cancelNewMatches();
+    hiddenArrived ||= hidden;
     const gen = generation;
     const r = core.current.results;
     if (r.loading || reading) return;
     const signal = newMatchesAbort.start();
+    const text = core.current.query.ranQuery;
+    const after = r.shownAsOf ?? "";
+    const withHidden = hiddenArrived && hidesAny();
     let counted;
+    let all = null;
     try {
-      counted = await api.countTraffic(core.current.query.ranQuery, r.shownAsOf ?? "", undefined, { signal });
+      counted = await api.countTraffic(text, after, undefined, { signal });
+      if (withHidden && gen === generation && !counted.QueryError) {
+        all = await api.countTraffic(text, after, { IgnoreExclusion: true }, { signal });
+        hiddenArrived = false;
+      }
     } catch (err) {
       if (isAborted(err) || gen !== generation) return;
       console.error("Counting new matches failed:", err);
       return;
     }
     if (gen !== generation || counted.QueryError) return;
-    updateResults((r) =>
-      r.newCount === counted.Count && r.newCapped === counted.Capped
+    updateResults((r) => {
+      const newHidden = !all || all.QueryError ? r.newHidden : all.Capped ? null : all.Count - counted.Count;
+      return r.newCount === counted.Count && r.newCapped === counted.Capped && r.newHidden === newHidden
         ? r
-        : { ...r, newCount: counted.Count, newCapped: counted.Capped },
-    );
+        : { ...r, newCount: counted.Count, newCapped: counted.Capped, newHidden };
+    });
     loadAround();
   }
 
   // Debounces the new-match count: see NEW_MATCHES_DELAY_MS.
-  function scheduleNewMatches() {
+  function scheduleNewMatches({ hidden = false } = {}) {
+    hiddenArrived ||= hidden;
     const run = () => track(countNewMatches());
     clearTimeout(newMatchesTimer);
     newMatchesTimer = setTimeout(run, NEW_MATCHES_DELAY_MS);
@@ -451,7 +491,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
 
   // Reads the results again from the nearest cursor above the top row in
   // view, under `asOf` ("" for a new one). `keepNew` keeps the new-match
-  // count, which a read under the same as_of leaves as it was. Returns false
+  // counts, which a read under the same as_of leaves as they were. Returns false
   // when the read failed.
   async function readInPlace({ asOf, keepNew = false }) {
     const r = core.current.results;
@@ -492,7 +532,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     updateResults((r) => ({
       ...resultsFromPage(page, cursor),
       reset: r.reset,
-      ...(keepNew ? { newCount: r.newCount, newCapped: r.newCapped } : {}),
+      ...(keepNew ? { newCount: r.newCount, newCapped: r.newCapped, newHidden: r.newHidden } : {}),
     }));
     await loadCount(gen);
     return true;
@@ -515,6 +555,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
     forgetCount,
     knownCount,
     trim,
+    join,
     loadAround,
     countNewMatches,
     scheduleNewMatches,
@@ -553,6 +594,7 @@ export function createWindow(core, api, { exclusionLoaded }) {
       generation++;
       abortAll();
       lastCount = null;
+      hiddenArrived = false;
       reading = false;
       cancelNewMatches();
       loadingForward = loadingBackward = false;

@@ -8,6 +8,7 @@ import { fakeServiceClient as fakeClient } from "./fakeServiceClient.js";
 import { createLedgerApi, toUpgradeEvent } from "./ledgerApi.js";
 import { toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { createExclusion } from "./contentTypeExclusion.js";
+import { createSourceExclusion } from "./sourceExclusion.js";
 
 const notFound = { status: 404, body: { error: "not_found" } };
 
@@ -42,10 +43,16 @@ const summary = (n, extra = {}) => ({
   ...extra,
 });
 
-function setup(routes, appConfig = fakeAppConfig()) {
-  const client = fakeClient(routes);
+const SOURCES_KEY = "/client-settings/marasi-app/ledger.source_exclusion";
+// GET /traffic/query with a source Marasi doesn't know: refused by one that
+// has the option, ignored (204) by an older one.
+const knowsSources = { status: 400, body: { error: "invalid_query", message: "invalid source exclusion" } };
+
+function setup(routes, appConfig = fakeAppConfig(), { defaultSources = [] } = {}) {
+  const client = fakeClient({ "GET /traffic/query": knowsSources, ...routes });
   const exclusion = createExclusion(client, appConfig);
-  return { client, appConfig, api: createLedgerApi(client, { exclusion, appConfig }) };
+  const sources = createSourceExclusion(client, { getDefaultSources: async () => defaultSources });
+  return { client, appConfig, api: createLedgerApi(client, { exclusion, sources }) };
 }
 
 test("queryTraffic reads a page in display order, as the table's rows", async () => {
@@ -154,6 +161,72 @@ test("queryTraffic leaves out the project's exclusion, or the app default it fol
   const second = client.calls.filter((call) => call.path === "/traffic")[1];
   // An empty query and sort are left out: the live view, newest first.
   assert.deepEqual(second.query, { exclude: ["text/css"], direction: "forward", limit: 10 });
+});
+
+test("reads and counts leave out the hidden sources, unless the exclusion is ignored or replaced", async () => {
+  const { api, client } = setup(
+    {
+      "GET /traffic": { items: [], next_cursor: null, prev_cursor: null, as_of: null },
+      "GET /traffic/count": { count: 2, capped: false },
+    },
+    undefined,
+    { defaultSources: ["armory"] },
+  );
+  await api.queryTraffic({ Query: "", Direction: "forward", Limit: 10 });
+  assert.deepEqual(client.calls.at(-1).query, { exclude: ["image/*"], exclude_source: ["armory"], direction: "forward", limit: 10 });
+  await api.countTraffic("note:*", "");
+  assert.deepEqual(client.calls.at(-1).query, { q: "note:*", exclude: ["image/*"], exclude_source: ["armory"] });
+
+  await api.queryTraffic({ Query: "", Direction: "forward", Limit: 10, IgnoreExclusion: true });
+  assert.deepEqual(client.calls.at(-1).query, { direction: "forward", limit: 10 });
+  await api.countTraffic("", "", { IgnoreExclusion: true });
+  assert.deepEqual(client.calls.at(-1).query, {});
+  await api.countTraffic("", "", { Exclusion: { types: [], sources: ["launchpad"] } });
+  assert.deepEqual(client.calls.at(-1).query, { exclude_source: ["launchpad"] });
+});
+
+test("hidden sources: the default until the project keeps its own, saved apart from the content types", async () => {
+  let stored = notFound;
+  const { api, client } = setup(
+    {
+      [`GET ${SOURCES_KEY}`]: () => stored,
+      [`PUT ${SOURCES_KEY}`]: (_, body) => (stored = { value: body.value }),
+    },
+    undefined,
+    { defaultSources: ["armory"] },
+  );
+  assert.deepEqual(await api.getSources(), { sources: ["armory"], own: false, supported: true });
+  await api.setSources([]);
+  assert.deepEqual(stored, { value: [] });
+  assert.deepEqual(client.calls.filter((c) => c.method === "PUT").map((c) => c.path), [SOURCES_KEY]);
+  assert.deepEqual(await api.getSources(), { sources: [], own: true, supported: true });
+
+  // Another client's choice, read after a reconnect; one this app doesn't
+  // know would fail every read.
+  stored = { value: ["launchpad", "later"] };
+  api.forgetExclusion();
+  assert.deepEqual((await api.getSources()).sources, ["launchpad"]);
+  stored = { value: "armory" };
+  api.forgetExclusion();
+  await assert.rejects(api.getSources(), /not a list/);
+});
+
+test("a Marasi without the option hides no source and is never asked to", async () => {
+  const { api, client } = setup(
+    {
+      "GET /traffic/query": null,
+      "GET /traffic": { items: [], next_cursor: null, prev_cursor: null, as_of: null },
+      "GET /traffic/content-types": { items: [{ content_type: "text/html", count: 4 }] },
+    },
+    undefined,
+    { defaultSources: ["armory"] },
+  );
+  assert.deepEqual(await api.getSources(), { sources: [], own: false, supported: false });
+  await api.queryTraffic({ Query: "", Direction: "forward", Limit: 10 });
+  assert.equal(client.calls.at(-1).query.exclude_source, undefined);
+  const counted = await api.countContentTypes();
+  assert.deepEqual(counted.Counts, [{ ContentType: "text/html", Count: 4 }]);
+  assert.deepEqual(counted.Sources, {});
 });
 
 test("queryTraffic with IgnoreExclusion lists every content type", async () => {
@@ -329,8 +402,30 @@ test("countContentTypes reads the project's content types and the sitemap job's 
       { ContentType: "text/html", Count: 4 },
       { ContentType: "", Count: 1 },
     ],
+    Sources: { armory: 0, launchpad: 0 },
     Complete: { sitemap: false },
   });
+});
+
+test("countContentTypes leaves out the hidden sources, and counts each source's requests", async () => {
+  // 4 captured, 30 from Armory (10 of them images) and 2 launched.
+  const sent = { captured: { "text/html": 4 }, armory: { "text/html": 20, "image/png": 10 }, launchpad: { "text/html": 2 } };
+  const { api } = setup(
+    {
+      "GET /traffic/content-types": ({ exclude_source: left = [] }) => {
+        const counts = {};
+        for (const [source, types] of Object.entries(sent)) {
+          if (!left.includes(source)) for (const [type, n] of Object.entries(types)) counts[type] = (counts[type] ?? 0) + n;
+        }
+        return { items: Object.entries(counts).map(([content_type, count]) => ({ content_type, count })) };
+      },
+    },
+    undefined,
+    { defaultSources: ["armory"] },
+  );
+  const counted = await api.countContentTypes();
+  assert.deepEqual(counted.Counts, [{ ContentType: "text/html", Count: 6 }]);
+  assert.deepEqual(counted.Sources, { armory: 30, launchpad: 2 });
 });
 
 test("getRawDetails reads the full pair with its bodies as text", async () => {

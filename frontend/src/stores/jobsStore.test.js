@@ -200,6 +200,7 @@ test("groupBuilding is false before jobs are loaded, and unknown jobs fall back 
 test("known jobs have display names", () => {
   assert.equal(jobLabel("intercepted_count"), "Intercepted count");
   assert.equal(jobLabel("index_body_cut"), "Body search cut");
+  assert.equal(jobLabel("traffic_source"), "Request sources");
   assert.equal(jobLabel("message_index"), "Search index: messages");
 });
 

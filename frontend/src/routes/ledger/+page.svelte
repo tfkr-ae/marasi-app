@@ -91,13 +91,13 @@
 	// first visit lands on the shell with ghost rows while the rows read,
 	// or before the read starts while the project is still opening.
 	$: ghostRows = ghost || (($querying || $results.loading) && $rows.length === 0);
-	// Nothing captured: the live view with no query and no type left out is
-	// empty, and the service has said whether its listener is on.
+	// Nothing captured: the live view with no query and nothing hidden (null
+	// when too many are hidden to count) is empty, and the service has said whether its listener is on.
 	$: noTraffic =
 		$rows.length === 0 &&
 		!ghostRows &&
 		!$ranQuery &&
-		!$hiddenPairs &&
+		$hiddenPairs === 0 &&
 		$results.count?.count === 0 &&
 		$homeStore.listenerRead;
 	const selection = select(ledgerStore, (state) => state.selection);

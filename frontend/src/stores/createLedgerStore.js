@@ -29,7 +29,7 @@
 // - ledger/window.js: reading pages into the window, counts, new matches.
 // - ledger/live.js: live traffic events and other clients' changes.
 // - ledger/query.js: the query box and the sort.
-// - ledger/exclusion.js: the content-type exclusion, populate and resync.
+// - ledger/exclusion.js: the content-type and source exclusions, populate and resync.
 // - ledger/selection.js: clicks, ranges, sweeps and ⌘A.
 // - ledger/navigation.js: steps, jumps by number and the results' edges.
 // - ledger/bulk.js: notes, highlights and bulk actions on a selection.
@@ -290,6 +290,7 @@ export function createLedgerStore(api) {
     saveExclusion: exclusion.saveExclusion,
     reloadExclusion: exclusion.reloadExclusion,
     resetExclusion: exclusion.resetExclusion,
+    saveSources: exclusion.saveSources,
     loadTypeCounts: exclusion.loadTypeCounts,
     loadDefaultExclusion: exclusion.loadDefaultExclusion,
     saveDefaultExclusion: exclusion.saveDefaultExclusion,

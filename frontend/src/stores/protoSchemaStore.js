@@ -5,12 +5,12 @@ import { service } from "../lib/service/index.js";
 import { createProtoSchemaApi } from "./protoSchemaApi.js";
 import { createProtoSchemaStore } from "./createProtoSchemaStore.js";
 import { projectData } from "./projectData.js";
-import { contentTypeExclusion } from "./ledgerStore.js";
+import { ledgerExclusion } from "./ledgerStore.js";
 
 export { ADD_KEY, addedText, callType, SOURCE_LABELS } from "./createProtoSchemaStore.js";
 
 export const protoSchemaStore = createProtoSchemaStore(
-  createProtoSchemaApi(service, { exclusion: contentTypeExclusion }),
+  createProtoSchemaApi(service, { exclusion: ledgerExclusion }),
 );
 
 service.on("proto.schema.changed", (data) => protoSchemaStore.onSchemaChanged(data));

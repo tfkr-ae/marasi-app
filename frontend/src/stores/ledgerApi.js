@@ -1,7 +1,10 @@
 // The Ledger's api over the service client: the object createLedgerStore
 // takes, each call a control API route (or a few) mapped to the shapes the
-// store reads. The content-type exclusion is the app's: `exclusion`
-// (contentTypeExclusion.js) passes it on every traffic read.
+// store reads. What the Ledger hides is the app's: `exclusion`
+// (contentTypeExclusion.js) and `sources` (sourceExclusion.js) go with every
+// traffic read.
+import { SOURCES } from "../lib/ledger/sources.js";
+import { createLedgerExclusion } from "./sourceExclusion.js";
 import { countTraffic, orNull, readTraffic, toDetails } from "./trafficApi.js";
 
 // The body key that names a link target, by the store's target kind.
@@ -26,8 +29,9 @@ export function toUpgradeEvent(conn) {
   return event;
 }
 
-export function createLedgerApi(client, { exclusion }) {
-  const excluded = (ignore) => (ignore ? null : exclusion.effective());
+export function createLedgerApi(client, { exclusion, sources }) {
+  const hides = createLedgerExclusion(exclusion, sources);
+  const excluded = (ignore) => (ignore ? null : hides.effective());
   // A bulk change: resolves to how many pairs changed.
   const bulk = async (route, body) => (await client.post(`/traffic/bulk/${route}`, body)).count;
 
@@ -38,17 +42,22 @@ export function createLedgerApi(client, { exclusion }) {
     // { Query, OrderBy, Cursor, Direction, AsOf, Limit, IgnoreExclusion }.
     queryTraffic: async (request, options) => readTraffic(client, request, await excluded(request.IgnoreExclusion), options),
     // after: "" counts every match, else only pairs captured after that id.
-    // options: { AsOf, IgnoreExclusion }; AsOf counts only pairs up to it.
+    // options: { AsOf, IgnoreExclusion, Exclusion }; AsOf counts only pairs up
+    // to it, and Exclusion, { types, sources }, stands in for what the Ledger
+    // hides, as a selection's own does.
     // callOptions: optional `{ signal }` for HTTP cancellation.
     countTraffic: async (query, after, options = {}, callOptions) =>
       countTraffic(
         client,
         { query, after, asOf: options.AsOf, matchedIn: options.MatchedIn ?? [] },
-        await excluded(options.IgnoreExclusion),
+        options.Exclusion ?? (await excluded(options.IgnoreExclusion)),
         callOptions,
       ),
-    /** Reads the project's exclusion afresh on the next read. */
-    forgetExclusion: () => exclusion.forget(),
+    /** Reads the project's exclusions afresh on the next read. */
+    forgetExclusion: () => {
+      exclusion.forget();
+      sources.forget();
+    },
 
     getExclusion: () => exclusion.effective(),
     setExclusion: (types) => exclusion.set(types),
@@ -58,9 +67,35 @@ export function createLedgerApi(client, { exclusion }) {
     getDefaultExclusion: () => exclusion.getDefault(),
     setDefaultExclusion: (types) => exclusion.setDefault(types),
 
+    // The project's hidden sources: { sources, own, supported }. `supported`
+    // is false on a Marasi that can't hide any.
+    getSources: () => sources.read(),
+    setSources: (list) => sources.set(list),
+
+    // The pairs per content type, without the hidden sources' pairs, and in
+    // `Sources` each source's own pairs of any type ({} when Marasi can't
+    // tell them apart). A source's are all the pairs less those left once it
+    // is excluded; these counts, unlike /traffic/count's, have no cap.
     async countContentTypes() {
-      const counted = await client.get("/traffic/content-types");
+      const { sources: hidden, supported } = await sources.read();
+      const reads = new Map();
+      const read = (excluded) => {
+        const key = excluded.join();
+        if (!reads.has(key)) {
+          reads.set(key, client.get("/traffic/content-types", excluded.length ? { exclude_source: excluded } : undefined));
+        }
+        return reads.get(key);
+      };
+      const total = async (excluded) => ((await read(excluded)).items ?? []).reduce((sum, item) => sum + item.count, 0);
+      const [counted, ...from] = await Promise.all([
+        read(hidden),
+        ...(supported ? SOURCES : []).map(async ({ id }) => {
+          const [all, rest] = await Promise.all([total([]), total([id])]);
+          return [id, Math.max(0, all - rest)];
+        }),
+      ]);
       return {
+        Sources: Object.fromEntries(from),
         Counts: (counted.items ?? []).map((item) => ({ ContentType: item.content_type, Count: item.count })),
         Complete: { sitemap: counted.sitemap?.complete ?? true },
       };
@@ -80,8 +115,8 @@ export function createLedgerApi(client, { exclusion }) {
       else await client.put(`/notes/${id}`, { note: text });
     },
 
-    // A selection is Marasi's: { ids }, or { query, exclusion, as_of } after
-    // ⌘A. Each bulk call resolves to how many pairs changed.
+    // A selection is Marasi's: { ids }, or { query, exclusion,
+    // source_exclusion, as_of } after ⌘A. Each bulk call resolves to how many pairs changed.
     setHighlight: (selection, highlight) => bulk("highlight", { selection, highlight }),
     // target: { Kind: "launchpad" | "finding" | "test_case", ID }.
     linkTraffic: (selection, target) => bulk("link", { selection, ...targetBody(target) }),

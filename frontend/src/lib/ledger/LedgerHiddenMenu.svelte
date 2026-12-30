@@ -1,6 +1,7 @@
 <script>
 	// The Ledger toolbar's Hidden button and menu: what the Ledger leaves
-	// out. It edits the project's
+	// out. Sources come first, each with its request count; a Marasi that
+	// can't hide sources shows none. Below them it edits the project's
 	// content-type exclusion through the Ledger store: group chips (major/*
 	// for a whole major type), a find box that can add an unseen type or
 	// major/*, and Shown and Hidden lists with pair counts from
@@ -13,6 +14,7 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { select } from "../storeSelect.js";
+	import { SOURCES } from "./sources.js";
 	import { confirmModal } from "../modals.js";
 	import { toastError } from "../toasts.js";
 	import {
@@ -31,6 +33,9 @@
 	const exclusion = select(ledgerStore, (state) => state.exclusion);
 	const exclusionFailed = select(ledgerStore, (state) => state.exclusionFailed);
 	const ownExclusion = select(ledgerStore, (state) => state.ownExclusion);
+	const sourceExclusion = select(ledgerStore, (state) => state.sourceExclusion);
+	const sourcesFailed = select(ledgerStore, (state) => state.sourcesFailed);
+	const sourcesSupported = select(ledgerStore, (state) => state.sourcesSupported);
 	const typeCounts = select(ledgerStore, (state) => state.typeCounts);
 
 	let open = false;
@@ -46,9 +51,12 @@
 	$: lists = typeLists($typeCounts.counts, $exclusion, find);
 	// Types with traffic, so a chip also covers those it claims by suffix.
 	$: seenTypes = ($typeCounts.counts ?? []).map((c) => c.ContentType);
-	// The badge counts hidden types with traffic: the default exclusion holds
-	// many types that never appear.
-	$: hiddenWithTraffic = $typeCounts.loaded ? typeLists($typeCounts.counts, $exclusion).hidden.length : 0;
+	// The badge counts hidden sources and types with traffic: the default
+	// exclusion holds many types that never appear.
+	$: hiddenWithTraffic = $typeCounts.loaded
+		? typeLists($typeCounts.counts, $exclusion).hidden.length +
+			$sourceExclusion.filter((id) => $typeCounts.sources[id] > 0).length
+		: 0;
 
 	// The counts never hold up the table: they load once for the badge, and
 	// again on each open since traffic keeps arriving. Visiting the page
@@ -60,7 +68,7 @@
 	function setOpen(next) {
 		open = next;
 		if (open) {
-			if ($exclusionFailed) ledgerStore.reloadExclusion();
+			if ($exclusionFailed || $sourcesFailed) ledgerStore.reloadExclusion();
 			ledgerStore.loadTypeCounts();
 		} else {
 			find = "";
@@ -102,6 +110,14 @@
 		ledgerStore.saveExclusion(next).catch((err) => {
 			console.error("Saving the content-type exclusion failed:", err);
 			toastError(toastStore, "Failed to save hidden content types");
+		});
+	}
+
+	function toggleSource(id) {
+		const next = $sourceExclusion.includes(id) ? $sourceExclusion.filter((s) => s !== id) : [...$sourceExclusion, id];
+		ledgerStore.saveSources(next).catch((err) => {
+			console.error("Saving the hidden sources failed:", err);
+			toastError(toastStore, "Failed to save hidden sources");
 		});
 	}
 
@@ -169,7 +185,7 @@
 			<span
 				id="ledgerHiddenCount"
 				class="badge {primary} px-1.5 py-0 text-3xs"
-				title="{$exclusion.length} content-type values hidden in total">{hiddenWithTraffic}</span
+				title="Hidden sources and types with traffic">{hiddenWithTraffic}</span
 			>
 		{/if}
 	</button>
@@ -183,6 +199,41 @@
 			role="dialog"
 			aria-label="Hidden"
 		>
+			{#if $sourcesFailed}
+				<div class="flex items-center justify-between gap-3 border-b border-surface-300-600-token p-3 text-xs">
+					<span class="min-w-0 text-error-500" role="alert">Couldn't read hidden sources.</span>
+					<button
+						type="button"
+						class="btn btn-sm flex-none rounded-none px-2 py-1 text-xs {primary}"
+						on:click={() => ledgerStore.reloadExclusion()}
+					>
+						Retry
+					</button>
+				</div>
+			{:else if $sourcesSupported}
+				<div
+					id="ledgerSources"
+					class="flex-none border-b border-surface-300-600-token pb-1"
+					role="group"
+					aria-labelledby="ledgerSourcesTitle"
+				>
+					<div id="ledgerSourcesTitle" class="px-3 pb-1 pt-2 text-xs uppercase tracking-wide opacity-70">Sources</div>
+					{#each SOURCES as { id, label } (id)}
+						{@const hidden = $sourceExclusion.includes(id)}
+						{@const count = $typeCounts.sources[id]}
+						<label
+							class="ledger-sources-row flex cursor-pointer items-center gap-2 px-3 py-1 hover:bg-surface-200-700-token {hidden
+								? 'opacity-70 hover:opacity-100'
+								: ''}"
+							data-source={id}
+						>
+							<input type="checkbox" class="checkbox" checked={!hidden} on:change={() => toggleSource(id)} />
+							<span class="min-w-0 flex-1 truncate text-xs">{label}</span>
+							<span class="w-16 text-right text-xs tabular-nums">{count == null ? "…" : count.toLocaleString()}</span>
+						</label>
+					{/each}
+				</div>
+			{/if}
 			{#if $exclusionFailed}
 				<div class="flex items-center justify-between gap-3 p-3 text-xs">
 					<span class="min-w-0 text-error-500" role="alert">Couldn't read hidden content types.</span>

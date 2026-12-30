@@ -1,11 +1,12 @@
 // Live traffic and other clients' changes: buffered request and response events, flushes, and in-place row patches from the stream.
 import { webSocketMetadataPatch } from "../../lib/websocket/metadataPatch.js";
 import { hiddenBy } from "../../lib/ledger/contentTypes.js";
+import { sourceOf } from "../../lib/ledger/sources.js";
 import { isSuperseded } from "../../lib/service/errors.js";
 import { sameID } from "../../lib/ledger/pairs.js";
 import { readAnswered } from "../answeredRead.js";
 import { mapChunks, tableRowIndexMap, tableRows } from "./state.js";
-import { newMatchesKind } from "./selectors.js";
+import { isQueryActive, newMatchesKind } from "./selectors.js";
 import { MAX_WINDOW_ROWS } from "./window.js";
 
 /** How often buffered request and response events reach the table. */
@@ -23,7 +24,7 @@ const MAX_BUFFERED = 500;
 /** The stream's traffic over the window `win`; `setSelection` replaces the selection. */
 export function createLive(core, api, win, { setSelection }) {
   const { update, updateResults, track } = core;
-  const { trim, scheduleNewMatches, readInPlace, refresh } = win;
+  const { trim, join, scheduleNewMatches, readInPlace, refresh } = win;
 
   // Request and response events wait here until the next flush, so a burst
   // of traffic updates the table once.
@@ -39,6 +40,11 @@ export function createLive(core, api, win, { setSelection }) {
    * below still agree; they raise `shownAsOf` instead. Once they push the
    * window past MAX_WINDOW_ROWS, the top page is read again in place under
    * a new as_of, so the oldest rows go and load back by cursor.
+   *
+   * A hidden source's pairs never reach the table. In the live view they are
+   * added to the hidden count here, with nothing read; whether a query
+   * matches them only Marasi can say, so they are counted with the new
+   * matches.
    */
   function flush() {
     if (requestBuffer.length === 0 && responseBuffer.size === 0) return false;
@@ -47,18 +53,38 @@ export function createLive(core, api, win, { setSelection }) {
     // for it, so the ones it leaves out still join the top. Return true so
     // the on-demand timer re-arms until the read finishes.
     if (live && win.reading) return true;
-    const requests = requestBuffer;
-    const responses = responseBuffer;
+    const { exclusion, sourceExclusion, results: r } = core.current;
+    const leftOut = (pair) => sourceExclusion.includes(sourceOf(pair.Metadata));
+    const requests = requestBuffer.filter((req) => !leftOut(req));
+    const responses = new Map([...responseBuffer].filter(([, res]) => !leftOut(res)));
+    // Those up to the results' as_of were counted when the results were read.
+    const isNew = (id) => String(id) > (r.asOf ?? "");
+    const hiddenIDs = [
+      ...new Set(requestBuffer.filter((req) => leftOut(req) && isNew(req.ID)).map((req) => String(req.ID))),
+    ].sort();
+    countSources(requestBuffer);
     requestBuffer = [];
     responseBuffer = new Map();
 
-    const r = core.current.results;
+    const querying = isQueryActive(core.current.query);
     const showAtTop =
       live && !r.loading && !r.hasBefore && win.viewport.atTop && r.newCount === 0;
-    const exclusion = core.current.exclusion;
+
+    if (hiddenIDs.length && !querying) {
+      updateResults((r) => {
+        if (!showAtTop) return { ...r, newHidden: r.newHidden + hiddenIDs.length };
+        const newest = hiddenIDs.at(-1);
+        return {
+          ...join(r, 0, r.newHidden + hiddenIDs.length),
+          newHidden: 0,
+          shownAsOf: r.shownAsOf && r.shownAsOf > newest ? r.shownAsOf : newest,
+        };
+      });
+    }
 
     updateResults((r) => {
       let chunks = r.chunks;
+      let dropped = 0;
       if (responses.size > 0) {
         chunks = mapChunks(chunks, (item) => {
           const res = responses.get(item.ID);
@@ -66,10 +92,14 @@ export function createLive(core, api, win, { setSelection }) {
           const next = { ...item, ...res };
           // The live view drops a pair once its response shows the
           // exclusion hides it.
-          return live && hiddenBy(next.ContentType, exclusion) ? null : next;
+          if (!live || !hiddenBy(next.ContentType, exclusion)) return next;
+          dropped += 1;
+          return null;
         });
       }
-      if (!showAtTop || requests.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
+      if (chunks !== r.chunks) r = { ...r, chunks };
+      if (dropped) r = join(r, -dropped, dropped);
+      if (!showAtTop || requests.length === 0) return r;
       // A pair joins once, however many times its request event came.
       const loaded = tableRowIndexMap({ results: { chunks } });
       const seen = new Set();
@@ -84,18 +114,37 @@ export function createLive(core, api, win, { setSelection }) {
         .map((req) => (responses.has(req.ID) ? { ...req, ...responses.get(req.ID) } : req))
         .filter((pair) => !hiddenBy(pair.ContentType, exclusion))
         .sort((a, b) => (String(a.ID) < String(b.ID) ? 1 : -1));
-      if (arrived.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
+      const typeHidden = fresh.filter((req) => isNew(req.ID)).length - arrived.filter((pair) => isNew(pair.ID)).length;
+      if (arrived.length || typeHidden) r = join(r, arrived.length, typeHidden);
+      if (arrived.length === 0) return r;
       const [top, ...rest] = chunks.length ? chunks : [{ items: [], first: null, last: null }];
       const newest = String(arrived[0].ID);
       return trim({
         ...r,
         chunks: [{ ...top, items: [...arrived, ...top.items] }, ...rest],
         shownAsOf: r.shownAsOf && r.shownAsOf > newest ? r.shownAsOf : newest,
-        count: r.count && { ...r.count, count: r.count.count + (r.count.capped ? 0 : arrived.length) },
       });
     });
-    if (!showAtTop) scheduleNewMatches();
-    else if (tableRows(core.current).length > MAX_WINDOW_ROWS) track(readInPlace({ asOf: "" }));
+    if (hiddenIDs.length && querying) scheduleNewMatches({ hidden: true });
+    if (!showAtTop) {
+      if (requests.length || responses.size) scheduleNewMatches();
+    } else if (tableRows(core.current).length > MAX_WINDOW_ROWS) track(readInPlace({ asOf: "" }));
+  }
+
+  // Adds arriving pairs to the Hidden menu's count of their source.
+  function countSources(requests) {
+    if (!core.current.typeCounts.loaded || !core.current.sourcesSupported) return;
+    const added = {};
+    for (const req of new Map(requests.map((req) => [String(req.ID), req])).values()) {
+      const source = sourceOf(req.Metadata);
+      if (source) added[source] = (added[source] ?? 0) + 1;
+    }
+    if (!Object.keys(added).length) return;
+    update((state) => {
+      const sources = { ...state.typeCounts.sources };
+      for (const [source, n] of Object.entries(added)) sources[source] = (sources[source] ?? 0) + n;
+      return { ...state, typeCounts: { ...state.typeCounts, sources } };
+    });
   }
 
   // A live response carries no body; the drawer's copy of the focused

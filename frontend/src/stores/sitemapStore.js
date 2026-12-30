@@ -52,14 +52,15 @@ service.on("traffic.response", (data) => {
 service.on("sitemap.changed", sitemapStore.onChanged);
 service.on("scope.updated", sitemapStore.onChanged);
 
-// The running query, its results' as_of and the exclusion, which each read
+// The running query, its results' as_of and the exclusions, which each read
 // passes along. The sitemap waits for the ledger's first rows, so it never
-// delays them, and for the project's exclusion.
+// delays them, and for the project's exclusions.
 ledgerStore.subscribe((state) => {
   sitemapStore.setContext({
     query: state.query.ranQuery,
     asOf: state.results.asOf,
     exclusion: state.exclusion,
+    sources: state.sourceExclusion,
     ready: !state.results.loading && state.exclusionLoaded,
   });
 });

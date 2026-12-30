@@ -11,8 +11,8 @@
 // proto.schema.changed event doesn't read the list a second time.
 //
 // Coverage: every read also reads GET /traffic/count/by-path (the gRPC,
-// gRPC-Web and Connect pairs by origin and method path, with the Ledger's
-// content-type exclusion, so it counts what the Ledger lists) and derives the origin cards from it and the
+// gRPC-Web and Connect pairs by origin and method path, without what the
+// Ledger hides, so it counts what the Ledger lists) and derives the origin cards from it and the
 // schemas (coverageOf). A method's schema is the one with a method of exactly
 // its path; reflection lookups, empty paths and host-less origins are left
 // out. streamed_pair.started with a gRPC request framing (onStreamStarted)

@@ -31,7 +31,8 @@ export function newMatchesKind(state) {
  * query's results, or null when unknown.
  */
 export function hiddenCount(state) {
-  return state.results.hidden;
+  const { hidden, newHidden } = state.results;
+  return hidden == null || newHidden == null ? null : hidden + newHidden;
 }
 
 /**
@@ -77,12 +78,20 @@ export function isAllSelected(state) {
 
 /**
  * The selection as Marasi takes it (marasi docs/adr/2026-10-14-query-selections-stop-at-as-of.md): { ids }, or after ⌘A
- * { query, exclusion, as_of }, which never lists ids. null when nothing is
- * selected.
+ * { query, exclusion, source_exclusion, as_of }, which never lists ids. null
+ * when nothing is selected. A Marasi that can't hide sources refuses
+ * `source_exclusion`, so it is there only when a source is hidden.
  */
 export function selectionSpec(state) {
   const { ids, query } = state.selection;
-  if (query) return { query: query.text, exclusion: [...query.exclusion], as_of: query.asOf };
+  if (query) {
+    return {
+      query: query.text,
+      exclusion: [...query.exclusion],
+      ...(query.sources.length ? { source_exclusion: [...query.sources] } : {}),
+      as_of: query.asOf,
+    };
+  }
   if (ids.size === 0) return null;
   return { ids: [...ids] };
 }
@@ -136,7 +145,7 @@ export function selectedPairs(state) {
 
 /**
  * What an action runs on: the loaded selected pairs, the selection in
- * Marasi's shape (listed ids, or after ⌘A the query, exclusion and as_of),
+ * Marasi's shape (listed ids, or after ⌘A the query, exclusions and as_of),
  * whether it is ⌘A, and how many pairs it holds (null while a ⌘A selection
  * is counted).
  */

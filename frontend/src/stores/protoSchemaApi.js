@@ -14,8 +14,8 @@
 //                                           GET /traffic/count/by-path
 //
 // countByPath counts the gRPC, gRPC-Web and Connect pairs by origin and
-// method path, leaving out the Ledger's content-type exclusion (`exclusion`,
-// contentTypeExclusion.js), so it counts what the Ledger lists.
+// method path, leaving out what the Ledger hides (`exclusion`,
+// createLedgerExclusion in sourceExclusion.js), so it counts what the Ledger lists.
 
 const entry = (name) => `/proto/schema/${encodeURIComponent(name)}`;
 
@@ -35,8 +35,9 @@ export function createProtoSchemaApi(client, { exclusion = null } = {}) {
     fetch: (body, link) => link.post("/proto/schema/fetch", body),
     async countByPath(link) {
       const query = { q: GRPC_FRAMING_QUERY };
-      const exclude = (await exclusion?.effective()) ?? [];
-      if (exclude.length) query.exclude = exclude;
+      const hidden = await exclusion?.effective();
+      if (hidden?.types.length) query.exclude = hidden.types;
+      if (hidden?.sources.length) query.exclude_source = hidden.sources;
       return (await link.get("/traffic/count/by-path", query))?.items ?? [];
     },
   };

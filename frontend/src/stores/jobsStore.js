@@ -25,7 +25,16 @@ export const jobsStore = createJobsStore(
 
 projectData.register("jobs", { signal: loadSignals.traffic, clear: jobsStore.clear, load: jobsStore.refresh });
 // A finished job shows at once, without waiting for the next poll.
-service.on("job.complete", () => jobsStore.refresh());
+service.on("job.complete", (job) => {
+  jobsStore.refresh();
+  // Until older pairs' sources were recorded, reads that hide a source could
+  // still list some of them.
+  if (job?.name !== "traffic_source") return;
+  ledgerStore.forgetCount();
+  ledgerStore.refresh();
+  ledgerStore.loadTypeCounts();
+  sitemapStore.reload();
+});
 // A running job's progress shows as it goes, as Settings → Maintenance lists it.
 service.on("job.progress", (progress) => jobsStore.onProgress(progressJob(progress)));
 

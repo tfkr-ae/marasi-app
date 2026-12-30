@@ -6,6 +6,7 @@ export function fakeApi({ liveView = [], exclusion = [], results = {} } = {}) {
   return {
     getExclusion: async () => [...exclusion],
     hasOwnExclusion: async () => true,
+    getSources: async () => ({ sources: [], own: false, supported: true }),
     setExclusion: async (types) => {
       exclusion = [...types];
     },

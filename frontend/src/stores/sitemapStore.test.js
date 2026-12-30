@@ -88,7 +88,7 @@ test("the origins load once the ledger's first rows have", async () => {
   await store.settled();
   assert.deepEqual(nodeRows(get(store)), [API, "https://www.acme.test"]);
   assert.deepEqual(api.levelCalls, [
-    { Nodes: [""], Cursors: {}, Limit: FETCH_SIZE, Query: "", AsOf: "", Matching: false, Exclusion: [] },
+    { Nodes: [""], Cursors: {}, Limit: FETCH_SIZE, Query: "", AsOf: "", Matching: false, Exclusion: [], Sources: [] },
   ]);
   assert.equal(hostCountLabel(get(store)), "2 hosts");
 
@@ -105,6 +105,9 @@ test("the sitemap reads under the ledger's exclusion, not whatever is stored yet
   store.setContext({ ...LIVE, exclusion: ["image/*"] });
   await store.settled();
   assert.deepEqual(api.levelCalls.at(-1).Exclusion, ["image/*"]);
+  store.setContext({ ...LIVE, exclusion: ["image/*"], sources: ["armory"] });
+  await store.settled();
+  assert.deepEqual(api.levelCalls.at(-1).Sources, ["armory"], "a changed source reads the levels again");
 });
 
 test("the window is 50 children on the desktop, 25 unfolded and 10 at phone width", () => {
@@ -229,7 +232,7 @@ test("Matching the query is only in effect while a query runs, with its results'
   await store.settled();
   assert.equal(sitemapScope(get(store)), "matching");
   assert.deepEqual(api.levelCalls.at(-1), {
-    Nodes: [""], Cursors: {}, Limit: FETCH_SIZE, Query: "status_code >= 500", AsOf: "pair-9", Matching: true, Exclusion: [],
+    Nodes: [""], Cursors: {}, Limit: FETCH_SIZE, Query: "status_code >= 500", AsOf: "pair-9", Matching: true, Exclusion: [], Sources: [],
   });
   assert.deepEqual(nodeRows(get(store)), [API]);
 
@@ -244,7 +247,7 @@ test("All traffic with a query asks for matching counts and dims nodes without m
   const api = fakeApi({ tree: { "": [child(API, 5, { matching: 2 }), child("https://www.acme.test", 2, { matching: 0 })] } });
   const store = await loadedStore(api, { ...LIVE, query: "note:*", asOf: "pair-3" });
 
-  assert.deepEqual(api.levelCalls.at(-1), { Nodes: [""], Cursors: {}, Limit: FETCH_SIZE, Query: "note:*", AsOf: "pair-3", Matching: false, Exclusion: [] });
+  assert.deepEqual(api.levelCalls.at(-1), { Nodes: [""], Cursors: {}, Limit: FETCH_SIZE, Query: "note:*", AsOf: "pair-3", Matching: false, Exclusion: [], Sources: [] });
   const rows = sitemapRows(get(store)).filter((row) => row.kind === "node");
   assert.deepEqual(
     rows.map((row) => [row.node.Segment, row.matching, row.dimmed]),
@@ -354,6 +357,17 @@ test("a response bumps its node's 5xx count, and drops a pair the exclusion hide
 
   const rows = sitemapRows(get(store)).filter((row) => row.kind === "node");
   assert.deepEqual(rows.map((row) => [row.node.Pairs, row.node.Errors]), [[6, 1], [6, 1]]);
+});
+
+test("a hidden source's live pairs never reach the counts", async () => {
+  const api = fakeApi({ tree: { "": [child(API, 5)] } });
+  const store = await loadedStore(api, { ...LIVE, sources: ["armory"] });
+  store.onRequest({ ID: "a", SitemapNode: `${API}/x`, Metadata: { armory_run_id: "r1" } });
+  store.onRequest({ ID: "b", SitemapNode: `${API}/x`, Metadata: { launchpad: true } });
+  store.onResponse({ ID: "a", StatusCode: 503, ContentType: "text/html" });
+  store.flush();
+  const { node } = sitemapRows(get(store))[0];
+  assert.deepEqual([node.Pairs, node.Errors], [6, 0]);
 });
 
 test("live pairs leave Matching the query's snapshot counts alone", async () => {

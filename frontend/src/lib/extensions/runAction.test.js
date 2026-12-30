@@ -84,11 +84,11 @@ test("an action sends the picked ids, a query's pairs, or the project", async ()
     routes: { "GET /traffic": (q) => (query.push(q), { items: [row(1), row(2)], index: { complete: true } }) },
   });
   await run({}, { ids: ["a", "b"] });
-  await run({}, { query: "host = x", exclusion: ["image/png"], as_of: "p9" });
+  await run({}, { query: "host = x", exclusion: ["image/png"], source_exclusion: ["armory"], as_of: "p9" });
   await run({ on: "project" }, null);
   assert.deepEqual(sent.map((s) => s.body), [{ type: "pair", ids: ["a", "b"] }, { type: "pair", ids: ["p2", "p1"] }, { type: "project" }]);
   assert.equal(sent[0].token, "t1");
-  assert.deepEqual([query[0].q, query[0].exclude, query[0].as_of], ["host = x", ["image/png"], "p9"]);
+  assert.deepEqual([query[0].q, query[0].exclude, query[0].exclude_source, query[0].as_of], ["host = x", ["image/png"], ["armory"], "p9"]);
   assert.deepEqual(said(), ["Auto: Marked", "Auto: Marked", "Auto: Marked"]);
 });
 

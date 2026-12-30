@@ -5,11 +5,12 @@
 // run out.
 //
 // The ledger feeds it a context: the running query, its results' as_of, the
-// content-type exclusion and whether the first rows have loaded (the
+// exclusions and whether the first rows have loaded (the
 // sitemap waits for them). The binding is in sitemapStore.js; tests load
 // this with a fake API.
 import { writable } from "svelte/store";
 import { hiddenBy } from "../lib/ledger/contentTypes.js";
+import { sourceOf } from "../lib/ledger/sources.js";
 import { isAborted } from "../lib/service/errors.js";
 
 /** Children read per ListSitemapChildren call: Marasi's page cap. */
@@ -40,7 +41,7 @@ export function sitemapWindow({ mobile, phoneWidth }) {
 }
 
 function emptyContext() {
-  return { query: "", asOf: null, exclusion: [], ready: false };
+  return { query: "", asOf: null, exclusion: [], sources: [], ready: false };
 }
 
 function initialState(scope = "all") {
@@ -248,16 +249,17 @@ export function createSitemapStore(api) {
   let pending = new Map();
 
   function request() {
-    const { query, asOf, exclusion } = current.context;
+    const { query, asOf, exclusion, sources } = current.context;
     const matching = sitemapScope(current) === "matching";
     return {
       Limit: FETCH_SIZE,
       Query: query,
       AsOf: query ? (asOf ?? "") : "",
       Matching: matching,
-      // The ledger's exclusion goes with each read, so a read never sees
+      // The ledger's exclusions go with each read, so a read never sees
       // an older one while the ledger is still saving it.
       Exclusion: [...exclusion],
+      Sources: [...sources],
     };
   }
 
@@ -335,19 +337,20 @@ export function createSitemapStore(api) {
       a.ready === b.ready &&
       a.query === b.query &&
       (!a.query || a.asOf === b.asOf) &&
-      (a.exclusion === b.exclusion || a.exclusion.join("\n") === b.exclusion.join("\n"))
+      (a.exclusion === b.exclusion || a.exclusion.join("\n") === b.exclusion.join("\n")) &&
+      a.sources.join() === b.sources.join()
     );
   }
 
   /**
-   * Follows the ledger: { query, asOf, exclusion, ready }. `query` is the
+   * Follows the ledger: { query, asOf, exclusion, sources, ready }. `query` is the
    * running query ("" in the live view) and `asOf` its results' as_of;
    * `ready` is whether the ledger's first rows have loaded since the
    * project opened. The sitemap reads again when any of them changes,
    * except the live view's as_of, which moves with every new pair.
    */
   function setContext(context) {
-    const next = { ...emptyContext(), ...context, exclusion: context.exclusion ?? [] };
+    const next = { ...emptyContext(), ...context, exclusion: context.exclusion ?? [], sources: context.sources ?? [] };
     // Once the project's first rows have loaded, later reads of the table
     // don't hold the sitemap back.
     next.ready = current.context.ready || !!next.ready;
@@ -535,7 +538,8 @@ export function createSitemapStore(api) {
       entry.errors += errors;
     };
     for (const req of requests) {
-      if (!req?.SitemapNode) continue;
+      // A hidden source's pair is never pending, so its response is ignored too.
+      if (!req?.SitemapNode || current.context.sources.includes(sourceOf(req.Metadata))) continue;
       pending.set(String(req.ID), req.SitemapNode);
       if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
       if (live) addLeaf(req.SitemapNode, 1, 0);

@@ -10,6 +10,7 @@ const BUILDS = {
   traffic_index: "search index",
   annotation_index: "search index",
   sitemap: "sitemap",
+  traffic_source: "request sources",
 };
 
 /** The jobs a refused selection waits for, or null for any other error. */
