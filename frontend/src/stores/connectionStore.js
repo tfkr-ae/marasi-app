@@ -36,6 +36,8 @@ import { projectName } from "../lib/openProgress.js";
 import { serviceCLIMismatch } from "../lib/connection/carried.js";
 import { globalScopeStore } from "./scopeStore.js";
 import { followConnection as followGlobalScope } from "./createGlobalScopeStore.js";
+import { rigTrustStore } from "./rigTrustStore.js";
+import { followConnection as followRigTrust } from "./createRigTrustStore.js";
 
 export const connectionStore = createConnectionStore({
   ...connectionServiceApi(service, projectStore),
@@ -111,6 +113,9 @@ connectionStore.subscribe((state) => activeInstance.set(instanceOf(state)));
 // This machine's globals are the connected service's: a switch clears them,
 // and an open Settings › Scope reads the new service's.
 followGlobalScope(connectionStore, globalScopeStore);
+// This machine's rig and Checkpoint script approvals belong to the connected
+// service: a switch clears them, and an open Settings › Rigging reads anew.
+followRigTrust(connectionStore, rigTrustStore);
 // A change made elsewhere (the CLI, another client) keeps the details current.
 for (const name of ["control_listener.updated", "control_listener.stopped", "control_listener.started"]) {
   service.on(name, (control) => connectionStore.dispatch({ type: "CONTROL_LOADED", control }));
