@@ -52,7 +52,7 @@
 		tableRows,
 		tableRowsMeta,
 		tableRowIndexMap,
-		hiddenByTypeCount,
+		hiddenCount,
 		focusedPair,
 		drawerKeybindingState,
 		countLabel,
@@ -67,7 +67,7 @@
 	const rows = select(ledgerStore, tableRows);
 	const rowsMeta = select(ledgerStore, tableRowsMeta);
 	const rowIndexMap = select(ledgerStore, tableRowIndexMap);
-	const hiddenCount = select(ledgerStore, hiddenByTypeCount);
+	const hiddenPairs = select(ledgerStore, hiddenCount);
 	const queryText = select(ledgerStore, (state) => state.queryText);
 	const ranQuery = select(ledgerStore, (state) => state.query.ranQuery);
 	const querying = select(ledgerStore, (state) => state.querying);
@@ -97,7 +97,7 @@
 		$rows.length === 0 &&
 		!ghostRows &&
 		!$ranQuery &&
-		!$hiddenCount &&
+		!$hiddenPairs &&
 		$results.count?.count === 0 &&
 		$homeStore.listenerRead;
 	const selection = select(ledgerStore, (state) => state.selection);
@@ -527,8 +527,14 @@
 							>{` · ${position}`}</span
 						>{/if}{/if}</span
 			>
-			{#if $hiddenCount}
-				<span class="text-dim-60">{$hiddenCount.toLocaleString()} hidden by type</span>
+			{#if $hiddenPairs}
+				<button
+					id="ledgerStatusHidden"
+					type="button"
+					class="flex-none whitespace-nowrap text-dim-60 hover:text-dim-100 hover:underline"
+					title="Show what the Ledger hides"
+					on:click={() => toolbar?.showHidden()}>{$hiddenPairs.toLocaleString()} hidden</button
+				>
 			{/if}
 			{#if drawerOpen}
 				<span id="ledgerSelectionCount" class="text-primary-500">

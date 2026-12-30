@@ -28,7 +28,7 @@ export {
   countLabel,
   drawerKeybindingState,
   focusedPair,
-  hiddenByTypeCount,
+  hiddenCount,
   indexWarning,
   isLiveNewestFirst,
   isQueryActive,

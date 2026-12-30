@@ -17,7 +17,7 @@
 	import { activeHighlightCount } from "./highlights.js";
 	import { activeMarkCount } from "./marks.js";
 	import { highlightCounts, markCounts, setLedgerToolbarMounted } from "../../stores/ledgerMenuCounts.js";
-	import LedgerTypesMenu from "./LedgerTypesMenu.svelte";
+	import LedgerHiddenMenu from "./LedgerHiddenMenu.svelte";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { highlightPalette, renameHighlight } from "../../stores/highlightsStore";
 	import { select } from "../storeSelect.js";
@@ -105,7 +105,7 @@
 	// Whether the query box shows the whole query, wrapped.
 	let queryExpanded = false;
 	let queryFieldsOpen = false;
-	let typesMenu;
+	let hiddenMenu;
 
 	$: primary = primaryVariant($modeCurrent);
 	// Marasi's error for the text in the query box, underlined there; an
@@ -117,9 +117,14 @@
 		queryFieldsOpen = !queryFieldsOpen;
 	}
 
-	/** Focuses the Types menu's find box. */
+	/** Focuses the Hidden menu's find box. */
 	export function focusExclusion() {
-		typesMenu?.focusFind();
+		hiddenMenu?.focusFind();
+	}
+
+	/** Opens the Hidden menu. */
+	export function showHidden() {
+		hiddenMenu?.show();
 	}
 
 	// Appends a field-list example to the query box and runs it like typing.
@@ -308,7 +313,7 @@
 			on:toggle={(e) => ledgerStore.toggleQueryTerm(e.detail)}
 		/>
 	</ToolbarMenu>
-	<LedgerTypesMenu bind:this={typesMenu} />
+	<LedgerHiddenMenu bind:this={hiddenMenu} />
 	{#if $mobile}
 		<!-- A phone's Columns opens a sheet (ColumnsSheet.svelte). -->
 		<div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token">

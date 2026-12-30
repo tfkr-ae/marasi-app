@@ -27,10 +27,10 @@ export function newMatchesKind(state) {
 }
 
 /**
- * How many pairs the content-type exclusion hides from the live view or the
+ * How many pairs the Ledger hides from the live view or the
  * query's results, or null when unknown.
  */
-export function hiddenByTypeCount(state) {
+export function hiddenCount(state) {
   return state.results.hidden;
 }
 

@@ -261,7 +261,7 @@
 		$defaultHiddenHeaders.every((item, i) => item === SEEDED_HIDDEN_HEADERS[i]);
 
 	// The app default content-type exclusion, which every project follows
-	// until it keeps its own list from the Ledger's Types menu.
+	// until it keeps its own list from the Ledger's Hidden menu.
 	const defaultExclusion = select(ledgerStore, (state) => state.defaultExclusion ?? []);
 	$: contentTypeList = exclusionGroups($defaultExclusion, contentTypeFind);
 
@@ -1360,7 +1360,7 @@
 					<h3 class="text-sm font-bold">Content Types</h3>
 					<p class="mb-3 text-xs opacity-70">
 						The Ledger hides these types in every project that follows the app default. A project
-						whose list is edited in the Ledger's Types menu keeps its own until it is reset.
+						whose list is edited in the Ledger's Hidden menu keeps its own until it is reset.
 					</p>
 					<div class="flex items-stretch gap-2">
 						<div class="input-group input-group-divider h-8 flex-1 grid-cols-[auto_minmax(0,1fr)]">

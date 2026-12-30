@@ -5,7 +5,7 @@ import {
   countLabel,
   createLedgerStore,
   focusedPair,
-  hiddenByTypeCount,
+  hiddenCount,
   selectedPairs,
   indexWarning,
   isLiveNewestFirst,
@@ -760,12 +760,12 @@ test("the count shows 100,000+ when Marasi caps it, and the exclusion's hidden p
     options.IgnoreExclusion ? { Count: 3, Capped: false } : { Count: 2, Capped: false };
   const store = createLedgerStore(api);
   await store.populate();
-  assert.equal(hiddenByTypeCount(get(store)), 1);
+  assert.equal(hiddenCount(get(store)), 1);
 
   api.countTraffic = async () => ({ Count: 100000, Capped: true });
   await store.reload();
   assert.equal(countLabel(get(store)), "100,000+ in the live view");
-  assert.equal(hiddenByTypeCount(get(store)), null);
+  assert.equal(hiddenCount(get(store)), null);
 });
 
 test("populate tells whether the project keeps its own exclusion", async () => {
@@ -834,10 +834,10 @@ test("hiding a type updates the table and the hidden count", async () => {
   await store.saveExclusion(["text/css"]);
   await store.settled();
   assert.deepEqual(ids(get(store)), [idOf(2)]);
-  assert.equal(hiddenByTypeCount(get(store)), 1);
+  assert.equal(hiddenCount(get(store)), 1);
 });
 
-test("the Types menu's counts load on request", async () => {
+test("the Hidden menu's counts load on request", async () => {
   const counts = { Counts: [{ ContentType: "text/html", Count: 3 }], Complete: { sitemap: false } };
   const api = fakeApi({ typeCounts: counts });
   const store = createLedgerStore(api);
@@ -1152,7 +1152,7 @@ test("query results count the pairs the exclusion hides too", async () => {
   const store = createLedgerStore(api);
   await store.populate();
   await store.runQuery("early");
-  assert.equal(hiddenByTypeCount(get(store)), 1);
+  assert.equal(hiddenCount(get(store)), 1);
   const asOf = get(store).results.asOf;
   assert.ok(countCalls(api).some((req) => req.Query === "early" && req.IgnoreExclusion && req.AsOf === asOf));
 });
@@ -1384,7 +1384,7 @@ test("when a count hits the cap with an active exclusion, the redundant unfilter
   await store.populate();
   const ignoreExclusionCalls = countCalls(api).filter((c) => c.IgnoreExclusion);
   assert.equal(ignoreExclusionCalls.length, 0, "capped live count skips the second IgnoreExclusion scan");
-  assert.equal(hiddenByTypeCount(get(store)), null);
+  assert.equal(hiddenCount(get(store)), null);
 });
 
 test("failed saveExclusion and saveDefaultExclusion roll back optimistic state", async () => {

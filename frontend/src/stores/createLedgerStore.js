@@ -62,7 +62,7 @@ export {
   countLabel,
   drawerKeybindingState,
   focusedPair,
-  hiddenByTypeCount,
+  hiddenCount,
   indexWarning,
   isAllSelected,
   isDrawerOpen,

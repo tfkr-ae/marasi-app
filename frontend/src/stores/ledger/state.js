@@ -113,7 +113,7 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     ownExclusion: null,
     // The app default exclusion, once loaded for Settings.
     defaultExclusion: null,
-    // The Types menu's pair counts per content type (CountContentTypes'
+    // The Hidden menu's pair counts per content type (CountContentTypes'
     // Counts), loaded when the menu opens. `complete` is the sitemap job's.
     typeCounts: { counts: [], complete: true, loaded: false },
     // The table's sort; it outlasts a project switch.

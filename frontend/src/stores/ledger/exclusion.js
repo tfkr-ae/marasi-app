@@ -1,4 +1,4 @@
-// The content-type exclusion: loading it with the project (populate, resync), saving it, the app default, and the Types menu's counts.
+// The content-type exclusion: loading it with the project (populate, resync), saving it, the app default, and the Hidden menu's counts.
 import { normalizeExclusion } from "../contentTypeExclusion.js";
 
 /** The exclusion over the window `win`, which reads the results again after a change. */
@@ -78,7 +78,7 @@ export function createExclusion(core, api, win) {
   }
 
   /**
-   * Loads the Types menu's pair counts. Counts for a project that has
+   * Loads the Hidden menu's pair counts. Counts for a project that has
    * since closed are dropped; a failure keeps the last counts.
    */
   async function loadTypeCounts() {

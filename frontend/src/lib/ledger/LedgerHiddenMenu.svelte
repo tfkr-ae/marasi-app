@@ -1,5 +1,6 @@
 <script>
-	// The Ledger toolbar's Types button and menu. It edits the project's
+	// The Ledger toolbar's Hidden button and menu: what the Ledger leaves
+	// out. It edits the project's
 	// content-type exclusion through the Ledger store: group chips (major/*
 	// for a whole major type), a find box that can add an unseen type or
 	// major/*, and Shown and Hidden lists with pair counts from
@@ -7,7 +8,7 @@
 	// default" drops the project's own list so it follows the app default,
 	// which Settings edits.
 	import { onMount, tick } from "svelte";
-	import { ChevronDown, FileType, Plus, Search } from "lucide-svelte";
+	import { ChevronDown, EyeOff, Plus, Search } from "lucide-svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
@@ -36,6 +37,9 @@
 	let find = "";
 	let findBox;
 	let root;
+	let panel;
+	// What had focus when show() opened the menu; Escape gives it back.
+	let opener = null;
 	let idleOpen = false;
 
 	$: primary = primaryVariant($modeCurrent);
@@ -58,7 +62,22 @@
 		if (open) {
 			if ($exclusionFailed) ledgerStore.reloadExclusion();
 			ledgerStore.loadTypeCounts();
-		} else find = "";
+		} else {
+			find = "";
+			opener = null;
+		}
+	}
+
+	/**
+	 * Opens the menu with its panel focused, so Tab goes on to its controls
+	 * and a phone's keyboard stays down.
+	 */
+	export async function show() {
+		const from = document.activeElement;
+		if (!open) setOpen(true);
+		opener = from;
+		await tick();
+		panel?.focus();
 	}
 
 	/** Opens the menu with its find box focused, or closes it if the box already has focus. */
@@ -116,7 +135,9 @@
 		if (e.key === "Escape" && open) {
 			e.preventDefault();
 			e.stopPropagation();
+			const back = opener;
 			setOpen(false);
+			back?.focus();
 		}
 	}
 
@@ -132,33 +153,35 @@
 
 <div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token" bind:this={root}>
 	<button
-		id="ledgerTypesButton"
+		id="ledgerHiddenButton"
 		type="button"
 		class="flex items-center gap-1.5 px-3 text-sm hover:bg-surface-200-700-token {open
 			? 'bg-surface-200-700-token'
 			: ''}"
-		title="Content types the Ledger hides"
+		title="What the Ledger hides"
 		aria-expanded={open}
-		aria-controls="ledgerTypesMenu"
+		aria-controls="ledgerHiddenMenu"
 		on:click={() => setOpen(!open)}
 	>
-		<FileType size={15} class="opacity-70" />
-		<span class="toolbar-label">Types</span>
+		<EyeOff size={15} class="opacity-70" />
+		<span class="toolbar-label">Hidden</span>
 		{#if hiddenWithTraffic}
 			<span
-				id="ledgerTypesHiddenCount"
+				id="ledgerHiddenCount"
 				class="badge {primary} px-1.5 py-0 text-3xs"
-				title="{$exclusion.length} content-type values hidden in total">{hiddenWithTraffic}<span class="toolbar-label"> hidden</span></span
+				title="{$exclusion.length} content-type values hidden in total">{hiddenWithTraffic}</span
 			>
 		{/if}
 	</button>
 
 	{#if open}
 		<div
-			id="ledgerTypesMenu"
-			class="toolbar-panel absolute right-0 top-full z-40 flex max-h-[70vh] w-[26rem] flex-col border border-surface-300-600-token bg-surface-100-800-token text-sm shadow-xl"
+			id="ledgerHiddenMenu"
+			bind:this={panel}
+			tabindex="-1"
+			class="toolbar-panel absolute right-0 top-full z-40 flex max-h-[70vh] w-[26rem] flex-col border border-surface-300-600-token bg-surface-100-800-token text-sm shadow-xl focus:outline-none"
 			role="dialog"
-			aria-label="Content types"
+			aria-label="Hidden"
 		>
 			{#if $exclusionFailed}
 				<div class="flex items-center justify-between gap-3 p-3 text-xs">
