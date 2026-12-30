@@ -18,6 +18,7 @@
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
 	import { createDetailsCache } from "./detailsCache.js";
+	import { createPairReads } from "./readAhead.js";
 	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
 	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip, PRETTIFY_HIDES } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
@@ -29,12 +30,11 @@
 	import { beginPager, movePager } from "../paneSwipe.js";
 	import { overlayStyles, pullCommits, pullMode, pushReveal } from "../dock/dockSwipe.js";
 	import { copyWithToast, toastError } from "../toasts.js";
-	import { isAborted } from "../service/errors.js";
 	import { createShownText } from "../prettify/shownText.js";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 
-	/** The Ledger store: getDetails, getNote, getMetadata and saveNote. */
+	/** The Ledger store: getDetails, rowAt, getNote, getMetadata and saveNote. */
 	export let store;
 	/** The focused pair's table row. */
 	export let pair;
@@ -101,44 +101,34 @@
 	// The pair (store.getDetails): undefined while it loads, null when the read
 	// failed. A newer pair's read wins, aborting the previous fetch so fast
 	// arrow-key stepping never piles up body reads on Marasi's reader pool.
-	// detailsCache.js makes stepping back and forth between recent pairs instant.
+	// detailsCache.js makes stepping back and forth between recent pairs
+	// instant, and readAhead.js stepping on to the next ones.
 	const detailsCache = createDetailsCache();
+	const pairReads = createPairReads({ read: store.getDetails, rowAt: store.rowAt, cache: detailsCache });
 	let details;
 	let detailsFor = null;
-	let detailsAbort = null;
-	onDestroy(() => detailsAbort?.abort());
+	onDestroy(() => pairReads.stop());
 	$: loadDetails(pair);
 	async function loadDetails(pairRow) {
 		const id = pairRow.ID;
 		if (sameID(detailsFor, id)) return;
 		detailsFor = id;
-		detailsAbort?.abort();
-		detailsAbort = null;
-		const hit = detailsCache.get(id, pairRow);
-		if (hit) {
-			details = hit;
-			if (sameID(noteFor, id) && typeof note !== "string" && hit.Note !== undefined) note = hit.Note ?? "";
+		const read = pairReads.show(pairRow);
+		if (!(read instanceof Promise)) {
+			details = read;
+			if (sameID(noteFor, id) && typeof note !== "string" && read.Note !== undefined) note = read.Note ?? "";
 			return;
 		}
 		details = undefined;
-		const controller = new AbortController();
-		detailsAbort = controller;
-		const row = await store.getDetails(id, { signal: controller.signal }).catch((error) => {
-			if (isAborted(error)) return undefined;
-			console.error("Reading the request failed:", error);
-			return null;
-		});
-		if (row === undefined) return;
-		if (row) detailsCache.set(id, pairRow, row);
-		if (sameID(detailsFor, id)) {
-			details = row ?? null;
-			// GET /traffic/{id} already includes the pair's note, so a pair
-			// without has_note avoids a redundant GET /notes/{id} round trip.
-			// Never substitute "" when the details read itself failed.
-			if (sameID(noteFor, id) && typeof note !== "string") {
-				if (row) note = row.Note ?? "";
-				else if (pairRow.Metadata?.has_note != 1) note = null;
-			}
+		const row = await read;
+		if (row === undefined || !sameID(detailsFor, id)) return;
+		details = row;
+		// GET /traffic/{id} already includes the pair's note, so a pair
+		// without has_note avoids a redundant GET /notes/{id} round trip.
+		// Never substitute "" when the details read itself failed.
+		if (sameID(noteFor, id) && typeof note !== "string") {
+			if (row) note = row.Note ?? "";
+			else if (pairRow.Metadata?.has_note != 1) note = null;
 		}
 	}
 

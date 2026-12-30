@@ -27,6 +27,9 @@ export function createDetailsCache({ maxPairs = MAX_PAIRS, maxSize = MAX_SIZE } 
   }
 
   return {
+    /** Whether the pair's read for this `row` is kept. Unlike `get`, it doesn't count as showing it. */
+    has: (id, row) => pairs.get(String(id))?.row === row,
+
     /** The pair's read, or null when it has none for this `row`. */
     get(id, row) {
       const key = String(id);

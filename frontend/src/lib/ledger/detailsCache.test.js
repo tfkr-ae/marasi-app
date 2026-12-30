@@ -11,6 +11,8 @@ test("a pair's read comes back until its row changes", () => {
   const details = read("abc");
   cache.set("a", row, details);
   assert.equal(cache.get("a", row), details);
+  assert.equal(cache.has("a", row), true);
+  assert.equal(cache.has("a", {}), false);
   assert.equal(cache.get("a", {}), null);
   assert.equal(cache.get("a", row), null);
   assert.equal(cache.size, 0);
@@ -22,6 +24,7 @@ test("the least recently shown pair leaves first, by count and by size", () => {
   few.set("a", row, read("a"));
   few.set("b", row, read("b"));
   few.get("a", row);
+  few.has("b", row);
   few.set("c", row, read("c"));
   assert.equal(few.get("b", row), null);
   assert.ok(few.get("a", row));
