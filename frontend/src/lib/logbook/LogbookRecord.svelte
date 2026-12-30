@@ -18,10 +18,12 @@
 	import RecordDetails from "./RecordDetails.svelte";
 	import RecordText from "./RecordText.svelte";
 	import RecordTexts from "./RecordTexts.svelte";
-	import { PHONE_TABS, fixOn, phoneTabOf, phoneTabsOf, textTabsOf } from "./recordPlaces.js";
+	import RetestsSection from "./RetestsSection.svelte";
+	import { fixOn, phoneTabOf, phoneTabsOf, textTabsOf } from "./recordPlaces.js";
 	import { swipePanes, tabsTakeSwipe } from "../paneSwipe.js";
+	import { RETEST_BADGE } from "./retestColors.js";
 	import { SEVERITY_BADGE } from "./severityColors.js";
-	import { ITEMS, linkedOf } from "../../stores/logbookStore";
+	import { ITEMS, latestRetestOf, linkedOf } from "../../stores/logbookStore";
 
 	const ITEM_LABEL = Object.fromEntries([...ITEMS.finding, ...ITEMS.testCase].map((i) => [i.key, i.label]));
 
@@ -71,6 +73,7 @@
 		handleSaveResult(await store.saveRequestsFix());
 	}
 	$: links = linkedOf($store, kind, record);
+	$: latestRetest = kind === "finding" ? latestRetestOf(record) : null;
 	// A record opens at the item it opened on (`focus`, else the first
 	// missing one its fix arrived at): its tab, chip or the evidence's Link,
 	// with the fix open and scrolled into view; else at the top. On a phone
@@ -95,12 +98,16 @@
 	}
 	const heading = "mb-1.5 text-3xs font-bold uppercase tracking-wider opacity-50";
 
-	// On a phone: Writeup (or Note) | Evidence | Details, paged by a
-	// horizontal swipe (paneSwipe.js) that the swipes inside keep where
-	// they apply (tabsTakeSwipe).
+	// On a phone: Writeup | Evidence | Retests | Details for findings (and
+	// Note | Evidence | Details for test cases), paged by a horizontal swipe
+	// (paneSwipe.js) that the swipes inside keep where they apply (tabsTakeSwipe).
 	let tab = "text";
 	$: phoneTabs = phoneTabsOf(kind, record);
-	$: texts = textTabsOf(kind, record).filter((t) => t.key !== "Findings");
+	$: phoneTabKeys = phoneTabs.map((t) => t.key);
+	$: if (!phoneTabKeys.includes(tab)) tab = phoneTabKeys[0];
+	$: tabIndex = Math.max(0, phoneTabKeys.indexOf(tab));
+	$: paneWidthClass = phoneTabs.length === 4 ? "w-1/4" : "w-1/3";
+	$: texts = textTabsOf(kind, record).filter((t) => t.key !== "Findings" && t.key !== "Retests");
 	$: mine = fixOn(fix, kind, record);
 	$: reqMine = fixOn(requestsFix, kind, record);
 	// Each record opens on its first tab, or the one holding the item it
@@ -132,14 +139,33 @@
 	function takes(dx, target) {
 		const at = target?.closest ? target : target?.parentElement;
 		if (!at) return true;
-		if (at.closest(".logbook-evidence-expanded, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, textarea, input, select")) return false;
+		if (
+			at.closest(
+				".logbook-evidence-expanded, .logbook-artifact-inspect, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, .logbook-retest-ribbon, .logbook-retest-link-popover, .logbook-retest-form, .cm-editor, .logbook-markdown-editor, textarea, input, select",
+			)
+		)
+			return false;
 		const stage = at.closest(".logbook-pair-stage");
-		if (!stage) return true;
-		return tabsTakeSwipe({
-			dx,
-			paneIndex: Number(stage.style.getPropertyValue("--pane-index")) || 0,
-			paneCount: stage.querySelectorAll(":scope > section").length,
-		});
+		if (
+			stage &&
+			!tabsTakeSwipe({
+				dx,
+				paneIndex: Number(stage.style.getPropertyValue("--pane-index")) || 0,
+				paneCount: stage.querySelectorAll(":scope > section").length,
+			})
+		)
+			return false;
+		const retestPager = at.closest(".logbook-retest-pager");
+		if (
+			retestPager &&
+			!tabsTakeSwipe({
+				dx,
+				paneIndex: Number(retestPager.style.getPropertyValue("--retest-index")) || 0,
+				paneCount: Number(retestPager.dataset.retestCount) || 1,
+			})
+		)
+			return false;
+		return true;
 	}
 
 	// The page's keys for the linked requests (EvidenceSection); on a phone
@@ -182,14 +208,24 @@
 		<button id="logbookBack" class="btn btn-sm flex-none {primary}" title={$store.trail.length ? "Back (Esc)" : "Back to the list (Esc)"} on:click={onBack}
 			><ArrowLeft size={12} class="mr-1" />Back</button
 		>
-		{#if kind === "finding"}
-			<span class="record-badge badge flex-none px-2.5 py-1.5 text-xs leading-5 font-bold {SEVERITY_BADGE[record.Severity] ?? 'variant-soft'}"
-				>{record.Severity || "None"}</span
-			>
-		{:else}
-			<BookCheck size={15} class="record-badge flex-none text-tertiary-500" />
-		{/if}
-		<h1 class="min-w-0 flex-1 truncate text-sm font-bold" title={record.Title}>{record.Title}</h1>
+		<div class="record-title flex min-w-0 flex-1 items-center gap-2">
+			{#if kind === "finding"}
+				<span class="record-badge badge flex-none px-2.5 py-1.5 text-xs leading-5 font-bold {SEVERITY_BADGE[record.Severity] ?? 'variant-soft'}"
+					>{record.Severity || "None"}</span
+				>
+				{#if latestRetest}
+					<span
+						class="record-retest-badge logbook-retest-badge badge flex-none px-2 py-1.5 text-xs leading-5 font-semibold {RETEST_BADGE[latestRetest.Status] ?? 'variant-soft'}"
+						data-retest-badge={latestRetest.Status}
+						title="Latest retest: {latestRetest.Status}"
+						>{latestRetest.Status}</span
+					>
+				{/if}
+			{:else}
+				<BookCheck size={15} class="record-badge flex-none text-tertiary-500" />
+			{/if}
+			<h1 class="min-w-0 flex-1 truncate text-sm font-bold" title={record.Title}>{record.Title}</h1>
+		</div>
 		<button id="logbookNext" class="btn btn-sm flex-none {primary}" disabled={!hasNext} title={nextTitle} on:click={onNext}
 			aria-label="Next"><span class="btn-content"><span class="record-label">Next</span><ArrowRight size={12} class="ml-1" /></span></button
 		>
@@ -227,11 +263,11 @@
 		     screen (position: fixed) inside them still covers the screen. -->
 		<div
 			class="logbook-phone-pager relative min-h-0 flex-1 overflow-hidden"
-			style="--tab-index: {PHONE_TABS.indexOf(tab)}"
-			use:swipePanes={{ index: PHONE_TABS.indexOf(tab), count: PHONE_TABS.length, takes, onChange: (next) => (tab = PHONE_TABS[next]) }}
+			style="--tab-index: {tabIndex}"
+			use:swipePanes={{ index: tabIndex, count: phoneTabs.length, takes, onChange: (next) => (tab = phoneTabKeys[next]) }}
 		>
-			<div class="logbook-phone-track absolute inset-y-0 flex" style="width: {PHONE_TABS.length * 100}%">
-				<div bind:this={panes.text} class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="text" aria-hidden={tab !== "text"}>
+			<div class="logbook-phone-track absolute inset-y-0 flex" style="width: {phoneTabs.length * 100}%">
+				<div bind:this={panes.text} class="logbook-phone-pane h-full {paneWidthClass} flex-none overflow-auto px-4 py-3" data-phone-pane="text" aria-hidden={tab !== "text"}>
 					{#key `${kind}:${record.ID}`}
 						<div class="space-y-5 pb-20">
 							{#each texts as t (t.key)}
@@ -249,6 +285,8 @@
 										itemKey={t.key}
 										label={t.label}
 										text={record[t.key] ?? ""}
+										markdown={t.markdown}
+										artifacts={record.Artifacts ?? []}
 										editable={t.editable}
 										required={t.missing}
 										maxRem={0}
@@ -258,7 +296,7 @@
 						</div>
 					{/key}
 				</div>
-				<div bind:this={panes.evidence} class="logbook-phone-pane flex h-full w-1/3 flex-none flex-col" data-phone-pane="evidence" aria-hidden={tab !== "evidence"}>
+				<div bind:this={panes.evidence} class="logbook-phone-pane flex h-full {paneWidthClass} flex-none flex-col" data-phone-pane="evidence" aria-hidden={tab !== "evidence"}>
 					<EvidenceSection
 						bind:this={evidence}
 						{store}
@@ -271,7 +309,21 @@
 						onSaveRequests={saveRequestsFix}
 					/>
 				</div>
-				<div bind:this={panes.details} class="logbook-phone-pane h-full w-1/3 flex-none overflow-auto px-4 py-3" data-phone-pane="details" aria-hidden={tab !== "details"}>
+				{#if kind === "finding"}
+					<div
+						bind:this={panes.retests}
+						class="logbook-phone-pane flex h-full {paneWidthClass} flex-none flex-col"
+						role="tabpanel"
+						data-phone-pane="retests"
+						aria-hidden={tab !== "retests"}
+						inert={tab !== "retests" || undefined}
+					>
+						{#key `${kind}:${record.ID}`}
+							<RetestsSection {store} finding={record} {width} />
+						{/key}
+					</div>
+				{/if}
+				<div bind:this={panes.details} class="logbook-phone-pane h-full {paneWidthClass} flex-none overflow-auto px-4 py-3" data-phone-pane="details" aria-hidden={tab !== "details"}>
 					{#key `${kind}:${record.ID}`}
 						<RecordDetails
 							{store}
@@ -297,7 +349,7 @@
 		<RecordChips {store} {kind} {record} {fix} testCases={$store.testCases} {onOpen} onSave={saveFix} onLeave={onBack} />
 		{#key `${kind}:${record.ID}`}
 			<div class="mt-4">
-				<RecordTexts {store} {kind} {record} {fix} testCases={$store.testCases} {links} wide={width > 900} {onOpen} onSave={saveFix} onLeave={onBack} />
+				<RecordTexts {store} {kind} {record} {fix} testCases={$store.testCases} {links} wide={width > 900} {width} {onOpen} onSave={saveFix} onLeave={onBack} />
 			</div>
 		{/key}
 		<h2 class="{heading} mt-5">Evidence</h2>
@@ -370,13 +422,14 @@
 			padding-bottom: 0.5rem;
 			row-gap: 0.5rem;
 		}
-		:global(html.mobile .logbook-record-head > .record-badge) {
-			order: -2;
-		}
-		:global(html.mobile .logbook-record-head > h1) {
+		:global(html.mobile .logbook-record-head > .record-title) {
 			order: -1;
-			flex: 1 0 calc(100% - 5rem);
+			flex: 1 0 100%;
+			flex-wrap: wrap;
+		}
+		:global(html.mobile .logbook-record-head > .record-title > h1) {
 			white-space: normal;
+			flex: 1 1 10rem;
 		}
 		:global(html.mobile .logbook-record-head > #logbookNext) {
 			margin-left: auto;

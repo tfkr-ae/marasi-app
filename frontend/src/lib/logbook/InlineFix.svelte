@@ -10,20 +10,24 @@
 	import { isDirty } from "../../stores/logbookStore.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import CVSSCalculator from "../components/CVSSCalculator.svelte";
+	import MarkdownEditor from "./MarkdownEditor.svelte";
 	import TestCasePicker from "./TestCasePicker.svelte";
 
 	export let store;
 	export let fix;
 	export let testCases = [];
+	/** The current record's Artifacts array, for Markdown autocomplete, Insert picker, and Preview. */
+	export let artifacts = [];
 
 	const dispatch = createEventDispatcher();
 	const TEXTS = {
-		WriteUp: "What is wrong, where, and how to reproduce it",
-		TreatmentPlan: "How to fix it",
-		Note: "What you tried and what happened",
+		WriteUp: { label: "Writeup", placeholder: "What is wrong, where, and how to reproduce it" },
+		TreatmentPlan: { label: "Treatment plan", placeholder: "How to fix it" },
+		Note: { label: "Note", placeholder: "What you tried and what happened" },
 	};
 
 	let box;
+	let markdownEditor;
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: draft = fix.draft;
@@ -34,22 +38,16 @@
 	let focusedSeq = null;
 	$: if (box && fix.focus && fix.seq !== focusedSeq) {
 		focusedSeq = fix.seq;
-		tick().then(() => box?.querySelector("textarea, input:not([disabled]), button[aria-pressed]")?.focus());
+		tick().then(() => {
+			if (TEXTS[fix.item]) markdownEditor?.focus();
+			else box?.querySelector("textarea, input:not([disabled]), button[aria-pressed]")?.focus();
+		});
 	}
 
 	const save = () => dirty && !fix.saving && dispatch("save");
 
-	// A text field as tall as its text, growing as the researcher types.
-	function grow(node) {
-		const fit = () => {
-			node.style.height = "auto";
-			node.style.height = `${node.scrollHeight + 2}px`;
-		};
-		requestAnimationFrame(fit);
-		return { update: () => requestAnimationFrame(fit) };
-	}
-
 	function onKeydown(event) {
+		if (event.defaultPrevented) return;
 		const field = event.target?.closest?.("input, textarea");
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
@@ -65,14 +63,23 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div bind:this={box} class="logbook-fix space-y-2 px-3 pb-3 pt-1" data-fix={fix.item} on:keydown={onKeydown}>
 	{#if TEXTS[fix.item]}
-		<textarea
-			class="textarea w-full resize-none border-0 text-xs leading-relaxed"
-			rows="3"
-			use:grow={draft[fix.item]}
-			placeholder={TEXTS[fix.item]}
+		<MarkdownEditor
+			bind:this={markdownEditor}
+			docId="{fix.kind}:{fix.id}:{fix.item}:{fix.seq}"
 			value={draft[fix.item] ?? ""}
-			on:input={(e) => store.updateFix({ [fix.item]: e.currentTarget.value })}
-		></textarea>
+			{artifacts}
+			{store}
+			placeholder={TEXTS[fix.item].placeholder}
+			ariaLabel={TEXTS[fix.item].label}
+			dataField={fix.item}
+			autoGrow
+			saveOnModEnter
+			leaveOnEscape
+			readonly={fix.saving}
+			on:change={(e) => store.updateFix({ [fix.item]: e.detail })}
+			on:save={save}
+			on:leave={() => dispatch("leave")}
+		/>
 	{:else if fix.item === "Category"}
 		<input
 			class="input h-8 border-0 py-1 text-xs"

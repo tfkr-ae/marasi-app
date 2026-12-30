@@ -57,17 +57,37 @@ test("the readiness chip names the missing required items, linked requests inclu
 test("a record with every required item reads Ready", () => {
   const full = finding({ WriteUp: "x", CVSSVector: "CVSS:3.1/AV:N", CVSSScore: 5, TreatmentPlan: "y", Requests: [5] });
   assert.deepEqual(readinessOf("finding", full), { ready: true, done: 4, total: 4, missing: [] });
+  assert.deepEqual(
+    readinessOf("finding", { ...full, Retests: [] }),
+    { ready: true, done: 4, total: 4, missing: [] },
+    "zero retests never block Ready",
+  );
+  assert.deepEqual(
+    readinessOf("finding", { ...full, Retests: [{ ID: "rt1", Status: "Vulnerable", Requests: [] }] }),
+    { ready: true, done: 4, total: 4, missing: [] },
+    "retests never change Ready or required counts",
+  );
   assert.equal(readinessOf("testCase", testCase({ Note: "n" })).ready, true);
   assert.deepEqual(readinessOf("testCase", testCase()).missing, ["Note"]);
 });
 
 const tabsOf = (kind, record) => textTabsOf(kind, record).map(({ key, label, missing, editable }) => [key, label, missing, editable]);
 
-test("a finding's text sits in Writeup | Treatment plan tabs, a missing one marked", () => {
+test("a finding's text sits in Writeup | Treatment plan | Retests tabs, a missing one marked", () => {
   assert.deepEqual(tabsOf("finding", finding({ WriteUp: "x" })), [
     ["WriteUp", "Writeup", false, true],
     ["TreatmentPlan", "Treatment plan", true, true],
+    ["Retests", "Retests", false, false],
   ]);
+  assert.deepEqual(
+    textTabsOf("finding", finding({ Retests: [{ ID: "rt1" }, { ID: "rt2" }] })).map((t) => [t.key, t.markdown, t.count]),
+    [
+      ["WriteUp", true, undefined],
+      ["TreatmentPlan", true, undefined],
+      ["Retests", false, 2],
+    ],
+  );
+  assert.equal(textTabsOf("finding", finding())[2].count, 0);
 });
 
 test("a test case's text sits in Note | Description | Findings tabs; Description is read-only", () => {
@@ -76,6 +96,14 @@ test("a test case's text sits in Note | Description | Findings tabs; Description
     ["Description", "Description", false, false],
     ["Findings", "Findings", false, false],
   ]);
+  assert.deepEqual(
+    textTabsOf("testCase", testCase()).map((t) => [t.key, t.markdown]),
+    [
+      ["Note", true],
+      ["Description", false],
+      ["Findings", false],
+    ],
+  );
   assert.equal(textTabsOf("testCase", testCase({ Note: "n" }))[0].missing, false);
 });
 
@@ -83,9 +111,10 @@ test("blank text counts as missing", () => {
   assert.equal(textTabsOf("finding", finding({ WriteUp: "  \n" }))[0].missing, true);
 });
 
-test("an item's place is its text tab, or none for chips and the evidence", () => {
+test("an item's place is its text tab, or none for chips, retests and the evidence", () => {
   assert.equal(textTabOf("finding", "WriteUp"), "WriteUp");
   assert.equal(textTabOf("finding", "TreatmentPlan"), "TreatmentPlan");
+  assert.equal(textTabOf("finding", "Retests"), null);
   assert.equal(textTabOf("testCase", "Note"), "Note");
   assert.equal(textTabOf("finding", "CVSSVector"), null);
   assert.equal(textTabOf("finding", "Requests"), null);
@@ -93,30 +122,37 @@ test("an item's place is its text tab, or none for chips and the evidence", () =
   assert.equal(textTabOf("finding", null), null);
 });
 
-test("a click on the text edits it, unless it ends a selection or lands on a button", () => {
+test("a click on the text edits it, unless it ends a selection or lands on a button or interactive element", () => {
   assert.equal(clickEdits({ selection: "", onButton: false }), true);
   assert.equal(clickEdits({ selection: "steps to", onButton: false }), false);
   assert.equal(clickEdits({ selection: "", onButton: true }), false);
+  assert.equal(clickEdits({ selection: "", onInteractive: true }), false);
 });
 
 test("a click inside a selection it didn't make edits: it ends no selection", () => {
   assert.equal(clickEdits({ selection: "steps to", selectionAtPress: "steps to", onButton: false }), true);
 });
 
-test("on a phone a finding reads Writeup | Evidence | Details, a test case Note | Evidence | Details", () => {
+test("on a phone a finding reads Writeup | Evidence | Retests | Details, a test case Note | Evidence | Details", () => {
+  const fTabs = phoneTabsOf("finding", finding({ Requests: [4, 5], Retests: [{ ID: "rt1" }] }));
   assert.deepEqual(
-    phoneTabsOf("finding", finding({ Requests: [4, 5] })).map((t) => t.label),
-    ["Writeup", "Evidence", "Details"],
+    fTabs.map((t) => t.label),
+    ["Writeup", "Evidence", "Retests", "Details"],
   );
+  assert.equal(fTabs[1].count, 2);
+  assert.equal(fTabs[2].count, 1);
+  assert.equal(phoneTabsOf("finding", finding())[2].count, 0);
+
+  const tcTabs = phoneTabsOf("testCase", testCase({ Requests: [9] }));
   assert.deepEqual(
-    phoneTabsOf("testCase", testCase()).map((t) => t.label),
+    tcTabs.map((t) => t.label),
     ["Note", "Evidence", "Details"],
   );
-  assert.equal(phoneTabsOf("finding", finding({ Requests: [4, 5] }))[1].count, 2);
+  assert.equal(tcTabs[1].count, 1);
 });
 
 test("Details carries a dot while required items are missing", () => {
-  const dot = (kind, record) => phoneTabsOf(kind, record)[2].dot;
+  const dot = (kind, record) => phoneTabsOf(kind, record).find((t) => t.key === "details").dot;
   assert.equal(dot("finding", finding({ WriteUp: "x" })), true);
   assert.equal(dot("finding", finding({ WriteUp: "x", TreatmentPlan: "y", CVSSVector: "CVSS:3.1/AV:N", Requests: [1] })), false);
   assert.equal(dot("testCase", testCase({ Note: "n" })), false);
@@ -127,6 +163,7 @@ test("an item's inline fix shows on the phone tab that holds it", () => {
   assert.equal(phoneTabOf("TreatmentPlan"), "text");
   assert.equal(phoneTabOf("Note"), "text");
   assert.equal(phoneTabOf("Requests"), "evidence");
+  assert.equal(phoneTabOf("Retests"), "retests");
   assert.equal(phoneTabOf("CVSSVector"), "details");
   assert.equal(phoneTabOf("TestCaseID"), "details");
   assert.equal(phoneTabOf("Category"), "details");
@@ -136,6 +173,10 @@ test("an item's inline fix shows on the phone tab that holds it", () => {
 test("the phone's tabs are named by one key each, in order", () => {
   assert.deepEqual(
     phoneTabsOf("finding", finding()).map((t) => t.key),
+    ["text", "evidence", "retests", "details"],
+  );
+  assert.deepEqual(
+    phoneTabsOf("testCase", testCase()).map((t) => t.key),
     ["text", "evidence", "details"],
   );
 });

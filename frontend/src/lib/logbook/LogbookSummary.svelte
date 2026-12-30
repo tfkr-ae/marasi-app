@@ -5,12 +5,14 @@
 	// narrows to findings); the Test cases card narrows to test cases. Test
 	// cases group as the outline groups them.
 	import { AlertTriangle, BookCheck, ShieldAlert } from "lucide-svelte";
+	import { RETEST_BADGE } from "./retestColors.js";
 	import { SEVERITY_BADGE, SEVERITY_MARK } from "./severityColors.js";
 	import { readinessOf } from "./recordPlaces.js";
 	import {
 		SEVERITIES,
 		filteredOf,
 		groupsOf,
+		latestRetestOf,
 		severityCountsOf,
 	} from "../../stores/logbookStore";
 
@@ -95,6 +97,7 @@
 					</h2>
 					{#each findings as finding (finding.ID)}
 						{@const missing = missingOf("finding", finding)}
+						{@const latestRetest = latestRetestOf(finding)}
 						<button class={row} on:click={() => onOpen("finding", finding.ID)} on:contextmenu={(event) => onMenu(event, "finding", finding)}>
 							<span class="w-[5.375rem] flex-none"
 								><span
@@ -103,6 +106,11 @@
 								></span
 							>
 							<span class="min-w-0 flex-1 truncate text-xs font-semibold" title={finding.Title}>{finding.Title}</span>
+							{#if latestRetest}<span
+									class="logbook-retest-badge badge flex-none px-1.5 py-0.5 text-3xs font-semibold {RETEST_BADGE[latestRetest.Status] ?? 'variant-soft'}"
+									data-retest-badge={latestRetest.Status}
+									title="Latest retest: {latestRetest.Status}"
+								>{latestRetest.Status}</span>{/if}
 							{#if missing.length}<span class="logbook-missing flex-none" title="Missing {missing.join(', ')}"
 									><AlertTriangle size={12} class="text-warning-800 dark:text-warning-500" /></span
 								>{/if}

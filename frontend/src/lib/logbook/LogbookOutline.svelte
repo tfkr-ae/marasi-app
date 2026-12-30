@@ -14,8 +14,9 @@
 	} from "lucide-svelte";
 	import GroupPicker from "./GroupPicker.svelte";
 	import DockHeader from "../dock/DockHeader.svelte";
+	import { RETEST_BADGE } from "./retestColors.js";
 	import { SEVERITY_MARK } from "./severityColors.js";
-	import { anyStatusOf, completenessOf, groupsOf } from "../../stores/logbookStore";
+	import { anyStatusOf, completenessOf, groupsOf, latestRetestOf } from "../../stores/logbookStore";
 
 	export let store;
 	export let onOpen = (kind, id) => {};
@@ -196,6 +197,7 @@
 				{#if groupOpen}
 					{#each group.items as record (record.ID)}
 						{@const on = isOpenRecord(section.kind, record.ID)}
+						{@const latestRetest = section.kind === "finding" ? latestRetestOf(record) : null}
 						<button
 							class="relative flex h-7 w-full items-center gap-2 {group.title === null
 								? 'pl-4'
@@ -213,6 +215,11 @@
 									title={record.Severity || "No severity"}
 								></span>{/if}
 							<span class="min-w-0 flex-1 truncate">{record.Title}</span>
+							{#if latestRetest}<span
+									class="logbook-retest-badge badge flex-none px-1.5 py-0 text-3xs leading-4 font-semibold {RETEST_BADGE[latestRetest.Status] ?? 'variant-soft'}"
+									data-retest-badge={latestRetest.Status}
+									title="Latest retest: {latestRetest.Status}"
+								>{latestRetest.Status}</span>{/if}
 							{#if completenessOf(section.kind, record).status !== "done"}<span
 									class="h-1.5 w-1.5 flex-none rounded-full bg-warning-500"
 									title="In progress"

@@ -6,6 +6,7 @@
 	import { Maximize2 } from "lucide-svelte";
 	import { SEVERITIES, linkedOf, logbookStore } from "../../stores/logbookStore.js";
 	import CVSSCalculator from "../components/CVSSCalculator.svelte";
+	import MarkdownEditor from "./MarkdownEditor.svelte";
 	import TestCasePicker from "./TestCasePicker.svelte";
 	import TemplatePicker from "./TemplatePicker.svelte";
 	import TagInput from "./TagInput.svelte";
@@ -16,14 +17,16 @@
 	export let expanded = null;
 	export let titleInput = null;
 
+	const editors = {};
+
 	$: finding = session.kind === "finding";
 	$: draft = session.draft;
 	$: texts = finding
 		? [
-				{ key: "WriteUp", label: "Writeup", placeholder: "What is wrong, where, and how to reproduce it", rows: 10 },
-				{ key: "TreatmentPlan", label: "Treatment plan", placeholder: "How to fix it", rows: 6 },
+				{ key: "WriteUp", label: "Writeup", placeholder: "What is wrong, where, and how to reproduce it", height: "13rem" },
+				{ key: "TreatmentPlan", label: "Treatment plan", placeholder: "How to fix it", height: "8.5rem" },
 			]
-		: [{ key: "Note", label: "Note", placeholder: "What you tried and what happened", rows: 12 }];
+		: [{ key: "Note", label: "Note", placeholder: "What you tried and what happened", height: "15rem" }];
 
 	// The metrics start folded, new finding or not; the score row opens them.
 	let cvssOpen = false;
@@ -106,19 +109,29 @@
 {#each texts as t (t.key)}
 	<div class="flex flex-col">
 		<span class="mb-1 flex items-center">
-			<label for="logbook-{t.key}" class="flex-1 text-2xs font-semibold opacity-70">{t.label}</label>
+			<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+			<label
+				for="logbook-{t.key}"
+				class="flex-1 cursor-pointer text-2xs font-semibold opacity-70"
+				on:click={() => editors[t.key]?.focus()}>{t.label}</label
+			>
 			<button type="button" class="flex items-center gap-1 text-2xs opacity-60 hover:opacity-100" data-expand={t.key} on:click={() => (expanded = t.key)}>
 				<Maximize2 size={11} />Expand
 			</button>
 		</span>
-		<textarea
-			id="logbook-{t.key}"
-			data-field={t.key}
-			class="textarea w-full border-0 text-xs leading-relaxed"
-			rows={t.rows}
+		<MarkdownEditor
+			bind:this={editors[t.key]}
+			docId="{session.kind}:{session.original.ID ?? 'new'}:{t.key}"
+			fieldId={expanded === t.key ? "" : `logbook-${t.key}`}
+			dataField={t.key}
+			ariaLabel={t.label}
 			placeholder={t.placeholder}
+			height={t.height}
 			value={draft[t.key] ?? ""}
-			on:input={(e) => update({ [t.key]: e.currentTarget.value })}
-		></textarea>
+			artifacts={draft.Artifacts ?? []}
+			store={logbookStore}
+			readonly={session.saving}
+			on:change={(e) => update({ [t.key]: e.detail })}
+		/>
 	</div>
 {/each}

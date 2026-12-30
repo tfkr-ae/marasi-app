@@ -13,6 +13,7 @@ import { projectData } from "./projectData.js";
 
 export {
   ITEMS,
+  RETEST_STATUSES,
   SEVERITIES,
   anyStatusOf,
   categoryOf,
@@ -21,11 +22,13 @@ export {
   filteredOf,
   groupsOf,
   isDirty,
+  latestRetestOf,
   linkedOf,
   nextOf,
   openRecordOf,
   reportOf,
   severityCountsOf,
+  sortRetests,
   testCaseCountsOf,
 } from "./createLogbookStore.js";
 

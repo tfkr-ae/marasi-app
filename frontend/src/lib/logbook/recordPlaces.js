@@ -27,12 +27,14 @@ export function readinessOf(kind, record) {
 }
 
 // The text tabs per kind, [key, label]. Writeup, Treatment plan and Note
-// are inline fix items; a test case's Description and Findings are read
-// here and changed elsewhere (Edit, the finding).
+// are inline fix items; Retests is a finding's self-contained retests panel;
+// a test case's Description and Findings are read here and changed elsewhere
+// (Edit, the finding).
 const TEXT_TABS = {
   finding: [
     ["WriteUp", "Writeup"],
     ["TreatmentPlan", "Treatment plan"],
+    ["Retests", "Retests"],
   ],
   testCase: [
     ["Note", "Note"],
@@ -41,15 +43,27 @@ const TEXT_TABS = {
   ],
 };
 
+// Text fields rendered as Markdown (a test case's Description stays plain text).
+const MARKDOWN_ITEMS = new Set(["WriteUp", "TreatmentPlan", "Note"]);
+
 /**
- * The record's text tabs: { key, label, missing, editable }. `missing`
- * marks a required item not done; `editable` is an inline fix item.
+ * The record's text tabs: { key, label, missing, editable, markdown, count? }.
+ * `missing` marks a required item not done; `editable` is an inline fix item;
+ * `markdown` marks fields rendered as offline-safe Markdown; `count` is set
+ * on a finding's Retests tab.
  */
 export function textTabsOf(kind, record) {
   const items = completenessOf(kind, record).items;
   return TEXT_TABS[kind].map(([key, label]) => {
     const item = items.find((i) => i.key === key);
-    return { key, label, missing: !!item && item.required && !item.done, editable: !!item };
+    return {
+      key,
+      label,
+      missing: !!item && item.required && !item.done,
+      editable: !!item,
+      markdown: MARKDOWN_ITEMS.has(key),
+      ...(key === "Retests" ? { count: (record.Retests ?? []).length } : {}),
+    };
   });
 }
 
@@ -58,28 +72,33 @@ export function textTabOf(kind, item) {
   return textTabsOf(kind, {}).some((tab) => tab.key === item && tab.editable) ? item : null;
 }
 
-/** The phone's record tabs, by key, in order: the texts, the evidence, the details. */
-export const PHONE_TABS = ["text", "evidence", "details"];
+/** The phone's record tabs per kind, by key, in order. */
+export const PHONE_TABS = {
+  finding: ["text", "evidence", "retests", "details"],
+  testCase: ["text", "evidence", "details"],
+};
 
 /**
  * The record's tabs on a phone: { key, label, count?, dot? }. The first
  * names the record's main text (Writeup, or a test case's Note); Evidence
- * counts the linked requests; Details has a dot while a required item is
- * missing.
+ * counts the linked requests; findings also have Retests with its count;
+ * Details has a dot while a required item is missing.
  */
 export function phoneTabsOf(kind, record) {
   const tabs = {
     text: { label: TEXT_TABS[kind][0][1] },
     evidence: { label: "Evidence", count: (record.Requests ?? []).length },
+    retests: { label: "Retests", count: (record.Retests ?? []).length },
     details: { label: "Details", dot: !readinessOf(kind, record).ready },
   };
-  return PHONE_TABS.map((key) => ({ key, ...tabs[key] }));
+  return PHONE_TABS[kind].map((key) => ({ key, ...tabs[key] }));
 }
 
 /** The key of the phone tab (PHONE_TABS) that holds an item's inline fix, or null. */
 export function phoneTabOf(item) {
   if (!item) return null;
   if (item === IN_EVIDENCE) return "evidence";
+  if (item === "Retests") return "retests";
   if (IN_CHIPS.has(item)) return "details";
   return "text";
 }
@@ -108,11 +127,16 @@ export function evidenceLayoutOf({ full = false, mobile = false, width = 0 }) {
   };
 }
 
+/** Selector for interactive elements inside rendered prose whose clicks should not start editing. */
+export const INTERACTIVE_TEXT_TARGET =
+  "button, a, img, [data-artifact-inspect], [data-artifact-link], [data-external-link]";
+
 /**
  * Whether a click on rendered text starts its inline fix: not when it lands
- * on a button, or ends a selection (one there now that wasn't at the press;
- * a click inside an earlier selection ends none).
+ * on a button, link, inline artifact image/link, or ends a selection (one
+ * there now that wasn't at the press; a click inside an earlier selection
+ * ends none).
  */
-export function clickEdits({ selection = "", selectionAtPress = "", onButton = false }) {
-  return !onButton && (!selection || selection === selectionAtPress);
+export function clickEdits({ selection = "", selectionAtPress = "", onButton = false, onInteractive = false }) {
+  return !onButton && !onInteractive && (!selection || selection === selectionAtPress);
 }

@@ -4,12 +4,19 @@
 // client (this app, the CLI, another device).
 // Each maps the event's snake_case data and hands it to the Logbook store,
 // which updates its lists in place and keeps an open edit session's input.
-import { toArtifact, toFinding, toTestCase } from "./logbookApi.js";
+import { toArtifact, toFinding, toRetest, toTestCase } from "./logbookApi.js";
 
 // A record event's fields alone: the service's created and updated events
-// carry no links or artifacts, so the store keeps the ones it has.
+// carry no links, artifacts or retests, so the store keeps the ones it has.
 const fieldsOf = (record) => {
-  const { Requests, Artifacts, ...fields } = record;
+  const { Requests, Artifacts, Retests, ...fields } = record;
+  return fields;
+};
+
+// A retest event's fields alone: created and updated events carry no items,
+// so the store preserves linked requests on updates and echoed creates.
+const retestFieldsOf = (retest) => {
+  const { Requests, ...fields } = retest;
   return fields;
 };
 
@@ -24,6 +31,11 @@ export function logbookEvents(store) {
     "test-case.deleted": ({ id }) => store.applyDeleted("testCase", id),
     "finding.linked": ({ finding_id, id }) => store.applyLink("finding", finding_id, id, true),
     "finding.unlinked": ({ finding_id, id }) => store.applyLink("finding", finding_id, id, false),
+    "finding.retest.created": (r) => store.applyRetest(retestFieldsOf(toRetest(r))),
+    "finding.retest.updated": (r) => store.applyRetest(retestFieldsOf(toRetest(r))),
+    "finding.retest.deleted": ({ finding_id, id }) => store.applyRetestDeleted(finding_id, id),
+    "finding.retest.linked": ({ finding_id, retest_id, id }) => store.applyRetestLink(finding_id, retest_id, id, true),
+    "finding.retest.unlinked": ({ finding_id, retest_id, id }) => store.applyRetestLink(finding_id, retest_id, id, false),
     "test-case.linked": ({ test_case_id, id }) => store.applyLink("testCase", test_case_id, id, true),
     "test-case.unlinked": ({ test_case_id, id }) => store.applyLink("testCase", test_case_id, id, false),
     "artifact.created": (a) => store.applyArtifact(toArtifact(a)),

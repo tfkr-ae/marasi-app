@@ -197,8 +197,12 @@ _Note_: decoding a body (base64, a JWT, percent-encoding) is not prettifying.
 ### Logbook
 
 **Artifact**:
-A file attached to exactly one finding or test case, as Marasi defines it, such as a screenshot or a log. It is removed with its record. It is evidence: the Logbook shows it beside the record's linked pairs, and the record's report includes it.
+A file attached to exactly one finding or test case, as Marasi defines it, such as a screenshot or a log. It is never owned by a retest and is removed with its record. It is evidence: the Logbook shows it beside the record's linked pairs, the record's Markdown fields can reference it inline, and the record's report includes it.
 _Avoid_: artefact, attachment, upload, export
+
+**Retest**:
+A recorded remediation check on a finding, as Marasi defines it: a date and time it was tested, a verdict (`Fixed`, `Partial`, or `Vulnerable`), a note, and the request/response pairs linked to that check. A finding can have many retests, ordered oldest first by when they were tested; its latest retest gives the finding's current remediation status without affecting whether the finding is Ready. Test cases have no retests.
+_Avoid_: verification, re-verification, remediation round, follow-up
 
 ### Rigging
 

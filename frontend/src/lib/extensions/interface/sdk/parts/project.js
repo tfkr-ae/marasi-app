@@ -7,6 +7,8 @@ const METHODS = {
   traffic: ["list", "get", "count", "get_metadata", "get_note", "set_highlight", "set_metadata", "set_note"],
   logbook: [
     ...["finding", "test_case"].flatMap((kind) => [`list_${kind}s`, ...["get", "create", "update", "delete", "link", "unlink"].map((verb) => `${verb}_${kind}`), `create_${kind}_artifact`]),
+    "list_finding_retests",
+    ...["get", "create", "update", "delete", "link", "unlink"].map((verb) => `${verb}_finding_retest`),
     "get_artifact",
     "delete_artifact",
   ],

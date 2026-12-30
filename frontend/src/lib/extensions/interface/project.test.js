@@ -10,15 +10,17 @@ const PAIR = "01980000-0000-7000-8000-000000000001";
 const OTHER = "01980000-0000-7000-8000-000000000002";
 const PAD = "01980000-0000-7000-8000-00000000000a";
 const FINDING = "01980000-0000-7000-8000-00000000000f";
+const RETEST = "01980000-0000-7000-8000-000000000010";
 
 // The spec's table.
 const METHODS = {
   "traffic:read": { traffic: ["list", "get", "count", "get_metadata", "get_note"] },
   "traffic:write": { traffic: ["set_highlight", "set_metadata", "set_note"] },
-  "logbook:read": { logbook: ["list_findings", "get_finding", "list_test_cases", "get_test_case", "get_artifact"] },
+  "logbook:read": { logbook: ["list_findings", "get_finding", "list_finding_retests", "get_finding_retest", "list_test_cases", "get_test_case", "get_artifact"] },
   "logbook:write": {
     logbook: [
       ...["create", "update", "delete", "link", "unlink"].flatMap((verb) => [`${verb}_finding`, `${verb}_test_case`]),
+      ...["create", "update", "delete", "link", "unlink"].map((verb) => `${verb}_finding_retest`),
       ...["create_finding_artifact", "create_test_case_artifact", "delete_artifact"],
     ],
   },
@@ -62,7 +64,10 @@ test("an id that isn't one reaches no other route", async (t) => {
   const kit = await open(t);
   const calls = [
     ["traffic", ["get", "get_metadata", "get_note", "set_highlight", "set_metadata", "set_note"]],
-    ["logbook", ["get_finding", "get_artifact", "update_finding", "delete_test_case", "link_finding", "create_finding_artifact", "delete_artifact"]],
+    ["logbook", [
+      "get_finding", "get_artifact", "update_finding", "delete_test_case", "link_finding", "create_finding_artifact", "delete_artifact",
+      "list_finding_retests", "get_finding_retest", "create_finding_retest", "update_finding_retest", "delete_finding_retest", "link_finding_retest", "unlink_finding_retest",
+    ]],
     ["launchpad", ["get", "update", "delete", "link", "unlink", "rename_entry", "move_entries"]],
   ];
   for (const [space, methods] of calls) {
@@ -72,6 +77,12 @@ test("an id that isn't one reaches no other route", async (t) => {
       }
     }
   }
+  assert.equal((await refusalOf(kit.marasi.logbook.get_finding_retest(FINDING, "../x"))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.logbook.update_finding_retest(FINDING, "../x", {}))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.logbook.delete_finding_retest(FINDING, "../x"))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.logbook.link_finding_retest(FINDING, "../x", PAIR))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.logbook.link_finding_retest(FINDING, RETEST, "../x"))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.logbook.unlink_finding_retest(FINDING, RETEST, "../x"))).code, "invalid_argument");
   assert.equal((await refusalOf(kit.marasi.launchpad.unlink(PAD, "../x"))).code, "invalid_argument");
   assert.deepEqual(sentTo(kit), []);
 });
@@ -91,6 +102,10 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
     [() => logbook.create_finding({ severity: "High" }), "title is required"],
     [() => logbook.update_finding(FINDING, { requests: [PAIR] }), "unknown field requests, not one of: title, severity, cvss_vector, cvss_score, writeup, treatment_plan, test_case_id"],
     [() => logbook.update_finding(FINDING, { title: "" }), "title is required"],
+    [() => logbook.create_finding_retest(FINDING, { note: "checked" }), "status is required"],
+    [() => logbook.create_finding_retest(FINDING, { status: "" }), "status is required"],
+    [() => logbook.update_finding_retest(FINDING, RETEST, { requests: [PAIR] }), "unknown field requests, not one of: status, note, tested_at"],
+    [() => logbook.update_finding_retest(FINDING, RETEST, { status: "" }), "status is required"],
     [() => logbook.create_finding_artifact(FINDING, { filename: "a", data: 5 }), "data must be a Uint8Array or a text"],
     [() => logbook.create_finding_artifact(FINDING, { filename: "a", mime_type: "a\r\nb", data: "x" }), "mime_type must be plain text"],
     [() => launchpad.create({}), "name is required"],
@@ -157,6 +172,82 @@ test("only null and \"\" take a finding out of its test case", async (t) => {
   const kit = await open(t, { [`POST /finding/${FINDING}`]: (_, body) => (bodies.push(body), { id: FINDING }) });
   for (const given of [{ test_case_id: null }, { test_case_id: "" }, { test_case_id: undefined, title: null, writeup: "" }]) await kit.marasi.logbook.update_finding(FINDING, given);
   assert.deepEqual(bodies, [{ test_case_id: null }, { test_case_id: null }, { writeup: "" }]);
+});
+
+test("finding retests follow the Lua shape across reads, writes, links, and get_finding", async (t) => {
+  const pairSummary = { id: PAIR, requested_at: "2026-12-28T10:00:00+04:00", responded_at: "2026-12-28T10:00:01+04:00", status_code: 200 };
+  const rawRetest = {
+    id: RETEST,
+    finding_id: FINDING,
+    status: "Fixed",
+    note: "Verified patch",
+    tested_at: "2026-12-29T12:00:00+04:00",
+    created_at: "2026-12-29T12:01:00+04:00",
+  };
+  const rawFullRetest = { ...rawRetest, items: [pairSummary] };
+  const rawFinding = {
+    id: FINDING,
+    test_case_id: null,
+    title: "XSS",
+    severity: "High",
+    cvss_vector: "",
+    cvss_score: 0,
+    writeup: "",
+    treatment_plan: "",
+    created_at: "2026-12-28T10:00:00+04:00",
+    items: [pairSummary],
+    artifacts: [],
+    retests: [rawFullRetest],
+  };
+  const seen = [];
+  const kit = await open(t, {
+    "GET /finding": { items: [rawFinding] },
+    [`GET /finding/${FINDING}`]: rawFinding,
+    [`GET /finding/${FINDING}/retest`]: { items: [rawFullRetest] },
+    [`GET /finding/${FINDING}/retest/${RETEST}`]: rawFullRetest,
+    [`POST /finding/${FINDING}/retest`]: (_, body) => (seen.push(["create", body]), rawRetest),
+    [`POST /finding/${FINDING}/retest/${RETEST}`]: (_, body) => (seen.push(["update", body]), rawRetest),
+    [`DELETE /finding/${FINDING}/retest/${RETEST}`]: () => (seen.push(["delete"]), {}),
+    [`POST /finding/${FINDING}/retest/${RETEST}/traffic`]: (_, body) => (seen.push(["link", body]), {}),
+    [`DELETE /finding/${FINDING}/retest/${RETEST}/traffic/${PAIR}`]: () => (seen.push(["unlink"]), {}),
+  });
+  const { logbook } = kit.marasi;
+  const expectedSummary = {
+    id: PAIR,
+    requested_at: "2026-12-28T06:00:00Z",
+    responded_at: "2026-12-28T06:00:01Z",
+    status_code: 200,
+    client_protocol: "http/1.1",
+    origin_protocol: "http/1.1",
+  };
+  const expectedRetest = {
+    id: RETEST,
+    finding_id: FINDING,
+    status: "Fixed",
+    note: "Verified patch",
+    tested_at: "2026-12-29T08:00:00Z",
+    created_at: "2026-12-29T08:01:00Z",
+  };
+  const expectedFullRetest = { ...expectedRetest, items: [expectedSummary] };
+
+  const [listed] = await logbook.list_findings();
+  assert.equal("retests" in listed, false);
+  const full = await logbook.get_finding(FINDING);
+  assert.deepEqual(full.retests, [expectedFullRetest]);
+  assert.deepEqual(await logbook.list_finding_retests(FINDING), [expectedFullRetest]);
+  assert.deepEqual(await logbook.get_finding_retest(FINDING, RETEST), expectedFullRetest);
+  assert.deepEqual(await logbook.create_finding_retest(FINDING, { status: "Fixed", note: "Verified patch", tested_at: "2026-12-29T08:00:00Z", requests: [PAIR] }), expectedRetest);
+  assert.deepEqual(await logbook.update_finding_retest(FINDING, RETEST, { note: "Updated", status: null }), expectedRetest);
+  assert.equal(await logbook.link_finding_retest(FINDING, RETEST, PAIR), null);
+  assert.equal(await logbook.unlink_finding_retest(FINDING, RETEST, PAIR), null);
+  assert.equal(await logbook.delete_finding_retest(FINDING, RETEST), null);
+  assert.deepEqual(seen, [
+    ["create", { status: "Fixed", note: "Verified patch", tested_at: "2026-12-29T08:00:00Z", requests: [PAIR] }],
+    ["update", { note: "Updated" }],
+    ["link", { id: PAIR }],
+    ["unlink"],
+    ["delete"],
+  ]);
 });
 
 test("a url is in scope while the switch is off, whatever the rules say", async (t) => {

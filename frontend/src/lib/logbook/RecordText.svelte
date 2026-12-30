@@ -9,7 +9,8 @@
 	import { ChevronDown, ChevronUp } from "lucide-svelte";
 	import { primaryVariant } from "../launchpad/format.js";
 	import InlineFix from "./InlineFix.svelte";
-	import { clickEdits } from "./recordPlaces.js";
+	import MarkdownView from "./MarkdownView.svelte";
+	import { INTERACTIVE_TEXT_TARGET, clickEdits } from "./recordPlaces.js";
 
 	export let store;
 	/** The open inline fix when it is on this text, else null. */
@@ -19,6 +20,10 @@
 	export let itemKey;
 	export let label;
 	export let text = "";
+	/** Whether to render offline-safe GFM Markdown (false keeps plain text, e.g. Description). */
+	export let markdown = false;
+	/** The current record's Artifacts array, for scoping artifact:<id> references. */
+	export let artifacts = [];
 	/** Whether a click or Add starts its inline fix. */
 	export let editable = true;
 	/** Whether it is a required item that is missing. */
@@ -40,6 +45,7 @@
 		const measure = () => (over = rem > 0 && node.scrollHeight > rem * remPx() + 2);
 		const observer = new ResizeObserver(measure);
 		observer.observe(node);
+		if (node.firstElementChild) observer.observe(node.firstElementChild);
 		measure();
 		return {
 			update(next) {
@@ -54,13 +60,13 @@
 	let selectionAtPress = "";
 	function edit(event) {
 		if (!editable) return;
-		const onButton = !!event.target?.closest?.("button, a");
-		if (clickEdits({ selection: selected(), selectionAtPress, onButton })) store.startFix(itemKey);
+		const onInteractive = !!event.target?.closest?.(INTERACTIVE_TEXT_TARGET);
+		if (clickEdits({ selection: selected(), selectionAtPress, onInteractive })) store.startFix(itemKey);
 	}
 </script>
 
 {#if fix}
-	<div class="logbook-text-fix -mx-3"><InlineFix {store} {fix} {testCases} on:save={onSave} on:leave={onLeave} /></div>
+	<div class="logbook-text-fix -mx-3"><InlineFix {store} {fix} {testCases} {artifacts} on:save={onSave} on:leave={onLeave} /></div>
 {:else if filled}
 	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 	<div
@@ -72,9 +78,15 @@
 	>
 		<div
 			use:cap={maxRem}
-			class="whitespace-pre-wrap break-words text-xs leading-relaxed {open || !maxRem ? '' : 'overflow-hidden'}"
+			class="{markdown ? '' : 'whitespace-pre-wrap break-words text-xs leading-relaxed'} {open || !maxRem ? '' : 'overflow-hidden'}"
 			style={open || !maxRem ? "" : `max-height: ${maxRem}rem`}
-		>{text}</div>
+		>
+			{#if markdown}
+				<MarkdownView {text} {artifacts} {store} />
+			{:else}
+				{text}
+			{/if}
+		</div>
 		{#if over && !open}
 			<div class="logbook-text-fade pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface-50 dark:from-surface-900"></div>
 		{/if}

@@ -65,6 +65,33 @@ export function completenessOf(kind, record) {
 
 /** Severities from most to least severe. */
 export const SEVERITIES = ["Critical", "High", "Medium", "Low", "Informational"];
+
+/** Canonical retest statuses. */
+export const RETEST_STATUSES = ["Fixed", "Partial", "Vulnerable"];
+
+const compareRetests = (a, b) => {
+  const ta = Date.parse(a?.TestedAt ?? "");
+  const tb = Date.parse(b?.TestedAt ?? "");
+  if (!Number.isNaN(ta) && !Number.isNaN(tb) && ta !== tb) return ta - tb;
+  const sa = String(a?.TestedAt ?? "");
+  const sb = String(b?.TestedAt ?? "");
+  if (sa !== sb) return sa < sb ? -1 : 1;
+  const ia = String(a?.ID ?? "");
+  const ib = String(b?.ID ?? "");
+  return ia < ib ? -1 : ia > ib ? 1 : 0;
+};
+
+/** Retests ordered oldest first by TestedAt, tie-breaking by ID ascending. */
+export function sortRetests(retests) {
+  if (!Array.isArray(retests) || retests.length === 0) return [];
+  return [...retests].sort(compareRetests);
+}
+
+/** The finding's latest retest (last in chronological order), or null when none. */
+export function latestRetestOf(finding) {
+  const sorted = sortRetests(finding?.Retests);
+  return sorted.length ? sorted[sorted.length - 1] : null;
+}
 const rank = (severity) => {
   const at = SEVERITIES.indexOf(severity);
   return at < 0 ? SEVERITIES.length : at;
@@ -123,7 +150,9 @@ function initialState() {
 const contains = (q, values) => values.some((value) => (value ?? "").toLowerCase().includes(q));
 
 const findingMatches = (q, severitySet) => (f) =>
-  (!q || contains(q, [f.Title, f.Severity, f.WriteUp, f.TreatmentPlan])) &&
+  (!q ||
+    contains(q, [f.Title, f.Severity, f.WriteUp, f.TreatmentPlan]) ||
+    (f.Retests ?? []).some((r) => contains(q, [r.Note]))) &&
   (!severitySet || severitySet.has(f.Severity));
 
 const testCaseMatches = (q, categorySet, tagSet) => (t) =>
@@ -448,6 +477,7 @@ function blankOf(kind, { requestIds = [], testCaseId = null } = {}) {
       TreatmentPlan: "",
       Requests: [...requestIds],
       Artifacts: [],
+      Retests: [],
     };
   return {
     Title: "",
@@ -539,6 +569,7 @@ const copyOf = (kind, record) => ({
   ...structuredClone(record),
   Requests: [...(record.Requests ?? [])],
   Artifacts: [...(record.Artifacts ?? [])],
+  ...(kind === "finding" ? { Retests: structuredClone(record.Retests ?? []) } : {}),
   ...(kind === "testCase" ? { Tags: [...(record.Tags ?? [])] } : {}),
 });
 
@@ -575,12 +606,16 @@ function rebased(session, after) {
 // new record with the draft's fields and links; uploaded artifacts went
 // with the record, staged ones stay.
 function recreated(kind, draft) {
-  const { ID, CreatedAt, ...fields } = draft;
+  const { ID, CreatedAt, Retests, ...fields } = draft;
   return {
     kind,
     isNew: true,
     original: blankOf(kind),
-    draft: { ...fields, Artifacts: (draft.Artifacts ?? []).filter((a) => a.File) },
+    draft: {
+      ...fields,
+      ...(kind === "finding" ? { Retests: [] } : {}),
+      Artifacts: (draft.Artifacts ?? []).filter((a) => a.File),
+    },
     confirming: false,
     saving: false,
     error: null,
@@ -719,6 +754,35 @@ export function createLogbookStore(api, timers = globalThis) {
     applyLink(kind, id, request, false);
   }
 
+  // In-memory cache of fetched artifacts (by string ID), bounded and cleared
+  // on project switch or artifact removal so inline Markdown images and
+  // ArtifactPreview reuse one fetch without leaking across projects.
+  const ARTIFACT_CACHE_LIMIT = 64;
+  const artifactCache = new Map();
+
+  function readArtifact(id) {
+    const key = String(id);
+    if (artifactCache.has(key)) {
+      const hit = artifactCache.get(key);
+      // Touch entry to keep recently used artifacts warm.
+      artifactCache.delete(key);
+      artifactCache.set(key, hit);
+      return hit;
+    }
+    const pending = Promise.resolve()
+      .then(() => api.getArtifact(id))
+      .catch((error) => {
+        if (artifactCache.get(key) === pending) artifactCache.delete(key);
+        throw error;
+      });
+    artifactCache.set(key, pending);
+    if (artifactCache.size > ARTIFACT_CACHE_LIMIT) {
+      const oldest = artifactCache.keys().next().value;
+      artifactCache.delete(oldest);
+    }
+    return pending;
+  }
+
   // Forgets the project's records and the Logbook's filters, and ignores
   // lists still on their way, before another project opens.
   function clear() {
@@ -727,6 +791,8 @@ export function createLogbookStore(api, timers = globalThis) {
     changed.clear();
     deleted.clear();
     lastRead.clear();
+    deletingRetests.clear();
+    artifactCache.clear();
     pending = null;
     stale.clear();
     timers.clearTimeout(staleTimer);
@@ -1101,6 +1167,7 @@ export function createLogbookStore(api, timers = globalThis) {
 
   // Records this app is deleting: their deleted events are its own.
   const deleting = new Set();
+  const deletingRetests = new Set();
 
   // The modal's session and an inline fix with input, once the record of
   // `kind` with `id` went from `before` to `after` (null when deleted)
@@ -1118,10 +1185,26 @@ export function createLogbookStore(api, timers = globalThis) {
       if (dirtyFix) {
         const touched = FIX_FIELDS[fix.item].some((key) => !same(after[key], fix.original[key]) && !same(after[key], fix.draft[key]));
         if (touched) fix = { ...fix, remote: "changed" };
+        else if (kind === "finding" && !same(after.Retests ?? [], fix.original.Retests ?? [])) {
+          const nextRetests = structuredClone(after.Retests ?? []);
+          fix = {
+            ...fix,
+            original: { ...fix.original, Retests: nextRetests },
+            draft: { ...fix.draft, Retests: structuredClone(nextRetests) },
+          };
+        }
       }
       if (dirtyReq) {
         const touched = !same(after.Requests ?? [], requestsFix.original.Requests ?? []) && !same(after.Requests ?? [], requestsFix.draft.Requests ?? []);
         if (touched) requestsFix = { ...requestsFix, remote: "changed" };
+        else if (kind === "finding" && !same(after.Retests ?? [], requestsFix.original.Retests ?? [])) {
+          const nextRetests = structuredClone(after.Retests ?? []);
+          requestsFix = {
+            ...requestsFix,
+            original: { ...requestsFix.original, Retests: nextRetests },
+            draft: { ...requestsFix.draft, Retests: structuredClone(nextRetests) },
+          };
+        }
       }
     } else if ((dirtyFix || dirtyReq) && !session) {
       // The record view closes with it, so its input moves to the modal.
@@ -1134,11 +1217,22 @@ export function createLogbookStore(api, timers = globalThis) {
 
   /**
    * A "finding" or "testCase" another client (or this one) created or
-   * changed: `fields` over the listed record, keeping its links and
-   * artifacts, or a new record with none.
+   * changed: `fields` over the listed record, keeping its links, artifacts
+   * and (for findings) retests, or a new record with none.
    */
   const applyRecord = (kind, fields) =>
-    patchRecord(kind, fields.ID, (old) => ({ Requests: [], Artifacts: [], ...old, ...fields }), { create: true });
+    patchRecord(
+      kind,
+      fields.ID,
+      (old) => ({
+        Requests: [],
+        Artifacts: [],
+        ...(kind === "finding" ? { Retests: [] } : {}),
+        ...old,
+        ...fields,
+      }),
+      { create: true },
+    );
 
   const dropPending = ({ fix, requestsFix }, kind, id) => {
     if ([fix, requestsFix].some((f) => f?.kind === kind && f.id === id)) pending = null;
@@ -1174,6 +1268,171 @@ export function createLogbookStore(api, timers = globalThis) {
       const requests = (r.Requests ?? []).filter((x) => x !== request);
       return { ...r, Requests: isLinked ? [...requests, request] : requests };
     });
+
+  /** A finding retest created or updated here or elsewhere. Preserves Requests when omitted. */
+  function applyRetest(retest) {
+    if (!retest?.FindingID || !retest?.ID) return;
+    patchRecord("finding", retest.FindingID, (r) => {
+      const current = r.Retests ?? [];
+      const existing = current.find((rt) => sameID(rt.ID, retest.ID));
+      const merged = {
+        ...(existing ?? {}),
+        ...retest,
+        Requests: retest.Requests !== undefined ? [...retest.Requests] : [...(existing?.Requests ?? [])],
+      };
+      const next = existing ? current.map((rt) => (rt === existing ? merged : rt)) : [...current, merged];
+      return { ...r, Retests: sortRetests(next) };
+    });
+  }
+
+  function removeRetestLocal(findingId, retestId) {
+    touch("finding", findingId);
+    const currentFinding = get(store).findings.find((f) => sameID(f.ID, findingId));
+    if (!currentFinding?.Retests?.some((rt) => sameID(rt.ID, retestId))) return;
+    patchRecord(
+      "finding",
+      findingId,
+      (r) => ({ ...r, Retests: (r.Retests ?? []).filter((rt) => !sameID(rt.ID, retestId)) }),
+      { read: true },
+    );
+  }
+
+  /** A finding retest deleted elsewhere leaves its finding. */
+  function applyRetestDeleted(findingId, retestId) {
+    if (!findingId || !retestId) return;
+    if (deletingRetests.has(String(retestId))) return;
+    removeRetestLocal(findingId, retestId);
+  }
+
+  /** A request linked to (`isLinked` true) or unlinked from a finding retest elsewhere. */
+  function applyRetestLink(findingId, retestId, requestId, isLinked) {
+    if (!findingId || !retestId || !requestId) return;
+    patchRecord("finding", findingId, (r) => {
+      const current = r.Retests ?? [];
+      if (!current.some((rt) => sameID(rt.ID, retestId))) return r;
+      const next = current.map((rt) => {
+        if (!sameID(rt.ID, retestId)) return rt;
+        const requests = (rt.Requests ?? []).filter((x) => !sameID(x, requestId));
+        return { ...rt, Requests: isLinked ? [...requests, requestId] : requests };
+      });
+      return { ...r, Retests: next };
+    });
+  }
+
+  /** Creates a retest on `findingId` and merges it into the store in chronological order. */
+  async function createRetest(findingId, fields) {
+    const started = epoch;
+    const action = boundAction(api.bind?.());
+    try {
+      const created = await action.step(() => api.createFindingRetest(findingId, fields));
+      if (started !== epoch) return { ok: false, reason: "superseded" };
+      applyRetest(created);
+      const saved =
+        get(store)
+          .findings.find((f) => sameID(f.ID, findingId))
+          ?.Retests?.find((rt) => sameID(rt.ID, created.ID)) ?? created;
+      return { ok: true, retest: saved };
+    } catch (error) {
+      if (isSuperseded(error)) return { ok: false, reason: "superseded" };
+      return { ok: false, error };
+    }
+  }
+
+  /** Updates a retest on `findingId` (preserving its linked requests) and re-sorts chronologically. */
+  async function updateRetest(findingId, retestId, fields) {
+    const started = epoch;
+    const action = boundAction(api.bind?.());
+    try {
+      const updated = await action.step(() => api.updateFindingRetest(findingId, retestId, fields));
+      if (started !== epoch) return { ok: false, reason: "superseded" };
+      const { Requests: _, ...retestFields } = updated;
+      applyRetest(retestFields);
+      const saved =
+        get(store)
+          .findings.find((f) => sameID(f.ID, findingId))
+          ?.Retests?.find((rt) => sameID(rt.ID, retestId)) ?? updated;
+      return { ok: true, retest: saved };
+    } catch (error) {
+      if (isSuperseded(error)) return { ok: false, reason: "superseded" };
+      return { ok: false, error };
+    }
+  }
+
+  /** Deletes a retest from `findingId`, suppressing duplicate self-delete event noise. */
+  async function deleteRetest(findingId, retestId) {
+    const started = epoch;
+    const action = boundAction(api.bind?.());
+    const key = String(retestId);
+    deletingRetests.add(key);
+    try {
+      await action.step(() => api.deleteFindingRetest(findingId, retestId));
+    } catch (error) {
+      if (isSuperseded(error)) return { ok: false, reason: "superseded" };
+      return { ok: false, error };
+    } finally {
+      deletingRetests.delete(key);
+    }
+    if (started !== epoch) return { ok: false, reason: "superseded" };
+    removeRetestLocal(findingId, retestId);
+    return { ok: true };
+  }
+
+  /** Links a request pair to a finding retest. */
+  async function linkRetestRequest(findingId, retestId, requestId) {
+    const started = epoch;
+    const action = boundAction(api.bind?.());
+    try {
+      await action.step(() => api.linkRequestToRetest(findingId, retestId, requestId));
+      if (started !== epoch) return { ok: false, reason: "superseded" };
+      applyRetestLink(findingId, retestId, requestId, true);
+      return { ok: true };
+    } catch (error) {
+      if (isSuperseded(error)) return { ok: false, reason: "superseded" };
+      return { ok: false, error };
+    }
+  }
+
+  /** Unlinks a request pair from a finding retest. */
+  async function unlinkRetestRequest(findingId, retestId, requestId) {
+    const started = epoch;
+    const action = boundAction(api.bind?.());
+    try {
+      await action.step(() => api.unlinkRequestFromRetest(findingId, retestId, requestId));
+      if (started !== epoch) return { ok: false, reason: "superseded" };
+      applyRetestLink(findingId, retestId, requestId, false);
+      return { ok: true };
+    } catch (error) {
+      if (isSuperseded(error)) return { ok: false, reason: "superseded" };
+      return { ok: false, error };
+    }
+  }
+
+  /** Applies a full next-request-IDs set to a finding retest via minimal link/unlink calls. */
+  async function saveRetestRequests(findingId, retestId, nextRequestIds) {
+    const started = epoch;
+    const currentFinding = get(store).findings.find((f) => sameID(f.ID, findingId));
+    const currentRetest = currentFinding?.Retests?.find((rt) => sameID(rt.ID, retestId));
+    if (!currentRetest) return { ok: false, reason: "gone" };
+    const current = currentRetest.Requests ?? [];
+    const next = [...(nextRequestIds ?? [])];
+    const action = boundAction(api.bind?.());
+    try {
+      for (const requestId of missingFrom(next, current)) {
+        await action.step(() => api.linkRequestToRetest(findingId, retestId, requestId));
+        if (started !== epoch) return { ok: false, reason: "superseded" };
+        applyRetestLink(findingId, retestId, requestId, true);
+      }
+      for (const requestId of missingFrom(current, next)) {
+        await action.step(() => api.unlinkRequestFromRetest(findingId, retestId, requestId));
+        if (started !== epoch) return { ok: false, reason: "superseded" };
+        applyRetestLink(findingId, retestId, requestId, false);
+      }
+      return { ok: true };
+    } catch (error) {
+      if (isSuperseded(error)) return { ok: false, reason: "superseded" };
+      return { ok: false, error };
+    }
+  }
 
   // The records a bulk change touched, read again once the burst settles:
   // "kind id" -> [kind, id].
@@ -1228,7 +1487,8 @@ export function createLogbookStore(api, timers = globalThis) {
       const current = get(store);
       for (const kind of ["finding", "testCase"])
         for (const r of recordsOf(current, kind)) {
-          if ((r.Requests ?? []).length) markStale(kind, r.ID);
+          if ((r.Requests ?? []).length || (r.Retests ?? []).some((rt) => (rt.Requests ?? []).length))
+            markStale(kind, r.ID);
         }
       return;
     }
@@ -1244,10 +1504,27 @@ export function createLogbookStore(api, timers = globalThis) {
         for (let i = 0; i < list.length; i++) {
           const r = list[i];
           const requests = r.Requests;
-          if (!requests?.length || !requests.some((x) => idSet.has(String(x)))) continue;
+          const hasReq = Boolean(requests?.length && requests.some((x) => idSet.has(String(x))));
+          const retests = r.Retests;
+          const hasRetestReq = Boolean(
+            retests?.length && retests.some((rt) => rt.Requests?.length && rt.Requests.some((x) => idSet.has(String(x)))),
+          );
+          if (!hasReq && !hasRetestReq) continue;
           if (!nextList) nextList = list.slice();
           touch(kind, r.ID);
-          const after = { ...r, Requests: requests.filter((x) => !idSet.has(String(x))) };
+          const after = {
+            ...r,
+            ...(hasReq ? { Requests: requests.filter((x) => !idSet.has(String(x))) } : {}),
+            ...(hasRetestReq
+              ? {
+                  Retests: retests.map((rt) =>
+                    rt.Requests?.length && rt.Requests.some((x) => idSet.has(String(x)))
+                      ? { ...rt, Requests: rt.Requests.filter((x) => !idSet.has(String(x))) }
+                      : rt,
+                  ),
+                }
+              : {}),
+          };
           nextList[i] = after;
           updates.push([r, after]);
         }
@@ -1274,6 +1551,7 @@ export function createLogbookStore(api, timers = globalThis) {
 
   /** An artifact deleted elsewhere leaves whichever record held it. */
   function applyArtifactRemoved(id) {
+    artifactCache.delete(String(id));
     for (const kind of ["finding", "testCase"])
       for (const r of recordsOf(get(store), kind))
         if ((r.Artifacts ?? []).some((a) => a.ID === id))
@@ -1362,9 +1640,9 @@ export function createLogbookStore(api, timers = globalThis) {
         advance({ ...placed, Requests: [...draft.Requests], TestCaseID: draft.TestCaseID }, placed);
       }
       if (FIELDS[kind].some(([key]) => !same(original[key], draft[key]))) {
-        await action.step(() => calls.save({ ...draft, Requests: original.Requests, Artifacts: undefined }));
+        const { Requests, Artifacts, Retests, ...fields } = draft;
+        await action.step(() => calls.save({ ...fields, Requests: original.Requests, Artifacts: undefined }));
         // Every field went, the score with the vector among them.
-        const { Requests, Artifacts, ...fields } = draft;
         advance(fields);
       }
       for (const request of missingFrom(draft.Requests, original.Requests)) {
@@ -1384,6 +1662,7 @@ export function createLogbookStore(api, timers = globalThis) {
       }
       for (const id of missingFrom(artifactIds(original), artifactIds(draft))) {
         await action.step(() => calls.deleteArtifact(id));
+        artifactCache.delete(String(id));
         advance({ Artifacts: original.Artifacts.filter((a) => a.ID !== id) });
       }
     } catch (error) {
@@ -1395,7 +1674,15 @@ export function createLogbookStore(api, timers = globalThis) {
       patchMine({ saving: false, error });
       return { ok: false, error };
     }
-    keep(kind, original);
+    const liveFinding =
+      kind === "finding"
+        ? get(store).findings.find((r) => sameID(r.ID, original.ID))
+        : null;
+    const savedRecord =
+      kind === "finding" && liveFinding
+        ? { ...original, Retests: liveFinding.Retests ?? [] }
+        : original;
+    keep(kind, savedRecord);
     let closed = false;
     store.update((state) => {
       if (state[slot]?.saveId !== saveId) return state;
@@ -1571,7 +1858,7 @@ export function createLogbookStore(api, timers = globalThis) {
     // when cancelled).
     readPair: (id, parts) => api.getPair(id, parts),
     listLinkedRows: (kind, id, limit) => api.listLinkedRows(kind, id, limit),
-    readArtifact: (id) => api.getArtifact(id),
+    readArtifact,
     downloadArtifact: (id) => api.downloadArtifact(id),
     // Report export: the template names, restoring the default template,
     // and rendering a report and saving it (false when cancelled).
@@ -1580,9 +1867,18 @@ export function createLogbookStore(api, timers = globalThis) {
     exportReport: (template, metadata) => api.exportReport(template, metadata),
     linkNow,
     unlinkNow,
+    createRetest,
+    updateRetest,
+    deleteRetest,
+    linkRetestRequest,
+    unlinkRetestRequest,
+    saveRetestRequests,
     applyRecord,
     applyDeleted,
     applyLink,
+    applyRetest,
+    applyRetestDeleted,
+    applyRetestLink,
     applyArtifact,
     applyArtifactRemoved,
     applyTrafficChanged,

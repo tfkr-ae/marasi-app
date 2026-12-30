@@ -2,6 +2,17 @@
 // Logbook store test suites.
 import { createLogbookStore } from "./createLogbookStore.js";
 
+export const retest = (id, fields = {}) => ({
+  ID: id,
+  FindingID: "f1",
+  Status: "Partial",
+  Note: "",
+  TestedAt: "2026-11-08T10:00:00Z",
+  CreatedAt: "2026-11-08T10:00:00Z",
+  Requests: [],
+  ...fields,
+});
+
 export const finding = (id, fields = {}) => ({
   ID: id,
   Title: `Finding ${id}`,
@@ -13,6 +24,7 @@ export const finding = (id, fields = {}) => ({
   Requests: [],
   TestCaseID: null,
   Artifacts: [],
+  Retests: [],
   ...fields,
 });
 
@@ -97,6 +109,29 @@ export function fakeLogbookApi({ findings = [], testCases = [], fail = null } = 
     deleteArtifact: call("deleteArtifact"),
     deleteFinding: call("deleteFinding"),
     deleteTestCase: call("deleteTestCase"),
+    listFindingRetests: call("listFindingRetests", () => []),
+    getFindingRetest: call("getFindingRetest", (findingId, retestId) => retest(retestId, { FindingID: findingId })),
+    createFindingRetest: call("createFindingRetest", (findingId, fields = {}) =>
+      retest(`rt-${++ids}`, {
+        FindingID: findingId,
+        Status: fields.Status ?? "Fixed",
+        Note: fields.Note ?? "",
+        TestedAt: fields.TestedAt ?? "2026-11-08T10:00:00Z",
+        Requests: [...(fields.Requests ?? [])],
+      }),
+    ),
+    updateFindingRetest: call("updateFindingRetest", (findingId, retestId, fields = {}) => ({
+      ID: retestId,
+      FindingID: findingId,
+      Status: fields.Status ?? "Fixed",
+      Note: fields.Note ?? "",
+      TestedAt: fields.TestedAt ?? "2026-11-08T10:00:00Z",
+      CreatedAt: "2026-11-08T10:00:00Z",
+      Requests: [],
+    })),
+    deleteFindingRetest: call("deleteFindingRetest"),
+    linkRequestToRetest: call("linkRequestToRetest"),
+    unlinkRequestFromRetest: call("unlinkRequestFromRetest"),
   };
 }
 
