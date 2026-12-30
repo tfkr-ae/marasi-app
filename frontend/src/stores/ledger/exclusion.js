@@ -113,6 +113,13 @@ export function createExclusion(core, api, win) {
     return read?.ok ?? false;
   }
 
+  // Reads the results again from the top after the hidden sources changed,
+  // and the menu's counts, which leave those sources out too.
+  async function rereadSources() {
+    if (core.current.typeCounts.loaded) track(loadTypeCounts());
+    await reload();
+  }
+
   return {
     populate,
     resync,
@@ -148,8 +155,7 @@ export function createExclusion(core, api, win) {
       await reload();
     },
     // Gives the project its own hidden sources, and reads the results again
-    // from the top as saveExclusion does. The menu's counts leave them out
-    // too, so those are read again. Refuses to write over a choice it
+    // from the top as saveExclusion does. Refuses to write over a choice it
     // couldn't read.
     saveSources: async (list) => {
       if (core.current.sourcesFailed) throw new Error("Couldn't read hidden sources");
@@ -163,8 +169,17 @@ export function createExclusion(core, api, win) {
         if (version === projectVersion) update((state) => ({ ...state, sourceExclusion, ownSources }));
         throw err;
       }
-      if (core.current.typeCounts.loaded) track(loadTypeCounts());
-      await reload();
+      await rereadSources();
+    },
+    // Drops the project's own hidden sources so it follows the app default
+    // again. Its content types stay as they are.
+    resetSources: async () => {
+      const version = projectVersion;
+      await api.resetSources();
+      const { sources, own, supported } = await api.getSources();
+      if (version !== projectVersion) return;
+      update((state) => ({ ...state, sourceExclusion: sources, ownSources: own, sourcesSupported: supported, sourcesFailed: false }));
+      await rereadSources();
     },
     loadTypeCounts,
     // Reads the app default exclusion into `defaultExclusion` and returns it.
@@ -192,6 +207,29 @@ export function createExclusion(core, api, win) {
         throw err;
       }
       if (follows) await reload();
+    },
+    // Reads the default hidden sources into `defaultSources` and returns them.
+    loadDefaultSources: async () => {
+      const defaultSources = await api.getDefaultSources();
+      update((state) => ({ ...state, defaultSources }));
+      return defaultSources;
+    },
+    // Replaces the default hidden sources. A project that follows them hides
+    // the new list at once, unless its Marasi can't hide any.
+    saveDefaultSources: async (list) => {
+      const defaultSources = normalizeSources(list);
+      const { defaultSources: beforeDefault, sourceExclusion, ownSources, sourcesFailed, sourcesSupported } = core.current;
+      const version = projectVersion;
+      const follows = ownSources === false && !sourcesFailed && sourcesSupported;
+      update((state) => ({ ...state, defaultSources, ...(follows && { sourceExclusion: defaultSources }) }));
+      try {
+        await api.setDefaultSources(defaultSources);
+      } catch (err) {
+        update((state) => ({ ...state, defaultSources: beforeDefault }));
+        if (follows && version === projectVersion) update((state) => ({ ...state, sourceExclusion }));
+        throw err;
+      }
+      if (follows) await rereadSources();
     },
 
     // A project switch: the old project's exclusions are dropped.

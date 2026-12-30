@@ -239,10 +239,11 @@ export function createLedgerStore(api) {
       live.reset();
       query.reset();
       sel.reset();
-      // The app default exclusion isn't the project's, so it stays.
+      // The app defaults aren't the project's, so they stay.
       set({
         ...initialState(current.layout, current.sort),
         defaultExclusion: current.defaultExclusion,
+        defaultSources: current.defaultSources,
       });
     },
     populate: exclusion.populate,
@@ -291,9 +292,12 @@ export function createLedgerStore(api) {
     reloadExclusion: exclusion.reloadExclusion,
     resetExclusion: exclusion.resetExclusion,
     saveSources: exclusion.saveSources,
+    resetSources: exclusion.resetSources,
     loadTypeCounts: exclusion.loadTypeCounts,
     loadDefaultExclusion: exclusion.loadDefaultExclusion,
     saveDefaultExclusion: exclusion.saveDefaultExclusion,
+    loadDefaultSources: exclusion.loadDefaultSources,
+    saveDefaultSources: exclusion.saveDefaultSources,
 
     pairNumber: nav.pairNumber,
     goToNumber: nav.goToNumber,

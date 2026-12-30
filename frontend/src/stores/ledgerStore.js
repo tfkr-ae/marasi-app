@@ -5,7 +5,9 @@
 // and resync.
 import {
   GetDefaultContentTypeExclusion,
+  GetDefaultSourceExclusion,
   SetDefaultContentTypeExclusion,
+  SetDefaultSourceExclusion,
 } from "../lib/bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { get } from "svelte/store";
 import { service } from "../lib/service/index.js";
@@ -14,7 +16,7 @@ import { loadSignals } from "../lib/openProgress.js";
 import { armoryStore } from "./armoryStore";
 import { relinked } from "./relinked.js";
 import { createExclusion } from "./contentTypeExclusion.js";
-import { createLedgerExclusion, createSourceExclusion, DEFAULT_SOURCES } from "./sourceExclusion.js";
+import { createLedgerExclusion, createSourceExclusion } from "./sourceExclusion.js";
 import { createLedgerApi, toUpgradeEvent } from "./ledgerApi.js";
 import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { createLedgerStore, FLUSH_INTERVAL_MS } from "./createLedgerStore.js";
@@ -48,8 +50,11 @@ const contentTypeExclusion = createExclusion(service, {
   setDefaultExclusion: (types) => SetDefaultContentTypeExclusion(types),
 });
 
-// The project's hidden sources.
-const sourceExclusion = createSourceExclusion(service, { getDefaultSources: async () => DEFAULT_SOURCES });
+// The project's hidden sources, with their app default in the app config too.
+const sourceExclusion = createSourceExclusion(service, {
+  getDefaultSources: () => GetDefaultSourceExclusion(),
+  setDefaultSources: (sources) => SetDefaultSourceExclusion(sources),
+});
 
 /**
  * What the project hides, by content type and source, which every traffic

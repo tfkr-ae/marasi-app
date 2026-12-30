@@ -63,8 +63,9 @@ function hides(exclusion, type) {
 // predicates by query text; "bad" is invalid. Calls are recorded.
 // The project keeps its own exclusion once `exclusion` is set; until then it
 // follows `defaultExclusion`. `counts` holds canned CountTraffic results by
-// query, or an Error to throw. The project hides `sources` too, its own list
-// once setSources gives it one; null stands for a Marasi without the option.
+// query, or an Error to throw. The project hides `sources` too, the default
+// until setSources gives it its own; null stands for a Marasi without the
+// option.
 function fakeApi({
   traffic = [],
   exclusion = undefined,
@@ -77,6 +78,7 @@ function fakeApi({
   const calls = [];
   let ownExclusion = exclusion;
   let ownSources = false;
+  let defaultSources = sources ?? ["armory"];
   const excluded = () => ownExclusion ?? defaultExclusion;
   const left = (p, req) =>
     !req.IgnoreExclusion && (hides(excluded(), p.ContentType) || (sources ?? []).includes(sourceOf(p.Metadata)));
@@ -138,6 +140,17 @@ function fakeApi({
       calls.push(["setSources", list]);
       sources = [...list];
       ownSources = true;
+    },
+    resetSources: async () => {
+      calls.push(["resetSources"]);
+      if (sources) sources = [...defaultSources];
+      ownSources = false;
+    },
+    getDefaultSources: async () => [...defaultSources],
+    setDefaultSources: async (list) => {
+      calls.push(["setDefaultSources", list]);
+      defaultSources = [...list];
+      if (sources && !ownSources) sources = [...list];
     },
     countContentTypes: async () => {
       calls.push(["countContentTypes"]);
@@ -1414,8 +1427,8 @@ test("when a count hits the cap with an active exclusion, the redundant unfilter
   assert.equal(hiddenCount(get(store)), null);
 });
 
-test("failed saveExclusion and saveDefaultExclusion roll back optimistic state", async () => {
-  const api = fakeApi({ traffic: pairs(2), defaultExclusion: ["image/*"] });
+test("failed saveExclusion, saveDefaultExclusion and saveDefaultSources roll back optimistic state", async () => {
+  const api = fakeApi({ traffic: pairs(2), defaultExclusion: ["image/*"], sources: ["armory"] });
   api.setExclusion = async () => {
     throw new Error("service refused");
   };
@@ -1433,6 +1446,11 @@ test("failed saveExclusion and saveDefaultExclusion roll back optimistic state",
   await assert.rejects(store.saveDefaultExclusion(["font/*"]), /disk full/);
   assert.deepEqual(get(store).defaultExclusion, ["image/*"]);
   assert.deepEqual(get(store).exclusion, ["image/*"]);
+
+  api.setDefaultSources = api.setDefaultExclusion;
+  await store.loadDefaultSources();
+  await assert.rejects(store.saveDefaultSources([]), /disk full/);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion], [["armory"], ["armory"]]);
 });
 
 test("goToNumber reports reason failed rather than missing when the traffic read rejects", async () => {
@@ -1613,6 +1631,42 @@ test("saving the hidden sources gives the project its own choice and leaves its 
   assert.deepEqual(get(store).sourceExclusion, ["launchpad"]);
 });
 
+test("resetting the sources follows the default again and leaves the content types alone", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2), launched(3)], exclusion: ["text/css"], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.saveSources(["launchpad"]);
+  await store.loadTypeCounts();
+  api.calls.length = 0;
+  await store.resetSources();
+  await store.settled();
+  const state = get(store);
+  assert.deepEqual([state.sourceExclusion, state.ownSources], [["armory"], false]);
+  assert.deepEqual([state.exclusion, state.ownExclusion], [["text/css"], true]);
+  assert.deepEqual(ids(state), [idOf(3), idOf(1)]);
+  assert.equal(api.calls.some(([name]) => name === "resetExclusion"), false);
+  assert.ok(api.calls.some(([name]) => name === "countContentTypes"), "the menu's counts leave out the sources");
+});
+
+test("editing the default sources changes a project that follows them, and no other", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2), launched(3)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.deepEqual(await store.loadDefaultSources(), ["armory"]);
+  await store.saveDefaultSources(["launchpad"]);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion, get(store).ownSources], [["launchpad"], ["launchpad"], false]);
+  assert.deepEqual(ids(get(store)), [idOf(2), idOf(1)]);
+
+  await store.saveSources(["armory"]);
+  api.calls.length = 0;
+  await store.saveDefaultSources([]);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion, get(store).ownSources], [[], ["armory"], true]);
+  assert.deepEqual(api.calls, [["setDefaultSources", []]]);
+
+  store.clear();
+  assert.deepEqual(get(store).defaultSources, [], "a project switch keeps the app default");
+});
+
 test("hidden sources that can't be read are never overwritten, and a retry reads them", async () => {
   const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
   const read = api.getSources;
@@ -1654,4 +1708,6 @@ test("a Marasi that can't hide sources lists them, and nothing says they are hid
   assert.deepEqual(ids(get(store)), [idOf(3), idOf(2), idOf(1)]);
   assert.equal(hiddenCount(get(store)), 0);
   assert.equal(get(store).sourcesSupported, false);
+  await store.saveDefaultSources(["armory", "launchpad"]);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion], [["armory", "launchpad"], []]);
 });

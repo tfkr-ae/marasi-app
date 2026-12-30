@@ -123,6 +123,8 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     sourcesSupported: null,
     // The app default exclusion, once loaded for Settings.
     defaultExclusion: null,
+    // The sources hidden by default, the same.
+    defaultSources: null,
     // The Hidden menu's pair counts, loaded when the menu opens: per content
     // type (CountContentTypes' Counts), without the hidden sources' pairs,
     // and per source, { [id]: count }. `complete` is the sitemap job's.

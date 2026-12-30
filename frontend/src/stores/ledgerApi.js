@@ -71,6 +71,9 @@ export function createLedgerApi(client, { exclusion, sources }) {
     // is false on a Marasi that can't hide any.
     getSources: () => sources.read(),
     setSources: (list) => sources.set(list),
+    resetSources: () => sources.reset(),
+    getDefaultSources: () => sources.getDefault(),
+    setDefaultSources: (list) => sources.setDefault(list),
 
     // The pairs per content type, without the hidden sources' pairs, and in
     // `Sources` each source's own pairs of any type ({} when Marasi can't

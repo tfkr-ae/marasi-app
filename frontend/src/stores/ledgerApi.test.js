@@ -51,7 +51,12 @@ const knowsSources = { status: 400, body: { error: "invalid_query", message: "in
 function setup(routes, appConfig = fakeAppConfig(), { defaultSources = [] } = {}) {
   const client = fakeClient({ "GET /traffic/query": knowsSources, ...routes });
   const exclusion = createExclusion(client, appConfig);
-  const sources = createSourceExclusion(client, { getDefaultSources: async () => defaultSources });
+  const sources = createSourceExclusion(client, {
+    getDefaultSources: async () => defaultSources,
+    setDefaultSources: async (list) => {
+      defaultSources = list;
+    },
+  });
   return { client, appConfig, api: createLedgerApi(client, { exclusion, sources }) };
 }
 
@@ -385,6 +390,37 @@ test("the exclusion: the app default until the project keeps its own, and back",
   assert.deepEqual(appConfig.config.defaultExclusion, ["video/*"]);
   assert.deepEqual(await api.getDefaultExclusion(), ["video/*"]);
   assert.deepEqual(await api.getExclusion(), ["video/*"]);
+});
+
+test("the hidden sources: the app default until the project keeps its own, and back", async () => {
+  let stored;
+  const { api } = setup(
+    {
+      [`GET ${SOURCES_KEY}`]: () => (stored ? { key: "ledger.source_exclusion", value: stored } : notFound),
+      [`PUT ${SOURCES_KEY}`]: (_, body) => {
+        stored = body.value;
+        return { key: "ledger.source_exclusion", value: stored };
+      },
+      [`DELETE ${SOURCES_KEY}`]: () => {
+        stored = undefined;
+        return { client: "marasi-app", key: "ledger.source_exclusion" };
+      },
+    },
+    undefined,
+    { defaultSources: ["armory"] },
+  );
+  assert.deepEqual(await api.getSources(), { sources: ["armory"], own: false, supported: true });
+
+  // Hiding neither is a choice, so the default doesn't reach the project.
+  await api.setSources([]);
+  await api.setDefaultSources(["launchpad", "armory"]);
+  assert.deepEqual(await api.getDefaultSources(), ["armory", "launchpad"]);
+  assert.deepEqual(await api.getSources(), { sources: [], own: true, supported: true });
+
+  await api.resetSources();
+  assert.deepEqual(await api.getSources(), { sources: ["armory", "launchpad"], own: false, supported: true });
+  await api.setDefaultSources([]);
+  assert.deepEqual(await api.getSources(), { sources: [], own: false, supported: true });
 });
 
 test("countContentTypes reads the project's content types and the sitemap job's state", async () => {

@@ -5,9 +5,9 @@
 	// content-type exclusion through the Ledger store: group chips (major/*
 	// for a whole major type), a find box that can add an unseen type or
 	// major/*, and Shown and Hidden lists with pair counts from
-	// CountContentTypes, reloaded each time the menu opens. "Reset to
-	// default" drops the project's own list so it follows the app default,
-	// which Settings edits.
+	// CountContentTypes, reloaded each time the menu opens. Each part says
+	// whether the project follows its app default, which Settings edits;
+	// "Reset to default" there drops the project's own list of that part only.
 	import { onMount, tick } from "svelte";
 	import { ChevronDown, EyeOff, Plus, Search } from "lucide-svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
@@ -34,6 +34,7 @@
 	const exclusionFailed = select(ledgerStore, (state) => state.exclusionFailed);
 	const ownExclusion = select(ledgerStore, (state) => state.ownExclusion);
 	const sourceExclusion = select(ledgerStore, (state) => state.sourceExclusion);
+	const ownSources = select(ledgerStore, (state) => state.ownSources);
 	const sourcesFailed = select(ledgerStore, (state) => state.sourcesFailed);
 	const sourcesSupported = select(ledgerStore, (state) => state.sourcesSupported);
 	const typeCounts = select(ledgerStore, (state) => state.typeCounts);
@@ -118,6 +119,14 @@
 		ledgerStore.saveSources(next).catch((err) => {
 			console.error("Saving the hidden sources failed:", err);
 			toastError(toastStore, "Failed to save hidden sources");
+		});
+	}
+
+	// Two checkboxes put it back, so unlike the content types' it asks nothing.
+	function resetSources() {
+		ledgerStore.resetSources().catch((err) => {
+			console.error("Resetting the hidden sources failed:", err);
+			toastError(toastStore, "Failed to reset hidden sources");
 		});
 	}
 
@@ -232,6 +241,20 @@
 							<span class="w-16 text-right text-xs tabular-nums">{count == null ? "…" : count.toLocaleString()}</span>
 						</label>
 					{/each}
+					<div class="flex items-center justify-between px-3 py-1 text-xs">
+						<span id="ledgerSourcesSource" class="opacity-70">
+							{#if $ownSources}
+								This project's own choice
+							{:else if $ownSources === false}
+								Following the app default
+							{/if}
+						</span>
+						{#if $ownSources}
+							<button id="ledgerSourcesReset" type="button" class="hover:underline" on:click={resetSources}
+								>Reset to default</button
+							>
+						{/if}
+					</div>
 				</div>
 			{/if}
 			{#if $exclusionFailed}

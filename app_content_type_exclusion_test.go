@@ -34,6 +34,38 @@ func TestAnUnreadableAppDefaultExclusionFallsBackToTheSeededList(t *testing.T) {
 	assertStrings(t, seededContentTypeExclusion, got)
 }
 
+func TestAppDefaultSourcesPersistInTheAppConfig(t *testing.T) {
+	dir := t.TempDir()
+	// A config file from before the setting existed.
+	writeAppConfig(t, dir, "ledger_content_type_exclusion:\n  - image/png\n")
+	app := loadConfigApp(t, dir)
+	assertStrings(t, []string{"armory"}, app.GetDefaultSourceExclusion())
+
+	for _, want := range [][]string{{"armory", "launchpad"}, {}} {
+		if err := app.SetDefaultSourceExclusion(want); err != nil {
+			t.Fatalf("setting the default sources to %q: %v", want, err)
+		}
+		assertStrings(t, want, app.GetDefaultSourceExclusion())
+		reloaded := loadConfigApp(t, dir)
+		assertStrings(t, want, reloaded.GetDefaultSourceExclusion())
+		assertStrings(t, []string{"image/png"}, reloaded.GetDefaultContentTypeExclusion())
+	}
+
+	if err := app.SetDefaultSourceExclusion([]string{"extension"}); err == nil {
+		t.Fatal("expected an unknown source to be refused")
+	}
+	assertStrings(t, []string{}, loadConfigApp(t, dir).GetDefaultSourceExclusion())
+}
+
+func TestUnreadableDefaultSourcesFallBackToArmory(t *testing.T) {
+	for _, value := range []string{"not-a-list", "[extension]"} {
+		dir := t.TempDir()
+		writeAppConfig(t, dir, "ledger_source_exclusion: "+value+"\n")
+
+		assertStrings(t, []string{"armory"}, loadConfigApp(t, dir).GetDefaultSourceExclusion())
+	}
+}
+
 func TestDefaultExclusionShowsOctetStreamsSVGAndXML(t *testing.T) {
 	got := loadConfigApp(t, t.TempDir()).GetDefaultContentTypeExclusion()
 

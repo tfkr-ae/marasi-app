@@ -12,9 +12,6 @@ import { createProjectList } from "./projectList.js";
 /** The project setting that holds the project's own hidden sources. */
 export const SOURCE_EXCLUSION_KEY = "ledger.source_exclusion";
 
-/** The sources hidden in a project that has made no choice. */
-export const DEFAULT_SOURCES = ["armory"];
-
 // A Marasi with the option refuses a source it doesn't know; an older one
 // ignores the parameter. Neither needs a project.
 async function readSupport(client) {
@@ -29,13 +26,14 @@ async function readSupport(client) {
 
 /**
  * The source exclusion over `client`, with the app default from `appConfig`
- * (`getDefaultSources()`).
+ * (`getDefaultSources()`, `setDefaultSources(sources)`).
  */
 export function createSourceExclusion(client, appConfig) {
   const list = createProjectList(client, {
     key: SOURCE_EXCLUSION_KEY,
     normalize: normalizeSources,
     getDefault: () => appConfig.getDefaultSources(),
+    setDefault: (sources) => appConfig.setDefaultSources(sources),
   });
   // A promise of whether Marasi has the option, or null until asked.
   let support = null;
@@ -64,6 +62,10 @@ export function createSourceExclusion(client, appConfig) {
     read: async () => ({ sources: await effective(), own: await list.hasOwn(), supported: await supported() }),
     /** Gives the project its own list. */
     set: list.set,
+    /** Drops the project's own list, so it follows the app default. */
+    reset: list.reset,
+    getDefault: list.getDefault,
+    setDefault: list.setDefault,
     /** Asks for the project's list and Marasi's support afresh on next use. */
     forget() {
       support = null;

@@ -65,6 +65,9 @@ type Config struct {
 	// contentTypeExclusion is the app default content-type exclusion, which
 	// projects without their own list follow (docs/adr/2026-10-16-app-defaults-with-project-overrides.md).
 	contentTypeExclusion []string
+	// sourceExclusion is the app default for the hidden sources, followed the
+	// same way (source_exclusion.go).
+	sourceExclusion []string
 	// hiddenHeaders is the app-wide toggle and default noisy-header list
 	// hidden in HTTP request/response editors (hidden_headers.go). Omitted from
 	// YAML while at its defaults.
@@ -195,6 +198,9 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 	if documentValue(doc, contentTypeExclusionConfigKey) == nil {
 		missing[contentTypeExclusionConfigKey] = seededContentTypeExclusion
 	}
+	if documentValue(doc, sourceExclusionConfigKey) == nil {
+		missing[sourceExclusionConfigKey] = seededSourceExclusion
+	}
 	if documentValue(doc, highlightsKey) == nil {
 		missing[highlightsKey] = defaultHighlights()
 	}
@@ -239,6 +245,11 @@ func LoadConfig(appConfigDir string) (*Config, error) {
 		if err := writeConfigKeys(config.path(), map[string]any{contentTypeExclusionConfigKey: config.contentTypeExclusion}); err != nil {
 			log.Printf("[!] updating the seeded %s in %s: %v", contentTypeExclusionConfigKey, config.path(), err)
 		}
+	}
+	config.sourceExclusion, err = parseSourceExclusion(documentValue(doc, sourceExclusionConfigKey))
+	if err != nil {
+		config.sourceExclusion = slices.Clone(seededSourceExclusion)
+		log.Printf("[!] %s in %s left untouched, using the seeded default: %v", sourceExclusionConfigKey, config.path(), err)
 	}
 	config.hiddenHeaders = parseHiddenHeaders(documentValue(doc, hiddenHeadersConfigKey))
 	config.highlights = parseHighlights(documentValue(doc, highlightsKey))
