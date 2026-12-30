@@ -68,6 +68,8 @@ export function createLedgerApi(client, { exclusion, sources }) {
       exclusion.forget();
       sources.forget();
     },
+    invalidateExclusion: () => exclusion.invalidate(),
+    invalidateSources: () => sources.invalidate(),
 
     getExclusion: () => exclusion.effective(),
     setExclusion: (types) => exclusion.set(types),

@@ -206,3 +206,41 @@ test("over the service, the project's labels are client settings ledger.highligh
   assert.deepEqual(writes, [["PUT", { value: "Revisit" }], ["DELETE"]]);
   assert.deepEqual(get(store.projectLabels), { 4: "Revisit" });
 });
+
+test("client_setting events reread only the named highlight label and ignore own echoes", async () => {
+  const settings = { "ledger.highlight.2": "Auth bypass" };
+  const client = fakeServiceClient({
+    "GET /client-settings/marasi-app": () => ({
+      items: Object.entries(settings).map(([key, value]) => ({ client: "marasi-app", key, value })),
+    }),
+    "GET /client-settings/marasi-app/ledger.highlight.3": () => ({ client: "marasi-app", key: "ledger.highlight.3", value: "IDOR" }),
+    "PUT /client-settings/marasi-app/ledger.highlight.4": (_, body) => {
+      settings["ledger.highlight.4"] = body.value;
+      return { client: "marasi-app", key: "ledger.highlight.4", value: body.value };
+    },
+  });
+  const appConfig = {
+    getHighlights: async () => DEFAULT_APP,
+    saveHighlights: async (list) => list,
+    resetHighlights: async () => DEFAULT_APP,
+  };
+  const store = createHighlightsStore(createHighlightsApi(client, appConfig));
+  await store.readApp();
+  await store.loadProject();
+
+  const before = client.calls.length;
+  await store.onSettingUpdated({ client: "marasi-app", key: "ledger.highlight.3" });
+  assert.deepEqual(
+    client.calls.slice(before).map((c) => `${c.method} ${c.path}`),
+    ["GET /client-settings/marasi-app/ledger.highlight.3"],
+  );
+  assert.deepEqual(get(store.projectLabels), { 2: "Auth bypass", 3: "IDOR" });
+
+  store.onSettingDeleted({ client: "marasi-app", key: "ledger.highlight.2" });
+  assert.deepEqual(get(store.projectLabels), { 3: "IDOR" });
+
+  await store.rename(4, "Token leak");
+  const afterOwn = client.calls.length;
+  await store.onSettingUpdated({ client: "marasi-app", key: "ledger.highlight.4" });
+  assert.equal(client.calls.length, afterOwn);
+});

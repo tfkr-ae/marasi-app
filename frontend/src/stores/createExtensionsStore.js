@@ -18,6 +18,7 @@ import { latestRequest } from "../lib/latestRequest.js";
 import { isSuperseded, placeLeft, ServiceError, superseded } from "../lib/service/errors.js";
 import { declaredSettings, nonDefault } from "../lib/extensions/settings.js";
 import { toDetails, toExtension, toLine } from "./extensionsApi.js";
+import { createEchoTracker } from "./ownWriteEcho.js";
 
 /** As many log lines as Marasi keeps of an extension. */
 const MAX_LINES = 500;
@@ -87,7 +88,8 @@ export function createExtensionsStore(api, timers = globalThis) {
   let opened = false;
   let watchers = 0;
   let documentTimer = null;
-  const reads = { list: latestRequest(), details: latestRequest(), saved: latestRequest(), logs: latestRequest() };
+  const ownSecretWrites = createEchoTracker();
+  const reads = { list: latestRequest(), details: latestRequest(), saved: latestRequest(), logs: latestRequest(), savedKeys: latestRequest() };
   // Live lines since the log read that is out began.
   let arrived = [];
 
@@ -397,6 +399,7 @@ export function createExtensionsStore(api, timers = globalThis) {
       opened = false;
       changes = new Map();
       arrived = [];
+      ownSecretWrites.clear();
       timers.clearTimeout(documentTimer);
       documentTimer = null;
       store.set(initial());
@@ -493,12 +496,67 @@ export function createExtensionsStore(api, timers = globalThis) {
     saveSetting,
     /** Saves an API key of `id`'s package on the instance machine, for every project there. */
     async saveKey(id, key, value) {
-      const { packageId } = get(store).all.find((e) => e.id === id) ?? {};
+      const ext = get(store).all.find((e) => e.id === id);
+      const { packageId } = ext ?? {};
       if (!packageId) throw superseded("saving a key");
-      await call(id, "saving an API key", (link, tokens) => api.saveKey(link, tokens, packageId, key, value));
-      putDetails(id, (now) => ({ savedKeys: [...new Set([...(now.savedKeys ?? []), key])] }));
-      // That dropped a read already out, and no event brings another.
-      if (id === watched()) readDetails(id);
+      const echo = ownSecretWrites.begin(`${packageId}\0${key}`);
+      try {
+        await call(id, "saving an API key", (link, tokens) => api.saveKey(link, tokens, packageId, key, value));
+        echo.done();
+      } catch (err) {
+        echo.cancel();
+        throw err;
+      }
+      if (detailsOf(get(store), ext)) {
+        putDetails(id, (now) => ({ savedKeys: [...new Set([...(now.savedKeys ?? []), key])] }));
+      } else if (id === watched()) {
+        readDetails(id);
+      }
+    },
+    /** Rereads only the installed rig(s) matching `packageId` (e.g. after a library change). */
+    async refreshPackage(packageId) {
+      if (!packageId) return;
+      const run = generation;
+      const matches = installedOf(get(store)).filter((e) => e.packageId === packageId);
+      if (!matches.length) return;
+      await Promise.all(
+        matches.map(async ({ id }) => {
+          const since = seen;
+          try {
+            const { extension } = await readWith("reading a rig", (link, tokens) => api.get(link, tokens, id));
+            if (run !== generation || changes.get(extension.id)?.at > since) return;
+            put(extension);
+          } catch (err) {
+            if (run === generation && !isSuperseded(err) && !isStale(err)) console.error("Reading a rig failed:", err);
+          }
+        }),
+      );
+    },
+    /** rig.secret.updated / rig.secret.removed: rereads only the watched rig's saved keys. */
+    async onSecretChanged({ package_id, key } = {}) {
+      if (!package_id) return;
+      if (key && ownSecretWrites.take(`${package_id}\0${key}`)) return;
+      const id = watched();
+      if (!id) return;
+      const selected = selectedOf(get(store));
+      if (!selected || selected.id !== id || selected.packageId !== package_id) return;
+      const shown = detailsOf(get(store), selected);
+      if (!shown) {
+        await readDetails(id);
+        return;
+      }
+      const run = generation;
+      const latest = reads.savedKeys.start();
+      const digest = selected.digest;
+      try {
+        const savedKeys = await api.savedKeys(api.bind(), { project: get(store).project?.token }, { packageId: package_id, manifest: shown.manifest });
+        if (run !== generation || !latest()) return;
+        const current = get(store).details;
+        if (current?.id !== id || current.value.digest !== digest) return;
+        update({ details: { id, value: { ...current.value, savedKeys } } });
+      } catch (err) {
+        if (run === generation && latest() && !isSuperseded(err) && !isStale(err)) console.error("Reading a rig's saved keys failed:", err);
+      }
     },
     /** Uninstalls `id`, keeping its Documents and settings unless `deleteData`. */
     async uninstall(id, { deleteData = false } = {}) {

@@ -66,6 +66,8 @@ export function createSourceExclusion(client, appConfig) {
     reset: list.reset,
     getDefault: list.getDefault,
     setDefault: list.setDefault,
+    takeOwnEcho: list.takeOwnEcho,
+    invalidate: list.invalidate,
     /** Asks for the project's list and Marasi's support afresh on next use. */
     forget() {
       support = null;

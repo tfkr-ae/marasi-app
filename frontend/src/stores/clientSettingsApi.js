@@ -1,12 +1,13 @@
 // The app's per-project settings, stored in the open project on the service
 // under the client `marasi-app` (docs/adr/2026-10-16-app-defaults-with-project-overrides.md).
-// The service publishes no event when one changes, so whoever writes one
-// updates its own store after the write.
+// Marasi publishes metadata-only `client_setting.updated` and
+// `client_setting.deleted` events so each store can reread only the changed
+// key while ignoring the echo of its own writes.
 
 import { orNull } from "./trafficApi.js";
 
 /** The client name the app's project settings live under. */
-const APP_CLIENT = "marasi-app";
+export const APP_CLIENT = "marasi-app";
 
 const settingPath = (key) => `/client-settings/${APP_CLIENT}/${key.split("/").map(encodeURIComponent).join("/")}`;
 

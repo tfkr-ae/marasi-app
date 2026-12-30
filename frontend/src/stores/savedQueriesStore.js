@@ -61,6 +61,8 @@ projectData.register("savedQueries", {
   },
 });
 followCountChanges(service, savedQueriesStore.countsChanged);
+service.on("client_setting.updated", savedQueriesStore.onSettingUpdated);
+service.on("client_setting.deleted", savedQueriesStore.onSettingDeleted);
 
 /** The visible saved queries as the query box's ready-made suggestions ({ label, query }). */
 // Only recomputes when queries or hiddenBuiltins change, not on every count update.

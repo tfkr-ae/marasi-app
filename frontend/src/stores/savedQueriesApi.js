@@ -15,6 +15,7 @@ export function createSavedQueriesApi(client, { appConfig, exclusion }) {
     setHiddenBuiltins: (ids) => appConfig.setHiddenBuiltins(ids),
     countMatches: async (query, options) => countTraffic(client, { query }, await exclusion.effective(), options),
     listClientSettings: (prefix) => settings.list(prefix),
+    getClientSetting: (key) => settings.get(key),
     setClientSetting: (key, value) => settings.set(key, value),
     deleteClientSetting: (key) => settings.delete(key),
   };

@@ -27,6 +27,9 @@ projectData.register("hiddenHeaders", {
   resync: hiddenHeadersStore.resync,
 });
 
+service.on("client_setting.updated", hiddenHeadersStore.onSettingUpdated);
+service.on("client_setting.deleted", hiddenHeadersStore.onSettingDeleted);
+
 export const hiddenHeadersEnabled = hiddenHeadersStore.enabled;
 export const defaultHiddenHeaders = hiddenHeadersStore.appHeaders;
 export const hasProjectHiddenHeaders = hiddenHeadersStore.hasProjectOverride;

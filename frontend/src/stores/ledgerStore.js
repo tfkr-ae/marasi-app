@@ -15,8 +15,9 @@ import { layoutAreas } from "./workspaceLayoutStore.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { armoryStore } from "./armoryStore";
 import { relinked } from "./relinked.js";
-import { createExclusion } from "./contentTypeExclusion.js";
-import { createLedgerExclusion, createSourceExclusion } from "./sourceExclusion.js";
+import { APP_CLIENT } from "./clientSettingsApi.js";
+import { createExclusion, EXCLUSION_KEY } from "./contentTypeExclusion.js";
+import { createLedgerExclusion, createSourceExclusion, SOURCE_EXCLUSION_KEY } from "./sourceExclusion.js";
 import { createLedgerApi, toUpgradeEvent } from "./ledgerApi.js";
 import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { createLedgerStore, FLUSH_INTERVAL_MS } from "./createLedgerStore.js";
@@ -146,3 +147,13 @@ service.on("traffic.index_complete", ledgerStore.onIndexComplete);
 // change that can alter it, including a finished search index.
 followCountChanges(service, ledgerStore.forgetCount);
 service.on("traffic.index_complete", () => ledgerStore.forgetCount());
+for (const name of ["client_setting.updated", "client_setting.deleted"]) {
+  service.on(name, ({ client, key } = {}) => {
+    if (client !== APP_CLIENT) return;
+    if (key === EXCLUSION_KEY && !contentTypeExclusion.takeOwnEcho()) {
+      ledgerStore.onExclusionSetting("types");
+    } else if (key === SOURCE_EXCLUSION_KEY && !sourceExclusion.takeOwnEcho()) {
+      ledgerStore.onExclusionSetting("sources");
+    }
+  });
+}

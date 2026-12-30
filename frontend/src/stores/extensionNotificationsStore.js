@@ -13,3 +13,5 @@ projectData.register("extensionNotifications", {
 });
 
 service.on("rig.event", extensionNotifications.onEvent);
+service.on("client_setting.updated", extensionNotifications.onSettingUpdated);
+service.on("client_setting.deleted", extensionNotifications.onSettingDeleted);

@@ -60,6 +60,11 @@ export const SERVICE_EVENTS = [
   "rig.updated",
   "rig.enabled",
   "rig.removed",
+  "rig.library.added",
+  "rig.library.updated",
+  "rig.library.removed",
+  "rig.secret.updated",
+  "rig.secret.removed",
   "rig.log",
   "rig.event",
   "rig.resync",
@@ -78,6 +83,9 @@ export const SERVICE_EVENTS = [
   "document.deleted",
   "document.attachment.created",
   "document.attachment.deleted",
+  // Client settings, which hold the app's per-project settings
+  "client_setting.updated",
+  "client_setting.deleted",
   // Upstream proxies and waypoints
   "upstream_proxy.added",
   "upstream_proxy.updated",

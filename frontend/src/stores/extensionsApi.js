@@ -123,6 +123,10 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
     /** The service's live Rig authoring contract (`GET /rigs/contract`). */
     contract: (link) => link.get("/rigs/contract"),
     list: async (link, tokens) => ((await call(link, tokens, "GET", "/rigs")).items ?? []).map(toExtension),
+    async get(link, tokens, id) {
+      const item = await call(link, tokens, "GET", `/rigs/${id}`);
+      return { extension: toExtension(item), details: toDetails(item) };
+    },
     savedKeys,
     async details(link, tokens, id) {
       const item = await call(link, tokens, "GET", `/rigs/${id}`);
@@ -221,10 +225,22 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
 
     /** The library's packages. */
     packages: async (link, tokens) => ((await call(link, tokens, "GET", LIBRARY)).items ?? []).map(toPackage),
+    /** One library package by package ID, or null when it is not in the library. */
+    async package(link, tokens, packageId) {
+      try {
+        return toPackage(await call(link, tokens, "GET", `${LIBRARY}/${packageId}`));
+      } catch (err) {
+        if (err?.status === 404) return null;
+        throw err;
+      }
+    },
     /** Saves a package in the library: `{bytes}`, a file's, or that of the installed extension `{id}`. */
     addPackage: async (link, tokens, { bytes, id }) => toPackage(await call(link, tokens, "POST", LIBRARY, bytes ? { raw: bytes, contentType: PACKAGE_FILE } : { body: { installation_id: id } })),
     removePackage: (link, tokens, packageId) => call(link, tokens, "DELETE", `${LIBRARY}/${packageId}`),
-    setAutoInclude: (link, tokens, packageId, on) => call(link, tokens, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } }),
+    setAutoInclude: async (link, tokens, packageId, on) => {
+      const item = await call(link, tokens, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } });
+      return item?.package_id ? toPackage(item) : null;
+    },
     /** The package in a file's bytes, neither installed nor saved. Null for one Marasi can't read. */
     async packageOf(link, tokens, bytes) {
       const { digest, manifest, index } = await call(link, tokens, "POST", "/rigs/validate", { raw: bytes, contentType: PACKAGE_FILE });

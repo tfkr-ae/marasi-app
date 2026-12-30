@@ -28,6 +28,9 @@ projectData.register("highlights", {
   resync: highlightsStore.resync,
 });
 
+service.on("client_setting.updated", highlightsStore.onSettingUpdated);
+service.on("client_setting.deleted", highlightsStore.onSettingDeleted);
+
 /** The effective palette; see effectivePalette. */
 export const highlightPalette = highlightsStore.palette;
 
