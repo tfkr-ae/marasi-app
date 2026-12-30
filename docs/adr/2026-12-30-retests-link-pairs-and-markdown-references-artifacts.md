@@ -1,0 +1,21 @@
+# Retests link pairs independently and Markdown references artifacts offline-safely
+
+Findings can record multiple chronological **Retests** (`Fixed`, `Partial`, or `Vulnerable`) alongside rich Markdown writeups, treatment plans, test case notes, and retest notes. Because Marasi App runs inside a privileged OS webview with access to Wails bindings and the control API—outside the researcher's proxied browser—Markdown rendering shares the same offline threat model as HTTP response rendering (see [2026-11-28-response-render-uses-offline-sandboxed-iframe-and-frontend-decoding.md](2026-11-28-response-render-uses-offline-sandboxed-iframe-and-frontend-decoding.md)).
+
+Three decisions keep retests, evidence, and Markdown consistent between the app and exported reports:
+
+- **Retests link their own request/response pairs, while Artifacts stay owned by findings and test cases.** Each retest holds its own list of linked pairs separate from the finding's original proof-of-concept requests (the same pair may be linked to both without exclusivity), and a finding's remediation badge derives from its chronologically latest retest without ever blocking the finding's `Ready` state. Artifacts are not duplicated onto retests; a finding's Evidence section remains the single owner of its files.
+- **Markdown cites record-scoped artifacts via `artifact:<id>` URIs.** Finding Writeup, finding Treatment plan, finding retest notes, and test case Note can embed images (`![caption](artifact:<id>)`) or link files (`[label](artifact:<id>)`) belonging to that record. Resolution is scoped strictly to the current record's `Artifacts` list: in-app image references load bytes through the Logbook store's `readArtifact` cache into revoked-on-unmount `blob:` URLs (clickable to inspect in a lightbox without starting inline editing), non-image references preview or download the file, and deleted or cross-record IDs render a clear inline "Missing artifact" placeholder without leaking artifacts from another record. Marasi's report export resolves the same `artifact:<id>` URIs into embedded `data:` URIs or filenames.
+- **Markdown renders strictly offline with escaped HTML and preserved line breaks.** The renderer parses GitHub Flavored Markdown with `breaks: true` so existing plain-text records keep their line breaks, escapes every raw HTML token to visible literal text (so XSS payloads like `<script>alert(1)</script>` or `<img onerror=...>` in writeups never execute and never silently disappear), allows only `http://`, `https://` (opened externally via `OpenLink`), and `artifact:<id>` schemes (neutralizing `javascript:`, `data:`, `vbscript:`, and relative URLs), and never emits `<img>` for remote URLs—rendering external image syntax as a safe non-fetching link so viewing untrusted text never emits outbound requests.
+
+## Considered options
+
+- **Attach artifacts directly to individual retests.** Rejected because screenshots and logs already live under the finding's Evidence section and report `### Artifacts` list; splitting ownership across retests complicates storage, deletion, and UI navigation when inline `artifact:<id>` citations in retest notes already place each screenshot in context.
+- **Sanitize rendered HTML by stripping tags with DOMPurify.** Rejected because security researchers routinely paste XSS and HTML injection payloads into finding writeups; silently deleting `<script>` or `<img onerror=...>` erases evidence from the rendered view, whereas escaping raw HTML tokens preserves every character safely and runs purely in Node without a DOM.
+- **Allow remote `https://` images inside Markdown.** Rejected because loading external images inside the app webview bypasses Marasi's proxy and leaks the researcher's IP and engagement timing to third-party or target hosts.
+
+## Consequences
+
+- **One Markdown source works in both the app and exported reports** without separate attachment formats or broken local file paths.
+- **Re-attaching a Drawing or Recipe replaces its artifact with a new ID**, so an older `artifact:<id>` reference shows "Missing artifact" until updated rather than silently rewriting prose.
+- **Test case Description remains plain single-line text**; Markdown rendering applies only to finding Writeup, finding Treatment plan, finding retest notes, and test case Note.

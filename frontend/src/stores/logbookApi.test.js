@@ -314,11 +314,42 @@ test("an artifact reads with its bytes", async () => {
     "GET /artifact/a1": artifactBody("a1"),
     "GET /artifact/a1/content": ({ as }) => (as === "bytes" ? new Uint8Array([1, 2, 3]) : null),
   };
-  const { store } = setup({ routes });
+  const { store, client } = setup({ routes });
   const artifact = await store.readArtifact("a1");
   assert.equal(artifact.Filename, "shot.png");
   assert.equal(artifact.MimeType, "image/png");
   assert.deepEqual([...artifact.Data], [1, 2, 3]);
+
+  // Cached: a second read reuses the first without hitting the service again.
+  const callsAfterFirst = client.calls.length;
+  const again = await store.readArtifact("a1");
+  assert.equal(again, artifact);
+  assert.equal(client.calls.length, callsAfterFirst);
+
+  // Evicted on removal and on project clear.
+  store.applyArtifactRemoved("a1");
+  await store.readArtifact("a1");
+  assert.ok(client.calls.length > callsAfterFirst);
+
+  const callsAfterReload = client.calls.length;
+  store.clear();
+  await store.readArtifact("a1");
+  assert.ok(client.calls.length > callsAfterReload);
+});
+
+test("a failed artifact read is not cached so a retry hits the service", async () => {
+  let attempt = 0;
+  const routes = {
+    "GET /artifact/a1": () => {
+      if (++attempt === 1) throw new Error("temporary failure");
+      return artifactBody("a1");
+    },
+    "GET /artifact/a1/content": () => new Uint8Array([9]),
+  };
+  const { store } = setup({ routes });
+  await assert.rejects(() => store.readArtifact("a1"), /temporary failure/);
+  const recovered = await store.readArtifact("a1");
+  assert.deepEqual([...recovered.Data], [9]);
 });
 
 test("downloading an artifact saves its bytes under its name through the native dialog", async () => {

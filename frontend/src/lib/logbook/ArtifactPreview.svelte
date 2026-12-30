@@ -5,22 +5,27 @@
 	// Bytes come from the store's readArtifact, saving from downloadArtifact.
 	import { onDestroy } from "svelte";
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
-	import { Download, FileIcon, Maximize2, Minimize2 } from "lucide-svelte";
+	import { Check, Copy, Download, FileIcon, Maximize2, Minimize2, X } from "lucide-svelte";
 	import DrawerEditor from "../ledger/DrawerEditor.svelte";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { toastError, toastDone } from "../toasts.js";
+	import { copyWithToast, toastError, toastDone } from "../toasts.js";
 	import { lineWrap } from "../../stores";
 	import { WRAP_SUSPENDED } from "../lineWrap.js";
 	import { artifactBytes, artifactText, formatSize, previewOf } from "./artifacts.js";
+	import { artifactMarkdown } from "./markdown.js";
 
 	/** ArtifactMetadata: { ID, Filename, MimeType, Size }, or null. */
 	export let artifact = null;
 	/** readArtifact(id) and downloadArtifact(id), as the Logbook store has them. */
 	export let store;
+	/** Optional close handler when shown inside an inspect lightbox overlay. */
+	export let onClose = null;
 
 	const toastStore = getToastStore();
 
 	let actual = false;
+	let copied = false;
+	let copiedTimer = null;
 	// Whether a shown long string stopped the lines wrapping.
 	let paused = false;
 	let url = null;
@@ -31,6 +36,7 @@
 
 	$: primary = primaryVariant($modeCurrent);
 	$: kind = artifact ? previewOf(artifact) : null;
+	$: canCopyMarkdown = Boolean(artifact && artifact.ID != null && !String(artifact.ID).startsWith("staged-"));
 	// Key on primitive ID + kind so unrelated Logbook store updates (e.g. typing
 	// in an inline fix or edit modal) never reload or remount the same artifact.
 	$: artifactKey = artifact ? `${artifact.ID}:${kind}` : "";
@@ -38,6 +44,8 @@
 	$: if (artifactKey !== loadedKey) {
 		loadedKey = artifactKey;
 		paused = false;
+		copied = false;
+		clearTimeout(copiedTimer);
 		load(artifact, kind);
 	}
 
@@ -64,7 +72,10 @@
 		if (url) URL.revokeObjectURL(url);
 		url = null;
 	}
-	onDestroy(release);
+	onDestroy(() => {
+		clearTimeout(copiedTimer);
+		release();
+	});
 
 	async function download() {
 		try {
@@ -73,6 +84,16 @@
 		} catch (error) {
 			toastError(toastStore, "Failed to save the artifact", error);
 		}
+	}
+
+	function copyMarkdown() {
+		if (!canCopyMarkdown) return;
+		const md = artifactMarkdown(artifact);
+		if (!md) return;
+		copyWithToast(toastStore, md, "Copied Markdown");
+		copied = true;
+		clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => (copied = false), 1500);
 	}
 
 	const quiet = "flex-none p-0.5 opacity-60 hover:opacity-100";
@@ -92,9 +113,26 @@
 			{:else if kind === "text" && paused}
 				<span class="logbook-wrap-suspended flex-none text-3xs opacity-60" title={WRAP_SUSPENDED}>Not wrapped</span>
 			{/if}
+			{#if canCopyMarkdown}
+				<button
+					type="button"
+					class={quiet}
+					title={copied ? "Copied Markdown" : "Copy Markdown"}
+					aria-label="Copy Markdown"
+					data-copy-markdown
+					on:click={copyMarkdown}
+				>
+					{#if copied}<Check size={12} class="text-success-600 dark:text-success-400" />{:else}<Copy size={12} />{/if}
+				</button>
+			{/if}
 			<button type="button" class={quiet} title="Download" aria-label="Download" on:click={download}
 				><Download size={12} /></button
 			>
+			{#if onClose}
+				<button type="button" class={quiet} title="Close (Esc)" aria-label="Close" on:click={onClose}
+					><X size={13} /></button
+				>
+			{/if}
 		</div>
 		<div class="min-h-0 flex-1 {kind === 'text' ? '' : 'overflow-auto'} bg-surface-100/60 dark:bg-surface-900/60">
 			{#if loaded === undefined}

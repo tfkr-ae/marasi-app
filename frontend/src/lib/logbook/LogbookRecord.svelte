@@ -249,6 +249,8 @@
 										itemKey={t.key}
 										label={t.label}
 										text={record[t.key] ?? ""}
+										markdown={t.markdown}
+										artifacts={record.Artifacts ?? []}
 										editable={t.editable}
 										required={t.missing}
 										maxRem={0}

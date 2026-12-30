@@ -79,6 +79,8 @@
 						itemKey={tab.key}
 						label={tab.label}
 						text={record[tab.key] ?? ""}
+						markdown={tab.markdown}
+						artifacts={record.Artifacts ?? []}
 						editable={tab.editable}
 						required={tab.missing}
 					/>

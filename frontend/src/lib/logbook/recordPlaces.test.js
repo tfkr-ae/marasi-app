@@ -68,6 +68,13 @@ test("a finding's text sits in Writeup | Treatment plan tabs, a missing one mark
     ["WriteUp", "Writeup", false, true],
     ["TreatmentPlan", "Treatment plan", true, true],
   ]);
+  assert.deepEqual(
+    textTabsOf("finding", finding()).map((t) => [t.key, t.markdown]),
+    [
+      ["WriteUp", true],
+      ["TreatmentPlan", true],
+    ],
+  );
 });
 
 test("a test case's text sits in Note | Description | Findings tabs; Description is read-only", () => {
@@ -76,6 +83,14 @@ test("a test case's text sits in Note | Description | Findings tabs; Description
     ["Description", "Description", false, false],
     ["Findings", "Findings", false, false],
   ]);
+  assert.deepEqual(
+    textTabsOf("testCase", testCase()).map((t) => [t.key, t.markdown]),
+    [
+      ["Note", true],
+      ["Description", false],
+      ["Findings", false],
+    ],
+  );
   assert.equal(textTabsOf("testCase", testCase({ Note: "n" }))[0].missing, false);
 });
 
@@ -93,10 +108,11 @@ test("an item's place is its text tab, or none for chips and the evidence", () =
   assert.equal(textTabOf("finding", null), null);
 });
 
-test("a click on the text edits it, unless it ends a selection or lands on a button", () => {
+test("a click on the text edits it, unless it ends a selection or lands on a button or interactive element", () => {
   assert.equal(clickEdits({ selection: "", onButton: false }), true);
   assert.equal(clickEdits({ selection: "steps to", onButton: false }), false);
   assert.equal(clickEdits({ selection: "", onButton: true }), false);
+  assert.equal(clickEdits({ selection: "", onInteractive: true }), false);
 });
 
 test("a click inside a selection it didn't make edits: it ends no selection", () => {

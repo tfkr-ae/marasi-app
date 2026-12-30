@@ -41,15 +41,25 @@ const TEXT_TABS = {
   ],
 };
 
+// Text fields rendered as Markdown (a test case's Description stays plain text).
+const MARKDOWN_ITEMS = new Set(["WriteUp", "TreatmentPlan", "Note"]);
+
 /**
- * The record's text tabs: { key, label, missing, editable }. `missing`
- * marks a required item not done; `editable` is an inline fix item.
+ * The record's text tabs: { key, label, missing, editable, markdown }. `missing`
+ * marks a required item not done; `editable` is an inline fix item; `markdown`
+ * marks fields rendered as offline-safe Markdown.
  */
 export function textTabsOf(kind, record) {
   const items = completenessOf(kind, record).items;
   return TEXT_TABS[kind].map(([key, label]) => {
     const item = items.find((i) => i.key === key);
-    return { key, label, missing: !!item && item.required && !item.done, editable: !!item };
+    return {
+      key,
+      label,
+      missing: !!item && item.required && !item.done,
+      editable: !!item,
+      markdown: MARKDOWN_ITEMS.has(key),
+    };
   });
 }
 
@@ -108,11 +118,16 @@ export function evidenceLayoutOf({ full = false, mobile = false, width = 0 }) {
   };
 }
 
+/** Selector for interactive elements inside rendered prose whose clicks should not start editing. */
+export const INTERACTIVE_TEXT_TARGET =
+  "button, a, img, [data-artifact-inspect], [data-artifact-link], [data-external-link]";
+
 /**
  * Whether a click on rendered text starts its inline fix: not when it lands
- * on a button, or ends a selection (one there now that wasn't at the press;
- * a click inside an earlier selection ends none).
+ * on a button, link, inline artifact image/link, or ends a selection (one
+ * there now that wasn't at the press; a click inside an earlier selection
+ * ends none).
  */
-export function clickEdits({ selection = "", selectionAtPress = "", onButton = false }) {
-  return !onButton && (!selection || selection === selectionAtPress);
+export function clickEdits({ selection = "", selectionAtPress = "", onButton = false, onInteractive = false }) {
+  return !onButton && !onInteractive && (!selection || selection === selectionAtPress);
 }

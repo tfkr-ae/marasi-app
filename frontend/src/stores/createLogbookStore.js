@@ -719,6 +719,38 @@ export function createLogbookStore(api, timers = globalThis) {
     applyLink(kind, id, request, false);
   }
 
+  // In-memory cache of fetched artifacts (by string ID), bounded and cleared
+  // on project switch or artifact removal so inline Markdown images and
+  // ArtifactPreview reuse one fetch without leaking across projects.
+  const ARTIFACT_CACHE_LIMIT = 64;
+  const artifactCache = new Map();
+
+  function readArtifact(id) {
+    const key = String(id);
+    if (artifactCache.has(key)) {
+      const hit = artifactCache.get(key);
+      // Touch entry to keep recently used artifacts warm.
+      artifactCache.delete(key);
+      artifactCache.set(key, hit);
+      return hit;
+    }
+    const atEpoch = epoch;
+    const pending = Promise.resolve()
+      .then(() => api.getArtifact(id))
+      .catch((error) => {
+        if (artifactCache.get(key) === pending) artifactCache.delete(key);
+        throw error;
+      });
+    if (atEpoch === epoch) {
+      artifactCache.set(key, pending);
+      if (artifactCache.size > ARTIFACT_CACHE_LIMIT) {
+        const oldest = artifactCache.keys().next().value;
+        artifactCache.delete(oldest);
+      }
+    }
+    return pending;
+  }
+
   // Forgets the project's records and the Logbook's filters, and ignores
   // lists still on their way, before another project opens.
   function clear() {
@@ -727,6 +759,7 @@ export function createLogbookStore(api, timers = globalThis) {
     changed.clear();
     deleted.clear();
     lastRead.clear();
+    artifactCache.clear();
     pending = null;
     stale.clear();
     timers.clearTimeout(staleTimer);
@@ -1274,6 +1307,7 @@ export function createLogbookStore(api, timers = globalThis) {
 
   /** An artifact deleted elsewhere leaves whichever record held it. */
   function applyArtifactRemoved(id) {
+    artifactCache.delete(String(id));
     for (const kind of ["finding", "testCase"])
       for (const r of recordsOf(get(store), kind))
         if ((r.Artifacts ?? []).some((a) => a.ID === id))
@@ -1384,6 +1418,7 @@ export function createLogbookStore(api, timers = globalThis) {
       }
       for (const id of missingFrom(artifactIds(original), artifactIds(draft))) {
         await action.step(() => calls.deleteArtifact(id));
+        artifactCache.delete(String(id));
         advance({ Artifacts: original.Artifacts.filter((a) => a.ID !== id) });
       }
     } catch (error) {
@@ -1571,7 +1606,7 @@ export function createLogbookStore(api, timers = globalThis) {
     // when cancelled).
     readPair: (id, parts) => api.getPair(id, parts),
     listLinkedRows: (kind, id, limit) => api.listLinkedRows(kind, id, limit),
-    readArtifact: (id) => api.getArtifact(id),
+    readArtifact,
     downloadArtifact: (id) => api.downloadArtifact(id),
     // Report export: the template names, restoring the default template,
     // and rendering a report and saving it (false when cancelled).
