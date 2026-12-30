@@ -7,26 +7,51 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { Compartment, EditorState, Facet, StateField, Transaction } from "@codemirror/state";
 import { Decoration, drawSelection, EditorView, keymap, lineNumbers, ViewPlugin, WidgetType } from "@codemirror/view";
 import { visibleLines } from "../visibleLines.js";
-import { hexProblem, hexToBytes, layoutChanges, readable, tidyHex } from "./hex.js";
+import { hexToBytes, isSpace, layoutChanges, readable, tidyHex } from "./hex.js";
 
 const perRowOf = Facet.define({ combine: ([first]) => first ?? 16 });
 const row = new Compartment();
 
 // The changes that lay `doc` out, none while it isn't whole hex.
-function layoutOf(doc, perRow) {
-  const text = doc.toString();
-  return hexProblem(text) ? [] : layoutChanges(text, perRow);
+const layoutOf = (doc, perRow) => layoutChanges(doc.toString(), perRow);
+
+// `changes` with each run of them that has no end of a selection in it made
+// one change. A byte typed moves every row after it, and the history compares
+// each change of an edit with each of the edit before: a change per row froze
+// the app for seconds in a large message. An end of a selection inside a
+// merged change would lose its place.
+function merged(doc, changes, ranges) {
+  const holds = (start, end) => ranges.some(({ from, to }) => (start <= from && from <= end) || (start <= to && to <= end));
+  const runs = [];
+  for (const change of changes) {
+    const run = runs.at(-1);
+    if (run && !holds(run[0].from, change.to)) run.push(change);
+    else runs.push([change]);
+  }
+  return runs.map((run) => {
+    if (run.length === 1) return run[0];
+    const { from } = run[0];
+    const { to } = run.at(-1);
+    const text = doc.sliceString(from, to);
+    let insert = "";
+    let at = from;
+    for (const change of run) {
+      insert += text.slice(at - from, change.from - from) + change.insert;
+      at = change.to;
+    }
+    return { from, to, insert };
+  });
 }
 
 const layOut = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged) return tr;
-  const changes = layoutOf(tr.newDoc, tr.startState.facet(perRowOf));
+  const changes = merged(tr.newDoc, layoutOf(tr.newDoc, tr.startState.facet(perRowOf)), tr.newSelection.ranges);
   return changes.length ? [tr, { changes, sequential: true }] : tr;
 });
 
 // Undo skips that filter, and may bring back rows of another width.
-const layOutUndone = EditorView.updateListener.of(({ view, docChanged }) => {
-  if (!docChanged) return;
+const layOutUndone = EditorView.updateListener.of(({ view, transactions }) => {
+  if (!transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"))) return;
   const changes = layoutOf(view.state.doc, view.state.facet(perRowOf));
   if (changes.length) view.dispatch({ changes, filter: false, annotations: Transaction.addToHistory.of(false) });
 });
@@ -42,19 +67,29 @@ export function setPerRow(view, perRow) {
   });
 }
 
-// How many bytes come before each line, a half-typed one counted.
-function countBytes(doc) {
-  const before = [];
-  let count = 0;
-  for (const line of doc.iterLines()) {
+// How many bytes come before each line, a half-typed one counted. `before` has
+// those of the lines up to the first one to count.
+function countBytes(doc, before = [0]) {
+  let count = before.at(-1);
+  for (const line of doc.iterLines(before.length)) {
+    let digits = 0;
+    for (let at = 0; at < line.length; at++) {
+      if (isSpace(line.charCodeAt(at))) digits = 0;
+      else if (digits++ % 2 === 0) count++;
+    }
     before.push(count);
-    for (const digits of line.matchAll(/\S+/g)) count += Math.ceil(digits[0].length / 2);
   }
+  before.pop();
   return before;
 }
 const offsets = StateField.define({
   create: ({ doc }) => countBytes(doc),
-  update: (value, tr) => (tr.docChanged ? countBytes(tr.newDoc) : value),
+  update(value, tr) {
+    if (!tr.docChanged) return value;
+    let first = tr.startState.doc.length;
+    tr.changes.iterChangedRanges((from) => (first = Math.min(first, from)));
+    return countBytes(tr.newDoc, value.slice(0, tr.startState.doc.lineAt(first).number));
+  },
 });
 
 /** The offset of the first byte on line `number`, in hex. */

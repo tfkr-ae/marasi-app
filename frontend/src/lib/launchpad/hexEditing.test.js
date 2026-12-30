@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { undo } from "@codemirror/commands";
+import { redo, undo } from "@codemirror/commands";
+import { layHex } from "./hex.js";
 import { deleteDigit, hexEditing, offsetOf, setPerRow } from "./hexEditing.js";
 
 // What the module uses of an editor's view. "|" is the cursor.
@@ -14,7 +15,7 @@ function setup(shown, perRow = 4) {
       const startState = view.state;
       const tr = specs[0]?.state ? specs[0] : startState.update(...specs);
       view.state = tr.state;
-      for (const listener of tr.state.facet(EditorView.updateListener)) listener({ view, startState, state: tr.state, docChanged: tr.docChanged });
+      for (const listener of tr.state.facet(EditorView.updateListener)) listener({ view, startState, state: tr.state, docChanged: tr.docChanged, transactions: [tr] });
     },
   };
   return {
@@ -44,7 +45,45 @@ test("undo takes a byte back with the layout it made", () => {
   const pane = setup("47 45| 54 20\n2f");
   pane.type("0a");
   undo(pane.view);
-  assert.equal(pane.shown().replace("|", ""), "47 45 54 20\n2f");
+  assert.equal(pane.shown(), "47 45| 54 20\n2f");
+  redo(pane.view);
+  assert.equal(pane.shown(), "47 45 0a| 54\n20 2f");
+});
+
+// The history compares each change of an edit with each of the one before, so
+// a change per row takes seconds in a large message.
+test("a byte that moves every later row is a few changes, and one undo takes back what was typed at once", () => {
+  const pane = setup(layHex(new Uint8Array(400), 4));
+  const { doc } = pane.view.state;
+  pane.view.dispatch({ selection: { anchor: doc.line(50).from } });
+  for (const char of "0a0d") {
+    const tr = pane.view.state.update(pane.view.state.replaceSelection(char), { userEvent: "input.type", annotations: Transaction.time.of(1) });
+    let ranges = 0;
+    tr.changes.iterChangedRanges(() => ranges++, true);
+    assert.ok(ranges < 5, `${ranges} changes`);
+    pane.view.dispatch(tr);
+  }
+  assert.equal(offsetOf(pane.view.state, 101), "0190");
+  undo(pane.view);
+  assert.ok(pane.view.state.doc.eq(doc));
+});
+
+test("a cursor past an edit keeps its byte when the rows move", () => {
+  const pane = setup("47 45 54 20\n2f 2f 20 48\n54 5|4 50 2f\n31");
+  pane.view.dispatch({ changes: { from: 0, insert: "0a " } });
+  assert.equal(pane.shown(), "0a 47 45 54\n20 2f 2f 20\n48 54 5|4 50\n2f 31");
+
+  const multi = EditorState.create({
+    doc: "47 45 54 20\n2f 2f 20 48\n54 54 50 2f\n31",
+    selection: EditorSelection.create([EditorSelection.cursor(6), EditorSelection.cursor(28)]),
+    extensions: [EditorState.allowMultipleSelections.of(true), hexEditing({ perRow: 4 })],
+  });
+  const next = multi.update({ changes: { from: 0, insert: "0a " } }).state;
+  assert.equal(next.doc.toString(), "0a 47 45 54\n20 2f 2f 20\n48 54 54 50\n2f 31");
+  assert.deepEqual(
+    next.selection.ranges.map((r) => r.head),
+    [9, 31],
+  );
 });
 
 test("deleting passes over the space between bytes", () => {
@@ -61,12 +100,14 @@ test("deleting passes over the space between bytes", () => {
 });
 
 test("another row width lays the bytes out again, and undo still brings bytes back whole", () => {
-  const pane = setup("47 45 54 20\n2f|");
+  const pane = setup("47 45 54 20\n2f 2f| 20 48\n54 54 50 2f\n31");
   pane.type("0a");
   setPerRow(pane.view, 2);
-  assert.equal(pane.view.state.doc.toString(), "47 45\n54 20\n2f 0a");
+  assert.equal(pane.view.state.doc.toString(), "47 45\n54 20\n2f 2f\n0a 20\n48 54\n54 50\n2f 31");
   undo(pane.view);
-  assert.equal(pane.view.state.doc.toString(), "47 45\n54 20\n2f");
+  assert.equal(pane.view.state.doc.toString(), "47 45\n54 20\n2f 2f\n20 48\n54 54\n50 2f\n31");
+  redo(pane.view);
+  assert.equal(pane.view.state.doc.toString(), "47 45\n54 20\n2f 2f\n0a 20\n48 54\n54 50\n2f 31");
 });
 
 test("each row's offset counts the bytes before it, whatever is half typed", () => {

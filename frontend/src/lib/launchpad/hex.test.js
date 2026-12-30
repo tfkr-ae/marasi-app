@@ -62,6 +62,8 @@ test("laying out again changes only the space between bytes", () => {
     ["\n", 2, ""],
   ]) assert.equal(apply(text, layoutChanges(text, per)), laid);
   assert.deepEqual(layoutChanges("47 45\n54", 2), []);
+  assert.deepEqual(layoutChanges("47 4", 2), []);
+  assert.deepEqual(layoutChanges("474g", 2), []);
 });
 
 test("readable characters show as themselves, the others as a dot", () => {
