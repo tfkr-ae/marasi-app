@@ -14,7 +14,7 @@ import { service } from "../lib/service/index.js";
 import { layoutAreas } from "./workspaceLayoutStore.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { armoryStore } from "./armoryStore";
-import { relinked } from "./relinked.js";
+import { logbookStore } from "./logbookStore.js";
 import { APP_CLIENT } from "./clientSettingsApi.js";
 import { createExclusion, EXCLUSION_KEY } from "./contentTypeExclusion.js";
 import { createLedgerExclusion, createSourceExclusion, SOURCE_EXCLUSION_KEY } from "./sourceExclusion.js";
@@ -67,11 +67,13 @@ const api = createLedgerApi(service, { exclusion: contentTypeExclusion, sources:
 
 export const ledgerStore = createLedgerStore({
   ...api,
-  // The finding and test case lists reread their links afterwards.
-  linkTraffic: (selection, target) => relinked(api.linkTraffic(selection, target), target.Kind),
-  unlinkTraffic: (selection, target) => relinked(api.unlinkTraffic(selection, target), target.Kind),
+  // The findings' and test cases' links follow each change.
+  linkTraffic: (selection, target) =>
+    logbookStore.applyOwnChange(api.linkTraffic(selection, target), "link", selection, target),
+  unlinkTraffic: (selection, target) =>
+    logbookStore.applyOwnChange(api.unlinkTraffic(selection, target), "unlink", selection, target),
   // Deleting drops the pairs' links too.
-  deleteTraffic: (selection) => relinked(api.deleteTraffic(selection), "all"),
+  deleteTraffic: (selection) => logbookStore.applyOwnChange(api.deleteTraffic(selection), "delete", selection),
   // Armory templates go through their store, so its list stays current.
   sendToArmory: (requestId) => armoryStore.createTemplateFromRequest(requestId),
 });

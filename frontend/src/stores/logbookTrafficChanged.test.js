@@ -32,9 +32,13 @@ function setup({ findings = [], testCases = [] } = {}) {
     if (!record) throw new Error(`no ${kind} ${id}`);
     return structuredClone(record);
   };
+  const list = (kind) => async () => {
+    reads.push([kind, "all"]);
+    return [...server[kind].values()].map((r) => structuredClone(r));
+  };
   const api = {
-    listFindings: async () => [...server.finding.values()].map((f) => structuredClone(f)),
-    listTestCases: async () => [...server.testCase.values()].map((t) => structuredClone(t)),
+    listFindings: list("finding"),
+    listTestCases: list("testCase"),
     getFinding: read("finding"),
     getTestCase: read("testCase"),
   };
@@ -42,8 +46,12 @@ function setup({ findings = [], testCases = [] } = {}) {
   const store = createLogbookStore(api, timers);
   const events = logbookEvents(store);
   const emit = (data) => events["traffic.changed"](data);
+  const populate = async () => {
+    await store.populate();
+    reads.length = 0;
+  };
   const change = (kind, id, fields) => server[kind].set(id, { ...server[kind].get(id), ...fields });
-  return { store, emit, settle, change, reads };
+  return { store: { ...store, populate }, emit, settle, change, reads };
 }
 
 test("another client's bulk link to a finding shows on it once the burst settles", async () => {
@@ -185,4 +193,104 @@ test("a read that lands after the project closed changes nothing", async () => {
   await settle();
 
   assert.deepEqual(get(store).findings, []);
+});
+
+// This app's own bulk calls (applyOwnChange) end in the same traffic.changed.
+const byIds = (...ids) => ({ ids });
+const byQuery = { query: "host = x", as_of: "2026-11-07T10:00:00Z" };
+
+test("this app's own links to launchpads read nothing", async () => {
+  const { store, emit, settle, reads } = setup({ findings: [finding({ Requests: [R1] })] });
+  await store.populate();
+
+  assert.equal(await store.applyOwnChange(Promise.resolve(1), "link", byIds(R2), { Kind: "launchpad", ID: PAD }), 1);
+  assert.equal(await store.applyOwnChange(Promise.resolve(9), "link", byQuery, { Kind: "launchpad", ID: PAD }), 9);
+  emit({ change: "link", count: 1, selection: byIds(R2), target: { kind: "launchpad", id: PAD } });
+  await settle();
+
+  assert.deepEqual(reads, []);
+  assert.deepEqual(get(store).findings[0].Requests, [R1]);
+});
+
+test("this app's own links by id show at once, and a burst with its events reads the record once", async () => {
+  const { store, emit, settle, change, reads } = setup({ findings: [finding()], testCases: [testCase()] });
+  await store.populate();
+
+  const target = { Kind: "finding", ID: F1 };
+  await store.applyOwnChange(Promise.resolve(1), "link", byIds(R1), target);
+  emit({ change: "link", count: 1, selection: byIds(R1), target: { kind: "finding", id: F1 } });
+  // Marasi knows no R2 any more, so only its record can say so.
+  await store.applyOwnChange(Promise.resolve(0), "link", byIds(R2), target);
+  assert.deepEqual(get(store).findings[0].Requests, [R1, R2]);
+  assert.deepEqual(reads, []);
+
+  change("finding", F1, { Requests: [R1] });
+  await settle();
+  assert.deepEqual(reads, [["finding", F1]]);
+  assert.deepEqual(get(store).findings[0].Requests, [R1], "the read settles what the links really are");
+
+  await store.applyOwnChange(Promise.resolve(1), "unlink", byIds(R1), { Kind: "test_case", ID: T1 });
+  assert.deepEqual(get(store).testCases[0].Requests, []);
+});
+
+test("this app's own link by query reads its record at once, not once per quick link", async () => {
+  const { store, emit, settle, change, reads } = setup({ findings: [finding()] });
+  await store.populate();
+
+  change("finding", F1, { Requests: [R1, R2] });
+  emit({ change: "link", count: 2, selection: byQuery, target: { kind: "finding", id: F1 } });
+  const link = () => store.applyOwnChange(Promise.resolve(2), "link", byQuery, { Kind: "finding", ID: F1 });
+  await Promise.all([link(), link(), link()]);
+  assert.deepEqual(reads, [["finding", F1]], "the first reads at once, and the others wait");
+  await settle();
+  assert.deepEqual(get(store).findings[0].Requests, [R1, R2]);
+  assert.equal(reads.length, 2, "one read covers the rest");
+});
+
+test("this app's own delete drops listed ids without a read, and reads the lists after a query", async () => {
+  const { store, emit, settle, change, reads } = setup({ findings: [finding({ Requests: [R1, R2] })], testCases: [testCase()] });
+  await store.populate();
+
+  await store.applyOwnChange(Promise.resolve(1), "delete", byIds(R1));
+  assert.deepEqual(get(store).findings[0].Requests, [R2]);
+  assert.deepEqual(get(store).testCases[0].Requests, []);
+  await settle();
+  assert.deepEqual(reads, []);
+
+  change("finding", F1, { Requests: [] });
+  change("testCase", T1, { Requests: [] });
+  emit({ change: "delete", count: 1, selection: byQuery });
+  await store.applyOwnChange(Promise.resolve(1), "delete", byQuery);
+  await settle();
+  assert.deepEqual(reads, [["finding", "all"], ["testCase", "all"]]);
+  assert.deepEqual(get(store).findings[0].Requests, []);
+});
+
+test("this app's own link while the edit session has unsaved text keeps the text", async () => {
+  const { store, settle, change } = setup({ findings: [finding({ Requests: [R1] })] });
+  await store.populate();
+  store.edit("finding", F1);
+  store.updateDraft({ WriteUp: "Mine, unsaved" });
+
+  change("finding", F1, { Requests: [R1, R2] });
+  await store.applyOwnChange(Promise.resolve(1), "link", byIds(R2), { Kind: "finding", ID: F1 });
+  assert.equal(get(store).session.draft.WriteUp, "Mine, unsaved");
+  assert.deepEqual(get(store).session.draft.Requests, [R1, R2]);
+  await settle();
+  assert.equal(get(store).session.draft.WriteUp, "Mine, unsaved");
+});
+
+test("this app's own link that fails, or lands after the project closed, changes nothing", async () => {
+  const { store, settle, reads } = setup({ findings: [finding()] });
+  await store.populate();
+  const target = { Kind: "finding", ID: F1 };
+
+  await assert.rejects(store.applyOwnChange(Promise.reject(new Error("refused")), "link", byIds(R1), target), /refused/);
+  assert.deepEqual(get(store).findings[0].Requests, []);
+
+  const late = store.applyOwnChange(Promise.resolve(1), "link", byIds(R1), target);
+  store.clear();
+  assert.equal(await late, 1);
+  await settle();
+  assert.deepEqual(reads, []);
 });

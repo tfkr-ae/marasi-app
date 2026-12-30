@@ -687,6 +687,9 @@ export function createLogbookStore(api, timers = globalThis) {
   async function populate() {
     const at = (listRead = ++clock);
     const started = epoch;
+    stale.clear();
+    timers.clearTimeout(staleTimer);
+    staleTimer = null;
     const [findings, testCases] = await Promise.all([api.listFindings(), api.listTestCases()]);
     if (started !== epoch || listRead !== at) return;
     store.update((state) =>
@@ -1263,10 +1266,12 @@ export function createLogbookStore(api, timers = globalThis) {
     });
 
   /** A request linked to (`linked` true) or unlinked from a record elsewhere. */
-  const applyLink = (kind, id, request, isLinked) =>
+  const applyLink = (kind, id, request, isLinked) => applyLinks(kind, id, [request], isLinked);
+
+  const applyLinks = (kind, id, changed, isLinked) =>
     patchRecord(kind, id, (r) => {
-      const requests = (r.Requests ?? []).filter((x) => x !== request);
-      return { ...r, Requests: isLinked ? [...requests, request] : requests };
+      const requests = missingFrom(r.Requests ?? [], changed);
+      return { ...r, Requests: isLinked ? [...requests, ...changed] : requests };
     });
 
   /** A finding retest created or updated here or elsewhere. Preserves Requests when omitted. */
@@ -1446,8 +1451,11 @@ export function createLogbookStore(api, timers = globalThis) {
   }
 
   const STALE_CONCURRENCY = 4;
+  // The workers of readStale still reading.
+  let staleReaders = 0;
 
   function readStale() {
+    timers.clearTimeout(staleTimer);
     staleTimer = null;
     const records = [...stale.values()];
     stale.clear();
@@ -1455,6 +1463,7 @@ export function createLogbookStore(api, timers = globalThis) {
     let next = 0;
     const workers = Math.min(STALE_CONCURRENCY, records.length);
     for (let w = 0; w < workers; w++) {
+      staleReaders++;
       (async () => {
         while (next < records.length) {
           const [kind, id] = records[next++];
@@ -1464,6 +1473,7 @@ export function createLogbookStore(api, timers = globalThis) {
             console.error(`Rereading ${kind} ${id} failed:`, err);
           }
         }
+        staleReaders--;
       })();
     }
   }
@@ -1538,6 +1548,32 @@ export function createLogbookStore(api, timers = globalThis) {
       }
       return nextState === state ? state : refreshFix(nextState);
     });
+  }
+
+  /**
+   * Waits for this app's own bulk `call` ("link", "unlink" or "delete" of
+   * `selection`; `target` as { Kind, ID }) and resolves to its count, with
+   * the links it changed right without waiting for the call's
+   * traffic.changed. Listed ids change in place, and the one read that
+   * follows a burst is shared with that event. After a query, whose pairs
+   * aren't known here, the target is read at once, or both lists after a
+   * delete. A launchpad target changes nothing here.
+   */
+  async function applyOwnChange(call, change, selection, target) {
+    const started = epoch;
+    const count = await call;
+    if (started !== epoch) return count;
+    if (change === "delete") {
+      if (selection.ids) applyTrafficChanged({ change, selection });
+      else populate().catch((err) => console.error("Rereading links failed:", err));
+      return count;
+    }
+    const kind = TARGET_KINDS[target.Kind];
+    if (!kind) return count;
+    if (selection.ids) applyLinks(kind, target.ID, selection.ids.map(String), change === "link");
+    markStale(kind, target.ID);
+    if (!selection.ids && !staleReaders) readStale();
+    return count;
   }
 
   /** An artifact uploaded elsewhere joins its finding or test case. */
@@ -1882,6 +1918,7 @@ export function createLogbookStore(api, timers = globalThis) {
     applyArtifact,
     applyArtifactRemoved,
     applyTrafficChanged,
+    applyOwnChange,
     reload,
     resync,
     populate,
