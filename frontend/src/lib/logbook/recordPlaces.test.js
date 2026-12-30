@@ -57,6 +57,16 @@ test("the readiness chip names the missing required items, linked requests inclu
 test("a record with every required item reads Ready", () => {
   const full = finding({ WriteUp: "x", CVSSVector: "CVSS:3.1/AV:N", CVSSScore: 5, TreatmentPlan: "y", Requests: [5] });
   assert.deepEqual(readinessOf("finding", full), { ready: true, done: 4, total: 4, missing: [] });
+  assert.deepEqual(
+    readinessOf("finding", { ...full, Retests: [] }),
+    { ready: true, done: 4, total: 4, missing: [] },
+    "zero retests never block Ready",
+  );
+  assert.deepEqual(
+    readinessOf("finding", { ...full, Retests: [{ ID: "rt1", Status: "Vulnerable", Requests: [] }] }),
+    { ready: true, done: 4, total: 4, missing: [] },
+    "retests never change Ready or required counts",
+  );
   assert.equal(readinessOf("testCase", testCase({ Note: "n" })).ready, true);
   assert.deepEqual(readinessOf("testCase", testCase()).missing, ["Note"]);
 });

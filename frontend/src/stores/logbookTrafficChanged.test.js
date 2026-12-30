@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { completenessOf, createLogbookStore, openRecordOf } from "./createLogbookStore.js";
 import { logbookEvents } from "./logbookEvents.js";
-import { finding as makeFinding, settleTimers, testCase as makeTestCase } from "./logbookFixtures.js";
+import { finding as makeFinding, retest as makeRetest, settleTimers, testCase as makeTestCase } from "./logbookFixtures.js";
 
 const F1 = "11111111-1111-1111-1111-111111111111";
 const F2 = "66666666-6666-6666-6666-666666666666";
@@ -77,7 +77,17 @@ test("another client's bulk unlink from a test case leaves its evidence", async 
 
 test("another client's delete by id drops the pairs from every record's links without a read", async () => {
   const { store, emit, settle, reads } = setup({
-    findings: [finding({ Requests: [R1, R2] }), finding({ ID: F2, Requests: [R2] })],
+    findings: [
+      finding({
+        Requests: [R1, R2],
+        Retests: [makeRetest("rt1", { FindingID: F1, Requests: [R1, R2] })],
+      }),
+      finding({
+        ID: F2,
+        Requests: [],
+        Retests: [makeRetest("rt2", { FindingID: F2, Requests: [R1] })],
+      }),
+    ],
     testCases: [testCase()],
   });
   await store.populate();
@@ -86,25 +96,37 @@ test("another client's delete by id drops the pairs from every record's links wi
   await settle();
 
   assert.deepEqual(reads, []);
-  assert.deepEqual(get(store).findings.map((f) => [f.ID, f.Requests]), [[F1, [R2]], [F2, [R2]]]);
+  assert.deepEqual(get(store).findings.map((f) => [f.ID, f.Requests]), [[F1, [R2]], [F2, []]]);
+  assert.deepEqual(
+    get(store).findings.map((f) => [f.ID, f.Retests.map((rt) => rt.Requests)]),
+    [
+      [F1, [[R2]]],
+      [F2, [[]]],
+    ],
+  );
   assert.deepEqual(get(store).testCases[0].Requests, []);
   assert.equal(completenessOf("testCase", get(store).testCases[0]).items.find((i) => i.key === "Requests")?.done, false);
 });
 
 test("another client's delete by query rereads the records with links", async () => {
   const { store, emit, settle, change, reads } = setup({
-    findings: [finding({ Requests: [R1] }), finding({ ID: F2, Requests: [] })],
+    findings: [
+      finding({ Requests: [R1] }),
+      finding({ ID: F2, Requests: [], Retests: [makeRetest("rt2", { FindingID: F2, Requests: [R2] })] }),
+    ],
     testCases: [testCase()],
   });
   await store.populate();
 
   change("finding", F1, { Requests: [] });
+  change("finding", F2, { Retests: [makeRetest("rt2", { FindingID: F2, Requests: [] })] });
   change("testCase", T1, { Requests: [] });
   emit({ change: "delete", count: 1, selection: { query: "host = x", as_of: "2026-11-07T10:00:00Z" } });
   await settle();
 
-  assert.deepEqual(reads, [["finding", F1], ["testCase", T1]], "F2 links nothing, so it stays as read");
+  assert.deepEqual(reads, [["finding", F1], ["finding", F2], ["testCase", T1]], "F2 has a retest link, so it is reread too");
   assert.deepEqual(get(store).findings[0].Requests, []);
+  assert.deepEqual(get(store).findings[1].Retests[0].Requests, []);
   assert.deepEqual(get(store).testCases[0].Requests, []);
 });
 

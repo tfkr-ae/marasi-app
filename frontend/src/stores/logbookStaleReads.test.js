@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { completenessOf, createLogbookStore } from "./createLogbookStore.js";
-import { finding as makeFinding, settleTimers } from "./logbookFixtures.js";
+import { finding as makeFinding, retest as makeRetest, settleTimers } from "./logbookFixtures.js";
 
 const F1 = "11111111-1111-1111-1111-111111111111";
 const R1 = "33333333-3333-3333-3333-333333333333";
@@ -33,6 +33,9 @@ function setup(findings) {
     listTestCases: async () => [],
     getFinding: () => new Promise((resolve) => held.push(resolve)),
     unlinkRequestFromFinding: async () => {},
+    createFindingRetest: async (findingId, fields) =>
+      makeRetest("rt-new", { FindingID: findingId, ...fields }),
+    deleteFindingRetest: async () => {},
   };
   const { timers, flush, settle } = settleTimers();
   const store = createLogbookStore(api, timers);
@@ -160,4 +163,34 @@ test("this app's own unlink while a reread is on the way survives the older snap
   await answer(0, finding({ Requests: [R1] }));
 
   assert.deepEqual(listed().Requests, []);
+});
+
+test("retest changes while a reread is on the way survive the older snapshot", async () => {
+  const rtOld = makeRetest("rt-old", { FindingID: F1, Status: "Vulnerable", Requests: [R1] });
+  const { store, held, settle, answer, link, listed } = setup([finding({ Retests: [rtOld] })]);
+  await store.populate();
+
+  link();
+  await settle();
+  await store.createRetest(F1, { Status: "Fixed", Note: "Patched", TestedAt: "2026-11-10T10:00:00Z", Requests: [R2] });
+  await store.deleteRetest(F1, "rt-old");
+  await answer(0, finding({ Requests: [R1], Retests: [rtOld] }));
+
+  assert.deepEqual(listed().Retests.map((r) => [r.ID, r.Status, r.Requests]), [["rt-new", "Fixed", [R2]]]);
+  await settle();
+  assert.equal(held.length, 2, "a fresh read follows the superseded one");
+});
+
+test("a retest pair deleted by id while a reread is on the way stays gone", async () => {
+  const rt1 = makeRetest("rt1", { FindingID: F1, Status: "Partial", Requests: [R1] });
+  const { store, held, settle, answer, link, listed } = setup([finding({ Requests: [], Retests: [rt1] })]);
+  await store.populate();
+
+  link();
+  await settle();
+  store.applyTrafficChanged({ change: "delete", count: 1, selection: { ids: [R1] } });
+  assert.deepEqual(listed().Retests[0].Requests, []);
+
+  await answer(0, finding({ Requests: [], Retests: [rt1] }));
+  assert.deepEqual(listed().Retests[0].Requests, [], "the older snapshot does not bring the retest pair back");
 });

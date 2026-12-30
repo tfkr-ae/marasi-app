@@ -20,8 +20,9 @@
 	import RecordTexts from "./RecordTexts.svelte";
 	import { PHONE_TABS, fixOn, phoneTabOf, phoneTabsOf, textTabsOf } from "./recordPlaces.js";
 	import { swipePanes, tabsTakeSwipe } from "../paneSwipe.js";
+	import { RETEST_BADGE } from "./retestColors.js";
 	import { SEVERITY_BADGE } from "./severityColors.js";
-	import { ITEMS, linkedOf } from "../../stores/logbookStore";
+	import { ITEMS, latestRetestOf, linkedOf } from "../../stores/logbookStore";
 
 	const ITEM_LABEL = Object.fromEntries([...ITEMS.finding, ...ITEMS.testCase].map((i) => [i.key, i.label]));
 
@@ -71,6 +72,7 @@
 		handleSaveResult(await store.saveRequestsFix());
 	}
 	$: links = linkedOf($store, kind, record);
+	$: latestRetest = kind === "finding" ? latestRetestOf(record) : null;
 	// A record opens at the item it opened on (`focus`, else the first
 	// missing one its fix arrived at): its tab, chip or the evidence's Link,
 	// with the fix open and scrolled into view; else at the top. On a phone
@@ -186,6 +188,14 @@
 			<span class="record-badge badge flex-none px-2.5 py-1.5 text-xs leading-5 font-bold {SEVERITY_BADGE[record.Severity] ?? 'variant-soft'}"
 				>{record.Severity || "None"}</span
 			>
+			{#if latestRetest}
+				<span
+					class="record-retest-badge logbook-retest-badge badge flex-none px-2 py-1.5 text-xs leading-5 font-semibold {RETEST_BADGE[latestRetest.Status] ?? 'variant-soft'}"
+					data-retest-badge={latestRetest.Status}
+					title="Latest retest: {latestRetest.Status}"
+					>{latestRetest.Status}</span
+				>
+			{/if}
 		{:else}
 			<BookCheck size={15} class="record-badge flex-none text-tertiary-500" />
 		{/if}
@@ -372,7 +382,8 @@
 			padding-bottom: 0.5rem;
 			row-gap: 0.5rem;
 		}
-		:global(html.mobile .logbook-record-head > .record-badge) {
+		:global(html.mobile .logbook-record-head > .record-badge),
+		:global(html.mobile .logbook-record-head > .record-retest-badge) {
 			order: -2;
 		}
 		:global(html.mobile .logbook-record-head > h1) {

@@ -64,6 +64,16 @@ const artifactBody = (id, extra = {}) => ({
   ...extra,
 });
 
+const retestBody = (id, extra = {}) => ({
+  id,
+  finding_id: "f1",
+  status: "Partial",
+  note: "Still bypassable with uppercase",
+  tested_at: "2026-11-08T10:00:00Z",
+  created_at: "2026-11-08T10:00:00Z",
+  ...extra,
+});
+
 // GET /finding?full=1 and GET /test-case?full=1 list each record as its
 // per-id read does; without full=1 they list summaries.
 const fullList = (records) => ({ query } = {}) =>
@@ -75,8 +85,12 @@ function projectRoutes() {
       ...findingBody("f1", { writeup: "XSS in search", test_case_id: "t1", cvss_vector: "CVSS:3.1/AV:N", cvss_score: 6.1 }),
       items: [{ id: "r1" }, { id: "r2" }],
       artifacts: [artifactBody("a1")],
+      retests: [
+        { ...retestBody("rt1", { status: "Vulnerable", note: "First check", tested_at: "2026-11-07T10:00:00Z" }), items: [{ id: "r2" }] },
+        { ...retestBody("rt2", { status: "Fixed", note: "Verified patched", tested_at: "2026-11-09T10:00:00Z" }), items: [] },
+      ],
     },
-    "GET /finding/f2": { ...findingBody("f2"), items: [], artifacts: [] },
+    "GET /finding/f2": { ...findingBody("f2"), items: [], artifacts: [], retests: [] },
     "GET /test-case/t1": { ...testCaseBody("t1", { note: "Checked" }), items: [{ id: "r1" }], artifacts: [] },
   };
   const byPrefix = (prefix) => () =>
@@ -114,6 +128,27 @@ test("populate reads each finding and test case in full, in the store's shape", 
   assert.equal(f1.CVSSScore, 6.1);
   assert.deepEqual(f1.Requests, ["r1", "r2"]);
   assert.deepEqual(f1.Artifacts.map((a) => [a.ID, a.Filename, a.MimeType, a.Size]), [["a1", "shot.png", "image/png", 3]]);
+  assert.deepEqual(f1.Retests, [
+    {
+      ID: "rt1",
+      FindingID: "f1",
+      Status: "Vulnerable",
+      Note: "First check",
+      TestedAt: "2026-11-07T10:00:00Z",
+      CreatedAt: "2026-11-08T10:00:00Z",
+      Requests: ["r2"],
+    },
+    {
+      ID: "rt2",
+      FindingID: "f1",
+      Status: "Fixed",
+      Note: "Verified patched",
+      TestedAt: "2026-11-09T10:00:00Z",
+      CreatedAt: "2026-11-08T10:00:00Z",
+      Requests: [],
+    },
+  ]);
+  assert.deepEqual(findings[1].Retests, []);
   assert.equal(findings[1].TestCaseID, null);
 
   assert.deepEqual(testCases, [
@@ -472,4 +507,84 @@ test("resync replaces the records and keeps the open edit session and fix", asyn
   assert.equal(state.session.draft.Title, "Edited title");
   assert.deepEqual(state.open, { kind: "finding", id: "f2", focus: null });
   assert.equal(state.fix.draft.WriteUp, "half typed");
+});
+
+test("retest routes list, get, create, update, delete, link and unlink in the store's shape", async () => {
+  const routes = Object.assign(projectRoutes(), {
+    "GET /finding/f1/retest": {
+      items: [{ ...retestBody("rt1", { status: "Fixed", note: "Patched" }), items: [{ id: "r1" }] }],
+    },
+    "GET /finding/f1/retest/rt1": {
+      ...retestBody("rt1", { status: "Fixed", note: "Patched" }),
+      items: [{ id: "r1" }],
+    },
+    "POST /finding/f1/retest": ({ body }) =>
+      retestBody("rt9", {
+        status: body.status,
+        note: body.note ?? "",
+        tested_at: body.tested_at ?? "2026-11-10T00:00:00Z",
+      }),
+    "POST /finding/f1/retest/rt9": ({ body }) =>
+      retestBody("rt9", {
+        status: body.status ?? "Partial",
+        note: body.note ?? "",
+        tested_at: body.tested_at ?? "2026-11-10T00:00:00Z",
+      }),
+    "DELETE /finding/f1/retest/rt9": { finding_id: "f1", id: "rt9" },
+    "POST /finding/f1/retest/rt1/traffic": ({ body }) => ({ finding_id: "f1", retest_id: "rt1", id: body.id }),
+    "DELETE /finding/f1/retest/rt1/traffic/r1": { finding_id: "f1", retest_id: "rt1", id: "r1" },
+  });
+  const client = fakeClient(routes);
+  const api = createLogbookApi(client, { saveFile: async () => "" });
+
+  const listed = await api.listFindingRetests("f1");
+  assert.deepEqual(listed.map((r) => [r.ID, r.Status, r.Requests]), [["rt1", "Fixed", ["r1"]]]);
+
+  const single = await api.getFindingRetest("f1", "rt1");
+  assert.deepEqual([single.ID, single.FindingID, single.Requests], ["rt1", "f1", ["r1"]]);
+
+  const created = await api.createFindingRetest("f1", {
+    Status: "Partial",
+    Note: "Still weak",
+    TestedAt: "2026-11-10T12:00:00Z",
+    Requests: ["r1", "r2"],
+  });
+  assert.deepEqual(created, {
+    ID: "rt9",
+    FindingID: "f1",
+    Status: "Partial",
+    Note: "Still weak",
+    TestedAt: "2026-11-10T12:00:00Z",
+    CreatedAt: "2026-11-08T10:00:00Z",
+    Requests: ["r1", "r2"],
+  });
+  const createCall = client.calls.find((c) => c.method === "POST" && c.path === "/finding/f1/retest");
+  assert.deepEqual(createCall.body, {
+    status: "Partial",
+    note: "Still weak",
+    tested_at: "2026-11-10T12:00:00Z",
+    requests: ["r1", "r2"],
+  });
+
+  // Omitted optional fields on create are not sent as empty/null.
+  await api.createFindingRetest("f1", { Status: "Fixed" });
+  const minimalCreate = client.calls.at(-1);
+  assert.deepEqual(minimalCreate.body, { status: "Fixed" });
+
+  // Partial update sends only provided fields.
+  const updated = await api.updateFindingRetest("f1", "rt9", { Note: "Updated note" });
+  assert.equal(updated.Note, "Updated note");
+  const updateCall = client.calls.find((c) => c.method === "POST" && c.path === "/finding/f1/retest/rt9");
+  assert.deepEqual(updateCall.body, { note: "Updated note" });
+
+  await api.linkRequestToRetest("f1", "rt1", "r3");
+  assert.deepEqual(client.calls.at(-1).body, { id: "r3" });
+
+  await api.unlinkRequestFromRetest("f1", "rt1", "r1");
+  assert.equal(client.calls.at(-1).method, "DELETE");
+  assert.equal(client.calls.at(-1).path, "/finding/f1/retest/rt1/traffic/r1");
+
+  await api.deleteFindingRetest("f1", "rt9");
+  assert.equal(client.calls.at(-1).method, "DELETE");
+  assert.equal(client.calls.at(-1).path, "/finding/f1/retest/rt9");
 });

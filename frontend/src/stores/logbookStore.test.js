@@ -2,19 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import {
+  RETEST_STATUSES,
   anyStatusOf,
   completenessOf,
   createLogbookStore,
   filteredOf,
   groupsOf,
+  latestRetestOf,
   linkedOf,
   nextOf,
   previousOf,
   openRecordOf,
   reportOf,
   severityCountsOf,
+  sortRetests,
   testCaseCountsOf,
 } from "./createLogbookStore.js";
+import { fakeLogbookApi, retest as makeRetest } from "./logbookFixtures.js";
 
 // A finding as ListFindings returns it, complete unless overridden.
 const finding = (id, fields = {}) => ({
@@ -792,4 +796,125 @@ test("the report review without test cases drops them and their gaps", () => {
   assert.deepEqual(review.testCases, []);
   assert.equal(review.evidence, 2);
   assert.deepEqual(review.gaps.map((g) => [g.record.ID, g.key]), [["f1", "WriteUp"]]);
+});
+
+test("retest statuses are Fixed, Partial, Vulnerable and sortRetests orders by TestedAt then ID", () => {
+  assert.deepEqual(RETEST_STATUSES, ["Fixed", "Partial", "Vulnerable"]);
+  const a = makeRetest("01930000-0000-7000-8000-000000000002", { TestedAt: "2026-11-08T10:00:00Z", Status: "Partial" });
+  const b = makeRetest("01930000-0000-7000-8000-000000000001", { TestedAt: "2026-11-08T10:00:00Z", Status: "Vulnerable" });
+  const c = makeRetest("01930000-0000-7000-8000-000000000003", { TestedAt: "2026-11-08T12:00:00+04:00", Status: "Fixed" }); // 08:00Z
+  const d = makeRetest("01930000-0000-7000-8000-000000000004", { TestedAt: "2026-11-09T00:00:00Z", Status: "Fixed" });
+
+  assert.deepEqual(
+    sortRetests([d, a, c, b]).map((r) => r.ID),
+    [c.ID, b.ID, a.ID, d.ID],
+  );
+  assert.equal(latestRetestOf(finding("f1", { Retests: [d, a, c, b] })).ID, d.ID);
+  assert.equal(latestRetestOf(finding("f1", { Retests: [] })), null);
+  assert.equal(latestRetestOf(finding("f1")), null);
+});
+
+test("retests never affect finding completeness or Ready status", () => {
+  const ready = finding("f1", { Retests: [] });
+  assert.equal(completenessOf("finding", ready).status, "done");
+  assert.deepEqual([completenessOf("finding", ready).done, completenessOf("finding", ready).total], [4, 4]);
+
+  const withVulnerable = finding("f1", { Retests: [makeRetest("rt1", { Status: "Vulnerable" })] });
+  assert.equal(completenessOf("finding", withVulnerable).status, "done");
+
+  const incompleteWithFixed = finding("f1", {
+    TreatmentPlan: "",
+    Retests: [makeRetest("rt1", { Status: "Fixed", Requests: ["r9"] })],
+  });
+  assert.equal(completenessOf("finding", incompleteWithFixed).status, "progress");
+  assert.deepEqual([completenessOf("finding", incompleteWithFixed).done, completenessOf("finding", incompleteWithFixed).total], [3, 4]);
+});
+
+test("search matches a finding's retest notes", async () => {
+  const { store } = await loaded({
+    findings: [
+      finding("retested", { Retests: [makeRetest("rt1", { Note: "Verified CSP nonce rotation" })] }),
+      finding("other", { Retests: [] }),
+    ],
+  });
+  store.setQuery("nonce");
+  assert.deepEqual(listed(store), ["retested"]);
+});
+
+test("store retest actions create, update, link, unlink, save requests diff, and delete chronologically", async () => {
+  const api = fakeLogbookApi({ findings: [finding("f1")] });
+  const store = createLogbookStore(api);
+  await store.populate();
+  api.calls.length = 0;
+
+  const created1 = await store.createRetest("f1", {
+    Status: "Partial",
+    Note: "Second chronologically",
+    TestedAt: "2026-11-10T10:00:00Z",
+    Requests: ["r2"],
+  });
+  assert.equal(created1.ok, true);
+  assert.deepEqual(created1.retest.Requests, ["r2"]);
+
+  const created0 = await store.createRetest("f1", {
+    Status: "Vulnerable",
+    Note: "First chronologically",
+    TestedAt: "2026-11-08T10:00:00Z",
+    Requests: [],
+  });
+  assert.equal(created0.ok, true);
+  assert.deepEqual(
+    get(store).findings[0].Retests.map((r) => [r.ID, r.Status]),
+    [
+      [created0.retest.ID, "Vulnerable"],
+      [created1.retest.ID, "Partial"],
+    ],
+  );
+  assert.equal(latestRetestOf(get(store).findings[0]).ID, created1.retest.ID);
+
+  // Update preserves existing Requests on that retest and re-sorts when TestedAt changes.
+  const updated = await store.updateRetest("f1", created1.retest.ID, {
+    Status: "Fixed",
+    Note: "Now fixed",
+    TestedAt: "2026-11-07T10:00:00Z",
+  });
+  assert.equal(updated.ok, true);
+  const retestsAfterUpdate = get(store).findings[0].Retests;
+  assert.deepEqual(
+    retestsAfterUpdate.map((r) => [r.ID, r.Status, r.Requests]),
+    [
+      [created1.retest.ID, "Fixed", ["r2"]],
+      [created0.retest.ID, "Vulnerable", []],
+    ],
+  );
+
+  // Link and unlink individual requests.
+  assert.deepEqual(await store.linkRetestRequest("f1", created1.retest.ID, "r3"), { ok: true });
+  assert.deepEqual(await store.unlinkRetestRequest("f1", created1.retest.ID, "r2"), { ok: true });
+  assert.deepEqual(get(store).findings[0].Retests[0].Requests, ["r3"]);
+
+  // saveRetestRequests links added and unlinks removed requests.
+  assert.deepEqual(await store.saveRetestRequests("f1", created1.retest.ID, ["r3", "r4", "r5"]), { ok: true });
+  assert.deepEqual(get(store).findings[0].Retests[0].Requests, ["r3", "r4", "r5"]);
+  assert.deepEqual(await store.saveRetestRequests("f1", created1.retest.ID, ["r4"]), { ok: true });
+  assert.deepEqual(get(store).findings[0].Retests[0].Requests, ["r4"]);
+
+  // Delete removes only that retest.
+  assert.deepEqual(await store.deleteRetest("f1", created1.retest.ID), { ok: true });
+  assert.deepEqual(
+    get(store).findings[0].Retests.map((r) => r.ID),
+    [created0.retest.ID],
+  );
+});
+
+test("deleteRetest failure leaves the retest intact and returns the error", async () => {
+  const existing = makeRetest("rt1", { FindingID: "f1", Status: "Vulnerable" });
+  const api = fakeLogbookApi({ findings: [finding("f1", { Retests: [existing] })], fail: "deleteFindingRetest" });
+  const store = createLogbookStore(api);
+  await store.populate();
+
+  const res = await store.deleteRetest("f1", "rt1");
+  assert.equal(res.ok, false);
+  assert.ok(res.error);
+  assert.deepEqual(get(store).findings[0].Retests.map((r) => r.ID), ["rt1"]);
 });

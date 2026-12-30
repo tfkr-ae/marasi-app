@@ -25,12 +25,25 @@ export function toArtifact(a) {
   };
 }
 
+/** A finding retest, from GET /finding/{id}/retest or embedded in a finding. */
+export function toRetest(r) {
+  return {
+    ID: r.id,
+    FindingID: r.finding_id,
+    Status: r.status,
+    Note: r.note ?? "",
+    TestedAt: r.tested_at,
+    CreatedAt: r.created_at,
+    Requests: (r.items ?? []).map((item) => item.id),
+  };
+}
+
 const linksOf = (record) => ({
   Requests: (record.items ?? []).map((item) => item.id),
   Artifacts: (record.artifacts ?? []).map(toArtifact),
 });
 
-/** A finding, from GET /finding/{id} (with items and artifacts) or a write. */
+/** A finding, from GET /finding/{id} (with items, artifacts and retests) or a write. */
 export function toFinding(f) {
   return {
     ID: f.id,
@@ -43,6 +56,7 @@ export function toFinding(f) {
     TreatmentPlan: f.treatment_plan ?? "",
     CreatedAt: f.created_at,
     ...linksOf(f),
+    Retests: (f.retests ?? []).map(toRetest),
   };
 }
 
@@ -85,6 +99,12 @@ const testCaseFields = (t) => ({
   category: t.Category ?? "",
   tags: t.Tags ?? [],
   note: t.Note ?? "",
+});
+
+const retestMutationFields = ({ Status, Note, TestedAt } = {}) => ({
+  ...(Status !== undefined ? { status: Status } : {}),
+  ...(Note !== undefined ? { note: Note } : {}),
+  ...(TestedAt ? { tested_at: TestedAt } : {}),
 });
 
 // The report body POST /report takes, from the export's details.
@@ -195,6 +215,27 @@ export function createLogbookApi(client, { saveFile }) {
     deleteArtifact: (id) => client.del(`/artifact/${id}`),
     deleteFinding: (id) => client.del(`/finding/${id}`),
     deleteTestCase: (id) => client.del(`/test-case/${id}`),
+
+    listFindingRetests: async (findingId) =>
+      ((await client.get(`/finding/${findingId}/retest`))?.items ?? []).map(toRetest),
+    getFindingRetest: async (findingId, retestId) =>
+      toRetest(await client.get(`/finding/${findingId}/retest/${retestId}`)),
+    async createFindingRetest(findingId, { Status, Note, TestedAt, Requests } = {}) {
+      const requests = [...(Requests ?? [])];
+      const body = {
+        ...retestMutationFields({ Status, Note, TestedAt }),
+        ...(requests.length ? { requests } : {}),
+      };
+      const created = toRetest(await client.post(`/finding/${findingId}/retest`, body));
+      return { ...created, Requests: requests };
+    },
+    updateFindingRetest: async (findingId, retestId, fields) =>
+      toRetest(await client.post(`/finding/${findingId}/retest/${retestId}`, retestMutationFields(fields))),
+    deleteFindingRetest: (findingId, retestId) => client.del(`/finding/${findingId}/retest/${retestId}`),
+    linkRequestToRetest: (findingId, retestId, requestId) =>
+      client.post(`/finding/${findingId}/retest/${retestId}/traffic`, { id: requestId }),
+    unlinkRequestFromRetest: (findingId, retestId, requestId) =>
+      client.del(`/finding/${findingId}/retest/${retestId}/traffic/${requestId}`),
 
     listTemplates: async () => ((await client.get("/report/template"))?.items ?? []).map((t) => t.name),
     restoreDefaultTemplate: () => client.post("/report/template/restore"),
