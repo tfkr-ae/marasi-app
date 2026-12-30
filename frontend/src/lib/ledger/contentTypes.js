@@ -261,7 +261,7 @@ export function typeLists(counts, exclusion, find = "") {
 }
 
 /**
- * The exclusion as Settings → Content Types lists it, filtered by `find`.
+ * The exclusion as Settings → Hidden lists it, filtered by `find`.
  *
  * `find` matches a value or its group label, ignoring case. Returns:
  * - groups: [{ label, types }] in menu order with "Other" last, each

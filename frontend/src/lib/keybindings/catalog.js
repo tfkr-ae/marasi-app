@@ -150,7 +150,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
     ["focus-exclusion", "Filter", "Open the Hidden menu and jump to its filter input", "filter, hidden, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("o"), { group: "navigate" }],
-    // By number within the results (the query and the type filter); ⌘[ / ⌘]
+    // By number within the results (the query and what the Ledger hides); ⌘[ / ⌘]
     // step to the previous or next request, ⌘⇧[ / ⌘⇧] jump to the results'
     // lowest or highest number.
     ["next-request", "Next Request", "Open the result with the next number", "next, number", primary("]"), { group: "navigate" }],

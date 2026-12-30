@@ -125,7 +125,7 @@
 		{ id: "browser", name: "Browser", hint: "Chrome paths and profiles", icon: Chrome },
 		{ id: "upstream", name: "Upstream Proxy", hint: "Route traffic through a proxy", icon: Network },
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
-		{ id: "content-types", name: "Content Types", hint: "What the Ledger hides", icon: FileType },
+		{ id: "content-types", name: "Hidden", hint: "What the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
 		{ id: "extensions", name: "Rigging", hint: "Rig interfaces", icon: RAIL_ICONS.extensions },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
@@ -247,7 +247,7 @@
 	// The update settings (Go UpdateSettings), null until read.
 	let updateSettings = null;
 	let automaticChecks = false;
-	// Settings → Content Types' one box: it filters the list, and Enter adds
+	// Settings → Hidden's one content-type box: it filters the list, and Enter adds
 	// what it holds when that is a new type/subtype or type/*.
 	let contentTypeFind = "";
 	// Settings → Keyboard & Editor's hidden headers box and scope ("app" | "project").
