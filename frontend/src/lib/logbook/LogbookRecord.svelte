@@ -194,22 +194,24 @@
 		<button id="logbookBack" class="btn btn-sm flex-none {primary}" title={$store.trail.length ? "Back (Esc)" : "Back to the list (Esc)"} on:click={onBack}
 			><ArrowLeft size={12} class="mr-1" />Back</button
 		>
-		{#if kind === "finding"}
-			<span class="record-badge badge flex-none px-2.5 py-1.5 text-xs leading-5 font-bold {SEVERITY_BADGE[record.Severity] ?? 'variant-soft'}"
-				>{record.Severity || "None"}</span
-			>
-			{#if latestRetest}
-				<span
-					class="record-retest-badge logbook-retest-badge badge flex-none px-2 py-1.5 text-xs leading-5 font-semibold {RETEST_BADGE[latestRetest.Status] ?? 'variant-soft'}"
-					data-retest-badge={latestRetest.Status}
-					title="Latest retest: {latestRetest.Status}"
-					>{latestRetest.Status}</span
+		<div class="record-title flex min-w-0 flex-1 items-center gap-2">
+			{#if kind === "finding"}
+				<span class="record-badge badge flex-none px-2.5 py-1.5 text-xs leading-5 font-bold {SEVERITY_BADGE[record.Severity] ?? 'variant-soft'}"
+					>{record.Severity || "None"}</span
 				>
+				{#if latestRetest}
+					<span
+						class="record-retest-badge logbook-retest-badge badge flex-none px-2 py-1.5 text-xs leading-5 font-semibold {RETEST_BADGE[latestRetest.Status] ?? 'variant-soft'}"
+						data-retest-badge={latestRetest.Status}
+						title="Latest retest: {latestRetest.Status}"
+						>{latestRetest.Status}</span
+					>
+				{/if}
+			{:else}
+				<BookCheck size={15} class="record-badge flex-none text-tertiary-500" />
 			{/if}
-		{:else}
-			<BookCheck size={15} class="record-badge flex-none text-tertiary-500" />
-		{/if}
-		<h1 class="min-w-0 flex-1 truncate text-sm font-bold" title={record.Title}>{record.Title}</h1>
+			<h1 class="min-w-0 flex-1 truncate text-sm font-bold" title={record.Title}>{record.Title}</h1>
+		</div>
 		<button id="logbookNext" class="btn btn-sm flex-none {primary}" disabled={!hasNext} title={nextTitle} on:click={onNext}
 			aria-label="Next"><span class="btn-content"><span class="record-label">Next</span><ArrowRight size={12} class="ml-1" /></span></button
 		>
@@ -406,14 +408,14 @@
 			padding-bottom: 0.5rem;
 			row-gap: 0.5rem;
 		}
-		:global(html.mobile .logbook-record-head > .record-badge),
-		:global(html.mobile .logbook-record-head > .record-retest-badge) {
-			order: -2;
-		}
-		:global(html.mobile .logbook-record-head > h1) {
+		:global(html.mobile .logbook-record-head > .record-title) {
 			order: -1;
-			flex: 1 0 calc(100% - 5rem);
+			flex: 1 0 100%;
+			flex-wrap: wrap;
+		}
+		:global(html.mobile .logbook-record-head > .record-title > h1) {
 			white-space: normal;
+			flex: 1 1 10rem;
 		}
 		:global(html.mobile .logbook-record-head > #logbookNext) {
 			margin-left: auto;
