@@ -63,7 +63,7 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
   function loadedIn(selection) {
     if (selection.ids) return selection.ids.map(String);
     const sameResults =
-      selection.query === core.current.query.ranQuery &&
+      selection.query === core.current.results.query &&
       sameExcluded({ types: selection.exclusion, sources: selection.source_exclusion ?? [] }, core.current.results.excluded);
     return sameResults ? coveredRows(core.current, selection.as_of) : [];
   }

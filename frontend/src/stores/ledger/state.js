@@ -38,6 +38,9 @@ export function emptyResults() {
     indexComplete: true,
     // { count, capped } once counted; null until then.
     count: null,
+    // The query these rows answer, or null before the first page. ⌘A goes by
+    // it, as `query.ranQuery` empties before the live view's rows arrive.
+    query: null,
     // What these rows left out, as their page says: { types, sources }, or
     // null before the first page. Everything about the results (counts, later
     // pages, live pairs, ⌘A, the sitemap) goes by it, never by the project's
@@ -280,7 +283,7 @@ export function prunedSelection(state) {
   // A ⌘A selection lasts while the query and exclusions it was made under do.
   if (selection.query) {
     const { text, exclusion, sources } = selection.query;
-    const same = text === state.query.ranQuery && sameExcluded({ types: exclusion, sources }, state.results.excluded);
+    const same = text === state.results.query && sameExcluded({ types: exclusion, sources }, state.results.excluded);
     return same ? selection : emptySelection();
   }
   if (selection.ids.size === 0) return selection;

@@ -71,18 +71,18 @@ export function createSelection(core, api, { knownCount }) {
   }
 
   /**
-   * ⌘A: selects the whole query, not just the loaded rows: its text, the
-   * what its rows left out and the newest pair shown as its as_of, so new
-   * matches stay out. The top row is focused. The selection's count arrives
-   * after. Selects nothing when what the rows left out isn't known, as a
+   * ⌘A: selects the whole query, not just the loaded rows: the text its
+   * rows were read for, what they left out and the newest pair shown as its
+   * as_of, so new matches stay out. The top row is focused. The selection's
+   * count arrives after. Selects nothing when what the rows left out isn't known, as a
    * bulk change could then reach pairs the Ledger hides.
    */
   function selectAll() {
     const rows = tableRows(core.current);
-    const { shownAsOf: asOf, count, excluded } = core.current.results;
+    const { shownAsOf: asOf, count, excluded, query: text } = core.current.results;
     if (rows.length === 0 || !asOf || !excluded) return;
     const query = {
-      text: core.current.query.ranQuery,
+      text,
       exclusion: [...excluded.types],
       sources: [...excluded.sources],
       asOf,

@@ -7,7 +7,7 @@ import { sameID } from "../../lib/ledger/pairs.js";
 import { readAnswered } from "../answeredRead.js";
 import { mapChunks, tableRowIndexMap, tableRows } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
-import { debounced, MAX_WINDOW_ROWS } from "./window.js";
+import { debounced, MAX_WINDOW_ROWS, NEW_MATCHES_MAX_WAIT_MS } from "./window.js";
 
 /** How often buffered request and response events reach the table. */
 export const FLUSH_INTERVAL_MS = 200;
@@ -33,7 +33,7 @@ export function createLive(core, api, win, { setSelection, loadTypeCounts }) {
   // of traffic updates the table once.
   let requestBuffer = [];
   let responseBuffer = new Map();
-  const typeCounts = debounced(() => track(loadTypeCounts()));
+  const typeCounts = debounced(() => track(loadTypeCounts()), { every: NEW_MATCHES_MAX_WAIT_MS });
 
   /**
    * Moves buffered requests and responses into the table. Responses fill in
@@ -47,7 +47,9 @@ export function createLive(core, api, win, { setSelection, loadTypeCounts }) {
    *
    * A hidden source's pairs never reach the table, and a pair whose response
    * shows a hidden content type leaves the live view. Either has the hidden
-   * pairs counted again.
+   * pairs counted again, as does a hidden source's response, which the query
+   * can match. No pair joins rows that aren't the live view's: none read yet,
+   * so what is hidden isn't known, or those of a query being cleared.
    */
   function flush() {
     if (requestBuffer.length === 0 && responseBuffer.size === 0) return false;
@@ -62,7 +64,9 @@ export function createLive(core, api, win, { setSelection, loadTypeCounts }) {
     const requests = requestBuffer.filter((req) => !leftOut(req));
     const responses = new Map([...responseBuffer].filter(([, res]) => !leftOut(res)));
     const hides =
-      requests.length < requestBuffer.length || [...responses.values()].some((res) => hiddenBy(res.ContentType, types));
+      requests.length < requestBuffer.length ||
+      responses.size < responseBuffer.size ||
+      [...responses.values()].some((res) => hiddenBy(res.ContentType, types));
     // The Hidden menu counts each source's requests, hidden or not.
     const { typeCounts: counted, sourcesSupported } = core.current;
     if (counted.loaded && sourcesSupported && requestBuffer.some((req) => sourceOf(req.Metadata))) typeCounts.schedule();
@@ -70,7 +74,7 @@ export function createLive(core, api, win, { setSelection, loadTypeCounts }) {
     responseBuffer = new Map();
 
     const showAtTop =
-      live && !r.loading && !r.hasBefore && win.viewport.atTop && r.newCount === 0;
+      live && r.query === "" && r.excluded && !r.loading && !r.hasBefore && win.viewport.atTop && r.newCount === 0;
 
     updateResults((r) => {
       let chunks = r.chunks;

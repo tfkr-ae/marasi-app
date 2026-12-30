@@ -81,6 +81,7 @@ export {
   NEW_MATCHES_DELAY_MS,
   NEW_MATCHES_MAX_WAIT_MS,
   PAGE_SIZE,
+  RETRY_MAX_MS,
 } from "./ledger/window.js";
 export { EVENT_SETTLE_MS, FLUSH_INTERVAL_MS } from "./ledger/live.js";
 
@@ -94,7 +95,8 @@ export function createLedgerStore(api) {
     // Pages leaving the window as the researcher scrolls drop nothing.
     if (
       next.results.reset !== current.results.reset ||
-      (next.selection.query && next.results.excluded !== current.results.excluded)
+      (next.selection.query &&
+        (next.results.excluded !== current.results.excluded || next.results.query !== current.results.query))
     ) {
       next = { ...next, selection: prunedSelection(next) };
     }

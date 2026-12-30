@@ -15,17 +15,41 @@ export const NEW_MATCHES_DELAY_MS = 500;
 /** The longest new matches wait to be counted under steady traffic. */
 export const NEW_MATCHES_MAX_WAIT_MS = 3000;
 
-/** `run` on that debounce: { schedule, cancel }. */
-export function debounced(run) {
+// Results that couldn't be read are read again after RETRY_MS, then after
+// twice as long each time, up to RETRY_MAX_MS.
+const RETRY_MS = 1000;
+
+/** The longest wait before results that couldn't be read are read again. */
+export const RETRY_MAX_MS = 10000;
+
+/**
+ * `run` on that debounce: { schedule, cancel }. With `every`, runs start at
+ * least that many ms apart: a schedule sooner than that after a run waits
+ * for the time to pass, so what came last is still counted.
+ */
+export function debounced(run, { every = 0 } = {}) {
   let timer = null;
   let maxTimer = null;
+  // Set while a run is too recent for another, and whether one is waiting.
+  let resting = null;
+  let owed = false;
   function cancel() {
     clearTimeout(timer);
     clearTimeout(maxTimer);
-    timer = maxTimer = null;
+    clearTimeout(resting);
+    timer = maxTimer = resting = null;
+    owed = false;
   }
+  const rested = () => {
+    resting = null;
+    if (owed) fire();
+  };
   const fire = () => {
     cancel();
+    if (every) {
+      resting = setTimeout(rested, every);
+      resting.unref?.();
+    }
     run();
   };
   const wait = (ms) => {
@@ -35,6 +59,10 @@ export function debounced(run) {
   };
   return {
     schedule() {
+      if (resting !== null) {
+        owed = true;
+        return;
+      }
       clearTimeout(timer);
       timer = wait(NEW_MATCHES_DELAY_MS);
       maxTimer ??= wait(NEW_MATCHES_MAX_WAIT_MS);
@@ -126,8 +154,9 @@ export function createWindow(core, api, { onFreshPage }) {
     };
   }
 
-  // The results of a first page read from `cursor` ("" for the top).
-  function resultsFromPage(page, cursor) {
+  // The results of a first page of the running query, read from `cursor`
+  // ("" for the top).
+  function resultsFromPage(page, cursor, query = core.current.query.ranQuery) {
     return {
       ...emptyResults(),
       chunks: [{ items: page.Items, first: cursor ? page.PrevCursor ?? null : null, last: page.NextCursor ?? null }],
@@ -136,6 +165,7 @@ export function createWindow(core, api, { onFreshPage }) {
       start: cursor ? null : 0,
       asOf: page.AsOf || null,
       shownAsOf: page.AsOf || null,
+      query,
       excluded: page.Excluded ?? null,
       loading: false,
       indexComplete: page.IndexComplete ?? true,
@@ -225,7 +255,8 @@ export function createWindow(core, api, { onFreshPage }) {
 
   // Hidden pairs are never added up from events: whether a count already
   // covers a pair still on its way can't be told, so the number would drift.
-  // Each arrival instead has them counted again, on the debounce.
+  // Each arrival instead has them counted again, on the debounce, and at
+  // most once every NEW_MATCHES_MAX_WAIT_MS while they keep arriving.
 
   // The query and exclusions `results.hidden` was counted for, whether
   // nothing has changed since (forgetCount), and whether Marasi's cap makes
@@ -235,15 +266,38 @@ export function createWindow(core, api, { onFreshPage }) {
   let hiddenCapped = false;
   // The signal of the hidden count under way, or null.
   let hiddenCounting = null;
+  // Counts hidden arrivals and the counts they led to, so a slower read can
+  // tell that its own as_of is behind them.
+  let hiddenMoves = 0;
+  // Whether hidden pairs arrived since the last such count.
+  let hiddenArrived = false;
   const isHiddenFor = (text, excluded) => hiddenFor?.text === text && sameExcluded(hiddenFor.excluded, excluded);
 
   const hiddenPairs = debounced(() => {
     const { query, results } = core.current;
     if (hiddenCapped && isHiddenFor(query.ranQuery, results.excluded)) return;
     // One at a time, so steady traffic can't keep a slow count from landing.
-    if (hiddenCounting) hiddenPairs.schedule();
-    else track(countHidden());
-  });
+    if (hiddenCounting) return hiddenPairs.schedule();
+    hiddenMoves++;
+    track(recountHidden());
+  }, { every: NEW_MATCHES_MAX_WAIT_MS });
+
+  // Marasi announces a pair before it is stored, so a count soon after the
+  // last arrival can miss some. Another follows, until one changes nothing.
+  async function recountHidden() {
+    const arrived = hiddenArrived;
+    hiddenArrived = false;
+    const { hidden } = core.current.results;
+    await countHidden();
+    if (arrived || core.current.results.hidden !== hidden) hiddenPairs.schedule();
+  }
+
+  /** Has the hidden pairs counted again, after one arrived or changed. */
+  function scheduleHidden() {
+    hiddenMoves++;
+    hiddenArrived = true;
+    hiddenPairs.schedule();
+  }
 
   /**
    * Counts the matches the rows left out, among every pair captured so far:
@@ -289,13 +343,34 @@ export function createWindow(core, api, { onFreshPage }) {
   }
 
   // Counts results just read, and the pairs they hide. `upTo` is the newest
-  // pair when the read found it. A read or jump that took over leaves the
-  // hidden count to the debounce.
-  async function countResults(gen, { reuse = false, upTo = null } = {}) {
+  // pair when the read found it, and `moves` hiddenMoves from before the read:
+  // hidden pairs since then are past `upTo`, so they are counted up to the
+  // newest pair instead. A read or jump that took over leaves the hidden
+  // count to the debounce.
+  async function countResults(gen, { reuse = false, upTo = null, moves = hiddenMoves } = {}) {
     const shown = await loadCount(gen, { reuse });
     if (gen !== generation) return hiddenPairs.schedule();
     if (reuse && hiddenKept && core.current.results.hidden != null) return;
+    if (moves !== hiddenMoves) upTo = null;
     await countHidden({ upTo, shown: upTo ? shown : null });
+  }
+
+  let retryTimer = null;
+  let retryIn = RETRY_MS;
+
+  // After a failed read: while the rows aren't the running query's (none
+  // were read yet, or a cleared query's are still there), reads them again
+  // until Marasi answers. Nothing is known to be hidden before that, so no
+  // live pair joins meanwhile.
+  function retryUnread() {
+    if (retryTimer !== null || core.current.results.query === core.current.query.ranQuery) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (reading) retryUnread();
+      else if (core.current.results.query !== core.current.query.ranQuery) reload();
+    }, retryIn);
+    retryTimer.unref?.();
+    retryIn = Math.min(retryIn * 2, RETRY_MAX_MS);
   }
 
   // The hidden count of the results shown now, when it holds for `text`
@@ -309,6 +384,7 @@ export function createWindow(core, api, { onFreshPage }) {
    */
   async function readFirstPage(text, { onSuccess, reuseCount = false } = {}) {
     const gen = ++generation;
+    const moves = hiddenMoves;
     firstPageGen = gen;
     loadingForward = loadingBackward = false;
     reading = true;
@@ -335,6 +411,7 @@ export function createWindow(core, api, { onFreshPage }) {
         querying: false,
         results: { ...state.results, loading: false, failed: true },
       }));
+      retryUnread();
       return { message: String(err), position: null };
     }
     if (gen !== generation) {
@@ -344,17 +421,19 @@ export function createWindow(core, api, { onFreshPage }) {
     reading = false;
     if (page.QueryError) {
       update((state) => ({ ...state, querying: false }));
+      retryUnread();
       return { message: page.QueryError.Message, position: page.QueryError.Position };
     }
+    retryIn = RETRY_MS;
     viewport = { first: 0, last: 0, atTop: true };
     const hidden = keptHidden(text, page.Excluded);
     update((state) => ({
       ...(onSuccess ? onSuccess(state) : state),
       querying: false,
-      results: { ...resultsFromPage(page, ""), hidden, reset: ++resets },
+      results: { ...resultsFromPage(page, "", text), hidden, reset: ++resets },
     }));
     onFreshPage();
-    await countResults(gen, { reuse: reuseCount, upTo: page.AsOf });
+    await countResults(gen, { reuse: reuseCount, upTo: page.AsOf, moves });
     return null;
   }
 
@@ -569,6 +648,7 @@ export function createWindow(core, api, { onFreshPage }) {
     }
     const limit = Math.min(MAX_PAGE_ROWS, top - from + PAGE_SIZE);
     const gen = ++generation;
+    const moves = hiddenMoves;
     loadingForward = loadingBackward = false;
     reading = true;
     const signal = readAbort.start();
@@ -599,7 +679,7 @@ export function createWindow(core, api, { onFreshPage }) {
       ...(keepNew ? { newCount: r.newCount, newCapped: r.newCapped } : {}),
     }));
     onFreshPage();
-    await countResults(gen, { upTo: asOf ? null : page.AsOf });
+    await countResults(gen, { upTo: asOf ? null : page.AsOf, moves });
     return true;
   }
 
@@ -624,7 +704,7 @@ export function createWindow(core, api, { onFreshPage }) {
     loadAround,
     countNewMatches,
     scheduleNewMatches: newMatches.schedule,
-    scheduleHidden: hiddenPairs.schedule,
+    scheduleHidden,
     showNewMatches,
     refresh,
     readInPlace,
@@ -643,6 +723,7 @@ export function createWindow(core, api, { onFreshPage }) {
     isLatest: (gen) => gen === generation,
     endRead: () => {
       reading = false;
+      retryUnread();
     },
     nextReset: () => ++resets,
     get reading() {
@@ -661,10 +742,14 @@ export function createWindow(core, api, { onFreshPage }) {
       abortAll();
       hiddenAbort.abort();
       hiddenFor = hiddenCounting = null;
+      hiddenArrived = false;
       forgetCount();
       reading = false;
       newMatches.cancel();
       hiddenPairs.cancel();
+      clearTimeout(retryTimer);
+      retryTimer = null;
+      retryIn = RETRY_MS;
       loadingForward = loadingBackward = false;
       viewport = { first: 0, last: 0, atTop: true };
     },

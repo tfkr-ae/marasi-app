@@ -7,6 +7,7 @@ import {
   focusedPair,
   hiddenCount,
   selectedPairs,
+  selectionSpec,
   indexWarning,
   isLiveNewestFirst,
   isQueryActive,
@@ -15,6 +16,7 @@ import {
   NEW_MATCHES_MAX_WAIT_MS,
   PAGE_SIZE,
   MAX_WINDOW_ROWS,
+  RETRY_MAX_MS,
   tableRows,
   EVENT_SETTLE_MS,
 } from "./createLedgerStore.js";
@@ -214,6 +216,7 @@ function fakeApi({
   return api;
 }
 
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 const ids = (state) => tableRows(state).map((row) => row.ID);
 const pageCalls = (api) => api.calls.filter((c) => c[0] === "queryTraffic").map((c) => c[1]);
 const countCalls = (api) => api.calls.filter((c) => c[0] === "countTraffic").map((c) => c[1]);
@@ -1513,10 +1516,11 @@ const sendImages = (store, api, from, to) => {
     store.onResponse({ ID: idOf(n), StatusCode: 200, ContentType: "image/png", Metadata: {} });
   }
 };
-// Lets traffic pause until the hidden pairs are counted.
+// Lets traffic pause until the hidden pairs are counted, however recently
+// they last were.
 async function pause(t, store) {
   store.flush();
-  t.mock.timers.tick(NEW_MATCHES_DELAY_MS);
+  t.mock.timers.tick(NEW_MATCHES_MAX_WAIT_MS);
   await store.settled();
 }
 
@@ -1684,6 +1688,169 @@ test("a response that hides its pair moves it from the results count to the hidd
   await pause(t, store);
   assert.equal(countLabel(get(store)), "1 in the live view");
   assert.equal(hiddenCount(get(store)), 1);
+});
+
+test("a slow results count never puts back an older hidden count", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  const count = api.countTraffic;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  // Only the results' own count, which asks for the lanes, is slow.
+  api.countTraffic = async (query, after, options) => {
+    const counted = await count(query, after, options);
+    if (options.MatchedIn) await held;
+    return counted;
+  };
+  const reading = store.reload();
+  while (get(store).querying) await turn();
+  sendRun(store, api, 3, 5);
+  store.flush();
+  t.mock.timers.tick(NEW_MATCHES_DELAY_MS);
+  while (hiddenCount(get(store)) !== 4) await turn();
+  release();
+  await reading;
+  assert.equal(hiddenCount(get(store)), 4);
+});
+
+test("a hidden request's response has the hidden matches counted again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], queries: { failing: (p) => p.StatusCode === 500 }, ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.runQuery("failing");
+  api.capture(armory(2, { StatusCode: 0 }));
+  store.onRequest(armory(2, { StatusCode: 0 }));
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 0);
+  api.db.find((p) => p.ID === idOf(2)).StatusCode = 500;
+  store.onResponse({ ID: idOf(2), StatusCode: 500, ContentType: "text/html", Metadata: { armory_run_id: "r1" } });
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 1);
+});
+
+test("a slow hidden run is counted every few seconds, and once more after it stops", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.loadTypeCounts();
+  api.calls.length = 0;
+  const seconds = 12;
+  for (let n = 2; n < 2 + seconds; n++) {
+    sendRun(store, api, n, n);
+    store.flush();
+    for (let ms = 0; ms < 1000; ms += 100) {
+      t.mock.timers.tick(100);
+      await store.settled();
+    }
+  }
+  const most = 1 + (seconds * 1000) / NEW_MATCHES_MAX_WAIT_MS;
+  const rounds = () => [countCalls(api).filter((req) => req.IgnoreExclusion).length, api.calls.filter(([name]) => name === "countContentTypes").length];
+  for (const n of rounds()) assert.ok(n > 1 && n <= most, `${n} rounds`);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), seconds);
+  await pause(t, store);
+  const done = rounds();
+  await pause(t, store);
+  assert.deepEqual(rounds(), done, "nothing more is counted once it stopped");
+});
+
+test("hidden requests Marasi stores after announcing them are still counted", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  store.onRequest(armory(2));
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 0);
+  // Its queue drains over several counts.
+  for (let n = 2; n <= 4; n++) {
+    api.capture(armory(n));
+    await pause(t, store);
+  }
+  assert.equal(hiddenCount(get(store)), 3);
+});
+
+test("a project whose first read fails recovers by itself, and lets no hidden request in meanwhile", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const read = api.queryTraffic;
+  let reads = 0;
+  const fail = async () => {
+    reads++;
+    throw new Error("service timeout");
+  };
+  api.queryTraffic = fail;
+  const store = createLedgerStore(api);
+  await store.populate();
+  sendRun(store, api, 3, 3);
+  api.capture(pair(4));
+  store.onRequest(pair(4));
+  store.flush();
+  store.selectAll();
+  assert.deepEqual(ids(get(store)), []);
+  assert.equal(get(store).results.excluded, null);
+
+  // It fails again, and a query Marasi refuses doesn't stop the retries.
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.ok(reads > 1);
+  api.queryTraffic = read;
+  await store.runQuery("bad");
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.deepEqual(ids(get(store)), [idOf(4), idOf(1)]);
+  assert.equal(hiddenCount(get(store)), 2);
+  store.selectAll();
+  assert.deepEqual(selectionSpec(get(store)).source_exclusion, ["armory"]);
+
+  const calls = pageCalls(api).length;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.equal(pageCalls(api).length, calls, "it stops once the rows are in");
+
+  store.clear();
+  api.queryTraffic = fail;
+  await store.populate();
+  store.clear();
+  reads = 0;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.equal(reads, 0, "a closed project isn't read again");
+});
+
+test("⌘A while a query is being cleared selects that query's matches, not the live view", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: pairs(4), queries: { even: (p) => p.Number % 2 === 0 } });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.runQuery("even");
+  const read = api.queryTraffic;
+  api.queryTraffic = async () => {
+    throw new Error("service timeout");
+  };
+  const clearing = store.clearQuery();
+  store.selectAll();
+  assert.equal(selectionSpec(get(store)).query, "even");
+  await clearing;
+  // The live rows couldn't be read, so the query's stay, on their own.
+  api.capture(pair(5));
+  store.onRequest(pair(5));
+  store.flush();
+  assert.deepEqual(ids(get(store)), [idOf(4), idOf(2)]);
+  store.selectAll();
+  assert.deepEqual([selectionSpec(get(store)).query, selectionSpec(get(store)).as_of], ["even", idOf(4)]);
+
+  api.queryTraffic = read;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.equal(tableRows(get(store)).length, 5);
+  assert.equal(get(store).selection.query, null);
+  store.selectAll();
+  assert.equal(selectionSpec(get(store)).query, "");
 });
 
 test("saving the hidden sources gives the project its own choice and leaves its content types alone", async () => {
