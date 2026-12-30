@@ -96,6 +96,7 @@ export function createArmoryStore(api) {
     DeleteArmoryTemplate,
     GetActiveArmoryRuns,
     GetArmoryRun,
+    GetArmoryRunScope,
     GetArmoryFailedAttempts,
     GetArmoryRuns,
     GetArmoryTemplates,
@@ -114,6 +115,10 @@ export function createArmoryStore(api) {
     upsertRun(run);
     return run;
   }
+
+  // Resolves to the run's scope (toRunScope).
+  const validateRun = ({ rawTemplate, attackType, useHTTPS = false, wordlists = [], maxConcurrent = 1 }, options) =>
+    ValidateArmoryRun(rawTemplate, attackType, useHTTPS, wordlists, maxConcurrent, options);
 
   async function startRun(id) {
     await StartArmoryRun(id);
@@ -502,25 +507,34 @@ export function createArmoryStore(api) {
     onRunDeleted: ({ id }) => removeRun(id),
     onWordlists: (list) => update((state) => ({ ...state, wordlists: toWordlists(list) })),
 
-    validateRun: ({ rawTemplate, attackType, wordlists, maxConcurrent }) =>
-      ValidateArmoryRun(
-        rawTemplate,
-        attackType,
-        wordlists,
-        maxConcurrent,
-      ),
-
-    startRun,
+    validateRun,
 
     /**
-     * Saves the template (`save()`, resolving false to stop), creates the
-     * run, tells `created(run)`, and with `start` starts it: one action on
-     * the connection it began on (boundAction.js), so a switch on the way
-     * stops it with a superseded error. Resolves to the run, or null when
-     * `save` stopped it.
+     * Starts a draft run once `confirmScope(scope)` (toRunScope) resolves
+     * true: one action on the connection it began on. Resolves to the run, or
+     * null when `confirmScope` stopped it.
      */
-    launchRun: async (run, { save = async () => true, start = false, created = () => {} } = {}) => {
+    startRun: async (id, { confirmScope = async () => true } = {}) => {
       const action = boundAction(api.bind?.());
+      const scope = await action.step(() => GetArmoryRunScope(id));
+      if (!(await action.step(() => confirmScope(scope)))) return null;
+      return action.step(() => startRun(id));
+    },
+
+    /**
+     * With `start`, asks `confirmScope(scope)` first. Then saves the template
+     * (`save()`, resolving false to stop), creates the run, tells
+     * `created(run)`, and with `start` starts it: one action on the
+     * connection it began on (boundAction.js), so a switch on the way stops
+     * it with a superseded error. Resolves to the run, or null when
+     * `confirmScope` or `save` stopped it, with nothing created.
+     */
+    launchRun: async (run, { save = async () => true, start = false, created = () => {}, confirmScope = async () => true } = {}) => {
+      const action = boundAction(api.bind?.());
+      if (start) {
+        const scope = await action.step(() => validateRun(run));
+        if (!(await action.step(() => confirmScope(scope)))) return null;
+      }
       if (!(await action.step(save))) return null;
       const made = await action.step(() => createRun(run));
       created(made);

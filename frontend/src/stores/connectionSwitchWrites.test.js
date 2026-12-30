@@ -81,6 +81,7 @@ test("Ledger send to Armory: a switch after the first template sends no other pa
 });
 
 const armoryRoutes = {
+  "POST /armory/run/validate": { status: "ok" },
   "POST /armory/template/t1": { id: "t1", name: "T" },
   "POST /armory/run": { id: "r1", template_id: "t1", status: "draft" },
   "POST /armory/run/r1/start": { id: "r1", template_id: "t1", status: "in_progress" },
@@ -95,7 +96,7 @@ test("Armory launch: a switch after the run is created starts nothing on B", asy
 
   await assert.rejects(armory.launchRun(runOf, { start: true }), isSuperseded);
 
-  assert.deepEqual(service.onA(), ["POST /armory/run"]);
+  assert.deepEqual(service.onA(), ["POST /armory/run/validate", "POST /armory/run"]);
   assert.deepEqual(service.onB(), []);
 });
 
@@ -122,7 +123,7 @@ test("Armory launch on one connection saves, creates and starts the run", async 
 
   assert.equal(run.ID, "r1");
   assert.deepEqual(created, ["r1"]);
-  assert.deepEqual(service.onA(), ["POST /armory/run", "POST /armory/run/r1/start", "GET /armory/run/r1"]);
+  assert.deepEqual(service.onA(), ["POST /armory/run/validate", "POST /armory/run", "POST /armory/run/r1/start", "GET /armory/run/r1"]);
 });
 
 const finding = (id, extra = {}) => ({ id, title: "Draft Finding", severity: "High", created_at: "2026-11-07T10:00:00Z", ...extra });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostOf, launchBody, lengthGap, parseTarget, readTime, sendProblem } from "./sending.js";
+import { hostOf, launchBody, launchURL, lengthGap, parseTarget, readTime, sendProblem } from "./sending.js";
 
 test("a typed target reads as a host and port", () => {
   assert.deepEqual(parseTarget("10.0.0.5:8443"), { host: "10.0.0.5", port: 8443, tls: null });
@@ -128,4 +128,18 @@ test("a wrong Content-Length is found, by bytes and past the first empty line", 
 test("of two lengths, the wrong one shows, and bytes that aren't text count as they are", () => {
   assert.deepEqual(lengthGap(bytes("POST / HTTP/1.1\nContent-Length: 2\ncontent-length : 7\n\nab")), { declared: "7", actual: 2 });
   assert.equal(lengthGap(new Uint8Array([...bytes("P / HTTP/1.1\r\nContent-Length: 3\r\n\r\n"), 0xad, 0x9c, 0xf5])), null);
+});
+
+test("a launch's URL is where it connects, with the request's path and no query", () => {
+  const url = (raw, rest = {}) => launchURL({ raw, useHttps: true, ...rest });
+  const raw = "GET /a/b?next=/x HTTP/1.1\r\nHost: a.test:8443\r\n\r\n";
+  assert.equal(url(raw), "https://a.test:8443/a/b");
+  assert.equal(url(raw, { useHttps: false, send: { target: "[::1]:80" } }), "http://[::1]:80/a/b");
+  assert.equal(url(raw, { send: { target: "b.test" }, connection: { Host: "c.test", Port: 81, TLS: false } }), "http://c.test:81/a/b");
+  assert.equal(url("GET /h2 HTTP/2\n:authority: b.test\n\n"), "https://b.test/h2");
+  assert.equal(url("GET http://a.test/abs?q HTTP/1.1\nHost: b.test\n\n"), "https://b.test/abs");
+  // What a raw launch may hold still makes a URL Marasi can parse.
+  assert.equal(url("GET /%zz/%41#f HTTP/1.1\nHost: a.test\n\n"), "https://a.test/%25zz/%41%23f");
+  assert.equal(url("junk\nHost: a.test\n\n"), "https://a.test/");
+  assert.equal(url("GET / HTTP/1.1\n\n"), null);
 });

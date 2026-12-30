@@ -6,6 +6,7 @@
 // toRequestEvent and toResponseEvent.
 
 import { runQuery } from "./createArmoryRunTraffic.js";
+import { toScopeRule } from "./scopeApi.js";
 import { readTraffic } from "./trafficApi.js";
 
 /** A template, from a template route or armory.template.* events. */
@@ -38,6 +39,26 @@ export function toRun(run) {
       Entries: run.progress?.entries ?? 0,
       FailedAttempts: run.progress?.failed_attempts ?? 0,
     },
+  };
+}
+
+/**
+ * Which URLs a run would request are out of scope, from GET
+ * /armory/run/{id}/scope or the `scope` of POST /armory/run/validate, or null
+ * from a Marasi older than 9d4fa53, which sends none. It counts distinct URLs
+ * without their query. Unless `complete`, `reason` says why the rest weren't
+ * checked, so 0 out of scope doesn't mean that all are in. The counts are the
+ * rules' answer even with scope switched off (`enabled` false).
+ */
+export function toRunScope(scope) {
+  if (!scope) return null;
+  return {
+    enabled: scope.scope_enabled === true,
+    complete: scope.complete === true,
+    reason: scope.incomplete_reason ?? "",
+    checked: scope.checked_urls ?? 0,
+    outOfScope: scope.out_of_scope?.count ?? 0,
+    examples: (scope.out_of_scope?.examples ?? []).map(({ url, rule }) => ({ url, rule: rule ? toScopeRule(rule) : null })),
   };
 }
 
@@ -126,13 +147,29 @@ export function createArmoryApi(client) {
       const list = await client.get("/armory/run", { status: ACTIVE_RUN_STATUSES.join(",") });
       return (list?.items ?? []).map(toRun);
     },
-    ValidateArmoryRun: (rawTemplate, attackType, wordlists, maxConcurrent) =>
-      client.post("/armory/run/validate", {
+    // Refuses a run that can't start, and answers its scope (toRunScope),
+    // which can take Marasi a second for a large run; `signal` stops it.
+    async ValidateArmoryRun(rawTemplate, attackType, useHTTPS, wordlists, maxConcurrent, { signal } = {}) {
+      const body = {
         raw_template: rawTemplate,
         attack_type: attackType,
+        use_https: useHTTPS,
         wordlists,
         max_concurrent: maxConcurrent,
-      }),
+      };
+      const answer = await client.post("/armory/run/validate", body, undefined, { signal });
+      return toRunScope(answer?.scope);
+    },
+    // A made run's scope, by its own copy of the template. Null, too, from a
+    // Marasi without the route.
+    async GetArmoryRunScope(id) {
+      try {
+        return toRunScope(await client.get(`${runPath(id)}/scope`));
+      } catch (err) {
+        if (err?.status === 404) return null;
+        throw err;
+      }
+    },
     async CreateArmoryRun(templateId, attackType, useHTTPS, wordlists, maxConcurrent) {
       return toRun(
         await client.post("/armory/run", {

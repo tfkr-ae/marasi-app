@@ -574,3 +574,37 @@ test("cancelling the active runs cancels paused ones too", async () => {
   assert.ok(client.calls.some(({ method, path }) => method === "POST" && path === "/armory/run/r2/cancel"));
   assert.deepEqual(activeRunIdsOf(get(store)), []);
 });
+
+const OUT = { scope_enabled: true, complete: true, checked_urls: 2, out_of_scope: { count: 1, examples: [{ url: "http://b.test/", rule: null }] } };
+const OUT_READ = { enabled: true, complete: true, reason: "", checked: 2, outOfScope: 1, examples: [{ url: "http://b.test/", rule: null }] };
+
+test("a new run's scope is asked about before anything is saved or created", async () => {
+  const client = fakeServiceClient({ "POST /armory/run/validate": { status: "ok", scope: OUT } });
+  const armory = createArmoryStore(createArmoryApi(client));
+  const asked = [];
+  const save = () => assert.fail("saved before the answer");
+  const settings = { templateId: T1, rawTemplate: "GET /@@x@@ HTTP/1.1", attackType: "harpoon", useHTTPS: false, wordlists: ["w"], maxConcurrent: 2 };
+
+  const made = await armory.launchRun(settings, { save, start: true, confirmScope: async (scope) => asked.push(scope) && false });
+
+  assert.equal(made, null);
+  assert.deepEqual(asked, [OUT_READ]);
+  assert.deepEqual(client.calls.map((call) => call.path), ["/armory/run/validate"]);
+  assert.equal(client.calls[0].body.use_https, false);
+});
+
+test("a draft run starts once its own scope is confirmed, and unasked on a Marasi without the route", async () => {
+  const routes = { "GET /armory/run/r1/scope": OUT, "POST /armory/run/r1/start": run("r1", T1, "in_progress"), "GET /armory/run/r1": run("r1", T1, "in_progress") };
+  const client = fakeServiceClient(routes);
+  const armory = createArmoryStore(createArmoryApi(client));
+  const started = () => client.calls.filter((call) => call.path.endsWith("/start")).length;
+
+  assert.equal(await armory.startRun("r1", { confirmScope: async (scope) => scope.outOfScope === 0 }), null);
+  assert.equal(started(), 0);
+  assert.ok(await armory.startRun("r1", { confirmScope: async () => true }));
+  assert.equal(started(), 1);
+
+  delete routes["GET /armory/run/r1/scope"];
+  assert.ok(await armory.startRun("r1", { confirmScope: async (scope) => scope === null }));
+  assert.equal(started(), 2);
+});

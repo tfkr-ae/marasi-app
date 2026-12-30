@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { confirmModal, promptModal } from "./modals.js";
+import { writable } from "svelte/store";
+import { askModal, confirmModal, promptModal } from "./modals.js";
 
 test("confirmModal escapes title and body and keeps the rest", () => {
   const response = () => {};
@@ -31,4 +32,20 @@ test("promptModal escapes title and body but keeps input value raw", () => {
   assert.equal(modal.body, "Use &lt;name&gt; &amp; label");
   assert.equal(modal.value, 'A & "B" <C>');
   assert.deepEqual(modal.valueAttr, { type: "text", required: true });
+});
+
+test("askModal resolves to the answer, and to false when the modal goes without one", async () => {
+  const queue = writable([]);
+  const store = { subscribe: queue.subscribe, trigger: (modal) => queue.update((q) => [...q, modal]) };
+  const ask = async (end) => {
+    const answer = askModal(store, { title: "Go?" });
+    let modal;
+    queue.subscribe(([first]) => (modal = first))();
+    end(modal);
+    queue.set([]);
+    return answer;
+  };
+  assert.equal(await ask((modal) => modal.response(true)), true);
+  assert.equal(await ask((modal) => modal.response(false)), false);
+  assert.equal(await ask(() => {}), false);
 });

@@ -12,7 +12,7 @@ import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { entryLabel } from "../lib/launchpad/format.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
-import { DEFAULT_SEND, addressText, connectBody, connectProblem, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
+import { DEFAULT_SEND, addressText, connectBody, connectProblem, launchURL, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
 import { connectionProblem, freeName, isOpen, reopenBody } from "../lib/launchpad/connections.js";
 import { sentHow } from "../lib/launchpad/entrySent.js";
 import { hexKeeps, hexOfBytes, hexOfTyped, isText } from "../lib/launchpad/draftHex.js";
@@ -147,6 +147,14 @@ export const connectionOf = (state, launchpadId) =>
 /** Whether the launchpad's launches go over TLS: its connection's, or else its HTTPS choice. */
 export const httpsOf = (state, launchpadId) =>
   connectionOf(state, launchpadId)?.TLS ?? state.draftsByLaunchpad[launchpadId]?.useHttps ?? true;
+
+/** The URL the launchpad's draft launches to (`launchURL`), or null without a draft or a host. */
+export function launchURLOf(state, launchpadId) {
+  const draft = state.draftsByLaunchpad[launchpadId];
+  if (!draft) return null;
+  const send = advancedShown(state) ? sendOf(state, launchpadId) : null;
+  return launchURL({ raw: send?.raw ? sentText(draft) : draft.raw, useHttps: draft.useHttps, send, connection: connectionOf(state, launchpadId) });
+}
 
 /** Why no connection can be opened to where the launchpad's draft would go, { field, text }, or null. */
 export function connectProblemOf(state, launchpadId) {

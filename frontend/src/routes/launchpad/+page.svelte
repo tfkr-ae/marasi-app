@@ -1,3 +1,9 @@
+<script context="module">
+    // The out-of-scope launches confirmed until the app closes, as
+    // confirmScope keys them.
+    const launchesConfirmed = new Set();
+</script>
+
 <script>
     // Launchpad: a resizable dock with the launchpad file tree, and the
     // workspace with the Launchpad draft and response side by side. State
@@ -74,6 +80,7 @@
         selectedEntryIds,
         entryMetadata,
         sendProblemOf,
+        launchURLOf,
         viewOf,
     } from "../../stores/launchpadStore";
     import {
@@ -87,7 +94,9 @@
     import { UNTITLED_LAUNCHPAD, entryLabel } from "../../lib/launchpad/format.js";
     import { latestRequest } from "../../lib/latestRequest.js";
     import { copyWithToast, toastError, toastDone, toastWarning } from "../../lib/toasts.js";
-    import { confirmModal, promptModal } from "../../lib/modals.js";
+    import { askModal, confirmModal, promptModal } from "../../lib/modals.js";
+    import { launchWarning, UNCHECKED_LAUNCH } from "../../lib/scopeWarning.js";
+    import { scopeStore } from "../../stores/scopeStore.js";
     import { BROWSER_VIEW_COPIED, browserViewRefusal, browserViewURL } from "../../lib/browserView.js";
 
     const modalStore = getModalStore();
@@ -578,7 +587,38 @@
     // A raw launch dials its target itself, so it needs no proxy listener.
     $: listenerOff = !$listenerActive && viewOf($launchpadStore, $launchpadStore.selectedLaunchpadId) === "http";
 
+    // Asks before a launch that leaves the scope; Marasi sends it either way.
+    // A yes holds for that URL while the same rule decides, so launching a
+    // request again and again asks once. Resolves to whether to launch.
+    async function confirmScope(state, id) {
+        const url = launchURLOf(state, id);
+        if (!url) return true;
+        let warning;
+        let asked;
+        try {
+            const check = await scopeStore.check(url);
+            warning = launchWarning(check);
+            asked = JSON.stringify([state.projectStateVersion, check.testedUrl, check.rule?.id ?? null]);
+        } catch (err) {
+            if (isSuperseded(err)) return false;
+            console.error("Scope check error:", err);
+            warning = UNCHECKED_LAUNCH;
+        }
+        // The project may have changed meanwhile, and its draft with it.
+        const current = () => get(launchpadStore).projectStateVersion === state.projectStateVersion;
+        if (!current()) return false;
+        if (!warning || launchesConfirmed.has(asked)) return true;
+        if (!(await askModal(modalStore, { ...warning, buttonTextConfirm: "Launch anyway" })) || !current()) return false;
+        if (asked) launchesConfirmed.add(asked);
+        return true;
+    }
+
+    // Whether a launch is being checked or asked about, so a second press
+    // doesn't ask or launch twice.
+    let confirming = false;
+
     async function launch() {
+        if (confirming) return;
         const state = get(launchpadStore);
         const id = state.selectedLaunchpadId;
         // While a launch is pending, the Launch button is Cancel.
@@ -593,6 +633,12 @@
             return;
         }
         workspace?.cancelPrettify();
+        confirming = true;
+        try {
+            if (!(await confirmScope(state, id))) return;
+        } finally {
+            confirming = false;
+        }
         try {
             // The launched entry arrives through the layout's request event
             // and the store selects it; the launch's end event ends it.
