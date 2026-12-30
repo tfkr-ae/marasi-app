@@ -132,7 +132,9 @@ export const SERVICE_EVENTS = [
   "listener.updated",
   "listener.stopped",
   "log.added",
-  // The service itself: its control address, restarts and updates
+  // The service itself: its machine settings, control address, restarts and
+  // updates
+  "service.settings.updated",
   "control_listener.started",
   "control_listener.updated",
   "control_listener.stopped",

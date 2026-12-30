@@ -9,7 +9,7 @@
 	// the left and its control in one fixed-width column on the right, so
 	// inputs, buttons and switches line up. Lists are tables with the add
 	// row underneath.
-	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, Compass, FileType, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
+	import { Binary, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Chrome, Compass, FileType, Gauge, Globe, GripVertical, Highlighter, Info, Keyboard, Network, Palette, Pencil, RefreshCw, Replace, Search, Wrench, X } from "lucide-svelte";
 	import {
 		GetMarasiConfig,
 		SetFlag,
@@ -42,6 +42,7 @@
 	import { recallSettings, rememberSettings, settingsView } from "../../lib/settingsMemory.js";
 	import GlobalScopeSection from "../../lib/compass/GlobalScopeSection.svelte";
 	import RigTrustSection from "../../lib/extensions/RigTrustSection.svelte";
+	import MachineLimitsSection from "../../lib/components/MachineLimitsSection.svelte";
 	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
@@ -129,6 +130,7 @@
 		{ id: "content-types", name: "Hidden", hint: "What the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
 		{ id: "extensions", name: "Rigging", hint: "Approved rigs and Checkpoint scripts", icon: RAIL_ICONS.extensions },
+		{ id: "limits", name: "Limits", hint: "Message sizes and storage", icon: Gauge },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
@@ -1782,6 +1784,8 @@
 					</div>
 				{/if}
 				<RigTrustSection spaced={$platform === "ios"} />
+			{:else if section === "limits"}
+				<MachineLimitsSection />
 			{:else if section === "maintenance"}
 				<h3 class="text-sm font-bold">Maintenance</h3>
 				<p class="mb-4 text-xs opacity-70">
