@@ -11,11 +11,11 @@ import {
 // Base64 of the text, as Wails sends a Go []byte.
 const b64 = (text) => Buffer.from(text).toString("base64");
 
-const request = (id, path = `/${id}`) => ({
+const request = (id, path = `/${id}`, at = "2026-10-23T10:00:00Z") => ({
   ID: id,
   Type: "request",
   Raw: b64(`GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n`),
-  InterceptedAt: "2026-10-23T10:00:00Z",
+  InterceptedAt: at,
 });
 
 // The error the service client gives for an item that has already left.
@@ -31,7 +31,10 @@ function fakeApi(held = []) {
   const api = {
     calls,
     held,
-    getItems: async () => api.held.map((item) => ({ ...item })),
+    getItems: async () => {
+      calls.push(["getItems"]);
+      return api.held.map((item) => ({ ...item }));
+    },
     getFlags: async () => ({ intercept: false, streamIntercept: false }),
     toggleIntercept: async () => true,
     forward: async (id, body, interceptResponse) => {
@@ -72,6 +75,7 @@ async function loaded(held) {
   const api = fakeApi(held);
   const store = createCheckpointStore(api);
   await store.populate();
+  api.calls.length = 0;
   return { api, store };
 }
 
@@ -82,25 +86,25 @@ const callsTo = (api, name) => api.calls.filter((call) => call[0] === name);
 function abandon(api, store, id) {
   const item = api.held.find((held) => held.ID === id);
   api.held = api.held.filter((held) => held.ID !== id);
-  return store.onAbandoned({ ID: id, Type: item.Type });
+  store.onEvents([{ left: { ID: id, Type: item.Type, Reason: "abandoned" } }]);
 }
 
 test("the oldest item takes the selection when nothing is selected", async () => {
   const { api, store } = await loaded();
   assert.equal(get(store).selectedId, null);
 
-  api.held.push(request("a"), request("b"));
-  await store.onIntercepted();
+  store.onEvents([{ held: request("a") }, { held: request("b") }]);
   assert.equal(get(store).selectedId, "a");
+  assert.deepEqual(callsTo(api, "getItems"), []);
 });
 
 test("a newly held item does not take the selection", async () => {
   const { api, store } = await loaded([request("a"), request("b")]);
   store.pick("b");
 
-  api.held.push(request("c"));
-  await store.onIntercepted();
+  store.onEvents([{ held: request("c") }]);
   assert.equal(get(store).selectedId, "b");
+  assert.deepEqual(callsTo(api, "getItems"), []);
 });
 
 test("a drop of the last item moves the selection to the previous one", async () => {
@@ -116,18 +120,32 @@ test("a drop of the last item moves the selection to the previous one", async ()
 });
 
 test("forward can intercept the response, which is held under the same id", async () => {
-  const { api, store } = await loaded([request("a"), request("b")]);
+  const { api, store } = await loaded([
+    request("a", "/a", "2026-10-23T10:00:00Z"),
+    request("b", "/b", "2026-10-23T10:00:01Z"),
+  ]);
+  const responseA = { ...request("a", "/a", "2026-10-23T10:00:02Z"), Type: "response" };
+  await store.edit("a", "GET /a-edited HTTP/1.1\r\nHost: x\r\n\r\n");
   api.forward = async (id, body, interceptResponse) => {
     api.calls.push(["forward", id, body, interceptResponse]);
-    api.held = [...api.held.filter((item) => item.ID !== id), { ...request(id), Type: "response" }];
+    // The response can arrive on the event stream before POST /forward answers.
+    store.onEvents([{ held: responseA }]);
   };
   await store.forward("a", { interceptResponse: true });
-  assert.deepEqual(api.calls, [["forward", "a", "", true]]);
+  // A late checkpoint.forwarded for the request must not remove the response,
+  // and a replayed checkpoint.held for the forwarded request is ignored.
+  store.onEvents([
+    { left: { ID: "a", Type: "request", Reason: "forwarded" } },
+    { held: request("a", "/a", "2026-10-23T10:00:00Z") },
+  ]);
+  assert.deepEqual(callsTo(api, "forward"), [["forward", "a", "GET /a-edited HTTP/1.1\r\nHost: x\r\n\r\n", true]]);
+  assert.deepEqual(callsTo(api, "getItems"), []);
   assert.deepEqual(
     get(store).items.map((item) => [item.ID, item.Type]),
     [["b", "request"], ["a", "response"]],
   );
   assert.equal(get(store).selectedId, "b");
+  assert.equal(isDirty(get(store), "a"), false);
 });
 
 test("an abandoned item leaves the queue and passes the selection on", async () => {
@@ -136,21 +154,30 @@ test("an abandoned item leaves the queue and passes the selection on", async () 
   const reports = [];
   store.onAbandon((report) => reports.push(report));
 
-  const report = abandon(api, store, "b");
+  abandon(api, store, "b");
   assert.deepEqual(ids(get(store)), ["a", "c"]);
   assert.equal(get(store).selectedId, "c");
-  assert.equal(report.editLost, false);
-  assert.equal(report.item.ID, "b");
-  assert.deepEqual(reports, [report]);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].editLost, false);
+  assert.equal(reports[0].item.ID, "b");
+  assert.deepEqual(callsTo(api, "getItems"), []);
 });
 
 test("abandoning an edited item reports the edit as lost", async () => {
   const { api, store } = await loaded([request("a"), request("b")]);
+  const reports = [];
+  store.onAbandon((report) => reports.push(report));
   await store.edit("a", "GET /edited HTTP/1.1\r\nHost: x\r\n\r\n");
-  const report = abandon(api, store, "a");
-  assert.equal(report.editLost, true);
+  abandon(api, store, "a");
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].editLost, true);
   assert.deepEqual(get(store).editsById, {});
-  assert.equal(store.onAbandoned({ ID: "gone", Type: "request" }), null);
+  // Unknown or already-reported holds emit nothing more.
+  store.onEvents([
+    { left: { ID: "gone", Type: "request", Reason: "abandoned" } },
+    { left: { ID: "a", Type: "request", Reason: "abandoned" } },
+  ]);
+  assert.equal(reports.length, 1);
 });
 
 test("pick toggles picks and extends a range from the anchor", async () => {
@@ -223,7 +250,11 @@ test("bulk forward acts on the ids at the click, skipping parse errors and count
   // d's client left, and its checkpoint.dropped event hasn't arrived.
   api.held = api.held.filter((item) => item.ID !== "d");
   // e is held while the bulk forward runs.
-  api.onBulk = () => api.held.push(request("e"));
+  api.onBulk = () => {
+    const e = request("e", "/e", "2026-10-23T10:00:05Z");
+    api.held.push(e);
+    store.onEvents([{ held: e }]);
+  };
 
   const ids_ = ["a", "b", "c", "d"];
   const result = await store.bulk("forward", ids_);
@@ -243,6 +274,7 @@ test("bulk forward acts on the ids at the click, skipping parse errors and count
   assert.deepEqual(ids(get(store)), ["c", "e"]);
   assert.equal(get(store).selectedId, "c");
   assert.equal(isDirty(get(store), "c"), true);
+  assert.deepEqual(callsTo(api, "getItems"), []);
 });
 
 test("bulk keeps skipped items picked", async () => {
@@ -298,4 +330,109 @@ test("held HTTP responses preserve lossless rawBytes alongside text without affe
   assert.deepEqual([...item.rawBytes], [...raw]);
   assert.ok(item.text.startsWith("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n"));
   assert.equal(isDirty(get(store), "res-bin"), false);
+});
+
+test("arriving items keep InterceptedAt hold order across zones and nanoseconds", async () => {
+  const { store } = await loaded([request("b", "/b", "2026-10-23T10:00:01.000000500Z")]);
+  store.onEvents([
+    // Later by 1 nanosecond, in a negative offset
+    { held: request("c", "/c", "2026-10-23T05:00:01.000000501-05:00") },
+    // Earlier, in a positive offset
+    { held: request("a", "/a", "2026-10-23T14:00:01.000000499+04:00") },
+    // Equal timestamp to c keeps arrival order
+    { held: request("d", "/d", "2026-10-23T10:00:01.000000501Z") },
+  ]);
+  assert.deepEqual(ids(get(store)), ["a", "b", "c", "d"]);
+});
+
+test("events landing during a full read are neither lost nor undone by an older answer", async () => {
+  let resolveRead;
+  const api = fakeApi();
+  api.getItems = () =>
+    new Promise((resolve) => {
+      resolveRead = resolve;
+    });
+  const store = createCheckpointStore(api);
+  const loading = store.populate();
+
+  // Before the initial read lands, c arrives and b leaves. c must not take
+  // selection ahead of the older item a in the read's answer.
+  store.onEvents([
+    { held: request("c", "/c", "2026-10-23T10:00:03Z") },
+    { left: { ID: "b", Type: "request", Reason: "forwarded" } },
+  ]);
+  assert.equal(get(store).selectedId, null);
+
+  resolveRead([
+    request("a", "/a", "2026-10-23T10:00:01Z"),
+    request("b", "/b", "2026-10-23T10:00:02Z"),
+  ]);
+  await loading;
+
+  assert.deepEqual(ids(get(store)), ["a", "c"]);
+  assert.equal(get(store).selectedId, "a");
+});
+
+test("replayed duplicates do not duplicate items, drop edits, or notify subscribers", async () => {
+  const { store } = await loaded([request("a")]);
+  await store.edit("a", "GET /edited HTTP/1.1\r\nHost: x\r\n\r\n");
+  let updates = 0;
+  const stop = store.subscribe(() => updates++);
+  updates = 0;
+
+  store.onEvents([{ held: request("a") }]);
+  stop();
+  assert.deepEqual(ids(get(store)), ["a"]);
+  assert.equal(isDirty(get(store), "a"), true);
+  assert.equal(updates, 0);
+});
+
+test("a burst of events applies in one store update, and an incomplete event falls back to a full read", async () => {
+  const { api, store } = await loaded();
+  let updates = 0;
+  const stop = store.subscribe(() => updates++);
+  updates = 0;
+
+  const batch = Array.from({ length: 200 }, (_, i) => ({
+    held: request(`r${i}`, `/${i}`, `2026-10-23T10:00:${String(i % 60).padStart(2, "0")}.${String(i).padStart(9, "0")}Z`),
+  }));
+  store.onEvents(batch);
+  stop();
+  assert.equal(get(store).items.length, 200);
+  assert.equal(updates, 1);
+  assert.deepEqual(callsTo(api, "getItems"), []);
+
+  api.held = [request("from-read")];
+  store.onEvents([{}]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(callsTo(api, "getItems").length, 1);
+  assert.deepEqual(ids(get(store)), ["from-read"]);
+});
+
+test("proto.schema.changed rereads only when a stream item is held", async () => {
+  const { api, store } = await loaded([request("a")]);
+  store.onSchemasChanged();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(callsTo(api, "getItems"), []);
+
+  store.onEvents([
+    {
+      held: {
+        ID: "s",
+        Type: "stream",
+        PairID: "p1",
+        Direction: "request",
+        Framing: "grpc",
+        Payload: b64("hi"),
+        Text: null,
+        Flags: 0,
+        Compressed: false,
+        Metadata: {},
+        InterceptedAt: "2026-10-23T10:00:01Z",
+      },
+    },
+  ]);
+  store.onSchemasChanged();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(callsTo(api, "getItems").length, 1);
 });

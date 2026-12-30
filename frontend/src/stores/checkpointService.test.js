@@ -13,7 +13,7 @@ import { messageBody } from "../lib/httpHighlight.js";
 import { createShownText } from "../lib/prettify/shownText.js";
 import { createItemContext, keyOf } from "../lib/checkpoint/itemContext.js";
 import { serviceError, superseded } from "../lib/service/errors.js";
-import { createCheckpointApi, toCheckpointFlags, toSettled } from "./checkpointApi.js";
+import { createCheckpointApi, toCheckpointFlags, toHeldEvent, toLeftEvent, toSettled } from "./checkpointApi.js";
 import { createCheckpointStore, heldOfPair, isDirty, parseErrorOf, refusalOf, textOf } from "./createCheckpointStore.js";
 
 const b64 = (text) => Buffer.from(text).toString("base64");
@@ -262,24 +262,44 @@ test("checkpoint.updated keeps Intercept all in step with other clients", async 
   assert.equal(get(interceptFlag), true);
 });
 
-test("an item forwarded or dropped by another client leaves the queue", async () => {
+test("checkpoint.held, forwarded and dropped update every item kind without rereading the queue", async () => {
   const { marasi, store } = await loaded([httpItem("a"), httpItem("b")]);
   store.pick("a");
-  marasi.held = marasi.held.filter((item) => item.id !== "a");
-  await store.onSettled(toSettled({ id: "a", type: "request", request_id: null, reason: "forwarded" }));
-  assert.deepEqual(ids(store), ["b"]);
+  const w = wsItem("w");
+  const s = streamItem("s");
+  const t = trailerItem("t");
+  store.onEvents([
+    toHeldEvent(w),
+    toHeldEvent(s),
+    toHeldEvent(t),
+    toLeftEvent({ id: "a", type: "request", request_id: null, reason: "forwarded" }),
+  ]);
+  assert.deepEqual(ids(store), ["b", "w", "s", "t"]);
   assert.equal(get(store).selectedId, "b");
+  assert.equal(textOf(get(store), "w"), '{"op":"ping"}');
+  assert.equal(textOf(get(store), "s"), PROTO_TEXT);
+  assert.equal(textOf(get(store), "t"), "grpc-status: 0\r\ngrpc-message: ok\r\n");
+  assert.deepEqual(marasi.calls, []);
+
+  // An event missing its body or type falls back to {} so the store rereads.
+  assert.deepEqual(toHeldEvent({ id: "x", type: "request", intercepted_at: "2026-11-06T22:07:49Z" }), {});
+  assert.deepEqual(toHeldEvent({ id: "x", type: "future_kind", raw: "", intercepted_at: "2026-11-06T22:07:49Z" }), {});
+  assert.deepEqual(toLeftEvent({ id: "x" }), {});
 });
 
 test("an item dropped because its client left is reported, with its lost edit", async () => {
   const { marasi, store } = await loaded([httpItem("a"), httpItem("b")]);
+  const reports = [];
+  store.onAbandon((report) => reports.push(report));
   await store.edit("a", "GET /a2 HTTP/1.1\nHost: x\n\n");
   marasi.held = marasi.held.filter((item) => item.id !== "a");
-  const settled = toSettled({ id: "a", type: "request", request_id: null, reason: "abandoned" });
-  assert.deepEqual(settled, { ID: "a", Type: "request", RequestID: null, Reason: "abandoned" });
-  const report = store.onAbandoned(settled);
-  assert.equal(report.editLost, true);
+  const raw = { id: "a", type: "request", request_id: null, reason: "abandoned" };
+  assert.deepEqual(toSettled(raw), { ID: "a", Type: "request", RequestID: null, Reason: "abandoned" });
+  store.onEvents([toLeftEvent(raw)]);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].editLost, true);
   assert.deepEqual(ids(store), ["b"]);
+  assert.deepEqual(marasi.calls, []);
 });
 
 test("resync replaces the held items in place, keeping edits and the selection", async () => {
@@ -488,10 +508,15 @@ test("viewing an intercepted response's request with Prettify on changes nothing
       return { Request: { Raw: request } };
     },
   });
+  let contextUpdates = 0;
+  const stopContext = context.subscribe(() => contextUpdates++);
+  contextUpdates = 0;
   context.load(get(store).items);
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
   await settled();
+  stopContext();
   assert.deepEqual(asked, [["a", { raw: true }], ["b", { raw: true }]]);
+  assert.equal(contextUpdates, 1);
 
   // The two panes as ItemWorkspace.svelte has them, on one prettifier: the
   // request read-only, the response an editor whose changes edit the item.
