@@ -80,9 +80,10 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
   const kit = await open(t);
   const { traffic, logbook, launchpad, scope } = kit.marasi;
   const wrong = [
-    [() => traffic.list({ filter: "x" }), "unknown field filter, not one of: query, q, exclude, as_of, order_by, cursor, direction, limit"],
+    [() => traffic.list({ filter: "x" }), "unknown field filter, not one of: query, q, exclude, exclude_source, as_of, order_by, cursor, direction, limit"],
     [() => traffic.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
     [() => traffic.list({ direction: "up" }), 'direction must be "forward" or "backward"'],
+    [() => traffic.list({ exclude_source: ["chrome"] }), 'each of exclude_source must be "armory" or "launchpad"'],
     [() => traffic.list("host = 1"), "options must be an object"],
     [() => traffic.set_highlight(PAIR, 9), "highlight must be a whole number from 1 to 8"],
     [() => traffic.set_metadata(PAIR, [1]), "metadata must be an object"],
