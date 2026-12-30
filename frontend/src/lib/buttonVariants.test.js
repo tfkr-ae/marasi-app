@@ -34,7 +34,7 @@ const GRANDFATHERED = [
   { file: "lib/dock/Dock.svelte", token: "variant-soft", count: 2, reason: "dock toolbar icon buttons" },
   { file: "lib/launchpad/LaunchpadWorkspace.svelte", token: "variant-soft", count: 2, reason: "cancel rename, delete launchpad" },
   { file: "lib/launchpad/LaunchpadCompare.svelte", token: "variant-soft", count: 1, reason: "swap button" },
-  { file: "lib/ledger/LedgerTypesMenu.svelte", token: "variant-soft", count: 1, reason: "unselected type toggle" },
+  { file: "lib/ledger/LedgerHiddenMenu.svelte", token: "variant-soft", count: 1, reason: "unselected type toggle" },
   { file: "lib/ledger/SavedQueriesMenu.svelte", token: "variant-soft", count: 2, reason: "cancel save and the menu's own row button" },
   { file: "routes/checkpoint/+page.svelte", token: "variant-soft", count: 1, reason: "unselected Held/Rules tab" },
   { file: "routes/settings/+page.svelte", token: "variant-soft", count: 3, reason: "secondary settings rows (add, browse)" },

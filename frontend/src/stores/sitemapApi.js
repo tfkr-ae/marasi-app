@@ -19,14 +19,17 @@ function toChild(item, matching) {
 }
 
 export function createSitemapApi(client) {
-  // { Nodes, Cursors, Limit, Query, AsOf, Matching, Exclusion } →
+  // { Nodes, Cursors, Limit, Query, AsOf, Matching, Exclusion, Sources } →
   // { Levels: [{ Node, Children, NextCursor, Missing }], Complete, QueryError }.
   async function listSitemapLevels(req, callOptions) {
     const list = normalizeExclusion(req.Exclusion);
-    const body = { nodes: req.Nodes, scope: req.Matching ? "matching" : "all", exclusion: list };
+    // The all-traffic counts and the selection's matches each take their own.
+    // An older Marasi, which refuses the field, never has sources to send.
+    const excluded = { exclusion: list, ...(req.Sources?.length ? { source_exclusion: req.Sources } : {}) };
+    const body = { nodes: req.Nodes, scope: req.Matching ? "matching" : "all", ...excluded };
     if (req.Query) {
       if (!req.AsOf) throw new Error("a query needs the results' as_of");
-      body.selection = { query: req.Query, exclusion: list, as_of: req.AsOf };
+      body.selection = { query: req.Query, ...excluded, as_of: req.AsOf };
     }
     if (req.Cursors && Object.keys(req.Cursors).length) body.cursors = req.Cursors;
     body.limit = req.Limit;

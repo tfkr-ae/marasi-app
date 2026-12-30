@@ -1,12 +1,13 @@
 // Live traffic and other clients' changes: buffered request and response events, flushes, and in-place row patches from the stream.
 import { webSocketMetadataPatch } from "../../lib/websocket/metadataPatch.js";
 import { hiddenBy } from "../../lib/ledger/contentTypes.js";
+import { sourceOf } from "../../lib/ledger/sources.js";
 import { isSuperseded } from "../../lib/service/errors.js";
 import { sameID } from "../../lib/ledger/pairs.js";
 import { readAnswered } from "../answeredRead.js";
 import { mapChunks, tableRowIndexMap, tableRows } from "./state.js";
 import { newMatchesKind } from "./selectors.js";
-import { MAX_WINDOW_ROWS } from "./window.js";
+import { debounced, MAX_WINDOW_ROWS, NEW_MATCHES_MAX_WAIT_MS } from "./window.js";
 
 /** How often buffered request and response events reach the table. */
 export const FLUSH_INTERVAL_MS = 200;
@@ -20,15 +21,19 @@ export const EVENT_SETTLE_MS = 300;
 // Past this many buffered events, they reach the table at once.
 const MAX_BUFFERED = 500;
 
-/** The stream's traffic over the window `win`; `setSelection` replaces the selection. */
-export function createLive(core, api, win, { setSelection }) {
+/**
+ * The stream's traffic over the window `win`; `setSelection` replaces the
+ * selection, and `loadTypeCounts` reads the Hidden menu's counts again.
+ */
+export function createLive(core, api, win, { setSelection, loadTypeCounts }) {
   const { update, updateResults, track } = core;
-  const { trim, scheduleNewMatches, readInPlace, refresh } = win;
+  const { trim, join, scheduleNewMatches, scheduleHidden, readInPlace, refresh } = win;
 
   // Request and response events wait here until the next flush, so a burst
   // of traffic updates the table once.
   let requestBuffer = [];
   let responseBuffer = new Map();
+  const typeCounts = debounced(() => track(loadTypeCounts()), { every: NEW_MATCHES_MAX_WAIT_MS });
 
   /**
    * Moves buffered requests and responses into the table. Responses fill in
@@ -39,6 +44,12 @@ export function createLive(core, api, win, { setSelection }) {
    * below still agree; they raise `shownAsOf` instead. Once they push the
    * window past MAX_WINDOW_ROWS, the top page is read again in place under
    * a new as_of, so the oldest rows go and load back by cursor.
+   *
+   * A hidden source's pairs never reach the table, and a pair whose response
+   * shows a hidden content type leaves the live view. Either has the hidden
+   * pairs counted again, as does a hidden source's response, which the query
+   * can match. No pair joins rows that aren't the live view's: none read yet,
+   * so what is hidden isn't known, or those of a query being cleared.
    */
   function flush() {
     if (requestBuffer.length === 0 && responseBuffer.size === 0) return false;
@@ -47,18 +58,27 @@ export function createLive(core, api, win, { setSelection }) {
     // for it, so the ones it leaves out still join the top. Return true so
     // the on-demand timer re-arms until the read finishes.
     if (live && win.reading) return true;
-    const requests = requestBuffer;
-    const responses = responseBuffer;
+    const r = core.current.results;
+    const { types, sources } = r.excluded ?? { types: [], sources: [] };
+    const leftOut = (pair) => sources.includes(sourceOf(pair.Metadata));
+    const requests = requestBuffer.filter((req) => !leftOut(req));
+    const responses = new Map([...responseBuffer].filter(([, res]) => !leftOut(res)));
+    const hides =
+      requests.length < requestBuffer.length ||
+      responses.size < responseBuffer.size ||
+      [...responses.values()].some((res) => hiddenBy(res.ContentType, types));
+    // The Hidden menu counts each source's requests, hidden or not.
+    const { typeCounts: counted, sourcesSupported } = core.current;
+    if (counted.loaded && sourcesSupported && requestBuffer.some((req) => sourceOf(req.Metadata))) typeCounts.schedule();
     requestBuffer = [];
     responseBuffer = new Map();
 
-    const r = core.current.results;
     const showAtTop =
-      live && !r.loading && !r.hasBefore && win.viewport.atTop && r.newCount === 0;
-    const exclusion = core.current.exclusion;
+      live && r.query === "" && r.excluded && !r.loading && !r.hasBefore && win.viewport.atTop && r.newCount === 0;
 
     updateResults((r) => {
       let chunks = r.chunks;
+      let dropped = 0;
       if (responses.size > 0) {
         chunks = mapChunks(chunks, (item) => {
           const res = responses.get(item.ID);
@@ -66,10 +86,14 @@ export function createLive(core, api, win, { setSelection }) {
           const next = { ...item, ...res };
           // The live view drops a pair once its response shows the
           // exclusion hides it.
-          return live && hiddenBy(next.ContentType, exclusion) ? null : next;
+          if (!live || !hiddenBy(next.ContentType, types)) return next;
+          dropped += 1;
+          return null;
         });
       }
-      if (!showAtTop || requests.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
+      if (chunks !== r.chunks) r = { ...r, chunks };
+      if (dropped) r = join(r, -dropped);
+      if (!showAtTop || requests.length === 0) return r;
       // A pair joins once, however many times its request event came.
       const loaded = tableRowIndexMap({ results: { chunks } });
       const seen = new Set();
@@ -82,20 +106,22 @@ export function createLive(core, api, win, { setSelection }) {
       }
       const arrived = fresh
         .map((req) => (responses.has(req.ID) ? { ...req, ...responses.get(req.ID) } : req))
-        .filter((pair) => !hiddenBy(pair.ContentType, exclusion))
+        .filter((pair) => !hiddenBy(pair.ContentType, types))
         .sort((a, b) => (String(a.ID) < String(b.ID) ? 1 : -1));
-      if (arrived.length === 0) return chunks === r.chunks ? r : { ...r, chunks };
+      if (arrived.length === 0) return r;
+      r = join(r, arrived.length);
       const [top, ...rest] = chunks.length ? chunks : [{ items: [], first: null, last: null }];
       const newest = String(arrived[0].ID);
       return trim({
         ...r,
         chunks: [{ ...top, items: [...arrived, ...top.items] }, ...rest],
         shownAsOf: r.shownAsOf && r.shownAsOf > newest ? r.shownAsOf : newest,
-        count: r.count && { ...r.count, count: r.count.count + (r.count.capped ? 0 : arrived.length) },
       });
     });
-    if (!showAtTop) scheduleNewMatches();
-    else if (tableRows(core.current).length > MAX_WINDOW_ROWS) track(readInPlace({ asOf: "" }));
+    if (hides) scheduleHidden();
+    if (!showAtTop) {
+      if (requests.length || responses.size) scheduleNewMatches();
+    } else if (tableRows(core.current).length > MAX_WINDOW_ROWS) track(readInPlace({ asOf: "" }));
   }
 
   // A live response carries no body; the drawer's copy of the focused
@@ -243,6 +269,7 @@ export function createLive(core, api, win, { setSelection }) {
       suppressOwnUntil = 0;
       requestBuffer = [];
       responseBuffer = new Map();
+      typeCounts.cancel();
     },
   };
 }

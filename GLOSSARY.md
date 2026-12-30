@@ -15,7 +15,7 @@ The ledger with no query: every request/response pair, with new traffic appearin
 _Avoid_: unfiltered view, all items
 
 **Pair number**:
-A pair's number in its project, shown as `#` and in "Request N". Marasi assigns it at capture, in capture order, from 1. It never changes and is never reused, so deleted pairs leave gaps, and a pair keeps it under any query, sort or content-type exclusion. The live view lists pairs by pair number, newest first.
+A pair's number in its project, shown as `#` and in "Request N". Marasi assigns it at capture, in capture order, from 1. It never changes and is never reused, so deleted pairs leave gaps, and a pair keeps it under any query, sort, content-type exclusion or source exclusion. The live view lists pairs by pair number, newest first.
 _Avoid_: index, row number, position
 
 **Length**:
@@ -65,6 +65,14 @@ _Avoid_: updates, live results
 **Content-type exclusion**:
 The list of content types the ledger hides, in both the live view and query results, as Marasi defines it: each type exact or a whole major type such as `image/*`. A project follows the app's default list until the researcher changes the project's own list. A pair with no content type yet is never hidden by it.
 _Avoid_: filter, content type filter
+
+**Source**:
+Where a request/response pair was sent from: an Armory run, a Launch from a launchpad, or neither, for ordinary captured traffic. It never changes, so adding a captured pair to a launchpad doesn't make Launchpad its source, and a pair keeps Armory as its source after its run is deleted.
+_Avoid_: origin (the server a pair went to), tool, type
+
+**Source exclusion**:
+The sources the ledger hides, in both the live view and query results. A project follows the app's default, which hides Armory and shows Launchpad, until the researcher changes the project's own choice.
+_Avoid_: filter, source filter, mark
 
 **Column layout**:
 Which of the ledger's columns show, in what order and how wide, set once for all projects; a desktop and a phone each keep their own. The ledger never scrolls sideways: when the shown columns don't fit, the lowest-ranked ones hide until there is room.

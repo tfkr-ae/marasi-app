@@ -5,8 +5,9 @@ import {
   countLabel,
   createLedgerStore,
   focusedPair,
-  hiddenByTypeCount,
+  hiddenCount,
   selectedPairs,
+  selectionSpec,
   indexWarning,
   isLiveNewestFirst,
   isQueryActive,
@@ -15,10 +16,12 @@ import {
   NEW_MATCHES_MAX_WAIT_MS,
   PAGE_SIZE,
   MAX_WINDOW_ROWS,
+  RETRY_MAX_MS,
   tableRows,
   EVENT_SETTLE_MS,
 } from "./createLedgerStore.js";
 import { LANE_GROUPS } from "../lib/ledger/matchedIn.js";
+import { sourceOf } from "../lib/ledger/sources.js";
 
 // Pair IDs sort by capture time, as Marasi's UUIDv7 ids do.
 const idOf = (n) => `p${String(n).padStart(6, "0")}`;
@@ -35,6 +38,10 @@ const pair = (n, extra = {}) => ({
 });
 const pairs = (count, extra = () => ({})) =>
   Array.from({ length: count }, (_, i) => pair(i + 1, extra(i + 1)));
+
+// Pairs an Armory run and a launch sent, marked as Marasi marks them.
+const armory = (n, extra = {}) => pair(n, { Metadata: { armory_run_id: "r1" }, ...extra });
+const launched = (n, extra = {}) => pair(n, { Metadata: { launchpad: true }, ...extra });
 
 const SORT_KEYS = {
   number: (p) => p.Number,
@@ -58,18 +65,26 @@ function hides(exclusion, type) {
 // predicates by query text; "bad" is invalid. Calls are recorded.
 // The project keeps its own exclusion once `exclusion` is set; until then it
 // follows `defaultExclusion`. `counts` holds canned CountTraffic results by
-// query, or an Error to throw.
+// query, or an Error to throw. The project hides `sources` too, the default
+// until setSources gives it its own; null stands for a Marasi without the
+// option.
 function fakeApi({
   traffic = [],
   exclusion = undefined,
   defaultExclusion = [],
+  sources = [],
   queries = {},
   typeCounts = { Counts: [], Complete: { sitemap: true } },
   counts = {},
 } = {}) {
   const calls = [];
   let ownExclusion = exclusion;
+  let ownSources = false;
+  let defaultSources = sources ?? ["armory"];
   const excluded = () => ownExclusion ?? defaultExclusion;
+  const leaves = (req) =>
+    req.IgnoreExclusion ? { types: [], sources: [] } : (req.Exclusion ?? { types: [...excluded()], sources: [...(sources ?? [])] });
+  const left = (p, req) => hides(leaves(req).types, p.ContentType) || leaves(req).sources.includes(sourceOf(p.Metadata));
   const db = traffic.map((p) => ({ ...p }));
   const newest = () => db.reduce((max, p) => (p.ID > max ? p.ID : max), "");
   // Query text: "" for every pair, a key of `queries`, or either with a
@@ -92,7 +107,7 @@ function fakeApi({
     const asOf = req.AsOf || newest();
     const match = predicate(req.Query);
     const rows = db.filter(
-      (p) => p.ID <= asOf && match(p) && (req.IgnoreExclusion || !hides(excluded(), p.ContentType)),
+      (p) => p.ID <= asOf && match(p) && !left(p, req),
     );
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
     const valued = rows.filter((p) => key(p) !== undefined);
@@ -122,6 +137,23 @@ function fakeApi({
     setDefaultExclusion: async (types) => {
       calls.push(["setDefaultExclusion", types]);
       defaultExclusion = [...types];
+    },
+    getSources: async () => ({ sources: [...(sources ?? [])], own: ownSources, supported: sources !== null }),
+    setSources: async (list) => {
+      calls.push(["setSources", list]);
+      sources = [...list];
+      ownSources = true;
+    },
+    resetSources: async () => {
+      calls.push(["resetSources"]);
+      if (sources) sources = [...defaultSources];
+      ownSources = false;
+    },
+    getDefaultSources: async () => [...defaultSources],
+    setDefaultSources: async (list) => {
+      calls.push(["setDefaultSources", list]);
+      defaultSources = [...list];
+      if (sources && !ownSources) sources = [...list];
     },
     countContentTypes: async () => {
       calls.push(["countContentTypes"]);
@@ -159,8 +191,10 @@ function fakeApi({
         PrevCursor: backward ? (hasMore ? first : null) : given ? first : null,
         AsOf: asOf,
         IndexComplete: true,
+        Excluded: leaves(req),
       };
     },
+    newestID: async () => newest(),
     countTraffic: async (query, after, options = {}) => {
       const req = { Query: query, After: after, ...options };
       calls.push(["countTraffic", req]);
@@ -172,7 +206,7 @@ function fakeApi({
       const count = db.filter(
         (p) =>
           match(p) &&
-          (req.IgnoreExclusion || !hides(excluded(), p.ContentType)) &&
+          !left(p, req) &&
           (!req.AsOf || p.ID <= req.AsOf) &&
           (!req.After || p.ID > req.After),
       ).length;
@@ -182,6 +216,7 @@ function fakeApi({
   return api;
 }
 
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 const ids = (state) => tableRows(state).map((row) => row.ID);
 const pageCalls = (api) => api.calls.filter((c) => c[0] === "queryTraffic").map((c) => c[1]);
 const countCalls = (api) => api.calls.filter((c) => c[0] === "countTraffic").map((c) => c[1]);
@@ -391,7 +426,7 @@ test("scrolled down in the live view, rows don't move and an N new count waits",
   await store.countNewMatches();
   let state = get(store);
   assert.equal(state.results.newCount, 2);
-  assert.deepEqual(countCalls(api).at(-1), { Query: "", After: idOf(50) });
+  assert.deepEqual(countCalls(api).at(-1), { Query: "", After: idOf(50), Exclusion: { types: [], sources: [] } });
 
   // Back at the top, the new pairs load in.
   await scrollTo(store, 0);
@@ -427,7 +462,7 @@ test("query results count new matches after their as_of and show them in place",
   store.flush();
   await store.countNewMatches();
   assert.equal(get(store).results.newCount, 2);
-  assert.deepEqual(countCalls(api).at(-1), { Query: "even", After: asOf });
+  assert.deepEqual(countCalls(api).at(-1), { Query: "even", After: asOf, Exclusion: { types: [], sources: [] } });
   assert.equal(get(store).results.asOf, asOf, "the rows stay until Show");
 
   const reset = get(store).results.reset;
@@ -586,16 +621,18 @@ test("a jump to a request the results don't hold opens it anyway, leaving them a
   assert.equal(tableRows(get(store)), before, "the table stays as it was");
 });
 
-test("a jump opens a request the type filter hides, and only a number with no request is missing", async () => {
+test("a jump opens a request the Ledger hides, and only a number with no request is missing", async () => {
   const api = fakeApi({
-    traffic: pairs(10, (n) => (n === 4 ? { ContentType: "image/png" } : {})),
+    traffic: [...pairs(10, (n) => (n === 4 ? { ContentType: "image/png" } : {})), armory(11)],
     exclusion: ["image/*"],
+    sources: ["armory"],
   });
   const store = createLedgerStore(api);
   await store.populate();
   const { pair } = await store.goToNumber(4);
   assert.equal(pair?.Number, 4);
   assert.equal(get(store).focusRow?.Number, 4);
+  assert.equal((await store.goToNumber(11)).pair?.Number, 11, "an Armory request");
   assert.deepEqual(await store.goToNumber(4000), { reason: "missing" });
 });
 
@@ -760,12 +797,12 @@ test("the count shows 100,000+ when Marasi caps it, and the exclusion's hidden p
     options.IgnoreExclusion ? { Count: 3, Capped: false } : { Count: 2, Capped: false };
   const store = createLedgerStore(api);
   await store.populate();
-  assert.equal(hiddenByTypeCount(get(store)), 1);
+  assert.equal(hiddenCount(get(store)), 1);
 
   api.countTraffic = async () => ({ Count: 100000, Capped: true });
   await store.reload();
   assert.equal(countLabel(get(store)), "100,000+ in the live view");
-  assert.equal(hiddenByTypeCount(get(store)), null);
+  assert.equal(hiddenCount(get(store)), null);
 });
 
 test("populate tells whether the project keeps its own exclusion", async () => {
@@ -834,19 +871,20 @@ test("hiding a type updates the table and the hidden count", async () => {
   await store.saveExclusion(["text/css"]);
   await store.settled();
   assert.deepEqual(ids(get(store)), [idOf(2)]);
-  assert.equal(hiddenByTypeCount(get(store)), 1);
+  assert.equal(hiddenCount(get(store)), 1);
 });
 
-test("the Types menu's counts load on request", async () => {
-  const counts = { Counts: [{ ContentType: "text/html", Count: 3 }], Complete: { sitemap: false } };
+test("the Hidden menu's counts load on request", async () => {
+  const counts = { Counts: [{ ContentType: "text/html", Count: 3 }], Sources: { armory: 5, launchpad: 0 }, Complete: { sitemap: false } };
   const api = fakeApi({ typeCounts: counts });
   const store = createLedgerStore(api);
-  assert.deepEqual(get(store).typeCounts, { counts: [], complete: true, loaded: false });
+  assert.deepEqual(get(store).typeCounts, { counts: [], sources: {}, complete: true, loaded: false });
 
   await store.loadTypeCounts();
 
   assert.deepEqual(get(store).typeCounts, {
     counts: [{ ContentType: "text/html", Count: 3 }],
+    sources: { armory: 5, launchpad: 0 },
     complete: false,
     loaded: true,
   });
@@ -1008,7 +1046,7 @@ test("live pairs at the top leave the results' as_of alone, so later pages agree
   store.flush();
   await store.countNewMatches();
   assert.equal(get(store).results.newCount, 1);
-  assert.deepEqual(countCalls(api).at(-1), { Query: "", After: idOf(arrived) });
+  assert.deepEqual(countCalls(api).at(-1), { Query: "", After: idOf(arrived), Exclusion: { types: [], sources: [] } });
 });
 
 test("⌘A after live pairs joined the top covers them", async () => {
@@ -1152,7 +1190,7 @@ test("query results count the pairs the exclusion hides too", async () => {
   const store = createLedgerStore(api);
   await store.populate();
   await store.runQuery("early");
-  assert.equal(hiddenByTypeCount(get(store)), 1);
+  assert.equal(hiddenCount(get(store)), 1);
   const asOf = get(store).results.asOf;
   assert.ok(countCalls(api).some((req) => req.Query === "early" && req.IgnoreExclusion && req.AsOf === asOf));
 });
@@ -1384,11 +1422,11 @@ test("when a count hits the cap with an active exclusion, the redundant unfilter
   await store.populate();
   const ignoreExclusionCalls = countCalls(api).filter((c) => c.IgnoreExclusion);
   assert.equal(ignoreExclusionCalls.length, 0, "capped live count skips the second IgnoreExclusion scan");
-  assert.equal(hiddenByTypeCount(get(store)), null);
+  assert.equal(hiddenCount(get(store)), null);
 });
 
-test("failed saveExclusion and saveDefaultExclusion roll back optimistic state", async () => {
-  const api = fakeApi({ traffic: pairs(2), defaultExclusion: ["image/*"] });
+test("failed saveExclusion, saveDefaultExclusion and saveDefaultSources roll back optimistic state", async () => {
+  const api = fakeApi({ traffic: pairs(2), defaultExclusion: ["image/*"], sources: ["armory"] });
   api.setExclusion = async () => {
     throw new Error("service refused");
   };
@@ -1406,6 +1444,11 @@ test("failed saveExclusion and saveDefaultExclusion roll back optimistic state",
   await assert.rejects(store.saveDefaultExclusion(["font/*"]), /disk full/);
   assert.deepEqual(get(store).defaultExclusion, ["image/*"]);
   assert.deepEqual(get(store).exclusion, ["image/*"]);
+
+  api.setDefaultSources = api.setDefaultExclusion;
+  await store.loadDefaultSources();
+  await assert.rejects(store.saveDefaultSources([]), /disk full/);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion], [["armory"], ["armory"]]);
 });
 
 test("goToNumber reports reason failed rather than missing when the traffic read rejects", async () => {
@@ -1452,4 +1495,462 @@ test("live pairs that joined the top return when their page is trimmed and scrol
   }
   assert.equal(tableRows(get(store))[0].Number, total + 10);
   assert.equal(get(store).results.start, 0);
+});
+
+// Hidden sources: unlike a content type, a pair's source is known as its
+// request arrives, so a hidden one never reaches the table.
+const hiding = { sources: ["armory"] };
+const sendRun = (store, api, from, to) => {
+  for (let n = from; n <= to; n++) {
+    api.capture(armory(n));
+    store.onRequest(armory(n, { StatusCode: 0, ContentType: "" }));
+    store.onResponse({ ID: idOf(n), StatusCode: 200, ContentType: "text/html", Metadata: { armory_run_id: "r1" } });
+  }
+};
+
+// Pairs whose response shows a hidden content type.
+const sendImages = (store, api, from, to) => {
+  for (let n = from; n <= to; n++) {
+    api.capture(pair(n, { ContentType: "image/png" }));
+    store.onRequest(pair(n, { StatusCode: 0, ContentType: "" }));
+    store.onResponse({ ID: idOf(n), StatusCode: 200, ContentType: "image/png", Metadata: {} });
+  }
+};
+// Lets traffic pause until the hidden pairs are counted, however recently
+// they last were.
+async function pause(t, store) {
+  store.flush();
+  t.mock.timers.tick(NEW_MATCHES_MAX_WAIT_MS);
+  await store.settled();
+}
+
+test("a hidden run's requests stay out of the live view, which still takes other traffic", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2), launched(3)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.deepEqual(ids(get(store)), [idOf(3), idOf(1)]);
+  assert.equal(countLabel(get(store)), "2 in the live view");
+  assert.equal(hiddenCount(get(store)), 1);
+
+  const { chunks } = get(store).results;
+  const calls = api.calls.length;
+  sendRun(store, api, 4, 40);
+  await pause(t, store);
+  assert.equal(get(store).results.chunks, chunks, "the table doesn't move");
+  assert.equal(hiddenCount(get(store)), 38);
+  assert.equal(api.calls.length - calls, 2, "the run is counted once, not per request");
+
+  api.capture(pair(41));
+  store.onRequest(pair(41));
+  store.flush();
+  assert.deepEqual(ids(get(store)), [idOf(41), idOf(3), idOf(1)]);
+  await store.refresh();
+  assert.equal(countLabel(get(store)), "3 in the live view");
+  assert.equal(hiddenCount(get(store)), 38, "Marasi's count agrees");
+});
+
+test("requests that arrive while the results are counted are added to the count", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  const count = api.countTraffic;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  api.countTraffic = async (...args) => {
+    const counted = await count(...args);
+    await held;
+    return counted;
+  };
+  const reading = store.reload();
+  while (get(store).querying) await new Promise((resolve) => setImmediate(resolve));
+  sendRun(store, api, 3, 5);
+  api.capture(pair(6));
+  store.onRequest(pair(6));
+  store.flush();
+  release();
+  await reading;
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 4);
+  assert.equal(countLabel(get(store)), "2 in the live view");
+});
+
+test("away from the top, hidden requests raise the hidden count, by source and by type", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: pairs(50), exclusion: ["image/*"], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await scrollTo(store, 10);
+  sendRun(store, api, 51, 55);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 5);
+  assert.equal(get(store).results.newCount, 0);
+  sendImages(store, api, 56, 58);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 8);
+  await store.refresh();
+  assert.equal(hiddenCount(get(store)), 8, "rows read again in place keep it");
+});
+
+test("during a query, a burst of hidden matches is counted once it pauses, by source and by type", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], exclusion: ["image/*"], queries: { even: (p) => p.Number % 2 === 0 }, ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.runQuery("even");
+  assert.equal(hiddenCount(get(store)), 1);
+  const before = countCalls(api).length;
+  sendRun(store, api, 3, 22);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 11);
+  assert.equal(get(store).results.newCount, 0);
+  assert.equal(countCalls(api).length - before, 2);
+  sendImages(store, api, 23, 26);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 13);
+});
+
+test("requests that arrive while the hidden ones are counted neither get lost nor count as hidden by mistake", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], queries: { all: () => true }, ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.runQuery("all");
+  sendRun(store, api, 3, 4);
+  const count = api.countTraffic;
+  api.countTraffic = async (query, after, options) => {
+    if (!options?.IgnoreExclusion) return count(query, after, options);
+    api.countTraffic = count;
+    // Between the two counts: a visible match. After both: a hidden one.
+    api.capture(pair(5));
+    store.onRequest(pair(5));
+    const all = await count(query, after, options);
+    sendRun(store, api, 6, 6);
+    store.flush();
+    return all;
+  };
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 3, "the visible match isn't one");
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 4);
+});
+
+test("hidden requests still waiting to reach the table are counted once by a resync, a re-sort and the menu", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sent = (api) => api.db.filter((p) => sourceOf(p.Metadata) === "armory").length;
+  const api = fakeApi({ traffic: pairs(3), typeCounts: () => ({ Counts: [], Sources: { armory: sent(api) } }), ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  sendRun(store, api, 4, 6);
+  await store.resync();
+  assert.equal(hiddenCount(get(store)), 3);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 3);
+
+  sendRun(store, api, 7, 8);
+  await store.sortBy("host");
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 5);
+
+  sendRun(store, api, 9, 10);
+  await store.loadTypeCounts();
+  await pause(t, store);
+  assert.equal(get(store).typeCounts.sources.armory, 7);
+});
+
+test("a hidden count past Marasi's cap stays unknown while more hidden requests arrive", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: pairs(50), ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await scrollTo(store, 10);
+  const count = api.countTraffic;
+  api.countTraffic = async (query, after, options) =>
+    options?.IgnoreExclusion ? { Count: 100000, Capped: true } : count(query, after, options);
+  await store.resync();
+  assert.equal(hiddenCount(get(store)), null);
+  sendRun(store, api, 51, 55);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), null);
+});
+
+test("a response that hides its pair moves it from the results count to the hidden count", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], exclusion: ["image/*"] });
+  const store = createLedgerStore(api);
+  await store.populate();
+  store.onRequest(pair(2, { StatusCode: 0, ContentType: "" }));
+  store.flush();
+  assert.equal(countLabel(get(store)), "2 in the live view");
+  api.capture(pair(2, { ContentType: "image/png" }));
+  store.onResponse({ ID: idOf(2), StatusCode: 200, ContentType: "image/png" });
+  await pause(t, store);
+  assert.equal(countLabel(get(store)), "1 in the live view");
+  assert.equal(hiddenCount(get(store)), 1);
+});
+
+test("a slow results count never puts back an older hidden count", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  const count = api.countTraffic;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  // Only the results' own count, which asks for the lanes, is slow.
+  api.countTraffic = async (query, after, options) => {
+    const counted = await count(query, after, options);
+    if (options.MatchedIn) await held;
+    return counted;
+  };
+  const reading = store.reload();
+  while (get(store).querying) await turn();
+  sendRun(store, api, 3, 5);
+  store.flush();
+  t.mock.timers.tick(NEW_MATCHES_DELAY_MS);
+  while (hiddenCount(get(store)) !== 4) await turn();
+  release();
+  await reading;
+  assert.equal(hiddenCount(get(store)), 4);
+});
+
+test("a hidden request's response has the hidden matches counted again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], queries: { failing: (p) => p.StatusCode === 500 }, ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.runQuery("failing");
+  api.capture(armory(2, { StatusCode: 0 }));
+  store.onRequest(armory(2, { StatusCode: 0 }));
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 0);
+  api.db.find((p) => p.ID === idOf(2)).StatusCode = 500;
+  store.onResponse({ ID: idOf(2), StatusCode: 500, ContentType: "text/html", Metadata: { armory_run_id: "r1" } });
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 1);
+});
+
+test("a slow hidden run is counted every few seconds, and once more after it stops", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.loadTypeCounts();
+  api.calls.length = 0;
+  const seconds = 12;
+  for (let n = 2; n < 2 + seconds; n++) {
+    sendRun(store, api, n, n);
+    store.flush();
+    for (let ms = 0; ms < 1000; ms += 100) {
+      t.mock.timers.tick(100);
+      await store.settled();
+    }
+  }
+  const most = 1 + (seconds * 1000) / NEW_MATCHES_MAX_WAIT_MS;
+  const rounds = () => [countCalls(api).filter((req) => req.IgnoreExclusion).length, api.calls.filter(([name]) => name === "countContentTypes").length];
+  for (const n of rounds()) assert.ok(n > 1 && n <= most, `${n} rounds`);
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), seconds);
+  await pause(t, store);
+  const done = rounds();
+  await pause(t, store);
+  assert.deepEqual(rounds(), done, "nothing more is counted once it stopped");
+});
+
+test("hidden requests Marasi stores after announcing them are still counted", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  store.onRequest(armory(2));
+  await pause(t, store);
+  assert.equal(hiddenCount(get(store)), 0);
+  // Its queue drains over several counts.
+  for (let n = 2; n <= 4; n++) {
+    api.capture(armory(n));
+    await pause(t, store);
+  }
+  assert.equal(hiddenCount(get(store)), 3);
+});
+
+test("a project whose first read fails recovers by itself, and lets no hidden request in meanwhile", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const read = api.queryTraffic;
+  let reads = 0;
+  const fail = async () => {
+    reads++;
+    throw new Error("service timeout");
+  };
+  api.queryTraffic = fail;
+  const store = createLedgerStore(api);
+  await store.populate();
+  sendRun(store, api, 3, 3);
+  api.capture(pair(4));
+  store.onRequest(pair(4));
+  store.flush();
+  store.selectAll();
+  assert.deepEqual(ids(get(store)), []);
+  assert.equal(get(store).results.excluded, null);
+
+  // It fails again, and a query Marasi refuses doesn't stop the retries.
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.ok(reads > 1);
+  api.queryTraffic = read;
+  await store.runQuery("bad");
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.deepEqual(ids(get(store)), [idOf(4), idOf(1)]);
+  assert.equal(hiddenCount(get(store)), 2);
+  store.selectAll();
+  assert.deepEqual(selectionSpec(get(store)).source_exclusion, ["armory"]);
+
+  const calls = pageCalls(api).length;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.equal(pageCalls(api).length, calls, "it stops once the rows are in");
+
+  store.clear();
+  api.queryTraffic = fail;
+  await store.populate();
+  store.clear();
+  reads = 0;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.equal(reads, 0, "a closed project isn't read again");
+});
+
+test("⌘A while a query is being cleared selects that query's matches, not the live view", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const api = fakeApi({ traffic: pairs(4), queries: { even: (p) => p.Number % 2 === 0 } });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.runQuery("even");
+  const read = api.queryTraffic;
+  api.queryTraffic = async () => {
+    throw new Error("service timeout");
+  };
+  const clearing = store.clearQuery();
+  store.selectAll();
+  assert.equal(selectionSpec(get(store)).query, "even");
+  await clearing;
+  // The live rows couldn't be read, so the query's stay, on their own.
+  api.capture(pair(5));
+  store.onRequest(pair(5));
+  store.flush();
+  assert.deepEqual(ids(get(store)), [idOf(4), idOf(2)]);
+  store.selectAll();
+  assert.deepEqual([selectionSpec(get(store)).query, selectionSpec(get(store)).as_of], ["even", idOf(4)]);
+
+  api.queryTraffic = read;
+  t.mock.timers.tick(RETRY_MAX_MS);
+  await store.settled();
+  assert.equal(tableRows(get(store)).length, 5);
+  assert.equal(get(store).selection.query, null);
+  store.selectAll();
+  assert.equal(selectionSpec(get(store)).query, "");
+});
+
+test("saving the hidden sources gives the project its own choice and leaves its content types alone", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2), launched(3), armory(4, { ContentType: "image/png" })], defaultExclusion: ["image/*"], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.deepEqual([get(store).sourceExclusion, get(store).ownSources, get(store).sourcesSupported], [["armory"], false, true]);
+  store.selectAll();
+  await store.saveSources(["launchpad"]);
+  const state = get(store);
+  assert.deepEqual(ids(state), [idOf(2), idOf(1)]);
+  assert.equal(hiddenCount(state), 2);
+  assert.deepEqual([state.sourceExclusion, state.ownSources, state.ownExclusion], [["launchpad"], true, false]);
+  assert.equal(state.selection.query, null, "⌘A was made under the old choice");
+  assert.equal(api.calls.some(([name]) => name === "setExclusion"), false);
+
+  api.setSources = async () => {
+    throw new Error("service refused");
+  };
+  await assert.rejects(store.saveSources([]), /service refused/);
+  assert.deepEqual(get(store).sourceExclusion, ["launchpad"]);
+});
+
+test("resetting the sources follows the default again and leaves the content types alone", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2), launched(3)], exclusion: ["text/css"], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await store.saveSources(["launchpad"]);
+  await store.loadTypeCounts();
+  api.calls.length = 0;
+  await store.resetSources();
+  await store.settled();
+  const state = get(store);
+  assert.deepEqual([state.sourceExclusion, state.ownSources], [["armory"], false]);
+  assert.deepEqual([state.exclusion, state.ownExclusion], [["text/css"], true]);
+  assert.deepEqual(ids(state), [idOf(3), idOf(1)]);
+  assert.equal(api.calls.some(([name]) => name === "resetExclusion"), false);
+  assert.ok(api.calls.some(([name]) => name === "countContentTypes"), "the menu's counts leave out the sources");
+});
+
+test("editing the default sources changes a project that follows them, and no other", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2), launched(3)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.deepEqual(await store.loadDefaultSources(), ["armory"]);
+  await store.saveDefaultSources(["launchpad"]);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion, get(store).ownSources], [["launchpad"], ["launchpad"], false]);
+  assert.deepEqual(ids(get(store)), [idOf(2), idOf(1)]);
+
+  await store.saveSources(["armory"]);
+  api.calls.length = 0;
+  await store.saveDefaultSources([]);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion, get(store).ownSources], [[], ["armory"], true]);
+  assert.deepEqual(api.calls, [["setDefaultSources", []]]);
+
+  store.clear();
+  assert.deepEqual(get(store).defaultSources, [], "a project switch keeps the app default");
+});
+
+test("hidden sources that can't be read are never overwritten, and a retry reads them", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const read = api.getSources;
+  api.getSources = async () => {
+    throw new Error("service timeout");
+  };
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.deepEqual([get(store).exclusionLoaded, get(store).sourcesFailed, get(store).exclusionFailed], [true, true, false]);
+  await assert.rejects(store.saveSources([]), /Couldn't read hidden sources/);
+  assert.equal(api.calls.some(([name]) => name === "setSources"), false);
+  api.getSources = read;
+  assert.equal(await store.reloadExclusion(), true);
+  assert.deepEqual([get(store).sourcesFailed, get(store).sourceExclusion], [false, ["armory"]]);
+});
+
+test("resync picks up the sources another client chose", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  await api.setSources([]);
+  await store.resync();
+  assert.deepEqual(ids(get(store)), [idOf(2), idOf(1)]);
+  assert.deepEqual([get(store).sourceExclusion, get(store).ownSources], [[], true]);
+
+  api.getSources = async () => {
+    throw new Error("service timeout");
+  };
+  await store.resync();
+  await assert.rejects(store.saveSources(["armory"]), /Couldn't read hidden sources/, "it may have changed again");
+});
+
+test("a Marasi that can't hide sources lists them, and nothing says they are hidden", async () => {
+  const api = fakeApi({ traffic: [pair(1), armory(2)], sources: null });
+  const store = createLedgerStore(api);
+  await store.populate();
+  sendRun(store, api, 3, 3);
+  store.flush();
+  assert.deepEqual(ids(get(store)), [idOf(3), idOf(2), idOf(1)]);
+  assert.equal(hiddenCount(get(store)), 0);
+  assert.equal(get(store).sourcesSupported, false);
+  await store.saveDefaultSources(["armory", "launchpad"]);
+  assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion], [["armory", "launchpad"], []]);
 });

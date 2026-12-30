@@ -103,6 +103,7 @@
 	import {
 		exclusionGroups,
 	} from "../../lib/ledger/contentTypes.js";
+	import { SOURCES } from "../../lib/ledger/sources.js";
 	import {
 		defaultHiddenHeaders,
 		effectiveHiddenHeaders,
@@ -124,7 +125,7 @@
 		{ id: "browser", name: "Browser", hint: "Chrome paths and profiles", icon: Chrome },
 		{ id: "upstream", name: "Upstream Proxy", hint: "Route traffic through a proxy", icon: Network },
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
-		{ id: "content-types", name: "Content Types", hint: "Types the Ledger hides", icon: FileType },
+		{ id: "content-types", name: "Hidden", hint: "What the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
 		{ id: "extensions", name: "Rigging", hint: "Rig interfaces", icon: RAIL_ICONS.extensions },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
@@ -246,7 +247,7 @@
 	// The update settings (Go UpdateSettings), null until read.
 	let updateSettings = null;
 	let automaticChecks = false;
-	// Settings → Content Types' one box: it filters the list, and Enter adds
+	// Settings → Hidden's one content-type box: it filters the list, and Enter adds
 	// what it holds when that is a new type/subtype or type/*.
 	let contentTypeFind = "";
 	// Settings → Keyboard & Editor's hidden headers box and scope ("app" | "project").
@@ -261,8 +262,10 @@
 		$defaultHiddenHeaders.every((item, i) => item === SEEDED_HIDDEN_HEADERS[i]);
 
 	// The app default content-type exclusion, which every project follows
-	// until it keeps its own list from the Ledger's Types menu.
+	// until it keeps its own list from the Ledger's Hidden menu.
 	const defaultExclusion = select(ledgerStore, (state) => state.defaultExclusion ?? []);
+	// Null until read, so a toggle can't save over a default it hasn't seen.
+	const defaultSources = select(ledgerStore, (state) => state.defaultSources);
 	$: contentTypeList = exclusionGroups($defaultExclusion, contentTypeFind);
 
 	$: primary = primaryVariant($modeCurrent);
@@ -543,6 +546,13 @@
 			ledgerStore.loadDefaultExclusion().catch(() => {});
 		});
 	}
+	function toggleDefaultSource(id) {
+		const hidden = $defaultSources.includes(id) ? $defaultSources.filter((s) => s !== id) : [...$defaultSources, id];
+		ledgerStore.saveDefaultSources(hidden).catch((error) => {
+			toastError(toastStore, "Error saving the default sources", error);
+			ledgerStore.loadDefaultSources().catch(() => {});
+		});
+	}
 	function addDefaultContentType() {
 		if (!contentTypeList.addable) return;
 		saveDefaultExclusion([...$defaultExclusion, contentTypeList.addable]);
@@ -736,6 +746,9 @@
 	onMount(() => {
 		ledgerStore.loadDefaultExclusion().catch((error) => {
 			console.error("Reading the default content types failed:", error);
+		});
+		ledgerStore.loadDefaultSources().catch((error) => {
+			console.error("Reading the default sources failed:", error);
 		});
 		if (!cachedBuildInfo) {
 			GetBuildInfo().then((info) => {
@@ -1356,11 +1369,32 @@
 			{:else if section === "scope"}
 				<GlobalScopeSection />
 			{:else if section === "content-types"}
+				<h3 id="settingsSourcesTitle" class="text-sm font-bold">Sources</h3>
+				<p class="mb-2 text-xs opacity-70">
+					The Ledger shows the ticked sources in every project that follows the app default.
+				</p>
+				<div id="settingsDefaultSources" class="mb-6" role="group" aria-labelledby="settingsSourcesTitle">
+					{#each SOURCES as { id, label } (id)}
+						<label
+							data-source={id}
+							class="flex w-fit cursor-pointer items-center gap-2 py-1 pr-3 text-sm"
+						>
+							<input
+								type="checkbox"
+								class="checkbox"
+								checked={$defaultSources ? !$defaultSources.includes(id) : false}
+								disabled={!$defaultSources}
+								on:change={() => toggleDefaultSource(id)}
+							/>
+							{label}
+						</label>
+					{/each}
+				</div>
 				<div class="settings-sticky sticky -top-4 z-10 -mt-4 bg-surface-50-900-token pb-3 pt-4">
 					<h3 class="text-sm font-bold">Content Types</h3>
 					<p class="mb-3 text-xs opacity-70">
 						The Ledger hides these types in every project that follows the app default. A project
-						whose list is edited in the Ledger's Types menu keeps its own until it is reset.
+						whose list is edited in the Ledger's Hidden menu keeps its own until it is reset.
 					</p>
 					<div class="flex items-stretch gap-2">
 						<div class="input-group input-group-divider h-8 flex-1 grid-cols-[auto_minmax(0,1fr)]">

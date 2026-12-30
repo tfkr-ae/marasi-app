@@ -232,6 +232,8 @@ declare namespace Marasi {
     q?: string;
     /** Response content types to leave out, such as "image/*". */
     exclude?: string[];
+    /** Leaves out the pairs an Armory run or a launch sent. */
+    exclude_source?: ("armory" | "launchpad")[];
     order_by?: string;
     /** The `next_cursor` or `prev_cursor` of a page. */
     cursor?: string | null;
@@ -246,6 +248,7 @@ declare namespace Marasi {
     /** The same as `query`. */
     q?: string;
     exclude?: string[];
+    exclude_source?: ("armory" | "launchpad")[];
     as_of?: ID | null;
     /** Counts only pairs newer than this one. */
     after?: ID;

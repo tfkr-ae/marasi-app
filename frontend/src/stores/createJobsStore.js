@@ -9,17 +9,19 @@
 //   rebuildJob(name)
 //
 // A view that read incomplete results calls watch(group); once the group's
-// jobs are complete, onFinished(group) tells it to read again.
+// jobs are complete, onFinished(group) tells it to read again. The request
+// sources have no notice, so nothing watches them: their job.complete does.
 import { writable } from "svelte/store";
 import { boundAction } from "../lib/service/boundAction.js";
 
 /** How often the jobs are read while one runs. */
 export const POLL_MS = 2000;
 
-/** The jobs behind each notice and Rebuild button. */
+/** The jobs behind each notice and Rebuild button, and the one that records older requests' sources. */
 export const JOB_GROUPS = {
   index: ["traffic_index", "annotation_index"],
   sitemap: ["sitemap"],
+  sources: ["traffic_source"],
 };
 
 const JOB_NAMES = {
@@ -29,6 +31,7 @@ const JOB_NAMES = {
   sitemap: "Sitemap",
   intercepted_count: "Intercepted count",
   index_body_cut: "Body search cut",
+  traffic_source: "Request sources",
 };
 
 /** A job's display name. */
@@ -121,6 +124,12 @@ export function createJobsStore(api, { timer = realTimer, onFinished = () => {} 
     await refresh();
   }
 
+  /** A job.complete: the finished `job` shows at once, without waiting for the next poll. */
+  function onComplete(job) {
+    if (JOB_GROUPS.sources.includes(job?.name)) onFinished("sources");
+    return refresh();
+  }
+
   /** A job.progress: the running `job` replaces its row, or joins the list. */
   function onProgress(job) {
     store.update((s) => {
@@ -138,5 +147,5 @@ export function createJobsStore(api, { timer = realTimer, onFinished = () => {} 
     store.set(initial());
   }
 
-  return { subscribe: store.subscribe, refresh, watch, rebuild, onProgress, clear };
+  return { subscribe: store.subscribe, refresh, watch, rebuild, onComplete, onProgress, clear };
 }

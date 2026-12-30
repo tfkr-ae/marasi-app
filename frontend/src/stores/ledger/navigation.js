@@ -64,7 +64,7 @@ export function createNavigation(core, api, win, sel) {
 
   /**
    * ⌘] / ⌘[: the results' pair with the next higher (`step` > 0) or lower
-   * number, under the query, the type exclusion and the as_of the table
+   * number, under the query, the exclusions and the as_of the table
    * shows, so a step never lands on a pair the filtered list leaves out. It
    * goes on from a pair opened outside the results too. A loaded pair is
    * selected in the table; any other opens on its own. Returns { pair },
@@ -118,6 +118,7 @@ export function createNavigation(core, api, win, sel) {
       page = await api.queryTraffic(
         pageRequest(core.current.query.ranQuery, core.current.sort, {
           AsOf: r.shownAsOf ?? r.asOf ?? "",
+          Exclusion: r.excluded,
           Direction: end ? "backward" : "forward",
         }),
       );
@@ -183,13 +184,13 @@ export function createNavigation(core, api, win, sel) {
   async function onePair(condition, orderBy) {
     const r = core.current.results;
     const page = await api.queryTraffic({
-      ...pageRequest(withinQuery(condition), core.current.sort, { AsOf: r.shownAsOf ?? r.asOf ?? "", Limit: 1 }),
+      ...pageRequest(withinQuery(condition), core.current.sort, { AsOf: r.shownAsOf ?? r.asOf ?? "", Exclusion: r.excluded, Limit: 1 }),
       OrderBy: orderBy,
     });
     return page.QueryError ? null : (page.Items?.[0] ?? null);
   }
 
-  // Pair `number` wherever it is: outside the query, the type exclusion and
+  // Pair `number` wherever it is: outside the query, the exclusions and
   // the results' as_of. Null when the project has no such pair.
   async function anyPair(number) {
     const page = await api.queryTraffic({
@@ -207,14 +208,14 @@ export function createNavigation(core, api, win, sel) {
    * only the sort and the row, so the edges of the two reads keep paging the
    * same results); else the pair alone, selected and in the drawer while
    * the table stays as it is. A pair the results don't hold (the query or
-   * the type filter leaves it out) opens on its own the same way. Returns
+   * an exclusion leaves it out) opens on its own the same way. Returns
    * { pair }, { reason: "missing" } when the project has no pair N,
    * { reason: "failed", error } when reading failed, or { reason: "superseded" }.
    */
   async function goToNumber(number) {
     const found = await jumpWithin(number);
     if (found.pair || found.reason === "failed" || found.reason === "superseded") return found;
-    // Not in these results (the query, the type filter, or newer than them):
+    // Not in these results (the query, an exclusion, or newer than them):
     // it opens on its own, and the table stays as it is.
     let pair = null;
     try {
@@ -246,7 +247,8 @@ export function createNavigation(core, api, win, sel) {
       return { pair };
     }
     const { desc } = core.current.sort;
-    const asOf = core.current.results.shownAsOf ?? core.current.results.asOf ?? "";
+    const { excluded: Exclusion } = core.current.results;
+    const AsOf = core.current.results.shownAsOf ?? core.current.results.asOf ?? "";
     // From N on (N first), and up to N (N last), read backward. These are
     // two walks joined at N, which Marasi's cursors don't promise to line
     // up in general (a pair can keep its pre-response place within one
@@ -258,9 +260,9 @@ export function createNavigation(core, api, win, sel) {
     let after, before, above;
     try {
       [after, before, above] = await Promise.all([
-        api.queryTraffic(pageRequest(from, core.current.sort, { AsOf: asOf })),
-        api.queryTraffic(pageRequest(upTo, core.current.sort, { AsOf: asOf, Direction: "backward" })),
-        api.countTraffic(withinQuery(`number ${desc ? ">" : "<"} ${number}`), "", { AsOf: asOf }),
+        api.queryTraffic(pageRequest(from, core.current.sort, { AsOf, Exclusion })),
+        api.queryTraffic(pageRequest(upTo, core.current.sort, { AsOf, Exclusion, Direction: "backward" })),
+        api.countTraffic(withinQuery(`number ${desc ? ">" : "<"} ${number}`), "", { AsOf, Exclusion }),
       ]);
     } catch (err) {
       console.error("Reading traffic failed:", err);

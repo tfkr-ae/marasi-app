@@ -1,5 +1,5 @@
-// The Ledger store: the rows the table shows, the query, the sort, the
-// content-type exclusion and new matches. Every backend call goes through
+// The Ledger store: the rows the table shows, the query, the sort, what the
+// Ledger hides (content types and sources) and new matches. Every backend call goes through
 // the injected `api` (ledgerApi.js maps the service to it), so this module
 // loads under node --test.
 //
@@ -29,7 +29,7 @@
 // - ledger/window.js: reading pages into the window, counts, new matches.
 // - ledger/live.js: live traffic events and other clients' changes.
 // - ledger/query.js: the query box and the sort.
-// - ledger/exclusion.js: the content-type exclusion, populate and resync.
+// - ledger/exclusion.js: the content-type and source exclusions, populate and resync.
 // - ledger/selection.js: clicks, ranges, sweeps and ⌘A.
 // - ledger/navigation.js: steps, jumps by number and the results' edges.
 // - ledger/bulk.js: notes, highlights and bulk actions on a selection.
@@ -62,7 +62,7 @@ export {
   countLabel,
   drawerKeybindingState,
   focusedPair,
-  hiddenByTypeCount,
+  hiddenCount,
   indexWarning,
   isAllSelected,
   isDrawerOpen,
@@ -81,6 +81,7 @@ export {
   NEW_MATCHES_DELAY_MS,
   NEW_MATCHES_MAX_WAIT_MS,
   PAGE_SIZE,
+  RETRY_MAX_MS,
 } from "./ledger/window.js";
 export { EVENT_SETTLE_MS, FLUSH_INTERVAL_MS } from "./ledger/live.js";
 
@@ -92,7 +93,11 @@ export function createLedgerStore(api) {
     if (next === current) return;
     // A fresh read of the results drops the selected pairs it doesn't list.
     // Pages leaving the window as the researcher scrolls drop nothing.
-    if (next.results.reset !== current.results.reset) {
+    if (
+      next.results.reset !== current.results.reset ||
+      (next.selection.query &&
+        (next.results.excluded !== current.results.excluded || next.results.query !== current.results.query))
+    ) {
       next = { ...next, selection: prunedSelection(next) };
     }
     // A ⌘A selection covers every loaded row up to its as_of.
@@ -153,11 +158,11 @@ export function createLedgerStore(api) {
     track,
   };
 
-  const win = createWindow(core, api, { exclusionLoaded: () => exclusion.loaded() });
+  const win = createWindow(core, api, { onFreshPage: () => exclusion.retryFailed() });
   const exclusion = createExclusion(core, api, win);
   const query = createQuery(core, api, win);
   const sel = createSelection(core, api, { knownCount: win.knownCount });
-  const live = createLive(core, api, win, sel);
+  const live = createLive(core, api, win, { setSelection: sel.setSelection, loadTypeCounts: exclusion.loadTypeCounts });
   const nav = createNavigation(core, api, win, sel);
   const bulk = createBulk(core, api, {
     refresh: win.refresh,
@@ -239,10 +244,11 @@ export function createLedgerStore(api) {
       live.reset();
       query.reset();
       sel.reset();
-      // The app default exclusion isn't the project's, so it stays.
+      // The app defaults aren't the project's, so they stay.
       set({
         ...initialState(current.layout, current.sort),
         defaultExclusion: current.defaultExclusion,
+        defaultSources: current.defaultSources,
       });
     },
     populate: exclusion.populate,
@@ -290,9 +296,13 @@ export function createLedgerStore(api) {
     saveExclusion: exclusion.saveExclusion,
     reloadExclusion: exclusion.reloadExclusion,
     resetExclusion: exclusion.resetExclusion,
+    saveSources: exclusion.saveSources,
+    resetSources: exclusion.resetSources,
     loadTypeCounts: exclusion.loadTypeCounts,
     loadDefaultExclusion: exclusion.loadDefaultExclusion,
     saveDefaultExclusion: exclusion.saveDefaultExclusion,
+    loadDefaultSources: exclusion.loadDefaultSources,
+    saveDefaultSources: exclusion.saveDefaultSources,
 
     pairNumber: nav.pairNumber,
     goToNumber: nav.goToNumber,

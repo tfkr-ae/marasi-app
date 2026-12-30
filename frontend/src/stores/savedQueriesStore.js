@@ -11,7 +11,7 @@ import {
 import { service } from "../lib/service/index.js";
 import { createSavedQueriesStore, visibleSavedQueries } from "./createSavedQueriesStore.js";
 import { createSavedQueriesApi } from "./savedQueriesApi.js";
-import { contentTypeExclusion } from "./ledgerStore";
+import { ledgerExclusion } from "./ledgerStore";
 import { projectData } from "./projectData.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { followCountChanges } from "./countChanges.js";
@@ -30,7 +30,7 @@ export const savedQueriesStore = createSavedQueriesStore(
       saveAppSavedQueries: (list) => SaveAppSavedQueries(list),
       setHiddenBuiltins: (ids) => SetHiddenBuiltinQueries(ids),
     },
-    exclusion: contentTypeExclusion,
+    exclusion: ledgerExclusion,
   }),
   { gate: backgroundCountGate },
 );

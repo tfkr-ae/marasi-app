@@ -7,7 +7,7 @@ import {
   createLedgerStore,
   drawerKeybindingState,
   focusedPair,
-  hiddenByTypeCount,
+  hiddenCount,
   isDrawerOpen,
   tableRows,
 } from "./createLedgerStore.js";
@@ -41,7 +41,7 @@ test("the table lists query results as marasi returns them; with no exclusion no
   });
   await store.runQuery("x");
   assert.deepEqual(ids(tableRows(get(store))), ["b", "a"]);
-  assert.equal(hiddenByTypeCount(get(store)), 0);
+  assert.equal(hiddenCount(get(store)), 0);
 });
 
 test("next and previous move the selection down and up the table and stop at its ends", async () => {

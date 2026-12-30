@@ -13,6 +13,7 @@ import {
   selectionSpec,
   tableRows,
 } from "./createLedgerStore.js";
+import { sourceOf } from "../lib/ledger/sources.js";
 
 // Pair IDs sort by capture time, as Marasi's UUIDv7 ids do.
 const idOf = (n) => `p${String(n).padStart(4, "0")}`;
@@ -21,16 +22,17 @@ const pair = (n, extra = {}) => ({ ID: idOf(n), Number: n, Method: "GET", Host: 
 // An in-memory Marasi: one page newest first under as_of, queries as
 // predicates by text, CountTraffic, and the bulk operations, which record
 // their selection and return `changed` (default: the selection's size).
-function fakeApi({ traffic = [], exclusion = [], queries = {}, changed, refuse = null } = {}) {
+function fakeApi({ traffic = [], exclusion = [], sources = [], queries = {}, changed, refuse = null } = {}) {
   const calls = [];
   const db = traffic.map((p) => ({ ...p }));
   const newest = () => db.reduce((max, p) => (p.ID > max ? p.ID : max), "");
-  const match = (text) => (text === "" ? () => true : queries[text]);
-  const hidden = (p) => exclusion.includes(p.ContentType);
+  const match = (text) => (text === "" ? () => true : (queries[text] ?? (text === "finding:*" ? () => false : undefined)));
+  const leaves = (types, from) => (p) => types.includes(p.ContentType) || from.includes(sourceOf(p.Metadata));
+  const hidden = leaves(exclusion, sources);
   const inSelection = (sel) =>
     sel.ids
       ? db.filter((p) => sel.ids.includes(p.ID))
-      : db.filter((p) => p.ID <= sel.as_of && match(sel.query)(p) && !sel.exclusion.includes(p.ContentType));
+      : db.filter((p) => p.ID <= sel.as_of && match(sel.query)(p) && !leaves(sel.exclusion, sel.source_exclusion ?? [])(p));
   // `refuse` stands for Marasi refusing a query selection while a job builds.
   const bulk = (name) => async (sel, ...args) => {
     calls.push([name, structuredClone(sel), ...args]);
@@ -43,20 +45,23 @@ function fakeApi({ traffic = [], exclusion = [], queries = {}, changed, refuse =
     capture: (p) => db.push({ ...p }),
     getExclusion: async () => [...exclusion],
     hasOwnExclusion: async () => true,
+    getSources: async () => ({ sources: [...sources], own: false, supported: true }),
     queryTraffic: async (req) => {
       calls.push(["queryTraffic", { ...req }]);
       const asOf = req.AsOf || newest();
       const rows = db
         .filter((p) => p.ID <= asOf && match(req.Query)(p) && !hidden(p))
         .sort((a, b) => (a.ID < b.ID ? 1 : -1));
-      return { Items: rows.map((p) => ({ ...p })), NextCursor: null, PrevCursor: null, AsOf: asOf || null, IndexComplete: true };
+      return { Items: rows.map((p) => ({ ...p })), NextCursor: null, PrevCursor: null, AsOf: asOf || null, IndexComplete: true, Excluded: { types: [...exclusion], sources: [...sources] } };
     },
+    newestID: async () => newest(),
     countTraffic: async (query, after, options = {}) => {
       calls.push(["countTraffic", query, after, { ...options }]);
+      const left = options.Exclusion ? leaves(options.Exclusion.types, options.Exclusion.sources) : hidden;
       const count = db.filter(
         (p) =>
           match(query)(p) &&
-          (options.IgnoreExclusion || !hidden(p)) &&
+          (options.IgnoreExclusion || !left(p)) &&
           (!options.AsOf || p.ID <= options.AsOf) &&
           (!after || p.ID > after),
       ).length;
@@ -140,7 +145,7 @@ test("⌘A counts its selection when the table's count may be out of date", asyn
   store.forgetCount();
   store.selectAll();
   await store.settled();
-  assert.deepEqual(api.calls.at(-1), ["countTraffic", "host:api", "", { AsOf: idOf(3) }]);
+  assert.deepEqual(api.calls.at(-1), ["countTraffic", "host:api", "", { AsOf: idOf(3), Exclusion: { types: [], sources: [] } }]);
   assert.equal(allSelectedLabel(get(store)), "All 2 matching selected");
 });
 
@@ -311,6 +316,21 @@ test("a failed bulk operation rejects and changes nothing", async () => {
   assert.deepEqual(selected(store), [idOf(2)]);
 });
 
+test("⌘A leaves the hidden sources' requests out of its count, its rows and a delete", async () => {
+  const armory = { Metadata: { armory_run_id: "r1" } };
+  const { store, api } = await storeWith({ traffic: [pair(1), pair(2, armory), pair(3), pair(4, armory)], sources: ["armory"] });
+  store.selectAll();
+  await store.settled();
+  const state = get(store);
+  const selection = selectionSpec(state);
+  assert.deepEqual(selection, { query: "", exclusion: [], source_exclusion: ["armory"], as_of: idOf(4) });
+  assert.equal(selectionSize(state), 2);
+  // No content type is left out, but a source is.
+  assert.deepEqual(await store.deletionCounts(selection), { count: 2, capped: false, evidence: 0 });
+  assert.equal(await store.deleteFromProject(selection), 2);
+  assert.deepEqual(api.db.map((p) => p.ID), [idOf(2), idOf(4)]);
+});
+
 test("finding evidence: listed pairs check the findings, ⌘A counts the query's linked pairs", async () => {
   const { store, api } = await storeWith();
   const findings = [{ ID: "F1", Requests: [idOf(1), idOf(2)] }, { ID: "F2", Requests: [idOf(2)] }];
@@ -321,10 +341,10 @@ test("finding evidence: listed pairs check the findings, ⌘A counts the query's
     return { Count: 3, Capped: false };
   };
   assert.equal(await store.findingEvidence({ query: "", exclusion: [], as_of: idOf(4) }, findings), 3);
-  assert.equal(await store.findingEvidence({ query: "a OR b", exclusion: ["image/*"], as_of: idOf(4) }, findings), 3);
+  assert.equal(await store.findingEvidence({ query: "a OR b", exclusion: ["image/*"], source_exclusion: ["armory"], as_of: idOf(4) }, findings), 3);
   assert.deepEqual(api.calls.slice(-2), [
-    ["countTraffic", "finding:*", "", { AsOf: idOf(4), IgnoreExclusion: true }],
-    ["countTraffic", "(a OR b) AND finding:*", "", { AsOf: idOf(4), IgnoreExclusion: false }],
+    ["countTraffic", "finding:*", "", { AsOf: idOf(4), Exclusion: { types: [], sources: [] } }],
+    ["countTraffic", "(a OR b) AND finding:*", "", { AsOf: idOf(4), Exclusion: { types: ["image/*"], sources: ["armory"] } }],
   ]);
 });
 

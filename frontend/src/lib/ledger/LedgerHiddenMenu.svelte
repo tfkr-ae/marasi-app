@@ -1,17 +1,20 @@
 <script>
-	// The Ledger toolbar's Types button and menu. It edits the project's
+	// The Ledger toolbar's Hidden button and menu: what the Ledger leaves
+	// out. Sources come first, each with its request count; a Marasi that
+	// can't hide sources shows none. Below them it edits the project's
 	// content-type exclusion through the Ledger store: group chips (major/*
 	// for a whole major type), a find box that can add an unseen type or
 	// major/*, and Shown and Hidden lists with pair counts from
-	// CountContentTypes, reloaded each time the menu opens. "Reset to
-	// default" drops the project's own list so it follows the app default,
-	// which Settings edits.
+	// CountContentTypes, reloaded each time the menu opens. Each part says
+	// whether the project follows its app default, which Settings edits;
+	// "Reset to default" there drops the project's own list of that part only.
 	import { onMount, tick } from "svelte";
-	import { ChevronDown, FileType, Plus, Search } from "lucide-svelte";
+	import { ChevronDown, EyeOff, Plus, Search } from "lucide-svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 	import { select } from "../storeSelect.js";
+	import { SOURCES } from "./sources.js";
 	import { confirmModal } from "../modals.js";
 	import { toastError } from "../toasts.js";
 	import {
@@ -30,21 +33,34 @@
 	const exclusion = select(ledgerStore, (state) => state.exclusion);
 	const exclusionFailed = select(ledgerStore, (state) => state.exclusionFailed);
 	const ownExclusion = select(ledgerStore, (state) => state.ownExclusion);
+	const sourceExclusion = select(ledgerStore, (state) => state.sourceExclusion);
+	const ownSources = select(ledgerStore, (state) => state.ownSources);
+	const sourcesFailed = select(ledgerStore, (state) => state.sourcesFailed);
+	const sourcesSupported = select(ledgerStore, (state) => state.sourcesSupported);
 	const typeCounts = select(ledgerStore, (state) => state.typeCounts);
 
 	let open = false;
 	let find = "";
 	let findBox;
 	let root;
+	let panel;
+	let button;
+	// What had focus when show() opened the menu; Escape gives it back.
+	let opener = null;
+	// The last change, until the rows and counts have been read again.
+	let changing = Promise.resolve();
 	let idleOpen = false;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: lists = typeLists($typeCounts.counts, $exclusion, find);
 	// Types with traffic, so a chip also covers those it claims by suffix.
 	$: seenTypes = ($typeCounts.counts ?? []).map((c) => c.ContentType);
-	// The badge counts hidden types with traffic: the default exclusion holds
-	// many types that never appear.
-	$: hiddenWithTraffic = $typeCounts.loaded ? typeLists($typeCounts.counts, $exclusion).hidden.length : 0;
+	// The badge counts hidden sources and types with traffic: the default
+	// exclusion holds many types that never appear.
+	$: hiddenWithTraffic = $typeCounts.loaded
+		? typeLists($typeCounts.counts, $exclusion).hidden.length +
+			$sourceExclusion.filter((id) => $typeCounts.sources[id] > 0).length
+		: 0;
 
 	// The counts never hold up the table: they load once for the badge, and
 	// again on each open since traffic keeps arriving. Visiting the page
@@ -56,9 +72,24 @@
 	function setOpen(next) {
 		open = next;
 		if (open) {
-			if ($exclusionFailed) ledgerStore.reloadExclusion();
+			if ($exclusionFailed || $sourcesFailed) ledgerStore.reloadExclusion();
 			ledgerStore.loadTypeCounts();
-		} else find = "";
+		} else {
+			find = "";
+			opener = null;
+		}
+	}
+
+	/**
+	 * Opens the menu with its panel focused, so Tab goes on to its controls
+	 * and a phone's keyboard stays down.
+	 */
+	export async function show() {
+		const from = document.activeElement;
+		if (!open) setOpen(true);
+		opener = from;
+		await tick();
+		panel?.focus();
 	}
 
 	/** Opens the menu with its find box focused, or closes it if the box already has focus. */
@@ -80,9 +111,25 @@
 
 	function change(next) {
 		if (sameExclusion(next, $exclusion)) return;
-		ledgerStore.saveExclusion(next).catch((err) => {
+		changing = ledgerStore.saveExclusion(next).catch((err) => {
 			console.error("Saving the content-type exclusion failed:", err);
 			toastError(toastStore, "Failed to save hidden content types");
+		});
+	}
+
+	function toggleSource(id) {
+		const next = $sourceExclusion.includes(id) ? $sourceExclusion.filter((s) => s !== id) : [...$sourceExclusion, id];
+		changing = ledgerStore.saveSources(next).catch((err) => {
+			console.error("Saving the hidden sources failed:", err);
+			toastError(toastStore, "Failed to save hidden sources");
+		});
+	}
+
+	// Two checkboxes put it back, so unlike the content types' it asks nothing.
+	function resetSources() {
+		changing = ledgerStore.resetSources().catch((err) => {
+			console.error("Resetting the hidden sources failed:", err);
+			toastError(toastStore, "Failed to reset hidden sources");
 		});
 	}
 
@@ -112,11 +159,28 @@
 		if (open && root && !root.contains(e.target)) setOpen(false);
 	}
 
+	// Focuses `from`, or what stands for it once it is gone: a change here
+	// removes the status bar's "N hidden" and draws it anew, or not at all.
+	function focusBack(from) {
+		const back = from.isConnected ? from : (document.getElementById("ledgerStatusHidden") ?? button);
+		back?.focus();
+	}
+
+	async function giveBack(from) {
+		focusBack(from);
+		// It can also go just after, when the change is still being read.
+		await changing;
+		await tick();
+		if (!from.isConnected && document.activeElement === document.body) focusBack(from);
+	}
+
 	function onKeydown(e) {
 		if (e.key === "Escape" && open) {
 			e.preventDefault();
 			e.stopPropagation();
+			const back = opener;
 			setOpen(false);
+			if (back) giveBack(back);
 		}
 	}
 
@@ -132,34 +196,86 @@
 
 <div class="toolbar-menu relative flex items-stretch border-l border-surface-300-600-token" bind:this={root}>
 	<button
-		id="ledgerTypesButton"
+		id="ledgerHiddenButton"
+		bind:this={button}
 		type="button"
 		class="flex items-center gap-1.5 px-3 text-sm hover:bg-surface-200-700-token {open
 			? 'bg-surface-200-700-token'
 			: ''}"
-		title="Content types the Ledger hides"
+		title="What the Ledger hides"
 		aria-expanded={open}
-		aria-controls="ledgerTypesMenu"
+		aria-controls="ledgerHiddenMenu"
 		on:click={() => setOpen(!open)}
 	>
-		<FileType size={15} class="opacity-70" />
-		<span class="toolbar-label">Types</span>
+		<EyeOff size={15} class="opacity-70" />
+		<span class="toolbar-label">Hidden</span>
 		{#if hiddenWithTraffic}
 			<span
-				id="ledgerTypesHiddenCount"
+				id="ledgerHiddenCount"
 				class="badge {primary} px-1.5 py-0 text-3xs"
-				title="{$exclusion.length} content-type values hidden in total">{hiddenWithTraffic}<span class="toolbar-label"> hidden</span></span
+				title="Hidden sources and types with traffic">{hiddenWithTraffic}</span
 			>
 		{/if}
 	</button>
 
 	{#if open}
 		<div
-			id="ledgerTypesMenu"
-			class="toolbar-panel absolute right-0 top-full z-40 flex max-h-[70vh] w-[26rem] flex-col border border-surface-300-600-token bg-surface-100-800-token text-sm shadow-xl"
+			id="ledgerHiddenMenu"
+			bind:this={panel}
+			tabindex="-1"
+			class="toolbar-panel absolute right-0 top-full z-40 flex max-h-[70vh] w-[26rem] flex-col border border-surface-300-600-token bg-surface-100-800-token text-sm shadow-xl focus:outline-none"
 			role="dialog"
-			aria-label="Content types"
+			aria-label="Hidden"
 		>
+			{#if $sourcesFailed}
+				<div class="flex items-center justify-between gap-3 border-b border-surface-300-600-token p-3 text-xs">
+					<span class="min-w-0 text-error-500" role="alert">Couldn't read hidden sources.</span>
+					<button
+						type="button"
+						class="btn btn-sm flex-none rounded-none px-2 py-1 text-xs {primary}"
+						on:click={() => ledgerStore.reloadExclusion()}
+					>
+						Retry
+					</button>
+				</div>
+			{:else if $sourcesSupported}
+				<div
+					id="ledgerSources"
+					class="flex-none border-b border-surface-300-600-token pb-1"
+					role="group"
+					aria-labelledby="ledgerSourcesTitle"
+				>
+					<div id="ledgerSourcesTitle" class="px-3 pb-1 pt-2 text-xs uppercase tracking-wide opacity-70">Sources</div>
+					{#each SOURCES as { id, label } (id)}
+						{@const hidden = $sourceExclusion.includes(id)}
+						{@const count = $typeCounts.sources[id]}
+						<label
+							class="ledger-sources-row flex cursor-pointer items-center gap-2 px-3 py-1 hover:bg-surface-200-700-token {hidden
+								? 'opacity-70 hover:opacity-100'
+								: ''}"
+							data-source={id}
+						>
+							<input type="checkbox" class="checkbox" checked={!hidden} on:change={() => toggleSource(id)} />
+							<span class="min-w-0 flex-1 truncate text-xs">{label}</span>
+							<span class="w-16 text-right text-xs tabular-nums">{count == null ? "…" : count.toLocaleString()}</span>
+						</label>
+					{/each}
+					<div class="flex items-center justify-between px-3 py-1 text-xs">
+						<span id="ledgerSourcesSource" class="opacity-70">
+							{#if $ownSources}
+								This project's own choice
+							{:else if $ownSources === false}
+								Following the app default
+							{/if}
+						</span>
+						{#if $ownSources}
+							<button id="ledgerSourcesReset" type="button" class="hover:underline" on:click={resetSources}
+								>Reset to default</button
+							>
+						{/if}
+					</div>
+				</div>
+			{/if}
 			{#if $exclusionFailed}
 				<div class="flex items-center justify-between gap-3 p-3 text-xs">
 					<span class="min-w-0 text-error-500" role="alert">Couldn't read hidden content types.</span>

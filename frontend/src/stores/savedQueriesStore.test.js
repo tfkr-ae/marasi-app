@@ -11,7 +11,6 @@ import {
   visibleSavedQueries,
 } from "./createSavedQueriesStore.js";
 import { createSavedQueriesApi } from "./savedQueriesApi.js";
-import { createExclusion } from "./contentTypeExclusion.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
 
 // An in-memory config file: the app-wide saved queries and hidden built-in
@@ -538,17 +537,14 @@ function serviceSetup(settings = {}) {
         .sort()
         .map((key) => ({ client: "marasi-app", key, value: settings[key], updated_at: "2026-11-06T18:07:12Z" })),
     }),
-    "GET /client-settings/marasi-app/ledger.exclusion": { status: 404, body: { error: "not_found" } },
     "GET /traffic/count": (query) => (query.q === "(" ? { status: 400, body: { error: "invalid_query", message: "bad", position: 1 } } : { count: 7, capped: false, index: { complete: true } }),
   });
   const appConfig = {
     getAppSavedQueries: async () => ({ queries: [], hidden_builtins: [] }),
     saveAppSavedQueries: async (list) => list,
     setHiddenBuiltins: async (ids) => ids,
-    getDefaultExclusion: async () => ["image/*"],
-    setDefaultExclusion: async () => {},
   };
-  const exclusion = createExclusion(client, appConfig);
+  const exclusion = { effective: async () => ({ types: ["image/*"], sources: ["armory"] }) };
   return { client, store: createSavedQueriesStore(createSavedQueriesApi(client, { appConfig, exclusion })) };
 }
 
@@ -596,6 +592,7 @@ test("over the service, saved-query counts leave out the exclusion and report a 
   assert.deepEqual(counts['host = "a"'], { count: 7, capped: false });
   const count = client.calls.find((call) => call.path === "/traffic/count" && call.query.q === 'host = "a"');
   assert.deepEqual(count.query.exclude, ["image/*"]);
+  assert.deepEqual(count.query.exclude_source, ["armory"]);
 });
 
 test("a failed project-query write after switching projects does not overwrite the new project's queries", async () => {

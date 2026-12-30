@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createJobsStore, jobLabel, jobStatus, groupBuilding } from "./createJobsStore.js";
 import { progressJob } from "./jobsApi.js";
+import { createJobReads } from "./jobReads.js";
 
 const job = (Name, Complete, Done = 0, Total = 0) => ({
   Name,
@@ -112,6 +113,19 @@ test("does not tell a view about a group it did not watch", async () => {
   assert.deepEqual(finished, []);
 });
 
+test("once older requests' sources are recorded, everything that leaves out a source is read again", async () => {
+  const { store, calls, finished } = setup([allComplete()]);
+  await store.onComplete({ name: "sitemap" });
+  assert.deepEqual([calls.length, finished], [1, []]);
+  await store.onComplete({ name: "traffic_source" });
+  assert.deepEqual([calls.length, finished], [2, ["sources"]]);
+
+  const read = [];
+  const recorder = (view) => new Proxy({}, { get: (_, name) => () => read.push(`${view}.${name}`) });
+  createJobReads({ ledger: recorder("ledger"), sitemap: recorder("sitemap") })("sources");
+  assert.deepEqual(read, ["ledger.forgetCount", "ledger.refresh", "ledger.loadTypeCounts", "sitemap.reload"]);
+});
+
 test("rebuilding the search index rebuilds both index jobs and polls their progress", async () => {
   const rebuilt = [job("traffic_index", false), job("annotation_index", false), ...allComplete().slice(2)];
   const { store, calls, timer, finished } = setup([rebuilt, allComplete()]);
@@ -200,6 +214,7 @@ test("groupBuilding is false before jobs are loaded, and unknown jobs fall back 
 test("known jobs have display names", () => {
   assert.equal(jobLabel("intercepted_count"), "Intercepted count");
   assert.equal(jobLabel("index_body_cut"), "Body search cut");
+  assert.equal(jobLabel("traffic_source"), "Request sources");
   assert.equal(jobLabel("message_index"), "Search index: messages");
 });
 

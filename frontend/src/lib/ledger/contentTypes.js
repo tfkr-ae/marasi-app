@@ -1,4 +1,4 @@
-// The content-type exclusion as the Ledger's Types menu edits it. An
+// The content-type exclusion as the Ledger's Hidden menu edits it. An
 // exclusion value is an exact type ("text/css") or a whole major type
 // ("image/*"), normalised as Marasi does. A pair with no content type (still
 // waiting for its response) is never hidden.
@@ -28,7 +28,7 @@ export function hiddenBy(contentType, exclusion) {
 }
 
 /**
- * The Types menu's group chips, in menu order. A group that is a whole
+ * The Hidden menu's group chips, in menu order. A group that is a whole
  * major type stores `major/*`; the others store their own exact types. A
  * type belongs to at most one group. "" (no response yet) is in none.
  * `suffix` also claims unlisted types with that structured-syntax suffix,
@@ -204,7 +204,7 @@ export function toggleType(contentType, exclusion) {
   return [...exclusion, contentType];
 }
 
-/** How the Types menu names a content type. */
+/** How the Hidden menu names a content type. */
 export function typeLabel(contentType) {
   return contentType === "" ? "(no response)" : contentType;
 }
@@ -215,7 +215,7 @@ export function isExclusionValue(value) {
 }
 
 /**
- * Splits the project's content types into the Types menu's lists.
+ * Splits the project's content types into the Hidden menu's lists.
  *
  * `counts` is CountContentTypes' `Counts`. `find` filters by type, group
  * label or row label, ignoring case. Returns:
@@ -261,7 +261,7 @@ export function typeLists(counts, exclusion, find = "") {
 }
 
 /**
- * The exclusion as Settings → Content Types lists it, filtered by `find`.
+ * The exclusion as Settings → Hidden lists it, filtered by `find`.
  *
  * `find` matches a value or its group label, ignoring case. Returns:
  * - groups: [{ label, types }] in menu order with "Other" last, each

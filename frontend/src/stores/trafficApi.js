@@ -2,7 +2,7 @@
 // base64 bodies) mapped to the ones the Ledger, sitemap and their
 // components read (PascalCase, as the Go bindings gave them), and the
 // reads every traffic view shares: a page of traffic and a count, each
-// minus the project's content-type exclusion.
+// minus the project's exclusions ({ types, sources }).
 
 import { decodeBase64Bytes, decodeBase64Text, decodeUtf8 } from "../lib/service/bytes.js";
 
@@ -186,7 +186,8 @@ export async function orNull(promise) {
 function trafficQuery({ query, exclusion, asOf }) {
   const params = {};
   if (query) params.q = query;
-  if (exclusion?.length) params.exclude = exclusion;
+  if (exclusion?.types?.length) params.exclude = exclusion.types;
+  if (exclusion?.sources?.length) params.exclude_source = exclusion.sources;
   if (asOf) params.as_of = asOf;
   return params;
 }
@@ -199,7 +200,8 @@ function emptyPage(queryError = null) {
  * Reads one page of traffic:
  * `{ Query, OrderBy, Cursor, Direction, AsOf, Limit }` →
  * `{ Items (display order), NextCursor, PrevCursor, AsOf, IndexComplete,
- * QueryError }`. `exclusion` is the list to leave out (null for none).
+ * QueryError }`. `exclusion` is what to leave out, `{ types, sources }`: content
+ * types and sources (GLOSSARY Source); null for nothing.
  * A limit past the service's page is read in several pages, each after the
  * last under the first one's as_of.
  */

@@ -38,8 +38,16 @@ export function emptyResults() {
     indexComplete: true,
     // { count, capped } once counted; null until then.
     count: null,
-    // Pairs the content-type exclusion hides from these results; null when
-    // unknown.
+    // The query these rows answer, or null before the first page. ⌘A goes by
+    // it, as `query.ranQuery` empties before the live view's rows arrive.
+    query: null,
+    // What these rows left out, as their page says: { types, sources }, or
+    // null before the first page. Everything about the results (counts, later
+    // pages, live pairs, ⌘A, the sitemap) goes by it, never by the project's
+    // setting, which can change or fail to load after the rows were read.
+    excluded: null,
+    // How many pairs that hides from the results, new ones included; null
+    // when unknown.
     hidden: null,
     // Matches captured after `as_of` that the table doesn't show.
     newCount: 0,
@@ -89,7 +97,7 @@ export function emptySelection() {
     // selected, so the drawer can show it without reloading.
     incomingResponse: null,
     // After ⌘A, the whole query instead of listed pairs: { text, exclusion,
-    // asOf, count }, where `count` is { count, capped } once counted. `ids`
+    // sources, asOf, count }, where `count` is { count, capped } once counted. `ids`
     // then holds the loaded rows it covers. null otherwise.
     query: null,
   };
@@ -101,9 +109,13 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     selection: emptySelection(),
     // The focused pair's row, kept while its page is out of the window.
     focusRow: null,
-    // Content types the table hides: exact types and major/* values.
+    // The project's setting, which the Hidden menu edits (what the rows left
+    // out is `results.excluded`). Content types: exact types and major/*
+    // values.
     exclusion: [],
-    // True once the project's exclusion has loaded (or failed to).
+    // Sources (lib/ledger/sources.js); [] when Marasi can't hide any.
+    sourceExclusion: [],
+    // True once the project's exclusions have loaded (or failed to).
     exclusionLoaded: false,
     // True when reading the project's exclusion failed, so callers don't
     // treat the fallback `[]` as the stored list and overwrite it.
@@ -111,11 +123,19 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     // True when the project keeps its own exclusion, false when it follows
     // the app default, null until known.
     ownExclusion: null,
+    // The same for the hidden sources, which are read and saved apart.
+    sourcesFailed: false,
+    ownSources: null,
+    // False on a Marasi that can't hide sources, null until known.
+    sourcesSupported: null,
     // The app default exclusion, once loaded for Settings.
     defaultExclusion: null,
-    // The Types menu's pair counts per content type (CountContentTypes'
-    // Counts), loaded when the menu opens. `complete` is the sitemap job's.
-    typeCounts: { counts: [], complete: true, loaded: false },
+    // The sources hidden by default, the same.
+    defaultSources: null,
+    // The Hidden menu's pair counts, loaded when the menu opens: per content
+    // type (CountContentTypes' Counts), without the hidden sources' pairs,
+    // and per source, { [id]: count }. `complete` is the sitemap job's.
+    typeCounts: { counts: [], sources: {}, complete: true, loaded: false },
     // The table's sort; it outlasts a project switch.
     sort,
     // The text in the query box.
@@ -244,19 +264,26 @@ export function locate(chunks, index) {
   return null;
 }
 
+/** Whether two exclusion lists hold the same values in the same order. */
+export function sameList(a, b) {
+  return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
+}
+
+/** Whether two of results' `excluded` leave out the same pairs. */
+export function sameExcluded(a, b) {
+  return a === b || (a != null && b != null && sameList(a.types, b.types) && sameList(a.sources, b.sources));
+}
+
 // The selection only holds pairs the results list: when a query, an
 // exclusion or a project switch removes some, they leave the selection.
 // When the focused pair leaves, the focus moves to the last one left, and
 // with none left the drawer closes.
 export function prunedSelection(state) {
   const selection = state.selection;
-  // A ⌘A selection lasts while the query and exclusion it was made under do.
+  // A ⌘A selection lasts while the query and exclusions it was made under do.
   if (selection.query) {
-    const { text, exclusion } = selection.query;
-    const same =
-      text === state.query.ranQuery &&
-      exclusion.length === state.exclusion.length &&
-      exclusion.every((type, i) => type === state.exclusion[i]);
+    const { text, exclusion, sources } = selection.query;
+    const same = text === state.results.query && sameExcluded({ types: exclusion, sources }, state.results.excluded);
     return same ? selection : emptySelection();
   }
   if (selection.ids.size === 0) return selection;

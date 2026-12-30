@@ -125,7 +125,7 @@ export default async function (t, report) {
       return { testCase, finding, artifact, pad, doc, file };`);
 
     const reads = {
-      "traffic.list": [[], [{ query: `path = "/second"`, limit: 1 }], [{ order_by: "path", limit: 1 }], [{ exclude: ["text/*"] }], [{ exclude: ["application/octet-stream"] }]],
+      "traffic.list": [[], [{ query: `path = "/second"`, limit: 1 }], [{ order_by: "path", limit: 1 }], [{ exclude: ["text/*"] }], [{ exclude: ["application/octet-stream"] }], [{ exclude_source: ["armory", "launchpad"] }]],
       "traffic.count": [[], [{ query: `path = "/second"` }], [{ after: oldest, as_of: newest }]],
       "traffic.get": [[newest], [oldest]],
       "traffic.get_metadata": [[newest]],

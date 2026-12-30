@@ -5,7 +5,7 @@ import { LAUNCHPADS_EACH_MAX } from "../../lib/ledger/pairs.js";
 import { requestCount } from "../../lib/ledger/counts.js";
 import { incompleteJobs } from "../../lib/ledger/selectionIncomplete.js";
 import { pendingLaunchIDs } from "../../lib/launchPending.js";
-import { coveredRows, tableRows } from "./state.js";
+import { coveredRows, sameExcluded, tableRows } from "./state.js";
 
 /**
  * Bulk changes through `api`. The rows are read again in place afterwards
@@ -63,8 +63,8 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
   function loadedIn(selection) {
     if (selection.ids) return selection.ids.map(String);
     const sameResults =
-      selection.query === core.current.query.ranQuery &&
-      selection.exclusion.join() === core.current.exclusion.join();
+      selection.query === core.current.results.query &&
+      sameExcluded({ types: selection.exclusion, sources: selection.source_exclusion ?? [] }, core.current.results.excluded);
     return sameResults ? coveredRows(core.current, selection.as_of) : [];
   }
 
@@ -132,10 +132,13 @@ export function createBulk(core, api, { refresh, patchPairs, patchMetadata, note
   const countEvidence = (selection) =>
     countSelected(selection, selection.query.trim() ? `(${selection.query}) AND finding:*` : "finding:*");
 
-  // Counts `text` as the query selection does: a selection that excludes
-  // nothing counts what the Ledger hides too.
+  // Counts `text` as the query selection does, leaving out what it leaves
+  // out, whatever the Ledger hides.
   const countSelected = (selection, text) =>
-    api.countTraffic(text, "", { AsOf: selection.as_of, IgnoreExclusion: !selection.exclusion.length });
+    api.countTraffic(text, "", {
+      AsOf: selection.as_of,
+      Exclusion: { types: selection.exclusion, sources: selection.source_exclusion ?? [] },
+    });
 
   /**
    * What deleting a query selection takes with it, for its confirmation:

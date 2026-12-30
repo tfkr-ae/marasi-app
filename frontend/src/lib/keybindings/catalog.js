@@ -135,7 +135,7 @@ const TAIL_FACTORY_ACTIONS = [
   ...pageActions("ledger.drawer-closed", [
     ["toggle-settings", "Toggle Query Fields", "Show or hide the query fields and examples", "settings, toggle, query, fields, help", primary("p")],
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
-    ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
+    ["focus-exclusion", "Filter", "Open the Hidden menu and jump to its filter input", "filter, hidden, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["next-page", "Next", "Scroll the table down a page", "next, page down", primary("]")],
     ["previous-page", "Previous", "Scroll the table up a page", "previous, page up", primary("[")],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("o")],
@@ -148,9 +148,9 @@ const TAIL_FACTORY_ACTIONS = [
   ]),
   ...pageActions("ledger.drawer-open", [
     ["focus-query", "Search", "Jump to search input", "search", primary("s"), { group: "focus" }],
-    ["focus-exclusion", "Filter", "Open the Types menu and jump to its filter input", "filter, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
+    ["focus-exclusion", "Filter", "Open the Hidden menu and jump to its filter input", "filter, hidden, types, content type", primary("f"), { yieldsToEditors: true, group: "focus" }],
     ["open-request", "Open", "Open a request by its number", "open, number, go to", primary("o"), { group: "navigate" }],
-    // By number within the results (the query and the type filter); ⌘[ / ⌘]
+    // By number within the results (the query and what the Ledger hides); ⌘[ / ⌘]
     // step to the previous or next request, ⌘⇧[ / ⌘⇧] jump to the results'
     // lowest or highest number.
     ["next-request", "Next Request", "Open the result with the next number", "next, number", primary("]"), { group: "navigate" }],

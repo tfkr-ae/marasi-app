@@ -35,7 +35,7 @@ const counted = (items) => ({
 const FRAMING_QUERY = 'request_framing = "grpc" OR request_framing = "grpc-web" OR request_framing = "connect"';
 
 // The fake client with bind(), the schemas as routes, and the by-path counts.
-function setup({ schemas = [chat], items = [], byPath, exclusion = ["image/png", "font/woff2"] } = {}) {
+function setup({ schemas = [chat], items = [], byPath, exclusion = ["image/png", "font/woff2"], sources = ["armory"] } = {}) {
   const routes = {
     "GET /proto/schema": {
       items: schemas.map(({ name, source, method_count, added_at }) => ({
@@ -55,7 +55,7 @@ function setup({ schemas = [chat], items = [], byPath, exclusion = ["image/png",
     return { ...client, live: () => bound === generation };
   };
   const api = createProtoSchemaApi(client, {
-    exclusion: { effective: async () => exclusion },
+    exclusion: { effective: async () => ({ types: exclusion, sources }) },
   });
   const store = createProtoSchemaStore(api, { recountDelayMs: 20 });
   return {
@@ -106,14 +106,14 @@ test("the by-path request sends the framing query and the Ledger's exclusion", a
     [
       {
         method: "GET",
-        query: { q: FRAMING_QUERY, exclude: ["image/png", "font/woff2"] },
+        query: { q: FRAMING_QUERY, exclude: ["image/png", "font/woff2"], exclude_source: ["armory"] },
       },
     ],
   );
 });
 
 test("an empty exclusion sends no exclude", async () => {
-  const { store, counts } = setup({ exclusion: [] });
+  const { store, counts } = setup({ exclusion: [], sources: [] });
   await store.load();
   assert.deepEqual(counts()[0].query, { q: FRAMING_QUERY });
 });
