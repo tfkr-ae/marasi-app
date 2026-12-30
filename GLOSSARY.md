@@ -222,6 +222,10 @@ _Avoid_: rig page (the Rigging page manages rigs), extension interface, web UI, 
 What a rig stores in a project: its documents and its settings. API keys are not part of it; they are saved on the instance's machine. Uninstall keeps the saved data unless the researcher deletes it, and a removed copy's saved data can be restored when the same rig is added again, or left alone to start fresh.
 _Avoid_: kept data, stored data, leftovers
 
+**Machine limit**:
+A size or storage cap kept on the instance's machine and applied to every project opened there, such as the body threshold or how much a rig may save. Each has a default that Marasi sets, and a limit that is set can be reset to it. Marasi calls these machine settings.
+_Avoid_: project limit, quota as the name for all of them
+
 **Removed copy**:
 A rig that was uninstalled from the project and still has saved data there. A project can hold several of the same rig, told apart by when they were removed.
 _Avoid_: old version, uninstalled rig, backup
