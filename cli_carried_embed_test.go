@@ -46,7 +46,7 @@ func TestTheEmbeddedCarriedCLIMatchesItsRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if build.Version != carried.Version || build.Channel != carried.Channel {
-		t.Fatalf("the carried CLI is %+v, its record says %s on %s", build, carried.Version, carried.Channel)
+	if build.Version != carried.Version || build.Channel != carried.Channel || build.Committed == "" || build.Committed != carried.Committed {
+		t.Fatalf("the carried CLI is %+v, its record says %s on %s, committed %q", build, carried.Version, carried.Channel, carried.Committed)
 	}
 }

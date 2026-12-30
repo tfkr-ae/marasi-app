@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"runtime/debug"
 	"strings"
 )
 
@@ -32,6 +33,18 @@ var Assets = map[string]string{
 // the CLI release version on channel ("release" or "nightly").
 func TrustedComment(channel, version string) string {
 	return "marasi " + channel + " " + version
+}
+
+// CommitTime is when the commit a CLI was built from was made (RFC 3339, in
+// UTC), from its Go build info, or "" when the build doesn't say. It orders
+// two nightlies of one day, whose versions can't.
+func CommitTime(info *debug.BuildInfo) string {
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.time" {
+			return setting.Value
+		}
+	}
+	return ""
 }
 
 // Release is the part of a GitHub release (the releases API's JSON) the app

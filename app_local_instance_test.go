@@ -523,6 +523,8 @@ func TestConnectLocalDoesNotRetryAStartThatFailedForAnotherReason(t *testing.T) 
 
 	if _, err := app.ConnectLocal(localConnectionID); err == nil || !strings.Contains(err.Error(), "database is locked") {
 		t.Fatalf("err = %v, want the CLI's error", err)
+	} else if !strings.Contains(err.Error(), codeInstanceStartFailed) {
+		t.Fatalf("err = %v, want the %s code", err, codeInstanceStartFailed)
 	}
 	if len(cli.startCalls()) != 1 {
 		t.Fatalf("started %d times, want once", len(cli.startCalls()))

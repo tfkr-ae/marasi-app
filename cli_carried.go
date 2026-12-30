@@ -34,6 +34,8 @@ type carriedCLI struct {
 	// SHA256 is the executable's checksum, as the release's signed
 	// checksums.txt lists it.
 	SHA256 string `json:"sha256"`
+	// Committed is its commit time (RFC 3339), "" when unknown.
+	Committed string `json:"committed"`
 
 	gzipped []byte
 }
@@ -79,6 +81,8 @@ type CarriedCLIInfo struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version"`
 	Channel   string `json:"channel"`
+	// Committed is its commit time (RFC 3339), "" when unknown.
+	Committed string `json:"committed"`
 }
 
 // carriedForPlatform is the carried copy when it is for this platform.
@@ -98,7 +102,7 @@ func (a *App) CarriedCLI() CarriedCLIInfo {
 	if !ok {
 		return CarriedCLIInfo{}
 	}
-	return CarriedCLIInfo{Available: true, Version: carried.Version, Channel: carried.Channel}
+	return CarriedCLIInfo{Available: true, Version: carried.Version, Channel: carried.Channel, Committed: carried.Committed}
 }
 
 // carriedMarasiVersion is the Marasi CLI version an iOS or Android release
@@ -113,6 +117,8 @@ type BuiltMarasi struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version"`
 	Channel   string `json:"channel"`
+	// Committed is its commit time (RFC 3339), "" when unknown.
+	Committed string `json:"committed"`
 }
 
 // BuiltWithMarasi reports the Marasi release this build was made with, which
@@ -121,7 +127,7 @@ type BuiltMarasi struct {
 // CarriedCLI says whether this platform can install it.
 func (a *App) BuiltWithMarasi() BuiltMarasi {
 	if carried := a.cliRuntime.carried; carried != nil {
-		return BuiltMarasi{Available: true, Version: carried.Version, Channel: carried.Channel}
+		return BuiltMarasi{Available: true, Version: carried.Version, Channel: carried.Channel, Committed: carried.Committed}
 	}
 	if carriedMarasiVersion == "" || carriedMarasiVersion == "dev" || (buildChannel != "release" && buildChannel != "nightly") {
 		return BuiltMarasi{}

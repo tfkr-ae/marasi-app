@@ -8,6 +8,7 @@
 	import { Check, ExternalLink } from "lucide-svelte";
 	import { openURL } from "../runtime.js";
 	import { contextualSlotErrors } from "./detail.js";
+	import { connectionErrorText } from "./cli.js";
 	import CLISetup from "./CLISetup.svelte";
 	import ConnectionInlineError from "./ConnectionInlineError.svelte";
 	import OutdatedInstance from "./OutdatedInstance.svelte";
@@ -101,7 +102,7 @@
 	</div>
 {:else if slot === "failed"}
 	<div class="mt-3 border-l-4 border-error-500 bg-error-500/10 px-3 py-2 text-xs" role="alert" data-testid="connection-context">
-		<p class="min-w-0 break-words">{state.error}</p>
+		<p class="min-w-0 break-words">{connectionErrorText(state.error)}</p>
 	</div>
 {:else if slot === "installing" || slot === "restart-required"}
 	<div

@@ -152,13 +152,14 @@ func writeNewFile(path string, r io.Reader) error {
 }
 
 // cliBuild is what a CLI was built as: its version ("dev" for a build
-// without one) and channel ("" for none).
+// without one), channel ("" for none) and commit time (marasicli.CommitTime).
 type cliBuild struct {
-	Version string
-	Channel string
+	Version   string
+	Channel   string
+	Committed string
 }
 
-// readCLIBuild reads the version and channel from the CLI's Go build info,
+// readCLIBuild reads the version, channel and commit time from the CLI's Go build info,
 // where Marasi's Makefile leaves them as -X flags in -ldflags. Marasi has no
 // version command, and this runs nothing.
 func readCLIBuild(path string) (cliBuild, error) {
@@ -168,7 +169,9 @@ func readCLIBuild(path string) (cliBuild, error) {
 	}
 	for _, setting := range info.Settings {
 		if setting.Key == "-ldflags" {
-			return parseCLILdflags(setting.Value), nil
+			build := parseCLILdflags(setting.Value)
+			build.Committed = marasicli.CommitTime(info)
+			return build, nil
 		}
 	}
 	return cliBuild{Version: "dev"}, nil

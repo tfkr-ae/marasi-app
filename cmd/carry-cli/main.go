@@ -24,6 +24,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -99,6 +100,8 @@ type record struct {
 	GOOS    string `json:"goos"`
 	GOARCH  string `json:"goarch"`
 	SHA256  string `json:"sha256"`
+	// Committed is marasicli.CommitTime.
+	Committed string `json:"committed,omitempty"`
 }
 
 // signedRelease is the channel's latest CLI release, whose checksums.txt
@@ -182,7 +185,12 @@ func carry(ctx context.Context, opts carryOptions) error {
 		return fmt.Errorf("%s doesn't match its signed checksum", asset)
 	}
 
-	recorded, err := json.MarshalIndent(record{Version: version, Channel: opts.channel, GOOS: goos, GOARCH: goarch, SHA256: sum}, "", "  ")
+	var committed string
+	if info, err := buildinfo.Read(bytes.NewReader(build)); err == nil {
+		committed = marasicli.CommitTime(info)
+	}
+
+	recorded, err := json.MarshalIndent(record{Version: version, Channel: opts.channel, GOOS: goos, GOARCH: goarch, SHA256: sum, Committed: committed}, "", "  ")
 	if err != nil {
 		return err
 	}

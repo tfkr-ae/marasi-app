@@ -494,10 +494,10 @@ func TestTheBuiltInCLIKeyVerifiesAPublishedMarasiRelease(t *testing.T) {
 
 func TestParseCLILdflags(t *testing.T) {
 	for ldflags, want := range map[string]cliBuild{
-		`-X 'main.version=30.10.2026' -X 'main.buildChannel=release' -X 'main.signingPublicKey=RW'`: {"30.10.2026", "release"},
-		`-X 'main.version=06.11.2026 (nightly 7d411bd)' -X 'main.buildChannel=nightly'`:             {"06.11.2026 (nightly 7d411bd)", "nightly"},
-		`-X main.version=dev -X main.buildChannel=`:                                                 {"dev", ""},
-		`-s -w`: {"dev", ""},
+		`-X 'main.version=30.10.2026' -X 'main.buildChannel=release' -X 'main.signingPublicKey=RW'`: {Version: "30.10.2026", Channel: "release"},
+		`-X 'main.version=06.11.2026 (nightly 7d411bd)' -X 'main.buildChannel=nightly'`:             {Version: "06.11.2026 (nightly 7d411bd)", Channel: "nightly"},
+		`-X main.version=dev -X main.buildChannel=`:                                                 {Version: "dev", Channel: ""},
+		`-s -w`: {Version: "dev", Channel: ""},
 	} {
 		if got := parseCLILdflags(ldflags); got != want {
 			t.Errorf("parseCLILdflags(%q) = %+v, want %+v", ldflags, got, want)

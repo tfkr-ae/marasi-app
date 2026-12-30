@@ -8,7 +8,9 @@
 	// when another program started it. A remote older on the
 	// same channel: Update installs its channel's latest through the control
 	// API and restarts it (lib/connection/remoteUpdate.js). Continue loads the
-	// project on the running version.
+	// project on the running version. With startFailed, the installed CLI
+	// couldn't start Local (failedStartMismatch): nothing runs, so Install
+	// needs no confirm and there is nothing to continue with.
 	import { get } from "svelte/store";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { neutralButton, primaryButton } from "../launchpad/format.js";
@@ -19,6 +21,7 @@
 	import { updateThenRestart } from "./remoteUpdate.js";
 
 	export let mismatch;
+	export let startFailed = false;
 
 	let confirming = false;
 	let busy = "";
@@ -40,7 +43,7 @@
 	}
 
 	async function install() {
-		if (!$connectionStore.owned && !confirming) {
+		if (!startFailed && !$connectionStore.owned && !confirming) {
 			confirming = true;
 			return;
 		}
@@ -85,7 +88,7 @@
 
 <div class="space-y-2 text-xs text-center" data-testid="cli-mismatch">
 	<p>
-		{mismatch.remote ? `${name} runs` : ""} Marasi {mismatch.running}{mismatch.remote ? "." : " is running."} This app
+		{mismatch.remote ? `${name} runs` : ""} Marasi {mismatch.running}{mismatch.remote ? "." : startFailed ? " is installed." : " is running."} This app
 		{mismatch.canInstall ? "includes" : "expects"} {mismatch.carried}.
 	</p>
 	{#if confirming}
@@ -105,7 +108,7 @@
 		{/if}
 		{#if confirming}
 			<button type="button" class={neutral} disabled={!!busy} on:click={() => (confirming = false)}>Cancel</button>
-		{:else}
+		{:else if !startFailed}
 			<button
 				type="button"
 				class={neutral}

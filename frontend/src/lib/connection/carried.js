@@ -6,7 +6,7 @@
 // - Install & restart orchestration (POST /service/restart when connected & supported,
 //   falling back to Go's RestartLocalInstance otherwise)
 import { toastError, toastSuccess } from "../toasts.js";
-import { cliResultText } from "./cli.js";
+import { cliResultText, startFailed } from "./cli.js";
 
 const VALID_CHANNELS = new Set(["release", "nightly"]);
 const DATE_RE = /^(\d{2})\.(\d{2})\.(\d{4})$/;
@@ -92,8 +92,9 @@ function sameCommit(a, b) {
  * on the same non-dev channel (`release` or `nightly`).
  *
  * - Release: strictly later date, or same date with a naturally greater suffix.
- * - Nightly: distinct commit and strictly later date (same-day different commits
- *   cannot be ordered without git history, so never risk prompting a downgrade).
+ * - Nightly: distinct commit and strictly later date, or on the same day a later
+ *   commit time (`committed`, RFC 3339 from the build info). Without both times
+ *   the order is unknown, so never risk prompting a downgrade.
  */
 export function isCarriedNewer(carried, cli) {
   if (!carried?.available || !cli?.found) return false;
@@ -111,7 +112,16 @@ export function isCarriedNewer(carried, cli) {
   const l = parseNightlyVersion(cli.version);
   if (!c || !l) return false;
   if (sameCommit(c.commit, l.commit)) return false;
-  return c.date > l.date;
+  if (c.date !== l.date) return c.date > l.date;
+  return Date.parse(carried.committed) > Date.parse(cli.committed);
+}
+
+/** Whether `carried` and `cli` are different nightlies of one day whose order isn't known. */
+function unorderedNightlies(carried, cli) {
+  const c = parseNightlyVersion(carried.version);
+  const l = parseNightlyVersion(cli.version);
+  if (!c || !l || c.date !== l.date || sameCommit(c.commit, l.commit)) return false;
+  return Number.isNaN(Date.parse(carried.committed) - Date.parse(cli.committed));
 }
 
 /** localStorage key recording the carried CLI version the user dismissed. */
@@ -165,7 +175,12 @@ export function proactiveCarriedUpgrade({
   if (activeVersion) {
     const activeChannel =
       connectionState?.channel || updateState?.installed?.channel || serviceChannel || carried.channel;
-    if (!isCarriedNewer(carried, { found: true, version: activeVersion, channel: activeChannel })) {
+    if (!isCarriedNewer(carried, {
+      found: true,
+      version: activeVersion,
+      channel: activeChannel,
+      committed: activeVersion === cli.version ? cli.committed : undefined,
+    })) {
       return null;
     }
   }
@@ -176,7 +191,8 @@ export function proactiveCarriedUpgrade({
 
 /**
  * The start screen's version check, before the first load: the running
- * service (`status.version`, `status.channel` from GET /service/status)
+ * service (`status.version`, `status.channel` from GET /service/status, and
+ * `status.committed` where the installed CLI is that version)
  * differs from the Marasi release this build was made with (`carried`, Go's
  * BuiltWithMarasi: the carried CLI's, or on iOS and Android, which carry
  * none, its recorded version). Returns `{running, carried, channel, remote,
@@ -184,7 +200,9 @@ export function proactiveCarriedUpgrade({
  * nor a service strictly newer on that release's own channel (a
  * self-updated service; installing would downgrade it). A local service
  * takes the carried CLI when this platform carries it (`installable`, Go's
- * CarriedCLI().available: Install); a remote can only update itself to its
+ * CarriedCLI().available: Install), unless the two are nightlies of one day
+ * in an unknown order, where Install could downgrade it and leave data the
+ * older CLI can't open; a remote can only update itself to its
  * channel's latest (`canUpdate`: it is older on that channel).
  */
 export function serviceCLIMismatch({ connection = null, status = null, carried = null, installable = false } = {}) {
@@ -195,17 +213,29 @@ export function serviceCLIMismatch({ connection = null, status = null, carried =
   if (!running || running === "dev") return null;
   const runningChannel = status?.channel || null;
   if (running === carried.version && (!runningChannel || runningChannel === carried.channel)) return null;
-  const service = { available: true, found: true, version: running, channel: runningChannel ?? carried.channel };
-  if (isCarriedNewer(service, { found: true, version: carried.version, channel: carried.channel })) return null;
+  const service = { available: true, found: true, version: running, channel: runningChannel ?? carried.channel, committed: status.committed };
+  if (isCarriedNewer(service, { ...carried, found: true })) return null;
   const remote = kind === "remote";
   return {
     running,
     carried: carried.version,
     channel: carried.channel,
     remote,
-    canInstall: !remote && !!installable,
+    canInstall: !remote && !!installable && !unorderedNightlies(carried, service),
     canUpdate: remote && isCarriedNewer(carried, service),
   };
+}
+
+/**
+ * serviceCLIMismatch for a local instance the installed CLI (`cli`, Go's
+ * LocateCLI) couldn't start: such a CLI may be too old for the data a newer
+ * one migrated. Null unless the start failed and the carried CLI can replace it.
+ */
+export function failedStartMismatch({ connectionState = null, cli = null, carried = null } = {}) {
+  if (connectionState?.phase !== "failed" || connectionState.connection?.kind !== "local") return null;
+  if (!startFailed(connectionState.error) || !cli?.found) return null;
+  const mismatch = serviceCLIMismatch({ connection: connectionState.connection, status: cli, carried, installable: true });
+  return mismatch?.canInstall ? mismatch : null;
 }
 
 /**

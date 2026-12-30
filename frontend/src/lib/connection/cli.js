@@ -97,3 +97,9 @@ export function outdatedVersion(error) {
   if (cause === null) return null;
   return /^Marasi (.+) is running, older than/.exec(cause)?.[1] ?? "";
 }
+
+/** Whether the local instance wasn't running and couldn't start (`instance_start_failed`). */
+export const startFailed = (error) => codeIDs(error, "instance_start_failed") !== null;
+
+/** A connection's error as shown: without the start failure's code. */
+export const connectionErrorText = (error) => String(error ?? "").replace("instance_start_failed: ", "");

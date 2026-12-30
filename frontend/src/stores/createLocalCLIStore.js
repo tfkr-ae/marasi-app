@@ -126,7 +126,8 @@ export function createLocalCLIStore(api, storage = undefined) {
 /**
  * Keeps the located local CLI info fresh on desktop whenever a local connection
  * enters `connected` or reconnects onto a new `runId` (for instance after a
- * service self-update replaces the binary on disk).
+ * service self-update replaces the binary on disk), or fails, since the start
+ * screen then compares it with the carried one.
  */
 export function followLocalConnection(connectionStore, localCLIStore, { isMobile = () => false } = {}) {
   let prevId = null;
@@ -142,13 +143,15 @@ export function followLocalConnection(connectionStore, localCLIStore, { isMobile
     const isLocalConnected = !isMobile() && kind === "local" && phase === "connected";
     const switchedToLocal = isLocalConnected && prevId !== null && id !== prevId;
     const enteredConnected = isLocalConnected && prevPhase !== null && prevPhase !== "connected";
+    const enteredFailed =
+      !isMobile() && kind === "local" && phase === "failed" && prevPhase !== null && prevPhase !== "failed";
     const newRun = isLocalConnected && Boolean(prevRunId && runId && runId !== prevRunId);
 
     prevId = id;
     prevPhase = phase;
     prevRunId = runId;
 
-    if (switchedToLocal || enteredConnected || newRun) {
+    if (switchedToLocal || enteredConnected || enteredFailed || newRun) {
       localCLIStore.refreshCLI();
     }
   });
