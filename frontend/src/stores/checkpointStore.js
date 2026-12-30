@@ -9,7 +9,7 @@ import { createItemContext } from "../lib/checkpoint/itemContext.js";
 import { loadSignals } from "../lib/openProgress.js";
 import { createCheckpointApi, toCheckpointFlags, toSettled } from "./checkpointApi.js";
 import { createCheckpointStore } from "./createCheckpointStore.js";
-import { createCheckpointRules, createCheckpointRulesApi, NO_RULES_STATE } from "./checkpointRules.js";
+import { createCheckpointRules, createCheckpointRulesApi, NO_RULES_STATE, toRules } from "./checkpointRules.js";
 import { interceptFlag } from "./interceptFlag.js";
 import { projectData } from "./projectData.js";
 import { NO_BODIES } from "./trafficApi.js";
@@ -60,9 +60,7 @@ projectData.register("checkpoint", {
   clear: () => {
     checkpointStore.clear();
     checkpointItemContext.clear();
-    checkpointCode.set("");
-    checkpointCodeApplied.set("");
-    checkpointRulesState.set(NO_RULES_STATE);
+    checkpointRules.clear();
     interceptFlag.set(false);
   },
   load: () => Promise.all([checkpointStore.populate(), readRules(false)]),
@@ -82,3 +80,4 @@ function onLeft(event) {
 service.on("checkpoint.forwarded", onLeft);
 service.on("checkpoint.dropped", onLeft);
 service.on("checkpoint.updated", (event) => checkpointStore.onUpdated(toCheckpointFlags(event)));
+service.on("checkpoint.script.updated", (event) => checkpointRules.onUpdated(toRules(event)));

@@ -15,10 +15,11 @@ export const RULES_ERROR = "script_error";
 
 export const NO_RULES_STATE = Object.freeze({ status: RULES_READY, error: "" });
 
-// The rules, from the /checkpoint/script routes.
-const toRules = (script) => ({
-  lua: script.lua_content ?? "",
-  state: { status: script.script_status ?? RULES_READY, error: script.script_error ?? "" },
+// The rules, from the /checkpoint/script routes and checkpoint.script.updated.
+export const toRules = (script) => ({
+  lua: script?.lua_content ?? "",
+  digest: script?.digest ?? "",
+  state: { status: script?.script_status ?? RULES_READY, error: script?.script_error ?? "" },
 });
 
 export function createCheckpointRulesApi(client) {
@@ -28,29 +29,45 @@ export function createCheckpointRulesApi(client) {
     read: async () => toRules(await client.get("/checkpoint/script")),
     // Marasi stores the rules only once they load, and approves them.
     run: async (lua) => toRules(await client.put("/checkpoint/script", { lua_content: lua })),
-    approve: async () => toRules(await client.post("/checkpoint/script/approve", {})),
+    approve: async (digest) => toRules(await client.post("/checkpoint/script/approve", { digest })),
   };
 }
 
 export function createCheckpointRules(api, { code, applied, state }) {
+  // Digest of the stored rules the researcher last loaded or received.
+  let digest = "";
+
   // Takes the stored rules, keeping an edit the researcher hasn't applied.
   function take(rules) {
     if (get(code) === get(applied)) code.set(rules.lua);
     applied.set(rules.lua);
     state.set(rules.state);
+    digest = rules.digest ?? "";
   }
 
   return {
+    /** Resets the rules state when leaving a project. */
+    clear() {
+      code.set("");
+      applied.set("");
+      state.set(NO_RULES_STATE);
+      digest = "";
+    },
     /** Reads the rules into the editor. */
     async load() {
       const rules = await api.read();
       code.set(rules.lua);
       applied.set(rules.lua);
       state.set(rules.state);
+      digest = rules.digest ?? "";
     },
     /** Reads the rules again, keeping an edit the researcher hasn't applied. */
     async resync() {
       take(await api.read());
+    },
+    /** Takes a script update from checkpoint.script.updated, keeping an unapplied edit. */
+    onUpdated(rules) {
+      take(rules);
     },
     /**
      * Stores `lua` as the rules and runs them. Rejects with Marasi's
@@ -60,19 +77,29 @@ export function createCheckpointRules(api, { code, applied, state }) {
       const rules = await boundAction(api.bind()).step(() => api.run(lua));
       applied.set(rules.lua);
       state.set(rules.state);
+      digest = rules.digest ?? "";
     },
     /**
-     * Approves the stored rules, so Marasi runs them. Approving names no
-     * version, so the rules are read again first: when they are no longer
-     * the ones shown, the new ones are shown instead. Resolves to whether
-     * they were approved.
+     * Approves the stored rules with the digest that was reviewed. When the
+     * script changed on the service since (409 checkpoint_script_changed),
+     * re-reads and shows the new rules instead of approving them. Resolves
+     * to whether they were approved.
      */
     async approve() {
       const action = boundAction(api.bind());
-      const now = await action.step(() => api.read());
-      const shown = now.lua === get(applied);
-      take(shown ? await action.step(() => api.approve()) : now);
-      return shown;
+      const reviewed = digest;
+      if (!reviewed) {
+        take(await action.step(() => api.read()));
+        return false;
+      }
+      try {
+        take(await action.step(() => api.approve(reviewed)));
+        return true;
+      } catch (err) {
+        if (err?.code !== "checkpoint_script_changed") throw err;
+        take(await action.step(() => api.read()));
+        return false;
+      }
     },
   };
 }

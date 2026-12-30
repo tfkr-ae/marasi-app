@@ -181,7 +181,7 @@ A right-click in a held item's request or response editor opens the editor menu 
 
 ### Rules that need approval
 
-Rules this machine never approved hold nothing until approved. To get there without a second machine, store rules, then revoke them: `PUT /checkpoint/script` with `{"lua_content":…}`, `GET /extensions/trust` (its `checkpoint_scripts` lists the digest), `DELETE /extensions/trust/{digest}`, then run `scripts/restart.sh`. For rules that really came with a project, export one from a second config dir ([extensions.md](extensions.md), "A shared project"). No event announces the change, so an open page shows it only after that; the driver refuses a page reloaded by hand.
+Rules this machine never approved hold nothing until approved. To get there without a second machine, store rules, then revoke them: `PUT /checkpoint/script` with `{"lua_content":…}`, `GET /rigs/trust` (its `checkpoint_scripts` lists the digest), `DELETE /rigs/trust/{digest}`. `checkpoint.script.updated` announces the revocation (and any script update or reset from another client) live, so an open Checkpoint page updates without a restart while keeping unapplied editor edits. For rules that really came with a project, export one from a second config dir ([extensions.md](extensions.md), "A shared project"). Approve sends the reviewed `digest`; if the script changed before approval, Marasi refuses with `409 checkpoint_script_changed`, the app re-reads and shows the new script, and toasts `Rules changed, review them again`.
 
 ```json
 {"name":"approve-rules","steps":[
