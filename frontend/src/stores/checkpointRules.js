@@ -33,16 +33,20 @@ export function createCheckpointRulesApi(client) {
   };
 }
 
-export function createCheckpointRules(api, { code, applied, state }) {
+export function createCheckpointRules(api, { code, applied, state, digest: digestStore = null }) {
   // Digest of the stored rules the researcher last loaded or received.
   let digest = "";
+  const setDigest = (next) => {
+    digest = next ?? "";
+    digestStore?.set(digest);
+  };
 
   // Takes the stored rules, keeping an edit the researcher hasn't applied.
   function take(rules) {
     if (get(code) === get(applied)) code.set(rules.lua);
     applied.set(rules.lua);
     state.set(rules.state);
-    digest = rules.digest ?? "";
+    setDigest(rules.digest);
   }
 
   return {
@@ -51,7 +55,7 @@ export function createCheckpointRules(api, { code, applied, state }) {
       code.set("");
       applied.set("");
       state.set(NO_RULES_STATE);
-      digest = "";
+      setDigest("");
     },
     /** Reads the rules into the editor. */
     async load() {
@@ -59,7 +63,7 @@ export function createCheckpointRules(api, { code, applied, state }) {
       code.set(rules.lua);
       applied.set(rules.lua);
       state.set(rules.state);
-      digest = rules.digest ?? "";
+      setDigest(rules.digest);
     },
     /** Reads the rules again, keeping an edit the researcher hasn't applied. */
     async resync() {
@@ -77,7 +81,7 @@ export function createCheckpointRules(api, { code, applied, state }) {
       const rules = await boundAction(api.bind()).step(() => api.run(lua));
       applied.set(rules.lua);
       state.set(rules.state);
-      digest = rules.digest ?? "";
+      setDigest(rules.digest);
     },
     /**
      * Approves the stored rules with the digest that was reviewed. When the

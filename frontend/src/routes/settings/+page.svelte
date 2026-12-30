@@ -41,6 +41,7 @@
 	import { settingsSection } from "../../lib/settingsSection.js";
 	import { recallSettings, rememberSettings, settingsView } from "../../lib/settingsMemory.js";
 	import GlobalScopeSection from "../../lib/compass/GlobalScopeSection.svelte";
+	import RigTrustSection from "../../lib/extensions/RigTrustSection.svelte";
 	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
@@ -127,12 +128,15 @@
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
 		{ id: "content-types", name: "Hidden", hint: "What the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
-		{ id: "extensions", name: "Rigging", hint: "Rig interfaces", icon: RAIL_ICONS.extensions },
+		{ id: "extensions", name: "Rigging", hint: "Approved rigs and Checkpoint scripts", icon: RAIL_ICONS.extensions },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
 		{ id: "about", name: "About", hint: "Version and build", icon: Info },
 	];
-	const listed = (on) => allSections.filter(({ id }) => (on === "desktop" || !MOBILE_HIDDEN_SECTIONS.has(id)) && (on === "ios" || !IOS_ONLY_SECTIONS.has(id)));
+	const listed = (on) =>
+		allSections
+			.filter(({ id }) => (on === "desktop" || !MOBILE_HIDDEN_SECTIONS.has(id)) && (on === "ios" || !IOS_ONLY_SECTIONS.has(id)))
+			.map((entry) => (entry.id === "extensions" && on === "ios" ? { ...entry, hint: "Rig interfaces and approvals" } : entry));
 	$: sections = listed($platform);
 	const syntaxModes = [
 		["disabled", "Disabled"],
@@ -1759,22 +1763,25 @@
 				{/each}
 			{:else if section === "extensions"}
 				<h3 class="text-sm font-bold">Rigging</h3>
-				<div class={row}>
-					<div>
-						<p>Rig interfaces</p>
-						<p class="text-xs opacity-70">Let rigs open pages of their own</p>
+				{#if $platform === "ios"}
+					<div class={row}>
+						<div>
+							<p>Rig interfaces</p>
+							<p class="text-xs opacity-70">Let rigs open pages of their own</p>
+						</div>
+						<div class="{control} justify-end">
+							<!-- Not bound: interfaces run only once it is saved. -->
+							<SlideToggle
+								name="extension-interfaces"
+								label="Rig interfaces"
+								active="bg-primary-500"
+								checked={$marasiConfig.IOSExtensionInterfaces}
+								on:change={(event) => setFlag("ios_extension_interfaces", String(event.target.checked))}
+							/>
+						</div>
 					</div>
-					<div class="{control} justify-end">
-						<!-- Not bound: interfaces run only once it is saved. -->
-						<SlideToggle
-							name="extension-interfaces"
-							label="Rig interfaces"
-							active="bg-primary-500"
-							checked={$marasiConfig.IOSExtensionInterfaces}
-							on:change={(event) => setFlag("ios_extension_interfaces", String(event.target.checked))}
-						/>
-					</div>
-				</div>
+				{/if}
+				<RigTrustSection spaced={$platform === "ios"} />
 			{:else if section === "maintenance"}
 				<h3 class="text-sm font-bold">Maintenance</h3>
 				<p class="mb-4 text-xs opacity-70">

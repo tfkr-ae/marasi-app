@@ -58,23 +58,24 @@ function setup(lua = "-- held", status = "ready") {
   const code = writable("");
   const applied = writable("");
   const state = writable(READY);
-  const rules = createCheckpointRules(createCheckpointRulesApi(client), { code, applied, state });
-  return { service, rules, code, applied, state };
+  const digest = writable("");
+  const rules = createCheckpointRules(createCheckpointRulesApi(client), { code, applied, state, digest });
+  return { service, rules, code, applied, state, digest };
 }
 
 test("load reads the rules into the editor, with whether they run", async () => {
-  const { rules, code, applied, state } = setup("return true", "untrusted_script");
+  const { rules, code, applied, state, digest } = setup("return true", "untrusted_script");
   await rules.load();
-  assert.deepEqual([get(code), get(applied), get(state)], ["return true", "return true", UNTRUSTED]);
+  assert.deepEqual([get(code), get(applied), get(state), get(digest)], ["return true", "return true", UNTRUSTED, digestOf("return true")]);
 });
 
 test("apply stores the rules, which approves them", async () => {
-  const { service, rules, code, applied, state } = setup("-- held", "untrusted_script");
+  const { service, rules, code, applied, state, digest } = setup("-- held", "untrusted_script");
   await rules.load();
   code.set("-- new");
   await rules.apply("-- new");
   assert.equal(service.script.lua_content, "-- new");
-  assert.deepEqual([get(applied), get(state)], ["-- new", READY]);
+  assert.deepEqual([get(applied), get(state), get(digest)], ["-- new", READY, digestOf("-- new")]);
 });
 
 test("rules that don't load are refused with the Lua error and stay unapplied", async () => {
@@ -150,10 +151,10 @@ test("onUpdated applies checkpoint.script.updated while keeping an unapplied edi
 });
 
 test("clear resets the reviewed digest so approve re-reads instead of sending a stale one", async () => {
-  const { service, rules, code, applied, state } = setup("-- shared", "untrusted_script");
+  const { service, rules, code, applied, state, digest } = setup("-- shared", "untrusted_script");
   await rules.load();
   rules.clear();
-  assert.deepEqual([get(code), get(applied), get(state)], ["", "", READY]);
+  assert.deepEqual([get(code), get(applied), get(state), get(digest)], ["", "", READY, ""]);
   assert.equal(await rules.approve(), false);
   assert.deepEqual([get(code), get(applied), get(state)], ["-- shared", "-- shared", UNTRUSTED]);
   assert.ok(!service.calls.some((c) => c.method === "POST" && c.path === "/checkpoint/script/approve"));

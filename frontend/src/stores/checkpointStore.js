@@ -30,10 +30,12 @@ export const checkpointStore = createCheckpointStore(createCheckpointApi(service
 export const checkpointCode = writable("");
 export const checkpointCodeApplied = writable("");
 export const checkpointRulesState = writable(NO_RULES_STATE);
+export const checkpointScriptDigest = writable("");
 export const checkpointRules = createCheckpointRules(createCheckpointRulesApi(service), {
   code: checkpointCode,
   applied: checkpointCodeApplied,
   state: checkpointRulesState,
+  digest: checkpointScriptDigest,
 });
 
 const webSocketApi = createWebSocketApi(service);
