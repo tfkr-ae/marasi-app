@@ -50,6 +50,10 @@ export const launchpadStore = createLaunchpadStore({
   unlinkEntriesFromRecord: (selection, target) => relinked(api.unlinkEntriesFromRecord(selection, target), target.Kind),
 }, { advanced });
 
+/** Reads the launchpads again after a change made outside the Launchpad. */
+export const refreshLaunchpads = () =>
+  launchpadStore.populate().catch((err) => console.error("Refreshing launchpads failed:", err));
+
 /** An entry's metadata, for the entry menu's view. */
 export const entryMetadata = api.getMetadata;
 

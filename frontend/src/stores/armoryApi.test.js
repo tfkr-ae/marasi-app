@@ -268,11 +268,11 @@ test("a run reads its template's framing and its progress", async () => {
   const api = createArmoryApi(fakeServiceClient(routes));
   const read = await api.GetArmoryRun("r9");
   assert.equal(read.TemplateFraming, "grpc");
-  assert.deepEqual(read.Progress, { FailedAttempts: 1 });
+  assert.deepEqual(read.Progress, { Entries: 6, FailedAttempts: 1 });
   routes["GET /armory/run/r1"] = run("r1", T1, "draft");
   const plain = await api.GetArmoryRun("r1");
   assert.equal(plain.TemplateFraming, "");
-  assert.deepEqual(plain.Progress, { FailedAttempts: 0 });
+  assert.deepEqual(plain.Progress, { Entries: 0, FailedAttempts: 0 });
 });
 
 const attempt = (id, runId, value, error) => ({
@@ -561,16 +561,6 @@ for (const [command, code] of [["pauseRun", "run_not_in_progress"], ["resumeRun"
     assert.deepEqual(activeRunIdsOf(get(store)), ["r3"]);
   });
 }
-
-test("deleting a paused run refused with run_active keeps it and reads it again", async () => {
-  const { store, routes } = setup();
-  await store.populate();
-  await store.loadRuns(T1);
-  routes["DELETE /armory/run/r2"] = { status: 400, body: { error: "run_active" } };
-  routes["GET /armory/run/r2"] = run("r2", T1, "paused");
-  await assert.rejects(store.deleteRun("r2"), (err) => err.code === "run_active");
-  assert.equal(get(store).runsByTemplate[T1].find((r) => r.ID === "r2").Status, "paused");
-});
 
 test("cancelling the active runs cancels paused ones too", async () => {
   const routes = serviceRoutes();

@@ -32,8 +32,10 @@ export function toRun(run) {
     AttackType: run.attack_type,
     MaxConcurrent: run.max_concurrent,
     CreatedAt: run.created_at,
-    // Requests the run built from its payloads but didn't send.
+    // Entries: the requests the run sent that are still in the project.
+    // FailedAttempts: those it built from its payloads but didn't send.
     Progress: {
+      Entries: run.progress?.entries ?? 0,
       FailedAttempts: run.progress?.failed_attempts ?? 0,
     },
   };

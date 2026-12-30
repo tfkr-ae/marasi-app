@@ -37,10 +37,11 @@ const PLURALS = { pair: "pairs", entry: "entries" };
 /**
  * "3 pairs are still launching; nothing was deleted". On a launchpad the
  * `noun` is "entry": "2 entries are still launching; nothing was moved".
+ * A null `verb` leaves out what didn't happen.
  */
 export function pendingLaunchText(count, verb, noun = "pair") {
   const what = count === 1 ? `1 ${noun} is` : `${count.toLocaleString()} ${PLURALS[noun]} are`;
-  return `${what} still launching; nothing was ${verb}`;
+  return `${what} still launching${verb ? `; nothing was ${verb}` : ""}`;
 }
 
 /** Why a launchpad with a pending launch cannot be deleted. */
