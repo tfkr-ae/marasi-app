@@ -5,6 +5,7 @@ import {
   groupBlockedBy,
   groupOf,
   groupState,
+  hideAll,
   hiddenBy,
   isExclusionValue,
   normalizeContentType,
@@ -140,6 +141,22 @@ test("toggling a type flips only that exact value", () => {
 
 test("a type hidden through its major/* can't be shown on its own", () => {
   assert.deepEqual(toggleType("image/png", ["image/*"]), ["image/*"]);
+});
+
+test("hide all, then showing one group, leaves only that group shown", () => {
+  const seen = ["", "image/png", "text/html", "application/vnd.api2+json", "Application/X-Unknown; q=1"];
+  const all = hideAll(["text/css"], seen);
+  assert.equal(hideAll(all, seen), all);
+  assert.ok(CONTENT_TYPE_GROUPS.every((g) => groupState(g, all, seen) === "hidden"));
+  for (const g of CONTENT_TYPE_GROUPS) {
+    const only = toggleGroup(g, all, seen);
+    assert.deepEqual(
+      CONTENT_TYPE_GROUPS.filter((other) => groupState(other, only, seen) !== "hidden"),
+      [g],
+    );
+  }
+  const images = toggleGroup(group("Images"), all, seen);
+  assert.deepEqual(seen.filter((type) => !hiddenBy(type, images)), ["", "image/png"]);
 });
 
 const types = (list) => list.map((e) => e.contentType);

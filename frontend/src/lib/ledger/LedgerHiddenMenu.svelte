@@ -21,6 +21,7 @@
 		CONTENT_TYPE_GROUPS,
 		groupBlockedBy,
 		groupState,
+		hideAll,
 		normalizeContentType,
 		toggleGroup,
 		toggleType,
@@ -55,6 +56,8 @@
 	$: lists = typeLists($typeCounts.counts, $exclusion, find);
 	// Types with traffic, so a chip also covers those it claims by suffix.
 	$: seenTypes = ($typeCounts.counts ?? []).map((c) => c.ContentType);
+	// The exclusion itself once it hides every group and type with traffic.
+	$: allHidden = hideAll($exclusion, seenTypes);
 	// The badge counts hidden sources and types with traffic: the default
 	// exclusion holds many types that never appear.
 	$: hiddenWithTraffic = $typeCounts.loaded
@@ -356,6 +359,14 @@
 					class="sticky top-0 flex justify-between bg-surface-100-800-token px-3 pb-1 pt-2 text-xs uppercase tracking-wide opacity-70"
 				>
 					<span>Shown ({lists.shown.length})</span>
+					{#if allHidden !== $exclusion}
+						<button
+							id="ledgerTypesHideAll"
+							type="button"
+							class="normal-case tracking-normal hover:underline"
+							on:click={() => change(allHidden)}>Hide all</button
+						>
+					{/if}
 				</div>
 				{#each lists.shown as entry (entry.contentType)}
 					<label

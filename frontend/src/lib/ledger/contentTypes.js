@@ -195,6 +195,20 @@ export function toggleGroup(group, exclusion, seen = []) {
 }
 
 /**
+ * Returns the exclusion with every group and every `seen` type hidden, so
+ * one group can then be shown on its own. It names each value: a broader
+ * major/* such as text/* would keep the exact groups under it from being
+ * shown again. Returns `exclusion` itself when it already hides them all.
+ */
+export function hideAll(exclusion, seen = []) {
+  const next = [...exclusion];
+  for (const value of [...CONTENT_TYPE_GROUPS.flatMap((g) => g.types), ...seen.map(normalizeContentType)]) {
+    if (value && !valueHidden(value, next)) next.push(value);
+  }
+  return next.length === exclusion.length ? exclusion : next;
+}
+
+/**
  * Returns the exclusion with the exact type hidden or shown. A type hidden
  * through its major/* stays hidden: the exclusion has no "except".
  */
