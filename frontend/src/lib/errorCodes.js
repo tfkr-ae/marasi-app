@@ -2,7 +2,7 @@
 // is all Wails passes on: "<what>: <code>: <cause>", or
 // "<what>: <code> (<id>, <id>): <cause>" when the service names ids. The Go
 // side builds them with codedError (coded_error.go: cli_missing,
-// instance_outdated, chrome_launch_failed, chrome_profile_in_use,
+// instance_outdated, instance_start_failed, chrome_launch_failed, chrome_profile_in_use,
 // chrome_profile_invalid; chrome.go: listener_inactive, listener_loopback);
 // the service client's ServiceError uses the same text for the service's
 // refusals (lib/service/errors.js).

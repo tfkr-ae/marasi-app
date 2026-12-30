@@ -10,6 +10,7 @@ import {
   proactiveCarriedUpgrade,
   readDismissedCarriedVersion,
   runCarriedInstall,
+  failedStartMismatch,
   serviceCLIMismatch,
   writeDismissedCarriedVersion,
 } from "./carried.js";
@@ -510,4 +511,41 @@ test("serviceCLIMismatch flags a remote against a mobile build's recorded Marasi
     serviceCLIMismatch({ connection: remote, status: { version: built.version, channel: "nightly" }, carried: built }),
     null,
   );
+});
+
+test("failedStartMismatch offers the carried CLI only when another installed one couldn't start Local", () => {
+  const error = "starting the local instance: instance_start_failed: opening project: no such table: extension_library (1)";
+  const failed = { phase: "failed", connection: { kind: "local" }, error };
+  const carried = { available: true, version: "30.12.2026 (nightly 7819c31)", channel: "nightly" };
+  const cli = { found: true, version: "29.12.2026 (nightly d5602ad)", channel: "nightly" };
+  const offered = failedStartMismatch({ connectionState: failed, cli, carried });
+  assert.equal(offered.running, cli.version);
+  assert.equal(offered.carried, carried.version);
+  assert.equal(offered.canInstall, true);
+
+  assert.equal(failedStartMismatch({ connectionState: failed, cli: { ...cli, version: carried.version }, carried }), null);
+  assert.equal(failedStartMismatch({ connectionState: failed, cli: { found: false }, carried }), null);
+  assert.equal(failedStartMismatch({ connectionState: { ...failed, error: "reading pairing: refused" }, cli, carried }), null);
+  assert.equal(failedStartMismatch({ connectionState: { ...failed, phase: "connected" }, cli, carried }), null);
+});
+
+test("two nightlies of one day are ordered by commit time, and never offer an Install that could downgrade", () => {
+  const older = { version: "29.12.2026 (nightly d5602ad)", channel: "nightly", committed: "2026-12-28T18:04:31Z" };
+  const newer = { version: "29.12.2026 (nightly 816f469)", channel: "nightly", committed: "2026-12-29T14:05:00Z" };
+  const untimed = ({ version, channel }) => ({ version, channel });
+  const local = { kind: "local" };
+  const compare = (carried, status) =>
+    serviceCLIMismatch({ connection: local, status, carried: { ...carried, available: true }, installable: true });
+
+  assert.equal(isCarriedNewer({ ...newer, available: true }, { ...older, found: true }), true);
+  assert.equal(isCarriedNewer({ ...older, available: true }, { ...newer, found: true }), false);
+
+  assert.equal(compare(older, newer), null);
+  assert.equal(compare(newer, older).canInstall, true);
+  // An unknown order is still flagged, with nothing to install.
+  assert.equal(compare(older, untimed(newer)).canInstall, false);
+
+  const error = "starting the local instance: instance_start_failed: no such table";
+  const failed = { phase: "failed", connection: local, error };
+  assert.equal(failedStartMismatch({ connectionState: failed, cli: { ...untimed(newer), found: true }, carried: { ...older, available: true } }), null);
 });

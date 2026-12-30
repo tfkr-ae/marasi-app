@@ -12,6 +12,7 @@ import {
   startupOffersProjectSwitch,
   startupOffersRetry,
   startupText,
+  startupUpdateAction,
   whereText,
 } from "./status.js";
 
@@ -145,4 +146,19 @@ test("a missing CLI reads as not installed, not as a failed connection", () => {
   assert.equal(startupText({ phase: "failed", connection: { id: "local", kind: "local", name: "Local" }, error }), "Marasi CLI not found");
   assert.equal(phaseLabel("failed", "instance_failed (): x"), "Couldn't connect");
   assert.equal(phaseTone("failed", "instance_failed (): x"), "bg-error-500");
+});
+
+test("the start screen offers the app's update without a connection: a known one always, a check once stuck", () => {
+  const idle = { Status: "idle" };
+  const known = { Status: "available", Update: { Version: "30.12.2026" } };
+  assert.equal(startupUpdateAction({ phase: "starting" }, known), "open");
+  assert.equal(startupUpdateAction({ phase: "failed" }, known), "open");
+  assert.equal(startupUpdateAction({ phase: "failed" }, idle), "check");
+  assert.equal(startupUpdateAction({ phase: "auth-failed" }, idle), "check");
+  assert.equal(startupUpdateAction({ phase: "connected", cliMismatch: {} }, idle), "check");
+  assert.equal(startupUpdateAction({ phase: "connected" }, idle, { slow: true }), "check");
+  assert.equal(startupUpdateAction({ phase: "connected" }, idle), null);
+  assert.equal(startupUpdateAction({ phase: "starting" }, idle), null);
+  assert.equal(startupUpdateAction({ phase: "failed" }, { Status: "unavailable" }), null);
+  assert.equal(startupUpdateAction({ phase: "failed" }, known, { mobile: true }), null);
 });

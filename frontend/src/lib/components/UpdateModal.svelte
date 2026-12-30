@@ -12,6 +12,7 @@
 	// away (a check that finds none, a Channel switch, Dismiss).
 	import { getModalStore, getToastStore, modeCurrent, ProgressBar } from "@skeletonlabs/skeleton";
 	import { AlertTriangle, Check, Download, ExternalLink, RotateCw, X } from "lucide-svelte";
+	import { appState } from "../../stores.js";
 	import { goToRoute } from "../navigation.js";
 	import { openURL } from "../runtime.js";
 	import {
@@ -45,7 +46,8 @@
 		parent.onClose();
 	}
 
-	// The Channel setting lives in Settings → Updates.
+	// The Channel setting lives in Settings → Updates, which the start screen
+	// covers until the first project loads.
 	function openChannelSetting() {
 		parent.onClose();
 		goToRoute(channelSettingPath);
@@ -132,12 +134,16 @@
 				<dd class="font-mono break-words">{update.Version}</dd>
 				<dt class="opacity-60">Channel</dt>
 				<dd>
-					<button
-						type="button"
-						class="anchor capitalize"
-						title="Channel setting"
-						on:click={openChannelSetting}>{update.Channel}</button
-					>
+					{#if $appState.started}
+						<button
+							type="button"
+							class="anchor capitalize"
+							title="Channel setting"
+							on:click={openChannelSetting}>{update.Channel}</button
+						>
+					{:else}
+						<span class="capitalize">{update.Channel}</span>
+					{/if}
 				</dd>
 			</dl>
 		</aside>

@@ -17,7 +17,7 @@ The updater uses its own HTTP client (`updateHTTPClient`), which honours the sys
 
 ## Frontend
 
-`frontend/src/stores/updateStore.js` calls the bindings and holds `updateState`. `frontend/src/lib/updates.js` holds the logic and the text, and `UpdateModal.svelte` draws the panel. `+layout.svelte` subscribes to the four events by name. Remove each one in the same cleanup. The menu action is `global.check-for-updates` in the keybinding catalog (see `keybindings-and-menus.md`). `Settings → Updates` (`routes/settings/+page.svelte`, desktop-only via `MOBILE_HIDDEN_SECTIONS`) is exclusively for Marasi App updates (channel, status/check, check automatically, latest release reinstall) with no Marasi CLI or service-update rows.
+`frontend/src/stores/updateStore.js` calls the bindings and holds `updateState`. `frontend/src/lib/updates.js` holds the logic and the text, and `UpdateModal.svelte` draws the panel. `+layout.svelte` subscribes to the four events by name. Remove each one in the same cleanup. Before the first load the start screen offers the same check and panel (`startupUpdateAction` in `lib/connection/status.js`; `project-open.md`, "Startup order"), where the panel's Channel is plain text, since Settings isn't reachable. The menu action is `global.check-for-updates` in the keybinding catalog (see `keybindings-and-menus.md`). `Settings → Updates` (`routes/settings/+page.svelte`, desktop-only via `MOBILE_HIDDEN_SECTIONS`) is exclusively for Marasi App updates (channel, status/check, check automatically, latest release reinstall) with no Marasi CLI or service-update rows.
 
 ## Strings that must match
 

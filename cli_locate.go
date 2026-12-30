@@ -30,6 +30,8 @@ type CLIInfo struct {
 	Version string `json:"version"`
 	// Channel is the channel the CLI was built for, "" for a dev build.
 	Channel string `json:"channel"`
+	// Committed is the CLI's commit time (RFC 3339), "" when unknown.
+	Committed string `json:"committed"`
 	// Problem says why the saved path was passed over, "" when it wasn't.
 	Problem string `json:"problem"`
 }
@@ -155,7 +157,7 @@ func (a *App) probeCLI(path, source string) (CLIInfo, error) {
 	a.lastProbeMu.Unlock()
 	info := CLIInfo{Found: true, Path: path, Source: source, Version: "dev"}
 	if build, err := a.cliRuntime.readBuild(path); err == nil {
-		info.Version, info.Channel = build.Version, build.Channel
+		info.Version, info.Channel, info.Committed = build.Version, build.Channel, build.Committed
 	}
 	return info, nil
 }

@@ -17,6 +17,7 @@
 		startupOffersProjectSwitch,
 		startupOffersRetry,
 		startupText,
+		startupUpdateAction,
 	} from "../lib/connection/status.js";
 	import { neutralVariant, primaryVariant } from "../lib/launchpad/format.js";
 	import {
@@ -63,9 +64,11 @@
 	import { localCLIStore } from "../stores/localCLIStore.js";
 	import {
 		cliMissing,
+		connectionErrorText,
 		outdatedVersion,
 		shouldOfferCLISetup,
 	} from "../lib/connection/cli.js";
+	import { failedStartMismatch } from "../lib/connection/carried.js";
 	import { connectionsModal } from "../lib/connection/modal.js";
 	import { findingStore } from "../stores/findingStore.js";
 	import { testCaseStore } from "../stores/testCaseStore.js";
@@ -135,6 +138,7 @@
 	import EditorSelectionMenu from "../lib/tools/EditorSelectionMenu.svelte";
 	import {
 		updateState,
+		checkForUpdatesAndShowResult,
 		refreshUpdateState,
 		onUpdateAvailable,
 		onUpdateProgress,
@@ -145,6 +149,7 @@
 		settingsIconIndicator,
 		settingsPath,
 		updateIndicatorLabel,
+		updatePanelModal,
 	} from "../lib/updates.js";
 	import { get } from "svelte/store";
 	import {
@@ -637,6 +642,22 @@
 	// The start screen says what is missing and offers Install…, and closing
 	// the setup, which nothing opened, puts focus there.
 	$: noCLI = $connectionStore.phase === "failed" && cliMissing($connectionStore.error);
+	// The installed CLI couldn't start Local and isn't the one this app
+	// carries: the start screen offers the carried one.
+	$: failedCLI = failedStartMismatch({
+		connectionState: $connectionStore,
+		cli: $localCLIStore.cli,
+		carried: $localCLIStore.carried,
+	});
+	// The app's own update, which needs no connection.
+	$: updateAction = startupUpdateAction($connectionStore, $updateState, { slow: slowLoad, mobile: $mobile });
+	let checkingUpdate = false;
+	const openUpdatePanel = () => modalStore.trigger(updatePanelModal());
+	function startupUpdate() {
+		if (updateAction === "open") return openUpdatePanel();
+		checkingUpdate = true;
+		checkForUpdatesAndShowResult(toastStore, openUpdatePanel).finally(() => (checkingUpdate = false));
+	}
 	let connectionsButton = null;
 	let setupOpen = false;
 	$: if (noCLI && $modalStore[0]) setupOpen = true;
@@ -1174,8 +1195,13 @@
 						</div>
 					{:else if $connectionStore.phase === "failed" && !noCLI}
 						<p class="mt-2 max-w-md px-4 text-xs text-center opacity-70 break-words">
-							{$connectionStore.error}
+							{connectionErrorText($connectionStore.error)}
 						</p>
+						{#if failedCLI}
+							<div class="mt-3 max-w-md">
+								<CLIMismatch mismatch={failedCLI} startFailed />
+							</div>
+						{/if}
 					{:else if $connectionStore.phase === "connected" && $connectionStore.cliMismatch}
 						<div class="mt-2 max-w-md">
 							<CLIMismatch mismatch={$connectionStore.cliMismatch} />
@@ -1186,11 +1212,11 @@
 						</p>
 					{/if}
 					{#if startupOffersConnections($connectionStore.phase)}
-						<div class="mt-3 flex justify-center gap-2">
+						<div class="mt-3 flex flex-wrap justify-center gap-2">
 							{#if startupOffersRetry($connectionStore, slowLoad) && outdatedVersion($connectionStore.error) === null}
 								<button
 									type="button"
-									class="btn btn-sm {noCLI ? neutralVariant($modeCurrent) : primaryVariant($modeCurrent)}"
+									class="btn btn-sm {noCLI || failedCLI ? neutralVariant($modeCurrent) : primaryVariant($modeCurrent)}"
 									on:click={() => connectionStore.retry()}
 								>
 									Retry
@@ -1225,6 +1251,18 @@
 							>
 								{noCLI ? "Install…" : "Connections…"}
 							</button>
+							{#if updateAction}
+								<button
+									type="button"
+									class="btn btn-sm {neutralVariant($modeCurrent)}"
+									disabled={checkingUpdate}
+									title={updateAction === "open" ? updateIndicatorLabel($updateState) : undefined}
+									data-testid="startup-update"
+									on:click={startupUpdate}
+								>
+									{checkingUpdate ? "Checking…" : updateAction === "open" ? "Update app…" : "Check for updates…"}
+								</button>
+							{/if}
 						</div>
 					{/if}
 				</div>

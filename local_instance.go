@@ -157,7 +157,7 @@ func (a *App) ConnectLocal(id string) (LocalConnection, error) {
 	if !running {
 		startErr := a.startLocal(l)
 		if startErr != nil && !strings.Contains(startErr.Error(), "already running") {
-			return LocalConnection{}, fmt.Errorf("starting the local instance: %w", startErr)
+			return LocalConnection{}, codedError("starting the local instance", codeInstanceStartFailed, startErr)
 		}
 		if startErr != nil {
 			// Someone else started it since the status: attach to theirs.
