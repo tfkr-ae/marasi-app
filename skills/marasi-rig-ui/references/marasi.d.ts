@@ -403,13 +403,20 @@ declare namespace Marasi {
 
   interface Logbook {
     list_findings(): Promise<Finding[]>;
-    get_finding(id: ID): Promise<Finding & RecordContents>;
+    get_finding(id: ID): Promise<Finding & RecordContents & { retests: FindingRetestDetail[] }>;
     create_finding(fields: FindingCreateFields): Promise<Finding>;
     update_finding(id: ID, fields: FindingFields): Promise<Finding>;
     delete_finding(id: ID): Promise<void>;
     link_finding(finding_id: ID, request_id: ID): Promise<void>;
     unlink_finding(finding_id: ID, request_id: ID): Promise<void>;
     create_finding_artifact(finding_id: ID, artifact: FileOptions): Promise<Artifact>;
+    list_finding_retests(finding_id: ID): Promise<FindingRetestDetail[]>;
+    get_finding_retest(finding_id: ID, retest_id: ID): Promise<FindingRetestDetail>;
+    create_finding_retest(finding_id: ID, fields: FindingRetestCreateFields): Promise<FindingRetest>;
+    update_finding_retest(finding_id: ID, retest_id: ID, fields: FindingRetestFields): Promise<FindingRetest>;
+    delete_finding_retest(finding_id: ID, retest_id: ID): Promise<void>;
+    link_finding_retest(finding_id: ID, retest_id: ID, request_id: ID): Promise<void>;
+    unlink_finding_retest(finding_id: ID, retest_id: ID, request_id: ID): Promise<void>;
     list_test_cases(): Promise<TestCase[]>;
     get_test_case(id: ID): Promise<TestCase & RecordContents>;
     create_test_case(fields: TestCaseCreateFields): Promise<TestCase>;
@@ -421,6 +428,7 @@ declare namespace Marasi {
     get_artifact(id: ID): Promise<Artifact & { data: Uint8Array }>;
     delete_artifact(id: ID): Promise<void>;
   }
+  type RetestStatus = "Fixed" | "Partial" | "Vulnerable";
   interface FindingFields {
     title?: string;
     /** "Critical", "High", "Medium", "Low" or "Informational". */
@@ -434,6 +442,18 @@ declare namespace Marasi {
   }
   interface FindingCreateFields extends FindingFields {
     title: string;
+    /** The pairs to link. */
+    requests?: ID[];
+  }
+  interface FindingRetestFields {
+    /** "Fixed", "Partial" or "Vulnerable". */
+    status?: string;
+    note?: string;
+    tested_at?: Time;
+  }
+  interface FindingRetestCreateFields extends FindingRetestFields {
+    /** "Fixed", "Partial" or "Vulnerable". */
+    status: string;
     /** The pairs to link. */
     requests?: ID[];
   }
@@ -459,6 +479,17 @@ declare namespace Marasi {
     writeup: string;
     treatment_plan: string;
     created_at: Time;
+  }
+  interface FindingRetest {
+    id: ID;
+    finding_id: ID;
+    status: RetestStatus;
+    note: string;
+    tested_at: Time;
+    created_at: Time;
+  }
+  interface FindingRetestDetail extends FindingRetest {
+    items: PairSummary[];
   }
   interface TestCase {
     id: ID;

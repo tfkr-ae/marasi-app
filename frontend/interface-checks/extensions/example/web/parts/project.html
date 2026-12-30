@@ -54,6 +54,11 @@
 
       const testCase = await use("logbook", "create_test_case", { title: label, tags: ["example"] });
       const finding = await use("logbook", "create_finding", { title: label, severity: "Low", test_case_id: testCase.id });
+      const retest = await use("logbook", "create_finding_retest", finding.id, { status: "Vulnerable", note: label });
+      await use("logbook", "update_finding_retest", finding.id, retest.id, { status: "Fixed", note: `${label} 2` });
+      await use("logbook", "link_finding_retest", finding.id, retest.id, pair);
+      await use("logbook", "get_finding_retest", finding.id, retest.id);
+      await use("logbook", "list_finding_retests", finding.id);
       for (const [kind, { id }] of [["test_case", testCase], ["finding", finding]]) {
         await use("logbook", `update_${kind}`, id, { title: `${label} 2` });
         await use("logbook", `link_${kind}`, id, pair);
@@ -64,6 +69,8 @@
         await use("logbook", "delete_artifact", artifact.id);
         await use("logbook", `unlink_${kind}`, id, pair);
       }
+      await use("logbook", "unlink_finding_retest", finding.id, retest.id, pair);
+      await use("logbook", "delete_finding_retest", finding.id, retest.id);
       await use("logbook", "delete_finding", finding.id);
       await use("logbook", "delete_test_case", testCase.id);
 

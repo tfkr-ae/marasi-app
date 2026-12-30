@@ -34,16 +34,28 @@ export const toPair = (pair) => ({
 
 export const toArtifact = (artifact) => ({ ...artifact, created_at: utc(artifact.created_at) });
 
-/** A finding or test case, without its pairs and artifacts. */
-export function toRecord({ items, artifacts, ...record }) {
+/** A finding or test case, without its pairs, artifacts or retests. */
+export function toRecord({ items, artifacts, retests, ...record }) {
   return { ...record, created_at: utc(record.created_at) };
 }
 
-/** A finding or test case with its pairs and artifacts, which don't name it again. */
+/** A finding retest, without its pairs. */
+export function toRetest({ items, ...retest }) {
+  return { ...retest, tested_at: utc(retest.tested_at), created_at: utc(retest.created_at) };
+}
+
+/** A finding retest with its linked pairs. */
+export const toFullRetest = (retest) => ({
+  ...toRetest(retest),
+  items: retest.items.map(toSummary),
+});
+
+/** A finding or test case with its pairs, artifacts and (for a finding) retests. */
 export const toFullRecord = (record) => ({
   ...toRecord(record),
   items: record.items.map(toSummary),
   artifacts: record.artifacts.map(({ test_case_id, finding_id, ...artifact }) => toArtifact(artifact)),
+  ...(record.retests ? { retests: record.retests.map(toFullRetest) } : {}),
 });
 
 export const toRule = ({ builtin, ...rule }) => ({ ...rule, owner_id: rule.owner_id ?? "", orphaned: rule.orphaned ?? false });

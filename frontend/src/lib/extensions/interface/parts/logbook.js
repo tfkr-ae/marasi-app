@@ -1,9 +1,8 @@
-// Findings, test cases and their artifacts. Marasi's Lua API names the
-// methods, arguments and results, but has none for artifacts yet: those are
-// shaped like an attachment of a Document.
+// Findings, retests, test cases and their artifacts. Marasi's Lua API names
+// the methods, arguments and results.
 import { fields, FILE, filled, id, listOf, number, string } from "../arguments.js";
 import { send } from "../request.js";
-import { toArtifact, toFullRecord, toRecord } from "../shapes.js";
+import { toArtifact, toFullRecord, toFullRetest, toRecord, toRetest } from "../shapes.js";
 
 const READ = "logbook:read";
 const WRITE = "logbook:write";
@@ -21,6 +20,8 @@ const RECORDS = {
     checks: { title: filled, description: string, category: string, tags: listOf(string), note: string },
   },
 };
+
+const RETEST_CHECKS = { status: filled, note: string, tested_at: string };
 
 const read = (run) => ({ permission: READ, run });
 const write = (run) => ({ permission: WRITE, run });
@@ -49,10 +50,28 @@ function operationsOf(kind, { path, checks }) {
   };
 }
 
+const retestsAt = (finding) => `/finding/${id(finding, "finding_id")}/retest`;
+const retestAt = (finding, retest) => `${retestsAt(finding)}/${id(retest, "retest_id")}`;
+
 export const logbook = {
   operations: {
     ...operationsOf("finding", RECORDS.finding),
     ...operationsOf("test_case", RECORDS.test_case),
+    "logbook.list_finding_retests": read(async (mount, finding) => (await send(mount, "GET", retestsAt(finding))).items.map(toFullRetest)),
+    "logbook.get_finding_retest": read(async (mount, finding, retest) => toFullRetest(await send(mount, "GET", retestAt(finding, retest)))),
+    "logbook.create_finding_retest": write(async (mount, finding, given) => {
+      const to = retestsAt(finding);
+      const body = fields(given, { ...RETEST_CHECKS, requests: listOf(id) }, { what: "fields", required: ["status"] });
+      return toRetest(await send(mount, "POST", to, { body }));
+    }),
+    "logbook.update_finding_retest": write(async (mount, finding, retest, given) => {
+      const to = retestAt(finding, retest);
+      const body = fields(given, RETEST_CHECKS, { what: "fields" });
+      return toRetest(await send(mount, "POST", to, { body }));
+    }),
+    "logbook.delete_finding_retest": write(async (mount, finding, retest) => void (await send(mount, "DELETE", retestAt(finding, retest)))),
+    "logbook.link_finding_retest": write(async (mount, finding, retest, request) => void (await send(mount, "POST", `${retestAt(finding, retest)}/traffic`, { body: { id: id(request, "request_id") } }))),
+    "logbook.unlink_finding_retest": write(async (mount, finding, retest, request) => void (await send(mount, "DELETE", `${retestAt(finding, retest)}/traffic/${id(request, "request_id")}`))),
     "logbook.get_artifact": read(async (mount, artifact) => {
       const at = `/artifact/${id(artifact, "id")}`;
       const [meta, data] = await Promise.all([send(mount, "GET", at), send(mount, "GET", `${at}/content`, { as: "bytes" })]);

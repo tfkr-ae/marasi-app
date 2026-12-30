@@ -8,7 +8,7 @@ const BYTES = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
 const SPACES = ["documents", "settings", "traffic", "logbook", "launchpad", "scope"];
 // In Lua, not in the SDK: see the spec's "Left out". And the other way round.
 const LUA_ONLY = ["launchpad.launch", "scope.add_rule", "scope.update_rule", "scope.remove_rule", "scope.matches"];
-const SDK_ONLY = ["documents.on", "traffic.on", "logbook.get_artifact", "logbook.create_finding_artifact", "logbook.create_test_case_artifact", "logbook.delete_artifact"];
+const SDK_ONLY = ["documents.on", "traffic.on"];
 
 const PERMISSIONS = ["traffic:read", "traffic:write", "logbook:read", "logbook:write", "launchpad:read", "launchpad:write", "scope:read"];
 const FILES = {
@@ -113,6 +113,7 @@ export default async function (t, report) {
       await traffic.set_metadata(newest, { nested: { list: [1, "two"] } });
       const testCase = await logbook.create_test_case({ title: "Case", description: "d", category: "c", tags: ["a", "b"], note: "n", requests: [newest] });
       const finding = await logbook.create_finding({ title: "Finding", severity: "high", writeup: "w", treatment_plan: "p", test_case_id: testCase.id, requests: [oldest] });
+      const retest = await logbook.create_finding_retest(finding.id, { status: "vulnerable", note: "still reproduces", tested_at: "2026-12-29T10:00:00Z", requests: [oldest] });
       const artifact = await logbook.create_finding_artifact(finding.id, { filename: "f.bin", data: new Uint8Array([0, 255, 10, 13]) });
       await logbook.create_test_case_artifact(testCase.id, { filename: "t.txt", mime_type: "text/plain", data: "é" });
       const pad = await launchpad.create("Pad", "About it");
@@ -122,7 +123,7 @@ export default async function (t, report) {
       const doc = await documents.create("thing", { name: "Doc", body: { n: 1.5, deep: [true, { a: [] }] }, data_version: 2 });
       const bytes = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
       const file = await documents.create_attachment(doc.id, { filename: "all.bin", mime_type: "image/png", data: bytes });
-      return { testCase, finding, artifact, pad, doc, file };`);
+      return { testCase, finding, retest, artifact, pad, doc, file };`);
 
     const reads = {
       "traffic.list": [[], [{ query: `path = "/second"`, limit: 1 }], [{ order_by: "path", limit: 1 }], [{ exclude: ["text/*"] }], [{ exclude: ["application/octet-stream"] }], [{ exclude_source: ["armory", "launchpad"] }]],
@@ -132,8 +133,11 @@ export default async function (t, report) {
       "traffic.get_note": [[newest], [oldest]],
       "logbook.list_findings": [[]],
       "logbook.get_finding": [[made.finding.id]],
+      "logbook.list_finding_retests": [[made.finding.id]],
+      "logbook.get_finding_retest": [[made.finding.id, made.retest.id]],
       "logbook.list_test_cases": [[]],
       "logbook.get_test_case": [[made.testCase.id]],
+      "logbook.get_artifact": [[made.artifact.id]],
       "launchpad.list": [[]],
       "launchpad.get": [[made.pad.id], [made.pad.id, { query: `path = "/second"` }]],
       "documents.list": [[], ["thing"], ["thing", { include_body: true, limit: 1 }], [{ kind: "none" }]],
@@ -172,6 +176,7 @@ export default async function (t, report) {
         ["documents", "update", made.doc.id, { body: { b: 1 }, name: "Again" }],
         ["documents", "rename", made.doc.id, "Renamed"],
         ["logbook", "update_finding", made.finding.id, { title: "New", test_case_id: "" }],
+        ["logbook", "update_finding_retest", made.finding.id, made.retest.id, { status: "partial", note: "partially fixed" }],
         ["logbook", "update_test_case", made.testCase.id, { tags: [] }],
         ["launchpad", "update", made.pad.id, { name: "New" }],
         ["launchpad", "move_entries", made.pad.id, { request_ids: [newest], before_request_id: oldest }],
@@ -189,6 +194,7 @@ export default async function (t, report) {
       const makes = [
         ["documents", "create", "thing", { name: "x", body: { a: 1 } }],
         ["logbook", "create_finding", { title: "x", severity: "Low" }],
+        ["logbook", "create_finding_retest", made.finding.id, { status: "fixed", note: "verified", tested_at: "2026-12-30T10:00:00Z" }],
         ["logbook", "create_test_case", { title: "x" }],
         ["launchpad", "create", "x"],
       ];
@@ -198,28 +204,39 @@ export default async function (t, report) {
         assert.deepEqual(fresh(sdk), fresh(lua), `${space}.${method}`);
         assert.deepEqual(Object.keys(sdk), Object.keys(lua));
       }
+      for (const [method, parent] of [["create_finding_artifact", made.finding.id], ["create_test_case_artifact", made.testCase.id]]) {
+        const [sdk, lua] = await inside(`return both("logbook", ${JSON.stringify(method)}, ${JSON.stringify(parent)}, { filename: "cmp.txt", mime_type: "text/plain", data: "hi" })`);
+        assert.deepEqual(fresh(sdk), fresh(lua), `logbook.${method}`);
+        assert.deepEqual(Object.keys(sdk), Object.keys(lua));
+        await inside(`await marasi.logbook.delete_artifact(${JSON.stringify(sdk.id)}); await marasi.call("lua", { space: "logbook", method: "delete_artifact", args: [${JSON.stringify(lua.id)}] });`);
+      }
     });
     await report.check("links, unlinks and deletes show in Lua too", async () => {
       const left = await inside(`
         const { logbook, launchpad, documents } = marasi;
-        const [f, c, p, d] = ${JSON.stringify([made.finding.id, made.testCase.id, made.pad.id, made.doc.id])};
+        const [f, r, c, p, d] = ${JSON.stringify([made.finding.id, made.retest.id, made.testCase.id, made.pad.id, made.doc.id])};
         await logbook.link_finding(f, "${newest}");
+        await logbook.link_finding_retest(f, r, "${newest}");
         await logbook.link_test_case(c, "${oldest}");
         await logbook.unlink_finding(f, "${oldest}");
+        await logbook.unlink_finding_retest(f, r, "${oldest}");
         await logbook.unlink_test_case(c, "${newest}");
         await launchpad.unlink(p, "${newest}");
         await logbook.delete_artifact("${made.artifact.id}");
         const lua = async (space, method, ...args) => (await marasi.call("lua", { space, method, args })).first;
         const finding = await lua("logbook", "get_finding", f);
-        const counts = [finding.items, finding.artifacts, (await lua("logbook", "get_test_case", c)).items, (await lua("launchpad", "get", p)).items].map((l) => l.length);
+        const retest = await lua("logbook", "get_finding_retest", f, r);
+        const counts = [finding.items, finding.artifacts, retest.items, (await lua("logbook", "get_test_case", c)).items, (await lua("launchpad", "get", p)).items].map((l) => l.length);
         const deleted = await documents.delete_attachment(d, "${made.file.id}");
         await documents.delete(d);
+        await logbook.delete_finding_retest(f, r);
+        const retestGone = await logbook.get_finding_retest(f, r).then(() => "there", (err) => err.code);
         await logbook.delete_finding(f);
         await logbook.delete_test_case(c);
         await launchpad.delete(p);
         const gone = await Promise.all([documents.get(d), logbook.get_finding(f), logbook.get_test_case(c), launchpad.get(p)].map((read) => read.then(() => "there", (err) => err.code)));
-        return { counts, deleted, gone };`);
-      assert.deepEqual(left, { counts: [1, 0, 1, 1], deleted: { id: made.file.id, document_id: made.doc.id }, gone: Array(4).fill("not_found") });
+        return { counts, deleted, retestGone, gone };`);
+      assert.deepEqual(left, { counts: [1, 0, 1, 1, 1], deleted: { id: made.file.id, document_id: made.doc.id }, retestGone: "not_found", gone: Array(4).fill("not_found") });
     });
     await report.check("bytes survive a round trip", async () => {
       const [same256, raws] = await inside(`
