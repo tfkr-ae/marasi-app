@@ -66,7 +66,7 @@
 </script>
 
 {#if fix}
-	<div class="logbook-text-fix -mx-3"><InlineFix {store} {fix} {testCases} on:save={onSave} on:leave={onLeave} /></div>
+	<div class="logbook-text-fix -mx-3"><InlineFix {store} {fix} {testCases} {artifacts} on:save={onSave} on:leave={onLeave} /></div>
 {:else if filled}
 	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 	<div

@@ -132,7 +132,7 @@
 	function takes(dx, target) {
 		const at = target?.closest ? target : target?.parentElement;
 		if (!at) return true;
-		if (at.closest(".logbook-evidence-expanded, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, textarea, input, select")) return false;
+		if (at.closest(".logbook-evidence-expanded, .logbook-stepper, .logbook-stepper-list, .logbook-evidence-fix, .cm-editor, .logbook-markdown-editor, textarea, input, select")) return false;
 		const stage = at.closest(".logbook-pair-stage");
 		if (!stage) return true;
 		return tabsTakeSwipe({

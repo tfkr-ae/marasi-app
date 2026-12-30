@@ -11,8 +11,16 @@
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { interceptModalEscape } from "../overlayIsolation.js";
 	import { toastDone, toastError } from "../toasts.js";
+	import MarkdownEditor from "./MarkdownEditor.svelte";
+	import { consumeMarkdownEditorEscape } from "./markdownEditorEscape.js";
 	import RecordForm from "./RecordForm.svelte";
 	import RecordEvidence from "./RecordEvidence.svelte";
+
+	const EXPANDED_PLACEHOLDERS = {
+		WriteUp: "What is wrong, where, and how to reproduce it",
+		TreatmentPlan: "How to fix it",
+		Note: "What you tried and what happened",
+	};
 
 	/** Skeleton's modal props; unused. */
 	// svelte-ignore unused-export-let
@@ -22,6 +30,7 @@
 	const toastStore = getToastStore();
 
 	let expanded = null;
+	let modalEl;
 	let titleInput;
 	let keepButton;
 	let seen = false;
@@ -71,6 +80,7 @@
 	// Esc: the innermost thing gives way first.
 	function onEscape() {
 		if (session?.confirming) logbookStore.keepEditing();
+		else if (consumeMarkdownEditorEscape(modalEl)) return;
 		else if (expanded) expanded = null;
 		else close();
 	}
@@ -112,6 +122,7 @@
 
 {#if session}
 	<div
+		bind:this={modalEl}
 		class="card relative flex h-[92vh] w-[96vw] flex-col overflow-hidden rounded-none border-t-4 text-xs shadow-2xl text-surface-900-50-token {finding
 			? 'border-primary-500'
 			: 'border-tertiary-500'}"
@@ -139,14 +150,20 @@
 					<span class="flex-1 truncate text-sm font-bold">{session.draft.Title || `Untitled ${noun}`} <span class="font-normal opacity-60">· {expandedField}</span></span>
 					<button type="button" class="flex items-center gap-1 text-2xs opacity-70 hover:opacity-100" on:click={() => (expanded = null)}><Minimize2 size={11} />Collapse</button>
 				</div>
-				<!-- svelte-ignore a11y-autofocus -->
-				<textarea
-					autofocus
-					data-field={expanded}
-					class="textarea min-h-0 w-full flex-1 resize-none border-0 p-4 text-xs leading-relaxed"
+				<MarkdownEditor
+					docId="{session.kind}:{session.original.ID ?? 'new'}:{expanded}:expanded"
+					fieldId="logbook-{expanded}"
+					dataField={expanded}
+					ariaLabel={expandedField}
+					placeholder={EXPANDED_PLACEHOLDERS[expanded] ?? ""}
 					value={session.draft[expanded] ?? ""}
-					on:input={(e) => logbookStore.updateDraft({ [expanded]: e.currentTarget.value })}
-				></textarea>
+					artifacts={session.draft.Artifacts ?? []}
+					store={logbookStore}
+					fill
+					autofocus
+					readonly={session.saving}
+					on:change={(e) => logbookStore.updateDraft({ [expanded]: e.detail })}
+				/>
 			</div>
 		{/if}
 
