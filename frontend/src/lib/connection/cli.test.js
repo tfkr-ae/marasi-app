@@ -10,7 +10,9 @@ import {
   cliResultText,
   cliSourceLabel,
   offersCarriedCLI,
+  connectionErrorText,
   outdatedVersion,
+  startFailed,
   shouldOfferCLISetup,
 } from "./cli.js";
 
@@ -74,6 +76,14 @@ test("an outdated local instance names the version it runs", () => {
   assert.equal(outdatedVersion(error), "v2-backlog-3a55b06 (dev)");
   assert.equal(outdatedVersion("reading the local instance's address: instance_failed (): reading pairing: refused"), null);
   assert.equal(outdatedVersion(null), null);
+});
+
+test("a failed start is told by its code, which the shown error leaves out", () => {
+  const error = "starting the local instance: instance_start_failed: opening project: database is locked";
+  assert.equal(startFailed(error), true);
+  assert.equal(startFailed("reading the local instance: connection refused"), false);
+  assert.equal(connectionErrorText(error), "starting the local instance: opening project: database is locked");
+  assert.equal(connectionErrorText(null), "");
 });
 
 test("Connections offers the carried CLI whenever available and a CLI is found, distinguishing reinstall from install", () => {

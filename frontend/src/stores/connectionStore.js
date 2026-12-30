@@ -14,6 +14,7 @@ import {
   ConnectLocal,
   ConnectionPassword,
   ListConnections,
+  LocateCLI,
   SetActiveConnection,
   SetConnectionNoPassword,
   SetConnectionPassword,
@@ -83,7 +84,13 @@ export const connectionStore = createConnectionStore({
   // iOS and Android carry no CLI, only its version (BuiltWithMarasi).
   cliMismatch: async (connection, status) => {
     const [built, carried] = await Promise.all([BuiltWithMarasi(), CarriedCLI()]);
-    return serviceCLIMismatch({ connection, status, carried: built, installable: carried?.available });
+    const compare = (running) =>
+      serviceCLIMismatch({ connection, status: running, carried: built, installable: carried?.available });
+    const mismatch = compare(status);
+    if (!mismatch || mismatch.remote) return mismatch;
+    // The installed CLI's commit time orders two nightlies of one day.
+    const cli = await LocateCLI();
+    return cli?.version === status.version ? compare({ ...status, committed: cli.committed }) : mismatch;
   },
 });
 
