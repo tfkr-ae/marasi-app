@@ -9,6 +9,7 @@
 	import { AlertTriangle } from "lucide-svelte";
 	import LinkedRecords from "./LinkedRecords.svelte";
 	import RecordText from "./RecordText.svelte";
+	import RetestsSection from "./RetestsSection.svelte";
 	import { fixOn, textTabOf, textTabsOf } from "./recordPlaces.js";
 
 	export let store;
@@ -21,11 +22,13 @@
 	/** A test case's findings, from linkedOf. */
 	export let links = [];
 	export let wide = false;
+	export let width = 1200;
 	export let onOpen = (kind, id) => {};
 	export let onSave = () => {};
 	export let onLeave = () => {};
 
 	$: tabs = textTabsOf(kind, record);
+	$: textPanels = tabs.filter((tab) => tab.key !== "Retests");
 	$: mine = fixOn(fix, kind, record);
 	$: fixTab = textTabOf(kind, mine?.item);
 
@@ -53,13 +56,13 @@
 			>
 				{tab.label}
 				{#if tab.missing}<AlertTriangle size={11} class="text-warning-700 dark:text-warning-400" />{/if}
-				{#if tab.key === "Findings"}<span class="text-3xs font-normal opacity-60">{links.length}</span>{/if}
+				{#if tab.key === "Findings"}<span class="text-3xs font-normal opacity-60">{links.length}</span>{:else if tab.count != null}<span class="text-3xs font-normal opacity-60" data-retest-tab-count>{tab.count}</span>{/if}
 				{#if active === tab.key}<span class="absolute -bottom-px left-0 right-0 h-0.5 bg-primary-500"></span>{/if}
 			</button>
 		{/each}
 	</div>
-	<div class="logbook-text-panels grid">
-		{#each tabs as tab (tab.key)}
+	<div class="logbook-text-panels grid" class:hidden={active === "Retests"}>
+		{#each textPanels as tab (tab.key)}
 			<div
 				class="min-w-0 [grid-area:1/1] {active === tab.key ? '' : 'invisible'}"
 				role="tabpanel"
@@ -88,4 +91,9 @@
 			</div>
 		{/each}
 	</div>
+	{#if active === "Retests"}
+		<div class="min-w-0" role="tabpanel" data-item="Retests" data-text-panel="Retests">
+			<RetestsSection {store} finding={record} {width} />
+		</div>
+	{/if}
 </section>
