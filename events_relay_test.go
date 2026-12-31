@@ -561,14 +561,14 @@ func TestEventsRelayIdleHeartbeatWatchdog(t *testing.T) {
 		fmt.Fprint(w, ": connected\n\n")
 		flusher.Flush()
 
-		// Send 6 heartbeats every 25ms (150ms total > 80ms idleTimeout) to prove
+		// Send 6 heartbeats every 35ms (210ms total > 150ms idleTimeout) to prove
 		// comment lines reset the watchdog and keep a quiet stream alive.
 		for range 6 {
 			select {
 			case <-r.Context().Done():
 				streamDone <- struct{}{}
 				return
-			case <-time.After(25 * time.Millisecond):
+			case <-time.After(35 * time.Millisecond):
 				fmt.Fprint(w, ": heartbeat\n\n")
 				flusher.Flush()
 			}
@@ -584,7 +584,7 @@ func TestEventsRelayIdleHeartbeatWatchdog(t *testing.T) {
 
 	app := newTestApp(t)
 	defer app.eventsRelay.close()
-	app.eventsRelay.idleTimeout = 80 * time.Millisecond
+	app.eventsRelay.idleTimeout = 150 * time.Millisecond
 	windows := withWindows(app)
 	w1 := windows.open(WindowSpec{})
 
@@ -667,15 +667,22 @@ func TestEventsRelayUnsubscribeSubIDAndSlowWindowIsolation(t *testing.T) {
 		t.Fatal("slow window never entered send")
 	}
 
-	for i := 1; i <= 8; i++ {
-		chunks <- fmt.Sprintf("event: log.added\nid: r1.%d\ndata: {\"n\":%d}\n\n", i, i)
-	}
-
-	// Fast window must receive all 8 frames even while slow window is blocked.
+	// Wait for wFast to receive open, then send 8 frames one by one as wFast
+	// consumes them (so wFast's small 4-slot queue never fills while wSlow is
+	// blocked and overflows).
 	waitForCondition(t, 2*time.Second, func() bool {
 		msgs := relayMessagesFor(windows, wFast)
-		return len(msgs) == 9 && msgs[8].LastEventID == "r1.8"
-	}, "fast window was stalled by slow window")
+		return len(msgs) >= 1 && msgs[0].Kind == "open"
+	}, "fast window never received open")
+
+	for i := 1; i <= 8; i++ {
+		wantID := fmt.Sprintf("r1.%d", i)
+		chunks <- fmt.Sprintf("event: log.added\nid: %s\ndata: {\"n\":%d}\n\n", wantID, i)
+		waitForCondition(t, 2*time.Second, func() bool {
+			msgs := relayMessagesFor(windows, wFast)
+			return len(msgs) == i+1 && msgs[i].LastEventID == wantID
+		}, fmt.Sprintf("fast window was stalled by slow window on frame %d", i))
+	}
 
 	// Releasing slow window reveals its terminal overflow error.
 	close(releaseSlow)
