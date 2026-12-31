@@ -15,6 +15,9 @@
 
 export const SERVICE_EVENTS_CHANNEL = "service-events";
 
+// Matches Go's errEventsRelayUnavailable in events_relay.go.
+const isRelayUnavailable = (err) => /only available in desktop windows/i.test(String(err?.message ?? err));
+
 function parseStreamTarget(url, headers) {
   let password = "";
   for (const [key, value] of Object.entries(headers ?? {})) {
@@ -79,6 +82,7 @@ export function createRelayEventSource({ subscribe, unsubscribe, onEvent, eventN
       this.url = url;
       this.onopen = null;
       this.onerror = null;
+      this.onunavailable = null;
       this.listeners = new Map();
       this.closed = false;
       this.lastEventId = "";
@@ -94,7 +98,14 @@ export function createRelayEventSource({ subscribe, unsubscribe, onEvent, eventN
         this.sentSubscribe = true;
         try {
           await subscribe(this.subId, eventsUrl, password, lastEventId);
-        } catch {
+        } catch (err) {
+          if (isRelayUnavailable(err) && this.onunavailable) {
+            this.closed = true;
+            active.delete(this.subId);
+            maybeStopListening();
+            this.onunavailable();
+            return;
+          }
           this.fail(null);
         }
       });
@@ -185,11 +196,18 @@ export function createSwitchingEventSource({ shouldRelay, RelayEventSource, Fetc
       const Impl = useRelay ? RelayEventSource : FetchEventSource;
       const inner = new Impl(url, options);
       this.inner = inner;
+      if (useRelay) {
+        inner.onunavailable = () => {
+          if (this.closed || this.inner !== inner) return;
+          decided = false;
+          this.attach(false, url, options);
+        };
+      }
       inner.onopen = (event) => {
-        if (!this.closed) this.onopen?.(event);
+        if (!this.closed && this.inner === inner) this.onopen?.(event);
       };
       inner.onerror = (event) => {
-        if (!this.closed) this.onerror?.(event);
+        if (!this.closed && this.inner === inner) this.onerror?.(event);
       };
       for (const [type, set] of this.listeners) {
         for (const listener of set) {
