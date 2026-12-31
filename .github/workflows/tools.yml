@@ -11,6 +11,7 @@ on:
       - frontend/package-lock.json
       - frontend/cyberchef/**
       - frontend/excalidrawAssets.js
+      - frontend/excalidrawPatch.js
       - frontend/notices.js
       - frontend/licences/**
       - frontend/src/lib/tools/**

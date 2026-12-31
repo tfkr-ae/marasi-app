@@ -6,13 +6,14 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 import { excalidrawAssets } from "../excalidrawAssets.js";
+import { excalidrawPatch } from "../excalidrawPatch.js";
 
 const frontend = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig({
 	root: fileURLToPath(new URL(".", import.meta.url)),
 	publicDir: `${frontend}static`,
-	plugins: [excalidrawAssets({ root: frontend }), svelte({ configFile: false })],
+	plugins: [excalidrawAssets({ root: frontend }), excalidrawPatch({ root: frontend }), svelte({ configFile: false })],
 	build: {
 		outDir: `${frontend}.tool-harness`,
 		emptyOutDir: true,
