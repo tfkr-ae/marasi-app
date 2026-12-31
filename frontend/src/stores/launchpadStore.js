@@ -11,7 +11,7 @@ import { createLaunchpadApi, launchpadsChangedBy, toConnection, toLaunch, toLaun
 import { STREAMED_PAIR_EVENTS, toRequestEvent, toResponseEvent, toStreamedEvent } from "./trafficApi.js";
 import { projectData } from "./projectData.js";
 import { layoutAreas } from "./workspaceLayoutStore.js";
-import { relinked } from "./relinked.js";
+import { logbookStore } from "./logbookStore.js";
 
 export {
   advancedShown,
@@ -46,9 +46,11 @@ const advanced = {
 export const launchpadStore = createLaunchpadStore({
   ...api,
   // As the Ledger's: target is { Kind: "finding" | "test_case", ID }, and
-  // that kind's list rereads its links afterwards.
-  linkEntriesToRecord: (selection, target) => relinked(api.linkEntriesToRecord(selection, target), target.Kind),
-  unlinkEntriesFromRecord: (selection, target) => relinked(api.unlinkEntriesFromRecord(selection, target), target.Kind),
+  // that record's links follow the change.
+  linkEntriesToRecord: (selection, target) =>
+    logbookStore.applyOwnChange(api.linkEntriesToRecord(selection, target), "link", selection, target),
+  unlinkEntriesFromRecord: (selection, target) =>
+    logbookStore.applyOwnChange(api.unlinkEntriesFromRecord(selection, target), "unlink", selection, target),
 }, { advanced });
 
 /** Reads the launchpads again after a change made outside the Launchpad. */
