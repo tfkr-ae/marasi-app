@@ -273,7 +273,7 @@ test("a connection switch while the pages load reads no further page from the ne
   const page = (n) => ({ items: [message(n)], next_cursor: idOf(n) });
   let n = 0;
   const service = switchingService({
-    "GET /traffic/p1": pairRead(),
+    "POST /traffic/read": { items: [pairRead()], missing: [] },
     "GET /stream/p1/message": () => page(++n),
   });
   const store = createStreamedPairStore(createStreamedPairApi(service.client));
@@ -338,7 +338,7 @@ test("a failed messages read says so in the list, without the service's text", a
 
 test("a selection made after a connection switch reads nothing from the next connection", async () => {
   const service = switchingService({
-    "GET /traffic/p1": pairRead(),
+    "POST /traffic/read": { items: [pairRead()], missing: [] },
     "GET /stream/p1/message": { items: [message(1)], next_cursor: null },
   });
   const store = createStreamedPairStore(createStreamedPairApi(service.client));
@@ -568,7 +568,7 @@ test("a cancel the service refuses because the call already ended shows Stream c
 
 test("after a connection switch, inject and cancel send nothing to the next connection until the pair reloads", async () => {
   const service = switchingService({
-    "GET /traffic/p1": pairRead(),
+    "POST /traffic/read": { items: [pairRead()], missing: [] },
     "GET /stream/p1/message": { items: [], next_cursor: null },
     "POST /stream/p1/inject": injected(),
     "POST /stream/p1/cancel": { pair_id: "p1", cancelled: true },
@@ -589,7 +589,7 @@ test("after a connection switch, inject and cancel send nothing to the next conn
 
 test("an inject whose answer lands after a connection switch is dropped quietly", async () => {
   const service = switchingService({
-    "GET /traffic/p1": pairRead(),
+    "POST /traffic/read": { items: [pairRead()], missing: [] },
     "GET /stream/p1/message": { items: [], next_cursor: null },
     "POST /stream/p1/inject": injected(),
   });

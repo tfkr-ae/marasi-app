@@ -5,7 +5,9 @@
 import { headerOf } from "../lib/checkpoint/items.js";
 import { codecOf } from "../lib/messages/streamMessage.js";
 import { decodeBase64Text } from "../lib/service/bytes.js";
+import { serviceError } from "../lib/service/errors.js";
 import { readMatches } from "../lib/messages/messageSearch.js";
+import { readPair } from "./trafficApi.js";
 
 /** The most messages a page of GET /stream/{pair}/message holds. */
 export const MESSAGE_PAGE = 500;
@@ -129,7 +131,9 @@ export function createStreamedPairApi(client) {
     async pair(pairId, link = client) {
       // The raw heads name the content types; a streamed pair's bodies are
       // its messages, so they carry little else.
-      return toStreamedPair(await link.get(`/traffic/${pairId}`));
+      const pair = await readPair(client, pairId, { link });
+      if (!pair) throw serviceError({ method: "POST", path: "/traffic/read", status: 404, body: { error: "not_found" } });
+      return toStreamedPair(pair);
     },
     async message(pairId, id, link = client) {
       return toStreamMessageDetail(await link.get(`/stream/${pairId}/message/${id}`));

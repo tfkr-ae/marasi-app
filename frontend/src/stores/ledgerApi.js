@@ -5,7 +5,7 @@
 // traffic read.
 import { SOURCES } from "../lib/ledger/sources.js";
 import { createLedgerExclusion } from "./sourceExclusion.js";
-import { countTraffic, orNull, readTraffic, toDetails } from "./trafficApi.js";
+import { countTraffic, orNull, readPair, readPairMetadata, readTraffic, toDetails } from "./trafficApi.js";
 
 // The body key that names a link target, by the store's target kind.
 const TARGET_KEYS = { launchpad: "launchpad_id", finding: "finding_id", test_case: "test_case_id" };
@@ -117,11 +117,10 @@ export function createLedgerApi(client, { exclusion, sources }) {
     },
     // The full pair, or null when it's gone. Through `link`, a bind(), when given.
     getRawDetails: async (id, { signal, link } = {}) => {
-      const from = link ?? client;
-      const pair = await orNull(from.get(`/traffic/${id}`, undefined, ...(signal ? [{ signal }] : [])));
+      const pair = await readPair(client, id, { signal, link });
       return pair && toDetails(pair);
     },
-    getMetadata: (id) => client.get(`/traffic/${id}/metadata`),
+    getMetadata: (id) => readPairMetadata(client, id),
     // "" when the pair has no note.
     getNote: async (id) => (await orNull(client.get(`/notes/${id}`)))?.note ?? "",
     // The service refuses an empty note: emptying it deletes it.

@@ -17,15 +17,15 @@ function fakeClient(routes) {
   const request = async (method, path, options = {}) => {
     calls.push({ method, path, ...options });
     const answer = routes[`${method} ${path}`];
-    if (answer === undefined) throw new Error(`${method} ${path}: not_found: HTTP 404`);
+    if (answer === undefined) throw Object.assign(new Error(`${method} ${path}: not_found: HTTP 404`), { status: 404, code: "not_found" });
     return typeof answer === "function" ? answer(options) : answer;
   };
   return {
     calls,
     request,
-    get: (path, query) => request("GET", path, { query }),
-    post: (path, body, query) => request("POST", path, { body, query }),
-    del: (path, body, query) => request("DELETE", path, { body, query }),
+    get: (path, query, options) => request("GET", path, { ...options, query }),
+    post: (path, body, query, options) => request("POST", path, { ...options, body, query }),
+    del: (path, body, query, options) => request("DELETE", path, { ...options, body, query }),
   };
 }
 
@@ -74,10 +74,21 @@ const retestBody = (id, extra = {}) => ({
   ...extra,
 });
 
-// GET /finding?full=1 and GET /test-case?full=1 list each record as its
-// per-id read does; without full=1 they list summaries.
-const fullList = (records) => ({ query } = {}) =>
-  query?.full === 1 ? { items: records() } : { items: records().map(({ id, title }) => ({ id, title })) };
+// GET /finding?full=1&links=ids and GET /test-case?full=1&links=ids list each
+// record in full with linked pairs as UUID strings; full=1 without links=ids
+// returns summary objects; without full=1 they list summaries.
+const fullList = (records) => ({ query } = {}) => {
+  if (query?.full !== 1) return { items: records().map(({ id, title }) => ({ id, title })) };
+  if (query?.links === "ids") {
+    return {
+      items: records().map((record) => ({
+        ...record,
+        items: (record.items ?? []).map((item) => (typeof item === "string" ? item : item.id)),
+      })),
+    };
+  }
+  return { items: records() };
+};
 
 function projectRoutes() {
   const routes = {
@@ -166,16 +177,28 @@ test("populate reads each finding and test case in full, in the store's shape", 
   ]);
 });
 
-test("populate reads findings and test cases with one full list each", async () => {
+test("populate reads findings and test cases with one full list each asking for linked pair ids", async () => {
   const { client, store } = setup();
   await store.populate();
   assert.deepEqual(
     client.calls.map((c) => [c.method, c.path, c.query]).sort(),
     [
-      ["GET", "/finding", { full: 1 }],
-      ["GET", "/test-case", { full: 1 }],
+      ["GET", "/finding", { full: 1, links: "ids" }],
+      ["GET", "/test-case", { full: 1, links: "ids" }],
     ],
   );
+});
+
+test("populate accepts summary objects for linked pairs from an older Marasi ignoring links=ids", async () => {
+  const routes = projectRoutes();
+  routes["GET /finding"] = () => ({ items: [routes["GET /finding/f1"], routes["GET /finding/f2"]] });
+  routes["GET /test-case"] = () => ({ items: [routes["GET /test-case/t1"]] });
+  const { store } = setup({ routes });
+  await store.populate();
+  const { findings, testCases } = get(store);
+  assert.deepEqual(findings[0].Requests, ["r1", "r2"]);
+  assert.deepEqual(findings[0].Retests.map((r) => r.Requests), [["r2"], []]);
+  assert.deepEqual(testCases[0].Requests, ["r1"]);
 });
 
 test("saving a new finding drafts it with its requests linked, writes its fields and uploads its files", async () => {
@@ -319,18 +342,19 @@ test("deleting a test case also clears it from the findings that named it", asyn
   assert.equal(get(store).findings.find((f) => f.ID === "f1").TestCaseID, null);
 });
 
-test("a linked pair reads in the full-pair shape, its raw text decoded", async () => {
+test("a linked pair reads in the full-pair shape via POST /traffic/read, its raw text decoded", async () => {
+  const fullPair = {
+    id: "r1",
+    number: 7,
+    note: "",
+    metadata: { a: 1 },
+    highlight: null,
+    request: { scheme: "https", method: "POST", host: "example.com", path: "/login", raw: b64("POST /login HTTP/1.1\r\n\r\nü"), requested_at: "t0" },
+    response: { status: "200 OK", status_code: 200, content_type: "text/html", length: "5", raw: b64("HTTP/1.1 200 OK"), responded_at: "t1" },
+    upstream_proxy: null,
+  };
   const routes = {
-    "GET /traffic/r1": {
-      id: "r1",
-      number: 7,
-      note: "",
-      metadata: { a: 1 },
-      highlight: null,
-      request: { scheme: "https", method: "POST", host: "example.com", path: "/login", raw: b64("POST /login HTTP/1.1\r\n\r\nü"), requested_at: "t0" },
-      response: { status: "200 OK", status_code: 200, content_type: "text/html", length: "5", raw: b64("HTTP/1.1 200 OK"), responded_at: "t1" },
-      upstream_proxy: null,
-    },
+    "POST /traffic/read": ({ body }) => ({ items: body.ids.includes("r1") ? [fullPair] : [], missing: [] }),
   };
   const { store, client } = setup({ routes });
   const pair = await store.readPair("r1");
@@ -341,16 +365,17 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
   assert.equal(pair.Request.Raw, "POST /login HTTP/1.1\r\n\r\nü");
   assert.equal(pair.Response.StatusCode, 200);
   assert.equal(pair.Response.Raw, "HTTP/1.1 200 OK");
-  assert.equal(client.calls.at(-1).query, undefined);
+  assert.deepEqual(client.calls.at(-1).body, { ids: ["r1"] });
+
+  await store.readPair("r1", { raw: false });
+  assert.deepEqual(client.calls.at(-1).body, { ids: ["r1"], raw: false });
 });
 
-test("readPair resolves to null on a 404 not_found refusal and rejects on transient errors", async () => {
+test("readPair resolves to null on a missing pair and rejects on transient errors", async () => {
   const routes = {
-    "GET /traffic/gone": () => {
-      throw Object.assign(new Error("GET /traffic/gone: not_found: missing"), { code: "not_found", status: 404 });
-    },
-    "GET /traffic/offline": () => {
-      throw Object.assign(new Error("Couldn't reach 127.0.0.1"), { code: "unreachable" });
+    "POST /traffic/read": ({ body }) => {
+      if (body.ids[0] === "offline") throw Object.assign(new Error("Couldn't reach 127.0.0.1"), { code: "unreachable" });
+      return { items: [], missing: body.ids };
     },
   };
   const { store } = setup({ routes });

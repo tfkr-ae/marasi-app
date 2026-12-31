@@ -16,7 +16,10 @@ const serviceRoutes = () => ({
     ],
     next_cursor: null,
   },
-  "GET /traffic/r1": { id: "r1", number: 17 },
+  "POST /traffic/read": (_, { ids = [] }) => ({
+    items: ids.includes("r1") ? [{ id: "r1", number: 17 }] : [],
+    missing: ids.filter((id) => id !== "r1"),
+  }),
 });
 
 function setup(routes = serviceRoutes()) {
@@ -93,8 +96,8 @@ test("pairNumber reads the number of the pair a line names, null when it's gone"
   const { store, client } = setup();
   assert.equal(await store.pairNumber("r1"), 17);
   assert.equal(await store.pairNumber("gone"), null);
-  const call = client.calls.find((c) => c.path === "/traffic/r1");
-  assert.deepEqual(call.query, { raw: false }, "without bodies");
+  const call = client.calls.find((c) => c.path === "/traffic/read");
+  assert.deepEqual(call.body, { ids: ["r1"], raw: false }, "without bodies");
 });
 
 test("onLogs applies a batch of live logs in one store update and respects the cap", () => {

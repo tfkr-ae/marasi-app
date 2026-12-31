@@ -4,14 +4,14 @@
 import { service } from "../lib/service/index.js";
 import { createJoinedResponseStore } from "./createJoinedResponseStore.js";
 import { projectData } from "./projectData.js";
-import { NO_BODIES, STREAMED_PAIR_EVENTS } from "./trafficApi.js";
+import { readPair, STREAMED_PAIR_EVENTS } from "./trafficApi.js";
 
 const api = {
   bind: () => service.bind(),
   readJoinedResponse: (id, link = service) =>
     link.request("GET", `/traffic/${id}/response/joined`, { as: "bytes" }),
   readPairStreamed: async (id, link = service) => {
-    const pair = await link.get(`/traffic/${id}`, NO_BODIES);
+    const pair = await readPair(service, id, { raw: false, link });
     return pair?.streamed ?? null;
   },
 };

@@ -13,6 +13,7 @@ import {
   LAUNCHPAD_SETTLE_MS,
 } from "./createLaunchpadStore.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
+import { aborted } from "../lib/service/errors.js";
 
 // An in-memory backend: launchpads, their entries, and raw details by id.
 function fakeApi({ launchpads = [], entries = {}, raws = {} } = {}) {
@@ -922,8 +923,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function searchable() {
   const api = summarised();
   api.searches = [];
-  api.searchEntries = (query) =>
-    new Promise((resolve, reject) => api.searches.push({ query, resolve, reject }));
+  api.searchEntries = (query, { signal } = {}) =>
+    new Promise((resolve, reject) => api.searches.push({ query, signal, resolve, reject }));
   return api;
 }
 
@@ -1017,6 +1018,52 @@ test("text too long to search is an error without a query", async (t) => {
   timers.tick(1000);
   assert.equal(api.searches.length, 0);
   assert.equal(get(store).entrySearch.status, "error");
+});
+
+test("typing letter-by-letter aborts earlier in-flight searches so only one stays active, with no error", async (t) => {
+  const { timers, api, store } = await searching(t);
+  store.setSearch("use");
+  timers.tick(250);
+  assert.equal(api.searches.length, 1);
+  assert.equal(api.searches[0].signal.aborted, false);
+
+  store.setSearch("user");
+  assert.equal(api.searches[0].signal.aborted, true, "previous search aborts as soon as the term changes");
+  api.searches[0].reject(aborted("GET /launchpad/search"));
+  await settle();
+  assert.equal(get(store).entrySearch.status, "loading");
+  assert.equal(get(store).entrySearch.error, null);
+
+  timers.tick(250);
+  assert.equal(api.searches.length, 2);
+  assert.equal(api.searches.filter((s) => !s.signal.aborted).length, 1);
+
+  api.searches[1].resolve({ EntriesByLaunchpad: { lp1: ["a"] }, QueryError: null });
+  await settle();
+  assert.deepEqual(get(store).entrySearch, { status: "done", matches: { lp1: ["a"] }, error: null });
+});
+
+test("clearing the search box or closing the project aborts an in-flight search without error", async (t) => {
+  const { timers, api, store } = await searching(t);
+  store.setSearch("secret");
+  timers.tick(250);
+  assert.equal(api.searches[0].signal.aborted, false);
+
+  store.setSearch("");
+  assert.equal(api.searches[0].signal.aborted, true);
+  api.searches[0].reject(aborted("GET /launchpad/search"));
+  await settle();
+  assert.deepEqual(get(store).entrySearch, { status: "idle", matches: null, error: null });
+
+  store.setSearch("token");
+  timers.tick(250);
+  assert.equal(api.searches[1].signal.aborted, false);
+
+  store.clear();
+  assert.equal(api.searches[1].signal.aborted, true);
+  api.searches[1].reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+  await settle();
+  assert.deepEqual(get(store).entrySearch, { status: "idle", matches: null, error: null });
 });
 
 // Another client's launchpad changes (launchpad.* and traffic.changed

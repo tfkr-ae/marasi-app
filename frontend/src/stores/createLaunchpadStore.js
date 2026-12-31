@@ -2,7 +2,7 @@
 // launchpad. Every backend call goes through the injected `api` (see
 // launchpadStore.js for the service client one), so this module loads under node --test.
 import { writable } from "svelte/store";
-import { isSuperseded } from "../lib/service/errors.js";
+import { isAborted, isSuperseded } from "../lib/service/errors.js";
 import { readAnswered } from "./answeredRead.js";
 import { findConnection, moveConnection, putConnection, replaceConnection, takeConnections, withSent } from "./launchpadConnections.js";
 import { sameLines } from "../lib/sameLines.js";
@@ -627,9 +627,16 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   });
 
   // Entry search: one debounced Marasi query per settled term. Every new
-  // term bumps searchSeq, so an older answer arriving late is dropped.
+  // term bumps searchSeq and aborts any in-flight search on Marasi, so only
+  // one search stays active and older answers are dropped.
   let searchTimer = null;
   let searchSeq = 0;
+  let searchController = null;
+
+  function abortSearch() {
+    searchController?.abort();
+    searchController = null;
+  }
 
   function setEntrySearch(entrySearch) {
     update((state) => ({ ...state, entrySearch }));
@@ -638,6 +645,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   function setSearch(search) {
     clearTimeout(searchTimer);
     searchTimer = null;
+    abortSearch();
     const seq = ++searchSeq;
     const { query, error } = entrySearchQuery(search);
     update((state) => ({
@@ -656,12 +664,18 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
   async function runEntrySearch(seq, query) {
     const version = projectStateVersion;
     const fresh = () => seq === searchSeq && version === projectStateVersion;
+    abortSearch();
+    const controller = new AbortController();
+    searchController = controller;
     let result;
     try {
-      result = await api.searchEntries(query);
+      result = await api.searchEntries(query, { signal: controller.signal });
     } catch (err) {
+      if (isAborted(err)) return;
       if (fresh()) setEntrySearch({ status: "error", matches: null, error: `Entry search failed: ${err}` });
       return;
+    } finally {
+      if (searchController === controller) searchController = null;
     }
     if (!fresh()) return;
     if (result?.QueryError) {
@@ -1379,6 +1393,8 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       changedIds = new Set();
       changedAll = false;
       clearTimeout(searchTimer);
+      searchTimer = null;
+      abortSearch();
       searchSeq += 1;
       set({ ...initialState(++projectStateVersion), advanced: current.advanced });
     },

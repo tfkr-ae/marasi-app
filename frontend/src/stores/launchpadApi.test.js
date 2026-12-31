@@ -74,6 +74,21 @@ test("search passes on a failure that isn't a query error", async () => {
   await assert.rejects(createLaunchpadApi(client).searchEntries(needle), /internal_server_error/);
 });
 
+test("search forwards an AbortSignal to GET /launchpad/search", async () => {
+  const ac = new AbortController();
+  let seen = null;
+  const api = createLaunchpadApi({
+    get: async (path, query, options) => {
+      seen = { path, query, options };
+      return { lp1: ["a"] };
+    },
+  });
+  await api.searchEntries(needle, { signal: ac.signal });
+  assert.equal(seen.path, "/launchpad/search");
+  assert.deepEqual(seen.query, { q: needle });
+  assert.equal(seen.options?.signal, ac.signal);
+});
+
 // ---- The store over the adapter ----
 
 const RAW_A = "GET /a HTTP/1.1\r\nHost: a.test\r\n\r\n";
@@ -495,11 +510,14 @@ test("getRawDetails reads no joined request for an ordinary pair, or one whose o
   assert.ok(client.calls.every((call) => !call.path.endsWith("/request/joined")));
 });
 
-test("getRawDetails asks for the full pair, with its raw text", async () => {
+test("getRawDetails asks for the full pair via POST /traffic/read, with its raw text", async () => {
   const client = fakeServiceClient({
-    "GET /traffic/0190a": { id: "0190a", number: 1, request: { method: "GET", raw: "R0VUIC8=" }, response: { status_code: 200, raw: null } },
+    "POST /traffic/read": {
+      items: [{ id: "0190a", number: 1, request: { method: "GET", raw: "R0VUIC8=" }, response: { status_code: 200, raw: null } }],
+      missing: [],
+    },
   });
   const details = await createLaunchpadApi(client).getRawDetails("0190a");
-  assert.equal(client.calls.at(-1).query, undefined);
+  assert.deepEqual(client.calls.at(-1).body, { ids: ["0190a"] });
   assert.equal(details.Request.Raw, "GET /");
 });

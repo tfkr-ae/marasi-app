@@ -141,7 +141,7 @@ test("a second Connect while one is opening does nothing, and a draft that goes 
   await store.populate();
   const first = store.connect("lp1");
   await store.connect("lp1");
-  assert.equal(client.calls.filter((call) => call.method === "POST").length, 1);
+  assert.equal(client.calls.filter((call) => call.method === "POST" && call.path === "/launch/connection").length, 1);
   store.setTarget("lp1", "other.test:1");
   answer();
   await first;
