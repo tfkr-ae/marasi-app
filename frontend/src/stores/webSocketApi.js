@@ -5,11 +5,13 @@
 // service by the connection's own id, which GET /traffic/{id}/websocket
 // gives. The mappers for stream events live here too.
 import { encodeBase64Text } from "../lib/service/bytes.js";
+import { WEBSOCKET_PAYLOAD_PREFIX } from "../lib/service/client.js";
 import { encodeInjectPayload } from "../lib/websocket/payload.js";
 import { readMatches } from "../lib/messages/messageSearch.js";
 
 // The most messages a page of GET /websocket/{id}/message holds.
 const MESSAGE_PAGE = 500;
+export { WEBSOCKET_PAYLOAD_PREFIX };
 
 /** A connection, from GET /traffic/{id}/websocket or websocket.opened/closed. */
 export function toConnection(c) {
@@ -31,6 +33,7 @@ export function toConnection(c) {
         }
       : null,
     RemovedExtensions: c.removed_extensions ?? [],
+    MessageCount: typeof c.message_count === "number" ? c.message_count : null,
   };
 }
 
@@ -38,12 +41,15 @@ export function toConnection(c) {
 export function toMessage(m) {
   return {
     ID: m.id,
+    ConnectionID: m.connection_id ?? "",
     RequestID: m.request_id,
     Direction: m.direction,
     Opcode: m.opcode,
     FrameCount: m.frame_count,
     Compressed: m.compressed,
     Payload: m.payload ?? "",
+    PayloadSize: typeof m.payload_size === "number" ? m.payload_size : null,
+    PayloadTruncated: Boolean(m.payload_truncated),
     IsBinary: m.is_binary,
     CreatedAt: m.created_at,
     Metadata: m.metadata ?? {},
@@ -105,9 +111,17 @@ export function createWebSocketApi(client) {
     // One page of a connection's messages, the newest without a `cursor`:
     // { items, cursor }, items oldest first, cursor null after the oldest.
     async GetWebSocketMessagesPage(connectionId, cursor, link = client) {
-      const page = await link.get(`/websocket/${connectionId}/message`, { limit: MESSAGE_PAGE, cursor: cursor ?? undefined });
+      const page = await link.get(`/websocket/${connectionId}/message`, {
+        limit: MESSAGE_PAGE,
+        payload_prefix: WEBSOCKET_PAYLOAD_PREFIX,
+        cursor: cursor ?? undefined,
+      });
       // Newest first from the service; oldest first for the modal.
       return { items: (page.items ?? []).reverse().map(toMessage), cursor: page.next_cursor ?? null };
+    },
+    // One stored message in full (complete payload and metadata).
+    async GetWebSocketMessage(connectionId, id, link = client) {
+      return toMessage(await link.get(`/websocket/${connectionId}/message/${id}`));
     },
     // The connection's messages that match AIP-160 query `q`, oldest first,
     // up to the search cap; none while no connection is stored.
@@ -116,7 +130,12 @@ export function createWebSocketApi(client) {
       const conn = await connectionOf(requestId, link);
       if (!conn) return { items: [], complete: true, capped: false };
       const found = await readMatches((cursor) =>
-        link.get(`/websocket/${conn.id}/message`, { limit: MESSAGE_PAGE, q, ...(cursor ? { cursor } : {}) }),
+        link.get(`/websocket/${conn.id}/message`, {
+          limit: MESSAGE_PAGE,
+          payload_prefix: WEBSOCKET_PAYLOAD_PREFIX,
+          q,
+          ...(cursor ? { cursor } : {}),
+        }),
       );
       return { ...found, items: found.items.reverse().map(toMessage) };
     },

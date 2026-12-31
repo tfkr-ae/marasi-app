@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createMessageSearch, readMatches, SEARCH_CAP, searchStatus } from "./messageSearch.js";
-import { createWebSocketApi } from "../../stores/webSocketApi.js";
+import { createWebSocketApi, WEBSOCKET_PAYLOAD_PREFIX } from "../../stores/webSocketApi.js";
 import { createStreamedPairApi } from "../../stores/streamedPairApi.js";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -67,7 +67,7 @@ test("a stale answer never replaces a newer search's matches", async () => {
   assert.equal(get(search).ran, "second");
 });
 
-test("the WebSocket search asks the connection's message list with q, oldest first", async () => {
+test("the WebSocket search asks the connection's message list with q and payload_prefix, oldest first", async () => {
   const asked = [];
   const client = {
     async get(path, params) {
@@ -75,8 +75,8 @@ test("the WebSocket search asks the connection's message list with q, oldest fir
       if (path === "/traffic/r1/websocket") return { id: "c1" };
       return {
         items: [
-          { id: "m2", direction: "server", opcode: 1, payload: "Yg==" },
-          { id: "m1", direction: "client", opcode: 1, payload: "YQ==" },
+          { id: "m2", connection_id: "c1", direction: "server", opcode: 1, payload: "Yg==", payload_size: 1048576, payload_truncated: true },
+          { id: "m1", connection_id: "c1", direction: "client", opcode: 1, payload: "YQ==", payload_size: 1, payload_truncated: false },
         ],
         next_cursor: null,
         index: { complete: true },
@@ -84,8 +84,13 @@ test("the WebSocket search asks the connection's message list with q, oldest fir
     },
   };
   const found = await createWebSocketApi(client).SearchWebSocketMessages("r1", '"token"');
-  assert.deepEqual(asked[1], ["/websocket/c1/message", { limit: 500, q: '"token"' }]);
+  assert.deepEqual(asked[1], ["/websocket/c1/message", { limit: 500, payload_prefix: WEBSOCKET_PAYLOAD_PREFIX, q: '"token"' }]);
   assert.deepEqual(found.items.map((m) => m.ID), ["m1", "m2"]);
+  assert.equal(found.items[0].PayloadTruncated, false);
+  assert.equal(found.items[0].PayloadSize, 1);
+  assert.equal(found.items[1].PayloadTruncated, true);
+  assert.equal(found.items[1].PayloadSize, 1048576);
+  assert.equal(found.items[1].ConnectionID, "c1");
   assert.equal(found.complete, true);
 });
 

@@ -6,7 +6,7 @@
 	import { primaryVariant } from "../launchpad/format.js";
 	import { Braces, ChevronsUp, Send } from "lucide-svelte";
 	import { onDestroy } from "svelte";
-	import { decodeBase64Bytes, decodeBase64Prefix, decodeUtf8 } from "../service/bytes.js";
+	import { isSuperseded } from "../service/errors.js";
 	import {
 		webSocketApi,
 		webSocketStore,
@@ -14,11 +14,12 @@
 	} from "../../stores/webSocketStore";
 	import { createMessageSearch, SEARCH_FIELDS } from "../messages/messageSearch.js";
 	import MessageSearch from "../messages/MessageSearch.svelte";
-	import { messageRow, payloadFormat } from "../websocket/presentation.js";
+	import { formatWebSocketPayload } from "../websocket/payload.js";
+	import { messageRow, messageRowNumber, payloadFormat } from "../websocket/presentation.js";
 	import MessagesTable from "../messages/MessagesTable.svelte";
 	import WebSocketMessageProperties from "./WebSocketMessageProperties.svelte";
 
-	import { toastDone } from "../toasts.js";
+	import { toastDone, toastError } from "../toasts.js";
 	export let requestId;
 	export let onOpenInject = () => {};
 	/** The search the modal opens with (the Ledger query's message terms), or "". */
@@ -30,6 +31,7 @@
 	let view = "frame"; // "frame" | "metadata"
 	let table;
 	let searchBox;
+	let copyingToInject = false;
 
 	// While the search box has text, the list shows Marasi's matches, read
 	// again as live messages arrive.
@@ -37,25 +39,39 @@
 	if (search) finder.set(search, { now: true });
 	onDestroy(() => finder.clear());
 
-	const blankNumber = () => "";
-	const rowNumber = (_message, index) => index + 1;
-
 	// First, so the state below is the read's from the start.
 	$: if (requestId) webSocketStore.populate(requestId);
 	$: all = $webSocketStore.messagesByRequestId[requestId] || [];
+	$: fullReads = $webSocketStore.messageReadsByRequestId[requestId] || {};
 	$: searching = Boolean($finder.text.trim());
 	// By the newest message, so older ones landing don't search again.
 	$: newest = all[all.length - 1]?.ID;
 	$: if (searching && newest) finder.refresh();
 	$: messages = searching ? $finder.items : all;
-	// Older messages land before the ones shown until none are left; a
-	// message's place isn't known before then.
+	// Older messages land before the ones shown until none are left; when
+	// Marasi reports `message_count`, rows are numbered from the known total.
 	$: history = $webSocketStore.historyByRequestId[requestId];
+	$: connection = $webSocketStore.connectionsByRequestId[requestId];
 	$: gap = Boolean(history?.hasMore) && all.length > 0 && !searching;
-	$: numberOf = gap ? blankNumber : rowNumber;
+	$: numberOf = messageRowNumber({
+		messages: all,
+		total: connection?.MessageCount ?? null,
+		hasMore: Boolean(history?.hasMore),
+		searching,
+	});
 	$: onRetry = history?.error && !history?.loading ? () => webSocketStore.populate(requestId) : null;
-	$: connectionState =
-		$webSocketStore.connectionsByRequestId[requestId]?.State || "";
+	$: connectionState = connection?.State || "";
+
+	$: selectedRead = selected ? fullReads[selected.ID] : null;
+	$: loadingFull = Boolean(selected?.PayloadTruncated && !selectedRead?.message && !selectedRead?.error);
+	$: fullError = selected?.PayloadTruncated && !selectedRead?.message ? (selectedRead?.error ?? "") : "";
+
+	// Fetch the full payload on demand when a truncated message is selected.
+	// Depends only on `requestId` and `selected` so a failed fetch doesn't
+	// loop; re-selecting or clicking Retry tries again.
+	$: if (requestId && selected?.PayloadTruncated) {
+		webSocketStore.loadFullMessage(requestId, selected).catch(() => {});
+	}
 
 	const opcodeLabel = {
 		0: "cont",
@@ -77,40 +93,6 @@
 		hour12: false,
 	});
 
-	function formatPayload(msg, preview = false) {
-		if (!msg?.Payload) return "";
-		let truncatedByPrefix = false;
-		let bytes;
-		if (preview) {
-			// Decode only the prefix needed for the table preview instead of
-			// decoding multi-megabyte base64 frames on every render.
-			const maxBytes = msg.Opcode === 2 || msg.IsBinary ? 33 : 320;
-			const charsNeeded = Math.ceil(maxBytes / 3) * 4;
-			truncatedByPrefix = msg.Payload.length > charsNeeded;
-			bytes = decodeBase64Prefix(msg.Payload, maxBytes);
-		} else {
-			bytes = decodeBase64Bytes(msg.Payload);
-		}
-
-		if (msg.Opcode === 8) {
-			if (bytes.length < 2) return "close";
-			const code = (bytes[0] << 8) | bytes[1];
-			const reason = decodeUtf8(bytes.subarray(2));
-			return reason ? `close ${code}: ${reason}` : `close ${code}`;
-		}
-		if (msg.Opcode === 2 || msg.IsBinary) {
-			const hasMore = truncatedByPrefix || bytes.length > 32;
-			const slice = preview && bytes.length > 32 ? bytes.subarray(0, 32) : bytes;
-			const parts = new Array(slice.length);
-			for (let i = 0; i < slice.length; i++) parts[i] = slice[i].toString(16).padStart(2, "0");
-			const hex = parts.join(" ");
-			return preview && hasMore ? `${hex} …` : hex;
-		}
-		const text = decodeUtf8(bytes);
-		if (preview && (truncatedByPrefix || text.length > 80)) return text.slice(0, 80) + "…";
-		return text;
-	}
-
 	function formatTime(value) {
 		return value ? timeFormat.format(new Date(value)) : "";
 	}
@@ -123,18 +105,21 @@
 		return `${closeMessage} ${dropped} ${messageRow(msg).edgeClass}`;
 	}
 
-	// JSON, as metadata is, is laid out already.
-	function detail(msg, shown) {
-		if (shown === "metadata") return { text: formatMetadata(msg) };
-		const text = formatPayload(msg);
-		return { text, format: payloadFormat(msg, text) };
-	}
+	// JSON, as metadata is, is laid out already. Reactive on `fullReads` so
+	// selecting a truncated message updates the editor once the full payload lands.
+	$: detail = (msg, shown) => {
+		const resolved = fullReads[msg.ID]?.message ?? msg;
+		if (shown === "metadata") return { text: formatMetadata(resolved) };
+		if (resolved.PayloadTruncated) return { text: "", format: null };
+		const text = formatWebSocketPayload(resolved);
+		return { text, format: payloadFormat(resolved, text) };
+	};
 
 	const columns = [
 		{
 			id: "payload",
 			header: "Payload",
-			cell: (msg) => formatPayload(msg, true),
+			cell: (msg) => formatWebSocketPayload(msg, true),
 		},
 	];
 
@@ -169,14 +154,28 @@
 		view = view === "frame" ? "metadata" : "frame";
 	}
 
-	export function copyToInject() {
-		if (!selected) return;
+	export async function copyToInject() {
+		const target = (selected && fullReads[selected.ID]?.message) ?? selected;
+		if (!target || copyingToInject) return;
+		let resolved = target;
+		if (target.PayloadTruncated) {
+			copyingToInject = true;
+			try {
+				resolved = await webSocketStore.loadFullMessage(requestId, target);
+			} catch (err) {
+				if (!isSuperseded(err)) toastError(toastStore, "Failed to read the full WebSocket message", err);
+				return;
+			} finally {
+				copyingToInject = false;
+			}
+			if (!resolved) return;
+		}
 		wsInjectDraft.set({
 			requestId,
-			direction: selected.Direction || "client",
-			opcode: selected.Opcode ?? 1,
-			payload: formatPayload(selected),
-			encoding: selected.Opcode === 2 || selected.IsBinary ? "hex" : "text",
+			direction: resolved.Direction || "client",
+			opcode: resolved.Opcode ?? 1,
+			payload: formatWebSocketPayload(resolved),
+			encoding: resolved.Opcode === 2 || resolved.IsBinary ? "hex" : "text",
 		});
 		onOpenInject();
 		toastDone(toastStore, "Copied to Inject");
@@ -251,14 +250,34 @@
 			{view === "metadata" ? "View Message" : "Metadata"}
 		</button>
 		<button
+			type="button"
 			class="btn btn-sm {primaryVariant($modeCurrent)}"
-			disabled={!selected}
+			disabled={!selected || copyingToInject}
 			on:click={copyToInject}
 		>
-			<Send size={14} class="mr-1" /> Copy to Inject
+			<Send size={14} class="mr-1" aria-hidden="true" /> {copyingToInject ? "Loading…" : "Copy to Inject"}
 		</button>
 	</svelte:fragment>
 	<svelte:fragment slot="properties" let:selected={message}>
-		<WebSocketMessageProperties {message} />
+		<WebSocketMessageProperties message={fullReads[message.ID]?.message ?? message} />
+		{#if view === "frame" && loadingFull}
+			<div class="shrink-0 border-b border-surface-500/30 px-3 py-1.5 text-xs text-dim-70" aria-live="polite">
+				Loading full payload…
+			</div>
+		{:else if view === "frame" && fullError}
+			<div
+				class="flex shrink-0 items-center justify-between gap-2 border-b border-error-500/30 bg-error-500/10 px-3 py-1.5 text-xs text-error-500"
+				role="alert"
+			>
+				<span class="min-w-0">{fullError}</span>
+				<button
+					type="button"
+					class="btn btn-sm {primaryVariant($modeCurrent)}"
+					on:click={() => webSocketStore.loadFullMessage(requestId, message).catch(() => {})}
+				>
+					Retry
+				</button>
+			</div>
+		{/if}
 	</svelte:fragment>
 </MessagesTable>

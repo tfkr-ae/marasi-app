@@ -2,7 +2,17 @@
 // Message literals are shaped like Marasi's domain.WebSocketMessage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { messageFlags, messageProperties, messageRow, payloadFormat, payloadNote } from "./presentation.js";
+import {
+  messageCountHeader,
+  messageFlags,
+  messageProperties,
+  messageRow,
+  messageRowNumber,
+  payloadFormat,
+  payloadNote,
+} from "./presentation.js";
+import { formatWebSocketPayload } from "./payload.js";
+import { decodeUtf8Prefix, trimIncompleteUtf8 } from "../service/bytes.js";
 
 const toBase64 = (text) => Buffer.from(text).toString("base64");
 
@@ -186,4 +196,97 @@ test("a text message has the format its text is in; hex and a close have none", 
   assert.equal(payloadFormat({ Opcode: 2 }, "7b 7d"), null);
   assert.equal(payloadFormat({ Opcode: 1, IsBinary: true }, json), null);
   assert.equal(payloadFormat({ Opcode: 8 }, "close 1000: <html></html>"), null);
+});
+
+test("truncated UTF-8 prefixes trim trailing split multi-byte runes without U+FFFD", () => {
+  // 2-byte é (C3 A9), 3-byte 漢 (E6 BC A2), 4-byte 🚀 (F0 9F 9A 80)
+  const twoByteCut = new Uint8Array([0x61, 0xc3]);
+  assert.equal(decodeUtf8Prefix(twoByteCut), "a");
+  assert.equal(decodeUtf8Prefix(new Uint8Array([0x61, 0xc3, 0xa9])), "aé");
+
+  const threeByteCut1 = new Uint8Array([0x61, 0xe6]);
+  const threeByteCut2 = new Uint8Array([0x61, 0xe6, 0xbc]);
+  assert.equal(decodeUtf8Prefix(threeByteCut1), "a");
+  assert.equal(decodeUtf8Prefix(threeByteCut2), "a");
+  assert.equal(decodeUtf8Prefix(new Uint8Array([0x61, 0xe6, 0xbc, 0xa2])), "a漢");
+
+  for (const cut of [
+    new Uint8Array([0x61, 0xf0]),
+    new Uint8Array([0x61, 0xf0, 0x9f]),
+    new Uint8Array([0x61, 0xf0, 0x9f, 0x9a]),
+  ]) {
+    assert.equal(decodeUtf8Prefix(cut), "a");
+  }
+  assert.equal(decodeUtf8Prefix(new Uint8Array([0x61, 0xf0, 0x9f, 0x9a, 0x80])), "a🚀");
+
+  // Genuine invalid UTF-8 bytes are not mistaken for a split rune.
+  assert.equal(trimIncompleteUtf8(new Uint8Array([0x61, 0xff])).length, 2);
+  assert.equal(decodeUtf8Prefix(new Uint8Array([0x61, 0xff])), "a\uFFFD");
+
+  // formatWebSocketPayload on a truncated text prefix cut mid-emoji produces clean ellipsis.
+  const b64Cut = Buffer.from([0x68, 0x69, 0xf0, 0x9f]).toString("base64");
+  const preview = formatWebSocketPayload(message({ Payload: b64Cut, PayloadTruncated: true, PayloadSize: 1024 }), true);
+  assert.equal(preview, "hi…");
+  assert.equal(preview.includes("\uFFFD"), false);
+
+  // Binary truncated message shows hex with ellipsis in preview.
+  const binPreview = formatWebSocketPayload(
+    message({ Opcode: 2, IsBinary: true, Payload: Buffer.from([0xde, 0xad, 0xbe, 0xef]).toString("base64"), PayloadTruncated: true, PayloadSize: 1024 }),
+    true,
+  );
+  assert.equal(binPreview, "de ad be ef …");
+});
+
+test("truncated message properties and too_large note use PayloadSize instead of prefix length", () => {
+  const props = messageProperties(
+    message({ Payload: toBase64("prefix"), PayloadSize: 1048576, PayloadTruncated: true }),
+  );
+  assert.equal(props.size, "1.0 MB");
+
+  const note = payloadNote(
+    message({
+      Payload: toBase64("prefix"),
+      PayloadSize: 2048,
+      PayloadTruncated: true,
+      Metadata: { too_large: true, size_seen: 67_108_865 },
+    }),
+  );
+  assert.equal(note, "Showing only the first 2.0 KB: the message passed the size limit after 64.0 MB.");
+});
+
+test("messageCountHeader and messageRowNumber use MessageCount before older pages arrive and fall back when null", () => {
+  // Known total while older pages are still loading.
+  assert.equal(messageCountHeader({ loaded: 500, total: 1200, hasMore: true, loading: true }), "1,200 messages · Loading…");
+  assert.equal(messageCountHeader({ loaded: 0, total: 1200, hasMore: true, loading: true }), "1,200 messages · Loading…");
+  assert.equal(messageCountHeader({ loaded: 500, total: 1200, hasMore: true, loading: false }), "1,200 messages");
+  assert.equal(messageCountHeader({ loaded: 1200, total: 1200, hasMore: false, loading: false }), "1,200 messages");
+
+  // Old Marasi (total: null) keeps N+ and blank-until-page-one behavior.
+  assert.equal(messageCountHeader({ loaded: 0, total: null, hasMore: true, loading: true }), "");
+  assert.equal(messageCountHeader({ loaded: 500, total: null, hasMore: true, loading: true }), "500+ messages · Loading…");
+  assert.equal(messageCountHeader({ loaded: 500, total: null, hasMore: true, loading: false }), "500+ messages");
+  assert.equal(messageCountHeader({ loaded: 1200, total: null, hasMore: false, loading: false }), "1,200 messages");
+
+  const newestPage = [{ ID: "m701" }, { ID: "m702" }, { ID: "m703" }];
+  // With known total 703 while older 700 messages haven't landed yet, rows number 701..703.
+  const partialNums = messageRowNumber({ messages: newestPage, total: 703, hasMore: true, searching: false });
+  assert.deepEqual(newestPage.map((m, i) => partialNums(m, i)), [701, 702, 703]);
+  // Even sorted descending, each message keeps its true arrival number.
+  const desc = [...newestPage].reverse();
+  assert.deepEqual(desc.map((m, i) => partialNums(m, i)), [703, 702, 701]);
+
+  // After older pages prepend, m701..m703 keep the exact same numbers.
+  const allMsgs = [{ ID: "m700" }, ...newestPage];
+  const afterPrepend = messageRowNumber({ messages: allMsgs, total: 703, hasMore: true, searching: false });
+  assert.deepEqual(allMsgs.map((m, i) => afterPrepend(m, i)), [700, 701, 702, 703]);
+
+  // Old Marasi (total: null) leaves numbers blank while hasMore is true, then numbers 1..N.
+  const oldPartial = messageRowNumber({ messages: newestPage, total: null, hasMore: true, searching: false });
+  assert.deepEqual(newestPage.map((m, i) => oldPartial(m, i)), ["", "", ""]);
+  const oldDone = messageRowNumber({ messages: newestPage, total: null, hasMore: false, searching: false });
+  assert.deepEqual(newestPage.map((m, i) => oldDone(m, i)), [1, 2, 3]);
+
+  // Searching numbers matches 1..M.
+  const searchNums = messageRowNumber({ messages: newestPage, total: 703, hasMore: true, searching: true });
+  assert.deepEqual([{ ID: "m702" }].map((m, i) => searchNums(m, i)), [1]);
 });

@@ -46,6 +46,10 @@
 // EventSource can't send the password.
 import { aborted, ServiceError, serviceError, superseded, unreachable } from "./errors.js";
 
+// Leading payload bytes requested for WebSocket list items and live
+// websocket.message events; full payloads are fetched on demand.
+export const WEBSOCKET_PAYLOAD_PREFIX = 512;
+
 export function createServiceClient({ fetch, EventSource }) {
   let connection = null;
   // Bumped by every use(): which connection a bound call belongs to.
@@ -302,7 +306,8 @@ export function createServiceClient({ fetch, EventSource }) {
     openEvents({ onOpen = () => {}, onDrop = () => {}, onReset = () => {}, resume = false } = {}) {
       this.closeEvents();
       if (!resume) lastEventId = "";
-      const query = lastEventId ? { last_event_id: lastEventId } : undefined;
+      const query = { websocket_payload_prefix: WEBSOCKET_PAYLOAD_PREFIX };
+      if (lastEventId) query.last_event_id = lastEventId;
       const unresumable = resume && !lastEventId;
       const source = new EventSource(urlFor("/events", query), { headers: authHeaders() });
       const current = { source, names: new Set() };

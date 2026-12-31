@@ -23,6 +23,7 @@ import {
 /** The list's line when no message could be read, and when only the newest could. */
 export const READ_FAILED = "Couldn't read the messages";
 export const OLDER_FAILED = "Couldn't read older messages";
+export const FULL_MESSAGE_FAILED = "Couldn't read the full message";
 
 // By id, a UUIDv7, so in time order.
 const byId = (a, b) => (a.ID < b.ID ? -1 : a.ID > b.ID ? 1 : 0);
@@ -30,6 +31,7 @@ const byId = (a, b) => (a.ID < b.ID ? -1 : a.ID > b.ID ? 1 : 0);
 export function createWebSocketStore(api) {
 	const initial = () => ({
 		messagesByRequestId: {},
+		messageReadsByRequestId: {},
 		historyByRequestId: {},
 		connectionsByRequestId: {},
 		interceptionsByRequestId: {},
@@ -59,6 +61,36 @@ export function createWebSocketStore(api) {
 		return map;
 	}
 
+	// Never let a truncated list/event copy overwrite a full message already in memory.
+	function preferFull(existing, incoming) {
+		if (existing && !existing.PayloadTruncated && incoming.PayloadTruncated) {
+			return {
+				...incoming,
+				Payload: existing.Payload,
+				PayloadTruncated: false,
+				PayloadSize: incoming.PayloadSize ?? existing.PayloadSize ?? null,
+			};
+		}
+		return incoming;
+	}
+
+	function hydrateMessages(list, fullReads) {
+		if (!list.length || !fullReads) return list;
+		let changed = false;
+		const out = list.map((m) => {
+			const full = m.PayloadTruncated ? fullReads[m.ID]?.message : null;
+			if (!full) return m;
+			changed = true;
+			return {
+				...m,
+				Payload: full.Payload,
+				PayloadTruncated: false,
+				PayloadSize: m.PayloadSize ?? full.PayloadSize ?? null,
+			};
+		});
+		return changed ? out : list;
+	}
+
 	function mergeMessagesInto(existing, incoming) {
 		if (!incoming.length) return existing;
 		// Fast path: live messages usually arrive in ascending UUIDv7 order
@@ -79,7 +111,7 @@ export function createWebSocketStore(api) {
 			const msg = incoming[i];
 			const at = map.get(msg.ID);
 			if (at !== undefined) {
-				next[at] = msg;
+				next[at] = preferFull(next[at], msg);
 			} else {
 				map.set(msg.ID, next.length);
 				next.push(msg);
@@ -227,13 +259,19 @@ export function createWebSocketStore(api) {
 	// The running read of each connection's messages. One that is no longer
 	// here (its modal closed, the store cleared, or a newer read began) stops.
 	const reads = new Map();
+	// In-flight single-message full reads keyed by `${requestId}\0${id}` so
+	// selecting and clicking Copy to Inject share one HTTP request.
+	const inflightFullReads = new Map();
+	// Per-request close epoch so a modal close drops in-flight full reads.
+	const closeEpochs = new Map();
 
 	// `pages` (newest first) before the messages already there, with
 	// `history` changed, in one update.
 	function land(requestId, pages, history) {
 		update((state) => {
 			let messages = state.messagesByRequestId[requestId] || [];
-			const older = pages.length === 1 ? pages[0] : pages.length > 1 ? pages.reverse().flat() : [];
+			const rawOlder = pages.length === 1 ? pages[0] : pages.length > 1 ? pages.reverse().flat() : [];
+			const older = hydrateMessages(rawOlder, state.messageReadsByRequestId[requestId]);
 			if (older.length) {
 				if (messages.length === 0) {
 					messages = older;
@@ -244,12 +282,27 @@ export function createWebSocketStore(api) {
 					messages = mergeMessagesInto(older, messages).slice().sort(byId);
 				}
 			}
+			const nextHistory = { ...state.historyByRequestId[requestId], ...history };
+			let connectionsByRequestId = state.connectionsByRequestId;
+			const conn = connectionsByRequestId[requestId];
+			if (
+				nextHistory.hasMore === false &&
+				conn &&
+				typeof conn.MessageCount === "number" &&
+				conn.MessageCount !== messages.length
+			) {
+				connectionsByRequestId = {
+					...connectionsByRequestId,
+					[requestId]: { ...conn, MessageCount: messages.length },
+				};
+			}
 			return {
 				...state,
 				messagesByRequestId: { ...state.messagesByRequestId, [requestId]: messages },
+				connectionsByRequestId,
 				historyByRequestId: {
 					...state.historyByRequestId,
-					[requestId]: { ...state.historyByRequestId[requestId], ...history },
+					[requestId]: nextHistory,
 				},
 			};
 		});
@@ -353,12 +406,135 @@ export function createWebSocketStore(api) {
 		}));
 	}
 
+	/**
+	 * Fetches a truncated message's full payload via GET /websocket/{connId}/message/{id},
+	 * caching it in `messageReadsByRequestId` and patching `messagesByRequestId` in place.
+	 * Deduplicates concurrent calls for the same message and returns immediately when the
+	 * message is already complete (or from an older Marasi without `payload_truncated`).
+	 */
+	async function loadFullMessage(requestId, message) {
+		if (!requestId || !message?.ID) return message ?? null;
+		if (!message.PayloadTruncated) return message;
+		const state = get(store);
+		const cached = state.messageReadsByRequestId[requestId]?.[message.ID]?.message;
+		if (cached && !cached.PayloadTruncated) return cached;
+		const list = state.messagesByRequestId[requestId];
+		if (list) {
+			const idx = indexOfList(list).get(message.ID);
+			if (idx !== undefined && !list[idx].PayloadTruncated) return list[idx];
+		}
+		const key = `${requestId}\0${message.ID}`;
+		if (inflightFullReads.has(key)) return inflightFullReads.get(key);
+
+		const myRun = run;
+		const myClose = closeEpochs.get(requestId) ?? 0;
+		const stillCurrent = () => myRun === run && (closeEpochs.get(requestId) ?? 0) === myClose;
+
+		const setReadState = (entry) => {
+			update((s) => {
+				const existing = s.messageReadsByRequestId[requestId] || {};
+				if (entry === undefined) {
+					if (!(message.ID in existing)) return s;
+					const { [message.ID]: _drop, ...rest } = existing;
+					return {
+						...s,
+						messageReadsByRequestId: {
+							...s.messageReadsByRequestId,
+							[requestId]: rest,
+						},
+					};
+				}
+				return {
+					...s,
+					messageReadsByRequestId: {
+						...s.messageReadsByRequestId,
+						[requestId]: { ...existing, [message.ID]: entry },
+					},
+				};
+			});
+		};
+
+		const task = (async () => {
+			setReadState({ loading: true, error: "", message: null });
+			const link = api.bind?.() ?? undefined;
+			const action = boundAction(link);
+			try {
+				let connectionId =
+					message.ConnectionID ||
+					get(store).connectionsByRequestId[requestId]?.ID ||
+					"";
+				if (!connectionId) {
+					const conn = await action.step(() => api.GetWebSocketConnection(requestId, link));
+					if (!stillCurrent()) return null;
+					if (conn) {
+						upsertConnection(conn);
+						connectionId = conn.ID;
+					}
+				}
+				if (!connectionId) throw new Error("The WebSocket connection isn't stored yet.");
+				const fetched = await action.step(() =>
+					api.GetWebSocketMessage(connectionId, message.ID, link),
+				);
+				if (!stillCurrent()) return null;
+				const full = {
+					...fetched,
+					PayloadTruncated: false,
+					PayloadSize: fetched.PayloadSize ?? message.PayloadSize ?? null,
+				};
+				update((s) => {
+					let messagesByRequestId = s.messagesByRequestId;
+					const currentList = messagesByRequestId[requestId];
+					if (currentList) {
+						const idx = indexOfList(currentList).get(message.ID);
+						if (idx !== undefined) {
+							const patched = currentList.slice();
+							patched[idx] = {
+								...currentList[idx],
+								...full,
+								PayloadSize: full.PayloadSize ?? currentList[idx].PayloadSize ?? null,
+							};
+							messagesByRequestId = { ...messagesByRequestId, [requestId]: patched };
+						}
+					}
+					return {
+						...s,
+						messagesByRequestId,
+						messageReadsByRequestId: {
+							...s.messageReadsByRequestId,
+							[requestId]: {
+								...(s.messageReadsByRequestId[requestId] || {}),
+								[message.ID]: { loading: false, error: "", message: full },
+							},
+						},
+					};
+				});
+				return full;
+			} catch (err) {
+				if (!stillCurrent()) return null;
+				if (isSuperseded(err)) {
+					setReadState(undefined);
+					throw err;
+				}
+				console.error("Reading full WebSocket message failed:", err);
+				setReadState({ loading: false, error: FULL_MESSAGE_FAILED, message: null });
+				throw err;
+			} finally {
+				if (inflightFullReads.get(key) === task) inflightFullReads.delete(key);
+			}
+		})();
+
+		inflightFullReads.set(key, task);
+		return task;
+	}
+
 	return {
 		subscribe,
 
 		clear: () => {
 			run++;
 			reads.clear();
+			inflightFullReads.clear();
+			closeEpochs.clear();
 			set(initial());
 		},
 
@@ -421,9 +597,15 @@ export function createWebSocketStore(api) {
 			}
 			openCounts.delete(requestId);
 			reads.delete(requestId);
+			closeEpochs.set(requestId, (closeEpochs.get(requestId) ?? 0) + 1);
+			const prefix = `${requestId}\0`;
+			for (const key of inflightFullReads.keys()) {
+				if (key.startsWith(prefix)) inflightFullReads.delete(key);
+			}
 			update((state) => {
 				if (
 					!(requestId in state.messagesByRequestId) &&
+					!(requestId in state.messageReadsByRequestId) &&
 					!(requestId in state.historyByRequestId) &&
 					!(requestId in state.progressByRequestId) &&
 					!(requestId in state.connectionsByRequestId)
@@ -431,12 +613,14 @@ export function createWebSocketStore(api) {
 					return state;
 				}
 				const { [requestId]: _m, ...messagesByRequestId } = state.messagesByRequestId;
+				const { [requestId]: _r, ...messageReadsByRequestId } = state.messageReadsByRequestId;
 				const { [requestId]: _h, ...historyByRequestId } = state.historyByRequestId;
 				const { [requestId]: _p, ...progressByRequestId } = state.progressByRequestId;
 				const { [requestId]: _c, ...connectionsByRequestId } = state.connectionsByRequestId;
 				return {
 					...state,
 					messagesByRequestId,
+					messageReadsByRequestId,
 					historyByRequestId,
 					progressByRequestId,
 					connectionsByRequestId,
@@ -461,6 +645,7 @@ export function createWebSocketStore(api) {
 			if (!relevant.length) return;
 			update((state) => {
 				let messagesByRequestId = state.messagesByRequestId;
+				let connectionsByRequestId = state.connectionsByRequestId;
 				let progressByRequestId = state.progressByRequestId;
 				const byReq = new Map();
 				for (let i = 0; i < relevant.length; i++) {
@@ -477,10 +662,23 @@ export function createWebSocketStore(api) {
 				if (byReq.size > 0) {
 					messagesByRequestId = { ...messagesByRequestId };
 					for (const [reqId, batch] of byReq) {
-						messagesByRequestId[reqId] = mergeMessagesInto(
-							messagesByRequestId[reqId] || [],
-							batch,
-						);
+						const prev = messagesByRequestId[reqId] || [];
+						const hydrated = hydrateMessages(batch, state.messageReadsByRequestId[reqId]);
+						const next = mergeMessagesInto(prev, hydrated);
+						messagesByRequestId[reqId] = next;
+						const added = next.length - prev.length;
+						if (added > 0) {
+							const conn = connectionsByRequestId[reqId];
+							if (conn && typeof conn.MessageCount === "number") {
+								if (connectionsByRequestId === state.connectionsByRequestId) {
+									connectionsByRequestId = { ...connectionsByRequestId };
+								}
+								connectionsByRequestId[reqId] = {
+									...conn,
+									MessageCount: conn.MessageCount + added,
+								};
+							}
+						}
 					}
 				}
 				for (let i = 0; i < relevant.length; i++) {
@@ -492,13 +690,14 @@ export function createWebSocketStore(api) {
 						progressByRequestId = applyProgress(progressByRequestId, record, {
 							messages: messagesByRequestId[record.RequestID],
 							held: state.interceptionsByRequestId[record.RequestID],
-							connection: state.connectionsByRequestId[record.RequestID],
+							connection: connectionsByRequestId[record.RequestID],
 						});
 					}
 				}
 				return {
 					...state,
 					messagesByRequestId,
+					connectionsByRequestId,
 					progressByRequestId,
 				};
 			});
@@ -507,6 +706,8 @@ export function createWebSocketStore(api) {
 		upsertConnection,
 
 		populate,
+
+		loadFullMessage,
 
 		/** The event stream opened (again): reads that failed go on. */
 		resumeReads: () =>
@@ -541,6 +742,18 @@ export function createWebSocketStore(api) {
 		 * shown, read again; messages already shown stay.
 		 */
 		resync: async () => {
+			// Clear failed full-message reads so selecting retries; keep loaded full payloads.
+			update((s) => {
+				const nextReads = {};
+				for (const [reqId, byMsg] of Object.entries(s.messageReadsByRequestId)) {
+					const kept = {};
+					for (const [id, entry] of Object.entries(byMsg || {})) {
+						if (entry?.message) kept[id] = entry;
+					}
+					if (Object.keys(kept).length) nextReads[reqId] = kept;
+				}
+				return { ...s, messageReadsByRequestId: nextReads };
+			});
 			const state = get(store);
 			const requestIds = new Set([
 				...Object.keys(state.messagesByRequestId),

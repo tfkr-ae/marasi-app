@@ -301,7 +301,15 @@
 			select(null);
 		} else if (gap && gapFirst) {
 			// The oldest message isn't known yet, and a selected search match
-			// may be one still to land.
+			// may be one still to land; keep an existing selection synced if its
+			// row object was patched in place (e.g. full payload fetched).
+			if (selected) {
+				const idx = findRowIndex(rows, selected.ID, selectedHint);
+				if (idx >= 0) {
+					selectedHint = idx;
+					if (rows[idx] !== selected) select(rows[idx]);
+				}
+			}
 		} else if (!selected) {
 			selectedHint = 0;
 			select(rows[0]);
@@ -309,6 +317,7 @@
 			const idx = findRowIndex(rows, selected.ID, selectedHint);
 			if (idx >= 0) {
 				selectedHint = idx;
+				if (rows[idx] !== selected) select(rows[idx]);
 			} else {
 				selectedHint = 0;
 				select(rows[0]);
