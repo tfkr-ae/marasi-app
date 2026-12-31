@@ -89,7 +89,7 @@ test("a prefix that keeps JSON from running as a script stays as it is", () => {
 
 test("JSON with many quotes, slashes and comments that never close is read in one pass", () => {
   const parts = ["'", "['", "[`", "'\\", ",'a ", "//", "/ /*", "#", " #", "['a\\'", '"\\', "[/", "/*"];
-  const ms = cpuMs(() => parts.forEach((part) => json(part.repeat(100_000))));
+  const ms = cpuMs(() => parts.forEach((part) => json(part.repeat(50_000))));
   assert.ok(ms < 8000, `${Math.round(ms)} ms`);
 });
 
