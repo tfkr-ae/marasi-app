@@ -94,6 +94,9 @@ type App struct {
 	windowsAt windowsAt
 	// interfaceViews is the open extension interfaces (interface_view.go).
 	interfaceViews interfaceViews
+	// eventsRelay shares upstream GET /events SSE streams across desktop
+	// windows (events_relay.go).
+	eventsRelay eventsRelay
 	// use is the window used last and the windows being closed
 	// (window_seam.go).
 	use windowsUse
@@ -307,6 +310,7 @@ func (a *App) ConfirmServiceRestart(ctx context.Context, openWebSockets int) (bo
 // every owned run (a local instance's run the app started, in this launch
 // or an earlier one); after "Restart now" it stops none, and relaunches.
 func (a *App) ServiceShutdown() error {
+	a.eventsRelay.close()
 	a.stopUpdateChecks()
 	a.CancelUpdateDownload()
 	if a.stopsOwnedRunsOnQuit() {
