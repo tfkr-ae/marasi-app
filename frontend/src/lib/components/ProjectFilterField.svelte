@@ -10,7 +10,9 @@
     export let autofocus = false;
 
     function focus(node) {
-        if (autofocus && !$mobile) setTimeout(() => node.focus(), 10);
+        if (!autofocus || $mobile) return;
+        const timer = setTimeout(() => node.focus(), 10);
+        return { destroy: () => clearTimeout(timer) };
     }
 </script>
 

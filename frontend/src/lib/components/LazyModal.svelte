@@ -2,7 +2,7 @@
 	// Lazily loads a modal component on first open so root +layout.svelte does
 	// not pull every modal (and their CodeMirror/render/logbook trees) into
 	// the initial startup bundle.
-	import { tick } from "svelte";
+	import { onDestroy, tick } from "svelte";
 	import { getModalStore, getToastStore } from "@skeletonlabs/skeleton";
 	import { mobile } from "../platform.js";
 	import { focusableSelector, preferredInputSelector } from "../overlayIsolation.js";
@@ -17,9 +17,16 @@
 	let Component = null;
 	let activeLoad = null;
 	let anchor = null;
+	let destroyed = false;
+
+	onDestroy(() => {
+		destroyed = true;
+		activeLoad = null;
+	});
 
 	async function afterMount() {
 		await tick();
+		if (destroyed) return;
 		const backdrop = anchor?.closest?.(".modal-backdrop");
 		if (!backdrop) return;
 		// Skeleton's Modal evaluates overflow-y once when modalElement mounts
@@ -47,12 +54,12 @@
 		const current = load;
 		current()
 			.then((mod) => {
-				if (activeLoad !== current) return;
+				if (destroyed || activeLoad !== current) return;
 				Component = mod.default;
 				afterMount();
 			})
 			.catch((err) => {
-				if (activeLoad !== current) return;
+				if (destroyed || activeLoad !== current) return;
 				console.error("Failed to load modal:", err);
 				toastError(toastStore, "Could not open dialog");
 				modalStore.close();
