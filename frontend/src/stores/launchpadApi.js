@@ -18,6 +18,15 @@ export function toLaunchpad(launchpad) {
     Description: launchpad.description ?? "",
     EntryCount: launchpad.entry_count,
     LastStatusCode: launchpad.last_status_code ?? null,
+    Hosts: Array.isArray(launchpad.hosts)
+      ? [
+          ...new Set(
+            launchpad.hosts
+              .map((host) => (typeof host === "string" ? host.trim().toLowerCase() : ""))
+              .filter(Boolean),
+          ),
+        ]
+      : null,
   };
 }
 

@@ -28,8 +28,9 @@ test("a launchpad row appends at its end", () => {
   assert.deepEqual(target, { launchpadId: "lp2", before: null, via: "launchpad", line: null });
 });
 
-test("anything else is no drop target", () => {
+test("anything else (including a host group header) is no drop target", () => {
   assert.equal(dropTarget({ hit: null, pointerY: 0, order, moving: ["a"] }), null);
+  assert.equal(dropTarget({ hit: { kind: "host-group", hostGroupId: "host:a.test" }, pointerY: 0, order, moving: ["a"] }), null);
 });
 
 // Moving b and c out of lp1; lp2 is named Search and holds x.

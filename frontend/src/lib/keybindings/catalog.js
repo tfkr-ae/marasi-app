@@ -249,6 +249,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-search", "Search Launchpads", "Jump to the sidebar search", "search, find, filter", primary("s"), { group: "navigate" }],
     ["create", "New Launchpad", "Create an empty launchpad", "new, create, add, launchpad", primary("n"), { group: "launch" }],
     ["toggle-sidebar", "Toggle Launchpad Sidebar", "Collapse or expand the launchpad sidebar", "sidebar, dock, collapse, expand", primary("\\"), { group: "view" }],
+    ["toggle-group-by-host", "Group Launchpads by Host", "Group launchpads into host groups by their primary host", "group, host, launchpads, flat, domain", unbound(), { group: "view", optionalDefault: true }],
     ["toggle-group-by-status", "Group by Status", "Group entries into status-code folders", "group, status, folders", primary("shift+g"), { group: "view" }],
     ["group-entries-none", "Entry Order", "Show launchpad entries flat in entry order", "group, entry, order, flat, none, ungrouped", unbound(), { group: "view", optionalDefault: true }],
     ["group-entries-url", "Group by URL Context", "Group launchpad entries into a compact path tree", "group, url, context, path, sitemap, endpoints, tree, folders", unbound(), { group: "view", optionalDefault: true }],

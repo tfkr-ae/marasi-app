@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
+import { autoExpand, collapseAll, expandAll, isHostGroupOpen, revealEntry } from "./treeExpansion.js";
 
 const launchpads = [{ ID: "lp1" }, { ID: "lp2" }];
 const entriesByLaunchpad = {
@@ -204,4 +204,137 @@ test("revealing an entry in URL context opens its launchpad and every nested anc
   assert.equal(multiHost.openGroups["lp2:url:a.test/v1/items/{int}"], true);
   assert.equal(multiHost.openGroups["lp2:url:b.test"], false);
   assert.equal(multiHost.openGroups["lp2:url:b.test/login"], false);
+});
+
+test("host groups default to open, honor collapse, and auto-expand while searching", () => {
+  assert.equal(isHostGroupOpen({}, "host:api.test"), true);
+  assert.equal(isHostGroupOpen({ "host:api.test": false }, "host:api.test"), false);
+  assert.equal(isHostGroupOpen({ "host:api.test": false }, "host:api.test", { searching: true }), true);
+});
+
+test("expandAll, collapseAll, and revealEntry include enclosing host groups", () => {
+  const hostedPads = [
+    { ID: "lp1", Hosts: ["api.test"] },
+    { ID: "lp2", Hosts: [] },
+  ];
+  const expanded = expandAll({
+    launchpads: hostedPads,
+    entriesByLaunchpad,
+    groupLaunchpads: "host",
+    groupEntries: "status",
+    openHostGroups: { "host:api.test": false },
+  });
+  assert.deepEqual(expanded.openHostGroups, { "host:api.test": true, "no-host": true });
+
+  // Flat mode leaves openHostGroups untouched on expandAll.
+  const flatExpanded = expandAll({
+    launchpads: hostedPads,
+    entriesByLaunchpad,
+    groupLaunchpads: "flat",
+    groupEntries: "none",
+    openHostGroups: { "host:api.test": false },
+  });
+  assert.deepEqual(flatExpanded.openHostGroups, { "host:api.test": false });
+
+  // collapseAll closes every host group, launchpad, and entry folder.
+  const collapsed = collapseAll({
+    launchpads: hostedPads,
+    entriesByLaunchpad,
+    groupLaunchpads: "host",
+    groupEntries: "status",
+  });
+  assert.deepEqual(collapsed.openHostGroups, { "host:api.test": false, "no-host": false });
+  assert.deepEqual(collapsed.expanded, { lp1: false, lp2: false });
+
+  // revealEntry opens the target's enclosing host group, launchpad, and status folder.
+  const shown = revealEntry(
+    {
+      ...collapsed,
+      launchpads: hostedPads,
+      entriesByLaunchpad,
+      groupLaunchpads: "host",
+      groupEntries: "status",
+    },
+    "lp1",
+    "c",
+  );
+  assert.deepEqual(shown.openHostGroups, { "host:api.test": true, "no-host": false });
+  assert.deepEqual(shown.expanded, { lp1: true, lp2: false });
+  assert.equal(shown.openGroups["lp1:status:404"], true);
+
+  // revealEntry also opens the No host group for an empty/no-host launchpad.
+  const shownNoHost = revealEntry(
+    {
+      ...collapsed,
+      launchpads: hostedPads,
+      entriesByLaunchpad,
+      groupLaunchpads: "host",
+      groupEntries: "none",
+    },
+    "lp2",
+    "d",
+  );
+  assert.deepEqual(shownNoHost.openHostGroups, { "host:api.test": false, "no-host": true });
+  assert.deepEqual(shownNoHost.expanded, { lp1: false, lp2: true });
+});
+
+test("host groups compose with nested URL context folders across expandAll, collapseAll, and revealEntry", () => {
+  const hostedUrlPads = [
+    { ID: "lp1", Hosts: ["api.test"] },
+    { ID: "lp2", Hosts: ["a.test", "b.test"] },
+    { ID: "lp3", Hosts: ["only.test"] },
+  ];
+
+  const expanded = expandAll({
+    launchpads: hostedUrlPads,
+    entriesByLaunchpad: urlEntriesByLaunchpad,
+    groupLaunchpads: "host",
+    groupEntries: "url",
+    openHostGroups: { "host:api.test": false },
+  });
+  assert.deepEqual(expanded.openHostGroups, {
+    "host:api.test": true,
+    "host:a.test": true,
+    "host:only.test": true,
+  });
+  assert.equal(expanded.openGroups["lp1:url:/api/v1"], true);
+  assert.equal(expanded.openGroups["lp1:url:/api/v1/users/{int}"], true);
+  assert.equal(expanded.openGroups["lp2:url:a.test/v1/items/{int}"], true);
+
+  const collapsed = collapseAll({
+    launchpads: hostedUrlPads,
+    entriesByLaunchpad: urlEntriesByLaunchpad,
+    groupLaunchpads: "host",
+    groupEntries: "url",
+    openGroups: expanded.openGroups,
+    openHostGroups: expanded.openHostGroups,
+  });
+  assert.deepEqual(collapsed.openHostGroups, {
+    "host:api.test": false,
+    "host:a.test": false,
+    "host:only.test": false,
+  });
+  assert.equal(collapsed.openGroups["lp1:url:/api/v1"], false);
+
+  const revealed = revealEntry(
+    {
+      ...collapsed,
+      launchpads: hostedUrlPads,
+      entriesByLaunchpad: urlEntriesByLaunchpad,
+      groupLaunchpads: "host",
+      groupEntries: "url",
+    },
+    "lp1",
+    "a",
+  );
+  assert.deepEqual(revealed.openHostGroups, {
+    "host:api.test": true,
+    "host:a.test": false,
+    "host:only.test": false,
+  });
+  assert.equal(revealed.expanded.lp1, true);
+  assert.equal(revealed.expanded.lp2, false);
+  assert.equal(revealed.openGroups["lp1:url:/api/v1"], true);
+  assert.equal(revealed.openGroups["lp1:url:/api/v1/users/{int}"], true);
+  assert.equal(revealed.openGroups["lp1:url:/api/v1/orders/{int}"], false);
 });
