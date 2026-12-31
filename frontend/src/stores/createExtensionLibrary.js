@@ -11,7 +11,7 @@
 import { derived, get, writable } from "svelte/store";
 import { currentSettings, hasSaved } from "../lib/extensions/savedData.js";
 import { latestRequest } from "../lib/latestRequest.js";
-import { isSuperseded, ServiceError } from "../lib/service/errors.js";
+import { isSuperseded, ServiceError, superseded } from "../lib/service/errors.js";
 import { createEchoTracker } from "./ownWriteEcho.js";
 
 const newestFirst = (a, b) => b.updatedAt.localeCompare(a.updatedAt);
@@ -21,7 +21,8 @@ const copyKey = (copy) => `${copy.id} ${copy.updatedAt}`;
 
 export function createExtensionLibrary(api, extensions) {
   // `saved` is what each removed copy holds, by copyKey, once read.
-  const initial = () => ({ loaded: false, packages: [], selectedId: null, saved: {} });
+  // `librarySettings` is the global settings state read per packageId.
+  const initial = () => ({ loaded: false, packages: [], selectedId: null, saved: {}, librarySettings: {} });
   const store = writable(initial());
   const update = (fields) => store.update((state) => ({ ...state, ...fields }));
   let generation = 0;
@@ -30,9 +31,12 @@ export function createExtensionLibrary(api, extensions) {
   let reading = new Set();
   const latest = latestRequest();
   const ownWrites = createEchoTracker();
+  const ownSettingsWrites = createEchoTracker();
   let eventSeq = 0;
   const packageEvents = new Map();
   const pkgReads = new Map();
+  const settingsReads = new Map();
+  const settingsQueues = new Map();
   const pkgReadFor = (packageId) => {
     let req = pkgReads.get(packageId);
     if (!req) {
@@ -41,16 +45,43 @@ export function createExtensionLibrary(api, extensions) {
     }
     return req;
   };
+  const settingsReadFor = (packageId) => {
+    let req = settingsReads.get(packageId);
+    if (!req) {
+      req = latestRequest();
+      settingsReads.set(packageId, req);
+    }
+    return req;
+  };
+  const setLibrarySettings = (packageId, value) =>
+    store.update((state) => ({
+      ...state,
+      librarySettings: { ...state.librarySettings, [packageId]: value },
+    }));
+  const deleteLibrarySettings = (packageId) => {
+    settingsReadFor(packageId).start();
+    store.update((state) => {
+      if (!(packageId in state.librarySettings)) return state;
+      const { [packageId]: _, ...rest } = state.librarySettings;
+      return { ...state, librarySettings: rest };
+    });
+  };
   const upsertPackage = (pkg) =>
     store.update((state) => ({
       ...state,
       packages: [...state.packages.filter((p) => p.packageId !== pkg.packageId), pkg].sort(byName),
     }));
-  const removePackageLocally = (packageId) =>
-    store.update((state) => ({
-      ...state,
-      packages: state.packages.filter((p) => p.packageId !== packageId),
-    }));
+  const removePackageLocally = (packageId) => {
+    settingsReadFor(packageId).start();
+    store.update((state) => {
+      const { [packageId]: _, ...librarySettings } = state.librarySettings;
+      return {
+        ...state,
+        packages: state.packages.filter((p) => p.packageId !== packageId),
+        librarySettings,
+      };
+    });
+  };
 
   async function read() {
     const run = generation;
@@ -79,11 +110,78 @@ export function createExtensionLibrary(api, extensions) {
       const pkg = await extensions.call(null, "reading a library package", (link, tokens) => api.package(link, tokens, packageId));
       if (run !== generation || !live()) return;
       packageEvents.set(packageId, { at: ++eventSeq, pkg });
-      if (pkg) upsertPackage(pkg);
-      else removePackageLocally(packageId);
+      if (pkg) {
+        upsertPackage(pkg);
+        await refreshSettingsIfLoaded(packageId);
+      } else {
+        removePackageLocally(packageId);
+      }
     } catch (err) {
       if (!isSuperseded(err)) console.error("Reading a library package failed:", err);
     }
+  }
+
+  async function readSettings(packageId) {
+    const run = generation;
+    const live = settingsReadFor(packageId).start();
+    try {
+      const settings = await extensions.call(null, "reading library settings", (link, tokens) => api.librarySettings(link, tokens, packageId));
+      if (run !== generation || !live()) return null;
+      setLibrarySettings(packageId, settings);
+      return settings;
+    } catch (err) {
+      if (run === generation && live() && err?.status === 404) deleteLibrarySettings(packageId);
+      if (!isSuperseded(err)) throw err;
+      return null;
+    }
+  }
+
+  function refreshSettingsIfLoaded(packageId) {
+    if (!(packageId in get(store).librarySettings)) return Promise.resolve(null);
+    return readSettings(packageId).catch((err) => {
+      if (!isSuperseded(err) && err?.status !== 404) console.error("Reading library settings failed:", err);
+      return null;
+    });
+  }
+
+  function enqueueSettingsWrite(packageId, work) {
+    const run = generation;
+    const prev = settingsQueues.get(packageId) ?? Promise.resolve();
+    const next = prev.then(() => {
+      if (run !== generation) throw superseded("saving library settings");
+      return work();
+    });
+    const done = () => {
+      if (settingsQueues.get(packageId) === settled) settingsQueues.delete(packageId);
+    };
+    const settled = next.then(done, done);
+    settingsQueues.set(packageId, settled);
+    return next;
+  }
+
+  async function mutateSettings(packageId, what, send, { expectedToken } = {}) {
+    let current = get(store).librarySettings[packageId];
+    if (!current) current = await readSettings(packageId);
+    if (!current) throw new Error("The package's global settings couldn't be read");
+    const token = expectedToken ?? current.settingsToken;
+    const echo = ownSettingsWrites.begin(packageId);
+    let updated;
+    try {
+      updated = await extensions.call(null, what, (link, tokens) => send(link, tokens, current, token));
+    } catch (err) {
+      echo.cancel();
+      if (err?.code === "rig_settings_changed") {
+        await readSettings(packageId).catch((e) => {
+          if (!isSuperseded(e)) console.error("Refreshing library settings after conflict failed:", e);
+        });
+      }
+      throw err;
+    }
+    if (updated.settingsToken !== token) echo.done();
+    else echo.cancel();
+    settingsReadFor(packageId).start();
+    setLibrarySettings(packageId, updated);
+    return updated;
   }
 
   function applyLibraryChange(packageId) {
@@ -127,7 +225,7 @@ export function createExtensionLibrary(api, extensions) {
     packageEvents.set(added.packageId, { at: ++eventSeq, pkg: added });
     upsertPackage(added);
     update({ selectedId: added.packageId });
-    await extensions.refreshPackage(added.packageId);
+    await Promise.all([extensions.refreshPackage(added.packageId), refreshSettingsIfLoaded(added.packageId)]);
     for (const pkgId of missed) applyLibraryChange(pkgId);
     return added;
   }
@@ -172,18 +270,25 @@ export function createExtensionLibrary(api, extensions) {
     return updated;
   }
 
-  const view = derived([store, extensions], ([state, { removed }]) => ({
-    loaded: state.loaded,
-    /** The library's packages, by name (toPackage). */
-    packages: state.packages,
-    /** The one picked in the dock, else the first; null with none. */
-    selected: state.packages.find((p) => p.packageId === state.selectedId) ?? state.packages[0] ?? null,
-    /** The removed copies that left saved data in the project, with what they hold as `saved`, newest first. */
-    copies: removed
-      .map((copy) => ({ ...copy, saved: state.saved[copyKey(copy)] }))
-      .filter((copy) => hasSaved(copy.saved))
-      .sort(newestFirst),
-  }));
+  const view = derived([store, extensions], ([state, { removed }]) => {
+    const selected = state.packages.find((p) => p.packageId === state.selectedId) ?? state.packages[0] ?? null;
+    return {
+      loaded: state.loaded,
+      /** The library's packages, by name (toPackage). */
+      packages: state.packages,
+      /** The one picked in the dock, else the first; null with none. */
+      selected,
+      /** Global settings read for each library package, by packageId. */
+      librarySettings: state.librarySettings,
+      /** Global settings for the selected library package, or null until read. */
+      selectedSettings: selected ? (state.librarySettings[selected.packageId] ?? null) : null,
+      /** The removed copies that left saved data in the project, with what they hold as `saved`, newest first. */
+      copies: removed
+        .map((copy) => ({ ...copy, saved: state.saved[copyKey(copy)] }))
+        .filter((copy) => hasSaved(copy.saved))
+        .sort(newestFirst),
+    };
+  });
 
   return {
     subscribe: view.subscribe,
@@ -202,14 +307,19 @@ export function createExtensionLibrary(api, extensions) {
     /** Reads the library again, such as when it is shown. */
     reload,
     resync: async () => {
-      if (watchers) await read();
+      if (!watchers) return;
+      await read();
+      await Promise.all(Object.keys(get(store).librarySettings).map(refreshSettingsIfLoaded));
     },
     /** Forgets the project and its instance. */
     clear() {
       generation++;
       ownWrites.clear();
+      ownSettingsWrites.clear();
       packageEvents.clear();
       pkgReads.clear();
+      settingsReads.clear();
+      settingsQueues.clear();
       reading = new Set();
       store.set(initial());
     },
@@ -223,6 +333,33 @@ export function createExtensionLibrary(api, extensions) {
     remove,
     setAutoInclude,
 
+    /** Reads global settings for a library package. */
+    loadSettings: readSettings,
+    /** Saves one global setting override over the current overrides map with `If-Match`. */
+    saveSetting: (packageId, key, value) =>
+      enqueueSettingsWrite(packageId, () =>
+        mutateSettings(packageId, "saving global setting", (link, tokens, current, token) =>
+          api.saveLibrarySettings(link, tokens, packageId, { ...current.overrides, [key]: value }, token),
+        ),
+      ),
+    /** Resets one global setting override back to its package default with `If-Match`. */
+    resetSetting: (packageId, key) =>
+      enqueueSettingsWrite(packageId, () =>
+        mutateSettings(packageId, "resetting global setting", (link, tokens, _current, token) =>
+          api.resetLibrarySettingKey(link, tokens, packageId, key, token),
+        ),
+      ),
+    /** Resets all global setting overrides back to package defaults with `If-Match`. */
+    resetAllSettings: (packageId, options = {}) =>
+      enqueueSettingsWrite(packageId, () =>
+        mutateSettings(
+          packageId,
+          "resetting global settings",
+          (link, tokens, _current, token) => api.resetLibrarySettings(link, tokens, packageId, token),
+          options,
+        ),
+      ),
+
     /** rig.library.added / rig.library.updated: reads only the named package and refreshes any installed rig with it. */
     onLibraryChanged({ package_id } = {}) {
       if (!package_id || ownWrites.take(package_id)) return;
@@ -235,6 +372,22 @@ export function createExtensionLibrary(api, extensions) {
       packageEvents.set(package_id, { at: ++eventSeq, pkg: null });
       if (watchers > 0) removePackageLocally(package_id);
       return extensions.refreshPackage(package_id);
+    },
+    /** rig.library.settings.updated: re-reads global settings for the named package when loaded or selected. */
+    onLibrarySettingsUpdated({ package_id, settings_token } = {}) {
+      if (!package_id) return;
+      const current = get(store).librarySettings[package_id];
+      if (settings_token && current?.settingsToken === settings_token) {
+        ownSettingsWrites.take(package_id);
+        return;
+      }
+      if (ownSettingsWrites.take(package_id)) return;
+      const selectedId = get(view).selected?.packageId ?? null;
+      if (watchers > 0 && (current || selectedId === package_id)) {
+        return readSettings(package_id).catch((err) => {
+          if (!isSuperseded(err) && err?.status !== 404) console.error("Reading library settings failed:", err);
+        });
+      }
     },
 
     /**

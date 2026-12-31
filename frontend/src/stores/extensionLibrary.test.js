@@ -35,8 +35,25 @@ const refusal = (status, error) => ({ status, body: { error, message: error } })
 // A package file, which the fake Marasi reads as pack("1").
 const FILE = new Uint8Array([80, 75, 3, 4]);
 
-function setup({ library = [pack("1")], extensions = [], trusted = [], documents = {} } = {}) {
-  const marasi = { path: "/p/one.marasi", library, extensions, trusted, documents, installs: [], uploads: 0, approvals: [], ran: [], secrets: {} };
+function setup({ library = [pack("1")], extensions = [], trusted = [], documents = {}, librarySettings = {} } = {}) {
+  const marasi = {
+    path: "/p/one.marasi",
+    library,
+    extensions,
+    trusted,
+    documents,
+    librarySettings: Object.fromEntries(
+      Object.entries(librarySettings).map(([pkgId, state]) => [
+        pkgId,
+        { overrides: { ...(state.overrides ?? {}) }, rev: state.rev ?? (Object.keys(state.overrides ?? {}).length ? 1 : 0) },
+      ]),
+    ),
+    installs: [],
+    uploads: 0,
+    approvals: [],
+    ran: [],
+    secrets: {},
+  };
   const find = (id) => marasi.extensions.find((e) => e.id === id);
   const put = (extension) => {
     marasi.extensions = [...marasi.extensions.filter((e) => e.id !== extension.id), extension];
@@ -56,6 +73,28 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     settings_token: settingsToken(extension.id),
   });
   const byPackage = (id) => marasi.library.find((p) => p.package_id === id);
+  const libSettingsState = (pkgId) => {
+    const pkg = byPackage(pkgId);
+    if (!pkg) return refusal(404, "not_found");
+    const entry = marasi.librarySettings[pkgId];
+    const overrides = entry && entry.rev > 0 ? { ...entry.overrides } : {};
+    const token = entry && entry.rev > 0 ? `ls.${entry.rev}` : "none";
+    return {
+      package_id: pkgId,
+      settings: currentSettings(pkg.manifest?.settings ?? [], overrides),
+      overrides,
+      settings_token: token,
+      ...(entry && entry.rev > 0 ? { updated_at: "2026-12-31T15:23:51Z" } : {}),
+    };
+  };
+  const checkLibSettingsIfMatch = (pkgId, headers) => {
+    const raw = headers["If-Match"];
+    if (raw === undefined) return null;
+    const expected = raw.replace(/^"|"$/g, "");
+    const current = libSettingsState(pkgId);
+    if (current.status >= 400) return current;
+    return expected === current.settings_token ? null : refusal(409, "rig_settings_changed");
+  };
   const routes = {
     "GET /service/status": () => ({ project: marasi.path, project_token: "run.1" }),
     "GET /rigs": () => ({ items: marasi.extensions }),
@@ -67,9 +106,55 @@ function setup({ library = [pack("1")], extensions = [], trusted = [], documents
     },
     [`DELETE /rigs/library/${PKG}`]: () => {
       marasi.library = marasi.library.filter((p) => p.package_id !== PKG);
+      delete marasi.librarySettings[PKG];
       return { package_id: PKG };
     },
     [`GET /rigs/library/${PKG}`]: () => byPackage(PKG) ?? refusal(404, "not_found"),
+    [`GET /rigs/library/${PKG}/settings`]: () => libSettingsState(PKG),
+    [`PUT /rigs/library/${PKG}/settings`]: (_, body, headers) => {
+      if (!byPackage(PKG)) return refusal(404, "not_found");
+      const conflict = checkLibSettingsIfMatch(PKG, headers);
+      if (conflict) return conflict;
+      const next = body?.settings;
+      if (!next || typeof next !== "object") return refusal(400, "invalid_rig_settings");
+      const declaredKeys = new Set((byPackage(PKG).manifest?.settings ?? []).map((s) => s.key));
+      for (const k of Object.keys(next)) {
+        if (!declaredKeys.has(k)) return refusal(400, "invalid_rig_settings");
+      }
+      if (Object.keys(next).length === 0) {
+        delete marasi.librarySettings[PKG];
+      } else {
+        const rev = (marasi.librarySettings[PKG]?.rev ?? 0) + 1;
+        marasi.librarySettings[PKG] = { overrides: { ...next }, rev };
+      }
+      return libSettingsState(PKG);
+    },
+    [`DELETE /rigs/library/${PKG}/settings`]: (_, body, headers) => {
+      if (body !== undefined) return refusal(400, "bad_request");
+      if (!byPackage(PKG)) return refusal(404, "not_found");
+      const conflict = checkLibSettingsIfMatch(PKG, headers);
+      if (conflict) return conflict;
+      delete marasi.librarySettings[PKG];
+      return libSettingsState(PKG);
+    },
+    ...Object.fromEntries(
+      settings.map(({ key }) => [
+        `DELETE /rigs/library/${PKG}/settings/${key}`,
+        (_, body, headers) => {
+          if (body !== undefined) return refusal(400, "bad_request");
+          if (!byPackage(PKG)) return refusal(404, "not_found");
+          const conflict = checkLibSettingsIfMatch(PKG, headers);
+          if (conflict) return conflict;
+          const entry = marasi.librarySettings[PKG];
+          if (entry && Object.hasOwn(entry.overrides, key)) {
+            const { [key]: _, ...rest } = entry.overrides;
+            if (Object.keys(rest).length === 0) delete marasi.librarySettings[PKG];
+            else marasi.librarySettings[PKG] = { overrides: rest, rev: entry.rev + 1 };
+          }
+          return libSettingsState(PKG);
+        },
+      ]),
+    ),
     [`POST /rigs/library/${PKG}/auto-include`]: (_, { auto_include }) => Object.assign(byPackage(PKG), { auto_include }),
     [`GET /rigs/library/${PKG}/secrets`]: () => ({ items: Object.keys(marasi.secrets).map((key) => ({ key })) }),
     [`PUT /rigs/library/${PKG}/secrets/API_KEY`]: (_, { value }) => {
@@ -788,6 +873,146 @@ test("rig.library events read only the named package, refresh matching installed
   const afterOwnRem = client.calls.length;
   await lib.onLibraryRemoved({ package_id: PKG });
   assert.equal(client.calls.length, afterOwnRem);
+
+  stop();
+});
+
+test("library global settings load, save with If-Match, distinguish overrides from defaults, and reset per key or all", async () => {
+  const { lib, client, view, stop } = await opened();
+
+  // Initial load with no overrides: settings has defaults, overrides is empty, token is "none".
+  const loaded = await lib.loadSettings(PKG);
+  assert.deepEqual(loaded, {
+    packageId: PKG,
+    settings: { colour: 3, header: "Authorization" },
+    overrides: {},
+    settingsToken: "none",
+    updatedAt: "",
+  });
+  assert.deepEqual(view().selectedSettings, loaded);
+
+  // Saving one key sends PUT with { settings: { header: "X-Global" } } and If-Match: none.
+  await lib.saveSetting(PKG, "header", "X-Global");
+  const put1 = client.calls.findLast((c) => c.method === "PUT" && c.path === `/rigs/library/${PKG}/settings`);
+  assert.deepEqual(put1.body, { settings: { header: "X-Global" } });
+  assert.equal(put1.headers["If-Match"], "none");
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Global" });
+  assert.deepEqual(view().selectedSettings.settings, { colour: 3, header: "X-Global" });
+  assert.equal(view().selectedSettings.settingsToken, "ls.1");
+  assert.equal(Object.hasOwn(view().selectedSettings.overrides, "header"), true);
+  assert.equal(Object.hasOwn(view().selectedSettings.overrides, "colour"), false);
+
+  // Saving a value equal to the package default still records it as an explicit global override,
+  // and concurrent saves serialize cleanly over successive settings_tokens.
+  await Promise.all([lib.saveSetting(PKG, "colour", 3), lib.saveSetting(PKG, "header", "X-Pinned")]);
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Pinned", colour: 3 });
+  assert.equal(view().selectedSettings.settingsToken, "ls.3");
+  const puts = client.calls.filter((c) => c.method === "PUT" && c.path === `/rigs/library/${PKG}/settings`);
+  assert.deepEqual(puts.map((c) => c.headers["If-Match"]), ["none", "ls.1", "ls.2"]);
+
+  // Per-key reset sends DELETE .../settings/{key} with empty body and current If-Match.
+  await lib.resetSetting(PKG, "header");
+  const delKey = client.calls.findLast((c) => c.method === "DELETE" && c.path === `/rigs/library/${PKG}/settings/header`);
+  assert.equal(delKey.body, undefined);
+  assert.equal(delKey.headers["If-Match"], "ls.3");
+  assert.deepEqual(view().selectedSettings.overrides, { colour: 3 });
+  assert.deepEqual(view().selectedSettings.settings, { colour: 3, header: "Authorization" });
+  assert.equal(view().selectedSettings.settingsToken, "ls.4");
+
+  // Reset all sends DELETE .../settings with empty body and current If-Match.
+  await lib.resetAllSettings(PKG);
+  const delAll = client.calls.findLast((c) => c.method === "DELETE" && c.path === `/rigs/library/${PKG}/settings`);
+  assert.equal(delAll.body, undefined);
+  assert.equal(delAll.headers["If-Match"], "ls.4");
+  assert.deepEqual(view().selectedSettings.overrides, {});
+  assert.deepEqual(view().selectedSettings.settings, { colour: 3, header: "Authorization" });
+  assert.equal(view().selectedSettings.settingsToken, "none");
+
+  stop();
+});
+
+test("library global settings refuse 409 rig_settings_changed without overwriting and immediately refresh", async () => {
+  const { lib, marasi, view, stop } = await opened({
+    librarySettings: { [PKG]: { overrides: { header: "X-Initial" }, rev: 1 } },
+  });
+  await lib.loadSettings(PKG);
+  assert.equal(view().selectedSettings.settingsToken, "ls.1");
+
+  // Another client updates settings on the server while this client still holds ls.1.
+  marasi.librarySettings[PKG] = { overrides: { header: "X-Other", colour: 6 }, rev: 2 };
+
+  // Save fails with 409 rig_settings_changed, server keeps X-Other, and store refreshes to ls.2.
+  await assert.rejects(lib.saveSetting(PKG, "header", "X-Mine"), { code: "rig_settings_changed" });
+  assert.deepEqual(marasi.librarySettings[PKG].overrides, { header: "X-Other", colour: 6 });
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Other", colour: 6 });
+  assert.equal(view().selectedSettings.settingsToken, "ls.2");
+
+  // Per-key reset with stale token also refuses and refreshes.
+  marasi.librarySettings[PKG] = { overrides: { header: "X-Third", colour: 6 }, rev: 3 };
+  await assert.rejects(lib.resetSetting(PKG, "colour"), { code: "rig_settings_changed" });
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Third", colour: 6 });
+  assert.equal(view().selectedSettings.settingsToken, "ls.3");
+
+  // Reset all with stale expectedToken (e.g. changed while confirm dialog was open) refuses without wiping.
+  await assert.rejects(lib.resetAllSettings(PKG, { expectedToken: "ls.2" }), { code: "rig_settings_changed" });
+  assert.deepEqual(marasi.librarySettings[PKG].overrides, { header: "X-Third", colour: 6 });
+
+  // Retrying with the refreshed state succeeds.
+  await lib.resetAllSettings(PKG);
+  assert.deepEqual(view().selectedSettings.overrides, {});
+  assert.equal(view().selectedSettings.settingsToken, "none");
+
+  stop();
+});
+
+test("rig.library.settings.updated refreshes loaded or selected packages live, ignores own echoes, and cleans up on removal", async () => {
+  const other = pack("1", { package_id: "acme/other", manifest: { id: "acme/other", name: "Other", version: "1", settings } });
+  const { lib, marasi, routes, client, view, stop } = await opened({ library: [pack("1"), other] });
+  routes["GET /rigs/library/acme/other/settings"] = () => ({
+    package_id: "acme/other",
+    settings: { colour: 3, header: "Authorization" },
+    overrides: {},
+    settings_token: "none",
+  });
+
+  await lib.loadSettings(PKG);
+
+  // Own write echo is suppressed (zero extra GETs).
+  await lib.saveSetting(PKG, "header", "X-Own");
+  const afterOwn = client.calls.length;
+  await lib.onLibrarySettingsUpdated({ package_id: PKG, settings_token: "ls.1", override_count: 1 });
+  assert.equal(client.calls.length, afterOwn);
+
+  // External change on PKG triggers GET .../settings and updates store live.
+  marasi.librarySettings[PKG] = { overrides: { header: "X-Remote", colour: 7 }, rev: 2 };
+  const beforeExt = client.calls.length;
+  await lib.onLibrarySettingsUpdated({ package_id: PKG, settings_token: "ls.2", override_count: 2 });
+  assert.deepEqual(
+    client.calls.slice(beforeExt).map((c) => `${c.method} ${c.path}`),
+    [`GET /rigs/library/${PKG}/settings`],
+  );
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Remote", colour: 7 });
+  assert.equal(view().selectedSettings.settingsToken, "ls.2");
+
+  // External change on an unloaded, unselected package triggers no GET.
+  const beforeUnloaded = client.calls.length;
+  await lib.onLibrarySettingsUpdated({ package_id: "acme/other", settings_token: "other.1", override_count: 1 });
+  assert.equal(client.calls.length, beforeUnloaded);
+
+  // External package update (e.g. manifest pruned an override) refreshes loaded global settings.
+  marasi.librarySettings[PKG] = { overrides: { header: "X-Remote" }, rev: 3 };
+  await lib.onLibraryChanged({ package_id: PKG });
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Remote" });
+  assert.equal(view().selectedSettings.settingsToken, "ls.3");
+
+  // Resync also refreshes loaded global settings.
+  marasi.librarySettings[PKG] = { overrides: { header: "X-Resynced" }, rev: 4 };
+  await lib.resync();
+  assert.deepEqual(view().selectedSettings.overrides, { header: "X-Resynced" });
+
+  // Removal clears cached global settings.
+  await lib.remove(PKG);
+  assert.equal(view().librarySettings[PKG], undefined);
 
   stop();
 });

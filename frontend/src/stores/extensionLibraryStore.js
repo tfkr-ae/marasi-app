@@ -15,3 +15,4 @@ for (const name of ["rig.library.added", "rig.library.updated"]) {
   service.on(name, extensionLibrary.onLibraryChanged);
 }
 service.on("rig.library.removed", extensionLibrary.onLibraryRemoved);
+service.on("rig.library.settings.updated", extensionLibrary.onLibrarySettingsUpdated);

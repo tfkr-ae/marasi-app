@@ -73,7 +73,19 @@ export function toDetails(item) {
 /** A log line, from GET /extensions/{id}/logs or extension.log. */
 export const toLine = ({ time, level, source, text }) => ({ time, level, source, text });
 
+/** A library package's global settings: effective values, explicit overrides and precondition token. */
+export function toLibrarySettings(item) {
+  return {
+    packageId: item?.package_id ?? "",
+    settings: item?.settings ?? {},
+    overrides: item?.overrides ?? {},
+    settingsToken: item?.settings_token ?? "none",
+    updatedAt: item?.updated_at ?? "",
+  };
+}
+
 const secretsPath = (packageId) => `${LIBRARY}/${packageId}/secrets`;
+const librarySettingsPath = (packageId) => `${LIBRARY}/${packageId}/settings`;
 const documentsPath = (id) => `/documents/rig/${id}`;
 
 /** The headers that carry `{project, extension}`, the tokens of a call. */
@@ -241,6 +253,30 @@ export function createExtensionsApi(client, instance = readable({ where: "", ret
       const item = await call(link, tokens, "POST", `${LIBRARY}/${packageId}/auto-include`, { body: { auto_include: on } });
       return item?.package_id ? toPackage(item) : null;
     },
+    /** Global settings of a library package (`GET /rigs/library/{author}/{slug}/settings`). */
+    librarySettings: async (link, tokens, packageId) => toLibrarySettings(await call(link, tokens, "GET", librarySettingsPath(packageId))),
+    /** Replaces the saved global setting overrides of a library package with `If-Match`. */
+    saveLibrarySettings: async (link, tokens, packageId, overrides, settingsToken) =>
+      toLibrarySettings(
+        await call(link, tokens, "PUT", librarySettingsPath(packageId), {
+          body: { settings: overrides },
+          headers: { "If-Match": settingsToken },
+        }),
+      ),
+    /** Resets all saved global setting overrides of a library package with `If-Match`. */
+    resetLibrarySettings: async (link, tokens, packageId, settingsToken) =>
+      toLibrarySettings(
+        await call(link, tokens, "DELETE", librarySettingsPath(packageId), {
+          headers: { "If-Match": settingsToken },
+        }),
+      ),
+    /** Resets one saved global setting override of a library package with `If-Match`. */
+    resetLibrarySettingKey: async (link, tokens, packageId, key, settingsToken) =>
+      toLibrarySettings(
+        await call(link, tokens, "DELETE", `${librarySettingsPath(packageId)}/${encodeURIComponent(key)}`, {
+          headers: { "If-Match": settingsToken },
+        }),
+      ),
     /** The package in a file's bytes, neither installed nor saved. Null for one Marasi can't read. */
     async packageOf(link, tokens, bytes) {
       const { digest, manifest, index } = await call(link, tokens, "POST", "/rigs/validate", { raw: bytes, contentType: PACKAGE_FILE });
