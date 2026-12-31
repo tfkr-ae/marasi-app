@@ -8,6 +8,7 @@
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchpadHostsSupported, launchOf, newestEntryOf, pendingEntryIds, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, groupLaunchpadsByHost, hostGroupId, launchpadHostsMeta, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
+	import { mismatchedHostLabel } from "./hosts.js";
 	import { effectiveLaunchpadGroup, groupMenuModel, isGroupingActive } from "./groupMenu.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
@@ -588,6 +589,7 @@
 			{/if}
 			{#each displayGroups as hostGroup (hostGroup.id ?? "__flat__")}
 				{@const hostOpen = !hostGrouped || isHostGroupOpen(openHostGroups, hostGroup.id, { searching })}
+				{@const hostExtras = hostGroup.extraHosts ?? []}
 				<div class={hostGrouped ? "lp-host-group" : undefined} data-host-group={hostGrouped ? hostGroup.id : undefined}>
 					{#if hostGrouped}
 						<button
@@ -612,14 +614,26 @@
 								class="flex-none {hostGroup.noHost ? 'text-dim-45' : hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'text-dim-60'}"
 							/>
 							<span
-								class="min-w-0 flex-1 truncate font-mono {hostGroup.noHost
-									? 'italic text-dim-60'
-									: hostOpen
-										? 'font-semibold text-tertiary-900 dark:text-tertiary-300'
-										: 'font-medium'}"
-								title={hostGroup.label}
-								translate={hostGroup.noHost ? undefined : "no"}
-							>{hostGroup.label}</span>
+								class="flex min-w-0 flex-1 items-baseline gap-1.5 font-mono"
+								title={hostExtras.length ? `${hostGroup.label} — also contains ${hostExtras.join(", ")}` : hostGroup.label}
+							>
+								<span
+									class="min-w-0 truncate {hostGroup.noHost
+										? 'italic text-dim-60'
+										: hostOpen
+											? 'font-semibold text-tertiary-900 dark:text-tertiary-300'
+											: 'font-medium'}"
+									translate={hostGroup.noHost ? undefined : "no"}
+								>{hostGroup.label}</span>
+								{#if hostExtras.length > 0}
+									<span
+										class="lp-host-extra flex-none text-2xs font-normal tabular-nums {hostOpen
+											? 'text-tertiary-900/75 dark:text-tertiary-300/80'
+											: 'text-dim-60'}"
+										data-host-extra={hostExtras.length}
+									>+ {hostExtras.length} more</span>
+								{/if}
+							</span>
 							<span
 								class="w-5 flex-none text-right text-3xs tabular-nums {hostOpen && !hostGroup.noHost ? 'text-tertiary-900/75 dark:text-tertiary-300/80' : 'text-dim-50'}"
 								title="{hostGroup.count} {hostGroup.count === 1 ? 'launchpad' : 'launchpads'}"
@@ -644,7 +658,17 @@
 								{@const awaiting = pendingLaunch || newestLaunch?.Status === "pending"}
 								{@const selectedEntryId = state.selectedEntryByLaunchpad[launchpad.ID]}
 								{@const rows = open
-									? entryRows({ launchpad, entries, matchedEntries, groupEntries, shownByList, openGroups, selectedEntryId, launchFor })
+									? entryRows({
+											launchpad,
+											entries,
+											matchedEntries,
+											groupEntries,
+											shownByList,
+											openGroups,
+											selectedEntryId,
+											launchFor,
+											hostGroupHost: hostGrouped && !hostGroup.noHost && groupEntries !== "url" ? hostGroup.host : null,
+										})
 									: []}
 								{@const dropHere = dropLaunchpad === launchpad.ID}
 								<div data-launchpad={launchpad.ID}>
@@ -685,6 +709,17 @@
 											<span class="truncate {isSelected ? 'font-bold' : ''}" title={launchpad.Description || launchpad.Name}
 												>{launchpad.Name}</span
 											>
+											{#if hostGrouped && hostsMeta.extraHosts.length > 0}
+												<span
+													class="lp-multi-host inline-flex flex-none items-center text-tertiary-700 dark:text-tertiary-400"
+													role="img"
+													title={`Also hits ${hostsMeta.extraHosts.join(", ")}`}
+													aria-label={`Also hits ${hostsMeta.extraHosts.join(", ")}`}
+													data-multi-host={hostsMeta.extraHosts.length}
+												>
+													<Globe size={12} aria-hidden="true" />
+												</span>
+											{/if}
 											{#if isDraftDirty(state, launchpad.ID)}
 												<span class="h-1.5 w-1.5 flex-none rounded-full bg-warning-500" title="Unsaved draft"></span>
 											{/if}
@@ -692,14 +727,6 @@
 												<span class="h-1.5 w-1.5 flex-none animate-pulse rounded-full bg-primary-500" title="Launching"></span>
 											{/if}
 										</button>
-										{#if hostsMeta.extraHosts.length > 0}
-											<span
-												class="lp-multi-host flex-none border border-tertiary-600/40 bg-tertiary-500/15 px-1 py-0 font-mono text-3xs leading-tight tabular-nums text-tertiary-900 dark:border-tertiary-400/35 dark:text-tertiary-300"
-												title={`Hosts: ${hostsMeta.allHosts.join(", ")}`}
-												aria-label="{hostsMeta.allHosts.length} hosts: {hostsMeta.allHosts.join(', ')}"
-												data-multi-host={hostsMeta.extraHosts.length}
-											>+{hostsMeta.extraHosts.length}</span>
-										{/if}
 										{#if unseen}
 											<span class="badge {primary} w-8 flex-none justify-center px-1 py-0 text-3xs tabular-nums" title="{unseen} new {unseen === 1 ? 'entry' : 'entries'}"
 												>+{unseen}</span
@@ -740,20 +767,32 @@
 						{/if}
 						{#each rows as row (rowKey(row))}
 							{#if row.kind === "more"}
+								{@const hiddenExtras = row.hiddenExtraHosts ?? []}
 								<!-- Same columns as an entry row: ⋯ under the numbers, text under the path. -->
 								<div
 									data-tree-row
 									data-list={row.list}
-									class="lp-more relative flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 text-2xs leading-4"
+									class="lp-more relative flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 text-2xs leading-4 {hiddenExtras.length
+										? 'bg-tertiary-500/[0.08] dark:bg-tertiary-500/[0.10]'
+										: ''}"
 									style="padding-left: {entryIndent(row.depth)}"
 								>
 									{#each guideOffsets(row.depth) as left}
 										<span class="absolute bottom-0 top-0 border-l border-surface-500/30" style="left: {left}"></span>
 									{/each}
 									<span class="w-9 flex-none text-right font-mono opacity-50">⋯</span>
-									<span class="min-w-0 flex-1 truncate opacity-60"
+									<span class="{hiddenExtras.length ? 'min-w-[3.5rem]' : 'min-w-0'} flex-1 truncate opacity-60"
 										>{row.hidden} earlier {row.hidden === 1 ? "entry" : "entries"}</span
 									>
+									{#if hiddenExtras.length > 0}
+										<span
+											class="lp-more-hosts min-w-0 max-w-[6rem] flex-initial truncate border border-tertiary-600/40 bg-surface-50 px-1 py-0 font-mono text-3xs leading-tight tabular-nums text-tertiary-900 dark:border-tertiary-400/35 dark:bg-surface-900 dark:text-tertiary-300"
+											title={`Earlier entries also hit ${hiddenExtras.map((item) => item.host).join(", ")}`}
+											aria-label={`Earlier entries also hit ${hiddenExtras.map((item) => item.host).join(", ")}`}
+											data-hidden-hosts={hiddenExtras.length}
+											translate={hiddenExtras.length === 1 ? "no" : undefined}
+										>{hiddenExtras.length === 1 ? hiddenExtras[0].label : `${hiddenExtras.length} hosts`}</span>
+									{/if}
 									<button class="flex-none text-primary-500 hover:underline" on:click={() => showMore(row.list)}>
 										Show {Math.min(STEP, row.hidden)} more
 									</button>
@@ -800,6 +839,7 @@
 								{@const launch = launchOf(state, entry.ID, entry)}
 								{@const endText = launchEndText(launch)}
 								{@const naming = renaming?.entryId === entry.ID && renaming.launchpadId === launchpad.ID}
+								{@const mismatchHost = hostGrouped && !hostGroup.noHost && groupEntries !== "url" ? mismatchedHostLabel(entry.Host, hostGroup.host) : null}
 								<!-- A button can't hold the name's field, so the row is a div meanwhile. -->
 								<!-- svelte-ignore a11y-no-static-element-interactions -->
 								<svelte:element
@@ -808,11 +848,16 @@
 										? 'bg-primary-500/20'
 										: picked
 											? 'bg-primary-500/15'
-											: inCompare && compare.picking
-												? 'hover:bg-primary-500/15'
-												: 'hover:bg-surface-100 dark:hover:bg-surface-800'} {dragging.has(entry.ID) ? 'opacity-35' : ''}"
+											: mismatchHost
+												? inCompare && compare.picking
+													? 'bg-tertiary-500/[0.08] hover:bg-primary-500/15 dark:bg-tertiary-500/[0.10]'
+													: 'bg-tertiary-500/[0.08] hover:bg-tertiary-500/[0.14] dark:bg-tertiary-500/[0.10] dark:hover:bg-tertiary-500/[0.16]'
+												: inCompare && compare.picking
+													? 'hover:bg-primary-500/15'
+													: 'hover:bg-surface-100 dark:hover:bg-surface-800'} {dragging.has(entry.ID) ? 'opacity-35' : ''}"
 									style="padding-left: {entryIndent(row.depth)}"
 									data-selected={picked ? "true" : undefined}
+									data-host-mismatch={mismatchHost ?? undefined}
 									data-drop="entry"
 									data-drop-launchpad={launchpad.ID}
 									data-compare={side ? COMPARE_SIDES[side].label : undefined}
@@ -883,7 +928,15 @@
 											on:contextmenu|stopPropagation
 										/>
 									{:else}
-										<span class="min-w-0 flex-1 truncate">{entryLabel(entry)}</span>
+										<span class="{mismatchHost ? 'min-w-[3rem]' : 'min-w-0'} flex-1 truncate">{entryLabel(entry)}</span>
+									{/if}
+									{#if mismatchHost && !naming}
+										<span
+											class="lp-entry-host min-w-0 max-w-[7rem] flex-initial truncate border border-surface-500/30 bg-surface-50 px-1 py-0 font-mono text-3xs leading-tight text-dim-70 dark:bg-surface-900"
+											title="Host: {entry.Host}"
+											aria-label="Host {entry.Host}"
+											translate="no"
+										>{mismatchHost}</span>
 									{/if}
 									{#if side}
 										<span class="{side === 'left' ? 'variant-filled-tertiary' : primary} flex-none px-1.5 text-3xs font-bold"
