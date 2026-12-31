@@ -65,7 +65,7 @@ func launchWithMarasi(launch ChromeLaunch) error {
 
 // StartBrowser starts Chrome on this machine aimed at the connection's
 // proxy listener and pinned to its certificate's SPKI hash. Chrome's paths
-// and profiles are this machine's, in Marasi's marasi_config.yaml
+// and profiles are this machine's, in Marasi's marasi.db
 // (chrome_config.go), whatever the connection. It never calls the service's
 // POST /chrome/start. A profile still running for another connection is
 // refused (codeChromeProfileInUse): Chrome would hand the start to the
@@ -85,7 +85,7 @@ func (a *App) StartBrowser(start ChromeStart) error {
 	if _, err := validProfileName(profile); err != nil {
 		return fmt.Errorf("starting Chrome: %w", err)
 	}
-	settings, err := a.withChromeSettings(nil)
+	settings, err := a.chromeSettings()
 	if err != nil {
 		return fmt.Errorf("starting Chrome: %w", err)
 	}

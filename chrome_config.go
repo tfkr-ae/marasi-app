@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,28 +9,17 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/tfkr-ae/marasi/chrome"
-	"go.yaml.in/yaml/v3"
+	"github.com/tfkr-ae/marasi/localstore"
 )
 
 // The Chrome paths and profiles Start Chrome uses are this machine's, in
-// Marasi's own config (marasi_config.yaml in Marasi's config directory),
-// shared with the Marasi CLI and every service instance, whatever the
-// connection: Chrome runs on this machine. Like Marasi's service.Chrome,
-// every call takes marasi_config.lock, rereads the file and changes only
-// chrome_dirs or chrome_profiles.
-const (
-	marasiConfigFile     = "marasi_config.yaml"
-	marasiConfigLockFile = "marasi_config.lock"
-	chromeDirsKey        = "chrome_dirs"
-	chromeProfilesKey    = "chrome_profiles"
-	// marasiConfigLockPoll and marasiConfigLockWait bound how the app waits
-	// for another holder of marasi_config.lock.
-	marasiConfigLockPoll = 10 * time.Millisecond
-	marasiConfigLockWait = 10 * time.Second
-)
+// Marasi's machine-local SQLite store (marasi.db in Marasi's config
+// directory), shared with the Marasi CLI and every service instance,
+// whatever the connection: Chrome runs on this machine. Opening the store
+// through marasi/localstore also performs the one-time legacy import from
+// marasi_config.yaml when present.
 
 var (
 	errChromeNotFound      = errors.New("not found")
@@ -37,13 +27,7 @@ var (
 	errChromeInvalid       = errors.New("invalid")
 )
 
-// chromePathEntry is a Chrome path as marasi_config.yaml stores it.
-type chromePathEntry struct {
-	OS   string `yaml:"os"`
-	Path string `yaml:"path"`
-}
-
-// chromeSettings is the Chrome part of marasi_config.yaml.
+// chromeSettings is the Chrome part of Marasi's machine-local config.
 type chromeSettings struct {
 	paths    []chrome.PathConfig
 	profiles []string
@@ -92,159 +76,127 @@ func windowsAlias(name string) bool {
 	return strings.TrimRight(name, ". ") != name || strings.Contains(name, ":")
 }
 
-// withChromeSettings takes marasi_config.lock in Marasi's config directory,
-// rereads marasi_config.yaml and hands its Chrome settings to change. When
-// change returns a key, that key alone is written back with the settings'
-// new value; every other key stays as it was. It returns the settings as
-// they stand after the call.
-func (a *App) withChromeSettings(change func(*chromeSettings) (string, error)) (settings chromeSettings, resultErr error) {
-	settings = chromeSettings{paths: []chrome.PathConfig{}, profiles: []string{}}
-	unlock, err := lockMarasiConfig(a.marasiConfigDir)
+// withChromeStore opens Marasi's machine-local store in Marasi's config
+// directory, runs fn against it, and closes it before returning so no
+// long-lived SQLite handle or WAL read mark stays open in the desktop shell.
+func (a *App) withChromeStore(fn func(context.Context, *localstore.Store) error) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	store, err := localstore.Open(ctx, a.marasiConfigDir)
 	if err != nil {
-		return settings, err
+		return err
 	}
-	defer func() { resultErr = errors.Join(resultErr, unlock()) }()
-
-	path := filepath.Join(a.marasiConfigDir, marasiConfigFile)
-	doc, err := readConfigDocument(path)
-	if err != nil {
-		return settings, fmt.Errorf("reading %s: %w", path, err)
+	fnErr := fn(ctx, store)
+	closeErr := store.Close()
+	if fnErr != nil {
+		return fnErr
 	}
-	read, err := parseChromeSettings(doc)
-	if err != nil {
-		return settings, fmt.Errorf("reading %s: %w", path, err)
-	}
-	settings = read
-	if change == nil {
-		return settings, nil
-	}
-	next := chromeSettings{paths: slices.Clone(read.paths), profiles: slices.Clone(read.profiles)}
-	key, err := change(&next)
-	if err != nil || key == "" {
-		return settings, err
-	}
-	var value any = next.profiles
-	if key == chromeDirsKey {
-		entries := make([]chromePathEntry, len(next.paths))
-		for i, p := range next.paths {
-			entries[i] = chromePathEntry{OS: p.OS, Path: p.Path}
-		}
-		value = entries
-	}
-	if err := writeConfigKeys(path, map[string]any{key: value}); err != nil {
-		return settings, fmt.Errorf("saving %s: %w", key, err)
-	}
-	return next, nil
+	return closeErr
 }
 
-// parseChromeSettings reads chrome_dirs and chrome_profiles from a
-// marasi_config.yaml document. A section Marasi couldn't read either is an
-// error, so the app never writes over it.
-func parseChromeSettings(doc *yaml.Node) (chromeSettings, error) {
+// chromeSettings reads both Chrome paths and profiles from Marasi's
+// machine-local store in a single open.
+func (a *App) chromeSettings() (chromeSettings, error) {
 	settings := chromeSettings{paths: []chrome.PathConfig{}, profiles: []string{}}
-	if node := documentValue(doc, chromeDirsKey); node != nil {
-		var entries []chromePathEntry
-		if err := node.Decode(&entries); err != nil {
-			return settings, fmt.Errorf("%s: %w", chromeDirsKey, err)
+	err := a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		paths, err := store.ListChromePaths(ctx)
+		if err != nil {
+			return err
 		}
-		for _, entry := range entries {
-			settings.paths = append(settings.paths, chrome.PathConfig{OS: entry.OS, Path: entry.Path})
+		profiles, err := store.ListChromeProfiles(ctx)
+		if err != nil {
+			return err
 		}
-	}
-	if node := documentValue(doc, chromeProfilesKey); node != nil {
-		var names []string
-		if err := node.Decode(&names); err != nil {
-			return settings, fmt.Errorf("%s: %w", chromeProfilesKey, err)
-		}
-		settings.profiles = append(settings.profiles, names...)
-	}
-	return settings, nil
-}
-
-// lockMarasiConfig polls for an exclusive lock on marasi_config.lock in dir,
-// the lock Marasi's CLI and service instances hold while they reread and
-// write marasi_config.yaml.
-func lockMarasiConfig(dir string) (unlock func() error, err error) {
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, fmt.Errorf("creating Marasi's config directory: %w", err)
-	}
-	path := filepath.Join(dir, marasiConfigLockFile)
-	lock, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
-	if err != nil {
-		return nil, fmt.Errorf("opening %s: %w", path, err)
-	}
-	deadline := time.Now().Add(marasiConfigLockWait)
-	for {
-		err := tryLockFile(lock)
-		if err == nil {
-			return func() error { return errors.Join(unlockFile(lock), lock.Close()) }, nil
-		}
-		if !lockUnavailable(err) {
-			return nil, errors.Join(fmt.Errorf("locking %s: %w", path, err), lock.Close())
-		}
-		if !time.Now().Before(deadline) {
-			return nil, errors.Join(fmt.Errorf("locking %s: another Marasi process holds it", path), lock.Close())
-		}
-		time.Sleep(marasiConfigLockPoll)
-	}
+		settings.paths = paths
+		settings.profiles = profiles
+		return nil
+	})
+	return settings, err
 }
 
 // GetChromePaths returns the Chrome executables Start Chrome tries first.
 func (a *App) GetChromePaths() ([]chrome.PathConfig, error) {
-	settings, err := a.withChromeSettings(nil)
-	return settings.paths, err
+	paths := []chrome.PathConfig{}
+	err := a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		var err error
+		paths, err = store.ListChromePaths(ctx)
+		return err
+	})
+	return paths, err
 }
 
 // AddChromePath adds a Chrome executable for os and returns the paths.
 func (a *App) AddChromePath(path, os string) ([]chrome.PathConfig, error) {
 	entry := chrome.PathConfig{OS: os, Path: strings.TrimSpace(path)}
-	settings, err := a.withChromeSettings(func(s *chromeSettings) (string, error) {
-		switch {
-		case !validChromePath(entry):
-			return "", fmt.Errorf("adding chrome path: %w path or OS", errChromeInvalid)
-		case slices.Contains(s.paths, entry):
-			return "", fmt.Errorf("adding chrome path %s: %w", entry.Path, errChromeAlreadyExists)
+	if !validChromePath(entry) {
+		return []chrome.PathConfig{}, fmt.Errorf("adding chrome path: %w path or OS", errChromeInvalid)
+	}
+	paths := []chrome.PathConfig{}
+	err := a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		var err error
+		paths, err = store.AddChromePath(ctx, entry)
+		if errors.Is(err, localstore.ErrAlreadyExists) {
+			return fmt.Errorf("adding chrome path %s: %w", entry.Path, errChromeAlreadyExists)
 		}
-		s.paths = append(s.paths, entry)
-		return chromeDirsKey, nil
+		if err != nil {
+			return fmt.Errorf("adding chrome path %s: %w", entry.Path, err)
+		}
+		return nil
 	})
-	return settings.paths, err
+	return paths, err
 }
 
 // DeleteChromePath removes a Chrome executable and returns the paths.
 func (a *App) DeleteChromePath(path, os string) ([]chrome.PathConfig, error) {
 	entry := chrome.PathConfig{OS: os, Path: path}
-	settings, err := a.withChromeSettings(func(s *chromeSettings) (string, error) {
-		if !slices.Contains(s.paths, entry) {
-			return "", fmt.Errorf("deleting chrome path %s: %w", path, errChromeNotFound)
+	paths := []chrome.PathConfig{}
+	err := a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		var err error
+		paths, err = store.DeleteChromePath(ctx, entry)
+		if errors.Is(err, localstore.ErrNotFound) {
+			return fmt.Errorf("deleting chrome path %s: %w", path, errChromeNotFound)
 		}
-		s.paths = slices.DeleteFunc(s.paths, func(p chrome.PathConfig) bool { return p == entry })
-		return chromeDirsKey, nil
+		if err != nil {
+			return fmt.Errorf("deleting chrome path %s: %w", path, err)
+		}
+		return nil
 	})
-	return settings.paths, err
+	return paths, err
 }
 
 // GetChromeProfiles returns the Chrome profiles besides the default one.
 func (a *App) GetChromeProfiles() ([]string, error) {
-	settings, err := a.withChromeSettings(nil)
-	return settings.profiles, err
+	profiles := []string{}
+	err := a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		var err error
+		profiles, err = store.ListChromeProfiles(ctx)
+		return err
+	})
+	return profiles, err
 }
 
 // AddChromeProfile adds a Chrome profile and returns the profiles. Chrome
 // creates its user-data directory on first start.
 func (a *App) AddChromeProfile(name string) ([]string, error) {
-	settings, err := a.withChromeSettings(func(s *chromeSettings) (string, error) {
-		profile, err := validProfileName(name)
+	profile, err := validProfileName(name)
+	if err != nil {
+		return []string{}, fmt.Errorf("adding: %w", err)
+	}
+	profiles := []string{}
+	err = a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		var err error
+		profiles, err = store.AddChromeProfile(ctx, profile)
+		if errors.Is(err, localstore.ErrAlreadyExists) {
+			return fmt.Errorf("adding chrome profile %s: %w", profile, errChromeAlreadyExists)
+		}
 		if err != nil {
-			return "", fmt.Errorf("adding: %w", err)
+			return fmt.Errorf("adding chrome profile %s: %w", profile, err)
 		}
-		if slices.Contains(s.profiles, profile) {
-			return "", fmt.Errorf("adding chrome profile %s: %w", profile, errChromeAlreadyExists)
-		}
-		s.profiles = append(s.profiles, profile)
-		return chromeProfilesKey, nil
+		return nil
 	})
-	return settings.profiles, err
+	return profiles, err
 }
 
 // DeleteChromeProfile removes a Chrome profile and its user-data directory
@@ -252,24 +204,34 @@ func (a *App) AddChromeProfile(name string) ([]string, error) {
 // profiles. A listed name AddChromeProfile would refuse has no directory of
 // its own, so only its entry is removed.
 func (a *App) DeleteChromeProfile(name string) ([]string, error) {
-	settings, err := a.withChromeSettings(func(s *chromeSettings) (string, error) {
+	profiles := []string{}
+	err := a.withChromeStore(func(ctx context.Context, store *localstore.Store) error {
+		current, err := store.ListChromeProfiles(ctx)
+		if err != nil {
+			return err
+		}
 		profile := name
-		if !slices.Contains(s.profiles, profile) {
-			var err error
+		if !slices.Contains(current, profile) {
 			if profile, err = validProfileName(name); err != nil {
-				return "", fmt.Errorf("deleting: %w", err)
+				return fmt.Errorf("deleting: %w", err)
 			}
-			if !slices.Contains(s.profiles, profile) {
-				return "", fmt.Errorf("deleting chrome profile %s: %w", profile, errChromeNotFound)
+			if !slices.Contains(current, profile) {
+				return fmt.Errorf("deleting chrome profile %s: %w", profile, errChromeNotFound)
 			}
 		}
 		if err := a.removeChromeProfileDir(profile); err != nil {
-			return "", fmt.Errorf("deleting chrome profile %s: %w", profile, err)
+			return fmt.Errorf("deleting chrome profile %s: %w", profile, err)
 		}
-		s.profiles = slices.DeleteFunc(s.profiles, func(p string) bool { return p == profile })
-		return chromeProfilesKey, nil
+		profiles, err = store.DeleteChromeProfile(ctx, profile)
+		if errors.Is(err, localstore.ErrNotFound) {
+			return fmt.Errorf("deleting chrome profile %s: %w", profile, errChromeNotFound)
+		}
+		if err != nil {
+			return fmt.Errorf("deleting chrome profile %s: %w", profile, err)
+		}
+		return nil
 	})
-	return settings.profiles, err
+	return profiles, err
 }
 
 // removeChromeProfileDir removes the profile's directory only when an entry

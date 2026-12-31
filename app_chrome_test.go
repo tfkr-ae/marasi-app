@@ -1,34 +1,24 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	goruntime "runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/tfkr-ae/marasi/chrome"
-	"go.yaml.in/yaml/v3"
+	"github.com/tfkr-ae/marasi/localstore"
 )
 
 func TestAppChromeSettings(t *testing.T) {
-	t.Run("should read the paths and profiles Marasi wrote to marasi_config.yaml", func(t *testing.T) {
-		app := newTestApp(t)
-		writeMarasiConfig(t, app, "chrome_dirs:\n    - os: darwin\n      path: /Applications/Chrome.app\nchrome_profiles:\n    - work\n    - client\n")
-		paths, err := app.GetChromePaths()
-		if err != nil || !reflect.DeepEqual(paths, []chrome.PathConfig{{OS: "darwin", Path: "/Applications/Chrome.app"}}) {
-			t.Fatalf("wanted: the darwin path\ngot: %v, %v", paths, err)
-		}
-		profiles, err := app.GetChromeProfiles()
-		if err != nil || !reflect.DeepEqual(profiles, []string{"work", "client"}) {
-			t.Fatalf("wanted: [work client]\ngot: %v, %v", profiles, err)
-		}
-	})
-
 	t.Run("should start with no paths and no profiles", func(t *testing.T) {
 		app := newTestApp(t)
 		paths, err := app.GetChromePaths()
@@ -39,43 +29,168 @@ func TestAppChromeSettings(t *testing.T) {
 		if err != nil || profiles == nil || len(profiles) != 0 {
 			t.Fatalf("wanted: no profiles\ngot: %#v, %v", profiles, err)
 		}
+		assertNoLegacyYAMLArtifacts(t, app.marasiConfigDir)
 	})
 
-	t.Run("should write paths and profiles to marasi_config.yaml and keep its other keys", func(t *testing.T) {
+	t.Run("should read and write Chrome paths and profiles in marasi.db", func(t *testing.T) {
 		app := newTestApp(t)
-		writeMarasiConfig(t, app, "# machine config\nupdates:\n    channel: nightly\nupstream_proxies:\n    - name: corp\n      url: http://proxy:3128\nchrome_profiles:\n    - work\n")
 		first := chrome.PathConfig{OS: "darwin", Path: "/Applications/Chrome.app"}
 		second := chrome.PathConfig{OS: "linux", Path: "/usr/bin/google-chrome"}
-		app.AddChromePath(first.Path, first.OS)
+		if _, err := app.AddChromePath(" "+first.Path+" ", first.OS); err != nil {
+			t.Fatalf("adding first path: %v", err)
+		}
 		paths, err := app.AddChromePath(second.Path, second.OS)
 		if err != nil || !reflect.DeepEqual(paths, []chrome.PathConfig{first, second}) {
 			t.Fatalf("wanted: %v\ngot: %v, %v", []chrome.PathConfig{first, second}, paths, err)
+		}
+		if _, err := app.AddChromeProfile("work"); err != nil {
+			t.Fatalf("adding first profile: %v", err)
 		}
 		profiles, err := app.AddChromeProfile(" client ")
 		if err != nil || !reflect.DeepEqual(profiles, []string{"work", "client"}) {
 			t.Fatalf("wanted: [work client]\ngot: %v, %v", profiles, err)
 		}
 
-		var written struct {
-			Updates         map[string]string   `yaml:"updates"`
-			UpstreamProxies []map[string]string `yaml:"upstream_proxies"`
-			ChromeDirs      []map[string]string `yaml:"chrome_dirs"`
-			ChromeProfiles  []string            `yaml:"chrome_profiles"`
+		// Verify persistence in marasi.db via localstore directly.
+		cfg := readMachineConfig(t, app.marasiConfigDir)
+		if !reflect.DeepEqual(cfg.ChromePaths, []chrome.PathConfig{first, second}) {
+			t.Fatalf("wanted marasi.db chrome_paths %v\ngot: %v", []chrome.PathConfig{first, second}, cfg.ChromePaths)
 		}
-		text := marasiConfigText(t, app)
-		if err := yaml.Unmarshal([]byte(text), &written); err != nil {
-			t.Fatalf("parsing marasi_config.yaml: %v\n%s", err, text)
+		if !reflect.DeepEqual(cfg.ChromeProfiles, []string{"work", "client"}) {
+			t.Fatalf("wanted marasi.db chrome_profiles [work client]\ngot: %v", cfg.ChromeProfiles)
 		}
-		want := []map[string]string{{"os": "darwin", "path": "/Applications/Chrome.app"}, {"os": "linux", "path": "/usr/bin/google-chrome"}}
-		if !reflect.DeepEqual(written.ChromeDirs, want) || !reflect.DeepEqual(written.ChromeProfiles, []string{"work", "client"}) {
-			t.Fatalf("wanted: chrome_dirs %v and chrome_profiles [work client]\ngot:\n%s", want, text)
+
+		// Remove one path and verify the other remains.
+		paths, err = app.DeleteChromePath(first.Path, first.OS)
+		if err != nil || !reflect.DeepEqual(paths, []chrome.PathConfig{second}) {
+			t.Fatalf("wanted: [%v]\ngot: %v, %v", second, paths, err)
 		}
-		if written.Updates["channel"] != "nightly" || len(written.UpstreamProxies) != 1 || written.UpstreamProxies[0]["url"] != "http://proxy:3128" || !strings.Contains(text, "# machine config") {
-			t.Fatalf("wanted: the other keys kept\ngot:\n%s", text)
-		}
+
+		assertNoLegacyYAMLArtifacts(t, app.marasiConfigDir)
 		if appText := readAppConfig(t, app.Config.ConfigDir); strings.Contains(appText, "chrome_paths") || strings.Contains(appText, "chrome_profiles") {
 			t.Fatalf("wanted: no Chrome settings in marasi_appconfig.yaml\ngot:\n%s", appText)
 		}
+	})
+
+	t.Run("should automatically migrate legacy marasi_config.yaml once into marasi.db and keep other machine settings", func(t *testing.T) {
+		app := newTestApp(t)
+		writeLegacyMarasiConfig(t, app, "# machine config\nupdates:\n    channel: nightly\nupstream_proxies:\n    - name: corp\n      url: http://proxy:3128\nchrome_dirs:\n    - os: darwin\n      path: /Applications/Chrome.app\nchrome_profiles:\n    - work\n")
+
+		paths, err := app.GetChromePaths()
+		if err != nil || !reflect.DeepEqual(paths, []chrome.PathConfig{{OS: "darwin", Path: "/Applications/Chrome.app"}}) {
+			t.Fatalf("wanted: imported darwin path\ngot: %v, %v", paths, err)
+		}
+		profiles, err := app.GetChromeProfiles()
+		if err != nil || !reflect.DeepEqual(profiles, []string{"work"}) {
+			t.Fatalf("wanted: [work]\ngot: %v, %v", profiles, err)
+		}
+
+		// Legacy YAML is backed up and no longer active.
+		assertNoLegacyYAMLArtifacts(t, app.marasiConfigDir)
+		bakInfo, err := os.Stat(filepath.Join(app.marasiConfigDir, "marasi_config.yaml.bak"))
+		if err != nil {
+			t.Fatalf("wanted marasi_config.yaml.bak after migration: %v", err)
+		}
+		if goruntime.GOOS != "windows" && bakInfo.Mode().Perm() != 0600 {
+			t.Fatalf("wanted backup permissions 0600\ngot: %o", bakInfo.Mode().Perm())
+		}
+
+		// Mutations write to marasi.db while preserving other imported settings.
+		second := chrome.PathConfig{OS: "linux", Path: "/usr/bin/google-chrome"}
+		paths, err = app.AddChromePath(second.Path, second.OS)
+		if err != nil || len(paths) != 2 {
+			t.Fatalf("wanted: 2 paths\ngot: %v, %v", paths, err)
+		}
+		profiles, err = app.AddChromeProfile(" client ")
+		if err != nil || !reflect.DeepEqual(profiles, []string{"work", "client"}) {
+			t.Fatalf("wanted: [work client]\ngot: %v, %v", profiles, err)
+		}
+
+		cfg := readMachineConfig(t, app.marasiConfigDir)
+		if cfg.Updates.Channel != "nightly" || len(cfg.UpstreamProxies) != 1 || cfg.UpstreamProxies[0].Name != "corp" || cfg.UpstreamProxies[0].URL != "http://proxy:3128" {
+			t.Fatalf("wanted: imported updates and upstream_proxies preserved\ngot: %+v", cfg)
+		}
+		if !reflect.DeepEqual(cfg.ChromeProfiles, []string{"work", "client"}) {
+			t.Fatalf("wanted: [work client]\ngot: %v", cfg.ChromeProfiles)
+		}
+		assertNoLegacyYAMLArtifacts(t, app.marasiConfigDir)
+
+		// One-time import: a later marasi_config.yaml is ignored.
+		writeLegacyMarasiConfig(t, app, "chrome_profiles:\n    - stale\n")
+		profiles, err = app.GetChromeProfiles()
+		if err != nil || !reflect.DeepEqual(profiles, []string{"work", "client"}) {
+			t.Fatalf("wanted: stale YAML not re-imported ([work client])\ngot: %v, %v", profiles, err)
+		}
+	})
+
+	t.Run("should coordinate Chrome settings safely across concurrent instances sharing marasi.db", func(t *testing.T) {
+		app1 := newTestApp(t)
+		app2 := newApp(app1.Config.ConfigDir)
+		app2.marasiConfigDir = app1.marasiConfigDir
+
+		store, err := localstore.Open(context.Background(), app1.marasiConfigDir)
+		if err != nil {
+			t.Fatalf("opening peer localstore: %v", err)
+		}
+		defer store.Close()
+
+		const workers = 6
+		errs := make(chan error, workers*3)
+		var wg sync.WaitGroup
+		for i := range workers {
+			wg.Add(3)
+			go func(idx int) {
+				defer wg.Done()
+				_, err := app1.AddChromeProfile(fmt.Sprintf("app1-%d", idx))
+				if err != nil {
+					errs <- fmt.Errorf("app1 profile %d: %w", idx, err)
+				}
+			}(i)
+			go func(idx int) {
+				defer wg.Done()
+				_, err := app2.AddChromePath(fmt.Sprintf("/opt/chrome-%d", idx), "linux")
+				if err != nil {
+					errs <- fmt.Errorf("app2 path %d: %w", idx, err)
+				}
+			}(i)
+			go func(idx int) {
+				defer wg.Done()
+				_, err := store.AddChromeProfile(context.Background(), fmt.Sprintf("cli-%d", idx))
+				if err != nil {
+					errs <- fmt.Errorf("store profile %d: %w", idx, err)
+				}
+			}(i)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatal(err)
+		}
+
+		profiles, err := app1.GetChromeProfiles()
+		if err != nil {
+			t.Fatalf("reading profiles: %v", err)
+		}
+		paths, err := app1.GetChromePaths()
+		if err != nil {
+			t.Fatalf("reading paths: %v", err)
+		}
+		if len(profiles) != workers*2 {
+			t.Fatalf("wanted %d profiles\ngot %d: %v", workers*2, len(profiles), profiles)
+		}
+		if len(paths) != workers {
+			t.Fatalf("wanted %d paths\ngot %d: %v", workers, len(paths), paths)
+		}
+		for i := range workers {
+			if !slices.Contains(profiles, fmt.Sprintf("app1-%d", i)) || !slices.Contains(profiles, fmt.Sprintf("cli-%d", i)) {
+				t.Fatalf("missing concurrent profile %d in %v", i, profiles)
+			}
+			wantPath := chrome.PathConfig{OS: "linux", Path: fmt.Sprintf("/opt/chrome-%d", i)}
+			if !slices.Contains(paths, wantPath) {
+				t.Fatalf("missing concurrent path %v in %v", wantPath, paths)
+			}
+		}
+		assertNoLegacyYAMLArtifacts(t, app1.marasiConfigDir)
 	})
 
 	t.Run("should use the CLI's config directory override as Marasi's config directory", func(t *testing.T) {
@@ -87,19 +202,11 @@ func TestAppChromeSettings(t *testing.T) {
 		}
 	})
 
-	t.Run("should remove a path and leave the others", func(t *testing.T) {
-		app := newTestApp(t)
-		app.AddChromePath("/a", "darwin")
-		app.AddChromePath("/b", "darwin")
-		paths, err := app.DeleteChromePath("/a", "darwin")
-		if err != nil || !reflect.DeepEqual(paths, []chrome.PathConfig{{OS: "darwin", Path: "/b"}}) {
-			t.Fatalf("wanted: only /b\ngot: %v, %v", paths, err)
-		}
-	})
-
 	t.Run("should remove a profile and its Chrome user data", func(t *testing.T) {
 		app := newTestApp(t)
-		app.AddChromeProfile("work")
+		if _, err := app.AddChromeProfile("work"); err != nil {
+			t.Fatalf("adding profile: %v", err)
+		}
 		userData := filepath.Join(app.marasiConfigDir, "chrome_profiles", "work")
 		if err := os.MkdirAll(filepath.Join(userData, "Default"), 0700); err != nil {
 			t.Fatal(err)
@@ -121,14 +228,14 @@ func TestAppChromeSettings(t *testing.T) {
 			names = append(names, "...", ". .", "work.", "work::$INDEX_ALLOCATION")
 		}
 		for _, name := range names {
-			if _, err := app.AddChromeProfile(name); !errors.Is(err, errChromeInvalid) {
-				t.Errorf("adding %q: wanted: %v\ngot: %v", name, errChromeInvalid, err)
+			if _, err := app.AddChromeProfile(name); !errors.Is(err, errChromeInvalid) || !strings.Contains(err.Error(), codeChromeProfileInvalid) {
+				t.Errorf("adding %q: wanted: %v (%s)\ngot: %v", name, errChromeInvalid, codeChromeProfileInvalid, err)
 			}
-			if err := app.StartBrowser(ChromeStart{ConnectionKind: "local", ProxyListener: "127.0.0.1:8080", SPKIHash: "h", Profile: name}); !errors.Is(err, errChromeInvalid) {
-				t.Errorf("starting %q: wanted: %v\ngot: %v", name, errChromeInvalid, err)
+			if err := app.StartBrowser(ChromeStart{ConnectionKind: "local", ProxyListener: "127.0.0.1:8080", SPKIHash: "h", Profile: name}); !errors.Is(err, errChromeInvalid) || !strings.Contains(err.Error(), codeChromeProfileInvalid) {
+				t.Errorf("starting %q: wanted: %v (%s)\ngot: %v", name, errChromeInvalid, codeChromeProfileInvalid, err)
 			}
-			if _, err := app.DeleteChromeProfile(name); !errors.Is(err, errChromeInvalid) {
-				t.Errorf("removing unlisted %q: wanted: %v\ngot: %v", name, errChromeInvalid, err)
+			if _, err := app.DeleteChromeProfile(name); !errors.Is(err, errChromeInvalid) || !strings.Contains(err.Error(), codeChromeProfileInvalid) {
+				t.Errorf("removing unlisted %q: wanted: %v (%s)\ngot: %v", name, errChromeInvalid, codeChromeProfileInvalid, err)
 			}
 		}
 		if len(*launches) != 0 {
@@ -139,7 +246,7 @@ func TestAppChromeSettings(t *testing.T) {
 	t.Run("should refuse to start a listed invalid name", func(t *testing.T) {
 		app := newTestApp(t)
 		launches := recordChromeLaunches(app)
-		writeMarasiConfig(t, app, "chrome_profiles:\n    - .\n")
+		writeLegacyMarasiConfig(t, app, "chrome_profiles:\n    - .\n")
 		err := app.StartBrowser(ChromeStart{ConnectionKind: "local", ProxyListener: "127.0.0.1:8080", SPKIHash: "h", Profile: "."})
 		if !errors.Is(err, errChromeInvalid) || len(*launches) != 0 {
 			t.Fatalf("wanted: %v and no launch\ngot: %v, %+v", errChromeInvalid, err, *launches)
@@ -153,7 +260,7 @@ func TestAppChromeSettings(t *testing.T) {
 		for _, name := range names {
 			config += fmt.Sprintf("    - %q\n", name)
 		}
-		writeMarasiConfig(t, app, config)
+		writeLegacyMarasiConfig(t, app, config)
 		data := filepath.Join(app.marasiConfigDir, "chrome_profiles", "work", "Default")
 		if err := os.MkdirAll(data, 0700); err != nil {
 			t.Fatal(err)
@@ -171,7 +278,12 @@ func TestAppChromeSettings(t *testing.T) {
 
 	t.Run("should keep the directory of a profile whose name differs only in case", func(t *testing.T) {
 		app := newTestApp(t)
-		writeMarasiConfig(t, app, "chrome_profiles:\n    - work\n    - WORK\n")
+		if _, err := app.AddChromeProfile("work"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.AddChromeProfile("WORK"); err != nil {
+			t.Fatal(err)
+		}
 		data := filepath.Join(app.marasiConfigDir, "chrome_profiles", "work")
 		if err := os.MkdirAll(data, 0700); err != nil {
 			t.Fatal(err)
@@ -187,9 +299,12 @@ func TestAppChromeSettings(t *testing.T) {
 
 	t.Run("should refuse bad or repeated paths and profiles and change nothing", func(t *testing.T) {
 		app := newTestApp(t)
-		app.AddChromePath("/a", "darwin")
-		app.AddChromeProfile("work")
-		before := marasiConfigText(t, app)
+		if _, err := app.AddChromePath("/a", "darwin"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.AddChromeProfile("work"); err != nil {
+			t.Fatal(err)
+		}
 		refusals := map[string]func() error{
 			"a repeated path":    func() error { _, err := app.AddChromePath("/a", "darwin"); return err },
 			"an empty path":      func() error { _, err := app.AddChromePath("", "darwin"); return err },
@@ -204,8 +319,13 @@ func TestAppChromeSettings(t *testing.T) {
 				t.Errorf("%s: wanted: an error\ngot: nil", name)
 			}
 		}
-		if after := marasiConfigText(t, app); after != before {
-			t.Fatalf("wanted: marasi_config.yaml unchanged\ngot:\n%s", after)
+		paths, err := app.GetChromePaths()
+		if err != nil || !reflect.DeepEqual(paths, []chrome.PathConfig{{OS: "darwin", Path: "/a"}}) {
+			t.Fatalf("wanted: paths unchanged ([/a])\ngot: %v, %v", paths, err)
+		}
+		profiles, err := app.GetChromeProfiles()
+		if err != nil || !reflect.DeepEqual(profiles, []string{"work"}) {
+			t.Fatalf("wanted: profiles unchanged ([work])\ngot: %v, %v", profiles, err)
 		}
 	})
 }
@@ -395,21 +515,36 @@ func readFakeChromeArgs(t *testing.T, argsPath string) string {
 	}
 }
 
-// writeMarasiConfig writes text as marasi_config.yaml in app's Marasi
-// config directory.
-func writeMarasiConfig(t *testing.T, app *App, text string) {
+// writeLegacyMarasiConfig writes text as a legacy marasi_config.yaml in app's
+// Marasi config directory.
+func writeLegacyMarasiConfig(t *testing.T, app *App, text string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(app.marasiConfigDir, "marasi_config.yaml"), []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// marasiConfigText reads marasi_config.yaml in app's Marasi config directory.
-func marasiConfigText(t *testing.T, app *App) string {
+// readMachineConfig opens marasi.db in configDir and returns its machine config snapshot.
+func readMachineConfig(t *testing.T, configDir string) localstore.MachineConfigSnapshot {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(app.marasiConfigDir, "marasi_config.yaml"))
+	store, err := localstore.Open(context.Background(), configDir)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("opening localstore: %v", err)
 	}
-	return string(data)
+	defer store.Close()
+	cfg, err := store.ReadMachineConfig(context.Background())
+	if err != nil {
+		t.Fatalf("reading machine config: %v", err)
+	}
+	return cfg
+}
+
+// assertNoLegacyYAMLArtifacts verifies neither marasi_config.yaml nor marasi_config.lock exists.
+func assertNoLegacyYAMLArtifacts(t *testing.T, configDir string) {
+	t.Helper()
+	for _, name := range []string{"marasi_config.yaml", "marasi_config.lock"} {
+		if _, err := os.Stat(filepath.Join(configDir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("wanted no %s in %s\ngot: %v", name, configDir, err)
+		}
+	}
 }

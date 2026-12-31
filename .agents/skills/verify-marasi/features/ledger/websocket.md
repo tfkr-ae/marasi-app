@@ -25,7 +25,7 @@ A failed or dropped upgrade reaches the Ledger live through `websocket.handshake
 | Flag | Edge | Produce it |
 | --- | --- | --- |
 | `Proxy` | warning | Any close Marasi sends, for example after `Too large` |
-| `Too large` | error | Add `websocket_max_message_size: 1024` to `marasi_config.yaml` in the isolated config directory, run `scripts/restart.sh`, then send a 2 KB message. Marasi closes with 1009 to the sender and 1001 to the receiver; `Size` reads `> <size seen>` |
+| `Too large` | error | Set `websocket_max_message_size` to `1024` in `marasi.db` (via `marasi service settings set --websocket-max-message-size 1024` or Settings → Limits), then send a 2 KB message. Marasi closes with 1009 to the sender and 1001 to the receiver; `Size` reads `> <size seen>` |
 | `Corrupt` | error | On a deflate connection, send an RSV1 frame whose payload is not valid deflate (close 1007) |
 | `Cut short` | error | Start a fragmented message and drop the TCP connection before its final frame |
 | `Bad close` | error | Send a close frame with an invalid code or a 1-byte payload |

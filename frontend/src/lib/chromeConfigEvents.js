@@ -1,9 +1,9 @@
 // The service's chrome.* events, for the pages that show Chrome paths and
 // profiles (Settings → Browser, Home's Start Chrome). Those live in Marasi's
-// marasi_config.yaml on the machine that runs the service. The app reads
-// this machine's copy (chrome_config.go), so the events say it changed
-// (such as `marasi chrome …` from the CLI) only on the local connection; a
-// remote's describe the remote host's file and are ignored.
+// marasi.db on the machine that runs the service. The app reads this
+// machine's copy (chrome_config.go), so the events say it changed (such as
+// `marasi chrome …` from the CLI) only on the local connection; a remote's
+// describe the remote host's store and are ignored.
 
 /**
  * The handlers by event name. `connectionKind()` gives the active
