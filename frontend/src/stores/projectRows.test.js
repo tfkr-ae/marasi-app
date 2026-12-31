@@ -105,20 +105,23 @@ test("while another project opens, the open one can be opened to go back to it",
   assert.equal(open.open, true);
   assert.deepEqual(open.actions.open, { disabled: false, reason: null });
   assert.equal(open.actions.rename.disabled, true);
+  assert.equal(open.actions.export.disabled, true);
 });
 
-test("the open project can't be opened again, renamed or deleted, each with its reason", () => {
+test("the open project can be exported, not opened again, renamed or deleted, each with its reason", () => {
   const [open, other] = rows({ manages: true }).rows;
   assert.deepEqual(open.actions, {
     open: { disabled: true, reason: "Already open" },
     rename: { disabled: true, reason: "Switch to another project first" },
     duplicate: { disabled: false, reason: null },
+    export: { disabled: false, reason: null },
     delete: { disabled: true, reason: "Switch to another project first" },
   });
   assert.deepEqual(other.actions, {
     open: { disabled: false, reason: null },
     rename: { disabled: false, reason: null },
     duplicate: { disabled: false, reason: null },
+    export: { disabled: true, reason: "Open this project first" },
     delete: { disabled: false, reason: null },
   });
 });

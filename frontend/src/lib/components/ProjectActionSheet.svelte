@@ -8,7 +8,7 @@
     import { createEventDispatcher } from "svelte";
     import { fade, fly } from "svelte/transition";
     import { modeCurrent } from "@skeletonlabs/skeleton";
-    import { Clipboard, Copy, Pencil, Trash2 } from "lucide-svelte";
+    import { Clipboard, Copy, Download, Pencil, Trash2 } from "lucide-svelte";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 
     /** The project row whose actions are shown (projectRows). */
@@ -62,6 +62,11 @@
                 {#if actions.duplicate}
                     <li><button type="button" class="sheet-action" disabled={actions.duplicate.disabled || busy} on:click={() => dispatch("duplicate")}>
                         <Copy size={16} aria-hidden="true" />Duplicate
+                    </button></li>
+                {/if}
+                {#if actions.export}
+                    <li><button type="button" class="sheet-action" data-testid="project-export" disabled={actions.export.disabled || busy} on:click={() => dispatch("export")}>
+                        <Download size={16} aria-hidden="true" />Export{#if actions.export.disabled}<span class="sheet-why">Open first</span>{/if}
                     </button></li>
                 {/if}
                 <li><button type="button" class="sheet-action" on:click={() => dispatch("copy")}><Clipboard size={16} aria-hidden="true" />Copy Path</button></li>

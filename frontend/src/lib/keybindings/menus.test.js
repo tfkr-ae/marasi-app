@@ -976,3 +976,11 @@ test("Workshop splits shared, Bench, and Rigs shortcuts by workshopMode", () => 
   assert.ok(contextsConflict(CONTEXTS, "workshop.rigs", "workshop"));
   assert.ok(!contextsConflict(CONTEXTS, "workshop.bench", "workshop.rigs"));
 });
+
+test("⌘⌥E / Ctrl+Alt+E resolves to global.export-project in every context", () => {
+  const dispatcher = mac();
+  const press = () => keydown("Dead", "KeyE", { metaKey: true, altKey: true });
+  for (const state of [on("/"), on("/ledger"), on("/ledger", requestDrawer()), on("/launchpad"), on("/logbook"), on("/settings")]) {
+    assert.equal(dispatcher.resolve(press(), state), "global.export-project", state.route);
+  }
+});

@@ -40,14 +40,23 @@ function compare(sort) {
 const enabled = { disabled: false, reason: null };
 const refused = (reason) => ({ disabled: true, reason });
 const SWITCH_FIRST = refused("Switch to another project first");
+const OPEN_FIRST = refused("Open this project first");
 
 // What a row offers: Open always (for the open project only while another
-// is `opening`, to go back to it); Rename, Duplicate and Delete when the
-// service manages projects (`manages`); Show in Finder where this machine
-// can browse the files (`fileBrowsing`).
+// is `opening`, to go back to it); Rename, Duplicate, Export (for the open
+// project, unless another is opening) and Delete when the service manages
+// projects (`manages`); Show in Finder where this machine can browse the
+// files (`fileBrowsing`).
 function actionsFor(open, { manages, fileBrowsing, opening }) {
   const actions = { open: open && !opening ? refused("Already open") : enabled };
-  if (manages) Object.assign(actions, { rename: open ? SWITCH_FIRST : enabled, duplicate: enabled, delete: open ? SWITCH_FIRST : enabled });
+  if (manages) {
+    Object.assign(actions, {
+      rename: open ? SWITCH_FIRST : enabled,
+      duplicate: enabled,
+      export: open && !opening ? enabled : OPEN_FIRST,
+      delete: open ? SWITCH_FIRST : enabled,
+    });
+  }
   if (fileBrowsing) actions.reveal = enabled;
   return actions;
 }

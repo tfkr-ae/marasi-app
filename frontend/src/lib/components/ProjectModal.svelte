@@ -23,11 +23,11 @@
     import ProjectActionSheet from "./ProjectActionSheet.svelte";
     import ProjectFilterField from "./ProjectFilterField.svelte";
     import ProjectRenameField from "./ProjectRenameField.svelte";
-    import { openNewProject } from "../globalActions.js";
+    import { openExportProject, openNewProject } from "../globalActions.js";
     import { interceptModalEscape, modalClosed } from "../overlayIsolation.js";
     import { neutralVariant, primaryVariant } from "../launchpad/format.js";
     import { OpenFileDialog, RevealProjectFile } from "../bindings/github.com/tfkr-ae/marasi-app/app.js";
-    import { ArrowDown, ArrowUp, Copy, FolderOpen, FolderSearch, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-svelte";
+    import { ArrowDown, ArrowUp, Copy, Download, FolderOpen, FolderSearch, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-svelte";
 
     export let parent;
     const modalStore = getModalStore();
@@ -128,6 +128,14 @@
         modalStore.close();
         await modalClosed();
         openNewProject(toastStore, modalStore);
+    }
+
+    // Export Project once Projects has faded out (modalClosed).
+    async function exportProject(row) {
+        if (row.actions.export?.disabled || actions.busy) return;
+        modalStore.close();
+        await modalClosed();
+        openExportProject(toastStore, modalStore, { project: row.project });
     }
 
     async function select(index) {
@@ -345,6 +353,7 @@
                             on:close={closeSheet}
                             on:rename={() => fromSheet(startRename)}
                             on:duplicate={() => fromSheet(duplicate)}
+                            on:export={() => fromSheet(exportProject)}
                             on:copy={() => fromSheet(copyPath)}
                             on:delete={() => fromSheet(deleteFromSheet)}
                             on:open={() => fromSheet(openRow)} />
@@ -379,7 +388,7 @@
                                 </button>
                             </th>
                         {/each}
-                        <th class="px-3 py-2 w-44"><span class="sr-only">Actions</span></th>
+                        <th class="px-3 py-2 w-52"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -444,6 +453,13 @@
                                                     data-testid="project-duplicate"
                                                     disabled={row.actions.duplicate.disabled || busyKey === row.key}
                                                     on:click|stopPropagation={() => duplicate(row)}><Copy size={14} /></button>
+                                        {/if}
+                                        {#if row.actions.export}
+                                            <button aria-label="Export {row.project.name}"
+                                                    title={row.actions.export.reason ?? "Export"}
+                                                    data-testid="project-export"
+                                                    disabled={row.actions.export.disabled || busyKey === row.key}
+                                                    on:click|stopPropagation={() => exportProject(row)}><Download size={14} aria-hidden="true" /></button>
                                         {/if}
                                         {#if row.actions.delete}
                                             <button aria-label="Delete {row.project.name}"

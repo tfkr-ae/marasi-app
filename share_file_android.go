@@ -15,29 +15,58 @@ import (
 // share/ under the app's files directory, which the FileProvider serves
 // (build/android/.../xml/file_paths.xml). Android doesn't report whether
 // the researcher picked a target, so the name comes back either way.
-func init() { platformShareFile = shareFileAndroid }
+func init() {
+	platformShareFile = shareFileAndroid
+	platformPrepareShare = prepareShareFileAndroid
+}
 
 func shareFileAndroid(name string, data []byte) (string, error) {
+	target, err := prepareShareFileAndroid(name)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(target.finalPath, data, 0600); err != nil {
+		target.cleanup()
+		return "", fmt.Errorf("sharing %s: %w", name, err)
+	}
+	return target.share()
+}
+
+// prepareShareFileAndroid ensures the FileProvider share/ directory exists so
+// download_file.go can stream into a temp file there and atomically rename it
+// to finalPath without copying or buffering in memory.
+func prepareShareFileAndroid(name string) (*shareFileTarget, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("sharing %s: %w", name, err)
+		return nil, fmt.Errorf("sharing %s: %w", name, err)
 	}
 	dir := filepath.Join(home, "share")
-	// Only the latest shared file is kept: the share sheet reads it once.
-	_ = os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "", fmt.Errorf("sharing %s: %w", name, err)
+		return nil, fmt.Errorf("sharing %s: %w", name, err)
 	}
 	base := filepath.Base(name)
-	path := filepath.Join(dir, base)
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		return "", fmt.Errorf("sharing %s: %w", name, err)
-	}
-	kind := mime.TypeByExtension(filepath.Ext(base))
-	if kind == "" {
-		kind = "application/octet-stream"
-	}
-	payload, _ := json.Marshal(map[string]string{"file": path, "mime": kind, "name": base})
-	application.Android.Share(string(payload))
-	return base, nil
+	finalPath := filepath.Join(dir, base)
+	return &shareFileTarget{
+		dir:       dir,
+		finalPath: finalPath,
+		// download_file.go removes its own temp file on cancel/error.
+		cleanup: func() {},
+		share: func() (string, error) {
+			// Keep only the newly shared file so old exports do not accumulate.
+			if entries, err := os.ReadDir(dir); err == nil {
+				for _, entry := range entries {
+					if entry.Name() != base {
+						_ = os.RemoveAll(filepath.Join(dir, entry.Name()))
+					}
+				}
+			}
+			kind := mime.TypeByExtension(filepath.Ext(base))
+			if kind == "" {
+				kind = "application/octet-stream"
+			}
+			payload, _ := json.Marshal(map[string]string{"file": finalPath, "mime": kind, "name": base})
+			application.Android.Share(string(payload))
+			return base, nil
+		},
+	}, nil
 }

@@ -39,6 +39,7 @@ func (a *App) useDesktopRuntime() {
 		}).PromptForSingleSelection())
 	}
 	a.shareFile = platformShareFile
+	a.prepareShare = platformPrepareShare
 	a.revealFile = runReveal
 	if serverBuild {
 		a.revealFile = serverReveal(os.Getenv(revealLogEnv))

@@ -11,7 +11,7 @@ import { setWindowTitle } from "./runtime.js";
 import { checkpointHeldModal } from "./checkpointHeld.js";
 import { marasiConfig } from "../stores.js";
 import { homeStore } from "../stores/homeStore.js";
-import { projectStore } from "../stores/projectStore.js";
+import { loadedProject, projectStore } from "../stores/projectStore.js";
 import { projectTarget } from "../stores/projectApi.js";
 
 import { toastDone, toastError } from "./toasts.js";
@@ -159,6 +159,19 @@ export async function openNewProject(toastStore, modalStore) {
 					},
 				},
 	);
+}
+
+// The Export Project modal for the currently open project.
+export function openExportProject(toastStore, modalStore, { project } = {}) {
+	const current = project ?? get(loadedProject);
+	if (!current || get(modalStore)[0]) return;
+	modalStore.trigger({
+		type: "component",
+		component: "ExportProject",
+		toggleAction: "global.export-project",
+		title: "Export Project",
+		meta: { project: current },
+	});
 }
 
 export function listenerModal(toastStore) {

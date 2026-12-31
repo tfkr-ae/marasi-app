@@ -86,7 +86,7 @@ test("the global menu groups gather Marasi's own actions as the spec lists them"
     "go-home", "go-ledger", "go-compass", "go-checkpoint", "go-launchpad",
     "go-armory", "go-logbook", "go-extensions", "go-workshop", "go-cyberchef", "go-excalidraw", "go-interact", "go-settings",
   ]);
-  assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "new-project", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
+  assert.deepEqual(inGroup("project").sort(), ["check-for-updates", "connections", "export-project", "new-project", "open-project", "open-service-log", "setup-listener", "toggle-listener"]);
   assert.deepEqual(inGroup("browser").sort(), ["copy-certificate", "download-certificate", "start-chrome", "toggle-intercept"]);
   assert.deepEqual(inGroup("appearance").sort(), [
     "decrease-text-size", "increase-text-size", "reset-text-size", "toggle-hidden-headers", "toggle-light-mode", "toggle-vim",

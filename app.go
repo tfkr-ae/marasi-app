@@ -49,6 +49,13 @@ type App struct {
 	// and the write after it: it opens the platform share sheet for a file
 	// of these bytes and returns its name (or "" when cancelled on iOS).
 	shareFile func(name string, data []byte) (string, error)
+	// prepareShare, set on iOS and Android and nil on desktop, prepares a
+	// staging location for a streamed file download before sharing it.
+	prepareShare func(name string) (*shareFileTarget, error)
+	// downloads tracks active streamed file downloads so they can be
+	// cancelled by transfer id, on window close, or on app shutdown
+	// (download_file.go).
+	downloads fileDownloads
 	// setClipboardText puts text on the system clipboard. Tests replace it.
 	setClipboardText func(text string) error
 	// openAddress opens a web address in the default browser (open_link.go).
@@ -310,6 +317,7 @@ func (a *App) ConfirmServiceRestart(ctx context.Context, openWebSockets int) (bo
 // every owned run (a local instance's run the app started, in this launch
 // or an earlier one); after "Restart now" it stops none, and relaunches.
 func (a *App) ServiceShutdown() error {
+	a.downloads.cancelAll()
 	a.eventsRelay.close()
 	a.stopUpdateChecks()
 	a.CancelUpdateDownload()

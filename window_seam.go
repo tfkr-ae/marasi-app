@@ -155,6 +155,7 @@ func (a *App) windowClosed(id uint) {
 	a.work.drop(id)
 	a.windowsAt.drop(id)
 	a.closeViewsOf(id)
+	a.downloads.cancelWindow(id)
 	a.eventsRelay.windowClosed(id)
 	a.endClosing(id)
 	a.windowsChanged()

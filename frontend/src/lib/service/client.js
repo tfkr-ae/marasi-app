@@ -259,9 +259,19 @@ export function createServiceClient({ fetch, EventSource }) {
       generationAbort = new AbortController();
     },
     /**
+     * Returns the active connection's `{ url, password }` resolved for `path`
+     * (or null when no connection is active), for Go's streaming file download
+     * helper (`DownloadFileAs`). Passwords stay out of stores and state.
+     */
+    target(path) {
+      if (!connection) return null;
+      return { url: urlFor(path), password: connection.password ?? "" };
+    },
+    /**
      * The client's calls bound to the connection it points at now:
-     * `{live(), request, get, post, put, del}`. Once use() moves on,
-     * live() is false and each call rejects as superseded, unsent.
+     * `{live(), signal, target, request, get, post, put, del}`. Once use()
+     * moves on, live() is false, signal aborts, and each call rejects as
+     * superseded, unsent.
      */
     bind() {
       const bound = generation;
@@ -269,6 +279,12 @@ export function createServiceClient({ fetch, EventSource }) {
       const call = (method, path, options = {}) => request(method, path, { ...options, bound, boundSignal });
       return {
         live: () => bound === generation,
+        signal: boundSignal,
+        target: (path) => {
+          if (bound !== generation) throw superseded(`GET ${path}`);
+          if (!connection) return null;
+          return { url: urlFor(path), password: connection.password ?? "" };
+        },
         request: call,
         get: (path, query, options) => call("GET", path, { ...options, query }),
         post: (path, body, query, options) => call("POST", path, { ...options, body, query }),

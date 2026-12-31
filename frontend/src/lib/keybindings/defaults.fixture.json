@@ -21,6 +21,7 @@
     "global.jump-to-toast": {"macos":["meta+."],"windows-linux":["ctrl+."]},
     "global.open-project": {"macos":["meta+alt+o"],"windows-linux":["ctrl+alt+o"]},
     "global.new-project": {"macos":["meta+alt+n"],"windows-linux":["ctrl+alt+n"]},
+    "global.export-project": {"macos":["meta+alt+e"],"windows-linux":["ctrl+alt+e"]},
     "global.setup-listener": {"macos":["meta+alt+shift+p"],"windows-linux":["ctrl+alt+shift+p"]},
     "global.toggle-listener": {"macos":["meta+alt+p"],"windows-linux":["ctrl+alt+p"]},
     "global.toggle-vim": {"macos":["meta+alt+v"],"windows-linux":["ctrl+alt+v"]},

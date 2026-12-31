@@ -28,6 +28,27 @@ const (
 	// codeChromeProfileInvalid: the Chrome profile's name isn't a directory
 	// of its own, such as "." (chrome_config.go).
 	codeChromeProfileInvalid = "chrome_profile_invalid"
+	// codeDownloadCancelled: an in-flight streamed download was cancelled by
+	// the user, a connection switch, or closing the window/app (download_file.go).
+	codeDownloadCancelled = "download_cancelled"
+	// codeSaveDialogUnavailable: the build has no native save dialog (such as
+	// -tags server without a stub path), so the frontend explains the fallback.
+	codeSaveDialogUnavailable = "save_dialog_unavailable"
+	// codeDownloadUnreachable: the streamed download could not reach the URL.
+	codeDownloadUnreachable = "download_unreachable"
+	// codeDownloadInterrupted: the connection dropped, timed out, or ended
+	// before Content-Length bytes arrived; any temp file was removed.
+	codeDownloadInterrupted = "download_interrupted"
+	// codeDownloadWriteFailed: creating, writing, closing, or renaming the
+	// file on disk failed; any temp file was removed.
+	codeDownloadWriteFailed = "download_write_failed"
+	// codeDownloadUnauthorized: the endpoint rejected authentication (HTTP 401).
+	codeDownloadUnauthorized = "download_unauthorized"
+	// codeDownloadNotFound: the endpoint answered HTTP 404.
+	codeDownloadNotFound = "download_not_found"
+	// codeDownloadHTTPFailed: the endpoint answered a non-2xx HTTP status
+	// without a recognized error code.
+	codeDownloadHTTPFailed = "download_http_failed"
 )
 
 // codedError wraps err with what and code: "<what>: <code>: <err>". The

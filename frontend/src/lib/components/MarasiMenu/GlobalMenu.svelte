@@ -68,6 +68,7 @@
 		copyCertificate,
 		downloadCertificate,
 		listenerModal,
+		openExportProject,
 		openNewProject,
 		openProjectPicker,
 		toggleListener,
@@ -171,6 +172,11 @@
 			if (!top) openNewProject(toastStore, modalStore);
 			else if (top.toggleAction === "global.new-project") modalStore.close();
 		},
+		"global.export-project": () => {
+			const top = get(modalStore)[0];
+			if (!top) openExportProject(toastStore, modalStore);
+			else if (top.toggleAction === "global.export-project") modalStore.close();
+		},
 		"global.setup-listener": () => toggleModal(listenerModal(toastStore)),
 		"global.toggle-listener": () => toggleListener(toastStore),
 		"global.toggle-vim": () =>
@@ -228,6 +234,7 @@
 		"global.jump-to-toast": PartyPopper,
 		"global.open-project": FolderOpen,
 		"global.new-project": FolderPlus,
+		"global.export-project": Download,
 		"global.setup-listener": Binoculars,
 		"global.toggle-listener": Power,
 		"global.toggle-vim": ToggleLeft,
