@@ -1,6 +1,8 @@
 // The connection store's api over the service client and the project
 // store: the half connectionStore.js shares with the tests, since it
 // imports no Wails bindings. connectionStore.js adds Go's half.
+import { probeStatus } from "../lib/service/reconnectProbe.js";
+
 export function connectionServiceApi(client, projectStore) {
   return {
     // The control listener: sharing, the password and the allowed origins.
@@ -14,7 +16,8 @@ export function connectionServiceApi(client, projectStore) {
     restartService: (link = client) => link.post("/service/restart", { force: false }),
     use: (connection) => client.use(connection),
     bind: () => client.bind(),
-    readStatus: (options, link = client) => link.request("GET", "/service/status", options),
+    readStatus: (options, link = client) => link.request("GET", "/service/status", { cache: "no-store", ...options }),
+    probeStatus: (options, link = client) => probeStatus(link, options),
     // A new session: nothing the last one started reaches the next
     // connection. The client points nowhere until the session's use(), and
     // the project store's runs and opening screen end.

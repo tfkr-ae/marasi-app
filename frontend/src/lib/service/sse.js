@@ -15,10 +15,32 @@
 // event without an `id:` keeps the last one (Marasi's `stream.dropped` has
 // none), and lastEventId moves even for events nobody listens to. Marasi
 // sends no `retry:`.
+//
+// An idle watchdog bounds silence on an open stream (Marasi sends `: heartbeat`
+// every 15 s, so 40 s tolerates a delayed packet while detecting a silently
+// dead TCP socket) and a connect timeout bounds waiting for initial headers.
+// Every non-empty chunk from the stream—including comments—resets the idle
+// timer before comments are skipped.
 
-export function createFetchEventSource(fetch) {
+export const DEFAULT_SSE_IDLE_TIMEOUT_MS = 40_000;
+export const DEFAULT_SSE_CONNECT_TIMEOUT_MS = 15_000;
+
+export function createFetchEventSource(
+  fetch,
+  {
+    idleTimeoutMs: defaultIdleTimeoutMs = DEFAULT_SSE_IDLE_TIMEOUT_MS,
+    connectTimeoutMs: defaultConnectTimeoutMs = DEFAULT_SSE_CONNECT_TIMEOUT_MS,
+  } = {},
+) {
   return class FetchEventSource {
-    constructor(url, { headers = {} } = {}) {
+    constructor(
+      url,
+      {
+        headers = {},
+        idleTimeoutMs = defaultIdleTimeoutMs,
+        connectTimeoutMs = defaultConnectTimeoutMs,
+      } = {},
+    ) {
       this.url = url;
       this.onopen = null;
       this.onerror = null;
@@ -26,7 +48,33 @@ export function createFetchEventSource(fetch) {
       this.closed = false;
       this.lastEventId = "";
       this.abort = new AbortController();
+      this.idleTimeoutMs = idleTimeoutMs;
+      this.connectTimeoutMs = connectTimeoutMs;
+      this.watchdogTimer = null;
+      this.reader = null;
       this.run(headers);
+    }
+
+    clearWatchdog() {
+      if (this.watchdogTimer !== null) {
+        clearTimeout(this.watchdogTimer);
+        this.watchdogTimer = null;
+      }
+    }
+
+    armWatchdog(ms) {
+      this.clearWatchdog();
+      if (this.closed || !(ms > 0)) return;
+      this.watchdogTimer = setTimeout(() => {
+        this.watchdogTimer = null;
+        this.fail();
+      }, ms);
+    }
+
+    cancelReader() {
+      const reader = this.reader;
+      this.reader = null;
+      if (reader) reader.cancel().catch(() => {});
     }
 
     addEventListener(type, listener) {
@@ -37,13 +85,17 @@ export function createFetchEventSource(fetch) {
     close() {
       if (this.closed) return;
       this.closed = true;
+      this.clearWatchdog();
       this.abort.abort();
+      this.cancelReader();
     }
 
     fail(status = null) {
       if (this.closed) return;
       this.closed = true;
+      this.clearWatchdog();
       this.abort.abort();
+      this.cancelReader();
       this.onerror?.({ type: "error", status });
     }
 
@@ -54,6 +106,7 @@ export function createFetchEventSource(fetch) {
 
     async run(headers) {
       let response;
+      this.armWatchdog(this.connectTimeoutMs);
       try {
         response = await fetch(this.url, {
           headers: { Accept: "text/event-stream", ...headers },
@@ -64,13 +117,20 @@ export function createFetchEventSource(fetch) {
         this.fail();
         return;
       }
-      if (this.closed) return;
+      if (this.closed) {
+        this.clearWatchdog();
+        return;
+      }
       if (!response.ok || !response.body) {
         this.fail(response.status);
         return;
       }
+      this.clearWatchdog();
       this.onopen?.({ type: "open" });
+      if (this.closed) return;
+      this.armWatchdog(this.idleTimeoutMs);
       const reader = response.body.getReader();
+      this.reader = reader;
       const decoder = new TextDecoder();
       let buffer = "";
       let type = "message";
@@ -80,6 +140,7 @@ export function createFetchEventSource(fetch) {
         while (!this.closed) {
           const { value, done } = await reader.read();
           if (done) break;
+          if (value && value.byteLength > 0) this.armWatchdog(this.idleTimeoutMs);
           const prevLen = buffer.length;
           const chunk = decoder.decode(value, { stream: true });
           if (!chunk) continue;
@@ -135,6 +196,9 @@ export function createFetchEventSource(fetch) {
         }
       } catch {
         // A network failure or close(): fail() reports only the former.
+      } finally {
+        this.clearWatchdog();
+        if (this.reader === reader) this.reader = null;
       }
       this.fail();
     }

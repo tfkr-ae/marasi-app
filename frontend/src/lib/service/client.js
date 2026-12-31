@@ -92,7 +92,7 @@ export function createServiceClient({ fetch, EventSource }) {
    * ServiceError coded `unreachable` or `timeout` whose text names the
    * address.
    */
-  async function request(method, path, { query, body, raw, contentType, as, headers: extra, timeout, bound, boundSignal, signal } = {}) {
+  async function request(method, path, { query, body, raw, contentType, as, headers: extra, timeout, cache, bound, boundSignal, signal } = {}) {
     const stale = () => bound !== undefined && bound !== generation;
     if (stale()) throw superseded(`${method} ${path}`);
     if (signal?.aborted) throw aborted(`${method} ${path}`);
@@ -111,6 +111,7 @@ export function createServiceClient({ fetch, EventSource }) {
       as !== "bytes" &&
       !signal &&
       !timeout &&
+      !cache &&
       body === undefined &&
       raw === undefined;
     const dedupKey = dedupable ? `${generation}\0${bound !== undefined ? "b" : "u"}\0${url}\0${extra ? JSON.stringify(extra) : ""}` : null;
@@ -120,11 +121,17 @@ export function createServiceClient({ fetch, EventSource }) {
       return typeof structuredClone === "function" ? structuredClone(result) : result;
     }
 
+    // Abort every in-flight request (bound or unbound) when use() moves on so
+    // hung calls from a silently dead TCP connection release their HTTP/1.1
+    // pool slots immediately on reconnect or connection switch.
+    const reqGenSignal = boundSignal ?? generationAbort.signal;
+
     let promise;
     const exec = async () => {
       try {
         const headers = { ...extra, ...authHeaders() };
         const init = { method, headers };
+        if (cache) init.cache = cache;
         if (raw !== undefined) {
           headers["Content-Type"] = contentType || "application/octet-stream";
           init.body = raw;
@@ -134,8 +141,8 @@ export function createServiceClient({ fetch, EventSource }) {
         }
         // `timeout` (ms) bounds the wait for the answer's headers: a host that
         // drops packets would otherwise keep the call open for minutes. Combine
-        // with any caller `signal` and bound-generation cancellation cleanly.
-        const needsController = Boolean(timeout || (signal && boundSignal));
+        // with any caller `signal` and generation cancellation cleanly.
+        const needsController = Boolean(timeout || signal);
         const controller = needsController ? new AbortController() : null;
         let timedOut = false;
         const cleanups = [];
@@ -151,12 +158,10 @@ export function createServiceClient({ fetch, EventSource }) {
             cleanups.push(() => src.removeEventListener("abort", onAbort));
           };
           forward(signal);
-          forward(boundSignal);
+          forward(reqGenSignal);
           init.signal = controller.signal;
-        } else if (signal) {
-          init.signal = signal;
-        } else if (boundSignal) {
-          init.signal = boundSignal;
+        } else {
+          init.signal = reqGenSignal;
         }
         const timer =
           timeout && controller
@@ -170,18 +175,18 @@ export function createServiceClient({ fetch, EventSource }) {
           response = await fetch(url, init);
         } catch (err) {
           if (stale()) throw superseded(`${method} ${path}`);
-          if (signal?.aborted && !timedOut) throw aborted(`${method} ${path}`);
+          if ((signal?.aborted || reqGenSignal.aborted) && !timedOut) throw aborted(`${method} ${path}`);
           throw unreachable(url, err, { timedOut });
         } finally {
           if (timer !== null) clearTimeout(timer);
           for (const cleanup of cleanups) cleanup();
         }
         if (stale()) throw superseded(`${method} ${path}`);
-        if (signal?.aborted) throw aborted(`${method} ${path}`);
+        if (signal?.aborted || reqGenSignal.aborted) throw aborted(`${method} ${path}`);
         if (as === "bytes" && response.ok) return new Uint8Array(await response.arrayBuffer());
         const text = await response.text();
         if (stale()) throw superseded(`${method} ${path}`);
-        if (signal?.aborted) throw aborted(`${method} ${path}`);
+        if (signal?.aborted || reqGenSignal.aborted) throw aborted(`${method} ${path}`);
         const isJSON = (response.headers.get("content-type") ?? "").includes("application/json");
         let parsed = null;
         if (text && isJSON) {

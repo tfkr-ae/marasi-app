@@ -567,6 +567,20 @@ test("switching connections with use() aborts in-flight fetch requests from the 
   });
 });
 
+test("use() also aborts in-flight unbound requests so hung sockets are freed on reconnect", async () => {
+  const { fetch, seen } = hangingFetch();
+  const client = createServiceClient({ fetch, EventSource: fakeEventSource().EventSource });
+  client.use({ url: "http://a:9000", password: "pa" });
+  const pending = client.get("/traffic/count");
+  assert.equal(seen.signal?.aborted, false);
+  client.use({ url: "http://a:9000", password: "pa" });
+  assert.equal(seen.signal?.aborted, true);
+  await assert.rejects(pending, (err) => {
+    assert.equal(isAborted(err), true);
+    return true;
+  });
+});
+
 test("concurrent in-flight JSON GETs for the same URL share one fetch", async () => {
   let calls = 0;
   let release;
