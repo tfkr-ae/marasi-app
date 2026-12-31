@@ -24,6 +24,7 @@
 </script>
 
 <tr
+	data-msg-id={message.ID}
 	data-msg-selected={selected ? "true" : undefined}
 	class="cursor-pointer {selected
 		? 'bg-surface-500/20 outline outline-1 outline-offset-[-1px] outline-primary-500'
@@ -31,7 +32,7 @@
 	title={rowTitle(message)}
 	on:click={() => onSelect(message)}
 >
-	<td class="overflow-hidden whitespace-nowrap">{number}</td>
+	<td class="overflow-hidden whitespace-nowrap tabular-nums">{number}</td>
 	<td class="overflow-hidden whitespace-nowrap">
 		{#if arrow.up}
 			<ArrowUpRight size={14} class={arrow.class} />

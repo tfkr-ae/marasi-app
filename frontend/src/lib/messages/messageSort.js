@@ -7,12 +7,22 @@ const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** `messages` under `sorting` ({ id: "ID" | "Direction", desc } or null). */
 export function sortMessages(messages, sorting, directionOf) {
-  if (!sorting) return messages;
+  if (!sorting || messages.length < 2) return messages;
   const key = sorting.id === "Direction" ? (m) => text(directionOf(m)) : (m) => text(m.ID);
   const sign = sorting.desc ? -1 : 1;
+  // Messages usually come in id order: verify in place without allocating a keys array.
+  let ordered = true;
+  let prev = key(messages[0]);
+  for (let i = 1; i < messages.length; i++) {
+    const cur = key(messages[i]);
+    if (sign * compare(prev, cur) > 0) {
+      ordered = false;
+      break;
+    }
+    prev = cur;
+  }
+  if (ordered) return messages;
   const keys = messages.map(key);
-  // Messages usually come in id order: keep the list as it is.
-  if (keys.every((k, i) => i === 0 || sign * compare(keys[i - 1], k) <= 0)) return messages;
   return messages
     .map((_, i) => i)
     .sort((a, b) => sign * compare(keys[a], keys[b]) || a - b)

@@ -4,7 +4,7 @@
 	// row marks, opcode chip, Metadata toggle and Copy to Inject.
 	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { Braces, Send } from "lucide-svelte";
+	import { Braces, ChevronsUp, Send } from "lucide-svelte";
 	import { onDestroy } from "svelte";
 	import { decodeBase64Bytes, decodeBase64Prefix, decodeUtf8 } from "../service/bytes.js";
 	import {
@@ -26,8 +26,6 @@
 
 	const toastStore = getToastStore();
 
-	let loading = true;
-	let error = "";
 	let selected = null;
 	let view = "frame"; // "frame" | "metadata"
 	let table;
@@ -39,10 +37,23 @@
 	if (search) finder.set(search, { now: true });
 	onDestroy(() => finder.clear());
 
+	const blankNumber = () => "";
+	const rowNumber = (_message, index) => index + 1;
+
+	// First, so the state below is the read's from the start.
+	$: if (requestId) webSocketStore.populate(requestId);
 	$: all = $webSocketStore.messagesByRequestId[requestId] || [];
 	$: searching = Boolean($finder.text.trim());
-	$: if (searching && all.length) finder.refresh();
+	// By the newest message, so older ones landing don't search again.
+	$: newest = all[all.length - 1]?.ID;
+	$: if (searching && newest) finder.refresh();
 	$: messages = searching ? $finder.items : all;
+	// Older messages land before the ones shown until none are left; a
+	// message's place isn't known before then.
+	$: history = $webSocketStore.historyByRequestId[requestId];
+	$: gap = Boolean(history?.hasMore) && all.length > 0 && !searching;
+	$: numberOf = gap ? blankNumber : rowNumber;
+	$: onRetry = history?.error && !history?.loading ? () => webSocketStore.populate(requestId) : null;
 	$: connectionState =
 		$webSocketStore.connectionsByRequestId[requestId]?.State || "";
 
@@ -171,23 +182,9 @@
 		toastDone(toastStore, "Copied to Inject");
 	}
 
-	async function load() {
-		loading = true;
-		error = "";
-		try {
-			await webSocketStore.populate(requestId);
-		} catch (err) {
-			error = String(err);
-		} finally {
-			loading = false;
-		}
-	}
-
 	const isOutgoing = (msg) => msg.Direction === "client";
 	const rowTitle = (msg) => messageRow(msg).tooltip;
 	const isInjected = (msg) => Boolean(msg.Metadata?.injected);
-
-	$: if (requestId) load();
 </script>
 
 <MessagesTable
@@ -195,11 +192,15 @@
 	bind:selected
 	{view}
 	{messages}
-	{error}
+	error={history?.error ?? ""}
+	{onRetry}
 	{columns}
 	{rowClass}
-	{loading}
-	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : "No messages yet"}
+	loading={Boolean(history?.loading) && all.length === 0}
+	emptyText={searching ? ($finder.ran ? "No matching messages" : "Searching…") : history?.error ? "" : "No messages yet"}
+	{numberOf}
+	{gap}
+	gapFirst
 	sourceKey={requestId}
 	findKey="websocket:message"
 	{isOutgoing}
@@ -210,6 +211,23 @@
 >
 	<svelte:fragment slot="listBar">
 		<MessageSearch bind:this={searchBox} search={finder} fields={SEARCH_FIELDS.websocket} />
+	</svelte:fragment>
+	<svelte:fragment slot="gap">
+		{#if history?.loading}
+			<div class="flex items-center justify-center py-2 text-xs opacity-70" aria-live="polite">
+				Loading older messages…
+			</div>
+		{:else}
+			<div class="flex justify-center p-2">
+				<button
+					class="btn btn-sm {primaryVariant($modeCurrent)}"
+					on:click={() => webSocketStore.populate(requestId)}
+				>
+					<ChevronsUp size={14} class="mr-1" aria-hidden="true" />
+					Retry
+				</button>
+			</div>
+		{/if}
 	</svelte:fragment>
 	<svelte:fragment slot="summary" let:selected={message}>
 		<span class="chip variant-soft-surface text-xs">

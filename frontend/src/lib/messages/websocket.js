@@ -99,10 +99,18 @@ export const websocketKind = {
 			const host = request?.Request?.Host || connection?.Host || "";
 			const path = request?.Request?.Path || connection?.Path || "";
 			const progress = $ws.progressByRequestId[requestId];
+			const count = ($ws.messagesByRequestId[requestId] || []).length;
+			const history = $ws.historyByRequestId[requestId];
+			const more = !history || history.hasMore;
 			return {
 				upgrade,
 				url: `${transport}://${host}${path}`,
-				count: ($ws.messagesByRequestId[requestId] || []).length,
+				// While older messages are left, show at least this many (blank before page one).
+				count: more
+					? count
+						? `${count.toLocaleString()}+ messages${history?.loading ? " · Loading…" : ""}`
+						: ""
+					: `${count.toLocaleString()} messages`,
 				chip: progress ? progressChip(progress) : null,
 			};
 		});
@@ -112,7 +120,7 @@ export const websocketKind = {
 				icon: RadioIcon,
 				iconClass: v.upgrade.iconClass,
 				title: v.url,
-				count: `${v.count} messages`,
+				count: v.count,
 				chip: v.chip && `${v.chip.arrow} ${v.chip.label}`,
 				chipTitle: "A message is still arriving; it appears in Stream once its last frame is in",
 			})),

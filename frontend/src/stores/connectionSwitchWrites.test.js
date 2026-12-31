@@ -275,6 +275,22 @@ test("WebSocket close: a switch while finding the connection closes nothing on B
   assert.deepEqual(service.onB(), []);
 });
 
+test("WebSocket populate: a switch during message paging stops and writes nothing from A", async () => {
+  const service = switchingService({
+    ...upgrade,
+    "GET /websocket/c1/message": { items: [{ id: "m2", request_id: "r1", direction: "client", opcode: 1 }], next_cursor: "m1" },
+  });
+  const webSocket = createWebSocketStore(createWebSocketApi(service.client));
+  service.switchWhen("GET /websocket/c1/message");
+
+  await webSocket.populate("r1");
+
+  assert.deepEqual(service.onA(), ["GET /traffic/r1/websocket", "GET /websocket/c1/message"]);
+  assert.deepEqual(service.onB(), []);
+  assert.deepEqual(get(webSocket).messagesByRequestId.r1, []);
+  assert.equal(get(webSocket).historyByRequestId.r1?.error, "");
+});
+
 const waypointTaken = { "POST /waypoint": refusal(409, { error: "waypoint_already_exists", message: "exists" }) };
 
 test("Waypoint save: a switch while the add is refused updates nothing on B", async () => {
