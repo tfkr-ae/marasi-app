@@ -4,7 +4,11 @@
 	// after typing stops, and on leaving the pair). The Launchpad, the
 	// Armory drawer and the Logbook's linked requests show it in place of
 	// the response. `status` and `hasNote` bind out for the Note tab's dot.
+	import { onDestroy } from "svelte";
 	import DrawerNote from "../ledger/DrawerNote.svelte";
+	import { sameID } from "../ledger/pairs.js";
+	import { createRetryableRead } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 	import { ledgerStore } from "../../stores/ledgerStore";
 
 	/** The pair's ID; null when no pair is picked. */
@@ -19,22 +23,30 @@
 	export let findKey = undefined;
 
 	// The note as read: undefined while it loads, null when the read failed.
-	let text;
-	let reading = 0;
-	$: load(id);
-	async function load(target) {
-		const current = ++reading;
-		text = undefined;
+	// A transient read failure retries once on reconnect without clobbering
+	// an already-loaded or unsaved note.
+	const noteRead = createRetryableRead({
+		read: (target) => ledgerStore.getNote(String(target)),
+		onReconnect: (fn) => service.on("stream.open", fn),
+		canRetry: () => status === "saved",
+		onError: (error) => console.error("Reading the note failed:", error),
+	});
+	onDestroy(noteRead.destroy);
+
+	let loadedFor = null;
+	let hasLoadedFor = false;
+	$: if (!hasLoadedFor || (id == null ? loadedFor != null : !sameID(loadedFor, id))) {
+		hasLoadedFor = true;
+		loadedFor = id;
 		status = "saved";
 		hasNote = false;
-		if (target == null) return;
-		const read = await ledgerStore.getNote(String(target)).catch((error) => {
-			console.error("Reading the note failed:", error);
-			return null;
-		});
-		if (current !== reading) return;
-		text = read;
-		hasNote = Boolean(read);
+		noteRead.sync(id);
+	}
+	$: text = $noteRead.value;
+	let lastLoaded = undefined;
+	$: if (text !== lastLoaded) {
+		lastLoaded = text;
+		hasNote = Boolean(text);
 	}
 
 	const message = "p-3 text-2xs opacity-50";

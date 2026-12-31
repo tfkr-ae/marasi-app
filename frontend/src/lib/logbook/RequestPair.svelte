@@ -42,6 +42,8 @@
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
 	import { extensionActions } from "../../stores/extensionActionsStore.js";
+	import { createRetryableRead } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 
 	/** The pair's ID. */
 	export let id;
@@ -132,28 +134,26 @@
 	// expanded view, which would cover the Messages modal.
 	const dispatch = createEventDispatcher();
 
-	let details;
-	let readFailed = false;
 	// Per pane, whether a shown long string stopped the lines wrapping.
 	let paused = [false, false];
 	let big = false;
-	let loadingID = null;
-
-	$: load(id);
-	async function load(target) {
-		loadingID = target;
-		details = undefined;
-		readFailed = false;
+	let lastPairId;
+	let hasPairId = false;
+	const pairRead = createRetryableRead({
+		read: (target) => read(target),
+		onReconnect: (fn) => service.on("stream.open", fn),
+	});
+	$: if (!hasPairId || (id == null ? lastPairId != null : !sameID(lastPairId, id))) {
+		hasPairId = true;
+		lastPairId = id;
 		paused = [false, false];
-		try {
-			const row = await read(target);
-			if (String(loadingID) === String(target)) details = row;
-		} catch {
-			if (String(loadingID) === String(target)) {
-				details = null;
-				readFailed = true;
-			}
-		}
+		pairRead.sync(id);
+	}
+	$: details = $pairRead.value;
+	$: readFailed = $pairRead.failed;
+	function retryLoad() {
+		paused = [false, false];
+		pairRead.retry();
 	}
 
 	const joined = joinedResponseStore.createPreview();
@@ -198,6 +198,7 @@
 		releaseEscape = null;
 	}
 	onDestroy(() => {
+		pairRead.destroy();
 		releaseEscape?.();
 		joined.destroy();
 		requestShown.destroy();
@@ -271,7 +272,7 @@
 									<button
 										type="button"
 										class="underline hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
-										on:click={() => load(id)}>Retry</button
+										on:click={retryLoad}>Retry</button
 									>
 								{/if}
 							</div>
@@ -367,7 +368,7 @@
 									<button
 										type="button"
 										class="underline hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
-										on:click={() => load(id)}>Retry</button
+										on:click={retryLoad}>Retry</button
 									>
 								{/if}
 							</div>

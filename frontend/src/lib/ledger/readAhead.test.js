@@ -206,3 +206,84 @@ test("a pair read ahead before Marasi stored its response isn't kept", async () 
   await settle();
   assert.equal(d.open(), "c");
 });
+
+test("retry recovers a transiently failed read once, resumes read-ahead, and is a no-op when already loaded", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const d = await stepped("a", "b");
+  d.asked();
+  // Drop mid-read on c (first the taken-over read-ahead fails, then its direct retry fails).
+  const first = d.show("c");
+  await d.fail("c");
+  await d.fail("c");
+  assert.equal(await first, null);
+  assert.equal(d.open(), "");
+
+  // Reconnect triggers a single retry that succeeds and resumes read-ahead.
+  d.asked();
+  const retried = d.pairs.retry();
+  assert.ok(retried instanceof Promise);
+  assert.equal(d.asked(), "c");
+  await d.answer("c");
+  assert.equal((await retried).id, "c");
+  assert.equal(d.open(), "de");
+
+  // Once loaded, a subsequent reconnect does not refetch c.
+  d.asked();
+  assert.equal(d.pairs.retry(), null);
+  assert.equal(d.asked(), "");
+});
+
+test("retry settles cleanly on a 404/deleted pair without looping across reconnects", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const d = drawer();
+  // Pair initially gone (404 -> null): retry is a no-op.
+  const gone = d.show("a");
+  await d.answer("a", null);
+  assert.equal(await gone, null);
+  d.asked();
+  assert.equal(d.pairs.retry(), null);
+  assert.equal(d.asked(), "");
+
+  // Pair failed offline, then deleted by the time reconnect runs: retries once and settles.
+  const offline = d.show("b");
+  await d.fail("b");
+  assert.equal(await offline, null);
+  d.asked();
+  const retry = d.pairs.retry();
+  assert.ok(retry instanceof Promise);
+  await d.answer("b", null);
+  assert.equal(await retry, null);
+  assert.equal(d.asked(), "b");
+
+  // Further reconnects do not loop.
+  assert.equal(d.pairs.retry(), null);
+  assert.equal(d.asked(), "");
+});
+
+test("stepping to another row aborts an in-flight retry, and reconnecting mid-read replaces the hanging read", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const d = drawer();
+  const first = d.show("a");
+  await d.fail("a");
+  assert.equal(await first, null);
+
+  // Start retry for a, then step to b before a answers.
+  const retryA = d.pairs.retry();
+  const showB = d.show("b");
+  await settle();
+  assert.equal(await retryA, undefined, "aborted retry is ignored");
+  assert.equal(d.open(), "b");
+  await d.answer("b");
+  assert.equal((await showB).id, "b");
+
+  // A read still hanging in flight when reconnect arrives is replaced once.
+  const hanging = d.show("c");
+  d.asked();
+  const replaced = d.pairs.retry();
+  assert.ok(replaced instanceof Promise);
+  await settle();
+  assert.equal(await hanging, undefined, "hanging pre-reconnect read aborted");
+  assert.equal(d.asked(), "c");
+  await d.answer("c");
+  assert.equal((await replaced).id, "c");
+});

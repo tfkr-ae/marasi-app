@@ -24,6 +24,8 @@
 	import PairNote from "../components/PairNote.svelte";
 	import ResponseNoteSwitch from "../components/ResponseNoteSwitch.svelte";
 	import { observeSize } from "../observeSize.js";
+	import { createRetryableRead } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 
 	/** The open pair's traffic row, and its request number. */
 	export let pair;
@@ -48,29 +50,15 @@
 
 	// The full pair (ledgerStore.getDetails): undefined while it loads, null
 	// when the read failed. It is read again when the response arrives; a
-	// newer pair's read wins.
-	let details;
-	let detailsFor = null;
-	let detailsAnswered = false;
-	let read = 0;
-	$: loadDetails(pair.ID, hasResponse);
-	function loadDetails(id, answered) {
-		const moved = !sameID(detailsFor, id);
-		if (!moved && detailsAnswered === answered) return;
-		detailsFor = id;
-		detailsAnswered = answered;
-		if (moved) details = undefined;
-		const current = ++read;
-		ledgerStore
-			.getDetails(id)
-			.catch((error) => {
-				console.error("Reading the request failed:", error);
-				return null;
-			})
-			.then((row) => {
-				if (current === read) details = row ?? null;
-			});
-	}
+	// newer pair's read wins, and transient failures retry once on reconnect.
+	const detailsRead = createRetryableRead({
+		read: (id) => ledgerStore.getDetails(id),
+		onReconnect: (fn) => service.on("stream.open", fn),
+		onError: (error) => console.error("Reading the request failed:", error),
+	});
+	onDestroy(detailsRead.destroy);
+	$: detailsRead.sync(pair?.ID ?? null, { key: hasResponse });
+	$: details = $detailsRead.value;
 
 	const joined = joinedResponseStore.createPreview();
 	onDestroy(() => joined.destroy());

@@ -18,8 +18,8 @@
 	import DrawerPaneBar from "./DrawerPaneBar.svelte";
 	import DrawerRightRail from "./DrawerRightRail.svelte";
 	import { createDetailsCache } from "./detailsCache.js";
-	import { createPairReads } from "./readAhead.js";
-	import { drawerBodies, metadataText, pairTiming } from "./drawer.js";
+	import { createLedgerDrawerReads } from "./drawerReads.js";
+	import { drawerBodies, pairTiming } from "./drawer.js";
 	import { pairHasResponse, paneFindable, paneHeaderState, shortcutTooltip, PRETTIFY_HIDES } from "./drawerPresentation.js";
 	import { SWIPE_PANES, setSidebars, toggleLeftSidebar, toggleRightSidebar } from "./drawerSwipe.js";
 	import { findOpenIn, toggleFindIn } from "../editorFind.js";
@@ -31,6 +31,7 @@
 	import { overlayStyles, pullCommits, pullMode, pushReveal } from "../dock/dockSwipe.js";
 	import { copyWithToast, toastError } from "../toasts.js";
 	import { createShownText } from "../prettify/shownText.js";
+	import { service } from "../service/index.js";
 	import { marasiConfig, paneWrap, prettify } from "../../stores";
 	import { joinedResponseStore } from "../../stores/joinedResponseStore.js";
 
@@ -98,106 +99,21 @@
 		else dispatch("expandRight", !rightExpanded);
 	}
 
-	// The pair (store.getDetails): undefined while it loads, null when the read
-	// failed. A newer pair's read wins, aborting the previous fetch so fast
-	// arrow-key stepping never piles up body reads on Marasi's reader pool.
-	// detailsCache.js makes stepping back and forth between recent pairs
-	// instant, and readAhead.js stepping on to the next ones.
+	// The focused pair's full read, note, and metadata: detailsCache + readAhead
+	// make stepping instant, and drawerReads retries failed reads once on
+	// stream.open without refetching already-loaded pairs or clobbering unsaved
+	// note edits.
 	const detailsCache = createDetailsCache();
-	const pairReads = createPairReads({ read: store.getDetails, rowAt: store.rowAt, cache: detailsCache });
-	let details;
-	let detailsFor = null;
-	onDestroy(() => pairReads.stop());
-	$: loadDetails(pair);
-	async function loadDetails(pairRow) {
-		const id = pairRow.ID;
-		if (sameID(detailsFor, id)) return;
-		detailsFor = id;
-		const read = pairReads.show(pairRow);
-		if (!(read instanceof Promise)) {
-			details = read;
-			if (sameID(noteFor, id) && typeof note !== "string" && read.Note !== undefined) note = read.Note ?? "";
-			return;
-		}
-		details = undefined;
-		const row = await read;
-		if (row === undefined || !sameID(detailsFor, id)) return;
-		details = row;
-		// GET /traffic/{id} already includes the pair's note, so a pair
-		// without has_note avoids a redundant GET /notes/{id} round trip.
-		// Never substitute "" when the details read itself failed.
-		if (sameID(noteFor, id) && typeof note !== "string") {
-			if (row) note = row.Note ?? "";
-			else if (pairRow.Metadata?.has_note != 1) note = null;
-		}
-	}
-
-	// The pair's note: undefined while it loads, null when reading failed,
-	// or a string once loaded. It is read again whenever the row is (a bulk
-	// note change or another client's note event makes a new row). While the
-	// note is open here, the editor holds it: another client's text replaces
-	// it only when nothing typed is waiting to save, and `noteVersion` then
-	// starts the editor again from it.
-	let note = undefined;
-	let noteFor = null;
-	let noteVersion = 0;
-	// The open note's save state: "saved", "unsaved", "saving" or "failed".
-	// The rail's note button and narrow Note tab show it.
-	let noteStatus = "saved";
-	$: reloadNote(pair);
-	async function reloadNote(row) {
-		const id = row.ID;
-		const samePair = sameID(noteFor, id);
-		const editing = () => (isNarrow || pane === "note") && sameID(noteFor, id) && typeof note === "string";
-		if (editing() && noteStatus !== "saved") return;
-		if (!samePair) {
-			note = undefined;
-			noteStatus = "saved";
-		}
-		noteFor = id;
-		// On initial selection of a pair without a note, loadDetails already
-		// fetches the note in the single GET /traffic/{id} call — skip the
-		// extra GET /notes/{id} round trip.
-		if (!samePair && row.Metadata?.has_note != 1) {
-			if (sameID(details?.Request?.ID, id)) note = details.Note ?? "";
-			else if (sameID(detailsFor, id) && details === null) note = null;
-			return;
-		}
-		let text;
-		try {
-			text = (await store.getNote(id)) ?? "";
-		} catch (error) {
-			console.error("Reading the note failed:", error);
-			if (sameID(noteFor, id) && typeof note !== "string") note = null;
-			return;
-		}
-		if (!sameID(noteFor, id)) return;
-		if (!editing()) note = text;
-		else if (noteStatus === "saved" && text !== note) {
-			note = text;
-			noteVersion += 1;
-		}
-	}
-	$: if (!isNarrow && pane !== "note") noteStatus = "saved";
+	const drawerReads = createLedgerDrawerReads({
+		store,
+		cache: detailsCache,
+		onReconnect: (fn) => service.on("stream.open", fn),
+	});
+	onDestroy(drawerReads.destroy);
+	$: drawerReads.sync({ pair, pane, isNarrow });
+	$: ({ details, note, noteFor, noteVersion, noteStatus, metadata } = $drawerReads);
 	function onNoteEdit(event) {
-		if (sameID(event.detail.id, noteFor)) note = event.detail.text;
-	}
-
-	// The metadata, read when its pane opens (or on narrow mobile where Meta
-	// sits in the 4-pane swipe track) and again whenever the row changes.
-	let metadata = null;
-	let metadataFor = null;
-	$: if (pane === "metadata" || isNarrow) loadMetadata(pair);
-	else metadataFor = null;
-	async function loadMetadata(row) {
-		if (metadataFor === row) return;
-		if (!sameID(metadataFor?.ID, row.ID)) metadata = null;
-		metadataFor = row;
-		const value = await store.getMetadata(row.ID).catch((error) => {
-			console.error("Reading the metadata failed:", error);
-			return {};
-		});
-		if (metadataFor === row) metadata = metadataText(value);
+		drawerReads.setNoteEdit(event.detail.id, event.detail.text);
 	}
 
 	const joined = joinedResponseStore.createPreview();
@@ -685,7 +601,7 @@
 			on:action
 			on:highlight
 			on:noteedit={onNoteEdit}
-			on:notestatus={(e) => (noteStatus = e.detail)}
+			on:notestatus={(e) => drawerReads.setNoteStatus(e.detail)}
 			on:prettifyhides={(e) => onPrettifyHides(e.detail.pane, e.detail.color)}
 			on:requestsuspend={(e) => (requestPaused = e.detail)}
 			on:responsesuspend={(e) => (responsePaused = e.detail)}
@@ -783,7 +699,7 @@
 							{metadata}
 							on:suspend={(e) => (responsePaused = e.detail)}
 							on:noteedit={onNoteEdit}
-							on:notestatus={(e) => (noteStatus = e.detail)}
+							on:notestatus={(e) => drawerReads.setNoteStatus(e.detail)}
 						/>
 					</div>
 				</div>

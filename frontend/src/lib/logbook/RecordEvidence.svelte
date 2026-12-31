@@ -15,6 +15,8 @@
 	import ArtifactPreview from "./ArtifactPreview.svelte";
 	import { createPairRows } from "./pairRows.js";
 	import { NO_BODIES } from "../../stores/trafficApi.js";
+	import { createRetryableRowMap } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 
 	import { toastError } from "../toasts.js";
 	export let session;
@@ -64,18 +66,21 @@
 
 	// Requests: the draft's, then the record's own that the draft unlinked.
 	$: requestIds = [...draft.Requests, ...original.Requests.filter((id) => !draft.Requests.includes(id))];
-	let rows = {};
-	$: requestIds.forEach(loadRow);
-	async function loadRow(id) {
-		if (rows[id] && !rows[id].failed) return;
-		rows[id] = { method: "", url: "…", status: 0, number: null };
-		try {
+	const rowMap = createRetryableRowMap({
+		read: async (id) => {
 			const details = await readRow(id);
-			rows[id] = details ? rowOf(details) : { method: "", url: "Request not found", status: 0, number: null };
-		} catch {
-			rows[id] = { method: "", url: "Couldn't read this request", status: 0, number: null, failed: true };
-		}
-	}
+			return details ? rowOf(details) : null;
+		},
+		onReconnect: (fn) => service.on("stream.open", fn),
+	});
+	onDestroy(rowMap.destroy);
+	$: rowMap.sync(requestIds);
+	const displayRow = (entry) => {
+		if (!entry || entry.status === "loading") return { method: "", url: "…", status: 0, number: null };
+		if (entry.status === "missing") return { method: "", url: "Request not found", status: 0, number: null };
+		if (entry.status === "failed") return { method: "", url: "Couldn't read this request", status: 0, number: null, failed: true };
+		return entry.value;
+	};
 
 	// The artifact viewer reads a staged file from the file itself; it has
 	// nothing stored to download yet.
@@ -101,7 +106,7 @@
 	onDestroy(() => picker.cancel());
 
 	function link(option) {
-		rows[option.value] = optionRow(option);
+		rowMap.seed(option.value, optionRow(option));
 		logbookStore.linkRequest(option.value);
 		selectedRequest = option.value;
 		q = "";
@@ -199,10 +204,10 @@
 			</div>
 			<div class="min-h-0 flex-1 overflow-auto">
 				{#each requestIds as id (id)}
-					{@const row = rows[id] ?? {}}
+					{@const row = displayRow($rowMap[id])}
 					{@const gone = !kept(id)}
 					<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-					<div class="{rowClass(selectedRequest === id)} font-mono {gone ? '' : 'cursor-pointer'}" data-request-row on:click={() => { if (!gone) { if (row.failed) loadRow(id); selectedRequest = id; } }}>
+					<div class="{rowClass(selectedRequest === id)} font-mono {gone ? '' : 'cursor-pointer'}" data-request-row on:click={() => { if (!gone) { rowMap.retry(id); selectedRequest = id; } }}>
 						{#if selectedRequest === id}<span class="absolute bottom-0 left-0 top-0 w-[3px] bg-primary-500"></span>{/if}
 						<span class="w-10 flex-none opacity-60">{row.number ? `#${row.number}` : ""}</span>
 						<span class="w-12 flex-none {gone ? 'opacity-40' : (METHOD_CLASS[row.method] ?? '')}">{row.method}</span>

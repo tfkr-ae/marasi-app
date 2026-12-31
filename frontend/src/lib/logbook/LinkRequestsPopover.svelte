@@ -10,6 +10,8 @@
 	import { changesOf, isDirty } from "../../stores/logbookStore.js";
 	import { ledgerStore } from "../../stores/ledgerStore.js";
 	import { createRequestPicker } from "../requestPicker.js";
+	import { createRetryableRowMap } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 	import { mobile, phoneWidth } from "../platform.js";
 	import { METHOD_CLASS, neutralVariant, primaryVariant, statusClass } from "../launchpad/format.js";
 
@@ -107,23 +109,25 @@
 		status: option.StatusCode ?? 0,
 	});
 
-	let labels = {};
-	$: requestIds.forEach(loadLabel);
-	async function loadLabel(id) {
-		if (labels[id]) return;
-		labels[id] = { number: null, method: "", url: "…", status: 0 };
-		const pair = await readRow(id).catch((err) => {
-			console.error("Reading the request failed:", err);
-			return null;
-		});
-		labels = {
-			...labels,
-			[id]: pair ? rowFromPair(pair) : { number: null, method: "", url: "Couldn't read this request", status: 0 },
-		};
-	}
+	const labelMap = createRetryableRowMap({
+		read: async (id) => {
+			const pair = await readRow(id);
+			return pair ? rowFromPair(pair) : null;
+		},
+		onReconnect: (fn) => service.on("stream.open", fn),
+		onError: (err) => console.error("Reading the request failed:", err),
+	});
+	onDestroy(labelMap.destroy);
+	$: labelMap.sync(requestIds);
+	const displayLabel = (entry) => {
+		if (!entry || entry.status === "loading") return { number: null, method: "", url: "…", status: 0 };
+		if (entry.status === "missing") return { number: null, method: "", url: "Request not found", status: 0 };
+		if (entry.status === "failed") return { number: null, method: "", url: "Couldn't read this request", status: 0 };
+		return entry.value;
+	};
 
 	function link(option) {
-		labels = { ...labels, [option.value]: rowFromOption(option) };
+		labelMap.seed(option.value, rowFromOption(option));
 		store.linkFixRequest(option.value);
 		q = "";
 		if (!$mobile) tick().then(() => searchInput?.focus({ preventScroll: true }));
@@ -224,7 +228,7 @@
 			<div class="space-y-1">
 				<div class="text-3xs font-bold uppercase tracking-wider opacity-50">Linked ({draft.Requests.length})</div>
 				{#each requestIds as id (id)}
-					{@const row = labels[id] ?? {}}
+					{@const row = displayLabel($labelMap[id])}
 					{@const gone = !kept(id)}
 					{@const verb = gone ? "Undo unlink" : "Unlink"}
 					{#if $phoneWidth}

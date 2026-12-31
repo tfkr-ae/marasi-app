@@ -10,7 +10,7 @@
 // contentBase64) -> saved path, or "" when cancelled.
 
 import { encodeBase64Bytes } from "../lib/service/bytes.js";
-import { readTraffic, toDetails } from "./trafficApi.js";
+import { orNull, readTraffic, toDetails } from "./trafficApi.js";
 
 /** An artifact's metadata, from the service's artifact. */
 export function toArtifact(a) {
@@ -166,7 +166,10 @@ export function createLogbookApi(client, { saveFile }) {
     listTestCases: () => listFull(client, "testCase", toTestCase),
     getFinding: async (id) => toFinding(await client.get(`/finding/${id}`)),
     getTestCase: async (id) => toTestCase(await client.get(`/test-case/${id}`)),
-    getPair: async (id, parts) => toDetails(await client.get(`/traffic/${id}`, parts)),
+    getPair: async (id, parts) => {
+      const pair = await orNull(client.get(`/traffic/${id}`, parts));
+      return pair && toDetails(pair);
+    },
     // A record's linked pairs as traffic rows, without their bodies: every
     // type, oldest first, `limit` of them at most.
     listLinkedRows: async (kind, id, limit) => {
