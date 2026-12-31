@@ -12,8 +12,10 @@
 	import { addToProject } from "./approval.js";
 	import { toastRefusal } from "./extensionText.js";
 	import OverviewTab from "./OverviewTab.svelte";
+	import { declaredSettings } from "./settings.js";
 	import AboutSection from "./sections/AboutSection.svelte";
 	import CopiesSection from "./sections/CopiesSection.svelte";
+	import LibrarySettingsSection from "./sections/LibrarySettingsSection.svelte";
 	import NewProjectsSection from "./sections/NewProjectsSection.svelte";
 	import PermissionsSection from "./sections/PermissionsSection.svelte";
 	import TitleBar from "./TitleBar.svelte";
@@ -23,12 +25,18 @@
 
 	const app = extensionsApp();
 	const { modalStore, toastStore } = app;
-	const PANES = [
+	const WITH_SETTINGS = [
+		{ key: "lead", sections: [AboutSection] },
+		{ key: "main", sections: [LibrarySettingsSection] },
+		{ key: "side", sections: [NewProjectsSection, PermissionsSection, CopiesSection] },
+	];
+	const WITHOUT_SETTINGS = [
 		{ key: "lead", sections: [AboutSection] },
 		{ key: "main", sections: [PermissionsSection] },
 		{ key: "side", sections: [NewProjectsSection, CopiesSection] },
 	];
 
+	$: panes = declaredSettings(pkg).length ? WITH_SETTINGS : WITHOUT_SETTINGS;
 	$: installed = $extensionsStore.installed.find((e) => e.packageId === pkg.packageId);
 	let busy = false;
 
@@ -68,4 +76,4 @@
 		</button>
 	{/if}
 </TitleBar>
-<div class="min-h-0 flex-1"><OverviewTab ext={pkg} panes={PANES} /></div>
+<div class="min-h-0 flex-1"><OverviewTab ext={pkg} {panes} /></div>
