@@ -615,11 +615,20 @@
 									on:click={() => (openGroups = { ...openGroups, [row.id]: !row.open })}
 								>
 									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
-									{#if row.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
-									{#if row.open}<FolderOpen size={12} class="opacity-60" />{:else}<Folder size={12} class="opacity-60" />{/if}
-									<span class="font-mono {row.mode === 'status' ? (row.key === 'pending' ? 'opacity-50' : statusClass(Number(row.key))) : ''}">{row.label ?? row.key}</span>
+									{#if row.open}<ChevronDown size={12} class="flex-none" />{:else}<ChevronRight size={12} class="flex-none" />{/if}
+									{#if row.open}<FolderOpen size={12} class="flex-none opacity-60" />{:else}<Folder size={12} class="flex-none opacity-60" />{/if}
+									<span
+										class="min-w-0 truncate font-mono {row.mode === 'status'
+											? row.key === 'pending'
+												? 'opacity-50'
+												: statusClass(Number(row.key))
+											: row.muted
+												? 'opacity-50'
+												: 'tabular-nums'}"
+										title={row.label ?? row.key}>{row.label ?? row.key}</span
+									>
 									<!-- In the count column, with the status column left empty. -->
-									<span class="ml-auto opacity-50">{row.count}</span>
+									<span class="ml-auto flex-none tabular-nums opacity-50">{row.count}</span>
 									<span class="w-7 flex-none"></span>
 								</button>
 							{:else}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entryRows, launchpadSummary, searchLaunchpads, statusKey } from "./treeRows.js";
+import { entryRows, launchpadSummary, lengthKey, searchLaunchpads, statusKey } from "./treeRows.js";
 
 const launchpad = { ID: "lp", Name: "Login", Description: "" };
 const makeEntries = (n, status = () => 200) =>
@@ -206,4 +206,142 @@ test("statusKey files an entry answered without a status apart from the pending 
   assert.equal(statusKey({ StatusCode: -1, Metadata: { launch: { status: "completed" } } }), "no status");
   assert.equal(statusKey({ StatusCode: 0, RespondedAt: null }, { Status: "pending" }), "pending");
   assert.equal(statusKey({ StatusCode: -1 }, { Status: "cancelled" }), "cancelled");
+});
+
+test("lengthKey classifies answered entries at every byte-range boundary", () => {
+  const cases = [
+    ["0", "0 B"],
+    [0, "0 B"],
+    ["1", "< 256 B"],
+    ["255", "< 256 B"],
+    ["256", "256 B – 1 KB"],
+    ["1023", "256 B – 1 KB"],
+    ["1024", "1 – 4 KB"],
+    ["4095", "1 – 4 KB"],
+    ["4096", "4 – 16 KB"],
+    ["16383", "4 – 16 KB"],
+    ["16384", "16 – 64 KB"],
+    ["65535", "16 – 64 KB"],
+    ["65536", "64 – 256 KB"],
+    ["262143", "64 – 256 KB"],
+    ["262144", "256 KB – 1 MB"],
+    ["1048575", "256 KB – 1 MB"],
+    ["1048576", "> 1 MB"],
+    [5_000_000, "> 1 MB"],
+  ];
+  for (const [length, expected] of cases) {
+    assert.equal(lengthKey({ StatusCode: 200, Length: length }), expected, `length=${length}`);
+  }
+  // A raw launch that replied plainly without an HTTP status is answered by length.
+  assert.equal(
+    lengthKey({ StatusCode: 0, Length: "14", RespondedAt: "2026-12-24T09:00:00Z", Metadata: { raw: true } }),
+    "< 256 B",
+  );
+  assert.equal(
+    lengthKey({ StatusCode: 0, Length: "0", RespondedAt: "2026-12-24T09:00:00Z", Metadata: { raw: true } }),
+    "0 B",
+  );
+  // A positive status code wins over a failed launch outcome, matching statusKey.
+  assert.equal(lengthKey({ StatusCode: 502, Length: "120" }, { Status: "failed" }), "< 256 B");
+});
+
+test("lengthKey separates unanswered entries from 0 B into no response, pending, cancelled and failed", () => {
+  // Marasi reports an unanswered pair's length as "0"; none of these may land in 0 B.
+  assert.equal(lengthKey({ StatusCode: 0, Length: "0", RespondedAt: null }, { Status: "pending" }), "pending");
+  assert.equal(lengthKey({ StatusCode: 0, Length: "0", RespondedAt: null }, null), "pending");
+  assert.equal(lengthKey({ StatusCode: -1, Length: "0", RespondedAt: null }, { Status: "completed" }), "no response");
+  assert.equal(
+    lengthKey({ StatusCode: -1, Length: "0", RespondedAt: null, Metadata: { raw: true, launch: { status: "completed" } } }),
+    "no response",
+  );
+  assert.equal(lengthKey({ StatusCode: -1, Length: "0" }, { Status: "cancelled" }), "cancelled");
+  assert.equal(lengthKey({ StatusCode: 0, Length: "0", Metadata: { launch: { status: "cancelled" } } }), "cancelled");
+  assert.equal(lengthKey({ StatusCode: 0, Length: "0" }, { Status: "failed", Reason: "network_error" }), "failed");
+  assert.equal(lengthKey({ StatusCode: -1, Length: "0", Metadata: { launch: { status: "failed" } } }), "failed");
+});
+
+test("grouping by length orders buckets smallest to largest, then unanswered folders last", () => {
+  const entries = [
+    { ID: "fail", StatusCode: 0, Length: "0" },
+    { ID: "big", StatusCode: 200, Length: "2097152" },
+    { ID: "pend", StatusCode: 0, Length: "0" },
+    { ID: "mid1", StatusCode: 200, Length: "2000" },
+    { ID: "zero", StatusCode: 204, Length: "0" },
+    { ID: "canc", StatusCode: -1, Length: "0" },
+    { ID: "tiny", StatusCode: 200, Length: "42" },
+    { ID: "mid2", StatusCode: 200, Length: "3000" },
+    { ID: "noreply", StatusCode: -1, Length: "0", RespondedAt: null },
+    { ID: "k1", StatusCode: 200, Length: "512" },
+    { ID: "k4", StatusCode: 200, Length: "8000" },
+    { ID: "k16", StatusCode: 200, Length: "32000" },
+    { ID: "k64", StatusCode: 200, Length: "100000" },
+    { ID: "k256", StatusCode: 200, Length: "500000" },
+  ];
+  const launches = {
+    fail: { Status: "failed" },
+    pend: { Status: "pending" },
+    canc: { Status: "cancelled" },
+    noreply: { Status: "completed" },
+  };
+  const rows = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "length",
+    launchFor: (entry) => launches[entry.ID] ?? null,
+  });
+  assert.deepEqual(describe(rows), [
+    "group:0 B:1",
+    "group:< 256 B:1",
+    "group:256 B – 1 KB:1",
+    "group:1 – 4 KB:2",
+    "group:4 – 16 KB:1",
+    "group:16 – 64 KB:1",
+    "group:64 – 256 KB:1",
+    "group:256 KB – 1 MB:1",
+    "group:> 1 MB:1",
+    "group:no response:1",
+    "group:pending:1",
+    "group:cancelled:1",
+    "group:failed:1",
+  ]);
+  assert.equal(rows[0].mode, "length");
+  assert.equal(rows[0].id, "lp:length:0 B");
+  assert.equal(rows[0].label, "0 B");
+  assert.ok(!rows[0].muted);
+  assert.equal(rows[9].id, "lp:length:no response");
+  assert.equal(rows[9].muted, true);
+  assert.equal(rows[12].muted, true);
+});
+
+test("length buckets auto-open for the selected entry, honor explicit collapse, window, and mark End-of", () => {
+  const entries = Array.from({ length: 15 }, (_, i) => ({ ID: `e${i + 1}`, StatusCode: 200, Length: "2048" }));
+  entries.push({ ID: "e16", StatusCode: 200, Length: "0" });
+
+  // Auto-opens 1 – 4 KB and widens its window to show e3.
+  const rows = entryRows({ launchpad, entries, groupEntries: "length", selectedEntryId: "e3" });
+  assert.deepEqual(describe(rows).slice(0, 5), ["group:0 B:1", "group:1 – 4 KB:15:open", "more:2", "#3", "#4"]);
+  const last = rows.find((row) => row.last);
+  assert.equal(last.entry.ID, "e15");
+  assert.equal(last.list, "lp:length:1 – 4 KB");
+  assert.equal(last.label, "Login · 1 – 4 KB");
+  assert.equal(last.depth, 2);
+
+  // Explicit collapse overrides selection.
+  const collapsed = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "length",
+    selectedEntryId: "e3",
+    openGroups: { "lp:length:1 – 4 KB": false },
+  });
+  assert.deepEqual(describe(collapsed), ["group:0 B:1", "group:1 – 4 KB:15"]);
+
+  // Search matches remain flat and unwindowed.
+  const matched = entryRows({
+    launchpad,
+    entries,
+    matchedEntries: [{ ID: "e2" }, { ID: "e16" }],
+    groupEntries: "length",
+  });
+  assert.deepEqual(describe(matched), ["#2", "#16"]);
 });

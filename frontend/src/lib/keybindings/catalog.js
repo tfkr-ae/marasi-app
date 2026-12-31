@@ -251,6 +251,7 @@ const TAIL_FACTORY_ACTIONS = [
     ["toggle-sidebar", "Toggle Launchpad Sidebar", "Collapse or expand the launchpad sidebar", "sidebar, dock, collapse, expand", primary("\\"), { group: "view" }],
     ["toggle-group-by-status", "Group by Status", "Group entries into status-code folders", "group, status, folders", primary("shift+g"), { group: "view" }],
     ["group-entries-none", "Entry Order", "Show launchpad entries flat in entry order", "group, entry, order, flat, none, ungrouped", unbound(), { group: "view", optionalDefault: true }],
+    ["group-entries-length", "Group by Length", "Group launchpad entries into response length buckets", "group, length, bytes, buckets, folders", unbound(), { group: "view", optionalDefault: true }],
     ["toggle-compare", "Compare Entries", "Compare two entries of the open launchpad, or stop comparing", "compare, diff", primary("shift+c"), { group: "compare" }],
     ["toggle-compare-view", "Switch Compare Request/Response", "Show the request or the response diff while comparing", "compare, diff, request, response", primary("shift+s"), { group: "compare" }],
     ["swap-compare", "Swap Compared Entries", "Swap the A and B entries while comparing", "compare, swap", primary("shift+x"), { group: "compare" }],

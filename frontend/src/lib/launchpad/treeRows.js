@@ -2,7 +2,7 @@
 // reads is an argument, so Svelte re-renders whenever grouping, paging, open
 // folders or the selection change.
 
-import { endedWithoutStatus } from "./format.js";
+import { endedWithoutStatus, hasEntryResponse } from "./format.js";
 
 /** Entries a list shows before its "earlier entries" row. */
 export const WINDOW = 10;
@@ -75,6 +75,51 @@ const statusRank = (key) =>
   UNANSWERED.includes(key) ? 1000 + UNANSWERED.indexOf(key) : Number(key);
 const byStatus = (a, b) => statusRank(a) - statusRank(b);
 
+// Fixed byte-range tiers for Length grouping, smallest to largest, followed
+// by unanswered folders so non-responses never mix into 0 B.
+const LENGTH_BUCKETS = [
+  [0, "0 B"],
+  [255, "< 256 B"],
+  [1023, "256 B – 1 KB"],
+  [4095, "1 – 4 KB"],
+  [16383, "4 – 16 KB"],
+  [65535, "16 – 64 KB"],
+  [262143, "64 – 256 KB"],
+  [1048575, "256 KB – 1 MB"],
+  [Infinity, "> 1 MB"],
+];
+const LENGTH_UNANSWERED = ["no response", "pending", "cancelled", "failed"];
+const LENGTH_ORDER = [...LENGTH_BUCKETS.map(([, label]) => label), ...LENGTH_UNANSWERED];
+const LENGTH_RANK = new Map(LENGTH_ORDER.map((label, index) => [label, index]));
+const LENGTH_UNANSWERED_SET = new Set(LENGTH_UNANSWERED);
+const byLength = (a, b) => (LENGTH_RANK.get(a) ?? Infinity) - (LENGTH_RANK.get(b) ?? Infinity);
+
+/**
+ * The length bucket an entry belongs to: fixed byte-range tiers for answered
+ * entries (a positive status code, or a raw launch that replied plainly), else
+ * how its launch ended ("cancelled" or "failed"), else "no response" once it
+ * is done without a reply, else "pending".
+ */
+export function lengthKey(entry, launch = undefined) {
+  if (hasEntryResponse(entry)) {
+    const raw = entry.Length;
+    const text = raw == null ? "" : String(raw).trim();
+    const parsed = text === "" ? 0 : Number(text);
+    const bytes = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    for (const [max, label] of LENGTH_BUCKETS) {
+      if (bytes <= max) return label;
+    }
+  }
+  const status = launch === undefined ? entry.Metadata?.launch?.status : launch?.Status;
+  if (status === "cancelled" || status === "failed") return status;
+  return endedWithoutStatus(entry, launch) ? "no response" : "pending";
+}
+
+const FLAT_GROUP_MODES = {
+  status: { keyOf: statusKey, compare: byStatus, isMuted: (key) => UNANSWERED.includes(key) },
+  length: { keyOf: lengthKey, compare: byLength, isMuted: (key) => LENGTH_UNANSWERED_SET.has(key) },
+};
+
 const groupFolderId = (launchpadId, mode, key) => `${launchpadId}:${mode}:${key}`;
 
 /**
@@ -82,10 +127,11 @@ const groupFolderId = (launchpadId, mode, key) => `${launchpadId}:${mode}:${key}
  * Returns an empty array when `groupEntries` is `"none"` or has no folders.
  */
 export function entryGroupFolderIds(launchpadId, entries, { groupEntries = "none", launchFor } = {}) {
-  if (groupEntries === "status") {
+  const flat = FLAT_GROUP_MODES[groupEntries];
+  if (flat) {
     const ids = new Set();
     for (const entry of entries) {
-      ids.add(groupFolderId(launchpadId, "status", statusKey(entry, launchFor?.(entry))));
+      ids.add(groupFolderId(launchpadId, groupEntries, flat.keyOf(entry, launchFor?.(entry))));
     }
     return [...ids];
   }
@@ -97,10 +143,11 @@ export function entryGroupFolderIds(launchpadId, entries, { groupEntries = "none
  * `groupEntries`, outermost first. Empty when not grouped or not found.
  */
 export function entryAncestorFolderIds(launchpadId, entries, entryId, { groupEntries = "none", launchFor } = {}) {
-  if (groupEntries === "status") {
+  const flat = FLAT_GROUP_MODES[groupEntries];
+  if (flat) {
     const entry = entries.find((item) => item.ID === entryId);
     if (!entry) return [];
-    return [groupFolderId(launchpadId, "status", statusKey(entry, launchFor?.(entry)))];
+    return [groupFolderId(launchpadId, groupEntries, flat.keyOf(entry, launchFor?.(entry)))];
   }
   return [];
 }
@@ -110,9 +157,9 @@ export function entryAncestorFolderIds(launchpadId, entries, entryId, { groupEnt
  * each numbered by it (`index`, from 0), windowed to the last `WINDOW` (plus
  * whatever `shownByList[list]` adds, and widened to keep `selectedEntryId`
  * in view).
- * With `groupEntries` set (such as `"status"`), they are filed into
- * mode-specific folders, each windowed the same way. A folder is open when
- * `openGroups` says so, else when it holds `selectedEntryId`.
+ * With `groupEntries` set (such as `"status"` or `"length"`), they are filed
+ * into mode-specific folders, each windowed the same way. A folder is open
+ * when `openGroups` says so, else when it holds `selectedEntryId`.
  */
 export function entryRows(options) {
   return markLast(buildRows(options));
@@ -146,22 +193,33 @@ function buildRows({
     return indexed.filter((row) => keep.has(row.entry.ID)).map((row) => ({ ...row, depth: 1 }));
   }
   const shown = (list) => shownByList[list] ?? WINDOW;
-  if (groupEntries !== "status") {
+  const flat = FLAT_GROUP_MODES[groupEntries];
+  if (!flat) {
     return windowed(indexed, launchpad.ID, 1, shown(launchpad.ID), launchpad.Name, selectedEntryId);
   }
 
   const groups = new Map();
   for (const row of indexed) {
-    const key = statusKey(row.entry, launchFor?.(row.entry));
+    const key = flat.keyOf(row.entry, launchFor?.(row.entry));
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
   const rows = [];
-  for (const key of [...groups.keys()].sort(byStatus)) {
+  for (const key of [...groups.keys()].sort(flat.compare)) {
     const groupRows = groups.get(key);
-    const id = groupFolderId(launchpad.ID, "status", key);
+    const id = groupFolderId(launchpad.ID, groupEntries, key);
     const open = openGroups[id] ?? groupRows.some((row) => row.entry.ID === selectedEntryId);
-    rows.push({ kind: "group", mode: "status", id, key, label: key, count: groupRows.length, open, depth: 1 });
+    rows.push({
+      kind: "group",
+      mode: groupEntries,
+      id,
+      key,
+      label: key,
+      count: groupRows.length,
+      open,
+      depth: 1,
+      ...(flat.isMuted(key) ? { muted: true } : {}),
+    });
     if (open) {
       rows.push(...windowed(groupRows, id, 2, shown(id), `${launchpad.Name} · ${key}`, selectedEntryId));
     }

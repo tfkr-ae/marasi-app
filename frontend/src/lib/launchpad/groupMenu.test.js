@@ -31,16 +31,17 @@ test("groupMenuModel builds Launchpads and Entries radio sections and routes sel
         [
           { value: "none", label: "Entry order" },
           { value: "status", label: "Status" },
+          { value: "length", label: "Length" },
         ],
       ],
     ],
   );
 
   menu.sections[0].onChange("flat");
-  menu.sections[1].onChange("none");
+  menu.sections[1].onChange("length");
   assert.deepEqual(seen, [
     ["launchpads", "flat"],
-    ["entries", "none"],
+    ["entries", "length"],
   ]);
 });
 

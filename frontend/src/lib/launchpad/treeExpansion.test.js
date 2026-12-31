@@ -87,3 +87,42 @@ test("revealing an ungrouped entry opens no folder", () => {
   assert.deepEqual(revealEntry({ ...closed, groupEntries: "none" }, "lp1", "b").openGroups, { "lp1:status:200": false });
   assert.deepEqual(revealEntry({ ...closed, groupEntries: "none" }, "lp1", "b").expanded, { lp1: true });
 });
+
+test("expand all, collapse all and revealEntry handle length buckets and unanswered folders", () => {
+  const lengthEntries = {
+    lp1: [
+      { ID: "a", StatusCode: 204, Length: "0" },
+      { ID: "b", StatusCode: 200, Length: "2048" },
+      { ID: "c", StatusCode: -1, Length: "0" },
+    ],
+    lp2: [{ ID: "d", StatusCode: 0, Length: "0" }],
+  };
+  const launches = { c: { Status: "failed" }, d: { Status: "pending" } };
+  const launchFor = (entry) => launches[entry.ID] ?? null;
+
+  const opened = expandAll({ launchpads, entriesByLaunchpad: lengthEntries, groupEntries: "length", launchFor });
+  assert.deepEqual(opened.openGroups, {
+    "lp1:length:0 B": true,
+    "lp1:length:1 – 4 KB": true,
+    "lp1:length:failed": true,
+    "lp2:length:pending": true,
+  });
+
+  const collapsed = collapseAll({ launchpads, entriesByLaunchpad: lengthEntries, groupEntries: "length", launchFor });
+  assert.deepEqual(collapsed.expanded, { lp1: false, lp2: false });
+  assert.deepEqual(collapsed.openGroups, {
+    "lp1:length:0 B": false,
+    "lp1:length:1 – 4 KB": false,
+    "lp1:length:failed": false,
+    "lp2:length:pending": false,
+  });
+
+  const shown = revealEntry({ ...collapsed, entriesByLaunchpad: lengthEntries, groupEntries: "length", launchFor }, "lp1", "b");
+  assert.deepEqual(shown.expanded, { lp1: true, lp2: false });
+  assert.deepEqual(shown.openGroups, {
+    "lp1:length:0 B": false,
+    "lp1:length:1 – 4 KB": true,
+    "lp1:length:failed": false,
+    "lp2:length:pending": false,
+  });
+});

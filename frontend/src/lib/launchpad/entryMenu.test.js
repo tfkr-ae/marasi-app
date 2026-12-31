@@ -91,7 +91,9 @@ test("the Order items are greyed while entries are grouped or searching, and run
   assert.equal(order(["c"], "up", { groupEntries: "none" }), "b");
   assert.equal(order(["c"], "up", { groupEntries: "status" }), "Grouped by status");
   assert.equal(order(["c"], "up", { groupEntries: "url" }), "Grouped by URL context");
-  assert.equal(order(["c"], "up", { groupEntries: "length" }), "Grouped by length");
+  for (const id of ["top", "up", "down", "bottom"]) {
+    assert.equal(order(["c"], id, { groupEntries: "length" }), "Grouped by length", id);
+  }
   assert.equal(order(["c"], "bottom", { searching: true }), "Searching");
   const items = menu(["c"]);
   assert.deepEqual(item(items, "top").action, { type: "reorder", before: "a" });

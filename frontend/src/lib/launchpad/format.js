@@ -92,6 +92,9 @@ export const entryMethodText = (entry) => entry.Method || (isRawEntry(entry) ? "
 // Whether a raw launch had a reply that isn't HTTP, which has no status.
 const repliedPlainly = (entry) => isRawEntry(entry) && !entry.StatusCode && Boolean(entry.RespondedAt);
 
+/** Whether an entry has a response: a positive status code, or a plain raw reply. */
+export const hasEntryResponse = (entry) => Boolean(entry && (entry.StatusCode > 0 || repliedPlainly(entry)));
+
 /**
  * Whether an entry is done without a status: its reply isn't HTTP, or its
  * launch completed without one, as a raw launch that only writes does.
@@ -112,7 +115,7 @@ export function entryStatusText(entry, launch) {
  * (status code 0 while pending, -1 when its launch ended without one).
  */
 export function entryLengthText(entry) {
-  return entry?.StatusCode > 0 || (entry && repliedPlainly(entry)) ? String(entry.Length ?? "") : "";
+  return hasEntryResponse(entry) ? String(entry.Length ?? "") : "";
 }
 
 // An RFC 3339 time split into its whole seconds and the fraction after
@@ -158,7 +161,7 @@ export function durationText(ms) {
 
 /** The entry's response time ("184 ms") once it has a response, else blank. */
 export function entryTimeText(entry) {
-  return entry?.StatusCode > 0 || (entry && repliedPlainly(entry)) ? durationText(responseMillis(entry.RequestedAt, entry.RespondedAt)) : "";
+  return hasEntryResponse(entry) ? durationText(responseMillis(entry.RequestedAt, entry.RespondedAt)) : "";
 }
 
 /** What the response time measures, for its tooltip. */
