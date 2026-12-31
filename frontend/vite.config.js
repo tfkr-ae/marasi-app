@@ -3,11 +3,15 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { openSourceNotices } from './notices.js';
 import { excalidrawAssets } from './excalidrawAssets.js';
+import { excalidrawPatch } from './excalidrawPatch.js';
 import { interfaceScripts } from './interfaceScripts.js';
+
+const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
 	plugins: [
-		excalidrawAssets({ root: fileURLToPath(new URL('.', import.meta.url)) }),
+		excalidrawAssets({ root: frontendRoot }),
+		excalidrawPatch({ root: frontendRoot }),
 		interfaceScripts(),
 		sveltekit(),
 		openSourceNotices({ repoRoot: fileURLToPath(new URL('..', import.meta.url)) })

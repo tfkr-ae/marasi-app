@@ -50,6 +50,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const mac = process.platform === "darwin";
 const MOD = mac ? "meta" : "ctrl";
 const KEYS = {
+  e: { key: "e", code: "KeyE", keyCode: 69 },
   k: { key: "k", code: "KeyK", keyCode: 75 },
   l: { key: "l", code: "KeyL", keyCode: 76 },
   slash: { key: "/", code: "Slash", keyCode: 191 },
@@ -89,6 +90,9 @@ const clickInFrame = async (selector) => {
   await page.click(x, y);
 };
 
+await page.call("Page.bringToFront");
+// Keep headless Chrome's input compositor focused after key events once idle rAF is 0.
+await page.call("Emulation.setFocusEmulationEnabled", { enabled: true });
 await page.goto(`${origin}/index.html?platform=${mac ? "macos" : "windows-linux"}`);
 await page.waitFor("window.harnessReady === true", { message: "the harness didn't load" });
 
@@ -134,6 +138,104 @@ await report.check("⌘/ opens Excalidraw's help dialog", async () => {
   await page.waitFor(`document.querySelector(".excalidraw .HelpDialog")`, { timeoutMs: 5000, message: "the help dialog didn't open" });
   if (!(await page.evaluate(`harness.events().includes("excalidraw.shortcuts")`))) {
     throw new Error("the dialog opened without Excalidraw Shortcuts");
+  }
+});
+
+await report.check("idle excalidraw runs 0 continuous requestAnimationFrame ticks while laser and eraser trails still animate and fade", async () => {
+  await page.evaluate(`harness.excalidraw([{ type: "rectangle", x: 120, y: 120, width: 120, height: 80 }])`);
+  await page.waitFor(`document.querySelector(".excalidraw canvas.interactive")`, { message: "Excalidraw didn't mount" });
+
+  await page.evaluate(`(() => {
+    window.__origRAF = window.requestAnimationFrame.bind(window);
+    window.__rafTicks = 0;
+    window.requestAnimationFrame = (cb) =>
+      window.__origRAF((ts) => {
+        window.__rafTicks++;
+        return cb(ts);
+      });
+  })()`);
+
+  try {
+    // Allow one-shot mount/settle frames before sampling idle ticks.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await page.evaluate("window.__rafTicks = 0");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const idleTicks = await page.evaluate("window.__rafTicks");
+    if (idleTicks !== 0) {
+      throw new Error(`idle Excalidraw ran ${idleTicks} requestAnimationFrame callbacks in 600 ms`);
+    }
+
+    const canvas = await page.evaluate(`(() => {
+      const r = document.querySelector(".excalidraw canvas.interactive").getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    })()`);
+
+    // Focus the canvas so bare tool shortcuts (K for laser, E for eraser) reach Excalidraw.
+    await page.click(canvas.x + canvas.width * 0.75, canvas.y + canvas.height * 0.75);
+    await page.waitFor(`Boolean(document.activeElement?.closest?.(".excalidraw"))`, { timeoutMs: 3000, message: "the canvas didn't take focus" });
+
+    const exerciseTrail = async (name, key, yFrac) => {
+      await page.press(key);
+      const startX = canvas.x + canvas.width * 0.35;
+      const endX = canvas.x + canvas.width * 0.65;
+      const y = canvas.y + canvas.height * yFrac;
+      await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: startX, y });
+      await page.mouse("mousePressed", startX, y);
+      let rendered = null;
+      for (let i = 1; i <= 12; i++) {
+        const x = startX + ((endX - startX) * i) / 12;
+        await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y + i * 3, button: "left", buttons: 1 });
+        if (!rendered && i >= 4) {
+          rendered = await page.evaluate(`(() => {
+            const p = document.querySelector(".SVGLayer svg path");
+            const d = p?.getAttribute("d")?.trim();
+            return d ? { dLen: d.length, fill: p.getAttribute("fill") } : null;
+          })()`);
+        }
+      }
+      if (!rendered) {
+        rendered = await page
+          .waitFor(
+            `(() => {
+              const p = document.querySelector(".SVGLayer svg path");
+              const d = p?.getAttribute("d")?.trim();
+              return d ? { dLen: d.length, fill: p.getAttribute("fill") } : null;
+            })()`,
+            { timeoutMs: 1500 },
+          )
+          .catch(() => null);
+      }
+      await page.mouse("mouseReleased", endX, y + 36);
+      if (!rendered) throw new Error(`${name} did not render an SVG trail while dragging`);
+
+      await page.waitFor(`!document.querySelector(".SVGLayer svg path")`, {
+        timeoutMs: 5000,
+        message: `${name} trail did not fade out`,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await page.evaluate("window.__rafTicks = 0");
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const postTicks = await page.evaluate("window.__rafTicks");
+      if (postTicks !== 0) {
+        throw new Error(`${name} left ${postTicks} idle requestAnimationFrame callbacks in 600 ms after fade`);
+      }
+      return rendered;
+    };
+
+    const laser = await exerciseTrail("laser pointer", KEYS.k, 0.4);
+    const eraser = await exerciseTrail("eraser", KEYS.e, 0.6);
+    if (laser.fill === eraser.fill) {
+      throw new Error(`laser and eraser trails reported the same fill (${laser.fill}); verify both tools activated`);
+    }
+    return `0 idle rAF ticks; laser (${laser.fill}) & eraser (${eraser.fill}) trails rendered and faded`;
+  } finally {
+    await page.evaluate(`(() => {
+      if (window.__origRAF) {
+        window.requestAnimationFrame = window.__origRAF;
+        delete window.__origRAF;
+      }
+      delete window.__rafTicks;
+    })()`);
   }
 });
 
