@@ -10,7 +10,7 @@
 // contentBase64) -> saved path, or "" when cancelled.
 
 import { encodeBase64Bytes } from "../lib/service/bytes.js";
-import { orNull, readTraffic, toDetails } from "./trafficApi.js";
+import { readPair, readTraffic, toDetails } from "./trafficApi.js";
 
 /** An artifact's metadata, from the service's artifact. */
 export function toArtifact(a) {
@@ -39,7 +39,7 @@ export function toRetest(r) {
 }
 
 const linksOf = (record) => ({
-  Requests: (record.items ?? []).map((item) => item.id),
+  Requests: (record.items ?? []).map((item) => (typeof item === "string" ? item : item.id)),
   Artifacts: (record.artifacts ?? []).map(toArtifact),
 });
 
@@ -77,9 +77,9 @@ export function toTestCase(t) {
 // The route each kind lives under.
 const ROUTE = { finding: "/finding", testCase: "/test-case" };
 
-// Every record of `kind` in full, in one call.
+// Every record of `kind` in full, with linked pairs as ids only, in one call.
 async function listFull(client, kind, map) {
-  const list = await client.get(ROUTE[kind], { full: 1 });
+  const list = await client.get(ROUTE[kind], { full: 1, links: "ids" });
   return (list?.items ?? []).map(map);
 }
 
@@ -167,7 +167,7 @@ export function createLogbookApi(client, { saveFile }) {
     getFinding: async (id) => toFinding(await client.get(`/finding/${id}`)),
     getTestCase: async (id) => toTestCase(await client.get(`/test-case/${id}`)),
     getPair: async (id, parts) => {
-      const pair = await orNull(client.get(`/traffic/${id}`, parts));
+      const pair = await readPair(client, id, { raw: parts?.raw !== false });
       return pair && toDetails(pair);
     },
     // A record's linked pairs as traffic rows, without their bodies: every

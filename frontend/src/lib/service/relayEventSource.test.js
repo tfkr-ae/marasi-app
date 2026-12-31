@@ -262,3 +262,57 @@ test("createSwitchingEventSource picks RelayEventSource on desktop and FetchEven
   assert.equal(s3.lastEventId, "fetch.1");
   s3.close();
 });
+
+test("createSwitchingEventSource falls back to FetchEventSource when the Go relay reports desktop-only", async () => {
+  const bridge = fakeRelayBridge({
+    onSubscribe: async () => {
+      throw new Error("shared service event relay is only available in desktop windows");
+    },
+  });
+  const fetched = [];
+  class FakeFetch {
+    constructor(url, opts) {
+      this.url = url;
+      this.opts = opts;
+      this.lastEventId = "fetch.0";
+      this.listeners = new Map();
+      fetched.push(this);
+    }
+    addEventListener(type, fn) {
+      this.listeners.set(type, fn);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  const Switching = createSwitchingEventSource({
+    shouldRelay: async () => true,
+    RelayEventSource: createRelayEventSource(bridge),
+    FetchEventSource: FakeFetch,
+  });
+
+  const s1 = new Switching("http://127.0.0.1:9/events", { headers: { Authorization: "Bearer pw" } });
+  let errors = 0;
+  let opens = 0;
+  const seen = [];
+  s1.onerror = () => errors++;
+  s1.onopen = () => opens++;
+  s1.addEventListener("rig.added", (e) => seen.push(e.data));
+  await flush();
+  await flush();
+
+  assert.equal(errors, 0);
+  assert.equal(bridge.subscribed.length, 1);
+  assert.equal(fetched.length, 1);
+  fetched[0].onopen?.({ type: "open" });
+  fetched[0].listeners.get("rig.added")({ type: "rig.added", data: '{"id":"r1"}', lastEventId: "run.1" });
+  assert.equal(opens, 1);
+  assert.deepEqual(seen, ['{"id":"r1"}']);
+  s1.close();
+
+  // Subsequent opens go straight to FetchEventSource without re-probing Go.
+  const s2 = new Switching("http://127.0.0.1:9/events");
+  assert.equal(bridge.subscribed.length, 1);
+  assert.equal(fetched.length, 2);
+  s2.close();
+});

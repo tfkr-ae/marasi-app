@@ -1,6 +1,6 @@
 // The Service log's api over the service client: the service's own log,
 // and the number of the pair a line names. toLog maps both GET /logs and the log.added event.
-import { NO_BODIES } from "./trafficApi.js";
+import { readPair } from "./trafficApi.js";
 
 /** The most log lines the Service log reads at once (the service's page limit). */
 const LOG_LIMIT = 500;
@@ -26,7 +26,7 @@ export function createServiceLogApi(client) {
     },
     // The pair's number, without its bodies.
     async pairNumber(id) {
-      const pair = await client.get(`/traffic/${id}`, NO_BODIES);
+      const pair = await readPair(client, id, { raw: false });
       return pair?.number ?? null;
     },
   };

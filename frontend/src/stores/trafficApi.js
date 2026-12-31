@@ -5,6 +5,7 @@
 // minus the project's exclusions ({ types, sources }).
 
 import { decodeBase64Bytes, decodeBase64Text, decodeUtf8 } from "../lib/service/bytes.js";
+import { serviceError } from "../lib/service/errors.js";
 
 /** The service's largest GET /traffic page. */
 export const SERVICE_PAGE_ROWS = 500;
@@ -180,6 +181,111 @@ export async function orNull(promise) {
     if (err?.code === "not_found") return null;
     throw err;
   }
+}
+
+/** The most pair IDs one POST /traffic/read request accepts. */
+const MAX_TRAFFIC_READ_IDS = 64;
+
+// Clients whose current Marasi connection answered 404 or 405 to
+// POST /traffic/read. Stores client.bind() when available so switching
+// connections (client.use()) invalidates the cache automatically.
+const trafficReadUnsupported = new WeakMap();
+
+const isTrafficReadFallbackError = (err) => err?.status === 404 || err?.status === 405;
+
+function isTrafficReadUnsupported(client) {
+  const mark = trafficReadUnsupported.get(client);
+  if (!mark) return false;
+  if (mark === true) return true;
+  if (mark.live()) return true;
+  trafficReadUnsupported.delete(client);
+  return false;
+}
+
+function markTrafficReadUnsupported(client) {
+  trafficReadUnsupported.set(client, client.bind?.() ?? true);
+}
+
+/**
+ * Reads one pair via POST /traffic/read (a fixed URL so remote browsers share
+ * one cached CORS preflight across all pair UUIDs). Returns null when missing.
+ * Falls back once per connection to GET /traffic/{id} on older Marasi builds
+ * that answer 404 or 405.
+ */
+export async function readPair(client, id, { raw = true, signal, link } = {}) {
+  const from = link ?? client;
+  const options = signal ? { signal } : undefined;
+  if (typeof from.post === "function" && !isTrafficReadUnsupported(client)) {
+    try {
+      const body = raw ? { ids: [id] } : { ids: [id], raw: false };
+      const res = await from.post("/traffic/read", body, undefined, options);
+      return res?.items?.[0] ?? null;
+    } catch (err) {
+      if (!isTrafficReadFallbackError(err)) throw err;
+      markTrafficReadUnsupported(client);
+    }
+  }
+  return orNull(from.get(`/traffic/${id}`, raw ? undefined : NO_BODIES, options));
+}
+
+/**
+ * Reads several pairs via POST /traffic/read in chunks of at most 64 ids,
+ * returning found pairs in request order (missing ids omitted). Falls back
+ * once per connection to GET /traffic/{id} on older Marasi builds.
+ */
+export async function readPairs(client, ids, { raw = true, signal, link } = {}) {
+  if (!ids?.length) return [];
+  const from = link ?? client;
+  const options = signal ? { signal } : undefined;
+  if (typeof from.post === "function" && !isTrafficReadUnsupported(client)) {
+    const items = [];
+    let supported = true;
+    for (let i = 0; i < ids.length; i += MAX_TRAFFIC_READ_IDS) {
+      const chunk = ids.slice(i, i + MAX_TRAFFIC_READ_IDS);
+      const body = raw ? { ids: chunk } : { ids: chunk, raw: false };
+      try {
+        const res = await from.post("/traffic/read", body, undefined, options);
+        if (res?.items?.length) items.push(...res.items);
+      } catch (err) {
+        if (!isTrafficReadFallbackError(err)) throw err;
+        markTrafficReadUnsupported(client);
+        supported = false;
+        break;
+      }
+    }
+    if (supported) return items;
+  }
+  const results = await Promise.all(
+    ids.map((id) => orNull(from.get(`/traffic/${id}`, raw ? undefined : NO_BODIES, options))),
+  );
+  return results.filter(Boolean);
+}
+
+/**
+ * Reads one pair's metadata via POST /traffic/read (raw: false), falling back
+ * once per connection to GET /traffic/{id}/metadata on older Marasi builds.
+ * Rejects with not_found when the pair is missing.
+ */
+export async function readPairMetadata(client, id, { signal, link } = {}) {
+  const from = link ?? client;
+  const options = signal ? { signal } : undefined;
+  if (typeof from.post === "function" && !isTrafficReadUnsupported(client)) {
+    let res;
+    let supported = true;
+    try {
+      res = await from.post("/traffic/read", { ids: [id], raw: false }, undefined, options);
+    } catch (err) {
+      if (!isTrafficReadFallbackError(err)) throw err;
+      markTrafficReadUnsupported(client);
+      supported = false;
+    }
+    if (supported) {
+      const pair = res?.items?.[0];
+      if (!pair) throw serviceError({ method: "GET", path: `/traffic/${id}/metadata`, status: 404, body: { error: "not_found" } });
+      return pair.metadata ?? {};
+    }
+  }
+  return from.get(`/traffic/${id}/metadata`, undefined, options);
 }
 
 // The query parameters shared by traffic reads; empty values are left out.

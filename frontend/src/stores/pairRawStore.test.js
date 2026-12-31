@@ -10,18 +10,28 @@ import { cardContent } from "../lib/tools/cardContent.js";
 
 const b64 = (text) => Buffer.from(text).toString("base64");
 
-// The service's pairs by id, as GET /traffic/{id} answers (raw as base64).
+// The service's pairs by id, as POST /traffic/read answers (raw as base64).
 function rawService(pairs) {
-  const routes = {};
-  for (const [id, { request, response }] of Object.entries(pairs)) {
-    routes[`GET /traffic/${id}`] = () => ({
-      id,
-      request: { raw: b64(pairs[id].request ?? request) },
-      response: pairs[id].response == null ? null : { raw: b64(pairs[id].response ?? response) },
-    });
-  }
+  const routes = {
+    "POST /traffic/read": (_, { ids = [] }) => {
+      const items = [];
+      const missing = [];
+      for (const id of ids) {
+        if (!(id in pairs)) {
+          missing.push(id);
+          continue;
+        }
+        items.push({
+          id,
+          request: { raw: b64(pairs[id].request) },
+          response: pairs[id].response == null ? null : { raw: b64(pairs[id].response) },
+        });
+      }
+      return { items, missing };
+    },
+  };
   const client = fakeServiceClient(routes);
-  const reads = () => client.calls.map((call) => (call.query ? `${call.path} ${JSON.stringify(call.query)}` : call.path));
+  const reads = () => client.calls.map((call) => (call.body?.ids ? `${call.path} ${call.body.ids.join(",")}` : call.path));
   return { client, reads, pairs };
 }
 
@@ -38,7 +48,7 @@ test("a card's pair is read once, raw only, and kept by id", async () => {
   store.need("a", { StatusCode: 200 });
   store.need("a", { StatusCode: 200 });
   await settle();
-  assert.deepEqual(service.reads(), ["/traffic/a"]);
+  assert.deepEqual(service.reads(), ["/traffic/read a"]);
   assert.deepEqual(get(store).a, { Request: "GET / HTTP/1.1\n\n", Response: "HTTP/1.1 200 OK\n\n" });
   store.need("a", { StatusCode: 200 });
   await settle();

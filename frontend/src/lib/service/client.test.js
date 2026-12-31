@@ -433,6 +433,26 @@ test("a resume with no id to resume from (no event came yet) reports a reset onc
   assert.deepEqual(resets, ["none"]);
 });
 
+test("a fresh stream whose first event is stream.connected resumes from its id without resetting", () => {
+  const { client, events } = setup();
+  client.use({ url: "http://127.0.0.1:52001", password: "pw" });
+  const resets = [];
+  client.openEvents();
+  events.sources[0].emit("stream.connected", {}, "run.0");
+  events.sources[0].drop();
+  client.openEvents({ resume: true, onReset: (reason) => resets.push(reason) });
+  assert.equal(events.sources[1].url, "http://127.0.0.1:52001/events?last_event_id=run.0");
+  events.sources[1].open();
+  assert.deepEqual(resets, []);
+
+  // Repeated quiet drops keep the initial id and still do not trigger a reset.
+  events.sources[1].drop();
+  client.openEvents({ resume: true, onReset: (reason) => resets.push(reason) });
+  assert.equal(events.sources[2].url, "http://127.0.0.1:52001/events?last_event_id=run.0");
+  events.sources[2].open();
+  assert.deepEqual(resets, []);
+});
+
 test("a service the network can't reach is an unreachable error naming its address", async () => {
   const client = createServiceClient({
     fetch: async () => {

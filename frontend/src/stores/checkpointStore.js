@@ -13,7 +13,7 @@ import { createCheckpointRules, createCheckpointRulesApi, NO_RULES_STATE, toRule
 import { burstSchedule, eventBatch } from "./eventBatch.js";
 import { interceptFlag } from "./interceptFlag.js";
 import { projectData } from "./projectData.js";
-import { NO_BODIES } from "./trafficApi.js";
+import { readPair } from "./trafficApi.js";
 import { createWebSocketApi } from "./webSocketApi.js";
 
 export {
@@ -46,8 +46,9 @@ const webSocketApi = createWebSocketApi(service);
 // so the page and the abandon toast share it.
 export const checkpointItemContext = createItemContext({
   getRow: async (id, { raw = false } = {}) => {
-    const pair = await service.get(`/traffic/${id}`, raw ? undefined : NO_BODIES);
-    const request = pair?.request ?? {};
+    const pair = await readPair(service, id, { raw });
+    if (!pair) return null;
+    const request = pair.request ?? {};
     return { Request: { Number: pair.number, Method: request.method, Host: request.host, Path: request.path, Raw: decodeBase64Text(request.raw) } };
   },
   getConnection: (requestId) => webSocketApi.GetWebSocketConnection(requestId),

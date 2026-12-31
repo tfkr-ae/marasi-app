@@ -8,7 +8,7 @@
 import { decodeBase64Text } from "../lib/service/bytes.js";
 import { launchBody } from "../lib/launchpad/sending.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
-import { orNull, queryErrorOf, toDetails } from "./trafficApi.js";
+import { orNull, queryErrorOf, readPair, readPairMetadata, toDetails } from "./trafficApi.js";
 
 /** A launchpad from GET /launchpad, in the store's fields. */
 export function toLaunchpad(launchpad) {
@@ -129,7 +129,7 @@ export function createLaunchpadApi(client) {
     // `link`, a bind(), when given.
     async getRawDetails(id, { link } = {}) {
       const from = link ?? client;
-      const pair = await orNull(from.get(`/traffic/${id}`));
+      const pair = await readPair(client, id, { link });
       if (!pair) return null;
       const details = { ...toLaunchpadDetails(pair), RequestStreaming: false };
       if (!pair.streamed?.request) return details;
@@ -145,7 +145,7 @@ export function createLaunchpadApi(client) {
         throw err;
       }
     },
-    getMetadata: (id) => client.get(`/traffic/${id}/metadata`),
+    getMetadata: (id) => readPairMetadata(client, id),
     async createLaunchpad(name, description) {
       const created = await client.post("/launchpad", { name, description });
       return created.id;
@@ -210,9 +210,9 @@ export function createLaunchpadApi(client) {
     // { EntriesByLaunchpad: { [launchpadId]: [entry ids in entry order] },
     //   QueryError: { Message, Position } | null }. A pair maps to every
     // launchpad that holds it, linked originals included.
-    async searchEntries(query) {
+    async searchEntries(query, { signal } = {}) {
       try {
-        const matches = await client.get("/launchpad/search", { q: query });
+        const matches = await client.get("/launchpad/search", { q: query }, signal ? { signal } : undefined);
         return { EntriesByLaunchpad: matches ?? {}, QueryError: null };
       } catch (err) {
         const queryError = queryErrorOf(err);

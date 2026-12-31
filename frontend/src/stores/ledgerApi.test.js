@@ -668,11 +668,15 @@ test("stream events map to the live request, response and upgrade shapes the Led
   assert.deepEqual(toUpgradeEvent({ request_id: "a", state: "failed" }), { RequestID: "a", State: "failed" });
 });
 
-test("getRawDetails sends no query params and reads through a bound client when given one", async () => {
-  const { api, client } = setup({ "GET /traffic/0190a": { id: "0190a", number: 4, request: { method: "GET", raw: null }, response: { status_code: 200, raw: null } } });
+test("getRawDetails reads via POST /traffic/read and uses a bound client when given one", async () => {
+  const { api, client } = setup({
+    "POST /traffic/read": { items: [{ id: "0190a", number: 4, request: { method: "GET", raw: null }, response: { status_code: 200, raw: null } }], missing: [] },
+  });
   await api.getRawDetails("0190a");
-  assert.deepEqual(client.calls.filter((c) => c.path === "/traffic/0190a").map((c) => c.query), [undefined]);
-  const link = { get: async (path, query) => ({ id: "0190a", number: 5, request: { method: path }, response: null, query }) };
-  assert.equal((await api.getRawDetails("0190a", { link })).Request.Method, "/traffic/0190a");
+  assert.deepEqual(client.calls.filter((c) => c.path === "/traffic/read").map((c) => c.body), [{ ids: ["0190a"] }]);
+  const link = {
+    post: async (path, body) => ({ items: [{ id: body.ids[0], number: 5, request: { method: path }, response: null }], missing: [] }),
+  };
+  assert.equal((await api.getRawDetails("0190a", { link })).Request.Method, "/traffic/read");
   assert.equal(client.calls.length, 1);
 });
