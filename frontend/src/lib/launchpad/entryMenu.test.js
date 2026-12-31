@@ -55,8 +55,8 @@ test("Move to launchpad is greyed while an entry's launch is pending", () => {
   assert.ok(!item(menu(["c"], { pendingIds: ["b"] }), "move").disabled);
 });
 
-test("grouped by status or searching, moving to the end of another launchpad still works", () => {
-  for (const extra of [{ grouped: true }, { searching: true }]) {
+test("grouped entries or searching still allow moving to the end of another launchpad", () => {
+  for (const extra of [{ groupEntries: "status" }, { groupEntries: "url" }, { groupEntries: "length" }, { searching: true }]) {
     const move = item(menu(["b"], extra), "move");
     assert.ok(!move.disabled);
     assert.ok(!item(move.sub, "mv-L2").disabled);
@@ -87,8 +87,11 @@ test("Move to top and bottom place the block first or last unless it already is"
   assert.equal(order(["a", "c"], "top"), "b");
 });
 
-test("the Order items are greyed while grouped by status or searching, and run as shortcuts", () => {
-  assert.equal(order(["c"], "up", { grouped: true }), "Grouped by status");
+test("the Order items are greyed while entries are grouped or searching, and run as shortcuts in entry order", () => {
+  assert.equal(order(["c"], "up", { groupEntries: "none" }), "b");
+  assert.equal(order(["c"], "up", { groupEntries: "status" }), "Grouped by status");
+  assert.equal(order(["c"], "up", { groupEntries: "url" }), "Grouped by URL context");
+  assert.equal(order(["c"], "up", { groupEntries: "length" }), "Grouped by length");
   assert.equal(order(["c"], "bottom", { searching: true }), "Searching");
   const items = menu(["c"]);
   assert.deepEqual(item(items, "top").action, { type: "reorder", before: "a" });

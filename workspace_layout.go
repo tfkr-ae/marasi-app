@@ -10,26 +10,28 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// App-wide workspace layout: the sizes and collapsed states of the resizable
-// parts of the pages (the docks' widths, the Ledger and Armory drawers'
-// heights), persisted in the `workspace_layout` section of
+// App-wide workspace layout: the sizes, collapsed states and grouping modes
+// of the resizable parts of the pages (the docks' widths, the Ledger and
+// Armory drawers' heights), persisted in the `workspace_layout` section of
 // marasi_appconfig.yaml as one mapping per area. The frontend owns each
 // area's fields, defaults and limits (frontend/src/lib/workspaceLayout.js);
-// Go only keeps flat mappings of numbers and booleans. An area at its
-// defaults is omitted, and a reset removes the section.
+// Go only keeps flat mappings of numbers, booleans and bounded identifier
+// strings. An area at its defaults is omitted, and a reset removes the
+// section.
 
 const workspaceLayoutKey = "workspace_layout"
 
-// WorkspaceLayout is the saved layout: area id → field → number or boolean.
+// WorkspaceLayout is the saved layout: area id → field → number, boolean or safe string.
 type WorkspaceLayout map[string]map[string]any
 
 var (
-	workspaceAreaID  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	workspaceFieldID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	workspaceAreaID   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	workspaceFieldID  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	workspaceStringID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // normalizeWorkspaceArea checks an area's fields: each key an id, each value
-// a finite number or a boolean. Nil values are dropped.
+// a finite number, a boolean or a bounded safe string. Nil values are dropped.
 func normalizeWorkspaceArea(fields map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(fields))
 	for key, value := range fields {
@@ -48,8 +50,13 @@ func normalizeWorkspaceArea(fields map[string]any) (map[string]any, error) {
 			out[key] = v
 		case int:
 			out[key] = float64(v)
+		case string:
+			if !workspaceStringID.MatchString(v) {
+				return nil, fmt.Errorf("field %q is not a valid string value", key)
+			}
+			out[key] = v
 		default:
-			return nil, fmt.Errorf("field %q is not a number or boolean", key)
+			return nil, fmt.Errorf("field %q is not a number, boolean or string", key)
 		}
 	}
 	return out, nil

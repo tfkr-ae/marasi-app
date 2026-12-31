@@ -36,19 +36,44 @@ export function dropTarget({ hit, pointerY, order, moving }) {
   };
 }
 
+const ENTRY_GROUP_REASONS = {
+  status: "Grouped by status",
+  url: "Grouped by URL context",
+  length: "Grouped by length",
+};
+
+/**
+ * Why reordering or between-row drops are refused for the active entry
+ * grouping mode, or null when entries are shown in entry order (`"none"`).
+ */
+export function entryGroupRefusal(groupEntries) {
+  if (!groupEntries || groupEntries === "none") return null;
+  return ENTRY_GROUP_REASONS[groupEntries] ?? "Grouped";
+}
+
 /**
  * Why the move of `ids` (in launchpad `sourceId`) to `target`
  * ({ launchpadId, via }) is refused, or null. The whole move is refused,
  * never part of it. `pendingIds` are moving entries whose launch is pending,
  * `targetIds` the target's entry ids (null while they load: Marasi then has
- * the last word) and `targetName` its name. Grouped by status or searching,
- * the tree's rows are not in entry order, so only a drop on another
+ * the last word) and `targetName` its name. Grouped entries or searching
+ * mean the tree's rows are not in entry order, so only a drop on another
  * launchpad's own row moves.
  */
-export function moveRefusal({ sourceId, ids, target, targetName, targetIds, pendingIds, grouped = false, searching = false }) {
+export function moveRefusal({
+  sourceId,
+  ids,
+  target,
+  targetName,
+  targetIds,
+  pendingIds,
+  groupEntries = "none",
+  searching = false,
+}) {
+  const groupReason = entryGroupRefusal(groupEntries);
   const elsewhere = target.launchpadId !== sourceId;
-  if ((grouped || searching) && !(elsewhere && target.via === "launchpad")) {
-    return grouped ? "Grouped by status" : "Searching";
+  if ((groupReason || searching) && !(elsewhere && target.via === "launchpad")) {
+    return groupReason ?? "Searching";
   }
   if (!elsewhere) return null;
   const pending = ids.filter((id) => pendingIds.includes(id)).length;

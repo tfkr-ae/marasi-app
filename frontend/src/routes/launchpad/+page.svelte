@@ -29,6 +29,7 @@
         GitCompareIcon,
         GlobeIcon,
         ListChecksIcon,
+        ListOrderedIcon,
         LockIcon,
         PanelLeftIcon,
         PenIcon,
@@ -53,6 +54,8 @@
     import LaunchpadWorkspace from "../../lib/launchpad/LaunchpadWorkspace.svelte";
     import { compareClick, compareEscape } from "../../lib/launchpad/compare.js";
     import { entryMenuFor } from "../../lib/launchpad/entryMenu.js";
+    import { toggleStatusGrouping } from "../../lib/launchpad/groupMenu.js";
+    import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
     import { pairMenu } from "../../lib/pairEditorMenu.js";
     import { pairURL } from "../../lib/ledger/rowMenu.js";
     import { canOpenRowMessages, messagesModal } from "../../lib/messages/open.js";
@@ -107,7 +110,7 @@
     let tree;
     let workspace;
     let searchInput;
-    let groupByStatus;
+    const dockState = layoutAreas.launchpad_dock;
 
     let mounted = false;
     onMount(async () => {
@@ -248,7 +251,7 @@
             findings: $findingStore,
             testCases: $testCaseStore,
             extensions: $extensionActions,
-            grouped: groupByStatus,
+            groupEntries: $dockState.groupEntries,
             searching: state.search.trim() !== "",
             chef: $chefShown,
             drawings: $drawings,
@@ -809,7 +812,12 @@
         {
             actionId: "launchpad.toggle-group-by-status",
             icon: FolderTreeIcon,
-            handler: () => (groupByStatus = !groupByStatus),
+            handler: () => dockState.set({ groupEntries: toggleStatusGrouping(get(dockState).groupEntries) }),
+        },
+        {
+            actionId: "launchpad.group-entries-none",
+            icon: ListOrderedIcon,
+            handler: () => dockState.set({ groupEntries: "none" }),
         },
         { actionId: "launchpad.jump-to-latest", icon: ArrowDownToLineIcon, handler: jumpToEnd },
         { actionId: "launchpad.toggle-compare", icon: GitCompareIcon, handler: () => workspace?.toggleCompare() },
@@ -885,7 +893,6 @@
     <LaunchpadDock bind:this={dock} store={launchpadStore} {searchInput}>
         <LaunchpadTree
             bind:this={tree}
-            bind:groupByStatus
             store={launchpadStore}
             {pickEntry}
             {moveEntries}

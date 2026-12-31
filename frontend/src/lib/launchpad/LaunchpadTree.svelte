@@ -1,8 +1,3 @@
-<script context="module">
-	// Survives page visits so the grouping choice sticks while iterating.
-	let savedGroupByStatus = false;
-</script>
-
 <script>
 	// The Launchpad file tree: one scroll container, sticky launchpad rows,
 	// each list in entry order, windowed to its last entries.
@@ -13,6 +8,7 @@
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, selectedEntryIds } from "../../stores/launchpadStore";
 	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
+	import { groupMenuModel, isGroupingActive } from "./groupMenu.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
 	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
@@ -41,9 +37,6 @@
 	/** { reconnect, disconnect }: a launch connection's, each with its toasts. */
 	export let connectionActions;
 
-	export let groupByStatus = savedGroupByStatus;
-	$: savedGroupByStatus = groupByStatus;
-
 	let expanded = {};
 	let shownByList = {};
 	let openGroups = {};
@@ -52,9 +45,19 @@
 	let newNameInput;
 
 	$: primary = primaryVariant($modeCurrent);
-	// The dock's auto-hide, shown as an icon in the header.
+	// The dock's auto-hide and grouping choices, persisted app-wide.
 	const dockState = layoutAreas.launchpad_dock;
 	$: autoHide = $dockState.autoHide;
+	$: groupLaunchpads = $dockState.groupLaunchpads;
+	$: groupEntries = $dockState.groupEntries;
+	$: entriesGrouped = groupEntries !== "none";
+	$: groupingActive = isGroupingActive({ groupLaunchpads, groupEntries });
+	$: groupMenu = groupMenuModel({
+		groupLaunchpads,
+		groupEntries,
+		onLaunchpadsChange: (value) => dockState.set({ groupLaunchpads: value }),
+		onEntriesChange: (value) => dockState.set({ groupEntries: value }),
+	});
 	$: state = $store;
 	// Memoize searchLaunchpads on only the fields it reads so typing in the
 	// draft editor does not re-filter all launchpads on every keystroke.
@@ -124,8 +127,8 @@
 	}
 	// An entry's live launch outcome, or its stored one; decides its status folder.
 	$: launchFor = (entry) => launchOf(state, entry.ID, entry);
-	const openAll = () => setAll(expandAll({ ...state, groupByStatus, openGroups, launchFor }));
-	const closeAll = () => setAll(collapseAll({ ...state, launchFor }));
+	const openAll = () => setAll(expandAll({ ...state, groupEntries, openGroups, launchFor }));
+	const closeAll = () => setAll(collapseAll({ ...state, groupEntries, openGroups, launchFor }));
 
 	export function startCreate() {
 		creating = true;
@@ -155,7 +158,7 @@
 		scroller?.focus({ preventScroll: true });
 		if (event.metaKey || event.ctrlKey) return store.toggleEntry(launchpadId, entryId);
 		if (event.shiftKey) {
-			const shown = groupByStatus || searching ? rows.filter((row) => row.kind === "entry").map((row) => row.entry.ID) : null;
+			const shown = entriesGrouped || searching ? rows.filter((row) => row.kind === "entry").map((row) => row.entry.ID) : null;
 			return store.extendEntrySelection(launchpadId, entryId, shown);
 		}
 		pickEntry(launchpadId, entryId);
@@ -268,7 +271,7 @@
 				targetName: state.launchpads.find((launchpad) => launchpad.ID === target.launchpadId)?.Name ?? "",
 				targetIds: state.entriesByLaunchpad[target.launchpadId] ? entryIds(target.launchpadId) : null,
 				pendingIds: pendingEntryIds(state, drag.from, drag.ids),
-				grouped: groupByStatus,
+				groupEntries,
 				searching,
 			});
 		drag = { ...drag, target, refused };
@@ -340,7 +343,7 @@
 	async function showMoved(launchpadId, moved) {
 		const entries = state.entriesByLaunchpad[launchpadId] || [];
 		const first = entries.findIndex((entry) => entry.ID === moved[0]);
-		if (first >= 0 && !groupByStatus) {
+		if (first >= 0 && !entriesGrouped) {
 			const shown = Math.max(shownByList[launchpadId] ?? WINDOW, entries.length - first);
 			shownByList = { ...shownByList, [launchpadId]: shown };
 		}
@@ -387,14 +390,14 @@
 		if (next?.list !== jump?.list || next?.label !== jump?.label) jump = next;
 	}
 	afterUpdate(() => {
-		const deps = [state.launchpads, state.entriesByLaunchpad, state.entrySearch, expanded, openGroups, shownByList, groupByStatus, searching];
+		const deps = [state.launchpads, state.entriesByLaunchpad, state.entrySearch, expanded, openGroups, shownByList, groupLaunchpads, groupEntries, searching];
 		if (lastJumpDeps && deps.every((v, i) => v === lastJumpDeps[i])) return;
 		lastJumpDeps = deps;
 		scheduleJump();
 	});
 	// Opens the rows holding an entry and scrolls it into view (⌘J).
 	export async function showEntry(launchpadId, entryId) {
-		setAll(revealEntry({ expanded, openGroups, entriesByLaunchpad: state.entriesByLaunchpad, groupByStatus, launchFor }, launchpadId, entryId));
+		setAll(revealEntry({ expanded, openGroups, entriesByLaunchpad: state.entriesByLaunchpad, groupEntries, launchFor }, launchpadId, entryId));
 		await tick();
 		scroller?.querySelector(`[data-entry="${CSS.escape(entryId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 	}
@@ -419,7 +422,14 @@
 		bind:searchInput
 		actions={[{ label: "New launchpad", icon: Plus, compact: true, onClick: startCreate }]}
 		tools={[
-			{ label: "Group by status", icon: Layers, pressed: groupByStatus, onClick: () => (groupByStatus = !groupByStatus) },
+			{
+				label: "Group",
+				title: "Group launchpads and entries",
+				icon: Layers,
+				pressed: groupingActive,
+				class: "lp-group-trigger",
+				menu: groupMenu,
+			},
 			{
 				label: "Auto-hide while editing",
 				title: `Auto-hide while editing: ${autoHide ? "on" : "off"}`,
@@ -485,7 +495,7 @@
 				{@const awaiting = pendingLaunch || newestLaunch?.Status === "pending"}
 				{@const selectedEntryId = state.selectedEntryByLaunchpad[launchpad.ID]}
 				{@const rows = open
-					? entryRows({ launchpad, entries, matchedEntries, groupByStatus, shownByList, openGroups, selectedEntryId, launchFor })
+					? entryRows({ launchpad, entries, matchedEntries, groupEntries, shownByList, openGroups, selectedEntryId, launchFor })
 					: []}
 				{@const dropHere = dropLaunchpad === launchpad.ID}
 				<div data-launchpad={launchpad.ID}>
@@ -607,7 +617,7 @@
 									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
 									{#if row.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
 									{#if row.open}<FolderOpen size={12} class="opacity-60" />{:else}<Folder size={12} class="opacity-60" />{/if}
-									<span class="font-mono {row.key === 'pending' ? 'opacity-50' : statusClass(Number(row.key))}">{row.key}</span>
+									<span class="font-mono {row.mode === 'status' ? (row.key === 'pending' ? 'opacity-50' : statusClass(Number(row.key))) : ''}">{row.label ?? row.key}</span>
 									<!-- In the count column, with the status column left empty. -->
 									<span class="ml-auto opacity-50">{row.count}</span>
 									<span class="w-7 flex-none"></span>

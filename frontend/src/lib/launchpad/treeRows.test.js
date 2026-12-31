@@ -48,30 +48,38 @@ test("showing more entries widens the window and shrinks the earlier row", () =>
 const mixed = [200, 200, 404, 200, 0, 500, 404].map((code, i) => ({ ID: `e${i + 1}`, StatusCode: code }));
 
 test("grouping by status files every entry into numeric status folders, pending last", () => {
-  const rows = entryRows({ launchpad, entries: mixed, groupByStatus: true });
+  const rows = entryRows({ launchpad, entries: mixed, groupEntries: "status" });
   assert.deepEqual(describe(rows), ["group:200:3", "group:404:2", "group:500:1", "group:pending:1"]);
+  assert.equal(rows[0].id, "lp:status:200");
+  assert.equal(rows[0].mode, "status");
+  assert.equal(rows[0].label, "200");
+});
+
+test("entry order mode (none) lists entries flat even when openGroups has saved folder states", () => {
+  const rows = entryRows({ launchpad, entries: mixed, groupEntries: "none", openGroups: { "lp:status:200": true } });
+  assert.deepEqual(describe(rows), ["#1", "#2", "#3", "#4", "#5", "#6", "#7"]);
 });
 
 test("the folder holding the selected entry opens by itself", () => {
-  const rows = entryRows({ launchpad, entries: mixed, groupByStatus: true, selectedEntryId: "e3" });
+  const rows = entryRows({ launchpad, entries: mixed, groupEntries: "status", selectedEntryId: "e3" });
   assert.deepEqual(describe(rows), ["group:200:3", "group:404:2:open", "#3", "#7", "group:500:1", "group:pending:1"]);
   assert.equal(rows[2].depth, 2);
-  assert.equal(rows[2].list, "lp:404");
+  assert.equal(rows[2].list, "lp:status:404");
 });
 
 test("an explicitly toggled folder overrides the selection", () => {
   const rows = entryRows({
-    launchpad, entries: mixed, groupByStatus: true, selectedEntryId: "e3",
-    openGroups: { "lp:404": false, "lp:500": true },
+    launchpad, entries: mixed, groupEntries: "status", selectedEntryId: "e3",
+    openGroups: { "lp:status:404": false, "lp:status:500": true },
   });
   assert.deepEqual(describe(rows), ["group:200:3", "group:404:2", "group:500:1:open", "#6", "group:pending:1"]);
 });
 
 test("each status folder is windowed like a launchpad", () => {
   const entries = makeEntries(30, () => 302);
-  const rows = entryRows({ launchpad, entries, groupByStatus: true, openGroups: { "lp:302": true } });
+  const rows = entryRows({ launchpad, entries, groupEntries: "status", openGroups: { "lp:status:302": true } });
   assert.deepEqual(describe(rows).slice(0, 3), ["group:302:30:open", "more:20", "#21"]);
-  const more = entryRows({ launchpad, entries, groupByStatus: true, openGroups: { "lp:302": true }, shownByList: { "lp:302": 30 } });
+  const more = entryRows({ launchpad, entries, groupEntries: "status", openGroups: { "lp:status:302": true }, shownByList: { "lp:status:302": 30 } });
   assert.deepEqual(describe(more).slice(0, 2), ["group:302:30:open", "#1"]);
 });
 
@@ -79,15 +87,15 @@ test("the final entry of each list is marked last, for the End-of button", () =>
   const flat = entryRows({ launchpad, entries: makeEntries(5) });
   assert.deepEqual(flat.filter((row) => row.last).map((row) => row.entry.ID), ["e5"]);
   const grouped = entryRows({
-    launchpad, entries: mixed, groupByStatus: true, openGroups: { "lp:200": true, "lp:404": true },
+    launchpad, entries: mixed, groupEntries: "status", openGroups: { "lp:status:200": true, "lp:status:404": true },
   });
   assert.deepEqual(grouped.filter((row) => row.last).map((row) => [row.list, row.entry.ID]), [
-    ["lp:200", "e4"], ["lp:404", "e7"],
+    ["lp:status:200", "e4"], ["lp:status:404", "e7"],
   ]);
 });
 
 test("search matches show only the matched entries, flat and unwindowed", () => {
-  const rows = entryRows({ launchpad, entries: makeEntries(40), matchedEntries: [{ ID: "e2" }, { ID: "e39" }], groupByStatus: true });
+  const rows = entryRows({ launchpad, entries: makeEntries(40), matchedEntries: [{ ID: "e2" }, { ID: "e39" }], groupEntries: "status" });
   assert.deepEqual(describe(rows), ["#2", "#39"]);
 });
 
@@ -99,7 +107,7 @@ test("the window widens to show a selected entry from earlier in the list", () =
 
 test("a status folder's window widens to show its selected entry", () => {
   const entries = makeEntries(30, () => 302);
-  const rows = entryRows({ launchpad, entries, groupByStatus: true, selectedEntryId: "e3" });
+  const rows = entryRows({ launchpad, entries, groupEntries: "status", selectedEntryId: "e3" });
   assert.deepEqual(describe(rows).slice(0, 4), ["group:302:30:open", "more:2", "#3", "#4"]);
 });
 
@@ -185,7 +193,7 @@ test("grouped rows put a cancelled launch in a cancelled folder after the code f
   const rows = entryRows({
     launchpad,
     entries,
-    groupByStatus: true,
+    groupEntries: "status",
     launchFor: (entry) => launches[entry.ID] ?? null,
   });
   const folders = rows.filter((row) => row.kind === "group").map((row) => row.key);

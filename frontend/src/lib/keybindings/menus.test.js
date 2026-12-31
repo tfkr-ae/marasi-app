@@ -287,6 +287,25 @@ test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U
   assert.equal(dispatcher.resolve(cmdShift("R", "KeyR"), on("/launchpad")), "launchpad.toggle-settings");
   assert.equal(dispatcher.resolve(cmdShift("U", "KeyU"), on("/launchpad")), "launchpad.revert-draft");
   assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), on("/launchpad")), "launchpad.open-messages");
+  assert.equal(dispatcher.resolve(cmdShift("G", "KeyG"), on("/launchpad")), "launchpad.toggle-group-by-status");
+  assert.deepEqual(dispatcher.bindingsFor("launchpad.group-entries-none"), []);
+  const menu = buildMenu({
+    catalog: buildCatalog(),
+    pageEntries: [
+      { actionId: "launchpad.toggle-group-by-status" },
+      { actionId: "launchpad.group-entries-none" },
+    ],
+    bindingsFor: dispatcher.bindingsFor,
+    platform: MACOS,
+  });
+  const viewGroup = menu.sections[0].groups.find((g) => g.id === "launchpad.view");
+  assert.deepEqual(
+    viewGroup.items.map((item) => [item.actionId, item.name, item.menuKey]),
+    [
+      ["launchpad.toggle-group-by-status", "Group by Status", "meta+shift+g"],
+      ["launchpad.group-entries-none", "Entry Order", null],
+    ],
+  );
   assert.equal(dispatcher.resolve(cmd("p", "KeyP"), on("/launchpad")), null);
   assert.equal(dispatcher.resolve(cmdShift("X", "KeyX"), on("/launchpad")), "launchpad.swap-compare");
 });

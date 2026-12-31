@@ -33,3 +33,47 @@ export function fitTools({ barWidth, titleWidth, rem, icon, tools, compact }) {
   }
   return 0;
 }
+
+export const CLOSED_MENUS = Object.freeze({ overflowOpen: false, toolMenu: null });
+
+/** Toggles the ⋯ overflow menu, closing any open tool popover. */
+export function toggleOverflow(state) {
+  return { overflowOpen: !state.overflowOpen, toolMenu: null };
+}
+
+/**
+ * Transitions the title bar's menus when a tool is clicked, either directly
+ * in the bar or inside the ⋯ overflow menu. A tool with `menu` opens/toggles
+ * its popover; a toggle tool (`pressed !== undefined`) inside ⋯ keeps ⋯ open
+ * so its checkmark reflects the change; plain actions close ⋯.
+ */
+export function activateTool(state, tool, { fromOverflow = false } = {}) {
+  if (tool.menu) {
+    if (!fromOverflow && state.toolMenu === tool.label) {
+      return { state: CLOSED_MENUS, runClick: false };
+    }
+    return { state: { overflowOpen: false, toolMenu: tool.label }, runClick: false };
+  }
+  if (fromOverflow) {
+    return {
+      state: tool.pressed === undefined ? CLOSED_MENUS : state,
+      runClick: true,
+    };
+  }
+  return { state: CLOSED_MENUS, runClick: true };
+}
+
+/** Closes any menu whose trigger disappeared, keeping an open tool popover across bar ↔ ⋯ moves. */
+export function syncMenus(state, { barTools, menuTools }) {
+  const overflowOpen = state.overflowOpen && menuTools.length > 0;
+  const all = [...barTools, ...menuTools];
+  const toolMenu = state.toolMenu && all.some((t) => t.menu && t.label === state.toolMenu) ? state.toolMenu : null;
+  if (overflowOpen === state.overflowOpen && toolMenu === state.toolMenu) return state;
+  return { overflowOpen, toolMenu };
+}
+
+/** The tool whose popover menu is currently open, or null. */
+export function activeToolMenu(state, tools) {
+  if (!state.toolMenu) return null;
+  return tools.find((tool) => tool.menu && tool.label === state.toolMenu) ?? null;
+}

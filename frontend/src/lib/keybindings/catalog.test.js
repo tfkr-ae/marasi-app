@@ -39,15 +39,15 @@ test("Launchpad actions say Launchpad, not Tab or Settings", () => {
 
 // Marasi's defaults always use ⌘ (Ctrl), so every one works in the open
 // Marasi menu, where a key without it types into the search, and the menu
-// shows it as the action's key. Every
-// built-in action has a default binding.
+// shows it as the action's key. Every built-in action has a default binding
+// unless explicitly marked `optionalDefault` (reachable via ⌘K and rebindable).
 test("every factory default uses ⌘ on macOS and Ctrl on Windows and Linux", () => {
   const catalog = buildCatalog();
   for (const action of catalog.actions) {
     const hasMac = action.defaults[MACOS].length > 0;
     const hasWin = action.defaults[WINDOWS_LINUX].length > 0;
     assert.equal(hasMac, hasWin, `${action.id} matches defaults across platforms`);
-    assert.ok(hasMac, `${action.id} has no default`);
+    assert.ok(hasMac || action.optionalDefault, `${action.id} has no default`);
     for (const binding of action.defaults[MACOS]) assert.match(binding, /^meta\+/, `${action.id}: ${binding}`);
     for (const binding of action.defaults[WINDOWS_LINUX]) assert.match(binding, /^ctrl\+/, `${action.id}: ${binding}`);
   }
@@ -143,7 +143,7 @@ test("the Launchpad groups its actions as Launch, Navigate, Compare, View and En
     ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "focus-target", "launch", "revert-draft", "toggle-advanced", "toggle-raw", "toggle-tls"]],
     ["navigate", "Navigate", "N", ["focus-search", "jump-to-latest", "next-entry", "next-tab", "previous-entry", "previous-tab"]],
     ["compare", "Compare", "C", ["swap-compare", "toggle-compare", "toggle-compare-view"]],
-    ["view", "View", "V", ["copy-browser-view-url", "open-messages", "toggle-group-by-status", "toggle-prettify", "toggle-render", "toggle-settings", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-notes"]],
+    ["view", "View", "V", ["copy-browser-view-url", "group-entries-none", "open-messages", "toggle-group-by-status", "toggle-prettify", "toggle-render", "toggle-settings", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-notes"]],
   ]);
   assert.deepEqual(groupsOf(catalog, "launchpad.tree"), [
     ["entries", "Entries", "E", catalog.inContext("launchpad.tree").map((a) => a.id.slice("launchpad.tree.".length)).sort()],

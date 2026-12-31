@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { groupMenuModel, isGroupingActive, toggleStatusGrouping } from "./groupMenu.js";
+
+test("grouping is active whenever either axis differs from Flat + Entry order", () => {
+  assert.equal(isGroupingActive({ groupLaunchpads: "flat", groupEntries: "none" }), false);
+  assert.equal(isGroupingActive({ groupLaunchpads: "host", groupEntries: "none" }), true);
+  assert.equal(isGroupingActive({ groupLaunchpads: "flat", groupEntries: "status" }), true);
+  assert.equal(isGroupingActive({ groupLaunchpads: "flat", groupEntries: "url" }), true);
+  assert.equal(isGroupingActive({ groupLaunchpads: "flat", groupEntries: "length" }), true);
+  assert.equal(isGroupingActive({ groupLaunchpads: "host", groupEntries: "status" }), true);
+});
+
+test("groupMenuModel builds Launchpads and Entries radio sections and routes selections", () => {
+  const seen = [];
+  const menu = groupMenuModel({
+    groupLaunchpads: "flat",
+    groupEntries: "status",
+    onLaunchpadsChange: (value) => seen.push(["launchpads", value]),
+    onEntriesChange: (value) => seen.push(["entries", value]),
+  });
+
+  assert.deepEqual(
+    menu.sections.map((section) => [section.id, section.label, section.value, section.options]),
+    [
+      ["launchpads", "Launchpads", "flat", [{ value: "flat", label: "Flat" }]],
+      [
+        "entries",
+        "Entries",
+        "status",
+        [
+          { value: "none", label: "Entry order" },
+          { value: "status", label: "Status" },
+        ],
+      ],
+    ],
+  );
+
+  menu.sections[0].onChange("flat");
+  menu.sections[1].onChange("none");
+  assert.deepEqual(seen, [
+    ["launchpads", "flat"],
+    ["entries", "none"],
+  ]);
+});
+
+test("toggleStatusGrouping flips between status and none, and enters status from any other mode", () => {
+  assert.equal(toggleStatusGrouping("none"), "status");
+  assert.equal(toggleStatusGrouping("status"), "none");
+  assert.equal(toggleStatusGrouping("url"), "status");
+  assert.equal(toggleStatusGrouping("length"), "status");
+});

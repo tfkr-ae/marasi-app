@@ -48,12 +48,18 @@ test("entries still launching can be reordered in their own launchpad", () => {
   assert.equal(moveRefusal(move({ target: reorder, targetIds: ["a", "b", "c"], pendingIds: ["c"] })), null);
 });
 
-test("grouped by status or searching, reorders and drops between rows are off", () => {
+test("grouped entries or searching turn off reorders and drops between rows, with mode-specific reasons", () => {
   const between = { launchpadId: "lp2", via: "entry" };
   const ownRow = { launchpadId: "lp1", via: "launchpad" };
-  assert.equal(moveRefusal(move({ grouped: true, target: between })), "Grouped by status");
+  assert.equal(moveRefusal(move({ groupEntries: "none", target: between })), null);
+  assert.equal(moveRefusal(move({ groupEntries: "status", target: between })), "Grouped by status");
+  assert.equal(moveRefusal(move({ groupEntries: "url", target: between })), "Grouped by URL context");
+  assert.equal(moveRefusal(move({ groupEntries: "length", target: between })), "Grouped by length");
   assert.equal(moveRefusal(move({ searching: true, target: between })), "Searching");
-  assert.equal(moveRefusal(move({ grouped: true, target: ownRow, targetIds: ["a", "b", "c"] })), "Grouped by status");
-  // Another launchpad's own row still takes the move.
-  assert.equal(moveRefusal(move({ grouped: true, searching: true })), null);
+  assert.equal(moveRefusal(move({ groupEntries: "status", target: ownRow, targetIds: ["a", "b", "c"] })), "Grouped by status");
+  assert.equal(moveRefusal(move({ groupEntries: "url", target: ownRow, targetIds: ["a", "b", "c"] })), "Grouped by URL context");
+  // Another launchpad's own row still takes the move in every mode.
+  for (const groupEntries of ["none", "status", "url", "length"]) {
+    assert.equal(moveRefusal(move({ groupEntries, searching: true })), null, groupEntries);
+  }
 });

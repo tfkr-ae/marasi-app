@@ -75,13 +75,43 @@ const statusRank = (key) =>
   UNANSWERED.includes(key) ? 1000 + UNANSWERED.indexOf(key) : Number(key);
 const byStatus = (a, b) => statusRank(a) - statusRank(b);
 
+const groupFolderId = (launchpadId, mode, key) => `${launchpadId}:${mode}:${key}`;
+
+/**
+ * Every entry-group folder ID present in `entries` for `groupEntries`.
+ * Returns an empty array when `groupEntries` is `"none"` or has no folders.
+ */
+export function entryGroupFolderIds(launchpadId, entries, { groupEntries = "none", launchFor } = {}) {
+  if (groupEntries === "status") {
+    const ids = new Set();
+    for (const entry of entries) {
+      ids.add(groupFolderId(launchpadId, "status", statusKey(entry, launchFor?.(entry))));
+    }
+    return [...ids];
+  }
+  return [];
+}
+
+/**
+ * Ancestor folder IDs leading to `entryId` inside `launchpadId` under
+ * `groupEntries`, outermost first. Empty when not grouped or not found.
+ */
+export function entryAncestorFolderIds(launchpadId, entries, entryId, { groupEntries = "none", launchFor } = {}) {
+  if (groupEntries === "status") {
+    const entry = entries.find((item) => item.ID === entryId);
+    if (!entry) return [];
+    return [groupFolderId(launchpadId, "status", statusKey(entry, launchFor?.(entry)))];
+  }
+  return [];
+}
+
 /**
  * The rows under one open launchpad: its Launchpad entries in entry order,
  * each numbered by it (`index`, from 0), windowed to the last `WINDOW` (plus
  * whatever `shownByList[list]` adds, and widened to keep `selectedEntryId`
  * in view).
- * With `groupByStatus`, they are filed into
- * status folders, each windowed the same way. A folder is open when
+ * With `groupEntries` set (such as `"status"`), they are filed into
+ * mode-specific folders, each windowed the same way. A folder is open when
  * `openGroups` says so, else when it holds `selectedEntryId`.
  */
 export function entryRows(options) {
@@ -104,7 +134,7 @@ function buildRows({
   launchpad,
   entries,
   matchedEntries = null,
-  groupByStatus = false,
+  groupEntries = "none",
   shownByList = {},
   openGroups = {},
   selectedEntryId = null,
@@ -116,7 +146,7 @@ function buildRows({
     return indexed.filter((row) => keep.has(row.entry.ID)).map((row) => ({ ...row, depth: 1 }));
   }
   const shown = (list) => shownByList[list] ?? WINDOW;
-  if (!groupByStatus) {
+  if (groupEntries !== "status") {
     return windowed(indexed, launchpad.ID, 1, shown(launchpad.ID), launchpad.Name, selectedEntryId);
   }
 
@@ -129,9 +159,9 @@ function buildRows({
   const rows = [];
   for (const key of [...groups.keys()].sort(byStatus)) {
     const groupRows = groups.get(key);
-    const id = `${launchpad.ID}:${key}`;
+    const id = groupFolderId(launchpad.ID, "status", key);
     const open = openGroups[id] ?? groupRows.some((row) => row.entry.ID === selectedEntryId);
-    rows.push({ kind: "group", id, key, count: groupRows.length, open, depth: 1 });
+    rows.push({ kind: "group", mode: "status", id, key, label: key, count: groupRows.length, open, depth: 1 });
     if (open) {
       rows.push(...windowed(groupRows, id, 2, shown(id), `${launchpad.Name} · ${key}`, selectedEntryId));
     }
