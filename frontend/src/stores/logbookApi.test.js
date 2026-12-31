@@ -344,6 +344,20 @@ test("a linked pair reads in the full-pair shape, its raw text decoded", async (
   assert.equal(client.calls.at(-1).query, undefined);
 });
 
+test("readPair resolves to null on a 404 not_found refusal and rejects on transient errors", async () => {
+  const routes = {
+    "GET /traffic/gone": () => {
+      throw Object.assign(new Error("GET /traffic/gone: not_found: missing"), { code: "not_found", status: 404 });
+    },
+    "GET /traffic/offline": () => {
+      throw Object.assign(new Error("Couldn't reach 127.0.0.1"), { code: "unreachable" });
+    },
+  };
+  const { store } = setup({ routes });
+  assert.equal(await store.readPair("gone"), null);
+  await assert.rejects(() => store.readPair("offline"), /Couldn't reach/);
+});
+
 test("an artifact reads with its bytes", async () => {
   const routes = {
     "GET /artifact/a1": artifactBody("a1"),

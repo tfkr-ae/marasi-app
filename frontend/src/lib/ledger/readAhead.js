@@ -5,6 +5,7 @@
 // that read over. Reads ahead stop at a jump, and whenever the shown pair
 // needs a read of its own, so they never compete with it.
 import { isAborted } from "../service/errors.js";
+import { isNotFound } from "../reconnectRead.js";
 import { sameID } from "./pairs.js";
 
 /** How many rows ahead to read, which is also the most reads ahead at once. */
@@ -26,10 +27,13 @@ const lacksResponse = (row, details) => Number(row.StatusCode) > 0 && !details.R
 export function createPairReads({ read, rowAt, cache, now = () => performance.now() }) {
   const ahead = new Map(); // row -> { controller, details }
   // Rows read ahead once: one the cache had no room for, or whose read
-  // failed, isn't read ahead again at the next step.
-  const tried = new WeakSet();
+  // failed, isn't read ahead again at the next step. Reset on reconnect.
+  let tried = new WeakSet();
   let shown = null;
   let own = null; // the shown pair's read under way
+  let token = 0; // bumped on every show, retry, or stop so superseded reads exit cleanly
+  // Whether the shown pair's read failed transiently (distinct from 404/null).
+  let failed = false;
   let step = 0; // 1 down, -1 up, 0 after a jump
   let readMs = 0;
 
@@ -77,7 +81,8 @@ export function createPairReads({ read, rowAt, cache, now = () => performance.no
   }
 
   async function finish(row, taken) {
-    const current = () => shown === row;
+    const myToken = ++token;
+    const current = () => token === myToken && shown === row;
     try {
       own = taken ?? start(row);
       let details = await own.details;
@@ -89,12 +94,22 @@ export function createPairReads({ read, rowAt, cache, now = () => performance.no
       if (details) cache.set(row.ID, row, details);
       if (!current()) return undefined;
       own = null;
+      failed = false;
       if (details) readAhead();
       return details ?? null;
     } catch (error) {
       if (isAborted(error)) return undefined;
+      if (isNotFound(error)) {
+        if (!current()) return undefined;
+        own = null;
+        failed = false;
+        return null;
+      }
       console.error("Reading the request failed:", error);
-      return current() ? null : undefined;
+      if (!current()) return undefined;
+      own = null;
+      failed = true;
+      return null;
     }
   }
 
@@ -105,8 +120,10 @@ export function createPairReads({ read, rowAt, cache, now = () => performance.no
      * gone, or of undefined once another pair is shown.
      */
     show(row) {
+      token++;
       own?.controller.abort();
       own = null;
+      failed = false;
       const to = (offset) => shown && sameID(rowAt(shown.ID, offset)?.ID, row.ID);
       step = to(1) ? 1 : to(-1) ? -1 : 0;
       shown = row;
@@ -121,11 +138,32 @@ export function createPairReads({ read, rowAt, cache, now = () => performance.no
       return finish(row, taken);
     },
 
+    /**
+     * Retries the shown pair once after a reconnect if its read failed
+     * transiently or is still in flight from before the reconnect. Returns
+     * null when the pair is already loaded, settled as missing (404), or the
+     * drawer is closed; otherwise a promise matching `show`.
+     */
+    retry(nextRow = shown) {
+      if (!shown) return null;
+      if (nextRow && sameID(nextRow.ID, shown.ID)) shown = nextRow;
+      if (!failed && !own) return null;
+      token++;
+      own?.controller.abort();
+      own = null;
+      failed = false;
+      tried = new WeakSet();
+      cancel();
+      return finish(shown, null);
+    },
+
     /** Ends every read under way; the drawer closed. */
     stop() {
+      token++;
       own?.controller.abort();
       own = null;
       shown = null;
+      failed = false;
       cancel();
     },
   };

@@ -4,8 +4,10 @@
 	// (a phone's list) put the host and path on a line of their own;
 	// `compact` rows (the record view's folded list) show only the number and
 	// status, with the rest in a tooltip.
-	import { createEventDispatcher, tick } from "svelte";
+	import { createEventDispatcher, onDestroy, tick } from "svelte";
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
+	import { createRetryableRowMap } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 	import { requestTip } from "./evidenceFold.js";
 
 	/** The linked requests' IDs. */
@@ -23,22 +25,25 @@
 	const dispatch = createEventDispatcher();
 	function pick(id) {
 		selected = id;
-		if (rows[id]?.failed) load(id);
+		rowMap.retry(id);
 		dispatch("pick", id);
 	}
 
-	// Each row's pair once read: undefined while it loads, null if it is gone,
-	// or { failed: true } on a transient read error.
-	let rows = {};
-	$: for (const id of ids) if (!(id in rows)) load(id);
-	async function load(id) {
-		rows[id] = undefined;
-		try {
-			rows[id] = await read(id);
-		} catch {
-			rows[id] = { failed: true };
-		}
-	}
+	// Each row's pair once read: loading, loaded, missing (404), or failed
+	// (transient error, retried once on reconnect or click).
+	const rowMap = createRetryableRowMap({
+		read: (id) => read(id),
+		onReconnect: (fn) => service.on("stream.open", fn),
+	});
+	onDestroy(rowMap.destroy);
+	$: rowMap.sync(ids);
+
+	const pairFor = (entry) => {
+		if (!entry || entry.status === "loading") return undefined;
+		if (entry.status === "missing") return null;
+		if (entry.status === "failed") return { failed: true };
+		return entry.value;
+	};
 
 	// A request picked by key (Next or Previous Linked Request) scrolls into view.
 	let list;
@@ -51,7 +56,7 @@
 
 <div class="logbook-requests min-h-0 overflow-auto" bind:this={list}>
 	{#each ids as id (id)}
-		{@const pair = rows[id]}
+		{@const pair = pairFor($rowMap[id])}
 		{@const on = String(selected) === String(id)}
 		{#if compact}
 			<button

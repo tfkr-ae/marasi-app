@@ -4,10 +4,13 @@
 	// previous; paneSwipe.js, as the panes below page). Tapping the request
 	// opens the full list (`open`), which the evidence viewer lays over the
 	// pair.
+	import { onDestroy } from "svelte";
 	import { fly } from "svelte/transition";
 	import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-svelte";
 	import { METHOD_CLASS, statusClass } from "../launchpad/format.js";
 	import { swipePanes } from "../paneSwipe.js";
+	import { createRetryableRead } from "../reconnectRead.js";
+	import { service } from "../service/index.js";
 	import { indexOfRequest, stepRequest } from "./requestStep.js";
 
 	/** The linked requests' IDs. */
@@ -29,8 +32,16 @@
 		open = false;
 	}
 
+	const rowRead = createRetryableRead({
+		read: (id) => read(id),
+		onReconnect: (fn) => service.on("stream.open", fn),
+	});
+	onDestroy(rowRead.destroy);
+
 	$: index = indexOfRequest(ids, selected);
-	$: row = selected != null ? read(selected) : null;
+	$: rowRead.sync(selected);
+	$: pair = $rowRead.value;
+	$: readFailed = $rowRead.failed;
 </script>
 
 <div
@@ -58,19 +69,17 @@
 			on:click={() => (open = !open)}
 		>
 			<span class="flex items-baseline gap-2">
-				{#await row then pair}
-					{#if pair}
-						<span class="opacity-60">#{pair.Request?.Number}</span>
-						<span class="font-bold {METHOD_CLASS[pair.Request?.Method] ?? ''}">{pair.Request?.Method}</span>
-						<span class={statusClass(pair.Response?.StatusCode)}>{pair.Response?.StatusCode || ""}</span>
-					{/if}
-				{/await}
+				{#if pair}
+					<span class="opacity-60">#{pair.Request?.Number}</span>
+					<span class="font-bold {METHOD_CLASS[pair.Request?.Method] ?? ''}">{pair.Request?.Method}</span>
+					<span class={statusClass(pair.Response?.StatusCode)}>{pair.Response?.StatusCode || ""}</span>
+				{/if}
 				<span class="ml-auto flex flex-none items-center gap-0.5 font-sans opacity-60"
 					>{index + 1} of {ids.length}<ChevronDown size={12} class={open ? "rotate-180" : ""} /></span
 				>
 			</span>
 			<span class="mt-0.5 block truncate opacity-80">
-				{#await row}Loading…{:then pair}{pair ? `${pair.Request?.Host ?? ""}${pair.Request?.Path ?? ""}` : "Request not found"}{/await}
+				{#if pair === undefined}Loading…{:else if pair}{`${pair.Request?.Host ?? ""}${pair.Request?.Path ?? ""}`}{:else if readFailed}Couldn't read this request{:else}Request not found{/if}
 			</span>
 		</button>
 	{/key}
