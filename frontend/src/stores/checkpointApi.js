@@ -42,6 +42,20 @@ export function toCheckpointItem(item) {
   };
 }
 
+const BODY_FIELDS = { request: "raw", response: "raw", trailer: "raw", websocket: "payload", stream: "payload" };
+
+/**
+ * checkpoint.held as the store's onEvents takes it: { held }, or {} when the
+ * event doesn't carry the whole item, as GET /checkpoint lists it.
+ */
+export function toHeldEvent(event) {
+  const whole = event?.id && event.intercepted_at && event[BODY_FIELDS[event.type]] !== undefined;
+  return whole ? { held: toCheckpointItem(event) } : {};
+}
+
+/** checkpoint.forwarded or checkpoint.dropped as onEvents takes it, {} when it doesn't say which hold left. */
+export const toLeftEvent = (event) => (event?.id && event.type ? { left: toSettled(event) } : {});
+
 /** checkpoint.forwarded or checkpoint.dropped. */
 export const toSettled = (event) => ({
   ID: event.id,

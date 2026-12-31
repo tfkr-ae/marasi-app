@@ -7,9 +7,10 @@ import { service } from "../lib/service/index.js";
 import { decodeBase64Text } from "../lib/service/bytes.js";
 import { createItemContext } from "../lib/checkpoint/itemContext.js";
 import { loadSignals } from "../lib/openProgress.js";
-import { createCheckpointApi, toCheckpointFlags, toSettled } from "./checkpointApi.js";
+import { createCheckpointApi, toCheckpointFlags, toHeldEvent, toLeftEvent } from "./checkpointApi.js";
 import { createCheckpointStore } from "./createCheckpointStore.js";
 import { createCheckpointRules, createCheckpointRulesApi, NO_RULES_STATE, toRules } from "./checkpointRules.js";
+import { burstSchedule, eventBatch } from "./eventBatch.js";
 import { interceptFlag } from "./interceptFlag.js";
 import { projectData } from "./projectData.js";
 import { NO_BODIES } from "./trafficApi.js";
@@ -57,29 +58,29 @@ const logged = (what) => (err) => console.error(`${what} failed:`, err);
 const readRules = (resync) =>
   (resync ? checkpointRules.resync() : checkpointRules.load()).catch(logged("Reading the Checkpoint rules"));
 
+// The held items follow the stream, a burst in one update. The rail badge
+// shows the count; the layout toasts an item whose client left.
+const queueEvent = eventBatch((events) => checkpointStore.onEvents(events), burstSchedule());
+
 projectData.register("checkpoint", {
   signal: loadSignals.checkpoint,
   clear: () => {
+    queueEvent.clear();
     checkpointStore.clear();
     checkpointItemContext.clear();
     checkpointRules.clear();
     interceptFlag.set(false);
   },
   load: () => Promise.all([checkpointStore.populate(), readRules(false)]),
-  resync: () => Promise.all([checkpointStore.resync(), readRules(true)]),
+  resync: () => {
+    queueEvent.clear(); // from before the reset; the read has them
+    return Promise.all([checkpointStore.resync(), readRules(true)]);
+  },
 });
 
-// The rail badge shows the count; no toast.
-service.on("checkpoint.held", () => checkpointStore.onIntercepted().catch(logged("Reading Checkpoint items")));
-
-// An item left: forwarded or dropped here or by another client, or dropped
-// by Marasi because its client left (the layout toasts that) or it stopped.
-function onLeft(event) {
-  const item = toSettled(event);
-  if (item.Reason === "abandoned") checkpointStore.onAbandoned(item);
-  else checkpointStore.onSettled(item).catch(logged("Reading Checkpoint items"));
-}
-service.on("checkpoint.forwarded", onLeft);
-service.on("checkpoint.dropped", onLeft);
+service.on("checkpoint.held", (event) => queueEvent(toHeldEvent(event)));
+service.on("checkpoint.forwarded", (event) => queueEvent(toLeftEvent(event)));
+service.on("checkpoint.dropped", (event) => queueEvent(toLeftEvent(event)));
+service.on("proto.schema.changed", () => checkpointStore.onSchemasChanged());
 service.on("checkpoint.updated", (event) => checkpointStore.onUpdated(toCheckpointFlags(event)));
 service.on("checkpoint.script.updated", (event) => checkpointRules.onUpdated(toRules(event)));

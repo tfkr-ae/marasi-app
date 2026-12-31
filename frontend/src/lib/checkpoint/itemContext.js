@@ -4,6 +4,7 @@
 // message's connection. A held request has neither: Marasi stores it only
 // once it is forwarded.
 import { writable } from "svelte/store";
+import { burstSchedule, eventBatch } from "../../stores/eventBatch.js";
 
 const ZERO_ID = "00000000-0000-0000-0000-000000000000";
 const isId = (id) => typeof id === "string" && id !== "" && id !== ZERO_ID;
@@ -18,9 +19,11 @@ const RETRY_MS = 500;
  * a pair's request, with its raw text only when `raw`, and a connection by
  * its upgrade request's id, or by its own. The store maps
  * "<Type>:<ID>" to { request } or { connection }; keyOf gives the key.
+ * Contexts that land together join it in one update.
  */
-export function createItemContext(api) {
+export function createItemContext(api, { schedule = burstSchedule() } = {}) {
   const store = writable({});
+  const land = eventBatch((entries) => store.update((byKey) => ({ ...byKey, ...Object.fromEntries(entries) })), schedule);
   const asked = new Set();
 
   async function read(item, key, attempt = 0) {
@@ -41,7 +44,7 @@ export function createItemContext(api) {
       console.error("Reading a Checkpoint item's context failed:", err);
     }
     if (context) {
-      store.update((byKey) => ({ ...byKey, [key]: context }));
+      land([key, context]);
     } else if (attempt + 1 < RETRIES) {
       // A response can be held before its request's write lands.
       setTimeout(() => read(item, key, attempt + 1), RETRY_MS);
@@ -62,6 +65,7 @@ export function createItemContext(api) {
   /** Forgets cached contexts, e.g. on a project switch. */
   function clear() {
     asked.clear();
+    land.clear();
     store.set({});
   }
 

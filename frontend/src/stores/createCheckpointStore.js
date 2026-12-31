@@ -201,10 +201,46 @@ function withItems(state, items) {
   };
 }
 
-// The state without the items in `gone`.
+// A hold's identity. A response is held under its request's id, so an id
+// alone doesn't say which of the two arrived or left. Each is held once.
+const holdOf = (item) => `${item.Type}:${item.ID}`;
+
+// The state without the holds in `gone`; the same state when it has none.
 function without(state, gone) {
-  return withItems(state, state.items.filter((item) => !gone.has(item.ID)));
+  const items = state.items.filter((item) => !gone.has(holdOf(item)));
+  return items.length === state.items.length ? state : withItems(state, items);
 }
+
+// Whether `a` was intercepted after `b`. Their times are RFC 3339 with up to
+// nine decimals, more than a Date keeps.
+function heldAfter(a, b) {
+  const split = (time) => {
+    const match = /^(\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)?$/i.exec(time ?? "");
+    if (!match) return [NaN, ""];
+    return [Date.parse(`${match[1]}${match[3] ?? ""}`), (match[2] ?? "").padEnd(9, "0")];
+  };
+  const [atA, decimalsA] = split(a.InterceptedAt);
+  const [atB, decimalsB] = split(b.InterceptedAt);
+  return atA === atB ? decimalsA > decimalsB : atA > atB;
+}
+
+// `items` with each of `arrived` in its place in hold order.
+function inHoldOrder(items, arrived) {
+  const all = [...items];
+  for (const item of arrived) {
+    if (all.length === 0 || !heldAfter(all[all.length - 1], item)) {
+      all.push(item);
+      continue;
+    }
+    let at = all.length - 1;
+    while (at > 0 && heldAfter(all[at - 1], item)) at--;
+    all.splice(at, 0, item);
+  }
+  return all;
+}
+
+// How many of the holds that left are remembered.
+const LEFT_KEPT = 10_000;
 
 // "Forwarded 6 · 1 skipped · 1 gone · 1 failed", leaving out counts of zero.
 function bulkText(kind, { done, skipped, gone, failed }) {
@@ -221,19 +257,45 @@ function bulkText(kind, { done, skipped, gone, failed }) {
  */
 export function createCheckpointStore(api, { interceptFlag = writable(false) } = {}) {
   const store = writable(initialState());
-  // Each read of the queue gets a number; an older reply is ignored.
-  // Coalesce burst refreshes (e.g., 100 concurrent checkpoint.held /
-  // checkpoint.forwarded events) into single-flight + at most one trailing
-  // refresh so GET /checkpoint never fires O(H^2) overlapping payload transfers.
-  let readSeq = 0;
+  // The queue is read in full on load, on resync, after a failed action and
+  // for an event that can't be applied; the events keep it current between.
+  // One read runs at a time, with at most one more after it.
   let refreshInFlight = null;
   let refreshQueued = false;
+  // What the events and this client's own answers say while a read runs:
+  // { arrived: held items by holdOf, left: holds }. Its answer may be older.
+  let sinceRead = null;
+  // Whether the queue was read since the project opened.
+  let loaded = false;
+  // The holds that left, newest last: an event can say an item is held after
+  // this client's own forward of it was answered.
+  const left = new Set();
+
+  function markLeft(hold) {
+    left.delete(hold);
+    left.add(hold);
+    if (left.size > LEFT_KEPT) left.delete(left.values().next().value);
+    sinceRead?.left.add(hold);
+  }
+
+  // A held response's request has left, whether or not its event came yet.
+  const markAnswered = (item) => item.Type === "response" && markLeft(holdOf({ Type: "request", ID: item.ID }));
 
   async function runRefresh() {
-    const seq = ++readSeq;
-    const items = (await api.getItems()).map(withText);
-    if (seq !== readSeq) return;
-    store.update((state) => withItems(state, items));
+    const since = (sinceRead = { arrived: new Map(), left: new Set() });
+    try {
+      const answer = await api.getItems();
+      if (since !== sinceRead) return; // cleared meanwhile
+      answer.forEach(markAnswered);
+      const listed = answer.filter((item) => !since.left.has(holdOf(item)));
+      for (const item of listed) left.delete(holdOf(item));
+      const ids = new Set(listed.map((item) => item.ID));
+      const arrived = [...since.arrived.values()].filter((item) => !left.has(holdOf(item)) && !ids.has(item.ID));
+      loaded = true;
+      store.update((state) => withItems(state, inHoldOrder(listed, arrived).map(withText)));
+    } finally {
+      if (since === sinceRead) sinceRead = null;
+    }
   }
 
   function refresh() {
@@ -244,7 +306,7 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     const work = (async () => {
       try {
         await runRefresh();
-        while (refreshQueued) {
+        while (refreshQueued && refreshInFlight === work) {
           refreshQueued = false;
           await runRefresh();
         }
@@ -256,12 +318,66 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     return work;
   }
 
-  // Removes the items that left, at once, then reads the queue again: a
-  // response held under a forwarded request's id comes back that way.
-  async function settled(ids) {
-    readSeq++;
-    store.update((state) => without(state, new Set(ids)));
-    await refresh();
+  const reread = () => refresh().catch((err) => console.error("Reading Checkpoint items failed:", err));
+
+  // Updates the store only when `change` returns another state.
+  function change(run) {
+    const before = get(store);
+    const after = run(before);
+    if (after !== before) store.set(after);
+  }
+
+  // This client's forward or drop of `holds` was answered: they left. A
+  // response held under a forwarded request's id arrives as an event.
+  function settled(holds) {
+    holds.forEach(markLeft);
+    change((state) => without(state, new Set(holds)));
+  }
+
+  /**
+   * Applies a batch of stream events in one store update, in any order
+   * relative to this client's own answers and to a running read. Each is
+   * { held: item } (checkpoint.held, as getItems gives an item),
+   * { left: { ID, Type, Reason } } (checkpoint.forwarded or .dropped), or {}
+   * for one that can't be applied, which reads the queue again. An item
+   * whose client left (reason "abandoned") is reported to onAbandon.
+   */
+  function onEvents(events) {
+    const before = get(store);
+    const arrived = new Map();
+    const reports = [];
+    let unread = false;
+    for (const { held, left: gone } of events) {
+      if (held) {
+        markAnswered(held);
+        arrived.set(holdOf(held), held);
+      } else if (gone) {
+        const hold = holdOf(gone);
+        const item = gone.Reason === "abandoned" && !left.has(hold) && before.items.find((item) => holdOf(item) === hold);
+        if (item) reports.push({ item, editLost: isDirty(before, item.ID) });
+        markLeft(hold);
+      } else unread = true;
+    }
+    for (const hold of arrived.keys()) if (left.has(hold)) arrived.delete(hold);
+    for (const [hold, item] of arrived) sinceRead?.arrived.set(hold, item);
+    change((state) => {
+      const kept = without(state, left);
+      // Until the first read lands, a newer item must not take the selection.
+      if (!loaded) return kept;
+      const known = new Set(kept.items.map((item) => item.ID));
+      const added = [...arrived.values()].filter((item) => !known.has(item.ID));
+      return added.length ? withItems(kept, inHoldOrder(kept.items, added.map(withText))) : kept;
+    });
+    if (unread || (!loaded && !sinceRead)) reread();
+    for (const report of reports) for (const listener of abandonListeners) listener(report);
+  }
+
+  /**
+   * proto.schema.changed: Marasi reads a held stream message's text form with
+   * the schemas as they are now, so held ones are read again.
+   */
+  function onSchemasChanged() {
+    if (get(store).items.some((item) => item.Type === "stream")) reread();
   }
 
   /**
@@ -297,11 +413,13 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
   // reads the queue again, since the item may have left anyway, and
   // rethrows.
   async function settleOne(id, send, done) {
+    const item = itemOf(get(store), id);
+    const hold = item ? holdOf(item) : null;
     try {
       await send();
     } catch (err) {
       if (isCheckpointGone(err)) {
-        await settled([id]);
+        if (hold) settled([hold]);
         return "gone";
       }
       if (err?.code === REFUSED) {
@@ -311,7 +429,7 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
       await refresh();
       throw err;
     }
-    await settled([id]);
+    if (hold) settled([hold]);
     return done;
   }
 
@@ -348,6 +466,7 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     const state = get(store);
     const skipped = kind === "forward" ? snapshot.filter((id) => parseErrorOf(state, id)) : [];
     const sent = snapshot.filter((id) => !skipped.includes(id));
+    const holds = sent.map((id) => itemOf(state, id)).filter(Boolean).map(holdOf);
     let result = { Done: 0, Gone: 0, Failed: 0 };
     if (sent.length) {
       try {
@@ -369,7 +488,7 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
       // Failed items stay held with their edits, so only the queue knows
       // which left.
       if (result.Failed) await refresh();
-      else await settled(sent);
+      else settled(holds);
     }
     const counts = {
       done: result.Done,
@@ -388,21 +507,6 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     return () => abandonListeners.delete(listener);
   }
 
-  // checkpoint.dropped with reason "abandoned": Marasi dropped the item
-  // because its client left. Returns { item, editLost }, or null for an
-  // unknown id.
-  function onAbandoned({ ID } = {}) {
-    const state = get(store);
-    const item = itemOf(state, ID);
-    if (!item) return null;
-    const report = { item, editLost: isDirty(state, ID) };
-    readSeq++;
-    store.update((current) => without(current, new Set([ID])));
-    refresh().catch((err) => console.error("reading Checkpoint items:", err));
-    for (const listener of abandonListeners) listener(report);
-    return report;
-  }
-
   const setStreamIntercept = (on) => store.update((state) => ({ ...state, streamIntercept: on }));
 
   // Reads the queue, Intercept all and Stream intercept.
@@ -410,14 +514,6 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     const [flags] = await Promise.all([api.getFlags(), refresh()]);
     interceptFlag.set(flags.intercept);
     setStreamIntercept(flags.streamIntercept);
-  }
-
-  /**
-   * checkpoint.forwarded or checkpoint.dropped: the item left, here or in
-   * another client. Removes it at once, then reads the queue again.
-   */
-  function onSettled({ ID } = {}) {
-    return settled([ID]);
   }
 
   /**
@@ -447,7 +543,9 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
   // Forgets the project's items and edits, and ignores replies still on
   // their way, before another project opens.
   function clear() {
-    readSeq++;
+    sinceRead = null;
+    loaded = false;
+    left.clear();
     refreshQueued = false;
     refreshInFlight = null;
     store.set(initialState());
@@ -462,10 +560,9 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     clear,
     toggleIntercept,
     toggleStreamIntercept,
-    onIntercepted: refresh,
-    onAbandoned,
+    onEvents,
+    onSchemasChanged,
     onAbandon,
-    onSettled,
     onUpdated,
     pick,
     edit,
