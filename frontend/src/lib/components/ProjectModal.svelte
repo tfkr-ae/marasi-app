@@ -99,7 +99,7 @@
     }
 
     function respond(choice) {
-        $modalStore[0].response(choice);
+        $modalStore[0]?.response?.(choice);
         modalStore.close();
     }
 
@@ -256,11 +256,21 @@
     onMount(() => {
         list().finally(() => (ready = true));
         // Another client's rename, duplicate or delete: read the list again.
-        return projectStore.onChanged(() => list());
+        return projectStore.onChanged(() => {
+            if ($modalStore[0]) list();
+        });
     });
 </script>
 
-{#if $modalStore[0] && $phoneWidth}
+<!-- Keep $modalStore[0] as a single outer {#if} without {:else if}:
+     Skeleton's <Modal> runs a 150 ms out-transition on close, which puts
+     the active branch in Svelte 4's outroing set before $modalStore empties.
+     A root {#if $modalStore[0] && ...} {:else if $modalStore[0]} compiles to
+     select_block_type() and sets current_block_type_index = -1 while
+     transition_out() bails early, so d() skips tearing down the active
+     branch's children, DOM listeners, and store subscriptions. -->
+{#if $modalStore[0]}
+{#if $phoneWidth}
     <div class="projects card flex flex-col text-sm text-surface-900-50-token rounded-0" data-testid="projects">
         <header class="flex items-center gap-2 px-4 pt-4">
             <h2 class="text-lg font-bold">Projects</h2>
@@ -339,7 +349,7 @@
                             on:delete={() => fromSheet(deleteFromSheet)}
                             on:open={() => fromSheet(openRow)} />
     {/if}
-{:else if $modalStore[0]}
+{:else}
     <!-- svelte-ignore a11y-no-static-element-interactions -->
     <div class="projects card w-[min(1040px,94vw)] max-h-[80vh] flex flex-col shadow-xl text-sm text-surface-900-50-token rounded-0"
          data-testid="projects"
@@ -472,6 +482,7 @@
             </button>
         </footer>
     </div>
+{/if}
 {/if}
 
 <style>
