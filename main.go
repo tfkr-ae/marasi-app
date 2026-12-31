@@ -28,10 +28,15 @@ func main() {
 		panic(err)
 	}
 
+	assetHandler := newAssetHandler(build, serverBuild)
+	if serverBuild {
+		assetHandler = rigSkillZipHandler(assetHandler)
+	}
+
 	opts := application.Options{
 		Name: "Marasi",
 		Assets: application.AssetOptions{
-			Handler:    newAssetHandler(build, serverBuild),
+			Handler:    assetHandler,
 			Middleware: runtimeGuard(runtime.GOOS),
 		},
 		Services: []application.Service{

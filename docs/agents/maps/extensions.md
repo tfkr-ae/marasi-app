@@ -222,7 +222,7 @@ The app can't see a key pressed in the view, so the interface passes it on.
 
 ### For authors
 
-- **The skill & guide** are `skills/marasi-rig-ui/SKILL.md` and `skills/marasi-rig-ui/references/guide.md`, with `styles.md` beside them listing every class and variable.
+- **The skill & guide** are `skills/marasi-rig-ui/SKILL.md` and `skills/marasi-rig-ui/references/guide.md`, with `styles.md` beside them listing every class and variable. Go embeds the full tree (`rig_skill.go`, `//go:embed all:skills/marasi-rig-ui`) and exposes `GetRigSkillStatus`, `InstallRigSkill` (atomic staging + swap into `<parent>/marasi-rig-ui`, refusing overwrite without confirmation and rejecting symlinks) and `BrowseRigSkillDirectory` on desktop, plus `GET /skills/marasi-rig-ui.zip` on `-tags server`. The UI (`lib/extensions/rigSkill.js`, `stores/rigSkillStore.js`, `RigSkillPanel.svelte`, `RigSkillSection.svelte`, `RigSkillModal.svelte`) is surfaced in Settings → Rigging, Workshop → Rigs, and `⌘K` (`global.install-rig-skill`, `⌘⌥S`), and hidden on mobile.
 - **The types** of `window.marasi` are `sdk/marasi.d.ts`, by hand, copied to `skills/marasi-rig-ui/references/marasi.d.ts` and `skills/marasi-rig-ui/references/starter/marasi.d.ts` (compared by `interfaceTheme.test.js`). `types.test.js` holds them to the SDK's methods, option fields and events, and the `types` case to what a real Marasi answers and to the Lua API's options.
 - **The starter** is `skills/marasi-rig-ui/references/starter/`: Vite and Svelte, its dependencies pinned, with copies of the types and `styles.md`, which `interfaceTheme.test.js` compares. The `starter` case installs, builds and pushes a clean copy with `push --watch`. It needs the npm registry, or npm's cache.
 

@@ -49,6 +49,15 @@ const (
 	// codeDownloadHTTPFailed: the endpoint answered a non-2xx HTTP status
 	// without a recognized error code.
 	codeDownloadHTTPFailed = "download_http_failed"
+	// codeSkillAlreadyExists: the target marasi-rig-ui skill directory already
+	// exists and overwrite was not confirmed (rig_skill.go).
+	codeSkillAlreadyExists = "skill_already_exists"
+	// codeSkillPathInvalid: the chosen skills parent directory is empty,
+	// relative, root, invalid, or points at a symlink/non-directory (rig_skill.go).
+	codeSkillPathInvalid = "skill_path_invalid"
+	// codeSkillInstallUnsupported: direct disk installation or folder browsing
+	// is not available in this build (mobile or -tags server) (rig_skill.go).
+	codeSkillInstallUnsupported = "skill_install_unsupported"
 )
 
 // codedError wraps err with what and code: "<what>: <code>: <err>". The

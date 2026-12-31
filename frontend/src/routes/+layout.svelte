@@ -517,6 +517,7 @@
 		Project: lazyModal(() => import("../lib/components/ProjectModal.svelte")),
 		NewProject: lazyModal(() => import("../lib/components/NewProjectModal.svelte")),
 		ExportProject: lazyModal(() => import("../lib/components/ExportProjectModal.svelte")),
+		RigSkill: lazyModal(() => import("../lib/components/RigSkillModal.svelte")),
 		MenuInput: lazyModal(() => import("../lib/components/MenuModal.svelte")),
 		Metadata: lazyModal(() => import("../lib/components/MetadataModal.svelte")),
 		// The finding and test case modal (lib/logbook/recordEditor.js).

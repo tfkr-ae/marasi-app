@@ -130,6 +130,7 @@ const TAIL_FACTORY_ACTIONS = [
   action("global.open-in-new-window", "Open in New Window…", "Open a connection in a new window", "window, new, open, connection, remote, local", primary("alt+shift+o")),
   action("global.connections", "Connections…", "Switch or manage connections", "connection, connections, remote, local, service, switch", primary("9"), { group: "project" }),
   action("global.open-service-log", "Open Service log", "Show the service's own messages in the drawer", "service log, log, messages, errors, warnings, rig output, extension output", primary("alt+l"), { group: "project" }),
+  action("global.install-rig-skill", "Install Rig UI Skill…", "Install the marasi-rig-ui agent skill for building rig interfaces", "skill, agent, rig, ui, interface, claude, codex, agents, install, workshop", primary("alt+s")),
   // Disabled on /cyberchef so Ctrl+Alt+C reaches CyberChef's Clear recipe on Windows/Linux.
   action("global.send-to-cyberchef", "Send to CyberChef", "Send the selection, or the whole editor, to CyberChef as input", "cyberchef, chef, send, decode, input", primary("alt+c"), { disabledOnRoutes: ["/cyberchef"] }),
   action("global.toggle-intercept", "Toggle Intercept", "Turn Intercept all on or off", "intercept, all, toggle, global", primary("shift+i"), { group: "browser" }),

@@ -35,6 +35,7 @@
     "global.open-in-new-window": {"macos":["meta+alt+shift+o"],"windows-linux":["ctrl+alt+shift+o"]},
     "global.connections": {"macos":["meta+9"],"windows-linux":["ctrl+9"]},
     "global.open-service-log": {"macos":["meta+alt+l"],"windows-linux":["ctrl+alt+l"]},
+    "global.install-rig-skill": {"macos":["meta+alt+s"],"windows-linux":["ctrl+alt+s"]},
     "global.send-to-cyberchef": {"macos":["meta+alt+c"],"windows-linux":["ctrl+alt+c"]},
     "global.toggle-intercept": {"macos":["meta+shift+i"],"windows-linux":["ctrl+shift+i"]},
     "ledger.drawer-closed.toggle-settings": {"macos":["meta+p"],"windows-linux":["ctrl+p"]},

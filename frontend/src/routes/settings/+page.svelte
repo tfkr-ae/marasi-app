@@ -42,6 +42,7 @@
 	import { settingsSection } from "../../lib/settingsSection.js";
 	import { recallSettings, rememberSettings, settingsView } from "../../lib/settingsMemory.js";
 	import GlobalScopeSection from "../../lib/compass/GlobalScopeSection.svelte";
+	import RigSkillSection from "../../lib/extensions/RigSkillSection.svelte";
 	import RigTrustSection from "../../lib/extensions/RigTrustSection.svelte";
 	import MachineLimitsSection from "../../lib/components/MachineLimitsSection.svelte";
 	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
@@ -130,7 +131,7 @@
 		{ id: "highlights", name: "Highlights", hint: "Colours and labels", icon: Highlighter },
 		{ id: "content-types", name: "Hidden", hint: "What the Ledger hides", icon: FileType },
 		{ id: "protobuf", name: "Protobuf Schemas", hint: "Read gRPC messages by field name", icon: Binary },
-		{ id: "extensions", name: "Rigging", hint: "Approved rigs and Checkpoint scripts", icon: RAIL_ICONS.extensions },
+		{ id: "extensions", name: "Rigging", hint: "Agent skill, approvals and scripts", icon: RAIL_ICONS.extensions },
 		{ id: "limits", name: "Limits", hint: "Message sizes and storage", icon: Gauge },
 		{ id: "maintenance", name: "Maintenance", hint: "Background jobs and rebuilds", icon: Wrench },
 		{ id: "updates", name: "Updates", hint: "Marasi App", icon: RefreshCw },
@@ -139,7 +140,12 @@
 	const listed = (on) =>
 		allSections
 			.filter(({ id }) => (on === "desktop" || !MOBILE_HIDDEN_SECTIONS.has(id)) && (on === "ios" || !IOS_ONLY_SECTIONS.has(id)))
-			.map((entry) => (entry.id === "extensions" && on === "ios" ? { ...entry, hint: "Rig interfaces and approvals" } : entry));
+			.map((entry) => {
+				if (entry.id !== "extensions") return entry;
+				if (on === "ios") return { ...entry, hint: "Rig interfaces and approvals" };
+				if (on === "android") return { ...entry, hint: "Approved rigs and Checkpoint scripts" };
+				return entry;
+			});
 	$: sections = listed($platform);
 	const syntaxModes = [
 		["disabled", "Disabled"],
@@ -1787,7 +1793,10 @@
 						</div>
 					</div>
 				{/if}
-				<RigTrustSection spaced={$platform === "ios"} />
+				{#if !$mobile}
+					<RigSkillSection />
+				{/if}
+				<RigTrustSection spaced={$platform === "ios" || !$mobile} />
 			{:else if section === "limits"}
 				<MachineLimitsSection />
 			{:else if section === "maintenance"}

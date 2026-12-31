@@ -10,7 +10,7 @@
 	//       read-only index.json).
 	//     * Phone (`phoneWidth`): clean Project rigs list + bottom `Add to library`
 	//       and `Export .marasi-rig` actions (package file bar lives inside `Code` tab).
-	import { getContext, tick } from "svelte";
+	import { getContext, onMount, tick } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import {
 		BookmarkPlus,
@@ -25,6 +25,7 @@
 		Lock,
 		Pencil,
 		Plus,
+		Sparkles,
 		Trash2,
 		Upload,
 		X,
@@ -33,12 +34,14 @@
 	import { extensionsApp } from "../extensions/app.js";
 	import { STATUS, toastRefusal } from "../extensions/extensionText.js";
 	import { pickFile } from "../extensions/pickFile.js";
+	import { RIG_SKILL_NAME, rigSkillModal, skillStatusMeta, skillTriggerLabel } from "../extensions/rigSkill.js";
 	import { addInstalledToLibrary } from "../extensions/toLibrary.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { confirmModal } from "../modals.js";
-	import { phoneWidth } from "../platform.js";
+	import { mobile, phoneWidth } from "../platform.js";
 	import { toastDone, toastError } from "../toasts.js";
 	import { extensionsStore } from "../../stores/extensionsStore.js";
+	import { rigSkillStore } from "../../stores/rigSkillStore.js";
 	import { snippetKey } from "../../stores/createWorkshopStore.js";
 	import { workshopRigsStore } from "../../stores/workshopRigsStore.js";
 	import { workshopStore } from "../../stores/workshopStore.js";
@@ -86,6 +89,18 @@
 	$: rigDirtyPaths = $workshopRigsStore.dirtyPaths;
 	$: rigOrderedPaths = $workshopRigsStore.orderedPaths;
 	$: rigActiveFile = $workshopRigsStore.activeFile;
+	$: skillMeta = skillStatusMeta($rigSkillStore.status, $rigSkillStore.mode);
+	$: skillBtnLabel = skillTriggerLabel($rigSkillStore.status, $rigSkillStore.mode);
+
+	onMount(() => {
+		if (!$mobile && !$rigSkillStore.loaded) {
+			rigSkillStore.load("");
+		}
+	});
+
+	function openRigSkillModal() {
+		modalStore.trigger(rigSkillModal());
+	}
 
 	// Bench inline creation form state
 	let creating = false;
@@ -805,6 +820,33 @@
 							</ul>
 						{/if}
 					</div>
+				</div>
+			{/if}
+
+			{#if !$mobile}
+				<!-- Desktop / Server Rigs Dock Footer: marasi-rig-ui Agent Skill -->
+				<div
+					class="mt-auto flex flex-none items-center justify-between gap-2 border-t border-surface-500/30 bg-surface-100 px-3 py-2 dark:bg-surface-800"
+					data-testid="workshop-rigs-skill"
+				>
+					<div class="min-w-0 flex-1">
+						<div class="flex items-center gap-1.5">
+							<Sparkles size={12} class="flex-none text-dim-60" aria-hidden="true" />
+							<span class="truncate font-mono text-2xs font-semibold" translate="no">{RIG_SKILL_NAME}</span>
+						</div>
+						<div class="mt-0.5 flex items-center gap-1.5 text-3xs text-dim-60">
+							<span class="h-1.5 w-1.5 flex-none rounded-full {skillMeta.dot}" aria-hidden="true"></span>
+							<span class="truncate">{$rigSkillStore.loaded ? skillMeta.shortLabel : "Agent skill"}</span>
+						</div>
+					</div>
+					<button
+						type="button"
+						class="btn btn-sm flex-none {neutral}"
+						data-testid="workshop-rigs-skill-btn"
+						on:click={openRigSkillModal}
+					>
+						{skillBtnLabel}
+					</button>
 				</div>
 			{/if}
 
