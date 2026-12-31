@@ -9,7 +9,9 @@
 	// A record opens on its first missing item (or the one asked for),
 	// filled in place; moving away from one with input asks first. Edit
 	// opens the modal.
+	import { onMount } from "svelte";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { projectData } from "../../stores/projectData.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import { ArrowLeft, ArrowRight, BookCheck, ChevronDown, ChevronUp, Eye, Link2, Maximize2, PanelLeft, Pencil, Search, ShieldAlert, SquareArrowRightIcon, StickyNote, Trash2 } from "lucide-svelte";
 	import Dock from "../../lib/dock/Dock.svelte";
@@ -33,6 +35,9 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
+	onMount(() => {
+		projectData.ensureLoaded("logbook").catch((err) => console.error("Loading Logbook failed:", err));
+	});
 	// The outline's width and collapsed state outlast a restart
 	// (lib/workspaceLayout.js).
 	const dockState = layoutAreas.logbook_dock;

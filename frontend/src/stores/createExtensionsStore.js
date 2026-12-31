@@ -389,6 +389,17 @@ export function createExtensionsStore(api, timers = globalThis) {
       await read();
       if (run === generation) opened = true;
     },
+    /** Hydrates the project token and rig list from GET /project/bootstrap (zero HTTP unless watched). */
+    async hydrate({ service, rigs } = {}, { resync = false } = {}) {
+      if (!service || !rigs) return resync ? read() : this.load();
+      const run = generation;
+      reads.list.start();
+      const project = { path: service.project ?? "", token: service.project_token ?? "" };
+      const list = (rigs.items ?? []).map(toExtension);
+      update({ loaded: true, project, all: [...list].sort(byName) });
+      if (!resync && run === generation) opened = true;
+      await follow();
+    },
     /** Reads everything again in place, keeping the selection and the tab. */
     resync: () => read(),
     /** Reads the extensions again, such as after a change that publishes no event. */

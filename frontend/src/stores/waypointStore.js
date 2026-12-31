@@ -12,6 +12,7 @@ projectData.register("waypoints", {
   signal: loadSignals.waypoints,
   clear: waypoints.clear,
   load: waypoints.load,
+  defer: "demand",
 });
 
 for (const name of ["waypoint.added", "waypoint.updated", "waypoint.removed"]) {

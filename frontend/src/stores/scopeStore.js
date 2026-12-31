@@ -15,6 +15,7 @@ export const scopeStore = createScopeStore(createScopeApi(service), { extensionN
 projectData.register("scope", {
   signal: loadSignals.scope,
   clear: scopeStore.clear,
+  hydrate: (bootstrap) => scopeStore.hydrate(bootstrap.scope),
   load: scopeStore.load,
   resync: scopeStore.resync,
 });

@@ -13,6 +13,10 @@ export const workshopStore = createWorkshopStore(workshopApi);
 projectData.register("workshop", {
   signal: loadSignals.extensionList,
   clear: () => workshopStore.clear(),
+  hydrate: (bootstrap, options) =>
+    workshopStore
+      .hydrate({ service: bootstrap.service, hook: bootstrap.workshop_hook }, options)
+      .catch((err) => console.error("Hydrating Workshop hook state failed:", err)),
   load: () =>
     workshopStore.load().catch((err) => console.error("Reading Workshop hook state failed:", err)),
   resync: () => workshopStore.resync(),

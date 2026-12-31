@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clearClientSettingsCache, createClientSettings, primeClientSettings } from "./clientSettingsApi.js";
+import { clearClientSettingsCache, createClientSettings, primeClientSettings, seedClientSettings } from "./clientSettingsApi.js";
 
 test("primeClientSettings coalesces list and get reads into one GET and invalidates on write/delete", async () => {
   const calls = [];
@@ -59,6 +59,46 @@ test("primeClientSettings coalesces list and get reads into one GET and invalida
     await settings.get("ledger.exclusion");
     assert.equal(calls.length, 3);
     assert.equal(calls[2].path, "/client-settings/marasi-app/ledger.exclusion");
+  } finally {
+    clearClientSettingsCache(client);
+  }
+});
+
+test("seedClientSettings serves list and get from bootstrap items with zero HTTP calls", async () => {
+  const calls = [];
+  const client = {
+    async get(path) {
+      calls.push(path);
+      return { items: [] };
+    },
+    async put(path) {
+      calls.push(`PUT ${path}`);
+      return {};
+    },
+    async del(path) {
+      calls.push(`DEL ${path}`);
+    },
+  };
+
+  try {
+    seedClientSettings(client, [
+      { key: "editor.hidden_headers", value: ["x-req-id"] },
+      { key: "ledger.highlight.2", value: "SSRF" },
+      { key: "extension.muted.rig-1", value: true },
+    ]);
+    const settings = createClientSettings(client);
+    const [headers, highlights, muted, missing] = await Promise.all([
+      settings.get("editor.hidden_headers"),
+      settings.list("ledger.highlight."),
+      settings.list("extension.muted."),
+      settings.get("ledger.exclusion"),
+    ]);
+
+    assert.deepEqual(calls, []);
+    assert.deepEqual(headers.value, ["x-req-id"]);
+    assert.deepEqual(highlights.map((i) => [i.key, i.value]), [["ledger.highlight.2", "SSRF"]]);
+    assert.deepEqual(muted.map((i) => i.key), ["extension.muted.rig-1"]);
+    assert.equal(missing, null);
   } finally {
     clearClientSettingsCache(client);
   }

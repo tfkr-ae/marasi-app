@@ -13,6 +13,7 @@
 // sources have no notice, so nothing watches them: their job.complete does.
 import { writable } from "svelte/store";
 import { boundAction } from "../lib/service/boundAction.js";
+import { toJob } from "./jobsApi.js";
 
 /** How often the jobs are read while one runs. */
 export const POLL_MS = 2000;
@@ -147,5 +148,24 @@ export function createJobsStore(api, { timer = realTimer, onFinished = () => {} 
     store.set(initial());
   }
 
-  return { subscribe: store.subscribe, refresh, watch, rebuild, onComplete, onProgress, clear };
+  /** Hydrates the jobs directly from a GET /project/bootstrap snapshot (zero HTTP). */
+  function hydrate(list) {
+    if (!list) return refresh();
+    generation += 1;
+    const jobs = (list.items ?? []).map(toJob);
+    store.update((s) => ({ ...s, jobs, loaded: true, error: "" }));
+    for (const group of [...watched]) {
+      if (!groupBuilding(state, group)) {
+        watched.delete(group);
+        onFinished(group);
+      }
+    }
+    if (jobs.some((job) => !job.Complete)) schedule();
+    else if (pending) {
+      timer.cancel(pending);
+      pending = null;
+    }
+  }
+
+  return { subscribe: store.subscribe, refresh, hydrate, watch, rebuild, onComplete, onProgress, clear };
 }

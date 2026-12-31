@@ -220,6 +220,14 @@ export function createScopeStore(api, { extensionNames = readable(new Map()), te
     /** Reads the open project's scope afresh. */
     load: read,
 
+    /** Hydrates the open project's scope directly from a GET /project/bootstrap snapshot. */
+    hydrate(scope) {
+      if (!scope) return read();
+      generation++;
+      apply(toScope(scope));
+      test(0);
+    },
+
     /** Reads the scope again in place after a stream reset, keeping the filter and the test URL. */
     resync: read,
 

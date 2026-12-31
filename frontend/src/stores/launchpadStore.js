@@ -65,6 +65,7 @@ projectData.register("launchpad", {
   clear: launchpadStore.clear,
   load: () => launchpadStore.populate(),
   resync: launchpadStore.resync,
+  defer: "demand",
 });
 
 const logged = (what) => (promise) =>

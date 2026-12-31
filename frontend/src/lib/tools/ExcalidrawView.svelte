@@ -2,7 +2,8 @@
 	// The Excalidraw workspace: kept mounted inside the root layout's `{#key $pagesKey}`
 	// once first visited so warm route switches back to /excalidraw are instant
 	// without tearing down and remounting the React/Excalidraw tree.
-	import { onDestroy } from "svelte";
+	import { onDestroy, onMount } from "svelte";
+	import { projectData } from "../../stores/projectData.js";
 	import { get } from "svelte/store";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { Copy, FilePlus, Keyboard, Paperclip, PanelRight, Pencil, Replace, Trash2 } from "lucide-svelte";
@@ -32,6 +33,9 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
+	onMount(() => {
+		projectData.ensureLoaded("tool-documents").catch((err) => console.error("Loading drawings failed:", err));
+	});
 	let island;
 	let host;
 	let api = null;

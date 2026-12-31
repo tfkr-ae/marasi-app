@@ -366,7 +366,9 @@ export function reduce(state, action) {
           error: null,
         },
         // After a switch the pages remount on the other service's project.
-        [{ type: "open-events", resume: false }, { type: state.switching ? "reload-project" : "load-project", status }],
+        // The load opens /events once bootstrap hands back last_event_id
+        // (or immediately before granular reads on a 404 fallback).
+        [{ type: state.switching ? "reload-project" : "load-project", status, openEvents: true }],
       );
     }
 
@@ -613,8 +615,7 @@ export function reduce(state, action) {
         // Before the first load (the start screen's Update), it is the first
         // load, with its version check and Continue on failure.
         return go(state, { ...patch, phase: "connected" }, [
-          { type: "open-events", resume: false },
-          { type: state.loaded ? "reload-project" : "load-project", status },
+          { type: state.loaded ? "reload-project" : "load-project", status, openEvents: true },
         ]);
       }
       return go(state, { ...patch, phase: "project-changed", pendingProject: status.project }, [
@@ -762,8 +763,7 @@ export function reduce(state, action) {
       if (state.phase !== "project-changed") return refuse(state, "No project waits to load.");
       const status = { project: state.pendingProject };
       return go(state, { phase: "connected", project: state.pendingProject, pendingProject: null }, [
-        { type: "open-events", resume: false },
-        { type: "reload-project", status },
+        { type: "reload-project", status, openEvents: true },
         // A stream reset said it restarted without naming the new run.
         ...(state.runId === null ? [{ type: "refresh-status" }] : []),
       ]);
@@ -818,8 +818,7 @@ export function reduce(state, action) {
         return refuse(state, "No version mismatch waits.");
       }
       return go(state, { cliMismatch: null }, [
-        { type: "open-events", resume: false },
-        { type: "load-project", status: { project: state.project }, skipCLICheck: true },
+        { type: "load-project", status: { project: state.project }, skipCLICheck: true, openEvents: true },
       ]);
 
     case "RETRY": {
@@ -904,6 +903,36 @@ export function createConnectionStore(api, timers = globalThis) {
   const store = writable(initialConnection());
   // The pending wait before the next reconnect attempt.
   let waiting = null;
+  // Session id for which /events is currently open, or null.
+  let eventsOpenSession = null;
+
+  function openEventsForSession(session, { resume = false, lastEventId = "" } = {}) {
+    eventsOpenSession = session;
+    const seeded = !resume && Boolean(lastEventId);
+    api.openEvents({
+      resume: Boolean(resume),
+      ...(lastEventId ? { lastEventId } : {}),
+      // A new stream doesn't tell of a switch made before it opened, such
+      // as while the unsaved-work prompt showed. When opened from bootstrap's
+      // last_event_id, the service replays any switch since the snapshot.
+      onOpen: () => resume || seeded || settle(session, { type: "FOLLOW_SWITCH", path: null }),
+      onDrop: () => {
+        if (eventsOpenSession === session) eventsOpenSession = null;
+        settle(session, { type: "STREAM_DROPPED" });
+      },
+      onReset: (reason) => settle(session, { type: "STREAM_RESET", reason }),
+    });
+  }
+
+  function makeOpenEventsCallback(session, shouldOpen) {
+    let opened = false;
+    const open = ({ lastEventId = "" } = {}) => {
+      if (!shouldOpen || opened || eventsOpenSession === session || !current(session)) return;
+      opened = true;
+      openEventsForSession(session, { resume: false, lastEventId });
+    };
+    return { open, wasOpened: () => opened };
+  }
 
   function dispatch(action) {
     const previous = get(store);
@@ -914,7 +943,19 @@ export function createConnectionStore(api, timers = globalThis) {
     // their writes would land in it: hold them until the full load.
     const held = next.state.phase === "project-changed";
     if (held !== (previous.phase === "project-changed")) api.holdWrites?.(held);
-    if (next.state.session !== previous.session) api.sessionBegan?.();
+    if (next.state.session !== previous.session) {
+      eventsOpenSession = null;
+      api.sessionBegan?.();
+    }
+    if (
+      action.type === "PROJECT_LOADED" &&
+      next.state.phase === "connected" &&
+      eventsOpenSession !== next.state.session &&
+      !next.steps.some((step) => step.type === "open-events")
+    ) {
+      // A project switch superseded a hanging first load before /events opened.
+      openEventsForSession(next.state.session, { resume: false });
+    }
     for (const step of next.steps) perform(step, next.state.session);
     return null;
   }
@@ -1016,14 +1057,7 @@ export function createConnectionStore(api, timers = globalThis) {
         return;
       }
       case "open-events":
-        api.openEvents({
-          resume: Boolean(step.resume),
-          // A new stream doesn't tell of a switch made before it opened, such
-          // as while the unsaved-work prompt showed.
-          onOpen: () => step.resume || settle(session, { type: "FOLLOW_SWITCH", path: null }),
-          onDrop: () => settle(session, { type: "STREAM_DROPPED" }),
-          onReset: (reason) => settle(session, { type: "STREAM_RESET", reason }),
-        });
+        openEventsForSession(session, { resume: Boolean(step.resume) });
         return;
       case "refresh-status":
       case "check-switch": {
@@ -1090,12 +1124,19 @@ export function createConnectionStore(api, timers = globalThis) {
         if (!agreed) api.loadDeclined?.();
         return;
       }
-      case "reload-project":
+      case "reload-project": {
+        const events = makeOpenEventsCallback(session, Boolean(step.openEvents));
         await logged("Loading the service's project failed:", () =>
-          api.reloadProject(step.status, { current: () => current(session) }),
+          api.reloadProject(step.status, {
+            current: () => current(session),
+            openEvents: events.open,
+          }),
         );
+        if (!events.wasOpened()) events.open();
         return;
+      }
       case "close-events":
+        eventsOpenSession = null;
         api.closeEvents();
         return;
       case "read-control": {
@@ -1213,7 +1254,7 @@ export function createConnectionStore(api, timers = globalThis) {
       case "mark-loaded":
         api.markLoaded?.(step.path);
         return;
-      case "load-project":
+      case "load-project": {
         if (!step.skipCLICheck && api.cliMismatch) {
           let mismatch = null;
           try {
@@ -1227,13 +1268,20 @@ export function createConnectionStore(api, timers = globalThis) {
             return;
           }
         }
+        const events = makeOpenEventsCallback(session, Boolean(step.openEvents));
         try {
-          await api.loadProject(step.status, { current: () => current(session) });
+          await api.loadProject(step.status, {
+            current: () => current(session),
+            openEvents: events.open,
+          });
         } catch (err) {
           console.error("Loading the service's project failed:", err);
           settle(session, { type: "LOAD_FAILED", error: message(err) });
+          return;
         }
+        if (!events.wasOpened()) events.open();
         return;
+      }
     }
   }
 

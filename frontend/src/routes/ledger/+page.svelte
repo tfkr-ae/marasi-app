@@ -5,7 +5,8 @@
 	// selection survive page visits.
 	// The toolbar is LedgerToolbar.svelte, the row menu LedgerRowMenu.svelte,
 	// the row menu's actions ledgerActions.js and the ⌘K menus ledgerMenus.js.
-	import { onDestroy, tick } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
+	import { projectData } from "../../stores/projectData.js";
 	import { get } from "svelte/store";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { X } from "lucide-svelte";
@@ -87,6 +88,9 @@
 		ghost = false;
 	}
 	onDestroy(() => clearTimeout(ghostTimer));
+	onMount(() => {
+		projectData.ensureLoaded("ledger").catch((err) => console.error("Loading ledger failed:", err));
+	});
 	// An empty table has nothing to flash, so it shows them at once: the
 	// first visit lands on the shell with ghost rows while the rows read,
 	// or before the read starts while the project is still opening.

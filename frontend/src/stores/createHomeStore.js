@@ -15,7 +15,7 @@
 // A part that fails to read stays null (or as it was) and the rest load,
 // except the status classes, which count no responses in any class.
 import { get, writable } from "svelte/store";
-import { noStatusClasses, toListener, toScope } from "./homeApi.js";
+import { noStatusClasses, toDashboard, toListener, toScope, toStatusClasses } from "./homeApi.js";
 import { codeIDs } from "../lib/errorCodes.js";
 
 /**
@@ -115,6 +115,31 @@ export function createHomeStore(api) {
     if (run === generation) populatedAt = Date.now();
   }
 
+  /** Hydrates Home directly from a GET /project/bootstrap snapshot (zero HTTP). */
+  function hydrate(bootstrap) {
+    if (!bootstrap) return populate();
+    generation++;
+    dirtyWhileInactive = false;
+    dashboardDirty = false;
+    populating = null;
+    const dashboard = bootstrap.dashboard ? toDashboard(bootstrap.dashboard) : null;
+    const statusClasses = bootstrap.status_codes ? toStatusClasses(bootstrap.status_codes.items) : noStatusClasses();
+    const scope = bootstrap.scope ? toScope(bootstrap.scope) : null;
+    const listener = bootstrap.listener
+      ? toListener(bootstrap.listener.status === "active" ? bootstrap.listener.proxy_listener : null)
+      : null;
+    store.update((s) => {
+      const next = {
+        ...s,
+        ...(dashboard ? { dashboard } : {}),
+        statusClasses,
+        ...(scope ? { scope } : {}),
+      };
+      return listener ? withListener(next, listener) : next;
+    });
+    populatedAt = Date.now();
+  }
+
   let countsTimer = null;
   let counting = Promise.resolve();
   let countingInFlight = false;
@@ -159,6 +184,7 @@ export function createHomeStore(api) {
   return {
     subscribe: store.subscribe,
     populate,
+    hydrate,
     resync: populate,
     /** Marks whether Home is mounted; pauses background polling while hidden. */
     setActive(value) {

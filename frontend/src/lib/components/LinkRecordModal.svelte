@@ -1,9 +1,11 @@
 <script>
+	import { onMount } from "svelte";
 	import {
 		Autocomplete,
 		getModalStore,
 		getToastStore,
 	} from "@skeletonlabs/skeleton";
+	import { projectData } from "../../stores/projectData.js";
 	import { X } from "lucide-svelte";
 	import { toastDone, toastError } from "../toasts.js";
 	import { filterRecordOptions, recordOptions } from "./selectRecordOptions.js";
@@ -15,6 +17,9 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
+	onMount(() => {
+		projectData.ensureLoaded("logbook").catch(() => {});
+	});
 	$: placeholder = `Search for existing ${noun}...`;
 
 	let input = "";

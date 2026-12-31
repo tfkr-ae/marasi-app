@@ -18,4 +18,4 @@ export const serviceUpdateStore = createServiceUpdateStore(
 
 for (const name of SERVICE_UPDATE_EVENTS) service.on(name, (data) => serviceUpdateStore.onEvent(name, data));
 
-followConnection(connectionStore, serviceUpdateStore);
+followConnection(connectionStore, serviceUpdateStore, { waitForLoaded: true });

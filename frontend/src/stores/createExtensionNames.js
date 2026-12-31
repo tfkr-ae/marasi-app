@@ -18,6 +18,12 @@ export function createExtensionNames(client) {
         console.error("Reading the extensions' names failed:", err);
       }
     },
+    /** Hydrates the names directly from a GET /project/bootstrap `rigs` snapshot. */
+    hydrate(list) {
+      if (!list) return this.load();
+      generation++;
+      names.set(new Map((list.items ?? []).map(({ id, name }) => [id, name])));
+    },
     clear() {
       generation++;
       names.set(new Map());

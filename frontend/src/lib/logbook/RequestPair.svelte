@@ -38,6 +38,7 @@
 	import { runPairAction } from "./pairActions.js";
 	import { pairURL } from "../ledger/rowMenu.js";
 	import { drawings, recipes } from "../tools/documents.js";
+	import { projectData } from "../../stores/projectData.js";
 	import { launchpadStore } from "../../stores/launchpadStore";
 	import { findingStore } from "../../stores/findingStore";
 	import { testCaseStore } from "../../stores/testCaseStore";
@@ -112,6 +113,8 @@
 		const full = details;
 		const pair = pairOfDetails(id, full);
 		if (!pair) return null;
+		projectData.ensureLoaded("launchpad").catch(() => {});
+		projectData.ensureLoaded("tool-documents").catch(() => {});
 		const textFor = (part, raw) => (part === "request" ? requestShown : responseShown).textFor(pair.ID, raw);
 		return {
 			items: pairMenuFor(pair, {

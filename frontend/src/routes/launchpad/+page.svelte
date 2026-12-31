@@ -98,6 +98,7 @@
     import { launchWarning, UNCHECKED_LAUNCH } from "../../lib/scopeWarning.js";
     import { scopeStore } from "../../stores/scopeStore.js";
     import { BROWSER_VIEW_COPIED, browserViewRefusal, browserViewURL } from "../../lib/browserView.js";
+    import { projectData } from "../../stores/projectData.js";
 
     const modalStore = getModalStore();
     const toastStore = getToastStore();
@@ -111,8 +112,12 @@
     let mounted = false;
     onMount(async () => {
         const id = $page.url.searchParams.get("id");
-        if (id) await openJump(id);
-        else await launchpadStore.populate(null, { ifNeeded: true });
+        if (id) {
+            await projectData.ensureLoaded("launchpad").catch(() => {});
+            await openJump(id);
+        } else {
+            await projectData.ensureLoaded("launchpad");
+        }
         mounted = true;
     });
     // The Ledger's toast can also jump while this page is already open.

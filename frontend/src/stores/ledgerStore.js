@@ -111,6 +111,7 @@ projectData.register("ledger", {
       });
   },
   resync: ledgerStore.resync,
+  defer: "demand",
 });
 
 let flushTimer = null;

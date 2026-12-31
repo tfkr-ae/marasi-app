@@ -204,3 +204,88 @@ test("a load superseded before it begins clears and loads nothing", async () => 
 
   assert.deepEqual(calls, []);
 });
+
+test("bootstrap load hydrates immediately, skips deferred stores, and ensureLoaded/loadBackground load them once per project", async () => {
+  const calls = [];
+  const data = createProjectData();
+  const snapshot = { marker: "boot-1" };
+
+  data.register("home", {
+    signal: "logs",
+    clear: () => calls.push("home.clear"),
+    hydrate: (b) => calls.push(`home.hydrate:${b.marker}`),
+    load: async () => calls.push("home.load"),
+  });
+  data.register("armory", {
+    clear: () => calls.push("armory.clear"),
+    hydrate: (b) => calls.push(`armory.hydrate:${b.marker}`),
+    load: async () => calls.push("armory.load"),
+    deferredLoad: async () => calls.push("armory.deferred"),
+    resync: async () => calls.push("armory.resync"),
+    defer: "demand",
+  });
+  data.register("logbook", {
+    clear: () => calls.push("logbook.clear"),
+    load: async () => calls.push("logbook.load"),
+    resync: async () => calls.push("logbook.resync"),
+    defer: "background",
+  });
+  data.register("ledger", {
+    clear: () => calls.push("ledger.clear"),
+    load: async () => calls.push("ledger.load"),
+    resync: async () => calls.push("ledger.resync"),
+    defer: "demand",
+  });
+
+  const parts = [];
+  await data.load((s) => parts.push(s), () => true, { bootstrap: snapshot });
+
+  assert.deepEqual(parts, ["logs"]);
+  assert.deepEqual(calls, [
+    "home.clear",
+    "armory.clear",
+    "logbook.clear",
+    "ledger.clear",
+    "home.hydrate:boot-1",
+    "armory.hydrate:boot-1",
+  ]);
+  assert.equal(data.isLoaded("home"), true);
+  assert.equal(data.isLoaded("armory"), false);
+  assert.equal(data.isLoaded("logbook"), false);
+  assert.equal(data.isLoaded("ledger"), false);
+
+  // Resync with bootstrap skips unvisited demand stores, re-hydrates armory & home.
+  calls.length = 0;
+  await data.resync({ bootstrap: { marker: "boot-2" } });
+  assert.deepEqual(calls, ["home.hydrate:boot-2", "armory.hydrate:boot-2"]);
+
+  // loadBackground loads only defer: "background" stores.
+  calls.length = 0;
+  await data.loadBackground();
+  assert.deepEqual(calls, ["logbook.load"]);
+  assert.equal(data.isLoaded("logbook"), true);
+  assert.equal(data.isLoaded("ledger"), false);
+
+  // ensureLoaded runs deferredLoad (or load) once and deduplicates concurrent callers.
+  calls.length = 0;
+  await Promise.all([data.ensureLoaded("armory"), data.ensureLoaded("armory"), data.ensureLoaded("ledger")]);
+  assert.deepEqual(calls, ["armory.deferred", "ledger.load"]);
+  assert.equal(data.isLoaded("armory"), true);
+  assert.equal(data.isLoaded("ledger"), true);
+
+  // Second ensureLoaded is a no-op until clear() / next project load().
+  calls.length = 0;
+  await data.ensureLoaded("ledger");
+  assert.deepEqual(calls, []);
+
+  // Resync now runs resync on loaded deferred stores too.
+  await data.resync({ bootstrap: { marker: "boot-3" } });
+  assert.deepEqual(calls, ["home.hydrate:boot-3", "armory.resync", "logbook.resync", "ledger.resync"]);
+
+  // clear() resets loaded state so ensureLoaded loads again on the next project.
+  calls.length = 0;
+  data.clear();
+  assert.equal(data.isLoaded("ledger"), false);
+  await data.ensureLoaded("ledger");
+  assert.deepEqual(calls.slice(-1), ["ledger.load"]);
+});

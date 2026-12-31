@@ -486,11 +486,12 @@ export function createServiceUpdateStore(api = null) {
  * connection switch, new session, stop, or run change, and fetches GET /update
  * whenever a connection enters `connected` or reconnects onto a new run.
  */
-export function followConnection(connectionStore, updateStore) {
+export function followConnection(connectionStore, updateStore, { waitForLoaded = false } = {}) {
   let prevId = null;
   let prevSession = null;
   let prevPhase = null;
   let prevRunId = null;
+  let loadedForSession = false;
 
   return connectionStore.subscribe((state) => {
     const id = state.connection?.id ?? null;
@@ -504,17 +505,20 @@ export function followConnection(connectionStore, updateStore) {
 
     if (switched || stopped || newRun) {
       updateStore.clear();
+      loadedForSession = false;
     }
 
     const enteredConnected = phase === "connected" && (prevPhase !== "connected" || switched || newRun);
     const runChangedWhileConnected = phase === "connected" && prevPhase === "connected" && runId !== prevRunId && runId !== null;
+    const ready = !waitForLoaded || Boolean(state.loaded || state.cliMismatch);
 
     prevId = id;
     prevSession = session;
     prevPhase = phase;
     prevRunId = runId;
 
-    if (enteredConnected || runChangedWhileConnected) {
+    if (phase === "connected" && ready && (!loadedForSession || enteredConnected || runChangedWhileConnected)) {
+      loadedForSession = true;
       updateStore.load();
     }
   });

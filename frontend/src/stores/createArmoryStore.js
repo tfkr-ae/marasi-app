@@ -238,6 +238,26 @@ export function createArmoryStore(api) {
     });
   }
 
+  // Hydrates only active runs from GET /project/bootstrap (zero HTTP); templates
+  // and wordlists load lazily when the Armory page or wordlist picker opens.
+  function hydrateActiveRuns(list) {
+    if (!list) return populate();
+    const activeRuns = activeRunsMap((list.items ?? []).map(toRun));
+    update((state) => ({ ...state, activeRuns }));
+  }
+
+  // Loads templates and wordlists on demand without clobbering live activeRuns.
+  async function loadDeferred() {
+    const version = projectStateVersion;
+    const [templates, wordlists] = await Promise.all([GetArmoryTemplates(), GetArmoryWordlists()]);
+    if (version !== projectStateVersion) return;
+    update((state) => ({
+      ...state,
+      templates: sortTemplates(templates),
+      wordlists,
+    }));
+  }
+
   async function loadRuns(templateId) {
     const version = projectStateVersion;
     const runs = await GetArmoryRuns(templateId);
@@ -405,6 +425,8 @@ export function createArmoryStore(api) {
       set(initialState(++projectStateVersion));
     },
     populate,
+    hydrateActiveRuns,
+    loadDeferred,
     resync,
 
     setSearch: (search) => update((state) => ({ ...state, search })),

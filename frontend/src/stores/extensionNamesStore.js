@@ -11,6 +11,7 @@ export const extensionNames = createExtensionNames(service);
 projectData.register("extensions", {
   signal: loadSignals.extensions,
   clear: extensionNames.clear,
+  hydrate: (bootstrap) => extensionNames.hydrate(bootstrap.rigs),
   load: extensionNames.load,
 });
 

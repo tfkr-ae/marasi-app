@@ -17,6 +17,7 @@
 		selectionTarget as storeSelectionTarget,
 	} from "../../stores/ledgerStore";
 	import { drawings, recipes } from "../tools/documents.js";
+	import { projectData } from "../../stores/projectData.js";
 	import { chefShown } from "../platform.js";
 
 	import { toastDone } from "../toasts.js";
@@ -44,10 +45,17 @@
 	// `clicked` the right-clicked or focused pair.
 	let rowMenu = { open: false, x: 0, y: 0, pairs: [], target: null, column: null, clicked: null };
 
+	function ensureMenuStores() {
+		projectData.ensureLoaded("launchpad").catch(() => {});
+		projectData.ensureLoaded("tool-documents").catch(() => {});
+		projectData.ensureLoaded("logbook").catch(() => {});
+	}
+
 	// Opens the row menu at a point, on the selection or `target`, from a
 	// right-click on `column` of `clicked`, or from the keyboard.
 	export function openRowMenu(x, y, target = selectionTarget(), { column = null, clicked = null } = {}) {
 		if (target.pairs.length === 0) return;
+		ensureMenuStores();
 		rowMenu = { open: true, x, y, pairs: target.pairs, target, column, clicked };
 	}
 
@@ -89,6 +97,7 @@
 	export function editorMenu() {
 		const pair = focusedPair(get(ledgerStore));
 		if (!drawerOpen || !pair) return null;
+		ensureMenuStores();
 		const target = { pairs: [pair], selection: { ids: [String(pair.ID)] }, all: false, count: 1 };
 		const number = ledgerStore.pairNumber(pair.ID);
 		return {

@@ -27,7 +27,7 @@ test("opening the app starts the local instance, connects and loads its project"
   assert.equal(state.owned, true);
   assert.equal(state.project, "/p/scratchpad.marasi");
   assert.equal(state.version, "dev");
-  assert.deepEqual(steps, ["connect-local", "use", "read-status", "open-events", "load-project"]);
+  assert.deepEqual(steps, ["connect-local", "use", "read-status", "load-project"]);
 });
 
 test("the password never lands in the store's state", () => {
@@ -176,7 +176,8 @@ for (const [why, patch] of [
       { type: "LOAD_CONFIRMED" },
     );
     assert.equal(loaded.state.phase, "connected");
-    assert.deepEqual(loaded.types.slice(-2), ["open-events", "reload-project"]);
+    assert.deepEqual(loaded.types.slice(-1), ["reload-project"]);
+    assert.equal(loaded.steps.at(-1).openEvents, true);
     assert.equal(loaded.steps.at(-1).status.project, patch.project ?? status.project);
   });
 }
@@ -288,8 +289,8 @@ test("start() reaches the service through the api and loads its project", async 
     ["connectLocal", "local"],
     ["use", { url: "http://127.0.0.1:51391", password: "pw" }],
     "readStatus",
-    "openEvents",
     ["loadProject", "/p/scratchpad.marasi"],
+    "openEvents",
   ]);
   assert.equal(get(store).owned, true);
 });
@@ -454,7 +455,7 @@ test("a restarted stream reset loads the project in full once the guard agrees, 
   reset("restarted");
   await settle();
   await settle();
-  assert.deepEqual(withoutHolds(calls).slice(-5), ["closeEvents", "confirmSwitch", "openEvents", ["reloadProject", "/p/scratchpad.marasi"], "readStatus"]);
+  assert.deepEqual(withoutHolds(calls).slice(-5), ["closeEvents", "confirmSwitch", ["reloadProject", "/p/scratchpad.marasi"], "readStatus", "openEvents"]);
   assert.equal(get(store).runId, "run-2");
 });
 
@@ -466,7 +467,7 @@ test("a project the service opened meanwhile loads in full once the guard agrees
   timers.fire();
   await reached(store, "connected");
   await settle();
-  assert.deepEqual(withoutHolds(calls).slice(-3), ["confirmSwitch", "openEvents", ["reloadProject", "/p/other.marasi"]]);
+  assert.deepEqual(withoutHolds(calls).slice(-3), ["confirmSwitch", ["reloadProject", "/p/other.marasi"], "openEvents"]);
   assert.equal(get(store).project, "/p/other.marasi");
   assert.equal(calls.includes("resync"), false);
 });
@@ -490,7 +491,7 @@ test("declining the guard holds writes and keeps the stream closed until Load is
   await reached(store, "connected");
   await settle();
   const after = calls.slice(calls.findIndex((call) => call === "confirmSwitch" ) + 1);
-  assert.deepEqual(after.slice(-3), [["holdWrites", false], "openEvents", ["reloadProject", "/p/other.marasi"]]);
+  assert.deepEqual(after.slice(-3), [["holdWrites", false], ["reloadProject", "/p/other.marasi"], "openEvents"]);
 });
 
 // The API level warning: a service outside the API levels the app supports
@@ -542,8 +543,8 @@ test("a project another client opened loads in full once the guard agrees", asyn
     "readStatus",
     "closeEvents",
     ["confirmFollow", other],
-    "openEvents",
     ["reloadProject", other],
+    "openEvents",
   ]);
   assert.equal(get(store).project, other);
 });
@@ -561,7 +562,7 @@ test("a switch made while the stream was closed for the prompt is found once the
   await settle();
 
   assert.equal(get(store).project, "/p/third.marasi");
-  assert.deepEqual(calls.at(-1), ["reloadProject", "/p/third.marasi"]);
+  assert.deepEqual(calls.slice(-2), [["reloadProject", "/p/third.marasi"], "openEvents"]);
 });
 
 test("staying on a project another client replaced keeps the declined-load state until Load it", async () => {
@@ -589,7 +590,40 @@ test("staying on a project another client replaced keeps the declined-load state
   store.loadPending();
   await reached(store, "connected");
   await settle();
-  assert.deepEqual(calls.at(-1), ["reloadProject", other]);
+  assert.deepEqual(calls.slice(-2), [["reloadProject", other], "openEvents"]);
+});
+
+test("when loadProject hands back bootstrap.last_event_id, openEvents seeds it and skips redundant FOLLOW_SWITCH status read", async () => {
+  const openedWith = [];
+  let onOpen = null;
+  let statusReads = 0;
+  const store = createConnectionStore({
+    connectLocal: async () => ({ url: "http://127.0.0.1:51391", password: "pw", startedByApp: true }),
+    use: () => {},
+    readStatus: async () => {
+      statusReads++;
+      return status;
+    },
+    openEvents: (handlers) => {
+      openedWith.push({ resume: handlers.resume, lastEventId: handlers.lastEventId });
+      onOpen = handlers.onOpen;
+    },
+    closeEvents: () => {},
+    loadProject: async (_loaded, { openEvents }) => {
+      openEvents({ lastEventId: "run-1.42" });
+    },
+  });
+
+  store.start();
+  await reached(store, "connected");
+  await settle();
+  assert.deepEqual(openedWith, [{ resume: false, lastEventId: "run-1.42" }]);
+  assert.equal(statusReads, 1);
+
+  // Stream opening with a bootstrap cursor replays any switch; no second GET /service/status.
+  onOpen();
+  await settle();
+  assert.equal(statusReads, 1);
 });
 
 test("a replayed switch the service has since undone changes nothing", async () => {

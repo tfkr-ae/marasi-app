@@ -10,6 +10,7 @@ import { editableText } from "../lib/messages/streamMessage.js";
 import { editableWsPayload } from "../lib/websocket/payload.js";
 import { sameLines } from "../lib/sameLines.js";
 import { decodeBase64Bytes, decodeUtf8 } from "../lib/service/bytes.js";
+import { toCheckpointItem } from "./checkpointApi.js";
 
 function initialState() {
   // items: Checkpoint items as the api's getItems returns them, each with
@@ -551,9 +552,27 @@ export function createCheckpointStore(api, { interceptFlag = writable(false) } =
     store.set(initialState());
   }
 
+  // Hydrates the queue and flags directly from a GET /project/bootstrap snapshot.
+  function hydrate(list) {
+    if (!list) return populate();
+    sinceRead = null;
+    refreshQueued = false;
+    refreshInFlight = null;
+    const items = (list.items ?? []).map(toCheckpointItem);
+    items.forEach(markAnswered);
+    for (const item of items) left.delete(holdOf(item));
+    loaded = true;
+    store.update((state) => ({
+      ...withItems(state, inHoldOrder([], items).map(withText)),
+      streamIntercept: list.stream_intercept === true,
+    }));
+    interceptFlag.set(list.intercept === true);
+  }
+
   return {
     subscribe: store.subscribe,
     populate,
+    hydrate,
     // The held items and the flag again after a stream reset; edits, picks
     // and the selection stay with the items still held.
     resync: populate,

@@ -43,6 +43,7 @@ projectData.register("tool-documents", {
   clear: toolDocuments.clear,
   load: toolDocuments.load,
   resync: toolDocuments.resync,
+  defer: "demand",
 });
 
 service.on("document.created", toolDocuments.onDocumentCreated);

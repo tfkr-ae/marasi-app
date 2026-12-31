@@ -50,4 +50,5 @@ projectData.register("logbook", {
   clear: logbookStore.clear,
   load: logbookStore.populate,
   resync: logbookStore.resync,
+  defer: "background",
 });

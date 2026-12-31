@@ -69,14 +69,25 @@ projectData.register("checkpoint", {
     queueEvent.clear();
     checkpointStore.clear();
     checkpointItemContext.clear();
-    checkpointRules.clear();
     interceptFlag.set(false);
   },
-  load: () => Promise.all([checkpointStore.populate(), readRules(false)]),
+  hydrate: (bootstrap) => {
+    queueEvent.clear();
+    return checkpointStore.hydrate(bootstrap.checkpoint);
+  },
+  load: () => checkpointStore.populate(),
   resync: () => {
     queueEvent.clear(); // from before the reset; the read has them
-    return Promise.all([checkpointStore.resync(), readRules(true)]);
+    return checkpointStore.resync();
   },
+});
+
+projectData.register("checkpointRules", {
+  signal: loadSignals.checkpoint,
+  clear: checkpointRules.clear,
+  load: () => readRules(false),
+  resync: () => readRules(true),
+  defer: "demand",
 });
 
 service.on("checkpoint.held", (event) => queueEvent(toHeldEvent(event)));
