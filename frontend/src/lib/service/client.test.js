@@ -725,3 +725,17 @@ test("a GET started after a write or SSE event does not join an older in-flight 
   assert.deepEqual(await preEventGet, { v: 2 });
   assert.deepEqual(await postEventGet, { v: 3 });
 });
+
+test("target() returns the active connection URL and password, and bind().target/signal follow connection switches", () => {
+  const { client } = setup();
+  assert.equal(client.target("/project/export"), null);
+  client.use({ url: "http://127.0.0.1:9000", password: "pw" });
+  const link = client.bind();
+  assert.deepEqual(client.target("/project/export"), { url: "http://127.0.0.1:9000/project/export", password: "pw" });
+  assert.deepEqual(link.target("/project/export"), { url: "http://127.0.0.1:9000/project/export", password: "pw" });
+  assert.equal(link.signal.aborted, false);
+
+  client.use({ url: "http://127.0.0.1:9001", password: "next" });
+  assert.equal(link.signal.aborted, true);
+  assert.throws(() => link.target("/project/export"), (err) => err.code === "superseded");
+});

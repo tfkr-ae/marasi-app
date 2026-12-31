@@ -115,6 +115,7 @@ const TAIL_FACTORY_ACTIONS = [
   action("global.jump-to-toast", "Jump to Toast", "Jump to the active toast", "toast", primary(".")),
   action("global.open-project", "Open Project", "Open a project", "open project", primary("alt+o"), { group: "project" }),
   action("global.new-project", "New Project", "Create a project", "new, create, project", primary("alt+n"), { group: "project" }),
+  action("global.export-project", "Export Project", "Export the open project as a .marasi file", "export, backup, download, share, project", primary("alt+e"), { group: "project" }),
   action("global.setup-listener", "Setup Listener", "Start a new listener", "listener", primary("alt+shift+p"), { group: "project" }),
   action("global.toggle-listener", "Toggle Listener", "Start or stop the proxy listener", "listener, proxy, start, stop, toggle", primary("alt+p"), { group: "project" }),
   action("global.toggle-vim", "Toggle Vim Mode", "Toggle Vim Mode in editor views", "vim", primary("alt+v"), { group: "appearance" }),
