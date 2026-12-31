@@ -296,12 +296,13 @@ test("actions in a same-context duplicate are conflicts, counted per entry and f
   assert.equal(view({ profile: draft.profiles[0], platform: WINDOWS_LINUX }).conflictCount, 0);
 });
 
-test("the real catalog's factory draft lists every page and state with nothing unbound and nothing conflicting", () => {
+test("the real catalog's factory draft lists every page and state with only optionalDefault actions unbound and nothing conflicting", () => {
   const real = buildCatalog();
   const result = browse({ catalog: real, profile: openDraft(null, real).profiles[0], platform: MACOS });
+  const expectedUnbound = real.actions.filter((a) => a.optionalDefault).map((a) => a.id);
   const unboundRows = result.groups.flatMap((g) => g.all).filter((row) => row.status === "unbound");
-  assert.deepEqual(unboundRows.map((row) => row.action.id), []);
-  assert.equal(result.unboundCount, 0);
+  assert.deepEqual(unboundRows.map((row) => row.action.id), expectedUnbound);
+  assert.equal(result.unboundCount, expectedUnbound.length);
   assert.equal(result.conflictCount, 0);
   const entries = result.groups.map((g) => `${g.page} / ${g.state}`);
   for (const entry of [
@@ -392,7 +393,8 @@ test("a profile that names Workshop or an old extension page opens without a wor
 
   const draft = openDraft(keybindings, catalog);
   const result = browse({ catalog, profile: draft.profiles[0], platform: MACOS });
-  assert.deepEqual([result.actionCount, result.unboundCount, result.conflictCount], [catalog.actions.length, 0, 0]);
+  const optionalUnbound = catalog.actions.filter((a) => a.optionalDefault).length;
+  assert.deepEqual([result.actionCount, result.unboundCount, result.conflictCount], [catalog.actions.length, optionalUnbound, 0]);
   assert.equal(result.groups.reduce((n, g) => n + g.all.length, 0), catalog.actions.length);
   assert.deepEqual(saveProblems(catalog, draft), []);
   assert.deepEqual(draft.profiles[0].overrides[MACOS], overrides[MACOS]);

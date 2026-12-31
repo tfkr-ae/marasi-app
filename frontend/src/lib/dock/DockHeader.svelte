@@ -11,13 +11,14 @@
 	//
 	// The title never truncates: the tools that don't fit beside it at the
 	// dock's width and the text size move into a ⋯ menu, the last first.
-	import { getContext, onDestroy } from "svelte";
+	import { getContext, onDestroy, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
-	import { Check, LoaderCircle, MoreHorizontal, PanelLeftClose, Search, X } from "lucide-svelte";
+	import { Check, ChevronRight, LoaderCircle, MoreHorizontal, PanelLeftClose, Search, X } from "lucide-svelte";
 	import { primaryVariant, tertiaryVariant } from "../launchpad/format.js";
 	import { observeSize } from "../observeSize.js";
+	import { pageSheet } from "../overlayIsolation.js";
 	import { textScale } from "../../stores/textSizeStore.js";
-	import { fitTools } from "./dockHeader.js";
+	import { activateTool, activeToolMenu, CLOSED_MENUS, fitTools, nextMenuIndex, syncMenus, toggleOverflow } from "./dockHeader.js";
 
 	export let title = "";
 	/** The count beside the title, or null for none. */
@@ -39,7 +40,11 @@
 	 * compact ones are an icon in the title bar, the rest labelled buttons.
 	 */
 	export let actions = [];
-	/** [{ label, icon, onClick, pressed, disabled, title, class }] */
+	/**
+	 * [{ label, icon, onClick, pressed, disabled, title, class, menu }]
+	 * When `menu` ({ ariaLabel, sections: [{ id, label, value, onChange, options }] })
+	 * is set, clicking the tool (in the bar or inside ⋯) opens a radio popover.
+	 */
 	export let tools = [];
 	/** { label, value, onChange, class, options: [{ key, label, count, disabled, title }] } */
 	export let segments = null;
@@ -62,33 +67,88 @@
 	$: barTools = tools.slice(0, shown);
 	$: menuTools = tools.slice(shown);
 
-	let menuOpen = false;
+	let menus = CLOSED_MENUS;
+	let titlebarEl;
 	let menuEl;
-	$: if (!menuTools.length) menuOpen = false;
-	const closeMenu = (event) => {
-		if (!menuEl?.contains(event.target)) menuOpen = false;
+	let toolMenuEl;
+	$: menus = syncMenus(menus, { barTools, menuTools });
+	$: openTool = activeToolMenu(menus, tools);
+	$: anyMenuOpen = menus.overflowOpen || Boolean(openTool);
+	$: overflowActive = menus.overflowOpen || menuTools.some((t) => t.pressed || (t.menu && menus.toolMenu === t.label));
+
+	const closeOnPointerDown = (event) => {
+		const target = event.target;
+		if (menus.overflowOpen && !menuEl?.contains(target)) {
+			menus = { ...menus, overflowOpen: false };
+		}
+		if (menus.toolMenu) {
+			const inPopover = toolMenuEl?.contains(target);
+			const onTrigger = target?.closest?.("[data-dock-tool-menu]")?.dataset?.dockToolMenu === menus.toolMenu;
+			if (!inPopover && !onTrigger) menus = { ...menus, toolMenu: null };
+		}
 	};
-	let listeningMenu = false;
+	const closeOnKeydown = (event) => {
+		if (event.key !== "Escape" || !anyMenuOpen) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const wasTool = menus.toolMenu;
+		menus = CLOSED_MENUS;
+		const trigger = wasTool
+			? titlebarEl?.querySelector(`[data-dock-tool-menu="${CSS.escape(wasTool)}"]`) ?? menuEl?.querySelector("button")
+			: menuEl?.querySelector("button");
+		trigger?.focus?.();
+	};
+
+	let listeningMenus = false;
 	$: if (typeof window !== "undefined") {
-		if (menuOpen && !listeningMenu) {
-			listeningMenu = true;
-			window.addEventListener("pointerdown", closeMenu, true);
-		} else if (!menuOpen && listeningMenu) {
-			listeningMenu = false;
-			window.removeEventListener("pointerdown", closeMenu, true);
+		if (anyMenuOpen && !listeningMenus) {
+			listeningMenus = true;
+			window.addEventListener("pointerdown", closeOnPointerDown, true);
+			window.addEventListener("keydown", closeOnKeydown, true);
+		} else if (!anyMenuOpen && listeningMenus) {
+			listeningMenus = false;
+			window.removeEventListener("pointerdown", closeOnPointerDown, true);
+			window.removeEventListener("keydown", closeOnKeydown, true);
 		}
 	}
 	onDestroy(() => {
-		if (listeningMenu && typeof window !== "undefined") {
-			listeningMenu = false;
-			window.removeEventListener("pointerdown", closeMenu, true);
+		if (listeningMenus && typeof window !== "undefined") {
+			listeningMenus = false;
+			window.removeEventListener("pointerdown", closeOnPointerDown, true);
+			window.removeEventListener("keydown", closeOnKeydown, true);
 		}
 	});
 
-	function runMenuTool(tool) {
-		tool.onClick();
-		// A toggle stays open, so its tick shows the change.
-		if (tool.pressed === undefined) menuOpen = false;
+	function enabledToolMenuItems() {
+		if (!toolMenuEl) return [];
+		return [...toolMenuEl.querySelectorAll('[role="menuitemradio"]:not(:disabled)')];
+	}
+
+	function focusToolMenuInitial() {
+		const items = enabledToolMenuItems();
+		if (!items.length) return;
+		const initial = items.find((item) => item.getAttribute("aria-checked") === "true") ?? items[0];
+		initial.focus();
+	}
+
+	function onToolMenuKeydown(event) {
+		const items = enabledToolMenuItems();
+		const next = nextMenuIndex(items.length, items.indexOf(document.activeElement), event.key);
+		if (next < 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		items[next].focus();
+	}
+
+	async function runTool(tool, fromOverflow = false) {
+		const prevTool = menus.toolMenu;
+		const result = activateTool(menus, tool, { fromOverflow });
+		menus = result.state;
+		if (result.runClick) tool.onClick?.();
+		if (menus.toolMenu && menus.toolMenu !== prevTool) {
+			await tick();
+			focusToolMenuInitial();
+		}
 	}
 
 	function clear() {
@@ -98,7 +158,11 @@
 </script>
 
 <header class="dock-header flex-none border-b border-surface-500/30 text-xs">
-	<div class="dock-titlebar flex h-9 items-center gap-1 pl-3 pr-1" use:observeSize={{ onWidth: (w) => (barWidth = w) }}>
+	<div
+		class="dock-titlebar relative flex h-9 items-center gap-1 pl-3 pr-1"
+		bind:this={titlebarEl}
+		use:observeSize={{ onWidth: (w) => (barWidth = w) }}
+	>
 		<h2 class="dock-title flex-none whitespace-nowrap text-sm font-bold" use:observeSize={{ onWidth: (w) => (titleWidth = w) }}>
 			{title}{#if count !== null}<span class="dock-count ml-1.5 text-2xs font-normal opacity-50">{count}</span>{/if}
 		</h2>
@@ -107,12 +171,15 @@
 			<button
 				type="button"
 				class="dock-icon {tool.class ?? ''}"
-				class:dock-icon-pressed={tool.pressed}
+				class:dock-icon-pressed={tool.pressed || (tool.menu && menus.toolMenu === tool.label)}
 				title={tool.title ?? tool.label}
 				aria-label={tool.label}
-				aria-pressed={tool.pressed ?? undefined}
+				aria-pressed={tool.menu ? undefined : (tool.pressed ?? undefined)}
+				aria-haspopup={tool.menu ? "menu" : undefined}
+				aria-expanded={tool.menu ? menus.toolMenu === tool.label : undefined}
+				data-dock-tool-menu={tool.menu ? tool.label : undefined}
 				disabled={tool.disabled}
-				on:click={tool.onClick}><svelte:component this={tool.icon} size={14} aria-hidden="true" /></button
+				on:click={() => runTool(tool, false)}><svelte:component this={tool.icon} size={14} aria-hidden="true" /></button
 			>
 		{/each}
 		{#if menuTools.length}
@@ -120,17 +187,18 @@
 				<button
 					type="button"
 					class="dock-icon"
-					class:dock-icon-pressed={menuOpen}
+					class:dock-icon-pressed={overflowActive}
 					title="More"
 					aria-label="More"
 					aria-haspopup="menu"
-					aria-expanded={menuOpen}
-					on:click={() => (menuOpen = !menuOpen)}><MoreHorizontal size={15} aria-hidden="true" /></button
+					aria-expanded={menus.overflowOpen}
+					on:click={() => (menus = toggleOverflow(menus))}><MoreHorizontal size={15} aria-hidden="true" /></button
 				>
-				{#if menuOpen}
+				{#if menus.overflowOpen}
 					<div
 						class="dock-menu absolute right-0 top-full z-50 mt-1 min-w-[12rem] border border-surface-500/30 bg-surface-50 py-1 shadow-xl dark:bg-surface-800"
 						role="menu"
+						use:pageSheet={() => (menus = CLOSED_MENUS)}
 					>
 						{#each menuTools as tool}
 							<button
@@ -138,16 +206,63 @@
 								class="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-surface-500/15 disabled:opacity-40 {tool.class ?? ''}"
 								role="menuitem"
 								aria-label={tool.label}
+								aria-haspopup={tool.menu ? "menu" : undefined}
 								disabled={tool.disabled}
-								on:click={() => runMenuTool(tool)}
+								on:click={() => runTool(tool, true)}
 							>
 								<svelte:component this={tool.icon} size={14} aria-hidden="true" class="opacity-70" />
 								<span class="flex-1 text-left">{tool.label}</span>
 								{#if tool.pressed}<Check size={13} aria-hidden="true" />{/if}
+								{#if tool.menu}<ChevronRight size={13} aria-hidden="true" class="text-dim-60" />{/if}
 							</button>
 						{/each}
 					</div>
 				{/if}
+			</div>
+		{/if}
+		{#if openTool?.menu}
+			<div
+				bind:this={toolMenuEl}
+				class="dock-tool-menu absolute right-1 top-full z-50 mt-1 w-[13rem] max-w-[calc(100%-0.5rem)] border border-surface-500/30 bg-surface-50 py-1 text-xs shadow-xl focus:outline-none dark:bg-surface-800"
+				role="menu"
+				tabindex="-1"
+				aria-label={openTool.menu.ariaLabel ?? openTool.label}
+				use:pageSheet={() => (menus = CLOSED_MENUS)}
+				on:keydown={onToolMenuKeydown}
+			>
+				{#each openTool.menu.sections as section, sectionIndex (section.id)}
+					<div
+						class={sectionIndex > 0 ? "mt-1 border-t border-surface-500/20 pt-1" : ""}
+						role="group"
+						aria-label={section.label}
+					>
+						<div class="px-3 pb-1 pt-1 text-3xs font-bold uppercase tracking-wider text-dim-50">
+							{section.label}
+						</div>
+						{#each section.options as option (option.value)}
+							{@const checked = option.value === section.value}
+							<button
+								type="button"
+								class="dock-tool-option flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs enabled:hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:text-dim-45"
+								role="menuitemradio"
+								aria-checked={checked}
+								disabled={option.disabled}
+								title={option.hint || option.title || undefined}
+								on:click={() => !option.disabled && section.onChange(option.value)}
+							>
+								<span class="flex w-3.5 flex-none items-center justify-center">
+									{#if checked}<Check size={12} aria-hidden="true" />{/if}
+								</span>
+								<span class="min-w-0 flex-1">
+									<span class="block truncate">{option.label}</span>
+									{#if option.disabled && option.hint}
+										<span class="block truncate text-3xs">{option.hint}</span>
+									{/if}
+								</span>
+							</button>
+						{/each}
+					</div>
+				{/each}
 			</div>
 		{/if}
 		{#each compact as action}
@@ -279,7 +394,8 @@
 	:global(html.mobile) .dock-segments > button {
 		height: 2.25rem;
 	}
-	:global(html.mobile) .dock-menu > button {
+	:global(html.mobile) .dock-menu > button,
+	:global(html.mobile) .dock-tool-option {
 		padding: 0.75rem 1rem;
 		font-size: 0.875rem;
 	}

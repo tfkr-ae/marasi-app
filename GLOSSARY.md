@@ -82,7 +82,15 @@ _Avoid_: view, table settings, column config
 
 **Launchpad**:
 A named list of launchpad entries in a project, where a researcher edits a launchpad draft and launches it. Each Launch adds its pair as a new entry.
-_Avoid_: folder, group (the tree's status groups are something else), repeater, tab
+_Avoid_: folder, group (the tree's host, status, URL context and length groups are something else), repeater, tab
+
+**Host group**:
+A top-level group in the launchpad tree that gathers launchpads sharing the same primary host — the lowercased `host[:port]` most of a launchpad's entries hit, tie-broken by newest entry. Empty launchpads sit under `No host`, and a launchpad whose entries span several hosts carries a multi-host indicator.
+_Avoid_: host folder, origin group
+
+**URL context**:
+A launchpad's entries arranged inside that launchpad as a compact path tree using Sitemap segment normalization (`{int}`, `{uuid}`, `{hash}`), collapsing single-child chains and omitting the host unless the launchpad's own entries hit multiple hosts.
+_Avoid_: context on its own, path folder, route group
 
 **Launchpad entry**:
 An ordinary request/response pair linked to a launchpad rather than copied. A launchpad's entries are a flat list in the launchpad's entry order.

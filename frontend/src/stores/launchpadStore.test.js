@@ -623,6 +623,7 @@ test("a created launchpad opens empty with a blank draft", async () => {
     Description: "notes",
     EntryCount: 0,
     LastStatusCode: null,
+    Hosts: null,
   });
   assert.deepEqual(state.entriesByLaunchpad[id], []);
   assert.equal(state.draftsByLaunchpad[id].seededFrom, null);

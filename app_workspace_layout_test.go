@@ -27,9 +27,25 @@ func TestAppWorkspaceLayout(t *testing.T) {
 		if err := app.SaveWorkspaceArea("ledger_drawer", map[string]any{"split": 0.42, "leftExpanded": false}); err != nil {
 			t.Fatalf("saving: %v", err)
 		}
+		if err := app.SaveWorkspaceArea("launchpad_dock", map[string]any{
+			"width":           360.0,
+			"autoHide":        true,
+			"groupLaunchpads": "host",
+			"groupEntries":    "status",
+			"maxLen":          strings.Repeat("a", 64),
+		}); err != nil {
+			t.Fatalf("saving launchpad_dock: %v", err)
+		}
 		want := WorkspaceLayout{
 			"ledger_dock":   {"width": 410.0, "collapsed": true},
 			"ledger_drawer": {"split": 0.42, "leftExpanded": false},
+			"launchpad_dock": {
+				"width":           360.0,
+				"autoHide":        true,
+				"groupLaunchpads": "host",
+				"groupEntries":    "status",
+				"maxLen":          strings.Repeat("a", 64),
+			},
 		}
 		if got := loadConfigApp(t, dir).GetWorkspaceLayout(); !reflect.DeepEqual(got, want) {
 			t.Fatalf("after reload wanted: %#v\ngot: %#v", want, got)
@@ -79,8 +95,14 @@ func TestAppWorkspaceLayout(t *testing.T) {
 			fields map[string]any
 		}{
 			{"Bad Area", map[string]any{"width": 1.0}},
-			{"ok", map[string]any{"width": "wide"}},
+			{"ok", map[string]any{"width": []int{1, 2}}},
+			{"ok", map[string]any{"mode": ""}},
+			{"ok", map[string]any{"mode": "has space"}},
+			{"ok", map[string]any{"mode": "line\nbreak"}},
+			{"ok", map[string]any{"mode": "bad/slash"}},
+			{"ok", map[string]any{"mode": strings.Repeat("a", 65)}},
 			{"ok", map[string]any{"width": math.Inf(1)}},
+			{"ok", map[string]any{"width": math.NaN()}},
 			{"ok", map[string]any{"Bad Key": 1.0}},
 		}
 		for _, c := range cases {
@@ -95,8 +117,11 @@ func TestAppWorkspaceLayout(t *testing.T) {
 
 	t.Run("an unusable saved area is skipped and the others load", func(t *testing.T) {
 		dir := t.TempDir()
-		writeAppConfig(t, dir, "workspace_layout:\n  ledger_dock:\n    width: 400\n  broken: [1, 2]\n  checkpoint_dock:\n    width: big\n")
-		want := WorkspaceLayout{"ledger_dock": {"width": 400.0}}
+		writeAppConfig(t, dir, "workspace_layout:\n  ledger_dock:\n    width: 400\n  launchpad_dock:\n    groupEntries: status\n  broken: [1, 2]\n  checkpoint_dock:\n    groupEntries: \"bad value\"\n  oversized_dock:\n    groupEntries: "+strings.Repeat("x", 65)+"\n")
+		want := WorkspaceLayout{
+			"ledger_dock":    {"width": 400.0},
+			"launchpad_dock": {"groupEntries": "status"},
+		}
 		if got := loadConfigApp(t, dir).GetWorkspaceLayout(); !reflect.DeepEqual(got, want) {
 			t.Fatalf("wanted: %#v\ngot: %#v", want, got)
 		}

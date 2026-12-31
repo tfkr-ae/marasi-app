@@ -25,7 +25,7 @@
 //   { type: "extension", extension, action }  run on the entries' pairs
 import { unlessLaunching } from "../launchPending.js";
 import { UNTITLED_LAUNCHPAD } from "./format.js";
-import { moveRefusal } from "./entryMove.js";
+import { entryGroupRefusal, moveRefusal } from "./entryMove.js";
 import { browserViewRefusal } from "../browserView.js";
 import { recordItems } from "../ledger/rowMenu.js";
 import { extensionItems } from "../extensions/actionItems.js";
@@ -66,7 +66,7 @@ const ORDER_ITEMS = [
  * `entriesByLaunchpad` the entry lists loaded so far, `pendingIds` the
  * entries whose launch is pending, and `findings` and `testCases` the
  * project's records for the Finding and Test case items. Reordering is off
- * while the tree is `grouped` by status or `searching`; moving to another
+ * while `groupEntries` is not `"none"` or while `searching`; moving to another
  * launchpad's end is not. `chef` is whether the app offers CyberChef
  * (chefShown); without it, Send to CyberChef is left out. `drawings` and
  * `recipes` are the tool document collections' { items, openId }, which
@@ -82,7 +82,7 @@ export function entryMenuFor({
   pendingIds = [],
   findings = [],
   testCases = [],
-  grouped = false,
+  groupEntries = "none",
   searching = false,
   chef = true,
   drawings = null,
@@ -115,7 +115,7 @@ export function entryMenuFor({
     });
   // A pending entry refuses every target alike, so the submenu is shut.
   const moveOff = !targets.length ? "No other launchpads" : launching ? targets[0].hint : null;
-  const reorderOff = grouped ? "Grouped by status" : searching ? "Searching" : null;
+  const reorderOff = entryGroupRefusal(groupEntries) ?? (searching ? "Searching" : null);
   const before = reorderBefore(order, new Set(picked));
   const one = n === 1 ? entries.find((entry) => entry.ID === picked[0]) : null;
   const viewOff = one ? browserViewRefusal(one) : "One entry at a time";

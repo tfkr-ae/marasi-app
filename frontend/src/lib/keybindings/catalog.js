@@ -23,6 +23,10 @@ function primary(...keys) {
   };
 }
 
+// Intentionally unbound by default: reachable through ⌘K and rebindable in
+// keybinding profiles without claiming a factory shortcut.
+const unbound = () => ({ [MACOS]: [], [WINDOWS_LINUX]: [] });
+
 // `options` holds the action's context (global when absent) and flags such
 // as `group`, the menu group of its context it joins (menuGroups.js).
 function action(id, label, description, keywords, defaults, { context = "global", ...flags } = {}) {
@@ -245,7 +249,11 @@ const TAIL_FACTORY_ACTIONS = [
     ["focus-search", "Search Launchpads", "Jump to the sidebar search", "search, find, filter", primary("s"), { group: "navigate" }],
     ["create", "New Launchpad", "Create an empty launchpad", "new, create, add, launchpad", primary("n"), { group: "launch" }],
     ["toggle-sidebar", "Toggle Launchpad Sidebar", "Collapse or expand the launchpad sidebar", "sidebar, dock, collapse, expand", primary("\\"), { group: "view" }],
+    ["toggle-group-by-host", "Group Launchpads by Host", "Group launchpads into host groups by their primary host", "group, host, launchpads, flat, domain", unbound(), { group: "view", optionalDefault: true }],
     ["toggle-group-by-status", "Group by Status", "Group entries into status-code folders", "group, status, folders", primary("shift+g"), { group: "view" }],
+    ["group-entries-none", "Entry Order", "Show launchpad entries flat in entry order", "group, entry, order, flat, none, ungrouped", unbound(), { group: "view", optionalDefault: true }],
+    ["group-entries-url", "Group by URL Context", "Group launchpad entries into a compact path tree", "group, url, context, path, sitemap, endpoints, tree, folders", unbound(), { group: "view", optionalDefault: true }],
+    ["group-entries-length", "Group by Length", "Group launchpad entries into response length buckets", "group, length, bytes, buckets, folders", unbound(), { group: "view", optionalDefault: true }],
     ["toggle-compare", "Compare Entries", "Compare two entries of the open launchpad, or stop comparing", "compare, diff", primary("shift+c"), { group: "compare" }],
     ["toggle-compare-view", "Switch Compare Request/Response", "Show the request or the response diff while comparing", "compare, diff, request, response", primary("shift+s"), { group: "compare" }],
     ["swap-compare", "Swap Compared Entries", "Swap the A and B entries while comparing", "compare, swap", primary("shift+x"), { group: "compare" }],

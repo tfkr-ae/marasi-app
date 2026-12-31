@@ -20,6 +20,7 @@ export {
   httpsOf,
   isDraftDirty,
   isEntrySelected,
+  launchpadHostsSupported,
   launchOf,
   needsMarasiUpdate,
   newestEntryOf,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitTools, titleBarWidth } from "./dockHeader.js";
+import { activateTool, activeToolMenu, CLOSED_MENUS, fitTools, nextMenuIndex, syncMenus, titleBarWidth, toggleOverflow } from "./dockHeader.js";
 
 // Measured in the app: the Launchpad title bar (4 tools, +) at 320px.
 const launchpad = (titleWidth, rem, icon = rem * 1.75) => ({ barWidth: 319, titleWidth, rem, icon, tools: 4, compact: 1 });
@@ -30,4 +30,58 @@ test("mobile's larger buttons move tools into the menu at Default", () => {
 
 test("a dock too narrow for any tool keeps none in the title bar", () => {
   assert.equal(fitTools({ ...launchpad(95, 16), barWidth: 150 }), 0);
+});
+
+const groupTool = { label: "Group", pressed: false, menu: { ariaLabel: "Group", sections: [] } };
+const toggleTool = { label: "Auto-hide", pressed: true };
+const actionTool = { label: "Expand all" };
+
+test("a menu tool toggles its popover from the bar and opens it from the ⋯ overflow menu", () => {
+  const opened = activateTool(CLOSED_MENUS, groupTool);
+  assert.deepEqual(opened, { state: { overflowOpen: false, toolMenu: "Group" }, runClick: false });
+  assert.equal(activeToolMenu(opened.state, [groupTool, actionTool]), groupTool);
+
+  const toggledOff = activateTool(opened.state, groupTool);
+  assert.deepEqual(toggledOff, { state: CLOSED_MENUS, runClick: false });
+
+  // From the overflow menu: closes ⋯ and opens the tool's popover.
+  const overflow = toggleOverflow(CLOSED_MENUS);
+  assert.deepEqual(overflow, { overflowOpen: true, toolMenu: null });
+  const fromMenu = activateTool(overflow, groupTool, { fromOverflow: true });
+  assert.deepEqual(fromMenu, { state: { overflowOpen: false, toolMenu: "Group" }, runClick: false });
+
+  // Opening ⋯ while a tool popover is open switches cleanly to ⋯.
+  assert.deepEqual(toggleOverflow(fromMenu.state), { overflowOpen: true, toolMenu: null });
+});
+
+test("plain tools in the ⋯ menu close it while toggle tools keep it open", () => {
+  const overflow = toggleOverflow(CLOSED_MENUS);
+  assert.deepEqual(activateTool(overflow, toggleTool, { fromOverflow: true }), {
+    state: { overflowOpen: true, toolMenu: null },
+    runClick: true,
+  });
+  assert.deepEqual(activateTool(overflow, actionTool, { fromOverflow: true }), {
+    state: CLOSED_MENUS,
+    runClick: true,
+  });
+});
+
+test("syncMenus keeps an open tool popover when it moves between the bar and ⋯, and closes removed menus", () => {
+  const open = { overflowOpen: false, toolMenu: "Group" };
+  assert.deepEqual(syncMenus(open, { barTools: [], menuTools: [groupTool] }), open);
+  assert.deepEqual(syncMenus(open, { barTools: [actionTool], menuTools: [] }), CLOSED_MENUS);
+  assert.deepEqual(syncMenus({ overflowOpen: true, toolMenu: null }, { barTools: [groupTool], menuTools: [] }), CLOSED_MENUS);
+});
+
+test("nextMenuIndex steps across enabled menu items with ArrowDown, ArrowUp, Home and End", () => {
+  assert.equal(nextMenuIndex(0, 0, "ArrowDown"), -1);
+  assert.equal(nextMenuIndex(4, 1, "Enter"), -1);
+  assert.equal(nextMenuIndex(4, -1, "ArrowDown"), 0);
+  assert.equal(nextMenuIndex(4, 2, "ArrowDown"), 3);
+  assert.equal(nextMenuIndex(4, 3, "ArrowDown"), 0);
+  assert.equal(nextMenuIndex(4, -1, "ArrowUp"), 3);
+  assert.equal(nextMenuIndex(4, 0, "ArrowUp"), 3);
+  assert.equal(nextMenuIndex(4, 2, "ArrowUp"), 1);
+  assert.equal(nextMenuIndex(4, 2, "Home"), 0);
+  assert.equal(nextMenuIndex(4, 0, "End"), 3);
 });

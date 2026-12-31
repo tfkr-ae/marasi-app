@@ -9,11 +9,25 @@ import { clampDrawerSplit, DRAWER_SPLIT } from "../stores/ledger/state.js";
 
 const isNumber = Number.isFinite;
 const bool = (value, fallback) => (typeof value === "boolean" ? value : fallback);
+const oneOf = (value, allowed, fallback) => (typeof value === "string" && allowed.includes(value) ? value : fallback);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+export const LAUNCHPAD_GROUP_MODES = ["flat", "host"];
+export const ENTRY_GROUP_MODES = ["none", "status", "url", "length"];
 
 /** A side dock: its width in px and whether it is collapsed to the strip. */
 function dockArea(limits, extra = {}) {
-  const defaults = { width: limits.default, collapsed: false, ...extra };
+  const defaults = { width: limits.default, collapsed: false };
+  const sanitizers = {};
+  for (const [key, spec] of Object.entries(extra)) {
+    if (Array.isArray(spec)) {
+      defaults[key] = spec[0];
+      sanitizers[key] = (value) => oneOf(value, spec, spec[0]);
+    } else {
+      defaults[key] = spec;
+      sanitizers[key] = (value) => bool(value, spec);
+    }
+  }
   return {
     defaults,
     sanitize(raw = {}) {
@@ -21,7 +35,7 @@ function dockArea(limits, extra = {}) {
         width: isNumber(raw.width) ? Math.round(clamp(raw.width, DOCK_SNAP, limits.max)) : defaults.width,
         collapsed: bool(raw.collapsed, defaults.collapsed),
       };
-      for (const key of Object.keys(extra)) value[key] = bool(raw[key], extra[key]);
+      for (const [key, clean] of Object.entries(sanitizers)) value[key] = clean(raw[key]);
       return value;
     },
   };
@@ -35,8 +49,14 @@ function splitOf(raw, fallback) {
 export const WORKSPACE_AREAS = {
   ledger_dock: dockArea(LEDGER_DOCK),
   // `advanced` is the workspace's, not the dock's: whether the Launchpad
-  // shows its advanced sending controls.
-  launchpad_dock: dockArea(DOCK, { autoHide: false, advanced: false }),
+  // shows its advanced sending controls. `groupLaunchpads` and `groupEntries`
+  // hold the tree's top-level and per-launchpad grouping modes.
+  launchpad_dock: dockArea(DOCK, {
+    autoHide: false,
+    advanced: false,
+    groupLaunchpads: LAUNCHPAD_GROUP_MODES,
+    groupEntries: ENTRY_GROUP_MODES,
+  }),
   checkpoint_dock: dockArea(CHECKPOINT_DOCK),
   armory_dock: dockArea(ARMORY_DOCK),
   logbook_dock: dockArea(LEDGER_DOCK),

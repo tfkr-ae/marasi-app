@@ -29,6 +29,7 @@
         GitCompareIcon,
         GlobeIcon,
         ListChecksIcon,
+        ListOrderedIcon,
         LockIcon,
         PanelLeftIcon,
         PenIcon,
@@ -37,6 +38,7 @@
         PlusIcon,
         RadioIcon,
         RotateCcwIcon,
+        RulerIcon,
         SearchIcon,
         ShieldAlertIcon,
         SlidersHorizontalIcon,
@@ -53,6 +55,8 @@
     import LaunchpadWorkspace from "../../lib/launchpad/LaunchpadWorkspace.svelte";
     import { compareClick, compareEscape } from "../../lib/launchpad/compare.js";
     import { entryMenuFor } from "../../lib/launchpad/entryMenu.js";
+    import { HOSTS_UNSUPPORTED_HINT, toggleHostGrouping, toggleStatusGrouping } from "../../lib/launchpad/groupMenu.js";
+    import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
     import { pairMenu } from "../../lib/pairEditorMenu.js";
     import { pairURL } from "../../lib/ledger/rowMenu.js";
     import { canOpenRowMessages, messagesModal } from "../../lib/messages/open.js";
@@ -74,6 +78,7 @@
     import { linkedText, requestCount, unchangedText } from "../../lib/ledger/counts.js";
     import {
         isDraftDirty,
+        launchpadHostsSupported,
         launchpadStore,
         pendingEntryIds,
         pendingLaunchOf,
@@ -107,7 +112,7 @@
     let tree;
     let workspace;
     let searchInput;
-    let groupByStatus;
+    const dockState = layoutAreas.launchpad_dock;
 
     let mounted = false;
     onMount(async () => {
@@ -135,10 +140,14 @@
             toastWarning(toastStore, "That launchpad no longer exists");
             return;
         }
-        if (!entryId) return;
+        if (!entryId) {
+            await tree?.showLaunchpad(id);
+            return;
+        }
         const show = () => tree?.showEntry(id, entryId);
         if (!needsConfirm) return show();
         // The draft stays until confirmed; the launchpad is open meanwhile.
+        await tree?.showLaunchpad(id);
         confirm(
             "Discard the draft?",
             "This launchpad's draft has unsaved edits. Loading its newest entry replaces them.",
@@ -162,6 +171,7 @@
                     restoring = true;
                     launchpadStore
                         .restoreOrphanedDraft(orphan.launchpadId)
+                        .then((id) => id && tree?.showLaunchpad(id))
                         .catch((error) => toastError(toastStore, "Error restoring the draft", error));
                 },
             },
@@ -181,17 +191,25 @@
         );
     }
 
-    async function pickEntry(launchpadId, entryId) {
+    async function pickEntry(launchpadId, entryId, { reveal = false } = {}) {
+        const show = () => reveal && tree?.showEntry(launchpadId, entryId);
         // While comparing, a click on the compared launchpad fills a side.
         const side = compareClick(get(launchpadStore), launchpadId, entryId);
         if (side === "ignore") return;
-        if (side) return launchpadStore.setCompareSide(side, entryId);
+        if (side) {
+            await launchpadStore.setCompareSide(side, entryId);
+            await show();
+            return;
+        }
         const { needsConfirm } = await launchpadStore.selectEntry(launchpadId, entryId);
-        if (!needsConfirm) return;
+        if (!needsConfirm) {
+            await show();
+            return;
+        }
         confirm(
             "Discard the draft?",
             "This launchpad's draft has unsaved edits. Loading another entry replaces them.",
-            () => launchpadStore.selectEntry(launchpadId, entryId, { force: true }),
+            () => launchpadStore.selectEntry(launchpadId, entryId, { force: true }).then(show),
         );
     }
 
@@ -248,7 +266,7 @@
             findings: $findingStore,
             testCases: $testCaseStore,
             extensions: $extensionActions,
-            grouped: groupByStatus,
+            groupEntries: $dockState.groupEntries,
             searching: state.search.trim() !== "",
             chef: $chefShown,
             drawings: $drawings,
@@ -693,11 +711,13 @@
         }
     }
 
-    function stepLaunchpad(direction) {
+    async function stepLaunchpad(direction) {
         const { launchpads, selectedLaunchpadId } = get(launchpadStore);
         const index = launchpads.findIndex((l) => l.ID === selectedLaunchpadId);
         const next = launchpads[index + direction];
-        if (next) launchpadStore.selectLaunchpad(next.ID);
+        if (!next) return;
+        await launchpadStore.selectLaunchpad(next.ID);
+        await tree?.showEntry(next.ID, get(launchpadStore).selectedEntryByLaunchpad[next.ID] ?? null);
     }
 
     function stepEntry(direction) {
@@ -711,7 +731,7 @@
                 : state.selectedEntryByLaunchpad[id];
         const index = entries.findIndex((e) => e.ID === from);
         const next = entries[index + direction];
-        if (next) pickEntry(id, next.ID);
+        if (next) pickEntry(id, next.ID, { reveal: true });
     }
 
     function selectedEntry() {
@@ -807,9 +827,35 @@
         },
         { actionId: "launchpad.toggle-sidebar", icon: PanelLeftIcon, handler: () => dock?.toggle() },
         {
+            actionId: "launchpad.toggle-group-by-host",
+            icon: GlobeIcon,
+            handler: () => {
+                if (!launchpadHostsSupported(get(launchpadStore))) {
+                    toastDone(toastStore, HOSTS_UNSUPPORTED_HINT);
+                    return;
+                }
+                dockState.set({ groupLaunchpads: toggleHostGrouping(get(dockState).groupLaunchpads) });
+            },
+        },
+        {
             actionId: "launchpad.toggle-group-by-status",
             icon: FolderTreeIcon,
-            handler: () => (groupByStatus = !groupByStatus),
+            handler: () => dockState.set({ groupEntries: toggleStatusGrouping(get(dockState).groupEntries) }),
+        },
+        {
+            actionId: "launchpad.group-entries-none",
+            icon: ListOrderedIcon,
+            handler: () => dockState.set({ groupEntries: "none" }),
+        },
+        {
+            actionId: "launchpad.group-entries-url",
+            icon: FolderTreeIcon,
+            handler: () => dockState.set({ groupEntries: "url" }),
+        },
+        {
+            actionId: "launchpad.group-entries-length",
+            icon: RulerIcon,
+            handler: () => dockState.set({ groupEntries: "length" }),
         },
         { actionId: "launchpad.jump-to-latest", icon: ArrowDownToLineIcon, handler: jumpToEnd },
         { actionId: "launchpad.toggle-compare", icon: GitCompareIcon, handler: () => workspace?.toggleCompare() },
@@ -885,7 +931,6 @@
     <LaunchpadDock bind:this={dock} store={launchpadStore} {searchInput}>
         <LaunchpadTree
             bind:this={tree}
-            bind:groupByStatus
             store={launchpadStore}
             {pickEntry}
             {moveEntries}

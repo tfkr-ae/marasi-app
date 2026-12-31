@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { createLaunchpadApi, launchpadsChangedBy, toLaunch as toLaunchEvent, toLaunchpadSummary } from "./launchpadApi.js";
 import { toRequestEvent, toResponseEvent } from "./trafficApi.js";
-import { createLaunchpadStore, isDraftDirty } from "./createLaunchpadStore.js";
+import { createLaunchpadStore, isDraftDirty, launchpadHostsSupported, LAUNCHPAD_SETTLE_MS } from "./createLaunchpadStore.js";
 import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import { pendingLaunchIDs } from "../lib/launchPending.js";
 import { fakeServiceClient } from "./fakeServiceClient.js";
@@ -109,7 +109,7 @@ const pair = (id, number, raw, response = null) => ({
 function loginRoutes(extra = {}) {
   const answered = { status: "200 OK", status_code: 200, content_type: "text/plain", length: "2", raw: b64("HTTP/1.1 200 OK\r\n\r\nok"), responded_at: "2026-11-06T22:07:50+04:00" };
   return {
-    "GET /launchpad": { items: [{ id: "lp1", name: "Login", description: "auth flow", entry_count: 2, last_status_code: 200 }] },
+    "GET /launchpad": { items: [{ id: "lp1", name: "Login", description: "auth flow", entry_count: 2, last_status_code: 200, hosts: ["a.test"] }] },
     "GET /launchpad/lp1": { id: "lp1", name: "Login", description: "auth flow", items: [summary("a", 1), summary("b", 2)] },
     "GET /traffic/a": pair("a", 1, RAW_A, answered),
     "GET /traffic/b": pair("b", 2, RAW_B, answered),
@@ -129,7 +129,7 @@ test("populate lists launchpads and seeds the draft from the last entry's raw re
   await store.populate();
   const state = get(store);
   assert.deepEqual(state.launchpads, [
-    { ID: "lp1", Name: "Login", Description: "auth flow", EntryCount: 2, LastStatusCode: 200, NewestEntryID: "b" },
+    { ID: "lp1", Name: "Login", Description: "auth flow", EntryCount: 2, LastStatusCode: 200, Hosts: ["a.test"], NewestEntryID: "b" },
   ]);
   assert.deepEqual(state.entriesByLaunchpad.lp1.map((e) => [e.ID, e.Number, e.StatusCode]), [["a", 1, 200], ["b", 2, 200]]);
   assert.equal(state.draftsByLaunchpad.lp1.raw, RAW_B);
@@ -520,4 +520,158 @@ test("getRawDetails asks for the full pair via POST /traffic/read, with its raw 
   const details = await createLaunchpadApi(client).getRawDetails("0190a");
   assert.deepEqual(client.calls.at(-1).body, { ids: ["0190a"] });
   assert.equal(details.Request.Raw, "GET /");
+});
+
+// ---- Launchpad Hosts summaries & older-Marasi degradation ----
+
+test("GET /launchpad maps hosts as lowercased distinct strings, or null when absent on older Marasi", async () => {
+  const client = fakeServiceClient({
+    "GET /launchpad": {
+      items: [
+        { id: "lp1", name: "API", description: "", entry_count: 3, last_status_code: 200, hosts: ["API.Example.COM", "auth.example.com:8443", "api.example.com", "  "] },
+        { id: "lp2", name: "Empty", description: "", entry_count: 0, last_status_code: null, hosts: [] },
+        { id: "lp3", name: "Legacy", description: "", entry_count: 1, last_status_code: 200 },
+      ],
+    },
+  });
+  const launchpads = await createLaunchpadApi(client).getLaunchpads();
+  assert.deepEqual(
+    launchpads.map((lp) => [lp.ID, lp.Hosts]),
+    [
+      ["lp1", ["api.example.com", "auth.example.com:8443"]],
+      ["lp2", []],
+      ["lp3", null],
+    ],
+  );
+});
+
+test("launchpadHostsSupported is true with zero launchpads or all arrays, false once any launchpad lacks Hosts", async () => {
+  assert.equal(launchpadHostsSupported({ launchpads: [] }), true);
+  assert.equal(launchpadHostsSupported({ launchpads: [{ ID: "a", Hosts: [] }, { ID: "b", Hosts: ["x.test"] }] }), true);
+  assert.equal(launchpadHostsSupported({ launchpads: [{ ID: "a", Hosts: ["x.test"] }, { ID: "b", Hosts: null }] }), false);
+
+  // Older Marasi omits `hosts` even on a single launchpad: loading its entries must not flip support on.
+  const { store } = setup(
+    loginRoutes({
+      "GET /launchpad": { items: [{ id: "lp1", name: "Login", description: "auth flow", entry_count: 2, last_status_code: 200 }] },
+      "POST /launchpad": { id: "lp2" },
+    }),
+  );
+  await store.populate();
+  assert.equal(get(store).launchpads[0].Hosts, null);
+  assert.equal(launchpadHostsSupported(get(store)), false);
+
+  // Creating a new launchpad against an older Marasi keeps Hosts null (unsupported).
+  await store.createLaunchpad({ name: "Scratch" });
+  assert.equal(get(store).launchpads.find((l) => l.ID === "lp2").Hosts, null);
+  assert.equal(launchpadHostsSupported(get(store)), false);
+});
+
+test("loading entries recomputes Hosts by frequency desc, newest capture ID desc, then alphabetically", async () => {
+  const { store } = setup({
+    "GET /launchpad": {
+      items: [
+        { id: "lp1", name: "Mix", description: "", entry_count: 5, last_status_code: 200, hosts: ["stale.test"] },
+      ],
+    },
+    "GET /launchpad/lp1": {
+      id: "lp1",
+      name: "Mix",
+      description: "",
+      items: [
+        summary("01-a", 1, { host: "B.Test" }),
+        summary("02-b", 2, { host: "a.test" }),
+        summary("03-c", 3, { host: "c.test:8080" }),
+        summary("04-d", 4, { host: "A.TEST" }),
+        summary("05-e", 5, { host: "" }),
+        summary("06-f", 6, { host: "c.test:8080" }),
+      ],
+    },
+    "GET /traffic/06-f": pair("06-f", 6, RAW_A),
+    "GET /launch": { items: [] },
+  });
+  await store.populate();
+  // c.test:8080 (count 2, maxId 06-f) beats a.test (count 2, maxId 04-d), then b.test (count 1); blank excluded.
+  assert.deepEqual(get(store).launchpads[0].Hosts, ["c.test:8080", "a.test", "b.test"]);
+  assert.equal(launchpadHostsSupported(get(store)), true);
+});
+
+test("Hosts updates live on request arrival (loaded and unloaded) and on remote entry changes", async (t) => {
+  let lp2Hosts = ["alpha.test"];
+  const { store } = setup({
+    "GET /launchpad": () => ({
+      items: [
+        { id: "lp1", name: "Loaded", description: "", entry_count: 1, last_status_code: 200, hosts: ["a.test"] },
+        { id: "lp2", name: "Unloaded", description: "", entry_count: 1, last_status_code: 200, hosts: lp2Hosts },
+      ],
+    }),
+    "GET /launchpad/lp1": { id: "lp1", name: "Loaded", description: "", items: [summary("01", 1, { host: "a.test" })] },
+    "GET /traffic/01": pair("01", 1, RAW_A),
+    "GET /traffic/02": pair("02", 2, RAW_A),
+    "GET /traffic/03": pair("03", 3, RAW_A),
+    "GET /launch": { items: [] },
+    "POST /launchpad": { id: "lp3" },
+  });
+  await store.populate();
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp1").Hosts, ["a.test"]);
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp2").Hosts, ["alpha.test"]);
+
+  // Live launch arrival on loaded lp1: count tie (1 vs 1) broken by newest ID -> b.test becomes primary!
+  store.onLaunchStarted(toLaunchEvent({ launch_id: "02", launchpad_id: "lp1", status: "pending" }));
+  await store.onRequest(toRequestEvent({ id: "02", number: 2, scheme: "https", method: "GET", host: "B.Test", path: "/2", requested_at: "2026-11-06T22:07:50Z" }));
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp1").Hosts, ["b.test", "a.test"]);
+
+  // Live launch arrival on unloaded lp2: 1 vs 1 tie -> beta.test becomes primary immediately.
+  store.onLaunchStarted(toLaunchEvent({ launch_id: "03", launchpad_id: "lp2", status: "pending" }));
+  await store.onRequest(toRequestEvent({ id: "03", number: 3, scheme: "https", method: "GET", host: "Beta.Test", path: "/3", requested_at: "2026-11-06T22:07:51Z" }));
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp2").Hosts, ["beta.test", "alpha.test"]);
+
+  // Remote entries change refreshes unloaded lp2's Hosts from GET /launchpad after settle.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  lp2Hosts = ["gamma.test", "alpha.test"];
+  store.onEntriesChanged(["lp2"]);
+  t.mock.timers.tick(LAUNCHPAD_SETTLE_MS);
+  t.mock.timers.reset();
+  await store.settled();
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp2").Hosts, ["gamma.test", "alpha.test"]);
+
+  // Newly created launchpad gets Hosts: [] when supported.
+  await store.createLaunchpad({ name: "Fresh" });
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp3").Hosts, []);
+});
+
+test("unloaded multi-host launchpad refreshes Hosts summary on live request arrival when majority or tie-break flips", async (t) => {
+  // lp2 is unloaded with 2x a.test + 1x b.test; a live request to b.test ties 2-2 with newer ID.
+  let lp2Hosts = ["a.test", "b.test"];
+  let lp2Count = 3;
+  const { store } = setup({
+    "GET /launchpad": () => ({
+      items: [
+        { id: "lp1", name: "Open", description: "", entry_count: 1, last_status_code: 200, hosts: ["open.test"] },
+        { id: "lp2", name: "Multi", description: "", entry_count: lp2Count, last_status_code: 200, hosts: lp2Hosts },
+      ],
+    }),
+    "GET /launchpad/lp1": { id: "lp1", name: "Open", description: "", items: [summary("01", 1, { host: "open.test" })] },
+    "GET /traffic/01": pair("01", 1, RAW_A),
+    "GET /traffic/04": pair("04", 4, RAW_A),
+    "GET /launch": { items: [] },
+  });
+  await store.populate();
+  assert.equal(get(store).entriesByLaunchpad.lp2, undefined);
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp2").Hosts, ["a.test", "b.test"]);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  lp2Hosts = ["b.test", "a.test"];
+  lp2Count = 4;
+  store.onLaunchStarted(toLaunchEvent({ launch_id: "04", launchpad_id: "lp2", status: "pending" }));
+  await store.onRequest(
+    toRequestEvent({ id: "04", number: 4, scheme: "https", method: "GET", host: "B.Test", path: "/4", requested_at: "2026-11-06T22:07:52Z" }),
+  );
+  t.mock.timers.tick(LAUNCHPAD_SETTLE_MS);
+  t.mock.timers.reset();
+  await store.settled();
+
+  const lp2 = get(store).launchpads.find((l) => l.ID === "lp2");
+  assert.deepEqual(lp2.Hosts, ["b.test", "a.test"]);
+  assert.equal(lp2.EntryCount, 4);
 });

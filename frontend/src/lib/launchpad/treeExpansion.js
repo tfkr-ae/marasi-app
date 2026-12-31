@@ -1,49 +1,125 @@
-// Which launchpads and status folders the tree shows open. Pure: the tree
-// keeps `expanded` (launchpad ID → bool) and `openGroups` (status folder ID →
-// bool, as read by treeRows.entryRows) and swaps in what these return.
-import { statusKey } from "./treeRows.js";
+// Which host groups, launchpads and entry-group folders the tree shows open.
+// Pure: the tree keeps `expanded` (launchpad ID → bool), `openGroups` (folder
+// ID → bool, as read by treeRows.entryRows) and `openHostGroups` (host group
+// ID → bool) and swaps in what these return.
+import { entryAncestorFolderIds, entryGroupFolderIds, hostGroupId } from "./treeRows.js";
 
-// IDs of every status folder holding at least one entry.
-const statusFolderIds = (launchpads, entriesByLaunchpad, launchFor) =>
+// IDs of every entry-group folder across `launchpads` for `groupEntries`.
+const activeFolderIds = (launchpads, entriesByLaunchpad, groupEntries, launchFor) =>
   launchpads.flatMap(({ ID }) =>
-    (entriesByLaunchpad[ID] || []).map((entry) => `${ID}:${statusKey(entry, launchFor?.(entry))}`),
+    entryGroupFolderIds(ID, entriesByLaunchpad[ID] || [], { groupEntries, launchFor }),
   );
+
+// Distinct Host group IDs across `launchpads` when host grouping is active.
+const activeHostGroupIds = (launchpads, groupLaunchpads) =>
+  groupLaunchpads === "host" ? [...new Set((launchpads || []).map(hostGroupId))] : [];
 
 const allSet = (ids, value) => Object.fromEntries(ids.map((id) => [id, value]));
 
 /**
- * Every launchpad open, plus every status folder when `groupByStatus`;
- * otherwise `openGroups` is kept as is.
+ * Whether Host group `groupId` renders open: defaults to true unless
+ * explicitly collapsed, and always auto-expands while searching.
  */
-export function expandAll({ launchpads, entriesByLaunchpad, groupByStatus, openGroups = {}, launchFor }) {
+export function isHostGroupOpen(openHostGroups = {}, groupId, { searching = false } = {}) {
+  return searching || (openHostGroups[groupId] ?? true);
+}
+
+/**
+ * Every launchpad open, plus every entry-group folder for the active
+ * `groupEntries` mode and every Host group when `groupLaunchpads === "host"`.
+ */
+export function expandAll({
+  launchpads,
+  entriesByLaunchpad,
+  groupLaunchpads = "flat",
+  groupEntries = "none",
+  openGroups = {},
+  openHostGroups = {},
+  launchFor,
+}) {
+  const ids = activeFolderIds(launchpads, entriesByLaunchpad, groupEntries, launchFor);
+  const hostIds = activeHostGroupIds(launchpads, groupLaunchpads);
   return {
     expanded: allSet(launchpads.map((launchpad) => launchpad.ID), true),
-    openGroups: groupByStatus ? allSet(statusFolderIds(launchpads, entriesByLaunchpad, launchFor), true) : openGroups,
+    openGroups: ids.length ? { ...openGroups, ...allSet(ids, true) } : openGroups,
+    openHostGroups: hostIds.length
+      ? { ...openHostGroups, ...allSet([...Object.keys(openHostGroups), ...hostIds], true) }
+      : openHostGroups,
   };
 }
 
 /**
- * Every launchpad and status folder closed. Explicit `false`s, so neither
- * autoExpand nor a folder holding the selected entry reopens them.
+ * Every host group, launchpad and active entry-group folder closed. Explicit
+ * `false`s, so neither autoExpand nor a folder holding the selected entry
+ * reopens them.
  */
-export function collapseAll({ launchpads, entriesByLaunchpad, launchFor }) {
+export function collapseAll({
+  launchpads,
+  entriesByLaunchpad,
+  groupLaunchpads = "flat",
+  groupEntries = "none",
+  openGroups = {},
+  openHostGroups = {},
+  launchFor,
+}) {
+  const ids = [
+    ...Object.keys(openGroups),
+    ...activeFolderIds(launchpads, entriesByLaunchpad, groupEntries, launchFor),
+  ];
+  const hostIds = [
+    ...Object.keys(openHostGroups),
+    ...activeHostGroupIds(launchpads, groupLaunchpads),
+  ];
   return {
     expanded: allSet(launchpads.map((launchpad) => launchpad.ID), false),
-    openGroups: allSet(statusFolderIds(launchpads, entriesByLaunchpad, launchFor), false),
+    openGroups: allSet(ids, false),
+    openHostGroups: allSet(hostIds, false),
   };
 }
 
 /**
- * Opens the launchpad holding `entryId`, and its status folder when
- * `groupByStatus`, overriding a collapse, so the entry's row renders.
+ * Opens the enclosing Host group (when host-grouped) and `launchpadId` itself,
+ * overriding a collapse, so the launchpad's row renders.
  */
-export function revealEntry({ expanded, openGroups, entriesByLaunchpad, groupByStatus, launchFor }, launchpadId, entryId) {
-  const entries = entriesByLaunchpad[launchpadId] || [];
-  const index = entries.findIndex((entry) => entry.ID === entryId);
-  const inFolder = groupByStatus && index >= 0;
+export function revealLaunchpad(
+  {
+    expanded,
+    openGroups = {},
+    openHostGroups = {},
+    launchpads = [],
+    groupLaunchpads = "flat",
+  },
+  launchpadId,
+) {
+  let nextHostGroups = openHostGroups;
+  if (groupLaunchpads === "host") {
+    const launchpad = launchpads.find((item) => item.ID === launchpadId);
+    if (launchpad) {
+      nextHostGroups = { ...openHostGroups, [hostGroupId(launchpad)]: true };
+    }
+  }
   return {
     expanded: { ...expanded, [launchpadId]: true },
-    openGroups: inFolder ? { ...openGroups, [`${launchpadId}:${statusKey(entries[index], launchFor?.(entries[index]))}`]: true } : openGroups,
+    openGroups,
+    openHostGroups: nextHostGroups,
+  };
+}
+
+/**
+ * Opens the enclosing Host group (when host-grouped), launchpad holding
+ * `entryId`, and its ancestor entry-group folders for the active
+ * `groupEntries` mode, overriding a collapse, so the entry's row renders.
+ * When `entryId` is null or undefined, reveals the launchpad itself.
+ */
+export function revealEntry(state, launchpadId, entryId) {
+  const base = revealLaunchpad(state, launchpadId);
+  if (!entryId) return base;
+  const { openGroups = {}, entriesByLaunchpad, groupEntries = "none", launchFor } = state;
+  const entries = entriesByLaunchpad[launchpadId] || [];
+  const ancestors = entryAncestorFolderIds(launchpadId, entries, entryId, { groupEntries, launchFor });
+  return {
+    ...base,
+    openGroups: ancestors.length ? { ...openGroups, ...allSet(ancestors, true) } : openGroups,
   };
 }
 
