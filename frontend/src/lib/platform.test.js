@@ -14,6 +14,9 @@ test("⌘K leaves out what the platform can't run: Chrome and updates on mobile,
   const phone = { mobile: true, chefShown: false };
   assert.equal(hiddenInMenu("global.start-chrome", desktop), false);
   assert.equal(hiddenInMenu("global.start-chrome", tablet), true);
+  assert.equal(hiddenInMenu("global.install-rig-skill", desktop), false);
+  assert.equal(hiddenInMenu("global.install-rig-skill", tablet), true);
+  assert.equal(hiddenInMenu("global.install-rig-skill", phone), true);
   assert.equal(hiddenInMenu("global.go-cyberchef", tablet), false);
   for (const id of CHEF_ACTIONS) assert.equal(hiddenInMenu(id, phone), true, id);
   assert.equal(hiddenInMenu("global.go-excalidraw", phone), false);

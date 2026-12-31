@@ -36,6 +36,7 @@
 		Power,
 		SendIcon,
 		Settings,
+		Sparkles,
 		Swords,
 		ChefHat,
 		Hammer,
@@ -105,6 +106,7 @@
 	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
 	import { interfaceIcon } from "../../extensions/interface/icons.js";
 	import { interfacePath } from "../../extensions/interface/route.js";
+	import { rigSkillModal } from "../../extensions/rigSkill.js";
 
 	const drawerStore = getDrawerStore();
 	const modalStore = getModalStore();
@@ -202,6 +204,10 @@
 			if (toggleServiceLog(drawerStore, get(drawerStore)))
 				document.querySelector('[data-testid="home-service-log-panel"]')?.scrollIntoView({ block: "nearest" });
 		},
+		"global.install-rig-skill": () => {
+			if (get(mobile)) return;
+			toggleModal(rigSkillModal());
+		},
 	};
 
 	// "Check for updates…": an update opens the details panel; otherwise a
@@ -249,6 +255,7 @@
 		"global.new-window": AppWindow,
 		"global.open-in-new-window": AppWindow,
 		"global.open-service-log": ScrollText,
+		"global.install-rig-skill": Sparkles,
 	};
 
 	$: menuDispatcher.configure({

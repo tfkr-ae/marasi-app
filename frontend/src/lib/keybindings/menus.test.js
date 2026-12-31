@@ -984,3 +984,14 @@ test("⌘⌥E / Ctrl+Alt+E resolves to global.export-project in every context", 
     assert.equal(dispatcher.resolve(press(), state), "global.export-project", state.route);
   }
 });
+
+test("⌘⌥S / Ctrl+Alt+S resolves to global.install-rig-skill in every context", () => {
+  const macDisp = mac();
+  const winDisp = createDispatcher({ catalog: buildCatalog(), platform: WINDOWS_LINUX });
+  const macPress = () => keydown("ß", "KeyS", { metaKey: true, altKey: true });
+  const winPress = () => keydown("s", "KeyS", { ctrlKey: true, altKey: true });
+  for (const state of [on("/"), on("/workshop"), on("/extensions"), on("/settings"), on("/ledger", requestDrawer())]) {
+    assert.equal(macDisp.resolve(macPress(), state), "global.install-rig-skill", state.route);
+    assert.equal(winDisp.resolve(winPress(), state), "global.install-rig-skill", state.route);
+  }
+});

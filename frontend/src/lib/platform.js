@@ -44,8 +44,12 @@ export const platform = { subscribe: store.subscribe };
 /** Whether this is the iOS or Android app. */
 export const mobile = derived(store, (name) => name !== "desktop");
 
-/** ⌘K actions the mobile app leaves out: they start Chrome or update the app. */
-export const MOBILE_HIDDEN_ACTIONS = new Set(["global.start-chrome", "global.check-for-updates"]);
+/** ⌘K actions the mobile app leaves out: Chrome, updates, and desktop agent skill install. */
+export const MOBILE_HIDDEN_ACTIONS = new Set([
+	"global.start-chrome",
+	"global.check-for-updates",
+	"global.install-rig-skill",
+]);
 
 /**
  * Menu groups whose description names what the mobile app leaves out, by

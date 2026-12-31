@@ -26,6 +26,7 @@
 	import { reviewExtension } from "../extensions/approval.js";
 	import { STATUS, toastRefusal } from "../extensions/extensionText.js";
 	import { pickFile } from "../extensions/pickFile.js";
+	import { rigSkillModal } from "../extensions/rigSkill.js";
 	import { addInstalledToLibrary } from "../extensions/toLibrary.js";
 	import { menuDispatcher } from "../keybindings/app.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
@@ -33,7 +34,7 @@
 	import { confirmModal, promptModal } from "../modals.js";
 	import { goToRoute } from "../navigation.js";
 	import { swipePanes } from "../paneSwipe.js";
-	import { phoneWidth } from "../platform.js";
+	import { mobile, phoneWidth } from "../platform.js";
 	import { startResizeDrag } from "../resizeDrag.js";
 	import { toastDone, toastError } from "../toasts.js";
 	import { lineWrap, paneWrap } from "../../stores.js";
@@ -685,6 +686,16 @@
 				<button type="button" class="btn btn-sm {neutral}" on:click={() => goToRoute("/extensions")}>
 					Open Rigging
 				</button>
+				{#if !$mobile}
+					<button
+						type="button"
+						class="btn btn-sm {neutral}"
+						data-testid="workshop-empty-rig-skill"
+						on:click={() => modalStore.trigger(rigSkillModal())}
+					>
+						<Sparkles size={13} class="mr-1" aria-hidden="true" />Install Rig UI Skill…
+					</button>
+				{/if}
 			</div>
 		</div>
 	{/if}

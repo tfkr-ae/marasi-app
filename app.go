@@ -64,6 +64,9 @@ type App struct {
 	// revealFile runs a command that shows a file in the system file
 	// manager (reveal_file.go). Tests replace it.
 	revealFile func(revealCall) error
+	// userHomeDir returns the current user's home directory (rig_skill.go).
+	// Tests replace it so they never touch the host's real home directory.
+	userHomeDir func() (string, error)
 	// The local instance (local_instance.go). runCLI runs the Marasi CLI,
 	// findCLI finds it, and newPassword generates a control password; tests
 	// replace all three. cliConfigDir is the --config-dir every CLI call
@@ -195,6 +198,7 @@ func newApp(configDir string) *App {
 	app := &App{
 		build:         BuildInfo{Channel: buildChannel, Version: version},
 		releaseSource: defaultReleaseSource,
+		userHomeDir:   os.UserHomeDir,
 	}
 	app.useDesktopRuntime()
 	app.useLocalInstanceRuntime()
