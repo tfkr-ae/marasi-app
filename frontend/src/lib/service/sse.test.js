@@ -2,7 +2,8 @@
 // GET /events as a fetch stream so it can send the password.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFetchEventSource } from "./sse.js";
+import { createFetchEventSource, DEFAULT_SSE_CONNECT_TIMEOUT_MS, DEFAULT_SSE_IDLE_TIMEOUT_MS } from "./sse.js";
+import { timed } from "../testTime.js";
 
 // A fake fetch answering with `status` and a body streamed as `chunks`; the
 // stream stays open until end() unless `ends` is true.
@@ -134,4 +135,109 @@ test("the stream sends only the password and a safelisted Accept", async () => {
   await until(() => http.calls.length === 1);
   assert.deepEqual(http.calls[0].headers, { Accept: "text/event-stream", Authorization: "Bearer pw" });
   source.close();
+});
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+timed("heartbeat comments reset the idle watchdog and keep a quiet stream alive", async () => {
+  assert.equal(DEFAULT_SSE_IDLE_TIMEOUT_MS, 40_000);
+  assert.equal(DEFAULT_SSE_CONNECT_TIMEOUT_MS, 15_000);
+
+  const http = streamingFetch({ chunks: [": connected\n\n"] });
+  const EventSource = createFetchEventSource(http.fetch, { idleTimeoutMs: 500 });
+  const source = new EventSource("http://127.0.0.1:1/events");
+  const errors = [];
+  const got = [];
+  let opened = false;
+  source.onopen = () => (opened = true);
+  source.onerror = (e) => errors.push(e);
+  source.addEventListener("log.added", (e) => got.push(e.data));
+
+  await delay(10);
+  assert.equal(opened, true);
+
+  // Push 5 heartbeats every 200 ms (1,000 ms total > 500 ms idleTimeoutMs).
+  for (let i = 0; i < 5; i++) {
+    await delay(200);
+    http.push(": heartbeat\n\n");
+  }
+  assert.deepEqual(errors, []);
+
+  // Stream is still alive and delivers real events after the quiet period.
+  http.push('event: log.added\nid: r1.1\ndata: {"alive":true}\n\n');
+  await delay(10);
+  assert.deepEqual(got, ['{"alive":true}']);
+  assert.deepEqual(errors, []);
+  source.close();
+});
+
+timed("silence past idleTimeoutMs aborts the stream and fires onerror once", async () => {
+  let cancelled = false;
+  const calls = [];
+  const fetch = async (url, init = {}) => {
+    calls.push({ url, signal: init.signal });
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(": connected\n\n"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return { ok: true, status: 200, body };
+  };
+
+  const EventSource = createFetchEventSource(fetch);
+  const source = new EventSource("http://127.0.0.1:1/events", { idleTimeoutMs: 400 });
+  const errors = [];
+  source.onerror = (e) => errors.push(e.status ?? null);
+
+  // Still alive just before the deadline.
+  await delay(350);
+  assert.deepEqual(errors, []);
+  assert.equal(calls[0].signal.aborted, false);
+
+  // Cross the deadline: aborts fetch, cancels reader, fires onerror exactly once.
+  await delay(100);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.equal(cancelled, true);
+  assert.deepEqual(errors, [null]);
+
+  // Waiting longer never fires a duplicate onerror.
+  await delay(500);
+  assert.deepEqual(errors, [null]);
+});
+
+timed("close() clears the idle watchdog timer cleanly", async () => {
+  const http = streamingFetch({ chunks: [": connected\n\n"] });
+  const EventSource = createFetchEventSource(http.fetch, { idleTimeoutMs: 300 });
+  const source = new EventSource("http://127.0.0.1:1/events");
+  const errors = [];
+  source.onerror = (e) => errors.push(e);
+
+  await delay(50);
+  source.close();
+  await delay(1_000);
+  assert.equal(http.calls[0].signal.aborted, true);
+  assert.deepEqual(errors, []);
+});
+
+timed("a stream that hangs before response headers aborts at connectTimeoutMs", async () => {
+  let seenSignal = null;
+  const fetch = (_url, init = {}) =>
+    new Promise((_resolve, reject) => {
+      seenSignal = init.signal;
+      init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    });
+
+  const EventSource = createFetchEventSource(fetch, { connectTimeoutMs: 300, idleTimeoutMs: 1_000 });
+  const source = new EventSource("http://127.0.0.1:1/events");
+  const errors = [];
+  source.onerror = (e) => errors.push(e.status ?? null);
+
+  await delay(250);
+  assert.deepEqual(errors, []);
+  await delay(100);
+  assert.equal(seenSignal?.aborted, true);
+  assert.deepEqual(errors, [null]);
 });

@@ -37,6 +37,9 @@
 //   sessionBegan()                                   a new session began: cut the
 //                                                    last one's in-flight work off
 //   readStatus({timeout}, link) -> GET /service/status, giving up after `timeout` ms
+//   probeStatus({timeout}, link) -> optional reconnect probe (flushes stale
+//                                   pooled keep-alive sockets); falls back to
+//                                   readStatus when omitted in tests
 //   openEvents({onDrop, onReset, resume})             open GET /events; resume: from
 //                                                    the last event id (no replay when false)
 //   closeEvents()
@@ -1055,7 +1058,7 @@ export function createConnectionStore(api, timers = globalThis) {
           }
           if (!current(session)) return;
           api.use({ url: reached.url, password: reached.password });
-          status = await api.readStatus(statusWait, api.bind?.());
+          status = await (api.probeStatus ?? api.readStatus)(statusWait, api.bind?.());
           if (!current(session)) return;
           if (claimOwnedRun && status.run_id && status.run_id !== previousRunId) {
             await api.claimOwnedRun(connection.id, status.run_id);
